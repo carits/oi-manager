@@ -594,6 +594,7 @@ model Contest {
   Organization          Organization?              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   ContestProblem        ContestProblem[]
   ContestParticipant    ContestParticipant[]
+  ContestInvitation     ContestInvitation[]
   ContestProblemScore   ContestProblemScore[]
   ContestResource       ContestResource[]
   ContestResult         ContestResult[]
@@ -633,10 +634,35 @@ model ContestParticipant {
   ratingDispositionAt     DateTime?
   firstSubmissionAt       DateTime?
   ratingLockedAt          DateTime?
+  accessStatus            String                       @default("active")
+  accessSource            String                       @default("legacy")
+  accessRevokedAt         DateTime?
   Contest                 Contest                      @relation(fields: [contestId], references: [id], onDelete: Cascade)
 
   @@unique([contestId, userId, userType])
   @@index([userId])
+  @@index([contestId, userId, accessStatus])
+}
+
+model ContestInvitation {
+  id            String   @id @default(uuid())
+  contestId     String
+  inviteeUserId String
+  invitedBy     String
+  status        String   @default("pending")
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  Contest       Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  Invitee       User     @relation("ContestInvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
+  Inviter       User     @relation("ContestInvitationInviter", fields: [invitedBy], references: [id], onDelete: Restrict)
+
+  @@unique([contestId, inviteeUserId])
+  @@index([inviteeUserId, status, expiresAt])
+  @@index([invitedBy, createdAt])
 }
 
 model ContestProblem {
@@ -3246,6 +3272,7 @@ model Submission {
   trainingSessionId         String?
   trainingSessionProblemId  String?
   trainingRoundId           String?
+  trainingElapsedSeconds    Int?
   trainingScoreGoalIndex    Int?
   trainingScoreGoalSnapshot Json?
   assignmentId              String?
@@ -3806,24 +3833,17 @@ model ProblemTestSetPromotionJob {
   @@index([problemId, status, createdAt])
 }
 
-enum TrainingEngineSessionType {
-  OI
-  IOI
-  ACM
-}
-
-enum TrainingEngineSessionStatus {
-  READY
-  RUNNING
-  PAUSED
-  ENDED
-  ARCHIVED
-}
-
 enum TrainingRoundLifecycle {
   PENDING
   RUNNING
+  PAUSED
   ENDED
+}
+
+enum TrainingStageFormat {
+  OI
+  IOI
+  ACM
 }
 
 enum TrainingRoundEndReason {
@@ -3845,46 +3865,37 @@ enum TrainingEngineProgressStatus {
 }
 
 model TrainingSession {
-  id                   String                        @id @default(uuid())
-  title                String
-  description          String?                       @db.Text
-  sessionType          TrainingEngineSessionType     @default(OI)
-  status               TrainingEngineSessionStatus   @default(READY)
-  organizationId       String?
-  teamId               String?
-  createdBy            String
-  scheduledStartAt     DateTime?
-  totalDurationSeconds Int
-  startedAt            DateTime?
-  runningSince         DateTime?
-  pausedAt             DateTime?
-  endedAt              DateTime?
-  archivedAt           DateTime?
-  currentRoundId       String?                       @unique
-  activeElapsedSeconds Int                           @default(0)
-  statusRevision       Int                           @default(0)
-  commandSeq           Int                           @default(0)
-  eventSeq             Int                           @default(0)
-  createdAt            DateTime                      @default(now())
-  updatedAt            DateTime                      @updatedAt
-  Organization         Organization?                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  Team                 Team?                         @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  Problems             TrainingSessionProblem[]
-  Rounds               TrainingSessionRound[]        @relation("TrainingSessionRounds")
-  CurrentRound         TrainingSessionRound?         @relation("TrainingSessionCurrentRound", fields: [currentRoundId], references: [id], onDelete: SetNull)
-  Groups               TrainingSessionGroup[]
-  GroupChanges         TrainingSessionGroupChange[]
-  Participants         TrainingSessionParticipant[]
-  Commands             TrainingSessionCommand[]
-  Overlays             TrainingSessionOverlay[]
-  Drafts               TrainingSessionProblemDraft[]
-  Events               TrainingSessionEvent[]
-  Submissions          Submission[]
+  id             String                        @id @default(uuid())
+  title          String
+  description    String?                       @db.Text
+  organizationId String?
+  teamId         String?
+  createdBy      String
+  requestKey     String?                       @unique
+  currentRoundId String?                       @unique
+  statusRevision Int                           @default(0)
+  commandSeq     Int                           @default(0)
+  eventSeq       Int                           @default(0)
+  legacyState    Json?
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  Organization   Organization?                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  Team           Team?                         @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  Problems       TrainingSessionProblem[]
+  Rounds         TrainingSessionRound[]        @relation("TrainingSessionRounds")
+  CurrentRound   TrainingSessionRound?         @relation("TrainingSessionCurrentRound", fields: [currentRoundId], references: [id], onDelete: SetNull)
+  GroupChanges   TrainingSessionGroupChange[]
+  Participants   TrainingSessionParticipant[]
+  Invitations    TrainingInvitation[]
+  Commands       TrainingSessionCommand[]
+  Overlays       TrainingSessionOverlay[]
+  Drafts         TrainingSessionProblemDraft[]
+  Events         TrainingSessionEvent[]
+  Submissions    Submission[]
 
-  @@index([organizationId, status])
-  @@index([teamId, status])
+  @@index([organizationId, createdAt])
+  @@index([teamId, createdAt])
   @@index([createdBy, createdAt])
-  @@index([status, scheduledStartAt])
 }
 
 model TrainingSessionProblem {
@@ -3899,6 +3910,7 @@ model TrainingSessionProblem {
   Session             TrainingSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   Problem             Problem                          @relation(fields: [problemId], references: [id], onDelete: Restrict)
   Assignments         TrainingRoundProblemAssignment[]
+  StageProblemAccess  TrainingRoundProblemAccess[]
   Progress            TrainingSessionProblemProgress[]
   Drafts              TrainingSessionProblemDraft[]
   ScoreEvents         TrainingSessionScoreEvent[]
@@ -3916,6 +3928,7 @@ model TrainingSessionRound {
   sessionId            String
   name                 String
   orderIndex           Int
+  requestKey           String?                          @unique
   lifecycle            TrainingRoundLifecycle           @default(PENDING)
   timeLimitSeconds     Int?
   startedAt            DateTime?
@@ -3928,6 +3941,9 @@ model TrainingSessionRound {
   Session              TrainingSession                  @relation("TrainingSessionRounds", fields: [sessionId], references: [id], onDelete: Cascade)
   CurrentForSession    TrainingSession?                 @relation("TrainingSessionCurrentRound")
   Assignments          TrainingRoundProblemAssignment[]
+  Groups               TrainingSessionGroup[]
+  Members              TrainingRoundMember[]
+  ProblemAccess        TrainingRoundProblemAccess[]
   GroupChanges         TrainingSessionGroupChange[]
   Submissions          Submission[]
 
@@ -3941,6 +3957,7 @@ model TrainingRoundProblemAssignment {
   groupId          String
   sessionProblemId String
   orderIndex       Int
+  alias            String?
   active           Boolean                @default(true)
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
@@ -3949,7 +3966,7 @@ model TrainingRoundProblemAssignment {
   SessionProblem   TrainingSessionProblem @relation(fields: [sessionProblemId], references: [id], onDelete: Cascade)
 
   @@unique([roundId, groupId, sessionProblemId])
-  @@unique([roundId, groupId, orderIndex])
+  @@index([roundId, groupId, orderIndex])
   @@index([groupId, active])
   @@index([sessionProblemId])
 }
@@ -3958,8 +3975,9 @@ model TrainingSessionParticipant {
   id                      String                           @id @default(uuid())
   sessionId               String
   userId                  String
-  groupId                 String
   status                  String                           @default("active")
+  joinSource              String                           @default("direct")
+  accessRevokedAt         DateTime?
   currentSessionProblemId String?
   returnSessionProblemId  String?
   joinedAt                DateTime                         @default(now())
@@ -3969,7 +3987,8 @@ model TrainingSessionParticipant {
   updatedAt               DateTime                         @updatedAt
   Session                 TrainingSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   User                    User                             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  Group                   TrainingSessionGroup             @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  RoundMembers            TrainingRoundMember[]
+  StageProblemAccess       TrainingRoundProblemAccess[]
   CurrentProblem          TrainingSessionProblem?          @relation("TrainingParticipantCurrentProblem", fields: [currentSessionProblemId], references: [id], onDelete: SetNull)
   ReturnProblem           TrainingSessionProblem?          @relation("TrainingParticipantReturnProblem", fields: [returnSessionProblemId], references: [id], onDelete: SetNull)
   Progress                TrainingSessionProblemProgress[]
@@ -3978,27 +3997,91 @@ model TrainingSessionParticipant {
 
   @@unique([sessionId, userId])
   @@index([userId, status])
-  @@index([sessionId, groupId])
+  @@index([sessionId, status])
   @@index([currentSessionProblemId])
 }
 
 model TrainingSessionGroup {
-  id           String                           @id @default(uuid())
-  sessionId    String
-  name         String
-  orderIndex   Int                              @default(0)
-  status       String                           @default("active")
-  createdAt    DateTime                         @default(now())
-  updatedAt    DateTime                         @updatedAt
-  Session      TrainingSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  Participants TrainingSessionParticipant[]
-  Assignments  TrainingRoundProblemAssignment[]
-  ChangesFrom  TrainingSessionGroupChange[]     @relation("TrainingGroupChangeFrom")
-  ChangesTo    TrainingSessionGroupChange[]     @relation("TrainingGroupChangeTo")
+  id          String                           @id @default(uuid())
+  roundId     String
+  name        String
+  orderIndex  Int                              @default(0)
+  format      TrainingStageFormat              @default(OI)
+  status      String                           @default("active")
+  createdAt   DateTime                         @default(now())
+  updatedAt   DateTime                         @updatedAt
+  Round       TrainingSessionRound             @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  Members     TrainingRoundMember[]
+  Assignments TrainingRoundProblemAssignment[]
+  ProblemAccess TrainingRoundProblemAccess[]
+  ChangesFrom TrainingSessionGroupChange[]     @relation("TrainingGroupChangeFrom")
+  ChangesTo   TrainingSessionGroupChange[]     @relation("TrainingGroupChangeTo")
 
-  @@unique([sessionId, name])
-  @@unique([sessionId, orderIndex])
-  @@index([sessionId, status])
+  @@index([roundId, name])
+  @@index([roundId, orderIndex])
+  @@index([roundId, status])
+}
+
+model TrainingRoundMember {
+  id            String                      @id @default(uuid())
+  roundId       String
+  groupId       String
+  participantId String?
+  invitedUserId String?
+  status        String                      @default("confirmed")
+  confirmedAt   DateTime?
+  activeFrom    DateTime?
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+  Round         TrainingSessionRound        @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  Group         TrainingSessionGroup        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  Participant   TrainingSessionParticipant? @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  InvitedUser   User?                       @relation("TrainingRoundInvitedUser", fields: [invitedUserId], references: [id], onDelete: Restrict)
+
+  @@unique([roundId, participantId])
+  @@unique([roundId, invitedUserId])
+  @@index([groupId, status])
+  @@index([participantId, roundId])
+  @@index([invitedUserId, status])
+}
+
+model TrainingRoundProblemAccess {
+  id               String                     @id @default(uuid())
+  roundId          String
+  groupId          String
+  participantId    String
+  sessionProblemId String
+  grantedAt        DateTime                   @default(now())
+  Round            TrainingSessionRound       @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  Group            TrainingSessionGroup       @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  Participant      TrainingSessionParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  SessionProblem   TrainingSessionProblem     @relation(fields: [sessionProblemId], references: [id], onDelete: Restrict)
+
+  @@unique([roundId, participantId, sessionProblemId])
+  @@index([participantId, roundId])
+  @@index([sessionProblemId])
+  @@index([groupId])
+}
+
+model TrainingInvitation {
+  id            String          @id @default(uuid())
+  sessionId     String
+  inviteeUserId String
+  invitedBy     String
+  status        String          @default("pending")
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  Session       TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  Invitee       User            @relation("TrainingInvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
+  Inviter       User            @relation("TrainingInvitationInviter", fields: [invitedBy], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, inviteeUserId])
+  @@index([inviteeUserId, status, expiresAt])
+  @@index([invitedBy, createdAt])
 }
 
 model TrainingSessionGroupChange {
@@ -4432,6 +4515,11 @@ model User {
   TeamJoinRequest                          TeamJoinRequest[]
   TeamMember                               TeamMember[]
   TrainingSessionParticipants              TrainingSessionParticipant[]
+  ReceivedTrainingInvitations              TrainingInvitation[]              @relation("TrainingInvitationInvitee")
+  SentTrainingInvitations                  TrainingInvitation[]              @relation("TrainingInvitationInviter")
+  ReceivedContestInvitations               ContestInvitation[]               @relation("ContestInvitationInvitee")
+  SentContestInvitations                   ContestInvitation[]               @relation("ContestInvitationInviter")
+  PendingTrainingRoundMemberships          TrainingRoundMember[]             @relation("TrainingRoundInvitedUser")
   AssignmentRecipients                     AssignmentRecipient[]
   ManuallyCompletedAssignmentProgress      AssignmentProblemProgress[]       @relation("AssignmentProgressManualCompleter")
   RatingAccounts                           RatingAccount[]

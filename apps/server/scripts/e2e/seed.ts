@@ -402,14 +402,10 @@ async function main() {
     await prisma.trainingSession.create({ data: {
       id: ids.trainingSession,
       title: 'E2E 教练训练',
-      description: '轮次、分组、草稿与提交测试',
-      sessionType: 'ACM',
-      status: 'READY',
+      description: '阶段、分组、草稿与提交测试',
       organizationId: ids.organization,
       createdBy: ids.principal,
-      scheduledStartAt: new Date(Date.now() + 60 * 60 * 1000),
-      totalDurationSeconds: 7200,
-      Groups: { create: { id: trainingGroupId, name: '默认组', orderIndex: 0 } },
+      requestKey: 'e2e-training-session-request',
       Problems: { create: {
         id: trainingSessionProblemId,
         problemId: ids.problem,
@@ -417,13 +413,29 @@ async function main() {
         titleSnapshot: 'E2E A Plus B',
         statementsSnapshot: [{ type: 'statement', format: 'markdown', language: 'zh', content: '# E2E A Plus B\n\nRead two integers and print their sum.', fileUrl: null }],
       } },
-      Rounds: { create: { id: trainingRoundId, name: '第一轮', orderIndex: 0, lifecycle: 'PENDING' } },
+      Rounds: { create: {
+        id: trainingRoundId,
+        name: '第一阶段',
+        orderIndex: 0,
+        lifecycle: 'PENDING',
+        timeLimitSeconds: 7200,
+        requestKey: 'e2e-training-stage-request',
+        Groups: { create: { id: trainingGroupId, name: '默认组', orderIndex: 0, format: 'ACM' } },
+      } },
     } })
     await prisma.trainingSessionParticipant.create({ data: {
       id: 'e2e-training-participant',
       sessionId: ids.trainingSession,
       userId: ids.campusStudent,
+      joinSource: 'direct',
+    } })
+    await prisma.trainingRoundMember.create({ data: {
+      id: 'e2e-training-round-member',
+      roundId: trainingRoundId,
       groupId: trainingGroupId,
+      participantId: 'e2e-training-participant',
+      status: 'confirmed',
+      confirmedAt: new Date(),
     } })
     await prisma.trainingRoundProblemAssignment.create({ data: {
       id: 'e2e-training-round-assignment',
@@ -431,6 +443,7 @@ async function main() {
       groupId: trainingGroupId,
       sessionProblemId: trainingSessionProblemId,
       orderIndex: 0,
+      alias: 'A',
     } })
 
     await prisma.problemList.create({

@@ -75,6 +75,7 @@ export async function listMyHomeworks(actor: DashboardActor) {
 export async function listMyContests(actor: DashboardActor) {
   const teamIds = await currentTeamIds(actor)
   const contests = await listContestsForDashboard({
+    userId: actor.userId,
     teamIds,
     resourceScope: actor.resourceScope,
     organizationId: actor.organizationId,
@@ -105,6 +106,7 @@ export async function getMyPersonalOverview(actor: DashboardActor) {
       take: 5,
     }),
     listContestsForDashboard({
+      userId: actor.userId,
       teamIds,
       resourceScope: 'personal',
       organizationId: null,

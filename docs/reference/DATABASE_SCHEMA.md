@@ -64,7 +64,8 @@ source_of_truth: apps/server/prisma/schema.prisma
 | `CaritsLedgerEntry` | 交易内按账户聚合的双向分录；posted 后不得追加、修改或删除 |
 | `CaritsTransaction` | 平衡的 Carits 交易、幂等业务引用、请求指纹及冲正关系；同键差异载荷必须拒绝 |
 | `Contest` | 唯一比赛聚合；以独立 `publicId` 支持数字路由，并直接拥有题目、参赛者、生命周期、Rating 配置、最终榜单快照和结算批次 |
-| `ContestParticipant` | 比赛参赛者与 Rating 锁定事实；保存比赛内用户身份、组织快照、处置状态和首交时间 |
+| `ContestParticipant` | 私有比赛的明确访问事实与 Rating 锁定事实；保存用户、访问来源/状态、组织快照、处置状态和首交时间，成员离开范围后历史访问不被反推删除 |
+| `ContestInvitation` | 私有比赛邀请；保存受邀用户、邀请人、有效期和接受/拒绝/取消状态，接受后转为明确参赛访问事实 |
 | `ContestProblem` | 比赛题目；固定 Canonical Problem、Stable Reader/hash/fence、序号、别名与内容快照，不关联 TrainingProblem |
 | `ContestProblemScore` | 以 Prisma schema 为准 |
 | `ContestRecord` | 活动记录；普通训练使用 `trainingId`，比赛使用 `canonicalContestId`，数据库约束每行只能归属一类活动 |
@@ -186,19 +187,22 @@ source_of_truth: apps/server/prisma/schema.prisma
 | `TeamOperationLog` | 以 Prisma schema 为准 |
 | `TeamProblemList` | 以 Prisma schema 为准 |
 | `TestdataFile` | 以 Prisma schema 为准 |
-| `TrainingSession` | 训练聚合根；保存范围、赛制、READY/RUNNING/PAUSED/ENDED/ARCHIVED 生命周期、总时长、有效运行时间和 currentRoundId |
-| `TrainingSessionProblem` | Session 内稳定题目身份；同一 sessionId + problemId 唯一，移出和重加分配不改变历史身份 |
-| `TrainingSessionRound` | 有序课堂轮次；生命周期为 PENDING/RUNNING/ENDED，保存独立计时和结束原因 |
-| `TrainingRoundProblemAssignment` | Round × Group × SessionProblem 的有效题集分配与顺序 |
-| `TrainingSessionGroup` | 整场训练的稳定分组 |
-| `TrainingSessionGroupChange` | 学员跨稳定分组的审计记录 |
-| `TrainingSessionParticipant` | 学员、当前 groupId、当前题目、心跳和有效活跃时间 |
-| `TrainingSessionProblemProgress` | Participant × SessionProblem 的稳定进度，换组或题目暂时移出不删除 |
-| `TrainingSessionCommand` | 带会话单调序号的课堂控制命令审计 |
+| `TrainingSession` | 持久训练容器；只保存范围、标题、创建人、当前阶段指针与并发 revision，不保存全局赛制、总时长或结束/归档生命周期 |
+| `TrainingSessionProblem` | Session 内稳定题目身份；同一 sessionId + problemId 唯一，阶段删题与重加不改变历史身份 |
+| `TrainingSessionRound` | 有序训练阶段；生命周期为 PENDING/RUNNING/PAUSED/ENDED，独立保存时限、累计有效运行时间和结束原因 |
+| `TrainingSessionGroup` | 阶段内分组；绑定 roundId，并独立保存该组 OI/IOI/ACM 赛制 |
+| `TrainingRoundMember` | 阶段内的学员分组安排；连接稳定 Participant 或尚未接受邀请的用户，并保存确认状态 |
+| `TrainingRoundProblemAssignment` | Stage × Group × SessionProblem 的当前有效题集、组内别名与顺序 |
+| `TrainingRoundProblemAccess` | 阶段开始后向学员授予的不可变题目访问事实；用于历史题面、草稿、提交和进度恢复 |
+| `TrainingInvitation` | 训练邀请；保存受邀用户、邀请人、有效期和响应状态，接受后生成稳定 Participant 访问事实 |
+| `TrainingSessionGroupChange` | 学员在指定阶段跨组调整的审计记录，保存来源组、目标组、原因和操作人 |
+| `TrainingSessionParticipant` | 训练容器内稳定参训资格；保存访问来源/状态、当前题目、心跳和有效活跃时间，不承担当前阶段分组 |
+| `TrainingSessionProblemProgress` | Participant × SessionProblem 的稳定进度，换阶段、换组或题目暂时移出均不删除 |
+| `TrainingSessionCommand` | 带训练单调序号的阶段与课堂控制命令审计 |
 | `TrainingSessionOverlay` | 面向全员、分组或用户的运行期聚焦覆盖 |
-| `TrainingSessionProblemDraft` | Participant × SessionProblem 代码草稿 |
+| `TrainingSessionProblemDraft` | Participant × SessionProblem 稳定代码草稿 |
 | `TrainingSessionScoreEvent` | 训练提交产生的幂等分数事件 |
-| `TrainingSessionEvent` | SSE 补偿使用的会话单调持久事件 |
+| `TrainingSessionEvent` | SSE 补偿使用的训练单调持久事件 |
 | `ContestRatingConfig` | 比赛开始前可配置、开始或首交时冻结的 Contest Rating 规则快照 |
 | `User` | 全局账号、密码摘要、状态与会话撤销代数；不保存学校身份 |
 | `UserProblemContent` | 用户独立题面版本与兼容题解；题面按名称软删除并使用 private/public 可见性 |
@@ -207,6 +211,10 @@ source_of_truth: apps/server/prisma/schema.prisma
 | `UserStatusLog` | 以 Prisma schema 为准 |
 | `carits_sequence` | 以 Prisma schema 为准 |
 
-## Training Engine V3 表约束
+## 训练阶段容器表约束
 
-`TrainingSessionProblem` 通过 `sessionId + problemId` 唯一约束保证稳定身份。`TrainingRoundProblemAssignment` 通过轮次、分组、稳定训练题目建立唯一分配，并以 `active` 和 `orderIndex` 表示当前题集。服务层保证一个 Session 同时至多一个 RUNNING Round，`currentRoundId` 必须指向本 Session 的运行轮次。Participant、Progress、Draft、ScoreEvent、Overlay 和 Submission 均引用稳定 SessionProblem，不引用轮次分配。
+`TrainingSession` 是可长期追加阶段的容器，不拥有赛制、总时间或可结束状态。`TrainingSessionRound` 是唯一运行生命周期边界；服务层保证一个 Session 同时至多一个 `RUNNING` 或 `PAUSED` 阶段，`currentRoundId` 只能指向本 Session 的活动阶段。
+
+`TrainingSessionProblem` 通过 `sessionId + problemId` 唯一约束保证稳定题目身份。`TrainingRoundProblemAssignment` 通过阶段、分组、稳定题目建立唯一分配，并以 `active` 与 `orderIndex` 表示该组当前题集；组级 `format` 决定 OI、IOI 或 ACM 排名语义。
+
+`TrainingSessionParticipant` 只表达训练资格，`TrainingRoundMember` 表达具体阶段的分组安排。阶段开始时生成 `TrainingRoundProblemAccess` 不可变授权，后续移题、换组或结束阶段不得删除该历史事实。Progress、Draft、ScoreEvent、Overlay 与 Submission 均引用稳定 SessionProblem，而不引用可变的题目分配行。

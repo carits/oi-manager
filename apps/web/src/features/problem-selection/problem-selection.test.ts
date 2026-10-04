@@ -143,30 +143,41 @@ Baekjoon | 28057 | 1 | AN
   it('keeps contest and training creation task-oriented instead of wizard/table driven', () => {
     const contest = read('../contest/ui/ContestFormModal.tsx')
     const training = read('../training-session/ui/TrainingSetupDialog.tsx')
+    const stageEditor = read('../training-session/ui/TrainingStageEditor.tsx')
     expect(contest).not.toContain('wizardSteps')
     expect(contest).not.toContain('TableRoot')
     expect(contest).toContain('ProblemListEditor')
     expect(contest).toContain('aliasLabel="别名"')
-    expect(training).toContain('problemSetupSection')
-    expect(training).toContain('ProblemListEditor')
-    expect(training).toContain('aliasLabel="别名"')
+    expect(training).toContain('TrainingStageEditor')
+    expect(training).not.toContain('wizardSteps')
+    expect(training).not.toContain('TableRoot')
+    expect(stageEditor).toContain('ProblemListEditor')
+    expect(stageEditor).toContain('aliasLabel="别名"')
   })
   it('uses the row-first list editor for creation and keeps the legacy selector only in older secondary entry points', () => {
-    const editorPaths = [
+    const directEditorPaths = [
       '../contest/ui/ContestFormModal.tsx',
       '../assignment/ui/AssignmentWorkspace.tsx',
-      '../training-session/ui/TrainingSetupDialog.tsx',
-      '../training-session/ui/TrainingSessionWorkspace.tsx',
+      '../training-session/ui/TrainingStageEditor.tsx',
     ]
-    const sources = editorPaths.map(read)
-    for (const source of sources) {
+    const directSources = directEditorPaths.map(read)
+    for (const source of directSources) {
       expect(source).toContain('ProblemListEditor')
       expect(source).not.toContain('ProblemReferenceSelector')
       expect(source).not.toContain('QuickProblemInput')
       expect(source).not.toContain('/api/resolve-problems')
     }
-    expect(sources[2]).toContain('dataRequirement="training"')
-    expect(sources[3]).toContain('dataRequirement="training"')
+    expect(directSources[2]).toContain('dataRequirement="training"')
+    for (const path of [
+      '../training-session/ui/TrainingSetupDialog.tsx',
+      '../training-session/ui/TrainingSessionWorkspace.tsx',
+    ]) {
+      const source = read(path)
+      expect(source).toContain('TrainingStageEditor')
+      expect(source).not.toContain('ProblemReferenceSelector')
+      expect(source).not.toContain('QuickProblemInput')
+      expect(source).not.toContain('/api/resolve-problems')
+    }
     const secondary = read('../problem/ui/ProblemListDetailPage.tsx')
     expect(secondary).toContain('ProblemReferenceSelector')
     expect(secondary).toContain('dataRequirement="none"')

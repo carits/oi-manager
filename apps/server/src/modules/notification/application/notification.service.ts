@@ -54,6 +54,8 @@ async function resolveNotificationRows(
   const teamInvitationIds = rows.filter(row => row.type === 'team_invitation').map(row => row.sourceId)
   const joinRequestIds = rows.filter(row => row.type === 'team_join_request').map(row => row.sourceId)
   const organizationInvitationIds = rows.filter(row => row.type === 'organization_invitation').map(row => row.sourceId)
+  const trainingInvitationIds = rows.filter(row => row.type === 'training_invitation').map(row => row.sourceId)
+  const contestInvitationIds = rows.filter(row => row.type === 'contest_invitation').map(row => row.sourceId)
   const joinApplicationIds = rows.filter(row => row.type === 'organization_join_application_received').map(row => row.sourceId)
   const creationApplicationIds = rows.filter(row => row.type === 'organization_creation_application_received').map(row => row.sourceId)
   const rowOrganizationIds = [...new Set(rows.flatMap(row => {
@@ -61,7 +63,7 @@ async function resolveNotificationRows(
     const match = row.contextKey.match(/^organization:(.+)$/)
     return match ? [match[1]] : []
   }))]
-  const [teamMembers, administratorMemberships, organizationInvitations, joinApplications, creationApplications, organizations] = await Promise.all([
+  const [teamMembers, administratorMemberships, organizationInvitations, trainingInvitations, contestInvitations, joinApplications, creationApplications, organizations] = await Promise.all([
     teamInvitationIds.length || joinRequestIds.length
       ? prisma.teamMember.findMany({
           where: { id: { in: [...teamInvitationIds, ...joinRequestIds] } },
@@ -84,6 +86,14 @@ async function resolveNotificationRows(
     organizationInvitationIds.length ? prisma.organizationInvitation.findMany({
       where: { id: { in: organizationInvitationIds }, userId: user.userId }, select: { id: true, status: true, expiresAt: true },
     }) : [],
+    trainingInvitationIds.length ? prisma.trainingInvitation.findMany({
+      where: { id: { in: trainingInvitationIds }, inviteeUserId: user.userId },
+      select: { id: true, status: true, expiresAt: true },
+    }) : [],
+    contestInvitationIds.length ? prisma.contestInvitation.findMany({
+      where: { id: { in: contestInvitationIds }, inviteeUserId: user.userId },
+      select: { id: true, status: true, expiresAt: true, Contest: { select: { endAt: true } } },
+    }) : [],
     joinApplicationIds.length ? prisma.organizationJoinApplication.findMany({
       where: {
         id: { in: joinApplicationIds },
@@ -100,6 +110,8 @@ async function resolveNotificationRows(
   const teamMemberById = new Map(teamMembers.map(member => [member.id, member]))
   const administratorTeamIds = new Set(administratorMemberships.map(member => member.teamId))
   const organizationInvitationById = new Map(organizationInvitations.map(invitation => [invitation.id, invitation]))
+  const trainingInvitationById = new Map(trainingInvitations.map(invitation => [invitation.id, invitation]))
+  const contestInvitationById = new Map(contestInvitations.map(invitation => [invitation.id, invitation]))
   const joinApplicationById = new Map(joinApplications.map(application => [application.id, application]))
   const creationApplicationById = new Map(creationApplications.map(application => [application.id, application]))
   const actionableIds = new Set(rows.flatMap(row => {
@@ -122,6 +134,14 @@ async function resolveNotificationRows(
       const invitation = organizationInvitationById.get(row.sourceId)
       return invitation?.status === 'pending' && (!invitation.expiresAt || invitation.expiresAt > new Date()) ? [row.id] : []
     }
+    if (row.type === 'training_invitation') {
+      const invitation = trainingInvitationById.get(row.sourceId)
+      return invitation?.status === 'pending' && invitation.expiresAt > new Date() ? [row.id] : []
+    }
+    if (row.type === 'contest_invitation') {
+      const invitation = contestInvitationById.get(row.sourceId)
+      return invitation?.status === 'pending' && invitation.expiresAt > new Date() && Boolean(invitation.Contest.endAt && invitation.Contest.endAt > new Date()) ? [row.id] : []
+    }
     if (row.type === 'organization_join_application_received') {
       return joinApplicationById.get(row.sourceId)?.status === 'pending' ? [row.id] : []
     }
@@ -131,7 +151,7 @@ async function resolveNotificationRows(
     return []
   }))
   const staleIds = rows.filter(row =>
-    ['team_invitation', 'team_join_request', 'organization_invitation', 'organization_join_application_received', 'organization_creation_application_received'].includes(row.type) &&
+    ['team_invitation', 'team_join_request', 'organization_invitation', 'training_invitation', 'contest_invitation', 'organization_join_application_received', 'organization_creation_application_received'].includes(row.type) &&
     !actionableIds.has(row.id) && !row.readAt).map(row => row.id)
   const markedAt = new Date()
   if (staleIds.length) {
@@ -146,7 +166,7 @@ async function resolveNotificationRows(
     organizationName: organizationId ? organizationById.get(organizationId) || null : null,
     readAt: staleSet.has(row.id) ? markedAt : row.readAt,
     actionable: actionableIds.has(row.id),
-    actions: !actionableIds.has(row.id) ? [] : row.type === 'organization_invitation' || row.type === 'team_invitation'
+    actions: !actionableIds.has(row.id) ? [] : ['organization_invitation', 'team_invitation', 'training_invitation', 'contest_invitation'].includes(row.type)
       ? [{ key: 'decline', label: '拒绝', style: 'secondary' }, { key: 'accept', label: '接受', style: 'primary' }]
       : row.type === 'organization_join_application_received' || row.type === 'organization_creation_application_received'
         ? [{ key: 'view', label: '查看', style: 'primary' }]

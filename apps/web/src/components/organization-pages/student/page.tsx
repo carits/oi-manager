@@ -18,7 +18,8 @@ interface TaskItem { id: string; title: string; openAt: string; dueAt: string; c
 interface AssignmentPayload { items: TaskItem[]; pagination: { total: number }; statusCounts?: Record<string, number> }
 interface SubmissionItem { id: number; problemId: string; result: string; submittedAt: string }
 interface SubmissionPayload { submissions?: SubmissionItem[]; total?: number }
-interface TrainingItem { id: string; title: string; status: string; scheduledStartAt?: string | null; problemCount?: number }
+interface TrainingItem { id: string; title: string; state: 'IDLE' | 'RUNNING' | 'PAUSED'; problemCount?: number; stageCount?: number; currentRound?: { name: string; lifecycle: string } | null }
+interface TrainingPayload { items: TrainingItem[] }
 interface ContestItem { id: number; title: string; startTime: string; endTime: string; problemCount: number }
 
 function taskStatus(task: TaskItem) {
@@ -37,7 +38,7 @@ export default function StudentPage() {
   const { organizationId } = useParams<{ organizationId?: string }>()
   const pathPrefix = currentWorkspacePrefix(pathname, '/personal')
   const homeworkResource = useResource<AssignmentPayload>(organizationId ? `/api/assignments?organizationId=${organizationId}&pageSize=100` : null, { sessionKey, dedupingInterval: 30000 })
-  const trainingResource = useResource<TrainingItem[]>(organizationId ? `/api/training-sessions?organizationId=${organizationId}` : null, { sessionKey, dedupingInterval: 30000 })
+  const trainingResource = useResource<TrainingPayload>(organizationId ? `/api/training-sessions?organizationId=${organizationId}` : null, { sessionKey, dedupingInterval: 30000 })
   const contestResource = useResource<ContestItem[]>(organizationId ? `/api/organizations/${organizationId}/members/activities/contests` : null, { sessionKey, dedupingInterval: 30000 })
   const submissionResource = useResource<SubmissionPayload>('/api/submissions?page=1&pageSize=5', { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 15000 })
   const homeworks = homeworkResource.data?.items || []
@@ -49,11 +50,11 @@ export default function StudentPage() {
     href: `${pathPrefix}/homeworks/${task.id}`, actionLabel: task.status === 'SCHEDULED' ? '作业即将开始' : task.status === 'OVERDUE' ? '作业迟交期' : '继续作业',
     actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount, detail: `${task.problemCount} 道题 · 截止 ${deadline(task.dueAt)}`,
   }))
-  const trainingTasks: LearningTask[] = (trainingResource.data || []).filter(item => ['READY', 'RUNNING', 'PAUSED'].includes(item.status)).map(item => ({
-    id: `training-${item.id}`, type: 'training', title: item.title, status: item.status,
-    href: `${pathPrefix}/training-sessions/${item.id}`, actionLabel: item.status === 'READY' ? '训练尚未开始' : '继续训练',
-    actionAt: item.scheduledStartAt, problemCount: item.problemCount,
-    detail: item.status === 'READY' ? `${item.problemCount || 0} 道题 · ${item.scheduledStartAt ? deadline(item.scheduledStartAt) + ' 开始' : '等待老师开始'}` : `${item.problemCount || 0} 道题 · 训练进行中`,
+  const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => ({
+    id: `training-${item.id}`, type: 'training', title: item.title, status: item.state,
+    href: `${pathPrefix}/training-sessions/${item.id}`, actionLabel: item.state === 'IDLE' ? '等待下一阶段' : item.state === 'PAUSED' ? '阶段已暂停' : '继续训练',
+    problemCount: item.problemCount,
+    detail: item.currentRound ? `${item.currentRound.name} · ${item.problemCount || 0} 道训练题` : `${item.stageCount || 0} 个阶段 · 等待教师开始`,
   }))
   const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => ({
     id: `contest-${item.id}`, type: 'contest', title: item.title, status: new Date(item.startTime).getTime() <= now ? 'ONGOING' : 'SCHEDULED',
@@ -79,7 +80,7 @@ export default function StudentPage() {
   const homeworkCountKnown = homeworkResource.data !== undefined || ['ready', 'empty'].includes(homeworkResource.state.state)
   const activeCountDisplay = homeworkCountKnown ? activeCount : '—'
   const pendingTaskCountDisplay = learningFeed.status === 'ready'
-    ? ((trainingResource.data?.length || 0) >= 100 ? `${pendingTaskCount}+` : pendingTaskCount)
+    ? ((trainingResource.data?.items.length || 0) >= 100 ? `${pendingTaskCount}+` : pendingTaskCount)
     : pendingTaskCount > 0 ? `${pendingTaskCount}+` : '—'
 
   return (

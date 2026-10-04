@@ -70,7 +70,7 @@ describe('organization contest contract', () => {
       expect((await organizationRequest('get', contestsUrl(), tokenFor(platformAdmin))).status).toBe(403)
     })
 
-    it('returns school contests and only team contests visible through active membership', async () => {
+    it('returns only contests in the student explicit participant list', async () => {
       const schoolContest = await createTestSchoolContest({ organizationId: schoolA.organizationId!, createdBy: teacher.user.id, title: 'School contest' })
       const visibleTeam = await createTestTeam({ organizationId: schoolA.organizationId!, ownerId: student.user.id, ownerType: 'student' })
       const hiddenTeam = await createTestTeam({ organizationId: schoolA.organizationId! })
@@ -80,15 +80,26 @@ describe('organization contest contract', () => {
       await createTestSchoolContest({
         organizationId: schoolA.organizationId!, teamId: hiddenTeam.id, createdBy: teacher.user.id, title: 'Hidden team contest',
       })
+      await prisma.contestParticipant.createMany({
+        data: [schoolContest, visibleTeamContest].map(contest => ({
+          id: crypto.randomUUID(),
+          contestId: contest.id,
+          userId: student.user.id,
+          userType: 'student',
+          organizationIdSnapshot: schoolA.organizationId,
+          accessStatus: 'active',
+          accessSource: 'direct',
+        })),
+      })
 
       const response = await organizationRequest('get', contestsUrl(), tokenFor(student), schoolA.organizationId!)
       expect(response.status).toBe(200)
       expect(response.body.data.map((item: { id: number }) => item.id)).toEqual(
-        expect.arrayContaining([schoolContest.publicId, visibleTeamContest.publicId]),
+        expect.arrayContaining([schoolContest.id, visibleTeamContest.id]),
       )
       expect(response.body.data.map((item: { title: string }) => item.title)).not.toContain('Hidden team contest')
-      expect(response.body.data.find((item: { id: number }) => item.id === schoolContest.publicId).source).toBe('school')
-      expect(response.body.data.find((item: { id: number }) => item.id === visibleTeamContest.publicId).source).toBe('team')
+      expect(response.body.data.find((item: { id: number }) => item.id === schoolContest.id).source).toBe('school')
+      expect(response.body.data.find((item: { id: number }) => item.id === visibleTeamContest.id).source).toBe('team')
     })
     it('computes status from timestamps instead of trusting the stored status', async () => {
       const contest = await createTestSchoolContest({
@@ -99,13 +110,14 @@ describe('organization contest contract', () => {
         endTime: new Date(Date.now() + 60_000),
       })
       const response = await organizationRequest('get', contestsUrl(), tokenFor(teacher), schoolA.organizationId!)
-      expect(response.body.data.find((item: { id: number }) => item.id === contest.publicId).status).toBe('ongoing')
+      expect(response.body.data.find((item: { id: number }) => item.id === contest.id).status).toBe('ongoing')
     })
   })
 
   describe('POST /api/organizations/:organizationId/members/activities/contests', () => {
-    const validBody = () => ({
+    const validBody = (requestedAction: 'DIRECT' | 'INVITE' = 'INVITE') => ({
       title: '  Current organization contest  ',
+      participants: [{ userId: student.user.id, requestedAction }],
       format: 'icpc',
       startTime: new Date(Date.now() + 60_000).toISOString(),
       endTime: new Date(Date.now() + 120_000).toISOString(),
@@ -113,7 +125,7 @@ describe('organization contest contract', () => {
 
     it.each(['teacher', 'principal'] as const)('allows a local %s and fixes the organization scope', async role => {
       const actor = role === 'teacher' ? teacher : principal
-      const response = await organizationRequest('post', contestsUrl(), tokenFor(actor), schoolA.organizationId!).send(validBody())
+      const response = await organizationRequest('post', contestsUrl(), tokenFor(actor), schoolA.organizationId!).send(validBody(role === 'principal' ? 'DIRECT' : 'INVITE'))
       expect(response.status).toBe(201)
       expect(response.body.data).toMatchObject({
         title: 'Current organization contest',
@@ -123,6 +135,13 @@ describe('organization contest contract', () => {
         teamId: null,
         createdBy: actor.user.id,
       })
+      if (role === 'teacher') {
+        const [contest, invitation] = await Promise.all([
+          prisma.contest.findUniqueOrThrow({ where: { id: response.body.data.id } }),
+          prisma.contestInvitation.findFirstOrThrow({ where: { contestId: response.body.data.id, inviteeUserId: student.user.id } }),
+        ])
+        expect(invitation.expiresAt.getTime()).toBeLessThanOrEqual(contest.endAt!.getTime())
+      }
     })
 
     it('rejects students, remote organizations and global admin workspaces', async () => {
@@ -209,14 +228,115 @@ describe('organization contest contract', () => {
       expect(await isOrganizationContestAdmin(otherTeacher.user.id, schoolA.organizationId!, teacher.user.id)).toBe(false)
     })
 
-    it('uses organizationId as the only organization contest ownership key', async () => {
-      const training = { teamId: null, organizationId: schoolA.organizationId! }
-      expect(await canAccessContest(student.user.id, training)).toBe(true)
-      expect(await canAccessContest(remoteTeacher.user.id, training)).toBe(false)
-      expect(await canAccessContest(student.user.id, { teamId: null, organizationId: null })).toBe(false)
-      expect(await canManageContest(principal.user.id, { ...training, createdBy: teacher.user.id })).toBe(true)
-      expect(await canManageContest(teacher.user.id, { ...training, createdBy: teacher.user.id })).toBe(true)
-      expect(await canManageContest(otherTeacher.user.id, { ...training, createdBy: teacher.user.id })).toBe(false)
+    it('uses the explicit participant fact for access even after organization membership ends', async () => {
+      const contest = await createTestSchoolContest({
+        organizationId: schoolA.organizationId!,
+        createdBy: teacher.user.id,
+        title: 'Explicit roster contest',
+      })
+      const resource = {
+        id: contest.id,
+        teamId: null,
+        organizationId: schoolA.organizationId!,
+        createdBy: teacher.user.id,
+        scope: 'campus',
+      }
+      expect(await canAccessContest(student.user.id, resource)).toBe(false)
+      await prisma.contestParticipant.create({
+        data: {
+          id: crypto.randomUUID(), contestId: contest.id, userId: student.user.id,
+          userType: 'student', organizationIdSnapshot: schoolA.organizationId,
+          accessStatus: 'active', accessSource: 'direct',
+        },
+      })
+      expect(await canAccessContest(student.user.id, resource)).toBe(true)
+      expect(await canAccessContest(otherTeacher.user.id, resource)).toBe(false)
+      await prisma.organizationMembership.updateMany({
+        where: { organizationId: schoolA.organizationId!, userId: student.user.id },
+        data: { status: 'archived' },
+      })
+      expect(await canAccessContest(student.user.id, resource)).toBe(true)
+      expect(await canManageContest(principal.user.id, resource)).toBe(true)
+      expect(await canManageContest(teacher.user.id, resource)).toBe(true)
+      expect(await canManageContest(otherTeacher.user.id, resource)).toBe(false)
+    })
+
+    it('accepts one contest invitation, creates explicit access, and preserves it after leaving school', async () => {
+      const contest = await createTestSchoolContest({
+        organizationId: schoolA.organizationId!,
+        createdBy: teacher.user.id,
+        title: 'Invitation contest',
+        endTime: new Date(Date.now() + 3_600_000),
+      })
+      const invitation = await prisma.contestInvitation.create({
+        data: {
+          id: crypto.randomUUID(), contestId: contest.id, inviteeUserId: student.user.id,
+          invitedBy: teacher.user.id, expiresAt: new Date(Date.now() + 1_800_000),
+        },
+      })
+      expect(await canAccessContest(student.user.id, contest)).toBe(false)
+      const response = await request(app)
+        .post(`/api/contest-invitations/${invitation.id}/actions`)
+        .set('Cookie', `oi_session=${tokenFor(student)}`)
+        .send({ action: 'ACCEPT' })
+      expect(response.status).toBe(200)
+      expect(response.body.data.status).toBe('accepted')
+      expect(await canAccessContest(student.user.id, contest)).toBe(true)
+      await prisma.organizationMembership.updateMany({
+        where: { organizationId: schoolA.organizationId!, userId: student.user.id },
+        data: { status: 'archived' },
+      })
+      expect(await canAccessContest(student.user.id, contest)).toBe(true)
+    })
+
+    it('rejects, expires, and closes contest invitations without granting access', async () => {
+      const rejectedContest = await createTestSchoolContest({
+        organizationId: schoolA.organizationId!, createdBy: teacher.user.id, title: 'Rejected invitation',
+      })
+      const rejected = await prisma.contestInvitation.create({
+        data: {
+          id: crypto.randomUUID(), contestId: rejectedContest.id, inviteeUserId: student.user.id,
+          invitedBy: teacher.user.id, expiresAt: new Date(Date.now() + 1_800_000),
+        },
+      })
+      const rejectResponse = await request(app)
+        .post(`/api/contest-invitations/${rejected.id}/actions`)
+        .set('Cookie', `oi_session=${tokenFor(student)}`)
+        .send({ action: 'REJECT' })
+      expect(rejectResponse.status).toBe(200)
+      expect(await canAccessContest(student.user.id, rejectedContest)).toBe(false)
+
+      const expiredContest = await createTestSchoolContest({
+        organizationId: schoolA.organizationId!, createdBy: teacher.user.id, title: 'Expired invitation',
+      })
+      const expired = await prisma.contestInvitation.create({
+        data: {
+          id: crypto.randomUUID(), contestId: expiredContest.id, inviteeUserId: student.user.id,
+          invitedBy: teacher.user.id, expiresAt: new Date(Date.now() - 1_000),
+        },
+      })
+      const expiredResponse = await request(app)
+        .post(`/api/contest-invitations/${expired.id}/actions`)
+        .set('Cookie', `oi_session=${tokenFor(student)}`)
+        .send({ action: 'ACCEPT' })
+      expect(expiredResponse.status).toBe(409)
+
+      const endedContest = await createTestSchoolContest({
+        organizationId: schoolA.organizationId!, createdBy: teacher.user.id, title: 'Ended invitation',
+        endTime: new Date(Date.now() - 1_000), status: 'finished',
+      })
+      const ended = await prisma.contestInvitation.create({
+        data: {
+          id: crypto.randomUUID(), contestId: endedContest.id, inviteeUserId: student.user.id,
+          invitedBy: teacher.user.id, expiresAt: new Date(Date.now() + 1_800_000),
+        },
+      })
+      const endedResponse = await request(app)
+        .post(`/api/contest-invitations/${ended.id}/actions`)
+        .set('Cookie', `oi_session=${tokenFor(student)}`)
+        .send({ action: 'ACCEPT' })
+      expect(endedResponse.status).toBe(409)
+      expect(await canAccessContest(student.user.id, endedContest)).toBe(false)
     })
   })
 

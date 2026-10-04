@@ -19,10 +19,11 @@ import {
   listPlatformContests,
   listTeamContests,
   startContest,
-  ContestCrudError,
   updateContest,
   updateContestEndTime,
 } from './application/contest-crud.service'
+import { ContestCrudError } from './contest.errors'
+import { actOnContestInvitation, listContestParticipantCandidates } from './application/contest-roster.service'
 
 export const contestCrudRouter = Router()
 
@@ -35,6 +36,24 @@ function sendContestError(error: unknown, res: any) {
     message: error.message,
   })
 }
+
+contestCrudRouter.post('/contest-participant-candidates', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    return res.json({ success: true, data: await listContestParticipantCandidates(req.user!.userId, req.body || {}) })
+  } catch (error) {
+    return sendContestError(error, res)
+  }
+}, '查询参赛学生失败'))
+
+contestCrudRouter.post('/contest-invitations/:invitationId/actions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const action = String(req.body?.action || '').toUpperCase()
+    if (action !== 'ACCEPT' && action !== 'REJECT') throw new ContestCrudError(422, 'CONTEST_INVITATION_ACTION_INVALID', '邀请操作无效')
+    return res.json({ success: true, data: await actOnContestInvitation(req.user!.userId, req.params.invitationId, action) })
+  } catch (error) {
+    return sendContestError(error, res)
+  }
+}, '处理比赛邀请失败'))
 
 contestCrudRouter.get('/platform-contests', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {

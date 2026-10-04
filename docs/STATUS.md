@@ -1,21 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer, docker-compose.yml, Prisma schema, Playwright configuration
 ---
 
-## 2026-10-04 训练创建分组与三赛制收敛
+## 2026-10-05 训练阶段容器与私有比赛显式名单候选
 
-- 创建页现按“基本信息 / 参加学生 / 训练分组 / 赛制与总时间 / 第一轮题目”组织；默认一个“全班”组，支持创建期移动学生和为每个组独立配置第一轮题目。
-- 数据库、Contracts、Server 与 Web 只保留 OI、IOI、ACM；排名分别采用最后已完成分数、历史最高已完成分数和 ACM 通过数/罚时。
-- 创建接口对名单、组名、成员唯一性、题目并集和组级题集执行严格原子校验；浏览器专项已验证双组不同题集与 `390×844` 无页面横向溢出。
-
-## 2026-10-04 Training V3 硬切完成
-
-- 训练数据模型和产品入口只保留 V3：稳定 SessionProblem、Round、Group 与 Round × Group 题目分配；开发环境没有需要兼容的旧数据或旧流量。
-- 结构变更、课堂命令和调度任务均使用训练级事务锁与 revision CAS；Web 已接入 SSE，分组题集不同时教师可切换榜单，学生不能跨组读取。
-- Contracts、Server、Web 类型检查通过；训练服务端与 API Contract 44/44、Web 单元测试 392/392、训练真实浏览器 13/13 通过。
+- 训练已在开发分支收敛为“长期容器 + 完整阶段”：训练不再拥有全局赛制、总时长、结束或归档；每个阶段独立保存时长、分组、成员、组级 OI/IOI/ACM 和题目。
+- 首阶段与后续阶段复用同一完整编辑器；待执行阶段对学生隐藏，阶段启动生成不可变历史题目授权，旧题移除或学生换组后仍保留合法历史只读访问。
+- 校园私有训练和比赛均使用明确参与关系与活动邀请；当前团队或校园成员身份不能自动开放旧活动，接受邀请前不能读取保密内容。
+- 隔离迁移演练、Contracts/Server/Web 类型检查、训练和比赛权限测试通过；Chromium 真实训练页面 12/12 通过。当前尚未执行生产迁移或部署。
 
 ## 2026-10-01 HTTPS 证书恢复
 

@@ -1,10 +1,10 @@
-export type TrainingListStatus = 'active' | 'upcoming' | 'completed'
+export type TrainingListStatus = 'RUNNING' | 'PAUSED' | 'IDLE'
 
 export interface TrainingListQueryInput {
   organizationId?: string
   fixedTeamId?: string
   selectedTeamId?: string
-  statusGroup: TrainingListStatus
+  state: TrainingListStatus
   page: number
   pageSize: number
   keyword?: string
@@ -16,7 +16,7 @@ export function resolveTrainingListTeamId(fixedTeamId?: string, queryTeamId?: st
 
 export function buildTrainingListQuery(input: TrainingListQueryInput): Record<string, string> {
   const query: Record<string, string> = {
-    statusGroup: input.statusGroup,
+    state: input.state,
     page: String(input.page),
     pageSize: String(input.pageSize),
   }

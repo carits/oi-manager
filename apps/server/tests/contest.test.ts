@@ -107,6 +107,7 @@ describe('比赛创建权限测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '新比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -123,6 +124,7 @@ describe('比赛创建权限测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: 'Admin 创建的比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'ioi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -166,15 +168,23 @@ describe('比赛创建权限测试', () => {
 describe('比赛类型区分测试', () => {
   let schoolData: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
   let ownerUser: Awaited<ReturnType<typeof createTestUser>>
+  let studentUser: Awaited<ReturnType<typeof createTestUser>>
   let team: Awaited<ReturnType<typeof createTestTeam>>
   let ownerToken: string
 
   beforeEach(async () => {
     schoolData = await createTestSchoolWithPrincipal()
     ownerUser = await createTestUser({ organization: { role: 'teacher', organizationId: schoolData.school.organizationId! } })
+    studentUser = await createTestUser({ organization: { role: 'student', organizationId: schoolData.school.organizationId! } })
     team = await createTestTeam({
       organizationId: schoolData.school.organizationId!,
       ownerId: ownerUser.user.id
+    })
+    await prisma.teamMember.create({
+      data: {
+        id: crypto.randomUUID(), teamId: team.id, userId: studentUser.user.id,
+        userType: 'student', role: 'member', status: 'active', joinedAt: new Date(),
+      },
     })
     ownerToken = generateTestToken({ userId: ownerUser.user.id, username: ownerUser.user.username, accountRole: 'user' })
   })
@@ -198,6 +208,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '模拟赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -215,6 +226,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(now + 86400000).toISOString(),
@@ -240,6 +252,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '生命周期比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -281,6 +294,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '待编辑比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -317,6 +331,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '待删除比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),
@@ -340,6 +355,7 @@ describe('比赛类型区分测试', () => {
       .post(`/api/teams/${team.id}/contests`)
       .send({
         title: '题目命令比赛',
+        participants: [{ userId: studentUser.user.id, requestedAction: 'DIRECT' }],
         format: 'oi',
         type: 'contest',
         startTime: new Date(Date.now() + 86400000).toISOString(),

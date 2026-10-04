@@ -48,5 +48,19 @@ export async function respondToNotification(notification: UserNotification, acti
     const normalizedAction = action === 'decline' ? 'reject' : action
     return client.mutate<unknown>(`/api/teams/invitations/${encodeURIComponent(notification.sourceId)}/${normalizedAction}`, 'POST', {})
   }
+  if (notification.type === 'training_invitation') {
+    return client.mutate<unknown>(
+      `/api/training-invitations/${encodeURIComponent(notification.sourceId)}/actions`,
+      'POST',
+      { action: action === 'decline' ? 'REJECT' : 'ACCEPT' },
+    )
+  }
+  if (notification.type === 'contest_invitation') {
+    return client.mutate<unknown>(
+      `/api/contest-invitations/${encodeURIComponent(notification.sourceId)}/actions`,
+      'POST',
+      { action: action === 'decline' ? 'REJECT' : 'ACCEPT' },
+    )
+  }
   return client.mutate<unknown>(`/api/teams/join-requests/${encodeURIComponent(notification.sourceId)}/${action}`, 'POST', {})
 }

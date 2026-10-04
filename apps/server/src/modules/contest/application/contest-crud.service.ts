@@ -20,22 +20,14 @@ import {
   listPlatformContests as listCanonicalPlatformContests,
 } from '../../contest/contest-query.facade'
 import { resolveOrganizationAuthorization } from '../../authorization/capabilities'
+import { ContestCrudError } from '../contest.errors'
+import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from './contest-roster.service'
 import {
   createContestTx,
   deleteContestTx,
   transitionContestLifecycleTx,
   updateContestTx,
 } from '../../contest/contest-command.service'
-
-export class ContestCrudError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    public readonly code: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
 
 function fail(statusCode: number, code: string, message: string): never {
   throw new ContestCrudError(statusCode, code, message)
@@ -49,12 +41,23 @@ function parseDate(value: unknown, field: string) {
 
 export async function listTeamContests(params: { teamId: string; user: any; typeFilter?: string }) {
   const team = await teamService.assertTeamScope(params.teamId, params.user)
-  if (!await isTeamMember(params.user.userId, params.teamId)) {
-    fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看该团队比赛')
-  }
+  const [member, manager] = await Promise.all([
+    isTeamMember(params.user.userId, params.teamId),
+    isTeamAdmin(params.user.userId, params.teamId),
+  ])
+  if (!member && !manager) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看该团队比赛')
   const contests = await listCanonicalTeamContests(params.teamId, team.scope)
+  const allowedContestIds = manager ? new Set(contests.map(contest => contest.id)) : new Set((await prisma.contestParticipant.findMany({
+    where: {
+      contestId: { in: contests.map(contest => contest.id) },
+      userId: params.user.userId,
+      accessStatus: 'active',
+      accessRevokedAt: null,
+    },
+    select: { contestId: true },
+  })).map(item => item.contestId))
   const now = new Date()
-  return sortContestListForDisplay(contests.map(contest => ({
+  return sortContestListForDisplay(contests.filter(contest => allowedContestIds.has(contest.id)).map(contest => ({
     id: contest.id,
     title: contest.title,
     description: contest.description,
@@ -85,21 +88,39 @@ export async function createTeamContest(params: { teamId: string; user: any; inp
   const end = parseDate(endTime, '结束时间')
   if (end <= start) fail(400, 'INVALID_TIME_RANGE', '结束时间必须晚于开始时间')
   if (start <= new Date()) fail(400, 'START_TIME_IN_PAST', '开始时间不能早于当前时间')
-  const contest = await prisma.$transaction(tx => createContestTx(tx, {
+  const intents = Array.isArray(params.input.participants)
+    ? params.input.participants.map((item: any) => ({ userId: String(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
+    : []
+  await validateContestParticipantIntents(params.user.userId, {
     teamId: params.teamId,
     organizationId: null,
-    scope: team.scope,
-    title,
-    description: description || null,
-    format: format || 'ioi',
-    startTime: start,
-    endTime: end,
-    status: 'upcoming',
-    createdBy: params.user.userId,
-    problemIdVisible: problemIdVisible ?? false,
-    solutionVisible: solutionVisible ?? false,
-    includeAdminInRanking: includeAdminInRanking ?? false,
-  }))
+  }, intents, [params.teamId])
+  const contest = await prisma.$transaction(async tx => {
+    const row = await createContestTx(tx, {
+      teamId: params.teamId,
+      organizationId: null,
+      scope: team.scope,
+      title,
+      description: description || null,
+      format: format || 'ioi',
+      startTime: start,
+      endTime: end,
+      status: 'upcoming',
+      createdBy: params.user.userId,
+      problemIdVisible: problemIdVisible ?? false,
+      solutionVisible: solutionVisible ?? false,
+      includeAdminInRanking: includeAdminInRanking ?? false,
+    })
+    await materializeContestParticipantIntents(tx, {
+      contestId: row.id,
+      actorUserId: params.user.userId,
+      organizationId: team.organizationId || null,
+      contestEndAt: row.endTime,
+      intents,
+    })
+    return row
+  })
+  await notifyContestInvitees(contest.id)
   logger.info('contest_created', { action: 'contests', metadata: { contestId: contest.id, teamId: params.teamId } })
   return contest
 }

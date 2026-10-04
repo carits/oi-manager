@@ -13,7 +13,6 @@ async function main() {
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true,
-        status: true,
         currentRoundId: true,
         _count: { select: { Participants: true, Problems: true, Rounds: true } },
         Rounds: { select: { lifecycle: true, _count: { select: { Assignments: true } } } },
@@ -23,7 +22,7 @@ async function main() {
   }
   const elapsedMs = performance.now() - started
   process.stdout.write(JSON.stringify({
-    model: 'training-v3',
+    model: 'training-stage-container',
     iterations,
     rows,
     elapsedMs: Math.round(elapsedMs * 100) / 100,

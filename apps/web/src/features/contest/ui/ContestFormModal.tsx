@@ -69,6 +69,15 @@ interface ContestFormInfo {
   startTime: string
   endTime: string
 }
+interface ContestParticipantCandidate {
+  userId: string
+  displayName: string
+  username: string
+  avatar: string | null
+  teamNames: string[]
+  action: 'DIRECT' | 'INVITE' | 'EXISTING'
+}
+
 interface ContestRatingConfig {
   scope?: 'NONE' | 'ORGANIZATION' | 'GLOBAL' | 'BOTH'
   weight?: number
@@ -160,6 +169,11 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   const [initialSnapshot, setInitialSnapshot] = useState('')
   const [baselinePending, setBaselinePending] = useState(true)
   const [closeRequested, setCloseRequested] = useState(false)
+  const [participantCandidates, setParticipantCandidates] = useState<ContestParticipantCandidate[]>([])
+  const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([])
+  const [participantQuery, setParticipantQuery] = useState('')
+  const [participantLoading, setParticipantLoading] = useState(!isEdit && mode === 'contest' && Boolean(organizationId || teamId))
+  const [participantError, setParticipantError] = useState('')
 
   useEffect(() => {
     mountedRef.current = true
@@ -255,6 +269,33 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
     else if (user && ['super_admin', 'platform_admin'].includes(user.accountRole)) setAllowedRatingScopes(['NONE', 'GLOBAL', 'BOTH'])
     else setAllowedRatingScopes(['NONE'])
   }, [isEdit, mode, organizationId, teamId, user, format])
+
+  useEffect(() => {
+    if (!isOpen || isEdit || mode !== 'contest' || (!organizationId && !teamId)) return
+    let cancelled = false
+    setParticipantLoading(true)
+    setParticipantError('')
+    void apiClient.post<{ items: ContestParticipantCandidate[] }>('/api/contest-participant-candidates', {
+      organizationId: organizationId || undefined,
+      teamId: teamId || undefined,
+      teamIds: teamId ? [teamId] : undefined,
+    }).then(response => {
+      if (cancelled) return
+      const items = responseData(response, '参赛学生加载失败').items
+      setParticipantCandidates(items)
+      setSelectedParticipantIds(teamId ? items.map(item => item.userId) : [])
+    }).catch(error => {
+      if (!cancelled) {
+        setParticipantCandidates([])
+        setSelectedParticipantIds([])
+        setParticipantError(publicErrorMessage(error, '参赛学生加载失败'))
+      }
+    }).finally(() => {
+      if (!cancelled) setParticipantLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [isEdit, isOpen, mode, organizationId, teamId])
+
   useEffect(() => {
     if (!allowedRatingScopes.includes(ratingScope)) setRatingScope('NONE')
   }, [allowedRatingScopes, ratingScope])
@@ -262,16 +303,17 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   const formSnapshot = JSON.stringify({
     title, description, format, startTime, endTime, problemIdVisible, solutionVisible, includeAdminInRanking,
     ratingScope, ratingWeight, organizationRatingMinimum, globalRatingMinimum,
+    selectedParticipantIds: [...selectedParticipantIds].sort(),
     problems: problemRows.map(row => ({
       clientKey: row.id, canonicalProblemId: row.resolved?.canonicalProblemId, alias: row.alias, points: row.points,
       statementOptionKey: row.statementOptionKey || null, solutionOptionKey: row.solutionOptionKey || null,
     })),
   })
   useEffect(() => {
-    if (loading || loadError || !readyRef.current || !baselinePending) return
+    if (loading || participantLoading || loadError || !readyRef.current || !baselinePending) return
     setInitialSnapshot(formSnapshot)
     setBaselinePending(false)
-  }, [baselinePending, formSnapshot, loading, loadError])
+  }, [baselinePending, formSnapshot, loading, participantLoading, loadError])
   const formDirty = !baselinePending && Boolean(initialSnapshot) && formSnapshot !== initialSnapshot
   const requestClose = () => {
     if (savingRef.current || loading) return
@@ -361,6 +403,9 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
       editContestStarted && startTime !== originalStartTimeStr ? '比赛已经开始，不能修改开始时间' : '',
       isEdit && !editContestStarted && startTime !== originalStartTimeStr && new Date(startTime) <= new Date() ? '修改后的开始时间必须晚于当前时间' : '',
       isEdit && endTime && new Date(endTime) <= new Date() ? '结束时间必须晚于当前时间' : '',
+      !isEdit && mode === 'contest' && Boolean(organizationId || teamId) && participantLoading ? '参赛学生仍在加载' : '',
+      !isEdit && mode === 'contest' && Boolean(organizationId || teamId) && participantError ? participantError : '',
+      !isEdit && mode === 'contest' && Boolean(organizationId || teamId) && selectedParticipantIds.length === 0 ? '请至少选择一名参赛学生' : '',
     ].filter(Boolean)
     if (step === 1) return mode === 'contest' && !ratingConfigurationValid ? ['请修正 Rating 范围、影响强度或最低人数'] : []
     if (step === 2) {
@@ -446,6 +491,10 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
         const created = await write('创建比赛', () => apiClient.post<IdResponse>(createUrl, {
           title, description, format, type: mode, startTime: new Date(startTime).toISOString(), endTime: new Date(endTime).toISOString(),
           problemIdVisible, solutionVisible, includeAdminInRanking,
+          participants: participantCandidates
+            .filter(candidate => selectedParticipantIds.includes(candidate.userId))
+            .map(candidate => ({ userId: candidate.userId, requestedAction: candidate.action })),
+          sourceTeamIds: teamId ? [teamId] : [],
         }), true)
         targetId = String(responseData(created, '创建结果缺少比赛 ID').id)
       }
@@ -532,6 +581,14 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
   const recoveryHref = recoveryContestId ? (organizationId ? `/org/${organizationId}/contests/${recoveryContestId}`
     : teamId ? `/personal/teams/${teamId}/contests/${recoveryContestId}`
       : `${user?.accountRole === 'super_admin' ? '/admin' : '/platform-admin'}/contests/${recoveryContestId}`) : null
+  const visibleParticipantCandidates = participantCandidates.filter(candidate => {
+    const query = participantQuery.trim().toLowerCase()
+    return !query || candidate.displayName.toLowerCase().includes(query) || candidate.username.toLowerCase().includes(query)
+  })
+  const selectedParticipants = participantCandidates.filter(candidate => selectedParticipantIds.includes(candidate.userId))
+  const toggleParticipant = (userId: string) => setSelectedParticipantIds(current =>
+    current.includes(userId) ? current.filter(id => id !== userId) : [...current, userId],
+  )
 
   return <>
     <FormDialog isOpen={isOpen} onClose={onClose} title={`${isEdit ? '编辑' : '创建'}${entityName}`} size="xl"
@@ -566,6 +623,21 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 <label><span className={unifiedStyles.u5}>结束时间 *</span><Input type="datetime-local" value={endTime} disabled={saving} onChange={event => setEndTime(event.target.value)} /></label>
               </div>
             </section>
+
+            {!isEdit && mode === 'contest' && Boolean(organizationId || teamId) && <section className={unifiedStyles.formSection}>
+              <div className={unifiedStyles.formSectionHeading}>
+                <div><h3>参赛学生</h3><p>名单按本次比赛固定；待邀请学生接受后才获得比赛内容权限。</p></div>
+                <span>{selectedParticipants.length} 人已选择 · 直接加入 {selectedParticipants.filter(item => item.action !== 'INVITE').length} 人 · 邀请 {selectedParticipants.filter(item => item.action === 'INVITE').length} 人</span>
+              </div>
+              <Input aria-label="搜索参赛学生" value={participantQuery} disabled={saving || participantLoading} onChange={event => setParticipantQuery(event.target.value)} placeholder="搜索姓名或用户名" />
+              {participantLoading ? <p>正在加载参赛学生…</p> : participantError ? <p role="alert">{participantError}</p> : <div className={unifiedStyles.formGrid}>
+                {visibleParticipantCandidates.map(candidate => <label key={candidate.userId} className={unifiedStyles.u7}>
+                  <Input type="checkbox" checked={selectedParticipantIds.includes(candidate.userId)} disabled={saving} onChange={() => toggleParticipant(candidate.userId)} className={unifiedStyles.u8} />
+                  <span><strong>{candidate.displayName}</strong> <small>@{candidate.username} · {candidate.action === 'INVITE' ? '需接受邀请' : '可直接加入'}</small></span>
+                </label>)}
+                {visibleParticipantCandidates.length === 0 && <p>没有符合条件的学生。</p>}
+              </div>}
+            </section>}
 
             {mode === 'contest' && <section className={unifiedStyles.formSection}>
               <div className={unifiedStyles.formSectionHeading}>

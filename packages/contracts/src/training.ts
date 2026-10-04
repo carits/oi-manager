@@ -4,9 +4,9 @@ import { DateTimeWireSchema, defineApiEndpoint } from './http'
 const NullableDate = DateTimeWireSchema.nullable().optional()
 const JsonObjectSchema = z.record(z.string(), z.unknown())
 
-export const TrainingSessionTypeSchema = z.enum(['OI', 'IOI', 'ACM'])
-export const TrainingSessionStatusSchema = z.enum(['READY', 'RUNNING', 'PAUSED', 'ENDED', 'ARCHIVED'])
-export const TrainingRoundLifecycleSchema = z.enum(['PENDING', 'RUNNING', 'ENDED'])
+export const TrainingStageFormatSchema = z.enum(['OI', 'IOI', 'ACM'])
+export const TrainingContainerStateSchema = z.enum(['IDLE', 'RUNNING', 'PAUSED'])
+export const TrainingStageLifecycleSchema = z.enum(['PENDING', 'RUNNING', 'PAUSED', 'ENDED'])
 export const TrainingTargetTypeSchema = z.enum(['ALL', 'GROUP', 'USER'])
 
 export const TrainingUserSummarySchema = z.object({
@@ -21,52 +21,60 @@ export const TrainingProblemReferenceInputSchema = z.object({
   alias: z.string().trim().max(50).nullable().optional(),
 })
 
-export const TrainingGroupInputSchema = z.object({
+export const TrainingStageMemberInputSchema = z.object({
+  userId: z.string().min(1),
+  requestedAction: z.enum(['DIRECT', 'INVITE', 'EXISTING']),
+})
+
+export const TrainingStageGroupInputSchema = z.object({
   id: z.string().optional(),
   clientKey: z.string().min(1).optional(),
-  sourceGroupId: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(100),
-  // Creation uses User.id values; runtime grouping uses participant record ids.
-  participantIds: z.array(z.string()).default([]),
-  problemIds: z.array(z.string()).optional(),
+  format: TrainingStageFormatSchema,
+  members: z.array(TrainingStageMemberInputSchema).max(5000),
+  problems: z.array(TrainingProblemReferenceInputSchema).min(1).max(200),
 })
 
-export const TrainingGroupingInputSchema = z.object({
-  groups: z.array(TrainingGroupInputSchema).min(1).max(50),
+export const TrainingStageInputSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  durationSeconds: z.number().int().min(60).max(7 * 24 * 3600),
+  groups: z.array(TrainingStageGroupInputSchema).min(1).max(50),
 })
 
-export const TrainingParticipantPreviewInputSchema = z.object({
+export const TrainingParticipantCandidateInputSchema = z.object({
+  sessionId: z.string().optional(),
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
-  participantTarget: z.enum(['team', 'organization_students', 'custom_students']),
-  participantUserIds: z.array(z.string()).max(5000).optional(),
+  teamIds: z.array(z.string()).max(50).optional(),
+  query: z.string().trim().max(100).optional(),
+  selectedUserIds: z.array(z.string()).max(5000).optional(),
 })
 
-export const TrainingParticipantPreviewSchema = z.object({
-  participantCount: z.number().int().nonnegative(),
-  targetName: z.string(),
-  participants: z.array(z.object({
-    userId: z.string(),
-    displayName: z.string(),
-    username: z.string(),
-    avatar: z.string().nullable().optional(),
-  })),
+export const TrainingParticipantCandidateSchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  username: z.string(),
+  avatar: z.string().nullable().optional(),
+  className: z.string().nullable().optional(),
+  teamNames: z.array(z.string()),
+  action: z.enum(['DIRECT', 'INVITE', 'EXISTING']),
+})
+
+export const TrainingParticipantCandidatesSchema = z.object({
+  items: z.array(TrainingParticipantCandidateSchema),
+  directCount: z.number().int().nonnegative(),
+  inviteCount: z.number().int().nonnegative(),
 })
 
 export const TrainingSessionCreateInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).nullable().optional(),
-  sessionType: TrainingSessionTypeSchema,
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
-  participantTarget: z.enum(['team', 'organization_students', 'custom_students']),
-  participantUserIds: z.array(z.string()).max(5000).optional(),
-  scheduledStartAt: NullableDate,
-  totalDurationSeconds: z.number().int().min(300).max(7 * 24 * 3600),
+  stage: TrainingStageInputSchema,
   startImmediately: z.boolean().default(false),
-  grouping: TrainingGroupingInputSchema.optional(),
-  problems: z.array(TrainingProblemReferenceInputSchema).min(1).max(200),
-})
+  idempotencyKey: z.string().min(8).max(100),
+}).strict()
 
 export const TrainingSessionProblemSchema = z.object({
   id: z.string(),
@@ -91,8 +99,45 @@ export const TrainingRoundAssignmentSchema = z.object({
   groupId: z.string(),
   sessionProblemId: z.string(),
   orderIndex: z.number().int().nonnegative(),
+  alias: z.string().nullable().optional(),
   active: z.boolean(),
   SessionProblem: TrainingSessionProblemSchema,
+}).passthrough()
+
+export const TrainingRoundMemberSchema = z.object({
+  id: z.string(),
+  roundId: z.string(),
+  groupId: z.string(),
+  participantId: z.string().nullable().optional(),
+  invitedUserId: z.string().nullable().optional(),
+  status: z.string(),
+  confirmedAt: NullableDate,
+  activeFrom: NullableDate,
+  Participant: z.object({
+    id: z.string(),
+    userId: z.string(),
+    status: z.string(),
+    User: z.object({
+      id: z.string(),
+      username: z.string(),
+      avatar: z.string().nullable().optional(),
+    }).optional(),
+  }).passthrough().nullable().optional(),
+  InvitedUser: z.object({
+    id: z.string(),
+    username: z.string(),
+    avatar: z.string().nullable().optional(),
+  }).nullable().optional(),
+}).passthrough()
+
+export const TrainingGroupSchema = z.object({
+  id: z.string(),
+  roundId: z.string(),
+  name: z.string(),
+  orderIndex: z.number().int().nonnegative(),
+  format: TrainingStageFormatSchema,
+  status: z.string(),
+  Members: z.array(TrainingRoundMemberSchema).optional(),
 }).passthrough()
 
 export const TrainingRoundSchema = z.object({
@@ -100,56 +145,39 @@ export const TrainingRoundSchema = z.object({
   sessionId: z.string(),
   name: z.string(),
   orderIndex: z.number().int().nonnegative(),
-  lifecycle: TrainingRoundLifecycleSchema,
+  lifecycle: TrainingStageLifecycleSchema,
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
   activeElapsedSeconds: z.number().int().nonnegative(),
   startedAt: NullableDate,
   runningSince: NullableDate,
   endedAt: NullableDate,
   endReason: z.string().nullable().optional(),
+  Groups: z.array(TrainingGroupSchema),
   Assignments: z.array(TrainingRoundAssignmentSchema),
-}).passthrough()
-
-export const TrainingGroupSchema = z.object({
-  id: z.string(),
-  sessionId: z.string(),
-  name: z.string(),
-  orderIndex: z.number().int().nonnegative(),
-  status: z.string(),
-  Participants: z.array(z.object({
-    id: z.string(),
-    userId: z.string(),
-    status: z.string(),
-  }).passthrough()).optional(),
 }).passthrough()
 
 export const TrainingSessionSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().nullable().optional(),
-  status: TrainingSessionStatusSchema,
-  sessionType: TrainingSessionTypeSchema,
+  state: TrainingContainerStateSchema,
   statusRevision: z.number().int().nonnegative(),
-  totalDurationSeconds: z.number().int().positive(),
-  activeElapsedSeconds: z.number().int().nonnegative(),
-  scheduledStartAt: NullableDate,
-  startedAt: NullableDate,
-  runningSince: NullableDate,
-  endedAt: NullableDate,
   currentRoundId: z.string().nullable().optional(),
+  currentRound: TrainingRoundSchema.nullable().optional(),
+  stageCount: z.number().int().nonnegative().optional(),
   problemCount: z.number().int().nonnegative().optional(),
   participantCount: z.number().int().nonnegative().optional(),
+  pendingInvitationCount: z.number().int().nonnegative().optional(),
   teamId: z.string().nullable().optional(),
   teamName: z.string().nullable().optional(),
   createdAt: DateTimeWireSchema.optional(),
-  canJoin: z.boolean().optional(),
 }).passthrough()
 
 export const TrainingSessionListQuerySchema = z.object({
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
   filterTeamId: z.string().optional(),
-  statusGroup: z.enum(['active', 'upcoming', 'completed']).optional(),
+  state: TrainingContainerStateSchema.optional(),
   keyword: z.string().max(200).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
@@ -157,7 +185,7 @@ export const TrainingSessionListQuerySchema = z.object({
 
 export const TrainingSessionListSchema = z.object({
   items: z.array(TrainingSessionSummarySchema),
-  statusCounts: z.record(z.string(), z.number().int()),
+  stateCounts: z.record(z.string(), z.number().int()),
   pagination: z.object({
     page: z.number().int(),
     pageSize: z.number().int(),
@@ -180,10 +208,8 @@ export const TrainingWorkspaceSchema = z.object({
   session: TrainingSessionSummarySchema.extend({
     organizationId: z.string().nullable().optional(),
     createdBy: z.string(),
-    currentRound: TrainingRoundSchema.nullable().optional(),
     Problems: z.array(TrainingSessionProblemSchema),
     Rounds: z.array(TrainingRoundSchema),
-    Groups: z.array(TrainingGroupSchema),
     Overlays: z.array(z.object({
       id: z.string(),
       type: z.string(),
@@ -197,7 +223,7 @@ export const TrainingWorkspaceSchema = z.object({
   participant: z.object({
     id: z.string(),
     userId: z.string(),
-    currentGroupId: z.string(),
+    currentGroupId: z.string().nullable().optional(),
     currentSessionProblemId: z.string().nullable().optional(),
   }).passthrough().nullable().optional(),
   effectiveProblems: z.array(TrainingSessionProblemSchema),
@@ -210,55 +236,33 @@ export const TrainingWorkspaceSchema = z.object({
   })),
 }).passthrough()
 
-export const TrainingRoundGroupInputSchema = z.object({
-  groupId: z.string().min(1),
-  problems: z.array(TrainingProblemReferenceInputSchema).max(200),
-})
-
-export const TrainingNextRoundInputSchema = z.object({
+export const TrainingStageMutationSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
-  name: z.string().trim().min(1).max(200),
-  timeLimitSeconds: z.number().int().min(60).max(7 * 24 * 3600).nullable().optional(),
-  groups: z.array(TrainingRoundGroupInputSchema).min(1).max(50),
+  stage: TrainingStageInputSchema,
+  startImmediately: z.boolean().optional(),
+  idempotencyKey: z.string().min(8).max(100),
 })
 
 export const TrainingExpectedRevisionSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
 })
 
-export const TrainingReplaceAssignmentsInputSchema = z.object({
+export const TrainingStageCommandInputSchema = z.object({
+  type: z.enum(['START', 'PAUSE', 'RESUME', 'EXTEND', 'END', 'END_AND_START_NEXT']),
   expectedRevision: z.number().int().nonnegative(),
-  groupId: z.string().min(1),
-  problems: z.array(TrainingProblemReferenceInputSchema).max(200),
+  payload: JsonObjectSchema.default({}),
 })
 
-export const TrainingGroupingReplaceInputSchema = z.object({
-  expectedRevision: z.number().int().nonnegative(),
-  groups: z.array(TrainingGroupInputSchema).min(1).max(50),
-})
-
-export const TrainingGroupingChangeInputSchema = z.object({
-  expectedRevision: z.number().int().nonnegative(),
-  participantIds: z.array(z.string()).min(1).max(5000),
-  toGroupId: z.string().min(1),
-  reason: z.string().trim().min(1).max(2000),
-})
-
-export const TrainingCommandInputSchema = z.object({
-  type: z.enum([
-    'START_SESSION',
-    'PAUSE_SESSION',
-    'RESUME_SESSION',
-    'EXTEND_SESSION',
-    'EXTEND_ROUND',
-    'FOCUS_PROBLEM',
-    'END_FOCUS',
-    'END_SESSION',
-  ]),
+export const TrainingFocusCommandInputSchema = z.object({
+  type: z.enum(['FOCUS_PROBLEM', 'END_FOCUS']),
   expectedRevision: z.number().int().nonnegative(),
   targetType: TrainingTargetTypeSchema.default('ALL'),
   targetId: z.string().nullable().optional(),
   payload: JsonObjectSchema.default({}),
+})
+
+export const TrainingInvitationActionSchema = z.object({
+  action: z.enum(['ACCEPT', 'REJECT']),
 })
 
 export const TrainingHeartbeatInputSchema = z.object({
@@ -296,13 +300,15 @@ export const TrainingSubmitInputSchema = z.object({
 export const TrainingSubmitResultSchema = z.object({ id: z.number().int() }).passthrough()
 
 export const TrainingPeerProgressQuerySchema = z.object({
+  stageId: z.string().min(1).optional(),
   groupId: z.string().min(1).optional(),
 })
 
 export const TrainingPeerProgressSchema = z.object({
-  sessionType: TrainingSessionTypeSchema,
-  scope: z.enum(['all', 'group']),
-  groupId: z.string().nullable().optional(),
+  stageId: z.string(),
+  format: TrainingStageFormatSchema,
+  scope: z.enum(['group']),
+  groupId: z.string(),
   entries: z.array(z.object({
     rank: z.number().int().positive(),
     user: TrainingUserSummarySchema,
@@ -319,7 +325,7 @@ export const TrainingCoachDashboardSchema = z.object({
   participants: z.array(z.object({
     id: z.string(),
     user: TrainingUserSummarySchema,
-    currentGroupId: z.string(),
+    currentGroupId: z.string().nullable().optional(),
     currentSessionProblemId: z.string().nullable().optional(),
     activeSeconds: z.number().int().nonnegative(),
     online: z.boolean(),
@@ -345,23 +351,20 @@ export const TrainingReportSchema = z.object({
     reason: z.string(),
     appliedAt: DateTimeWireSchema,
   }).passthrough()),
-  ranking: TrainingPeerProgressSchema,
+  ranking: TrainingPeerProgressSchema.nullable(),
 })
 
 export const TrainingContracts = {
   listSessions: defineApiEndpoint({ key: 'training.sessions.list', method: 'GET', scope: 'organization', query: TrainingSessionListQuerySchema, data: TrainingSessionListSchema }),
   createSession: defineApiEndpoint({ key: 'training.sessions.create', method: 'POST', scope: 'organization', body: TrainingSessionCreateInputSchema, data: TrainingSessionSummarySchema }),
-  previewParticipants: defineApiEndpoint({ key: 'training.participants.preview', method: 'POST', scope: 'organization', body: TrainingParticipantPreviewInputSchema, data: TrainingParticipantPreviewSchema }),
+  listParticipantCandidates: defineApiEndpoint({ key: 'training.participants.candidates', method: 'POST', scope: 'organization', body: TrainingParticipantCandidateInputSchema, data: TrainingParticipantCandidatesSchema }),
   getWorkspace: defineApiEndpoint({ key: 'training.workspace', method: 'GET', scope: 'organization', data: TrainingWorkspaceSchema }),
-  putNextRound: defineApiEndpoint({ key: 'training.round.next.put', method: 'PUT', scope: 'organization', body: TrainingNextRoundInputSchema, data: TrainingWorkspaceSchema }),
-  deleteNextRound: defineApiEndpoint({ key: 'training.round.next.delete', method: 'DELETE', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingWorkspaceSchema }),
-  advanceRound: defineApiEndpoint({ key: 'training.round.advance', method: 'POST', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingWorkspaceSchema }),
-  replaceAssignments: defineApiEndpoint({ key: 'training.assignments.replace', method: 'PUT', scope: 'organization', body: TrainingReplaceAssignmentsInputSchema, data: TrainingWorkspaceSchema }),
-  replaceGrouping: defineApiEndpoint({ key: 'training.grouping.replace', method: 'PUT', scope: 'organization', body: TrainingGroupingReplaceInputSchema, data: TrainingWorkspaceSchema }),
-  changeGrouping: defineApiEndpoint({ key: 'training.grouping.change', method: 'POST', scope: 'organization', body: TrainingGroupingChangeInputSchema, data: TrainingWorkspaceSchema }),
-  archiveSession: defineApiEndpoint({ key: 'training.archive', method: 'POST', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingSessionSummarySchema }),
-  joinSession: defineApiEndpoint({ key: 'training.join', method: 'POST', scope: 'organization', body: z.object({}).default({}), data: z.object({ id: z.string() }).passthrough() }),
-  executeCommand: defineApiEndpoint({ key: 'training.command', method: 'POST', scope: 'organization', body: TrainingCommandInputSchema, data: TrainingWorkspaceSchema }),
+  createStage: defineApiEndpoint({ key: 'training.stage.create', method: 'POST', scope: 'organization', body: TrainingStageMutationSchema, data: TrainingWorkspaceSchema }),
+  updateStage: defineApiEndpoint({ key: 'training.stage.update', method: 'PUT', scope: 'organization', body: TrainingStageMutationSchema, data: TrainingWorkspaceSchema }),
+  deleteStage: defineApiEndpoint({ key: 'training.stage.delete', method: 'DELETE', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingWorkspaceSchema }),
+  stageCommand: defineApiEndpoint({ key: 'training.stage.command', method: 'POST', scope: 'organization', body: TrainingStageCommandInputSchema, data: TrainingWorkspaceSchema }),
+  focusCommand: defineApiEndpoint({ key: 'training.focus.command', method: 'POST', scope: 'organization', body: TrainingFocusCommandInputSchema, data: TrainingWorkspaceSchema }),
+  actOnInvitation: defineApiEndpoint({ key: 'training.invitation.action', method: 'POST', scope: 'organization', body: TrainingInvitationActionSchema, data: z.object({ id: z.string(), status: z.string() }) }),
   heartbeat: defineApiEndpoint({ key: 'training.heartbeat', method: 'POST', scope: 'organization', body: TrainingHeartbeatInputSchema, data: z.object({ participant: z.object({ id: z.string() }).passthrough(), progress: TrainingProgressSchema }) }),
   getDraft: defineApiEndpoint({ key: 'training.draft.get', method: 'GET', scope: 'organization', data: TrainingDraftSchema.nullable() }),
   saveDraft: defineApiEndpoint({ key: 'training.draft.save', method: 'PUT', scope: 'organization', body: TrainingDraftInputSchema, data: TrainingDraftSchema }),
@@ -372,7 +375,7 @@ export const TrainingContracts = {
 } as const
 
 export type TrainingWorkspace = z.infer<typeof TrainingWorkspaceSchema>
-export type TrainingRoster = z.infer<typeof TrainingGroupingReplaceInputSchema>
 export type TrainingCoachDashboard = z.infer<typeof TrainingCoachDashboardSchema>
 export type TrainingReport = z.infer<typeof TrainingReportSchema>
 export type TrainingSessionCreateInput = z.infer<typeof TrainingSessionCreateInputSchema>
+export type TrainingStageInput = z.infer<typeof TrainingStageInputSchema>

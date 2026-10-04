@@ -1,6 +1,5 @@
 'use client'
 
-import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -16,11 +15,9 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Empty } from '@/components/ui/Empty'
 import { LoadError } from '@/components/ui/LoadError'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
-import { useToast } from '@/components/ui/Toast'
 import { useFeatureResource } from '@/hooks/data/useFeatureResource'
 import { useListScrollRestoration } from '@/hooks/useListScrollRestoration'
-import { trainingStatusLabel } from '@/lib/humanPresentation'
-import { joinTrainingSession, listManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
+import { listManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
 import { buildTrainingListQuery, resolveTrainingListTeamId, type TrainingListStatus } from '../model/trainingListScope'
 import { readTrainingListLocation, updateTrainingListLocation, type TrainingListLocation } from '../model/trainingListLocation'
 import { TrainingSetupDialog, type TrainingSetupTeam } from './TrainingSetupDialog'
@@ -28,19 +25,20 @@ import styles from './TrainingEngine.module.css'
 import listStyles from './TrainingList.module.css'
 
 type Session = {
-  id: string; title: string; description?: string; status: string; statusRevision?: number;
-  problemCount?: number; participantCount?: number; canJoin?: boolean; teamId?: string | null; teamName?: string | null;
+  id: string; title: string; description?: string | null; state: TrainingListStatus; statusRevision?: number;
+  problemCount?: number; participantCount?: number; teamId?: string | null; teamName?: string | null; createdAt?: string;
 }
 type SessionListPayload = {
   items: Session[];
-  statusCounts: Record<TrainingListStatus, number>;
+  stateCounts: Record<TrainingListStatus, number>;
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
 }
 type Team = TrainingSetupTeam & { owner?: { id?: string }; members?: Array<{ userId: string; role: string }> }
 type TeamPayload = Team[] | { items?: Team[]; data?: Team[]; totalPages?: number }
 const normalizeTeams = (payload?: TeamPayload) => Array.isArray(payload) ? payload : payload?.items || payload?.data || []
-const emptyCounts = { active: 0, upcoming: 0, completed: 0 }
-const statusVariant = (status: string) => status === 'RUNNING' ? 'success' : status === 'PAUSED' ? 'warning' : status === 'ENDED' || status === 'ARCHIVED' ? 'neutral' : 'info'
+const emptyCounts: Record<TrainingListStatus, number> = { RUNNING: 0, PAUSED: 0, IDLE: 0 }
+const statusVariant = (state: TrainingListStatus) => state === 'RUNNING' ? 'success' : state === 'PAUSED' ? 'warning' : 'neutral'
+const stateLabel = (state: TrainingListStatus) => state === 'RUNNING' ? '进行中' : state === 'PAUSED' ? '已暂停' : '等待阶段'
 
 async function loadAllManagedTeams(organizationId?: string): Promise<Team[]> {
   const base = new URLSearchParams({ view: 'managed', page: '1', pageSize: '100' })
@@ -62,7 +60,6 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const toast = useToast()
   const { user, sessionKey } = useAuth()
   const prefix = teamId ? 'training.' : ''
   const location = readTrainingListLocation(new URLSearchParams(searchParams.toString()), prefix)
@@ -79,11 +76,11 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const canCreateTraining = canViewTrainingManagement || Boolean(!organizationId && (teamId || teams.length))
   const managerView = canCreateTraining
   const listFilter = location.status
-  const query = buildTrainingListQuery({ organizationId, fixedTeamId: teamId, selectedTeamId: listTeamId, statusGroup: listFilter, page: location.page, pageSize: 20, keyword: location.keyword })
+  const query = buildTrainingListQuery({ organizationId, fixedTeamId: teamId, selectedTeamId: listTeamId, state: listFilter, page: location.page, pageSize: 20, keyword: location.keyword })
   const queryKey = `training:list:${JSON.stringify(query)}`
   const resource = useFeatureResource<SessionListPayload>(queryKey, sessionKey, async () => {
     const result = await listTrainingSessions(query) as Session[] | SessionListPayload
-    return Array.isArray(result) ? { items: result, statusCounts: emptyCounts, pagination: { page: 1, pageSize: 20, total: result.length, totalPages: 1 } } : result
+    return Array.isArray(result) ? { items: result, stateCounts: emptyCounts, pagination: { page: 1, pageSize: 20, total: result.length, totalPages: 1 } } : result
   })
   const rememberPosition = useListScrollRestoration(`${sessionKey}:${pathname}:${queryKey}`, Boolean(resource.data) && !resource.showingPreviousQuery)
   const updateLocation = useCallback((patch: Partial<TrainingListLocation>, replace = false) => {
@@ -106,38 +103,26 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     if (location.page > pages) updateLocation({ page: pages }, true)
   }, [location.page, resource.data, resource.error, resource.showingPreviousQuery, updateLocation])
 
-  const countFor = (status: TrainingListStatus) => resource.data?.statusCounts[status]
+  const countFor = (status: TrainingListStatus) => resource.data?.stateCounts[status]
   const filterItems = [
-    { value: 'active', label: '进行中', count: countFor('active') },
-    { value: 'upcoming', label: '待开始', count: countFor('upcoming') },
-    { value: 'completed', label: managerView ? '已结束' : '已完成', count: countFor('completed') },
+    { value: 'RUNNING', label: '进行中', count: countFor('RUNNING') },
+    { value: 'PAUSED', label: '已暂停', count: countFor('PAUSED') },
+    { value: 'IDLE', label: '等待阶段', count: countFor('IDLE') },
   ]
   const filtered = Boolean(location.keyword || (!teamId && listTeamId))
   const emptyCopy = filtered ? ['没有符合条件的训练', '调整关键词或训练范围后再试。']
-    : managerView ? listFilter === 'active' ? ['还没有进行中的训练', '布置一组题目给学生练习。']
-        : listFilter === 'upcoming' ? ['没有待开始的训练', '设置未来的开始时间后，训练会出现在这里。']
-          : ['还没有已结束的训练', '训练结束后会保留在这里，方便查看结果。']
-    : listFilter === 'active' ? ['暂无训练', '目前老师还没有给你安排需要完成的训练。']
-      : listFilter === 'upcoming' ? ['暂无待开始训练', '老师安排的后续训练会显示在这里。']
-        : ['暂无已完成训练', '完成过的训练会保留在这里，方便以后复习。']
+    : listFilter === 'RUNNING' ? ['还没有进行中的训练', managerView ? '创建训练并开始一个阶段后会显示在这里。' : '目前没有正在运行的训练阶段。']
+      : listFilter === 'PAUSED' ? ['没有已暂停的训练', '暂停的阶段会保留在这里，继续后恢复计时。']
+        : ['没有等待阶段的训练', managerView ? '已创建但没有运行阶段的训练会显示在这里。' : '老师准备后续阶段时会显示在这里。']
 
-  const openSession = async (item: Session) => {
+  const openSession = (item: Session) => {
     if (busyRef.current) return
     busyRef.current = true
     setBusyId(item.id)
     rememberPosition()
-    try {
-      if (item.canJoin) {
-        const joined = await joinTrainingSession(item.id)
-        if (!joined.ok) { toast.error(joined.error.userMessage || '加入训练失败'); return }
-      }
-      router.push(`${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${item.id}`)
-    } catch (error) { toast.error(publicErrorMessage(error, '无法打开训练')) }
-    finally { busyRef.current = false; setBusyId(null) }
+    router.push(`${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${item.id}`)
   }
-  const actionLabel = (item: Session) => item.canJoin ? '加入训练'
-    : item.status === 'RUNNING' || item.status === 'PAUSED' ? '进入课堂'
-      : item.status === 'READY' ? '查看课堂' : '查看结果'
+  const actionLabel = (item: Session) => item.state === 'RUNNING' || item.state === 'PAUSED' ? '进入课堂' : '查看训练'
   const sessionFacts = (item: Session) => `${item.teamName || (organizationId ? '校级训练' : '个人团队')} · ${item.participantCount || 0} 人`
   const sessionProgress = (item: Session) => `${item.problemCount || 0} 道题`
 
@@ -159,13 +144,13 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
         {resource.error && <p className={listStyles.notice}>以下为上一次成功获取的列表，可能不是最新结果。</p>}
         {!data.items.length ? <Empty title={emptyCopy[0]} description={emptyCopy[1]} action={filtered
           ? <Button variant="secondary" onClick={() => { setKeywordDraft(''); updateLocation({ keyword: '', teamId: '' }) }}>清空筛选</Button>
-          : canCreateTraining && listFilter === 'active' ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
+          : canCreateTraining && listFilter === 'RUNNING' ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
           : <div className={styles.sessionGrid}>{data.items.map(item => <article className={styles.sessionCard} key={item.id}>
-            <div className={styles.sessionCardHeader}><h3>{item.title}</h3><StatusBadge variant={statusVariant(item.status)}>{trainingStatusLabel(item.status)}</StatusBadge></div>
+            <div className={styles.sessionCardHeader}><h3>{item.title}</h3><StatusBadge variant={statusVariant(item.state)}>{stateLabel(item.state)}</StatusBadge></div>
             <p className={styles.sessionAudience}>{sessionFacts(item)}</p>{item.description && <p className={styles.muted}>{item.description}</p>}
             <p className={styles.sessionProgress}>{sessionProgress(item)}</p>
             <div className={styles.actions}>
-              <Button variant={item.canJoin || item.status === 'RUNNING' ? 'primary' : 'secondary'} disabled={Boolean(busyId) || resource.showingPreviousQuery} loading={busyId === item.id} onClick={() => void openSession(item)}>{actionLabel(item)}</Button>
+              <Button variant={item.state === 'RUNNING' ? 'primary' : 'secondary'} disabled={Boolean(busyId) || resource.showingPreviousQuery} loading={busyId === item.id} onClick={() => openSession(item)}>{actionLabel(item)}</Button>
             </div>
           </article>)}</div>}
         {data.pagination.totalPages > 1 && <div className={styles.pagination}><span>共 {data.pagination.total} 个 · 第 {location.page}/{Math.max(1, data.pagination.totalPages)} 页</span><div className={styles.actions}>

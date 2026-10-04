@@ -17,7 +17,8 @@ interface TeamPayload { items?: Team[]; data?: Team[]; total?: number; summary?:
 interface AssignmentItem { id: string; title: string; status: string; dueAt: string }
 interface AssignmentPayload { items: AssignmentItem[]; statusCounts?: Record<string, number> }
 interface JoinPayload { pending: number }
-interface TrainingItem { id: string; title: string; status: string; scheduledStartAt?: string | null; problemCount?: number }
+interface TrainingItem { id: string; title: string; state: 'IDLE' | 'RUNNING' | 'PAUSED'; problemCount?: number; stageCount?: number; currentRound?: { name: string; lifecycle: string } | null }
+interface TrainingPayload { items: TrainingItem[] }
 interface ContestItem { id: number; title: string; startTime: string; endTime: string }
 
 function normalizeTeams(payload: TeamPayload | Team[] | undefined): Team[] {
@@ -35,7 +36,7 @@ export default function TeacherPage() {
   const invitationResource = useResource<unknown[]>(`/api/teams/admin-invitations?organizationId=${encodeURIComponent(organizationId)}`, { sessionKey, dedupingInterval: 30000 })
   const assignmentResource = useResource<AssignmentPayload>(`/api/assignments?organizationId=${organizationId}&pageSize=100`, { sessionKey, dedupingInterval: 30000 })
   const joinResource = useResource<JoinPayload>(`/api/organizations/${organizationId}/join-applications?status=pending&pageSize=1`, { sessionKey, dedupingInterval: 30000 })
-  const trainingResource = useResource<TrainingItem[]>(`/api/training-sessions?organizationId=${organizationId}`, { sessionKey, dedupingInterval: 30000 })
+  const trainingResource = useResource<TrainingPayload>(`/api/training-sessions?organizationId=${organizationId}`, { sessionKey, dedupingInterval: 30000 })
   const contestResource = useResource<ContestItem[]>(`/api/organizations/${organizationId}/members/activities/contests`, { sessionKey, dedupingInterval: 30000 })
   const teams = normalizeTeams(teamResource.data)
   const teamTotal = Array.isArray(teamResource.data) ? teamResource.data.length : teamResource.data?.total
@@ -46,10 +47,10 @@ export default function TeacherPage() {
     href: `${prefix}/homeworks/${item.id}`, actionLabel: item.status === 'DRAFT' ? '待发布' : item.status === 'REVIEWING' ? '待批改' : item.status === 'OVERDUE' ? '已截止' : '进行中',
     dueAt: item.dueAt, detail: `截止 ${new Date(item.dueAt).toLocaleString('zh-CN')}`,
   }))
-  const trainingTasks: LearningTask[] = (trainingResource.data || []).filter(item => item.status === 'READY').map(item => ({
-    id: `training-${item.id}`, type: 'training', title: item.title, status: item.status,
-    href: `${prefix}/training-sessions/${item.id}`, actionLabel: '待开始',
-    actionAt: item.scheduledStartAt, detail: `${item.problemCount || 0} 道题 · ${item.scheduledStartAt ? new Date(item.scheduledStartAt).toLocaleString('zh-CN') + ' 自动开始' : '由老师手动开始'}`,
+  const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).filter(item => item.state === 'IDLE').map(item => ({
+    id: `training-${item.id}`, type: 'training', title: item.title, status: item.state,
+    href: `${prefix}/training-sessions/${item.id}`, actionLabel: '等待开始阶段',
+    detail: `${item.stageCount || 0} 个阶段 · ${item.problemCount || 0} 道训练题`,
   }))
   const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => ({
     id: `contest-${item.id}`, type: 'contest', title: item.title,

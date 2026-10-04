@@ -422,6 +422,7 @@ class FileService {
         const contest = await prisma.contest.findFirst({
           where: numericPublicId ? { OR: [{ id: file.ownerId }, { publicId: numericPublicId }] } : { id: file.ownerId },
           select: {
+            id: true,
             teamId: true,
             organizationId: true,
             createdBy: true,
@@ -431,14 +432,8 @@ class FileService {
         })
         if (!contest) return false
         const resourceOrganizationId = contest.organizationId || contest.Team?.organizationId || null
-        if (contest.scope !== 'platform') {
-          if (resourceOrganizationId) {
-            if (!user.organizationId || resourceOrganizationId !== user.organizationId) return false
-          } else if (user.organizationId) {
-            return false
-          }
-        }
         return canAccessContest(user.userId, {
+          id: contest.id,
           teamId: contest.teamId,
           organizationId: resourceOrganizationId,
           scope: contest.scope,

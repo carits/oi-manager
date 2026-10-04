@@ -28,7 +28,7 @@ export function TeamActivityOverview({ teamId, workspaceBase }: { teamId: string
       const listItems = lists.status === 'fulfilled' ? lists.value : []
       const merged: Activity[] = [
         ...contestItems.map(item => ({ id: String(item.id), kind: 'contest' as const, title: item.title, status: item.status, at: item.startTime || item.createdAt || '' })),
-        ...trainingItems.map(item => ({ id: item.id, kind: 'training' as const, title: item.title, status: item.status, at: item.createdAt || '' })),
+        ...trainingItems.map(item => ({ id: item.id, kind: 'training' as const, title: item.title, status: item.state, at: item.createdAt || '' })),
         ...listItems.map(item => ({ id: item.problemList.id, kind: 'problem-list' as const, title: item.problemList.title, at: item.createdAt || '' })),
       ]
       setItems(merged.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6))

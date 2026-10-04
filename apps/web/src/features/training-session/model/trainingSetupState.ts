@@ -1,16 +1,24 @@
 import type { SelectedCanonicalProblem, SelectedProblemReference } from '@/features/problem-selection'
 
+export type TrainingJoinAction = 'DIRECT' | 'INVITE' | 'EXISTING'
+export type TrainingStageFormat = 'OI' | 'IOI' | 'ACM'
+
 export type TrainingSetupParticipant = {
   userId: string
   displayName: string
   username: string
   avatar?: string | null
+  className?: string | null
+  teamNames: string[]
+  action: TrainingJoinAction
 }
 
 export type CreateTrainingGroup = {
+  id?: string
   clientKey: string
   name: string
-  userIds: string[]
+  format: TrainingStageFormat
+  members: TrainingSetupParticipant[]
   problemIds: string[]
 }
 
@@ -22,54 +30,54 @@ export type TrainingProblemDraft = {
 export type TrainingProblemCatalog = Record<string, TrainingProblemDraft>
 
 let groupCounter = 0
-export const nextTrainingGroupKey = () => `training-create-group-${++groupCounter}`
+export const nextTrainingGroupKey = () => `training-stage-group-${++groupCounter}`
 
-export function initialTrainingGroups(participantIds: string[]): CreateTrainingGroup[] {
-  return participantIds.length ? [{ clientKey: nextTrainingGroupKey(), name: '全班', userIds: [...participantIds], problemIds: [] }] : []
+export function initialTrainingGroups(participants: TrainingSetupParticipant[], format: TrainingStageFormat = 'OI'): CreateTrainingGroup[] {
+  return participants.length ? [{ clientKey: nextTrainingGroupKey(), name: '全班', format, members: [...participants], problemIds: [] }] : []
 }
 
-export function reconcileTrainingGroupParticipants(groups: CreateTrainingGroup[], participantIds: string[]) {
-  if (!participantIds.length) return []
-  if (!groups.length) return initialTrainingGroups(participantIds)
-  const allowed = new Set(participantIds)
+export function reconcileTrainingGroupParticipants(groups: CreateTrainingGroup[], participants: TrainingSetupParticipant[]) {
+  if (!participants.length) return []
+  if (!groups.length) return initialTrainingGroups(participants)
+  const allowed = new Map(participants.map(item => [item.userId, item]))
   const assigned = new Set<string>()
-  const next = groups.map(group => {
-    const userIds = group.userIds.filter(userId => {
-      if (!allowed.has(userId) || assigned.has(userId)) return false
-      assigned.add(userId)
-      return true
-    })
-    return {
-      ...group,
-      userIds,
-    }
-  })
-  const added = participantIds.filter(userId => !assigned.has(userId))
-  if (added.length) next[0] = { ...next[0], userIds: [...next[0].userIds, ...added] }
+  const next = groups.map(group => ({
+    ...group,
+    members: group.members.flatMap(member => {
+      const current = allowed.get(member.userId)
+      if (!current || assigned.has(member.userId)) return []
+      assigned.add(member.userId)
+      return [current]
+    }),
+  }))
+  const added = participants.filter(item => !assigned.has(item.userId))
+  if (added.length) next[0] = { ...next[0], members: [...next[0].members, ...added] }
   return next
 }
 
-export function addTrainingGroup(groups: CreateTrainingGroup[]) {
-  const nextNumber = groups.length + 1
+export function addTrainingGroup(groups: CreateTrainingGroup[], sourceKey?: string) {
+  const source = groups.find(group => group.clientKey === sourceKey) || groups[0]
   return [...groups, {
     clientKey: nextTrainingGroupKey(),
-    name: `第 ${nextNumber} 组`,
-    userIds: [],
-    problemIds: [...(groups[0]?.problemIds || [])],
+    name: `第 ${groups.length + 1} 组`,
+    format: source?.format || 'OI',
+    members: [],
+    problemIds: [...(source?.problemIds || [])],
   }]
 }
 
 export function moveTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: string[], destinationKey: string) {
   const moving = new Set(userIds)
-  if (!moving.size || !groups.some(group => group.clientKey === destinationKey)) return groups
+  const selected = groups.flatMap(group => group.members).filter(member => moving.has(member.userId))
+  if (!selected.length || !groups.some(group => group.clientKey === destinationKey)) return groups
   return groups.map(group => group.clientKey === destinationKey
-    ? { ...group, userIds: [...group.userIds.filter(userId => !moving.has(userId)), ...userIds.filter(userId => !group.userIds.includes(userId))] }
-    : { ...group, userIds: group.userIds.filter(userId => !moving.has(userId)) })
+    ? { ...group, members: [...group.members.filter(member => !moving.has(member.userId)), ...selected.filter(member => !group.members.some(existing => existing.userId === member.userId))] }
+    : { ...group, members: group.members.filter(member => !moving.has(member.userId)) })
 }
 
 export function removeEmptyTrainingGroup(groups: CreateTrainingGroup[], clientKey: string) {
   const target = groups.find(group => group.clientKey === clientKey)
-  return !target || target.userIds.length ? groups : groups.filter(group => group.clientKey !== clientKey)
+  return !target || target.members.length ? groups : groups.filter(group => group.clientKey !== clientKey)
 }
 
 export function referencesForTrainingGroup(group: CreateTrainingGroup, catalog: TrainingProblemCatalog): SelectedProblemReference[] {
@@ -90,6 +98,8 @@ export function replaceTrainingGroupProblems(
     problem: reference.problem,
     alias: reference.alias?.trim() || undefined,
   }
+  const changedAliases = new Map(references.map(reference => [reference.problem.id, reference.alias?.trim() || undefined]))
+  for (const [problemId, alias] of changedAliases) if (nextCatalog[problemId]) nextCatalog[problemId] = { ...nextCatalog[problemId], alias }
   const nextGroups = groups.map(group => group.clientKey === groupKey
     ? { ...group, problemIds: references.map(reference => reference.problem.id) }
     : group)
@@ -98,40 +108,46 @@ export function replaceTrainingGroupProblems(
   return { groups: nextGroups, catalog: nextCatalog }
 }
 
-export function validateTrainingGroups(groups: CreateTrainingGroup[], participantIds: string[], blockedByGroup: Record<string, boolean>) {
-  const active = groups.filter(group => group.userIds.length > 0)
-  if (!active.length) return '训练至少需要一个包含学生的分组'
+export function validateTrainingGroups(groups: CreateTrainingGroup[], blockedByGroup: Record<string, boolean>) {
+  if (!groups.length) return '阶段至少需要一个分组'
   const names = new Set<string>()
-  for (const group of active) {
+  const users = new Set<string>()
+  let confirmed = 0
+  for (const group of groups) {
     const name = group.name.trim()
     if (!name) return '分组名称不能为空'
     const normalized = name.toLocaleLowerCase()
     if (names.has(normalized)) return '分组名称不能重复'
     names.add(normalized)
-    if (!group.problemIds.length) return `请为“${name}”添加第一轮题目`
+    if (!group.members.length) return `请为“${name}”添加学生或移除空分组`
+    if (!group.problemIds.length) return `请为“${name}”添加题目`
     if (blockedByGroup[group.clientKey]) return `请先完成“${name}”中的题目设置`
+    for (const member of group.members) {
+      if (users.has(member.userId)) return '同一学生不能同时属于多个分组'
+      users.add(member.userId)
+      if (member.action !== 'INVITE') confirmed++
+    }
   }
-  const assigned = active.flatMap(group => group.userIds)
-  if (assigned.length !== participantIds.length || new Set(assigned).size !== participantIds.length || participantIds.some(id => !assigned.includes(id))) {
-    return '每名参加学生都必须且只能属于一个分组'
-  }
+  if (!users.size) return '阶段至少需要一名学生'
   return ''
 }
 
-export function buildTrainingGroupPayload(groups: CreateTrainingGroup[], catalog: TrainingProblemCatalog) {
-  const active = groups.filter(group => group.userIds.length > 0)
-  const orderedProblemIds = [...new Set(active.flatMap(group => group.problemIds))]
+export function buildTrainingStagePayload(
+  name: string,
+  durationMinutes: number,
+  groups: CreateTrainingGroup[],
+  catalog: TrainingProblemCatalog,
+) {
   return {
-    problems: orderedProblemIds.map(problemId => ({
-      problemId,
-      alias: catalog[problemId]?.alias || null,
+    name: name.trim(),
+    durationSeconds: durationMinutes * 60,
+    groups: groups.map(group => ({
+      ...(group.id ? { id: group.id } : {}),
+      clientKey: group.clientKey,
+      name: group.name.trim(),
+      format: group.format,
+      members: group.members.map(member => ({ userId: member.userId, requestedAction: member.action })),
+      problems: group.problemIds.map(problemId => ({ problemId, alias: catalog[problemId]?.alias || null })),
     })),
-    grouping: {
-      groups: active.map(group => ({
-        name: group.name.trim(),
-        participantIds: group.userIds,
-        problemIds: group.problemIds,
-      })),
-    },
   }
 }

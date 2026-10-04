@@ -501,6 +501,8 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/contests/:id/rejudge` | 见对应路由实现 |
 | `POST` | `/api/contests/:id/start` | 见对应路由实现 |
 | `POST` | `/api/contests/:id/submit` | 创建活动本地提交；可用 `inputFilename/outputFilename` 独立选择提交级文件 IO |
+| `POST` | `/api/contest-participant-candidates` | 查询当前比赛范围内可直接加入或邀请的参赛候选人 |
+| `POST` | `/api/contest-invitations/:invitationId/actions` | 受邀用户接受或拒绝私有比赛邀请 |
 | `POST` | `/api/users/:id/reset-password` | 见对应路由实现 |
 | `POST` | `/api/users/platform-admin` | 见对应路由实现 |
 | `POST` | `/api/workspaces/organization-invitations/:id/:action` | 见对应路由实现 |
@@ -534,27 +536,24 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `PUT` | `/api/contests/:id/problems/:problemId/note` | 见对应路由实现 |
 | `PUT` | `/api/contests/:id/problems/reorder` | 见对应路由实现 |
 | `PUT` | `/api/contests/:id/record` | 见对应路由实现 |
-| `GET` | `/api/training-sessions` | 按学校或团队范围查询训练 |
-| `POST` | `/api/training-sessions` | 单页创建训练，可保持 READY 或立即开始 |
-| `POST` | `/api/training-sessions/participant-preview` | 预览训练对象和权威人数 |
-| `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的 V3 工作区 |
-| `PUT` | `/api/training-sessions/:id/assignments` | 替换当前轮指定分组的题目分配 |
-| `PUT` | `/api/training-sessions/:id/next-round` | 创建或替换唯一待开始下一轮 |
-| `DELETE` | `/api/training-sessions/:id/next-round` | 删除待开始下一轮 |
-| `POST` | `/api/training-sessions/:id/rounds/advance` | 结束当前轮并明确切换到下一轮 |
-| `PUT` | `/api/training-sessions/:id/grouping` | 替换训练稳定分组和成员归属 |
-| `POST` | `/api/training-sessions/:id/grouping/change` | 即时调整学员分组并记录原因 |
-| `POST` | `/api/training-sessions/:id/commands` | 开始、暂停、继续、延时、聚焦、结束聚焦或结束训练 |
-| `POST` | `/api/training-sessions/:id/archive` | 归档已结束训练 |
-| `POST` | `/api/training-sessions/:id/join` | 范围内成员加入训练 |
+| `GET` | `/api/training-sessions` | 按校园或团队范围查询当前用户可访问的训练 |
+| `POST` | `/api/training-sessions` | 单页创建训练容器与第一阶段 |
+| `POST` | `/api/training-sessions/participant-candidates` | 按当前校园或团队权限查询可直接加入或邀请的候选学员 |
+| `POST` | `/api/training-invitations/:id/actions` | 受邀学员接受或拒绝训练邀请 |
+| `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的训练容器、阶段和历史 |
+| `POST` | `/api/training-sessions/:id/stages` | 使用统一阶段编辑契约创建待执行阶段 |
+| `PUT` | `/api/training-sessions/:id/stages/:stageId` | 更新待执行阶段或允许修改的阶段字段 |
+| `DELETE` | `/api/training-sessions/:id/stages/:stageId` | 删除尚未开始的阶段 |
+| `POST` | `/api/training-sessions/:id/stages/:stageId/commands` | 开始、暂停、继续、延时、结束阶段，或原子结束当前阶段并开始下一阶段 |
+| `POST` | `/api/training-sessions/:id/focus-commands` | 开始或结束课堂聚焦 |
 | `GET` | `/api/training-sessions/:id/drafts/:sessionProblemId` | 获取稳定训练题目的代码草稿 |
 | `PUT` | `/api/training-sessions/:id/drafts/:sessionProblemId` | 按 revision 保存稳定训练题目草稿 |
 | `POST` | `/api/training-sessions/:id/heartbeat` | 上报当前稳定训练题目的有效活跃时间 |
-| `POST` | `/api/training-sessions/:id/submit` | 校验当前有效题集并创建训练提交 |
+| `POST` | `/api/training-sessions/:id/submit` | 校验当前阶段与分组有效题集并创建训练提交 |
 | `GET` | `/api/training-sessions/:id/coach-dashboard` | 获取教师实时课堂进度 |
-| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按赛制动态计算并裁剪的同学排名；教师可选分组，学员只能查看本组 |
-| `GET` | `/api/training-sessions/:id/report` | 获取轮次、分组和学员过程报告 |
-| `GET` | `/api/training-sessions/:id/events` | 可补偿的训练 SSE 事件流 |
+| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按当前阶段分组赛制计算并裁剪的同学排名 |
+| `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
+| `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |
 | `PUT` | `/api/users/:id/status` | 见对应路由实现 |
 | `GET` | `/api/problems/:id/checker` | 题目 Checker 文件列表 |
 | `GET` | `/api/problems/:id/checker/:fileName/download` | 下载 Checker 源码 |
@@ -599,30 +598,27 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/platform/blog-tags` | 超管或平台管理员创建或复用受控系统标签 |
 | `GET` | `/api/blog-tags/:tagId/blogs` | 通过标签反向查询当前读者可见的已发布博客 |
 
-## Training Engine V3 API
+## 训练阶段容器 API
 
-训练 Session 使用稳定 SessionProblem、稳定 Group 和全局 Round 时间线。创建接口直接生成 READY 或 RUNNING 训练，不存在草稿发布、模板、设计器或 Stage API。当前有效题集由服务端统一解析 Round × Group 分配；所有结构写入和课堂命令都在训练级事务锁内使用 `statusRevision` 做并发校验。
+训练 Session 只保存长期存在的训练范围、标题和当前阶段指针。每个 Stage 独立拥有生命周期、时限、分组、组内赛制与题目；首阶段和后续阶段使用同一编辑契约。训练题目身份在 Session 内稳定，阶段成员和题目访问事实用于恢复历史草稿、提交与进度。所有结构写入和课堂命令均在训练事务锁内使用 `statusRevision` 防止并发覆盖。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/api/training-sessions` | 按学校或团队范围查询训练 |
-| `POST` | `/api/training-sessions` | 单页创建训练，可保持 READY 或立即开始 |
-| `POST` | `/api/training-sessions/participant-preview` | 预览训练对象和权威人数 |
-| `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的 V3 工作区 |
-| `PUT` | `/api/training-sessions/:id/assignments` | 替换当前轮指定分组的题目分配 |
-| `PUT` | `/api/training-sessions/:id/next-round` | 创建或替换唯一待开始下一轮 |
-| `DELETE` | `/api/training-sessions/:id/next-round` | 删除待开始下一轮 |
-| `POST` | `/api/training-sessions/:id/rounds/advance` | 结束当前轮并明确切换到下一轮 |
-| `PUT` | `/api/training-sessions/:id/grouping` | 替换训练稳定分组和成员归属 |
-| `POST` | `/api/training-sessions/:id/grouping/change` | 即时调整学员分组并记录原因 |
-| `POST` | `/api/training-sessions/:id/commands` | 开始、暂停、继续、延时、聚焦、结束聚焦或结束训练 |
-| `POST` | `/api/training-sessions/:id/archive` | 归档已结束训练 |
-| `POST` | `/api/training-sessions/:id/join` | 范围内成员加入训练 |
+| `GET` | `/api/training-sessions` | 按校园或团队范围查询当前用户可访问的训练 |
+| `POST` | `/api/training-sessions` | 单页创建训练容器与第一阶段 |
+| `POST` | `/api/training-sessions/participant-candidates` | 按当前校园或团队权限查询可直接加入或邀请的候选学员 |
+| `POST` | `/api/training-invitations/:id/actions` | 受邀学员接受或拒绝训练邀请 |
+| `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的训练容器、阶段和历史 |
+| `POST` | `/api/training-sessions/:id/stages` | 使用统一阶段编辑契约创建待执行阶段 |
+| `PUT` | `/api/training-sessions/:id/stages/:stageId` | 更新待执行阶段或允许修改的阶段字段 |
+| `DELETE` | `/api/training-sessions/:id/stages/:stageId` | 删除尚未开始的阶段 |
+| `POST` | `/api/training-sessions/:id/stages/:stageId/commands` | 开始、暂停、继续、延时、结束阶段，或原子结束当前阶段并开始下一阶段 |
+| `POST` | `/api/training-sessions/:id/focus-commands` | 开始或结束课堂聚焦 |
 | `GET` | `/api/training-sessions/:id/drafts/:sessionProblemId` | 获取稳定训练题目的代码草稿 |
 | `PUT` | `/api/training-sessions/:id/drafts/:sessionProblemId` | 按 revision 保存稳定训练题目草稿 |
 | `POST` | `/api/training-sessions/:id/heartbeat` | 上报当前稳定训练题目的有效活跃时间 |
-| `POST` | `/api/training-sessions/:id/submit` | 校验当前有效题集并创建训练提交 |
+| `POST` | `/api/training-sessions/:id/submit` | 校验当前阶段与分组有效题集并创建训练提交 |
 | `GET` | `/api/training-sessions/:id/coach-dashboard` | 获取教师实时课堂进度 |
-| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按赛制动态计算并裁剪的同学排名 |
-| `GET` | `/api/training-sessions/:id/report` | 获取轮次、分组和学员过程报告 |
-| `GET` | `/api/training-sessions/:id/events` | 可补偿的训练 SSE 事件流 |
+| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按当前阶段分组赛制计算并裁剪的同学排名 |
+| `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
+| `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |

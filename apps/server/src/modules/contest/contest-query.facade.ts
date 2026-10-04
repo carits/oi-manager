@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../prisma'
 import { contestInclude, toContestView } from './contest-view'
+import { canAccessContest } from './contest.helpers'
 
 async function findContestByPublicId(publicId: number) {
   return prisma.contest.findUnique({
@@ -98,11 +99,21 @@ export async function listContestIdsForLicenseScopes(input: {
 }
 
 export async function listContestsForDashboard(input: {
+  userId: string
   teamIds: string[]
   resourceScope: 'campus' | 'personal'
   organizationId?: string | null
 }) {
   const scopes: Prisma.ContestWhereInput[] = [
+    {
+      ContestParticipant: {
+        some: {
+          userId: input.userId,
+          accessStatus: 'active',
+          accessRevokedAt: null,
+        },
+      },
+    },
     ...(input.teamIds.length ? [{ teamId: { in: input.teamIds }, scope: input.resourceScope }] : []),
     ...(input.resourceScope === 'campus' && input.organizationId
       ? [{ organizationId: input.organizationId, teamId: null, scope: 'campus' }]
@@ -111,12 +122,13 @@ export async function listContestsForDashboard(input: {
       ? [{ teamId: null, organizationId: null, scope: 'platform' }]
       : []),
   ]
-  if (!scopes.length) return []
   const contests = await prisma.contest.findMany({
     where: { OR: scopes },
     include: contestInclude,
   })
-  return contests.map(toContestView)
+  const views = contests.map(toContestView)
+  const access = await Promise.all(views.map(contest => canAccessContest(input.userId, contest)))
+  return views.filter((_, index) => access[index])
 }
 
 export async function findContestForRanking(publicId: number) {

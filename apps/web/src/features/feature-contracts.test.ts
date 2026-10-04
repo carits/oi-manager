@@ -23,10 +23,9 @@ import {
   SimilarityComparisonSchema,
   SubmissionDetailSchema,
   TrainingSessionCreateInputSchema,
-  TrainingNextRoundInputSchema,
-  TrainingReplaceAssignmentsInputSchema,
-  TrainingGroupingChangeInputSchema,
-  TrainingCommandInputSchema,
+  TrainingStageMutationSchema,
+  TrainingStageCommandInputSchema,
+  TrainingFocusCommandInputSchema,
   TrainingWorkspaceSchema,
   WorkspaceContracts,
   WorkspaceListSchema,
@@ -152,34 +151,37 @@ describe('feature slice contracts', () => {
     expect(parsed.standing?.finalizedAt).toBe('2026-09-14T00:01:00.000Z')
   })
 
-  it('shares the Training V3 round and mutation contracts at runtime', () => {
+  it('shares the stage-driven training contracts at runtime', () => {
+    const stage = {
+      name: '第一阶段',
+      durationSeconds: 3600,
+      groups: [{
+        clientKey: 'group-1',
+        name: '基础组',
+        format: 'IOI',
+        members: [{ userId: 'student-1', requestedAction: 'DIRECT' }],
+        problems: [{ problemId: 'problem-1', alias: '热身题' }],
+      }],
+    }
     expect(TrainingSessionCreateInputSchema.safeParse({
       title: '图论训练',
-      sessionType: 'IOI',
       organizationId: 'organization-1',
-      participantTarget: 'organization_students',
-      totalDurationSeconds: 7200,
+      stage,
       startImmediately: false,
-      problems: [{ problemId: 'problem-1', alias: '热身题' }],
+      idempotencyKey: 'create-training-1',
     }).success).toBe(true)
-    expect(TrainingNextRoundInputSchema.safeParse({
+    expect(TrainingStageMutationSchema.safeParse({
       expectedRevision: 3,
-      name: '第二轮',
-      timeLimitSeconds: 1800,
-      groups: [{ groupId: 'group-1', problems: [{ problemId: 'problem-2' }] }],
+      stage,
+      startImmediately: false,
+      idempotencyKey: 'update-stage-1',
     }).success).toBe(true)
-    expect(TrainingReplaceAssignmentsInputSchema.safeParse({
+    expect(TrainingStageCommandInputSchema.safeParse({
+      type: 'EXTEND',
       expectedRevision: 3,
-      groupId: 'group-1',
-      problems: [{ problemId: 'problem-1' }],
+      payload: { seconds: 600 },
     }).success).toBe(true)
-    expect(TrainingGroupingChangeInputSchema.safeParse({
-      expectedRevision: 3,
-      participantIds: ['participant-1'],
-      toGroupId: 'group-2',
-      reason: '课堂分组调整',
-    }).success).toBe(true)
-    expect(TrainingCommandInputSchema.safeParse({
+    expect(TrainingFocusCommandInputSchema.safeParse({
       type: 'FOCUS_PROBLEM',
       expectedRevision: 3,
       targetType: 'GROUP',
@@ -190,15 +192,11 @@ describe('feature slice contracts', () => {
       session: {
         id: 'session-1',
         title: '图论训练',
-        status: 'READY',
-        sessionType: 'IOI',
+        state: 'IDLE',
         statusRevision: 3,
-        totalDurationSeconds: 7200,
-        activeElapsedSeconds: 0,
         createdBy: 'teacher-1',
         Problems: [],
         Rounds: [],
-        Groups: [],
         Overlays: [],
       },
       manager: true,
@@ -206,6 +204,12 @@ describe('feature slice contracts', () => {
       progress: [],
       permissions: {},
     }).success).toBe(true)
+    expect(TrainingSessionCreateInputSchema.safeParse({
+      title: '旧训练',
+      sessionType: 'GENERAL',
+      stage,
+      idempotencyKey: 'legacy-training',
+    }).success).toBe(false)
   })
 
   it('shares Problem judge settings, testdata and mode transition contracts', () => {

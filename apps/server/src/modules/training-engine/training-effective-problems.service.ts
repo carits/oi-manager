@@ -34,22 +34,32 @@ export async function resolveEffectiveProblemsForGroup(
   groupId: string,
   client: TrainingDb = prisma,
 ) {
-  const session = await client.trainingSession.findUnique({
-    where: { id: sessionId },
-    select: { currentRoundId: true },
-  })
+  const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: { currentRoundId: true } })
   if (!session?.currentRoundId) return []
   const assignments = await client.trainingRoundProblemAssignment.findMany({
-    where: {
-      roundId: session.currentRoundId,
-      groupId,
-      active: true,
-      Round: { sessionId },
-    },
+    where: { roundId: session.currentRoundId, groupId, active: true, Round: { sessionId } },
     orderBy: { orderIndex: 'asc' },
     include: { SessionProblem: { include: problemInclude } },
   })
   return assignments.map(item => item.SessionProblem)
+}
+
+export async function resolveCurrentRoundMembership(
+  sessionId: string,
+  participantId: string,
+  client: TrainingDb = prisma,
+) {
+  const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: { currentRoundId: true } })
+  if (!session?.currentRoundId) return null
+  return client.trainingRoundMember.findFirst({
+    where: {
+      roundId: session.currentRoundId,
+      participantId,
+      status: 'confirmed',
+      Participant: { sessionId, status: 'active', accessRevokedAt: null },
+    },
+    select: { id: true, groupId: true, roundId: true, activeFrom: true },
+  })
 }
 
 export async function resolveEffectiveSessionProblems(
@@ -57,12 +67,9 @@ export async function resolveEffectiveSessionProblems(
   participantId: string,
   client: TrainingDb = prisma,
 ) {
-  const participant = await client.trainingSessionParticipant.findFirst({
-    where: { id: participantId, sessionId, status: 'active' },
-    select: { groupId: true },
-  })
-  if (!participant) return []
-  return resolveEffectiveProblemsForGroup(sessionId, participant.groupId, client)
+  const membership = await resolveCurrentRoundMembership(sessionId, participantId, client)
+  if (!membership) return []
+  return resolveEffectiveProblemsForGroup(sessionId, membership.groupId, client)
 }
 
 export async function reconcileParticipantCurrentProblem(
@@ -86,10 +93,7 @@ export async function reconcileParticipantCurrentProblem(
   if (current !== participant.currentSessionProblemId || returning !== participant.returnSessionProblemId) {
     await client.trainingSessionParticipant.update({
       where: { id: participant.id },
-      data: {
-        currentSessionProblemId: current,
-        returnSessionProblemId: returning,
-      },
+      data: { currentSessionProblemId: current, returnSessionProblemId: returning },
     })
   }
   return current

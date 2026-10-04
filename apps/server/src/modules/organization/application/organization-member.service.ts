@@ -5,6 +5,7 @@ import { paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
 import { listContestsForDashboard } from '../../contest/contest-query.facade'
 import { createContestTx } from '../../contest/contest-command.service'
+import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from '../../contest/application/contest-roster.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import type { OrganizationCapability } from '../../authorization/capabilities'
 
@@ -115,6 +116,7 @@ export async function listOrganizationActivities(actor: OrganizationActor, type:
   const teamIds = await memberTeamIds(actor)
   if (type === 'contest') {
     const contests = await listContestsForDashboard({
+      userId: actor.userId,
       teamIds,
       resourceScope: 'campus',
       organizationId: actor.organizationId,
@@ -154,14 +156,32 @@ export async function createOrganizationContest(actor: OrganizationActor, body: 
   if (!title || Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || endTime <= startTime) {
     badRequest('请填写有效的比赛名称和时间范围')
   }
-  return prisma.$transaction(async tx => {
-    return createContestTx(tx, {
+  const intents = Array.isArray(body.participants)
+    ? body.participants.map((item: any) => ({ userId: String(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
+    : []
+  try {
+    await validateContestParticipantIntents(actor.userId, { organizationId: actor.organizationId, teamId: null }, intents, body.sourceTeamIds || [])
+  } catch (error: any) {
+    throw new OrganizationMemberError(error.statusCode || 422, error.message || '参赛名单无效', error.code)
+  }
+  const contest = await prisma.$transaction(async tx => {
+    const row = await createContestTx(tx, {
       title, description: typeof body.description === 'string' ? body.description.trim() || null : null,
       format, scope: 'campus', teamId: null, organizationId: actor.organizationId, startTime, endTime,
       createdBy: actor.userId, problemIdVisible: Boolean(body.problemIdVisible), solutionVisible: Boolean(body.solutionVisible),
       includeAdminInRanking: Boolean(body.includeAdminInRanking), status: activityStatus(startTime, endTime),
     })
+    await materializeContestParticipantIntents(tx, {
+      contestId: row.id,
+      actorUserId: actor.userId,
+      organizationId: actor.organizationId,
+      contestEndAt: row.endTime,
+      intents,
+    })
+    return row
   })
+  await notifyContestInvitees(contest.id)
+  return contest
 }
 
 export async function listOrganizationStudents(actor: OrganizationActor, query: any, page: number, pageSize: number) {

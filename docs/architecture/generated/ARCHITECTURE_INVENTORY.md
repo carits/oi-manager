@@ -13,8 +13,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma models | 190 |
-| Prisma enums | 70 |
+| Prisma models | 194 |
+| Prisma enums | 69 |
 | Legacy route adapters | 18 |
 | Module route adapters | 53 |
 | systemd units | 8 |
@@ -145,6 +145,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ChatStickerPack`
 - `ChatUserEvent`
 - `Contest`
+- `ContestInvitation`
 - `ContestParticipant`
 - `ContestProblem`
 - `ContestProblemScore`
@@ -267,6 +268,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TestcaseMembershipRetirement`
 - `TestdataFile`
 - `TestdataObject`
+- `TrainingInvitation`
+- `TrainingRoundMember`
+- `TrainingRoundProblemAccess`
 - `TrainingRoundProblemAssignment`
 - `TrainingSession`
 - `TrainingSessionCommand`
@@ -359,11 +363,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TestSetQualityStatus`
 - `TestcaseCandidateStatus`
 - `TrainingEngineProgressStatus`
-- `TrainingEngineSessionStatus`
-- `TrainingEngineSessionType`
 - `TrainingEngineTargetType`
 - `TrainingRoundEndReason`
 - `TrainingRoundLifecycle`
+- `TrainingStageFormat`
 
 ## systemd units
 

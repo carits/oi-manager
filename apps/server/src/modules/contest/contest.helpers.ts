@@ -184,17 +184,30 @@ export function getContestAccessMode(contest: { teamId: string | null; organizat
 /** 检查用户是否有权限访问比赛（统一入口） */
 export async function canAccessContest(
   userId: string,
-  contest: { teamId: string | null; organizationId: string | null; scope?: string },
+  contest: { id: string | number; teamId: string | null; organizationId: string | null; createdBy?: string | null; scope?: string },
 ): Promise<boolean> {
   const mode = getContestAccessMode(contest)
-  if (mode === 'team') {
-    return isTeamMember(userId, contest.teamId!)
-  } else if (mode === 'organization') {
-    return isOrganizationMember(userId, contest.organizationId!)
-  } else if (mode === 'platform') {
+  if (mode === 'platform') {
     return Boolean(await prisma.user.findFirst({ where: { id: userId, status: 'active' }, select: { id: true } }))
   }
-  return false // 无归属的比赛拒绝访问
+  if (mode !== 'team' && mode !== 'organization') return false
+  const canonicalContestId = typeof contest.id === 'string'
+    ? contest.id
+    : (await prisma.contest.findUnique({ where: { publicId: contest.id }, select: { id: true } }))?.id
+  if (!canonicalContestId) return false
+  if (await canManageContest(userId, {
+    ...contest,
+    createdBy: contest.createdBy || '',
+  })) return true
+  return Boolean(await prisma.contestParticipant.findFirst({
+    where: {
+      contestId: canonicalContestId,
+      userId,
+      accessStatus: 'active',
+      accessRevokedAt: null,
+    },
+    select: { id: true },
+  }))
 }
 
 /** 检查用户是否有权限管理比赛（统一入口） */

@@ -218,18 +218,9 @@ async function requireVisibleSubmission(
     }
     training = activity.contest
 
-    if (!context.isGlobalAdmin && training.scope !== 'platform') {
-      if (training.scope !== context.workspaceScope) throw notFound()
-      if (context.workspaceScope === 'campus') {
-        const resourceOrganizationId = training.organizationId || (training.teamId
-          ? (await prisma.team.findUnique({ where: { id: training.teamId }, select: { organizationId: true } }))?.organizationId || null
-          : null)
-        if (!context.organizationId || resourceOrganizationId !== context.organizationId) throw notFound()
-      } else if (training.organizationId) {
-        throw notFound()
-      }
-    }
-
+    // Private contest history is authorized by the explicit contest participant record.
+    // A former organization or team member does not regain directory access, but may still
+    // read the exact contest submission the participant was authorized to create.
     hasContestManagerAccess = context.isGlobalAdmin || await canManageContest(context.userId, training)
 
     if (!hasContestManagerAccess) {

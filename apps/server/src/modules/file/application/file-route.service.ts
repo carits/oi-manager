@@ -68,15 +68,9 @@ async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerI
       if (!contest) return false
 
       const resourceOrganizationId = contest.organizationId || contest.Team?.organizationId || null
-      if (contest.scope !== 'platform') {
-        if (resourceOrganizationId) {
-          if (!user.organizationId || resourceOrganizationId !== user.organizationId) return false
-        } else if (user.organizationId) {
-          return false
-        }
-      }
 
       const contestAccess = {
+        id: contest.id,
         teamId: contest.teamId,
         organizationId: resourceOrganizationId,
         createdBy: contest.createdBy || '',

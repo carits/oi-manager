@@ -2,32 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { buildTrainingListQuery, resolveTrainingListTeamId } from './trainingListScope'
 
 describe('training list scope', () => {
-  it('uses the team from a personal workspace URL as the server scope', () => {
-    expect(buildTrainingListQuery({ selectedTeamId: 'team-a', statusGroup: 'active', page: 1, pageSize: 20 })).toEqual({
+  it('keeps personal team scope explicit', () => {
+    expect(buildTrainingListQuery({ selectedTeamId: 'team-a', state: 'RUNNING', page: 1, pageSize: 20 })).toEqual({
       teamId: 'team-a',
-      statusGroup: 'active',
+      state: 'RUNNING',
       page: '1',
       pageSize: '20',
     })
   })
 
-  it('uses filterTeamId only inside an organization workspace', () => {
-    expect(buildTrainingListQuery({ organizationId: 'org-a', selectedTeamId: 'team-a', statusGroup: 'completed', page: 2, pageSize: 20, keyword: '  基础训练  ' })).toEqual({
+  it('uses organization scope and a separate team filter', () => {
+    expect(buildTrainingListQuery({ organizationId: 'org-a', selectedTeamId: 'team-a', state: 'IDLE', page: 2, pageSize: 20, keyword: '  基础训练  ' })).toEqual({
       organizationId: 'org-a',
       filterTeamId: 'team-a',
-      statusGroup: 'completed',
+      state: 'IDLE',
       page: '2',
       pageSize: '20',
       keyword: '基础训练',
     })
   })
 
-  it('does not silently replace an unauthorized personal team with an unfiltered scope', () => {
-    const query = buildTrainingListQuery({ selectedTeamId: 'unknown-team', statusGroup: 'active', page: 1, pageSize: 20 })
+  it('does not reinterpret unknown team ids', () => {
+    const query = buildTrainingListQuery({ selectedTeamId: 'unknown-team', state: 'PAUSED', page: 1, pageSize: 20 })
     expect(query.teamId).toBe('unknown-team')
-  })
-
-  it('prefers a fixed embedded team over a URL team', () => {
-    expect(resolveTrainingListTeamId('team-fixed', 'team-url')).toBe('team-fixed')
+    expect(resolveTrainingListTeamId('fixed-team', 'query-team')).toBe('fixed-team')
   })
 })

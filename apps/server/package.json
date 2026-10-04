@@ -22,7 +22,8 @@
     "migrate:testset-slots:materialize": "tsx scripts/materialize-testset-slots.ts",
     "training:consistency": "tsx scripts/check-training-engine-consistency.ts",
     "training:inventory": "tsx scripts/inventory-training-engine-data.ts",
-    "training:benchmark": "tsx scripts/benchmark-training-engine.ts"
+    "training:benchmark": "tsx scripts/benchmark-training-engine.ts",
+    "contest:access-audit": "tsx scripts/audit-contest-explicit-access.ts"
   },
   "dependencies": {
     "@oi-manager/contracts": "workspace:*",
