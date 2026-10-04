@@ -17,7 +17,7 @@ async function workspace(request: APIRequestContext, sessionId: string) {
   return apiData(await request.get(`/api/training-sessions/${sessionId}`))
 }
 
-async function createSession(request: APIRequestContext, title: string, sessionType: 'GENERAL' | 'OI' | 'ACM' = 'GENERAL') {
+async function createSession(request: APIRequestContext, title: string, sessionType: 'OI' | 'IOI' | 'ACM' = 'OI') {
   return apiData(await request.post('/api/training-sessions', {
     data: {
       title,
@@ -52,11 +52,18 @@ test.describe('Training V3 hard cut @smoke', () => {
     await expect((await resolved).ok()).toBe(true)
     const request = coach.waitForRequest(value => value.method() === 'POST' && new URL(value.url()).pathname === '/api/training-sessions')
     await dialog.getByRole('button', { name: '创建并开始' }).click()
-    expect((await request).postDataJSON()).toMatchObject({
-      sessionType: 'GENERAL',
+    const requestBody = (await request).postDataJSON()
+    expect(requestBody).toMatchObject({
+      sessionType: 'OI',
       startImmediately: true,
       totalDurationSeconds: 7200,
       problems: [{ problemId: ids.problem }],
+    })
+    expect(requestBody.grouping.groups).toHaveLength(1)
+    expect(requestBody.grouping.groups[0]).toMatchObject({
+      name: '全班',
+      participantIds: expect.arrayContaining([ids.users.campusStudent, ids.users.personalStudent]),
+      problemIds: [ids.problem],
     })
     await expect(coach).toHaveURL(/\/training-sessions\/[^/]+$/)
     await expect(coach.getByRole('button', { name: '题目调整' })).toBeVisible()
@@ -71,6 +78,151 @@ test.describe('Training V3 hard cut @smoke', () => {
     await groupingDialog.getByLabel('新分组名称').fill('课堂新分组')
     await groupingDialog.getByRole('button', { name: '创建并调整' }).click()
     await expect(coach.getByText('2 个分组', { exact: true })).toBeVisible()
+    await context.close()
+  })
+
+  test('A2: 创建页可以分组、挪人并为各组设置不同第一轮题目', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const coach = await context.newPage()
+    await coach.goto(`/org/${organizationId}/training-sessions`)
+    await coach.getByRole('button', { name: '布置训练' }).first().click()
+    const dialog = coach.getByRole('dialog', { name: '创建训练' })
+    await dialog.getByLabel('训练名称').fill('E2E V3 分组创建')
+    await expect(dialog.getByRole('status')).toHaveText('E2E Training Team · 2 人')
+
+    const firstEditor = dialog.getByTestId('problem-list-editor')
+    await firstEditor.getByRole('button', { name: '＋ 添加一道题目', exact: true }).click()
+    await firstEditor.getByLabel('第 1 题平台', { exact: true }).selectOption('carits')
+    const firstResolved = coach.waitForResponse(response => new URL(response.url()).pathname === '/api/problem-selection/resolve')
+    await firstEditor.getByRole('textbox', { name: '第 1 题题号', exact: true }).fill('E2E-1000')
+    await expect((await firstResolved).ok()).toBe(true)
+
+    await dialog.getByRole('button', { name: '添加分组' }).click()
+    await dialog.getByLabel('第 1 组名称').fill('基础组')
+    await dialog.getByLabel('第 2 组名称').fill('提高组')
+    const basicGroup = dialog.locator('article').filter({ has: coach.getByLabel('第 1 组名称') })
+    await basicGroup.getByRole('button', { name: '调整成员' }).click()
+    await basicGroup.getByLabel('E2E Personal Student').check()
+    await basicGroup.getByLabel('移动到').selectOption({ label: '提高组' })
+    await basicGroup.getByRole('button', { name: '移动所选学生' }).click()
+
+    await dialog.getByRole('tab', { name: '提高组 · 1 题' }).click()
+    const advancedPanel = dialog.getByRole('tabpanel', { name: '提高组第一轮题目' })
+    const advancedEditor = advancedPanel.getByTestId('problem-list-editor')
+    await advancedEditor.getByRole('button', { name: '＋ 添加一道题目', exact: true }).click()
+    await advancedEditor.getByLabel('第 2 题平台', { exact: true }).selectOption('carits')
+    const secondResolved = coach.waitForResponse(response => new URL(response.url()).pathname === '/api/problem-selection/resolve')
+    await advancedEditor.getByRole('textbox', { name: '第 2 题题号', exact: true }).fill('E2E-1001')
+    await expect((await secondResolved).ok()).toBe(true)
+    await expect(advancedEditor.getByRole('link', { name: 'E2E Sequence' })).toBeVisible()
+
+    const request = coach.waitForRequest(value => value.method() === 'POST' && new URL(value.url()).pathname === '/api/training-sessions')
+    await dialog.getByRole('button', { name: '创建', exact: true }).click()
+    const body = (await request).postDataJSON()
+    expect(body.problems.map((item: any) => item.problemId)).toEqual([ids.problem, ids.secondProblem])
+    expect(body.grouping.groups).toEqual([
+      { name: '基础组', participantIds: [ids.users.campusStudent], problemIds: [ids.problem] },
+      { name: '提高组', participantIds: [ids.users.personalStudent], problemIds: [ids.problem, ids.secondProblem] },
+    ])
+    await expect(coach).toHaveURL(/\/training-sessions\/[^/]+$/)
+    await context.close()
+  })
+
+  test('A3: 参加学生预览返回真实名单，创建接口拒绝不完整分组', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const preview = await apiData(await context.request.post('/api/training-sessions/participant-preview', {
+      data: { teamId: ids.team, participantTarget: 'team' },
+    }))
+    expect(preview.participantCount).toBe(2)
+    expect(preview.participants).toEqual(expect.arrayContaining([
+      expect.objectContaining({ userId: ids.users.campusStudent, displayName: 'E2E Campus Student', username: 'student1' }),
+      expect.objectContaining({ userId: ids.users.personalStudent, displayName: 'E2E Personal Student', username: 'personal_student1' }),
+    ]))
+    const base = {
+      title: 'E2E 严格分组校验',
+      teamId: ids.team,
+      participantTarget: 'team' as const,
+      sessionType: 'IOI' as const,
+      totalDurationSeconds: 7200,
+      startImmediately: false,
+      problems: [{ problemId: ids.problem }],
+    }
+    const expectRejected = async (code: string, data: Record<string, unknown>) => {
+      const response = await context.request.post('/api/training-sessions', { data: { ...base, ...data } })
+      expect(response.status()).toBe(422)
+      expect((await response.json()).code).toBe(code)
+    }
+    await expectRejected('TRAINING_PARTICIPANT_UNASSIGNED', {
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent], problemIds: [ids.problem] }] },
+    })
+    await expectRejected('TRAINING_PARTICIPANT_DUPLICATED', {
+      grouping: { groups: [
+        { name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent], problemIds: [ids.problem] },
+        { name: '提高组', participantIds: [ids.users.personalStudent], problemIds: [ids.problem] },
+      ] },
+    })
+    await expectRejected('TRAINING_PARTICIPANT_OUT_OF_SCOPE', {
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent, ids.users.principal], problemIds: [ids.problem] }] },
+    })
+    await expectRejected('TRAINING_GROUP_NAME_DUPLICATED', {
+      grouping: { groups: [
+        { name: 'Group', participantIds: [ids.users.campusStudent], problemIds: [ids.problem] },
+        { name: 'group', participantIds: [ids.users.personalStudent], problemIds: [ids.problem] },
+      ] },
+    })
+    await expectRejected('TRAINING_GROUP_PROBLEM_REQUIRED', {
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent], problemIds: [] }] },
+    })
+    await expectRejected('TRAINING_GROUP_PROBLEM_DUPLICATED', {
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent], problemIds: [ids.problem, ids.problem] }] },
+    })
+    await expectRejected('TRAINING_GROUP_PROBLEM_INVALID', {
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent], problemIds: [ids.secondProblem] }] },
+    })
+    await expectRejected('TRAINING_PROBLEM_UNUSED', {
+      problems: [{ problemId: ids.problem }, { problemId: ids.secondProblem }],
+      grouping: { groups: [{ name: '基础组', participantIds: [ids.users.campusStudent, ids.users.personalStudent], problemIds: [ids.problem] }] },
+    })
+    await context.close()
+  })
+
+  test('A5: OI、IOI、ACM 均可创建并返回对应动态排名', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    for (const sessionType of ['OI', 'IOI', 'ACM'] as const) {
+      const session = await createSession(context.request, `E2E ${sessionType} 三赛制创建`, sessionType)
+      expect(session.sessionType).toBe(sessionType)
+      const ranking = await apiData(await context.request.get(`/api/training-sessions/${session.id}/peer-progress`))
+      expect(ranking.sessionType).toBe(sessionType)
+      expect(ranking.entries).toHaveLength(2)
+    }
+    await context.close()
+  })
+
+  test('A4 @compact: 390x844 创建页分组不撑宽页面，题目分组标签可横向滚动', async ({ browser }) => {
+    const context = await browser.newContext({
+      storageState: accounts.principal.storageState,
+      extraHTTPHeaders: organizationHeaders,
+      viewport: { width: 390, height: 844 },
+    })
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(`/org/${organizationId}/training-sessions`)
+    await page.getByRole('button', { name: '布置训练' }).first().click()
+    const dialog = page.getByRole('dialog', { name: '创建训练' })
+    await expect(dialog.getByRole('status')).toHaveText('E2E Training Team · 2 人')
+    for (let index = 0; index < 4; index += 1) {
+      await dialog.getByRole('button', { name: '添加分组' }).click()
+    }
+    const tablist = dialog.getByRole('tablist', { name: '第一轮题目分组' })
+    await expect(tablist.getByRole('tab')).toHaveCount(5)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await expect.poll(() => tablist.evaluate(element => {
+      const style = getComputedStyle(element)
+      return style.overflowX === 'auto' && element.scrollWidth > element.clientWidth
+    })).toBe(true)
+    expect(errors).toEqual([])
     await context.close()
   })
 

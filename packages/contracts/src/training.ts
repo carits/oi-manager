@@ -4,7 +4,7 @@ import { DateTimeWireSchema, defineApiEndpoint } from './http'
 const NullableDate = DateTimeWireSchema.nullable().optional()
 const JsonObjectSchema = z.record(z.string(), z.unknown())
 
-export const TrainingSessionTypeSchema = z.enum(['GENERAL', 'OI', 'ACM'])
+export const TrainingSessionTypeSchema = z.enum(['OI', 'IOI', 'ACM'])
 export const TrainingSessionStatusSchema = z.enum(['READY', 'RUNNING', 'PAUSED', 'ENDED', 'ARCHIVED'])
 export const TrainingRoundLifecycleSchema = z.enum(['PENDING', 'RUNNING', 'ENDED'])
 export const TrainingTargetTypeSchema = z.enum(['ALL', 'GROUP', 'USER'])
@@ -26,6 +26,7 @@ export const TrainingGroupInputSchema = z.object({
   clientKey: z.string().min(1).optional(),
   sourceGroupId: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(100),
+  // Creation uses User.id values; runtime grouping uses participant record ids.
   participantIds: z.array(z.string()).default([]),
   problemIds: z.array(z.string()).optional(),
 })
@@ -44,6 +45,12 @@ export const TrainingParticipantPreviewInputSchema = z.object({
 export const TrainingParticipantPreviewSchema = z.object({
   participantCount: z.number().int().nonnegative(),
   targetName: z.string(),
+  participants: z.array(z.object({
+    userId: z.string(),
+    displayName: z.string(),
+    username: z.string(),
+    avatar: z.string().nullable().optional(),
+  })),
 })
 
 export const TrainingSessionCreateInputSchema = z.object({

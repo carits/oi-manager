@@ -280,7 +280,7 @@ async function main() {
         },
         {
           id: ids.secondProblem,
-          platform: 'internal',
+          platform: 'carits',
           problemId: 'E2E-1001',
           title: 'E2E Sequence',
           description: 'Return the sequence sum.',
@@ -298,7 +298,7 @@ async function main() {
         },
         {
           id: ids.thirdProblem,
-          platform: 'internal',
+          platform: 'carits',
           problemId: 'E2E-1002',
           title: 'E2E Prefix Sum',
           description: 'Return prefix sums.',

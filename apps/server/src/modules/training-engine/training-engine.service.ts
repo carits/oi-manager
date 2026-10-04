@@ -220,17 +220,29 @@ export async function previewTrainingParticipants(userId: string, body: any) {
   const requested: string[] = Array.isArray(body?.participantUserIds) ? body.participantUserIds.map(String) : []
   const target = await validateTrainingParticipantTarget(userId, scope, body?.participantTarget, requested)
   const eligible = await eligibleTrainingParticipantIds(scope)
-  const participantIds = target === 'custom_students' ? requested : eligible
-  const targetName = target === 'organization_students' ? '全校有效学生' : target === 'custom_students' ? '自定义学生' : (await prisma.team.findUnique({ where: { id: scope.teamId! }, select: { name: true } }))?.name || '团队学生'
-  return { participantCount: new Set(participantIds).size, targetName }
+  const participantIds = [...new Set(target === 'custom_students' ? requested : eligible)]
+  const team = scope.teamId ? await prisma.team.findUnique({
+    where: { id: scope.teamId },
+    select: { name: true, organizationId: true },
+  }) : null
+  const targetName = target === 'organization_students' ? '全校有效学生' : target === 'custom_students' ? '自定义学生' : team?.name || '团队学生'
+  const names = await participantDisplayNames({ organizationId: scope.organizationId || team?.organizationId || null }, participantIds)
+  return {
+    participantCount: participantIds.length,
+    targetName,
+    participants: participantIds.map(participantId => {
+      const user = names.get(participantId)!
+      return { userId: participantId, displayName: user.displayName, username: user.username, avatar: user.avatar }
+    }),
+  }
 }
 
 export async function createTrainingSession(userId: string, body: any) {
   const scope = await assertScopeManagement(userId, body)
   const title = boundedText(body?.title, 200, '训练名称', 1)
   const description = body?.description ? boundedText(body.description, 5000, '训练说明') : null
-  const sessionType = String(body?.sessionType || 'GENERAL').toUpperCase()
-  if (!['GENERAL', 'OI', 'ACM'].includes(sessionType)) throw new TrainingEngineError(422, 'INVALID_TRAINING_SESSION_TYPE', '训练赛制只支持 GENERAL、OI 或 ACM')
+  const sessionType = String(body?.sessionType || '').toUpperCase()
+  if (!['OI', 'IOI', 'ACM'].includes(sessionType)) throw new TrainingEngineError(422, 'INVALID_TRAINING_SESSION_TYPE', '训练赛制只支持 OI、IOI 或 ACM')
   const totalDurationSeconds = boundedInteger(body?.totalDurationSeconds, 300, 7 * 24 * 3600, '训练总时长')
   const scheduledStartAt = optionalDate(body?.scheduledStartAt, '计划开始时间')
   const requested: string[] = Array.isArray(body?.participantUserIds) ? [...new Set<string>(body.participantUserIds.map((value: unknown) => String(value)))] : []
@@ -240,11 +252,29 @@ export async function createTrainingSession(userId: string, body: any) {
   const references = Array.isArray(body?.problems) ? body.problems : []
   if (!references.length) throw new TrainingEngineError(422, 'TRAINING_PROBLEM_REQUIRED', '训练至少需要一道题')
 
-  const inputGroups = Array.isArray(body?.grouping?.groups) && body.grouping.groups.length
+  const submittedGroups = Array.isArray(body?.grouping?.groups) && body.grouping.groups.length
     ? body.grouping.groups
     : [{ name: '全班', participantIds, problemIds: references.map((item: any) => String(item.problemId)) }]
+  const inputGroups = submittedGroups.filter((group: any) => Array.isArray(group?.participantIds) && group.participantIds.length > 0)
+  if (!inputGroups.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_REQUIRED', '训练至少需要一个包含学生的分组')
+  const referenceIds = references.map((item: any) => String(item.problemId))
+  if (new Set(referenceIds).size !== referenceIds.length) throw new TrainingEngineError(422, 'TRAINING_PROBLEM_DUPLICATED', '本次训练题目不能重复')
+  const referenceIdSet = new Set(referenceIds)
+  const usedProblemIds = new Set<string>()
+  const groupNames = new Set<string>()
   const assigned = new Set<string>()
   for (const group of inputGroups) {
+    const groupName = boundedText(group?.name, 100, '分组名称', 1)
+    const normalizedName = groupName.toLocaleLowerCase()
+    if (groupNames.has(normalizedName)) throw new TrainingEngineError(422, 'TRAINING_GROUP_NAME_DUPLICATED', '训练分组名称不能重复')
+    groupNames.add(normalizedName)
+    const groupProblemIds = Array.isArray(group.problemIds) ? group.problemIds.map(String) : []
+    if (!groupProblemIds.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_REQUIRED', `分组“${groupName}”至少需要一道第一轮题目`)
+    if (new Set(groupProblemIds).size !== groupProblemIds.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_DUPLICATED', `分组“${groupName}”的第一轮题目不能重复`)
+    for (const problemId of groupProblemIds) {
+      if (!referenceIdSet.has(problemId)) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_INVALID', `分组“${groupName}”包含不在本次训练中的题目`)
+      usedProblemIds.add(problemId)
+    }
     for (const rawParticipantId of group.participantIds || []) {
       const participantId = String(rawParticipantId)
       if (!participantIds.includes(participantId)) throw new TrainingEngineError(422, 'TRAINING_PARTICIPANT_OUT_OF_SCOPE', '分组中包含训练名单之外的学生')
@@ -253,7 +283,8 @@ export async function createTrainingSession(userId: string, body: any) {
     }
   }
   const missing = participantIds.filter(id => !assigned.has(id))
-  if (missing.length) inputGroups[0].participantIds = [...(inputGroups[0].participantIds || []), ...missing]
+  if (missing.length) throw new TrainingEngineError(422, 'TRAINING_PARTICIPANT_UNASSIGNED', '每名参加学生都必须属于一个训练组')
+  if (usedProblemIds.size !== referenceIdSet.size) throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNUSED', '本次训练包含未分配给任何分组的题目')
 
   const sessionId = await prisma.$transaction(async tx => {
     const created = await tx.trainingSession.create({ data: { title, description, sessionType: sessionType as any, status: 'READY', organizationId: scope.organizationId, teamId: scope.teamId, createdBy: userId, scheduledStartAt, totalDurationSeconds } })
@@ -700,7 +731,7 @@ export async function syncTrainingEngineSubmission(input: { id: number; userId: 
 }
 
 type TrainingRankingProgress = { sessionProblemId: string; status: string; bestScore?: number | null; attemptCount: number }
-type TrainingRankingSubmission = { userId: string; trainingSessionProblemId: string | null; createdAt: Date; CurrentJudgeRun?: { result?: string | null } | null }
+type TrainingRankingSubmission = { id?: number; userId: string; trainingSessionProblemId: string | null; createdAt: Date; CurrentJudgeRun?: { status?: string | null; result?: string | null; score?: number | null } | null }
 
 export function calculateTrainingRankingMetrics(input: {
   sessionType: string
@@ -711,20 +742,36 @@ export function calculateTrainingRankingMetrics(input: {
   startedAt: Date
 }) {
   const effective = new Set(input.effectiveProblemIds)
-  const progress = input.progress.filter(item => effective.has(item.sessionProblemId))
   const base = {
-    completed: progress.filter(item => item.status === 'COMPLETED').length,
+    completed: 0,
     total: effective.size,
-    score: progress.reduce((sum, item) => sum + Number(item.bestScore || 0), 0),
-    attempts: progress.reduce((sum, item) => sum + item.attemptCount, 0),
+    score: 0,
+    attempts: 0,
     penaltyMinutes: 0,
   }
-  if (input.sessionType !== 'ACM') return base
+  const completedHistory = (problemId: string) => input.submissions
+    .filter(item => item.userId === input.userId && item.trainingSessionProblemId === problemId && item.CurrentJudgeRun?.status === 'FINALIZED')
+    .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || Number(left.id || 0) - Number(right.id || 0))
+  if (input.sessionType === 'OI' || input.sessionType === 'IOI') {
+    let completed = 0
+    let score = 0
+    let attempts = 0
+    for (const problemId of effective) {
+      const history = completedHistory(problemId)
+      attempts += history.length
+      if (!history.length) continue
+      const scores = history.map(item => Math.max(0, Math.min(100, Number(item.CurrentJudgeRun?.score ?? (isAccepted(item.CurrentJudgeRun?.result) ? 100 : 0)))))
+      const problemScore = input.sessionType === 'IOI' ? Math.max(...scores) : scores[scores.length - 1]
+      score += problemScore
+      if (problemScore >= 100) completed++
+    }
+    return { ...base, completed, score, attempts }
+  }
   let completed = 0
   let attempts = 0
   let penaltyMinutes = 0
   for (const problemId of effective) {
-    const history = input.submissions.filter(item => item.userId === input.userId && item.trainingSessionProblemId === problemId)
+    const history = completedHistory(problemId)
     const acceptedIndex = history.findIndex(item => isAccepted(item.CurrentJudgeRun?.result))
     if (acceptedIndex >= 0) {
       completed++
@@ -759,11 +806,11 @@ async function rankingRows(userId: string, sessionId: string, requestedGroupId?:
     selected = groupId ? participants.filter(participant => participant.groupId === groupId) : []
   }
   const userMap = await participantDisplayNames(session, selected.map(participant => participant.userId))
-  const submissions = session.sessionType === 'ACM' ? await prisma.submission.findMany({
+  const submissions = await prisma.submission.findMany({
     where: { trainingSessionId: sessionId, userId: { in: selected.map(participant => participant.userId) }, trainingSessionProblemId: { not: null } },
-    orderBy: { createdAt: 'asc' },
-    include: { CurrentJudgeRun: { select: { result: true, score: true } } },
-  }) : []
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
+  })
   const startedAt = session.startedAt || session.createdAt
   const rows = selected.map(participant => ({
     user: userMap.get(participant.userId)!,
@@ -778,9 +825,7 @@ async function rankingRows(userId: string, sessionId: string, requestedGroupId?:
   }))
   rows.sort((left, right) => session.sessionType === 'ACM'
     ? right.completed - left.completed || left.penaltyMinutes - right.penaltyMinutes || left.user.username.localeCompare(right.user.username)
-    : session.sessionType === 'OI'
-      ? right.score - left.score || right.completed - left.completed || left.user.username.localeCompare(right.user.username)
-      : right.completed - left.completed || right.score - left.score || left.user.username.localeCompare(right.user.username))
+    : right.score - left.score || right.completed - left.completed || left.user.username.localeCompare(right.user.username))
   return { session, scope, groupId, entries: rows.map((row, index) => ({ rank: index + 1, ...row })) }
 }
 

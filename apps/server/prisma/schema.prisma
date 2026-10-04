@@ -3808,8 +3808,8 @@ model ProblemTestSetPromotionJob {
 
 enum TrainingEngineSessionType {
   OI
+  IOI
   ACM
-  GENERAL
 }
 
 enum TrainingEngineSessionStatus {
@@ -3848,7 +3848,7 @@ model TrainingSession {
   id                   String                        @id @default(uuid())
   title                String
   description          String?                       @db.Text
-  sessionType          TrainingEngineSessionType     @default(GENERAL)
+  sessionType          TrainingEngineSessionType     @default(OI)
   status               TrainingEngineSessionStatus   @default(READY)
   organizationId       String?
   teamId               String?

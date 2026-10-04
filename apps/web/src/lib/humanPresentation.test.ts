@@ -5,7 +5,8 @@ describe('human presentation vocabulary', () => {
   it('translates training types and lifecycle states', () => {
     expect(trainingStatusLabel('READY')).toBe('待开始')
     expect(trainingStatusLabel('RUNNING')).toBe('进行中')
-    expect(trainingSessionTypeLabel('GENERAL')).toBe('综合训练')
+    expect(trainingSessionTypeLabel('OI')).toBe('OI 训练')
+    expect(trainingSessionTypeLabel('IOI')).toBe('IOI 训练')
     expect(activityStatusLabel('SCHEDULED')).toBe('待开始')
     expect(activityStatusLabel('finished')).toBe('已结束')
   })

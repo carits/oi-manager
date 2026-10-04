@@ -449,7 +449,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         {data.manager && ranking?.scope === 'group' && <label className={styles.field}>排名分组<Select value={rankingGroupId} onChange={event => setRankingGroupId(event.target.value)}>{data.session.Groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</Select></label>}
         {ranking?.entries.map(entry => <div key={entry.user.id} className={styles.v3RankingRow}>
           <span><strong>{entry.rank}. {entry.user.displayName}</strong><small>@{entry.user.username}</small></span>
-          <span>{data.session.sessionType === 'ACM' ? `${entry.completed} 题 · ${entry.penaltyMinutes || 0} 分钟` : data.session.sessionType === 'OI' ? `${entry.score || 0} 分` : `${entry.completed}/${entry.total}`}</span>
+          <span>{data.session.sessionType === 'ACM' ? `${entry.completed} 题 · ${entry.penaltyMinutes || 0} 分钟` : `${entry.score || 0} 分`}</span>
         </div>)}
         {!ranking?.entries.length && <p className={styles.muted}>暂无排名数据</p>}
       </aside>

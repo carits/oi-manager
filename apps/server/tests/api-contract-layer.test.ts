@@ -310,7 +310,7 @@ describe('shared API contract adapter', () => {
     const created = parseContractBody(TrainingContracts.createSession, {
       title: '顺序训练',
       description: '',
-      sessionType: 'GENERAL',
+      sessionType: 'IOI',
       teamId: 'team-1',
       participantTarget: 'team',
       totalDurationSeconds: 7200,
@@ -319,17 +319,25 @@ describe('shared API contract adapter', () => {
     })
     expect(created).toMatchObject({
       title: '顺序训练',
-      sessionType: 'GENERAL',
+      sessionType: 'IOI',
       startImmediately: false,
       problems: [{ problemId: 'problem-1', alias: '热身题' }],
     })
     expect(() => parseContractBody(TrainingContracts.createSession, {
       title: '无题训练',
-      sessionType: 'GENERAL',
+      sessionType: 'OI',
       teamId: 'team-1',
       participantTarget: 'team',
       totalDurationSeconds: 7200,
       problems: [],
+    })).toThrowError(ApiContractError)
+    expect(() => parseContractBody(TrainingContracts.createSession, {
+      title: '旧赛制训练',
+      sessionType: 'GENERAL',
+      teamId: 'team-1',
+      participantTarget: 'team',
+      totalDurationSeconds: 7200,
+      problems: [{ problemId: 'problem-1' }],
     })).toThrowError(ApiContractError)
 
     expect(parseContractBody(TrainingContracts.replaceAssignments, {
@@ -350,7 +358,7 @@ describe('shared API contract adapter', () => {
       id: 'training-1',
       title: '顺序训练',
       status: 'READY',
-      sessionType: 'GENERAL',
+      sessionType: 'IOI',
       statusRevision: 0,
       totalDurationSeconds: 7200,
       activeElapsedSeconds: 0,

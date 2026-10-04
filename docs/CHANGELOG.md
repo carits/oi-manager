@@ -5,6 +5,13 @@ last_verified: 2026-10-04
 source_of_truth: Git history
 ---
 
+## 2026-10-04 — 训练创建分组题目与三赛制收敛
+
+- 训练创建页保持单页，新增真实参加学生名单、默认“全班”分组、成员移动及每组独立第一轮 ProblemListEditor；最终请求使用训练级题目并集与组级有序题集一次性创建。
+- 训练赛制硬切为 OI、IOI、ACM，删除 GENERAL：OI 取最后一次已完成提交，IOI 取历史最高已完成提交，ACM 继续按通过数和罚时排名。
+- 服务端拒绝漏分、重复、越权学生、重复组名、空题组、组内重复题及孤立顶层题目；同题跨组仅创建一个稳定 TrainingSessionProblem。
+- 新增分组状态单测、严格契约测试、双组真实创建和 `390×844` 页面滚动验收；校园 E2E 题目身份统一为 Carits 平台键。
+
 ## 2026-10-04 — Training V3 硬切与实时课堂收口
 
 - 训练模型已直接切换为稳定 SessionProblem、Round × Group 分配和 READY / RUNNING / PAUSED / ENDED / ARCHIVED 生命周期；不保留旧数据、旧 Stage、旧接口、模板、设计器或字段兼容。

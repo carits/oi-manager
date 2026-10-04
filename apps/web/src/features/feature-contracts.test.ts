@@ -155,7 +155,7 @@ describe('feature slice contracts', () => {
   it('shares the Training V3 round and mutation contracts at runtime', () => {
     expect(TrainingSessionCreateInputSchema.safeParse({
       title: '图论训练',
-      sessionType: 'GENERAL',
+      sessionType: 'IOI',
       organizationId: 'organization-1',
       participantTarget: 'organization_students',
       totalDurationSeconds: 7200,
@@ -191,7 +191,7 @@ describe('feature slice contracts', () => {
         id: 'session-1',
         title: '图论训练',
         status: 'READY',
-        sessionType: 'GENERAL',
+        sessionType: 'IOI',
         statusRevision: 3,
         totalDurationSeconds: 7200,
         activeElapsedSeconds: 0,

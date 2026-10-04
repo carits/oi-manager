@@ -19,7 +19,7 @@ export function trainingStatusLabel(status: string) {
 
 
 export function trainingSessionTypeLabel(type: string) {
-  return ({ OI: 'OI 训练', ACM: 'ACM 训练', GENERAL: '综合训练' } as Record<string, string>)[type] || '训练'
+  return ({ OI: 'OI 训练', IOI: 'IOI 训练', ACM: 'ACM 训练' } as Record<string, string>)[type] || '训练'
 }
 
 export function activityStatusLabel(status: string) {

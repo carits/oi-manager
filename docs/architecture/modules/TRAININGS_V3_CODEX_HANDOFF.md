@@ -9,7 +9,7 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ## 当前结论
 
-训练模块按开发期硬切方案实施。目标分支为 refactor/training-session-problem-model，完成验证后合并到 main 并部署。
+训练模块按开发期硬切方案实施。创建页在 V3 模型上继续收敛为 OI/IOI/ACM 三赛制、创建期分组和组级第一轮题目；不恢复旧模型或兼容层。
 
 ## 已完成
 
@@ -33,15 +33,16 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 - 实现即时分组调整，以及全部或分组聚焦。
 - 实现整场与本轮独立延时。
 - 实现草稿、心跳、提交和评测同步。
-- 实现 GENERAL、OI、ACM 动态排名。
+- 实现 OI、IOI、ACM 动态排名。
 - 实现教师课堂进度和训练报告。
 - 后台调度支持定时开始、整场到时结束、本轮到时等待。
 
 ### 前端
 
 - 创建训练为单页表单。
+- 参加学生预览返回真实名单；默认“全班”组，可增加组、移动成员并分别设置第一轮题目。
 - 支持创建 READY 和创建并开始。
-- 使用 ProblemListEditor 维护第一轮题目。
+- 每个分组使用独立 ProblemListEditor，训练级目录统一同题别名与稳定题目身份。
 - 删除训练设计器及其路由。
 - 删除训练草稿、复制训练和旧状态筛选。
 - 课堂页主操作固定为题目调整、聚焦题目、调整分组、下一步。

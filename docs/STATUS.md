@@ -5,6 +5,12 @@ last_verified: 2026-10-04
 source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer, docker-compose.yml, Prisma schema, Playwright configuration
 ---
 
+## 2026-10-04 训练创建分组与三赛制收敛
+
+- 创建页现按“基本信息 / 参加学生 / 训练分组 / 赛制与总时间 / 第一轮题目”组织；默认一个“全班”组，支持创建期移动学生和为每个组独立配置第一轮题目。
+- 数据库、Contracts、Server 与 Web 只保留 OI、IOI、ACM；排名分别采用最后已完成分数、历史最高已完成分数和 ACM 通过数/罚时。
+- 创建接口对名单、组名、成员唯一性、题目并集和组级题集执行严格原子校验；浏览器专项已验证双组不同题集与 `390×844` 无页面横向溢出。
+
 ## 2026-10-04 Training V3 硬切完成
 
 - 训练数据模型和产品入口只保留 V3：稳定 SessionProblem、Round、Group 与 Round × Group 题目分配；开发环境没有需要兼容的旧数据或旧流量。
