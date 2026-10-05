@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Play, Plus, Search } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { UserAvatar } from '@/components/user/UserAvatar'
 import { Button } from '@/components/ui/Button'
-import { Checkbox, Input, Textarea } from '@/components/ui/FormControls'
+import { Input, Textarea } from '@/components/ui/FormControls'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { useToast } from '@/components/ui/Toast'
 import { createTrainingSession, listTrainingParticipantCandidates } from '../api/trainingSessionApi'
@@ -22,7 +23,7 @@ import styles from './TrainingEngine.module.css'
 
 type SubmitAction = 'save' | 'start'
 const ROSTER_RENDER_BATCH = 100
-export type TrainingSetupTeam = { id: string; name: string }
+export type TrainingSetupTeam = { id: string; name: string; avatar?: string | null; _count?: { members: number } }
 
 type Props = {
   isOpen: boolean
@@ -40,7 +41,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [description, setDescription] = useState('')
   const [stageName, setStageName] = useState('第 1 阶段')
   const [durationMinutes, setDurationMinutes] = useState(60)
-  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(fixedTeamId ? [fixedTeamId] : teams[0] ? [teams[0].id] : [])
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(fixedTeamId ? [fixedTeamId] : [])
   const [query, setQuery] = useState('')
   const [candidates, setCandidates] = useState<TrainingSetupParticipant[]>([])
   const [selectedParticipants, setSelectedParticipants] = useState<TrainingSetupParticipant[]>([])
@@ -50,8 +51,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [loadingCandidates, setLoadingCandidates] = useState(false)
   const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [submitting, setSubmitting] = useState<SubmitAction>()
-  const selectedParticipantsRef = useRef<TrainingSetupParticipant[]>([])
-  selectedParticipantsRef.current = selectedParticipants
 
   const groupError = useMemo(() => validateTrainingGroups(groups, blockedByGroup), [blockedByGroup, groups])
   const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog), [catalog, durationMinutes, groups, stageName])
@@ -66,7 +65,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setDescription('')
     setStageName('第 1 阶段')
     setDurationMinutes(60)
-    setSelectedTeamIds(fixedTeamId ? [fixedTeamId] : teams[0] ? [teams[0].id] : [])
+    setSelectedTeamIds(fixedTeamId ? [fixedTeamId] : [])
     setQuery('')
     setCandidates([])
     setSelectedParticipants([])
@@ -76,7 +75,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setLoadingCandidates(false)
     setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
     setSubmitting(undefined)
-    selectedParticipantsRef.current = []
   }
 
   const close = () => {
@@ -90,7 +88,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       setLoadingCandidates(false)
       return
     }
-    if (!organizationId && !selectedTeamIds.length) {
+    if (!query.trim() || !organizationId && !selectedTeamIds.length) {
       setLoadingCandidates(false)
       setCandidates([])
       return
@@ -101,9 +99,8 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       void listTrainingParticipantCandidates({
         organizationId,
         teamId: !organizationId ? selectedTeamIds[0] : undefined,
-        teamIds: organizationId && !query.trim() ? selectedTeamIds : undefined,
-        selectedUserIds: query.trim() ? undefined : selectedParticipantsRef.current.map(item => item.userId),
-        query: query.trim() || undefined,
+        teamIds: organizationId && selectedTeamIds.length ? selectedTeamIds : undefined,
+        query: query.trim(),
       }).then(response => {
         if (cancelled) return
         setLoadingCandidates(false)
@@ -136,11 +133,17 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
 
   const toggleTeam = (teamId: string, checked: boolean) => {
     if (fixedTeamId) return
+    setCandidates([])
+    setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
+    if (organizationId) {
+      setSelectedTeamIds(current => checked ? [...new Set([...current, teamId])] : current.filter(id => id !== teamId))
+      return
+    }
     setSelectedParticipants([])
     setGroups([])
     setCatalog({})
     setBlockedByGroup({})
-    setSelectedTeamIds(current => checked ? [...new Set([...current, teamId])] : current.filter(id => id !== teamId))
+    setSelectedTeamIds(checked ? [teamId] : [])
   }
 
   const create = async (action: SubmitAction) => {
@@ -192,18 +195,33 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         </section>
 
         <section className={styles.setupSection}>
-          <div><h3>参加学生</h3><p>团队只用于预选名单；保存后不会随团队成员变化。</p></div>
+          <div><h3>参加学生</h3><p>可按团队缩小搜索范围，也可直接搜索学生；保存后名单保持不变。</p></div>
           <div className={styles.stack}>
-            {teams.length > 0 && <div className={styles.trainingTeamChoices}>{teams.map(team => <Checkbox key={team.id} label={team.name} checked={selectedTeamIds.includes(team.id)} disabled={Boolean(fixedTeamId)} onChange={event => toggleTeam(team.id, event.target.checked)} />)}</div>}
-            {organizationId && <label className={styles.field}>搜索本校其他学生<div className={styles.searchField}><Search size={16} /><Input value={query} placeholder="输入姓名或用户名；加入后将发送本次训练邀请" onChange={event => setQuery(event.target.value)} /></div></label>}
+            {teams.length > 0 && <div className={styles.trainingAudienceBlock}>
+              <strong>团队范围</strong>
+              <div className={styles.trainingAudienceList}>{teams.map(team => {
+                const checked = selectedTeamIds.includes(team.id)
+                return <label className={`${styles.trainingAudienceRow} ${checked ? styles.trainingAudienceRowSelected : ''}`} key={team.id}>
+                  <input type="checkbox" checked={checked} disabled={Boolean(fixedTeamId)} onChange={event => toggleTeam(team.id, event.target.checked)} />
+                  <UserAvatar avatar={team.avatar} name={team.name} size="sm" decorative />
+                  <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
+                </label>
+              })}</div>
+              <p className={styles.muted}>团队仅用于缩小学生搜索范围；已选学生不会随筛选变化。</p>
+            </div>}
+            <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!organizationId && !selectedTeamIds.length} placeholder={!organizationId && !selectedTeamIds.length ? '请先选择团队' : '输入姓名或用户名'} onChange={event => setQuery(event.target.value)} /></div></label>
             <div className={styles.stageCandidateList}>
-              {loadingCandidates ? <p className={styles.muted}>正在读取学生名单…</p> : displayedCandidates.map(candidate => <Checkbox
-                key={candidate.userId}
-                label={candidate.displayName}
-                description={'@' + candidate.username + (candidate.action === 'INVITE' ? ' · 需接受邀请' : ' · 可直接加入')}
-                checked={selectedParticipants.some(item => item.userId === candidate.userId)}
-                onChange={event => toggleParticipant(candidate, event.target.checked)}
-              />)}
+              {!query.trim() ? <p className={styles.muted}>输入姓名或用户名后显示匹配学生。</p>
+                : loadingCandidates ? <p className={styles.muted}>正在搜索学生…</p>
+                  : displayedCandidates.length ? displayedCandidates.map(candidate => {
+                    const checked = selectedParticipants.some(item => item.userId === candidate.userId)
+                    const teamText = candidate.teamNames.length ? ` · ${candidate.teamNames.join('、')}` : ''
+                    return <label className={`${styles.trainingAudienceRow} ${checked ? styles.trainingAudienceRowSelected : ''}`} key={candidate.userId}>
+                      <input type="checkbox" checked={checked} onChange={event => toggleParticipant(candidate, event.target.checked)} />
+                      <UserAvatar avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
+                      <span className={styles.trainingAudienceText}><strong>{candidate.displayName}</strong><small>@{candidate.username}{teamText}{candidate.action === 'INVITE' ? ' · 需接受邀请' : ' · 可直接加入'}</small></span>
+                    </label>
+                  }) : <p className={styles.muted}>没有匹配的学生。</p>}
               {!loadingCandidates && candidates.length > candidateDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setCandidateDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多学生（剩余 {candidates.length - candidateDisplayLimit} 人）</Button>}
             </div>
             <p className={styles.muted}>已选择 {selectedParticipants.length} 人：直接加入 {confirmedCount} 人，邀请 {inviteCount} 人。</p>

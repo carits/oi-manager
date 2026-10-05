@@ -556,6 +556,72 @@
   font-weight: 700;
 }
 
+.trainingAudienceBlock,
+.trainingAudienceText {
+  display: grid;
+  min-width: 0;
+}
+
+.trainingAudienceBlock {
+  gap: var(--space-2);
+}
+
+.trainingAudienceList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.trainingAudienceRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+
+.trainingAudienceRow:hover {
+  border-color: var(--primary);
+  background: var(--bg-muted);
+}
+
+.trainingAudienceRow:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.trainingAudienceRowSelected {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.trainingAudienceRow > input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+}
+
+.trainingAudienceText {
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.trainingAudienceText strong,
+.trainingAudienceText small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trainingAudienceText small {
+  color: var(--text-muted);
+}
+
 .stageCandidateList {
   display: grid;
   max-height: 320px;
