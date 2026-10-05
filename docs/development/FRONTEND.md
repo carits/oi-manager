@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-05
+last_verified: 2026-10-06
 source_of_truth: apps/web/src
 ---
 
@@ -172,6 +172,10 @@ Wire Envelope 固定为 `{ success: true, data } | { success: false, code?, mess
 2. 错误：显示经过 Presentation Adapter 处理的 `userMessage`；可重试错误提供重试，原始服务端消息仅进入诊断通道。
 3. 空数据：只在成功响应且集合为空时显示。
 4. 重新验证：保留旧数据，只显示非阻塞刷新状态。
+
+实时数据刷新与本地编辑状态必须分离。轮询、SSE 和操作后的重新验证不得重新初始化代码编辑器、表单或弹窗草稿；初始化读取应依赖稳定的资源身份，并在本地发生修改后拒绝迟到响应覆盖。带乐观并发控制的编辑器必须固定使用打开时的 revision，后台刷新只能提示存在新版本，不能把刷新后的 revision 与旧表单一起提交。
+
+人员选择器和成员列表统一使用 `UserAvatar`，头像必须有稳定的方形尺寸且不得被相邻文本的伸缩规则拉伸；可识别人员时同时展示业务显示名与 `@username`。团队批量入口同样展示团队头像与名称，已选择成员和搜索结果使用一致的信息层级。
 
 浏览器业务代码不得直接调用原生 `fetch`。读取、写入和文件下载分别通过
 `apiClient.query()`、`apiClient.mutate()` 和 `apiClient.download()`，确保 Cookie、

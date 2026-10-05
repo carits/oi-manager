@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { UserAvatar } from '@/components/user/UserAvatar'
@@ -58,6 +58,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const baselineRef = useRef(trainingStageDraftFingerprint('第 1 阶段', 60, groups))
   const idempotencyKeyRef = useRef(crypto.randomUUID())
   const scopeRequestVersionRef = useRef(0)
+  const fixedTeamLoadedRef = useRef('')
   const isOpenRef = useRef(isOpen)
   isOpenRef.current = isOpen
 
@@ -68,9 +69,30 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const currentFingerprint = trainingStageDraftFingerprint(stageName, durationMinutes, groups)
   const dirty = Boolean(title || description || scopeTeamId !== (fixedTeamId || '') || currentFingerprint !== baselineRef.current || Object.values(blockedByGroup).some(Boolean))
 
+  useEffect(() => {
+    if (!isOpen || !fixedTeamId || fixedTeamLoadedRef.current === fixedTeamId) return
+    fixedTeamLoadedRef.current = fixedTeamId
+    const version = ++scopeRequestVersionRef.current
+    setLoadingScopeTeamId(fixedTeamId)
+    void listTrainingParticipantCandidates({ teamId: fixedTeamId }).then(response => {
+      if (!isOpenRef.current || scopeRequestVersionRef.current !== version) return
+      setLoadingScopeTeamId('')
+      if (!response.ok) {
+        fixedTeamLoadedRef.current = ''
+        toast.error(response.error.userMessage || '无法读取团队成员')
+        return
+      }
+      const nextGroups = initialTrainingGroups(response.data.items)
+      groupsRef.current = nextGroups
+      setGroups(nextGroups)
+      baselineRef.current = trainingStageDraftFingerprint(stageName, durationMinutes, nextGroups)
+    })
+  }, [durationMinutes, fixedTeamId, isOpen, stageName, toast])
+
   const reset = () => {
     const nextGroups = createInitialGroups()
     scopeRequestVersionRef.current++
+    fixedTeamLoadedRef.current = ''
     setTitle('')
     setScopeTeamId(fixedTeamId || '')
     setLoadingScopeTeamId('')
@@ -198,7 +220,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
             disabled={Boolean(loadingScopeTeamId)}
             onClick={() => requestScopeTeam(team)}
           >
-            <UserAvatar avatar={team.avatar} name={team.name} size="sm" decorative />
+            <UserAvatar className={styles.stagePersonAvatar} avatar={team.avatar} name={team.name} size="sm" decorative />
             <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
             <span>{loadingScopeTeamId === team.id ? '正在读取成员…' : scopeTeamId === team.id ? '已选择' : '选择'}</span>
           </Button>)}
@@ -212,7 +234,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         catalog={catalog}
         blockedByGroup={blockedByGroup}
         candidateScope={{ organizationId, fixedTeamId: fixedTeamId || scopeTeamId }}
-        teams={organizationId ? teams : []}
+        teams={organizationId ? teams : teams.filter(team => team.id === (fixedTeamId || scopeTeamId))}
         validationMessage={attempted ? groupError : undefined}
         validationGroupKey={attempted ? groupValidation.groupKey : undefined}
         onStageNameChange={setStageName}

@@ -5,7 +5,7 @@ import { Plus, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
-import { Checkbox, Input, Select } from '@/components/ui/FormControls'
+import { Input, Select } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
 import { ProblemListEditor, ProblemReferenceLink, type SelectedProblemReference } from '@/features/problem-selection'
 import { listTrainingParticipantCandidates } from '../api/trainingSessionApi'
@@ -51,6 +51,7 @@ type Props = {
   activeStructureLocked?: boolean
   readOnly?: boolean
   persisted?: boolean
+  persistedMemberIds?: string[]
   notice?: string
   validationMessage?: string
   validationGroupKey?: string
@@ -64,7 +65,7 @@ type Props = {
 export function TrainingStageEditor(props: Props) {
   const {
     stageName, durationMinutes, groups, catalog, blockedByGroup, candidateScope, teams = [],
-    activeStructureLocked = false, readOnly = false, persisted = false, notice, validationMessage, validationGroupKey,
+    activeStructureLocked = false, readOnly = false, persisted = false, persistedMemberIds = [], notice, validationMessage, validationGroupKey,
     onStageNameChange, onDurationChange, onGroupsChange, onCatalogChange, onBlockedChange,
   } = props
   const toast = useToast()
@@ -88,6 +89,7 @@ export function TrainingStageEditor(props: Props) {
   const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [pendingDeleteGroupKey, setPendingDeleteGroupKey] = useState('')
   const candidateScopeReady = Boolean(candidateScope.organizationId || candidateScope.fixedTeamId)
+  const persistedMemberIdSet = useMemo(() => new Set(persistedMemberIds), [persistedMemberIds])
 
   useEffect(() => () => {
     mounted.current = false
@@ -299,15 +301,17 @@ export function TrainingStageEditor(props: Props) {
 
           <div className={styles.stageMemberHeader}>
             <strong>{activeGroup.name}学生</strong>
-            <span>{activeGroup.members.filter(member => member.action !== 'INVITE').length} 人{persisted ? '已安排' : '拟加入'} · {activeGroup.members.filter(member => member.action === 'INVITE').length} 人{persisted ? '待接受邀请' : '保存后邀请'}</span>
+            <span>{persisted
+              ? `${activeGroup.members.filter(member => persistedMemberIdSet.has(member.userId)).length} 人已安排 · ${activeGroup.members.filter(member => !persistedMemberIdSet.has(member.userId)).length} 人本次新增`
+              : `${activeGroup.members.filter(member => member.action !== 'INVITE').length} 人拟加入 · ${activeGroup.members.filter(member => member.action === 'INVITE').length} 人保存后邀请`}</span>
             {!readOnly && <Button type="button" size="sm" variant="ghost" icon={<UserPlus size={15} />} onClick={() => setMemberPanelOpen(value => !value)}>{memberPanelOpen ? '收起管理' : '管理学生'}</Button>}
             {!readOnly && <Button type="button" size="sm" variant="ghost" aria-label={'删除' + activeGroup.name} title={groups.length === 1 ? '至少保留一个分组' : activeGroup.members.length ? '请先移动或移除组内学生' : '删除空组'} disabled={groups.length === 1 || Boolean(activeGroup.members.length)} onClick={deleteActiveGroup}><Trash2 size={16} /></Button>}
           </div>
 
           {!memberPanelOpen && <div className={styles.stageMemberList}>
             {displayedMembers.map(member => <div className={styles.stageMemberChip} key={member.userId}>
-              <UserAvatar avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
-              <span><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : ''}</small></span>
+              <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
+              <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : ''}</small></span>
             </div>)}
             {!activeGroup.members.length && <p className={styles.muted}>本组还没有学生。</p>}
             {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
@@ -324,7 +328,7 @@ export function TrainingStageEditor(props: Props) {
                   : candidateScope.organizationId ? [...new Set([...current, team.id])] : [team.id])
                 return <div className={styles.trainingTeamRow} key={team.id}>
                   <Button type="button" variant="text" className={styles.trainingAudienceRow} disabled={loading} onClick={() => void addTeamToCurrentGroup(team)}>
-                    <UserAvatar avatar={team.avatar} name={team.name} size="sm" decorative />
+                    <UserAvatar className={styles.stagePersonAvatar} avatar={team.avatar} name={team.name} size="sm" decorative />
                     <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
                     <span>{loading ? '正在加入…' : `加入${activeGroup.name}`}</span>
                   </Button>
@@ -336,7 +340,11 @@ export function TrainingStageEditor(props: Props) {
 
             <div className={styles.stageManagedMembers}>
               <strong>本组成员</strong>
-              {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <Checkbox key={member.userId} label={member.displayName} checked={selectedMemberIds.includes(member.userId)} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, member.userId])] : current.filter(id => id !== member.userId))} />)}</div> : <p className={styles.muted}>本组还没有学生。</p>}
+              {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
+                <Input type="checkbox" aria-label={`选择${member.displayName}`} checked={selectedMemberIds.includes(member.userId)} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, member.userId])] : current.filter(id => id !== member.userId))} />
+                <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
+                <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : persisted && !persistedMemberIdSet.has(member.userId) ? ' · 本次新增' : ''}</small></span>
+              </label>)}</div> : <p className={styles.muted}>本组还没有学生。</p>}
               {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
               {selectedMemberIds.length > 0 && <div className={styles.stageBatchMove}>
                 {groups.length > 1 && <><label className={styles.field}>移到<Select value={moveDestinationKey} onChange={event => setMoveDestinationKey(event.target.value)}><option value="">选择目标组</option>{groups.filter(group => group.clientKey !== activeGroup.clientKey).map(group => <option key={group.clientKey} value={group.clientKey}>{group.name}</option>)}</Select></label><Button type="button" disabled={!moveDestinationKey} onClick={moveSelected}>移动所选学生</Button></>}
@@ -354,8 +362,8 @@ export function TrainingStageEditor(props: Props) {
                     const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
                     const inTarget = assignedKey === activeGroup.clientKey
                     return <div className={styles.stageCandidateRow} key={candidate.userId}>
-                      <UserAvatar avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
-                      <span><strong>{candidate.displayName}</strong><small>@{candidate.username}{assignedName ? ` · 当前在${assignedName}` : candidate.action === 'INVITE' ? ' · 保存后发送邀请' : ' · 可直接加入'}</small></span>
+                      <UserAvatar className={styles.stagePersonAvatar} avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
+                      <span className={styles.stagePersonText}><strong>{candidate.displayName}</strong><small>@{candidate.username}{assignedName ? ` · 当前在${assignedName}` : candidate.action === 'INVITE' ? ' · 保存后发送邀请' : ' · 可直接加入'}</small></span>
                       <Button type="button" size="sm" variant={inTarget ? 'secondary' : 'outline'} disabled={inTarget} onClick={() => addOrMoveCandidate(candidate)}>{inTarget ? '已在本组' : assignedKey ? '移入本组' : candidate.action === 'INVITE' ? '邀请加入本组' : '加入本组'}</Button>
                     </div>
                   }) : <p className={styles.muted}>没有匹配的学生。</p>}

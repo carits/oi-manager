@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-05
+last_verified: 2026-10-06
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
@@ -46,6 +46,7 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 - 校外账号、失效账号和伪造的加入动作由服务端拒绝。
 - 待邀请成员可以随阶段保存；阶段开始前必须至少有一名已确认学生。
 - 学生离开团队不会丢失已经合法获得的历史阶段；离校或停用后不能获得新阶段作答权。
+- 阶段成员在编辑器中统一显示组织档案头像、组织内姓名和用户名；个人团队使用账号头像与用户名。固定团队首次创建与后续阶段使用相同的团队加入入口和名单数据。
 
 ## 可见性与历史
 
@@ -65,6 +66,18 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 - 排名和 ACM 罚时使用累计有效运行时间；暂停和阶段间隔不计时。
 - 阶段到时立即拒绝新提交，不依赖后台轮询的时间精度。
 - 训练容器不自动结束；教师可以继续添加后续阶段。
+
+## 编辑与实时刷新
+
+- 训练状态轮询和 SSE 只刷新课堂状态，不重新初始化当前题目的代码草稿。草稿只在稳定的 `sessionId + sessionProblemId` 改变时载入；用户已经输入后，迟到的服务器草稿不得覆盖本地内容。
+- 阶段编辑器在打开时固定 `statusRevision` 作为编辑基准。后台刷新可以更新运行页，但保存必须继续提交该基准；发现其他页面已经修改时保留当前输入并要求重新核对。
+- 心跳只更新在线、最近打开时间和活跃时长，不修改题目是否完成。完成情况由已完成 JudgeRun 和当前组赛制计算。
+
+## 课堂概览与提交反馈
+
+- “当前运行阶段课堂概览”只包含该阶段的已确认成员，不把其他历史参与者计入人数或显示为 `0 / 0`。
+- 每名学生的完成数与组内排名共用 OI / IOI / ACM 计算口径，不读取可能被活动心跳影响的展示状态。
+- 教师可从当前阶段学生行进入最近提交详情；学生刷新页面后仍能恢复当前题目的最近提交，并区分排队、评测中和已完成状态。
 
 ## 排名
 

@@ -215,7 +215,7 @@ async function participantDisplayNames(session: { organizationId: string | null;
   const byProfile = new Map(profiles.map(item => [item.userId, item.StudentProfile]))
   return new Map(users.map(user => [user.id, {
     id: user.id, username: user.username, displayName: byProfile.get(user.id)?.name || user.username,
-    avatar: user.avatar || byProfile.get(user.id)?.avatar || null,
+    avatar: byProfile.get(user.id)?.avatar || user.avatar || null,
   }]))
 }
 async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: string, groups: StageGroupInput[]) {
@@ -500,11 +500,31 @@ export async function getTrainingWorkspace(userId: string, sessionId: string) {
       reason: currentVisible ? '当前阶段具有访问权' : '历史阶段只读',
     }]
   }))
+  const recentSubmissionRows = participant && visibleIds.size ? await prisma.submission.findMany({
+    where: { trainingSessionId: sessionId, userId, trainingSessionProblemId: { in: [...visibleIds] } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 100,
+    include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
+  }) : []
+  const seenRecentProblemIds = new Set<string>()
+  const recentSubmissions = recentSubmissionRows.flatMap(submission => {
+    const problemId = submission.trainingSessionProblemId
+    if (!problemId || seenRecentProblemIds.has(problemId)) return []
+    seenRecentProblemIds.add(problemId)
+    return [{
+      id: submission.id,
+      sessionProblemId: problemId,
+      status: submission.CurrentJudgeRun?.status || 'QUEUED',
+      result: submission.CurrentJudgeRun?.result || null,
+      score: submission.CurrentJudgeRun?.score ?? null,
+      createdAt: submission.createdAt,
+    }]
+  })
   const filtered = { ...session, Problems: visibleProblems, Rounds: rounds }
   return {
     session: { ...filtered, ...summary(filtered), currentRound: filtered.currentRoundId ? rounds.find((item: any) => item.id === filtered.currentRoundId) || null : null },
     manager, participant: participant ? { ...participant, currentGroupId: currentMembership?.groupId || null } : null,
-    effectiveProblems, progress, permissions,
+    effectiveProblems, progress, permissions, recentSubmissions,
   }
 }
 export async function createTrainingStage(userId: string, sessionId: string, body: any) {
@@ -820,7 +840,7 @@ export async function recordHeartbeat(userId: string, sessionId: string, body: a
     const updatedParticipant = await tx.trainingSessionParticipant.update({ where: { id: participant.id }, data: { lastHeartbeatAt: now, activeSeconds: { increment: elapsed }, currentSessionProblemId: sessionProblemId } })
     const progress = await tx.trainingSessionProblemProgress.upsert({
       where: { participantId_sessionProblemId: { participantId: participant.id, sessionProblemId } },
-      update: { status: 'WORKING', lastOpenedAt: now, activeSeconds: { increment: body.pageVisible && body.editorFocused && active ? elapsed : 0 }, lastProgressAt: now },
+      update: { lastOpenedAt: now, activeSeconds: { increment: body.pageVisible && body.editorFocused && active ? elapsed : 0 }, lastProgressAt: now },
       create: { participantId: participant.id, sessionProblemId, status: 'WORKING', firstOpenedAt: now, lastOpenedAt: now, lastProgressAt: now },
     })
     return { participant: updatedParticipant, progress }
@@ -950,22 +970,59 @@ export async function getTrainingPeerProgress(userId: string, sessionId: string,
 }
 export async function getCoachDashboard(userId: string, sessionId: string) {
   const session = await assertManage(userId, sessionId)
-  const participants = await prisma.trainingSessionParticipant.findMany({ where: { sessionId, status: 'active', accessRevokedAt: null }, include: { Progress: true }, orderBy: { joinedAt: 'asc' } })
+  const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
+  if (!stage) return { session: summary(session), participants: [], summary: { total: 0, working: 0, completed: 0 } }
+
+  const activeGroups = stage.Groups.filter(group => group.status === 'active')
+  const confirmedMembers = activeGroups.flatMap(group => group.Members
+    .filter(member => member.status === 'confirmed' && member.Participant)
+    .map(member => ({ group, participant: member.Participant! })))
+  const participantIds = [...new Set(confirmedMembers.map(item => item.participant.id))]
+  const participants = await prisma.trainingSessionParticipant.findMany({
+    where: { id: { in: participantIds }, sessionId, status: 'active', accessRevokedAt: null },
+    include: { Progress: true },
+    orderBy: { joinedAt: 'asc' },
+  })
+  const membershipByParticipant = new Map(confirmedMembers.map(item => [item.participant.id, item.group]))
+  const problemIdsByGroup = new Map(activeGroups.map(group => [group.id, stage.Assignments
+    .filter(assignment => assignment.active && assignment.groupId === group.id)
+    .map(assignment => assignment.sessionProblemId)]))
+  const allowedStageIds = session.Rounds.filter(item => item.orderIndex <= stage.orderIndex).map(item => item.id)
+  const allProblemIds = [...new Set([...problemIdsByGroup.values()].flat())]
+  const submissions = participants.length && allProblemIds.length ? await prisma.submission.findMany({
+    where: {
+      trainingSessionId: sessionId,
+      trainingRoundId: { in: allowedStageIds },
+      userId: { in: participants.map(item => item.userId) },
+      trainingSessionProblemId: { in: allProblemIds },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
+  }) : []
   const names = await participantDisplayNames(session, participants.map(item => item.userId))
   const now = Date.now()
-  const rows = []
-  for (const participant of participants) {
-    const effective = await resolveEffectiveSessionProblems(sessionId, participant.id)
-    const membership = await resolveCurrentRoundMembership(sessionId, participant.id)
-    const ids = new Set(effective.map(problem => problem.id))
+  const rows = participants.flatMap(participant => {
+    const group = membershipByParticipant.get(participant.id)
+    if (!group) return []
+    const problemIds = problemIdsByGroup.get(group.id) || []
+    const metrics = calculateTrainingRankingMetrics({ format: group.format, effectiveProblemIds: problemIds, submissions, userId: participant.userId })
+    const ids = new Set(problemIds)
     const progress = participant.Progress.filter(item => ids.has(item.sessionProblemId))
-    rows.push({
-      id: participant.id, user: names.get(participant.userId)!, currentGroupId: membership?.groupId || null,
+    const latestSubmission = [...submissions].reverse().find(item => item.userId === participant.userId && item.trainingRoundId === stage.id && item.trainingSessionProblemId && ids.has(item.trainingSessionProblemId))
+    return [{
+      id: participant.id, user: names.get(participant.userId)!, currentGroupId: group.id,
       currentSessionProblemId: participant.currentSessionProblemId, activeSeconds: participant.activeSeconds,
       online: Boolean(participant.lastHeartbeatAt && now - participant.lastHeartbeatAt.getTime() < 90_000),
-      completed: progress.filter(item => item.status === 'COMPLETED').length, total: effective.length, progress,
-    })
-  }
+      completed: metrics.completed, total: metrics.total, progress,
+      latestSubmission: latestSubmission ? {
+        id: latestSubmission.id,
+        sessionProblemId: latestSubmission.trainingSessionProblemId!,
+        status: latestSubmission.CurrentJudgeRun?.status || 'QUEUED',
+        result: latestSubmission.CurrentJudgeRun?.result || null,
+        createdAt: latestSubmission.createdAt,
+      } : null,
+    }]
+  })
   return { session: summary(session), participants: rows, summary: { total: rows.length, working: rows.filter(item => item.completed < item.total).length, completed: rows.filter(item => item.total > 0 && item.completed === item.total).length } }
 }
 export async function getTrainingReport(userId: string, sessionId: string) {

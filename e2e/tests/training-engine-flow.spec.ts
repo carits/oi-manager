@@ -77,6 +77,10 @@ test.describe('Training stage container @smoke', () => {
     await expect.poll(() => candidateRequestCount).toBe(1)
     await expect(dialog.getByText('2 人拟加入').first()).toBeVisible()
     await expect(dialog.getByText('第 1 组学生')).toBeVisible()
+    const selectedStudent = dialog.getByLabel('选择E2E Campus Student').locator('..')
+    await expect(selectedStudent.getByText('@student1', { exact: false })).toBeVisible()
+    const selectedAvatar = selectedStudent.locator('[data-size="sm"]')
+    await expect.poll(async () => selectedAvatar.evaluate(element => { const box = element.getBoundingClientRect(); return { width: box.width, height: box.height } })).toEqual({ width: 32, height: 32 })
     await dialog.getByLabel('搜索学生').fill('E2E Campus')
     await expect.poll(() => candidateRequestCount).toBe(2)
     await expect(dialog.getByText('正在搜索学生…')).toHaveCount(0)
@@ -266,6 +270,100 @@ test.describe('Training stage container @smoke', () => {
       expect(ranking.format).toBe(format)
       expect(ranking.entries.map((entry: any) => entry.user.id)).toEqual([ids.users.campusStudent])
     }
+    await coach.close()
+  })
+
+
+  test('刷新训练状态不会覆盖学生尚未保存的代码', async ({ browser }) => {
+    const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const student = await browser.newContext({ storageState: accounts.campusStudent.storageState, extraHTTPHeaders: organizationHeaders })
+    const created = await createSession(coach.request, 'E2E 草稿刷新保护')
+    const page = await student.newPage()
+    await page.goto(`/org/${organizationId}/training-sessions/${created.session.id}`)
+    const editor = page.getByRole('textbox', { name: '提交源码' })
+    await expect(editor).toBeVisible()
+    const localCode = '#include <iostream>\nint main(){ std::cout << 42; }'
+    await editor.fill(localCode)
+    await page.getByRole('button', { name: '刷新' }).click()
+    await expect.poll(() => editor.textContent()).toContain('std::cout << 42')
+    await coach.close()
+    await student.close()
+  })
+
+  test('阶段编辑固定打开时的版本，其他页面更新后保留输入并阻止覆盖', async ({ browser }) => {
+    const first = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const second = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const created = await createSession(first.request, 'E2E 阶段并发保护', undefined, false)
+    const stage = created.session.Rounds[0]
+    const page = await first.newPage()
+    await page.goto(`/org/${organizationId}/training-sessions/${created.session.id}`)
+    await page.getByRole('button', { name: '设置' }).click()
+    const dialog = page.getByRole('dialog', { name: '设置阶段' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByLabel('阶段名称').fill('页面 A 尚未保存的阶段名')
+
+    const changed = await second.request.put(`/api/training-sessions/${created.session.id}/stages/${stage.id}`, {
+      data: {
+        expectedRevision: created.session.statusRevision,
+        stage: {
+          name: '页面 B 已保存的阶段名',
+          durationSeconds: stage.timeLimitSeconds,
+          groups: [{
+            id: stage.Groups[0].id,
+            clientKey: 'group-1',
+            name: stage.Groups[0].name,
+            format: stage.Groups[0].format,
+            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
+            problems: [{ problemId: ids.problem, alias: '热身' }],
+          }],
+        },
+        startImmediately: false,
+        idempotencyKey: crypto.randomUUID(),
+      },
+    })
+    expect(changed.ok(), await changed.text()).toBe(true)
+    await page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/training-sessions/${created.session.id}` && response.ok(), { timeout: 20_000 })
+    await expect(dialog.getByText('训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。')).toBeVisible()
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(dialog.getByText('训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。')).toBeVisible()
+    await expect(dialog.getByLabel('阶段名称')).toHaveValue('页面 A 尚未保存的阶段名')
+    await first.close()
+    await second.close()
+  })
+
+  test('课堂概览只统计当前阶段已确认成员', async ({ browser }) => {
+    const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    let current = await createSession(coach.request, 'E2E 当前阶段课堂名单', [
+      group('第 1 组', 'OI', [ids.users.campusStudent, ids.users.personalStudent], [ids.problem]),
+    ])
+    const firstStage = current.session.currentRound
+    current = await apiData(await coach.request.post(`/api/training-sessions/${current.session.id}/stages`, {
+      data: {
+        expectedRevision: current.session.statusRevision,
+        stage: {
+          name: '第二阶段',
+          durationSeconds: 1800,
+          groups: [{
+            ...group('第 1 组', 'IOI', [ids.users.campusStudent], [ids.secondProblem]),
+            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
+          }],
+        },
+        startImmediately: false,
+        idempotencyKey: crypto.randomUUID(),
+      },
+    }))
+    const secondStage = current.session.Rounds.find((item: any) => item.name === '第二阶段')
+    current = await apiData(await coach.request.post(`/api/training-sessions/${current.session.id}/stages/${firstStage.id}/commands`, {
+      data: {
+        type: 'END_AND_START_NEXT',
+        expectedRevision: current.session.statusRevision,
+        payload: { nextStageId: secondStage.id },
+      },
+    }))
+    const dashboard = await apiData(await coach.request.get(`/api/training-sessions/${current.session.id}/coach-dashboard`))
+    expect(dashboard.summary.total).toBe(1)
+    expect(dashboard.participants.map((item: any) => item.user.id)).toEqual([ids.users.campusStudent])
+    expect(dashboard.participants[0].total).toBe(1)
     await coach.close()
   })
 

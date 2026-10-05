@@ -131,7 +131,7 @@ export async function listTrainingParticipantCandidates(
         userId: item.userId,
         displayName,
         username: item.User.username,
-        avatar: item.User.avatar || item.StudentProfile?.avatar || null,
+        avatar: item.StudentProfile?.avatar || item.User.avatar || null,
         className: null,
         teamNames: teamNames.get(item.userId) || [],
         action: existingIds.has(item.userId) ? 'EXISTING' as const : managedIds.has(item.userId) ? 'DIRECT' as const : 'INVITE' as const,

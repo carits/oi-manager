@@ -234,6 +234,14 @@ export const TrainingWorkspaceSchema = z.object({
     canEdit: z.boolean(),
     reason: z.string(),
   })),
+  recentSubmissions: z.array(z.object({
+    id: z.number().int().positive(),
+    sessionProblemId: z.string(),
+    status: z.string(),
+    result: z.string().nullable().optional(),
+    score: z.number().nullable().optional(),
+    createdAt: DateTimeWireSchema,
+  })).default([]),
 }).passthrough()
 
 export const TrainingStageMutationSchema = z.object({
@@ -332,6 +340,13 @@ export const TrainingCoachDashboardSchema = z.object({
     completed: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),
     progress: z.array(TrainingProgressSchema),
+    latestSubmission: z.object({
+      id: z.number().int().positive(),
+      sessionProblemId: z.string(),
+      status: z.string(),
+      result: z.string().nullable().optional(),
+      createdAt: DateTimeWireSchema,
+    }).nullable().optional(),
   }).passthrough()),
   summary: z.object({
     total: z.number().int().nonnegative(),

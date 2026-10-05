@@ -622,25 +622,53 @@
   background: var(--bg-muted);
 }
 
-.stageMemberChip > span,
-.stageCandidateRow > span {
+.stagePersonText {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.stageMemberChip strong,
-.stageMemberChip small,
-.stageCandidateRow strong,
-.stageCandidateRow small {
+.stagePersonText strong,
+.stagePersonText small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stageMemberChip small,
-.stageCandidateRow small {
+.stagePersonText small {
   color: var(--text-muted);
+}
+
+.stagePersonAvatar {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+}
+
+.stageMemberSelection {
+  display: grid;
+  grid-template-columns: 18px 32px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+
+.stageMemberSelection:hover {
+  border-color: var(--primary);
+  background: var(--bg-muted);
+}
+
+.stageMemberSelection > input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 
 .stageMemberAvatar,
@@ -904,6 +932,19 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.dashboardParticipantResult {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: 0 0 auto;
+  font-size: 0.875rem;
+}
+
+.dashboardParticipantResult a {
+  color: var(--primary);
+  font-size: 0.8125rem;
 }
 
 @media (max-width: 1080px) {

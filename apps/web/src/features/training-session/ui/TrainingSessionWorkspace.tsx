@@ -115,6 +115,21 @@ function stageGroupsFromWorkspace(stage: TrainingStage, candidates: TrainingSetu
   }))
 }
 
+function trainingSubmissionStatus(status?: string | null, result?: string | null) {
+  if (status === 'QUEUED' || status === 'PENDING') return '排队中'
+  if (status === 'JUDGING' || status === 'RUNNING') return '评测中'
+  if (status !== 'FINALIZED') return '等待评测'
+  const verdictLabels: Record<string, string> = {
+    Accepted: '通过',
+    'Wrong Answer': '答案错误',
+    'Time Limit Exceeded': '运行超时',
+    'Memory Limit Exceeded': '内存超限',
+    'Runtime Error': '运行错误',
+    'Compilation Error': '编译错误',
+  }
+  return result ? verdictLabels[result] || '评测完成' : '评测完成'
+}
+
 function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | undefined, groupId?: string): SessionProblem[] {
   if (!stage) return []
   return stage.Assignments
@@ -145,6 +160,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [code, setCode] = useState('')
   const [language, setLanguage] = useState('cpp17')
   const [draftRevision, setDraftRevision] = useState<number>()
+  const draftIdentityRef = useRef('')
+  const draftDirtyRef = useRef(false)
   const [io, setIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [stageOpen, setStageOpen] = useState(false)
   const [editingStageId, setEditingStageId] = useState('')
@@ -156,6 +173,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [stageTeams, setStageTeams] = useState<TrainingStageTeam[]>([])
   const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
   const [stageBaseline, setStageBaseline] = useState('')
+  const [stageBaseRevision, setStageBaseRevision] = useState<number>()
+  const [stagePersistedMemberIds, setStagePersistedMemberIds] = useState<string[]>([])
   const [stageNotice, setStageNotice] = useState('')
   const [stageAttempted, setStageAttempted] = useState(false)
   const [stageReadOnly, setStageReadOnly] = useState(false)
@@ -232,11 +251,19 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     return () => stream.close()
   }, [organizationId, refresh, sessionId])
 
+  useEffect(() => {
+    if (!stageOpen || stageReadOnly || stageBaseRevision === undefined || !data) return
+    if (data.session.statusRevision !== stageBaseRevision) {
+      setStageNotice('训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。')
+    }
+  }, [data, stageBaseRevision, stageOpen, stageReadOnly])
+
   const visibleStages = useMemo(() => data?.session.Rounds.filter(stage => data.manager || stage.lifecycle !== 'PENDING') || [], [data])
   const displayedStage = useMemo(() => visibleStages.find(stage => stage.id === viewStageId), [viewStageId, visibleStages])
   const displayedGroup = useMemo(() => displayedStage?.Groups.find(group => group.id === viewGroupId) || displayedStage?.Groups[0], [displayedStage, viewGroupId])
   const displayedProblems = useMemo(() => stageProblems(displayedStage, displayedGroup?.id), [displayedGroup?.id, displayedStage])
   const selected = useMemo(() => displayedProblems.find(problem => problem.id === selectedId), [displayedProblems, selectedId])
+  const selectedProblemId = selected?.id || ''
   const currentStage = data?.session.currentRound
   const nextStage = currentStage
     ? data?.session.Rounds.find(stage => stage.orderIndex > currentStage.orderIndex && stage.lifecycle === 'PENDING')
@@ -275,22 +302,40 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [data, displayedGroup, displayedStage, sessionId])
 
   useEffect(() => {
-    if (!selected || data?.manager) {
-      setCode('')
-      setDraftRevision(undefined)
-      setIo({ inputFilename: null, outputFilename: null })
-      return
-    }
+    const identity = !data?.manager && selectedProblemId ? `${sessionId}:${selectedProblemId}` : ''
+    draftIdentityRef.current = identity
+    draftDirtyRef.current = false
+    setCode('')
+    setLanguage('cpp17')
+    setDraftRevision(undefined)
+    setIo({ inputFilename: null, outputFilename: null })
+    if (!identity) return
     let active = true
-    void getTrainingDraft(sessionId, selected.id).then(draft => {
-      if (!active) return
+    void getTrainingDraft(sessionId, selectedProblemId).then(draft => {
+      if (!active || draftIdentityRef.current !== identity) return
+      setDraftRevision(draft?.revision)
+      if (draftDirtyRef.current) return
       setCode(draft?.code || '')
       setLanguage(draft?.language || 'cpp17')
-      setDraftRevision(draft?.revision)
       setIo({ inputFilename: draft?.inputFilename || null, outputFilename: draft?.outputFilename || null })
-    }).catch(error => toast.error(publicErrorMessage(error, '代码草稿加载失败')))
+    }).catch(error => {
+      if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '代码草稿加载失败'))
+    })
     return () => { active = false }
-  }, [data?.manager, selected, sessionId, toast])
+  }, [data?.manager, selectedProblemId, sessionId, toast])
+
+  const changeCode = (value: string) => {
+    draftDirtyRef.current = true
+    setCode(value)
+  }
+  const changeLanguage = (value: string) => {
+    draftDirtyRef.current = true
+    setLanguage(value)
+  }
+  const changeIo = (value: SubmissionIoValue) => {
+    draftDirtyRef.current = true
+    setIo(value)
+  }
 
   useEffect(() => {
     if (!selected || !data?.participant || !viewingCurrentStage || currentStage?.lifecycle !== 'RUNNING') return
@@ -324,6 +369,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
 
   const openStageEditor = async (stage?: TrainingStage) => {
     if (!data) return
+    const editorBaseRevision = data.session.statusRevision
     const loadVersion = ++stageLoadVersion.current
     setBusy('stage-load')
     try {
@@ -365,6 +411,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setStageAttempted(false)
       setStageNotice(!stage && source ? `已沿用“${source.name}”的设置，可直接调整。` : '')
       setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups))
+      setStageBaseRevision(editorBaseRevision)
+      setStagePersistedMemberIds(stage ? memberUserIds : [])
       stageRequestKey.current = crypto.randomUUID()
       setStageOpen(true)
     } catch (error) {
@@ -375,7 +423,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }
 
   const saveStage = async (startImmediately = false) => {
-    if (!data || stageReadOnly) return
+    if (!data || stageReadOnly || stageBaseRevision === undefined) return
     setStageAttempted(true)
     const metadataError = !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
     const error = metadataError || stageValidation
@@ -387,8 +435,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       toast.error('至少需要一名已确认学生才能开始阶段')
       return
     }
+    if (data.session.statusRevision !== stageBaseRevision) {
+      const message = '训练设置已在其他页面更新。当前输入已保留，请重新打开阶段后核对。'
+      setStageNotice(message)
+      toast.error(message)
+      return
+    }
     const body = {
-      expectedRevision: data.session.statusRevision,
+      expectedRevision: stageBaseRevision,
       stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog),
       startImmediately: editingStageId ? false : startImmediately,
       idempotencyKey: stageRequestKey.current,
@@ -399,6 +453,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (ok) {
       setStageBaseline(trainingStageDraftFingerprint(stageName, durationMinutes, groups))
       setStageOpen(false)
+    } else {
+      setStageNotice('阶段设置未保存，当前输入仍保留在此页面，请核对提示后重试。')
     }
   }
 
@@ -420,6 +476,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       })
       if (!saved.ok) throw saved.error
       setDraftRevision(saved.data.revision)
+      draftDirtyRef.current = false
       return saved
     }, '草稿已保存')
   }
@@ -445,18 +502,26 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   if (loading) return <PageFrame><Section><p className={styles.muted}>正在加载训练…</p></Section></PageFrame>
   if (loadError || !data) return <PageFrame><Section><div className={styles.errorPanel}><p>{loadError || '训练不存在'}</p><Button icon={<RefreshCw size={16} />} onClick={() => void refresh()}>重试</Button></div></Section></PageFrame>
 
+  const submissionHref = (submissionId: number) => resourceHref('submission', data.session.organizationId
+    ? { workspace: 'organization', organizationId: data.session.organizationId, accountRole: 'user' }
+    : { workspace: 'personal', accountRole: 'user' }, submissionId)
   const focusProblems = currentStage?.Assignments.filter(item => item.active).map(item => item.SessionProblem).filter((problem, index, items) => items.findIndex(item => item.id === problem.id) === index) || []
-  const recentSubmissionHref = recentSubmission && selected?.id === recentSubmission.sessionProblemId
-    ? resourceHref('submission', data.session.organizationId
-      ? { workspace: 'organization', organizationId: data.session.organizationId, accountRole: 'user' }
-      : { workspace: 'personal', accountRole: 'user' }, recentSubmission.id)
-    : null
+  const hasStartedStage = data.session.Rounds.some(stage => stage.lifecycle !== 'PENDING')
+  const idleStateLabel = hasStartedStage ? '当前无运行阶段' : '第 1 阶段待开始'
+  const persistedRecentSubmission = data.recentSubmissions.find(item => item.sessionProblemId === selected?.id)
+  const localRecentSubmission = recentSubmission && selected?.id === recentSubmission.sessionProblemId
+    ? { ...recentSubmission, status: 'QUEUED', result: null }
+    : undefined
+  const visibleRecentSubmission = persistedRecentSubmission && (!localRecentSubmission || persistedRecentSubmission.id === localRecentSubmission.id)
+    ? persistedRecentSubmission
+    : localRecentSubmission || persistedRecentSubmission
+  const recentSubmissionHref = visibleRecentSubmission ? submissionHref(visibleRecentSubmission.id) : null
 
   return <PageFrame>
     <PageHeader
       title={data.session.title}
       description={[currentStage?.name, currentStage ? stageStatusText[currentStage.lifecycle] : '当前没有运行中的阶段'].filter(Boolean).join(' · ')}
-      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? '等待下一阶段' : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge><Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
+      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge><Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
     />
 
     {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
@@ -466,7 +531,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <div><Layers3 size={18} /><span>{currentStage.Groups.map(group => group.name + ' · ' + group.format).join(' / ')}</span></div>
     </Section>}
 
-    {data.manager && <Section title="阶段" description="保存阶段不会自动开始；训练本身没有结束或归档操作。" actions={<div className={styles.actions}>{currentStage && focusProblems.length > 0 && <Button variant="outline" icon={<Focus size={16} />} onClick={() => { setFocusProblemId(focusProblems[0]?.id || ''); setFocusOpen(true) }}>聚焦题目（全体）</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
+    {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方标签只用于查看某个阶段的题目和进度。" actions={<div className={styles.actions}>{currentStage && focusProblems.length > 0 && <Button variant="outline" icon={<Focus size={16} />} onClick={() => { setFocusProblemId(focusProblems[0]?.id || ''); setFocusOpen(true) }}>聚焦题目（全体）</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
       <div className={styles.stageTimeline}>
         {data.session.Rounds.map(stage => <article className={styles.stageTimelineItem} key={stage.id}>
           <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
@@ -484,12 +549,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>
     </Section>}
 
-    {data.manager && dashboard && currentStage && <Section title="当前运行阶段课堂概览" description={`${currentStage.name} · 全部已确认成员`}>
+    {data.manager && dashboard && currentStage && <Section title="当前运行阶段课堂概览" description={`${currentStage.name} · 当前阶段已确认成员`}>
       <div className={styles.dashboardSummary}><div><Users size={18} /><strong>{dashboard.summary.total}</strong><span>学生</span></div><div><strong>{dashboard.summary.working}</strong><span>进行中</span></div><div><strong>{dashboard.summary.completed}</strong><span>已完成</span></div></div>
       <div className={styles.stageCandidateList}>{dashboard.participants.slice(0, 100).map(participant => <div className={styles.stageCandidateRow} key={participant.id}>
         <UserAvatar avatar={participant.user.avatar} username={participant.user.username} name={participant.user.displayName} size="sm" decorative />
-        <span><strong>{participant.user.displayName}</strong><small>@{participant.user.username} · {participant.online ? '在线' : '离线'}</small></span>
-        <span>{participant.completed} / {participant.total} 题</span>
+        <span className={styles.stagePersonText}><strong>{participant.user.displayName}</strong><small>@{participant.user.username} · {participant.online ? '在线' : '离线'}</small></span>
+        <span className={styles.dashboardParticipantResult}><span>{participant.completed} / {participant.total} 题</span>{participant.latestSubmission && <Link href={submissionHref(participant.latestSubmission.id)!}>查看提交 #{participant.latestSubmission.id}</Link>}</span>
       </div>)}</div>
       {dashboard.participants.length > 100 && <p className={styles.muted}>当前仅展示前 100 名学生，请按分组查看更具体的进度。</p>}
     </Section>}
@@ -527,10 +592,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         </div>
         {selected ? <div className={styles.problemWorkspace}>
           <div className={styles.problemWorkspaceHeader}>{selected.alias ? <><strong>{selected.alias}</strong><ProblemReferenceLink problem={selected.Problem} showIdentity={false} /></> : <ProblemReferenceLink problem={selected.Problem} showIdentity={false} />}{selectedReadOnly && <StatusBadge variant="neutral">{selectedReadOnlyLabel}</StatusBadge>}</div>
-          {data.manager ? <p className={styles.muted}>教师可通过题目名称查看题面；学生代码与提交情况请在本组进度和课堂概览中查看。</p> : <><label className={styles.field}>语言<Select disabled={!canEditDraft} value={language} onChange={event => setLanguage(event.target.value)}><option value="cpp17">C++ 17</option><option value="python3">Python 3</option></Select></label>
-          <SubmissionCodeEditor value={code} language={language} draftKey={'training:' + sessionId + ':' + selected.id} onChange={setCode} readOnly={!canEditDraft} />
-          <SubmissionIoFields value={io} onChange={setIo} disabled={!canEditDraft} />
-          {canEditDraft && <div className={styles.workspaceActions}><Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'}>保存草稿</Button><Button onClick={() => void submit()} disabled={!canSubmit} loading={busy === 'submit'}>提交评测</Button></div>}{recentSubmissionHref && <p className={styles.stageEditorNotice}>最近提交已进入评测队列：<Link href={recentSubmissionHref}>查看提交 #{recentSubmission?.id}</Link></p>}</>}
+          {data.manager ? <p className={styles.muted}>教师可通过题目名称查看题面，并从课堂概览的学生行进入最近提交详情。</p> : <><label className={styles.field}>语言<Select disabled={!canEditDraft} value={language} onChange={event => changeLanguage(event.target.value)}><option value="cpp17">C++ 17</option><option value="python3">Python 3</option></Select></label>
+          <SubmissionCodeEditor value={code} language={language} draftKey={'training:' + sessionId + ':' + selected.id} onChange={changeCode} readOnly={!canEditDraft} />
+          <SubmissionIoFields value={io} onChange={changeIo} disabled={!canEditDraft} />
+          {canEditDraft && <div className={styles.workspaceActions}><Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'}>保存草稿</Button><Button onClick={() => void submit()} disabled={!canSubmit} loading={busy === 'submit'}>提交评测</Button></div>}{recentSubmissionHref && visibleRecentSubmission && <p className={styles.stageEditorNotice}>最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Link href={recentSubmissionHref}>查看提交 #{visibleRecentSubmission.id}</Link></p>}</>}
         </div> : <p className={styles.muted}>{displayedStage ? '当前分组没有题目。' : data.manager ? '当前没有可查看的阶段。' : '等待教师开始包含你的阶段。'}</p>}
       </Section>
 
@@ -566,6 +631,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         activeStructureLocked={activeStageStructureLocked}
         readOnly={stageReadOnly}
         persisted={Boolean(editingStageId)}
+        persistedMemberIds={stagePersistedMemberIds}
         notice={stageNotice}
         validationMessage={stageAttempted ? stageValidation : undefined}
         validationGroupKey={stageAttempted ? stageValidationResult.groupKey : undefined}
