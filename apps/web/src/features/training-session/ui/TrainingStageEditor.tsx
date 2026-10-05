@@ -18,6 +18,8 @@ import {
 } from '../model/trainingSetupState'
 import styles from './TrainingEngine.module.css'
 
+const ROSTER_RENDER_BATCH = 100
+
 type Props = {
   stageName: string
   durationMinutes: number
@@ -50,10 +52,19 @@ export function TrainingStageEditor(props: Props) {
   const [memberPanelOpen, setMemberPanelOpen] = useState(false)
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([])
   const [moveDestinationKey, setMoveDestinationKey] = useState('')
+  const [memberDisplayLimit, setMemberDisplayLimit] = useState(ROSTER_RENDER_BATCH)
+  const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
+
+  useEffect(() => {
+    setMemberDisplayLimit(ROSTER_RENDER_BATCH)
+    setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
+  }, [activeGroupKey])
 
   const activeGroup = groups.find(group => group.clientKey === activeGroupKey) || groups[0]
   const assignedGroupByUser = useMemo(() => new Map(groups.flatMap(group => group.members.map(member => [member.userId, group.clientKey] as const))), [groups])
-  const candidateById = useMemo(() => new Map(candidates.map(item => [item.userId, item])), [candidates])
+  const candidateById = useMemo(() => new Map([...groups.flatMap(group => group.members), ...candidates].map(item => [item.userId, item])), [candidates, groups])
+  const displayedMembers = activeGroup?.members.slice(0, memberDisplayLimit) || []
+  const displayedCandidates = candidates.slice(0, candidateDisplayLimit)
 
   const replaceProblems = useCallback((references: SelectedProblemReference[]) => {
     if (!activeGroup) return { acceptedIds: [] }
@@ -144,15 +155,16 @@ export function TrainingStageEditor(props: Props) {
         </div>
 
         <div className={styles.stageMemberList}>
-          {activeGroup.members.map(member => <div className={styles.stageMemberChip} key={member.userId}>
+          {displayedMembers.map(member => <div className={styles.stageMemberChip} key={member.userId}>
             <Avatar participant={member} />
             <span><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 等待接受' : ''}</small></span>
           </div>)}
+          {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
         </div>
 
         {memberPanelOpen && <div className={styles.memberMovePanel}>
           <div className={styles.stageCandidateList}>
-            {candidates.map(candidate => {
+            {displayedCandidates.map(candidate => {
               const assignedKey = assignedGroupByUser.get(candidate.userId)
               const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
               return <div className={styles.stageCandidateRow} key={candidate.userId}>
@@ -161,9 +173,10 @@ export function TrainingStageEditor(props: Props) {
                 <Button type="button" size="sm" variant={assignedKey === activeGroup.clientKey ? 'secondary' : 'outline'} disabled={assignedKey === activeGroup.clientKey} onClick={() => addOrMoveCandidate(candidate.userId)}>{assignedKey ? '移入本组' : '加入本组'}</Button>
               </div>
             })}
+            {candidates.length > candidateDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setCandidateDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多学生（剩余 {candidates.length - candidateDisplayLimit} 人）</Button>}
           </div>
           {activeGroup.members.length > 0 && groups.length > 1 && <div className={styles.stageBatchMove}>
-            <div>{activeGroup.members.map(member => <Checkbox key={member.userId} label={member.displayName} checked={selectedMemberIds.includes(member.userId)} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...current, member.userId] : current.filter(id => id !== member.userId))} />)}</div>
+            <div>{displayedMembers.map(member => <Checkbox key={member.userId} label={member.displayName} checked={selectedMemberIds.includes(member.userId)} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...current, member.userId] : current.filter(id => id !== member.userId))} />)}</div>
             <label className={styles.field}>移动到<Select value={moveDestinationKey} onChange={event => setMoveDestinationKey(event.target.value)}><option value="">选择目标组</option>{groups.filter(group => group.clientKey !== activeGroup.clientKey).map(group => <option key={group.clientKey} value={group.clientKey}>{group.name}</option>)}</Select></label>
             <Button type="button" disabled={!selectedMemberIds.length || !moveDestinationKey} onClick={moveSelected}>移动所选学生</Button>
           </div>}

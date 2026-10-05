@@ -21,6 +21,7 @@ import { TrainingStageEditor } from './TrainingStageEditor'
 import styles from './TrainingEngine.module.css'
 
 type SubmitAction = 'save' | 'start'
+const ROSTER_RENDER_BATCH = 100
 export type TrainingSetupTeam = { id: string; name: string }
 
 type Props = {
@@ -47,6 +48,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
   const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
   const [loadingCandidates, setLoadingCandidates] = useState(false)
+  const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [submitting, setSubmitting] = useState<SubmitAction>()
   const initialRosterLoaded = useRef(false)
   const selectedParticipantsRef = useRef<TrainingSetupParticipant[]>([])
@@ -58,6 +60,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const inviteCount = selectedParticipants.filter(item => item.action === 'INVITE').length
   const canSave = Boolean(title.trim() && stageName.trim() && durationMinutes > 0 && !groupError && selectedParticipants.length)
   const canStart = canSave && confirmedCount > 0
+  const displayedCandidates = candidates.slice(0, candidateDisplayLimit)
 
   const reset = () => {
     setTitle('')
@@ -72,6 +75,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setCatalog({})
     setBlockedByGroup({})
     setLoadingCandidates(false)
+    setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
     setSubmitting(undefined)
     initialRosterLoaded.current = false
     selectedParticipantsRef.current = []
@@ -100,7 +104,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         organizationId,
         teamId: !organizationId ? selectedTeamIds[0] : undefined,
         teamIds: organizationId && !query.trim() ? selectedTeamIds : undefined,
-        selectedUserIds: selectedParticipantsRef.current.map(item => item.userId),
+        selectedUserIds: query.trim() ? undefined : selectedParticipantsRef.current.map(item => item.userId),
         query: query.trim() || undefined,
       }).then(response => {
         if (cancelled) return
@@ -112,6 +116,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         }
         const items = response.data.items as TrainingSetupParticipant[]
         setCandidates(items)
+        setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
         setSelectedParticipants(current => {
           const byUser = new Map(items.map(item => [item.userId, item]))
           const retained = current.map(item => byUser.get(item.userId) || item)
@@ -200,13 +205,14 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
             {teams.length > 0 && <div className={styles.trainingTeamChoices}>{teams.map(team => <Checkbox key={team.id} label={team.name} checked={selectedTeamIds.includes(team.id)} disabled={Boolean(fixedTeamId)} onChange={event => toggleTeam(team.id, event.target.checked)} />)}</div>}
             {organizationId && <label className={styles.field}>搜索本校其他学生<div className={styles.searchField}><Search size={16} /><Input value={query} placeholder="输入姓名或用户名；加入后将发送本次训练邀请" onChange={event => setQuery(event.target.value)} /></div></label>}
             <div className={styles.stageCandidateList}>
-              {loadingCandidates ? <p className={styles.muted}>正在读取学生名单…</p> : candidates.map(candidate => <Checkbox
+              {loadingCandidates ? <p className={styles.muted}>正在读取学生名单…</p> : displayedCandidates.map(candidate => <Checkbox
                 key={candidate.userId}
                 label={candidate.displayName}
                 description={'@' + candidate.username + (candidate.action === 'INVITE' ? ' · 需接受邀请' : ' · 可直接加入')}
                 checked={selectedParticipants.some(item => item.userId === candidate.userId)}
                 onChange={event => toggleParticipant(candidate, event.target.checked)}
               />)}
+              {!loadingCandidates && candidates.length > candidateDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setCandidateDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多学生（剩余 {candidates.length - candidateDisplayLimit} 人）</Button>}
             </div>
             <p className={styles.muted}>已选择 {selectedParticipants.length} 人：直接加入 {confirmedCount} 人，邀请 {inviteCount} 人。</p>
           </div>
