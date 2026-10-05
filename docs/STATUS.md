@@ -5,12 +5,12 @@ last_verified: 2026-10-05
 source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer, docker-compose.yml, Prisma schema, Playwright configuration
 ---
 
-## 2026-10-05 训练阶段容器与私有比赛显式名单候选
+## 2026-10-05 训练阶段容器与私有比赛显式名单已发布
 
-- 训练已在开发分支收敛为“长期容器 + 完整阶段”：训练不再拥有全局赛制、总时长、结束或归档；每个阶段独立保存时长、分组、成员、组级 OI/IOI/ACM 和题目。
+- 训练已收敛为“长期容器 + 完整阶段”并发布：训练不再拥有全局赛制、总时长、结束或归档；每个阶段独立保存时长、分组、成员、组级 OI/IOI/ACM 和题目。
 - 首阶段与后续阶段复用同一完整编辑器；待执行阶段对学生隐藏，阶段启动生成不可变历史题目授权，旧题移除或学生换组后仍保留合法历史只读访问。
 - 校园私有训练和比赛均使用明确参与关系与活动邀请；当前团队或校园成员身份不能自动开放旧活动，接受邀请前不能读取保密内容。
-- 隔离迁移演练、Contracts/Server/Web 类型检查、训练和比赛权限测试通过；Chromium 真实训练页面 12/12 通过。当前尚未执行生产迁移或部署。
+- 隔离迁移演练、Contracts/Server/Web 类型检查、训练和比赛权限测试通过；Chromium 真实训练页面 12/12 通过。提交 `5fe99626` 已快进推送 `main`；正式数据库完成备份恢复校验并应用 2 条迁移，API 蓝绿切换至 `3302`，Web BUILD_ID `iM-9WkFc753m_xsS1qHzv` 通过 3200/3000 健康与消息闭环后提升。正式 HTTPS、3000/3002、Worker、Executor、Judge 均健康。
 
 ## 2026-10-01 HTTPS 证书恢复
 
