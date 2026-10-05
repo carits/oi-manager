@@ -306,73 +306,86 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
   })
 
-  it('guards Training V3 creation, assignments and lifecycle commands with one contract', () => {
+  it('guards Training V3 stage creation, editing and lifecycle commands with one contract', () => {
+    const stage = {
+      name: '第一阶段',
+      durationSeconds: 7200,
+      groups: [{
+        clientKey: 'group-1',
+        name: '提高组',
+        format: 'IOI',
+        members: [{ userId: 'user-1', requestedAction: 'DIRECT' }],
+        problems: [{ problemId: 'problem-1', alias: '热身题' }],
+      }],
+    }
     const created = parseContractBody(TrainingContracts.createSession, {
       title: '顺序训练',
       description: '',
-      sessionType: 'IOI',
       teamId: 'team-1',
-      participantTarget: 'team',
-      totalDurationSeconds: 7200,
+      stage,
       startImmediately: false,
-      problems: [{ problemId: 'problem-1', alias: '热身题' }],
+      idempotencyKey: 'training-create-contract',
     })
     expect(created).toMatchObject({
       title: '顺序训练',
-      sessionType: 'IOI',
       startImmediately: false,
-      problems: [{ problemId: 'problem-1', alias: '热身题' }],
+      stage: {
+        name: '第一阶段',
+        groups: [expect.objectContaining({ format: 'IOI' })],
+      },
     })
     expect(() => parseContractBody(TrainingContracts.createSession, {
       title: '无题训练',
-      sessionType: 'OI',
       teamId: 'team-1',
-      participantTarget: 'team',
-      totalDurationSeconds: 7200,
-      problems: [],
+      stage: { ...stage, groups: [{ ...stage.groups[0], problems: [] }] },
+      idempotencyKey: 'training-empty-contract',
     })).toThrowError(ApiContractError)
     expect(() => parseContractBody(TrainingContracts.createSession, {
       title: '旧赛制训练',
-      sessionType: 'GENERAL',
       teamId: 'team-1',
-      participantTarget: 'team',
-      totalDurationSeconds: 7200,
-      problems: [{ problemId: 'problem-1' }],
+      stage: { ...stage, groups: [{ ...stage.groups[0], format: 'GENERAL' }] },
+      idempotencyKey: 'training-legacy-contract',
     })).toThrowError(ApiContractError)
 
-    expect(parseContractBody(TrainingContracts.replaceAssignments, {
+    expect(parseContractBody(TrainingContracts.updateStage, {
       expectedRevision: 2,
-      groupId: 'group-1',
-      problems: [{ problemId: 'problem-2', alias: null }],
-    })).toMatchObject({ expectedRevision: 2, groupId: 'group-1' })
-    expect(parseContractBody(TrainingContracts.executeCommand, {
+      stage,
+      startImmediately: false,
+      idempotencyKey: 'training-update-contract',
+    })).toMatchObject({ expectedRevision: 2, stage: { name: '第一阶段' } })
+    expect(parseContractBody(TrainingContracts.focusCommand, {
       type: 'FOCUS_PROBLEM',
       expectedRevision: 3,
       targetType: 'GROUP',
       targetId: 'group-1',
       payload: { sessionProblemId: 'session-problem-1' },
     })).toMatchObject({ type: 'FOCUS_PROBLEM', targetType: 'GROUP' })
+    expect(parseContractBody(TrainingContracts.stageCommand, {
+      type: 'START',
+      expectedRevision: 3,
+      payload: {},
+    })).toMatchObject({ type: 'START', expectedRevision: 3 })
 
     const { response, json } = responseStub()
     sendContractData(response, TrainingContracts.createSession, {
       id: 'training-1',
       title: '顺序训练',
-      status: 'READY',
-      sessionType: 'IOI',
+      state: 'IDLE',
       statusRevision: 0,
-      totalDurationSeconds: 7200,
-      activeElapsedSeconds: 0,
-      scheduledStartAt: new Date('2026-09-15T00:00:00Z'),
-      startedAt: null,
-      runningSince: null,
-      endedAt: null,
       currentRoundId: null,
+      stageCount: 1,
+      problemCount: 1,
+      participantCount: 1,
+      pendingInvitationCount: 0,
+      teamId: 'team-1',
+      teamName: '提高队',
+      createdAt: new Date('2026-09-15T00:00:00Z'),
     })
     expect(json).toHaveBeenCalledWith(expect.objectContaining({
       success: true,
       data: expect.objectContaining({
-        status: 'READY',
-        scheduledStartAt: '2026-09-15T00:00:00.000Z',
+        state: 'IDLE',
+        createdAt: '2026-09-15T00:00:00.000Z',
       }),
     }))
   })
