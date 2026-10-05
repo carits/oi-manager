@@ -49,6 +49,8 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [loadingCandidates, setLoadingCandidates] = useState(false)
   const [submitting, setSubmitting] = useState<SubmitAction>()
   const initialRosterLoaded = useRef(false)
+  const selectedParticipantsRef = useRef<TrainingSetupParticipant[]>([])
+  selectedParticipantsRef.current = selectedParticipants
 
   const groupError = useMemo(() => validateTrainingGroups(groups, blockedByGroup), [blockedByGroup, groups])
   const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog), [catalog, durationMinutes, groups, stageName])
@@ -69,8 +71,10 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setGroups([])
     setCatalog({})
     setBlockedByGroup({})
+    setLoadingCandidates(false)
     setSubmitting(undefined)
     initialRosterLoaded.current = false
+    selectedParticipantsRef.current = []
   }
 
   const close = () => {
@@ -80,7 +84,15 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   }
 
   useEffect(() => {
-    if (!isOpen || (!organizationId && !selectedTeamIds.length)) return
+    if (!isOpen) {
+      setLoadingCandidates(false)
+      return
+    }
+    if (!organizationId && !selectedTeamIds.length) {
+      setLoadingCandidates(false)
+      setCandidates([])
+      return
+    }
     let cancelled = false
     setLoadingCandidates(true)
     const timer = window.setTimeout(() => {
@@ -88,7 +100,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         organizationId,
         teamId: !organizationId ? selectedTeamIds[0] : undefined,
         teamIds: organizationId && !query.trim() ? selectedTeamIds : undefined,
-        selectedUserIds: selectedParticipants.map(item => item.userId),
+        selectedUserIds: selectedParticipantsRef.current.map(item => item.userId),
         query: query.trim() || undefined,
       }).then(response => {
         if (cancelled) return
@@ -112,7 +124,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       })
     }, 250)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [isOpen, organizationId, query, selectedParticipants, selectedTeamIds, toast])
+  }, [isOpen, organizationId, query, selectedTeamIds, toast])
 
   useEffect(() => {
     setGroups(current => current.length ? reconcileTrainingGroupParticipants(current, selectedParticipants) : initialTrainingGroups(selectedParticipants))

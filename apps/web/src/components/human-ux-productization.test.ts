@@ -21,6 +21,9 @@ describe('human UX productization contract', () => {
     expect(setup).not.toContain('scheduledStartAt')
     expect(setup).not.toContain('templateKey')
     expect(setup).not.toContain('训练模板')
+    expect(setup).toContain('selectedUserIds: selectedParticipantsRef.current.map')
+    expect(setup).toContain('}, [isOpen, organizationId, query, selectedTeamIds, toast])')
+    expect(setup).not.toContain('}, [isOpen, organizationId, query, selectedParticipants, selectedTeamIds, toast])')
   })
 
   it('separates student training language and actions from the manager view', () => {

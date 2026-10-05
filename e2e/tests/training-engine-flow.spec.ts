@@ -55,6 +55,10 @@ test.describe('Training stage container @smoke', () => {
   test('创建页和后续阶段共用完整阶段编辑器，不发送旧全局字段', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
     const page = await context.newPage()
+    let candidateRequestCount = 0
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions/participant-candidates') candidateRequestCount++
+    })
     await page.goto(`/org/${organizationId}/training-sessions`)
     await page.getByRole('button', { name: '布置训练' }).click()
     const dialog = page.getByRole('dialog', { name: '创建训练' })
@@ -63,6 +67,10 @@ test.describe('Training stage container @smoke', () => {
     await expect(dialog.getByText('训练总时间')).toHaveCount(0)
     await expect(dialog.getByText('分组、学生与赛制')).toBeVisible()
     await expect(dialog.getByLabel('时长（分钟）')).toBeVisible()
+    await expect.poll(() => candidateRequestCount).toBe(1)
+    await page.waitForTimeout(750)
+    expect(candidateRequestCount).toBe(1)
+    await expect(dialog.getByText('正在读取学生名单…')).toHaveCount(0)
     await dialog.getByLabel('训练名称').fill('E2E 阶段容器创建')
 
     const editor = dialog.getByTestId('problem-list-editor')
