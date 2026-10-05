@@ -130,7 +130,7 @@ source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer,
 
 ## Training Engine V3 当前状态
 
-训练模块当前以 TrainingSessionProblem、TrainingSessionRound 和 TrainingRoundProblemAssignment 为唯一模型。创建页为单页，课堂工作区只保留题目调整、聚焦题目、调整分组和下一步；不存在训练模板、旧设计器或兼容接口。迁移采用开发期硬切，发现旧训练场次或旧训练提交时直接终止。
+训练模块当前以 TrainingSessionProblem、TrainingSessionRound、TrainingSessionGroup 和 TrainingRoundProblemAssignment 为唯一模型。训练是长期容器，阶段是执行单位；首阶段和后续阶段复用同一完整编辑器。初始只有空的“第 1 组”，团队或搜索选择的学生进入当前组，不默认建立“全班”，题序和业务别名按阶段分组独立保存。不存在训练模板、旧设计器或兼容接口。
 
 ## 历史
 

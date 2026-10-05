@@ -219,16 +219,7 @@ async function participantDisplayNames(session: { organizationId: string | null;
   }]))
 }
 async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: string, groups: StageGroupInput[]) {
-  const references = groups.flatMap(group => group.problems)
-  const aliases = new Map<string, string | null>()
-  for (const reference of references) {
-    const alias = reference.alias?.trim() || null
-    if (aliases.has(reference.problemId) && aliases.get(reference.problemId) !== alias) {
-      throw new TrainingEngineError(422, 'TRAINING_ALIAS_CONFLICT', '同一道题在同一阶段只能使用一个别名')
-    }
-    aliases.set(reference.problemId, alias)
-  }
-  const ids = [...aliases.keys()]
+  const ids = [...new Set(groups.flatMap(group => group.problems.map(reference => reference.problemId)))]
   const problems = await tx.problem.findMany({
     where: { id: { in: ids }, status: 'published' },
     select: { ...problemSelect, ProblemStatement: { where: { isVisible: true }, select: { type: true, format: true, language: true, content: true, fileUrl: true } } },

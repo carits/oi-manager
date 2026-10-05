@@ -17,7 +17,7 @@ import { LoadError } from '@/components/ui/LoadError'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
 import { useFeatureResource } from '@/hooks/data/useFeatureResource'
 import { useListScrollRestoration } from '@/hooks/useListScrollRestoration'
-import { listManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
+import { listAllManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
 import { buildTrainingListQuery, resolveTrainingListTeamId, type TrainingListStatus } from '../model/trainingListScope'
 import { readTrainingListLocation, updateTrainingListLocation, type TrainingListLocation } from '../model/trainingListLocation'
 import { TrainingSetupDialog, type TrainingSetupTeam } from './TrainingSetupDialog'
@@ -26,35 +26,17 @@ import listStyles from './TrainingList.module.css'
 
 type Session = {
   id: string; title: string; description?: string | null; state: TrainingListStatus; statusRevision?: number;
-  problemCount?: number; participantCount?: number; teamId?: string | null; teamName?: string | null; createdAt?: string;
+  problemCount?: number; participantCount?: number; stageCount?: number; currentRound?: { name: string } | null; teamId?: string | null; teamName?: string | null; createdAt?: string;
 }
 type SessionListPayload = {
   items: Session[];
   stateCounts: Record<TrainingListStatus, number>;
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
 }
-type Team = TrainingSetupTeam & { owner?: { id?: string }; members?: Array<{ userId: string; role: string }> }
-type TeamPayload = Team[] | { items?: Team[]; data?: Team[]; totalPages?: number }
-const normalizeTeams = (payload?: TeamPayload) => Array.isArray(payload) ? payload : payload?.items || payload?.data || []
+type Team = TrainingSetupTeam
 const emptyCounts: Record<TrainingListStatus, number> = { RUNNING: 0, PAUSED: 0, IDLE: 0 }
 const statusVariant = (state: TrainingListStatus) => state === 'RUNNING' ? 'success' : state === 'PAUSED' ? 'warning' : 'neutral'
 const stateLabel = (state: TrainingListStatus) => state === 'RUNNING' ? '进行中' : state === 'PAUSED' ? '已暂停' : '等待阶段'
-
-async function loadAllManagedTeams(organizationId?: string): Promise<Team[]> {
-  const base = new URLSearchParams({ view: 'managed', page: '1', pageSize: '100' })
-  if (organizationId) base.set('organizationId', organizationId)
-  const first = await listManagedTrainingTeams<TeamPayload>(base)
-  if (!first.success || !first.data) throw new Error(first.message || '可管理团队加载失败')
-  const totalPages = Array.isArray(first.data) ? 1 : first.data.totalPages || 1
-  const remaining = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => {
-    const params = new URLSearchParams(base)
-    params.set('page', String(index + 2))
-    return listManagedTrainingTeams<TeamPayload>(params)
-  }))
-  const failed = remaining.find(result => !result.success)
-  if (failed) throw new Error(failed.message || '部分团队加载失败')
-  return [first, ...remaining].flatMap(result => normalizeTeams(result.data))
-}
 
 export function TrainingSessionListPage({ organizationId, teamId }: { organizationId?: string; teamId?: string }) {
   const router = useRouter()
@@ -69,7 +51,7 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const [busyId, setBusyId] = useState<string | null>(null)
   const busyRef = useRef(false)
   const canViewTrainingManagement = Boolean(organizationId && (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal'))
-  const teamsResource = useFeatureResource<Team[]>(`training:managed-teams:${organizationId || 'personal'}`, sessionKey, () => loadAllManagedTeams(organizationId), {
+  const teamsResource = useFeatureResource<Team[]>(`training:managed-teams:${organizationId || 'personal'}`, sessionKey, () => listAllManagedTrainingTeams(organizationId), {
     enabled: !teamId && (!organizationId || canViewTrainingManagement), keepPreviousData: false,
   })
   const teams = teamsResource.data || []
@@ -123,8 +105,10 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     router.push(`${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${item.id}`)
   }
   const actionLabel = (item: Session) => item.state === 'RUNNING' || item.state === 'PAUSED' ? '进入课堂' : '查看训练'
-  const sessionFacts = (item: Session) => `${item.teamName || (organizationId ? '校级训练' : '个人团队')} · ${item.participantCount || 0} 人`
-  const sessionProgress = (item: Session) => `${item.problemCount || 0} 道题`
+  const sessionFacts = (item: Session) => `${item.teamName || (organizationId ? '校级训练' : '个人团队')} · 共 ${item.participantCount || 0} 名参与学生`
+  const sessionProgress = (item: Session) => item.currentRound
+    ? `当前阶段：${item.currentRound.name} · 训练共 ${item.problemCount || 0} 道不同题目`
+    : `当前没有运行阶段 · 已设置 ${item.stageCount || 0} 个阶段`
 
   return <PageFrame className={styles.trainingListFrame}>
     <PageHeader title="训练" description={managerView ? '管理和布置学生训练。' : '查看老师安排的训练并继续练习。'} actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />

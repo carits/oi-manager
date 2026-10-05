@@ -1,11 +1,11 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-04
+last_verified: 2026-10-06
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
-# 训练模块 V3 目标架构
+# 训练模块 V3 当前硬切架构
 
 ## 决策
 
@@ -20,9 +20,7 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ### TrainingSession
 
-训练场次保存标题、说明、赛制、状态、组织或团队范围、总时长和当前轮次。
-
-状态只有 READY、RUNNING、PAUSED、ENDED、ARCHIVED。新建训练直接生成 READY，也可以通过“创建并开始”直接进入 RUNNING。不存在草稿设计器。
+训练只保存标题、说明、组织或个人团队范围、创建者、当前阶段指针和并发 revision。训练是长期容器，不保存赛制、总时长，也没有结束或归档状态；页面根据当前阶段推导“进行中 / 已暂停 / 等待阶段”。
 
 ### TrainingSessionProblem
 
@@ -30,17 +28,18 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ### TrainingSessionRound
 
-轮次只承担课堂时间与题集快照：
+Round 在产品界面统一称为“阶段”，承担一次课堂的时间、成员分组、组级赛制与题集：
 
 - PENDING：老师已准备、学生不可见。
-- RUNNING：当前轮次。
+- RUNNING：当前阶段正在计时。
+- PAUSED：当前阶段暂停，保留累计有效时间。
 - ENDED：已结束。
 
-一次只有一个 RUNNING 轮次。轮次限时到期只结束当前轮次，不自动切换下一轮，也不自动结束整场训练。
+一次只有一个 RUNNING 或 PAUSED 阶段。轮次限时到期只结束当前轮次，不自动切换下一轮，也不自动结束整场训练。
 
 ### TrainingSessionGroup
 
-分组属于训练场次。参与者任一时刻只属于一个有效分组。每个轮次通过 TrainingRoundProblemAssignment 为每个分组建立有序题集，组间题集可以不同。
+分组属于具体阶段，不属于整场训练。每个阶段独立保存分组、成员和 `OI / IOI / ACM` 赛制；同一学生在一个阶段内只能属于一个有效分组。`TrainingRoundProblemAssignment` 为每组保存有序题集和该组自己的业务别名，同题跨组仍复用一个稳定 `TrainingSessionProblem`。
 
 ## 有效题集
 
@@ -50,22 +49,17 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ## 课堂动作
 
-老师课堂页只提供四个主要业务动作：
+教师在同一课堂页查看当前运行阶段、成员进度、组内排名和历史阶段，并使用完整阶段编辑器创建或设置阶段。保存阶段只保存安排，不会隐式开始、结束或切换。
 
-1. 题目调整：替换当前轮次指定分组的题集。
-2. 聚焦题目：要求全部学生或指定分组关注当前有效题。
-3. 调整分组：立即把学生移动到另一分组，并重新计算其有效题。
-4. 下一步：先准备下一轮，再明确切换。
-
-开始、暂停、继续、延长整场时间、延长本轮时间和结束训练属于课堂状态控制，不作为新的教学模型。
+开始、暂停、继续、阶段延时、结束、聚焦题目和原子切换下一阶段均为明确命令；训练容器没有“延长整场时间”或“结束训练”动作。已结束阶段按同一内容顺序只读展示，不渲染伪装成可编辑的禁用表单。
 
 ## 创建流程
 
-创建训练为单页表单，固定包含基本信息、参加学生、训练分组、OI/IOI/ACM 赛制、整场总时间和各组第一轮题目。
+创建训练为单页表单：训练名称和说明是容器信息，首阶段使用与后续阶段完全相同的 `TrainingStageEditor` 设置阶段名称、时长、分组、成员、组级赛制和题目。
 
-参加学生名单加载后默认形成“全班”组；教师可增加组、重命名和移动成员。每名学生必须且只能属于一个非空组，每个有成员的组必须设置至少一道第一轮题目。题目统一使用 ProblemListEditor，同题可被多个组复用，但训练内只保留一个稳定题目身份和业务别名。界面不出现模板、必做/选做、阶段、提示策略、完成策略或设计步骤。
+编辑器初始只建立一个空的“第 1 组”，不默认加入任何学生，也不存在“全班”组。个人空间选择团队后，其有效学生进入现有第 1 组；校园空间点击团队卡片会把成员加入当前组。添加新组只能由教师明确点击“添加分组”触发。空关键词不请求或展示全校学生，搜索最多返回 100 人；大名单分批渲染，单组最多 5000 人。
 
-创建仍由一次 `POST /api/training-sessions` 原子完成。顶层题目是非空组题目的有序去重并集，组内 `participantIds` 明确为 `User.id`；服务端拒绝漏分、重复、越权成员、重复组名、空题组和孤立顶层题目。
+每名学生在同一阶段必须且只能属于一个非空组，每组至少一道题。题目统一使用 `ProblemListEditor`；同题可跨组复用稳定题目身份，但顺序和业务别名按组独立保存。创建由一次 `POST /api/training-sessions` 原子完成，服务端拒绝重复、越权成员、重复组名、空成员组、空题组和组内重复题。界面不出现模板、必做/选做、旧设计步骤或内部模型术语。
 
 ## 排名
 
@@ -79,12 +73,11 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ## 时间
 
-- 整场计时由 Session 保存。
-- 本轮计时由 Round 保存。
-- 暂停时冻结两种计时。
-- 延时命令分别作用于整场或当前轮次。
-- 整场时间到期结束训练。
-- 本轮时间到期只结束本轮并等待老师操作。
+- 训练容器不计时。
+- 每个阶段保存自己的时长和累计有效运行时间。
+- 暂停时冻结阶段计时。
+- 延时命令只作用于目标阶段。
+- 阶段到时结束该阶段并等待教师开始或创建后续阶段，不结束训练容器。
 
 ## API
 

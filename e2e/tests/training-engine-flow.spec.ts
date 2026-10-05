@@ -32,7 +32,7 @@ function group(name: string, format: Format, userIds: string[], problemIds: stri
 async function createSession(
   request: APIRequestContext,
   title: string,
-  groups = [group('全班', 'OI', [ids.users.campusStudent], [ids.problem])],
+  groups = [group('第 1 组', 'OI', [ids.users.campusStudent], [ids.problem])],
   startImmediately = true,
 ) {
   const created = await apiData(await request.post('/api/training-sessions', {
@@ -67,22 +67,20 @@ test.describe('Training stage container @smoke', () => {
     await expect(dialog.getByText('训练总时间')).toHaveCount(0)
     await page.waitForTimeout(750)
     expect(candidateRequestCount).toBe(0)
-    await expect(dialog.getByText('输入姓名或用户名后显示匹配学生。')).toBeVisible()
-    const teamChoice = dialog.getByRole('checkbox', { name: /E2E Training Team/ })
-    await expect(teamChoice).not.toBeChecked()
-    await expect(dialog.getByText('已选择 0 人：直接加入 0 人，邀请 0 人。')).toBeVisible()
-    await expect(dialog.getByText('先选择至少一名学生，再设置阶段分组。')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: '保存并开始' })).toBeDisabled()
-    await teamChoice.check()
-    await expect.poll(() => candidateRequestCount).toBe(1)
-    await expect(dialog.getByText('已选择 2 人：直接加入 2 人，邀请 0 人。')).toBeVisible()
-    await expect(dialog.getByText('分组、学生与赛制')).toBeVisible()
     await expect(dialog.getByLabel('组名')).toHaveValue('第 1 组')
+    await expect(dialog.getByText('本组还没有学生。').first()).toBeVisible()
+    await dialog.getByRole('button', { name: '管理学生' }).click()
+    await expect(dialog.getByText('输入姓名或用户名后显示匹配学生。')).toBeVisible()
+    const teamCard = dialog.getByRole('button', { name: /E2E Training Team.*加入第 1 组/ })
+    await expect(teamCard).toBeVisible()
+    await teamCard.click()
+    await expect.poll(() => candidateRequestCount).toBe(1)
+    await expect(dialog.getByText('2 人拟加入').first()).toBeVisible()
+    await expect(dialog.getByText('第 1 组学生')).toBeVisible()
     await dialog.getByLabel('搜索学生').fill('E2E Campus')
     await expect.poll(() => candidateRequestCount).toBe(2)
     await expect(dialog.getByText('正在搜索学生…')).toHaveCount(0)
-    await expect(dialog.getByRole('checkbox', { name: /E2E Campus Student/ })).toBeChecked()
-    await expect(dialog.getByText('分组、学生与赛制')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '已在本组' }).first()).toBeDisabled()
     await expect(dialog.getByLabel('时长（分钟）')).toBeVisible()
     await dialog.getByLabel('训练名称').fill('E2E 阶段容器创建')
 
@@ -105,11 +103,22 @@ test.describe('Training stage container @smoke', () => {
       stage: {
         name: '第 1 阶段',
         durationSeconds: 3600,
-        groups: [expect.objectContaining({ format: 'OI' })],
+        groups: [expect.objectContaining({ name: '第 1 组', format: 'OI', members: expect.arrayContaining([expect.objectContaining({ userId: ids.users.campusStudent })]) })],
       },
     })
+    expect(body.stage.groups).toHaveLength(1)
+    expect(body.stage.groups[0].members).toHaveLength(2)
+    expect(JSON.stringify(body)).not.toContain('全班')
     await expect(page).toHaveURL(/\/training-sessions\/[^/]+$/)
-    await expect(page.getByRole('button', { name: '添加阶段' })).toBeVisible()
+    await page.getByRole('button', { name: '添加阶段' }).click()
+    const laterDialog = page.getByRole('dialog', { name: '添加阶段' })
+    await expect(laterDialog.getByText('已沿用“第 1 阶段”的设置，可直接调整。')).toBeVisible()
+    await expect(laterDialog.getByLabel('组名')).toHaveValue('第 1 组')
+    await expect(laterDialog.getByText('2 人拟加入').first()).toBeVisible()
+    await laterDialog.getByRole('button', { name: '管理学生' }).click()
+    await expect(laterDialog.getByText('输入姓名或用户名后显示匹配学生。')).toBeVisible()
+    await expect(laterDialog.getByRole('button', { name: '保存并开始' })).toHaveCount(0)
+    await laterDialog.getByRole('button', { name: '取消' }).click()
     await context.close()
   })
 
@@ -117,10 +126,16 @@ test.describe('Training stage container @smoke', () => {
     const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
     const firstStudent = await browser.newContext({ storageState: accounts.campusStudent.storageState, extraHTTPHeaders: organizationHeaders })
     const secondStudent = await browser.newContext({ storageState: accounts.personalStudent.storageState, extraHTTPHeaders: organizationHeaders })
-    const session = await createSession(coach.request, 'E2E 分组独立配置', [
-      group('基础组', 'OI', [ids.users.campusStudent], [ids.problem]),
-      group('提高组', 'IOI', [ids.users.personalStudent], [ids.problem, ids.secondProblem]),
-    ])
+    const basicGroup = group('基础组', 'OI', [ids.users.campusStudent], [ids.problem])
+    basicGroup.problems[0].alias = '基础热身'
+    const advancedGroup = group('提高组', 'IOI', [ids.users.personalStudent], [ids.problem, ids.secondProblem])
+    advancedGroup.problems[0].alias = '提高热身'
+    const session = await createSession(coach.request, 'E2E 分组独立配置', [basicGroup, advancedGroup])
+    const groupNames = new Map(session.session.currentRound.Groups.map((item: any) => [item.id, item.name]))
+    expect(session.session.currentRound.Assignments
+      .filter((item: any) => item.SessionProblem.Problem.id === ids.problem)
+      .map((item: any) => [groupNames.get(item.groupId), item.alias])
+      .sort()).toEqual([['基础组', '基础热身'], ['提高组', '提高热身']])
 
     const [firstWorkspace, secondWorkspace] = await Promise.all([
       workspace(firstStudent.request, session.session.id),
@@ -153,7 +168,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: '第二阶段',
           durationSeconds: 1800,
-          groups: [{ ...group('全班', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }] }],
+          groups: [{ ...group('第 1 组', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }] }],
         },
         startImmediately: false,
         idempotencyKey: crypto.randomUUID(),
@@ -181,7 +196,7 @@ test.describe('Training stage container @smoke', () => {
     const page = await student.newPage()
     await page.goto(`/org/${organizationId}/training-sessions/${current.session.id}`)
     await page.getByRole('tab', { name: /第一阶段/ }).click()
-    await expect(page.getByText('历史只读', { exact: true })).toBeVisible()
+    await expect(page.getByText('历史阶段只读', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '保存草稿' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '提交评测' })).toHaveCount(0)
     await coach.close()
@@ -245,7 +260,7 @@ test.describe('Training stage container @smoke', () => {
   test('OI、IOI、ACM 组排名使用各自赛制', async ({ browser }) => {
     const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
     for (const format of ['OI', 'IOI', 'ACM'] as const) {
-      const created = await createSession(coach.request, `E2E ${format} 排名`, [group('全班', format, [ids.users.campusStudent], [ids.problem])])
+      const created = await createSession(coach.request, `E2E ${format} 排名`, [group('第 1 组', format, [ids.users.campusStudent], [ids.problem])])
       const stage = created.session.currentRound
       const ranking = await apiData(await coach.request.get(`/api/training-sessions/${created.session.id}/peer-progress?stageId=${stage.id}&groupId=${stage.Groups[0].id}`))
       expect(ranking.format).toBe(format)

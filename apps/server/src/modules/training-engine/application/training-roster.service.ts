@@ -5,6 +5,9 @@ import { hasOrganizationCapability, hasTeamCapability } from '../../authorizatio
 export type TrainingScope = { organizationId: string | null; teamId: string | null }
 export type TrainingJoinAction = 'DIRECT' | 'INVITE' | 'EXISTING'
 
+const MAX_TRAINING_GROUP_MEMBERS = 5000
+const MAX_TRAINING_SEARCH_RESULTS = 100
+
 export async function assertTrainingScopeManagement(userId: string, input: { organizationId?: string | null; teamId?: string | null }) {
   const organizationId = input.organizationId ? String(input.organizationId) : null
   const teamId = input.teamId ? String(input.teamId) : null
@@ -75,9 +78,14 @@ export async function listTrainingParticipantCandidates(
       where: { teamId: scope.teamId!, status: 'active', userType: 'student' },
       include: { User: { select: { username: true, avatar: true, status: true } } },
     })
-    const items = members
+    const matched = members
       .filter(item => item.User.status === 'active')
       .filter(item => !query || item.User.username.toLowerCase().includes(query))
+    if (!query && !selected.length && matched.length > MAX_TRAINING_GROUP_MEMBERS) {
+      throw new TrainingEngineError(422, 'TRAINING_TEAM_TOO_LARGE', `团队学生超过 ${MAX_TRAINING_GROUP_MEMBERS} 人，请按姓名搜索后分批加入`)
+    }
+    const items = matched
+      .slice(0, query ? MAX_TRAINING_SEARCH_RESULTS : MAX_TRAINING_GROUP_MEMBERS)
       .map(item => ({
         userId: item.userId,
         displayName: item.User.username,
@@ -88,6 +96,10 @@ export async function listTrainingParticipantCandidates(
         action: 'DIRECT' as const,
       }))
     return { items, directCount: items.length, inviteCount: 0 }
+  }
+
+  if (!query && !selected.length && !selectedTeamIds.length) {
+    return { items: [], directCount: 0, inviteCount: 0 }
   }
 
   const [memberships, managedIds, existing, teamMemberships] = await Promise.all([
@@ -111,7 +123,7 @@ export async function listTrainingParticipantCandidates(
     const teamUserIds = new Set(teamMemberships.map(item => item.userId))
     candidates = candidates.filter(item => teamUserIds.has(item.userId))
   }
-  const items = candidates
+  const matched = candidates
     .filter(item => item.User.status === 'active')
     .map(item => {
       const displayName = item.StudentProfile?.name || item.User.username
@@ -126,6 +138,10 @@ export async function listTrainingParticipantCandidates(
       }
     })
     .filter(item => !query || item.displayName.toLowerCase().includes(query) || item.username.toLowerCase().includes(query))
+  if (!query && !selected.length && matched.length > MAX_TRAINING_GROUP_MEMBERS) {
+    throw new TrainingEngineError(422, 'TRAINING_TEAM_TOO_LARGE', `所选团队学生超过 ${MAX_TRAINING_GROUP_MEMBERS} 人，请缩小团队范围后再加入`)
+  }
+  const items = matched.slice(0, query ? MAX_TRAINING_SEARCH_RESULTS : MAX_TRAINING_GROUP_MEMBERS)
   return {
     items,
     directCount: items.filter(item => item.action !== 'INVITE').length,

@@ -74,3 +74,35 @@ export const getTrainingProblemDetail = <T>(problemId: string) =>
 
 export const listManagedTrainingTeams = <T>(query: URLSearchParams) =>
   apiClient.get<T>(`/api/teams?${query}`)
+
+export type TrainingManagedTeam = {
+  id: string
+  name: string
+  avatar?: string | null
+  _count?: { members: number }
+}
+
+type ManagedTeamPayload = TrainingManagedTeam[] | {
+  items?: TrainingManagedTeam[]
+  data?: TrainingManagedTeam[]
+  totalPages?: number
+}
+
+const normalizeManagedTeams = (payload?: ManagedTeamPayload) =>
+  Array.isArray(payload) ? payload : payload?.items || payload?.data || []
+
+export async function listAllManagedTrainingTeams(organizationId?: string) {
+  const base = new URLSearchParams({ view: 'managed', page: '1', pageSize: '100' })
+  if (organizationId) base.set('organizationId', organizationId)
+  const first = await listManagedTrainingTeams<ManagedTeamPayload>(base)
+  if (!first.success || !first.data) throw new Error(first.message || '可管理团队加载失败')
+  const totalPages = Array.isArray(first.data) ? 1 : first.data.totalPages || 1
+  const remaining = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => {
+    const params = new URLSearchParams(base)
+    params.set('page', String(index + 2))
+    return listManagedTrainingTeams<ManagedTeamPayload>(params)
+  }))
+  const failed = remaining.find(result => !result.success)
+  if (failed) throw new Error(failed.message || '部分团队加载失败')
+  return [first, ...remaining].flatMap(result => normalizeManagedTeams(result.data))
+}

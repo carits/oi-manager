@@ -8,6 +8,24 @@
   margin: 0 auto;
 }
 
+.trainingDescription {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.trainingDescription summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trainingDescription p {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
 .sessionGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -471,6 +489,95 @@
   gap: var(--space-4);
 }
 
+.stageEditorNotice {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--info-border, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--info-bg, var(--bg-muted));
+  color: var(--text-muted);
+}
+
+.readOnlyField {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.readOnlyField > span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.stageStudentManager,
+.stageManagedMembers {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stageStudentManager {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.trainingTeamRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stageSummaryGroups,
+.stageReadOnlyProblems {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stageReadOnlyProblems > div {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.stageReadOnlyProblemContent {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.stageReadOnlyProblems > div > span:first-child {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stageSummaryGroups button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stageSummaryGroups button:hover,
+.stageSummaryGroups button:focus-visible {
+  border-color: var(--primary);
+}
+
+.stageSummaryGroups span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
 .stageGroupEditor {
   display: grid;
   gap: var(--space-3);
@@ -581,12 +688,26 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.trainingAudienceRow:hover {
+.trainingAudienceRow:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--bg-muted);
+}
+
+.trainingAudienceRow:disabled {
+  cursor: wait;
+  opacity: 0.68;
+}
+
+.trainingAudienceRow > span:last-child:not(.trainingAudienceText) {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }
 
 .trainingAudienceRow:focus-within {
@@ -816,7 +937,8 @@
     grid-template-columns: minmax(0, 1fr) auto 36px;
   }
 
-  .memberChecklist {
+  .memberChecklist,
+  .trainingTeamRow {
     grid-template-columns: 1fr;
   }
 

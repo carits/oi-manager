@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 53 |
 | systemd units | 8 |
-| Referenced environment keys | 485 |
+| Referenced environment keys | 486 |
 
 ## HTTP adapter ownership
 
@@ -625,6 +625,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `MAX_REFERENCES`
 - `MAX_STICKERS`
 - `MAX_TAGS`
+- `MAX_TRAINING_GROUP_MEMBERS`
 - `MESSAGE`
 - `METRICS_CHECK`
 - `METRICS_SNAPSHOT_PATH`
