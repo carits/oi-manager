@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play, Plus, Search } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { UserAvatar } from '@/components/user/UserAvatar'
@@ -41,7 +41,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [description, setDescription] = useState('')
   const [stageName, setStageName] = useState('第 1 阶段')
   const [durationMinutes, setDurationMinutes] = useState(60)
-  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(fixedTeamId ? [fixedTeamId] : [])
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [candidates, setCandidates] = useState<TrainingSetupParticipant[]>([])
   const [selectedParticipants, setSelectedParticipants] = useState<TrainingSetupParticipant[]>([])
@@ -49,8 +49,10 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
   const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
   const [loadingCandidates, setLoadingCandidates] = useState(false)
+  const [loadingTeamIds, setLoadingTeamIds] = useState<string[]>([])
   const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [submitting, setSubmitting] = useState<SubmitAction>()
+  const teamRequestVersions = useRef<Record<string, number>>({})
 
   const groupError = useMemo(() => validateTrainingGroups(groups, blockedByGroup), [blockedByGroup, groups])
   const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog), [catalog, durationMinutes, groups, stageName])
@@ -65,7 +67,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setDescription('')
     setStageName('第 1 阶段')
     setDurationMinutes(60)
-    setSelectedTeamIds(fixedTeamId ? [fixedTeamId] : [])
+    setSelectedTeamIds([])
     setQuery('')
     setCandidates([])
     setSelectedParticipants([])
@@ -73,8 +75,10 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setCatalog({})
     setBlockedByGroup({})
     setLoadingCandidates(false)
+    setLoadingTeamIds([])
     setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
     setSubmitting(undefined)
+    teamRequestVersions.current = {}
   }
 
   const close = () => {
@@ -88,7 +92,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       setLoadingCandidates(false)
       return
     }
-    if (!query.trim() || !organizationId && !selectedTeamIds.length) {
+    if (!query.trim() || !organizationId && !fixedTeamId && !selectedTeamIds.length) {
       setLoadingCandidates(false)
       setCandidates([])
       return
@@ -98,7 +102,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     const timer = window.setTimeout(() => {
       void listTrainingParticipantCandidates({
         organizationId,
-        teamId: !organizationId ? selectedTeamIds[0] : undefined,
+        teamId: !organizationId ? fixedTeamId || selectedTeamIds[0] : undefined,
         teamIds: organizationId && selectedTeamIds.length ? selectedTeamIds : undefined,
         query: query.trim(),
       }).then(response => {
@@ -119,7 +123,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       })
     }, 250)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [isOpen, organizationId, query, selectedTeamIds, toast])
+  }, [fixedTeamId, isOpen, organizationId, query, selectedTeamIds, toast])
 
   useEffect(() => {
     setGroups(current => current.length ? reconcileTrainingGroupParticipants(current, selectedParticipants) : initialTrainingGroups(selectedParticipants))
@@ -131,19 +135,47 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       : current.filter(item => item.userId !== participant.userId))
   }
 
-  const toggleTeam = (teamId: string, checked: boolean) => {
-    if (fixedTeamId) return
+  const toggleTeam = async (teamId: string, checked: boolean) => {
     setCandidates([])
     setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
-    if (organizationId) {
-      setSelectedTeamIds(current => checked ? [...new Set([...current, teamId])] : current.filter(id => id !== teamId))
+    if (!checked) {
+      teamRequestVersions.current[teamId] = (teamRequestVersions.current[teamId] || 0) + 1
+      setSelectedTeamIds(current => current.filter(id => id !== teamId))
+      if (!organizationId && !fixedTeamId) {
+        setSelectedParticipants([])
+        setGroups([])
+        setCatalog({})
+        setBlockedByGroup({})
+      }
       return
     }
-    setSelectedParticipants([])
-    setGroups([])
-    setCatalog({})
-    setBlockedByGroup({})
-    setSelectedTeamIds(checked ? [teamId] : [])
+    if (!organizationId && !fixedTeamId) {
+      setSelectedParticipants([])
+      setGroups([])
+      setCatalog({})
+      setBlockedByGroup({})
+      setSelectedTeamIds([teamId])
+    } else {
+      setSelectedTeamIds(current => [...new Set([...current, teamId])])
+    }
+    const requestVersion = (teamRequestVersions.current[teamId] || 0) + 1
+    teamRequestVersions.current[teamId] = requestVersion
+    setLoadingTeamIds(current => [...new Set([...current, teamId])])
+    const response = await listTrainingParticipantCandidates({
+      organizationId,
+      teamId: organizationId ? undefined : fixedTeamId || teamId,
+      teamIds: organizationId ? [teamId] : undefined,
+    })
+    if (teamRequestVersions.current[teamId] !== requestVersion) return
+    setLoadingTeamIds(current => current.filter(id => id !== teamId))
+    if (!response.ok) {
+      setSelectedTeamIds(current => current.filter(id => id !== teamId))
+      toast.error(response.error.userMessage || '无法读取团队成员')
+      return
+    }
+    const members = response.data.items as TrainingSetupParticipant[]
+    setSelectedParticipants(current => [...new Map([...current, ...members].map(item => [item.userId, item])).values()])
+    toast.success(`已加入 ${members.length} 名团队学生`)
   }
 
   const create = async (action: SubmitAction) => {
@@ -152,7 +184,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     const response = await createTrainingSession({
       title: title.trim(),
       description: description.trim() || null,
-      ...(organizationId ? { organizationId } : { teamId: selectedTeamIds[0] }),
+      ...(organizationId ? { organizationId } : { teamId: fixedTeamId || selectedTeamIds[0] }),
       stage: stagePayload,
       startImmediately: action === 'start',
       idempotencyKey: crypto.randomUUID(),
@@ -202,14 +234,14 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
               <div className={styles.trainingAudienceList}>{teams.map(team => {
                 const checked = selectedTeamIds.includes(team.id)
                 return <label className={`${styles.trainingAudienceRow} ${checked ? styles.trainingAudienceRowSelected : ''}`} key={team.id}>
-                  <input type="checkbox" checked={checked} disabled={Boolean(fixedTeamId)} onChange={event => toggleTeam(team.id, event.target.checked)} />
+                  <input type="checkbox" checked={checked} disabled={loadingTeamIds.includes(team.id)} onChange={event => void toggleTeam(team.id, event.target.checked)} />
                   <UserAvatar avatar={team.avatar} name={team.name} size="sm" decorative />
-                  <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
+                  <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{loadingTeamIds.includes(team.id) ? '正在加入学生…' : `${team._count?.members ?? 0} 名成员`}</small></span>
                 </label>
               })}</div>
-              <p className={styles.muted}>团队仅用于缩小学生搜索范围；已选学生不会随筛选变化。</p>
+              <p className={styles.muted}>选择团队会把当前学生批量加入训练；取消选择只取消搜索范围，已加入学生可单独移除。</p>
             </div>}
-            <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!organizationId && !selectedTeamIds.length} placeholder={!organizationId && !selectedTeamIds.length ? '请先选择团队' : '输入姓名或用户名'} onChange={event => setQuery(event.target.value)} /></div></label>
+            <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!organizationId && !fixedTeamId && !selectedTeamIds.length} placeholder={!organizationId && !fixedTeamId && !selectedTeamIds.length ? '请先选择团队' : '输入姓名或用户名'} onChange={event => setQuery(event.target.value)} /></div></label>
             <div className={styles.stageCandidateList}>
               {!query.trim() ? <p className={styles.muted}>输入姓名或用户名后显示匹配学生。</p>
                 : loadingCandidates ? <p className={styles.muted}>正在搜索学生…</p>
