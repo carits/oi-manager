@@ -80,7 +80,7 @@ Submission (用户提交意图，基本不可变)
 - `ProblemTestSetSlot` 只允许 Stable 与可选 Evolving；没有历史版本、latest 指针或 revisionId。槽引用内容寻址 `TestdataObject` 并使用确定性 manifest/物化目录。
 - Writer 关闭 `(problem, slot)` gate 后等待 Reader 清空，再原子替换当前槽；新 Reader 在 Writer 排队期间被阻止。Contest 长期读取 Stable，Training 每次提交读取 Evolving（缺失回退 Stable），Assignment 每次提交读取 Stable。
 - 有效 Hack 通过 Validator/Classifier/STD/双评测后形成 `TestcaseCandidate`；Candidate 经私有语料评估和 Selector 后串行写入 Evolving。Promotion 只在临时文件中捕获/验证 Evolving，成功后原子更新 Stable，不形成第三版本。
-- BlobStore application port 将本地内容寻址实现与未来 OSS/S3/MinIO 隔离；外部存储上线前本地实现仍是事实源。
+- BlobStore 应用端口将本地内容寻址实现与未来 OSS、S3 或 MinIO 隔离；外部存储上线前本地实现仍是事实源。
 
 ## 后台任务边界
 

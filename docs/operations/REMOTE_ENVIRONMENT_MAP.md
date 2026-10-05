@@ -121,5 +121,5 @@ ss -lntp | grep -E ':(80|443|3000|3002|3302|3303|5050|5432) '
 当前主机应称为“公网运行环境”或“Production v1 前置运行环境”，不能再称为 PM2 模板或开发 watch
 预览；同时也不能在缺少 TLS 和外部送达证据时声称 Production v1 已全部验收。
 
-未完成事项以[执行总表](REMAINING_WORK_2026-08-27.md)和
-[外部依赖](EXTERNAL_DEPENDENCIES_2026-08-28.md)为准。
+未完成事项以[执行总表](../archive/history/operations/REMAINING_WORK_2026-08-27.md)和
+[外部依赖](../archive/history/operations/EXTERNAL_DEPENDENCIES_2026-08-28.md)为准。

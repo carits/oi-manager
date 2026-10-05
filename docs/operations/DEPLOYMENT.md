@@ -1,7 +1,7 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-09-20
+last_verified: 2026-10-06
 source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
@@ -11,7 +11,7 @@ source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, 
 
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。
 
-域名和证书到位后的 HTTPS、Secure Cookie、HSTS 与 nonce CSP 分阶段切换见 [TLS 与严格浏览器安全发布](TLS_ROLLOUT.md)。
+正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
 
 ## 服务拓扑
 
@@ -58,25 +58,17 @@ pnpm security:audit
 8. 重启唯一 `oi-manager-worker.service` Scheduler 和 Executor 实例；第二个 Scheduler 必须被 leader lock 拒绝，多个 Executor 通过逐任务 lease 协作。
 9. 验证 Judge 已重新注册、队列继续消费且没有残留 `judging/finalizing` 任务。
 
-### TestSet 双槽不可兼容迁移
+### Stable/Evolving 数据槽发布检查
 
-当前 TestSet 不存在 Revision 概念。每题只有 Stable 与可选 Evolving 两个当前槽；本节中的“槽”指当前数据槽，
-不是可恢复的历史版本。Contest 使用 Stable Reader，Training 动态使用 Evolving（缺失回退 Stable），Assignment
-动态使用 Stable；Promotion 的验证副本仅存在于事务临时目录。
+当前每题最多只有 Stable 与 Evolving 两个数据槽，不存在 Revision 或历史版本。涉及测试数据槽的发布必须额外确认：
 
-> 下面是一次性迁移的历史执行步骤，不是日常发布前重复操作。迁移完成后，日常发布只检查 Stable/Evolving Reader/Writer 屏障和 readiness；不得再次创建或保留 Revision。
+1. 数据库中不存在旧 Revision 表或 revisionId 列，物化目录只包含 `slots/stable` 与可选的 `slots/evolving`。
+2. Contest 使用 Stable 长期 Reader；Training 每次提交读取 Evolving，缺失时回退 Stable；Assignment 每次提交读取 Stable。
+3. Writer 关闭目标槽 gate 后等待已有 Reader 释放，再以 fencing token 原子替换槽；不得绕过屏障直接覆盖文件。
+4. Promotion 验证当前 Evolving 后更新 Stable；临时验证副本不进入业务模型，底层 `TestdataObject` 按内容寻址复用。
+5. 候选 API、Worker、Executor 和 Judge 必须通过 Stable 练习、Evolving 训练、Contest Stable Reader 与 Promotion 闭环后才能恢复流量。
 
-删除 TestSet Revision 的 migration 不支持旧 API 双运行，必须使用一次性停写切换：
-
-1. 完成备份并停止 Router 新写入、两套 API、Worker、Executor 与 Judge；确认没有 QUEUED/RUNNING JudgeRun，也没有 RUNNING/PAUSED Contest。
-2. 执行 `prisma migrate deploy`；migration 会在阻断条件不满足时 fail closed，并将每题当前正式数据映射为 Stable，需要贡献能力的题同时建立 Evolving。
-3. 在任何 API/Judge 启动前执行：
-```bash
-pnpm --filter server migrate:testset-slots:materialize
-```
-4. 核对每个数据库槽都有对应 `slots/stable` 或 `slots/evolving` manifest，旧 `ProblemTestSetRevision*` 表和 revisionId 列不存在。
-5. 启动候选 API、Worker、Executor 和 Judge，验证 Stable Practice、Evolving Training、Contest Stable Reader 以及 Promotion 闭环后再恢复 Router 流量。
-6. 本迁移删除旧表且不保留双读；失败时只能保持停写并按已验证备份整体恢复，不允许让旧 API 连接新 Schema。
+旧 Revision 到双槽的一次性迁移已经完成，历史步骤只保存在 Git 与归档发布记录中，不得在日常发布时重复执行。
 
 ### 经济闭环扩展发布
 
@@ -131,6 +123,6 @@ BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:wo
 - 只有数据库 Schema 或数据已经不可向后兼容时才执行数据库恢复；恢复前必须停止所有写入进程并获得明确授权。
 - 回滚后必须重新检查 Router readiness、Judge 注册、Worker 单例、提交队列和公网关键流程。
 
-## 当前正式投产缺口
+## 当前线上说明
 
-开发预览仍使用 HTTP/IP 入口。域名、DNS、TLS、Secure Cookie、HSTS、严格 CSP、外部通知和异机日志完成前，不得把当前状态描述为正式生产入口。
+正式入口为 `https://www.carits.top`，HTTP 自动跳转 HTTPS，HSTS 已生效；Secure Cookie 与 CSP 尚未完成。部署完成不能只凭构建成功判断，必须核对候选与正式 BUILD_ID、API readiness、Router 指针、Judge 注册和外部 HTTPS 探针。真实外部告警、异机日志或备份等需要所有者资源的事项，只有取得实际送达或恢复证据后才能标记完成。

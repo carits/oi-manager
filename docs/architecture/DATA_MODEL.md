@@ -1,13 +1,13 @@
 ---
 status: current
 audience: development
-last_verified: 2026-09-27
+last_verified: 2026-10-06
 source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/ARCHITECTURE_INVENTORY.md
 ---
 
 # 数据模型
 
-当前数据库为 PostgreSQL，Prisma Schema 有 **199 个模型**。模型数由架构门禁自动统计；新增或删除模型后必须同时更新本页与[数据库参考](../reference/DATABASE_SCHEMA.md)，不得继续维护脱离 Schema 的手写旧字段目录。完整逐模型清单见[自动生成的架构清单](generated/ARCHITECTURE_INVENTORY.md)。
+当前数据库为 PostgreSQL，Prisma Schema 是模型和关系的唯一事实源。模型数量由架构门禁自动统计，不在手写文档中固定；完整逐模型清单见[自动生成的架构清单](generated/ARCHITECTURE_INVENTORY.md)。新增或删除模型后必须重新生成清单，并同步本页与[数据库参考](../reference/DATABASE_SCHEMA.md)中的领域说明。
 
 ## 领域聚合
 
@@ -78,13 +78,13 @@ erDiagram
 #### 数据与并发约束
 
 - 题目槽 Writer、训练/比赛结构、聊天会话、经济账本等高竞争写入使用数据库事务锁或 advisory lock，并通过 revision/CAS 防止丢失更新。
-- `TrainingSession` 是一堂训练课，以 `currentRoundId` 指向当前唯一 RUNNING Round。`TrainingSessionProblem` 是 Session 内稳定题目身份，`TrainingRoundProblemAssignment` 决定各 Round × Group 的有效题集。Participant 通过 `groupId` 归属稳定 Group；Progress、Draft、ScoreEvent、Overlay 和 Submission 绑定 SessionProblem，因此换组或题目暂时移出不会删除历史。
+- `TrainingSession` 是长期训练容器，以 `currentRoundId` 指向当前唯一运行或暂停阶段。`TrainingSessionProblem` 是容器内稳定题目身份；`TrainingSessionGroup`、`TrainingRoundMember` 和 `TrainingRoundProblemAssignment` 均属于具体阶段，共同决定阶段内各组的成员与有效题集。Progress、Draft、ScoreEvent、Overlay 和 Submission 绑定稳定 SessionProblem，因此换组或题目暂时移出不会删除历史。
 - 正式版本、账本分录、消息、审计、举报证据和发布版本均按追加或不可变方式保存。
 - 用户控制的源码、压缩包、消息、AI 请求、Candidate 和 Judge 输出均有服务端硬上限；前端禁用状态不是安全边界。
 - PostgreSQL `FOR UPDATE SKIP LOCKED` 用于队列领取；测试环境不得以 SQLite 代替并发语义。
 
-## Training Engine V3 数据关系补充
+## 训练容器与阶段关系
 
-V3 的核心关系为 TrainingSession → TrainingSessionProblem，以及 TrainingSession → TrainingSessionRound → TrainingRoundProblemAssignment。TrainingSessionGroup 是整场训练的稳定分组，TrainingSessionParticipant.groupId 表示当前归属。轮次生命周期、计时和结束原因只保存在 TrainingSessionRound；待开始轮次及其分配不会暴露给普通学员。
+核心关系为 `TrainingSession → TrainingSessionProblem`，以及 `TrainingSession → TrainingSessionRound → TrainingSessionGroup / TrainingRoundMember / TrainingRoundProblemAssignment`。分组和成员安排属于具体阶段，不属于整场训练；`TrainingSessionParticipant` 只表示稳定参与资格。阶段生命周期、计时和结束原因只保存在 `TrainingSessionRound`，待执行阶段及其安排不会暴露给普通学员。
 
-Models covered by Training Engine V3: `TrainingSessionProblem`, `TrainingSessionRound`, `TrainingRoundProblemAssignment`, `TrainingSessionGroup`, and `TrainingSessionGroupChange`.
+换组事实由 `TrainingSessionGroupChange` 记录；阶段启动后生成 `TrainingRoundProblemAccess`，用于保留学员已经合法获得的历史题目访问权。当前完整业务语义见[训练容器与阶段执行模型](modules/TRAININGS.md)。

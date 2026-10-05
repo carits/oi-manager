@@ -23,7 +23,7 @@ source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer,
 
 - 当前开发/运维文档已按 Contest-only、Stable/Evolving 双槽、CurrentJudgeRun 和 Prisma 199 模型重新核对。
 - 当前入口文档中的主要英文说明已翻译为中文；命令、路径、环境变量、协议名和代码标识保留英文以避免执行歧义。
-- 历史静态审计与旧运维报告保持可追溯，但已标为 `reference` 或加历史警告，不再作为当前完成度依据。详情见 [开发文档审计记录](../../development/DOCUMENTATION_AUDIT_2026-09-28.md)。
+- 历史静态审计与旧运维报告保持可追溯，但已标为 `reference` 或加历史警告，不再作为当前完成度依据。详情见 [开发文档审计记录](development/DOCUMENTATION_AUDIT_2026-09-28.md)。
 
 ## 2026-09-28 UI Shell 与工作区统一已发布
 
@@ -80,7 +80,7 @@ source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer,
 
 - Commit `e9d39528` is on `main` and deployed. TrainingSession now has one global current Stage; stable Groups select the default Stage plan or an optional override and no longer own independent runtime state.
 - Migration `20260927_training_global_stage_model` was applied after a verified 28 MiB backup. The production consistency check reports 0 errors; inventory is 1 DRAFT Session, 3 PENDING Stages, 1 stable Group, 3 default Stage plans, and no StageProblem, Progress, or RuntimeSnapshot records.
-- API is active on slot 3303. Web BUILD_ID `lEqLwt4Uqoz-KjzESqIO5` passed canary and production chat probes (message seq 356-359). Router, API, Worker, Executor, Judge, and Web are active; readiness is healthy.
+- API 当时运行在 3303 槽位。Web 构建 `lEqLwt4Uqoz-KjzESqIO5` 通过灰度和正式消息探针（序号 356–359）；Router、API、Worker、Executor、Judge 和 Web 均正常运行，readiness 健康。
 
 - 架构迁移的机器可读事实源为 [architecture-progress.json](../../architecture-progress.json)；数字由 `pnpm architecture:progress` 生成，不在本文件手工重复维护。
 - 当前公网仍为 HTTP；生产 HTTPS、Secure Cookie、CSP、HSTS 和外部 HTTPS 探针以机器状态中的五项证据为准。
@@ -128,7 +128,7 @@ source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer,
 
 - 2026-09-16: Frontend Feature Slice 与统一 API Contract Layer 第十七批完成并上线。平台 DeepSeek Token 总池、不可变调整流水与 Candidate Evaluation Budget 统一迁入 `features/ai-governance/{api,ui}`，Route 仅保留 Feature 公共入口；新增 AI Governance Runtime Contract，Server/Web 共同校验 Token Pool、流水、评估预算和额度调整。修复调整接口直接返回 Prisma `BigInt` 可能触发 JSON 序列化 500 的缺陷，并为幂等键复用不同调整内容增加 409 fail-closed；页面新增首屏骨架、失败重试、刷新保留数据、空流水和窄屏表格。生产同构 `ai-governance-contract` 4 文件 42/42、Web 40 文件 181 项、Contracts/Server/Web 构建及 UI/导航/架构门禁通过；门禁提升为 22 个 Contract 文件、23 个 Feature Slice、98 条契约边界且 0 违规。提交 `823194e`、`5c48716` 已推送 `main`；API 3303→3302，Web BUILD_ID `yHRqSBrdFmLsQOXHiXKFc` 经 canary 与正式双账号消息闭环（序号 226–229）后提升。本批无 Prisma 或业务数据迁移。
 
-## Training Engine V3 当前状态
+## 训练引擎第三版当时状态
 
 训练模块当前以 TrainingSessionProblem、TrainingSessionRound、TrainingSessionGroup 和 TrainingRoundProblemAssignment 为唯一模型。训练是长期容器，阶段是执行单位；首阶段和后续阶段复用同一完整编辑器。初始只有空的“第 1 组”，团队或搜索选择的学生进入当前组，不默认建立“全班”，题序和业务别名按阶段分组独立保存。不存在训练模板、旧设计器或兼容接口。
 
@@ -136,6 +136,6 @@ source_of_truth: package.json, deploy/systemd/*.service, deploy/systemd/*.timer,
 
 - [2026-09 及此前状态流水](STATUS-2026-09.md)
 
-### Training Engine V2
+### 训练引擎第二版
 
 已完成 Stage × stable Group 统一模型迁移、StageGroup 独立运行、分组拆分/合并 API、设计器与运行工作台兼容收口。原型 StageGroupPlan/GroupMembership/RuntimeState 表为空并已在迁移中删除；生产数据校验显示 prototype 表 0、V2 结构重复 0、当前 legacy session 不受影响。

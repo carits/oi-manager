@@ -100,7 +100,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 历史 migration 及其校验和不可修改。新增迁移必须同时验证全新空库与最新正式备份恢复库，二者规范结构签名一致后才允许部署。生产迁移前必须生成并校验备份。
 
-## Git
+## 版本控制
 
 - 不提交 `.env`、运行时上传、Playwright 输出、截图和真实平台凭据。
 - 统一使用根目录 `pnpm-lock.yaml`。

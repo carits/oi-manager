@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development
 last_verified: 2026-09-30
 source_of_truth: packages/contracts/src/problem-selection.ts, packages/shared/src/oj-platforms.ts, apps/server/src/modules/problem/problem.identity.ts, apps/server/src/modules/problem-selection/problem-selection.service.ts, apps/web/src/features/problem-selection/, e2e/problem-reference/, e2e/tests/problem-reference-integration.spec.ts

@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development
 last_verified: 2026-10-05
 source_of_truth: docs/architecture/modules/TRAININGS.md
@@ -7,7 +7,7 @@ source_of_truth: docs/architecture/modules/TRAININGS.md
 
 # 训练阶段容器实施记录
 
-本文件记录 2026-10-05 的阶段化训练重构，当前维护约束以 [TRAININGS.md](TRAININGS.md) 为准。
+本文件记录 2026-10-05 的阶段化训练重构，当前维护约束以 [TRAININGS.md](../../../architecture/modules/TRAININGS.md) 为准。
 
 ## 已实现
 

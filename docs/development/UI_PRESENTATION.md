@@ -76,4 +76,4 @@ pnpm ui:state-check
 
 同时运行相关单元测试和定向浏览器验证。新的用户语言违规不得加入基线；既有基线只能缩小。只有经产品确认且在正式文档中说明的业务概念，才能作为扫描例外。
 
-当前实现入口和错误通道见[前端架构](FRONTEND.md)，历史问题、整改证据和已知基线见[前端呈现边界审计与整改清单](UI_PRESENTATION_BOUNDARY_AUDIT.md)。
+当前实现入口和错误通道见[前端架构](FRONTEND.md)，历史问题、整改证据和已知基线见[前端呈现边界审计与整改清单](../archive/history/development/UI_PRESENTATION_BOUNDARY_AUDIT.md)。

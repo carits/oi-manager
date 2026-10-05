@@ -73,12 +73,12 @@
     "evidence": null
   },
   "https": {
-    "publicHttps": false,
+    "publicHttps": true,
     "secureCookie": false,
     "csp": false,
-    "hsts": false,
-    "externalHttpsProbe": false,
-    "evidence": null
+    "hsts": true,
+    "externalHttpsProbe": true,
+    "evidence": "docs/operations/production-https-evidence.json"
   },
   "topDebt": [
     {
@@ -107,5 +107,5 @@
     "cloudMonitoring": "all cloudMonitoring flags are true",
     "productionHttps": "all https flags are true"
   },
-  "updatedAt": "2026-10-04T20:14:31.105Z"
+  "updatedAt": "2026-10-05T18:34:37.185Z"
 }

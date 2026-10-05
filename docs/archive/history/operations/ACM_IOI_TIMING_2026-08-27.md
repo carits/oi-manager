@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development, operations
 last_verified: 2026-08-27
 source_of_truth: data/20260815-mode-timing-3rounds-20260827.json
@@ -15,7 +15,7 @@ source_of_truth: data/20260815-mode-timing-3rounds-20260827.json
 - 比较对象为比赛 1157（ACM/ICPC）与 1158（IOI）中用户名、题目顺序和源代码 SHA-256 完全相同的提交。
 - 每轮配对 89 组，三轮共 267 个配对观测；Accepted/100 语义不一致观测为 0。
 - ACM 会在首个失败测试点后 Fast-Fail；IOI 为计算完整分数会继续执行全部需要的测试点。因此错误程序的 IOI 测试点耗时通常显著高于 ACM，这是赛制执行语义差异，不是测试数据不同。
-- Accepted 同源代码两边都会执行全部测试点，三轮原始结果和逐用户逐题均保存在[原始 JSON](data/20260815-mode-timing-3rounds-20260827.json)。
+- Accepted 同源代码两边都会执行全部测试点，三轮原始结果和逐用户逐题均保存在[原始 JSON](../../../operations/data/20260815-mode-timing-3rounds-20260827.json)。
 
 ## 方法
 

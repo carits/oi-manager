@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: operations, development
 incident_date: 2026-08-19
 last_verified: 2026-08-19
@@ -67,4 +67,4 @@ severity: service interruption
 
 ## 复核记录
 
-完成上述云平台审计和重启演练后，更新本文件的 `status`、`last_updated`、当前结论及待办复选框。相关运行命令见 [`RUNBOOK.md`](RUNBOOK.md) 和 [`SYSTEMD_DEPLOYMENT.md`](SYSTEMD_DEPLOYMENT.md)。
+完成上述云平台审计和重启演练后，更新本文件的 `status`、`last_updated`、当前结论及待办复选框。相关运行命令见 [`RUNBOOK.md`](../../../operations/RUNBOOK.md) 和 [`SYSTEMD_DEPLOYMENT.md`](../../../operations/SYSTEMD_DEPLOYMENT.md)。

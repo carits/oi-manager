@@ -13,14 +13,14 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma models | 194 |
-| Prisma enums | 69 |
+| Prisma 模型 | 194 |
+| Prisma 枚举 | 69 |
 | Legacy route adapters | 18 |
 | Module route adapters | 53 |
-| systemd units | 8 |
+| systemd 单元 | 8 |
 | Referenced environment keys | 490 |
 
-## HTTP adapter ownership
+## HTTP 适配器归属
 
 ### Legacy adapters（Strangler 待迁移）
 
@@ -43,7 +43,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/routes/users.ts`
 - `apps/server/src/routes/workspaces.ts`
 
-### Domain module adapters
+### 领域模块适配器
 
 - `apps/server/src/modules/ai/ai-token.routes.ts`
 - `apps/server/src/modules/assignment/assignment.routes.ts`
@@ -99,7 +99,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/telemetry/telemetry.routes.ts`
 - `apps/server/src/modules/training-engine/training-engine.routes.ts`
 
-## Prisma models
+## Prisma 模型
 
 - `AiGenerationRequest`
 - `AiTokenLedgerEntry`
@@ -296,7 +296,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `WrongSolutionSample`
 - `carits_sequence`
 
-## Prisma enums
+## Prisma 枚举
 
 - `AssignmentChallengeScoringPolicy`
 - `AssignmentCompletionPolicy`
@@ -368,7 +368,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TrainingRoundLifecycle`
 - `TrainingStageFormat`
 
-## systemd units
+## systemd 单元
 
 - `oi-manager-api-router.service`
 - `oi-manager-executor@.service`
@@ -379,7 +379,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `oi-manager-web.service`
 - `oi-manager-worker.service`
 
-## Environment key inventory（不含值）
+## 环境变量键清单（不含值）
 
 - `ACCOUNT_ENCRYPT_KEY`
 - `ACME_ROOT`

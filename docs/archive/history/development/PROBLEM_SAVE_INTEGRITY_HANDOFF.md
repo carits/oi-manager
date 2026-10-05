@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development
 last_verified: 2026-09-28
 source_of_truth: apps/server/src/modules/problem-selection/problem-selection.service.ts, apps/server/src/modules/problem-list/application/problem-list-entry.service.ts, apps/web/src/features/problem/ui/ProblemForm.tsx, apps/web/src/features/contest/ui/ContestFormModal.tsx

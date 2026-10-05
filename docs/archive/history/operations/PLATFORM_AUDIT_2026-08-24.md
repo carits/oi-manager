@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development, operations
 last_verified: 2026-08-27
 source_of_truth: runtime inspection, Edge, Playwright, Vitest, Prisma schema, route manifest

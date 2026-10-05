@@ -50,7 +50,7 @@ Router、API、Worker、Judge 与 Web 同时设置 `TasksMax`、`LimitNOFILE`、
 
 API slot 仅提供 HTTP/WebSocket 与实例内请求指标，不运行可变后台任务。Cron 和账号验证由 Scheduler leader 执行；远程轮询由 Executor 执行，并以逐任务 lease 支持多实例。
 
-Web unit 显式使用 `CSP_MODE=off` 作为当前 HTTP 兼容基线。CSP 是 Next.js middleware 的构建输入；启用 report-only 或 enforce 时必须以对应 `CSP_MODE` 重新执行 preview build/promote，不能只修改 unit 后复用旧构建。完整流程见 [TLS_ROLLOUT.md](TLS_ROLLOUT.md)。
+Web unit 显式使用 `CSP_MODE=off` 作为当前 HTTP 兼容基线。CSP 是 Next.js middleware 的构建输入；启用 report-only 或 enforce 时必须以对应 `CSP_MODE` 重新执行 preview build/promote，不能只修改 unit 后复用旧构建。完整流程见 [TLS_ROLLOUT.md](../archive/history/operations/TLS_ROLLOUT.md)。
 
 ## 安装或修复
 
@@ -99,7 +99,7 @@ docker inspect -f '{{.Name}} restart={{.HostConfig.RestartPolicy.Name}}' oi-post
 `sandbox:smoke` 只允许回环地址，执行一个有 CPU/内存/进程/输出限制的短命令，并确认 go-judge 文件清单
 前后相同；它不创建提交、不连接数据库。
 
-For failure evidence use `journalctl -u <unit> -b`, `journalctl -k -b`, and `journalctl -b -1`. Do not include environment files, tokens, cookies, or source code in incident reports.
+收集故障证据时使用 `journalctl -u <unit> -b`、`journalctl -k -b` 和 `journalctl -b -1`。事故报告不得包含环境文件、令牌、Cookie 或源代码。
 
 ## 2026-08-19 异常重启记录
 
@@ -115,7 +115,7 @@ For failure evidence use `journalctl -u <unit> -b`, `journalctl -k -b`, and `jou
   `203/EXEC`。现已改为仓库内可追踪的 systemd units。
 
 完整时间线、证据边界、已完成处置和后续待办见
-[`INCIDENT-2026-08-19-REBOOT.md`](INCIDENT-2026-08-19-REBOOT.md)。该事故文档保持
+[`INCIDENT-2026-08-19-REBOOT.md`](../archive/history/operations/INCIDENT-2026-08-19-REBOOT.md)。该事故文档保持
 `status: open`，直到云平台审计、独立监控、日志持久化、受控重启演练、评测沙箱资源治理、
 SSH 暴露面复核及备份恢复演练全部完成或明确关闭。
 

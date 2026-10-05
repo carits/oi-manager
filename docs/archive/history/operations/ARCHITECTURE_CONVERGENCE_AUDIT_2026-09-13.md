@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development, operations
 last_verified: 2026-09-13
 source_of_truth: remote main, production runtime, Prisma baselines/current.json, generated architecture inventory, STATUS.md

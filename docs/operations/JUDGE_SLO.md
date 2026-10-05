@@ -5,7 +5,7 @@ last_verified: 2026-08-28
 source_of_truth: JudgeAttempt phase metrics and apps/server/scripts/check-judge-slo.ts
 ---
 
-# Judge SLO
+# 评测服务目标
 
 每个终态 `JudgeAttempt` 持久化以下分段耗时，单位均为毫秒：
 

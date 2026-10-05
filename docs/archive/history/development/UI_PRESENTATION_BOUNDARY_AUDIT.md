@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development
 last_verified: 2026-10-03
 source_of_truth: apps/web/src and scripts/ui-language-check.mjs

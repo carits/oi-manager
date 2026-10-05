@@ -5,7 +5,7 @@ last_verified: 2026-09-11
 source_of_truth: apps/server/src/modules/blog, apps/server/prisma/schema.prisma, apps/web/src/components/blog
 ---
 
-# Blog / Knowledge Publishing Domain
+# 博客与知识发布领域
 
 ## 领域边界
 

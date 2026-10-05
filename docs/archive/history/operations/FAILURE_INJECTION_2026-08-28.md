@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: operations, development
 last_verified: 2026-08-28
 source_of_truth: playwright.fault.config.ts, e2e/stress/infrastructure-faults.spec.ts, e2e/stress/blue-green-finalization.spec.ts

@@ -7,10 +7,7 @@ source_of_truth: repository structure, deploy/systemd, generated architecture in
 
 # OI Manager 项目文档
 
-本目录是 OI Manager 的唯一正式文档入口。正式域名 `https://www.carits.top` 已启用 Let's Encrypt
-证书和自动续期；公网请求经 Nginx 进入 systemd 管理的 Web、稳定 API Router `3002`、蓝绿 API
-`3302/3303`、Scheduler、Executor 与 Judge，PostgreSQL 和 go-judge 由 Docker 管理。具体运行状态以
-[STATUS](STATUS.md) 和健康检查为准，不能把开发工作树或历史报告当成当前线上事实。
+本目录是 OI Manager 的唯一正式文档入口。当前线上入口和运行状态以 [STATUS](STATUS.md) 为准，启停、部署和排障以[运行手册](operations/RUNBOOK.md)为准。这里不复制容易随发布变化的端口、蓝绿槽位或进程状态，也不能把开发工作树或历史报告当成当前线上事实。
 
 ## 阅读路径
 
@@ -49,11 +46,10 @@ source_of_truth: repository structure, deploy/systemd, generated architecture in
 3. [运行手册](operations/RUNBOOK.md)
 4. [部署模板](operations/DEPLOYMENT.md)
 5. [故障排查](operations/TROUBLESHOOTING.md)
-6. [当前未完成事项执行总表](operations/REMAINING_WORK_2026-08-27.md)
-7. [Judge 长稳与并发一致性报告](operations/JUDGE_STRESS_2026-08-27.md)
-8. [全新空库 Bootstrap](operations/CLEAN_DATABASE_BOOTSTRAP.md)
-9. [架构收口逐项完成审计](operations/ARCHITECTURE_CONVERGENCE_AUDIT_2026-08-29.md)
-10. [TLS 与严格浏览器安全发布](operations/TLS_ROLLOUT.md)
+6. [全新空库初始化](operations/CLEAN_DATABASE_BOOTSTRAP.md)
+7. [评测服务目标](operations/JUDGE_SLO.md)
+8. [可观测性与安全策略](operations/OBSERVABILITY_SECURITY_STRATEGY.md)
+9. [历史实施与验证记录](archive/README.md)
 
 ### 查阅接口
 
@@ -102,5 +98,4 @@ source_of_truth: repository structure, deploy/systemd, generated architecture in
 [机器可读架构进度](architecture-progress.json)，运行 `pnpm architecture:progress` 刷新；
 `STATUS.md` 仅保留当前说明和最近五次 rollout，较早记录按月归档到 `archive/history/`。
 
-完整门禁和完成清单见[开发工作流](development/WORKFLOW.md)，项目级执行约束见根目录
-`AGENTS.md`。
+完整门禁和完成清单见[开发工作流](development/WORKFLOW.md)，文档状态、归档和中文化规则见[文档治理规范](development/DOCUMENTATION_GOVERNANCE.md)，项目级执行约束见根目录 `AGENTS.md`。

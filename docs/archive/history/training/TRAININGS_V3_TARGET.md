@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development
 last_verified: 2026-10-06
 source_of_truth: docs/architecture/modules/TRAININGS.md
@@ -8,7 +8,7 @@ source_of_truth: docs/architecture/modules/TRAININGS.md
 # 训练模块 V3 硬切实施记录
 
 > 本文只保留 2026-10-06 硬切实施边界。当前训练业务事实统一由
-> [TRAININGS.md](TRAININGS.md) 维护；两者冲突时以后者为准。
+> [TRAININGS.md](../../../architecture/modules/TRAININGS.md) 维护；两者冲突时以后者为准。
 
 ## 当时决策
 

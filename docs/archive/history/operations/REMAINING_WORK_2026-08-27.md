@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development, operations
 last_verified: 2026-08-30
 source_of_truth: remote main worktree, production runtime inspection, current test and deployment scripts

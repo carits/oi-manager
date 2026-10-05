@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: operations
 last_verified: 2026-08-30
 source_of_truth: 生产主机只读审计与阿里云控制台登录状态

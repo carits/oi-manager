@@ -49,7 +49,7 @@ Rating 比赛时间重叠。配置使用 revision CAS，比赛开始或产生首
 修改，首次提交后与 Rating 配置一起冻结；服务端不会根据当前工作区或事后成员关系猜测。只有一个可用组织时
 自动固定；`GLOBAL` 比赛允许不选择组织；固定组织比赛始终使用比赛所属组织。
 
-## Carits Multi-player Elo V1
+## Carits 多人 Elo 第一版
 
 V1 将一场 N 人比赛展开为两两 Elo 比较：
 

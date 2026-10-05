@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development, operations
 last_verified: 2026-08-28
 source_of_truth: scripts/verify-restored-core-flows.sh, playwright.restore.config.ts, e2e/stress/restored-backup-core.spec.ts

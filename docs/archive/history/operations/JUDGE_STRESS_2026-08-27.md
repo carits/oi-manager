@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development, operations
 last_verified: 2026-08-27
 source_of_truth: e2e/stress/judge-load.spec.ts, isolated e2e database schema, isolated go-judge runtime report

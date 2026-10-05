@@ -43,7 +43,7 @@ C++17/Python3 Generator。数组求和只是可运行的教学例子，不能根
 Classifier 编辑器持续展示当前 Test Graph 的真实 Subtask ID、分值和依赖。模板 Fixture 引用不存在的
 ID 时前端立即阻断预检，服务端和 Judge 仍对严格 JSON、未知 ID 与 Fixture 期望进行最终校验。
 
-## Generator Context
+## 生成器上下文
 
 新 Generator 只允许 `oj.generator/v1`。Context 固定包含 `protocol`、十进制字符串 `seed`、
 `caseId`、`profile` 和标量 `params`。stdout 只能包含测试输入，stderr 仅用于限长日志；同一 Context

@@ -68,36 +68,36 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma models | ${models.length} |
-| Prisma enums | ${enums.length} |
+| Prisma 模型 | ${models.length} |
+| Prisma 枚举 | ${enums.length} |
 | Legacy route adapters | ${legacyRoutes.length} |
 | Module route adapters | ${moduleRoutes.length} |
-| systemd units | ${units.length} |
+| systemd 单元 | ${units.length} |
 | Referenced environment keys | ${environment.size} |
 
-## HTTP adapter ownership
+## HTTP 适配器归属
 
 ### Legacy adapters（Strangler 待迁移）
 
 ${legacyRoutes.sort().map(file => `- \`${relative(file)}\``).join('\n')}
 
-### Domain module adapters
+### 领域模块适配器
 
 ${moduleRoutes.sort().map(file => `- \`${relative(file)}\``).join('\n')}
 
-## Prisma models
+## Prisma 模型
 
 ${models.map(name => `- \`${name}\``).join('\n')}
 
-## Prisma enums
+## Prisma 枚举
 
 ${enums.map(name => `- \`${name}\``).join('\n')}
 
-## systemd units
+## systemd 单元
 
 ${units.map(name => `- \`${name}\``).join('\n')}
 
-## Environment key inventory（不含值）
+## 环境变量键清单（不含值）
 
 ${[...environment].sort().map(name => `- \`${name}\``).join('\n')}
 `

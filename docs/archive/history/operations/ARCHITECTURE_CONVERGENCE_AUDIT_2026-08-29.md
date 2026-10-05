@@ -1,5 +1,5 @@
 ---
-status: reference
+status: archived
 audience: development, operations
 last_verified: 2026-08-29
 source_of_truth: historical audit; superseded by ARCHITECTURE_CONVERGENCE_AUDIT_2026-09-13.md

@@ -140,7 +140,7 @@ oi-manager-v2/
 - [系统架构](./docs/architecture/SYSTEM_OVERVIEW.md) - 组件、数据和请求链路
 - [认证与授权](./docs/architecture/AUTHORIZATION.md) - 统一登录、组织上下文和权限边界
 - [测试体系](./docs/development/TESTING.md) - Vitest、数据库隔离和验收
-- [UI E2E](./docs/development/UI_E2E.md) - 92 路由与角色流程
+- [UI 端到端测试](./docs/development/UI_E2E.md) - 角色流程、视口和无障碍验收
 - [运维手册](./docs/operations/RUNBOOK.md) - 启停、端口、日志和备份
 - [API 目录](./docs/reference/api/README.md) - 当前 Express 接口清单
 
@@ -171,4 +171,4 @@ npx prisma studio      # 打开 Prisma Studio
 
 ## 项目状态
 
-项目已运行正式 systemd/蓝绿部署拓扑：正式入口为 [https://www.carits.top](https://www.carits.top)，Nginx 将 HTTP 跳转到 HTTPS，并反代回环端口 `3000` 的 Next.js 与稳定 API Router `3002`；API 蓝绿实例使用 `3302/3303`，Judge 通过稳定 Router 自动重连。证书由 Let's Encrypt 自动续期。当前运行能力与限制以 [docs/STATUS.md](./docs/STATUS.md) 和 [运行手册](./docs/operations/RUNBOOK.md) 为准。
+当前功能、线上入口、运行拓扑和已知限制以 [项目状态](./docs/STATUS.md) 为准；启停、部署、日志、备份和故障处理见[运行手册](./docs/operations/RUNBOOK.md)。根 README 不复制容易随发布变化的端口、蓝绿槽位或部署状态。

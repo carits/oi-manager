@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: operations
 last_verified: 2026-10-01
 source_of_truth: deploy/nginx/oi-manager-https.conf.template, scripts/render-tls-config.sh, apps/web/src/middleware.ts

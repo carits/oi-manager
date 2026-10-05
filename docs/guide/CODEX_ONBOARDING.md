@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations, codex
-last_verified: 2026-09-19
+last_verified: 2026-10-06
 source_of_truth: AGENTS.md, package.json, Playwright configuration, remote runtime scripts
 ---
 
@@ -34,7 +34,7 @@ source_of_truth: AGENTS.md, package.json, Playwright configuration, remote runti
 | 仓库 | `carits/oi-manager` | GitHub 主仓库 |
 | 工作树 | `/data/oi-manager-response-refactor` | 当前开发与公网预览来源 |
 | 分支 | `main` | 完成任务后推送的分支 |
-| 公网入口 | `http://47.99.222.76/` | Nginx 转发到服务器 `3000` |
+| 正式入口 | `https://www.carits.top` | HTTP 自动跳转 HTTPS，Nginx 转发到 Web 与 API |
 
 连接与接手检查：
 
@@ -53,12 +53,11 @@ curl -fsS http://127.0.0.1:3002/api/health
 
 | 场景 | Web | API | 数据库 | 用途 |
 |---|---:|---:|---|---|
-| 开发服务 | `127.0.0.1:3001` | `3002` | PostgreSQL 默认 schema | HMR 与后端 watch |
-| 公网预览 | `3000` | `3002` | PostgreSQL 默认 schema | 对外可见的开发服务器预览 |
-| E2E | `3100` | `3102` | PostgreSQL `e2e` schema | Playwright 隔离验证 |
-| 正式生产模板 | 未启用 | 未启用 | 独立正式数据库 | 仅配置模板，不是当前服务器 |
+| 受控开发 | `127.0.0.1:3001` | `3002` | 隔离开发 Schema | HMR、后端 watch 与局部调试 |
+| 线上运行 | systemd `3000` | Router `3002`、蓝绿 `3302/3303` | PostgreSQL 正式数据 | `https://www.carits.top` 当前服务 |
+| 端到端测试 | `3100` | `3102` | PostgreSQL `e2e` Schema | Playwright 隔离验证 |
 
-`3000` 使用 Next 优化构建，因而会设置 `NODE_ENV=production`；这只表示 Next 的运行方式，不表示业务已经进入正式生产环境。当前服务器仍应称为“开发服务器公网预览”。
+线上 Web 使用 Next.js 生产构建，由 systemd、Nginx 和蓝绿 API 发布脚本管理。不能把受控开发服务、隔离工作树或端到端测试环境当成线上状态。
 
 ## 阅读顺序
 

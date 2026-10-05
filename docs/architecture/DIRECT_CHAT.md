@@ -51,7 +51,7 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 - UI 提供归档、恢复、单方清空、移除联系人和拉黑；`mutedUntil` 仍是预留字段，不宣称支持静音。
 - 当前支持纯文本和平台内置表情包；用户表情上传、Unicode Emoji 选择器、附件、引用、撤回、编辑、在线状态和聊天处罚不属于本轮能力。
 
-## API
+## 接口
 
 账号端统一使用 `/api/chat`；举报审核使用 `/api/platform/chat-reports`。消息和会话分页新客户端携带 `pagination=v2`，部署兼容期内旧调用仍返回数组。
 

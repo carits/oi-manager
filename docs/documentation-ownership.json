@@ -273,7 +273,8 @@
       ],
       "primaryDoc": "docs/development/WORKFLOW.md",
       "relatedDocs": [
-        "docs/README.md"
+        "docs/README.md",
+        "docs/development/DOCUMENTATION_GOVERNANCE.md"
       ]
     }
   }

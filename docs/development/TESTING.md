@@ -71,6 +71,6 @@ pnpm --filter server exec vitest run tests/security-boundaries.test.ts
 
 全页面和业务闭环由[UI E2E](UI_E2E.md)覆盖。
 
-## Training Engine V3 测试矩阵
+## 训练容器与阶段测试矩阵
 
 测试必须覆盖创建期空名单与唯一“第 1 组”、空搜索不请求、团队头像和名称、团队成员明确加入当前组、多人移动、组级题目顺序和组级独立别名；同时覆盖稳定 SessionProblem、阶段 × 分组有效题集、题目移出后重加保持历史身份、待开始阶段对学员隐藏、显式切换、即时换组、暂停恢复计时、阶段延时、OI/IOI/ACM 动态排名，以及旧训练接口和设计器路由不存在。

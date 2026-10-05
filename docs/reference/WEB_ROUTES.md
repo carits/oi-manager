@@ -113,6 +113,6 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/profile/user/[id]` | 见页面权限布局 | 当前页面 |
 | `/super_admin` | 见页面权限布局 | 当前页面 |
 
-## Training Engine V3 路由职责
+## 训练容器与阶段路由职责
 
 `/org/:organizationId/training-sessions` 与 `/personal/training-sessions` 提供训练列表和单页创建入口；`/training-sessions/:id` 同时承担待开始、运行、暂停和结束后的课堂工作区。系统没有训练设计器子路由。教师在同一工作区完成题目调整、聚焦题目、调整分组和准备/切换下一轮，普通学员只能看到当前有效轮次和所属分组题目。

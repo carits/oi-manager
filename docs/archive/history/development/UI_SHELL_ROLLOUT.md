@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development
 last_verified: 2026-09-28
 source_of_truth: apps/web/src/components/AppShell.tsx, apps/web/src/components/RoleShell.tsx, apps/web/src/features/workspace/ui/WorkspaceSwitcher.tsx
@@ -106,7 +106,7 @@ RoleShell / AppShell       = 唯一持久 UI 外壳
 - canary 与正式端口健康检查、BUILD_ID 校验及双账号消息闭环通过；消息序号为 382/383 与 384/385。
 
 消息闭环用于确认新 Web、Cookie 会话、API、SSE 与路由发布链健康，不替代工作区切换专项 E2E。
-工作区回归规范、视口和故障矩阵以 [全 UI E2E](UI_E2E.md) 为准；后续改动必须继续执行对应
+工作区回归规范、视口和故障矩阵以 [全 UI E2E](../../../development/UI_E2E.md) 为准；后续改动必须继续执行对应
 Playwright 套件，不能只依赖构建或静态扫描。
 
 ## 维护约束

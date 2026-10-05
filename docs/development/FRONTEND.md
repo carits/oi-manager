@@ -45,7 +45,7 @@ Cookie 缺失时读取可确认的旧键，写入按账号统一的新 Cookie �
 与当前 URL 不匹配的事件一律忽略。预检期间若用户继续编辑，导航前重新比较 dirty revision 并再次确认，
 但复用已经成功的目标授权结果；取消后保留新增编辑。URL 表达目标工作区，`/auth/me` 返回的账号/成员关系
 表达当前权威上下文，Workspace Directory 只负责发现，三者不得互相替代。
-`/identity` 只承担首次选择和身份失效恢复，仍可使用硬进入。阶段状态与验证范围见 [UI Shell 实施记录](UI_SHELL_ROLLOUT.md)。
+`/identity` 只承担首次选择和身份失效恢复，仍可使用硬进入。阶段状态与验证范围见 [UI Shell 实施记录](../archive/history/development/UI_SHELL_ROLLOUT.md)。
 
 这个分层源自账号身份与组织身份拆分后的 SSR 回归：全局账号角色始终可能只是 `user`，组织角色必须由
 URL organizationId 与显式 `X-OI-Organization-ID` 在服务端实时解析。不能通过让组织页面接受全局 `user`
@@ -93,7 +93,7 @@ Presentation Adapter，再分别进入用户信息或诊断信息通道：
 `scripts/ui-language-check.mjs` 扫描完整 `apps/web/src`，并由 `pnpm ui:state-check` 和文档工作流执行。
 新增 mapper 必须用 `FUTURE_INTERNAL_VALUE` 验证未知值不会穿透到展示结果。长期约束见
 [用户界面表达规范](UI_PRESENTATION.md)，历史整改范围和验证证据见
-[前端呈现边界审计](UI_PRESENTATION_BOUNDARY_AUDIT.md)。
+[前端呈现边界审计](../archive/history/development/UI_PRESENTATION_BOUNDARY_AUDIT.md)。
 
 Assignment、Blog、Submission、Contest Rating、Solution Review、Problem、Contest、Training Session、Chat、
 Organization Account、Notification、Workspace、Auth、User Profile、Team 与 Data Market 已迁入
@@ -101,7 +101,7 @@ Feature Slice。路由和跨域组件只能从 `@/features/<feature>` 根入口�
 `api/model/ui`，也不得在 `components` 下重新建立同名业务目录。根级按页面入口用于保持 Next.js 路由的切块
 边界，避免一个聚合 barrel 将同一 Feature 的全部管理工作台装入首屏。
 
-Training Session 前端只呈现 V3 Round 驱动模型。创建页在一个页面内完成基本信息、参与者与稳定题目池配置，不提供模板、旧 Designer、必做/选做或阶段流程。运行页由当前 Round、待开始的下一 Round、分组和有效题目分配组成，只提供“题目调整 / 聚焦题目 / 调整分组 / 下一步”四个主操作。所有进度、草稿、提交和覆盖配置均使用稳定的 `sessionProblemId`，不得恢复 Stage DTO、Stage × Group 矩阵或旧设计器路由。前端通过 `features/training-session/api` 调用共享 Runtime Contract；SSE 是登记的 Raw Transport。题目添加只允许共享的“平台 + 题号”组件，不恢复题库浏览或题单选题。
+训练前端只呈现“长期训练容器 + 完整阶段”模型。创建页填写训练名称和说明，并使用与后续阶段相同的阶段编辑器配置首阶段；每个阶段独立配置时长、分组、成员、组级赛制和题目。运行页展示当前阶段、历史阶段和下一待执行阶段，教师通过明确命令开始、暂停、继续、延时、结束或原子切换下一阶段。所有进度、草稿、提交和覆盖配置使用稳定的 `sessionProblemId`；分组和题目分配使用当前阶段身份，不得恢复训练级稳定分组或旧设计器路由。前端通过 `features/training-session/api` 调用共享运行时契约，SSE 作为登记的原始传输；题目添加只允许共享的“平台 + 题号”组件，不恢复题库浏览或题单选题。
 
 普通题目页的多题面工作区以左侧版本栏作为版本名称、身份和创建入口的唯一展示位置；右侧
 只渲染题面正文，不重复标题、作者、语言、格式、来源或派生入口。只有用户自己的版本在右侧
@@ -219,6 +219,6 @@ SWR/Hooks 的 key 包含接口、查询参数和 `sessionKey=role:userId:workspa
 当前验收重点是 `1440×900` 和 `1280×720` 桌面端。固定格式控件使用明确的
 grid、min/max、aspect-ratio 或稳定按钮尺寸，避免动态内容导致布局跳动。
 
-## Training Engine V3 前端约定
+## 训练容器与阶段前端约定
 
 训练创建固定为单页；课堂工作区只提供“题目调整 / 聚焦题目 / 调整分组 / 下一步”四个主操作。下一轮使用 Round × Group 题集编辑，并在明确切轮前对学员隐藏。Training Feature API 是唯一 JSON 访问入口，组件不直接调用 apiClient。

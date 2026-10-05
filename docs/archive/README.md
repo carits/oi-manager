@@ -57,3 +57,20 @@ replacement: docs/README.md
 
 外部 OJ 的页面、反爬和登录规则会变化。使用调研结论前必须重新验证。
 
+
+
+## 2026 年历史实施记录
+
+- [训练第三版硬切边界](history/training/TRAININGS_V3_TARGET.md)
+- [训练阶段容器实施记录](history/training/TRAININGS_V3_CODEX_HANDOFF.md)
+- [开发文档审计](history/development/DOCUMENTATION_AUDIT_2026-09-28.md)
+- [全项目可用性加固静态审计](history/development/FULL_PROJECT_USABILITY_HARDENING_AUDIT.md)
+- [题目身份发布记录](history/development/PROBLEM_IDENTITY_ROLLOUT.md)
+- [题目保存完整性交接](history/development/PROBLEM_SAVE_INTEGRITY_HANDOFF.md)
+- [前端呈现边界审计](history/development/UI_PRESENTATION_BOUNDARY_AUDIT.md)
+- [界面外壳发布记录](history/development/UI_SHELL_ROLLOUT.md)
+- [运维演练、事故和收口报告](history/operations/)
+- [组织历史迁移说明](history/migrations/)
+- [2026-09-27 及更早变更记录](releases/CHANGELOG-THROUGH-2026-09-27.md)
+
+这些文件只用于追溯当时的决策和验证证据。当前行为必须回到活动文档和源码核对。

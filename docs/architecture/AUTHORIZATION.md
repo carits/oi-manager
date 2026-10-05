@@ -13,7 +13,7 @@ source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorizat
 
 登录失败保护使用“规范化用户名五分钟失败桶 + 高阈值 IP 一分钟失败洪泛桶”；机房共享网络中的成功登录不会占用失败额度。注册保留较高的共享 IP 上限，已登录密码操作按 `userId` 分桶。API 反向代理只信任 loopback，客户端不能伪造转发 IP。
 
-## JWT
+## 登录令牌
 
 ```ts
 interface SessionJwtPayload {

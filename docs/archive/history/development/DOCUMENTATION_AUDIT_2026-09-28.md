@@ -1,5 +1,5 @@
 ---
-status: current
+status: archived
 audience: development, operations
 last_verified: 2026-09-28
 source_of_truth: docs tree, docs:check, current Prisma schema and remote runtime branch audit

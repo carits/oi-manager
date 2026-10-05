@@ -16,7 +16,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 | API | 稳定 Router `3002`，蓝绿实例 `3302/3303` |
 | 后台与评测 | Scheduler、Executor、Judge 与 go-judge 按运行手册管理 |
 | 数据 | PostgreSQL；生产变更只使用版本化 Prisma migration |
-| TLS | Let's Encrypt 自动续期，续期成功后校验并 reload Nginx |
+| HTTPS | TLS、HTTP 强制跳转和 HSTS 已生效；Secure Cookie 与 CSP 仍待完成，机器证据为 3/5 |
 
 具体启停、日志、备份和故障处理见 [运行手册](operations/RUNBOOK.md)；本文件不复制易过期的进程
 PID、当前蓝绿槽或统计数量。
