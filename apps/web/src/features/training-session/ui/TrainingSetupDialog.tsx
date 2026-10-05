@@ -50,7 +50,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [loadingCandidates, setLoadingCandidates] = useState(false)
   const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [submitting, setSubmitting] = useState<SubmitAction>()
-  const initialRosterLoaded = useRef(false)
   const selectedParticipantsRef = useRef<TrainingSetupParticipant[]>([])
   selectedParticipantsRef.current = selectedParticipants
 
@@ -77,7 +76,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setLoadingCandidates(false)
     setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
     setSubmitting(undefined)
-    initialRosterLoaded.current = false
     selectedParticipantsRef.current = []
   }
 
@@ -119,12 +117,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
         setSelectedParticipants(current => {
           const byUser = new Map(items.map(item => [item.userId, item]))
-          const retained = current.map(item => byUser.get(item.userId) || item)
-          if (!initialRosterLoaded.current && !query.trim()) {
-            initialRosterLoaded.current = true
-            return items
-          }
-          return retained
+          return current.map(item => byUser.get(item.userId) || item)
         })
       })
     }, 250)
@@ -143,7 +136,6 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
 
   const toggleTeam = (teamId: string, checked: boolean) => {
     if (fixedTeamId) return
-    initialRosterLoaded.current = false
     setSelectedParticipants([])
     setGroups([])
     setCatalog({})
