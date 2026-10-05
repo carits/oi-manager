@@ -49,10 +49,7 @@ function resolvedContestPublicId(req: AuthRequest): number {
 // Resolve the canonical Contest.id before the child rating routes consume the
 // path. The rating router is mounted separately from the contest router, so it
 // needs the same legacy numeric adapter at its own boundary.
-ratingDomainRouter.use((req, res, next) => {
-  if (!contestRouteId(req.url)) return next()
-  return authenticate(req, res, next)
-})
+ratingDomainRouter.use('/contests', authenticate)
 
 ratingDomainRouter.use(async (req: AuthRequest, res, next) => {
   const routeId = contestRouteId(req.url)

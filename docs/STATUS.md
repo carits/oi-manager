@@ -30,9 +30,9 @@ PID、当前蓝绿槽或统计数量。
 - Problem/Judge：题目使用 Stable / Evolving 测试数据双槽；Submission、JudgeRun、JudgeAttempt 分层。
 - 文档：长期事实必须写入领域唯一归属文档，并通过 `pnpm docs:impact-check`。
 
-## 当前限制
+## 工程门禁
 
-- 完整 `pnpm docs:check` 仍会被 Rating 领域 9 个缺少显式 auth policy 的既有端点阻断；这是待独立修复的主线基线，不得用白名单隐藏。
+- `pnpm docs:impact-check` 负责代码到唯一归属文档的影响检查；`pnpm docs:check` 继续检查归属覆盖、鉴权、路由、模型、API 与架构库存。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
 ## 最近发布
