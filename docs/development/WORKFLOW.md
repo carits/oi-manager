@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-09-27
+last_verified: 2026-10-05
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
@@ -39,6 +39,15 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 涉及路由、按钮、菜单、通知、返回链接或工作区切换时，除构建外必须运行 `pnpm routes:audit`，并使用 E2E 固定身份实际点击受影响入口。不要通过 Prisma、SQL 或临时脚本直接修改默认数据库来制造验收数据；应补受权限保护的 API 和 API/E2E 测试。
 
+## 实现方法
+
+1. 改动既有接口、数据结构或行为前，先确认调用方、存量数据和发布流程是否要求兼容。需要兼容时才设计兼容窗口、迁移和回退；明确不需要兼容时可以直接切换，但不得自行删除已批准的迁移、备份或恢复路径。
+2. 采用能够完整满足当前需求的最简单方案。先做出可以从入口走到结果、可以验证和回滚的最小闭环，再根据真实需求扩展；不要为尚未出现的场景增加抽象、配置或中间层。
+3. 增加代码或依赖前，先检查项目已经安装的库、共享类型、领域服务和通用组件，并阅读其文档、类型或源码。成熟依赖能够明显降低复杂度或提高可靠性时优先采用，没有明确收益时不增加依赖。
+4. 组件、模块和服务保持单一且可说明的职责。相关代码进入已有业务所有者，跨领域行为经过公开边界，不建立没有明确所有者的共享层。
+5. 架构选择同时考虑当前闭环和后续维护：既不为了赶进度采用已知很快会推倒的方案，也不以长期性为名提前建设没有真实消费者的能力。
+6. 设计前查看成熟产品和主流工程如何解决同类问题，结合当前业务、权限、数据和运维条件取舍；参考经过验证的模式，但不机械照搬。
+
 ## 风险分级完成门禁
 
 所有任务都必须保证代码、测试、活动文档和对外报告互相一致，但验证与记录成本按风险分级，
@@ -58,9 +67,9 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 4. 未执行或失败的验证必须如实标明；未发生的推送、合并、部署或上线不能写成完成。
 5. 敏感值不得进入文档、日志样例、变更记录或测试证据。
 
-架构工作开始前读取 `docs/architecture-progress.json` 的显式退出条件。旧 transport 必须为零，
-intentional raw transport 必须登记；Feature 内部 transport 是观察指标，不要求归零。优先处理真实的
-边界违规或兼容不变量，不得只为降低调用数增加空包装层。Contest runtime 和 Judge 兼容计数仍是
+架构工作开始前读取 `docs/architecture-progress.json` 的显式退出条件。旧传输调用必须为零，
+有意保留的原始传输必须登记；功能模块内部传输是观察指标，不要求归零。优先处理真实的
+边界违规或兼容不变量，不得只为降低调用数增加空包装层。比赛运行时和评测兼容计数仍是
 真实未完成迁移，只能在业务迁移与证据齐备后清零。
 
 任务结果不能只存在于聊天、提交信息、终端输出或个人笔记中。根目录 `AGENTS.md`
@@ -71,7 +80,7 @@ intentional raw transport 必须登记；Feature 内部 transport 是观察指�
 - 新业务优先进入现有 `apps/server/src/modules/<domain>`，避免继续扩张单文件路由。
 - `routes/` 只允许请求解析、DTO 校验、认证上下文、application service 调用和响应映射；禁止新增 Prisma、事务、文件操作、Judge 操作、状态转换或业务权限判断。
 - 核心状态只能通过 domain transition 函数修改；禁止在 route 或无状态机保护的 service 中直接写状态字符串。
-- 领域重构采用 expand → dual-write → switch-write → switch-read → cleanup，任何批次都不得同时删除旧事实源和引入新事实源。
+- 领域重构先确认兼容要求。需要连续兼容时采用“扩展 → 双写 → 切换写入 → 切换读取 → 清理”；明确不保留兼容时按已批准的直接迁移方案执行，但仍要保留适当的备份、验证和回退条件。
 - 页面只负责组合和交互；跨角色业务 UI 放在 `apps/web/src/components`。
 - 数据获取优先使用 `hooks/data`，特殊调用使用 `apiClient`。
 - JWT、角色和跨应用 DTO 在 `packages/shared/src` 定义。

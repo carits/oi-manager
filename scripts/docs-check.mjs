@@ -7,20 +7,32 @@ const docsRoot = path.join(root, 'docs')
 const errors = []
 
 const repositoryInstructions = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')
+const workflowInstructions = fs.readFileSync(
+  path.join(docsRoot, 'development/WORKFLOW.md'),
+  'utf8',
+)
+const architectureInstructions = fs.readFileSync(
+  path.join(docsRoot, 'architecture/ARCHITECTURE_RULES.md'),
+  'utf8',
+)
+const instructionSources = [repositoryInstructions, workflowInstructions, architectureInstructions].join('\n')
 const architectureProgress = JSON.parse(
   fs.readFileSync(path.join(docsRoot, 'architecture-progress.json'), 'utf8'),
 )
 
 if (/legacy and Feature UI\/Model transport calls are both zero/i.test(repositoryInstructions)) {
-  errors.push('AGENTS.md contains the retired requirement to reduce Feature-local transport to zero')
+  errors.push('AGENTS.md 仍包含要求功能内部传输归零的旧规则')
 }
 if (architectureProgress.exitCriteria?.contractFeatureMigration?.includes('feature-local transport is observational')
-  && !/Feature-local transport is observational and is not a zero target/i.test(repositoryInstructions)) {
-  errors.push('AGENTS.md does not match the architecture progress contract for observational Feature-local transport')
+  && !/功能模块内部传输是观察指标，不要求归零/.test(instructionSources)) {
+  errors.push('仓库规则与架构进度中“功能内部传输仅作观察”的约定不一致')
 }
-for (const tier of ['Tier 1: local implementation', 'Tier 2: behavior or contract', 'Tier 3: architecture, data, or release']) {
-  if (!repositoryInstructions.includes(tier)) {
-    errors.push(`AGENTS.md is missing risk gate: ${tier}`)
+if (!/一级、二级或三级门禁/.test(repositoryInstructions)) {
+  errors.push('AGENTS.md 缺少三级风险门禁入口')
+}
+for (const gate of ['1：局部实现', '2：行为与契约', '3：架构、数据与发布']) {
+  if (!workflowInstructions.includes(gate)) {
+    errors.push(`开发工作流缺少风险门禁：${gate}`)
   }
 }
 

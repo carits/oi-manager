@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-03
+last_verified: 2026-10-05
 source_of_truth: apps/web/src
 ---
 
@@ -91,7 +91,8 @@ Presentation Adapter，再分别进入用户信息或诊断信息通道：
 - CSV、下载包、通知和浏览器错误页同样属于呈现边界，不能绕过上述规则。
 
 `scripts/ui-language-check.mjs` 扫描完整 `apps/web/src`，并由 `pnpm ui:state-check` 和文档工作流执行。
-新增 mapper 必须用 `FUTURE_INTERNAL_VALUE` 验证未知值不会穿透到展示结果。完整审计与实例见
+新增 mapper 必须用 `FUTURE_INTERNAL_VALUE` 验证未知值不会穿透到展示结果。长期约束见
+[用户界面表达规范](UI_PRESENTATION.md)，历史整改范围和验证证据见
 [前端呈现边界审计](UI_PRESENTATION_BOUNDARY_AUDIT.md)。
 
 Assignment、Blog、Submission、Contest Rating、Solution Review、Problem、Contest、Training Session、Chat、

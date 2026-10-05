@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-27
+last_verified: 2026-10-05
 source_of_truth: repository structure, deploy/systemd, generated architecture inventory and active documentation
 ---
 
@@ -37,7 +37,8 @@ Production v1 外部验收仍保持未完成，不能把“运行拓扑已生产
 1. [单元与集成测试](development/TESTING.md)
 2. [全 UI E2E](development/UI_E2E.md)
 3. [前端约定](development/FRONTEND.md)
-4. [UI 路由与交互矩阵](development/UX_ROUTE_MATRIX.md)
+4. [用户界面表达规范](development/UI_PRESENTATION.md)
+5. [UI 路由与交互矩阵](development/UX_ROUTE_MATRIX.md)
 
 ### 运维
 
