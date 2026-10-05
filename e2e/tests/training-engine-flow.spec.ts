@@ -76,6 +76,8 @@ test.describe('Training stage container @smoke', () => {
     await teamChoice.check()
     await expect.poll(() => candidateRequestCount).toBe(1)
     await expect(dialog.getByText('已选择 2 人：直接加入 2 人，邀请 0 人。')).toBeVisible()
+    await expect(dialog.getByText('分组、学生与赛制')).toBeVisible()
+    await expect(dialog.getByLabel('组名')).toHaveValue('第 1 组')
     await dialog.getByLabel('搜索学生').fill('E2E Campus')
     await expect.poll(() => candidateRequestCount).toBe(2)
     await expect(dialog.getByText('正在搜索学生…')).toHaveCount(0)

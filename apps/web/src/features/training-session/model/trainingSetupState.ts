@@ -33,7 +33,7 @@ let groupCounter = 0
 export const nextTrainingGroupKey = () => `training-stage-group-${++groupCounter}`
 
 export function initialTrainingGroups(participants: TrainingSetupParticipant[], format: TrainingStageFormat = 'OI'): CreateTrainingGroup[] {
-  return participants.length ? [{ clientKey: nextTrainingGroupKey(), name: '全班', format, members: [...participants], problemIds: [] }] : []
+  return participants.length ? [{ clientKey: nextTrainingGroupKey(), name: '第 1 组', format, members: [...participants], problemIds: [] }] : []
 }
 
 export function reconcileTrainingGroupParticipants(groups: CreateTrainingGroup[], participants: TrainingSetupParticipant[]) {

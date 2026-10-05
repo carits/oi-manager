@@ -28,10 +28,12 @@ const reference = (id: string, alias?: string): SelectedProblemReference => ({
 })
 
 describe('training stage grouping state', () => {
-  it('starts with one group and reconciles additions and removals into it', () => {
+  it('creates one group after selection and reconciles all additions and removals into it', () => {
+    expect(initialTrainingGroups([])).toEqual([])
+
     const initial = initialTrainingGroups([participant('u1'), participant('u2')])
     expect(initial).toHaveLength(1)
-    expect(initial[0].name).toBe('全班')
+    expect(initial[0].name).toBe('第 1 组')
     expect(initial[0].members.map(item => item.userId)).toEqual(['u1', 'u2'])
     const added = reconcileTrainingGroupParticipants(initial, [participant('u1'), participant('u2'), participant('u3')])
     expect(added[0].members.map(item => item.userId)).toEqual(['u1', 'u2', 'u3'])
