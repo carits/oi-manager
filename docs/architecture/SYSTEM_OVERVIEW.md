@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-08
+last_verified: 2026-10-06
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
@@ -25,7 +25,7 @@ ProblemList / Growth            Judge scheduling / result projection
 
 ```mermaid
 flowchart LR
-  Browser["Browser"] -->|HTTP :80| Nginx["Nginx"]
+  Browser["Browser"] -->|HTTPS :443 / HTTP :80→443| Nginx["Nginx"]
   Nginx -->|Web :3000| Web["Next.js Web"]
   Nginx -->|/api and /ws| Router["Stable API Router :3002"]
   Web -->|same-origin /api| Router
@@ -44,7 +44,7 @@ flowchart LR
 - PostgreSQL 与 go-judge 由 Docker 管理并使用 `unless-stopped`。
 - Router 固定监听回环地址 `3002`，一条既有 HTTP/WebSocket 连接固定到同一上游 slot。
 - API 提升先启动候选 slot、执行 readiness，再原子切换 Router；旧 API drain 后以 WebSocket 1012 让 Judge 重连。
-- 当前公网仍为 HTTP；TLS、Secure Cookie、HSTS 和严格 CSP 尚需域名与证书。
+- 正式域名 `carits.top` 与 `www.carits.top` 使用 Let's Encrypt TLS；HTTP 返回 308，证书由 certbot timer 自动续期并在成功后校验、reload Nginx。
 
 ## Server 模块契约
 

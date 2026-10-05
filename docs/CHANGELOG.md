@@ -1,9 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-05
+last_verified: 2026-10-06
 source_of_truth: Git history
 ---
+
+## 2026-10-06 — 文档唯一归属与影响门禁
+
+- 新增 `docs/documentation-ownership.json`，将核心源码路径映射到唯一 `primaryDoc`，新增核心目录未登记归属会直接失败。
+- 新增 `pnpm docs:impact-check`：代码改变但归属文档未同步时阻断；确无长期影响时必须在提交或 PR 中记录明确原因。
+- 文档 CI 获取完整 Git 历史并执行影响门禁；`AGENTS.md` 与开发工作流将“先读归属文档、检查 diff、同步文档”升级为硬完成协议。
+- 根 README、文档入口、系统架构和 STATUS 对齐当前 HTTPS、Stable / Evolving 与 Training 容器事实；旧 STATUS 完整归档，Training V3 过程文档降为 reference。
+- 建立架构决策目录，先记录 Training 容器 + 阶段及 TestSet 双槽两项当前决策。
 
 ## 2026-10-06 — 训练阶段编辑器与名单交互统一
 

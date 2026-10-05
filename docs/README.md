@@ -1,16 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-05
+last_verified: 2026-10-06
 source_of_truth: repository structure, deploy/systemd, generated architecture inventory and active documentation
 ---
 
 # OI Manager 项目文档
 
-本目录是 OI Manager 的唯一正式文档入口。当前公网使用 systemd 管理的 Web 构建产物、稳定
-API Router `3002`、蓝绿 API `3302/3303`、Scheduler、Executor 和 Judge；PostgreSQL 与 go-judge
-由 Docker 管理。域名/TLS、严格浏览器安全、真实外部告警和异机留存尚未完成，因此
-Production v1 外部验收仍保持未完成，不能把“运行拓扑已生产化”误写成“所有投产条件已满足”。
+本目录是 OI Manager 的唯一正式文档入口。正式域名 `https://www.carits.top` 已启用 Let's Encrypt
+证书和自动续期；公网请求经 Nginx 进入 systemd 管理的 Web、稳定 API Router `3002`、蓝绿 API
+`3302/3303`、Scheduler、Executor 与 Judge，PostgreSQL 和 go-judge 由 Docker 管理。具体运行状态以
+[STATUS](STATUS.md) 和健康检查为准，不能把开发工作树或历史报告当成当前线上事实。
 
 ## 阅读路径
 
@@ -30,7 +30,9 @@ Production v1 外部验收仍保持未完成，不能把“运行拓扑已生产
 4. [评测机与提交](architecture/JUDGE_AND_SUBMISSIONS.md)
 5. [业务模块](architecture/modules/ORGANIZATION.md)
 6. [Carits币与贡献 V1](architecture/CARITS_AND_CONTRIBUTION.md)
-7. [比赛 Rating 领域](architecture/RATING_DOMAIN.md)
+7. [比赛领域](architecture/modules/CONTESTS.md)
+8. [比赛 Rating 领域](architecture/RATING_DOMAIN.md)
+9. [架构决策记录](decisions/README.md)
 
 ### 测试
 
@@ -88,7 +90,7 @@ Production v1 外部验收仍保持未完成，不能把“运行拓扑已生产
 
 ## 文档维护与任务记录
 
-每个仓库任务都必须在结束前完成文档影响检查，不能让长期事实只存在于聊天、提交信息或终端输出中。完成成本按风险分级：局部实现只做定向验证；行为或契约变化更新归属文档与变更记录；架构、数据和发布变化执行完整文档与架构门禁。只要任务会让既有活动文档失真，无论级别都必须修正。
+每个仓库任务开始时先查询 [文档归属表](documentation-ownership.json) 并读取领域唯一 `primaryDoc`；结束前必须运行 `pnpm docs:impact-check -- --base <基线> --head HEAD`。长期事实变化必须同步归属文档，没有长期影响则在提交或 PR 中记录 `Documentation-Impact: none` 和具体原因。该检查未通过时不得宣布完成、合并或部署。
 
 - `CHANGELOG.md` 记录行为/契约及更高风险任务的日期、结果、验证范围以及实际推送或部署状态。
 - `STATUS.md` 只在当前能力、限制、运行状态、拓扑或 rollout 事实变化时更新。

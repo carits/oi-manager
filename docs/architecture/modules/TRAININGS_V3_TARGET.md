@@ -1,13 +1,16 @@
 ---
-status: current
+status: reference
 audience: development
 last_verified: 2026-10-06
-source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
+source_of_truth: docs/architecture/modules/TRAININGS.md
 ---
 
-# 训练模块 V3 当前硬切架构
+# 训练模块 V3 硬切实施记录
 
-## 决策
+> 本文只保留 2026-10-06 硬切实施边界。当前训练业务事实统一由
+> [TRAININGS.md](TRAININGS.md) 维护；两者冲突时以后者为准。
+
+## 当时决策
 
 本项目处于开发阶段，训练模块采用一次性硬切：
 

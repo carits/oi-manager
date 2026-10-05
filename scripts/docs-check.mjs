@@ -19,6 +19,28 @@ const instructionSources = [repositoryInstructions, workflowInstructions, archit
 const architectureProgress = JSON.parse(
   fs.readFileSync(path.join(docsRoot, 'architecture-progress.json'), 'utf8'),
 )
+const documentationOwnership = JSON.parse(
+  fs.readFileSync(path.join(docsRoot, 'documentation-ownership.json'), 'utf8'),
+)
+const packageManifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+
+if (documentationOwnership.schemaVersion !== 1) {
+  errors.push('documentation-ownership.json schemaVersion 必须为 1')
+}
+for (const [domainName, domain] of Object.entries(documentationOwnership.domains || {})) {
+  if (!domain.description || !Array.isArray(domain.paths) || !domain.paths.length || !domain.primaryDoc) {
+    errors.push(`文档归属不完整：${domainName}`)
+    continue
+  }
+  for (const documentPath of [domain.primaryDoc, ...(domain.relatedDocs || [])]) {
+    if (!fs.existsSync(path.join(root, documentPath))) {
+      errors.push(`文档归属引用不存在：${domainName} -> ${documentPath}`)
+    }
+  }
+}
+if (packageManifest.scripts?.['docs:impact-check'] !== 'node scripts/docs-impact-check.mjs') {
+  errors.push('package.json 缺少规范 docs:impact-check 命令')
+}
 
 if (/legacy and Feature UI\/Model transport calls are both zero/i.test(repositoryInstructions)) {
   errors.push('AGENTS.md 仍包含要求功能内部传输归零的旧规则')

@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "coverageRoots": [
+    "apps/server/src/modules/",
+    "apps/web/src/features/",
+    "packages/contracts/src/",
+    "apps/server/prisma/"
+  ],
+  "domains": {
+    "training": {
+      "description": "训练容器、阶段、分组、课堂运行与训练排名",
+      "paths": [
+        "apps/server/src/modules/training-engine/**",
+        "apps/web/src/features/training-session/**",
+        "packages/contracts/src/training.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/TRAININGS.md",
+      "relatedDocs": [
+        "docs/development/TESTING.md",
+        "docs/development/UI_E2E.md"
+      ]
+    },
+    "contest": {
+      "description": "比赛创建、可见性、提交、排名与题面",
+      "paths": [
+        "apps/server/src/modules/contest/**",
+        "apps/web/src/features/contest/**",
+        "apps/web/src/features/contest-rating/**",
+        "packages/contracts/src/contest.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/CONTESTS.md",
+      "relatedDocs": [
+        "docs/architecture/RATING_DOMAIN.md",
+        "docs/development/UI_E2E.md"
+      ]
+    },
+    "assignment": {
+      "description": "独立作业领域",
+      "paths": [
+        "apps/server/src/modules/assignment/**",
+        "apps/web/src/features/assignment/**",
+        "packages/contracts/src/assignment.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/ASSIGNMENTS.md",
+      "relatedDocs": [
+        "docs/development/UI_E2E.md"
+      ]
+    },
+    "problem": {
+      "description": "题目、题单、题目选择、题解和外部 OJ 身份",
+      "paths": [
+        "apps/server/src/modules/problem/**",
+        "apps/server/src/modules/problem-list/**",
+        "apps/server/src/modules/problem-selection/**",
+        "apps/server/src/modules/oj-account/**",
+        "apps/server/src/modules/oj-fetcher/**",
+        "apps/server/src/modules/solution/**",
+        "apps/server/src/modules/testdata/**",
+        "apps/web/src/features/problem/**",
+        "apps/web/src/features/problem-selection/**",
+        "apps/web/src/features/oj-account/**",
+        "apps/web/src/features/solution-review/**",
+        "packages/contracts/src/problem.ts",
+        "packages/contracts/src/problem-list.ts",
+        "packages/contracts/src/problem-quality.ts",
+        "packages/contracts/src/problem-selection.ts",
+        "packages/contracts/src/oj-account.ts",
+        "packages/contracts/src/oj-fetcher.ts",
+        "packages/contracts/src/solution-review.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/PROBLEMS_AND_OJ.md",
+      "relatedDocs": [
+        "docs/architecture/JUDGE_AND_SUBMISSIONS.md"
+      ]
+    },
+    "team": {
+      "description": "团队、成员、邀请与导入",
+      "paths": [
+        "apps/server/src/modules/team/**",
+        "apps/server/src/modules/team-import/**",
+        "apps/web/src/features/team/**",
+        "packages/contracts/src/team.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/TEAMS.md",
+      "relatedDocs": [
+        "docs/architecture/modules/ORGANIZATION.md"
+      ]
+    },
+    "organization": {
+      "description": "组织成员关系、组织档案、加入与平台组织管理",
+      "paths": [
+        "apps/server/src/modules/organization/**",
+        "apps/server/src/modules/organization-creation/**",
+        "apps/server/src/modules/organization-join/**",
+        "apps/web/src/features/organization-account/**",
+        "apps/web/src/features/platform-organization/**",
+        "packages/contracts/src/organization.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/ORGANIZATION.md",
+      "relatedDocs": [
+        "docs/architecture/AUTHORIZATION.md"
+      ]
+    },
+    "identity_access": {
+      "description": "登录、授权、账号、身份与工作区",
+      "paths": [
+        "apps/server/src/modules/auth/**",
+        "apps/server/src/modules/authorization/**",
+        "apps/server/src/modules/user/**",
+        "apps/server/src/modules/workspace/**",
+        "apps/server/src/modules/platform-binding/**",
+        "apps/web/src/features/auth/**",
+        "apps/web/src/features/user-admin/**",
+        "apps/web/src/features/user-profile/**",
+        "apps/web/src/features/workspace/**",
+        "apps/web/src/features/platform-binding/**",
+        "packages/contracts/src/auth.ts",
+        "packages/contracts/src/identity.ts",
+        "packages/contracts/src/workspace.ts",
+        "packages/contracts/src/platform-binding.ts"
+      ],
+      "primaryDoc": "docs/architecture/AUTHORIZATION.md",
+      "relatedDocs": [
+        "docs/architecture/modules/ORGANIZATION.md"
+      ]
+    },
+    "judge_submission": {
+      "description": "提交、评测运行、测试数据和文件存储",
+      "paths": [
+        "apps/server/src/modules/judge/**",
+        "apps/server/src/modules/submission/**",
+        "apps/server/src/modules/storage/**",
+        "apps/server/src/modules/file/**",
+        "apps/web/src/features/submission/**",
+        "packages/contracts/src/submission.ts"
+      ],
+      "primaryDoc": "docs/architecture/JUDGE_AND_SUBMISSIONS.md",
+      "relatedDocs": [
+        "docs/architecture/JUDGE_DOMAIN.md",
+        "docs/architecture/FILE_STORAGE.md"
+      ]
+    },
+    "rating_ranking": {
+      "description": "Rating 与通用排行榜",
+      "paths": [
+        "apps/server/src/modules/rating/**",
+        "apps/server/src/modules/ranking/**",
+        "apps/web/src/features/ranking/**",
+        "packages/contracts/src/rating.ts",
+        "packages/contracts/src/ranking.ts"
+      ],
+      "primaryDoc": "docs/architecture/RATING_DOMAIN.md",
+      "relatedDocs": [
+        "docs/architecture/modules/CONTESTS.md"
+      ]
+    },
+    "economy": {
+      "description": "Carits币、贡献、额度与数据市场",
+      "paths": [
+        "apps/server/src/modules/carits/**",
+        "apps/server/src/modules/contribution/**",
+        "apps/server/src/modules/data-market/**",
+        "apps/web/src/features/account-wallet/**",
+        "apps/web/src/features/carits/**",
+        "apps/web/src/features/contribution/**",
+        "apps/web/src/features/data-market/**",
+        "apps/web/src/features/evaluation-credits/**",
+        "packages/contracts/src/carits.ts",
+        "packages/contracts/src/contribution.ts",
+        "packages/contracts/src/data-market.ts",
+        "packages/contracts/src/evaluation-credits.ts"
+      ],
+      "primaryDoc": "docs/architecture/CARITS_AND_CONTRIBUTION.md",
+      "relatedDocs": [
+        "docs/architecture/DATA_MODEL.md"
+      ]
+    },
+    "communication_content": {
+      "description": "站内消息、通知、Blog 与知识内容",
+      "paths": [
+        "apps/server/src/modules/blog/**",
+        "apps/server/src/modules/chat/**",
+        "apps/server/src/modules/notification/**",
+        "apps/web/src/features/blog/**",
+        "apps/web/src/features/chat/**",
+        "apps/web/src/features/notification/**",
+        "packages/contracts/src/blog.ts",
+        "packages/contracts/src/chat.ts",
+        "packages/contracts/src/notification.ts"
+      ],
+      "primaryDoc": "docs/architecture/modules/BLOG_KNOWLEDGE_DOMAIN.md",
+      "relatedDocs": [
+        "docs/architecture/DIRECT_CHAT.md"
+      ]
+    },
+    "platform_system": {
+      "description": "平台治理、AI、运维状态与遥测",
+      "paths": [
+        "apps/server/src/modules/admin-data/**",
+        "apps/server/src/modules/featureAvailability.ts",
+        "apps/server/src/modules/ai/**",
+        "apps/server/src/modules/dashboard/**",
+        "apps/server/src/modules/maintenance/**",
+        "apps/server/src/modules/system/**",
+        "apps/server/src/modules/telemetry/**",
+        "apps/web/src/features/ai-governance/**",
+        "apps/web/src/features/telemetry/**",
+        "packages/contracts/src/ai-governance.ts",
+        "packages/contracts/src/health.ts",
+        "packages/contracts/src/http.ts",
+        "packages/contracts/src/index.ts",
+        "packages/contracts/src/telemetry.ts"
+      ],
+      "primaryDoc": "docs/architecture/SYSTEM_OVERVIEW.md",
+      "relatedDocs": [
+        "docs/operations/RUNBOOK.md"
+      ]
+    },
+    "frontend_foundation": {
+      "description": "全局前端架构、共享组件和表达边界",
+      "paths": [
+        "apps/web/src/components/**",
+        "apps/web/src/features/feature-contracts.test.ts",
+        "apps/web/src/styles/**",
+        "apps/web/src/hooks/**",
+        "apps/web/src/lib/**"
+      ],
+      "primaryDoc": "docs/development/FRONTEND.md",
+      "relatedDocs": [
+        "docs/development/UI_PRESENTATION.md",
+        "docs/development/DESIGN_SYSTEM.md"
+      ]
+    },
+    "database": {
+      "description": "Prisma Schema 与版本化迁移",
+      "paths": [
+        "apps/server/prisma/**"
+      ],
+      "primaryDoc": "docs/architecture/DATA_MODEL.md",
+      "relatedDocs": [
+        "docs/reference/DATABASE_SCHEMA.md",
+        "docs/development/WORKFLOW.md"
+      ]
+    },
+    "deployment_operations": {
+      "description": "构建、部署、TLS、备份和运行拓扑",
+      "paths": [
+        "deploy/**",
+        "nginx/**",
+        "scripts/build-preview.sh",
+        "scripts/start-preview*.sh",
+        "scripts/promote-preview.sh",
+        "scripts/rollback-preview.sh",
+        "scripts/install-*.sh",
+        "scripts/verify-*runtime*.sh",
+        "scripts/backup-*.sh",
+        "scripts/restore-*.sh"
+      ],
+      "primaryDoc": "docs/operations/DEPLOYMENT.md",
+      "relatedDocs": [
+        "docs/operations/RUNBOOK.md",
+        "docs/STATUS.md"
+      ]
+    },
+    "documentation_governance": {
+      "description": "文档归属、检查脚本和文档 CI",
+      "paths": [
+        "AGENTS.md",
+        "scripts/docs-check.mjs",
+        "scripts/docs-impact-check.mjs",
+        ".github/workflows/docs.yml",
+        "docs/documentation-ownership.json"
+      ],
+      "primaryDoc": "docs/development/WORKFLOW.md",
+      "relatedDocs": [
+        "docs/README.md"
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-OI Manager V2 同时包含组织管理域、个人工作区与本地评测域。组织管理域负责学校组织、成员关系、教师/学生组织档案、团队、训练、作业和比赛；个人工作区承载账号自己的题目、题单、提交和团队；评测域负责题目、不可变 TestSet Revision、Submission、JudgeRun/JudgeAttempt、ACM/OI 判定、Hack 和重测。系统保持模块化单体 Server 与独立 Judge Runtime，不拆分微服务。
+OI Manager V2 同时包含组织管理域、个人工作区与本地评测域。组织管理域负责学校组织、成员关系、教师/学生组织档案、团队、训练、作业和比赛；个人工作区承载账号自己的题目、题单、提交和团队；评测域负责题目 Stable / Evolving 测试数据槽、Submission、JudgeRun/JudgeAttempt、ACM/OI 判定、Hack 和重测。系统保持模块化单体 Server 与独立 Judge Runtime，不拆分微服务。
 
 ### 核心功能
 
@@ -84,7 +84,7 @@ pnpm prisma:seed      # 执行种子数据
 pnpm dev
 
 # 或者分别启动
-cd apps/web && pnpm dev      # 前端: http://localhost:3000
+cd apps/web && pnpm dev      # 前端: http://localhost:3001
 cd apps/server && pnpm dev   # 后端: http://localhost:3002
 ```
 
@@ -171,4 +171,4 @@ npx prisma studio      # 打开 Prisma Studio
 
 ## 项目状态
 
-项目已运行正式 systemd/蓝绿部署拓扑：Nginx/Next.js 使用 `80/3000`，稳定 API Router 使用 `3002`，API 蓝绿实例使用 `3302/3303`，Judge 通过稳定 Router 自动重连。当前正式入口仍为 HTTP，TLS、外部告警和异机日志等未闭环事项以 [docs/STATUS.md](./docs/STATUS.md) 与 [远端环境图](./docs/operations/REMOTE_ENVIRONMENT_MAP.md) 为准；不要把开发工作树、候选构建或分支名称当成已部署事实。
+项目已运行正式 systemd/蓝绿部署拓扑：正式入口为 [https://www.carits.top](https://www.carits.top)，Nginx 将 HTTP 跳转到 HTTPS，并反代回环端口 `3000` 的 Next.js 与稳定 API Router `3002`；API 蓝绿实例使用 `3302/3303`，Judge 通过稳定 Router 自动重连。证书由 Let's Encrypt 自动续期。当前运行能力与限制以 [docs/STATUS.md](./docs/STATUS.md) 和 [运行手册](./docs/operations/RUNBOOK.md) 为准。

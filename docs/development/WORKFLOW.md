@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-05
+last_verified: 2026-10-06
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
@@ -22,20 +22,21 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 | `pnpm test` | 依次运行 Server、Web、Judge Vitest |
 | `pnpm test:ui:smoke` | Chromium/Firefox UI 冒烟 |
 | `pnpm test:ui` | 全量 Playwright |
-| `pnpm docs:check` | 文档、路由、模型和 API 清单检查 |
+| `pnpm docs:impact-check -- --base origin/main --head HEAD` | 按代码变化检查领域唯一归属文档；本地未提交变化也会纳入 |
+| `pnpm docs:check` | 文档、路由、模型、API、架构和鉴权清单完整检查 |
 | `pnpm routes:audit` | 扫描前端跳转表达式并阻断已知不存在路径、缺失动态标识 |
 | `pnpm ui:state-check` | 拒绝整页等待文案、mounted 门和页面级重复鉴权 |
 
 ## 修改流程
 
-1. 先定位页面、API、模型和角色边界。
-2. 优先复用现有模块、组件、Hooks 和 Shared 类型。
-3. 后端先做认证、角色和资源归属校验，再执行业务写入。
-4. 涉及多个模型的写操作使用 Prisma 事务。
-5. 前端明确区分加载、错误、空数据和成功状态。
-6. 根据风险补单元测试或 E2E，再运行受影响构建。
-7. 按“风险分级完成门禁”更新必要的活动文档、状态和变更记录。
-8. 所有任务运行 `git diff --check`；只有分级或受影响库存事实要求时运行完整 `pnpm docs:check`，再提交、推送或部署。
+1. 根据计划修改的路径查询 `docs/documentation-ownership.json`，识别业务领域并先读取其 `primaryDoc`。
+2. 定位页面、API、模型和角色边界，优先复用现有模块、组件、Hooks 和 Shared 类型。
+3. 后端先做认证、角色和资源归属校验，再执行业务写入；涉及多个模型的写操作使用 Prisma 事务。
+4. 前端明确区分加载、错误、空数据和成功状态。
+5. 根据风险补单元测试或 E2E，再运行受影响构建。
+6. 检查最终 `git diff`：长期事实变化同步唯一归属文档；用户可见或契约变化更新 CHANGELOG；只有线上状态变化才更新 STATUS。
+7. 没有长期影响时，在提交或 PR 中记录 `Documentation-Impact: none` 和具体 `Documentation-Reason`，不要为了过门禁改一句无意义文案。
+8. 所有任务运行 `git diff --check` 和 `pnpm docs:impact-check -- --base <基线> --head HEAD`；按风险级别再运行完整 `pnpm docs:check`，然后才能提交、推送或部署。
 
 涉及路由、按钮、菜单、通知、返回链接或工作区切换时，除构建外必须运行 `pnpm routes:audit`，并使用 E2E 固定身份实际点击受影响入口。不要通过 Prisma、SQL 或临时脚本直接修改默认数据库来制造验收数据；应补受权限保护的 API 和 API/E2E 测试。
 
@@ -62,10 +63,12 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 共同规则：
 
 1. 代码、配置、测试和活动文档描述必须一致；任务使既有文档失真时，无论级别都必须更新。
-2. 排查未形成长期项目事实时无需制造文档记录；形成长期事实时写入其唯一归属文档。
-3. `docs/architecture-progress.json` 只由生成脚本维护，禁止手工改数字。
-4. 未执行或失败的验证必须如实标明；未发生的推送、合并、部署或上线不能写成完成。
-5. 敏感值不得进入文档、日志样例、变更记录或测试证据。
+2. 一个长期事实只有一个 `primaryDoc`；其他文档只能链接，不得复制形成第二份 current。归属以 `docs/documentation-ownership.json` 为准。
+3. 排查未形成长期项目事实时无需制造文档记录；形成长期事实时写入唯一归属文档。无影响必须留下可审计原因。
+4. 每个代码任务都运行 `docs:impact-check`；该门禁失败时不得宣布完成。二级和三级任务继续运行完整 `docs:check`。
+5. `docs/architecture-progress.json` 只由生成脚本维护，禁止手工改数字。
+6. 未执行或失败的验证必须如实标明；未发生的推送、合并、部署或上线不能写成完成。
+7. 敏感值不得进入文档、日志样例、变更记录或测试证据。
 
 架构工作开始前读取 `docs/architecture-progress.json` 的显式退出条件。旧传输调用必须为零，
 有意保留的原始传输必须登记；功能模块内部传输是观察指标，不要求归零。优先处理真实的
