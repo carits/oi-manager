@@ -1,6 +1,7 @@
 .u1 {
   display: block;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .u2 {
@@ -14,15 +15,11 @@
 }
 
 .u4 {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  min-height: 620px;
+  min-width: 0;
 }
 
 .u5 {
-  border-right: 1px solid var(--border);
-  padding: 0.75rem;
-  background: var(--gray-50);
+  min-width: 0;
 }
 
 .u6 {
@@ -69,7 +66,9 @@
 
 .u12 {
   min-width: 0;
-  padding: 1.5rem 2rem;
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem;
 }
 
 .u13 {
@@ -132,5 +131,18 @@
   margin-top: 0.3rem;
   box-sizing: border-box;
 }
+.selectorBar {
+  min-width: 0;
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 0.75rem 1.5rem 0;
+}
+
+.versionSelect {
+  width: 240px;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .versionButton { width: 100%; padding: 0.65rem 0.75rem; text-align: left; border: none; border-radius: 7px; }
 .versionButton[aria-selected='true'] { background: var(--info-light); }

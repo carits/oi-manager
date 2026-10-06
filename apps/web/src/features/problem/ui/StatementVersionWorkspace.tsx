@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import unifiedStyles from './StatementVersionWorkspace.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
-import { useSearchParams } from 'next/navigation'
 import type {
   ProblemStatementVersion as Version,
   ProblemStatementVersionCreateInput,
@@ -16,7 +15,7 @@ import type {
 } from '@oi-manager/contracts'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { MarkdownEditor } from '@/components/ui/MarkdownEditor'
-import { FormDialog } from '@/components/ui/Dialogs'
+import { DetailDialog, FormDialog } from '@/components/ui/Dialogs'
 import { useToast } from '@/components/ui/Toast'
 import {
   createProblemStatementVersion,
@@ -29,9 +28,12 @@ import {
   uploadProblemStatementVersionPdf,
 } from '../api/problemStatementVersionApi'
 
-export function StatementVersionWorkspace({ problemId }: { problemId: string }) {
+export function StatementVersionWorkspace({ problemId, managementOpen, onManagementClose }: {
+  problemId: string
+  managementOpen: boolean
+  onManagementClose: () => void
+}) {
   const toast = useToast()
-  const searchParams = useSearchParams()
   const [data, setData] = useState<VersionList | null>(null)
   const [selected, setSelected] = useState<Version | null>(null)
   const [loading, setLoading] = useState(true)
@@ -45,13 +47,25 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const pdfInputRef = useRef<HTMLInputElement>(null)
+  const selectedRef = useRef<Version | null>(null)
+  const selectionRevision = useRef(0)
+  const loadRevision = useRef(0)
+
+  const selectVersion = (version: Version | null) => {
+    selectionRevision.current += 1
+    selectedRef.current = version
+    setSelected(version)
+  }
 
   const load = useCallback(async (all = showAll) => {
+    const requestRevision = ++loadRevision.current
+    const initialSelectionRevision = selectionRevision.current
     setLoading(true)
     try {
       const response = await listProblemStatementVersions(problemId, { pageSize: all ? 50 : 10 })
+      if (requestRevision !== loadRevision.current) return
       setData(response)
-      const requested = searchParams.get('statementVersion')
+      const requested = new URL(window.location.href).searchParams.get('statementVersion')
       const allRows = [...response.official, ...response.mine, ...response.public]
       let next = requested ? allRows.find(item => item.id === requested) : null
       if (requested && !next) {
@@ -61,19 +75,24 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
           toast.warning('指定题面不可访问，已回到默认官方题面')
         }
       }
-      next ||= selected ? allRows.find(item => item.id === selected.id) : null
+      next ||= selectedRef.current ? allRows.find(item => item.id === selectedRef.current?.id) : null
       next ||= response.official[0] || response.mine[0] || response.public[0] || null
+      if (next && !next.isOfficial && next.content === undefined) next = await getProblemStatementVersion(problemId, next.id)
+      // 列表刷新不能覆盖请求期间用户新选择的题面。
+      if (requestRevision !== loadRevision.current || initialSelectionRevision !== selectionRevision.current) return
+      selectedRef.current = next
       setSelected(next)
     } catch (error) {
-      toast.error(publicErrorMessage(error, '加载题面版本失败'))
+      if (requestRevision === loadRevision.current) toast.error(publicErrorMessage(error, '加载题面版本失败'))
     } finally {
-      setLoading(false)
+      if (requestRevision === loadRevision.current) setLoading(false)
     }
-  }, [problemId, searchParams, selected, showAll, toast])
+  }, [problemId, showAll, toast])
 
   useEffect(() => { void load() }, [problemId, showAll]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = async (item: Version) => {
+    const revision = ++selectionRevision.current
     let detail = item
     if (!item.isOfficial && item.content === undefined) {
       try {
@@ -83,6 +102,8 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
         return
       }
     }
+    if (revision !== selectionRevision.current) return
+    selectedRef.current = detail
     setSelected(detail)
     setEditing(false)
     const url = new URL(window.location.href)
@@ -91,11 +112,12 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
   }
 
   const openCreate = (base?: Version | null) => {
-    if (base) setSelected(base)
+    if (base) selectVersion(base)
     setName('')
     setLanguage(base?.language || 'zh')
     setVisibility('private')
     setCreateMode(base ? 'current' : 'blank')
+    onManagementClose()
     setCreateOpen(true)
   }
 
@@ -113,9 +135,9 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
         return
       }
       setCreateOpen(false)
+      await choose(response.data)
       setShowAll(true)
       await load(true)
-      await choose(response.data)
       if (response.data.format === 'markdown') { setDraft(response.data.content || ''); setEditing(true) }
       toast.success('题面版本已创建')
     } finally {
@@ -129,7 +151,7 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
     try {
       const response = await updateProblemStatementVersionContent(problemId, selected.id, { content: draft, title: selected.title })
       if (response.ok) {
-        setSelected(response.data)
+        selectVersion(response.data)
         setEditing(false)
         toast.success('题面已保存')
         await load(showAll)
@@ -142,14 +164,21 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
   const patchSelected = async (body: ProblemStatementVersionMetadataInput) => {
     if (!selected?.isMine) return
     const response = await updateProblemStatementVersionMetadata(problemId, selected.id, body)
-    if (response.ok) { setSelected(response.data); await load(showAll) }
+    if (response.ok) { selectVersion(response.data); await load(showAll) }
     else toast.error(response.error.userMessage || '修改失败')
   }
 
   const remove = async () => {
     if (!selected?.isMine || !window.confirm(`确定删除题面「${selected.name}」吗？之前已在活动中使用的内容不会受影响。`)) return
     const response = await deleteProblemStatementVersion(problemId, selected.id)
-    if (response.ok) { toast.success('题面已删除'); setSelected(null); await load(showAll) }
+    if (response.ok) {
+      toast.success('题面已删除')
+      selectVersion(null)
+      const url = new URL(window.location.href)
+      url.searchParams.delete('statementVersion')
+      window.history.replaceState({}, '', url)
+      await load(showAll)
+    }
     else toast.error(response.error.userMessage || '删除失败')
   }
 
@@ -160,7 +189,7 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
     setSaving(true)
     const response = await uploadProblemStatementVersionPdf(problemId, selected.id, body)
     if (response.success && response.data) {
-      setSelected(response.data)
+      selectVersion(response.data)
       setEditing(false)
       toast.success('PDF 题面已上传')
       await load(showAll)
@@ -175,6 +204,12 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
     { title: '公开题面', rows: data.public },
   ] : [], [data])
 
+  const versions = useMemo(() => {
+    const rows = groups.flatMap(group => group.rows)
+    if (selected && !rows.some(item => item.id === selected.id)) rows.push(selected)
+    return rows.filter((item, index) => rows.findIndex(row => row.id === item.id) === index)
+  }, [groups, selected])
+
   const itemButton = (item: Version) => (
     <Button variant="ghost" key={`${item.isOfficial ? 'official' : 'user'}-${item.id}`} onClick={() => choose(item)} className={unifiedStyles.versionButton} aria-selected={selected?.id === item.id}>
       <strong className={unifiedStyles.u1}>{item.name}</strong>
@@ -187,32 +222,47 @@ export function StatementVersionWorkspace({ problemId }: { problemId: string }) 
   if (loading && !data) return <div className={unifiedStyles.u3}>正在加载题面版本…</div>
 
   return (
-    <div className={unifiedStyles.u4}>
-      <aside className={unifiedStyles.u5}>
-        <div className={unifiedStyles.u6}>
-          <strong>题面版本</strong><Button variant="ghost" onClick={() => openCreate(selected)} className={unifiedStyles.u7}>+ 创建</Button>
+    <div className={unifiedStyles.u4} data-testid="problem-statement-workspace">
+      {versions.length > 1 && (
+        <div className={unifiedStyles.selectorBar}>
+          <Select aria-label="题面版本" value={selected?.id || ''} className={unifiedStyles.versionSelect}
+            onChange={event => { const item = versions.find(row => row.id === event.target.value); if (item) void choose(item) }}>
+            {groups.filter(group => group.rows.length > 0).map(group => (
+              <optgroup key={group.title} label={group.title}>
+                {group.rows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </optgroup>
+            ))}
+            {selected && !groups.some(group => group.rows.some(item => item.id === selected.id)) && <option value={selected.id}>{selected.name}</option>}
+          </Select>
         </div>
-        {groups.map(group => <section key={group.title} className={unifiedStyles.u8}>
-          <div className={unifiedStyles.u9}>{group.title}</div>
-          {group.rows.length ? group.rows.map(itemButton) : <div className={unifiedStyles.u10}>暂无</div>}
-        </section>)}
-        {data && data.publicPagination.total > data.public.length && <Button variant="ghost" onClick={() => setShowAll(true)} className={unifiedStyles.u11}>查看全部公开题面</Button>}
-      </aside>
-      <main className={unifiedStyles.u12}>
-        {!selected ? <div className={unifiedStyles.u13}>暂无题面</div> : <>
-          {selected.isMine && <div className={unifiedStyles.u14}>
-            {selected.format === 'markdown' && <Button variant="ghost" onClick={() => { setDraft(selected.content || ''); setEditing(true) }}>编辑</Button>}
+      )}
+      <DetailDialog isOpen={managementOpen} onClose={onManagementClose} title="管理题面" size="md">
+        <div className={unifiedStyles.u5}>
+          <div className={unifiedStyles.u6}>
+            <strong>题面版本</strong><Button variant="ghost" onClick={() => openCreate(selected)} className={unifiedStyles.u7}>+ 创建</Button>
+          </div>
+          {groups.map(group => <section key={group.title} className={unifiedStyles.u8}>
+            <div className={unifiedStyles.u9}>{group.title}</div>
+            {group.rows.length ? group.rows.map(itemButton) : <div className={unifiedStyles.u10}>暂无</div>}
+          </section>)}
+          {data && data.publicPagination.total > data.public.length && <Button variant="ghost" onClick={() => setShowAll(true)} className={unifiedStyles.u11}>查看全部公开题面</Button>}
+          {selected?.isMine && <div className={unifiedStyles.u14}>
+            {selected.format === 'markdown' && <Button variant="ghost" onClick={() => { setDraft(selected.content || ''); setEditing(true); onManagementClose() }}>编辑</Button>}
             <Input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => void uploadPdf(event.target.files?.[0])} />
             <Button variant="ghost" onClick={() => pdfInputRef.current?.click()} disabled={saving}>{selected.format === 'pdf' ? '替换 PDF' : '改用 PDF'}</Button>
             <Button variant="ghost" onClick={() => { const next = window.prompt('新的题面名称', selected.name); if (next) void patchSelected({ name: next }) }}>重命名</Button>
             <Button variant="ghost" onClick={() => patchSelected({ visibility: selected.visibility === 'public' ? 'private' : 'public' })}>{selected.visibility === 'public' ? '设为私有' : '设为公开'}</Button>
             <Button variant="ghost" onClick={remove} className={unifiedStyles.u15}>删除</Button>
           </div>}
+        </div>
+      </DetailDialog>
+      <div className={unifiedStyles.u12} data-testid="problem-statement-content">
+        {!selected ? <div className={unifiedStyles.u13}>暂无题面</div> : <>
           {editing ? <div><MarkdownEditor value={draft} onChange={setDraft} minHeight="480px" showPreview /><div className={unifiedStyles.u16}><Button variant="ghost" onClick={() => setEditing(false)}>取消</Button><Button variant="ghost" onClick={saveContent} disabled={saving}>{saving ? '保存中…' : '保存'}</Button></div></div>
-            : selected.format === 'pdf' && selected.fileUrl ? <iframe src={problemStatementVersionFileUrl(problemId, selected.id)} className={unifiedStyles.u17} />
+            : selected.format === 'pdf' && selected.fileUrl ? <iframe title={selected.name} src={problemStatementVersionFileUrl(problemId, selected.id)} className={unifiedStyles.u17} />
             : <MarkdownRenderer content={selected.content || '暂无题面内容'} />}
         </>}
-      </main>
+      </div>
       <FormDialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="创建题面版本" size="md" footer={<div className={unifiedStyles.u18}><Button variant="ghost" onClick={() => setCreateOpen(false)}>取消</Button><Button variant="ghost" onClick={create} disabled={saving || !name.trim()}>{saving ? '创建中…' : '创建并编辑'}</Button></div>}>
         <div className={unifiedStyles.u19}>
           <div className={unifiedStyles.u20}>基于：{createMode === 'current' && selected ? `${selected.authorUsername || 'System'} / ${selected.name}` : '空白题面'}</div>

@@ -165,6 +165,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   )
   const [submitLanguage, setSubmitLanguage] = useState('cpp')
   const [submitOpen, setSubmitOpen] = useState(false)
+  const [statementManagerOpen, setStatementManagerOpen] = useState(false)
   const [submissionIo, setSubmissionIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [submitCode, setSubmitCode] = useState('')
   const [submitLoading, setSubmitLoading] = useState(false)
@@ -646,6 +647,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
               label="题目更多内容"
               trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-selected={['knowledge', 'attachments', 'hack'].includes(activeTab)}>更多</Button>}
               items={[
+                { key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } },
                 { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
                 { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
                 ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `贡献数据与 Hack${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '贡献数据', onSelect: () => handleTabChange('hack') }] : []),
@@ -669,7 +671,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             <div className={unifiedStyles.u22}>
           {/* 题面 Tab */}
           {activeTab === 'statement' && (
-            <StatementVersionWorkspace problemId={problemId} />
+            <StatementVersionWorkspace problemId={problemId} managementOpen={statementManagerOpen} onManagementClose={() => setStatementManagerOpen(false)} />
           )}
 
           {/* 题解 Tab */}
