@@ -95,6 +95,8 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const isTeamScopedPath = pathname.includes('/teams/') || pathname.includes('/team/')
   const teamId = teamIdOverride || (isTeamScopedPath ? (params.id as string) : undefined)
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
+  const canViewCanonicalProblems = !organizationId || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
+    || ['teacher', 'school_principal'].includes(user?.organizationRole || '')
   const platformBasePath = pathname.startsWith('/admin/') ? '/admin' as const : '/platform-admin' as const
   const navigationContext = {
     workspace: pathname.startsWith('/personal/')
@@ -400,6 +402,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
               problemListData={data}
               contest={contest}
               basePath={basePath}
+              canViewCanonicalProblems={canViewCanonicalProblems}
               onSelectProblem={selectProblem}
             />}
           </AsyncRegion>
@@ -415,7 +418,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             selectedStatementId={selectedStatementId}
             setSelectedStatementId={setSelectedStatementId}
             contest={contest}
-            source={contestProblemSource(problemListData.find(problem => problem.id === selectedProblemId), basePath)}
+            source={contestProblemSource(problemListData.find(problem => problem.id === selectedProblemId), basePath, canViewCanonicalProblems)}
             noteContent={noteContent}
             setNoteContent={setNoteContent}
             noteSaving={noteSaving}

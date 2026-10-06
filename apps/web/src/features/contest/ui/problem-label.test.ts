@@ -17,6 +17,11 @@ describe('contest problem labels', () => {
     expect(contestProblemSource({ ...source, problemTableId: '' }, '/personal')?.href).toBeUndefined()
   })
 
+  it('keeps source text without an inaccessible canonical link', () => {
+    expect(contestProblemSource(source, '/org/campus', false)).toEqual({ label: '来源', value: 'Carits 1037' })
+    expect(contestProblemSource({ ...source, platform: 'codeforces', platformProblemId: '1493B' }, '/org/campus', false)?.href).toBe('https://codeforces.com/problemset/problem/1493/B')
+  })
+
   it('does not generate source text or links when hidden or incomplete', () => {
     expect(contestProblemSource(undefined, '/personal')).toBeUndefined()
     expect(contestProblemSource({ ...source, problemSourceHidden: true }, '/personal')).toBeUndefined()

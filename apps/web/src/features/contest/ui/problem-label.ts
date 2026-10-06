@@ -2,13 +2,13 @@ import { getOjProblemUrl, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import type { ActivityMetadataItem } from '@/features/activity-content'
 import type { ProblemListEntry } from '../model/types'
 
-export function contestProblemSource(problem: ProblemListEntry | undefined, basePath: string): ActivityMetadataItem | undefined {
+export function contestProblemSource(problem: ProblemListEntry | undefined, basePath: string, canViewCanonicalProblems = true): ActivityMetadataItem | undefined {
   if (!problem || problem.problemSourceHidden || problem.problemIdentityHidden
     || !problem.platform || problem.platform === 'all' || !problem.platformProblemId) return undefined
   const value = `${problem.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.platformProblemId}`
   const prefix = basePath.match(/^\/(?:org\/[^/]+|personal|platform-admin|admin)(?=\/|$)/)?.[0]
   const href = problem.platform === 'carits'
-    ? prefix && problem.problemTableId ? `${prefix}/problems/${encodeURIComponent(problem.problemTableId)}` : null
+    ? canViewCanonicalProblems && prefix && problem.problemTableId ? `${prefix}/problems/${encodeURIComponent(problem.problemTableId)}` : null
     : problem.problemUrl || getOjProblemUrl(problem.platform, problem.platformProblemId)
   return { label: '来源', value, ...(href ? { href, external: true } : {}) }
 }

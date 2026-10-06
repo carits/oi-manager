@@ -162,6 +162,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const appliedNavigationQuery = useRef<string | null>(null)
   const skipNavigationWrite = useRef(false)
   const { user, sessionKey } = useAuth()
+  const canViewCanonicalProblems = !pathname.startsWith('/org/') || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
+    || ['teacher', 'school_principal'].includes(user?.organizationRole || '')
   const [data, setData] = useState<TrainingWorkspace>()
   const [ranking, setRanking] = useState<Ranking>()
   const [loading, setLoading] = useState(true)
@@ -815,7 +817,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
         selectedId={selectedId}
-        problemLinks={Object.fromEntries(displayedProblems.filter(problem => problem.Problem.id).map(problem => [
+        problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
           problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
         ]))}
         onSelect={problemId => {

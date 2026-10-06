@@ -53,6 +53,7 @@ interface ContestProblemListProps {
   problemListData: ProblemListEntry[]
   contest: ContestInfo
   basePath: string
+  canViewCanonicalProblems: boolean
   onSelectProblem: (id: string) => void
 }
 
@@ -60,6 +61,7 @@ export function ContestProblemList({
   problemListData,
   contest,
   basePath,
+  canViewCanonicalProblems,
   onSelectProblem,
 }: ContestProblemListProps) {
   const openProblem = (id: string) => {
@@ -67,7 +69,7 @@ export function ContestProblemList({
   }
   const sourceVisible = !problemListData.some(problem => problem.problemSourceHidden || problem.problemIdentityHidden)
   const renderSource = (problem: ProblemListEntry) => {
-    const source = contestProblemSource(problem, basePath)
+    const source = contestProblemSource(problem, basePath, canViewCanonicalProblems)
     if (!source) return null
     if (source.href) {
       return <a className={styles.problemSourceLink} href={source.href} target="_blank" rel="noopener noreferrer">{source.value}</a>
