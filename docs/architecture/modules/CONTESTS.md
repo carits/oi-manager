@@ -28,7 +28,7 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 
 ## 统一内容区
 
-比赛详情使用 `apps/web/src/features/activity-content` 提供的固定五个 Tab：`题目 / 提交记录 / 题解 / 附件 / 排名`。比赛模块保留 Contest 权限、来源隐藏、OI 赛中脱敏、Rating 与业务筛选适配，共享层负责三栏题面、提交表、资源列表和排名矩阵的实际呈现。比赛题目查看直接使用与训练相同的 `ActivityProblemReader`，题面与题解的 Markdown/PDF 统一交给 `ActivityDocument`；来源可见性、题面选择偏好与管理编辑命令仍由比赛领域适配。题面版本选择采用正文顶部紧凑下拉框，单版本也显示名称；不保留正文左侧版本栏，不增加活动权限以外的可选版本，也不以题库最新正文覆盖比赛专用题面。
+比赛详情使用 `apps/web/src/features/activity-content` 提供的固定五个 Tab：`题目 / 提交记录 / 题解 / 附件 / 排名`。比赛模块保留 Contest 权限、来源隐藏、OI 赛中脱敏、Rating 与业务筛选适配，共享层负责三栏题面、提交表、资源列表和排名矩阵的实际呈现。比赛题目查看直接使用与训练相同的 `ActivityProblemReader`，题面与题解的 Markdown/PDF 统一交给 `ActivityDocument`；来源可见性、题面选择偏好与管理编辑命令仍由比赛领域适配。题面版本选择采用正文顶部紧凑下拉框，单版本也显示名称；不保留正文左侧版本栏，不增加活动权限以外的可选版本，也不以题库最新正文覆盖比赛专用题面。阅读适配器排除题解及未知内容类型；即使响应中混入题解，也不能将其选为题面或使用其描述兜底。
 
 共享化不得削弱既有行为：参赛者资料链接、语言与评测 ID 打开详情、OI/IOI/ICPC 成绩色彩、ICPC 首 A、当前用户、前三名以及最终 Rating 变化均继续展示；没有提交的单元格不得伪装为可查看提交。
 

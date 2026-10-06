@@ -85,6 +85,7 @@ for (const width of [1440, 390]) {
         await route.fulfill({ contentType: 'application/pdf', body: Buffer.from(pdfParts.join('')) })
       })
       let showMultipleVersions = false
+      let showOnlyUnusableContent = false
       const pages = [await context.newPage(), await context.newPage()]
       const pageErrors: string[] = []
       pages.forEach(page => page.on('pageerror', error => pageErrors.push(error.message)))
@@ -104,11 +105,17 @@ for (const width of [1440, 390]) {
       await pages[1].route('**/problems/*/detail', async route => {
         const response = await route.fetch()
         const body = await response.json()
-        body.data.statements = [
-          { id: 'shared-statement', name: '中文题面', language: 'zh', format: 'markdown', content: markdown, fileUrl: null },
-          { id: 'alternate-statement', name: '另一题面', language: 'zh', format: 'markdown', content: '# 另一题面内容', fileUrl: null },
-          { id: 'pdf-statement', name: 'PDF 题面', language: 'zh', format: 'pdf', content: null, fileUrl: '/reader-parity.pdf' },
+        const readableStatements = [
+          { type: 'statement', id: 'shared-statement', name: '中文题面', language: 'zh', format: 'markdown', content: markdown, fileUrl: null },
+          { type: 'statement', id: 'alternate-statement', name: '另一题面', language: 'zh', format: 'markdown', content: '# 另一题面内容', fileUrl: null },
+          { type: 'statement', id: 'pdf-statement', name: 'PDF 题面', language: 'zh', format: 'pdf', content: null, fileUrl: '/reader-parity.pdf' },
         ].slice(0, showMultipleVersions ? 3 : 1)
+        body.data.description = '这段是题解，不是题面'
+        body.data.statements = [
+          { id: 'solution-must-not-be-statement', type: 'solution', name: '题解', language: 'zh', format: 'markdown', content: body.data.description, fileUrl: null },
+          { id: 'unknown-kind', type: 'FUTURE_INTERNAL_VALUE', name: '未知内容', language: 'zh', format: 'markdown', content: '未知类型不应成为题面', fileUrl: null },
+          ...(showOnlyUnusableContent ? [] : readableStatements),
+        ]
         await route.fulfill({ response, json: body })
       })
       await pages[0].goto(`/org/${organizationId}/training-sessions/${sessionId}?tab=problems`)
@@ -119,6 +126,7 @@ for (const width of [1440, 390]) {
         await expect(chooser).toBeVisible()
         await expect(chooser.locator('option')).toHaveCount(1)
         await expect(chooser).toHaveValue('shared-statement')
+        await expect(reader).not.toContainText('这段是题解，不是题面')
         await expect(reader.getByRole('navigation', { name: '题面版本' })).toHaveCount(0)
         const selector = (await chooser.boundingBox())!
         const document = (await reader.locator('.markdown-content').boundingBox())!
@@ -149,6 +157,13 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
       }
       await expect.poll(() => pdfReads).toBe(2)
+      showOnlyUnusableContent = true
+      await pages[1].reload()
+      const reader = pages[1].getByTestId('activity-problem-reader')
+      await expect(reader.getByText('暂无内容', { exact: true })).toBeVisible()
+      await expect(reader.getByRole('combobox', { name: '题面版本', exact: true })).toHaveCount(0)
+      await expect(reader).not.toContainText('这段是题解，不是题面')
+      await expect(reader).not.toContainText('未知类型不应成为题面')
       expect(pageErrors).toEqual([])
       await context.close()
     })

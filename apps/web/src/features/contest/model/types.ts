@@ -67,6 +67,7 @@ export interface ProblemDetail {
   statementType: string
   statements: Array<{
     id: string
+    type?: string
     format: string
     language: string | null
     content: string | null

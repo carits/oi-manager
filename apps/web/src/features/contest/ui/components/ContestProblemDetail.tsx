@@ -297,7 +297,8 @@ B 题：...
 
   // ========== 两种布局 ==========
 
-  const statements = problemDetail?.statements || []
+  const receivedStatements = problemDetail?.statements || []
+  const statements = receivedStatements.filter(item => item.type === undefined || item.type === 'statement')
   const preferredStatement = selectedStatementId
     || statements.find(item => item.format === 'markdown' && item.language === 'zh')?.id
     || statements.find(item => item.format === 'markdown')?.id
@@ -328,7 +329,7 @@ B 题：...
       format: item.format === 'pdf' ? 'pdf' : 'markdown',
       content: item.content,
       fileUrl: item.fileUrl ? getPdfUrl(item.fileUrl) : null,
-    })) : problemDetail?.description ? [{
+    })) : receivedStatements.length === 0 && problemDetail?.description ? [{
       id: 'description',
       label: '题面',
       format: 'markdown',
