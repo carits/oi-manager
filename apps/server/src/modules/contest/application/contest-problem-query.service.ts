@@ -10,7 +10,8 @@ import {
 } from '../../contest/contest-view'
 
 export async function findContestForProblemAccess(id: number, _includeTeam = false) {
-  return (await findContestForAccess(id))?.contest || null
+  const result = await findContestForAccess(id)
+  return result ? { ...result.contest, publicId: result.canonical.publicId } : null
 }
 
 async function findCanonicalContest(publicId: number) {

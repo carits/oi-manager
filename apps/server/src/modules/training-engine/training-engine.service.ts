@@ -3,6 +3,10 @@ import { prisma } from '../../prisma'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
 import { normalizeSubmissionIo } from '../judge/domain/submission-io'
+import {
+  CURRENT_JUDGE_RUN_SELECT,
+  currentJudgeResultWhere,
+} from '../judge/application/judge-read-projection'
 import { notificationService } from '../notification/notification.service'
 import { fileService } from '../../lib/storage'
 import {
@@ -741,6 +745,81 @@ export async function getTrainingProblemContent(userId: string, sessionId: strin
   }
 }
 
+export async function getTrainingGroupContent(
+  userId: string,
+  sessionId: string,
+  query: { stageId: string; groupId: string },
+) {
+  const session = await assertAccess(userId, sessionId)
+  const manager = await canManageSession(userId, session)
+  const stage = session.Rounds.find(item => item.id === query.stageId)
+  const group = stage?.Groups.find(item => item.id === query.groupId && item.status === 'active')
+  if (!stage || !group || (!manager && stage.lifecycle === 'PENDING')) {
+    throw new TrainingEngineError(404, 'TRAINING_GROUP_CONTENT_NOT_FOUND', '训练内容不存在')
+  }
+  if (!manager) {
+    const participant = await prisma.trainingSessionParticipant.findUnique({
+      where: { sessionId_userId: { sessionId, userId } },
+      select: { id: true },
+    })
+    if (!participant) throw new TrainingEngineError(404, 'TRAINING_GROUP_CONTENT_NOT_FOUND', '训练内容不存在')
+    const [membership, grant] = await Promise.all([
+      prisma.trainingRoundMember.findFirst({
+        where: { roundId: stage.id, groupId: group.id, participantId: participant.id, status: 'confirmed' },
+        select: { id: true },
+      }),
+      prisma.trainingRoundProblemAccess.findFirst({
+        where: { roundId: stage.id, groupId: group.id, participantId: participant.id },
+        select: { id: true },
+      }),
+    ])
+    if (!membership && !grant) throw new TrainingEngineError(404, 'TRAINING_GROUP_CONTENT_NOT_FOUND', '训练内容不存在')
+  }
+  const assignments = stage.Assignments
+    .filter(item => item.groupId === group.id && item.active)
+    .sort((left, right) => left.orderIndex - right.orderIndex)
+  const canViewSolutions = manager
+  const items = assignments.flatMap(assignment => {
+    const sessionProblem = session.Problems.find(item => item.id === assignment.sessionProblemId)
+    if (!sessionProblem) return []
+    const scopedQuery = {
+      stageId: stage.id,
+      groupId: group.id,
+      sessionProblemId: sessionProblem.id,
+    }
+    const snapshot = readTrainingContentSnapshot(sessionProblem.statementsSnapshot)
+    return [{
+      stageId: stage.id,
+      groupId: group.id,
+      sessionProblemId: sessionProblem.id,
+      orderIndex: assignment.orderIndex,
+      alias: assignment.alias || null,
+      title: sessionProblem.titleSnapshot,
+      source: {
+        platform: sessionProblem.Problem.platform,
+        problemId: sessionProblem.Problem.problemId,
+      },
+      limits: {
+        timeMs: sessionProblem.Problem.timeLimit ?? null,
+        memoryMb: sessionProblem.Problem.memoryLimit ?? null,
+      },
+      statements: snapshot.statements.map(({ visibility: _visibility, ...item }) => ({
+        ...item,
+        content: scopeTrainingMarkdown(item.content, sessionId, scopedQuery),
+      })),
+      solutions: snapshot.solutions
+        .filter(item => canViewSolutions || item.visibility === 'PUBLIC')
+        .map(({ visibility: _visibility, ...item }) => ({
+          ...item,
+          content: scopeTrainingMarkdown(item.content, sessionId, scopedQuery),
+        })),
+      attachments: snapshot.attachments,
+      canViewSolutions,
+    }]
+  })
+  return { stageId: stage.id, groupId: group.id, items }
+}
+
 export async function downloadTrainingProblemFile(
   userId: string,
   sessionId: string,
@@ -1358,6 +1437,7 @@ export function calculateTrainingProblemCell(input: {
     state,
     score,
     countedResult: counted?.CurrentJudgeRun?.result || null,
+    countedSubmissionId: counted?.id || null,
     latestResult: latest?.CurrentJudgeRun?.result || null,
     latestStatus: latest?.CurrentJudgeRun?.status || (latest ? 'QUEUED' : null),
     latestSubmissionId: latest?.id || null,
@@ -1367,7 +1447,13 @@ export function calculateTrainingProblemCell(input: {
   }
 }
 
-async function rankingRows(userId: string, sessionId: string, requestedStageId?: string, requestedGroupId?: string) {
+async function rankingRows(
+  userId: string,
+  sessionId: string,
+  requestedStageId?: string,
+  requestedGroupId?: string,
+  options: { keyword?: string; page?: number; pageSize?: number } = {},
+) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
   const participant = await prisma.trainingSessionParticipant.findUnique({ where: { sessionId_userId: { sessionId, userId } } })
@@ -1410,19 +1496,28 @@ async function rankingRows(userId: string, sessionId: string, requestedStageId?:
     ? b.completed - a.completed || a.penaltyMinutes - b.penaltyMinutes || a.user.username.localeCompare(b.user.username)
     : b.score - a.score || b.completed - a.completed || a.user.username.localeCompare(b.user.username))
   const rankedEntries = rows.map((row, index) => ({ rank: index + 1, ...row }))
+  const keyword = String(options.keyword || '').trim().toLocaleLowerCase('zh-CN')
+  const matchedEntries = keyword
+    ? rankedEntries.filter(entry =>
+      entry.user.displayName.toLocaleLowerCase('zh-CN').includes(keyword)
+      || entry.user.username.toLocaleLowerCase('zh-CN').includes(keyword))
+    : rankedEntries
+  const pageSize = Math.min(100, Math.max(1, Number(options.pageSize) || 50))
+  const pageCount = Math.ceil(matchedEntries.length / pageSize)
+  const page = Math.min(Math.max(1, Number(options.page) || 1), Math.max(1, pageCount))
+  const pagedEntries = matchedEntries.slice((page - 1) * pageSize, page * pageSize)
   const problems = assignments.map(assignment => {
-    const noSubmissionUsers = rankedEntries
+    const stageNotSubmittedCount = rankedEntries
       .filter(entry => (entry.cells.find(cell => cell.sessionProblemId === assignment.sessionProblemId)?.stageSubmissionCount || 0) === 0)
-      .map(entry => entry.user)
+      .length
     return {
       sessionProblemId: assignment.sessionProblemId,
       orderIndex: assignment.orderIndex,
       alias: assignment.alias || null,
       title: assignment.SessionProblem.titleSnapshot,
-      stageSubmittedCount: members.length - noSubmissionUsers.length,
-      stageNotSubmittedCount: noSubmissionUsers.length,
+      stageSubmittedCount: members.length - stageNotSubmittedCount,
+      stageNotSubmittedCount,
       currentFullCount: rankedEntries.filter(entry => entry.cells.find(cell => cell.sessionProblemId === assignment.sessionProblemId)?.state === 'FULL').length,
-      noSubmissionUsers,
     }
   })
   return {
@@ -1433,61 +1528,250 @@ async function rankingRows(userId: string, sessionId: string, requestedStageId?:
     groupId: group.id,
     groupName: group.name,
     problems,
-    entries: rankedEntries,
+    entries: pagedEntries,
+    page,
+    pageSize,
+    total: rankedEntries.length,
+    pageCount,
+    matchedCount: matchedEntries.length,
+    currentUserRank: rankedEntries.find(entry => entry.user.id === userId)?.rank || null,
+    canViewOtherSubmissions: manager,
   }
 }
-export async function getTrainingPeerProgress(userId: string, sessionId: string, stageId?: string, groupId?: string) {
-  return rankingRows(userId, sessionId, stageId, groupId)
+export async function getTrainingPeerProgress(
+  userId: string,
+  sessionId: string,
+  stageOrQuery?: string | { stageId?: string; groupId?: string; keyword?: string; page?: number; pageSize?: number },
+  legacyGroupId?: string,
+) {
+  const query = typeof stageOrQuery === 'object' && stageOrQuery !== null
+    ? stageOrQuery
+    : { stageId: stageOrQuery, groupId: legacyGroupId }
+  return rankingRows(userId, sessionId, query.stageId, query.groupId, query)
 }
 
-export async function getTrainingProblemSubmissions(userId: string, sessionId: string, query: {
+type TrainingSubmissionQuery = {
   stageId: string
   groupId: string
-  userId: string
-  sessionProblemId: string
-}) {
-  const session = await assertManage(userId, sessionId)
+  sessionProblemId?: string
+  userId?: string
+  keyword?: string
+  result?: string
+  language?: string
+  historyScope?: 'stage' | 'through-stage'
+  page?: number
+  pageSize?: number
+}
+
+async function resolveTrainingSubmissionScope(userId: string, sessionId: string, query: TrainingSubmissionQuery) {
+  const session = await assertAccess(userId, sessionId)
+  const manager = await canManageSession(userId, session)
   const stage = session.Rounds.find(item => item.id === query.stageId)
   const group = stage?.Groups.find(item => item.id === query.groupId && item.status === 'active')
-  const member = group?.Members.find(item => item.status === 'confirmed' && item.Participant?.userId === query.userId)
-  const assignment = stage?.Assignments.find(item => item.groupId === query.groupId && item.sessionProblemId === query.sessionProblemId && item.active)
-  if (!stage || !group || !member?.Participant || !assignment) {
-    throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前阶段、分组、学生或题目不存在')
+  if (!stage || !group) throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前阶段或分组不存在')
+  const members = group.Members.filter(item => item.status === 'confirmed' && item.Participant)
+  if (!manager && !members.some(item => item.Participant?.userId === userId)) {
+    throw new TrainingEngineError(403, 'TRAINING_SUBMISSIONS_FORBIDDEN', '只能查看自己参加分组的评测记录')
   }
-  const allowedStages = session.Rounds.filter(item => item.orderIndex <= stage.orderIndex)
+  const assignments = stage.Assignments
+    .filter(item => item.groupId === group.id && item.active)
+    .sort((left, right) => left.orderIndex - right.orderIndex)
+  if (query.sessionProblemId && !assignments.some(item => item.sessionProblemId === query.sessionProblemId)) {
+    throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前分组中不存在这道题')
+  }
+  const targetUserId = manager ? query.userId : userId
+  if (targetUserId && !members.some(item => item.Participant?.userId === targetUserId)) {
+    throw new TrainingEngineError(404, 'TRAINING_PROGRESS_SCOPE_NOT_FOUND', '当前分组中不存在这名学生')
+  }
+  return { session, manager, stage, group, members, assignments, targetUserId }
+}
+
+export async function getTrainingSubmissions(userId: string, sessionId: string, query: TrainingSubmissionQuery) {
+  const scope = await resolveTrainingSubmissionScope(userId, sessionId, query)
+  const historyScope = query.historyScope === 'through-stage' ? 'through-stage' as const : 'stage' as const
+  const allowedStages = historyScope === 'through-stage'
+    ? scope.session.Rounds.filter(item => item.orderIndex <= scope.stage.orderIndex)
+    : [scope.stage]
   const allowedStageIds = allowedStages.map(item => item.id)
   const stageNames = new Map(allowedStages.map(item => [item.id, item.name]))
-  const submissions = await prisma.submission.findMany({
+  const assignmentMap = new Map(scope.assignments.map(item => [item.sessionProblemId, item]))
+  const memberUserIds = scope.members.map(item => item.Participant!.userId)
+  const names = await participantDisplayNames(scope.session, memberUserIds)
+  const keyword = String(query.keyword || '').trim().toLocaleLowerCase('zh-CN')
+  const keywordUserIds = keyword
+    ? memberUserIds.filter(id => {
+      const user = names.get(id)
+      return Boolean(user && (
+        user.displayName.toLocaleLowerCase('zh-CN').includes(keyword)
+        || user.username.toLocaleLowerCase('zh-CN').includes(keyword)
+      ))
+    })
+    : memberUserIds
+  const visibleUserIds = scope.targetUserId ? [scope.targetUserId] : keywordUserIds
+  const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 50))
+  const requestedPage = Math.max(1, Number(query.page) || 1)
+  const where: Prisma.SubmissionWhereInput = {
+    trainingSessionId: sessionId,
+    trainingRoundId: { in: allowedStageIds },
+    trainingSessionProblemId: query.sessionProblemId
+      ? query.sessionProblemId
+      : { in: [...assignmentMap.keys()] },
+    userId: { in: visibleUserIds },
+  }
+  if (query.language) where.language = query.language
+  if (query.result) Object.assign(where, currentJudgeResultWhere(query.result))
+  const total = visibleUserIds.length ? await prisma.submission.count({ where }) : 0
+  const pageCount = Math.ceil(total / pageSize)
+  const page = Math.min(requestedPage, Math.max(1, pageCount))
+  const rows = total ? await prisma.submission.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    include: { CurrentJudgeRun: { select: CURRENT_JUDGE_RUN_SELECT } },
+  }) : []
+  const returnedUserIds = [...new Set(rows.map(item => item.userId))]
+  const returnedProblemIds = [...new Set(rows.map(item => item.trainingSessionProblemId).filter((id): id is string => Boolean(id)))]
+  const histories = returnedUserIds.length && returnedProblemIds.length ? await prisma.submission.findMany({
     where: {
       trainingSessionId: sessionId,
       trainingRoundId: { in: allowedStageIds },
-      trainingSessionProblemId: query.sessionProblemId,
-      userId: query.userId,
+      userId: { in: returnedUserIds },
+      trainingSessionProblemId: { in: returnedProblemIds },
     },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
-  })
-  const names = await participantDisplayNames(session, [query.userId])
+  }) : []
+  const counted = new Set<number>()
+  for (const rowUserId of returnedUserIds) {
+    for (const problemId of returnedProblemIds) {
+      const cell = calculateTrainingProblemCell({
+        format: scope.group.format,
+        stageId: scope.stage.id,
+        problemId,
+        submissions: histories,
+        userId: rowUserId,
+      })
+      if (cell.countedSubmissionId) counted.add(cell.countedSubmissionId)
+    }
+  }
+  const capabilities = {
+    canViewOtherUsers: scope.manager,
+    canFilterResult: true,
+    canViewResult: true,
+    canViewScore: true,
+    canViewPerformance: true,
+  }
   return {
-    stageId: stage.id,
-    groupId: group.id,
-    user: names.get(query.userId)!,
+    scope: {
+      stageId: scope.stage.id,
+      stageName: scope.stage.name,
+      groupId: scope.group.id,
+      groupName: scope.group.name,
+      historyScope,
+    },
+    capabilities,
+    submissions: rows.flatMap(item => {
+      const problemId = item.trainingSessionProblemId
+      const problem = problemId ? assignmentMap.get(problemId) : null
+      const user = names.get(item.userId)
+      if (!problem || !user || !item.trainingRoundId) return []
+      return [{
+        id: item.id,
+        stageId: item.trainingRoundId,
+        stageName: stageNames.get(item.trainingRoundId) || '历史阶段',
+        inViewedStage: item.trainingRoundId === scope.stage.id,
+        problem: {
+          sessionProblemId: problem.sessionProblemId,
+          orderIndex: problem.orderIndex,
+          alias: problem.alias || null,
+          title: problem.SessionProblem.titleSnapshot,
+        },
+        user,
+        status: item.CurrentJudgeRun?.status || 'QUEUED',
+        result: item.CurrentJudgeRun?.result || null,
+        score: item.CurrentJudgeRun?.score ?? null,
+        timeUsed: item.CurrentJudgeRun?.timeUsed ?? null,
+        memoryUsed: item.CurrentJudgeRun?.memoryUsed ?? null,
+        language: item.language,
+        createdAt: item.createdAt,
+        counted: counted.has(item.id),
+        canViewDetail: scope.manager || item.userId === userId,
+      }]
+    }),
+    page,
+    pageSize,
+    total,
+    pageCount,
+  }
+}
+
+export async function getTrainingProblemSubmissions(userId: string, sessionId: string, query: TrainingSubmissionQuery & {
+  userId: string
+  sessionProblemId: string
+}) {
+  const data = await getTrainingSubmissions(userId, sessionId, {
+    ...query,
+    historyScope: query.historyScope || 'through-stage',
+  })
+  const target = data.submissions[0]?.user
+    || (await participantDisplayNames(await assertAccess(userId, sessionId), [data.capabilities.canViewOtherUsers ? query.userId : userId])).values().next().value
+  const scope = await resolveTrainingSubmissionScope(userId, sessionId, query)
+  const assignment = scope.assignments.find(item => item.sessionProblemId === query.sessionProblemId)!
+  return {
+    ...data,
+    user: target,
     problem: {
       sessionProblemId: assignment.sessionProblemId,
       alias: assignment.alias || null,
       title: assignment.SessionProblem.titleSnapshot,
     },
-    submissions: submissions.map(item => ({
-      id: item.id,
-      stageId: item.trainingRoundId!,
-      stageName: stageNames.get(item.trainingRoundId!) || '历史阶段',
-      inViewedStage: item.trainingRoundId === stage.id,
-      status: item.CurrentJudgeRun?.status || 'QUEUED',
-      result: item.CurrentJudgeRun?.result || null,
-      score: item.CurrentJudgeRun?.score ?? null,
-      language: item.language,
-      createdAt: item.createdAt,
-    })),
+  }
+}
+
+export async function getTrainingProblemNonSubmitters(userId: string, sessionId: string, query: {
+  stageId: string
+  groupId: string
+  sessionProblemId: string
+  keyword?: string
+  page?: number
+  pageSize?: number
+}) {
+  const scope = await resolveTrainingSubmissionScope(userId, sessionId, query)
+  if (!scope.manager) throw new TrainingEngineError(403, 'TRAINING_PROGRESS_FORBIDDEN', '无权查看未提交学生名单')
+  const memberUserIds = scope.members.map(item => item.Participant!.userId)
+  const submitted = await prisma.submission.findMany({
+    where: {
+      trainingSessionId: sessionId,
+      trainingRoundId: scope.stage.id,
+      trainingSessionProblemId: query.sessionProblemId,
+      userId: { in: memberUserIds },
+    },
+    distinct: ['userId'],
+    select: { userId: true },
+  })
+  const submittedIds = new Set(submitted.map(item => item.userId))
+  const names = await participantDisplayNames(scope.session, memberUserIds)
+  const keyword = String(query.keyword || '').trim().toLocaleLowerCase('zh-CN')
+  const users = memberUserIds
+    .filter(id => !submittedIds.has(id))
+    .map(id => names.get(id))
+    .filter((user): user is NonNullable<typeof user> => Boolean(user))
+    .filter(user => !keyword
+      || user.displayName.toLocaleLowerCase('zh-CN').includes(keyword)
+      || user.username.toLocaleLowerCase('zh-CN').includes(keyword))
+  const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 50))
+  const pageCount = Math.ceil(users.length / pageSize)
+  const page = Math.min(Math.max(1, Number(query.page) || 1), Math.max(1, pageCount))
+  return {
+    stageId: scope.stage.id,
+    groupId: scope.group.id,
+    sessionProblemId: query.sessionProblemId,
+    users: users.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    total: users.length,
+    pageCount,
   }
 }
 export async function getCoachDashboard(userId: string, sessionId: string) {

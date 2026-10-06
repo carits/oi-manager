@@ -1,10 +1,10 @@
 'use client'
 
-import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
-import unifiedStyles from './ContestSolutionPanel.unified.module.css'
-import { Button } from '@/components/ui/Button'
+import {
+  ActivitySolutionPanel,
+  type ActivitySolution,
+} from '@/features/activity-content'
 import type { ContestInfo, ContestProblem } from '../../model/types'
-import { contestProblemCode, contestProblemSectionTitle } from '../problem-label'
 
 interface SolutionData {
   content: string
@@ -25,64 +25,38 @@ interface ContestSolutionPanelProps {
 
 export function ContestSolutionPanel({ contest, problems, allSolutions, onEditSolution }: ContestSolutionPanelProps) {
   const trainingFinished = contest.status === 'finished' || new Date() > new Date(contest.endTime)
-  const hideSolution = !contest.solutionVisible && !trainingFinished && !contest.isAdmin
-
-  return (
-    <div className={unifiedStyles.u1}>
-      {hideSolution ? (
-        <div className={unifiedStyles.u2}>
-          题解将在比赛结束后显示
-        </div>
-      ) : (
-        <>
-          {problems.map(p => {
-            const sol = allSolutions[p.id]
-            const pdfUrl = sol?.fileUrl || sol?.solutionPdfUrl
-            const hasPdfSolution = (sol?.format === 'pdf' || sol?.solutionType === 'pdf') && pdfUrl
-            const hasContent = sol?.content || hasPdfSolution
-            if (!hasContent) return null
-            return (
-              <div key={p.id} className={unifiedStyles.u3}>
-                <div className={unifiedStyles.u4}>
-                  <div className={unifiedStyles.u5}>
-                  <span className={unifiedStyles.u6}>{`${contestProblemCode(p.orderIndex)}. ${p.alias || contestProblemSectionTitle(p)}`}</span>
-                  {sol?.source === 'problem' && (
-                    <span className={unifiedStyles.u7}>
-                      原题目题解
-                    </span>
-                  )}
-                  </div>
-                  {contest.isAdmin && onEditSolution && <Button variant="ghost" onClick={() => onEditSolution(p, sol)} className={unifiedStyles.u8}>编辑题解</Button>}
-                </div>
-                <div>
-                  {hasPdfSolution ? (
-                    <div className={unifiedStyles.u5}>
-                      <a
-                        href={pdfUrl!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={unifiedStyles.u9}
-                      >
-                        <span>题解</span>
-                        <span>查看 PDF 题解</span>
-                      </a>
-                    </div>
-                  ) : sol?.content ? (
-                    <div className={unifiedStyles.u10}><MarkdownRenderer content={sol.content} /></div>
-                  ) : null}
-                </div>
-              </div>
-            )
-          })}
-          {problems.every(p => {
-            const sol = allSolutions[p.id]
-            const hasPdfSolution = (sol?.format === 'pdf' || sol?.solutionType === 'pdf') && (sol?.fileUrl || sol?.solutionPdfUrl)
-            return !sol?.content && !hasPdfSolution
-          }) && (
-            <div className={unifiedStyles.u11}>暂无题解</div>
-          )}
-        </>
-      )}
-    </div>
-  )
+  const unavailableMessage = !contest.solutionVisible && !trainingFinished && !contest.isAdmin
+    ? '题解将在比赛结束后显示'
+    : undefined
+  const sources = new Map<string, { problem: ContestProblem; solution: SolutionData }>()
+  const solutions: ActivitySolution[] = problems.flatMap(problem => {
+    const solution = allSolutions[problem.id]
+    const fileUrl = solution?.fileUrl || solution?.solutionPdfUrl || null
+    const format = solution?.format === 'pdf' || solution?.solutionType === 'pdf' ? 'pdf' as const : 'markdown' as const
+    if (!solution || (!solution.content && !(format === 'pdf' && fileUrl))) return []
+    const id = problem.id
+    sources.set(id, { problem, solution })
+    return [{
+      id,
+      problem: {
+        id: problem.id,
+        orderIndex: problem.orderIndex ?? 0,
+        alias: problem.alias,
+        title: problem.problemTitle || problem.alias || '当前题目',
+      },
+      label: problem.alias || problem.problemTitle || '题解',
+      format,
+      content: solution.content,
+      fileUrl,
+      sourceLabel: solution.source === 'problem' ? '原题目题解' : null,
+    }]
+  })
+  return <ActivitySolutionPanel
+    solutions={solutions}
+    unavailableMessage={unavailableMessage}
+    onEdit={contest.isAdmin && onEditSolution ? solution => {
+      const source = sources.get(solution.id)
+      if (source) onEditSolution(source.problem, source.solution)
+    } : undefined}
+  />
 }

@@ -10,6 +10,7 @@ import type { ResourceState } from '@/lib/resource'
 import type { ContestInfo, ContestProblem, ProblemDetail } from '../../model/types'
 import { contestProblemCode, contestProblemTitle } from '../problem-label'
 import { ContestHackSyncAction } from './ContestHackSyncAction'
+import { ActivityProblemLayout } from '@/features/activity-content'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 
 const STATEMENT_LANGUAGE_LABELS: Record<string, string> = {
@@ -461,53 +462,28 @@ B 题：...
     )
   }
 
-  // 默认模式：原有三列布局
-  return (
-    <div className={unifiedStyles.u40}>
-      {/* 左侧：题目按钮 */}
-      <div className={unifiedStyles.u41}>
-        <div className={unifiedStyles.u42}>
-          {renderProblemButtons(false)}
+  return <ActivityProblemLayout
+    navigation={<div className={unifiedStyles.u42}>{renderProblemButtons(false)}</div>}
+    content={<div className={unifiedStyles.u44}>
+      {problemDetail ? <>
+        <div className={unifiedStyles.u45}>{renderProblemInfo()}</div>
+        <div className={unifiedStyles.u46}>
+          {renderStatementSelector()}
+          <div className={unifiedStyles.u47}>{renderStatementContent()}</div>
         </div>
-      </div>
-
-      {/* 中间：题面内容 */}
-      <div className={unifiedStyles.u43}>
-        <div className={unifiedStyles.u44}>
-          {problemDetail ? (
-            <>
-              <div className={unifiedStyles.u45}>
-                {renderProblemInfo()}
-              </div>
-              <div className={unifiedStyles.u46}>
-                {renderStatementSelector()}
-                <div className={unifiedStyles.u47}>
-                  {renderStatementContent()}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className={unifiedStyles.u1}>
-              {problems.length > 0 ? '请选择左侧题目查看' : '暂无题目'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 右侧：操作按钮 */}
-      <div className={unifiedStyles.u48}>
-        <div className={unifiedStyles.u27}>
-          {(trainingStatus !== 'upcoming' || contest.isAdmin) && (
-            <Button variant="ghost"
-              onClick={() => setEditModeActive(true)}
-              className={unifiedStyles.u49}
-            >
-              {contest.type === 'contest' ? '比赛记录' : '写思路'}
-            </Button>
-          )}
-          {renderActionButtons()}
-        </div>
-      </div>
-    </div>
-  )
+      </> : <div className={unifiedStyles.u1}>
+        {problems.length > 0 ? '请选择左侧题目查看' : '暂无题目'}
+      </div>}
+    </div>}
+    actions={<div className={unifiedStyles.u27}>
+      {(trainingStatus !== 'upcoming' || contest.isAdmin) && <Button
+        variant="ghost"
+        onClick={() => setEditModeActive(true)}
+        className={unifiedStyles.u49}
+      >
+        {contest.type === 'contest' ? '比赛记录' : '写思路'}
+      </Button>}
+      {renderActionButtons()}
+    </div>}
+  />
 }

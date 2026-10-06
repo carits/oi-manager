@@ -184,9 +184,10 @@ describe('feature slice contracts', () => {
     expect(TrainingFocusCommandInputSchema.safeParse({
       type: 'FOCUS_PROBLEM',
       expectedRevision: 3,
+      stageId: 'stage-1',
       targetType: 'GROUP',
       targetId: 'group-1',
-      payload: { sessionProblemId: 'session-problem-1' },
+      sessionProblemId: 'session-problem-1',
     }).success).toBe(true)
     expect(TrainingWorkspaceSchema.safeParse({
       session: {

@@ -796,6 +796,16 @@
   flex-wrap: wrap;
 }
 
+.stageManagement > summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.stageManagement[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
 .stageTimeline {
   display: grid;
   gap: var(--space-2);

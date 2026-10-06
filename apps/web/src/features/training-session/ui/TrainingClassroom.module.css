@@ -26,6 +26,97 @@
   margin-bottom: 16px;
 }
 
+
+
+.submissionFilters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(132px, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.submissionFilters label {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 960px) {
+  .submissionFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .submissionFilters {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rankToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.rankToolbar input {
+  width: min(320px, 100%);
+}
+
+.rankToolbar span {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.noSubmitterList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.noSubmitterList > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.activityProblemNav {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.activityProblemNav button {
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.activityProblemNav button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activityStatement {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+
+.activityProblemActions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.activityProblemActions button {
+  width: 100%;
+}
+
 .problemReader {
   min-width: 0;
 }

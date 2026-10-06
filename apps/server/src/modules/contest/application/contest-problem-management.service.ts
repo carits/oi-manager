@@ -40,7 +40,7 @@ export async function addManagedContestProblem(params: {
   }
 
   try {
-    const result = await prisma.$transaction(tx => createContestProblemTx(tx, contest.id, {
+    const result = await prisma.$transaction(tx => createContestProblemTx(tx, contest.publicId, {
       id: uuidv4(),
       problemId,
       alias: params.alias || null,

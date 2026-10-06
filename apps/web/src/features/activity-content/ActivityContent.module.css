@@ -1,0 +1,323 @@
+
+.problemLayout {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(176px, 220px) minmax(0, 1fr) minmax(164px, 196px);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.problemNavigation,
+.problemContent,
+.problemActions {
+  min-width: 0;
+}
+
+.problemNavigation,
+.problemActions {
+  position: sticky;
+  top: var(--space-4);
+}
+
+@media (max-width: 960px) {
+  .problemLayout {
+    grid-template-columns: minmax(148px, 188px) minmax(0, 1fr);
+  }
+
+  .problemActions {
+    position: static;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .problemLayout {
+    display: block;
+  }
+
+  .problemNavigation {
+    position: static;
+    overflow-x: auto;
+    margin-bottom: var(--space-3);
+  }
+
+  .problemActions {
+    margin-top: var(--space-3);
+  }
+}
+
+
+
+.rankScroll {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.rankTable {
+  min-width: max-content;
+}
+
+.rankStickyPosition,
+.rankStickyParticipant {
+  position: sticky;
+  z-index: 2;
+  background: var(--bg-primary);
+}
+
+.rankStickyPosition {
+  left: 0;
+  width: 52px;
+  text-align: center;
+}
+
+.rankStickyParticipant {
+  left: 52px;
+  width: 224px;
+}
+
+.rankUser {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.rankUser > span {
+  min-width: 0;
+  display: grid;
+  text-align: left;
+}
+
+.rankUser small,
+.rankProblemHeader small,
+.rankCellButton small {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.rankProblemHeader,
+.rankCellButton {
+  width: 88px;
+  min-height: 48px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.rankSummaryCell,
+.rankResultCell {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rankResultCell[data-tone='full'] {
+  background: var(--success-light);
+  color: var(--success-text);
+}
+
+.rankResultCell[data-tone='first'] {
+  background: var(--success);
+  color: var(--text-inverse);
+}
+
+.rankResultCell[data-tone='partial'] {
+  background: var(--warning-light);
+  color: var(--warning-text);
+}
+
+.rankResultCell[data-tone='failed'] {
+  background: var(--error-light);
+  color: var(--error-text);
+}
+
+.rankResultCell[data-tone='pending'] {
+  background: var(--info-light);
+  color: var(--info-text);
+}
+
+.rankCurrent .rankStickyPosition,
+.rankCurrent .rankStickyParticipant {
+  background: var(--info-light);
+}
+
+.rankStickyPosition[data-medal='1'] {
+  color: var(--medal-gold);
+  font-weight: 700;
+}
+
+.rankStickyPosition[data-medal='2'] {
+  color: var(--medal-silver);
+  font-weight: 700;
+}
+
+.rankStickyPosition[data-medal='3'] {
+  color: var(--medal-bronze);
+  font-weight: 700;
+}
+
+.submissionSurface {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.submissionScroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.loading {
+  opacity: .6;
+}
+
+.emptyCell {
+  padding: var(--space-8) !important;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.problemIdentity,
+.userIdentity,
+.userIdentity > span {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.problemIdentity,
+.userIdentity > span {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.problemIdentity small,
+.userIdentity small,
+.counted {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.resultText {
+  color: var(--text-secondary);
+}
+
+.resultText[data-tone='success'] {
+  color: var(--success-text);
+}
+
+.resultText[data-tone='danger'] {
+  color: var(--error-text);
+}
+
+.resultText[data-tone='warning'] {
+  color: var(--warning-text);
+}
+
+.resultText[data-tone='pending'] {
+  color: var(--info-text);
+}
+
+.counted {
+  display: block;
+  margin-top: 2px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.resourceList {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.resourceSection {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.resourceHeader {
+  min-height: 48px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.resourceHeader > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.resourceHeader span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.markdown {
+  padding: var(--space-5);
+}
+
+.pdfLink {
+  display: block;
+  padding: var(--space-5);
+  color: var(--primary);
+}
+
+.attachmentList {
+  display: grid;
+}
+
+.attachmentRow {
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.attachmentRow:first-child {
+  border-top: 0;
+}
+
+.attachmentRow > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.attachmentRow strong,
+.attachmentRow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachmentRow small,
+.empty {
+  color: var(--text-secondary);
+}
+
+.empty {
+  padding: var(--space-8) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}

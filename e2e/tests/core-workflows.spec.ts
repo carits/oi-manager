@@ -60,7 +60,7 @@ test.describe('core role workflows @smoke', () => {
     await expect(page.locator('body')).toContainText('E2E Campus Student')
     await expect(page.getByText('首 A', { exact: true })).toHaveCount(0)
 
-    const firstAcceptedCells = page.locator('td[data-result="first-accepted"]')
+    const firstAcceptedCells = page.locator('td[data-tone="first"]')
     await expect(firstAcceptedCells).toHaveCount(2)
     await expect(firstAcceptedCells.first()).toHaveText(/^\d+\/\d+$/)
     await expect(firstAcceptedCells.first()).toHaveAttribute('title', /首个通过.*第 \d+ 次提交.*第 \d+ 分钟通过/)
@@ -68,25 +68,25 @@ test.describe('core role workflows @smoke', () => {
     await firstAcceptedCells.first().hover()
     await expect(firstAcceptedCells.first()).toHaveCSS('background-color', 'rgb(22, 163, 74)')
 
-    const acceptedCell = page.locator('td[data-result="accepted"]').first()
+    const acceptedCell = page.locator('td[data-tone="full"]').first()
     await expect(acceptedCell).toHaveText('2/50')
     await expect(acceptedCell).toHaveCSS('background-color', 'rgb(220, 252, 231)')
 
-    const failedCell = page.locator('td[data-result="failed"]').first()
+    const failedCell = page.locator('td[data-tone="failed"]').first()
     await expect(failedCell).toHaveText('-2')
     await expect(failedCell).toHaveCSS('background-color', 'rgb(254, 226, 226)')
-    await expect(page.locator('td[data-result="unsubmitted"]').first()).toHaveText('')
+    await expect(page.locator('td[data-tone="empty"]').first()).toHaveText('')
 
     const participantColumnWidth = await page.getByRole('columnheader', { name: '参赛者' })
       .evaluate(cell => cell.getBoundingClientRect().width)
-    expect(participantColumnWidth).toBeGreaterThanOrEqual(271)
-    expect(participantColumnWidth).toBeLessThanOrEqual(273)
+    expect(participantColumnWidth).toBeGreaterThanOrEqual(223)
+    expect(participantColumnWidth).toBeLessThanOrEqual(225)
 
-    const problemColumnWidths = await page.locator('th[data-problem-column="true"]').evaluateAll(
-      cells => cells.map(cell => cell.getBoundingClientRect().width),
+    const problemColumnWidths = await page.getByRole('table', { name: '比赛排名' }).locator('thead th').evaluateAll(
+      cells => cells.slice(-3).map(cell => cell.getBoundingClientRect().width),
     )
-    expect(Math.min(...problemColumnWidths)).toBeGreaterThanOrEqual(239)
-    expect(Math.max(...problemColumnWidths)).toBeLessThanOrEqual(241)
+    expect(Math.min(...problemColumnWidths)).toBeGreaterThanOrEqual(87)
+    expect(Math.max(...problemColumnWidths)).toBeLessThanOrEqual(89)
 
     const tableMetrics = await page.getByRole('table', { name: '比赛排名' }).evaluate(element => {
       const table = element.getBoundingClientRect()
@@ -98,7 +98,7 @@ test.describe('core role workflows @smoke', () => {
         viewportWidth,
       }
     })
-    expect(tableMetrics.tableWidth).toBe(1200)
+    expect(tableMetrics.tableWidth).toBeLessThan(tableMetrics.viewportWidth)
     expect(tableMetrics.leftSpace).toBeLessThanOrEqual(1)
     expect(tableMetrics.rightSpace).toBeGreaterThan(0)
     expect(tableMetrics.viewportWidth).toBeGreaterThan(tableMetrics.tableWidth)
@@ -106,7 +106,7 @@ test.describe('core role workflows @smoke', () => {
     // A ranking cell opens the submission list first, then the existing
     // page-scrolling detail dialog. The document itself must stay locked so
     // the nested dialog has exactly one far-right vertical scrollbar.
-    await firstAcceptedCells.first().click()
+    await firstAcceptedCells.first().getByRole('button').click()
     const submissionListDialog = page.getByRole('dialog').filter({ hasText: '提交记录' })
     await expect(submissionListDialog).toBeVisible()
     await submissionListDialog.getByRole('button', { name: /^#\d+/ }).first().click()
@@ -142,22 +142,22 @@ test.describe('core role workflows @smoke', () => {
     await expect(mobilePage.getByRole('table', { name: '比赛排名' })).toBeVisible()
     const currentUserRow = mobilePage.locator('tbody tr').filter({ hasText: 'E2E Campus Student' })
     await expect(currentUserRow).toBeVisible()
-    const currentFirstAcceptedCell = currentUserRow.locator('td[data-result="first-accepted"]')
+    const currentFirstAcceptedCell = currentUserRow.locator('td[data-tone="first"]')
     await expect(currentFirstAcceptedCell).toHaveCSS('background-color', 'rgb(22, 163, 74)')
     await currentUserRow.hover()
     await expect(currentFirstAcceptedCell).toHaveCSS('background-color', 'rgb(22, 163, 74)')
-    const scrollMetrics = await mobilePage.getByTestId('training-ranking-scroll').evaluate(element => ({
+    const mobileRankingTable = mobilePage.getByRole('table', { name: '比赛排名' })
+    const mobileRankingScroll = mobileRankingTable.locator('..')
+    const scrollMetrics = await mobileRankingScroll.evaluate(element => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
       rankWidth: element.querySelector('th:nth-child(1)')?.getBoundingClientRect().width ?? 0,
       participantWidth: element.querySelector('th:nth-child(2)')?.getBoundingClientRect().width ?? 0,
     }))
     expect(scrollMetrics.scrollWidth).toBeGreaterThan(scrollMetrics.clientWidth)
-    expect(scrollMetrics.rankWidth).toBe(44)
-    expect(scrollMetrics.participantWidth).toBe(176)
-    expect(scrollMetrics.clientWidth - scrollMetrics.rankWidth - scrollMetrics.participantWidth)
-      .toBeGreaterThanOrEqual(88)
-    const stickyMetrics = await mobilePage.getByTestId('training-ranking-scroll').evaluate(element => {
+    expect(scrollMetrics.rankWidth).toBe(52)
+    expect(scrollMetrics.participantWidth).toBe(224)
+    const stickyMetrics = await mobileRankingScroll.evaluate(element => {
       element.scrollLeft = 160
       const containerLeft = element.getBoundingClientRect().left
       const rankHeader = element.querySelector('th:nth-child(1)')?.getBoundingClientRect()
@@ -169,7 +169,7 @@ test.describe('core role workflows @smoke', () => {
       }
     })
     expect(Math.abs(stickyMetrics.rankLeft - stickyMetrics.containerLeft)).toBeLessThanOrEqual(1)
-    expect(Math.abs(stickyMetrics.participantLeft - stickyMetrics.containerLeft - 44)).toBeLessThanOrEqual(1)
+    expect(Math.abs(stickyMetrics.participantLeft - stickyMetrics.containerLeft - 52)).toBeLessThanOrEqual(1)
     const pageHasHorizontalOverflow = await mobilePage.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     )

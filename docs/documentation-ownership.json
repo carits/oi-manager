@@ -220,6 +220,7 @@
       "description": "全局前端架构、共享组件和表达边界",
       "paths": [
         "apps/web/src/components/**",
+        "apps/web/src/features/activity-content/**",
         "apps/web/src/features/feature-contracts.test.ts",
         "apps/web/src/styles/**",
         "apps/web/src/hooks/**",
@@ -228,7 +229,9 @@
       "primaryDoc": "docs/development/FRONTEND.md",
       "relatedDocs": [
         "docs/development/UI_PRESENTATION.md",
-        "docs/development/DESIGN_SYSTEM.md"
+        "docs/development/DESIGN_SYSTEM.md",
+        "docs/architecture/modules/TRAININGS.md",
+        "docs/architecture/modules/CONTESTS.md"
       ]
     },
     "database": {

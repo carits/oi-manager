@@ -26,6 +26,12 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 - 题目列表、题面、题解、附件和评测记录必须使用同一比赛题目身份规则。
 - 比赛运行使用 Stable 测试数据槽；比赛开始后的测试数据隔离规则见 [评测机与提交](../JUDGE_AND_SUBMISSIONS.md)。
 
+## 统一内容区
+
+比赛详情使用 `apps/web/src/features/activity-content` 提供的固定五个 Tab：`题目 / 提交记录 / 题解 / 附件 / 排名`。比赛模块保留 Contest 权限、来源隐藏、OI 赛中脱敏、Rating 与业务筛选适配，共享层负责三栏题面、提交表、资源列表和排名矩阵的实际呈现。
+
+共享化不得削弱既有行为：参赛者资料链接、语言与评测 ID 打开详情、OI/IOI/ICPC 成绩色彩、ICPC 首 A、当前用户、前三名以及最终 Rating 变化均继续展示；没有提交的单元格不得伪装为可查看提交。
+
 ## 赛制与排名
 
 OI、IOI 与 ICPC 共享比赛、题目和参与关系骨架，差异只存在于结果可见性和排名聚合：

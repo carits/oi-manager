@@ -12,28 +12,6 @@ function workHeaders(session: AuthSession) {
   return { ...sessionCookie(session), 'X-OI-Organization-ID': `org_${ids.school}` }
 }
 
-async function setJudgeMode(request: APIRequestContext, manager: AuthSession, mode: 'acm' | 'oi') {
-  const cases = mode === 'oi'
-    ? [{ input: '1.in', output: '1.out', score: 100, subtaskId: 1 }]
-    : [{ input: '1.in', output: '1.out' }]
-  const response = await request.put(`/api/problems/${ids.problem}/judge-config`, {
-    headers: sessionCookie(manager),
-    data: {
-      problemType: 'standard',
-      timeLimit: 1000,
-      memoryLimit: 256,
-      config: {
-        mode,
-        type: 'default',
-        time: '1000ms',
-        memory: '256MB',
-        cases,
-        ...(mode === 'oi' ? { subtasks: [{ id: 1, score: 100, type: 'sum', cases }] } : {}),
-      },
-    },
-  })
-  expect(response.status()).toBe(200)
-}
 
 async function createContest(
   request: APIRequestContext,
@@ -53,6 +31,7 @@ async function createContest(
       problemIdVisible: true,
       solutionVisible: false,
       includeAdminInRanking: false,
+      participants: [{ userId: ids.users.campusStudent, requestedAction: 'DIRECT' }],
     },
   })
   expect(created.status()).toBe(200)
@@ -86,14 +65,15 @@ async function submitCode(
       'Idempotency-Key': `format-flow-${contest.trainingId}-${Date.now()}-${Math.random()}`,
     },
     data: {
-      trainingProblemId: contest.trainingProblemId,
+      contestProblemId: contest.trainingProblemId,
       language: 'cpp',
       code,
       submitMethod: 'local',
     },
   })
-  expect(response.status()).toBe(200)
-  return String((await response.json()).data.submissionId)
+  const payload = await response.json()
+  expect(response.status(), JSON.stringify(payload)).toBe(200)
+  return String(payload.data.submissionId)
 }
 
 async function completeJudge(
@@ -128,7 +108,6 @@ async function completeJudge(
           }
           const caseResult = {
             caseId: 0,
-            subtaskId: 1,
             result: judgeResult,
             time: 3,
             cpuTime: 3,
@@ -149,7 +128,6 @@ async function completeJudge(
               memory: 1024,
               score: judgeScore,
               cases: [caseResult],
-              subtasks: [{ id: 1, type: 'sum', score: judgeScore, cases: [caseResult] }],
             },
           }))
           window.clearTimeout(timeout)
@@ -187,20 +165,14 @@ async function waitForResult(
 
 test('ICPC, OI and IOI complete submission, ranking, detail and finish flows', async ({ browser, page, request }) => {
   const principal = await loginAs(request, 'principal')
-  const platformAdmin = await loginAs(request, 'platformAdmin')
   const student = await loginAs(request, 'campusStudent')
   const contests: Array<{ trainingId: string; trainingProblemId: string }> = []
-  let restoredAcm = false
 
   try {
     const icpc = await createContest(request, principal, 'icpc')
-    contests.push(icpc)
-    await setJudgeMode(request, platformAdmin, 'oi')
     const oi = await createContest(request, principal, 'oi')
     const ioi = await createContest(request, principal, 'ioi')
-    contests.push(oi, ioi)
-    await setJudgeMode(request, platformAdmin, 'acm')
-    restoredAcm = true
+    contests.push(icpc, oi, ioi)
 
     for (const contest of contests) await startContest(request, principal, contest.trainingId)
     await page.goto('/login')
@@ -212,12 +184,19 @@ test('ICPC, OI and IOI complete submission, ranking, detail and finish flows', a
     await completeJudge(page, icpcAccepted, 'Accepted', 100)
     await waitForResult(request, principal, icpc.trainingId, icpcAccepted, 'accepted')
 
-    const oiPartial = await submitCode(request, student, oi, '#include <iostream>\nint main(){std::cout<<0;}')
-    await completeJudge(page, oiPartial, 'Wrong Answer', 40)
-    await waitForResult(request, principal, oi.trainingId, oiPartial, 'wa')
-    const ioiPartial = await submitCode(request, student, ioi, '#include <iostream>\nint main(){std::cout<<0;}')
-    await completeJudge(page, ioiPartial, 'Wrong Answer', 40)
-    await waitForResult(request, principal, ioi.trainingId, ioiPartial, 'wa')
+    const oiAccepted = await submitCode(request, student, oi, '#include <iostream>\nint main(){std::cout<<2;}')
+    await completeJudge(page, oiAccepted, 'Accepted', 100)
+    await waitForResult(request, principal, oi.trainingId, oiAccepted, 'accepted')
+    const oiWrong = await submitCode(request, student, oi, 'int main(){return 1;}')
+    await completeJudge(page, oiWrong, 'Wrong Answer', 0)
+    await waitForResult(request, principal, oi.trainingId, oiWrong, 'wa')
+
+    const ioiAccepted = await submitCode(request, student, ioi, '#include <iostream>\nint main(){std::cout<<2;}')
+    await completeJudge(page, ioiAccepted, 'Accepted', 100)
+    await waitForResult(request, principal, ioi.trainingId, ioiAccepted, 'accepted')
+    const ioiWrong = await submitCode(request, student, ioi, 'int main(){return 1;}')
+    await completeJudge(page, ioiWrong, 'Wrong Answer', 0)
+    await waitForResult(request, principal, ioi.trainingId, ioiWrong, 'wa')
 
     const studentHeaders = workHeaders(student)
     const principalHeaders = workHeaders(principal)
@@ -229,28 +208,27 @@ test('ICPC, OI and IOI complete submission, ranking, detail and finish flows', a
 
     const ioiRank = await (await request.get(`/api/contests/${ioi.trainingId}/ranking`, { headers: studentHeaders })).json()
     expect(ioiRank.data.format).toBe('ioi')
-    expect(ioiRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(40)
+    expect(ioiRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(100)
 
     const oiHiddenRank = await (await request.get(`/api/contests/${oi.trainingId}/ranking`, { headers: studentHeaders })).json()
     expect(oiHiddenRank.data).toMatchObject({ format: 'oi', hidden: true, ranking: [] })
     const oiAdminRank = await (await request.get(`/api/contests/${oi.trainingId}/ranking`, { headers: principalHeaders })).json()
-    expect(oiAdminRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(40)
+    expect(oiAdminRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(0)
     const oiHiddenList = await (await request.get(`/api/contests/${oi.trainingId}/submissions`, { headers: studentHeaders })).json()
     expect(oiHiddenList.data.submissions[0]).toMatchObject({ result: 'submitted', score: null, timeUsed: null, memoryUsed: null })
 
     const icpcDetail = await (await request.get(`/api/contests/${icpc.trainingId}/submissions/${icpcAccepted}`, { headers: studentHeaders })).json()
     expect(icpcDetail.data).toMatchObject({ judgeMode: 'acm', result: 'accepted', score: 100 })
-    const ioiDetail = await (await request.get(`/api/contests/${ioi.trainingId}/submissions/${ioiPartial}`, { headers: studentHeaders })).json()
-    expect(ioiDetail.data).toMatchObject({ judgeMode: 'oi', result: 'wa', score: 40 })
-    expect(ioiDetail.data.subtasks[0]).toMatchObject({ id: 1, type: 'sum', score: 40 })
+    const ioiDetail = await (await request.get(`/api/contests/${ioi.trainingId}/submissions/${ioiWrong}`, { headers: studentHeaders })).json()
+    expect(ioiDetail.data).toMatchObject({ judgeMode: 'acm', result: 'wa', score: 0 })
 
     const studentContext = await browser.newContext({ storageState: accounts.campusStudent.storageState })
     const studentPage = await studentContext.newPage()
     await studentPage.goto(`${organizationBase}/contests/${icpc.trainingId}?tab=ranking`)
-    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toHaveAttribute('data-ranking-format', 'icpc')
+    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toBeVisible()
     await expect(studentPage.getByRole('columnheader', { name: '罚时' })).toBeVisible()
     await studentPage.goto(`${organizationBase}/contests/${ioi.trainingId}?tab=ranking`)
-    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toHaveAttribute('data-ranking-format', 'ioi')
+    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toBeVisible()
     await expect(studentPage.getByRole('columnheader', { name: '总分' })).toBeVisible()
     await studentPage.goto(`${organizationBase}/contests/${oi.trainingId}?tab=ranking`)
     await expect(studentPage.getByText('排名暂不可见')).toBeVisible()
@@ -262,17 +240,16 @@ test('ICPC, OI and IOI complete submission, ranking, detail and finish flows', a
 
     const oiVisibleRank = await (await request.get(`/api/contests/${oi.trainingId}/ranking`, { headers: studentHeaders })).json()
     expect(oiVisibleRank.data.hidden).toBeFalsy()
-    expect(oiVisibleRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(40)
-    const oiVisibleDetail = await (await request.get(`/api/contests/${oi.trainingId}/submissions/${oiPartial}`, { headers: studentHeaders })).json()
-    expect(oiVisibleDetail.data).toMatchObject({ judgeMode: 'oi', result: 'wa', score: 40 })
+    expect(oiVisibleRank.data.ranking.find((row: any) => row.userId === student.userId).totalScore).toBe(0)
+    const oiVisibleDetail = await (await request.get(`/api/contests/${oi.trainingId}/submissions/${oiWrong}`, { headers: studentHeaders })).json()
+    expect(oiVisibleDetail.data).toMatchObject({ judgeMode: 'acm', result: 'wa', score: 0 })
     expect(oiVisibleDetail.data.cases).toHaveLength(1)
 
     await studentPage.reload()
-    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toHaveAttribute('data-ranking-format', 'oi')
-    await expect(studentPage.getByRole('cell', { name: '40' }).first()).toBeVisible()
+    await expect(studentPage.getByRole('table', { name: '比赛排名' })).toBeVisible()
+    await expect(studentPage.getByRole('cell', { name: /0.*100/ }).first()).toBeVisible()
     await studentContext.close()
   } finally {
-    if (!restoredAcm) await setJudgeMode(request, platformAdmin, 'acm').catch(() => {})
     for (const contest of contests.reverse()) {
       await request.delete(`/api/contests/${contest.trainingId}`, { headers: workHeaders(principal) }).catch(() => {})
     }

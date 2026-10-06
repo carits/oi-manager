@@ -3,6 +3,7 @@
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Clock3, Edit3, Focus, Layers3, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -15,6 +16,11 @@ import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { resourceHref } from '@/features/workspace/model/workspaceRouting'
 import { SubmissionCodeEditor, SubmissionDetailModal, SubmissionIoFields, type SubmissionIoValue } from '@/features/submission'
+import { useAuth } from '@/features/auth'
+import {
+  ActivityContentTabs,
+  type ActivityContentTab,
+} from '@/features/activity-content'
 import {
   createTrainingStage,
   deleteTrainingStage,
@@ -22,7 +28,6 @@ import {
   executeTrainingStageCommand,
   getTrainingDraft,
   getTrainingPeerProgress,
-  getTrainingProblemSubmissions,
   getTrainingWorkspace,
   listAllManagedTrainingTeams,
   listTrainingParticipantCandidates,
@@ -43,14 +48,17 @@ import {
   type TrainingSetupParticipant,
 } from '../model/trainingSetupState'
 import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
-import { TrainingProblemReader } from './TrainingProblemReader'
+import {
+  TrainingAttachmentPanel,
+  TrainingProblemPanel,
+  TrainingSolutionPanel,
+} from './TrainingActivityContent'
+import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
 import styles from './TrainingEngine.module.css'
 import classroomStyles from './TrainingClassroom.module.css'
 
 type Ranking = Awaited<ReturnType<typeof getTrainingPeerProgress>>
-type RankingEntry = Ranking['entries'][number]
-type RankingProblem = Ranking['problems'][number]
 type SessionProblem = TrainingWorkspace['effectiveProblems'][number]
 type TrainingStage = TrainingWorkspace['session']['Rounds'][number]
 
@@ -147,18 +155,24 @@ function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | u
 
 export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const toast = useToast()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const { user, sessionKey } = useAuth()
   const [data, setData] = useState<TrainingWorkspace>()
   const [ranking, setRanking] = useState<Ranking>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState('')
-  const [viewStageId, setViewStageId] = useState('')
-  const [viewGroupId, setViewGroupId] = useState('')
-  const viewStageIdRef = useRef('')
-  const viewGroupIdRef = useRef('')
+  const [viewStageId, setViewStageId] = useState(() => searchParams.get('stage') || '')
+  const [viewGroupId, setViewGroupId] = useState(() => searchParams.get('group') || '')
+  const viewStageIdRef = useRef(searchParams.get('stage') || '')
+  const viewGroupIdRef = useRef(searchParams.get('group') || '')
   const activeFocusRef = useRef(false)
   const [rankingError, setRankingError] = useState('')
-  const [selectedId, setSelectedId] = useState('')
+  const [rankingKeyword, setRankingKeyword] = useState('')
+  const [rankingPage, setRankingPage] = useState(1)
+  const [selectedId, setSelectedId] = useState(() => searchParams.get('problem') || '')
   const [code, setCode] = useState('')
   const [language, setLanguage] = useState('cpp17')
   const [draftRevision, setDraftRevision] = useState<number>()
@@ -192,10 +206,16 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [focusProblemId, setFocusProblemId] = useState('')
   const [focusScope, setFocusScope] = useState<'GROUP' | 'ALL'>('GROUP')
   const [focusGroupId, setFocusGroupId] = useState('')
-  const [classroomTab, setClassroomTab] = useState<'problem' | 'progress'>('problem')
-  const [submissionScope, setSubmissionScope] = useState<{ userId: string; sessionProblemId: string; title: string }>()
-  const [submissionList, setSubmissionList] = useState<Awaited<ReturnType<typeof getTrainingProblemSubmissions>>>()
-  const [submissionListError, setSubmissionListError] = useState('')
+  const requestedTab = searchParams.get('tab') as ActivityContentTab | null
+  const [classroomTab, setClassroomTab] = useState<ActivityContentTab>(
+    ['problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(requestedTab || '')
+      ? requestedTab!
+      : 'problems',
+  )
+  const [submitOpen, setSubmitOpen] = useState(false)
+  const submitOpenRef = useRef(false)
+  useEffect(() => { submitOpenRef.current = submitOpen }, [submitOpen])
+  const [submissionFilter, setSubmissionFilter] = useState<{ userId?: string; sessionProblemId?: string; key: number }>({ key: 0 })
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
@@ -205,6 +225,19 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     trainingStageDraftFingerprint(stageName, durationMinutes, groups) !== stageBaseline
     || Object.values(blockedByGroup).some(Boolean)
   ))
+
+  const navigateActivity = useCallback((
+    patch: Partial<{ tab: ActivityContentTab; stage: string; group: string; problem: string }>,
+    mode: 'push' | 'replace' = 'push',
+  ) => {
+    const next = new URLSearchParams(searchParams.toString())
+    for (const [key, value] of Object.entries(patch)) {
+      if (!value || (key === 'tab' && value === 'problems')) next.delete(key)
+      else next.set(key, value)
+    }
+    const href = `${pathname}${next.size ? `?${next}` : ''}`
+    mode === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
+  }, [pathname, router, searchParams])
 
   const refresh = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -243,7 +276,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         : ''
       const focusJustEnded = activeFocusRef.current && !activeFocus
       activeFocusRef.current = activeFocus
-      setSelectedId(current => focusedProblemId
+      setSelectedId(current => submitOpenRef.current
+        ? current
+        : focusedProblemId
         || (focusJustEnded && workspace.participant?.currentSessionProblemId ? workspace.participant.currentSessionProblemId : '')
         || (viewedProblems.some(problem => problem.id === current)
           ? current
@@ -286,6 +321,51 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const displayedProblems = useMemo(() => stageProblems(displayedStage, displayedGroup?.id), [displayedGroup?.id, displayedStage])
   const selected = useMemo(() => displayedProblems.find(problem => problem.id === selectedId), [displayedProblems, selectedId])
   const selectedProblemId = selected?.id || ''
+
+  useEffect(() => {
+    const urlTab = searchParams.get('tab')
+    const normalizedTab = ['problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
+      ? urlTab as ActivityContentTab
+      : 'problems'
+    setClassroomTab(normalizedTab)
+    const urlStageId = searchParams.get('stage')
+    const urlStage = visibleStages.find(stage => stage.id === urlStageId)
+    if (urlStage) {
+      const urlGroupId = searchParams.get('group')
+      const nextGroupId = urlStage.Groups.some(group => group.id === urlGroupId)
+        ? urlGroupId!
+        : urlStage.Groups[0]?.id || ''
+      const urlProblemId = searchParams.get('problem')
+      const nextProblemId = stageProblems(urlStage, nextGroupId).some(problem => problem.id === urlProblemId)
+        ? urlProblemId!
+        : stageProblems(urlStage, nextGroupId)[0]?.id || ''
+      const scopeChanged = urlStage.id !== viewStageIdRef.current || nextGroupId !== viewGroupIdRef.current
+      if (scopeChanged) {
+        viewStageIdRef.current = urlStage.id
+        viewGroupIdRef.current = nextGroupId
+        setViewStageId(urlStage.id)
+        setViewGroupId(nextGroupId)
+        setSubmitOpen(false)
+        setSubmissionDetailId(null)
+      }
+      setSelectedId(current => current === nextProblemId ? current : nextProblemId)
+    }
+  }, [searchParams, visibleStages])
+
+  useEffect(() => {
+    if (!data || !viewStageId || !viewGroupId) return
+    const next = new URLSearchParams(searchParams.toString())
+    next.set('stage', viewStageId)
+    next.set('group', viewGroupId)
+    if (selectedProblemId) next.set('problem', selectedProblemId)
+    else next.delete('problem')
+    if (classroomTab === 'problems') next.delete('tab')
+    else next.set('tab', classroomTab)
+    if (next.toString() !== searchParams.toString()) {
+      router.replace(`${pathname}?${next}`, { scroll: false })
+    }
+  }, [classroomTab, data, pathname, router, searchParams, selectedProblemId, viewGroupId, viewStageId])
+
   const currentStage = data?.session.currentRound
   const nextStage = currentStage
     ? data?.session.Rounds.find(stage => stage.orderIndex > currentStage.orderIndex && stage.lifecycle === 'PENDING')
@@ -342,7 +422,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     setRankingError('')
     if (!data || !displayedStage || !displayedGroup) return
     let active = true
-    void getTrainingPeerProgress(sessionId, displayedStage.id, displayedGroup.id).then(result => {
+    void getTrainingPeerProgress(sessionId, displayedStage.id, displayedGroup.id, {
+      keyword: rankingKeyword || undefined,
+      page: rankingPage,
+      pageSize: 50,
+    }).then(result => {
       if (!active) return
       setRanking(result)
     }).catch(error => {
@@ -351,10 +435,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setRankingError(publicErrorMessage(error, `${displayedGroup.name}进度暂不可用`))
     })
     return () => { active = false }
-  }, [data, displayedGroup, displayedStage, sessionId])
+  }, [data, displayedGroup, displayedStage, rankingKeyword, rankingPage, sessionId])
 
   useEffect(() => {
-    const identity = !data?.manager && selectedProblemId ? `${sessionId}:${selectedProblemId}` : ''
+    const identity = !data?.manager && selectedProblemId
+      ? `${user?.userId || sessionKey || 'account'}:${data?.session.organizationId || 'personal'}:${sessionId}:${selectedProblemId}`
+      : ''
     draftIdentityRef.current = identity
     const cached = identity ? draftMemoryRef.current[identity] : undefined
     draftDirtyRef.current = Boolean(cached)
@@ -375,7 +461,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '代码草稿加载失败'))
     })
     return () => { active = false }
-  }, [data?.manager, selectedProblemId, sessionId, toast])
+  }, [data?.manager, data?.session.organizationId, selectedProblemId, sessionId, sessionKey, toast, user?.userId])
 
   const rememberDraft = (next: { code: string; language: string; io: SubmissionIoValue }) => {
     if (draftIdentityRef.current) draftMemoryRef.current[draftIdentityRef.current] = next
@@ -526,15 +612,31 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
 
   const saveDraft = async () => {
     if (!selected || !canEditDraft) return
+    const identity = draftIdentityRef.current
+    const sent = { code, language, io: { ...io } }
     await run('draft', async () => {
       const saved = await saveTrainingDraft(sessionId, selected.id, {
-        code, language, inputFilename: io.inputFilename, outputFilename: io.outputFilename,
-        expectedRevision: draftRevision, editorFocused: true,
+        code: sent.code,
+        language: sent.language,
+        inputFilename: sent.io.inputFilename,
+        outputFilename: sent.io.outputFilename,
+        expectedRevision: draftRevision,
+        editorFocused: true,
       })
       if (!saved.ok) throw saved.error
-      setDraftRevision(saved.data.revision)
-      delete draftMemoryRef.current[draftIdentityRef.current]
-      draftDirtyRef.current = false
+      if (draftIdentityRef.current === identity) {
+        setDraftRevision(saved.data.revision)
+        const latest = draftMemoryRef.current[identity]
+        const unchanged = latest
+          && latest.code === sent.code
+          && latest.language === sent.language
+          && latest.io.inputFilename === sent.io.inputFilename
+          && latest.io.outputFilename === sent.io.outputFilename
+        if (unchanged) {
+          delete draftMemoryRef.current[identity]
+          draftDirtyRef.current = false
+        }
+      }
       return saved
     }, '草稿已保存')
   }
@@ -579,28 +681,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     setFocusOpen(true)
   }
 
-  const openCellSubmissions = async (entry: RankingEntry, problem: RankingProblem) => {
-    if (!displayedStage || !displayedGroup) return
-    setSubmissionScope({
-      userId: entry.user.id,
-      sessionProblemId: problem.sessionProblemId,
-      title: `${entry.user.displayName} · ${problem.alias || problem.title}`,
-    })
-    setSubmissionList(undefined)
-    setSubmissionListError('')
-    try {
-      const result = await getTrainingProblemSubmissions(sessionId, {
-        stageId: displayedStage.id,
-        groupId: displayedGroup.id,
-        userId: entry.user.id,
-        sessionProblemId: problem.sessionProblemId,
-      })
-      setSubmissionList(result)
-    } catch (error) {
-      setSubmissionListError(publicErrorMessage(error, '提交记录加载失败'))
-    }
-  }
-
   const submissionHref = (submissionId: number) => resourceHref('submission', data.session.organizationId
     ? { workspace: 'organization', organizationId: data.session.organizationId, accountRole: 'user' }
     : { workspace: 'personal', accountRole: 'user' }, submissionId)
@@ -630,7 +710,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </Section>}
 
     {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方分组标签统一控制题目和排名的查看范围。" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
-      <div className={styles.stageTimeline}>
+      <details className={styles.stageManagement}>
+        <summary>管理全部阶段（{data.session.Rounds.length}）</summary>
+        <div className={styles.stageTimeline}>
         {data.session.Rounds.map(stage => <article className={styles.stageTimelineItem} key={stage.id}>
           <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
           <div className={styles.stageActions}>
@@ -644,7 +726,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             {stage.lifecycle === 'PENDING' && <Button size="sm" variant="ghost" onClick={() => setDeleteStageId(stage.id)}>删除</Button>}
           </div>
         </article>)}
-      </div>
+        </div>
+      </details>
     </Section>}
 
     <Section>
@@ -662,11 +745,16 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           aria-selected={stage.id === displayedStage?.id}
           onClick={() => {
             const nextGroupId = stage.Groups[0]?.id || ''
+            const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
             viewStageIdRef.current = stage.id
             viewGroupIdRef.current = nextGroupId
             setViewStageId(stage.id)
             setViewGroupId(nextGroupId)
-            setSelectedId(stageProblems(stage, nextGroupId)[0]?.id || '')
+            setSelectedId(nextProblemId)
+            setRankingPage(1)
+            setSubmitOpen(false)
+            setSubmissionDetailId(null)
+            navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
           }}
         >{stage.name} · {stageStatusText[stage.lifecycle]}</Button>)}
       </div>}
@@ -679,61 +767,119 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           role="tab"
           aria-selected={group.id === displayedGroup?.id}
           onClick={() => {
+            const nextProblemId = stageProblems(displayedStage, group.id)[0]?.id || ''
             viewGroupIdRef.current = group.id
             setViewGroupId(group.id)
-            setSelectedId(stageProblems(displayedStage, group.id)[0]?.id || '')
+            setSelectedId(nextProblemId)
+            setRankingPage(1)
+            setSubmitOpen(false)
+            setSubmissionDetailId(null)
+            navigateActivity({ stage: displayedStage.id, group: group.id, problem: nextProblemId })
           }}
         >{group.name} · {group.format}</Button>)}
       </div>}
     </Section>
 
-    <div className={classroomStyles.classroomTabs} role="tablist" aria-label="课堂内容">
-      <Button type="button" variant={classroomTab === 'problem' ? 'primary' : 'text'} role="tab" aria-selected={classroomTab === 'problem'} onClick={() => setClassroomTab('problem')}>题目</Button>
-      <Button type="button" variant={classroomTab === 'progress' ? 'primary' : 'text'} role="tab" aria-selected={classroomTab === 'progress'} onClick={() => setClassroomTab('progress')}>排名与进度</Button>
+    <div className={classroomStyles.classroomTabs}>
+      <ActivityContentTabs
+        label="训练内容"
+        value={classroomTab}
+        onChange={tab => {
+          setClassroomTab(tab)
+          navigateActivity({ tab })
+        }}
+      />
     </div>
 
-    {classroomTab === 'problem' && <Section
-      title={displayedStage ? `${displayedStage.name}题目` : '题目'}
-      description={displayedProblems.length ? `${displayedGroup?.name || '当前分组'} · 共 ${displayedProblems.length} 题` : '当前查看范围没有可见题目'}
-      actions={data.manager && selected && viewingCurrentStage ? <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected.id)}>聚焦本组</Button> : undefined}
-    >
-      <div className={styles.problemTabs}>
-        {displayedProblems.map(problem => <Button key={problem.id} size="sm" variant={selectedId === problem.id ? 'primary' : 'secondary'} onClick={() => setSelectedId(problem.id)}>{problem.alias || problem.Problem.title}</Button>)}
-      </div>
-      {selected && displayedStage && displayedGroup ? <div className={styles.problemWorkspace}>
-        <div className={styles.problemWorkspaceHeader}>
-          {selectedReadOnly && <StatusBadge variant="neutral">{selectedReadOnlyLabel}</StatusBadge>}
-        </div>
-        <TrainingProblemReader
-          sessionId={sessionId}
-          stageId={displayedStage.id}
-          groupId={displayedGroup.id}
-          sessionProblemId={selected.id}
-        />
-        {!data.manager && <div className={styles.studentSubmissionWorkspace}>
-          <label className={styles.field}>语言<Select disabled={!canEditDraft} value={language} onChange={event => changeLanguage(event.target.value)}><option value="cpp17">C++ 17</option><option value="python3">Python 3</option></Select></label>
-          <SubmissionCodeEditor key={selected.id} value={code} language={language} draftKey={'training:' + sessionId + ':' + selected.id} onChange={changeCode} readOnly={!canEditDraft} />
-          <SubmissionIoFields value={io} onChange={changeIo} disabled={!canEditDraft} />
-          {canEditDraft && <div className={styles.workspaceActions}><Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'}>保存草稿</Button><Button onClick={() => void submit()} disabled={!canSubmit} loading={busy === 'submit'}>提交评测</Button></div>}
-          {recentSubmissionHref && visibleRecentSubmission && <p className={styles.stageEditorNotice}>最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Link href={recentSubmissionHref}>查看提交 #{visibleRecentSubmission.id}</Link></p>}
-        </div>}
-      </div> : <p className={styles.muted}>{displayedStage ? '当前分组没有题目。' : data.manager ? '当前没有可查看的阶段。' : '等待教师开始包含你的阶段。'}</p>}
-    </Section>}
+    {displayedStage && displayedGroup ? <>
+      {classroomTab === 'problems' && <TrainingProblemPanel
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+        selectedId={selectedId}
+        onSelect={problemId => {
+          setSelectedId(problemId)
+          navigateActivity({ problem: problemId })
+        }}
+        readOnlyLabel={selectedReadOnly ? selectedReadOnlyLabel : undefined}
+        actions={problem => <>
+          {!data.manager && <Button
+            disabled={!canEditDraft}
+            onClick={() => setSubmitOpen(true)}
+          >提交代码</Button>}
+          <Button variant="outline" onClick={() => {
+            setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, key: Date.now() })
+            setClassroomTab('submissions')
+            navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
+          }}>查看提交记录</Button>
+          {data.manager && viewingCurrentStage && <Button
+            variant="outline"
+            icon={<Focus size={16} />}
+            onClick={() => openFocus(problem.sessionProblemId)}
+          >聚焦本组</Button>}
+          {recentSubmissionHref && visibleRecentSubmission?.sessionProblemId === problem.sessionProblemId && <p className={styles.stageEditorNotice}>
+            最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Link href={recentSubmissionHref}>查看 #{visibleRecentSubmission.id}</Link>
+          </p>}
+        </>}
+      />}
 
-    {classroomTab === 'progress' && <Section
-      title={`${displayedGroup?.name || '组内'}排名与进度`}
-      description={ranking ? `${displayedStage?.name || '当前阶段'} · ${ranking.format} 赛制 · 成绩与提交状态分别展示` : rankingError || '当前查看范围暂无可见进度'}
-    >
-      {ranking ? <TrainingProgressMatrix
+      {classroomTab === 'submissions' && <TrainingSubmissionPanel
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+        problems={displayedStage.Assignments
+          .filter(item => item.groupId === displayedGroup.id && item.active)
+          .sort((left, right) => left.orderIndex - right.orderIndex)
+          .map(item => ({
+            id: item.sessionProblemId,
+            orderIndex: item.orderIndex,
+            alias: item.alias,
+            title: item.SessionProblem.titleSnapshot,
+          }))}
+        initialProblemId={submissionFilter.sessionProblemId}
+        initialUserId={submissionFilter.userId}
+        resetKey={submissionFilter.key}
+        onOpen={setSubmissionDetailId}
+      />}
+
+      {classroomTab === 'solutions' && <TrainingSolutionPanel
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+      />}
+
+      {classroomTab === 'attachments' && <TrainingAttachmentPanel
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+      />}
+
+      {classroomTab === 'ranking' && (ranking ? <TrainingProgressMatrix
+        sessionId={sessionId}
         ranking={ranking}
         manager={data.manager}
-        onOpenCell={(entry, problem) => void openCellSubmissions(entry, problem)}
+        currentUserId={data.participant?.userId}
+        onSearch={value => {
+          setRankingKeyword(value)
+          setRankingPage(1)
+        }}
+        onPageChange={setRankingPage}
+        onOpenCell={(entry, problem) => {
+          setSubmissionFilter({
+            userId: entry.user.id,
+            sessionProblemId: problem.sessionProblemId,
+            key: Date.now(),
+          })
+          setClassroomTab('submissions')
+          navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
+        }}
         onSelectProblem={problem => {
           setSelectedId(problem.sessionProblemId)
-          setClassroomTab('problem')
+          setClassroomTab('problems')
+          navigateActivity({ tab: 'problems', problem: problem.sessionProblemId })
         }}
-      /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>}
-    </Section>}
+      /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
+    </> : <p className={styles.muted}>{data.manager ? '当前没有可查看的阶段。' : '等待教师开始包含你的阶段。'}</p>}
 
     <FormDialog
       isOpen={stageOpen}
@@ -840,26 +986,39 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </FormDialog>
 
     <DetailDialog
-      isOpen={Boolean(submissionScope)}
-      onClose={() => { setSubmissionScope(undefined); setSubmissionList(undefined); setSubmissionListError('') }}
-      title={submissionScope?.title || '逐题提交记录'}
-      description={submissionList ? `${submissionList.user.displayName} · 共 ${submissionList.submissions.length} 次相关提交` : undefined}
+      isOpen={submitOpen && Boolean(selected)}
+      onClose={() => setSubmitOpen(false)}
+      title={selected ? `提交 · ${selected.alias || selected.Problem.title}` : '提交代码'}
+      description="代码只会提交到当前训练题目；提交不会清空编辑区或自动保存草稿。"
       size="xl"
     >
-      {submissionListError ? <p className={styles.stageEditorError}>{submissionListError}</p> : !submissionList ? <p className={styles.muted}>正在加载提交记录…</p> : !submissionList.submissions.length ? <p className={styles.muted}>这名学生在当前阶段及此前阶段尚未提交这道题。</p> : <div className={classroomStyles.submissionList}>
-        {submissionList.submissions.map(item => <div className={classroomStyles.submissionRow} key={item.id}>
-          <span><strong>提交 #{item.id}</strong><small>{item.stageName}{item.inViewedStage ? ' · 本阶段' : ' · 早前阶段'}</small></span>
-          <span>{trainingSubmissionStatus(item.status, item.result)}</span>
-          <span>{item.score == null ? '暂无分数' : `${item.score} 分`}</span>
-          <Button size="sm" variant="outline" onClick={() => setSubmissionDetailId(item.id)}>查看代码与评测</Button>
-        </div>)}
-      </div>}
+      {selected && <>
+        <label className={styles.field}>语言<Select disabled={!canEditDraft} value={language} onChange={event => changeLanguage(event.target.value)}>
+          <option value="cpp17">C++ 17</option>
+          <option value="python3">Python 3</option>
+        </Select></label>
+        <SubmissionCodeEditor
+          key={selected.id}
+          value={code}
+          language={language}
+          draftKey={`${user?.userId || sessionKey || 'account'}:${data.session.organizationId || 'personal'}:training:${sessionId}:${selected.id}:${language}`}
+          onChange={changeCode}
+          readOnly={!canEditDraft}
+          minHeight={360}
+        />
+        <SubmissionIoFields value={io} onChange={changeIo} disabled={!canEditDraft} />
+        <div className={styles.workspaceActions}>
+          <Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'} disabled={!canEditDraft}>保存草稿</Button>
+          <Button onClick={() => void submit()} disabled={!canSubmit || !code.trim()} loading={busy === 'submit'}>提交评测</Button>
+        </div>
+      </>}
     </DetailDialog>
 
     <SubmissionDetailModal
       isOpen={submissionDetailId != null}
       onClose={() => setSubmissionDetailId(null)}
       submissionId={submissionDetailId}
+      activity={{ kind: 'training', id: sessionId }}
       onSubmissionUpdated={() => void refresh(true)}
     />
   </PageFrame>

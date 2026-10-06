@@ -8,13 +8,14 @@ import {
   submissionDetailTitle,
 } from './SubmissionDetailContent'
 import { useSubmissionDetail } from '../model/useSubmissionDetail'
+import type { SubmissionActivityRef } from '../api/submissionApi'
 
 interface SubmissionDetailModalProps {
   isOpen: boolean
   onClose: () => void
   submissionId: number | null
   viewRole?: 'teacher' | 'student' | 'admin'
-  trainingId?: number
+  activity?: SubmissionActivityRef
   trainingFormat?: 'oi' | 'ioi' | 'icpc'
   submissionPathPrefix?: string
   onSubmissionUpdated?: () => void
@@ -23,12 +24,12 @@ export function SubmissionDetailModal({
   isOpen,
   onClose,
   submissionId,
-  trainingId,
+  activity,
   onSubmissionUpdated,
 }: SubmissionDetailModalProps) {
   const { detail, loading, error, retry } = useSubmissionDetail({
     submissionId,
-    trainingId,
+    activity,
     enabled: isOpen,
     onSettled: onSubmissionUpdated,
   })

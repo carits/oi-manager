@@ -37,6 +37,14 @@ export const executeTrainingFocusCommand = (sessionId: string, body: EndpointBod
 
 type TrainingProblemScope = { stageId: string; groupId: string; sessionProblemId: string }
 
+export const getTrainingGroupContent = (
+  sessionId: string,
+  query: { stageId: string; groupId: string },
+) => {
+  const params = new URLSearchParams(query)
+  return apiClient.queryContract(TrainingContracts.getGroupContent, `${sessionPath(sessionId)}/group-content?${params}`)
+}
+
 export const getTrainingProblemContent = (
   sessionId: string,
   query: TrainingProblemScope,
@@ -81,21 +89,58 @@ export const getTrainingCoachDashboard = (sessionId: string) =>
 export const getTrainingReport = (sessionId: string) =>
   apiClient.queryContract(TrainingContracts.getReport, `${sessionPath(sessionId)}/report`)
 
-export const getTrainingProblemSubmissions = (
-  sessionId: string,
-  query: { stageId: string; groupId: string; userId: string; sessionProblemId: string },
-) => {
-  const params = new URLSearchParams(query)
-  return apiClient.queryContract(TrainingContracts.getProblemSubmissions, `${sessionPath(sessionId)}/problem-submissions?${params}`)
+type TrainingSubmissionQuery = {
+  stageId: string
+  groupId: string
+  sessionProblemId?: string
+  userId?: string
+  keyword?: string
+  result?: string
+  language?: string
+  historyScope?: 'stage' | 'through-stage'
+  page?: number
+  pageSize?: number
 }
 
-export const getTrainingPeerProgress = (sessionId: string, stageId?: string, groupId?: string) => {
+function trainingQueryParams(query: Record<string, string | number | undefined>) {
   const params = new URLSearchParams()
-  if (stageId) params.set('stageId', stageId)
-  if (groupId) params.set('groupId', groupId)
-  const query = params.size ? `?${params}` : ''
-  return apiClient.queryContract(TrainingContracts.getPeerProgress, `${sessionPath(sessionId)}/peer-progress${query}`)
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value))
+  }
+  return params
 }
+
+export const getTrainingSubmissions = (sessionId: string, query: TrainingSubmissionQuery) =>
+  apiClient.queryContract(
+    TrainingContracts.getSubmissions,
+    `${sessionPath(sessionId)}/submissions?${trainingQueryParams(query)}`,
+  )
+
+export const getTrainingProblemSubmissions = (
+  sessionId: string,
+  query: TrainingSubmissionQuery & { userId: string; sessionProblemId: string },
+) => apiClient.queryContract(
+  TrainingContracts.getProblemSubmissions,
+  `${sessionPath(sessionId)}/problem-submissions?${trainingQueryParams(query)}`,
+)
+
+export const getTrainingProblemNonSubmitters = (
+  sessionId: string,
+  query: { stageId: string; groupId: string; sessionProblemId: string; keyword?: string; page?: number; pageSize?: number },
+) => apiClient.queryContract(
+  TrainingContracts.getProblemNonSubmitters,
+  `${sessionPath(sessionId)}/problem-non-submitters?${trainingQueryParams(query)}`,
+)
+
+export const getTrainingPeerProgress = (
+  sessionId: string,
+  stageId: string,
+  groupId: string,
+  options: { keyword?: string; page?: number; pageSize?: number } = {},
+) => apiClient.queryContract(
+  TrainingContracts.getPeerProgress,
+  `${sessionPath(sessionId)}/peer-progress?${trainingQueryParams({ stageId, groupId, ...options })}`,
+)
 
 export const trainingEventStreamUrl = (sessionId: string, organizationId?: string | null) => {
   const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''

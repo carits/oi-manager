@@ -3,7 +3,7 @@
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/lib/apiClient'
-import { getSubmissionDetail } from '../api/submissionApi'
+import { getSubmissionDetail, type SubmissionActivityRef } from '../api/submissionApi'
 import { shouldPollSubmissionDetail, shouldRetrySubmissionPoll } from './submission-polling'
 import type { SubmissionDetailDto } from './submission-detail.types'
 
@@ -33,11 +33,11 @@ function normalizeError(error: unknown): SubmissionDetailLoadError {
 
 export function useSubmissionDetail(input: {
   submissionId: number | null
-  trainingId?: number
+  activity?: SubmissionActivityRef
   enabled?: boolean
   onSettled?: () => void
 }) {
-  const { submissionId, trainingId, enabled = true, onSettled } = input
+  const { submissionId, activity, enabled = true, onSettled } = input
   const [detail, setDetail] = useState<SubmissionDetailDto | null>(null)
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<SubmissionDetailLoadError | null>(null)
@@ -61,7 +61,7 @@ export function useSubmissionDetail(input: {
     if (initial) setLoading(true)
 
     try {
-      const data = await getSubmissionDetail(submissionId, trainingId, controller.signal)
+      const data = await getSubmissionDetail(submissionId, activity, controller.signal)
       if (!mountedRef.current || controller.signal.aborted) return
       setDetail(data)
       setError(null)
@@ -84,7 +84,7 @@ export function useSubmissionDetail(input: {
     } finally {
       if (mountedRef.current && !controller.signal.aborted) setLoading(false)
     }
-  }, [enabled, onSettled, submissionId, trainingId])
+  }, [activity, enabled, onSettled, submissionId])
 
   useEffect(() => {
     mountedRef.current = true

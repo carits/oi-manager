@@ -99,7 +99,7 @@ test.describe('评测记录列表详情弹窗 @smoke', () => {
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: '无法查看该提交' })).toBeVisible()
-    await expect(dialog).toContainText('无权查看该提交记录')
+    await expect(dialog).toContainText('你没有权限完成这项操作。')
     await expect(dialog.getByRole('button', { name: '重试' })).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeVisible()
     await context.close()

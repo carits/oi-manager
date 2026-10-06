@@ -1,11 +1,22 @@
 import { Router, type Response } from 'express'
 import type { AuthRequest } from '../../middleware/auth'
-import { authenticate } from '../../middleware/auth'
+import {
+  authenticate,
+  getAccountRole,
+  getResourceScope,
+  isAdmin,
+  isPersonalContext,
+} from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
-import { TrainingContracts } from '@oi-manager/contracts'
+import { SubmissionContracts, TrainingContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import { resolveTrainingEventStreamOrganizationId } from './training-engine.event-stream'
 import { trainingMetrics } from './training-metrics'
+import {
+  getSubmissionDetail,
+  SubmissionQueryError,
+  type SubmissionQueryContext,
+} from '../submission/application/submission-query.service'
 import {
   TrainingEngineError,
   actOnTrainingInvitation,
@@ -19,10 +30,13 @@ import {
   executeTrainingStageCommand,
   getCoachDashboard,
   getTrainingDraft,
+  getTrainingGroupContent,
   getTrainingPeerProgress,
   getTrainingProblemContent,
+  getTrainingProblemNonSubmitters,
   getTrainingProblemSubmissions,
   getTrainingReport,
+  getTrainingSubmissions,
   getTrainingWorkspace,
   listTrainingEvents,
   listTrainingParticipantCandidates,
@@ -37,8 +51,8 @@ export const trainingEngineRouter = Router()
 
 function sendError(error: unknown, res: Response) {
   if (sendContractError(error, res)) return
-  if (error instanceof TrainingEngineError) {
-    return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message, ...(error.details === undefined ? {} : { data: error.details }) })
+  if (error instanceof TrainingEngineError || error instanceof SubmissionQueryError) {
+    return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message, ...('details' in error && error.details !== undefined ? { data: error.details } : {}) })
   }
   throw error
 }
@@ -90,6 +104,12 @@ trainingEngineRouter.get('/training-sessions/:id', authenticate, asyncHandler(as
     const workspace = await getTrainingWorkspace(req.user!.userId, req.params.id)
     trainingMetrics.observeSession(req.params.id, workspace.session.state)
     sendContractData(res, TrainingContracts.getWorkspace, workspace)
+  } catch (error) { return sendError(error, res) }
+}))
+trainingEngineRouter.get('/training-sessions/:id/group-content', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getGroupContent, req.query)
+    sendContractData(res, TrainingContracts.getGroupContent, await getTrainingGroupContent(req.user!.userId, req.params.id, query))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/problem-content', authenticate, asyncHandler(async (req: AuthRequest, res) => {
@@ -160,10 +180,41 @@ trainingEngineRouter.post('/training-sessions/:id/submit', authenticate, asyncHa
     sendContractData(res, TrainingContracts.submit, await submitTrainingSolution(req.user!.userId, req.params.id, parseContractBody(TrainingContracts.submit, req.body)), 201)
   } catch (error) { return sendError(error, res) }
 }))
+trainingEngineRouter.get('/training-sessions/:id/submissions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getSubmissions, req.query)
+    sendContractData(res, TrainingContracts.getSubmissions, await getTrainingSubmissions(req.user!.userId, req.params.id, query))
+  } catch (error) { return sendError(error, res) }
+}))
+trainingEngineRouter.get('/training-sessions/:id/submissions/:submissionId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const user = req.user!
+    const context: SubmissionQueryContext = {
+      userId: user.userId,
+      organizationRole: user.organizationRole || null,
+      workspaceScope: getResourceScope(user),
+      organizationId: user.organizationId || null,
+      isGlobalAdmin: isAdmin(getAccountRole(user)!),
+      isPersonal: isPersonalContext(user),
+    }
+    const detail = await getSubmissionDetail(
+      context,
+      Number(req.params.submissionId),
+      { kind: 'training', id: req.params.id },
+    )
+    sendContractData(res, SubmissionContracts.detail, detail)
+  } catch (error) { return sendError(error, res) }
+}))
 trainingEngineRouter.get('/training-sessions/:id/problem-submissions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getProblemSubmissions, req.query)
     sendContractData(res, TrainingContracts.getProblemSubmissions, await getTrainingProblemSubmissions(req.user!.userId, req.params.id, query))
+  } catch (error) { return sendError(error, res) }
+}))
+trainingEngineRouter.get('/training-sessions/:id/problem-non-submitters', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getProblemNonSubmitters, req.query)
+    sendContractData(res, TrainingContracts.getProblemNonSubmitters, await getTrainingProblemNonSubmitters(req.user!.userId, req.params.id, query))
   } catch (error) { return sendError(error, res) }
 }))
 
@@ -176,7 +227,7 @@ trainingEngineRouter.get('/training-sessions/:id/report', authenticate, asyncHan
 trainingEngineRouter.get('/training-sessions/:id/peer-progress', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getPeerProgress, req.query)
-    sendContractData(res, TrainingContracts.getPeerProgress, await getTrainingPeerProgress(req.user!.userId, req.params.id, query.stageId, query.groupId))
+    sendContractData(res, TrainingContracts.getPeerProgress, await getTrainingPeerProgress(req.user!.userId, req.params.id, query))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/events', authenticate, asyncHandler(async (req: AuthRequest, res) => {

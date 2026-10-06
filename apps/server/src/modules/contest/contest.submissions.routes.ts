@@ -268,7 +268,7 @@ contestSubmissionsRouter.get('/contests/:id/submissions/:submissionId', authenti
     }
 
     try {
-      const detail = await getSubmissionDetail(context, submissionId, id)
+      const detail = await getSubmissionDetail(context, submissionId, { kind: 'contest', id })
       return sendContractData(res, SubmissionContracts.detail, detail)
     } catch (error) {
       if (error instanceof SubmissionQueryError) {

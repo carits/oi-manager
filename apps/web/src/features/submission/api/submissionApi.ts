@@ -1,10 +1,14 @@
 import { SubmissionContracts, type SubmissionCreateInput } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
 
-export function getSubmissionDetail(submissionId: number, trainingId?: number, signal?: AbortSignal) {
-  const endpoint = trainingId
-    ? `/api/contests/${trainingId}/submissions/${submissionId}`
-    : `/api/submissions/${submissionId}`
+export type SubmissionActivityRef = { kind: 'contest' | 'training'; id: string }
+
+export function getSubmissionDetail(submissionId: number, activity?: SubmissionActivityRef, signal?: AbortSignal) {
+  const endpoint = activity?.kind === 'contest'
+    ? `/api/contests/${encodeURIComponent(activity.id)}/submissions/${submissionId}`
+    : activity?.kind === 'training'
+      ? `/api/training-sessions/${encodeURIComponent(activity.id)}/submissions/${submissionId}`
+      : `/api/submissions/${submissionId}`
   return apiClient.queryContract(SubmissionContracts.detail, endpoint, { signal })
 }
 

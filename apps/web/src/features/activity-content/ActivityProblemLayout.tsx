@@ -1,0 +1,18 @@
+import type { ReactNode } from 'react'
+import styles from './ActivityContent.module.css'
+
+export function ActivityProblemLayout({
+  navigation,
+  content,
+  actions,
+}: {
+  navigation: ReactNode
+  content: ReactNode
+  actions: ReactNode
+}) {
+  return <div className={styles.problemLayout}>
+    <nav className={styles.problemNavigation} aria-label="题目列表">{navigation}</nav>
+    <main className={styles.problemContent}>{content}</main>
+    <aside className={styles.problemActions} aria-label="题目操作">{actions}</aside>
+  </div>
+}

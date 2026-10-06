@@ -1,0 +1,45 @@
+export type ActivityContentTab = 'problems' | 'submissions' | 'solutions' | 'attachments' | 'ranking'
+
+export const ACTIVITY_CONTENT_TABS: ReadonlyArray<{ value: ActivityContentTab; label: string }> = [
+  { value: 'problems', label: '题目' },
+  { value: 'submissions', label: '提交记录' },
+  { value: 'solutions', label: '题解' },
+  { value: 'attachments', label: '附件' },
+  { value: 'ranking', label: '排名' },
+]
+
+export function activityProblemLabel(index: number) {
+  let value = index + 1
+  let label = ''
+  while (value > 0) {
+    value--
+    label = String.fromCharCode(65 + value % 26) + label
+    value = Math.floor(value / 26)
+  }
+  return label
+}
+
+export type ActivityProblemSummary = {
+  id: string
+  orderIndex: number
+  alias?: string | null
+  title: string
+}
+
+export type ActivitySolution = {
+  id: string
+  problem: ActivityProblemSummary
+  label: string
+  format: 'markdown' | 'pdf'
+  content?: string | null
+  fileUrl?: string | null
+  sourceLabel?: string | null
+}
+
+export type ActivityAttachment = {
+  id: string
+  problem: ActivityProblemSummary
+  fileName: string
+  fileSize: number
+  description?: string | null
+}

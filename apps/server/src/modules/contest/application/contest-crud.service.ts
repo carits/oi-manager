@@ -383,6 +383,10 @@ export async function deleteContest(id: number, userId: string) {
   if (contest.finalizedStandingId) {
     fail(409, 'FINALIZED_CONTEST_DELETE_FORBIDDEN', '已生成最终榜单的比赛必须永久保留')
   }
+  const submissionCount = await prisma.submission.count({ where: { canonicalContestId: contest.id } })
+  if (submissionCount > 0) {
+    fail(409, 'CONTEST_WITH_SUBMISSIONS_DELETE_FORBIDDEN', '已有提交记录的比赛不能删除')
+  }
   const deleted = await prisma.$transaction(tx => deleteContestTx(tx, id))
   if (deleted.conflict === 'missing') fail(404, 'CONTEST_NOT_FOUND', '比赛不存在')
   if (deleted.conflict === 'finalized') {

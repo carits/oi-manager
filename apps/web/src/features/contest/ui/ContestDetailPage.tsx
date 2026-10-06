@@ -14,7 +14,12 @@ import { useResource } from '@/hooks/useResource'
 import { LANGUAGE_OPTIONS } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { useAuth } from '@/features/auth'
-import type { Attachment, TabType } from '../model/types'
+import type { Attachment } from '../model/types'
+import {
+  ACTIVITY_CONTENT_TABS,
+  ActivityContentTabs,
+  type ActivityContentTab,
+} from '@/features/activity-content'
 import { typeLabel, formatLabel as formatLabelFn } from '../model/types'
 import { listHref, resourceHref } from '@/features/workspace'
 
@@ -35,7 +40,6 @@ import { useToast } from '@/components/ui/Toast'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { Tabs } from '@/components/ui/Tabs'
 import { SubmissionIoFields, SubmissionCodeEditor, clearSubmissionDraft } from '@/features/submission'
 import styles from './ContestDetail.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
@@ -97,10 +101,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     organizationRole: user?.organizationRole || undefined,
   }
 
-  const validTabs: TabType[] = ['problems', 'submissions', 'solutions', 'attachments', 'ranking']
-  const requestedTab = searchParams.get('tab') as TabType | null
-  const initialTab = requestedTab === 'problemList' ? 'problems' : requestedTab && validTabs.includes(requestedTab) ? requestedTab : 'problems'
-  const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const validTabs = ACTIVITY_CONTENT_TABS.map(item => item.value)
+  const requestedTab = searchParams.get('tab') as ActivityContentTab | null
+  const initialTab = requestedTab && validTabs.includes(requestedTab) ? requestedTab : 'problems'
+  const [activeTab, setActiveTab] = useState<ActivityContentTab>(initialTab)
   const [announcementExpanded, setAnnouncementExpanded] = useState(false)
   const [timeDisplay, setTimeDisplay] = useState('')
   const [showMakeupModal, setShowMakeupModal] = useState(false)
@@ -134,11 +138,11 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   }, [toast, contestId])
 
   useEffect(() => {
-    const nextTab = searchParams.get('tab') as TabType | null
-    setActiveTab(nextTab === 'problemList' ? 'problems' : nextTab && validTabs.includes(nextTab) ? nextTab : 'problems')
+    const nextTab = searchParams.get('tab') as ActivityContentTab | null
+    setActiveTab(nextTab && validTabs.includes(nextTab) ? nextTab : 'problems')
   }, [searchParams])
 
-  const selectTab = (tab: TabType) => {
+  const selectTab = (tab: ActivityContentTab) => {
     setActiveTab(tab)
     const next = new URLSearchParams(searchParams.toString())
     tab === 'problems' ? next.delete('tab') : next.set('tab', tab)
@@ -186,13 +190,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   const isUpcoming = contest?.status === 'upcoming'
   const hideContent = isUpcoming && !contest.isAdmin
-  const tabItems = [
-    { value: 'problems' as const, label: '题目' },
-    { value: 'submissions' as const, label: '提交记录' },
-    { value: 'solutions' as const, label: '题解' },
-    { value: 'attachments' as const, label: '附件' },
-    ...(canViewRanking ? [{ value: 'ranking' as const, label: '排名' }] : []),
-  ]
   const selectedProblem = problems.find(p => p.id === selectedProblemId)
 
   useEffect(() => {
@@ -266,12 +263,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     : pathname.includes('/contests/')
       ? '比赛详情'
       : '训练详情'
-  const initialTabs: Array<{ value: TabType; label: string }> = [
-    { value: 'problems', label: '题目' },
-    { value: 'submissions', label: '提交记录' }, { value: 'solutions', label: '题解' },
-    { value: 'attachments', label: '附件' },
-    ...(!pathname.includes('/homeworks/') ? [{ value: 'ranking' as TabType, label: '排名' }] : []),
-  ]
   const initialListHref = pathname.includes('/homeworks/')
     ? listHref('homework', navigationContext)
     : pathname.includes('/contests/')
@@ -280,7 +271,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   if (loading) {
     return (
-      <PageFrame width="workbench"><PageHeader title={initialTitle} breadcrumbs={[{ label: typeLabel(pathname.includes('/homeworks/') ? 'homework' : pathname.includes('/contests/') ? 'contest' : 'contest'), href: initialListHref }, { label: '详情' }]} /><div className={styles.tabBar}><Tabs label="详情分区" value="problems" onChange={() => undefined} items={initialTabs} /></div><SkeletonRegion rows={8} label="内容正在准备" /></PageFrame>
+      <PageFrame width="workbench"><PageHeader title={initialTitle} breadcrumbs={[{ label: typeLabel(pathname.includes('/homeworks/') ? 'homework' : pathname.includes('/contests/') ? 'contest' : 'contest'), href: initialListHref }, { label: '详情' }]} /><div className={styles.tabBar}><ActivityContentTabs label="详情分区" value="problems" onChange={() => undefined} rankingVisible={!pathname.includes('/homeworks/')} /></div><SkeletonRegion rows={8} label="内容正在准备" /></PageFrame>
     )
   }
 
@@ -342,7 +333,14 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       )}
 
       {/* Tab Bar */}
-      <div className={styles.tabBar}><Tabs label={`${tl}内容`} value={activeTab} onChange={selectTab} items={tabItems} /></div>
+      <div className={styles.tabBar}>
+        <ActivityContentTabs
+          label={`${tl}内容`}
+          value={activeTab}
+          onChange={selectTab}
+          rankingVisible={canViewRanking}
+        />
+      </div>
 
       {/* Main Content */}
       <div className={styles.content}>
@@ -538,7 +536,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         onClose={() => sub.setDetailSubmissionId(null)}
         submissionId={sub.detailSubmissionId}
         viewRole={basePath.startsWith('/personal') ? 'student' : basePath.startsWith('/platform-admin') || basePath.startsWith('/admin') ? 'admin' : 'teacher'}
-        trainingId={parseInt(contestId)}
+        activity={{ kind: 'contest', id: contestId }}
         trainingFormat={contest.format}
         submissionPathPrefix={pathname.match(/^\/(?:org\/[^/]+|personal|platform-admin|admin)/)?.[0] || (basePath.startsWith('/personal') ? '/personal' : basePath.startsWith('/platform-admin') ? '/platform-admin' : basePath.startsWith('/admin') ? '/admin' : undefined)}
       />

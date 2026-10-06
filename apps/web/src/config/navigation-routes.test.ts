@@ -30,7 +30,9 @@ describe('navigation route reachability', () => {
 
   it('exposes contest attachments as an actual selected tab', () => {
     const source = fs.readFileSync(new URL('../features/contest/ui/ContestDetailPage.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("{ value: 'attachments' as const, label: '附件' }")
+    const tabs = fs.readFileSync(new URL('../features/activity-content/model.ts', import.meta.url), 'utf8')
+    expect(source).toContain('<ActivityContentTabs')
+    expect(tabs).toContain("{ value: 'attachments', label: '附件' }")
   })
 
   it('routes notification actions through the unsaved-change guard', () => {

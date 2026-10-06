@@ -18,6 +18,11 @@ import {
 import { resolveSubmissionIoSnapshot, submissionIoDto } from '../../judge/domain/submission-io'
 import { findContestForSubmission } from '../../contest/contest-query.facade'
 import { organizationRoleFromRoleKeys } from '../../authorization/capabilities'
+import {
+  canAccessSession,
+  canManageSession,
+  loadSession,
+} from '../../training-engine/training-engine.service'
 
 export interface SubmissionQueryContext {
   userId: string
@@ -178,10 +183,14 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     scope: context.isGlobalAdmin ? 'all' : context.workspaceScope,
   }
 }
+export type SubmissionActivityRef =
+  | { kind: 'contest'; id: number }
+  | { kind: 'training'; id: string }
+
 async function requireVisibleSubmission(
   context: SubmissionQueryContext,
   submissionId: number,
-  expectedTrainingId?: number,
+  expectedActivity?: SubmissionActivityRef,
 ) {
   if (!Number.isSafeInteger(submissionId) || submissionId <= 0) throw notFound()
   const submission = await prisma.submission.findUnique({
@@ -209,11 +218,13 @@ async function requireVisibleSubmission(
     scope: string
   } | null = null
   let hasContestManagerAccess = false
-  const activityPublicId = expectedTrainingId ?? submission.CanonicalContest?.publicId ?? null
+  const expectedContestId = expectedActivity?.kind === 'contest' ? expectedActivity.id : undefined
+  const activityPublicId = expectedContestId ?? submission.CanonicalContest?.publicId ?? null
+  if (expectedActivity?.kind === 'training' && submission.canonicalContestId) throw notFound()
   if (activityPublicId !== null) {
     const activity = await findContestForSubmission(activityPublicId)
     if (!activity) throw notFound()
-    if (expectedTrainingId !== undefined && submission.canonicalContestId !== activity.canonical.id) {
+    if (expectedContestId !== undefined && submission.canonicalContestId !== activity.canonical.id) {
       throw notFound()
     }
     training = activity.contest
@@ -236,7 +247,26 @@ async function requireVisibleSubmission(
       }
     }
   }
-  if (activityPublicId === null && !context.isGlobalAdmin) {
+  let trainingSession: Awaited<ReturnType<typeof loadSession>> | null = null
+  let hasTrainingManagerAccess = false
+  if (submission.trainingSessionId) {
+    if (expectedActivity?.kind === 'contest') throw notFound()
+    if (expectedActivity?.kind === 'training' && expectedActivity.id !== submission.trainingSessionId) throw notFound()
+    trainingSession = await loadSession(submission.trainingSessionId)
+    if (!trainingSession) throw notFound()
+    hasTrainingManagerAccess = context.isGlobalAdmin || await canManageSession(context.userId, trainingSession)
+    if (!hasTrainingManagerAccess) {
+      if (!await canAccessSession(context.userId, trainingSession)) {
+        throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看该训练评测记录')
+      }
+      if (submission.userId !== context.userId) {
+        throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看他人评测记录')
+      }
+    }
+  } else if (expectedActivity?.kind === 'training') {
+    throw notFound()
+  }
+  if (activityPublicId === null && !submission.trainingSessionId && !context.isGlobalAdmin) {
     if (
       submission.workspaceScope !== context.workspaceScope
       || (context.workspaceScope === 'campus' && submission.organizationId !== context.organizationId)
@@ -254,7 +284,13 @@ async function requireVisibleSubmission(
       if (!membership) throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看该提交记录')
     }
   }
-  return { submission, training, hasContestManagerAccess }
+  return {
+    submission,
+    training,
+    trainingSession,
+    hasContestManagerAccess,
+    hasTrainingManagerAccess,
+  }
 }
 
 function parseJson(value: string | null) {
@@ -265,9 +301,9 @@ function parseJson(value: string | null) {
 export async function getSubmissionDetail(
   context: SubmissionQueryContext,
   submissionId: number,
-  expectedTrainingId?: number,
+  expectedActivity?: SubmissionActivityRef,
 ) {
-  const access = await requireVisibleSubmission(context, submissionId, expectedTrainingId)
+  const access = await requireVisibleSubmission(context, submissionId, expectedActivity)
   const submission = projectSubmissionJudgeResult(access.submission)
   let problemTitle: string | null = null
   let problemJudgeConfig: string | null = null
@@ -329,6 +365,48 @@ export async function getSubmissionDetail(
     }
   }
 
+  if (submission.trainingSessionProblemId && access.trainingSession) {
+    const sessionProblem = await prisma.trainingSessionProblem.findFirst({
+      where: {
+        id: submission.trainingSessionProblemId,
+        sessionId: access.trainingSession.id,
+      },
+      select: {
+        id: true,
+        alias: true,
+        titleSnapshot: true,
+        Problem: {
+          select: {
+            platform: true,
+            problemId: true,
+            judgeConfig: true,
+          },
+        },
+        Assignments: {
+          where: submission.trainingRoundId
+            ? { roundId: submission.trainingRoundId }
+            : undefined,
+          orderBy: { orderIndex: 'asc' },
+          take: 1,
+          select: {
+            alias: true,
+            orderIndex: true,
+            Group: { select: { format: true } },
+          },
+        },
+      },
+    })
+    if (!sessionProblem) throw notFound()
+    const assignment = sessionProblem.Assignments[0]
+    trainingProblemId = sessionProblem.id
+    problemAlias = assignment?.alias || sessionProblem.alias || null
+    problemOrderIndex = assignment?.orderIndex ?? null
+    problemTitle = sessionProblem.titleSnapshot
+    problemJudgeConfig = sessionProblem.Problem.judgeConfig || problemJudgeConfig
+    sourcePlatform = sessionProblem.Problem.platform
+    sourceProblemId = sessionProblem.Problem.problemId
+    contestFormat = assignment?.Group.format || null
+  }
 
   const judgePresentation = resolveJudgePresentationConfig(problemJudgeConfig)
   let judgeConfig: any = {}
@@ -343,11 +421,12 @@ export async function getSubmissionDetail(
   const hideProblemIdentity = access.training
     ? shouldHideContestProblemSource(access.training, access.hasContestManagerAccess)
     : false
-  const isActivitySubmission = Boolean(access.training)
+  const isActivitySubmission = Boolean(access.training || access.trainingSession)
+  const hasActivityManagerAccess = access.hasContestManagerAccess || access.hasTrainingManagerAccess
   const canViewCode = !isActivitySubmission
     || submission.userId === context.userId
-    || access.hasContestManagerAccess
-  const hideRemoteId = Boolean(isActivitySubmission && !access.hasContestManagerAccess)
+    || hasActivityManagerAccess
+  const hideRemoteId = Boolean(isActivitySubmission && !hasActivityManagerAccess)
 
   return {
     id: submission.id,
@@ -384,6 +463,11 @@ export async function getSubmissionDetail(
     errorMessage: hideOiDetail ? null : submission.errorMessage,
     judgeMode: judgePresentation.mode,
     judgeConfig: problemJudgeConfig ? { mode: judgePresentation.mode } : undefined,
+    activity: access.training
+      ? { kind: 'contest' as const, id: String(access.training.id) }
+      : access.trainingSession
+        ? { kind: 'training' as const, id: access.trainingSession.id }
+        : null,
     trainingId: access.training?.id ?? submission.trainingSessionId,
     trainingProblemId,
     problemAlias,

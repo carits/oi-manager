@@ -1,13 +1,23 @@
 'use client'
 
-import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DetailDialog } from '@/components/ui/Dialogs'
-import { TableBody, TableCaption, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from '@/components/ui/TablePrimitives'
+import { Input } from '@/components/ui/FormControls'
+import { LoadError } from '@/components/ui/LoadError'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import {
+  ActivityRankTable,
+  type ActivityRankCell,
+  type ActivityRankProblem,
+  type ActivityRankRow,
+} from '@/features/activity-content'
 import { judgeResultLabel } from '@/lib/judge-constants'
-import { getTrainingPeerProgress } from '../api/trainingSessionApi'
+import { publicErrorMessage } from '@/lib/humanErrors'
+import {
+  getTrainingPeerProgress,
+  getTrainingProblemNonSubmitters,
+} from '../api/trainingSessionApi'
 import styles from './TrainingClassroom.module.css'
 
 type Ranking = Awaited<ReturnType<typeof getTrainingPeerProgress>>
@@ -15,96 +25,146 @@ type Entry = Ranking['entries'][number]
 type Problem = Ranking['problems'][number]
 type Cell = Entry['cells'][number]
 
-function problemLabel(index: number) {
-  let value = index + 1
-  let label = ''
-  while (value > 0) {
-    value--
-    label = String.fromCharCode(65 + value % 26) + label
-    value = Math.floor(value / 26)
+function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCell {
+  const primary = cell.state === 'NO_SUBMISSION'
+    ? ''
+    : cell.state === 'JUDGING'
+      ? '评测中'
+      : format === 'ACM'
+        ? cell.state === 'FULL'
+          ? '已通过'
+          : judgeResultLabel(cell.countedResult || cell.latestResult || 'unknown')
+        : `${cell.score ?? 0}`
+  return {
+    problemId: cell.sessionProblemId,
+    primary,
+    secondary: cell.carriedFromPreviousStage
+      ? `沿用 · 本阶段 ${cell.stageSubmissionCount} 次`
+      : cell.stageSubmissionCount
+        ? `本阶段 ${cell.stageSubmissionCount} 次`
+        : null,
+    tertiary: cell.latestStatus && cell.latestStatus !== 'FINALIZED' ? '最新：评测中' : null,
+    tone: cell.state === 'NO_SUBMISSION'
+      ? 'empty'
+      : cell.state === 'JUDGING'
+        ? 'pending'
+        : cell.state === 'FULL'
+          ? 'full'
+          : cell.state === 'PARTIAL'
+            ? 'partial'
+            : 'failed',
+    clickable: true,
   }
-  return label
-}
-
-function primaryText(format: Ranking['format'], cell: Cell) {
-  if (cell.state === 'NO_SUBMISSION') return '未提交'
-  if (cell.state === 'JUDGING') return '评测中'
-  if (format === 'ACM') {
-    if (cell.state === 'FULL') return '已通过'
-    return judgeResultLabel(cell.countedResult || cell.latestResult || 'unknown')
-  }
-  return `${cell.score ?? 0} 分`
-}
-
-function latestText(cell: Cell) {
-  if (!cell.latestStatus) return ''
-  if (cell.latestStatus !== 'FINALIZED') return '最新：评测中'
-  if (!cell.latestResult || cell.latestResult === cell.countedResult) return ''
-  return `最新：${judgeResultLabel(cell.latestResult)}`
 }
 
 export function TrainingProgressMatrix({
+  sessionId,
   ranking,
   manager,
+  currentUserId,
   onOpenCell,
   onSelectProblem,
+  onSearch,
+  onPageChange,
 }: {
+  sessionId: string
   ranking: Ranking
   manager: boolean
+  currentUserId?: string
   onOpenCell: (entry: Entry, problem: Problem) => void
   onSelectProblem: (problem: Problem) => void
+  onSearch: (keyword: string) => void
+  onPageChange: (page: number) => void
 }) {
-  const [selectedStudent, setSelectedStudent] = useState<Entry>()
-  const [selectedProblem, setSelectedProblem] = useState<Problem>()
+  const [selectedStudentId, setSelectedStudentId] = useState('')
+  const [selectedProblemId, setSelectedProblemId] = useState('')
+  const [query, setQuery] = useState('')
+  const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
+  const [nonSubmitterError, setNonSubmitterError] = useState('')
+
+  const entryById = useMemo(() => new Map(ranking.entries.map(entry => [entry.user.id, entry])), [ranking.entries])
+  const problemById = useMemo(() => new Map(ranking.problems.map(problem => [problem.sessionProblemId, problem])), [ranking.problems])
+  const rankProblems: ActivityRankProblem[] = ranking.problems.map(problem => ({
+    id: problem.sessionProblemId,
+    orderIndex: problem.orderIndex,
+    alias: problem.alias,
+    title: problem.title,
+    secondary: `${problem.stageSubmittedCount}/${ranking.total} 人提交`,
+  }))
+  const rows: ActivityRankRow[] = ranking.entries.map(entry => ({
+    id: entry.user.id,
+    rank: entry.rank,
+    user: entry.user,
+    summaries: ranking.format === 'ACM'
+      ? [`${entry.completed} / ${entry.total}`, `${entry.penaltyMinutes || 0} 分钟`]
+      : [String(entry.score || 0), `${entry.completed} / ${entry.total}`],
+    current: entry.user.id === currentUserId,
+    cells: entry.cells.map(cell => ({
+      ...cellPresentation(ranking.format, cell),
+      clickable: manager || entry.user.id === currentUserId,
+    })),
+  }))
+
+  useEffect(() => {
+    const problem = problemById.get(selectedProblemId)
+    if (!problem || !manager) {
+      setNonSubmitters(undefined)
+      setNonSubmitterError('')
+      return
+    }
+    let current = true
+    setNonSubmitters(undefined)
+    setNonSubmitterError('')
+    void getTrainingProblemNonSubmitters(sessionId, {
+      stageId: ranking.stageId,
+      groupId: ranking.groupId,
+      sessionProblemId: problem.sessionProblemId,
+      pageSize: 50,
+    }).then(value => {
+      if (current) setNonSubmitters(value)
+    }).catch(error => {
+      if (current) setNonSubmitterError(publicErrorMessage(error, '未提交名单加载失败'))
+    })
+    return () => { current = false }
+  }, [manager, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
+
+  const selectedStudent = entryById.get(selectedStudentId)
+  const selectedProblem = problemById.get(selectedProblemId)
 
   return <>
-    <div className={styles.matrixScroller} data-testid="training-progress-matrix">
-      <TableRoot className={styles.progressMatrix}>
-        <TableCaption className="sr-only">{ranking.groupName}逐人逐题排名与进度</TableCaption>
-        <TableHead>
-          <TableRow>
-            <TableHeaderCell className={styles.stickyRank}>排名</TableHeaderCell>
-            <TableHeaderCell className={styles.stickyStudent}>学生</TableHeaderCell>
-            <TableHeaderCell>{ranking.format === 'ACM' ? '通过' : '总分'}</TableHeaderCell>
-            <TableHeaderCell>{ranking.format === 'ACM' ? '罚时' : '满分题'}</TableHeaderCell>
-            {ranking.problems.map(problem => <TableHeaderCell key={problem.sessionProblemId}>
-              <Button variant="ghost" className={styles.problemHeaderButton} onClick={() => setSelectedProblem(problem)}>
-                <strong>{problemLabel(problem.orderIndex)}</strong>
-                <span>{problem.alias || problem.title}</span>
-                <small>本阶段 {problem.stageSubmittedCount}/{ranking.entries.length} 人提交</small>
-              </Button>
-            </TableHeaderCell>)}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {ranking.entries.map(entry => <TableRow key={entry.user.id}>
-            <TableCell className={styles.stickyRank}>{entry.rank}</TableCell>
-            <TableCell className={styles.stickyStudent}>
-              <Button variant="ghost" className={styles.studentButton} disabled={!manager} onClick={() => setSelectedStudent(entry)}>
-                <UserAvatar avatar={entry.user.avatar} username={entry.user.username} name={entry.user.displayName} size="sm" decorative />
-                <span><strong>{entry.user.displayName}</strong><small>@{entry.user.username}</small></span>
-              </Button>
-            </TableCell>
-            <TableCell className={styles.matrixTotal}>{ranking.format === 'ACM' ? `${entry.completed} / ${entry.total}` : `${entry.score || 0}`}</TableCell>
-            <TableCell>{ranking.format === 'ACM' ? `${entry.penaltyMinutes || 0} 分钟` : `${entry.completed} / ${entry.total}`}</TableCell>
-            {ranking.problems.map(problem => {
-              const cell = entry.cells.find(item => item.sessionProblemId === problem.sessionProblemId)!
-              return <TableCell key={problem.sessionProblemId} data-state={cell.state}>
-                <Button variant="ghost" className={styles.matrixCellButton} disabled={!manager} onClick={() => onOpenCell(entry, problem)}>
-                  <strong>{primaryText(ranking.format, cell)}</strong>
-                  <small>{cell.carriedFromPreviousStage ? `计分沿用此前提交 · 本阶段提交：${cell.stageSubmissionCount} 次` : `本阶段提交：${cell.stageSubmissionCount} 次`}</small>
-                  {latestText(cell) && <small>{latestText(cell)}</small>}
-                </Button>
-              </TableCell>
-            })}
-          </TableRow>)}
-        </TableBody>
-      </TableRoot>
+    <div className={styles.rankToolbar}>
+      <Input
+        value={query}
+        onChange={event => {
+          const value = event.target.value
+          setQuery(value)
+          onSearch(value)
+        }}
+        placeholder="搜索姓名或用户名"
+        aria-label="搜索参赛者"
+      />
+      <span>{ranking.matchedCount} 人 · 第 {ranking.page} / {Math.max(1, ranking.pageCount)} 页</span>
+      <Button variant="secondary" disabled={ranking.page <= 1} onClick={() => onPageChange(ranking.page - 1)}>上一页</Button>
+      <Button variant="secondary" disabled={ranking.page >= ranking.pageCount} onClick={() => onPageChange(ranking.page + 1)}>下一页</Button>
     </div>
+    <ActivityRankTable
+      caption={`${ranking.groupName}逐人逐题排名与进度`}
+      summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
+      problems={rankProblems}
+      rows={rows}
+      canOpenUser={manager}
+      onOpenUser={row => setSelectedStudentId(row.id)}
+      onOpenProblem={problem => setSelectedProblemId(problem.id)}
+      onOpenCell={(row, problem) => {
+        const entry = entryById.get(row.id)
+        const sourceProblem = problemById.get(problem.id)
+        if (entry && sourceProblem) onOpenCell(entry, sourceProblem)
+      }}
+    />
 
     <DetailDialog
       isOpen={Boolean(selectedStudent)}
-      onClose={() => setSelectedStudent(undefined)}
+      onClose={() => setSelectedStudentId('')}
       title={selectedStudent ? `${selectedStudent.user.displayName}的逐题情况` : '学生逐题情况'}
       description={`${ranking.stageName} · ${ranking.groupName} · ${ranking.format}`}
       size="lg"
@@ -112,12 +172,13 @@ export function TrainingProgressMatrix({
       {selectedStudent && <div className={styles.studentProblemList}>
         {ranking.problems.map(problem => {
           const cell = selectedStudent.cells.find(item => item.sessionProblemId === problem.sessionProblemId)!
+          const presentation = cellPresentation(ranking.format, cell)
           return <Button variant="ghost" key={problem.sessionProblemId} onClick={() => {
-            setSelectedStudent(undefined)
+            setSelectedStudentId('')
             onOpenCell(selectedStudent, problem)
           }}>
-            <span><strong>{problemLabel(problem.orderIndex)} · {problem.alias || problem.title}</strong><small>{cell.carriedFromPreviousStage ? `计分沿用此前提交 · 本阶段提交 ${cell.stageSubmissionCount} 次` : `本阶段提交 ${cell.stageSubmissionCount} 次`}</small></span>
-            <span>{primaryText(ranking.format, cell)} <ChevronRight size={16} /></span>
+            <span><strong>{problem.alias || problem.title}</strong><small>{presentation.secondary}</small></span>
+            <span>{presentation.primary}</span>
           </Button>
         })}
       </div>}
@@ -125,30 +186,34 @@ export function TrainingProgressMatrix({
 
     <DetailDialog
       isOpen={Boolean(selectedProblem)}
-      onClose={() => setSelectedProblem(undefined)}
-      title={selectedProblem ? `${problemLabel(selectedProblem.orderIndex)} · ${selectedProblem.alias || selectedProblem.title}` : '题目统计'}
-      description={selectedProblem ? `本阶段已提交 ${selectedProblem.stageSubmittedCount} / ${ranking.entries.length} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人 · 当前计分满分 ${selectedProblem.currentFullCount} 人` : undefined}
+      onClose={() => setSelectedProblemId('')}
+      title={selectedProblem ? selectedProblem.alias || selectedProblem.title : '题目统计'}
+      description={selectedProblem ? `本阶段已提交 ${selectedProblem.stageSubmittedCount} / ${ranking.total} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人 · 当前计分满分 ${selectedProblem.currentFullCount} 人` : undefined}
       size="lg"
       footer={selectedProblem ? <Button onClick={() => {
         const problem = selectedProblem
-        setSelectedProblem(undefined)
+        setSelectedProblemId('')
         onSelectProblem(problem)
       }}>查看完整题目</Button> : undefined}
     >
-      {selectedProblem && <div className={styles.problemStats}>
-        <dl>
-          <div><dt>本阶段已提交</dt><dd>{selectedProblem.stageSubmittedCount} / {ranking.entries.length} 人</dd></div>
-          <div><dt>本阶段未提交</dt><dd>{selectedProblem.stageNotSubmittedCount} 人</dd></div>
-          <div><dt>当前计分满分</dt><dd>{selectedProblem.currentFullCount} 人</dd></div>
-        </dl>
-        <details>
-          <summary>查看本阶段未提交名单（{selectedProblem.noSubmissionUsers.length} 人）</summary>
-          {!selectedProblem.noSubmissionUsers.length ? <p>本组学生均已在本阶段提交。</p> : <ul>{selectedProblem.noSubmissionUsers.map(user => <li key={user.id}>
-            <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
-            <span>{user.displayName} <small>@{user.username}</small></span>
-          </li>)}</ul>}
-        </details>
-      </div>}
+      {selectedProblem && <>
+        {nonSubmitterError && <LoadError compact message={nonSubmitterError} onRetry={() => {
+          const id = selectedProblemId
+          setSelectedProblemId('')
+          setTimeout(() => setSelectedProblemId(id), 0)
+        }} />}
+        {!manager ? <p className={styles.muted}>未提交名单仅训练管理者可见。</p> : !nonSubmitters
+          ? <p className={styles.muted}>正在加载未提交名单…</p>
+          : !nonSubmitters.users.length
+            ? <p className={styles.muted}>本组学生均已在本阶段提交。</p>
+            : <div className={styles.noSubmitterList}>
+              {nonSubmitters.users.map(user => <div key={user.id}>
+                <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
+                <span>{user.displayName} <small>@{user.username}</small></span>
+              </div>)}
+              <small>共 {nonSubmitters.total} 人未提交</small>
+            </div>}
+      </>}
     </DetailDialog>
   </>
 }

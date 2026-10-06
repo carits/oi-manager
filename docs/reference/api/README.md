@@ -541,6 +541,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/training-sessions/participant-candidates` | 按当前校园或团队权限查询可直接加入或邀请的候选学员 |
 | `POST` | `/api/training-invitations/:id/actions` | 受邀学员接受或拒绝训练邀请 |
 | `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的训练容器、阶段和历史 |
+| `GET` | `/api/training-sessions/:id/group-content` | 按阶段与分组一次返回权限裁剪后的题面、题解和附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-content` | 按阶段、分组和稳定题目身份读取不可变题面、权限裁剪后的题解与附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-files/:fileId` | 重新校验训练、阶段、分组和题目范围后读取快照引用的私有 PDF、图片或附件 |
 | `POST` | `/api/training-sessions/:id/stages` | 使用统一阶段编辑契约创建待执行阶段 |
@@ -553,8 +554,11 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/training-sessions/:id/heartbeat` | 上报当前稳定训练题目的有效活跃时间 |
 | `POST` | `/api/training-sessions/:id/submit` | 校验当前阶段与分组有效题集并创建训练提交 |
 | `GET` | `/api/training-sessions/:id/coach-dashboard` | 获取教师实时课堂进度 |
-| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按所选阶段与分组赛制计算的逐人逐题排名和进度矩阵 |
-| `GET` | `/api/training-sessions/:id/problem-submissions` | 教师按阶段、分组、学生和题目读取该阶段及此前的全部提交详情 |
+| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按所选阶段与分组赛制计算的服务端分页排名和逐题进度 |
+| `GET` | `/api/training-sessions/:id/submissions` | 按阶段、分组、题目、学生、结果、语言与历史范围分页读取评测记录；学生强制仅本人 |
+| `GET` | `/api/training-sessions/:id/submissions/:submissionId` | 在真实训练活动上下文中二次鉴权并读取单条提交详情 |
+| `GET` | `/api/training-sessions/:id/problem-submissions` | 按阶段、分组、学生和题目读取该阶段及此前提交；保留给逐格查询适配 |
+| `GET` | `/api/training-sessions/:id/problem-non-submitters` | 仅训练管理者按题目分页读取本阶段未提交学生 |
 | `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
 | `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |
 | `PUT` | `/api/users/:id/status` | 见对应路由实现 |
@@ -612,6 +616,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/training-sessions/participant-candidates` | 按当前校园或团队权限查询可直接加入或邀请的候选学员 |
 | `POST` | `/api/training-invitations/:id/actions` | 受邀学员接受或拒绝训练邀请 |
 | `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的训练容器、阶段和历史 |
+| `GET` | `/api/training-sessions/:id/group-content` | 按阶段与分组一次返回权限裁剪后的题面、题解和附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-content` | 按阶段、分组和稳定题目身份读取不可变题面、权限裁剪后的题解与附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-files/:fileId` | 重新校验训练、阶段、分组和题目范围后读取快照引用的私有 PDF、图片或附件 |
 | `POST` | `/api/training-sessions/:id/stages` | 使用统一阶段编辑契约创建待执行阶段 |
@@ -624,7 +629,10 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/training-sessions/:id/heartbeat` | 上报当前稳定训练题目的有效活跃时间 |
 | `POST` | `/api/training-sessions/:id/submit` | 校验当前阶段与分组有效题集并创建训练提交 |
 | `GET` | `/api/training-sessions/:id/coach-dashboard` | 获取教师实时课堂进度 |
-| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按所选阶段与分组赛制计算的逐人逐题排名和进度矩阵 |
-| `GET` | `/api/training-sessions/:id/problem-submissions` | 教师按阶段、分组、学生和题目读取该阶段及此前的全部提交详情 |
+| `GET` | `/api/training-sessions/:id/peer-progress` | 获取按所选阶段与分组赛制计算的服务端分页排名和逐题进度 |
+| `GET` | `/api/training-sessions/:id/submissions` | 按阶段、分组、题目、学生、结果、语言与历史范围分页读取评测记录；学生强制仅本人 |
+| `GET` | `/api/training-sessions/:id/submissions/:submissionId` | 在真实训练活动上下文中二次鉴权并读取单条提交详情 |
+| `GET` | `/api/training-sessions/:id/problem-submissions` | 按阶段、分组、学生和题目读取该阶段及此前提交；保留给逐格查询适配 |
+| `GET` | `/api/training-sessions/:id/problem-non-submitters` | 仅训练管理者按题目分页读取本阶段未提交学生 |
 | `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
 | `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |

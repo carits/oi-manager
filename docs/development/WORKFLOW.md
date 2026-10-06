@@ -85,6 +85,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 - 核心状态只能通过 domain transition 函数修改；禁止在 route 或无状态机保护的 service 中直接写状态字符串。
 - 领域重构先确认兼容要求。需要连续兼容时采用“扩展 → 双写 → 切换写入 → 切换读取 → 清理”；明确不保留兼容时按已批准的直接迁移方案执行，但仍要保留适当的备份、验证和回退条件。
 - 页面只负责组合和交互；跨角色业务 UI 放在 `apps/web/src/components`。
+- 跨领域但语义稳定的业务展示层必须有明确消费者与文档归属；比赛和训练核心内容共同使用 `apps/web/src/features/activity-content`，领域模块只保留 DTO、权限和命令适配，不复制第二套呈现实现。
 - 数据获取优先使用 `hooks/data`，特殊调用使用 `apiClient`。
 - JWT、角色和跨应用 DTO 在 `packages/shared/src` 定义。
 - Prisma Schema 是数据库字段与关系的唯一事实来源。
