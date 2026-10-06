@@ -44,7 +44,7 @@ describe('human navigation productization', () => {
     expect(shell).not.toContain('>我的文章</Link>')
     expect(shell).not.toContain('切换身份')
     expect(shell.match(/<WorkspaceSwitcher\b/g)).toHaveLength(1)
-    expect(shell.match(/alt="Carits"/g)).toHaveLength(1)
+    expect(shell.match(/alt="Carits 平台"/g)).toHaveLength(1)
     expect(shell).not.toContain('>我的钱包</Link>')
     expect(shell).not.toContain('>好友与私信</Link>')
   })

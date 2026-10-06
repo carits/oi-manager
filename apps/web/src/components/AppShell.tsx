@@ -189,7 +189,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       <div className={styles.headerInner}>
         <div className={styles.headerStart}>
           <Button id="app-navigation-toggle" variant="ghost" type="button" className={styles.navigationToggle} onClick={() => setNavigationOpen(!(window.matchMedia('(min-width: 1100px)').matches ? desktopSidebarExpanded : drawerOpen))} aria-controls="app-sidebar" aria-expanded={isPersistentSidebar === null ? undefined : navigationOpen} aria-label={navigationToggleLabel} title={navigationToggleLabel}><Menu size={21} aria-hidden="true" /></Button>
-          <Link className={styles.brandLink} href={navigationHome(navigationContext)} aria-label="返回首页"><img className={styles.logo} src="/logo.png" alt="Carits" /></Link>
+          <Link className={styles.brandLink} href={navigationHome(navigationContext)} aria-label="返回首页"><img className={styles.logo} src="/logo.png" alt="Carits 平台" /></Link>
         </div>
         <div className={styles.headerEnd}><ChatButton /><NotificationBell /></div>
       </div>

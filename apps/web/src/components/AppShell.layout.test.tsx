@@ -32,7 +32,7 @@ describe('AppShell server first frame', () => {
     const html = renderToString(<AppShell><p>Content</p></AppShell>)
     const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] || ''
     const aside = html.match(/<aside\b[\s\S]*?<\/aside>/)?.[0] || ''
-    expect(html.match(/alt="Carits"/g)).toHaveLength(1)
+    expect(html.match(/alt="Carits 平台"/g)).toHaveLength(1)
     expect(html.match(/data-workspace-trigger/g)).toHaveLength(1)
     expect(header).not.toContain('data-workspace-trigger')
     expect(aside.indexOf('data-workspace-trigger')).toBeGreaterThan(-1)
