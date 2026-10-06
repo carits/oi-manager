@@ -211,6 +211,10 @@ FormDialog、ConfirmDialog、DetailDialog 三类业务弹窗。静态样式放�
 遗留基线按文件计数且只能下降，门禁命令为
 `pnpm ui:state-check`；确需重建基线必须在同一提交中说明减少项，不能用于放宽新增违规。
 
+普通题目提交复用 `DetailDialog` 与现有 `SubmissionCodeEditor`，不另建工作台或专用弹窗组件。
+交互契约测试保护临时打开、关闭保留草稿和成功后切换详情；具体提交行为以
+[题目领域文档](../architecture/modules/PROBLEMS_AND_OJ.md)为准，不继续锁定旧页内工作台。
+
 109 路由的目标、页面类型、筛选和交互契约见[UI 路由与交互矩阵](UX_ROUTE_MATRIX.md)。
 
 ## 数据缓存

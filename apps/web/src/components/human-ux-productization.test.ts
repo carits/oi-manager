@@ -165,9 +165,18 @@ describe('human UX productization contract', () => {
     expect(activities).not.toContain("item.kind === 'training' ? '教练训练'")
   })
 
-  it('uses an inline submission workbench and merges personal solutions', () => {
+  it('uses a temporary submission dialog and merges personal solutions', () => {
     const source = read('../features/problem/ui/ProblemDetail.tsx')
-    expect(source).toContain('aria-label="代码提交工作台"')
+    expect(source).toContain('提交代码')
+    expect(source).toContain('<DetailDialog\n        isOpen={submitOpen}')
+    expect(source).toContain('<SubmissionCodeEditor')
+    expect(source).toContain('minHeight={360}')
+    expect(source).toContain("draftKey={`${user?.userId || 'account'}:problem:${problem.id}`}")
+    expect(source).toContain('setSubmitOpen(false)')
+    expect(source).not.toContain('打开代码工作台')
+    expect(source).not.toContain('收起代码工作台')
+    expect(source).not.toContain('aria-label="代码提交工作台"')
+    expect(source).not.toContain('showSubmitPanel')
     expect(source).toContain('撰写我的题解')
     expect(source).toContain('label="题目更多内容"')
     expect(source).toContain('trigger={<Button variant="outline">管理题目</Button>}')

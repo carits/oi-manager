@@ -164,7 +164,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     searchParams.get('tab') === 'my-content' ? 'solution' : VALID_TABS.includes(searchParams.get('tab') as TabType) ? (searchParams.get('tab') as TabType) : 'statement'
   )
   const [submitLanguage, setSubmitLanguage] = useState('cpp')
-  const [showSubmitPanel, setShowSubmitPanel] = useState(false)
+  const [submitOpen, setSubmitOpen] = useState(false)
   const [submissionIo, setSubmissionIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [submitCode, setSubmitCode] = useState('')
   const [submitLoading, setSubmitLoading] = useState(false)
@@ -331,6 +331,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
       if (result.ok && result.data?.submissionId) {
         submitKeyRef.current = null
+        setSubmitOpen(false)
         toast.success('提交成功，代码和文件 IO 设置已保留，可继续修改')
         if (submissionPage === 1) void fetchProblemSubmissions(1)
         else setSubmissionPage(1)
@@ -927,57 +928,57 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             </div>
           )}
 
-          {/* 提交代码工作台入口 */}
+          {/* 提交代码入口 */}
           <div className={unifiedStyles.u53}>
             <Button variant="ghost"
-              onClick={() => setShowSubmitPanel(value => !value)}
-              aria-expanded={showSubmitPanel}
+              onClick={() => setSubmitOpen(true)}
+              aria-haspopup="dialog"
               className={unifiedStyles.u54}
             >
-              {showSubmitPanel ? '收起代码工作台' : '▶ 打开代码工作台'}
+              提交代码
             </Button>
           </div>
         </div>
       </div>{/* /flex container */}
 
-      {/* 提交是题目主页面的一部分；远端历史导入只存在于账号绑定页。 */}
-      {showSubmitPanel && (
-        <section className={unifiedStyles.u55} aria-label="代码提交工作台">
-          <div className={unifiedStyles.u61}>
-            <strong>{ojPlatformDisplayName(problem.platform)} {problem.problemId} · 代码工作台</strong>
-            <div className={unifiedStyles.u61}>
-              {(() => {
-              const platformLangs: PlatformLanguage[] = problem.allowedLanguages
-                ? JSON.parse(problem.allowedLanguages)
-                : []
-              const langs = platformLangs.length > 0
-                ? platformLangs
-                : LANGUAGE_OPTIONS.filter(o => o.value).map(o => ({ id: o.value, name: o.label }))
-              return (
-                <Select aria-label="选择"
-                  value={submitLanguage}
-                  onChange={e => setSubmitLanguage(e.target.value)}
-                  className={unifiedStyles.u62}
-                >
-                  {langs.map(l => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
-                  ))}
-                </Select>
-              )
-              })()}
-            </div>
-          </div>
-          <SubmissionCodeEditor value={submitCode} onChange={setSubmitCode} language={submitLanguage} draftKey={`${user?.userId || 'account'}:problem:${problem.id}`} minHeight={420} />
-          <details>
-            <summary>文件输入输出设置</summary>
-            <SubmissionIoFields value={submissionIo} onChange={setSubmissionIo} legacySuggested={Boolean(problem.legacyIoSuggestion)} />
-          </details>
-          <div className={unifiedStyles.u63}>
-            <span className={unifiedStyles.u64}>代码会使用本站当前正式数据评测；失败时草稿仍会保留。</span>
-            <Button variant="primary" onClick={handleSubmitCode} disabled={submitLoading || !submitCode.trim() || submissionIo.inputFilename === '' || submissionIo.outputFilename === ''}>{submitLoading ? '提交中...' : '提交评测'}</Button>
-          </div>
-        </section>
-      )}
+      <DetailDialog
+        isOpen={submitOpen}
+        onClose={() => setSubmitOpen(false)}
+        title={`提交代码 · ${ojPlatformDisplayName(problem.platform)} ${problem.problemId}`}
+        size="xl"
+      >
+        <div className={unifiedStyles.u61}>
+          <label htmlFor="problem-submit-language">语言</label>
+          {(() => {
+            const platformLangs: PlatformLanguage[] = problem.allowedLanguages
+              ? JSON.parse(problem.allowedLanguages)
+              : []
+            const langs = platformLangs.length > 0
+              ? platformLangs
+              : LANGUAGE_OPTIONS.filter(o => o.value).map(o => ({ id: o.value, name: o.label }))
+            return (
+              <Select id="problem-submit-language"
+                value={submitLanguage}
+                onChange={e => setSubmitLanguage(e.target.value)}
+                className={unifiedStyles.u62}
+              >
+                {langs.map(l => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </Select>
+            )
+          })()}
+        </div>
+        <SubmissionCodeEditor value={submitCode} onChange={setSubmitCode} language={submitLanguage} draftKey={`${user?.userId || 'account'}:problem:${problem.id}`} minHeight={360} />
+        <details>
+          <summary>文件输入输出设置</summary>
+          <SubmissionIoFields value={submissionIo} onChange={setSubmissionIo} legacySuggested={Boolean(problem.legacyIoSuggestion)} />
+        </details>
+        <div className={unifiedStyles.u63}>
+          <span className={unifiedStyles.u64}>代码会使用本站当前正式数据评测；失败时草稿仍会保留。</span>
+          <Button variant="primary" onClick={handleSubmitCode} disabled={submitLoading || !submitCode.trim() || submissionIo.inputFilename === '' || submissionIo.outputFilename === ''}>{submitLoading ? '提交中...' : '提交评测'}</Button>
+        </div>
+      </DetailDialog>
 
       {/* 翻译弹窗 */}
       {showTranslateModal && (
