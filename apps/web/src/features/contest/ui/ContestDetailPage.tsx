@@ -45,6 +45,8 @@ import { SubmissionIoFields, SubmissionCodeEditor, clearSubmissionDraft } from '
 import styles from './ContestDetail.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 
+const validTabs = ACTIVITY_CONTENT_TABS.map(item => item.value)
+
 const ContestProblemList = dynamic(
   () => import('./components/ContestProblemList').then(module => module.ContestProblemList),
   { loading: () => <SkeletonRegion rows={6} /> },
@@ -106,7 +108,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     organizationRole: user?.organizationRole || undefined,
   }
 
-  const validTabs = ACTIVITY_CONTENT_TABS.map(item => item.value)
   const requestedTab = searchParams.get('tab') as ActivityContentTab | null
   const initialTab = requestedTab && validTabs.includes(requestedTab) ? requestedTab : searchParams.get('problem') ? 'problems' : 'problemList'
   const [activeTab, setActiveTab] = useState<ActivityContentTab>(initialTab)
@@ -171,7 +172,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   } = useContestDetail(contestId, activeTab, sessionKey)
 
   useEffect(() => {
-    if (loading) return
+    if (loading || !contest) return
     const query = searchParams.toString()
     if (pendingNavigationQuery.current !== null && pendingNavigationQuery.current !== query) return
     pendingNavigationQuery.current = null
@@ -182,7 +183,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     setActiveTab(tab && validTabs.includes(tab) ? tab : problemId ? 'problems' : 'problemList')
     const target = problems.find(problem => problem.id === problemId)?.id || problems[0]?.id || null
     setSelectedProblemId(target)
-  }, [loading, problems, searchParams, setSelectedProblemId])
+  }, [contest, loading, problems, searchParams, setSelectedProblemId])
 
   const selectProblem = (problemId: string) => {
     if (!problems.some(problem => problem.id === problemId)) return
@@ -297,7 +298,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   if (loading) {
     return (
-      <PageFrame width="workbench"><PageHeader title={initialTitle} breadcrumbs={[{ label: typeLabel(pathname.includes('/homeworks/') ? 'homework' : pathname.includes('/contests/') ? 'contest' : 'contest'), href: initialListHref }, { label: '详情' }]} /><div className={styles.tabBar}><ActivityContentTabs label="详情分区" value="problems" onChange={() => undefined} rankingVisible={!pathname.includes('/homeworks/')} /></div><SkeletonRegion rows={8} label="内容正在准备" /></PageFrame>
+      <PageFrame width="workbench"><PageHeader title={initialTitle} breadcrumbs={[{ label: typeLabel(pathname.includes('/homeworks/') ? 'homework' : pathname.includes('/contests/') ? 'contest' : 'contest'), href: initialListHref }, { label: '详情' }]} /><div className={styles.tabBar}><ActivityContentTabs label="详情分区" value={activeTab} onChange={() => undefined} problemListVisible rankingVisible={!pathname.includes('/homeworks/')} /></div><SkeletonRegion rows={8} label="内容正在准备" /></PageFrame>
     )
   }
 

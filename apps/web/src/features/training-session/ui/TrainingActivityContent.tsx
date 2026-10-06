@@ -84,10 +84,11 @@ export function TrainingProblemPanel({
   const selected = resource.data?.items.find(item => item.sessionProblemId === selectedId)
     || resource.data?.items[0]
 
+  const statementProblemId = selected?.sessionProblemId
   useEffect(() => {
-    if (!selected) return
-    setStatementId(localStorage.getItem(`training-stmt-pref-${sessionId}-${selected.sessionProblemId}`) || '')
-  }, [selected?.sessionProblemId, sessionId])
+    if (!statementProblemId) return
+    setStatementId(localStorage.getItem(`training-stmt-pref-${sessionId}-${statementProblemId}`) || '')
+  }, [statementProblemId, sessionId])
   useEffect(() => {
     if (resource.data?.items.length && !resource.data.items.some(item => item.sessionProblemId === selectedId)) {
       onSelect(resource.data.items[0].sessionProblemId)

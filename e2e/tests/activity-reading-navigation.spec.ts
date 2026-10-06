@@ -45,6 +45,7 @@ for (const width of [1440, 390]) {
     const table = page.getByRole('table').first()
     await expect(table.getByRole('columnheader')).toHaveText(['状态', '序号', '来源', '标题'])
     const bRow = table.getByRole('row').nth(2)
+    const sourceTitle = await bRow.getByRole('button').innerText()
     await bRow.getByRole('button').click()
     await expect(page).toHaveURL(new RegExp(`tab=problems&problem=${visible.problemIds[1]}`))
     const reader = page.getByTestId('activity-problem-reader')
@@ -58,6 +59,19 @@ for (const width of [1440, 390]) {
     await expect(reader.locator('h3')).toContainText('B ·')
     await page.reload()
     await expect(reader.locator('h3')).toContainText('B ·')
+    let overviewUnavailable = true
+    await page.route(`**/contests/${visible.id}/overview`, async route => {
+      if (overviewUnavailable) await route.fulfill({ status: 503, json: { success: false, message: '测试读取失败' } })
+      else await route.continue()
+    })
+    await page.reload()
+    const retry = page.getByRole('button', { name: /重试/ }).first()
+    await expect(retry).toBeVisible()
+    overviewUnavailable = false
+    await retry.click()
+    await expect(reader.locator('h3')).toContainText('B ·')
+    await page.unroute(`**/contests/${visible.id}/overview`)
+
     const source = reader.getByRole('link', { name: /^Carits / })
     await expect(source).toHaveAttribute('href', `/org/${organizationId}/problems/${ids.secondProblem}`)
     const opened = page.waitForEvent('popup')
@@ -65,6 +79,7 @@ for (const width of [1440, 390]) {
     const popup = await opened
     await popup.waitForLoadState('domcontentloaded')
     expect(popup.url()).toContain(`/problems/${ids.secondProblem}`)
+    await expect(popup.getByRole('heading').filter({ hasText: sourceTitle }).first()).toBeVisible()
     await expect(popup.getByText('题目不存在', { exact: true })).toHaveCount(0)
     await popup.close()
     await page.goBack()
