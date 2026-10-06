@@ -25,6 +25,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 | `pnpm docs:impact-check -- --base origin/main --head HEAD` | 按代码变化检查领域唯一归属文档；本地未提交变化也会纳入 |
 | `pnpm docs:check` | 文档、路由、模型、API、架构和鉴权清单完整检查 |
 | `pnpm routes:audit` | 扫描前端跳转表达式并阻断已知不存在路径、缺失动态标识 |
+| `pnpm problems:markdown -- --env-file <服务器环境文件>` | 仅审计 Carits 题面/题解格式；受控写入规则见题目领域文档 |
+| `pnpm test:problem-markdown` | 验证题目 Markdown 格式化的语义与幂等性 |
 | `pnpm ui:state-check` | 拒绝整页等待文案、mounted 门和页面级重复鉴权 |
 
 ## 修改流程

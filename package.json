@@ -62,6 +62,8 @@
     "test:stress:faults": "bash scripts/run-isolated-infrastructure-faults.sh",
     "build": "pnpm --filter @oi-manager/contracts build && pnpm --filter @oi-manager/shared build && pnpm --filter server prisma:generate && pnpm --filter server build && pnpm --filter web build && pnpm --filter @oi-manager/judge build",
     "test": "pnpm judge:templates:check && pnpm --filter server test && pnpm --filter web test && pnpm --filter @oi-manager/judge test",
+    "test:problem-markdown": "node --test scripts/lib/problem-markdown-format.test.mjs",
+    "problems:markdown": "node scripts/repair-carits-markdown.mjs",
     "test:ui:prepare": "pnpm --filter server exec tsx scripts/e2e/reset.ts",
     "test:ui": "pnpm test:ui:prepare && playwright test",
     "test:ui:smoke": "pnpm test:ui:prepare && playwright test --project=chromium-desktop --project=firefox-smoke --grep @smoke",
@@ -116,7 +118,13 @@
   "license": "MIT",
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
-    "@playwright/test": "^1.61.0"
+    "@playwright/test": "^1.61.0",
+    "remark-directive": "4.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
+    "remark-parse": "11.0.0",
+    "remark-stringify": "11.0.0",
+    "unified": "11.0.5"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

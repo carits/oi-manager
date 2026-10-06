@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-27
+last_verified: 2026-10-06
 source_of_truth: problem modules, OJ routes, adapter registry
 ---
 
@@ -37,6 +37,25 @@ source_of_truth: problem modules, OJ routes, adapter registry
 Carits 本地题和外部 OJ 题共用 `Problem`。题面、PDF、附件、测试数据和
 个人笔记使用独立模型或存储记录。所有读写入口共用集中式题目访问策略，
 包括 Judge 配置、AI、测试数据、文件下载、提交和教学活动选题。
+
+## Carits Markdown 内容维护
+
+`pnpm problems:markdown -- --env-file <服务器环境文件> --summary` 只读检查 `platform=carits`
+的题目描述、Markdown 题面版本、题解正文及 Markdown 题解版本。PDF、其他 OJ、个人笔记、
+不可变题解投稿/发布版本和训练/比赛历史快照不在写入范围内；空内容不会被补写成假题面。
+
+格式化使用与页面一致的 GFM、数学和指令语法解析器，统一标题/列表/表格/代码围栏及文档换行，
+不改标题文字、段落顺序、样例、代码、链接、图片或公式。公式保留原始定界符及换行；
+格式化前后的语法树必须一致，且重跑不产生新变化，否则拒绝整批写入。不会调用 AI 或 Judge。
+
+正式修复显式增加 `--apply --backup-dir <仅当前用户可读写的备份目录>`。
+任务先写入含原文及 SHA-256 审计信息的独占备份，再在一个 Prisma 事务内按父题目和题面版本
+的时间戳及原文校验并发状态；复核失败整批回滚。只更新内容和相应更新时间，不改变权限、
+发布状态、题目身份、评测配置、测试数据或历史提交。成功后产生独立审计报告，并再次以只读模式
+检查剩余差异为零。备份和报告不得提交 Git；需要撤销时必须先核对后续编辑，再通过受控任务或
+原有题目编辑 API 恢复备份字段，不直接执行临时 SQL。
+
+专项测试：`pnpm test:problem-markdown`。
 
 ## 题单
 
