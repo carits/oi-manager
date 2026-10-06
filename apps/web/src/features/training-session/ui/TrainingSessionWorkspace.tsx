@@ -815,6 +815,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
         selectedId={selectedId}
+        problemLinks={Object.fromEntries(displayedProblems.filter(problem => problem.Problem.id).map(problem => [
+          problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
+        ]))}
         onSelect={problemId => {
           setSelectedId(problemId)
           navigateActivity({ problem: problemId })

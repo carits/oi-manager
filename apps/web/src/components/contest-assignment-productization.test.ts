@@ -42,13 +42,17 @@ describe('contest and assignment productization regressions', () => {
     expect(source).not.toContain('点击“下一步”')
   })
 
-  it('presents one problem workspace and keeps the selected materials route discoverable', () => {
+  it('restores contest overview and preserves the shared reading workspace', () => {
     const source = read('../features/contest/ui/ContestDetailPage.tsx')
     const tabs = read('../features/activity-content/model.ts')
     expect(source).toContain('<ActivityContentTabs')
     expect(tabs).toContain("{ value: 'problems', label: '题目' }")
     expect(tabs).toContain("{ value: 'submissions', label: '提交记录' }")
-    expect(source).not.toContain("{ value: 'problemList' as const, label: '题目列表' }")
+    expect(tabs).toContain("{ value: 'problemList', label: '题目列表' }")
+    expect(source).toContain('<ContestProblemList')
+    expect(source).toContain('problemListVisible')
+    expect(source).toContain("next.set('problem', problemId)")
+    expect(source).toContain('router.push')
     expect(tabs).toContain("{ value: 'attachments', label: '附件' }")
   })
 

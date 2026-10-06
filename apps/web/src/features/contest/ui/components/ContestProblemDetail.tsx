@@ -10,8 +10,7 @@ import type { ResourceState } from '@/lib/resource'
 import type { ContestInfo, ContestProblem, ProblemDetail } from '../../model/types'
 import { contestProblemTitle } from '../problem-label'
 import { ContestHackSyncAction } from './ContestHackSyncAction'
-import { ActivityProblemReader } from '@/features/activity-content'
-import { ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { ActivityProblemReader, type ActivityMetadataItem } from '@/features/activity-content'
 
 const STATEMENT_LANGUAGE_LABELS: Record<string, string> = {
   zh: '中文',
@@ -37,6 +36,7 @@ interface ContestProblemDetailProps {
   selectedStatementId: string | null
   setSelectedStatementId: (id: string | null) => void
   contest: ContestInfo
+  source?: ActivityMetadataItem
   noteContent: string
   setNoteContent: (v: string) => void
   noteSaving: boolean
@@ -70,6 +70,7 @@ export function ContestProblemDetail({
   selectedStatementId,
   setSelectedStatementId,
   contest,
+  source,
   noteContent,
   setNoteContent,
   noteSaving,
@@ -302,9 +303,6 @@ B 题：...
   const preferredStatement = selectedStatementId
     || statements.find(item => item.format === 'markdown' && item.language === 'zh')?.id
     || statements.find(item => item.format === 'markdown')?.id
-  const source = !hideProblemIdentity && problemDetail?.platform && problemDetail.platformProblemId
-    ? `${ojPlatformDisplayName(problemDetail.platform)} ${problemDetail.platformProblemId}`
-    : null
 
   const reader = <ActivityProblemReader
     problems={problems.map(problem => ({
@@ -316,8 +314,8 @@ B 题：...
     selectedId={selectedProblemId}
     onSelect={setSelectedProblemId}
     title={problemDetail?.alias || problemDetail?.problemTitle || (selectedProblem ? contestProblemTitle(selectedProblem) : '')}
+    source={hideProblemIdentity || problemDetail?.problemSourceHidden || problemDetail?.problemIdentityHidden ? undefined : source}
     metadata={[
-      ...(source ? [{ label: '来源', value: source }] : []),
       ...(problemDetail?.points != null ? [{ label: '分值', value: problemDetail.points }] : []),
       { label: '时间限制', value: problemDetail?.timeLimit == null ? '未设置' : `${problemDetail.timeLimit} ms` },
       { label: '空间限制', value: problemDetail?.memoryLimit == null ? '未设置' : `${problemDetail.memoryLimit} MB` },
@@ -347,7 +345,7 @@ B 题：...
         : undefined}
     documentActions={contest.isAdmin ? statement => {
       const original = statements.find(item => item.id === statement.id)
-      return original ? <Button variant="ghost" onClick={() => onEditStatement(original)}>编辑题面</Button> : null
+      return original ? <Button size="sm" variant="ghost" onClick={() => onEditStatement(original)}>编辑题面</Button> : null
     } : undefined}
     actions={<>
       {(trainingStatus !== 'upcoming' || contest.isAdmin) && <Button

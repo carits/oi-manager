@@ -8,7 +8,8 @@
 
 .readerNavigation {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fit, minmax(30px, 1fr));
+  gap: 5px;
   padding: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -18,8 +19,10 @@
 .readerProblem {
   min-width: 0;
   width: 100%;
-  justify-content: flex-start;
-  text-align: left;
+  height: 34px;
+  padding: 0 2px;
+  justify-content: center;
+  text-align: center;
 }
 
 .readerProblem[aria-pressed='true'] {
@@ -27,51 +30,66 @@
   color: var(--primary);
 }
 
-.readerProblem span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .readerArticle {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--bg-primary);
+  background: var(--bg-card);
   overflow: hidden;
 }
 
-.readerHeader {
+.readerIdentity {
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
-  background: var(--surface-subtle);
+  background: var(--bg-hover);
 }
 
-.readerHeader h3 {
+.readerIdentity h3 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-lg);
   font-weight: 600;
 }
 
-.readerHeader dl {
+.readerSource {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.readerSource a,
+.readerMetadata a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.readerSource a:hover,
+.readerMetadata a:hover {
+  text-decoration: underline;
+}
+
+.readerMetadata {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
   margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-muted);
   font-size: var(--text-sm);
 }
 
-.readerHeader dl div {
+.readerMetadata div {
   display: flex;
   gap: var(--space-1);
 }
 
-.readerHeader dt {
+.readerMetadata dt {
   color: var(--text-secondary);
 }
 
-.readerHeader dd {
+.readerMetadata dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -82,17 +100,30 @@
   min-height: 560px;
 }
 
-.statementSelector {
+.statementToolbar {
   min-width: 0;
-  max-width: 1050px;
-  margin: 0 auto;
-  padding: 1.25rem 1.5rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
 }
 
-.statementSelector .statementSelect {
-  width: 240px;
+.statementToolbar .statementSelect {
+  width: 140px;
   max-width: 100%;
   min-width: 0;
+  min-height: 32px;
+  height: 32px;
+  padding: 4px var(--space-2);
+  font-size: .8rem;
+}
+
+.statementToolbar button {
+  min-height: 32px;
+  font-size: var(--text-sm);
 }
 
 .readerDocument {
@@ -106,6 +137,7 @@
   padding: 1.25rem 1.5rem;
   font-size: 1rem;
   line-height: 1.8;
+  background: var(--bg-card);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }

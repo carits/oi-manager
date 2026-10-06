@@ -123,16 +123,12 @@ for (const width of [1440, 390]) {
       for (const page of pages) {
         const reader = page.getByTestId('activity-problem-reader')
         const chooser = reader.getByRole('combobox', { name: '题面版本', exact: true })
-        await expect(chooser).toBeVisible()
-        await expect(chooser.locator('option')).toHaveCount(1)
-        await expect(chooser).toHaveValue('shared-statement')
+        await expect(chooser).toHaveCount(0)
+        await expect(reader.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
         await expect(reader).not.toContainText('这段是题解，不是题面')
         await expect(reader.getByRole('navigation', { name: '题面版本' })).toHaveCount(0)
-        const selector = (await chooser.boundingBox())!
         const document = (await reader.locator('.markdown-content').boundingBox())!
         const article = (await reader.boundingBox())!
-        expect(selector.width).toBeLessThanOrEqual(240)
-        expect(selector.y + selector.height).toBeLessThanOrEqual(document.y)
         expect(document.width).toBeGreaterThanOrEqual(article.width - 52)
       }
       showMultipleVersions = true
@@ -147,7 +143,11 @@ for (const width of [1440, 390]) {
       for (const page of pages) {
         const versions = page.getByRole('combobox', { name: '题面版本', exact: true })
         await expect(versions.locator('option')).toHaveCount(3)
-        expect((await versions.boundingBox())!.width).toBeLessThanOrEqual(240)
+        const selector = (await versions.boundingBox())!
+        const article = (await page.getByTestId('activity-problem-reader').boundingBox())!
+        expect(selector.width).toBeGreaterThanOrEqual(110)
+        expect(selector.width).toBeLessThanOrEqual(160)
+        expect(selector.x - article.x).toBeLessThan(30)
         await versions.selectOption('alternate-statement')
         await expect(page.getByRole('heading', { name: '另一题面内容' })).toBeVisible()
         await versions.selectOption('pdf-statement')
@@ -157,6 +157,12 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
       }
       await expect.poll(() => pdfReads).toBe(2)
+      for (const page of pages) {
+        await page.getByRole('combobox', { name: '题面版本', exact: true }).selectOption('alternate-statement')
+        await page.reload()
+        await expect(page.getByRole('combobox', { name: '题面版本', exact: true })).toHaveValue('alternate-statement')
+        await expect(page.getByRole('heading', { name: '另一题面内容' })).toBeVisible()
+      }
       showOnlyUnusableContent = true
       await pages[1].reload()
       const reader = pages[1].getByTestId('activity-problem-reader')

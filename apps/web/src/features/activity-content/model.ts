@@ -1,6 +1,7 @@
-export type ActivityContentTab = 'problems' | 'submissions' | 'solutions' | 'attachments' | 'ranking'
+export type ActivityContentTab = 'problemList' | 'problems' | 'submissions' | 'solutions' | 'attachments' | 'ranking'
 
 export const ACTIVITY_CONTENT_TABS: ReadonlyArray<{ value: ActivityContentTab; label: string }> = [
+  { value: 'problemList', label: '题目列表' },
   { value: 'problems', label: '题目' },
   { value: 'submissions', label: '提交记录' },
   { value: 'solutions', label: '题解' },
@@ -17,6 +18,13 @@ export function activityProblemLabel(index: number) {
     value = Math.floor(value / 26)
   }
   return label
+}
+
+export type ActivityMetadataItem = {
+  label: string
+  value: string | number
+  href?: string
+  external?: boolean
 }
 
 export type ActivityProblemSummary = {

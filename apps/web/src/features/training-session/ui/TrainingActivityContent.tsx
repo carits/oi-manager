@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { getOjProblemUrl, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { useToast } from '@/components/ui/Toast'
@@ -67,6 +67,7 @@ export function TrainingProblemPanel({
   selectedId,
   onSelect,
   readOnlyLabel,
+  problemLinks,
   actions,
 }: {
   sessionId: string
@@ -75,6 +76,7 @@ export function TrainingProblemPanel({
   selectedId: string
   onSelect: (id: string) => void
   readOnlyLabel?: string
+  problemLinks?: Record<string, string>
   actions: (problem: ProblemContent) => ReactNode
 }) {
   const resource = useTrainingGroupContent(sessionId, stageId, groupId)
@@ -82,7 +84,10 @@ export function TrainingProblemPanel({
   const selected = resource.data?.items.find(item => item.sessionProblemId === selectedId)
     || resource.data?.items[0]
 
-  useEffect(() => { setStatementId('') }, [selected?.sessionProblemId])
+  useEffect(() => {
+    if (!selected) return
+    setStatementId(localStorage.getItem(`training-stmt-pref-${sessionId}-${selected.sessionProblemId}`) || '')
+  }, [selected?.sessionProblemId, sessionId])
   useEffect(() => {
     if (resource.data?.items.length && !resource.data.items.some(item => item.sessionProblemId === selectedId)) {
       onSelect(resource.data.items[0].sessionProblemId)
@@ -92,6 +97,10 @@ export function TrainingProblemPanel({
   if (resource.error) return <LoadError compact message={resource.error} onRetry={resource.retry} />
   if (!resource.data) return <SkeletonRegion rows={8} label="题目内容正在准备" />
   if (!selected) return <p className={styles.readerState}>当前分组没有题目。</p>
+
+  const sourceHref = selected.source.platform === 'carits'
+    ? problemLinks?.[selected.sessionProblemId]
+    : getOjProblemUrl(selected.source.platform, selected.source.problemId)
 
   return <ActivityProblemReader
     problems={resource.data.items.map(problem => ({
@@ -103,8 +112,11 @@ export function TrainingProblemPanel({
     selectedId={selected.sessionProblemId}
     onSelect={onSelect}
     title={selected.alias || selected.title}
+    source={{
+      label: '来源', value: `${selected.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(selected.source.platform)} ${selected.source.problemId}`,
+      ...(sourceHref ? { href: sourceHref, external: true } : {}),
+    }}
     metadata={[
-      { label: '来源', value: `${ojPlatformDisplayName(selected.source.platform)} ${selected.source.problemId}` },
       { label: '时间限制', value: selected.limits.timeMs == null ? '未设置' : `${selected.limits.timeMs} ms` },
       { label: '空间限制', value: selected.limits.memoryMb == null ? '未设置' : `${selected.limits.memoryMb} MB` },
     ]}
@@ -113,7 +125,10 @@ export function TrainingProblemPanel({
       fileUrl: item.fileUrl ? scopedFileUrl(sessionId, selected, item.fileUrl) : null,
     }))}
     selectedStatementId={statementId}
-    onSelectStatement={setStatementId}
+    onSelectStatement={id => {
+      setStatementId(id)
+      localStorage.setItem(`training-stmt-pref-${sessionId}-${selected.sessionProblemId}`, id)
+    }}
     resourceUrl={url => scopedFileUrl(sessionId, selected, url)}
     actions={<>
       {readOnlyLabel && <p className={styles.muted}>{readOnlyLabel}</p>}

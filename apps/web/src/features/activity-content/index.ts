@@ -13,6 +13,7 @@ export {
   ACTIVITY_CONTENT_TABS,
   activityProblemLabel,
   type ActivityAttachment,
+  type ActivityMetadataItem,
   type ActivityContentTab,
   type ActivityProblemSummary,
   type ActivitySolution,

@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { ActivityProblemReader, type ActivityStatement } from './ActivityProblemReader'
+import { ActivityContentTabs } from './ActivityContentTabs'
+import { activityProblemLabel, type ActivityMetadataItem } from './model'
 
 vi.mock('@/components/ui/MarkdownRenderer', () => ({
   MarkdownRenderer: ({ content }: { content: string }) => createElement('p', null, content),
@@ -14,59 +16,89 @@ const official: ActivityStatement = {
 const alternate: ActivityStatement = {
   id: 'alternate', label: '另一题面', format: 'markdown', content: '另一版本正文',
 }
-const render = (statements: ActivityStatement[], selectedStatementId?: string, contentState?: string) =>
+const render = (statements: ActivityStatement[], selectedStatementId?: string, source?: ActivityMetadataItem, edit = false, contentState?: string) =>
   renderToStaticMarkup(createElement(ActivityProblemReader, {
-    problems: [{ id: 'problem', orderIndex: 0, title: '活动题目' }],
-    selectedId: 'problem', onSelect: vi.fn(), title: '活动题目', metadata: [],
+    problems: Array.from({ length: 28 }, (_, orderIndex) => ({ id: String(orderIndex), orderIndex, title: '完整标题' })),
+    selectedId: '0', onSelect: vi.fn(), title: '完整标题', metadata: [{ label: '分值', value: 100 }], source,
     statements, selectedStatementId, onSelectStatement: vi.fn(), contentState,
+    documentActions: edit ? () => createElement('button', null, '编辑题面') : undefined,
     resourceUrl: url => new URL(url, 'https://files.example.test').href,
     actions: createElement('button', null, '提交代码'),
   }))
 
-describe('比赛与训练紧凑题面选择', () => {
-  it('单版本保留选择入口、题目导航、正文与操作区', () => {
+describe('比赛与训练题目阅读区', () => {
+  it('零或单版本不显示选择器，单版本直接展示正文和既有操作', () => {
+    expect(render([])).not.toContain('<select')
+    expect(render([])).toContain('暂无内容')
     const html = render([official])
-    expect(html).toContain('aria-label="题面版本"')
-    expect(html).toContain('<select')
-    expect(html).toContain('value="official" selected=""')
+    expect(html).not.toContain('<select')
     expect(html).toContain('活动内题面')
-    expect(html).toContain('aria-label="题目列表"')
     expect(html).toContain('aria-label="题目操作"')
     expect(html).toContain('提交代码')
-    expect(html).not.toContain('<nav class="statementNavigation')
   })
 
-  it('选中版本只读取传入的活动正文，失效选择回到首个版本', () => {
-    expect(render([official, alternate], 'alternate')).toContain('另一版本正文')
-    expect(render([official, alternate], 'alternate')).not.toContain('活动内题面')
+  it('多版本按当前选择读取，失效选择回到可访问首版本', () => {
+    const html = render([official, alternate], 'alternate')
+    expect(html).toContain('<select')
+    expect(html).toContain('value="alternate" selected=""')
+    expect(html).toContain('另一版本正文')
+    expect(html).not.toContain('活动内题面')
     expect(render([official, alternate], 'removed')).toContain('活动内题面')
-    expect(render([official, alternate], 'removed')).not.toContain('另一版本正文')
   })
 
-  it('没有可访问题面时不伪造选择或内容', () => {
-    const html = render([])
+  it('编辑入口与选择器同在工具栏，单版本管理员仍可编辑', () => {
+    const html = render([official], undefined, undefined, true)
     expect(html).not.toContain('<select')
-    expect(html).toContain('暂无内容')
-    expect(html).toContain('提交代码')
+    expect(html).toContain('编辑题面')
+    expect(html.indexOf('编辑题面')).toBeLessThan(html.indexOf('活动内题面'))
   })
 
-  it('PDF 继续使用活动文件地址转换，加载反馈不被空正文遮盖', () => {
+  it('矩阵仅显示序号，标题保留在悬停和辅助说明中', () => {
+    const html = render([official])
+    const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)![1]
+    expect(nav).toContain('<strong>A</strong>')
+    expect(nav).toContain('<strong>Z</strong>')
+    expect(nav).toContain('<strong>AA</strong>')
+    expect(nav).not.toContain('<span')
+    expect(nav).toContain('title="完整标题"')
+    expect(html).toContain('<h3>A · 完整标题</h3>')
+    expect(activityProblemLabel(26)).toBe('AA')
+  })
+
+  it('来源与限制信息分层，有地址才渲染链接，隐藏来源无文字或链接', () => {
+    const source = { label: '来源', value: 'Codeforces 1493B', href: 'https://codeforces.com/problemset/problem/1493/B', external: true }
+    const html = render([official], undefined, source)
+    expect(html).toContain('href="https://codeforces.com/problemset/problem/1493/B"')
+    expect(html).toContain('rel="noopener noreferrer"')
+    expect(html.indexOf('Codeforces 1493B')).toBeLessThan(html.indexOf('<dl'))
+    expect(render([official], undefined, { label: '来源', value: 'Carits 1001' })).not.toContain('<a ')
+    expect(render([official])).not.toContain('Codeforces')
+  })
+
+  it('PDF 保留文件鉴权转换，加载反馈不会被空正文遮盖', () => {
     const html = render([{ id: 'pdf', label: '官方 PDF', format: 'pdf', fileUrl: '/scoped.pdf' }], 'pdf')
     expect(html).toContain('src="https://files.example.test/scoped.pdf"')
     expect(html).toContain('href="https://files.example.test/scoped.pdf"')
-    expect(html).toContain('title="官方 PDF"')
-    expect(html).toContain('在新窗口查看 PDF')
-    expect(render([official], undefined, '题面正在准备')).toContain('题面正在准备')
-    expect(render([official], undefined, '题面正在准备')).not.toContain('活动内题面')
+    expect(render([official], undefined, undefined, false, '题面正在准备')).not.toContain('活动内题面')
   })
 
-  it('版本不占正文左栏，样式不覆盖外部题目导航与操作轨道', () => {
+  it('比赛按顺序开放六个入口，训练保持原来五个入口', () => {
+    const props = { value: 'problems' as const, onChange: vi.fn() }
+    const training = renderToStaticMarkup(createElement(ActivityContentTabs, props))
+    expect(training).not.toContain('题目列表')
+    const contest = renderToStaticMarkup(createElement(ActivityContentTabs, { ...props, problemListVisible: true }))
+    for (const label of ['题目列表', '题目', '提交记录', '题解', '附件', '排名']) expect(contest).toContain(label)
+    expect(contest.indexOf('题目列表')).toBeLessThan(contest.indexOf('提交记录'))
+    expect(renderToStaticMarkup(createElement(ActivityContentTabs, { ...props, problemListVisible: true, rankingVisible: false }))).not.toContain('排名')
+  })
+
+  it('矩阵自动换行、工具栏全宽左对齐，右侧轨道不改', () => {
     const css = readFileSync(new URL('./ActivityContent.module.css', import.meta.url), 'utf8')
+    expect(css).toContain('repeat(auto-fit, minmax(30px, 1fr))')
+    expect(css).toContain('.statementToolbar .statementSelect')
+    expect(css).toContain('width: 140px')
+    expect(css).not.toContain('width: 240px')
     expect(css).not.toContain('statementNavigation')
-    expect(css).not.toContain('minmax(120px, 164px)')
-    expect(css).toContain('.statementSelector .statementSelect')
-    expect(css).toContain('width: 240px')
-    expect(css).toContain('max-width: 100%')
     expect(css).toContain('grid-template-columns: minmax(176px, 220px) minmax(0, 1fr) minmax(164px, 196px)')
   })
 })

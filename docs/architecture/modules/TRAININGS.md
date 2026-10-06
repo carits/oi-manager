@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
@@ -78,7 +78,7 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 课堂顶部只有一套阶段、分组和赛制范围。教师可通过分组 Tab 查看各组，学生只收到自己参加的分组；阶段只有一个可见分组时不显示多余 Tab。分组切换同时驱动题目、提交记录、题解、附件和排名，作用域写入 `stage / group / tab / problem` 查询参数，刷新、前进和后退不得恢复到其他组。聚焦、题目统计与未提交名单同样使用这一范围，禁止各自维护不同的分组选择。页面等待分组导航完成期间不得用旧 URL 覆盖新选择；地址状态仅在地址实际改变时重新载入，不跟随课堂轮询重复写回。
 
-训练与比赛核心内容区共同使用 `apps/web/src/features/activity-content` 的五个固定 Tab 和展示组件：`题目 / 提交记录 / 题解 / 附件 / 排名`。训练层只负责阶段、分组、聚焦、课堂命令和训练权限适配，不再维护第二套题面、提交表、资源列表或排名表实现。题目查看直接使用 `ActivityProblemReader`，与比赛共用导航、信息栏、正文顶部紧凑题面选择器、Markdown/PDF 正文及其 CSS；单版本也显示名称，不保留常驻版本侧栏；训练快照文件链接在适配层转换为阶段和分组鉴权地址。
+训练与比赛核心内容区共同使用 `apps/web/src/features/activity-content` 的五个固定 Tab 和展示组件：`题目 / 提交记录 / 题解 / 附件 / 排名`。训练层只负责阶段、分组、聚焦、课堂命令和训练权限适配，不再维护第二套题面、提交表、资源列表或排名表实现。题目查看直接使用 `ActivityProblemReader`，与比赛共用纯序号自适应矩阵、分层题头与限制信息、全宽左对齐工具栏、Markdown/PDF 正文及其 CSS。两个以上题面才展示 140px 小型下拉框，单版本直接阅读；所选版本按训练与稳定题目隔离保留，刷新不覆盖偏好，失效版本退到当前范围内可访问版本。来源展示仍使用冻结快照，Carits 链接只引用当前阶段已授权的题目身份，外部平台使用已有平台地址工具；训练快照文件链接在适配层转换为阶段和分组鉴权地址。训练不新增比赛式列表入口，默认课堂题目与分组作用域保持不变。
 
 `TrainingSessionProblem` 首次进入训练时冻结完整内容快照，包含题目标题、来源、限制、可见题面版本、已发布题解版本和附件。后续阶段重用、移除再加入或题库内容变化不得改写这份训练快照。
 

@@ -115,7 +115,7 @@ export function useContestDetail(
       return
     }
 
-    const visibleStatements = problemDetail.statements || []
+    const visibleStatements = (problemDetail.statements || []).filter(statement => statement.type === undefined || statement.type === 'statement')
     if (visibleStatements.length > 0) {
       const savedKey = localStorage.getItem(`contest-stmt-pref-${contestId}-${selectedProblemId}`)
       const savedStatement = savedKey
@@ -215,6 +215,7 @@ export function useContestDetail(
   }, [recordContent, contestId, recordLoaded])
 
   const setSelectedProblemId = useCallback((nextProblemId: string | null) => {
+    if (nextProblemId === selectedProblemId) return
     const previousProblemId = selectedProblemId
     const hasUnsavedNote =
       previousProblemId &&

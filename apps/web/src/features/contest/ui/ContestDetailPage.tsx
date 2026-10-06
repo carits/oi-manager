@@ -1,7 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import unifiedStyles from './ContestDetailPage.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -14,6 +14,7 @@ import { useResource } from '@/hooks/useResource'
 import { LANGUAGE_OPTIONS } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { useAuth } from '@/features/auth'
+import { contestProblemSource } from './problem-label'
 import type { Attachment } from '../model/types'
 import {
   ACTIVITY_CONTENT_TABS,
@@ -44,6 +45,10 @@ import { SubmissionIoFields, SubmissionCodeEditor, clearSubmissionDraft } from '
 import styles from './ContestDetail.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 
+const ContestProblemList = dynamic(
+  () => import('./components/ContestProblemList').then(module => module.ContestProblemList),
+  { loading: () => <SkeletonRegion rows={6} /> },
+)
 const ContestProblemDetail = dynamic(
   () => import('./components/ContestProblemDetail').then(module => module.ContestProblemDetail),
   { loading: () => <SkeletonRegion rows={8} /> },
@@ -103,8 +108,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   const validTabs = ACTIVITY_CONTENT_TABS.map(item => item.value)
   const requestedTab = searchParams.get('tab') as ActivityContentTab | null
-  const initialTab = requestedTab && validTabs.includes(requestedTab) ? requestedTab : 'problems'
+  const initialTab = requestedTab && validTabs.includes(requestedTab) ? requestedTab : searchParams.get('problem') ? 'problems' : 'problemList'
   const [activeTab, setActiveTab] = useState<ActivityContentTab>(initialTab)
+  const pendingNavigationQuery = useRef<string | null>(null)
+  const appliedNavigationQuery = useRef<string | null>(null)
   const [announcementExpanded, setAnnouncementExpanded] = useState(false)
   const [timeDisplay, setTimeDisplay] = useState('')
   const [showMakeupModal, setShowMakeupModal] = useState(false)
@@ -137,21 +144,20 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     }
   }, [toast, contestId])
 
-  useEffect(() => {
-    const nextTab = searchParams.get('tab') as ActivityContentTab | null
-    setActiveTab(nextTab && validTabs.includes(nextTab) ? nextTab : 'problems')
-  }, [searchParams])
-
-  const selectTab = (tab: ActivityContentTab) => {
+  const navigateContent = (tab: ActivityContentTab, problemId?: string | null) => {
     setActiveTab(tab)
-    const next = new URLSearchParams(searchParams.toString())
-    tab === 'problems' ? next.delete('tab') : next.set('tab', tab)
-    router.replace(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
+    const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
+    next.set('tab', tab)
+    if (problemId) next.set('problem', problemId)
+    pendingNavigationQuery.current = next.toString()
+    router.push(`${pathname}?${next}`, { scroll: false })
   }
+  const selectTab = (tab: ActivityContentTab) => navigateContent(tab)
 
   const {
     contest, problems, selectedProblemId, setSelectedProblemId,
     problemDetail, problemDetailState, retryProblemDetail,
+    problemListData, problemListState, loadProblemListData,
     loading, error, refresh, refreshError,
     selectedStatementId, setSelectedStatementId,
     noteContent, setNoteContent, noteSaving,
@@ -163,6 +169,26 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     recordEditMode, setRecordEditMode,
     saveNoteNow, saveRecordNow,
   } = useContestDetail(contestId, activeTab, sessionKey)
+
+  useEffect(() => {
+    if (loading) return
+    const query = searchParams.toString()
+    if (pendingNavigationQuery.current !== null && pendingNavigationQuery.current !== query) return
+    pendingNavigationQuery.current = null
+    if (appliedNavigationQuery.current === query) return
+    appliedNavigationQuery.current = query
+    const tab = searchParams.get('tab') as ActivityContentTab | null
+    const problemId = searchParams.get('problem')
+    setActiveTab(tab && validTabs.includes(tab) ? tab : problemId ? 'problems' : 'problemList')
+    const target = problems.find(problem => problem.id === problemId)?.id || problems[0]?.id || null
+    setSelectedProblemId(target)
+  }, [loading, problems, searchParams, setSelectedProblemId])
+
+  const selectProblem = (problemId: string) => {
+    if (!problems.some(problem => problem.id === problemId)) return
+    setSelectedProblemId(problemId)
+    navigateContent('problems', problemId)
+  }
 
   const canViewRanking = contest ? contest.type !== 'homework' || contest.isAdmin : !pathname.includes('/homeworks/')
   const rankingTab = canViewRanking ? activeTab : 'problems'
@@ -339,6 +365,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           value={activeTab}
           onChange={selectTab}
           rankingVisible={canViewRanking}
+          problemListVisible
         />
       </div>
 
@@ -366,17 +393,28 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           </div>
         ) : (
         <>
+        {activeTab === 'problemList' && (
+          <AsyncRegion state={problemListState} onRetry={loadProblemListData}>
+            {(data) => <ContestProblemList
+              problemListData={data}
+              contest={contest}
+              basePath={basePath}
+              onSelectProblem={selectProblem}
+            />}
+          </AsyncRegion>
+        )}
         {activeTab === 'problems' && (
           <ContestProblemDetail
             problems={problems}
             selectedProblemId={selectedProblemId}
-            setSelectedProblemId={setSelectedProblemId}
+            setSelectedProblemId={selectProblem}
             problemDetail={problemDetail}
             problemDetailState={problemDetailState}
             retryProblemDetail={retryProblemDetail}
             selectedStatementId={selectedStatementId}
             setSelectedStatementId={setSelectedStatementId}
             contest={contest}
+            source={contestProblemSource(problemListData.find(problem => problem.id === selectedProblemId), basePath)}
             noteContent={noteContent}
             setNoteContent={setNoteContent}
             noteSaving={noteSaving}

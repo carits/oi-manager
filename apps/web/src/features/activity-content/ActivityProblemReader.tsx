@@ -1,11 +1,12 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { ActivityProblemLayout } from './ActivityProblemLayout'
-import { activityProblemLabel, type ActivityProblemSummary } from './model'
+import { activityProblemLabel, type ActivityMetadataItem, type ActivityProblemSummary } from './model'
 import styles from './ActivityContent.module.css'
 
 export type ActivityStatement = {
@@ -43,6 +44,7 @@ export function ActivityProblemReader({
   onSelect,
   title,
   metadata,
+  source,
   statements,
   selectedStatementId,
   onSelectStatement,
@@ -55,7 +57,8 @@ export function ActivityProblemReader({
   selectedId?: string | null
   onSelect: (id: string) => void
   title: string
-  metadata: Array<{ label: string; value: string | number }>
+  metadata: ActivityMetadataItem[]
+  source?: ActivityMetadataItem
   statements: ActivityStatement[]
   selectedStatementId?: string | null
   onSelectStatement: (id: string) => void
@@ -66,6 +69,12 @@ export function ActivityProblemReader({
 }) {
   const statement = statements.find(item => item.id === selectedStatementId) || statements[0]
   const selected = problems.find(item => item.id === selectedId)
+  const editAction = statement && documentActions?.(statement)
+  const renderValue = (item: ActivityMetadataItem) => item.href
+    ? <a href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
+      {item.value}{item.external && <ExternalLink size={12} aria-hidden="true" />}
+    </a>
+    : item.value
   return <ActivityProblemLayout
     navigation={<div className={styles.readerNavigation}>
       {problems.map(problem => <Button
@@ -74,23 +83,27 @@ export function ActivityProblemReader({
         variant="ghost"
         aria-pressed={problem.id === selectedId}
         className={styles.readerProblem}
+        title={problem.alias || problem.title}
+        aria-label={`${activityProblemLabel(problem.orderIndex)} · ${problem.alias || problem.title}`}
         onClick={() => onSelect(problem.id)}
       >
         <strong>{activityProblemLabel(problem.orderIndex)}</strong>
-        <span title={problem.alias || problem.title}>{problem.alias || problem.title}</span>
       </Button>)}
       {!problems.length && <div className={styles.documentEmpty}>暂无题目</div>}
     </div>}
     content={<article className={styles.readerArticle} data-testid="activity-problem-reader">
-      {selected && <header className={styles.readerHeader}>
-        <h3>{activityProblemLabel(selected.orderIndex)} · {title}</h3>
-        <dl>{metadata.map(item => <div key={item.label}>
-          <dt>{item.label}</dt><dd>{item.value}</dd>
+      {selected && <>
+        <header className={styles.readerIdentity}>
+          <h3>{activityProblemLabel(selected.orderIndex)} · {title}</h3>
+          {source && <div className={styles.readerSource}>{renderValue(source)}</div>}
+        </header>
+        <dl className={styles.readerMetadata}>{metadata.map(item => <div key={item.label}>
+          <dt>{item.label}</dt><dd>{renderValue(item)}</dd>
         </div>)}</dl>
-      </header>}
+      </>}
       <div className={styles.readerBody}>
-        {statements.length > 0 && <div className={styles.statementSelector}>
-          <Select
+        {(statements.length > 1 || editAction) && <div className={styles.statementToolbar}>
+          {statements.length > 1 && <Select
             aria-label="题面版本"
             className={styles.statementSelect}
             value={statement?.id || ''}
@@ -99,11 +112,11 @@ export function ActivityProblemReader({
             {statements.map(item => <option key={item.id} value={item.id} title={item.detail}>
               {item.label}
             </option>)}
-          </Select>
+          </Select>}
+          {editAction}
         </div>}
         <div className={styles.readerDocument}>
           {contentState || <>
-            {statement && documentActions?.(statement)}
             <ActivityDocument document={statement} resourceUrl={resourceUrl} />
           </>}
         </div>

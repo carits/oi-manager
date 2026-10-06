@@ -1,10 +1,9 @@
 'use client'
 
-import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import { Button } from '@/components/ui/Button'
 import type { ContestInfo, ProblemListEntry } from '../../model/types'
-import { contestProblemCode, contestProblemTitle } from '../problem-label'
+import { contestProblemCode, contestProblemSource, contestProblemTitle } from '../problem-label'
 import styles from '../ContestWorkspace.module.css'
 
 const RESULT_LABEL_MAP: Record<string, string> = {
@@ -13,14 +12,6 @@ const RESULT_LABEL_MAP: Record<string, string> = {
   re: 'Runtime Error', ce: 'Compilation Error', pe: 'Presentation Error',
   ole: 'Output Limit Exceeded', pending_review: 'Judging', remote_unavailable: 'Judge Error',
   judge_failed: 'Judge Error', unknown_error: 'Judge Error', submit_failed: 'Submit Failed',
-}
-
-function sourceText(problem: ProblemListEntry) {
-  if (!problem.platform || !problem.platformProblemId || problem.platform === 'all') return ''
-  const platform = problem.platform === 'carits'
-    ? 'Carits'
-    : problem.platformLabel || ojPlatformDisplayName(problem.platform)
-  return platform && platform !== '全部平台' ? `${platform} ${problem.platformProblemId}` : ''
 }
 
 function scoreClass(score: number, max: number) {
@@ -63,7 +54,6 @@ interface ContestProblemListProps {
   contest: ContestInfo
   basePath: string
   onSelectProblem: (id: string) => void
-  onSwitchToProblemsTab: () => void
 }
 
 export function ContestProblemList({
@@ -71,23 +61,18 @@ export function ContestProblemList({
   contest,
   basePath,
   onSelectProblem,
-  onSwitchToProblemsTab,
 }: ContestProblemListProps) {
   const openProblem = (id: string) => {
     onSelectProblem(id)
-    onSwitchToProblemsTab()
   }
   const sourceVisible = !problemListData.some(problem => problem.problemSourceHidden || problem.problemIdentityHidden)
   const renderSource = (problem: ProblemListEntry) => {
-    const text = sourceText(problem)
-    if (!text) return <span className={styles.problemSource}>-</span>
-    if (problem.platform === 'carits' && problem.problemTableId) {
-      return <a className={styles.problemSourceLink} href={`${basePath.split('/team')[0]}/problems/${problem.problemTableId}`} target="_blank" rel="noopener noreferrer">{text}</a>
+    const source = contestProblemSource(problem, basePath)
+    if (!source) return null
+    if (source.href) {
+      return <a className={styles.problemSourceLink} href={source.href} target="_blank" rel="noopener noreferrer">{source.value}</a>
     }
-    if (problem.problemUrl) {
-      return <a className={styles.problemSourceLink} href={problem.problemUrl} target="_blank" rel="noopener noreferrer">{text}</a>
-    }
-    return <span className={styles.problemSource}>{text}</span>
+    return <span className={styles.problemSource}>{source.value}</span>
   }
 
   return (
