@@ -158,6 +158,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const pendingNavigationQuery = useRef<string | null>(null)
+  const appliedNavigationQuery = useRef<string | null>(null)
+  const skipNavigationWrite = useRef(false)
   const { user, sessionKey } = useAuth()
   const [data, setData] = useState<TrainingWorkspace>()
   const [ranking, setRanking] = useState<Ranking>()
@@ -230,12 +233,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     patch: Partial<{ tab: ActivityContentTab; stage: string; group: string; problem: string }>,
     mode: 'push' | 'replace' = 'push',
   ) => {
-    const next = new URLSearchParams(searchParams.toString())
+    const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
     for (const [key, value] of Object.entries(patch)) {
       if (!value || (key === 'tab' && value === 'problems')) next.delete(key)
       else next.set(key, value)
     }
     const href = `${pathname}${next.size ? `?${next}` : ''}`
+    pendingNavigationQuery.current = next.toString()
     mode === 'push' ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })
   }, [pathname, router, searchParams])
 
@@ -323,6 +327,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const selectedProblemId = selected?.id || ''
 
   useEffect(() => {
+    if (!visibleStages.length) return
+    const query = searchParams.toString()
+    // 导航完成前不把旧地址写回正在切换的分组，刷新数据也不重复载入地址状态。
+    if (pendingNavigationQuery.current !== null && pendingNavigationQuery.current !== query) return
+    pendingNavigationQuery.current = null
+    if (appliedNavigationQuery.current === query) return
+    appliedNavigationQuery.current = query
     const urlTab = searchParams.get('tab')
     const normalizedTab = ['problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
       ? urlTab as ActivityContentTab
@@ -331,6 +342,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     const urlStageId = searchParams.get('stage')
     const urlStage = visibleStages.find(stage => stage.id === urlStageId)
     if (urlStage) {
+      skipNavigationWrite.current = true
       const urlGroupId = searchParams.get('group')
       const nextGroupId = urlStage.Groups.some(group => group.id === urlGroupId)
         ? urlGroupId!
@@ -353,6 +365,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [searchParams, visibleStages])
 
   useEffect(() => {
+    if (pendingNavigationQuery.current !== null) return
+    if (skipNavigationWrite.current) {
+      skipNavigationWrite.current = false
+      return
+    }
     if (!data || !viewStageId || !viewGroupId) return
     const next = new URLSearchParams(searchParams.toString())
     next.set('stage', viewStageId)
@@ -362,6 +379,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (classroomTab === 'problems') next.delete('tab')
     else next.set('tab', classroomTab)
     if (next.toString() !== searchParams.toString()) {
+      pendingNavigationQuery.current = next.toString()
       router.replace(`${pathname}?${next}`, { scroll: false })
     }
   }, [classroomTab, data, pathname, router, searchParams, selectedProblemId, viewGroupId, viewStageId])

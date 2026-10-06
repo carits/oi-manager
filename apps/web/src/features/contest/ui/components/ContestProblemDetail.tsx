@@ -8,9 +8,9 @@ import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { LoadError } from '@/components/ui/LoadError'
 import type { ResourceState } from '@/lib/resource'
 import type { ContestInfo, ContestProblem, ProblemDetail } from '../../model/types'
-import { contestProblemCode, contestProblemTitle } from '../problem-label'
+import { contestProblemTitle } from '../problem-label'
 import { ContestHackSyncAction } from './ContestHackSyncAction'
-import { ActivityProblemLayout } from '@/features/activity-content'
+import { ActivityProblemReader } from '@/features/activity-content'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 
 const STATEMENT_LANGUAGE_LABELS: Record<string, string> = {
@@ -96,133 +96,6 @@ export function ContestProblemDetail({
   const hideProblemIdentity = !contest.isAdmin
     && !contest.problemIdVisible
     && trainingStatus !== 'finished'
-
-  // ========== 题面内容渲染（两种布局共用） ==========
-
-  const renderStatementContent = () => {
-    if (problemDetailState.state === 'pending') {
-      return <SkeletonRegion rows={8} label="题面正在准备" />
-    }
-
-    if (problemDetailState.state === 'error' && !problemDetail) {
-      return (
-        <LoadError
-          message={problemDetailState.error.userMessage}
-          requestId={problemDetailState.error.requestId}
-          onRetry={retryProblemDetail}
-        />
-      )
-    }
-
-    if (!problemDetail) {
-      return (
-        <div className={unifiedStyles.u1}>
-          {problems.length > 0 ? '请选择题目查看' : '暂无题目'}
-        </div>
-      )
-    }
-
-    const visibleStatements = (problemDetail.statements || []).filter(s => true)
-    if (visibleStatements.length === 0 && problemDetail.description) {
-      return <div className={unifiedStyles.u2}><MarkdownRenderer content={problemDetail.description} /></div>
-    }
-    const currentStatement = selectedStatementId
-      ? visibleStatements.find(s => s.id === selectedStatementId)
-      : visibleStatements.find(s => s.format === 'markdown' && s.language === 'zh')
-        || visibleStatements.find(s => s.format === 'markdown')
-        || visibleStatements[0]
-    if (!currentStatement) {
-      return <div className={unifiedStyles.u3}>暂无题面</div>
-    }
-    const editAction = contest.isAdmin ? (
-      <div className={unifiedStyles.u4}>
-        <Button variant="ghost" onClick={() => onEditStatement(currentStatement)} className={unifiedStyles.u5}>编辑题面</Button>
-      </div>
-    ) : null
-    if (currentStatement.format === 'pdf' && currentStatement.fileUrl) {
-      const pdfUrl = getPdfUrl(currentStatement.fileUrl)
-      if (pdfUrl && pdfUrl.startsWith('/')) {
-        return <>{editAction}<iframe src={pdfUrl} className={unifiedStyles.u6} /></>
-      }
-      return (
-        <><div>{editAction}</div><div className={unifiedStyles.u7}>
-          <p className={unifiedStyles.u8}>题面为外部 PDF 文件，请在新窗口中查看</p>
-          <a href={currentStatement.fileUrl} target="_blank" rel="noopener noreferrer" className={unifiedStyles.u9}>
-            打开 PDF 题面
-          </a>
-        </div></>
-      )
-    }
-    if (currentStatement.content) {
-      return <>{editAction}<div className={unifiedStyles.u2}><MarkdownRenderer content={currentStatement.content} /></div></>
-    }
-    return <>{editAction}<div className={unifiedStyles.u3}>暂无题面</div></>
-  }
-
-  const renderStatementSelector = () => {
-    const visibleStatements = (problemDetail?.statements || []).filter(s => true)
-    if (visibleStatements.length === 0) return null
-    return (
-      <aside className={unifiedStyles.u10}>
-        <div className={unifiedStyles.u11}>比赛题面</div>
-        {visibleStatements.map(statement => (
-          <Button variant="ghost" key={statement.id} onClick={() => {
-            setSelectedStatementId(statement.id)
-            if (selectedProblemId) localStorage.setItem(`contest-stmt-pref-${contest.id}-${selectedProblemId}`, statement.id)
-          }} className={unifiedStyles.statementButton} aria-selected={selectedStatementId === statement.id}>
-            <strong className={unifiedStyles.u12}>{statement.name || statementLanguageLabel(statement.language)}</strong>
-            <span className={unifiedStyles.u13}>{statement.authorUsername || '系统'} · {statement.isDefault ? '默认 · ' : ''}{statementLanguageLabel(statement.language)}</span>
-          </Button>
-        ))}
-      </aside>
-    )
-  }
-
-  // ========== 题目按钮渲染 ==========
-
-  const renderProblemButtons = (compact: boolean) => (
-    <div className={unifiedStyles.u14}>
-      {problems.map(p => (
-        <Button variant="ghost"
-          key={p.id}
-          onClick={() => setSelectedProblemId(p.id)}
-          className={`${unifiedStyles.problemButton} ${compact ? unifiedStyles.problemButtonCompact : ''}`} aria-selected={selectedProblemId === p.id}
-        >
-          {contestProblemCode(p.orderIndex)}
-        </Button>
-      ))}
-      {problems.length === 0 && (
-        <div className={unifiedStyles.u15}>暂无题目</div>
-      )}
-    </div>
-  )
-
-  // ========== 题目信息行 ==========
-
-  const renderProblemInfo = () => {
-    if (!problemDetail) return null
-    return (
-      <div className={unifiedStyles.u16}>
-        <span className={unifiedStyles.u17}>{problemDetail.alias || problemDetail.problemTitle || contestProblemTitle(selectedProblem || { orderIndex: problemDetail.orderIndex })}</span>
-        {problemDetail.points != null && <span>分值: {problemDetail.points}</span>}
-        {problemDetail.timeLimit && <span>时间: {problemDetail.timeLimit}ms</span>}
-        {problemDetail.memoryLimit && <span>内存: {problemDetail.memoryLimit}MB</span>}
-        {problemDetail.difficulty && (
-          <span className={unifiedStyles.difficultyBadge} data-difficulty={problemDetail.difficulty}>
-            {problemDetail.difficulty}
-          </span>
-        )}
-        {contest.isAdmin && problemDetail.problemTitle && (
-          <>
-            <div className={unifiedStyles.u18} />
-            <span className={unifiedStyles.u19}>{problemDetail.platformProblemId}</span>
-            <span>{problemDetail.problemTitle}</span>
-            <span className={unifiedStyles.u20}>({ojPlatformDisplayName(problemDetail.platform)})</span>
-          </>
-        )}
-      </div>
-    )
-  }
 
   // ========== 编辑器内容渲染 ==========
 
@@ -424,23 +297,71 @@ B 题：...
 
   // ========== 两种布局 ==========
 
+  const statements = problemDetail?.statements || []
+  const preferredStatement = selectedStatementId
+    || statements.find(item => item.format === 'markdown' && item.language === 'zh')?.id
+    || statements.find(item => item.format === 'markdown')?.id
+  const source = !hideProblemIdentity && problemDetail?.platform && problemDetail.platformProblemId
+    ? `${ojPlatformDisplayName(problemDetail.platform)} ${problemDetail.platformProblemId}`
+    : null
+
+  const reader = <ActivityProblemReader
+    problems={problems.map(problem => ({
+      id: problem.id,
+      orderIndex: problem.orderIndex ?? 0,
+      alias: problem.alias,
+      title: problem.problemTitle || contestProblemTitle(problem),
+    }))}
+    selectedId={selectedProblemId}
+    onSelect={setSelectedProblemId}
+    title={problemDetail?.alias || problemDetail?.problemTitle || (selectedProblem ? contestProblemTitle(selectedProblem) : '')}
+    metadata={[
+      ...(source ? [{ label: '来源', value: source }] : []),
+      ...(problemDetail?.points != null ? [{ label: '分值', value: problemDetail.points }] : []),
+      { label: '时间限制', value: problemDetail?.timeLimit == null ? '未设置' : `${problemDetail.timeLimit} ms` },
+      { label: '空间限制', value: problemDetail?.memoryLimit == null ? '未设置' : `${problemDetail.memoryLimit} MB` },
+    ]}
+    statements={statements.length ? statements.map(item => ({
+      id: item.id,
+      label: item.name || statementLanguageLabel(item.language),
+      detail: `${item.authorUsername || '系统'} · ${item.isDefault ? '默认 · ' : ''}${statementLanguageLabel(item.language)}`,
+      format: item.format === 'pdf' ? 'pdf' : 'markdown',
+      content: item.content,
+      fileUrl: item.fileUrl ? getPdfUrl(item.fileUrl) : null,
+    })) : problemDetail?.description ? [{
+      id: 'description',
+      label: '题面',
+      format: 'markdown',
+      content: problemDetail.description,
+    }] : []}
+    selectedStatementId={preferredStatement}
+    onSelectStatement={id => {
+      setSelectedStatementId(id)
+      if (selectedProblemId) localStorage.setItem(`contest-stmt-pref-${contest.id}-${selectedProblemId}`, id)
+    }}
+    contentState={problemDetailState.state === 'pending'
+      ? <SkeletonRegion rows={8} label="题面正在准备" />
+      : problemDetailState.state === 'error' && !problemDetail
+        ? <LoadError message={problemDetailState.error.userMessage} onRetry={retryProblemDetail} />
+        : undefined}
+    documentActions={contest.isAdmin ? statement => {
+      const original = statements.find(item => item.id === statement.id)
+      return original ? <Button variant="ghost" onClick={() => onEditStatement(original)}>编辑题面</Button> : null
+    } : undefined}
+    actions={<>
+      {(trainingStatus !== 'upcoming' || contest.isAdmin) && <Button
+        variant="ghost"
+        onClick={() => setEditModeActive(true)}
+      >比赛记录</Button>}
+      {renderActionButtons()}
+    </>}
+  />
+
   if (editModeActive) {
     // 编辑模式：左右分栏
     return (
       <div className={unifiedStyles.u31}>
-        {/* 左侧：题面面板 */}
-        <div className={unifiedStyles.u32}>
-          <div className={unifiedStyles.u33}>
-            {renderProblemButtons(true)}
-            {renderProblemInfo()}
-          </div>
-          <div className={unifiedStyles.u34}>
-            {renderStatementSelector()}
-            <div className={unifiedStyles.u35}>
-              {renderStatementContent()}
-            </div>
-          </div>
-        </div>
+        <div className={unifiedStyles.u32}>{reader}</div>
 
         {/* 右侧：编辑器面板 */}
         <div className={unifiedStyles.u32}>
@@ -462,28 +383,5 @@ B 题：...
     )
   }
 
-  return <ActivityProblemLayout
-    navigation={<div className={unifiedStyles.u42}>{renderProblemButtons(false)}</div>}
-    content={<div className={unifiedStyles.u44}>
-      {problemDetail ? <>
-        <div className={unifiedStyles.u45}>{renderProblemInfo()}</div>
-        <div className={unifiedStyles.u46}>
-          {renderStatementSelector()}
-          <div className={unifiedStyles.u47}>{renderStatementContent()}</div>
-        </div>
-      </> : <div className={unifiedStyles.u1}>
-        {problems.length > 0 ? '请选择左侧题目查看' : '暂无题目'}
-      </div>}
-    </div>}
-    actions={<div className={unifiedStyles.u27}>
-      {(trainingStatus !== 'upcoming' || contest.isAdmin) && <Button
-        variant="ghost"
-        onClick={() => setEditModeActive(true)}
-        className={unifiedStyles.u49}
-      >
-        {contest.type === 'contest' ? '比赛记录' : '写思路'}
-      </Button>}
-      {renderActionButtons()}
-    </div>}
-  />
+  return reader
 }

@@ -1,9 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button } from '@/components/ui/Button'
-import { Select } from '@/components/ui/FormControls'
-import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { useToast } from '@/components/ui/Toast'
@@ -11,7 +9,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { saveBlobDownload } from '@/lib/download'
 import {
   ActivityAttachmentPanel,
-  ActivityProblemLayout,
+  ActivityProblemReader,
   ActivitySolutionPanel,
   activityProblemLabel,
   type ActivityAttachment,
@@ -83,11 +81,9 @@ export function TrainingProblemPanel({
   const [statementId, setStatementId] = useState('')
   const selected = resource.data?.items.find(item => item.sessionProblemId === selectedId)
     || resource.data?.items[0]
-  const statement = selected?.statements.find(item => item.id === statementId)
-    || selected?.statements[0]
 
+  useEffect(() => { setStatementId('') }, [selected?.sessionProblemId])
   useEffect(() => {
-    setStatementId('')
     if (resource.data?.items.length && !resource.data.items.some(item => item.sessionProblemId === selectedId)) {
       onSelect(resource.data.items[0].sessionProblemId)
     }
@@ -97,52 +93,32 @@ export function TrainingProblemPanel({
   if (!resource.data) return <SkeletonRegion rows={8} label="题目内容正在准备" />
   if (!selected) return <p className={styles.readerState}>当前分组没有题目。</p>
 
-  return <ActivityProblemLayout
-    navigation={<div className={styles.activityProblemNav}>
-      {resource.data.items.map(problem => <Button
-        key={problem.sessionProblemId}
-        size="sm"
-        variant={problem.sessionProblemId === selected.sessionProblemId ? 'primary' : 'ghost'}
-        onClick={() => onSelect(problem.sessionProblemId)}
-      >
-        <strong>{activityProblemLabel(problem.orderIndex)}</strong>
-        <span>{problem.alias || problem.title}</span>
-      </Button>)}
-    </div>}
-    content={<article className={styles.activityStatement}>
-      <header className={styles.problemReaderHeader}>
-        <div>
-          <span className={styles.problemOrder}>{activityProblemLabel(selected.orderIndex)}</span>
-          <h3>{selected.alias || selected.title}</h3>
-          {selected.alias && <p>{selected.title}</p>}
-        </div>
-        <dl>
-          <div><dt>来源</dt><dd>{selected.source.platform} {selected.source.problemId}</dd></div>
-          <div><dt>时间限制</dt><dd>{selected.limits.timeMs == null ? '未设置' : `${selected.limits.timeMs} ms`}</dd></div>
-          <div><dt>空间限制</dt><dd>{selected.limits.memoryMb == null ? '未设置' : `${selected.limits.memoryMb} MB`}</dd></div>
-        </dl>
-      </header>
-      {selected.statements.length > 1 && <Select
-        aria-label="选择题面版本"
-        value={statement?.id || ''}
-        onChange={event => setStatementId(event.target.value)}
-      >
-        {selected.statements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-      </Select>}
-      {!statement
-        ? <p className={styles.readerState}>暂无题面内容</p>
-        : statement.format === 'pdf' && statement.fileUrl
-          ? <iframe
-              className={styles.problemPdf}
-              src={scopedFileUrl(sessionId, selected, statement.fileUrl)}
-              title={statement.label}
-            />
-          : <MarkdownRenderer content={statement.content || ''} />}
-    </article>}
-    actions={<div className={styles.activityProblemActions}>
+  return <ActivityProblemReader
+    problems={resource.data.items.map(problem => ({
+      id: problem.sessionProblemId,
+      orderIndex: problem.orderIndex,
+      alias: problem.alias,
+      title: problem.title,
+    }))}
+    selectedId={selected.sessionProblemId}
+    onSelect={onSelect}
+    title={selected.alias || selected.title}
+    metadata={[
+      { label: '来源', value: `${ojPlatformDisplayName(selected.source.platform)} ${selected.source.problemId}` },
+      { label: '时间限制', value: selected.limits.timeMs == null ? '未设置' : `${selected.limits.timeMs} ms` },
+      { label: '空间限制', value: selected.limits.memoryMb == null ? '未设置' : `${selected.limits.memoryMb} MB` },
+    ]}
+    statements={selected.statements.map(item => ({
+      ...item,
+      fileUrl: item.fileUrl ? scopedFileUrl(sessionId, selected, item.fileUrl) : null,
+    }))}
+    selectedStatementId={statementId}
+    onSelectStatement={setStatementId}
+    resourceUrl={url => scopedFileUrl(sessionId, selected, url)}
+    actions={<>
       {readOnlyLabel && <p className={styles.muted}>{readOnlyLabel}</p>}
       {actions(selected)}
-    </div>}
+    </>}
   />
 }
 
@@ -172,6 +148,7 @@ export function TrainingSolutionPanel({
       format: solution.format,
       content: solution.content,
       fileUrl: solution.fileUrl ? scopedFileUrl(sessionId, problem, solution.fileUrl) : null,
+      resourceUrl: url => scopedFileUrl(sessionId, problem, url),
     })),
   )
   return <ActivitySolutionPanel

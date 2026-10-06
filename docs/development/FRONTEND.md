@@ -115,6 +115,8 @@ Feature Slice。路由和跨域组件只能从 `@/features/<feature>` 根入口�
 当前题目的“题解选择”弹窗选择。只有 `training.isAdmin` 用户显示活动快照编辑入口，编辑
 Markdown 或替换 PDF 后必须刷新到新的不可变 revision。
 
+题目查看必须直接使用 `ActivityProblemReader`：题目导航、标题和限制、题面版本选择及正文布局由同一个组件拥有。比赛与训练的 Markdown/PDF 题面、题解统一使用 `ActivityDocument`，领域外层不得另设正文字号和版本栏样式；训练在内容区外增加阶段与分组范围，活动权限和命令通过适配参数传入。
+
 ## API 契约与响应
 
 账号认证与资料能力由 `packages/contracts/src/auth.ts` 和 `features/auth` 共同形成唯一边界。登录、注册、

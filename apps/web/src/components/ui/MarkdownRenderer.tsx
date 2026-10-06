@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useCallback } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import remarkDirective from 'remark-directive'
@@ -38,6 +38,7 @@ function CopyButton({ text }: { text: string }) {
 interface MarkdownRendererProps {
   content: string
   className?: string
+  resourceUrl?: (url: string) => string
   /** Knowledge posts use the server's fail-closed rendering contract. */
   securityProfile?: 'standard' | 'knowledge'
 }
@@ -191,13 +192,14 @@ function preprocessMathEscapes(text: string): string {
   return result
 }
 
-export function MarkdownRenderer({ content, className = 'markdown-content', securityProfile = 'standard' }: MarkdownRendererProps) {
+export function MarkdownRenderer({ content, className = 'markdown-content', securityProfile = 'standard', resourceUrl }: MarkdownRendererProps) {
   // 预处理数学转义美元符号
   const processedContent = preprocessMathEscapes(content)
 
   return (
     <div className={className}>
       <ReactMarkdown
+        urlTransform={resourceUrl ? url => defaultUrlTransform(resourceUrl(url)) : undefined}
         // Knowledge posts deliberately omit directive-to-element conversion:
         // arbitrary directive attributes are outside the published rendering
         // contract. Raw HTML is also discarded even if a future plugin starts

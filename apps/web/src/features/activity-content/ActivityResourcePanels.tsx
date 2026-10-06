@@ -2,7 +2,7 @@
 
 import { Download, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
+import { ActivityDocument } from './ActivityProblemReader'
 import { activityProblemLabel, type ActivityAttachment, type ActivitySolution } from './model'
 import styles from './ActivityContent.module.css'
 
@@ -34,9 +34,7 @@ export function ActivitySolutionPanel({
         </div>
         {onEdit && <Button size="sm" variant="ghost" onClick={() => onEdit(solution)}>编辑题解</Button>}
       </header>
-      {solution.format === 'pdf' && solution.fileUrl
-        ? <a className={styles.pdfLink} href={solution.fileUrl} target="_blank" rel="noopener noreferrer">查看 PDF 题解</a>
-        : <div className={styles.markdown}><MarkdownRenderer content={solution.content || ''} /></div>}
+      <ActivityDocument document={solution} resourceUrl={solution.resourceUrl} />
     </section>)}
   </div>
 }

@@ -34,6 +34,7 @@ export type ActivitySolution = {
   content?: string | null
   fileUrl?: string | null
   sourceLabel?: string | null
+  resourceUrl?: (url: string) => string
 }
 
 export type ActivityAttachment = {

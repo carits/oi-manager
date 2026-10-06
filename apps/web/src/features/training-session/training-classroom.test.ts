@@ -27,7 +27,7 @@ describe('训练课堂教师工作区', () => {
     const reader = read('./ui/TrainingActivityContent.tsx')
     const matrix = read('./ui/TrainingProgressMatrix.tsx')
     expect(reader).toContain('getTrainingGroupContent')
-    expect(reader).toContain('<ActivityProblemLayout')
+    expect(reader).toContain('<ActivityProblemReader')
     expect(reader).toContain('<ActivitySolutionPanel')
     expect(reader).toContain('<ActivityAttachmentPanel')
     expect(reader).toContain('downloadTrainingProblemFile')

@@ -27,6 +27,7 @@ PID、当前蓝绿槽或统计数量。
 - 路由：个人使用 `/personal/*`，组织使用 `/org/:organizationId/*`，平台管理使用独立入口。
 - Training：长期训练容器 + 完整阶段；阶段独立保存分组、成员、组级赛制、时长和题目。
 - Contest：独立比赛聚合；私有比赛使用明确参与关系，不能由当前团队关系推断历史访问权。
+- 活动查看：训练与比赛共用完整题目阅读器及 Markdown/PDF 正文、资源、提交和排名展示；训练额外保留阶段与分组查看范围。
 - Problem/Judge：题目使用 Stable / Evolving 测试数据双槽；Submission、JudgeRun、JudgeAttempt 分层。
 - 文档：长期事实必须写入领域唯一归属文档，并通过 `pnpm docs:impact-check`。
 

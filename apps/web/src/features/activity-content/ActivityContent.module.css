@@ -1,4 +1,178 @@
 
+.problemLayout,
+.resourceList,
+.submissionSurface,
+.rankScroll {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+}
+
+.readerNavigation {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+
+.readerProblem {
+  min-width: 0;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.readerProblem[aria-pressed='true'],
+.statementNavigation button[aria-pressed='true'] {
+  background: var(--info-light);
+  color: var(--primary);
+}
+
+.readerProblem span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.readerArticle {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.readerHeader {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.readerHeader h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.readerHeader dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.readerHeader dl div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.readerHeader dt {
+  color: var(--text-secondary);
+}
+
+.readerHeader dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.readerBody {
+  display: grid;
+  grid-template-columns: minmax(120px, 164px) minmax(0, 1fr);
+  min-height: 560px;
+}
+
+.statementNavigation {
+  min-width: 0;
+  padding: var(--space-2);
+  border-right: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.statementNavigation button {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.statementNavigation small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.readerDocument {
+  min-width: 0;
+}
+
+.document {
+  min-width: 0;
+  padding: var(--space-5);
+  font-size: var(--text-sm);
+  line-height: 1.8;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.document :global(.markdown-content) {
+  font-size: inherit;
+}
+
+.document :global(pre),
+.document :global(table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.document :global(img) {
+  max-width: 100%;
+  height: auto;
+}
+
+.documentPdf {
+  display: block;
+  width: 100%;
+  min-height: 640px;
+  margin-top: var(--space-3);
+  border: 0;
+}
+
+.documentEmpty {
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.readerActions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.readerActions button {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .readerBody {
+    display: block;
+  }
+
+  .statementNavigation {
+    display: flex;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .statementNavigation button {
+    width: auto;
+    flex: 0 0 auto;
+  }
+}
+
 .problemLayout {
   min-width: 0;
   display: grid;
@@ -93,7 +267,7 @@
 .rankProblemHeader small,
 .rankCellButton small {
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--text-xs);
 }
 
 .rankProblemHeader,
@@ -199,7 +373,7 @@
 .userIdentity small,
 .counted {
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--text-xs);
 }
 
 .resultText {
@@ -266,7 +440,7 @@
 
 .resourceHeader span {
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--text-sm);
 }
 
 .markdown {

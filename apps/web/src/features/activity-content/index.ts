@@ -1,5 +1,6 @@
 export { ActivityContentTabs } from './ActivityContentTabs'
 export { ActivityProblemLayout } from './ActivityProblemLayout'
+export { ActivityDocument, ActivityProblemReader, type ActivityStatement } from './ActivityProblemReader'
 export { ActivitySubmissionTable, type ActivitySubmissionRow } from './ActivitySubmissionTable'
 export {
   ActivityRankTable,
