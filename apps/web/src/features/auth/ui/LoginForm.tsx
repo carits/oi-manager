@@ -42,7 +42,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
   return (
     <main className={styles.page}>
       <section className={styles.panel} aria-labelledby="login-title">
-        <div className={styles.brand}><img className={styles.logo} src="/logo.png" alt="Carits" /></div>
+        <div className={styles.brand}><img className={styles.logo} src="/logo.png" alt="Carits 平台" /></div>
         <div className={styles.content}>
           <div className={styles.heading}><h1 className={styles.title} id="login-title">登录</h1><p className={styles.subtitle}>使用账号登录后选择身份</p></div>
           <form className={styles.form} onSubmit={handleLogin}>

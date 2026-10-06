@@ -38,7 +38,7 @@ export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; u
   }
   return <main className={styles.page}>
     <section className={styles.panel} aria-labelledby="identity-title">
-      <img className={styles.logo} src="/logo.png" alt="Carits" />
+      <img className={styles.logo} src="/logo.png" alt="Carits 平台" />
       <header><h1 id="identity-title">选择工作区</h1><p>你好，{user.username}</p></header>
       {unavailableReason && <div className={styles.notice} role="status">
         <strong>原学校身份已不可用</strong><p>{organizationUnavailableMessage(unavailableReason)}</p>
