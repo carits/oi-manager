@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest'
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
 describe('普通题目阅读空间', () => {
-  it('单题面直接阅读，多题面使用紧凑选择器，管理按需打开', () => {
+  it('有可访问题面就显示紧凑选择器，管理按需打开', () => {
     const source = read('./StatementVersionWorkspace.tsx')
     const css = read('./StatementVersionWorkspace.unified.module.css')
     expect(source).not.toContain('<aside')
     expect(css).not.toContain('300px minmax')
-    expect(source).toContain('versions.length > 1')
+    expect(source).toContain('versions.length > 0')
+    expect(source).not.toContain('versions.length > 1')
     expect(source).toContain('aria-label="题面版本"')
     expect(source).toContain('<DetailDialog isOpen={managementOpen}')
     expect(source).toContain('<FormDialog isOpen={createOpen}')
@@ -21,6 +22,8 @@ describe('普通题目阅读空间', () => {
     expect(source).toContain('initialSelectionRevision !== selectionRevision.current')
     expect(source).toContain('requestRevision !== loadRevision.current')
     expect(source).toContain("url.searchParams.delete('statementVersion')")
+    expect(css).toContain('.selectorBar .versionSelect')
+    expect(css).toContain('width: 240px')
     expect(css).toContain('max-width: 1050px')
     expect(css).toContain('padding: 1.25rem 1.5rem')
   })

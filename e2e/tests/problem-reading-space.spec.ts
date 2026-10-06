@@ -41,7 +41,7 @@ function pdfFixture() {
 test.use({ storageState: accounts.personalStudent.storageState })
 
 for (const width of [1920, 1440, 390]) {
-  test(`单题面直接阅读并保留提交入口 ${width}px @smoke`, async ({ page }, testInfo) => {
+  test(`单题面仍显示选择器并保留提交入口 ${width}px @smoke`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -52,7 +52,11 @@ for (const width of [1920, 1440, 390]) {
     const workspace = page.getByTestId('problem-statement-workspace')
     const content = page.getByTestId('problem-statement-content')
     await expect(content.getByRole('heading', { name: '题目描述', exact: true })).toBeVisible()
-    await expect(workspace.getByRole('combobox', { name: '题面版本' })).toHaveCount(0)
+    const chooser = workspace.getByRole('combobox', { name: '题面版本' })
+    await expect(chooser).toBeVisible()
+    await expect(chooser).toHaveValue(official.id)
+    await expect(chooser.locator('option')).toHaveCount(1)
+    expect((await chooser.boundingBox())!.width).toBeLessThanOrEqual(240)
     await expect(workspace.locator('aside')).toHaveCount(0)
     await expect(workspace.getByText('我的题面', { exact: true })).toHaveCount(0)
     await expect(workspace.getByText('暂无', { exact: true })).toHaveCount(0)

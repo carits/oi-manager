@@ -223,7 +223,7 @@ export function StatementVersionWorkspace({ problemId, managementOpen, onManagem
 
   return (
     <div className={unifiedStyles.u4} data-testid="problem-statement-workspace">
-      {versions.length > 1 && (
+      {versions.length > 0 && (
         <div className={unifiedStyles.selectorBar}>
           <Select aria-label="题面版本" value={selected?.id || ''} className={unifiedStyles.versionSelect}
             onChange={event => { const item = versions.find(row => row.id === event.target.value); if (item) void choose(item) }}>
