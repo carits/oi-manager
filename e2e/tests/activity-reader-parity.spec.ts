@@ -84,6 +84,7 @@ for (const width of [1440, 390]) {
         pdfReads++
         await route.fulfill({ contentType: 'application/pdf', body: Buffer.from(pdfParts.join('')) })
       })
+      let showMultipleVersions = false
       const pages = [await context.newPage(), await context.newPage()]
       const pageErrors: string[] = []
       pages.forEach(page => page.on('pageerror', error => pageErrors.push(error.message)))
@@ -96,7 +97,7 @@ for (const width of [1440, 390]) {
             { ...item.statements[0], id: 'shared-statement', label: '中文题面', format: 'markdown', content: markdown, fileUrl: null },
             { ...item.statements[0], id: 'alternate-statement', label: '另一题面', format: 'markdown', content: '# 另一题面内容', fileUrl: null },
             { ...item.statements[0], id: 'pdf-statement', label: 'PDF 题面', format: 'pdf', content: null, fileUrl: '/reader-parity.pdf' },
-          ]
+          ].slice(0, showMultipleVersions ? 3 : 1)
         })
         await route.fulfill({ response, json: body })
       })
@@ -107,26 +108,44 @@ for (const width of [1440, 390]) {
           { id: 'shared-statement', name: '中文题面', language: 'zh', format: 'markdown', content: markdown, fileUrl: null },
           { id: 'alternate-statement', name: '另一题面', language: 'zh', format: 'markdown', content: '# 另一题面内容', fileUrl: null },
           { id: 'pdf-statement', name: 'PDF 题面', language: 'zh', format: 'pdf', content: null, fileUrl: '/reader-parity.pdf' },
-        ]
+        ].slice(0, showMultipleVersions ? 3 : 1)
         await route.fulfill({ response, json: body })
       })
       await pages[0].goto(`/org/${organizationId}/training-sessions/${sessionId}?tab=problems`)
       await pages[1].goto(`/org/${organizationId}/contests/${contestId}?tab=problems&problem=${problemId}`)
+      for (const page of pages) {
+        const reader = page.getByTestId('activity-problem-reader')
+        const chooser = reader.getByRole('combobox', { name: '题面版本', exact: true })
+        await expect(chooser).toBeVisible()
+        await expect(chooser.locator('option')).toHaveCount(1)
+        await expect(chooser).toHaveValue('shared-statement')
+        await expect(reader.getByRole('navigation', { name: '题面版本' })).toHaveCount(0)
+        const selector = (await chooser.boundingBox())!
+        const document = (await reader.locator('.markdown-content').boundingBox())!
+        const article = (await reader.boundingBox())!
+        expect(selector.width).toBeLessThanOrEqual(240)
+        expect(selector.y + selector.height).toBeLessThanOrEqual(document.y)
+        expect(document.width).toBeGreaterThanOrEqual(article.width - 52)
+      }
+      showMultipleVersions = true
+      for (const page of pages) await page.reload()
       expect(await renderedDocument(pages[0])).toEqual(await renderedDocument(pages[1]))
       for (const [index, page] of pages.entries()) {
-        await expect(page.getByRole('navigation', { name: '题面版本' })).toBeVisible()
+        await expect(page.getByRole('combobox', { name: '题面版本', exact: true })).toBeVisible()
         await expect(page.getByRole('navigation', { name: '题目列表' })).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
         await page.screenshot({ path: testInfo.outputPath(`${index ? 'contest' : 'training'}-${width}.png`), fullPage: true })
       }
       for (const page of pages) {
-        const versions = page.getByRole('navigation', { name: '题面版本' })
-        await versions.getByRole('button', { name: /另一题面/ }).click()
+        const versions = page.getByRole('combobox', { name: '题面版本', exact: true })
+        await expect(versions.locator('option')).toHaveCount(3)
+        expect((await versions.boundingBox())!.width).toBeLessThanOrEqual(240)
+        await versions.selectOption('alternate-statement')
         await expect(page.getByRole('heading', { name: '另一题面内容' })).toBeVisible()
-        await versions.getByRole('button', { name: /PDF 题面/ }).click()
+        await versions.selectOption('pdf-statement')
         await expect(page.getByTestId('activity-problem-reader').locator('iframe')).toHaveAttribute('src', '/reader-parity.pdf')
         await expect(page.getByRole('link', { name: '在新窗口查看 PDF' })).toHaveAttribute('href', '/reader-parity.pdf')
-        await versions.getByRole('button', { name: /中文题面/ }).click()
+        await versions.selectOption('shared-statement')
         await expect(page.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
       }
       await expect.poll(() => pdfReads).toBe(2)

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
+import { Select } from '@/components/ui/FormControls'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { ActivityProblemLayout } from './ActivityProblemLayout'
 import { activityProblemLabel, type ActivityProblemSummary } from './model'
@@ -88,14 +89,18 @@ export function ActivityProblemReader({
         </div>)}</dl>
       </header>}
       <div className={styles.readerBody}>
-        {statements.length > 0 && <nav className={styles.statementNavigation} aria-label="题面版本">
-          {statements.map(item => <Button
-            key={item.id}
-            variant="ghost"
-            aria-pressed={item.id === statement?.id}
-            onClick={() => onSelectStatement(item.id)}
-          ><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</Button>)}
-        </nav>}
+        {statements.length > 0 && <div className={styles.statementSelector}>
+          <Select
+            aria-label="题面版本"
+            className={styles.statementSelect}
+            value={statement?.id || ''}
+            onChange={event => onSelectStatement(event.target.value)}
+          >
+            {statements.map(item => <option key={item.id} value={item.id} title={item.detail}>
+              {item.label}
+            </option>)}
+          </Select>
+        </div>}
         <div className={styles.readerDocument}>
           {contentState || <>
             {statement && documentActions?.(statement)}
