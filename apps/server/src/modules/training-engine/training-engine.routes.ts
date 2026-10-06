@@ -14,11 +14,14 @@ import {
   createTrainingSession,
   createTrainingStage,
   deleteTrainingStage,
+  downloadTrainingProblemFile,
   executeTrainingFocusCommand,
   executeTrainingStageCommand,
   getCoachDashboard,
   getTrainingDraft,
   getTrainingPeerProgress,
+  getTrainingProblemContent,
+  getTrainingProblemSubmissions,
   getTrainingReport,
   getTrainingWorkspace,
   listTrainingEvents,
@@ -89,6 +92,23 @@ trainingEngineRouter.get('/training-sessions/:id', authenticate, asyncHandler(as
     sendContractData(res, TrainingContracts.getWorkspace, workspace)
   } catch (error) { return sendError(error, res) }
 }))
+trainingEngineRouter.get('/training-sessions/:id/problem-content', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getProblemContent, req.query)
+    sendContractData(res, TrainingContracts.getProblemContent, await getTrainingProblemContent(req.user!.userId, req.params.id, query))
+  } catch (error) { return sendError(error, res) }
+}))
+trainingEngineRouter.get('/training-sessions/:id/problem-files/:fileId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getProblemContent, req.query)
+    const file = await downloadTrainingProblemFile(req.user!.userId, req.params.id, req.params.fileId, query)
+    res.setHeader('Content-Type', file.mimeType)
+    res.setHeader('Content-Disposition', `${file.disposition}; filename*=UTF-8''${encodeURIComponent(file.originalName)}`)
+    res.setHeader('Content-Length', file.buffer.length)
+    return res.send(file.buffer)
+  } catch (error) { return sendError(error, res) }
+}))
+
 trainingEngineRouter.post('/training-sessions/:id/stages', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     sendContractData(res, TrainingContracts.createStage, await createTrainingStage(req.user!.userId, req.params.id, parseContractBody(TrainingContracts.createStage, req.body)), 201)
@@ -140,6 +160,13 @@ trainingEngineRouter.post('/training-sessions/:id/submit', authenticate, asyncHa
     sendContractData(res, TrainingContracts.submit, await submitTrainingSolution(req.user!.userId, req.params.id, parseContractBody(TrainingContracts.submit, req.body)), 201)
   } catch (error) { return sendError(error, res) }
 }))
+trainingEngineRouter.get('/training-sessions/:id/problem-submissions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(TrainingContracts.getProblemSubmissions, req.query)
+    sendContractData(res, TrainingContracts.getProblemSubmissions, await getTrainingProblemSubmissions(req.user!.userId, req.params.id, query))
+  } catch (error) { return sendError(error, res) }
+}))
+
 trainingEngineRouter.get('/training-sessions/:id/coach-dashboard', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try { sendContractData(res, TrainingContracts.getCoachDashboard, await getCoachDashboard(req.user!.userId, req.params.id)) } catch (error) { return sendError(error, res) }
 }))

@@ -160,6 +160,145 @@ test.describe('Training stage container @smoke', () => {
     await secondStudent.close()
   })
 
+
+  test('教师通过分组标签统一切换题目内容和组内排名，单组不显示多余标签', async ({ browser }) => {
+    const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const basicGroup = group('基础组', 'OI', [ids.users.campusStudent], [ids.problem])
+    basicGroup.problems[0].alias = '基础热身'
+    const advancedGroup = group('提高组', 'IOI', [ids.users.personalStudent], [ids.secondProblem])
+    advancedGroup.problems[0].alias = '提高挑战'
+    const session = await createSession(coach.request, 'E2E 分组标签查看', [basicGroup, advancedGroup])
+
+    const page = await coach.newPage()
+    await page.goto(`/org/${organizationId}/training-sessions/${session.session.id}`)
+    const groupTabs = page.getByRole('tablist', { name: '查看分组' })
+    await expect(groupTabs).toBeVisible()
+    await expect(groupTabs.getByRole('tab')).toHaveCount(2)
+    await expect(groupTabs.getByRole('tab', { name: '基础组 · OI' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: '基础热身' })).toBeVisible()
+    await expect(page.getByText('Read two integers and print their sum.')).toBeVisible()
+    await page.getByRole('tab', { name: '题解' }).click()
+    await expect(page.getByText('Read, add, and print.')).toBeVisible()
+    await page.getByRole('tablist', { name: '训练题目内容' }).getByRole('tab', { name: '题目', exact: true }).click()
+
+    await groupTabs.getByRole('tab', { name: '提高组 · IOI' }).click()
+    await expect(groupTabs.getByRole('tab', { name: '提高组 · IOI' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('正在查看：第一阶段 / 提高组 / IOI')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '提高挑战' })).toBeVisible()
+
+    await page.getByRole('tab', { name: '排名与进度' }).click()
+    await expect(page.getByRole('heading', { name: '提高组排名与进度' })).toBeVisible()
+    await expect(page.getByText('第一阶段 · IOI 赛制 · 成绩与提交状态分别展示')).toBeVisible()
+    await expect(page.getByText('未提交', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /提高挑战.*本阶段 0\/1 人提交/ }).click()
+    const problemStats = page.getByRole('dialog', { name: 'A · 提高挑战' })
+    await expect(problemStats.getByText('本阶段未提交', { exact: true })).toBeVisible()
+    await expect(problemStats.getByText('1 人', { exact: true })).toBeVisible()
+    await problemStats.getByText('查看本阶段未提交名单（1 人）').click()
+    await expect(problemStats.getByText('@personal_student', { exact: false })).toBeVisible()
+    await problemStats.getByRole('button', { name: '查看完整题目' }).click()
+    await expect(page.getByRole('heading', { name: '提高挑战' })).toBeVisible()
+
+    const single = await createSession(coach.request, 'E2E 单组隐藏标签')
+    await page.goto(`/org/${organizationId}/training-sessions/${single.session.id}`)
+    await expect(page.getByRole('tablist', { name: '查看分组' })).toHaveCount(0)
+    await coach.close()
+  })
+
+
+  test('聚焦只影响目标分组，全部分组只允许共同题目，并保留学生未保存代码', async ({ browser }) => {
+    const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
+    const firstStudent = await browser.newContext({ storageState: accounts.campusStudent.storageState, extraHTTPHeaders: organizationHeaders })
+    const secondStudent = await browser.newContext({ storageState: accounts.personalStudent.storageState, extraHTTPHeaders: organizationHeaders })
+    const session = await createSession(coach.request, 'E2E 分组聚焦范围', [
+      group('基础组', 'OI', [ids.users.campusStudent], [ids.secondProblem, ids.problem]),
+      group('提高组', 'IOI', [ids.users.personalStudent], [ids.problem]),
+    ])
+    const stage = session.session.currentRound
+    const basicGroup = stage.Groups.find((item: any) => item.name === '基础组')
+    const uniqueProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.secondProblem)
+    const sharedProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.problem)
+    expect(basicGroup && uniqueProblem && sharedProblem).toBeTruthy()
+
+    const studentPage = await firstStudent.newPage()
+    await studentPage.goto(`/org/${organizationId}/training-sessions/${session.session.id}`)
+    await expect(studentPage.getByRole('heading', { name: '热身' })).toBeVisible()
+    const editor = studentPage.getByRole('textbox', { name: '提交源码' })
+    const unsavedCode = '#include <iostream>\nint main(){ std::cout << 2026; }'
+    await editor.fill(unsavedCode)
+
+    let current = await apiData(await coach.request.post(`/api/training-sessions/${session.session.id}/focus-commands`, {
+      data: {
+        type: 'FOCUS_PROBLEM',
+        expectedRevision: session.session.statusRevision,
+        stageId: stage.id,
+        targetType: 'GROUP',
+        targetId: basicGroup.id,
+        sessionProblemId: sharedProblem.id,
+      },
+    }))
+    const [focusedFirst, untouchedSecond] = await Promise.all([
+      workspace(firstStudent.request, session.session.id),
+      workspace(secondStudent.request, session.session.id),
+    ])
+    expect(focusedFirst.session.Overlays.filter((item: any) => item.status === 'active')).toHaveLength(1)
+    expect(untouchedSecond.session.Overlays.filter((item: any) => item.status === 'active')).toHaveLength(0)
+    await expect(studentPage.getByRole('heading', { level: 3, name: sharedProblem.titleSnapshot })).toBeVisible()
+    await expect(studentPage.getByRole('tab', { name: '题解' })).toHaveCount(0)
+    await studentPage.getByRole('tab', { name: '附件（1）' }).click()
+    const attachmentDownload = studentPage.waitForEvent('download')
+    await studentPage.getByRole('button', { name: '下载' }).click()
+    await expect.poll(async () => (await attachmentDownload).suggestedFilename()).toBe('样例说明.md')
+    await studentPage.getByRole('tablist', { name: '训练题目内容' }).getByRole('tab', { name: '题目', exact: true }).click()
+
+    const rejected = await coach.request.post(`/api/training-sessions/${session.session.id}/focus-commands`, {
+      data: {
+        type: 'FOCUS_PROBLEM',
+        expectedRevision: current.session.statusRevision,
+        stageId: stage.id,
+        targetType: 'ALL',
+        targetId: null,
+        sessionProblemId: uniqueProblem.id,
+      },
+    })
+    expect(rejected.status()).toBe(422)
+    expect((await rejected.json()).message).toBe('本阶段各组没有共同题目，请选择一个分组进行聚焦。')
+
+    current = await apiData(await coach.request.post(`/api/training-sessions/${session.session.id}/focus-commands`, {
+      data: {
+        type: 'FOCUS_PROBLEM',
+        expectedRevision: current.session.statusRevision,
+        stageId: stage.id,
+        targetType: 'ALL',
+        targetId: null,
+        sessionProblemId: sharedProblem.id,
+      },
+    }))
+    const [allFirst, allSecond] = await Promise.all([
+      workspace(firstStudent.request, session.session.id),
+      workspace(secondStudent.request, session.session.id),
+    ])
+    expect(allFirst.session.Overlays.filter((item: any) => item.status === 'active')).toHaveLength(1)
+    expect(allSecond.session.Overlays.filter((item: any) => item.status === 'active')).toHaveLength(1)
+
+    await apiData(await coach.request.post(`/api/training-sessions/${session.session.id}/focus-commands`, {
+      data: {
+        type: 'END_FOCUS',
+        expectedRevision: current.session.statusRevision,
+        stageId: stage.id,
+        targetType: 'GROUP',
+        targetId: basicGroup.id,
+        sessionProblemId: null,
+      },
+    }))
+    await expect(studentPage.getByRole('heading', { name: '热身' })).toBeVisible()
+    await expect.poll(() => editor.textContent()).toContain('std::cout << 2026')
+    await coach.close()
+    await firstStudent.close()
+    await secondStudent.close()
+  })
+
   test('待执行阶段对学生隐藏，切换后旧阶段保留为只读', async ({ browser }) => {
     const coach = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders })
     const student = await browser.newContext({ storageState: accounts.campusStudent.storageState, extraHTTPHeaders: organizationHeaders })
@@ -367,16 +506,24 @@ test.describe('Training stage container @smoke', () => {
     await coach.close()
   })
 
-  test('390x844 阶段、题目和排名区域不造成页面横向溢出', async ({ browser }) => {
+  test('390x844 分组标签和排名矩阵只在内容区横向滚动', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.principal.storageState, extraHTTPHeaders: organizationHeaders, viewport: { width: 390, height: 844 } })
-    const created = await createSession(context.request, 'E2E 移动端阶段课堂')
+    const created = await createSession(context.request, 'E2E 移动端阶段课堂', [
+      group('基础组', 'OI', [ids.users.campusStudent], [ids.problem]),
+      group('提高组', 'IOI', [ids.users.personalStudent], [ids.problem, ids.secondProblem, ids.thirdProblem]),
+    ])
     const page = await context.newPage()
     const errors: string[] = []
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(`/org/${organizationId}/training-sessions/${created.session.id}`)
     await expect(page.getByRole('heading', { name: 'E2E 移动端阶段课堂' })).toBeVisible()
-    await expect(page.getByRole('button', { name: '添加阶段' })).toBeVisible()
+    const groupTabs = page.getByRole('tablist', { name: '查看分组' })
+    await groupTabs.getByRole('tab', { name: '提高组 · IOI' }).click()
+    await page.getByRole('tab', { name: '排名与进度' }).click()
+    const matrix = page.getByTestId('training-progress-matrix')
+    await expect(matrix).toBeVisible()
+    await expect.poll(() => matrix.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect(errors).toEqual([])
     await context.close()

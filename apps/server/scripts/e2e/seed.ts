@@ -11,6 +11,8 @@ const accountPassword = process.env.E2E_ACCOUNT_PASSWORD
 if (!accountPassword) throw new Error('E2E_ACCOUNT_PASSWORD is required')
 const testdataRoot = process.env.TESTDATA_DIR
 if (!testdataRoot) throw new Error('TESTDATA_DIR is required for the isolated E2E seed')
+const storageRoot = process.env.STORAGE_ROOT
+if (!storageRoot) throw new Error('STORAGE_ROOT is required for the isolated E2E seed')
 
 const parsedUrl = new URL(databaseUrl)
 if (parsedUrl.searchParams.get('schema') !== 'e2e') {
@@ -395,6 +397,39 @@ async function main() {
           isVisible: true,
         },
       ],
+    })
+    const attachmentBody = Buffer.from('# 样例说明\n\n输入两个整数，输出它们的和。\n', 'utf8')
+    const attachmentFileId = 'e2e-problem-attachment-file'
+    const attachmentRelativePath = 'private/problem-attachments'
+    const attachmentStoredName = 'e2e-sample-note.md'
+    fs.mkdirSync(path.join(storageRoot, attachmentRelativePath), { recursive: true })
+    fs.writeFileSync(path.join(storageRoot, attachmentRelativePath, attachmentStoredName), attachmentBody)
+    await prisma.file.create({
+      data: {
+        id: attachmentFileId,
+        relativePath: attachmentRelativePath,
+        fileName: attachmentStoredName,
+        originalName: '样例说明.md',
+        mimeType: 'text/plain',
+        fileSize: attachmentBody.length,
+        md5Hash: createHash('md5').update(attachmentBody).digest('hex'),
+        sha256Hash: createHash('sha256').update(attachmentBody).digest('hex'),
+        accessLevel: 'private',
+        isPublic: false,
+        ownerType: 'problem',
+        ownerId: ids.problem,
+        category: 'attachment',
+      },
+    })
+    await prisma.problemAttachment.create({
+      data: {
+        id: 'e2e-problem-attachment',
+        problemId: ids.problem,
+        fileName: '样例说明.md',
+        fileSize: attachmentBody.length,
+        fileUrl: `/api/files/${attachmentFileId}/download`,
+        description: '训练附件权限验证',
+      },
     })
     const trainingGroupId = 'e2e-training-group'
     const trainingRoundId = 'e2e-training-round'

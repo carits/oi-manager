@@ -1,0 +1,482 @@
+.scopeBar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.scopeBar > strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.scopeTabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.classroomTabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.problemReader {
+  min-width: 0;
+}
+
+.problemReaderHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.problemReaderHeader > div:first-child {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.problemReaderHeader h3 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+
+.problemReaderHeader p {
+  grid-column: 2;
+  margin: 4px 0 0;
+  color: var(--text-muted);
+}
+
+.problemOrder {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--bg-muted);
+}
+
+.problemReaderHeader dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 16px;
+  margin: 0;
+}
+
+.problemReaderHeader dl div {
+  display: grid;
+  gap: 2px;
+}
+
+.problemReaderHeader dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.problemReaderHeader dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.contentTabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.contentBody {
+  min-height: 280px;
+}
+
+.contentBody > select {
+  width: min(280px, 100%);
+  margin-bottom: 16px;
+}
+
+.problemPdf {
+  width: 100%;
+  min-height: 640px;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+}
+
+.readerState {
+  padding: 32px 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.attachmentList {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+
+.attachmentRow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  border-bottom: 1px solid var(--border);
+}
+
+.attachmentRow span {
+  display: grid;
+  min-width: 0;
+}
+
+.attachmentRow strong,
+.attachmentRow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachmentRow small {
+  color: var(--text-muted);
+}
+
+.matrixScroller {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+}
+
+.progressMatrix {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.progressMatrix th,
+.progressMatrix td {
+  min-width: 112px;
+  padding: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  background: var(--bg-card);
+}
+
+.progressMatrix th {
+  height: 64px;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.progressMatrix tr:last-child td {
+  border-bottom: 0;
+}
+
+.progressMatrix th:last-child,
+.progressMatrix td:last-child {
+  border-right: 0;
+}
+
+.progressMatrix .stickyRank {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  min-width: 56px;
+  width: 56px;
+}
+
+.progressMatrix .stickyStudent {
+  position: sticky;
+  left: 56px;
+  z-index: 2;
+  min-width: 220px;
+  width: 220px;
+  text-align: left;
+  box-shadow: 1px 0 0 var(--border);
+}
+
+.progressMatrix thead .stickyRank,
+.progressMatrix thead .stickyStudent {
+  z-index: 5;
+  background: var(--bg-muted);
+}
+
+.problemHeaderButton,
+.studentButton,
+.matrixCellButton {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.problemHeaderButton {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 112px;
+  padding: 8px;
+}
+
+.problemHeaderButton strong {
+  font-size: 15px;
+}
+
+.problemHeaderButton span,
+.problemHeaderButton small {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problemHeaderButton small {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.studentButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.studentButton > span {
+  display: grid;
+  min-width: 0;
+}
+
+.studentButton strong,
+.studentButton small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studentButton small {
+  color: var(--text-muted);
+}
+
+.matrixCellButton {
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  min-height: 66px;
+  padding: 7px;
+}
+
+.matrixCellButton:disabled,
+.studentButton:disabled {
+  cursor: default;
+}
+
+.matrixCellButton strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.matrixCellButton small {
+  max-width: 126px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.progressMatrix td[data-state='FULL'] {
+  background: var(--success-light);
+  color: var(--success-text);
+}
+
+.progressMatrix td[data-state='PARTIAL'] {
+  background: var(--bg-card)8e6;
+  color: var(--warning-text);
+}
+
+.progressMatrix td[data-state='FAILED'] {
+  background: var(--bg-card)1f0;
+  color: var(--error-text);
+}
+
+.progressMatrix td[data-state='JUDGING'] {
+  background: var(--info-light);
+  color: var(--info-text);
+}
+
+.progressMatrix td[data-state='FULL'] small,
+.progressMatrix td[data-state='PARTIAL'] small,
+.progressMatrix td[data-state='FAILED'] small,
+.progressMatrix td[data-state='JUDGING'] small {
+  color: currentColor;
+  opacity: .78;
+}
+
+.matrixTotal {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.studentProblemList {
+  display: grid;
+}
+
+.studentProblemList > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.studentProblemList > button > span {
+  display: grid;
+  gap: 3px;
+}
+
+.studentProblemList > button > span:last-child {
+  display: flex;
+  grid-auto-flow: column;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.studentProblemList small {
+  color: var(--text-muted);
+}
+
+.problemStats dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  margin: 0 0 18px;
+  background: var(--border);
+  border: 1px solid var(--border);
+}
+
+.problemStats dl div {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  background: var(--bg-card);
+}
+
+.problemStats dt {
+  color: var(--text-muted);
+}
+
+.problemStats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.problemStats details {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.problemStats summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.problemStats ul {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 0;
+  list-style: none;
+}
+
+.problemStats li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.problemStats li small {
+  color: var(--text-muted);
+}
+
+.submissionList {
+  display: grid;
+}
+
+.submissionRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(120px, auto) minmax(100px, auto) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--border);
+}
+
+.submissionRow small {
+  color: var(--text-muted);
+}
+
+.focusSummary {
+  padding: 12px;
+  border-left: 3px solid var(--info);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .scopeBar,
+  .problemReaderHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .problemReaderHeader dl {
+    justify-content: flex-start;
+  }
+
+  .progressMatrix .stickyStudent {
+    min-width: 180px;
+    width: 180px;
+  }
+
+  .problemStats dl {
+    grid-template-columns: 1fr;
+  }
+
+  .submissionRow {
+    grid-template-columns: 1fr auto;
+    padding: 10px 0;
+  }
+}

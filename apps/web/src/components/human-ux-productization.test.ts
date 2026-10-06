@@ -269,10 +269,11 @@ describe('human UX productization contract', () => {
   it('uses the shared complete stage editor for live classroom management', () => {
     const workspace = read('../features/training-session/ui/TrainingSessionWorkspace.tsx')
     const stageEditor = read('../features/training-session/ui/TrainingStageEditor.tsx')
-    expect(workspace).toContain('getTrainingCoachDashboard')
+    expect(workspace).toContain('TrainingProblemReader')
+    expect(workspace).toContain('TrainingProgressMatrix')
     expect(workspace).toContain('TrainingStageEditor')
     expect(workspace).toContain('添加阶段')
-    expect(workspace).toContain('课堂概览')
+    expect(workspace).toContain('排名与进度')
     expect(stageEditor).toContain('stageCandidateList')
     expect(stageEditor).toContain('管理学生')
     expect(stageEditor).toContain('移动所选学生')
@@ -281,7 +282,8 @@ describe('human UX productization contract', () => {
     expect(workspace).toContain('draftIdentityRef')
     expect(workspace).toContain('stageBaseRevision')
     expect(workspace).toContain('expectedRevision: stageBaseRevision')
-    expect(workspace).toContain('当前阶段已确认成员')
+    expect(workspace).toContain('本阶段全部分组')
+    expect(workspace).toContain('getTrainingProblemSubmissions')
     expect(workspace).not.toContain('TrainingDesignAuxiliary')
   })
 

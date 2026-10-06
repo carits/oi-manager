@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateTrainingRankingMetrics } from '../src/modules/training-engine/training-engine.service'
+import { calculateTrainingProblemCell, calculateTrainingRankingMetrics } from '../src/modules/training-engine/training-engine.service'
 
 describe('training ranking restoration', () => {
   const scoredSubmissions = [
@@ -23,6 +23,40 @@ describe('training ranking restoration', () => {
       userId: 'user-1',
     })
     expect(metrics).toMatchObject({ score: 80, attempts: 2, completed: 0, total: 1 })
+  })
+
+  it('separates an inherited IOI score from the latest stage submission state', () => {
+    const cell = calculateTrainingProblemCell({
+      format: 'IOI',
+      stageId: 'round-2',
+      problemId: 'problem-a',
+      userId: 'user-1',
+      submissions: [
+        { id: 1, userId: 'user-1', trainingSessionProblemId: 'problem-a', trainingRoundId: 'round-1', trainingElapsedSeconds: 600, createdAt: new Date('2026-10-04T00:10:00.000Z'), CurrentJudgeRun: { status: 'FINALIZED', result: 'Accepted', score: 100 } },
+        { id: 2, userId: 'user-1', trainingSessionProblemId: 'problem-a', trainingRoundId: 'round-2', trainingElapsedSeconds: 1200, createdAt: new Date('2026-10-04T00:20:00.000Z'), CurrentJudgeRun: { status: 'FINALIZED', result: 'Wrong Answer', score: 0 } },
+      ],
+    })
+    expect(cell).toMatchObject({
+      state: 'FULL',
+      score: 100,
+      latestResult: 'Wrong Answer',
+      stageSubmissionCount: 1,
+      carriedFromPreviousStage: true,
+    })
+  })
+
+  it('distinguishes no submission, judging, partial and full cells with explicit states', () => {
+    const base = { format: 'OI', stageId: 'round-1', problemId: 'problem-a', userId: 'user-1' }
+    expect(calculateTrainingProblemCell({ ...base, submissions: [] }).state).toBe('NO_SUBMISSION')
+    expect(calculateTrainingProblemCell({ ...base, submissions: [
+      { id: 1, userId: 'user-1', trainingSessionProblemId: 'problem-a', trainingRoundId: 'round-1', trainingElapsedSeconds: 1, createdAt: new Date(), CurrentJudgeRun: { status: 'RUNNING', result: null, score: null } },
+    ] }).state).toBe('JUDGING')
+    expect(calculateTrainingProblemCell({ ...base, submissions: [
+      { id: 1, userId: 'user-1', trainingSessionProblemId: 'problem-a', trainingRoundId: 'round-1', trainingElapsedSeconds: 1, createdAt: new Date(), CurrentJudgeRun: { status: 'FINALIZED', result: 'Wrong Answer', score: 60 } },
+    ] }).state).toBe('PARTIAL')
+    expect(calculateTrainingProblemCell({ ...base, submissions: [
+      { id: 1, userId: 'user-1', trainingSessionProblemId: 'problem-a', trainingRoundId: 'round-1', trainingElapsedSeconds: 1, createdAt: new Date(), CurrentJudgeRun: { status: 'FINALIZED', result: 'Accepted', score: 100 } },
+    ] }).state).toBe('FULL')
   })
 
   it('uses cumulative active training time for ACM and restores the result with the effective set', () => {

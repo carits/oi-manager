@@ -93,6 +93,50 @@ export const TrainingSessionProblemSchema = z.object({
   }),
 }).passthrough()
 
+export const TrainingProblemContentItemSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  format: z.enum(['markdown', 'pdf']),
+  language: z.string().nullable().optional(),
+  content: z.string().nullable().optional(),
+  fileUrl: z.string().nullable().optional(),
+})
+
+export const TrainingProblemAttachmentSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  fileSize: z.number().int().nonnegative(),
+  fileUrl: z.string(),
+  description: z.string().nullable().optional(),
+})
+
+export const TrainingProblemContentQuerySchema = z.object({
+  stageId: z.string().min(1),
+  groupId: z.string().min(1),
+  sessionProblemId: z.string().min(1),
+})
+
+export const TrainingProblemContentSchema = z.object({
+  stageId: z.string(),
+  groupId: z.string(),
+  sessionProblemId: z.string(),
+  orderIndex: z.number().int().nonnegative(),
+  alias: z.string().nullable(),
+  title: z.string(),
+  source: z.object({
+    platform: z.string(),
+    problemId: z.string(),
+  }),
+  limits: z.object({
+    timeMs: z.number().nonnegative().nullable(),
+    memoryMb: z.number().nonnegative().nullable(),
+  }),
+  statements: z.array(TrainingProblemContentItemSchema),
+  solutions: z.array(TrainingProblemContentItemSchema),
+  attachments: z.array(TrainingProblemAttachmentSchema),
+  canViewSolutions: z.boolean(),
+})
+
 export const TrainingRoundAssignmentSchema = z.object({
   id: z.string(),
   roundId: z.string(),
@@ -264,9 +308,10 @@ export const TrainingStageCommandInputSchema = z.object({
 export const TrainingFocusCommandInputSchema = z.object({
   type: z.enum(['FOCUS_PROBLEM', 'END_FOCUS']),
   expectedRevision: z.number().int().nonnegative(),
-  targetType: TrainingTargetTypeSchema.default('ALL'),
+  stageId: z.string().min(1),
+  targetType: z.enum(['ALL', 'GROUP']),
   targetId: z.string().nullable().optional(),
-  payload: JsonObjectSchema.default({}),
+  sessionProblemId: z.string().nullable().optional(),
 })
 
 export const TrainingInvitationActionSchema = z.object({
@@ -312,11 +357,25 @@ export const TrainingPeerProgressQuerySchema = z.object({
   groupId: z.string().min(1).optional(),
 })
 
+export const TrainingProblemProgressStateSchema = z.enum(['NO_SUBMISSION', 'JUDGING', 'FAILED', 'PARTIAL', 'FULL'])
+
 export const TrainingPeerProgressSchema = z.object({
   stageId: z.string(),
+  stageName: z.string(),
   format: TrainingStageFormatSchema,
   scope: z.enum(['group']),
   groupId: z.string(),
+  groupName: z.string(),
+  problems: z.array(z.object({
+    sessionProblemId: z.string(),
+    orderIndex: z.number().int().nonnegative(),
+    alias: z.string().nullable(),
+    title: z.string(),
+    stageSubmittedCount: z.number().int().nonnegative(),
+    stageNotSubmittedCount: z.number().int().nonnegative(),
+    currentFullCount: z.number().int().nonnegative(),
+    noSubmissionUsers: z.array(TrainingUserSummarySchema),
+  })),
   entries: z.array(z.object({
     rank: z.number().int().positive(),
     user: TrainingUserSummarySchema,
@@ -325,6 +384,47 @@ export const TrainingPeerProgressSchema = z.object({
     score: z.number().nonnegative().optional(),
     attempts: z.number().int().nonnegative().optional(),
     penaltyMinutes: z.number().int().nonnegative().optional(),
+    cells: z.array(z.object({
+      sessionProblemId: z.string(),
+      state: TrainingProblemProgressStateSchema,
+      score: z.number().nonnegative().nullable(),
+      countedResult: z.string().nullable(),
+      latestResult: z.string().nullable(),
+      latestStatus: z.string().nullable(),
+      latestSubmissionId: z.number().int().positive().nullable(),
+      totalSubmissionCount: z.number().int().nonnegative(),
+      stageSubmissionCount: z.number().int().nonnegative(),
+      carriedFromPreviousStage: z.boolean(),
+    })),
+  })),
+})
+
+export const TrainingProblemSubmissionsQuerySchema = z.object({
+  stageId: z.string().min(1),
+  groupId: z.string().min(1),
+  userId: z.string().min(1),
+  sessionProblemId: z.string().min(1),
+})
+
+export const TrainingProblemSubmissionsSchema = z.object({
+  stageId: z.string(),
+  groupId: z.string(),
+  user: TrainingUserSummarySchema,
+  problem: z.object({
+    sessionProblemId: z.string(),
+    alias: z.string().nullable(),
+    title: z.string(),
+  }),
+  submissions: z.array(z.object({
+    id: z.number().int().positive(),
+    stageId: z.string(),
+    stageName: z.string(),
+    inViewedStage: z.boolean(),
+    status: z.string(),
+    result: z.string().nullable(),
+    score: z.number().nullable(),
+    language: z.string(),
+    createdAt: DateTimeWireSchema,
   })),
 })
 
@@ -379,12 +479,14 @@ export const TrainingContracts = {
   deleteStage: defineApiEndpoint({ key: 'training.stage.delete', method: 'DELETE', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingWorkspaceSchema }),
   stageCommand: defineApiEndpoint({ key: 'training.stage.command', method: 'POST', scope: 'organization', body: TrainingStageCommandInputSchema, data: TrainingWorkspaceSchema }),
   focusCommand: defineApiEndpoint({ key: 'training.focus.command', method: 'POST', scope: 'organization', body: TrainingFocusCommandInputSchema, data: TrainingWorkspaceSchema }),
+  getProblemContent: defineApiEndpoint({ key: 'training.problem-content', method: 'GET', scope: 'organization', query: TrainingProblemContentQuerySchema, data: TrainingProblemContentSchema }),
   actOnInvitation: defineApiEndpoint({ key: 'training.invitation.action', method: 'POST', scope: 'organization', body: TrainingInvitationActionSchema, data: z.object({ id: z.string(), status: z.string() }) }),
   heartbeat: defineApiEndpoint({ key: 'training.heartbeat', method: 'POST', scope: 'organization', body: TrainingHeartbeatInputSchema, data: z.object({ participant: z.object({ id: z.string() }).passthrough(), progress: TrainingProgressSchema }) }),
   getDraft: defineApiEndpoint({ key: 'training.draft.get', method: 'GET', scope: 'organization', data: TrainingDraftSchema.nullable() }),
   saveDraft: defineApiEndpoint({ key: 'training.draft.save', method: 'PUT', scope: 'organization', body: TrainingDraftInputSchema, data: TrainingDraftSchema }),
   submit: defineApiEndpoint({ key: 'training.submit', method: 'POST', scope: 'organization', body: TrainingSubmitInputSchema, data: TrainingSubmitResultSchema }),
   getPeerProgress: defineApiEndpoint({ key: 'training.peer-progress', method: 'GET', scope: 'organization', query: TrainingPeerProgressQuerySchema, data: TrainingPeerProgressSchema }),
+  getProblemSubmissions: defineApiEndpoint({ key: 'training.problem-submissions', method: 'GET', scope: 'organization', query: TrainingProblemSubmissionsQuerySchema, data: TrainingProblemSubmissionsSchema }),
   getCoachDashboard: defineApiEndpoint({ key: 'training.coach-dashboard', method: 'GET', scope: 'organization', data: TrainingCoachDashboardSchema }),
   getReport: defineApiEndpoint({ key: 'training.report', method: 'GET', scope: 'organization', data: TrainingReportSchema }),
 } as const

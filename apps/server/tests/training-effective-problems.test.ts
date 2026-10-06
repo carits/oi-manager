@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveEffectiveProblemIdsFromSnapshot } from '../src/modules/training-engine/training-effective-problems.service'
+import { resolveEffectiveProblemIdsFromSnapshot, resolveFocusProblemIdsFromSnapshot } from '../src/modules/training-engine/training-effective-problems.service'
 
 describe('Training V3 effective problem resolver', () => {
   const assignments = [
@@ -17,6 +17,24 @@ describe('Training V3 effective problem resolver', () => {
   it('does not leak another group or pending round', () => {
     expect(resolveEffectiveProblemIdsFromSnapshot('round-1', 'group-b', assignments)).toEqual(['problem-group-b'])
     expect(resolveEffectiveProblemIdsFromSnapshot(null, 'group-a', assignments)).toEqual([])
+  })
+
+  it('uses stable problem identity intersection for all-group focus', () => {
+    const focusAssignments = [
+      { groupId: 'group-a', sessionProblemId: 'problem-a', active: true, orderIndex: 0 },
+      { groupId: 'group-a', sessionProblemId: 'problem-common', active: true, orderIndex: 1 },
+      { groupId: 'group-b', sessionProblemId: 'problem-common', active: true, orderIndex: 0 },
+      { groupId: 'group-b', sessionProblemId: 'problem-b', active: true, orderIndex: 1 },
+    ]
+    expect(resolveFocusProblemIdsFromSnapshot(['group-a', 'group-b'], focusAssignments, 'GROUP', 'group-a')).toEqual(['problem-a', 'problem-common'])
+    expect(resolveFocusProblemIdsFromSnapshot(['group-a', 'group-b'], focusAssignments, 'ALL')).toEqual(['problem-common'])
+  })
+
+  it('does not treat matching aliases or order positions as the same focus problem', () => {
+    expect(resolveFocusProblemIdsFromSnapshot(['group-a', 'group-b'], [
+      { groupId: 'group-a', sessionProblemId: 'problem-a', active: true, orderIndex: 0 },
+      { groupId: 'group-b', sessionProblemId: 'problem-b', active: true, orderIndex: 0 },
+    ], 'ALL')).toEqual([])
   })
 
   it('restores the same stable session problem identity after an assignment is re-added', () => {

@@ -29,6 +29,24 @@ export function resolveEffectiveProblemIdsFromSnapshot(
     .map(item => item.sessionProblemId)
 }
 
+export function resolveFocusProblemIdsFromSnapshot(
+  groupIds: string[],
+  assignments: Array<{ groupId: string; sessionProblemId: string; active: boolean; orderIndex: number }>,
+  targetType: 'ALL' | 'GROUP',
+  targetGroupId?: string | null,
+) {
+  const targets = targetType === 'ALL' ? groupIds : groupIds.filter(id => id === targetGroupId)
+  if (!targets.length) return []
+  const byGroup = targets.map(groupId => assignments
+    .filter(item => item.active && item.groupId === groupId)
+    .sort((left, right) => left.orderIndex - right.orderIndex))
+  if (targetType === 'GROUP') return byGroup[0].map(item => item.sessionProblemId)
+  const remaining = byGroup.slice(1).map(items => new Set(items.map(item => item.sessionProblemId)))
+  return byGroup[0]
+    .filter(item => remaining.every(set => set.has(item.sessionProblemId)))
+    .map(item => item.sessionProblemId)
+}
+
 export async function resolveEffectiveProblemsForGroup(
   sessionId: string,
   groupId: string,

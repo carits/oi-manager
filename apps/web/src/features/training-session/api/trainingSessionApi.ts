@@ -35,6 +35,31 @@ export const executeTrainingStageCommand = (sessionId: string, stageId: string, 
 export const executeTrainingFocusCommand = (sessionId: string, body: EndpointBody<typeof TrainingContracts.focusCommand>) =>
   apiClient.mutateContract(TrainingContracts.focusCommand, `${sessionPath(sessionId)}/focus-commands`, body)
 
+type TrainingProblemScope = { stageId: string; groupId: string; sessionProblemId: string }
+
+export const getTrainingProblemContent = (
+  sessionId: string,
+  query: TrainingProblemScope,
+) => {
+  const params = new URLSearchParams(query)
+  return apiClient.queryContract(TrainingContracts.getProblemContent, `${sessionPath(sessionId)}/problem-content?${params}`)
+}
+
+export const trainingProblemFileUrl = (
+  sessionId: string,
+  fileId: string,
+  query: TrainingProblemScope,
+) => {
+  const params = new URLSearchParams(query)
+  return `${sessionPath(sessionId)}/problem-files/${encodeURIComponent(fileId)}?${params}`
+}
+
+export const downloadTrainingProblemFile = (
+  sessionId: string,
+  fileId: string,
+  query: TrainingProblemScope,
+) => apiClient.download(trainingProblemFileUrl(sessionId, fileId, query))
+
 export const actOnTrainingInvitation = (invitationId: string, body: EndpointBody<typeof TrainingContracts.actOnInvitation>) =>
   apiClient.mutateContract(TrainingContracts.actOnInvitation, `/api/training-invitations/${encodeURIComponent(invitationId)}/actions`, body)
 
@@ -55,6 +80,14 @@ export const getTrainingCoachDashboard = (sessionId: string) =>
 
 export const getTrainingReport = (sessionId: string) =>
   apiClient.queryContract(TrainingContracts.getReport, `${sessionPath(sessionId)}/report`)
+
+export const getTrainingProblemSubmissions = (
+  sessionId: string,
+  query: { stageId: string; groupId: string; userId: string; sessionProblemId: string },
+) => {
+  const params = new URLSearchParams(query)
+  return apiClient.queryContract(TrainingContracts.getProblemSubmissions, `${sessionPath(sessionId)}/problem-submissions?${params}`)
+}
 
 export const getTrainingPeerProgress = (sessionId: string, stageId?: string, groupId?: string) => {
   const params = new URLSearchParams()
