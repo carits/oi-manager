@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-10-07T18:14:27+08:00",
+  "checkedAt": "2026-10-07T18:19:46+08:00",
   "repository": "https://github.com/carits/oi-manager",
   "branch": "codex/multinode-deploy",
   "scope": {
@@ -15,10 +15,10 @@
     "cpu": 4,
     "memoryBytes": 7888068608,
     "diskNominalGiB": 40,
-    "diskAvailableBytesAfterFinalRelease": 27501191168,
+    "diskAvailableBytesAfterFinalRelease": 25970925568,
     "entry": "https://121.43.231.173",
-    "runtimeCommit": "a0d316bec6f74741d17927c5f0871c4af6f7b41e",
-    "release": "/data/oi-manager/releases/main-a0d316be",
+    "runtimeCommit": "cc66626a031dc51d04252f1adc1da8078bcf2fe6",
+    "release": "/data/oi-manager/releases/main-cc66626a",
     "webBuildId": "ZZNRiX6CQEV7Ll5M5_nLp",
     "formalTestdata": "/data/oi-manager/storage/testdata",
     "uploads": "/data/oi-manager/storage/uploads",
@@ -27,7 +27,7 @@
     "migrationCount": 96,
     "schemaAndDatamodelDiffEmpty": true,
     "newAndRestoredSchemaSignatureSha256": "cfb8c72d94d0d6e6738908aa56e153aacf9079dc8436d115d19b751bdfd53201",
-    "servicesActiveAndEnabled": ["nginx", "postgresql", "oi-manager-api-router", "oi-manager-server@3303", "oi-manager-web", "oi-manager-worker", "oi-manager-executor@1"],
+    "servicesActiveAndEnabled": ["nginx", "postgresql", "oi-manager-api-router", "oi-manager-server@3302", "oi-manager-web", "oi-manager-worker", "oi-manager-executor@1"],
     "publicListeners": [22, 80, 443],
     "internalServicesLoopbackOnly": true,
     "readiness": "ready"
@@ -42,7 +42,7 @@
       "diskNominalGiB": 40,
       "diskAvailableBytes": 31210565632,
       "concurrency": 1,
-      "lastRegisteredAt": "2026-10-07T10:14:25.395Z",
+      "lastRegisteredAt": "2026-10-07T10:19:46.329Z",
       "submissionIds": [5, 6, 7, 8],
       "checkerSubmissionIds": [13, 14, 15]
     },
@@ -55,7 +55,7 @@
       "diskNominalGiB": 50,
       "diskAvailableBytes": 44903321600,
       "concurrency": 1,
-      "lastRegisteredAt": "2026-10-07T10:14:27.181Z",
+      "lastRegisteredAt": "2026-10-07T10:19:46.379Z",
       "submissionIds": [9, 10, 11, 12],
       "checkerSubmissionIds": [16, 17, 18]
     }
@@ -115,12 +115,13 @@
     "publicJudgeAssetAndJudgeWebSocketPathsBlocked": true
   },
   "backup": {
-    "lastVerifiedPair": "/data/oi-manager/backups/automatic/pair-20261007T101300Z",
+    "lastVerifiedPair": "/data/oi-manager/backups/automatic/pair-20261007T101936Z",
     "contents": ["database.dump", "storage.tar.gz", "config.tar.gz", "SHA256SUMS", "COMPLETE"],
     "serviceInvocationSucceeded": true,
     "pauseWritesDuringDatabaseAndFileCapture": true,
     "archiveHashAndArchiveStructureVerified": true,
     "restoredIntoOwnTemporaryDatabase": true,
+    "restoredCounts": {"users": 1, "problems": 9, "submissions": 18, "finishedMigrations": 96},
     "temporaryDatabaseRemovedAfterSuccess": true,
     "timer": "每日北京时间 03:30，随机延迟最多 5 分钟",
     "offHost": false,
