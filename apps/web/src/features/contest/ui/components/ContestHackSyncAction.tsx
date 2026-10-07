@@ -20,13 +20,7 @@ export function ContestHackSyncAction({ contestId, contestProblemId }: { contest
     return () => { active = false }
   }, [contestId, contestProblemId])
 
-  if (!preview?.pending) return null
-  if (preview.frozen) return (
-    <div className={styles.frozen} role="status">
-      <strong>本活动使用的测试数据已固定</strong>
-      <span>题库已有更新；{preview.frozenReason}，当前活动不会自动更换。</span>
-    </div>
-  )
+  if (!preview?.pending || preview.frozen) return null
 
   const refreshStableSnapshot = async () => {
     setSyncing(true)

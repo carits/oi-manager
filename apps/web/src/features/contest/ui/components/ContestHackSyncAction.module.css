@@ -1,5 +1,4 @@
-.update,
-.frozen {
+.update {
   display: flex;
   gap: var(--space-3);
   align-items: center;
@@ -11,20 +10,17 @@
   color: var(--text-primary);
 }
 
-.update div,
-.frozen {
+.update div {
   min-width: 0;
 }
 
-.update div,
-.frozen {
+.update div {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 
-.update span,
-.frozen span {
+.update span {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
 }
