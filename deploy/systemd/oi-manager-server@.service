@@ -16,6 +16,9 @@ EnvironmentFile=/data/oi-manager-response-refactor/apps/server/.env
 Environment=NODE_ENV=production
 Environment=APP_ENV=development
 Environment=HOME=/home/ecs-user
+Environment=RUNTIME_COMPONENT=api
+Environment=RUNTIME_ARTIFACT_ROOT=/data/oi-manager-response-refactor
+Environment=RUNTIME_IDENTITY_FILE=/data/oi-manager-response-refactor/.run/runtime-identities/api-%i.json
 Environment=PORT=%i
 Environment=API_HOST=127.0.0.1
 Environment=SKIP_JUDGE_RECOVERY=true
@@ -24,7 +27,7 @@ ExecStartPre=/data/oi-manager-response-refactor/scripts/wait-runtime-dependencie
 # EnvironmentFile can contain the legacy stable PORT=3002. Put slot-specific
 # values on the final exec command so a blue/green candidate never binds the
 # stable router port before promotion.
-ExecStart=/usr/bin/env PORT=%i API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true /usr/bin/node /data/oi-manager-response-refactor/apps/server/dist/index.js
+ExecStart=/usr/bin/env PORT=%i API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true /usr/bin/node /data/oi-manager-response-refactor/scripts/start-with-runtime-identity.mjs apps/server/dist/index.js
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s

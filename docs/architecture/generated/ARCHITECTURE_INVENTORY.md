@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 495 |
+| Referenced environment keys | 510 |
 
 ## HTTP 适配器归属
 
@@ -492,6 +492,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `CHAT_PROBE_ENV`
 - `CHECKER_INCLUDE_DIR`
 - `CLIENT_TELEMETRY_RATE_LIMIT_MAX`
+- `COMMIT`
+- `COMPONENT`
 - `CONCURRENCY`
 - `CONFIRM_DATABASE`
 - `CONFIRM_ROOT`
@@ -539,10 +541,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DOCS_IMPACT_METADATA`
 - `DOCS_IMPACT_REASON`
 - `DOMAIN`
+- `DROPIN`
 - `E2E_DATABASE_URL`
 - `EMAIL_TO`
 - `ENABLE_DEMO_SCENARIO_API`
 - `ENABLE_LOG_ARCHIVE`
+- `ENTRY`
 - `ENV_FILE`
 - `EVALUATION_LIMITS`
 - `EXECUTOR_INSTANCE`
@@ -587,6 +591,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `INCIDENT_SYSTEMD_DIR`
 - `INCIDENT_VERIFY_FIXTURE`
 - `INODE_MAX_PERCENT`
+- `INSTANCE`
 - `INSTANCE_ID`
 - `JSON`
 - `JUDGE_CLUSTER_CHECK`
@@ -632,6 +637,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `LUOGU_BASE`
 - `LUOGU_COOKIE`
 - `MAIN`
+- `MANIFEST`
 - `MAX_BATCH_PROBLEM_IDS`
 - `MAX_CASES`
 - `MAX_REFERENCES`
@@ -783,10 +789,16 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `RESTORE_VERIFY_MAX_AGE_HOURS`
 - `RESTORE_VERIFY_STATE_FILE`
 - `RESULTS_DIR`
+- `ROOT`
 - `ROOT_DIR`
 - `ROUTER_PID`
 - `ROUTER_PORT`
+- `RUNTIME_ARTIFACT_ROOT`
 - `RUNTIME_AUDIT_REQUIRE_MONITOR_SUCCESS`
+- `RUNTIME_COMPONENT`
+- `RUNTIME_IDENTITY_FILE`
+- `RUNTIME_MANIFEST_PATH`
+- `RUNTIME_MANIFEST_SHA256`
 - `RUNTIME_SERVER_ENV`
 - `RUN_DIR`
 - `SANDBOX_HOST`
@@ -818,6 +830,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SERVICE_USER`
 - `SESSION_COOKIE_NAME`
 - `SESSION_TOKEN`
+- `SHA`
 - `SINCE_HOURS`
 - `SITE`
 - `SKIP_JUDGE_RECOVERY`
@@ -864,6 +877,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TMP_DIR`
 - `TRANSLATION_ENABLE_CACHE`
 - `TRASH_RETENTION_DAYS`
+- `TRUSTED`
+- `UNIT`
 - `UNIT_DIR`
 - `UPLOADS_DIR`
 - `UPLOAD_COMMAND`

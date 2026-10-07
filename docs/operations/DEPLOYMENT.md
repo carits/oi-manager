@@ -7,6 +7,19 @@ source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, 
 
 # 部署与回滚
 
+## 启动时运行身份
+
+systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。先提交源码并构建，再运行 `node scripts/create-runtime-manifest.mjs <component> <relative-entry> <output> <artifact-path...>`。Server 输入包含应用 dist、Contract/Shared/协议 dist、schema 与锁文件；Web 输入包含实际 Next 发布目录（不含可变 cache）、配置、锁文件与入口；Judge 输入包含 dist、锁文件及入口。禁止将未知来源的旧构建标为当前提交。
+
+`sudo bash scripts/install-runtime-identity.sh <root> <component> <instance> <manifest>` 校验制品后安装 root 所有的 0444 清单到 `/etc/oi-manager/releases/<commit>/<component>.json`，并在实例 drop-in 固定摘要；不重启、不迁移。实例为 api/3302、api/3303、web/3000、worker/singleton、executor/1、judge/local。同一提交已有不同制品时拒绝覆盖清单。
+
+启动器核验清单所有者、全部父目录不可替换性、摘要、入口和制品文件，固定 commit、releaseId、processBootId、pid。releaseId 为组件制品清单 SHA256，不含部署路径和提交号。后续 Git 或清单变化不更新已启动身份；缺少可信清单时 supported=false、commit/releaseId=null，不以包版本代替。
+
+每实例向私有 `.run/runtime-identities/<component>-<instance>.json` 以 0600 原子写入，每 10 秒刷新 observedAt。Judge metrics 同时携带 runtimeIdentity，最长 30 秒采样。验收核对 systemd MainPID、安装摘要、独立启动 UUID 与时间戳；不得通过公共 Web/API 暴露文件。
+
+这只是可信部署者安装的本机启动身份，不是签名 CI 制品、整个执行目录不可变、业务 drain、六类 durable ACK 或完整安全滚动升级证明，也不替代已有发布门禁。
+
+
 当前线上使用 systemd 管理 Web、稳定 API Router、蓝绿 API、单例 Scheduler、可并行 Executor 和 Judge。PM2/Nix/开发 watch 进程不属于现行部署链。详细 unit 参数见 [SYSTEMD_DEPLOYMENT.md](SYSTEMD_DEPLOYMENT.md)。
 
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。

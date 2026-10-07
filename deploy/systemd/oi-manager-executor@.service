@@ -16,9 +16,12 @@ EnvironmentFile=/data/oi-manager-response-refactor/apps/server/.env
 Environment=NODE_ENV=production
 Environment=APP_ENV=development
 Environment=HOME=/home/ecs-user
+Environment=RUNTIME_COMPONENT=executor
+Environment=RUNTIME_ARTIFACT_ROOT=/data/oi-manager-response-refactor
+Environment=RUNTIME_IDENTITY_FILE=/data/oi-manager-response-refactor/.run/runtime-identities/executor-%i.json
 Environment=EXECUTOR_INSTANCE=%i
 ExecStartPre=/data/oi-manager-response-refactor/scripts/wait-runtime-dependencies.sh database
-ExecStart=/usr/bin/node /data/oi-manager-response-refactor/apps/server/dist/background-executor.js
+ExecStart=/usr/bin/node /data/oi-manager-response-refactor/scripts/start-with-runtime-identity.mjs apps/server/dist/background-executor.js
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s

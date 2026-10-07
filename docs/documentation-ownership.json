@@ -267,7 +267,10 @@
         "scripts/verify-*runtime*.sh",
         "scripts/backup-*.sh",
         "scripts/restore-*.sh",
-        "docker-compose.yml"
+        "docker-compose.yml",
+        "scripts/start-with-runtime-identity.mjs",
+        "scripts/create-runtime-manifest.mjs",
+        "scripts/lib/runtime-identity*"
       ],
       "primaryDoc": "docs/operations/DEPLOYMENT.md",
       "relatedDocs": [

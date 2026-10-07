@@ -17,7 +17,10 @@ Environment=CSP_MODE=off
 Environment=NODE_ENV=production
 Environment=NEXT_DIST_DIR=.next-current
 Environment=HOME=/home/ecs-user
-ExecStart=/usr/bin/node /data/oi-manager-response-refactor/apps/web/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Environment=RUNTIME_COMPONENT=web
+Environment=RUNTIME_ARTIFACT_ROOT=/data/oi-manager-response-refactor
+Environment=RUNTIME_IDENTITY_FILE=/data/oi-manager-response-refactor/.run/runtime-identities/web-3000.json
+ExecStart=/usr/bin/node /data/oi-manager-response-refactor/scripts/start-with-runtime-identity.mjs apps/web/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s
@@ -28,7 +31,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=/data/oi-manager-response-refactor/apps/web/.next-current
+ReadWritePaths=/data/oi-manager-response-refactor/apps/web/.next-current /data/oi-manager-response-refactor/.run/runtime-identities
 
 [Install]
 WantedBy=multi-user.target

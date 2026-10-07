@@ -14,9 +14,12 @@ WorkingDirectory=/data/oi-manager-response-refactor/apps/server
 Environment=NODE_ENV=production
 Environment=APP_ENV=development
 Environment=HOME=/home/ecs-user
+Environment=RUNTIME_COMPONENT=api
+Environment=RUNTIME_ARTIFACT_ROOT=/data/oi-manager-response-refactor
+Environment=RUNTIME_IDENTITY_FILE=/data/oi-manager-response-refactor/.run/runtime-identities/api-legacy.json
 EnvironmentFile=/data/oi-manager-response-refactor/apps/server/.env
 Environment=DISABLE_BACKGROUND_JOBS=true
-ExecStart=/usr/bin/env DISABLE_BACKGROUND_JOBS=true /usr/bin/node /data/oi-manager-response-refactor/apps/server/dist/index.js
+ExecStart=/usr/bin/env DISABLE_BACKGROUND_JOBS=true /usr/bin/node /data/oi-manager-response-refactor/scripts/start-with-runtime-identity.mjs apps/server/dist/index.js
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=45s

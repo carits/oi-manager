@@ -7,6 +7,11 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 # 开发工作流
 
+## 运行身份脚本归属
+
+清单生成、可信清单安装、同 PID launcher 和定向测试归部署领域，已登记 documentation-ownership。修改时同步部署手册并执行 `node --test scripts/lib/runtime-identity.test.mjs`。Judge 同格式脚本在独立仓库验证。生产身份只读取启动时核验的实际制品，不能把磁盘 HEAD 或后来生成的文件当成运行身份。
+
+
 ## 开发分支收口（待整体验收）
 
 本次题目管理验收补充：服务端 vitest.pure.config.ts 纳入完全模拟的本地评测就绪与 AI 原请求恢复测试，不加载数据库初始化；这类测试不能代替隔离数据库接口或浏览器验收。用户要求整体编码后集中测试时，先完成代码与测试编写，再一次性执行门禁并记录真实证据。

@@ -5,6 +5,12 @@ last_verified: 2026-10-08
 source_of_truth: Git history
 ---
 
+## 2026-10-08 只读启动身份
+
+- API、Web、Scheduler、Executor 与独立 Judge 增加同 PID 启动身份：核验可信清单后固定提交、组件制品摘要、启动 UUID 和 PID。
+- 各实例独立私有文件每 10 秒刷新；缺少可信清单明确 unavailable，不推测 Git 或包版本。Judge 指标采样最长 30 秒。
+- 不改变数据库、评测、业务接口、drain 或结果确认协议；实测部署状态另记 STATUS。
+
 ## 2026-10-08 Dataset V2 同机部署
 
 - 协议源码升至 `2.0.0`，WS v2 接受 1–2，保留 v1 六项基础能力，复制能力可选；新增 canonical Dataset Manifest、同步状态与重连对账契约。Manifest 仅含 input/output，程序资产通过便携源码快照传递。

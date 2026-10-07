@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# 仅安装可信清单与实例配置；不构建、不重启服务、不执行迁移。
+[[ "$(id -u)" == 0 ]] || { echo "请使用 sudo 安装"; exit 1; }
+[[ $# == 4 ]] || { echo "用法: root component instance manifest"; exit 1; }
+ROOT="$(realpath "$1")"
+COMPONENT="$2"
+INSTANCE="$3"
+MANIFEST="$(realpath "$4")"
+case "$COMPONENT:$INSTANCE" in
+  api:3302|api:3303) UNIT="oi-manager-server@$INSTANCE.service";;
+  api:legacy) UNIT="oi-manager-server.service";;
+  web:3000) UNIT="oi-manager-web.service";;
+  worker:singleton) UNIT="oi-manager-worker.service";;
+  executor:[1-9]*) [[ "$INSTANCE" =~ ^[1-9][0-9]*$ ]] || exit 1; UNIT="oi-manager-executor@$INSTANCE.service";;
+  judge:local) UNIT="oi-manager-judge.service";;
+  *) echo "非法组件或实例"; exit 1;;
+esac
+ENTRY="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).entry' "$MANIFEST")"
+node --input-type=module - "$ROOT" "$MANIFEST" "$COMPONENT" "$ENTRY" <<'NODE'
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [root, file, component, entry] = process.argv.slice(2);
+const { validateManifest } = await import(pathToFileURL(root + '/scripts/lib/runtime-identity.mjs'));
+validateManifest(JSON.parse(readFileSync(file, 'utf8')), root, component, entry);
+NODE
+[[ "$ROOT" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo "非法制品目录"; exit 1; }
+COMMIT="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).commit' "$MANIFEST")"
+TRUSTED="/etc/oi-manager/releases/$COMMIT/$COMPONENT.json"
+install -d -o root -g root -m 0755 "$(dirname "$TRUSTED")"
+if [[ -f "$TRUSTED" ]]; then
+  cmp -s "$MANIFEST" "$TRUSTED" || { echo "该提交已有不同制品；拒绝覆盖清单"; exit 1; }
+else
+  install -o root -g root -m 0444 "$MANIFEST" "$TRUSTED"
+fi
+SHA="$(sha256sum "$TRUSTED" | cut -d' ' -f1)"
+install -d -o ecs-user -g ecs-user -m 0700 "$ROOT/.run/runtime-identities"
+DROPIN="/etc/systemd/system/$UNIT.d"
+install -d -o root -g root -m 0755 "$DROPIN"
+cat > "$DROPIN/runtime-identity.conf" <<EOF
+[Service]
+Environment=RUNTIME_COMPONENT=$COMPONENT
+Environment=RUNTIME_ARTIFACT_ROOT=$ROOT
+Environment=RUNTIME_MANIFEST_PATH=$TRUSTED
+Environment=RUNTIME_MANIFEST_SHA256=$SHA
+Environment=RUNTIME_IDENTITY_FILE=$ROOT/.run/runtime-identities/$COMPONENT-$INSTANCE.json
+ReadWritePaths=$ROOT/.run/runtime-identities
+EOF
+chmod 0644 "$DROPIN/runtime-identity.conf"
+systemctl daemon-reload
+echo "已安装 $UNIT 的启动身份；尚未重启"
