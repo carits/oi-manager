@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))
-const packages = ['.', 'apps/server', 'apps/web', 'apps/judge', 'packages/contracts', 'packages/shared']
+const packages = ['.', 'apps/server', 'apps/web', 'packages/contracts', 'packages/shared', 'packages/judge-protocol']
 const failures = []
 for (const relative of packages) {
   const directory = path.join(root, relative)
@@ -16,7 +16,8 @@ for (const relative of packages) {
   for (const [name, version] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) {
     if (!String(version).startsWith('workspace:')) continue
     const expected = name === '@oi-manager/contracts' ? 'packages/contracts'
-      : name === '@oi-manager/shared' ? 'packages/shared' : null
+      : name === '@oi-manager/shared' ? 'packages/shared'
+      : name === '@carits/oi-manager-judge-protocol' ? 'packages/judge-protocol' : null
     if (!expected) continue
     const dependency = path.join(modules, name)
     if (!fs.existsSync(dependency) || fs.realpathSync(dependency) !== path.join(root, expected)) {

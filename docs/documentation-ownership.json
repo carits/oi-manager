@@ -4,7 +4,8 @@
     "apps/server/src/modules/",
     "apps/web/src/features/",
     "packages/contracts/src/",
-    "apps/server/prisma/"
+    "apps/server/prisma/",
+    "packages/judge-protocol/"
   ],
   "domains": {
     "training": {
@@ -135,7 +136,10 @@
         "apps/server/src/modules/storage/**",
         "apps/server/src/modules/file/**",
         "apps/web/src/features/submission/**",
-        "packages/contracts/src/submission.ts"
+        "packages/contracts/src/submission.ts",
+        "packages/judge-protocol/**",
+        "apps/server/src/ws/judge.ts",
+        "apps/server/src/ws/judge-protocol.ts"
       ],
       "primaryDoc": "docs/architecture/JUDGE_AND_SUBMISSIONS.md",
       "relatedDocs": [
@@ -260,7 +264,8 @@
         "scripts/install-*.sh",
         "scripts/verify-*runtime*.sh",
         "scripts/backup-*.sh",
-        "scripts/restore-*.sh"
+        "scripts/restore-*.sh",
+        "docker-compose.yml"
       ],
       "primaryDoc": "docs/operations/DEPLOYMENT.md",
       "relatedDocs": [
@@ -275,7 +280,10 @@
         "scripts/docs-check.mjs",
         "scripts/docs-impact-check.mjs",
         ".github/workflows/docs.yml",
-        "docs/documentation-ownership.json"
+        "docs/documentation-ownership.json",
+        ".github/workflows/judge-protocol.yml",
+        "scripts/check-workspace-dependencies.mjs",
+        "scripts/generate-architecture-inventory.mjs"
       ],
       "primaryDoc": "docs/development/WORKFLOW.md",
       "relatedDocs": [

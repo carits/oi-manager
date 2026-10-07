@@ -22,13 +22,12 @@ source_of_truth: package.json, docker-compose.yml, environment validation
 git clone https://github.com/carits/oi-manager.git
 cd oi-manager
 pnpm install --frozen-lockfile
-docker-compose up -d db judge
+docker-compose -p oi-manager up -d db
 docker-compose ps
 ```
 
 当前服务器安装的是独立 `docker-compose` 命令；安装 Compose Plugin 的环境可将其替换为
-`docker compose`。Compose 只启动 PostgreSQL 和 go-judge，不启动 Web、Server 或
-Judge 客户端。
+`docker compose`。主平台 Compose 只启动 PostgreSQL。go-judge 与 Judge 客户端在独立 oi-manager-judge 仓库按其 README 安装。
 
 ## 2. 开发环境变量
 
@@ -48,7 +47,7 @@ ACCOUNT_ENCRYPT_KEY=replace-with-32-char-dev-key
 RATE_LIMIT_MAX=2000
 ```
 
-创建 `apps/judge/.env`，其中 `JUDGE_TOKEN` 必须与 Server 一致：
+在独立 `oi-manager-judge` 仓库创建 `.env`，其中 `JUDGE_TOKEN` 必须与 Server 一致：
 
 ```dotenv
 BACKEND_URL=ws://127.0.0.1:3002
@@ -57,7 +56,7 @@ ALLOW_UNAUTHENTICATED_JUDGE=false
 SANDBOX_HOST=http://127.0.0.1:5050
 JUDGE_ID=judge-development-1
 MAX_CONCURRENT=2
-TESTDATA_DIR=../server/testdata
+TESTDATA_DIR=/absolute/path/to/oi-manager/apps/server/testdata
 JUDGE_TIMEOUT=60000
 LOG_LEVEL=info
 ```
@@ -91,7 +90,7 @@ pnpm dev
 ```
 
 根命令会先构建 `packages/shared`，确认 `3001/3002` 没有未知进程，再并行启动
-Web HMR、Server 和 Judge。它不会清理或占用公网预览的 `3000`；发现端口冲突时会报告 PID
+Web HMR 和 Server。它不会清理或占用公网预览的 `3000`；发现端口冲突时会报告 PID
 并退出。后台管理开发进程使用 `pnpm run restart`，该命令只停止仓库自己记录的进程组。
 
 访问：

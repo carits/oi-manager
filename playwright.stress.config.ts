@@ -50,7 +50,7 @@ export default defineConfig({
       JUDGE_ID: 'e2e-stress-judge',
       MAX_CONCURRENT: process.env.E2E_STRESS_JUDGE_CONCURRENCY || '4',
       JUDGE_TIMEOUT: '60000',
-      CHECKER_INCLUDE_DIR: path.join(rootDir, 'apps/judge/checker-includes'),
+      CHECKER_INCLUDE_DIR: path.join(process.env.JUDGE_ROOT || '/data/oi-manager-judge', 'checker-includes'),
     },
   },
 })

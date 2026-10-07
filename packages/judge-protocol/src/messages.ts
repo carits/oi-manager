@@ -267,13 +267,7 @@ export interface CandidateEvaluationResult {
   message?: string
 }
 
-export type JudgeProgramFixture = {
-  name: string
-  stdin: string
-  expectedExitCode?: number
-  expectedStdout?: string
-  expectedSubtasks?: number[]
-}
+import type { JudgeProgramFixture } from './programs'
 
 export interface JudgeProgramVerificationRequest {
   taskType: 'judge_program_verification'
@@ -352,45 +346,6 @@ export interface QualityEvaluationVerificationResult {
   }
 }
 
-// ==================== 语言配置 ====================
-
-export interface LanguageConfig {
-  code_file: string       // 源代码文件名
-  execute_file?: string   // 可执行文件名
-  compile?: string        // 编译命令
-  execute: string         // 执行命令
-  compile_time_limit?: number   // 编译时间限制 (ms)
-  compile_memory_limit?: number // 编译内存限制 (KB)
-}
-
-// ==================== 沙箱配置 ====================
-
-export interface SandboxConfig {
-  timeLimit: number       // ms
-  memoryLimit: number     // KB
-  outputLimit: number     // bytes
-  processLimit: number
-}
-
-export interface SandboxResult {
-  status: 'Accepted' | 'Time Limit Exceeded' | 'Memory Limit Exceeded' | 'Runtime Error' | 'Output Limit Exceeded' | 'Compilation Error' | 'System Error'
-  /** Backward compatible CPU time, ms */
-  time: number
-  cpuTime?: number
-  wallTime?: number
-  /** Peak memory in KiB; null means unavailable */
-  memory?: number | null
-  timeoutReason?: TimeoutReason
-  metricSource?: MetricSource
-  exitCode: number
-  stdout?: string
-  /** Actual stdout when candidate output was read from a file. */
-  capturedStdout?: string
-  outputFileMissing?: boolean
-  stderr?: string
-  infrastructureError?: boolean
-}
-
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
@@ -402,6 +357,9 @@ export interface RegisterMessage {
   type: 'register'
   payload: {
     judgeId: string
+    judgeVersion: string
+    protocolVersion: number
+    capabilities: string[]
     languages: string[]
   }
 }

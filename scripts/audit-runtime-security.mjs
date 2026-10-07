@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const serverEnvPath = path.resolve(process.env.RUNTIME_SERVER_ENV || path.join(root, 'apps/server/.env'))
-const judgeEnvPath = path.resolve(process.env.RUNTIME_JUDGE_ENV || path.join(root, 'apps/judge/.env'))
+const judgeEnvPath = path.resolve(process.env.RUNTIME_JUDGE_ENV || '/etc/oi-manager-judge.env')
 
 function parseEnv(file) {
   const values = {}

@@ -29,7 +29,7 @@ export interface JwtPayload extends SessionJwtPayload {
   organizationMembershipId?: string
 }
 
-export * from './judge-program-protocol'
+export * from '@carits/oi-manager-judge-protocol'
 
 
 // 年级计算工具

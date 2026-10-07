@@ -1,0 +1,31 @@
+{
+  "name": "@carits/oi-manager-judge-protocol",
+  "version": "1.0.0",
+  "description": "OI Manager 与独立 Judge Runtime 的唯一版本化协议",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carits/oi-manager.git",
+    "directory": "packages/judge-protocol"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.0"
+  }
+}

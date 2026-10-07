@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+: "${JUDGE_ROOT:?需要独立 Judge 仓库路径}"
 RESULTS_DIR="$ROOT_DIR/test-results/blue-green"
 ROUTER_PORT="${BLUE_GREEN_ROUTER_PORT:-3410}"
 BLUE_PORT="${BLUE_GREEN_BLUE_PORT:-3412}"
@@ -113,7 +114,7 @@ done
 curl --fail --silent "http://127.0.0.1:${SANDBOX_PORT}/version" >/dev/null
 
 (
-  cd "$ROOT_DIR/apps/judge"
+  cd "$JUDGE_ROOT"
   exec env BACKEND_URL="ws://127.0.0.1:${ROUTER_PORT}" SANDBOX_HOST="http://127.0.0.1:${SANDBOX_PORT}" \
     JUDGE_ID=blue-green-real-judge MAX_CONCURRENT=2 pnpm exec tsx src/index.ts
 ) >"$RESULTS_DIR/judge.log" 2>&1 &

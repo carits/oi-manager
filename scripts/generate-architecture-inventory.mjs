@@ -42,7 +42,6 @@ const enums = [...schema.matchAll(/^enum\s+(\w+)/gm)].map(match => match[1]).sor
 const units = walk(path.join(root, 'deploy/systemd')).filter(file => file.endsWith('.service')).map(file => path.basename(file)).sort()
 const sourceFiles = [
   ...walk(path.join(root, 'apps/server/src')),
-  ...walk(path.join(root, 'apps/judge/src')),
   ...walk(path.join(root, 'scripts')),
 ].filter(file => /\.(?:ts|tsx|js|mjs|sh)$/.test(file))
 const environment = new Set()

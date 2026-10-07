@@ -1,9 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-07
+last_verified: 2026-10-08
 source_of_truth: Git history
 ---
+
+## 2026-10-08 Judge Runtime 拆仓
+
+- Judge 执行器、go-judge 镜像、Checker、执行测试与节点部署迁入 carits/oi-manager-judge；主仓库保留业务、调度、租约、结果持久化和测试数据事实。
+- 新增唯一版本化协议包 @carits/oi-manager-judge-protocol；注册校验运行版本、协议范围和执行能力，不兼容节点不领取任务。
+- 主平台构建、常规测试与服务安装不再包含 Judge 执行器；专项联调显式配置独立 JUDGE_ROOT，README、架构、开发与运行文档同步边界。
+- 不修改 Prisma、计分、历史提交、测试数据槽或权限；切换服务前必须完成协议包发布与两端验证。
 
 ## 2026-10-07 活动评测用户与头像修复
 

@@ -36,7 +36,7 @@ export default defineConfig({
       STRESS_GO_JUDGE_NAME: 'oi-manager-e2e-fault-go-judge',
       STRESS_GO_JUDGE_LABEL: 'oi-manager.e2e-fault=true',
       JUDGE_ID: 'e2e-fault-judge', MAX_CONCURRENT: '1', JUDGE_RESULT_DB_RETRY_MS: '15000',
-      CHECKER_INCLUDE_DIR: path.join(rootDir, 'apps/judge/checker-includes'),
+      CHECKER_INCLUDE_DIR: path.join(process.env.JUDGE_ROOT || '/data/oi-manager-judge', 'checker-includes'),
     },
   },
 })
