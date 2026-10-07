@@ -231,6 +231,18 @@ Assignment 的逐提交 Reader 和 Promotion 的事务临时文件分别解决�
 - Promotion 先把当前 Evolving 捕获到事务临时目录并执行 Validator、STD、Accepted/Wrong replay 与质量门禁。验证通过后排队原子替换 Stable；临时副本不进入业务模型，也不形成第三槽。Evolving 可在捕获后继续前进，Promotion 仍验证捕获时的哈希/fence。
 - 普通 Judge Config PUT 与 ACM/OI 转换同样经过槽 Writer；`POST /api/problems/:id/judge-mode-transition` 必须携带目标槽和 expected fencing token。
 - 无引用内容对象由 GC 回收；STABLE/EVOLVING 当前关系、ACTIVE Reader、排队 Writer staging 和 Promotion 临时目录都纳入活跃判断。
+### 管理写入结果与推广鉴权
+
+配置写入响应透传实际 Writer 状态；`SUCCEEDED` 才表示生效，等待中的时间、内存和题型不提前写回
+Problem。必要投影随持久暂存清单保存，在槽写入成功的同一数据库事务内更新，恢复任务沿用该清单。
+配置应用使用编辑时读取的 fencing token；首次初始化以不存在槽为基准，不能覆盖后来出现的槽。
+
+`GET /api/problems/:id/test-set-writers/:writerId` 仅题目管理者读取，校验 Writer 真实题目归属，
+返回安全摘要，不返回暂存路径或原始错误。正式推广完成接口同样校验 URL 题目与任务归属；
+质量证据须属于同题的演进数据、捕获时的 fence、配置与活动程序，且质量任务实际完成语义验证。
+不能用其他题目的任务、旧配置证书或同图但不同 fence 的证书凑数。已有完成或等待任务重试时
+返回原 Writer，不重复排队。捕获校验失败时保留任务，不把失败解释为正式数据已更新。
+
 ## OI 数据与分组工作台
 
 题目管理者在评测设置的“数据与分组”中使用三栏工作台维护 Subtask、Official Group 和 Testcase 池。

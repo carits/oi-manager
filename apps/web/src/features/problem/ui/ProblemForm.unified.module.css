@@ -42,7 +42,7 @@
 
 .u7 {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -68,6 +68,7 @@
 
 .u11 {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--border);
@@ -305,3 +306,9 @@
 .attachmentTab { display: flex; align-items: center; gap: 0.25rem; }
 .editorModeButton { padding: 0.25rem 0.75rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--gray-600); font-size: 0.75rem; }
 .editorModeButton[aria-pressed='true'] { background: var(--primary); color: var(--text-inverse); }
+
+@media (max-width: 640px) {
+  .u3 { padding: 1rem; min-width: 0; }
+  .u5 { padding: 1rem; min-width: 0; }
+  .u7 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth'
 import { normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './ProblemPrimaryIdentity'
 import { readEditorBindings } from '../model/problemEditorBindings'
+import { contentBaseline, savedContentBasis } from '../model/problemContentBaseline'
 import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
@@ -21,7 +22,7 @@ import { ProblemContentVersions, type ProblemContentVersion } from './ProblemCon
 import { ProblemPublishingSettings, type ProblemOjBinding } from './ProblemPublishingSettings'
 import { ProblemAttachments } from './ProblemAttachments'
 import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
-import type { ProblemAttachment, ProblemEditorMutation } from '@oi-manager/contracts'
+import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
   deleteProblemAttachment, downloadOjProblemAttachment, fetchOjProblem,
   listProblemAttachments, uploadProblemAttachment, uploadProblemStatementPdf, uploadProblemTestdata,
@@ -52,6 +53,7 @@ export function ProblemForm(props: ProblemFormProps) {
 function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const { user, sessionKey } = useAuth()
   const editorVersionRef = useRef('')
+  const contentBasisRef = useRef<ProblemEditorDetail | null>(null)
   const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
   const contextRef = useRef('')
   const loadRequestRef = useRef(0)
@@ -87,8 +89,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: string | null }>({ isOpen: false, attachmentId: null })
-  const [showJudgeConfigConfirm, setShowJudgeConfigConfirm] = useState(false)
-  const [pendingSaveData, setPendingSaveData] = useState<{ createdId: string } | null>(null)
+  const [judgeVisited, setJudgeVisited] = useState(searchParams.get('tab') === 'judge_settings')
   const pathPrefix = currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal')
   const editorContext = `${sessionKey}:${pathPrefix}:${problemId || 'new'}`
 
@@ -136,11 +137,12 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
 
   useEffect(() => {
     const tab = searchParams.get('tab') as TabType
-    if (VALID_TABS.includes(tab)) setActiveTab(tab)
+    if (VALID_TABS.includes(tab)) { setActiveTab(tab); if (tab === 'judge_settings') setJudgeVisited(true) }
   }, [searchParams])
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab)
+    if (tab === 'judge_settings') setJudgeVisited(true)
     const base = mode === 'edit' ? `${pathPrefix}/problems/${problemId}/edit` : `${pathPrefix}/problems/new`
     const params = new URLSearchParams(searchParams.toString())
     params.set('tab', tab)
@@ -159,8 +161,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     const data: EditorDraft = {
       title: form.title.trim() || '未命名题目',
       difficulty: form.difficulty || null,
-      timeLimit: form.timeLimit ? Number(form.timeLimit) : null,
-      memoryLimit: form.memoryLimit ? Number(form.memoryLimit) : null,
       status: form.status,
       statements: statements.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
       solutions: solutions.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
@@ -180,17 +180,16 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     return data
   }
 
-  const isAutoSaveDraft = mode === 'edit' && searchParams.get('new') === '1'
   const currentFingerprint = JSON.stringify(buildProblemPayload())
   fingerprintRef.current = currentFingerprint
   const formDirty = savedFingerprintRef.current !== null && savedFingerprintRef.current !== currentFingerprint
   const { requestNavigation } = useUnsavedChanges(`problem-draft:${problemId || 'new'}`, formDirty || saving || autoSaveStatus === 'saving', `${currentFingerprint}\u0000${autoSaveStatus}`)
   useEffect(() => {
-    if (loading || loadError || isAutoSaveDraft || mode !== 'edit' || loadedProblemIdRef.current !== problemId || fingerprintProblemIdRef.current === problemId) return
+    if (loading || loadError || mode !== 'edit' || loadedProblemIdRef.current !== problemId || fingerprintProblemIdRef.current === problemId) return
     savedFingerprintRef.current = currentFingerprint
     fingerprintProblemIdRef.current = problemId || null
     setAutoSaveStatus('saved')
-  }, [currentFingerprint, isAutoSaveDraft, loading, loadError, mode, problemId])
+  }, [currentFingerprint, loading, loadError, mode, problemId])
 
   const [fetchingFromOj, setFetchingFromOj] = useState(false)
   const [remoteAttachments, setRemoteAttachments] = useState<OjAttachment[]>([])
@@ -221,6 +220,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         return result
       }
       editorVersionRef.current = result.data.updatedAt
+      if (contentBasisRef.current) {
+        contentBasisRef.current = { ...contentBasisRef.current, ...savedContentBasis(contentBasisRef.current, { ...draft, expectedUpdatedAt: result.data.updatedAt }, result.data), updatedAt: result.data.updatedAt }
+      }
       savedFingerprintRef.current = fingerprint
       if (draft.platform !== undefined && fingerprintRef.current === fingerprint) {
         const identity = { platform: result.data.platform, problemId: result.data.problemId }
@@ -239,29 +241,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     return task
   }
 
-  useEffect(() => {
-    if (loading || loadError || saving || !isAutoSaveDraft || !problemId || loadedProblemIdRef.current !== problemId || editingIdentity || editorError) return
-    if (savedFingerprintRef.current === null) {
-      savedFingerprintRef.current = currentFingerprint
-      setAutoSaveStatus('saved')
-      return
-    }
-    if (savedFingerprintRef.current === currentFingerprint) return
-    setAutoSaveStatus('dirty')
-    const draft = buildProblemPayload()
-    const timer = window.setTimeout(() => {
-      if (manualSaveRef.current || contextRef.current !== editorContext) return
-      void persistEditorDraft(draft).catch(error => {
-        if (contextRef.current !== editorContext) return
-        setAutoSaveStatus('failed')
-        setEditorError(requestErrorMessage(error, '保存失败，草稿已保留'))
-      })
-    }, 800)
-    return () => window.clearTimeout(timer)
-    // Payload is represented by its fingerprint; identity changes require an explicit save.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentFingerprint, isAutoSaveDraft, loading, loadError, saving, problemId, editorContext, editingIdentity, editorError])
-
   const fetchProblem = async () => {
     const context = editorContext
     const requestId = ++loadRequestRef.current
@@ -277,6 +256,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         return
       }
       editorVersionRef.current = p.updatedAt
+      contentBasisRef.current = p
       const identity = { platform: p.platform, problemId: p.problemId }
       setPrimaryIdentity(identity)
       setIdentityDraft(identity)
@@ -302,6 +282,25 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       if (current()) setLoadError(requestErrorMessage(error, '题目加载失败，未开放空白编辑器；请重试'))
     } finally {
       if (current()) setLoading(false)
+    }
+  }
+
+  const reconcileAppliedVersion = async () => {
+    const context = editorContext
+    const basis = contentBasisRef.current
+    const version = editorVersionRef.current
+    if (!basis || !problemId) return
+    try {
+      const latest = await getProblemEditorDetail(problemId)
+      if (contextRef.current !== context || contentBasisRef.current !== basis || editorVersionRef.current !== version) return
+      if (contentBaseline(latest) !== contentBaseline(basis)) {
+        setEditorError('题目内容已被其他管理员修改，当前草稿已保留，请核对后再保存')
+        return
+      }
+      editorVersionRef.current = latest.updatedAt
+      contentBasisRef.current = latest
+    } catch (error) {
+      if (contextRef.current === context) setEditorError(requestErrorMessage(error, '评测配置已生效，但题目内容版本尚未核对，草稿已保留'))
     }
   }
 
@@ -432,7 +431,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       const result = await uploadProblemAttachment(problemId, file)
       if (contextRef.current !== context) return
       if (result.success) void fetchAttachments()
-      else console.error('Attachment upload response:', result); toast.error('上传失败')
+      else { toast.error('上传失败') }
     } catch (error) {
       if (contextRef.current === context) toast.error(requestErrorMessage(error, '上传失败'))
     } finally {
@@ -455,8 +454,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async () => {
     if (manualSaveRef.current || loading || loadError) return
     if (!form.title.trim()) { toast.warning('请输入题目标题'); return }
     manualSaveRef.current = true
@@ -478,16 +476,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       }
       fingerprintProblemIdRef.current = problemId
       setAutoSaveStatus('saved')
-      const createdId = result.data.id || problemId
-      if (!loadedProblemIdRef.current) {
-        const stagedFiles = judgeSettingsRef.current?.getStagedFiles?.()
-        if (stagedFiles && stagedFiles.length > 0) await uploadProblemTestdata(createdId, stagedFiles)
-        await judgeSettingsRef.current?.saveConfig?.(createdId)
-        if (contextRef.current === context) router.push(`${pathPrefix}/problems/${createdId}/edit?tab=judge_settings`)
-      } else if (judgeSettingsRef.current?.isDirty()) {
-        setPendingSaveData({ createdId })
-        setShowJudgeConfigConfirm(true)
-      } else router.push(`${pathPrefix}/problems/${createdId}`)
+      judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
+      toast.success(judgeSettingsRef.current?.isDirty() ? '题目内容已保存；评测配置修改尚未应用' : '题目内容已保存')
     } catch (error) {
       if (contextRef.current !== context) return
       setAutoSaveStatus('failed')
@@ -499,24 +489,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }
 
-  const handleConfirmSaveJudgeConfig = async () => {
-    const context = editorContext
-    try {
-      await judgeSettingsRef.current?.saveConfig()
-    } catch (error) {
-      if (contextRef.current === context) toast.error(requestErrorMessage(error, '评测配置保存失败，题目内容已保存；配置草稿仍保留'))
-      return
-    }
-    if (contextRef.current !== context) return
-    setShowJudgeConfigConfirm(false)
-    if (pendingSaveData) router.push(`${pathPrefix}/problems/${pendingSaveData.createdId}`)
-    setPendingSaveData(null)
-  }
-  const handleCancelSaveJudgeConfig = () => {
-    setShowJudgeConfigConfirm(false)
-    if (pendingSaveData) router.push(`${pathPrefix}/problems/${pendingSaveData.createdId}`)
-    setPendingSaveData(null)
-  }
 
   if (loading) return <div className={unifiedStyles.u1}>
     <span className={['resource-skeleton-line', collisionStyles.u1].filter(Boolean).join(' ')} aria-label="内容正在准备" />
@@ -531,9 +503,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     <div className={unifiedStyles.u2}>
       <div className={unifiedStyles.u3}>
         <Button variant="ghost" onClick={() => requestNavigation(mode === 'edit' && problemId ? `${pathPrefix}/problems/${problemId}` : `${pathPrefix}/problems`)} className={unifiedStyles.u4}>← 返回</Button>
-        <form onSubmit={handleSubmit}>
+        <div>
           <div className={unifiedStyles.u5}>
-            <h2 className={unifiedStyles.u6}>{mode === 'create' ? '正在创建题目草稿' : isAutoSaveDraft ? '题目草稿' : '编辑题目'}</h2>
+            <h2 className={unifiedStyles.u6}>{mode === 'create' ? '正在创建题目草稿' : '编辑题目'}</h2>
             <p aria-live="polite" className={unifiedStyles.u8}>
               {saving || autoSaveStatus === 'saving' ? '正在保存…' : autoSaveStatus === 'failed' ? '保存失败，草稿已保留，请使用页面底部的保存按钮重试' : formDirty ? '有更改待保存' : '当前版本已保存'}
             </p>
@@ -553,16 +525,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   <option value="">请选择</option><option value="简单">简单</option><option value="中等">中等</option><option value="困难">困难</option>
                 </Select>
               </div>
-              <div>
-                <label className={unifiedStyles.u8}>时间限制</label>
-                <Input type="number" value={form.timeLimit} onChange={(e) => handleChange('timeLimit', e.target.value)} className={unifiedStyles.u9} placeholder="1000" />
-                <span className={unifiedStyles.u10}>ms</span>
-              </div>
-              <div>
-                <label className={unifiedStyles.u8}>空间限制</label>
-                <Input type="number" value={form.memoryLimit} onChange={(e) => handleChange('memoryLimit', e.target.value)} className={unifiedStyles.u9} placeholder="256" />
-                <span className={unifiedStyles.u10}>MB</span>
-              </div>
             </div>
           </div>
           <div className={unifiedStyles.u11}>
@@ -579,8 +541,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               onEditModeChange={setEditMode} onUpdate={updateStatement} onRemove={removeStatement} onAdd={addStatement} onUploadPdf={(index, file) => void uploadPdf('statement', index, file)} />}
             {activeTab === 'solution' && <ProblemContentVersions kind="solution" items={solutions} mode={mode} problemId={problemId} editMode={editMode}
               onEditModeChange={setEditMode} onUpdate={updateSolution} onRemove={removeSolution} onAdd={addSolution} onUploadPdf={(index, file) => void uploadPdf('solution', index, file)} />}
-            {activeTab === 'judge_settings' && <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
-              onTimeLimitChange={(v) => handleChange('timeLimit', v)} onMemoryLimitChange={(v) => handleChange('memoryLimit', v)} />}
+            {judgeVisited && <div hidden={activeTab !== 'judge_settings'}><JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
+              onApplied={() => { void reconcileAppliedVersion() }}
+              onTimeLimitChange={(v) => handleChange('timeLimit', v)} onMemoryLimitChange={(v) => handleChange('memoryLimit', v)} /></div>}
             {activeTab === 'settings' && <ProblemPublishingSettings role={role} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
               onStatusChange={(value) => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={(index) => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />}
             {activeTab === 'attachments' && <ProblemAttachments attachments={attachments} remoteAttachments={remoteAttachments} loading={attachmentsLoading}
@@ -588,15 +551,13 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               onDownloadRemote={(attachment) => void handleDownloadRemoteAttachment(attachment)} />}
           </div>
           <div className={unifiedStyles.u45}>
-            <Button variant="primary" type="button" onClick={() => requestNavigation(mode === 'edit' && problemId ? `${pathPrefix}/problems/${problemId}` : `${pathPrefix}/problems`)} className={unifiedStyles.u36}>取消</Button>
-            <Button variant="ghost" type="submit" disabled={saving}>{saving ? '保存中...' : '保存'}</Button>
+            <Button variant="ghost" type="button" onClick={() => requestNavigation(mode === 'edit' && problemId ? `${pathPrefix}/problems/${problemId}` : `${pathPrefix}/problems`)} className={unifiedStyles.u36}>取消</Button>
+            <Button variant="primary" type="button" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中...' : '保存题目内容'}</Button>
           </div>
-        </form>
+        </div>
       </div>
       <ConfirmModal isOpen={deleteAttachmentConfirm.isOpen} onClose={() => setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })}
         onConfirm={confirmDeleteAttachment} title="删除附件" message="确定要删除这个附件吗？" confirmText="删除" danger />
-      <ConfirmModal isOpen={showJudgeConfigConfirm} onClose={handleCancelSaveJudgeConfig} onConfirm={handleConfirmSaveJudgeConfig}
-        title="保存评测配置" message="检测到评测配置有修改，是否同时保存评测配置？" confirmText="保存评测配置" cancelText="跳过" />
     </div>
   )
 }

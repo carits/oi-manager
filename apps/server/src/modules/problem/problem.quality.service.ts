@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { hashQualityEvidence } from './problem.quality-hash'
 import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
@@ -159,15 +160,7 @@ function sha256(value: Buffer | string) {
   return crypto.createHash('sha256').update(value).digest('hex')
 }
 
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue)
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value as JsonObject).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, stableValue(item)]))
-}
-
-function stableHash(value: unknown) {
-  return sha256(JSON.stringify(stableValue(value)))
-}
+const stableHash = hashQualityEvidence
 
 function asObject(value: unknown): JsonObject {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {}

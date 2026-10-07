@@ -267,7 +267,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode }: { problemId: s
     setSaving(true)
     try {
       const result = await uploadProblemTestdata(problemId, importFiles, replaceExisting)
-      if (!result.success) return console.error('Test data upload response:', result); toast.error('测试数据上传失败')
+      if (!result.success) { toast.error('测试数据上传失败'); return }
       toast.success(`已导入 ${importFiles.length} 个文件`)
       setImportFiles([])
     } finally { setSaving(false) }

@@ -53,6 +53,9 @@ export const listProblemTestSetSlots = (problemId: string) =>
     `${problemPath(problemId)}/test-set-slots`,
   );
 
+export const getProblemTestSetWriter = (problemId: string, writerId: string) =>
+  apiClient.queryContract(ProblemContracts.getTestSetWriter, `${problemPath(problemId)}/test-set-writers/${encodeURIComponent(writerId)}`);
+
 export const transitionProblemJudgeMode = (
   problemId: string,
   body: { targetMode: "acm" | "oi"; slot: "STABLE" | "EVOLVING"; expectedFencingToken: number },

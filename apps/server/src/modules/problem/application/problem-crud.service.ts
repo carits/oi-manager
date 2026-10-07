@@ -499,6 +499,13 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       const existing = await tx.problem.findUnique({ where: { id: problemId } })
       if (!existing || !canModifyProblem(user, existing)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
+      if (existing.judgeConfig || await tx.problemTestSetSlot.count({ where: { problemId: existing.id } })) {
+        const timeLimit = normalizeOptionalNumber(body?.timeLimit, '时间限制')
+        const memoryLimit = normalizeOptionalNumber(body?.memoryLimit, '内存限制')
+        if ((timeLimit !== undefined && timeLimit !== existing.timeLimit) || (memoryLimit !== undefined && memoryLimit !== existing.memoryLimit)) {
+          fail(409, 'JUDGE_SETTINGS_WRITE_REQUIRED', '评测限制必须在评测配置中应用，题目内容未保存')
+        }
+      }
       const changedIdentity = identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)
       if (changedIdentity) {
         if (existing.platform === 'carits' || identity.platform === 'carits') {

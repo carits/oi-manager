@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { hashQualityEvidence } from './problem.quality-hash'
 import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
@@ -363,6 +364,7 @@ type SlotManifest = {
   judgeConfigHash: string
   graphHash: string
   expectedFencingToken?: number | null
+  problemProjection?: { problemType?: string; timeLimit?: number | null; memoryLimit?: number | null }
 }
 
 export class TestSetSlotBusyError extends Error {
@@ -564,6 +566,7 @@ export async function releaseTestSetReader(readerId: string, status: 'RELEASED' 
 }
 
 async function queueSlotWriter(params: {
+  problemProjection?: SlotManifest['problemProjection']
   problemId: string
   slot: TestSetSlot
   source: SlotSource
@@ -580,8 +583,9 @@ async function queueSlotWriter(params: {
     requestedBy:params.requestedBy,spec:params.spec,judgeConfig,
     judgeConfigHash:sha256(judgeConfig),graphHash:stableHash(params.spec),
     expectedFencingToken:params.expectedFencingToken ?? null,
+    problemProjection:params.problemProjection,
   }
-  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash})
+  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash,expectedFencingToken:manifest.expectedFencingToken,problemProjection:manifest.problemProjection})
   const existing=await prisma.problemTestSetWriter.findUnique({where:{problemId_slot_requestHash:{problemId:params.problemId,slot:params.slot,requestHash}}})
   if (existing) return existing
   const writerId=crypto.randomUUID()
@@ -592,7 +596,7 @@ async function queueSlotWriter(params: {
     return await prisma.$transaction(async tx=>{
       await acquireProblemMutationLock(tx,params.problemId)
       const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:params.problemId,slot:params.slot}}})
-      if (params.expectedFencingToken != null && slotRow?.fencingToken !== params.expectedFencingToken) throw new TestSetSlotFenceConflict()
+      if (params.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== params.expectedFencingToken) throw new TestSetSlotFenceConflict()
       if (slotRow) await setSlotWriterGate(tx, params.problemId, params.slot, true)
       return tx.problemTestSetWriter.create({data:{
         id:writerId,problemId:params.problemId,slot:params.slot,sourceType:params.source,sourceId:params.sourceId||null,
@@ -692,7 +696,7 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
       const first=await tx.problemTestSetWriter.findFirst({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED','DRAINING']}},orderBy:{requestedAt:'asc'}})
       if (!first || first.id!==candidate.id) return null
       const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:candidate.problemId,slot:candidate.slot}}})
-      if (queuedManifest.expectedFencingToken != null && slotRow?.fencingToken !== queuedManifest.expectedFencingToken) {
+      if (queuedManifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== queuedManifest.expectedFencingToken) {
         await tx.problemTestSetWriter.update({where:{id:candidate.id},data:{status:'FAILED',finishedAt:new Date(),errorCode:'TEST_SET_SLOT_FENCE_CONFLICT',errorMessage:'测试数据已变化，排队写入必须重新验证'}})
         const pending=await tx.problemTestSetWriter.count({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED','DRAINING']}}})
         if (slotRow) await setSlotWriterGate(tx,candidate.problemId,candidate.slot as TestSetSlot,pending>0)
@@ -728,7 +732,7 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
           await tx.problem.update({
             where: { id: ready.problemId },
             data: {
-              ...(ready.slot === 'STABLE' ? { judgeConfig: manifest.judgeConfig } : {}),
+              ...(ready.slot === 'STABLE' ? { judgeConfig: manifest.judgeConfig, ...manifest.problemProjection } : {}),
               testGraphRevision: { increment: 1 },
             },
           })
@@ -755,6 +759,7 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
 }
 
 export async function replaceTestSetSlot(params: {
+  problemProjection?: SlotManifest['problemProjection']
   problemId: string
   slot: TestSetSlot
   source: SlotSource
@@ -908,6 +913,14 @@ export async function materializeCurrentTestSetSlots(problemId?: string) {
   return { slots: slots.length, materialized, skipped }
 }
 
+export async function getTestSetWriterSummary(problemId: string, writerId: string) {
+  const writer = await prisma.problemTestSetWriter.findFirst({
+    where: { id: writerId, problemId },
+    select: { id: true, problemId: true, slot: true, sourceType: true, status: true, requestedAt: true, startedAt: true, finishedAt: true, errorCode: true },
+  })
+  return writer ? { ...writer, errorMessage: null } : null
+}
+
 export async function listTestSetPromotionJobs(problemId:string){
   return prisma.problemTestSetPromotionJob.findMany({
     where:{problemId},orderBy:{createdAt:'desc'},take:100,select:{
@@ -915,6 +928,19 @@ export async function listTestSetPromotionJobs(problemId:string){
       validatorPassed:true,standardPassed:true,acceptedReplayPassed:true,failureReason:true,createdAt:true,startedAt:true,finishedAt:true,
     },
   })
+}
+
+async function captureProgramBindings(problemId: string) {
+  const programs = await prisma.problemJudgeProgram.findMany({ where: { problemId, status: 'active' }, select: { kind: true, currentVersionId: true } })
+  const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { problemId, id: { in: programs.flatMap(item => item.currentVersionId ? [item.currentVersionId] : []) }, lifecycleStatus: 'active', compileStatus: 'passed' }, select: { id: true, sourceSha256: true } })
+  const bindings: Record<string, string | null> = {}
+  for (const kind of ['standard', 'validator', 'classifier']) {
+    const program = programs.find(item => item.kind === kind)
+    const version = versions.find(item => item.id === program?.currentVersionId)
+    bindings[`${kind}VersionId`] = version?.id ?? null
+    bindings[`${kind}SourceSha256`] = version?.sourceSha256 ?? null
+  }
+  return bindings
 }
 
 export async function captureEvolvingForPromotion(params:{problemId:string;requestedBy?:string|null}){
@@ -928,6 +954,7 @@ export async function captureEvolvingForPromotion(params:{problemId:string;reque
     await fs.promises.cp(testSetSlotAbsolutePath(params.problemId,acquired.slot),snapshot,{recursive:true,force:true})
     await fs.promises.writeFile(path.join(snapshot,'.promotion-manifest.json'),JSON.stringify({
       problemId:params.problemId,graphHash:acquired.slot.graphHash,fencingToken:acquired.slot.fencingToken,judgeConfig:acquired.slot.judgeConfig,spec,
+      programs:await captureProgramBindings(params.problemId),
     }),'utf8')
     await prisma.problemTestSetPromotionJob.create({data:{id:jobId,problemId:params.problemId,status:'captured',evolvingGraphHash:acquired.slot.graphHash,evolvingFencingToken:acquired.slot.fencingToken,requestedBy:params.requestedBy||null}})
     return{jobId,snapshotPath:snapshot,graphHash:acquired.slot.graphHash,fencingToken:acquired.slot.fencingToken}
@@ -977,13 +1004,45 @@ export async function promoteCapturedEvolving(params:{
   return writer
 }
 
-export async function promoteCapturedEvolvingFromQuality(params:{jobId:string;qualitySnapshotId:string;requestedBy:string}){
-  const job=await prisma.problemTestSetPromotionJob.findUnique({where:{id:params.jobId}})
-  if(!job)throw new Error('Promotion 任务不存在')
+export async function promoteCapturedEvolvingFromQuality(params:{problemId:string;jobId:string;qualitySnapshotId:string;requestedBy:string}){
+  const job=await prisma.problemTestSetPromotionJob.findFirst({where:{id:params.jobId,problemId:params.problemId}})
+  if(!job)throw Object.assign(new Error('正式更新任务不存在'),{statusCode:404,code:'PROMOTION_NOT_FOUND'})
+  if (['succeeded', 'waiting_stable_barrier', 'validated'].includes(job.status)) {
+    const report = job.validationReport as any
+    if (report?.qualitySnapshotId !== params.qualitySnapshotId) throw new Error('本次更新已使用其他质量证据，不能重复发起')
+    const writer = await prisma.problemTestSetWriter.findFirst({ where: { problemId: job.problemId, slot: 'STABLE', sourceType: 'promotion', sourceId: job.id }, orderBy: { requestedAt: 'desc' } })
+    if (writer) return writer
+    throw new Error('正式更新正在确认，请稍后读取原任务')
+  }
   const snapshot=await prisma.testSetQualitySnapshot.findFirst({where:{
     id:params.qualitySnapshotId,problemId:job.problemId,slot:'EVOLVING',graphHash:job.evolvingGraphHash,qualityStatus:'READY',
-  }})
-  if(!snapshot)throw new Error('没有与该 Evolving 快照匹配的 READY 质量验证')
+  },include:{EvaluationJob:true}})
+  if(!snapshot)throw new Error('没有与该演进数据匹配的质量验证')
+  const captured = JSON.parse(await fs.promises.readFile(path.join(promotionSnapshotDirectory(job.problemId,job.id),'.promotion-manifest.json'),'utf8'))
+  const evaluation = snapshot.EvaluationJob
+  const input = evaluation.inputSnapshot as any
+  if (evaluation.problemId !== job.problemId || evaluation.status !== 'SUCCEEDED' || evaluation.verificationStatus !== 'passed'
+    || input?.problemId !== job.problemId || input?.testSet?.slot !== 'EVOLVING'
+    || input?.testSet?.graphHash !== job.evolvingGraphHash || input?.testSet?.fencingToken !== job.evolvingFencingToken
+    || evaluation.judgeConfigHash !== sha256(captured.judgeConfig) || input?.testSet?.judgeConfigHash !== evaluation.judgeConfigHash
+    || !captured.programs || Object.entries(captured.programs).some(([key,value]) => (input?.programs?.[key] ?? null) !== value)) {
+    throw new Error('本次更新的数据、配置或程序与质量证据不一致，请重新检查')
+  }
+  const config = yaml.load(captured.judgeConfig) as Record<string, any>
+  const kind = String(config.checker_type ?? config.checkerType ?? 'default').toLowerCase()
+  const configuredName = typeof config.checker === 'string' ? config.checker : config.checker?.file
+  let asset: { fileName: string; sha256: string; size: number } | null = null
+  if (configuredName) {
+    const fileName = safeLogicalName(configuredName)
+    const bytes = await fs.promises.readFile(path.join(promotionSnapshotDirectory(job.problemId,job.id),fileName))
+    asset = { fileName, sha256: sha256(bytes), size: bytes.length }
+  }
+  const checkerHash = hashQualityEvidence({ kind, config: config.checker ?? null, asset })
+  if ((!['default', 'strict'].includes(kind) && !asset) || !input?.checker
+    || input.checker.kind !== kind || input.checker.hash !== checkerHash || evaluation.checkerHash !== checkerHash
+    || hashQualityEvidence(input.checker.asset ?? null) !== hashQualityEvidence(asset)) {
+    throw new Error('本次更新的答案检查程序与质量证据不一致')
+  }
   const evidence=(snapshot.evidence&&typeof snapshot.evidence==='object'&&!Array.isArray(snapshot.evidence)?snapshot.evidence:{}) as Record<string,any>
   const gates=(evidence.gates&&typeof evidence.gates==='object'?evidence.gates:{}) as Record<string,any>
   const validatorPassed=gates.validatorReady===true

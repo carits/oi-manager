@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
 import collisionStyles from './JudgeSettingsTab.collision.module.css'
 import unifiedStyles from './JudgeSettingsTab.unified.module.css'
@@ -17,6 +18,7 @@ import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
 import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
   getProblemJudgeSettings,
+  getProblemTestSetWriter,
   deleteProblemChecker,
   listProblemCheckers,
   listProblemTestdata,
@@ -49,10 +51,14 @@ interface JudgeSettingsTabProps {
   memoryLimit: string
   onTimeLimitChange: (v: string) => void
   onMemoryLimitChange: (v: string) => void
+  onApplied?: (updatedAt: string) => void
 }
 
+export type JudgeSaveOutcome = { status: 'applied' | 'queued' | 'rejected' | 'unknown'; message: string; operationId?: string | null }
+
 export interface JudgeSettingsTabHandle {
-  saveConfig: (overrideProblemId?: string) => Promise<void>
+  acceptContentVersion: (updatedAt: string) => void
+  saveConfig: (overrideProblemId?: string) => Promise<JudgeSaveOutcome>
   isDirty: () => boolean
   getStagedFiles: () => File[]
 }
@@ -66,13 +72,19 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     memoryLimit,
     onTimeLimitChange,
     onMemoryLimitChange,
+    onApplied,
   }: JudgeSettingsTabProps, ref) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const initialConfigRef = useRef<string>('')
 
   // ==================== 状态 ====================
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saveOutcome, setSaveOutcome] = useState<JudgeSaveOutcome | null>(null)
+  const baseRef = useRef<{ updatedAt: string; fencingToken: number | null } | null>(null)
+  const baselineFingerprintRef = useRef('')
+  const [configRevision, setConfigRevision] = useState(0)
+  const [graphVisited, setGraphVisited] = useState(false)
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState<'basic' | 'data' | 'testdata' | 'assets' | 'hack'>('basic')
   const [testGraphDirty, setTestGraphDirty] = useState(false)
@@ -240,6 +252,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const data = await getProblemJudgeSettings(problemId)
       if (data) {
         const { config, problemType: pt, timeLimit: tl, memoryLimit: ml } = data
+        baseRef.current = { updatedAt: data.updatedAt, fencingToken: data.expectedFencingToken }
 
         if (pt) setProblemType(pt)
         const resolvedMode = config?.mode === 'oi' || (config?.mode !== 'acm' && config?.subtasks?.length) ? 'oi' : 'acm'
@@ -327,6 +340,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     if (!loading && problemId && !initialConfigCaptured.current) {
       initialConfigRef.current = JSON.stringify(buildConfig())
       initialConfigCaptured.current = true
+      setConfigRevision(value => value + 1)
     }
   }, [loading])
 
@@ -366,9 +380,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const handleSaveConfig = async (subtasksOverride?: SubtaskConfig[], overrideProblemId?: string) => {
     const pid = overrideProblemId || problemId
     if (!pid) {
-      toast.warning('请先保存题目基本信息')
-      return
+      const outcome: JudgeSaveOutcome = { status: 'rejected', message: '请先保存题目基本信息' }
+      setSaveOutcome(outcome)
+      return outcome
     }
+    if (!baseRef.current || saving || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown') {
+      return { status: 'rejected', message: '请先核对当前加载或更新状态' } as JudgeSaveOutcome
+    }
+    const submittedFingerprint = JSON.stringify(buildConfig(subtasksOverride))
+    const base = { ...baseRef.current }
     try {
       setSaving(true)
       const config: JudgeConfig = buildConfig(subtasksOverride)
@@ -384,18 +404,34 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         timeLimit: timeVal,
         memoryLimit: memVal,
         config,
+        expectedUpdatedAt: base.updatedAt,
+        expectedFencingToken: base.fencingToken,
       })
 
-      if (result.ok) {
-        toast.success('评测配置已保存')
-        // 更新初始配置快照（清除脏标记）
-        initialConfigRef.current = JSON.stringify(buildConfig())
-      } else {
-        toast.error(result.error.userMessage || '保存失败')
+      if (!result.ok) {
+        const uncertain = result.error.kind !== 'http' || result.error.status >= 500
+        const outcome: JudgeSaveOutcome = uncertain
+          ? { status: 'unknown', message: '应用结果待确认，修改已保留；请核对更新记录，不要重复应用' }
+          : { status: 'rejected', message: result.error.userMessage || '保存失败，修改已保留' }
+        setSaveOutcome(outcome); toast.error(outcome.message); return outcome
       }
+      const outcome: JudgeSaveOutcome = result.data.mutation
+      setSaveOutcome(outcome)
+      if (outcome.status === 'applied') {
+        initialConfigRef.current = submittedFingerprint
+        baseRef.current = { updatedAt: result.data.updatedAt, fencingToken: result.data.mutation.expectedFencingToken }
+        setConfigRevision(value => value + 1)
+        onApplied?.(result.data.updatedAt)
+        toast.success(outcome.message)
+      } else if (outcome.status === 'queued') {
+        baselineFingerprintRef.current = submittedFingerprint
+        toast.success('评测配置更新已排队，尚未生效')
+      } else toast.error(outcome.message)
+      return outcome
     } catch (error) {
       console.error('[JudgeSettings] Save error:', error)
-      toast.error('保存失败')
+      const outcome: JudgeSaveOutcome = { status: 'unknown', message: '应用结果待确认，修改已保留；请核对更新记录，不要重复应用' }
+      setSaveOutcome(outcome); return outcome
     } finally {
       setSaving(false)
     }
@@ -416,6 +452,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         expectedFencingToken: targetSlot.fencingToken,
       })
       if (!result.ok) return toast.error(result.error.userMessage || '评测模式迁移失败')
+      if (result.data.status !== 'SUCCEEDED') {
+        toast.warning(['FAILED', 'CANCELLED'].includes(result.data.status) ? '评测模式未改变，请核对最新数据后重试' : '评测模式更新正在等待，当前模式尚未改变')
+        return
+      }
       toast.success('评测模式迁移完成，Hack 已关闭并需要重新确认')
       setJudgeMode(pendingJudgeMode)
       setLoadedJudgeMode(pendingJudgeMode)
@@ -424,14 +464,37 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     } finally { setTransitioningMode(false) }
   }
 
+  const checkPendingOperation = async () => {
+    if (!saveOutcome?.operationId) return
+    try {
+      const writer = await getProblemTestSetWriter(problemId, saveOutcome.operationId)
+      if (writer.status === 'SUCCEEDED') {
+        const latest = await getProblemJudgeSettings(problemId)
+        baseRef.current = { updatedAt: latest.updatedAt, fencingToken: latest.expectedFencingToken }
+        initialConfigRef.current = baselineFingerprintRef.current
+        setConfigRevision(value => value + 1)
+        onApplied?.(latest.updatedAt)
+        setSaveOutcome({ status: 'applied', operationId: writer.id, message: '评测配置已生效' })
+      } else if (writer.status === 'FAILED' || writer.status === 'CANCELLED') {
+        setSaveOutcome({ status: 'rejected', operationId: writer.id, message: '评测配置未生效，修改已保留，请核对最新数据后重试' })
+      }
+    } catch (error) { toast.error(publicErrorMessage(error, '更新状态读取失败，请稍后重新核对')) }
+  }
+
+  const configFingerprint = JSON.stringify(configForYaml)
+  useUnsavedChanges(`problem-judge:${problemId}`,
+    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving,
+    `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}`)
+
   // 脏检测：对比当前配置与初始配置
   const checkIsDirty = (): boolean => {
     if (!initialConfigRef.current) return false
-    return JSON.stringify(buildConfig()) !== initialConfigRef.current
+    return testGraphDirty || JSON.stringify(buildConfig()) !== initialConfigRef.current
   }
 
   // 暴露 saveConfig / isDirty / getStagedFiles 方法给父组件（ProblemForm 的主保存按钮调用）
   useImperativeHandle(ref, () => ({
+    acceptContentVersion: (updatedAt: string) => { if (baseRef.current) baseRef.current.updatedAt = updatedAt },
     saveConfig: (overrideProblemId?: string) => handleSaveConfig(undefined, overrideProblemId),
     isDirty: checkIsDirty,
     getStagedFiles: () => stagedFiles,
@@ -571,7 +634,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           <Button variant="outline" size="sm" type="button" onClick={() => setYamlCollapsed(!yamlCollapsed)}>
             {yamlCollapsed ? '查看 YAML' : '收起 YAML'}
           </Button>
-          <Button variant="primary" type="button" onClick={() => handleSaveConfig()} disabled={saving}>
+          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown'}>
             {saving ? '保存中...' : '保存评测配置'}
           </Button>
         </div>
@@ -593,10 +656,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       <div className={unifiedStyles.u9}>
         {([['basic', '基础配置'], ...(judgeMode === 'oi' && problemId ? [['data', '数据与分组'] as const] : []), ...(judgeMode === 'acm' ? [['testdata', '测试数据'] as const] : []), ...(problemId ? [['assets', '评测资产与生成'] as const, ['hack', 'Hack'] as const] : [])] as const).map(([key, label]) => (
           <Button variant="ghost" type="button" key={key} onClick={() => {
-            if (activeTab === 'data' && key !== 'data' && testGraphDirty) {
-              setConfirmState({ message: '数据与分组工作台存在未保存修改。离开后本次草稿会丢失，确定继续吗？', action: async () => { setTestGraphDirty(false); setActiveTab(key) } })
-              return
-            }
+            if (key === 'data') setGraphVisited(true)
             setActiveTab(key)
           }}
             className={unifiedStyles.tabButton} aria-selected={activeTab === key}
@@ -609,8 +669,12 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         ))}
       </div>
 
-      {judgeMode === 'oi' && problemId && activeTab === 'data' && (
-        <ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} />
+      {saveOutcome && <div role="status" aria-live="polite">
+        <p>{saveOutcome.message}</p>
+        {saveOutcome.operationId && <Button type="button" variant="ghost" onClick={() => void checkPendingOperation()}>查看更新状态</Button>}
+      </div>}
+      {judgeMode === 'oi' && problemId && (activeTab === 'data' || graphVisited) && (
+        <div hidden={activeTab !== 'data'}><ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} /></div>
       )}
 
       {/* ===== 基础配置 Tab ===== */}

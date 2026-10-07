@@ -238,6 +238,7 @@ Runtime Schema；Server Adapter 在调用 Application Service 前后校验，Web
 | `POST` | `/api/problems/:id/test-graph/testcases` | 将当前题目的输入与答案文件配对注册为稳定 Testcase |
 | `PATCH` | `/api/problems/:id/test-graph/testcases/:testcaseId/protection` | 题目管理者填写原因后永久保护测试点；写入平台审计 |
 | `GET` | `/api/problems/:id/test-set-slots` | 读取 Stable/Evolving 当前状态、graph/fence、gate 与 Reader 计数 |
+| `GET` | `/api/problems/:id/test-set-writers/:writerId` | 管理者查询同题数据更新任务的安全摘要；不返回暂存路径或原始错误 |
 | `GET` | `/api/problems/:id/test-set-promotion-jobs` | 读取 Evolving → Stable Promotion 验证任务 |
 | `POST` | `/api/problems/:id/test-set-promotion-jobs` | 捕获当前 Evolving graph/fence 到事务临时验证目录 |
 | `POST` | `/api/problems/:id/test-set-promotion-jobs/:jobId/complete` | 质量验证成功后排队原子替换 Stable |

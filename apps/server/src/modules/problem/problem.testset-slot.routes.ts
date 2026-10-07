@@ -3,7 +3,7 @@ import { ProblemContracts } from '@oi-manager/contracts'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, sendContractData, sendContractError } from '../../lib/api-contract'
 import { authenticate } from '../../middleware/auth'
-import { TestSetSlotFenceConflict, captureEvolvingForPromotion, getTestSetSlotState, listTestSetPromotionJobs, promoteCapturedEvolvingFromQuality, transitionJudgeMode } from './problem.testset-slot.service'
+import { TestSetSlotFenceConflict, captureEvolvingForPromotion, getTestSetSlotState, getTestSetWriterSummary, listTestSetPromotionJobs, promoteCapturedEvolvingFromQuality, transitionJudgeMode } from './problem.testset-slot.service'
 import { findManageableProblem } from './application/problem-route.service'
 
 export const problemTestSetSlotRouter = Router()
@@ -14,6 +14,14 @@ problemTestSetSlotRouter.get('/:id/test-set-slots', authenticate, asyncHandler(a
   sendContractData(res, ProblemContracts.listTestSetSlots, {
     slots: await getTestSetSlotState(problem.id),
   })
+}))
+
+problemTestSetSlotRouter.get('/:id/test-set-writers/:writerId', authenticate, asyncHandler(async (req, res) => {
+  const problem = await findManageableProblem(req.user!, req.params.id)
+  if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
+  const writer = await getTestSetWriterSummary(problem.id, req.params.writerId)
+  if (!writer) return res.status(404).json({ success: false, message: '数据更新任务不存在' })
+  sendContractData(res, ProblemContracts.getTestSetWriter, writer)
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-promotion-jobs', authenticate, asyncHandler(async (req, res) => {
@@ -35,11 +43,12 @@ problemTestSetSlotRouter.post('/:id/test-set-promotion-jobs/:jobId/complete', au
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   try {
     const { qualitySnapshotId } = parseContractBody(ProblemContracts.completeTestSetPromotion, req.body)
-    const writer = await promoteCapturedEvolvingFromQuality({ jobId: req.params.jobId, qualitySnapshotId, requestedBy: req.user!.userId })
+    const writer = await promoteCapturedEvolvingFromQuality({ problemId: problem.id, jobId: req.params.jobId, qualitySnapshotId, requestedBy: req.user!.userId })
     sendContractData(res, ProblemContracts.completeTestSetPromotion, writer)
   } catch (error: any) {
     if (sendContractError(error, res)) return
-    return res.status(422).json({ success: false, code: 'TEST_SET_PROMOTION_REJECTED', message: error.message })
+    if (error?.code === 'PROMOTION_NOT_FOUND') return res.status(404).json({ success: false, code: error.code, message: '正式更新任务不存在' })
+    return res.status(422).json({ success: false, code: 'TEST_SET_PROMOTION_REJECTED', message: '当前验证不能用于本次正式更新，请核对数据并重新检查' })
   }
 }))
 

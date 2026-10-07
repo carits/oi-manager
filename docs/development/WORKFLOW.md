@@ -97,6 +97,12 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 构建 Shared 并生成 Prisma Client。因此干净检出和 Schema 更新后无需依赖旧工作树中的
 生成产物。
 
+## 隔离测试的工作区契约
+
+Server Vitest 显式解析本工作树的 contracts 源入口，避免复用依赖目录时读取另一工作树的旧生成契约。
+运行应用和类型检查仍先构建当前工作树的 contracts；测试与运行必须使用同一基线，不能把字段被旧包
+裁剪产生的失败误认为业务权限错误，也不能修改正在部署的包来让分支测试通过。
+
 ## 数据库变化
 
 共享开发、预览和正式环境只使用版本化 Prisma migration；先确认 DATABASE_URL 的数据库和 schema，再执行 pnpm --filter server exec prisma migrate deploy。一次性数据修复只能通过仓库内受控离线任务，不得用浏览器接口或临时 SQL 写入。临时本地实验如需 prisma db push，必须使用独立 disposable 数据库，不能把该命令写进发布流程。测试只能使用 test 或 e2e schema。

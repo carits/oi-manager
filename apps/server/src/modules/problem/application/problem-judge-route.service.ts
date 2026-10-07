@@ -144,7 +144,10 @@ export async function getProblemJudgeConfig(user: JwtPayload, problemId: string)
       logger.warn('parse_judge_config_error', { error })
     }
   }
+  const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { fencingToken: true } })
   return {
+    updatedAt: problem.updatedAt,
+    expectedFencingToken: stable?.fencingToken ?? null,
     problemType: problem.problemType,
     timeLimit: problem.timeLimit,
     memoryLimit: problem.memoryLimit,
@@ -196,6 +199,7 @@ export async function saveProblemJudgeConfig(input: {
   const config = input.body?.config
   let requestedMode: 'acm' | 'oi' | null = null
   let problem
+  let mutation: { status: 'applied' | 'queued' | 'rejected'; operationId: string | null; message: string }
 
   if (config) {
     const mode = config.mode
@@ -206,9 +210,18 @@ export async function saveProblemJudgeConfig(input: {
       fail(400, 'ACM_LEMON_NOT_SUPPORTED', 'ACM 赛制不支持 Lemon checker，请使用 testlib 或其他判定型 checker')
     }
     const yaml = await import('js-yaml')
-    const normalized = { ...config, mode }
+    const normalized = { ...config, mode, ...(problemType ? { type: problemType } : {}),
+      ...(timeLimit != null ? { time: `${timeLimit}ms` } : {}),
+      ...(memoryLimit != null ? { memory: `${memoryLimit}MB` } : {}),
+    }
     requestedMode = mode
     const stable = existingProblem.TestSetSlots.find(item => item.slot === 'STABLE')
+    if (stable && input.body.expectedFencingToken !== stable.fencingToken) {
+      fail(input.body.expectedFencingToken == null ? 428 : 409, 'TEST_SET_SLOT_STALE', '评测配置已变化或缺少编辑基准，当前修改已保留，请核对后重试')
+    }
+    if (!stable && input.body.expectedUpdatedAt !== existingProblem.updatedAt.toISOString()) {
+      fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已变化或缺少编辑基准，请核对后重新应用配置')
+    }
     const currentMode = inferExistingMode(existingProblem, yaml)
     if (stable && currentMode !== mode) {
       fail(409, 'JUDGE_MODE_TRANSITION_REQUIRED', 'ACM/OI 模式切换必须使用显式状态迁移操作', {
@@ -224,49 +237,58 @@ export async function saveProblemJudgeConfig(input: {
       : await resolveConfigSpec(existingProblem.id, baseConfig)
     if (!spec) fail(409, 'TEST_SET_SLOT_REQUIRED', '无法读取当前 Stable 测试数据')
     try {
-      await replaceTestSetSlot({
+      const writer = await replaceTestSetSlot({
         problemId: existingProblem.id,
+        problemProjection: { ...(problemType ? { problemType } : {}),
+          ...(timeLimit !== undefined ? { timeLimit } : {}),
+          ...(memoryLimit !== undefined ? { memoryLimit } : {}),
+        },
         slot: 'STABLE',
-        expectedFencingToken: stable?.fencingToken,
+        expectedFencingToken: stable?.fencingToken ?? 0,
         source: stable ? 'admin_edit' : 'initial',
         requestedBy: input.user.userId,
         baseConfigText: baseConfig,
         spec,
       })
+      mutation = {
+        status: writer.status === 'SUCCEEDED' ? 'applied' : ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued',
+        operationId: writer.id,
+        message: writer.status === 'SUCCEEDED' ? '评测配置已生效' : ['FAILED', 'CANCELLED'].includes(writer.status) ? '评测配置未生效，请核对后重试' : '评测配置更新已排队，等待正在使用的数据释放',
+      }
     } catch (error: any) {
       if (error instanceof TestSetSlotConflict || error?.code === 'TEST_SET_SLOT_STALE') {
         fail(409, 'TEST_SET_SLOT_STALE', error.message)
       }
       throw error
     }
-    problem = await prisma.problem.update({
-      where: { id: existingProblem.id },
-      data: {
-        ...(problemType ? { problemType } : {}),
-        ...(timeLimit !== undefined ? { timeLimit } : {}),
-        ...(memoryLimit !== undefined ? { memoryLimit } : {}),
-      },
-    })
+    problem = await prisma.problem.findUniqueOrThrow({ where: { id: existingProblem.id } })
   } else {
     if (existingProblem.TestSetSlots.length) {
       fail(409, 'TEST_SET_SLOT_REQUIRED', '存在 Stable/Evolving 数据时不能清空 Judge Config')
     }
-    problem = await prisma.problem.update({
-      where: { id: existingProblem.id },
-      data: {
+    problem = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${existingProblem.id} FOR UPDATE`
+      const current = await tx.problem.findUniqueOrThrow({ where: { id: existingProblem.id } })
+      if (input.body.expectedUpdatedAt !== current.updatedAt.toISOString()) {
+        fail(input.body.expectedUpdatedAt == null ? 428 : 409, 'PROBLEM_STALE', '题目已变化或缺少编辑基准，请核对后重新应用配置')
+      }
+      if (await tx.problemTestSetSlot.count({ where: { problemId: current.id } })) fail(409, 'TEST_SET_SLOT_REQUIRED', '存在生效数据时不能清空评测配置')
+      return tx.problem.update({ where: { id: current.id }, data: {
         ...(problemType ? { problemType } : {}),
         ...(timeLimit !== undefined ? { timeLimit } : {}),
         ...(memoryLimit !== undefined ? { memoryLimit } : {}),
         judgeConfig: null,
-      },
+      } })
     })
+    mutation = { status: 'applied', operationId: null, message: '评测设置已保存，尚未配置测试数据' }
   }
 
   logger.audit('judge_config_updated', {
     userId: input.user.userId,
     action: 'update_judge_config',
     target: existingProblem.id,
-    metadata: { problemType, timeLimit, memoryLimit, mode: requestedMode },
+    metadata: { problemType, timeLimit, memoryLimit, mode: requestedMode, mutation },
   })
-  return problem
+  const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } }, select: { fencingToken: true } })
+  return { ...problem, mutation: { ...mutation, expectedFencingToken: stable?.fencingToken ?? null } }
 }

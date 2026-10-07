@@ -529,6 +529,8 @@ export const ProblemJudgeConfigSchema = z.object({
 });
 
 export const ProblemJudgeSettingsSchema = z.object({
+  updatedAt: DateTimeWireSchema,
+  expectedFencingToken: z.number().int().nonnegative().nullable(),
   problemType: z.string(),
   timeLimit: z.number().nullable(),
   memoryLimit: z.number().nullable(),
@@ -536,6 +538,8 @@ export const ProblemJudgeSettingsSchema = z.object({
 });
 
 export const ProblemJudgeSettingsInputSchema = z.object({
+  expectedFencingToken: z.number().int().nonnegative().nullable().optional(),
+  expectedUpdatedAt: DateTimeWireSchema.optional(),
   problemType: z.string().min(1).optional(),
   timeLimit: z.number().optional(),
   memoryLimit: z.number().optional(),
@@ -543,6 +547,13 @@ export const ProblemJudgeSettingsInputSchema = z.object({
 });
 
 export const ProblemSummaryAfterJudgeSaveSchema = z.object({
+  mutation: z.object({
+    status: z.enum(['applied', 'queued', 'rejected']),
+    operationId: z.string().nullable(),
+    message: z.string(),
+    expectedFencingToken: z.number().int().nonnegative().nullable(),
+  }),
+  updatedAt: DateTimeWireSchema,
   id: z.string(),
   problemType: z.string(),
   timeLimit: z.number().nullable(),
@@ -1435,6 +1446,10 @@ export const ProblemContracts = {
     method: "GET",
     scope: "context",
     data: ProblemTestSetSlotListSchema,
+  }),
+  getTestSetWriter: defineApiEndpoint({
+    key: 'problem.test-set-writer.get', method: 'GET', scope: 'context',
+    data: ProblemTestSetWriterSchema,
   }),
   listTestSetPromotionJobs: defineApiEndpoint({
     key: "problem.test-set-promotion-jobs.list", method: "GET", scope: "context",
