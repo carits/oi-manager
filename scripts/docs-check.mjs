@@ -285,6 +285,7 @@ const routerPrefixes = {
   demoScenarioRouter: '/api/admin/demo-scenario',
   telemetryRouter: '/api/telemetry',
   healthRouter: '/api',
+  judgeAssetRouter: '/api/judge-assets',
 }
 
 const endpointPattern =

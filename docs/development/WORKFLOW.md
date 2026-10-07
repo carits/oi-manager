@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
@@ -104,6 +104,10 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 历史 migration 及其校验和不可修改。新增迁移必须同时验证全新空库与最新正式备份恢复库，二者规范结构签名一致后才允许部署。生产迁移前必须生成并校验备份。
 
 ## 版本控制
+
+三节点新安装的运行方式与文件分发门禁见 [部署与回滚](../operations/DEPLOYMENT.md#三节点新环境部署)。
+评测文件服务使用专用的 `authenticateJudgeAsset` 内容授权，鉴权门禁单独识别此中间件；增加或改变此授权仍必须通过
+伪造、过期、文件变化和目录越界测试。
 
 - 不提交 `.env`、运行时上传、Playwright 输出、截图和真实平台凭据。
 - 统一使用根目录 `pnpm-lock.yaml`。

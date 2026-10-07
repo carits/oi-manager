@@ -67,6 +67,17 @@ export async function generateTestdata(request: DataGenerationRequest): Promise<
       try {
         await fs.promises.writeFile(path.join(temp, 'candidate.in'), input)
         await fs.promises.writeFile(path.join(temp, 'candidate.out'), output)
+        const checkerName = typeof request.problemConfig.checker === 'string'
+          ? request.problemConfig.checker
+          : request.problemConfig.checker?.file
+        if (checkerName && request.testdataPath) {
+          const sourceRoot = path.resolve(request.testdataPath)
+          const checkerSource = path.resolve(sourceRoot, checkerName)
+          const checkerTarget = path.resolve(temp, checkerName)
+          if (!checkerSource.startsWith(sourceRoot + path.sep) || !checkerTarget.startsWith(temp + path.sep)) throw new Error('Checker 文件路径无效')
+          await fs.promises.mkdir(path.dirname(checkerTarget), { recursive: true })
+          await fs.promises.copyFile(checkerSource, checkerTarget)
+        }
         const checkConfig: ProblemConfig = { ...request.problemConfig, mode: 'acm', cases: [{ input: 'candidate.in', output: 'candidate.out' }] }
         delete checkConfig.subtasks
         const self = await judge({ submissionId: `data-generation-${request.jobId}-${index}`, problemId: request.problemId, code: request.standard.source, language: 'cpp17', config: checkConfig, testdataPath: temp })

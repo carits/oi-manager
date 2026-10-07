@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
-import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
+import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, releaseTestSetReader, replaceTestSetSlot, testSetSlotAbsolutePath, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
 import { requireProgramProblem } from './problem.judge-program.service'
 import yaml from 'js-yaml'
 import { canModifyProblem } from './problem.access'
@@ -237,6 +237,7 @@ export async function claimDataGenerationJob(judgeId: string) {
       : null)
     return {
       taskType: 'data_generation' as const,
+      testdataPath: testSetSlotAbsolutePath(job.problemId, acquired.slot),
       jobId: job.id,
       problemId: job.problemId,
       fencingToken,

@@ -7,6 +7,10 @@ source_of_truth: problem modules, OJ routes, adapter registry
 
 # 题目、题单与外部 OJ
 
+数据生成任务现在携带其 Reader 对应的评测资产目录。跨机派发时该目录被转换为固定清单，Judge 下载校验后
+在临时目录中使用相同 Checker 验证生成数据；生成结果仍由 Server 检查并写入候选流程。文件准备与授权见
+[评测机与提交](../JUDGE_AND_SUBMISSIONS.md#跨机器文件准备)。
+
 ## 题库作用域
 
 `Problem` 按 `libraryScope` 分为两个完全独立的题库：

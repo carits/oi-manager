@@ -23,6 +23,8 @@ import { evaluateCandidate } from './candidate-evaluation'
 import type { CandidateEvaluationMessage, CandidateEvaluationResultMessage } from './types'
 import type { QualityEvaluationVerificationMessage, QualityEvaluationVerificationResultMessage } from './types'
 import { verifyQualityEvaluation } from './quality-evaluation-verification'
+import { prepareJudgeAssets } from './asset-cache'
+import type { JudgeAssetManifest } from '@oi-manager/shared'
 
 export function buildJudgeRequest(payload: JudgeMessage['payload']): JudgeRequest {
   return {
@@ -105,6 +107,17 @@ class JudgeClient {
   }
 
   private async handleMessage(msg: WSMessage) {
+    const payload = msg.payload as { assets?: JudgeAssetManifest; testdataPath?: string } | undefined
+    if (payload?.assets) {
+      try {
+        payload.testdataPath = await prepareJudgeAssets(payload.assets, config.testdataDir, config.backendUrl)
+      } catch {
+        judgeTelemetry.increment('assets.infrastructure_failure')
+        console.warn('[Judge] 评测文件准备失败，任务将重新排队')
+        this.ws?.close(1011, 'judge assets unavailable')
+        return
+      }
+    }
     judgeTelemetry.noteMessage()
     const heartbeatReply = getClientHeartbeatReply(msg.type)
     if (heartbeatReply !== undefined) {

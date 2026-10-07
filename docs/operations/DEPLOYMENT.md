@@ -1,7 +1,7 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
@@ -26,6 +26,35 @@ go-judge 5050、PostgreSQL 5432 均只监听 127.0.0.1
 ```
 
 Router 活动端口由 `.run/api-active-upstream` 原子文件决定，只接受允许列表中的 3302/3303。候选实例必须先通过 `/api/readiness`；部署编排可用 `API_STARTUP_READY_FILE` 在整个候选栈就绪前阻止 HTTP 流量。
+
+## 三节点新环境部署
+
+2026-10-07 的新安装目标与原站完全分离；用户要求不用域名、不迁移旧数据、不连接或修改百度云。
+
+| 节点 | 角色 | 服务与正式文件 |
+|---|---|---|
+| `121.43.231.173` | 主服务器 | Nginx、Web、稳定 API Router、API slot、Scheduler、Executor、PostgreSQL、正式测试数据和上传文件 |
+| `8.149.141.112` | 阿里云 Judge 1 | Judge Client、本机 go-judge、磁盘数据缓存、编译缓存和临时工作目录 |
+| `122.51.82.44` | 腾讯云 Judge 2 | 与 Judge 1 相同；初始并发均为 1 |
+
+部署顺序：安装并校验固定 Node 与 go-judge 制品；构建新环境代码并通过文件分发测试和文档/架构门禁；
+以不可变 baseline 初始化独立空库 `oi_manager_new` 并执行后续 migration；初始化唯一随机密码管理员；
+配置 loopback 服务、受限节点 SSH 通道与自签 IP HTTPS；启动主服务和两台 Judge；分别验证两节点普通
+提交、Checker、文件缓存复用与基础设施错误；最后创建并校验数据库/资源的本机备份。
+
+源码工作树位于 `/data/oi-manager/source`，可回滚发布位于 `/data/oi-manager/releases`，配置位于
+`/data/oi-manager/config`，正式题目文件位于 `/data/oi-manager/storage/testdata`，上传位于同级 `uploads`。
+Judge 使用 `/data/oi-judge/cache` 与 `/data/oi-judge/work`，没有正式存储写入凭据。
+Node 为受限的 `/opt/oi-manager/runtime` 部署运行时，不安装全局项目依赖。
+
+无域名时访问 `https://121.43.231.173`，浏览器须信任自签 IP 证书；禁止禁用 Judge 的 TLS/SSH 主机校验。
+数据库、Web/API、go-judge 和转发端口仅监听 loopback；公网只允许 SSH 与 HTTPS 入口。
+网络无法访问 Docker Hub 时，使用 Ubuntu 官方 PostgreSQL 包和官方 go-judge 发布制品，以 systemd
+管理原生服务；编译执行仍在 go-judge 的 namespace/cgroup 沙箱中完成，禁止本地开发 fallback。
+
+两台小内存 Judge 首先各使用一个任务并发；题目 memory limit 不得超过节点真实可用容量。检查沙箱内
+命令无法访问主机正式存储及 SSH 凭据，并核对内存与超时判定。变更不得扩散到旧服务器或百度云。
+本次异机备份未启用；本机备份不能当作已经完成异机灾备。
 
 ## 发布前门禁
 

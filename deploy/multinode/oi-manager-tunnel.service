@@ -1,0 +1,18 @@
+[Unit]
+Description=OI Manager restricted encrypted judge channel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=oi-manager
+Environment=HOME=/var/lib/oi-manager
+ExecStart=/usr/bin/ssh -N -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -i /data/oi-judge/config/tunnel-key -o UserKnownHostsFile=/data/oi-judge/config/known_hosts -L 127.0.0.1:13002:127.0.0.1:3002 oi-judge-tunnel@121.43.231.173
+Restart=always
+RestartSec=5s
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

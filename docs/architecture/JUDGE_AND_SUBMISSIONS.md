@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, apps/judge/src
 ---
 
@@ -108,6 +108,22 @@ ICPC 榜单按题目分别标记首 A。判定以当前评测结果为准：在�
 - Web 排名矩阵以“提交次数/通过分钟”展示通过结果；首 A 使用深绿色白字，普通通过使用浅绿色，尝试但未通过使用浅红色并显示负提交次数（如 `-1`、`-2`），未提交保持空白。
 
 ## WebSocket 连接
+
+### 跨机器文件准备
+
+设置 `JUDGE_ASSET_DISTRIBUTION=true` 时，Server 在已有 Reader 保护下构建固定文件清单，覆盖测试数据与槽内
+Checker、Interactor、Manager 等配套资产。清单包含逻辑文件名、大小、SHA-256 和两小时内有效的读取授权；
+`JUDGE_ASSET_SECRET` 是至少 32 字符的服务端专用签名密钥，不下发到 Judge，也不能与节点 Token 共用。
+授权仅能读取绑定的单个文件，文件变化、授权过期、哈希不符、目录越界和符号链接均拒绝读取。
+`GET /api/judge-assets/:sha256` 使用 X-Judge-Asset-Grant 中的内容授权，不接受普通用户会话或目录浏览。
+
+Judge 收到清单后先检查本地磁盘缓存，只下载缺失或损坏的对象；下载使用流式大小与哈希校验，完整后原子
+启用本地目录，并替换任务的 `testdataPath`。普通提交、Hack、候选评估、质量预检与数据生成共用准备环节；
+数据生成将所需 Checker 复制到临时目录后校验候选。文件准备失败时断开节点连接，由既有任务恢复机制重排，
+不会返回学生 WA。清单不存在时保持原有同机路径兼容。旧缓存不用于恢复正式数据，磁盘容量与失败重排必须监控。
+
+无域名的三机部署中，此下载路径被公网 Nginx 拒绝；节点通过仅允许转发主机 loopback Router 的独立 SSH 账号
+访问文件与 WebSocket，不分发主服务器运维私钥。正式文件、数据库和源码只由主服务器持久保存。
 
 Judge 连接 `ws://<server>/ws/judge`，流程如下：
 
