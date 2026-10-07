@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 498 |
+| Referenced environment keys | 499 |
 
 ## HTTP 适配器归属
 
@@ -815,6 +815,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPT_TIMEOUT_SECONDS`
 - `SERVER_PID`
 - `SERVER_ROOT`
+- `SERVER_URL`
 - `SERVICE_GROUP`
 - `SERVICE_RESTART_MAX_DELTA`
 - `SERVICE_USER`

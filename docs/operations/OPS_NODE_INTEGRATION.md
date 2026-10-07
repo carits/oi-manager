@@ -7,6 +7,8 @@ source_of_truth: packages/shared runtime identity and telemetry, modules/system 
 
 # Ops 节点适配安装与接口
 
+2026-10-07 已在前三节点安装默认关闭写入的只读工具；业务运行时尚未发布。代码、隔离、生产和未接入状态分别记录在 [验收报告](OPS_ACCEPTANCE_20261007.md)，不能将草稿 PR 或旧 v2 镜像视为新协议已上线。
+
 ## 边界与放行
 
 本仓库交付业务摘要、Judge 协议、组件制品与待放行 unit。Agent/readctl/opsctl 位于独立的 `oi-manager-ops-preparation` 工具包，后续导入 Ops 仓库；管理台、BOE 调度器和中心接收端不安装在生产节点。首次安装必须 `writeEnabled=false`、`queryEnabled=false`、`endpoint=null`。生产运行时代码、迁移、工具链升级与只读监控安装分开。
@@ -50,3 +52,6 @@ API 原 health/readiness 的公网路径和响应不变。私有 socket 只允�
 operation.status 先回读远端持久任务，再观察固定 unit 和实际版本。任务处于 running/reconciling/manual_intervention 时不可盲目重发新 ID。代码回退仅切换组件；不执行反向迁移，不恢复题目或奖励数据。
 
 新备份脚本依赖 root 安装的固定 `verify-backup-proof.py`，需先安装并在隔离归档验证再替换生产脚本。旧备份缺 proof 明确为未验证；不能因为 COMPLETE 文件存在就推断完整恢复通过。异机副本和完整应用灾备另行验收，证书恢复步骤见主部署文档。
+
+制品保留 Web standalone 的相对依赖链接，并将 pnpm 的工作区自身别名改为组件目录；打包和准备阶段均拒绝外部或缺失链接。运行依赖必须在移出的制品内重新加载验证，不能以构建目录能启动作为依据。
+打包在制品依赖目录重新生成 Prisma Client，并验证全部后端/Judge 生产依赖、Prisma 实例化、Judge 模块和 standalone Next 依赖；这些步骤不连接生产数据库。

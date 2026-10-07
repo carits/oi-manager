@@ -48,6 +48,7 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter server build:ops
       - run: pnpm docs:check
+      - run: node --test scripts/lib/release-files.test.mjs
       - run: node scripts/package-release.mjs
       - uses: actions/upload-artifact@v4
         with:

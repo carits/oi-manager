@@ -4,6 +4,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { normalizeReleaseLinks } from './lib/release-files.mjs'
 
 const root = process.cwd()
 if (execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()) throw new Error('发布源码必须是已提交的干净工作树')
@@ -15,7 +16,9 @@ const releaseId = `release-${commitSha.slice(0,12)}-${process.env.GITHUB_RUN_ID 
 for (const [component,filter] of [['server','server'],['judge','@oi-manager/judge']]) {
   execFileSync('pnpm', ['--filter',filter,'deploy','--prod','--legacy',path.join(output,component)], { cwd:root,stdio:'inherit' })
 }
-await fs.cp(path.join(root,'apps/web/.next/standalone'),path.join(output,'web'),{recursive:true})
+// pnpm deploy 不会携带工作区生成的 .prisma/client；在制品依赖目录重新生成。
+execFileSync('pnpm',['--filter','server','exec','prisma','generate','--schema',path.join(output,'server/prisma/schema.prisma')],{cwd:root,stdio:'inherit'})
+await fs.cp(path.join(root,'apps/web/.next/standalone'),path.join(output,'web'),{recursive:true,verbatimSymlinks:true})
 await fs.cp(path.join(root,'apps/web/.next/static'),path.join(output,'web/apps/web/.next/static'),{recursive:true})
 await fs.cp(path.join(root,'apps/web/public'),path.join(output,'web/apps/web/public'),{recursive:true})
 await fs.mkdir(path.join(output,'router'))
@@ -25,6 +28,9 @@ await fs.copyFile('scripts/start-versioned-web.mjs',path.join(output,'web/start-
 await fs.copyFile('packages/shared/dist/runtime-identity.js',path.join(output,'web/runtime-identity.cjs'))
 // 单独打包审核模板；不把 .env/源码/上传资源放入制品。
 await fs.cp('deploy/ops/templates',path.join(output,'readonly-templates'),{recursive:true})
+for (const component of ['server','judge','web']) {
+  await normalizeReleaseLinks(path.join(output,component),component==='web' ? null : path.join(root,'apps',component),output)
+}
 async function inspect(directory) {
   for (const item of await fs.readdir(directory,{withFileTypes:true})) {
     if (/^\.env($|\.)|\.(pem|key|dump|sqlite|db)$/.test(item.name)) throw new Error('制品包含秘密或业务数据')
@@ -32,6 +38,7 @@ async function inspect(directory) {
   }
 }
 await inspect(output)
+execFileSync(process.execPath,[path.join(root,'scripts/verify-release-runtime.mjs'),output],{cwd:root,stdio:'inherit'})
 async function digestTree(directory) {
   const entries=[]
   async function walk(dir) {
