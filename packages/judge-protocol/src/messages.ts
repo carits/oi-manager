@@ -3,6 +3,9 @@
  * 兼容 Hydro OJ 的 ProblemConfigFile
  */
 
+import type { JudgeDatasetIdentity, JudgeDatasetManifest, JudgeDatasetReplicaInventoryEntry, JudgeDatasetSlot } from './dataset'
+import { isSafeDatasetLogicalName } from './dataset'
+
 // ==================== 评测配置 ====================
 
 export type ProblemType = 'default' | 'interactive' | 'objective' | 'submit_answer' | 'communication'
@@ -64,7 +67,9 @@ export interface SubtaskConfig {
 export interface CompilableSource {
   language?: string
   lang?: string  // 前端传的简写形式，与 language 等价
+  /** v2 远程任务使用已捕获源码快照，不在执行阶段下载程序资产。 */
   code?: string
+  /** 仅 legacy_local 使用；v2 源码快照必须删除此字段，避免 file 优先于 code。 */
   file?: string
 }
 
@@ -91,15 +96,49 @@ export interface ProblemConfig {
   num_processes?: number
   /** 忽略行末空格（默认 true） */
   ignore_trailing_space?: boolean
-  /** 用户提供给用户程序的额外文件（如辅助数据文件） */
+  /** 逻辑名到内容的快照，不是主服务文件路径。 */
   user_extra_files?: Record<string, string>
-  /** 评测过程中可用但不对用户可见的额外文件 */
+  /** 评测侧逻辑名到内容的快照，不是主服务文件路径。 */
   judge_extra_files?: Record<string, string>
+}
+
+/** 仅检查配置资产可移植性；测例 READY 不代表程序资产或题型执行能力已就绪。 */
+export function isPortableReplicatedProblemConfig(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const config = value as Record<string, unknown>
+  for (const kind of ['checker', 'interactor', 'manager']) {
+    const program = config[kind]
+    if (program === undefined) continue
+    if (!program || typeof program !== 'object' || Array.isArray(program)) return false
+    const source = program as Record<string, unknown>
+    if (source.file !== undefined || typeof source.code !== 'string' || source.code.trim().length === 0) return false
+    for (const language of [source.language, source.lang]) {
+      if (language !== undefined && (typeof language !== 'string' || language.trim().length === 0)) return false
+    }
+    if (source.lang !== undefined && source.lang !== source.language) return false
+  }
+  if (config.type === 'interactive' && config.interactor === undefined) return false
+  if (config.type === 'communication' && config.manager === undefined) return false
+  if (typeof config.checker_type === 'string' && !['default', 'strict'].includes(config.checker_type) && config.checker === undefined) return false
+  for (const kind of ['user_extra_files', 'judge_extra_files']) {
+    const extra = config[kind]
+    if (extra === undefined) continue
+    if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return false
+    if (!Object.entries(extra).every(([name, content]) => isSafeDatasetLogicalName(name) && typeof content === 'string')) return false
+  }
+  return true
 }
 
 // ==================== 评测请求 ====================
 
-export interface JudgeRequest {
+export interface JudgeDatasetTaskReference {
+  /** v2 远程模式必须携带，只能读取本地 READY 副本；任务执行阶段禁止下载。 */
+  datasetManifestHash?: string
+  /** READY 身份包含 problemId、slot 和 manifestHash，不以 hash 单独匹配。 */
+  datasetSlot?: JudgeDatasetSlot
+}
+
+export interface JudgeRequest extends JudgeDatasetTaskReference {
   submissionId: string
   judgeRunId?: string
   judgeAttemptId?: string
@@ -111,6 +150,7 @@ export interface JudgeRequest {
   config: ProblemConfig
   ioAdapterVersion?: number
   io?: { inputFile: string | null; outputFile: string | null }
+  /** v1 legacy_local 使用；v2 远程模式忽略此路径，由 READY 副本解析。 */
   testdataPath: string
   /** @deprecated Use config instead */
   problemConfig?: ProblemConfig
@@ -169,7 +209,7 @@ export interface JudgeTaskResult {
   retryable?: boolean
 }
 
-export interface HackJudgeRequest {
+export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   taskType: 'hack'
   hackAttemptId: string
   problemId: string
@@ -237,7 +277,7 @@ export interface DataGenerationResult {
   cases: Array<{ id: string; status: 'validated' | 'failed'; failureStage?: string; message?: string; inputData?: string; outputData?: string; generatorTimeMs?: number; validatorTimeMs?: number; standardTimeMs?: number; classificationStatus?: 'classified' | 'missing' | 'failed' | 'not_required'; classificationMessage?: string; affectedSubtaskIds?: number[] }>
 }
 
-export interface CandidateEvaluationRequest {
+export interface CandidateEvaluationRequest extends JudgeDatasetTaskReference {
   taskType: 'candidate_evaluation'
   runId: string
   candidateId: string
@@ -318,7 +358,7 @@ export interface JudgeProgramVerificationResult {
   }
 }
 
-export interface QualityEvaluationVerificationRequest {
+export interface QualityEvaluationVerificationRequest extends JudgeDatasetTaskReference {
   taskType: 'quality_evaluation_verification'
   jobId: string
   problemId: string
@@ -349,7 +389,7 @@ export interface QualityEvaluationVerificationResult {
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
   payload: any
 }
 
@@ -407,3 +447,60 @@ export interface JudgeProgramVerificationMessage { type: 'judge_program_verifica
 export interface JudgeProgramVerificationResultMessage { type: 'judge_program_verification_result'; payload: JudgeProgramVerificationResult }
 export interface QualityEvaluationVerificationMessage { type: 'quality_evaluation_verification'; payload: QualityEvaluationVerificationRequest }
 export interface QualityEvaluationVerificationResultMessage { type: 'quality_evaluation_verification_result'; payload: QualityEvaluationVerificationResult }
+
+export interface DatasetSyncPlanMessage {
+  type: 'dataset_sync_plan'
+  payload: {
+    replicaId: string
+    problemId: string
+    slot: JudgeDatasetSlot
+    manifest: JudgeDatasetManifest
+  }
+}
+
+export interface DatasetSyncStatusMessage {
+  type: 'dataset_sync_status'
+  payload: JudgeDatasetIdentity & {
+    replicaId: string
+    status: 'syncing' | 'verifying' | 'ready' | 'failed' | 'corrupted'
+    transferredBytes: number
+    verifiedObjectCount: number
+    errorCode?: string
+    safeMessage?: string
+  }
+}
+
+/** 认证并注册后发送完整库存；judgeId 由服务端会话绑定。 */
+export interface DatasetInventoryMessage {
+  type: 'dataset_inventory'
+  payload: {
+    replicas: JudgeDatasetReplicaInventoryEntry[]
+    complete: true
+  }
+}
+
+export interface DatasetInventoryRequestMessage {
+  type: 'dataset_inventory_request'
+  payload: Record<string, never>
+}
+
+export interface DatasetReplicaReportMessage {
+  type: 'dataset_replica_report'
+  payload: JudgeDatasetIdentity & {
+    replicaId?: string
+    status: 'missing' | 'corrupted'
+    errorCode?: string
+    safeMessage?: string
+  }
+}
+
+/** 仅控制本地缓存保留状态，不修改业务槽、Writer fence 或任务租约。 */
+export interface DatasetReplicaControlMessage {
+  type: 'dataset_replica_control'
+  payload: JudgeDatasetIdentity & {
+    action: 'activate' | 'stale'
+  }
+}
+
+export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | DatasetReplicaControlMessage
+export type DatasetJudgeMessage = DatasetSyncStatusMessage | DatasetInventoryMessage | DatasetReplicaReportMessage

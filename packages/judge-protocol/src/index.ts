@@ -1,14 +1,24 @@
 export * from './messages'
 export * from './programs'
+export * from './dataset'
 
 import type { RegisterMessage } from './messages'
 
-export const JUDGE_PROTOCOL_VERSION = 1
-export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 1 } as const
+export const JUDGE_PROTOCOL_VERSION = 2
+export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 2 } as const
 export const JUDGE_CAPABILITIES = [
   'judge', 'hack', 'data_generation', 'candidate_evaluation',
   'judge_program_verification', 'quality_evaluation_verification',
 ] as const
+
+export const JUDGE_OPTIONAL_CAPABILITIES = ['dataset_replication_v1'] as const
+export const JUDGE_DATASET_REPLICATION_CAPABILITY = JUDGE_OPTIONAL_CAPABILITIES[0]
+
+export function supportsDatasetReplication(value: unknown): value is RegisterMessage['payload'] {
+  return isCompatibleJudgeRegistration(value)
+    && value.protocolVersion >= 2
+    && value.capabilities.includes(JUDGE_DATASET_REPLICATION_CAPABILITY)
+}
 
 export function isCompatibleJudgeRegistration(value: unknown): value is RegisterMessage['payload'] {
   if (!value || typeof value !== 'object') return false
