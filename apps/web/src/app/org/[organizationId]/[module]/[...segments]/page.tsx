@@ -53,7 +53,7 @@ export default function OrganizationResourcePage() {
   if (module === 'problems' && parts.length === 1 && parts[0] === 'new') {
     return <ProblemForm mode="create" role={userType} />
   }
-  if (module === 'problems' && parts.length === 2 && parts[1] === 'edit') {
+  if (module === 'problems' && parts.length === 2 && ['edit', 'manage'].includes(parts[1])) {
     return <ProblemForm mode="edit" role={userType} problemId={parts[0]} />
   }
   if (module === 'problems' && parts.length === 2 && parts[1] === 'note') {

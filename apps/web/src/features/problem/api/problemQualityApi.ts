@@ -3,11 +3,17 @@ import apiClient from '@/lib/apiClient'
 
 const base = (problemId: string) => `/api/problems/${encodeURIComponent(problemId)}`
 
+export const listProblemReferenceSubmissions = (problemId: string, page = 1, query = '') =>
+  apiClient.queryContract(ProblemQualityContracts.referenceSubmissions, `${base(problemId)}/reference-submissions?page=${page}&q=${encodeURIComponent(query)}`)
+
 export const getProblemQualityDashboard = (problemId: string) =>
   apiClient.queryContract(ProblemQualityContracts.dashboard, `${base(problemId)}/quality`)
 
-export const requestProblemQualityEvaluation = (problemId: string, slot: 'STABLE' | 'EVOLVING' = 'STABLE') =>
-  apiClient.mutateContract(ProblemQualityContracts.requestEvaluation, `${base(problemId)}/quality-evaluation-jobs`, { slot })
+export const requestProblemQualityEvaluation = (problemId: string, slot: 'STABLE' | 'EVOLVING' = 'STABLE', promotionJobId?: string) =>
+  apiClient.mutateContract(ProblemQualityContracts.requestEvaluation, `${base(problemId)}/quality-evaluation-jobs`, { slot, promotionJobId })
+
+export const getProblemQualityEvaluation = (problemId: string, jobId: string) =>
+  apiClient.queryContract(ProblemQualityContracts.evaluation, `${base(problemId)}/quality-evaluation-jobs/${encodeURIComponent(jobId)}`)
 
 export const runAutomatedProblemQuality = (problemId: string) =>
   apiClient.mutateContract(ProblemQualityContracts.runAutomated, `${base(problemId)}/problem-quality-assessments/automated`, {})

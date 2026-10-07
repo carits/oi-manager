@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { inspectTestdataPairs } from '@oi-manager/contracts'
 import fs from 'fs'
 import path from 'path'
 import multer from 'multer'
@@ -215,16 +216,7 @@ function pairKey(filename: string): { key: string; role: 'input' | 'output' } | 
 }
 
 export function autoDetectTestdataPairs(filenames: string[]) {
-  const inputs = new Map<string, string>()
-  const outputs = new Map<string, string>()
-  for (const filename of [...filenames].sort(naturalCompareTestdata)) {
-    const pair = pairKey(filename)
-    if (!pair) continue
-    const target = pair.role === 'input' ? inputs : outputs
-    if (!target.has(pair.key)) target.set(pair.key, filename)
-  }
-  return [...inputs].flatMap(([key, input]) => outputs.has(key) ? [{ input, output: outputs.get(key)! }] : [])
-    .sort((a, b) => naturalCompareTestdata(a.input, b.input))
+  return inspectTestdataPairs(filenames).pairs
 }
 
 export function unmatchedTestdataFiles(filenames: string[], pairs: Array<{ input: string; output: string }>) {

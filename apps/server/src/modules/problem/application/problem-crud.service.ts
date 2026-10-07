@@ -1,4 +1,5 @@
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
+import { getLocalJudgeReadiness } from '../problem.judge-readiness.service'
 import { ProblemIdentityError, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -104,7 +105,7 @@ export async function listProblems(input: {
     fail(400, 'INVALID_PROBLEM_SOURCE_GROUP', '其他题库不能筛选 Carits 平台')
   }
   if (typeof status === 'string' && ['draft', 'published', 'archived'].includes(status)) {
-    where.status = status
+    where.AND = [...(where.AND || []), { status }]
   }
   if (typeof ownerId === 'string' && library === 'school') where.ownerId = ownerId
   if (typeof keyword === 'string' && keyword.trim()) {
@@ -128,6 +129,20 @@ export async function listProblems(input: {
     where.platform = canonicalPlatform
   }
 
+  const readinessById = new Map<string, 'ready' | 'not_ready' | 'pending'>()
+  if (input.query.judgeReadiness !== undefined) {
+    if (library !== 'platform' || personalWorkspace || !isPlatformManager(input.user.accountRole)) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
+    if (!['ready', 'not_ready', 'pending'].includes(String(input.query.judgeReadiness))) fail(400, 'JUDGE_READINESS_FILTER_INVALID', '评测就绪筛选无效')
+    const candidates = await prisma.problem.findMany({ where, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+    // 完整条件只在显式筛选时检查，限制同时读取的题目数，不把已配置当成已就绪。
+    for (let offset = 0; offset < candidates.length; offset += 4) {
+      await Promise.all(candidates.slice(offset, offset + 4).map(async candidate => {
+        const result = await getLocalJudgeReadiness(candidate.id)
+        readinessById.set(candidate.id, result.pending ? 'pending' : result.ready ? 'ready' : 'not_ready')
+      }))
+    }
+    where.AND = [...(where.AND || []), { id: { in: [...readinessById].filter(([, state]) => state === input.query.judgeReadiness).map(([id]) => id) } }]
+  }
   const [problems, total] = await Promise.all([
     prisma.problem.findMany({
       where,
@@ -141,6 +156,8 @@ export async function listProblems(input: {
   const data = problems.map(({ Owner, ...problem }) => ({
     ...problem,
     ownerName: Owner.username,
+    judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
+    ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
     platforms: parsePlatforms(problem),
     permissions: problemPermissions(input.user, problem),
   }))
@@ -205,10 +222,29 @@ export async function createProblem(user: JwtPayload, body: any) {
     ? null
     : normalizePrimaryProblemIdentity(canonicalPlatform, body?.problemId)
   const ojBindings = normalizeProblemOjBindings(body?.ojBindings)
+  let draftId: string | null = null
+  if (body?.draftRequestId !== undefined) {
+    const allowed = new Set(['draftRequestId', 'platform', 'title', 'status', 'statements', 'solutions'])
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.draftRequestId)
+      || canonicalPlatform !== 'carits' || title !== '未命名题目' || status !== 'draft' || versions.length
+      || Object.keys(body).some(key => !allowed.has(key))) {
+      fail(400, 'DRAFT_REQUEST_INVALID', '草稿请求标识仅用于创建空白草稿，不能用于其他内容写入')
+    }
+    draftId = 'draft_' + crypto.createHash('sha256').update(JSON.stringify(['problem-draft-v1', user.userId, libraryKey, body.draftRequestId])).digest('hex')
+  }
 
-  let problem
+  let problem, reusedDraft = false
   try {
     problem = await prisma.$transaction(async tx => {
+      if (draftId) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${draftId}, 0)) IS NULL AS locked`
+        const previous = await tx.problem.findUnique({ where: { id: draftId } })
+        if (previous) {
+          if (previous.ownerId !== user.userId || previous.libraryKey !== libraryKey) fail(409, 'DRAFT_REQUEST_INVALID', '草稿请求上下文不一致')
+          reusedDraft = true
+          return previous
+        }
+      }
       const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
       const { platform, problemId } = identity
       await assertPrimaryIdentityAvailable(tx, libraryKey, identity)
@@ -226,7 +262,7 @@ export async function createProblem(user: JwtPayload, body: any) {
       }
       const created = await tx.problem.create({
         data: {
-          id: crypto.randomUUID(),
+          id: draftId ?? crypto.randomUUID(),
           platform,
           problemId,
           title,
@@ -307,7 +343,7 @@ export async function createProblem(user: JwtPayload, body: any) {
     throw error
   }
 
-  logger.audit('problem_created', {
+  if (!reusedDraft) logger.audit('problem_created', {
     userId: user.userId,
     action: 'create_problem',
     target: `${libraryKey}:${problem.platform}-${problem.problemId}`,

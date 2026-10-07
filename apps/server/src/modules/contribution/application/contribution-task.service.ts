@@ -1,0 +1,93 @@
+import type { ContributionTask } from '@oi-manager/contracts'
+import { prisma } from '../../../prisma'
+
+type TaskKey = { id: string; kind: 'generation' | 'hack'; createdAt: Date }
+const problemFields = { id: true, title: true, platform: true, problemId: true, status: true, visibility: true, libraryScope: true } as const
+
+export async function listMyContributionTasks(userId: string, pagination: { page: number; pageSize: number; problemId?: string }, selectedKeys?: TaskKey[]) {
+  const skip = (pagination.page - 1) * pagination.pageSize
+  const problemId = pagination.problemId || null
+  // 先对源任务分页，再关联处理事实；尚未生成贡献事件的任务也保留。
+  const [keys, totals] = await Promise.all([
+    selectedKeys ? Promise.resolve(selectedKeys) : prisma.$queryRaw<TaskKey[]>`SELECT id, kind, "createdAt" FROM (
+      SELECT id, 'generation' AS kind, "createdAt" FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
+      UNION ALL
+      SELECT id, 'hack' AS kind, "createdAt" FROM "ProblemHackAttempt" WHERE "userId" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
+    ) AS tasks ORDER BY "createdAt" DESC, kind ASC, id DESC LIMIT ${pagination.pageSize} OFFSET ${skip}`,
+    selectedKeys ? Promise.resolve([{ total: BigInt(selectedKeys.length) }]) : prisma.$queryRaw<Array<{ total: bigint }>>`SELECT (
+      (SELECT COUNT(*) FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})) +
+      (SELECT COUNT(*) FROM "ProblemHackAttempt" WHERE "userId" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}))
+    ) AS total`,
+  ])
+  const generationIds = keys.filter(key => key.kind === 'generation').map(key => key.id)
+  const hackIds = keys.filter(key => key.kind === 'hack').map(key => key.id)
+  const [generation, hacks] = await Promise.all([
+    prisma.problemDataGenerationJob.findMany({
+      where: { id: { in: generationIds }, createdBy: userId, contribution: true },
+      select: { id: true, status: true, createdAt: true, finishedAt: true, Problem: { select: problemFields }, ContributionOrganization: { select: { name: true } }, Cases: { orderBy: { orderIndex: 'asc' }, select: { id: true, name: true, status: true, failureStage: true, candidateId: true } } },
+    }),
+    prisma.problemHackAttempt.findMany({
+      where: { id: { in: hackIds }, userId },
+      select: { id: true, status: true, failureStage: true, createdAt: true, finishedAt: true, Problem: { select: problemFields }, ContributionOrganization: { select: { name: true } }, Candidate: { select: { id: true } } },
+    }),
+  ])
+  const candidateIds = [...generation.flatMap(job => job.Cases.flatMap(item => item.candidateId ? [item.candidateId] : [])), ...hacks.flatMap(hack => hack.Candidate ? [hack.Candidate.id] : [])]
+  const [candidates, events] = await Promise.all([
+    prisma.testcaseCandidate.findMany({ where: { id: { in: candidateIds }, createdBy: userId }, select: { id: true, problemId: true, status: true, promotedAt: true, inputObjectId: true, outputObjectId: true } }),
+    prisma.contributionEvent.findMany({
+      where: { actorUserId: userId, sourceType: 'testcase_candidate', sourceId: { in: candidateIds } },
+      select: { id: true, sourceId: true, status: true, score: true, acceptedAt: true, revokedAt: true, RewardDelivery: { select: { status: true, userCarits: true, postedAt: true, reversedAt: true } } },
+    }),
+  ])
+  const objectIds = [...new Set(candidates.flatMap(item => item.inputObjectId ? [item.inputObjectId] : []))]
+  const candidateProblems = [...new Set(candidates.map(item => item.problemId))]
+  const membershipWhere = { problemId: { in: candidateProblems }, inputObjectId: { in: objectIds } }
+  const [flatMemberships, groupedMemberships] = await Promise.all([
+    prisma.problemTestSetSlotCase.findMany({ where: membershipWhere, select: { problemId: true, slot: true, inputObjectId: true, outputObjectId: true } }),
+    prisma.problemTestSetSlotGroupCase.findMany({ where: membershipWhere, select: { problemId: true, slot: true, inputObjectId: true, outputObjectId: true } }),
+  ])
+  const memberships = [...flatMemberships, ...groupedMemberships]
+  const usageFor = (candidate: (typeof candidates)[number] | undefined) => {
+    if (!candidate) return 'unknown' as const
+    const current = memberships.filter(item => item.problemId === candidate.problemId && item.inputObjectId === candidate.inputObjectId && item.outputObjectId === candidate.outputObjectId)
+    if (current.some(item => item.slot === 'STABLE')) return 'formal' as const
+    if (current.some(item => item.slot === 'EVOLVING')) return 'evolving' as const
+    return candidate.promotedAt ? 'retired' as const : 'not_adopted' as const
+  }
+  const facts = (ids: string[]) => ({
+    data: ids.map(id => { const row = candidates.find(item => item.id === id); return { status: row?.status || 'UNKNOWN', adoptedAt: row?.promotedAt?.toISOString() || null, usage: usageFor(row) } }),
+    recognition: events.filter(event => ids.includes(event.sourceId)).map(event => ({ status: event.status, score: event.status === 'accepted' && !event.revokedAt ? event.score : null })),
+    rewards: events.filter(event => ids.includes(event.sourceId)).map(event => ({ status: event.RewardDelivery?.status || 'not_created', amount: event.RewardDelivery?.status === 'posted' ? event.RewardDelivery.userCarits.toString() : null, postedAt: event.RewardDelivery?.postedAt?.toISOString() || null })),
+  })
+  const publicProblem = (problem: (typeof generation)[number]['Problem']) => problem.status === 'published' && problem.visibility === 'public' && problem.libraryScope === 'platform'
+    ? { id: problem.id, title: problem.title, platform: problem.platform, problemId: problem.problemId }
+    : null
+  const items = keys.flatMap<ContributionTask>(key => {
+    if (key.kind === 'generation') {
+      const job = generation.find(item => item.id === key.id)
+      if (!job) return []
+      return [{ id: job.id, kind: key.kind, createdAt: job.createdAt.toISOString(), finishedAt: job.finishedAt?.toISOString() || null, technicalStatus: job.status, problem: publicProblem(job.Problem), organizationName: job.ContributionOrganization?.name || null, checks: job.Cases.map(item => ({ name: item.name, status: item.status, failureStage: item.failureStage })), ...facts(job.Cases.flatMap(item => item.candidateId ? [item.candidateId] : [])) }]
+    }
+    const hack = hacks.find(item => item.id === key.id)
+    if (!hack) return []
+    return [{ id: hack.id, kind: key.kind, createdAt: hack.createdAt.toISOString(), finishedAt: hack.finishedAt?.toISOString() || null, technicalStatus: hack.status, problem: publicProblem(hack.Problem), organizationName: hack.ContributionOrganization?.name || null, checks: [{ name: 'Hack 检查', status: hack.status, failureStage: hack.failureStage }], ...facts(hack.Candidate ? [hack.Candidate.id] : []) }]
+  })
+  const total = Number(totals[0]?.total || 0)
+  return { items, total, page: pagination.page, pageSize: pagination.pageSize, totalPages: Math.ceil(total / pagination.pageSize) }
+}
+
+export async function getMyContributionTask(userId: string, kind: 'generation' | 'hack', id: string) {
+  const source = kind === 'generation'
+    ? await prisma.problemDataGenerationJob.findFirst({ where: { id, createdBy: userId, contribution: true }, select: { id: true, createdAt: true, config: true, Cases: { orderBy: { orderIndex: 'asc' }, select: { name: true, inputPreview: true, outputPreview: true, status: true } } } })
+    : await prisma.problemHackAttempt.findFirst({ where: { id, userId }, select: { id: true, createdAt: true, inputData: true, generatorSource: true, generatorLanguage: true, hackSource: true, hackLanguage: true } })
+  if (!source) return null
+  const page = await listMyContributionTasks(userId, { page: 1, pageSize: 1 }, [{ id, kind, createdAt: source.createdAt }])
+  const task = page.items[0]
+  if (!task) return null
+  if ('config' in source) {
+    const config = source.config && typeof source.config === 'object' && !Array.isArray(source.config) ? source.config as Record<string, any> : {}
+    const generator = config.generator && typeof config.generator === 'object' ? config.generator : {}
+    return { task, inputData: config.sourceMode === 'input' && Array.isArray(config.cases) && typeof config.cases[0]?.inputData === 'string' ? config.cases[0].inputData.slice(0, 8192) : null, generatorSource: typeof generator.source === 'string' ? generator.source : null, generatorLanguage: typeof generator.language === 'string' ? generator.language : null, hackSource: null, hackLanguage: null, cases: source.Cases.map(item => ({ name: item.name, input: item.inputPreview?.slice(0, 8192) || null, output: item.outputPreview?.slice(0, 8192) || null, status: item.status })) }
+  }
+  return { task, inputData: source.inputData, generatorSource: source.generatorSource, generatorLanguage: source.generatorLanguage, hackSource: source.hackSource, hackLanguage: source.hackLanguage, cases: [] }
+}

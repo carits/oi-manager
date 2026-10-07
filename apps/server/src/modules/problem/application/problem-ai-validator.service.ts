@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import type { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
 import { callDeepSeek } from '../../../lib/ai-translate/deepseek'
@@ -67,7 +68,20 @@ async function loadStatement(problemId: string, statementId?: string) {
   return statement
 }
 
-export async function generateAiValidator(input: { user: JwtPayload; problemId: string; statementId?: string; parentRequestId?: string }) {
+async function claimAiRequest(data: Prisma.AiGenerationRequestUncheckedCreateInput) {
+  try { return { created: true, request: await prisma.aiGenerationRequest.create({ data }) } }
+  catch (error) {
+    if (!(error && typeof error === 'object' && 'code' in error && error.code === 'P2002')) throw error
+    const existing = await prisma.aiGenerationRequest.findUnique({ where: { id: String(data.id) } })
+    if (!existing || existing.userId !== data.userId || existing.problemId !== data.problemId || existing.action !== data.action
+      || existing.statementId !== data.statementId || existing.promptHash !== data.promptHash || existing.parentRequestId !== (data.parentRequestId || null)) {
+      fail(409, 'AI_REQUEST_CONFLICT', '原生成请求与当前内容不一致，请读取原记录')
+    }
+    return { created: false, request: existing }
+  }
+}
+
+export async function generateAiValidator(input: { user: JwtPayload; problemId: string; statementId?: string; parentRequestId?: string; requestId?: string }) {
   await requireProgramProblem(input.user, input.problemId)
   const statement = await loadStatement(input.problemId, input.statementId)
   let parent: any = null
@@ -77,14 +91,15 @@ export async function generateAiValidator(input: { user: JwtPayload; problemId: 
     if (parent.repairDepth >= 2) fail(409, 'AI_REPAIR_LIMIT', 'Validator 最多允许两轮 AI 修复')
   }
   const prompt = prompts(statement.content!, parent ? { response: parent.response, compileMessage: parent.compileMessage } : undefined)
-  const requestId = crypto.randomUUID()
+  const requestId = input.requestId || crypto.randomUUID()
   const reserved = MAX_OUTPUT_TOKENS + Math.max(RESERVATION_OVERHEAD, Math.ceil((prompt.system.length + prompt.user.length) / 2))
-  await prisma.aiGenerationRequest.create({ data: {
+  const claimed = await claimAiRequest({
     id: requestId, userId: input.user.userId, problemId: input.problemId, statementId: statement.id,
     action: 'validator', model: MODEL, status: 'pending_reservation', parentRequestId: parent?.id || null,
     repairDepth: parent ? parent.repairDepth + 1 : 0, reservedTokens: reserved,
     promptHash: crypto.createHash('sha256').update(`${prompt.system}\0${prompt.user}`).digest('hex'),
-  } })
+  })
+  if (!claimed.created) return claimed.request
   try { await reserveAiTokens({ requestId, userId: input.user.userId, amount: reserved, problemId: input.problemId, action: 'validator' }) }
   catch (error) {
     await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'failed', errorCode: error instanceof AiTokenError ? error.code : 'AI_RESERVATION_FAILED', errorMessage: error instanceof Error ? error.message : 'Token 预占失败', finishedAt: new Date() } })
@@ -119,7 +134,7 @@ export async function generateAiValidator(input: { user: JwtPayload; problemId: 
 export async function getAiValidatorRequest(user: JwtPayload, problemId: string, requestId: string) {
   await requireProgramProblem(user, problemId)
   const request = await prisma.aiGenerationRequest.findFirst({
-    where: { id: requestId, problemId, userId: user.userId, action: 'validator' },
+    where: { id: requestId, problemId, userId: user.userId, action: { in: ['validator', 'validator_spec'] } },
   })
   if (!request) fail(404, 'AI_REQUEST_NOT_FOUND', 'Validator 请求不存在')
   return request
@@ -127,21 +142,23 @@ export async function getAiValidatorRequest(user: JwtPayload, problemId: string,
 
 export async function saveAiValidator(input: { user: JwtPayload; problemId: string; requestId: string; programId?: string; name?: string }) {
   const request = await getAiValidatorRequest(input.user, input.problemId, input.requestId)
+  if (request.action !== 'validator') fail(409, 'AI_REQUEST_KIND_INVALID', '本次记录不是源码程序，请使用规则保存入口')
   if (request.status !== 'completed' || request.compileStatus !== 'passed') fail(409, 'AI_VALIDATOR_NOT_READY', 'AI Validator 尚未通过编译')
   if (request.programVersionId) fail(409, 'AI_VALIDATOR_ALREADY_SAVED', '该 AI Validator 已保存')
   const source = String((request.response as any)?.validatorSource || '')
   const saved = input.programId
-    ? await createJudgeProgramVersion({ user: input.user, problemId: input.problemId, programId: input.programId, source, language: 'cpp17', origin: 'ai', aiRequestId: request.id })
-    : (await createJudgeProgram({ user: input.user, problemId: input.problemId, kind: 'validator', name: input.name || `AI Validator ${request.id.slice(0, 8)}`, language: 'cpp17', source, origin: 'ai', aiRequestId: request.id })).version
+    ? await createJudgeProgramVersion({ user: input.user, problemId: input.problemId, programId: input.programId, requestId: request.id, source, language: 'cpp17', origin: 'ai', aiRequestId: request.id })
+    : (await createJudgeProgram({ user: input.user, problemId: input.problemId, kind: 'validator', requestId: request.id, name: input.name || `AI Validator ${request.id.slice(0, 8)}`, language: 'cpp17', source, origin: 'ai', aiRequestId: request.id })).version
   await prisma.aiGenerationRequest.update({ where: { id: request.id }, data: { programVersionId: saved.id } })
   return saved
 }
 
-export async function generateAiValidatorSpec(input: { user: JwtPayload; problemId: string; statementId?: string }) {
+export async function generateAiValidatorSpec(input: { user: JwtPayload; problemId: string; statementId?: string; requestId?: string }) {
   await requireProgramProblem(input.user, input.problemId)
   const statement = await loadStatement(input.problemId, input.statementId), prompt = specPrompts(statement.content!)
-  const requestId = crypto.randomUUID(), reserved = MAX_OUTPUT_TOKENS + Math.max(RESERVATION_OVERHEAD, Math.ceil((prompt.system.length + prompt.user.length) / 2))
-  await prisma.aiGenerationRequest.create({ data: { id: requestId, userId: input.user.userId, problemId: input.problemId, statementId: statement.id, action: 'validator_spec', model: MODEL, status: 'pending_reservation', reservedTokens: reserved, promptHash: crypto.createHash('sha256').update(`${prompt.system}\0${prompt.user}`).digest('hex') } })
+  const requestId = input.requestId || crypto.randomUUID(), reserved = MAX_OUTPUT_TOKENS + Math.max(RESERVATION_OVERHEAD, Math.ceil((prompt.system.length + prompt.user.length) / 2))
+  const claimed = await claimAiRequest({ id: requestId, userId: input.user.userId, problemId: input.problemId, statementId: statement.id, action: 'validator_spec', model: MODEL, status: 'pending_reservation', reservedTokens: reserved, promptHash: crypto.createHash('sha256').update(`${prompt.system}\0${prompt.user}`).digest('hex') })
+  if (!claimed.created) return claimed.request
   try { await reserveAiTokens({ requestId, userId: input.user.userId, amount: reserved, problemId: input.problemId, action: 'validator_spec' }) }
   catch (error) { await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'failed', errorCode: error instanceof AiTokenError ? error.code : 'AI_RESERVATION_FAILED', errorMessage: error instanceof Error ? error.message : 'Token 预占失败', finishedAt: new Date() } }); throw error }
   await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'running', startedAt: new Date() } })
@@ -164,7 +181,7 @@ export async function saveAiValidatorSpec(input: { user: JwtPayload; problemId: 
   const request = await prisma.aiGenerationRequest.findFirst({ where: { id: input.requestId, problemId: input.problemId, userId: input.user.userId, action: 'validator_spec', status: 'completed' } })
   if (!request) fail(404, 'AI_REQUEST_NOT_FOUND', 'Validator DSL 请求不存在或尚未完成')
   if (request.programVersionId) fail(409, 'AI_VALIDATOR_ALREADY_SAVED', '该 Validator DSL 已保存')
-  const saved = await createValidatorSpec({ user: input.user, problemId: input.problemId, spec: (request.response as any)?.spec, origin: 'ai', aiRequestId: request.id, verification: { validTests: (request.response as any)?.validTests || [], invalidTests: (request.response as any)?.invalidTests || [], status: 'compile_passed_pending_runtime_review' } })
+  const saved = await createValidatorSpec({ user: input.user, problemId: input.problemId, spec: (request.response as any)?.spec, requestId: request.id, origin: 'ai', aiRequestId: request.id, verification: { validTests: (request.response as any)?.validTests || [], invalidTests: (request.response as any)?.invalidTests || [], status: 'compile_passed_pending_runtime_review' } })
   await prisma.aiGenerationRequest.update({ where: { id: request.id }, data: { programVersionId: saved.id } })
   return saved
 }

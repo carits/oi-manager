@@ -241,7 +241,9 @@ describe('human UX productization contract', () => {
     const source = read('../features/problem/ui/ProblemHackPanel.tsx')
     expect(source).toContain('系统会依次检查输入是否合法')
     expect(source).toContain('贡献候选数据')
-    expect(source).toContain('选择学校只用于贡献记录归属')
+    expect(source).toContain('默认为个人贡献；选择校园用于贡献归属统计。')
+    expect(source).toContain('贡献归属（可选）')
+    expect(source).toContain('ContributionTasks')
     expect(source).not.toContain('选择组织只用于声誉归因')
   })
 

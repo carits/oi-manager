@@ -90,10 +90,11 @@ export const compileJudgeProgramVersion = (
   problemId: string,
   programId: string,
   versionId: string,
+  requestId?: string,
 ) => apiClient.mutateContract(
   ProblemContracts.compileJudgeProgramVersion,
   `${versionPath(problemId, programId, versionId)}/compile`,
-  {},
+  { requestId },
 )
 
 export const preflightJudgeProgramVersion = (
@@ -111,9 +112,10 @@ export const getJudgeProgramVerification = (
   problemId: string,
   programId: string,
   versionId: string,
+  requestId?: string,
 ) => apiClient.queryContract(
   ProblemContracts.getJudgeProgramVerification,
-  `${versionPath(problemId, programId, versionId)}/verification`,
+  `${versionPath(problemId, programId, versionId)}/verification${requestId ? `?requestId=${encodeURIComponent(requestId)}` : ''}`,
 )
 
 export const updateJudgeProgram = (

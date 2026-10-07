@@ -13,6 +13,9 @@ export const getProblemContributionReadiness = (problemId: string) =>
     `${path(problemId)}/contribution-readiness`,
   )
 
+export const getProblemContributionTask = (problemId: string, taskId: string) =>
+  apiClient.queryContract(ProblemContracts.getContributionTask, `${path(problemId)}/contributions/${encodeURIComponent(taskId)}`)
+
 export const listProblemContributions = (problemId: string) =>
   apiClient.queryContract(
     ProblemContracts.listContributions,

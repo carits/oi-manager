@@ -1,8 +1,9 @@
 import { Router } from 'express'
+import { getMyContributionTask, listMyContributionTasks } from './application/contribution-task.service'
 import { ContributionContracts } from '@oi-manager/contracts'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData } from '../../lib/api-contract'
-import { getAccountRole } from '../../middleware/auth'
+import { authenticate, getAccountRole } from '../../middleware/auth'
 import { hasOrganizationContext, isPlatformAdministrator } from '../featureAvailability'
 import {
   getContributionSummary,
@@ -27,6 +28,19 @@ function requireOrganization(req: any, res: any) {
 
 contributionRouter.get('/me/summary', asyncHandler(async (req, res) => {
   sendContractData(res, ContributionContracts.summary, await getContributionSummary(req.user!.userId))
+}))
+
+contributionRouter.get('/me/tasks', authenticate, asyncHandler(async (req, res) => {
+  const query = parseContractQuery(ContributionContracts.tasks, req.query)
+  sendContractData(res, ContributionContracts.tasks, await listMyContributionTasks(req.user!.userId, query))
+}))
+
+contributionRouter.get('/me/tasks/:kind/:id', authenticate, asyncHandler(async (req, res) => {
+  const kind = req.params.kind
+  if (kind !== 'generation' && kind !== 'hack') return res.status(404).json({ success: false, message: '贡献任务不存在' })
+  const task = await getMyContributionTask(req.user!.userId, kind, req.params.id)
+  if (!task) return res.status(404).json({ success: false, message: '贡献任务不存在' })
+  sendContractData(res, ContributionContracts.taskDetail, task)
 }))
 
 contributionRouter.get('/me/events', asyncHandler(async (req, res) => {
@@ -81,6 +95,13 @@ platformContributionRouter.get('/', asyncHandler(async (req, res) => {
   if (!isPlatformAdministrator(req.user)) return res.status(403).json({ success: false, message: '仅平台管理员可查看贡献审计入口' })
   const query = parseContractQuery(ContributionContracts.audit, req.query)
   sendContractData(res, ContributionContracts.audit, await listContributionAudit(query.status, { ...query, skip: (query.page - 1) * query.pageSize }))
+}))
+platformContributionRouter.get('/:id', authenticate, asyncHandler(async (req, res) => {
+  if (!isPlatformAdministrator(req.user)) return res.status(403).json({ success: false, message: '仅平台管理员可查看贡献审计入口' })
+  const page = await listContributionAudit(undefined, { page: 1, pageSize: 1, skip: 0 }, req.params.id)
+  const item = page.items[0]
+  if (!item) return res.status(404).json({ success: false, message: '贡献记录不存在' })
+  sendContractData(res, ContributionContracts.auditDetail, item)
 }))
 platformContributionRouter.get('/:id/evidence', asyncHandler(async (req, res) => {
   if (!isPlatformAdministrator(req.user)) return res.status(403).json({ success: false, message: '仅平台管理员可查看贡献审计证据' })

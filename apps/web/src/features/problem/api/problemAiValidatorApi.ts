@@ -14,11 +14,11 @@ export const generateAiValidator = (
   body,
 )
 
-export const repairAiValidator = (problemId: string, requestId: string) =>
+export const repairAiValidator = (problemId: string, requestId: string, operationId?: string) =>
   apiClient.mutateContract(
     ProblemContracts.repairAiValidator,
     `${validatorPath(problemId, requestId)}/repair`,
-    {},
+    { requestId: operationId },
   )
 
 export const getAiValidatorRequest = (problemId: string, requestId: string) =>

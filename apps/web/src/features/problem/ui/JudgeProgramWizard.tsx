@@ -1,19 +1,32 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, RotateCcw, Upload } from 'lucide-react'
+import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { Button } from '@/components/ui/Button'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import type { JudgeProgram as Program, JudgeProgramDraft as Draft, JudgeProgramVerification as Verification, JudgeProgramVersion } from '@oi-manager/contracts'
 import { useToast } from '@/components/ui/Toast'
+import { ApiError } from '@/lib/apiClient'
 import styles from './JudgeProgramWizard.module.css'
 import type { GeneratorProtocolConfig as ProtocolConfig, JudgeProgramFixture as Fixture, JudgeProgramKind as Kind, ParameterRule, ProgramCatalog, ProgramTemplate } from '../model/judgeProgramTemplateTypes'
 import { getJudgeProgramTemplate } from '../api/judgeProgramTemplateApi'
 import { judgeProgramCopy, judgeProgramKindLabel, judgeProgramLanguageLabel, judgeProgramProtocolLabel, judgeProgramVerificationStatusLabel } from '../model/judge-program-display'
-import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramFixtureSet, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, updateJudgeProgram } from '../api/judgeProgramApi'
+import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, updateJudgeProgram } from '../api/judgeProgramApi'
 
 type CreatedProgramVersion = { program: Program; version: JudgeProgramVersion }
+type PendingProgramAction =
+  | { action: 'draft'; kind: Kind; revision: number; fingerprint: string; dataFingerprint: string }
+  | { action: 'version' | 'spec' | 'materialize'; id: string; fingerprint: string }
+  | { action: 'verification'; programId: string; versionId: string; mode: 'compile' | 'preflight'; requestId: string }
+  | { action: 'activation'; programId: string; versionId: string }
+function programDraftFingerprint(value: Pick<Draft, 'kind' | 'name' | 'language' | 'protocol' | 'templateId' | 'templateVersion' | 'source' | 'fixtures' | 'protocolConfig'>) {
+  const normalize = (item: unknown): unknown => Array.isArray(item) ? item.map(normalize) : item && typeof item === 'object' ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)).map(([key, next]) => [key, normalize(next)])) : item
+  const fixtures = value.fixtures.map((item, index) => [item.name || `Fixture ${index + 1}`, item.stdin || '', item.expectedExitCode ?? null, item.expectedStdout ?? null, item.expectedSubtasks ? [...item.expectedSubtasks].sort((left, right) => left - right) : null])
+  return JSON.stringify([value.kind, value.name.trim(), value.language, value.protocol, value.templateId, value.templateVersion, value.source, fixtures, value.kind === 'generator' ? normalize(value.protocolConfig) : null])
+}
+const rejectedRequest = (error: ApiError) => error.kind === 'http' && error.status >= 400 && error.status < 500
 
 const DEFAULT_DSL = JSON.stringify({ version: 1, input: [{ type: 'int', name: 'n', min: 1, max: 200000 }, { type: 'array', name: 'a', length: 'n', element: { min: -1000000000, max: 1000000000 } }], assertions: [], strictEof: true }, null, 2)
 const DEFAULT_CONFIG: ProtocolConfig = { profiles: [{ id: 'default', label: '默认', params: {} }], parameterSchema: {} }
@@ -38,13 +51,30 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   const [busy, setBusy] = useState(false), [protocolOpen, setProtocolOpen] = useState(false)
   const [loadedTemplate, setLoadedTemplate] = useState<ProgramTemplate | null>(null), [previewTemplate, setPreviewTemplate] = useState<ProgramTemplate | null>(null)
   const [blankChosen, setBlankChosen] = useState(false)
+  const [verificationReadError, setVerificationReadError] = useState('')
+  const [verificationReload, setVerificationReload] = useState(0)
+  const versionFingerprint = useRef('')
+  const [pendingAction, setPendingAction] = useState<PendingProgramAction | null>(null)
+  const [actionMessage, setActionMessage] = useState('')
+  const savedSpec = useRef<{ id: string; fingerprint: string } | null>(null)
   const templates = useMemo(() => catalog?.templates.filter(item => item.kind === kind) || [], [catalog, kind])
   const selectedTemplate = loadedTemplate?.id === templateId ? loadedTemplate : null
   const selectedTemplateVersion = draft?.templateId === templateId ? draft.templateVersion : selectedTemplate?.version
+  const initializationKey = useRef(''), readSequence = useRef(0), draftLock = useRef(false)
+  const draftsByKind = useRef(new Map<Kind, Draft>())
+  const baseline = useRef(''), templateSequence = useRef(0)
+  const fingerprint = JSON.stringify([kind, name, language, protocol, templateId, source, fixtures, protocolConfig])
+  const currentFingerprint = useRef(fingerprint)
+  currentFingerprint.current = fingerprint
+  const dirty = Boolean(source.trim() || fixtures.length) && fingerprint !== baseline.current
+  useUnsavedChanges(`problem-program:${problemId}`, open && (dirty || busy || Boolean(pendingAction)), fingerprint)
 
   const loadTemplate = useCallback(async (id: string) => {
+    const generation = ++templateSequence.current, startingFingerprint = currentFingerprint.current, opening = readSequence.current
     try {
       const result = await getJudgeProgramTemplate(id)
+      if (generation !== templateSequence.current || opening !== readSequence.current) return
+      if (currentFingerprint.current !== startingFingerprint) return toast.error('读取模板期间内容已修改，当前输入保留；请再次选择模板')
       setKind(result.kind); setMethod(result.language === 'validator-dsl' ? 'dsl' : 'code'); setTemplateId(id); setLanguage(result.language); setProtocol(result.protocol); setName(result.title); setSource(result.source || ''); setFixtures(cloneFixtures(result.examples || [])); setProtocolConfig(cloneConfig(result.protocolConfig)); setLoadedTemplate(result); setPreviewTemplate(null); setBlankChosen(false); setDraft(null); setProgram(null); setVersionId(''); setVerification(null)
     } catch { toast.error('模板加载失败') }
   }, [toast])
@@ -61,59 +91,122 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   }, [catalog])
 
   useEffect(() => {
-    if (!open || !catalog) return
-    setStep(initialTemplateId ? 1 : 0)
-    if (initialTemplateId) { void loadTemplate(initialTemplateId); return }
-    void listJudgeProgramDrafts(problemId).then(drafts => {
+    if (!open) { initializationKey.current = ''; readSequence.current++; return }
+    if (pendingAction || !catalog || initializationKey.current === `${problemId}:${initialTemplateId || ''}`) return
+    initializationKey.current = `${problemId}:${initialTemplateId || ''}`
+    const generation = ++readSequence.current, startingFingerprint = currentFingerprint.current
+    setBusy(true); setStep(initialTemplateId ? 1 : 0)
+    void listJudgeProgramDrafts(problemId).then(async drafts => {
+      if (generation !== readSequence.current) return
+      draftsByKind.current = new Map(drafts.map(item => [item.kind, item]))
+      if (currentFingerprint.current !== startingFingerprint) { toast.error('读取期间已有新的输入，当前内容未替换'); return }
+      if (initialTemplateId) { await loadTemplate(initialTemplateId); return }
       const existing = drafts.find(item => item.kind === 'standard')
       if (existing) {
         setKind(existing.kind); setDraft(existing); setName(existing.name); setLanguage(existing.language); setProtocol(existing.protocol); setTemplateId(existing.templateId || ''); setSource(existing.source); setFixtures(existing.fixtures || []); setProtocolConfig(existing.protocolConfig || DEFAULT_CONFIG); setLoadedTemplate(null); setBlankChosen(!existing.templateId)
-        if (existing.templateId) void getJudgeProgramTemplate(existing.templateId).then(setLoadedTemplate).catch(() => undefined)
+        baseline.current = JSON.stringify([existing.kind, existing.name, existing.language, existing.protocol, existing.templateId || '', existing.source, existing.fixtures || [], existing.protocolConfig || DEFAULT_CONFIG])
+        if (existing.templateId) {
+          const template = await getJudgeProgramTemplate(existing.templateId)
+          if (generation === readSequence.current) setLoadedTemplate(template)
+        }
+      } else selectKind('standard')
+    }).catch(() => { if (generation === readSequence.current) toast.error('评测程序草稿加载失败，请关闭后重新打开；不会覆盖服务端草稿') })
+      .finally(() => { if (generation === readSequence.current) setBusy(false) })
+  }, [open, catalog, problemId, initialTemplateId, loadTemplate, selectKind, pendingAction])
+
+  const failOrWait = (error: ApiError, pending: PendingProgramAction, message: string) => {
+    if (rejectedRequest(error)) { setActionMessage(error.userMessage || message); return }
+    setPendingAction(pending); setActionMessage('操作结果尚未确认，当前输入已保留。请读取原操作，不要重复执行。')
+  }
+  const saveDraft = async () => {
+    if (busy || draftLock.current || pendingAction || !source.trim() || method === 'dsl') return
+    const submitted = fingerprint, revision = draftsByKind.current.get(kind)?.revision ?? 0
+    const payload = { kind, name: name || catalog?.capabilities[kind]?.title || judgeProgramKindLabel(kind), language, protocol, templateId: templateId || null, templateVersion: selectedTemplateVersion ?? null, source, fixtures, protocolConfig }
+    const pending: PendingProgramAction = { action: 'draft', kind, revision, fingerprint: submitted, dataFingerprint: programDraftFingerprint(payload) }
+    draftLock.current = true; setBusy(true); setActionMessage('')
+    try {
+      const result = await saveJudgeProgramDraft(problemId, { ...payload, templateId: payload.templateId || undefined, templateVersion: payload.templateVersion ?? undefined, expectedRevision: revision })
+      if (!result.ok) { failOrWait(result.error, pending, '草稿未保存，当前输入仍保留'); return }
+      draftsByKind.current.set(kind, result.data)
+      setDraft(result.data); baseline.current = submitted
+      setActionMessage(currentFingerprint.current === submitted ? '评测程序草稿已保存' : '本次草稿已保存，新增修改仍保留')
+    } catch { setPendingAction(pending); setActionMessage('草稿保存结果待确认，请读取原操作；不会重复保存') }
+    finally { draftLock.current = false; setBusy(false) }
+  }
+
+  const recoverAction = async () => {
+    const pending = pendingAction
+    if (!pending || draftLock.current) return
+    draftLock.current = true; setBusy(true)
+    try {
+      if (pending.action === 'draft') {
+        const original = (await listJudgeProgramDrafts(problemId)).find(item => item.kind === pending.kind)
+        if (!original || original.revision !== pending.revision + 1 || programDraftFingerprint(original) !== pending.dataFingerprint) { setActionMessage('尚不能确认本次草稿已保存，当前输入继续保留；请核对原草稿'); return }
+        draftsByKind.current.set(pending.kind, original); setDraft(original); baseline.current = pending.fingerprint
+      } else if (pending.action === 'spec') {
+        const original = (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)
+        if (!original) { setActionMessage('原输入规则尚未找到，请稍后再次读取；不会创建另一份规则'); return }
+        savedSpec.current = { id: original.id, fingerprint: pending.fingerprint }
+      } else if (pending.action === 'version' || pending.action === 'materialize') {
+        const versionId = pending.action === 'materialize' ? (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)?.programVersionId : pending.id
+        const programs = await listJudgePrograms(problemId)
+        const original = programs.flatMap(item => item.versions.map(version => ({ program: item, version }))).find(item => item.version.id === versionId)
+        if (!original) { setActionMessage('原程序版本尚未找到，请稍后再次读取；不会重复创建'); return }
+        setProgram(original.program); setVersionId(original.version.id); versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
+        const checks = await getJudgeProgramVerification(problemId, original.program.id, original.version.id)
+        setVerification(checks.find(item => item.mode === 'preflight') || checks.find(item => item.mode === 'compile') || null)
+      } else if (pending.action === 'verification') {
+        const original = (await getJudgeProgramVerification(problemId, pending.programId, pending.versionId, pending.requestId)).find(item => item.id === pending.requestId && item.mode === pending.mode)
+        if (!original) { setActionMessage('原检查任务尚未找到，请稍后再次读取；不会重新排队'); return }
+        setVerification(original)
+      } else if (pending.action === 'activation') {
+        const original = (await listJudgePrograms(problemId)).find(item => item.id === pending.programId)
+        if (!original || original.currentVersionId !== pending.versionId) { setActionMessage('尚未确认该版本已激活，请继续核对原程序；不会重复执行'); return }
+        setProgram(original)
       }
-      else selectKind('standard')
-    }).catch(() => toast.error('评测程序草稿加载失败'))
-  }, [open, catalog, problemId, initialTemplateId, loadTemplate, selectKind])
-
+      initializationKey.current = `${problemId}:${initialTemplateId || ''}`
+      setPendingAction(null); setActionMessage('原操作结果已确认；当前新增修改仍保留')
+    } catch { setActionMessage('原操作暂时无法读取，结果继续待确认；不会重新提交') }
+    finally { draftLock.current = false; setBusy(false) }
+  }
   useEffect(() => {
-    if (!open || !source.trim() || method === 'dsl') return
-    const timer = window.setTimeout(async () => {
-      const result = await saveJudgeProgramDraft(problemId, { kind, name: name || catalog?.capabilities[kind]?.title, language, protocol, templateId: templateId || undefined, templateVersion: selectedTemplateVersion ?? undefined, source, fixtures, protocolConfig, expectedRevision: draft?.revision })
-      if (result.ok) setDraft(result.data)
-    }, 900)
-    return () => window.clearTimeout(timer)
-  }, [open, kind, name, language, protocol, templateId, source, fixtures, protocolConfig, method])
-
-  useEffect(() => {
-    if (!program || !versionId || !verification || !['queued', 'running'].includes(verification.status)) return
-    const timer = window.setInterval(async () => {
+    if (!open || !program || !versionId || !verification || !['queued', 'running'].includes(verification.status)) return
+    let stopped = false, failures = 0, polls = 0, timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = async () => {
       try {
-        const jobs = await getJudgeProgramVerification(problemId, program.id, versionId)
-        const latest = jobs[0]
-        if (latest) setVerification(latest)
-        if (latest && !['queued', 'running'].includes(latest.status)) await onChanged()
-      } catch {
-        // Transient polling failures retry on the next interval.
+        const jobs = await getJudgeProgramVerification(problemId, program.id, versionId, verification.id)
+        if (stopped) return
+        const original = jobs.find(job => job.id === verification.id)
+        if (!original) { setVerificationReadError('原检查任务暂未找到，请重新读取；不会重新创建'); return }
+        setVerification(original); setVerificationReadError(''); failures = 0
+        if (['queued', 'running'].includes(original.status) && ++polls < 120) timer = setTimeout(refresh, 1500)
+        else if (!['queued', 'running'].includes(original.status)) await onChanged().catch(() => { if (!stopped) setVerificationReadError('检查结果已读取，程序列表刷新失败') })
+      } catch (error) {
+        if (stopped) return
+        setVerificationReadError('原检查状态读取失败，请重新读取；不会重复创建检查任务')
+        if (!(error instanceof ApiError && [401, 403, 404].includes(error.status)) && ++failures <= 3) timer = setTimeout(refresh, failures * 2000)
       }
-    }, 1200)
-    return () => window.clearInterval(timer)
-  }, [program, versionId, verification?.status, problemId, onChanged])
+    }
+    void refresh()
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [open, program, versionId, verification?.id, verification?.status, problemId, onChanged, verificationReload])
 
   const switchLanguage = (next: string) => {
-    if (source.trim() && next !== language && !window.confirm('切换语言会清空当前编辑内容，已有代码草稿仍保存在服务端。确定切换吗？')) return
+    if (source.trim() && next !== language && !window.confirm('切换语言会清空当前编辑内容，未保存的内容将被替换。确定切换吗？')) return
     setLanguage(next); setMethod(next === 'validator-dsl' ? 'dsl' : 'code'); setProtocol(catalog?.capabilities[kind]?.languages[next]?.[0] || protocol); setTemplateId(''); setLoadedTemplate(null); setSource(next === 'validator-dsl' ? DEFAULT_DSL : ''); setFixtures([]); setProtocolConfig(cloneConfig()); setBlankChosen(true)
   }
   const chooseTemplate = (id: string) => {
     const hasContent = Boolean(source.trim() || fixtures.length)
     const modifiedCurrentTemplate = Boolean(selectedTemplate && (source !== selectedTemplate.source || JSON.stringify(fixtures) !== JSON.stringify(selectedTemplate.examples) || JSON.stringify(protocolConfig) !== JSON.stringify(selectedTemplate.protocolConfig || DEFAULT_CONFIG)))
     if ((id !== templateId && hasContent) || modifiedCurrentTemplate) {
-      if (!window.confirm('使用其他模板会替换当前源码、验证样例和数据生成配置。已有代码草稿仍会保留，确定继续吗？')) return
+      if (!window.confirm('使用其他模板会替换当前源码、验证样例和数据生成配置。尚未保存的修改会丢失，确定继续吗？')) return
     }
     void loadTemplate(id)
   }
   const startBlank = () => { setTemplateId(''); setLoadedTemplate(null); setPreviewTemplate(null); setName(''); setSource(language === 'validator-dsl' ? DEFAULT_DSL : ''); setFixtures([]); setProtocolConfig(cloneConfig()); setBlankChosen(true) }
   const resetTemplate = () => { if (selectedTemplate && window.confirm('确定恢复推荐模板内容？')) void loadTemplate(selectedTemplate.id) }
   const restoreTemplateFixtures = () => { if (!selectedTemplate) return; if (JSON.stringify(fixtures) !== JSON.stringify(selectedTemplate.examples) && !window.confirm('当前验证样例将替换为模板示例，确定继续吗？')) return; setFixtures(cloneFixtures(selectedTemplate.examples)) }
-  const upload = async (file?: File) => { if (!file) return; if (file.size > 256 * 1024) return toast.error('源码最大 256 KiB'); if (source.trim() && !window.confirm('上传内容将覆盖当前编辑器，草稿已保存在服务端。继续吗？')) return; setSource(await file.text()) }
+  const upload = async (file?: File) => { if (!file) return; if (file.size > 256 * 1024) return toast.error('源码最大 256 KiB'); if (source.trim() && !window.confirm('上传内容将覆盖当前编辑器，尚未保存的修改会丢失。继续吗？')) return; const before = currentFingerprint.current; try { const next = await file.text(); if (before !== currentFingerprint.current) return toast.error('读取文件期间内容已修改，当前输入保留'); setSource(next) } catch { toast.error('源码读取失败，原输入仍保留') } }
   const updateFixture = (index: number, changes: Partial<Fixture>) => setFixtures(current => current.map((item, position) => position === index ? { ...item, ...changes } : item))
   const addFixture = () => setFixtures(current => [...current, { name: `验证样例 ${current.length + 1}`, stdin: '', ...(kind === 'validator' ? { expectedExitCode: 0 } : kind === 'classifier' ? { expectedSubtasks: [] } : {}) }])
   const addParameter = () => {
@@ -131,76 +224,105 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
     })
   }
   const parseParameterValue = (value: string, type: ParameterRule['type']): string | number | boolean => type === 'boolean' ? value === 'true' : type === 'integer' ? Number.parseInt(value || '0', 10) : type === 'number' ? Number(value || 0) : value
-  const retryVerification = async () => {
-    if (!program || !versionId || !verification) return
-    if (verification.mode === 'compile') { setVerification(null); const result = await compileJudgeProgramVersion(problemId, program.id, versionId); if (result.ok) setVerification(result.data); else toast.error(result.error.userMessage || '重新编译失败') }
-    else { setVerification(null); await preflight() }
-  }
-
   const knownSubtaskIds = useMemo(() => new Set(subtasks.map(item => item.id)), [subtasks])
   const unknownFixtureSubtasks = useMemo(() => kind === 'classifier' ? [...new Set(fixtures.flatMap(item => item.expectedSubtasks || []))].filter(id => !knownSubtaskIds.has(id)) : [], [fixtures, kind, knownSubtaskIds])
 
+  const queueCheck = async (targetProgram: Program, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
+    let pending: PendingProgramAction | null = null
+    try {
+      const requestId = crypto.randomUUID()
+      pending = { action: 'verification', programId: targetProgram.id, versionId: targetVersionId, mode: checkMode, requestId }
+      const result = checkMode === 'compile'
+        ? await compileJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, pending.requestId)
+        : await preflightJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, { fixtures, requestId: pending.requestId })
+      if (!result.ok) { failOrWait(result.error, pending, '检查任务未创建，当前输入仍保留'); return }
+      setVerification(result.data); setActionMessage('原版本已保存，检查任务已进入队列')
+    } catch {
+      if (pending) { setPendingAction(pending); setActionMessage('检查任务创建结果待确认，请读取原操作；不会再次排队') }
+      else setActionMessage('原检查状态读取失败，本次没有创建检查任务')
+    }
+  }
   const createVersion = async () => {
-    setBusy(true)
+    if (busy || draftLock.current || pendingAction) return
+    const submitted = fingerprint, requestId = crypto.randomUUID()
+    let pending: PendingProgramAction = { action: method === 'dsl' ? 'spec' : 'version', id: requestId, fingerprint: submitted }
+    draftLock.current = true; setBusy(true); setActionMessage('')
     try {
       let created: CreatedProgramVersion
       if (method === 'dsl') {
-        let spec: unknown
-        try { spec = JSON.parse(source) } catch { return toast.error('输入规则格式不正确，请检查后重试') }
-        const saved = await createValidatorSpec(problemId, { spec })
-        if (!saved.ok) return toast.error(saved.error.userMessage || 'DSL 保存失败')
-        const materialized = await materializeValidatorSpec(problemId, saved.data.id)
-        if (!materialized.ok) return toast.error(materialized.error.userMessage || 'DSL 生成程序版本失败')
+        let specId = savedSpec.current?.fingerprint === submitted ? savedSpec.current.id : null
+        if (!specId) {
+          let spec: unknown
+          try { spec = JSON.parse(source) } catch { return toast.error('输入规则格式不正确，请检查后重试') }
+          const saved = await createValidatorSpec(problemId, { spec, requestId })
+          if (!saved.ok) { failOrWait(saved.error, pending, '输入规则未保存'); return }
+          specId = saved.data.id; savedSpec.current = { id: specId, fingerprint: submitted }
+        }
+        pending = { action: 'materialize', id: specId, fingerprint: submitted }
+        const materialized = await materializeValidatorSpec(problemId, specId)
+        if (!materialized.ok) { failOrWait(materialized.error, pending, '程序版本未生成'); return }
         created = materialized.data
       } else {
-        const response = await createJudgeProgram(problemId, { kind, name: name || catalog?.capabilities[kind].title, language, protocol, templateId: templateId || undefined, templateVersion: selectedTemplateVersion ?? undefined, source, fixtures, protocolConfig })
-        if (!response.ok) return toast.error(response.error.userMessage || '程序版本创建失败')
-        created = response.data
+        const payload = { requestId, name: name || catalog?.capabilities[kind]?.title, language, protocol, templateId: templateId || undefined, templateVersion: selectedTemplateVersion ?? undefined, source, fixtures, protocolConfig }
+        if (program && program.kind === kind && program.name === payload.name) {
+          const response = await createJudgeProgramVersion(problemId, program.id, payload)
+          if (!response.ok) { failOrWait(response.error, pending, '程序版本未保存'); return }
+          created = { program, version: response.data }
+        } else {
+          const response = await createJudgeProgram(problemId, { ...payload, kind })
+          if (!response.ok) { failOrWait(response.error, pending, '程序版本未保存'); return }
+          created = response.data
+        }
       }
-      setProgram(created.program); setVersionId(created.version.id)
-      const compile = await compileJudgeProgramVersion(problemId, created.program.id, created.version.id)
-      if (!compile.ok) return toast.error(compile.error.userMessage || '编译任务创建失败')
-      setVerification(compile.data); toast.success('版本已保存，Judge 正在编译')
-    } finally { setBusy(false) }
+      versionFingerprint.current = submitted; baseline.current = submitted
+      setProgram(created.program); setVersionId(created.version.id); setVerification(null)
+      await queueCheck(created.program, created.version.id, 'compile')
+    } catch { setPendingAction(pending); setActionMessage('程序操作结果待确认，当前输入仍保留；请读取原操作') }
+    finally { draftLock.current = false; setBusy(false) }
   }
-  const preflight = async () => {
-    if (!program || !versionId) return
-    setBusy(true)
-    try {
-      const fixtureSet = await createJudgeProgramFixtureSet(problemId, program.id, { fixtures })
-      if (!fixtureSet.ok) return toast.error(fixtureSet.error.userMessage || '验证样例保存失败')
-      const result = await preflightJudgeProgramVersion(problemId, program.id, versionId, { fixtureSetId: fixtureSet.data.id })
-      if (!result.ok) return toast.error(result.error.userMessage || '预检任务创建失败')
-      setVerification(result.data)
-    } finally { setBusy(false) }
+  const runCheck = async (checkMode: 'compile' | 'preflight') => {
+    if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
+    draftLock.current = true; setBusy(true)
+    try { await queueCheck(program, versionId, checkMode) }
+    finally { draftLock.current = false; setBusy(false) }
   }
   const activate = async () => {
-    if (!program || !versionId) return
-    setBusy(true)
-    try { const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: versionId }); if (!result.ok) return toast.error(result.error.userMessage || '激活失败'); toast.success('评测程序已激活'); await onChanged(); onClose() } finally { setBusy(false) }
+    if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
+    const pending: PendingProgramAction = { action: 'activation', programId: program.id, versionId }
+    draftLock.current = true; setBusy(true)
+    try {
+      const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: versionId })
+      if (!result.ok) { failOrWait(result.error, pending, '激活未完成'); return }
+      setActionMessage('评测程序已激活')
+      try { await onChanged() } catch { setActionMessage('评测程序已激活，列表刷新失败；请重新读取'); return }
+      onClose()
+    } catch { setPendingAction(pending); setActionMessage('激活结果待确认，请读取原操作；不会重复激活') }
+    finally { draftLock.current = false; setBusy(false) }
   }
-
   const canNext = step < 4
   const nextDisabled = step === 1 && !selectedTemplate && !blankChosen
   const footer = <div className={styles.footer}>
-    <Button variant="secondary" onClick={step ? () => setStep(value => value - 1) : onClose}><ChevronLeft size={16} />{step ? '上一步' : '取消'}</Button>
-    {canNext
-      ? <Button variant="primary" disabled={nextDisabled} onClick={() => setStep(value => value + 1)}>下一步<ChevronRight size={16} /></Button>
-      : !versionId
+    <Button variant="outline" disabled={busy || Boolean(pendingAction) || !source.trim() || method === 'dsl'} onClick={saveDraft}>保存程序草稿</Button>
+    <Button variant="secondary" disabled={busy || Boolean(pendingAction)} onClick={step ? () => setStep(value => value - 1) : onClose}><ChevronLeft size={16} />{step ? '上一步' : '取消'}</Button>
+    {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>读取原操作结果</Button> : canNext
+      ? <Button variant="primary" disabled={busy || nextDisabled} onClick={() => setStep(value => value + 1)}>下一步<ChevronRight size={16} /></Button>
+      : !versionId || fingerprint !== versionFingerprint.current
         ? <Button variant="primary" loading={busy} disabled={!source.trim() || !fixtures.length} onClick={createVersion}>保存版本并编译</Button>
         : verification?.status === 'completed' && verification.mode === 'compile'
-          ? <Button variant="primary" loading={busy} disabled={unknownFixtureSubtasks.length > 0} onClick={preflight}>运行运行规则检查</Button>
+          ? <Button variant="primary" loading={busy} disabled={unknownFixtureSubtasks.length > 0} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
             ? <Button variant="primary" loading={busy} onClick={activate}>人工确认并激活</Button>
             : verification?.status === 'failed'
-              ? <Button variant="primary" loading={busy} onClick={retryVerification}>修正后重新验证</Button>
-              : <Button disabled>评测服务处理中…</Button>}
+              ? <Button variant="primary" loading={busy} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
+              : !verification ? <Button variant="primary" loading={busy} onClick={() => runCheck('compile')}>编译已保存版本</Button> : <Button disabled>评测服务处理中…</Button>}
   </div>
 
-  return <FormDialog isOpen={open} onClose={onClose} title="新增评测程序" description="选择示例 → 修改源码与验证样例 → 完成编译和规则检查 → 人工启用" size="xl" dirty={Boolean(source) && !versionId} loading={busy} footer={footer}>
+  return <FormDialog isOpen={open} onClose={() => { if (!busy && !draftLock.current && !pendingAction) onClose() }} title="新增评测程序" description="选择示例 → 修改源码与验证样例 → 完成编译和规则检查 → 人工启用" size="xl" dirty={dirty} loading={busy} footer={footer}>
+    {actionMessage && <p role="status">{actionMessage}</p>}
+    {verificationReadError && <p role="alert">{verificationReadError}<Button variant="outline" onClick={() => setVerificationReload(value => value + 1)}>读取原检查状态</Button></p>}
     <ol className={styles.steps}>{STEPS.map((label, index) => <li key={label} data-active={step === index} data-done={step > index}><span>{index + 1}</span>{label}</li>)}</ol>
 
-    {step === 0 && <div className={styles.kindGrid}>{Object.entries(catalog?.capabilities || {}).filter(([value]) => judgeMode === 'oi' || value !== 'classifier').map(([value, capability]) => <Button variant={kind === value ? 'primary' : 'outline'} className={styles.kindCard} key={value} onClick={() => selectKind(value as Kind)}><strong>{judgeProgramKindLabel(value)}</strong><span>{judgeProgramCopy(capability.description)}</span></Button>)}</div>}
+    {step === 0 && <div className={styles.kindGrid}>{Object.entries(catalog?.capabilities || {}).filter(([value]) => judgeMode === 'oi' || value !== 'classifier').map(([value, capability]) => <Button variant={kind === value ? 'primary' : 'outline'} className={styles.kindCard} key={value} disabled={busy || Boolean(pendingAction)} onClick={() => { if (value !== kind && dirty && !window.confirm('切换职责会替换当前未保存输入，确定继续吗？')) return; selectKind(value as Kind) }}><strong>{judgeProgramKindLabel(value)}</strong><span>{judgeProgramCopy(capability.description)}</span></Button>)}</div>}
 
     {step === 1 && <div className={styles.section}>
       <div className={styles.fixtureHeader}><div><h3>选择模板或空白开始</h3><p>模板会同时载入源码和验证样例；数据生成程序还会载入参数规则与预设方案。模板不会自动启用。</p></div></div>

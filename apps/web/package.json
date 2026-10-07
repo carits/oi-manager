@@ -6,6 +6,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3001",
     "dev:hmr": "next dev -H 127.0.0.1 -p 3001",
     "dev:prod": "next build && next start -H 127.0.0.1 -p 3000",
+    "prebuild": "node ../../scripts/check-workspace-dependencies.mjs",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "preview:start": "next start -H 127.0.0.1 -p 3000",

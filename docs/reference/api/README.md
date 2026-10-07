@@ -7,23 +7,25 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 
 # HTTP 接口清单
 
-本清单由服务端路由扫描生成。校园业务必须带组织 URL 与有效成员关系；旧学生、教师、学校端点仅作为退役入口，不再承载业务。
+本清单由服务端路由扫描生成。开发分支新增条目先记录真实契约；端点库存与授权由整体门禁核验，以下新增条目不代表已完成真实接口验收。校园业务必须带组织 URL 与有效成员关系；旧学生、教师、学校端点仅作为退役入口，不再承载业务。
 
 共享 Contract 已成为新接口的唯一 DTO 边界。`packages/contracts` 同时声明 HTTP 方法、作用域、请求/查询和成功响应
-Runtime Schema；Server Adapter 在调用 Application Service 前后校验，Web Feature API 在发送请求和消费成功响应时再次校验。
+Runtime Schema；AI 输入检查生成/修复可携带关联编号，原请求仅本人同题可读，重复请求不重复预占 Token；候选紧急采用响应保留实际 Writer 引用，不能把排队当成生效。Server Adapter 在调用 Application Service 前后校验，Web Feature API 在发送请求和消费成功响应时再次校验。
 当前已完成 Auth/Health/Identity，以及 Assignment 进度与人工完成、Blog Discovery、Contest Rating、Solution Review
 相似度和 Training 设计/校验/保存的端到端接入。后续端点只能扩展这一目录和门禁，不得另建 Shared interface
 或页面私有响应类型作为事实源。Training 结构保存成功响应固定为重新读取后的 Design DTO，而非内部 Session 记录。
 
 `pnpm api:auth-audit` 会把本清单中的全部端点与 Express 路由声明、路由挂载认证和
-`scripts/api-public-endpoints.json` 对照。当前 593 个端点中 579 个必须认证，14 个允许匿名访问；
+`scripts/api-public-endpoints.json` 对照。当前 582 个端点中 568 个必须认证，14 个允许匿名访问；
 任何新增匿名端点都必须登记最小公开理由，否则 `pnpm docs:check` 失败。该门禁只证明认证边界，
 本人、同组织、跨组织及各管理员的资源级授权继续由权限矩阵测试证明。
 
 列表上下文与通知一致性约定：团队关联的比赛、训练和题单统一使用 `teamId` 查询参数，并由服务端重新校验当前用户的团队关系；教师读取团队管理邀请时必须同时提供当前 `organizationId`，避免跨学校聚合。通知列表使用真实游标分页，读取接口返回权威 `unreadCount`；客户端不得通过本地减一推断未读数，超过首批 50 条时必须继续分页。
-`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 593 个无会话请求：579 个受保护端点必须返回
+`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 582 个无会话请求：568 个受保护端点必须返回
 401，14 个公开端点必须返回非鉴权、非 5xx 响应。参数统一替换为不存在的审计 ID，写请求使用空对象，
 用于验证认证中间件必须先于业务写入执行。
+
+程序创建、版本创建、输入规则创建、编译与运行规则检查支持请求编号；检查读取的 `requestId` 查询参数仅筛选同题同程序版本的原任务。草稿初次保存使用原编辑版本 `0`，后续使用读取到的原版本，不因后台刷新自动重置。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -79,6 +81,15 @@ Runtime Schema；Server Adapter 在调用 Application Service 前后校验，Web
 | `GET` | `/api/platform/blog-reports/:id` | 填写原因并写平台审计后读取固化证据 |
 | `POST` | `/api/platform/blog-reports/:id/decision` | 处理举报并可隐藏评论、暂停或移除文章 |
 | `PUT` | `/api/platform/blogs/:id/featured` | 平台治理人员设置或退役社区精选 |
+| `GET` | `/api/contributions/me/tasks` | 本人数据贡献与 Hack 源任务统一分页；可按 problemId 过滤，不依赖贡献事件已生成 |
+| `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人原任务及本人提交内容；题目不可访问时仍不泄露关联题目元数据 |
+| `GET` | `/api/platform/contributions/:id` | 平台管理员精确读取原贡献事件，用于核对未知审核或奖励请求；不重复写入 |
+| `GET` | `/api/problems/:id/local-judge-readiness` | 题目管理者只读核对当前正式配置、测试文件及安全更新状态；不代替发布权限或质量认定 |
+| `GET` | `/api/problems/:id/test-set-writers` | 管理者按 requestId 读取本人同题原更新，未找到时保持待确认，不触发写入 |
+| `GET` | `/api/problems/:id/test-set-promotion-jobs/:jobId` | 管理者精确读取同题更新任务，不受最近列表数量限制 |
+| `GET` | `/api/problems/:id/reference-submissions` | 按本题、权限和当前正式数据筛选参考提交，分页返回语言、结果和分数；不返回源码 |
+| `GET` | `/api/contributions/me/tasks` | 本人源任务分页，包括尚无贡献事件和技术失败的任务；技术、采用、认定与奖励分开返回 |
+| `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人 generation 或 hack 任务及本人输入、程序和生成预览；不可访问的题目不暴露标题、内部 ID 或链接 |
 | `GET` | `/api/ratings/me` | 读取本人全部全局/组织 OI、IOI、ACM Rating 账户 |
 | `GET` | `/api/ratings/global/:track` | 分页读取指定 Track 的全局 Rating 榜 |
 | `GET` | `/api/ratings/organizations/:organizationId/:track` | 有效组织成员读取组织 Rating 榜 |
@@ -210,6 +221,7 @@ Runtime Schema；Server Adapter 在调用 Application Service 前后校验，Web
 | `POST` | `/api/platform/contributions/:id/revoke` | 超级管理员撤销已接受贡献；已发 Carits 通过新冲正交易处理 |
 | `POST` | `/api/platform/contributions/:id/retry-reward` | 超级管理员将连续失败的奖励投递审计重入队；仅 `failed` 状态允许 |
 | `GET` | `/api/problems/:id/feature-definitions` | 读取题目 Feature 注册表 |
+| `PUT` | `/api/problems/:id/testdata/selection` | 同题管理权限；以读取基准与关联编号应用所选 ACM 测试点，返回实际 Writer 状态 |
 | `PUT` | `/api/problems/:id/feature-definitions` | 保存最多 128 个声明式 Feature |
 | `GET` | `/api/problems/:id/subtask-rules` | 读取 OI 声明式 Subtask Rule |
 | `PUT` | `/api/problems/:id/subtask-rules` | 保存最多 64 条 Subtask Rule |

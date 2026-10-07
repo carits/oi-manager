@@ -46,6 +46,10 @@ flowchart LR
 - API 提升先启动候选 slot、执行 readiness，再原子切换 Router；旧 API drain 后以 WebSocket 1012 让 Judge 重连。
 - 正式域名 `carits.top` 与 `www.carits.top` 使用 Let's Encrypt TLS；HTTP 返回 308，证书由 certbot timer 自动续期并在成功后校验、reload Nginx。
 
+## 共享 API 契约
+
+`packages/contracts` 统一导出业务请求、响应及纯数据规则；测试数据唯一配对规则由题目领域维护，前后端使用同一实现，不属于新的基础设施服务。开发分支新增题目写任务、本人贡献任务和原请求查询契约，仍落在既有 Problem、Contribution 与 Judge 边界中；不新增 Schema、队列或运行拓扑。具体状态与权限以各领域归属文档为准，当前部署未改变。
+
 ## Server 模块契约
 
 `apps/server/src/modules/<domain>` 是业务规则的唯一落点。`routes/` 仅作为迁移期 HTTP adapter：

@@ -30,7 +30,7 @@ function sendAiError(error: unknown, res: any) {
 problemAiRouter.post('/:id/validator-specs', authenticate, asyncHandler(async (req, res) => {
   try {
     const body = parseContractBody(ProblemContracts.createValidatorSpec, req.body)
-    sendContractData(res, ProblemContracts.createValidatorSpec, await createValidatorSpec({ user: req.user!, problemId: req.params.id, spec: body.spec }), 201)
+    sendContractData(res, ProblemContracts.createValidatorSpec, await createValidatorSpec({ user: req.user!, problemId: req.params.id, spec: body.spec, requestId: body.requestId }), 201)
   } catch (error) { return sendAiError(error, res) }
 }))
 
@@ -56,7 +56,7 @@ problemAiRouter.post('/:id/validator-specs/:specId/materialize', authenticate, a
 problemAiRouter.post('/:id/ai/validator', authenticate, asyncHandler(async (req, res) => {
   try {
     const body = parseContractBody(ProblemContracts.generateAiValidator, req.body)
-    sendContractData(res, ProblemContracts.generateAiValidator, await generateAiValidator({ user: req.user!, problemId: req.params.id, statementId: body.statementId }), 201)
+    sendContractData(res, ProblemContracts.generateAiValidator, await generateAiValidator({ user: req.user!, problemId: req.params.id, statementId: body.statementId, requestId: body.requestId }), 201)
   } catch (error) { return sendAiError(error, res) }
 }, 'Validator 生成失败'))
 
@@ -68,7 +68,7 @@ problemAiRouter.get('/:id/ai/validator/:requestId', authenticate, asyncHandler(a
 problemAiRouter.post('/:id/ai/validator-spec', authenticate, asyncHandler(async (req, res) => {
   try {
     const body = parseContractBody(ProblemContracts.generateAiValidatorSpec, req.body)
-    sendContractData(res, ProblemContracts.generateAiValidatorSpec, await generateAiValidatorSpec({ user: req.user!, problemId: req.params.id, statementId: body.statementId }), 201)
+    sendContractData(res, ProblemContracts.generateAiValidatorSpec, await generateAiValidatorSpec({ user: req.user!, problemId: req.params.id, statementId: body.statementId, requestId: body.requestId }), 201)
   } catch (error) { return sendAiError(error, res) }
 }, 'Validator DSL 生成失败'))
 
@@ -81,8 +81,8 @@ problemAiRouter.post('/:id/ai/validator-spec/:requestId/save', authenticate, asy
 
 problemAiRouter.post('/:id/ai/validator/:requestId/repair', authenticate, asyncHandler(async (req, res) => {
   try {
-    parseContractBody(ProblemContracts.repairAiValidator, req.body || {})
-    sendContractData(res, ProblemContracts.repairAiValidator, await generateAiValidator({ user: req.user!, problemId: req.params.id, parentRequestId: req.params.requestId }), 201)
+    const body = parseContractBody(ProblemContracts.repairAiValidator, req.body || {})
+    sendContractData(res, ProblemContracts.repairAiValidator, await generateAiValidator({ user: req.user!, problemId: req.params.id, parentRequestId: req.params.requestId, requestId: body.requestId }), 201)
   } catch (error) { return sendAiError(error, res) }
 }, 'Validator 修复失败'))
 

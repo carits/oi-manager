@@ -39,6 +39,9 @@ export const uploadProblemTestdata = (problemId: string, files: File[], replace 
   return apiClient.postFile(`/api/problems/${encoded(problemId)}/testdata`, form, { timeout: 120_000 })
 }
 
+export const applyProblemTestdataSelection = (problemId: string, body: EndpointBody<typeof ProblemContracts.applyTestdataSelection>) =>
+  apiClient.mutateContract(ProblemContracts.applyTestdataSelection, `${problemPath(problemId)}/testdata/selection`, body)
+
 export const deleteProblemTestdata = (problemId: string, fileId: string) =>
   apiClient.mutateContract(
     ProblemContracts.deleteTestdata,

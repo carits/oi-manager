@@ -36,6 +36,7 @@ const ProblemEditorMutationShape = {
 };
 
 export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).extend({
+  draftRequestId: z.string().uuid().optional(),
   title: z.string().min(1),
   platform: z.string().trim().min(1).max(50),
 });
@@ -196,6 +197,7 @@ export const ProblemContributionTaskSchema = z.object({
 });
 
 export const ProblemCandidateDataInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   name: z.string().trim().min(1).max(80).default("用户贡献"),
   inputData: z.string().min(1),
   contributionOrganizationId: z.string().min(1).optional(),
@@ -208,6 +210,7 @@ const ProblemGeneratorProfileSchema = z.object({
 });
 
 export const ProblemCandidateGeneratorInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   language: z.enum(["cpp17", "python3"]),
   source: z.string().min(1),
   contributionOrganizationId: z.string().min(1).optional(),
@@ -282,6 +285,7 @@ export const ProblemHackAttemptListSchema = z.object({
 });
 
 export const ProblemHackAttemptInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   inputMode: z.enum(["data", "generator"]),
   inputData: z.string().optional(),
   generatorSource: z.string().optional(),
@@ -458,6 +462,8 @@ export const ProblemStatementVersionMetadataInputSchema = z.object({
 }).refine(value => Object.keys(value).length > 0, "至少提供一个修改字段");
 
 export const ProblemAdminListItemSchema = z.object({
+  judgeConfigurationPresent: z.boolean().optional(),
+  judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
   id: z.string(),
   problemId: z.string(),
   platform: z.string(),
@@ -470,6 +476,7 @@ export const ProblemAdminListItemSchema = z.object({
 }).passthrough();
 
 export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
+  judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
   library: z.enum(["platform", "school"]).optional(),
   visibility: z.enum(["public", "private"]).optional(),
   platform: z.string().optional(),
@@ -492,12 +499,24 @@ export const ProblemTestCasePairSchema = z.object({
   input: z.string().min(1),
   output: z.string().min(1),
   score: z.number().optional(),
+  time: z.string().optional(),
+  memory: z.string().optional(),
+});
+
+const ProblemJudgeGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().optional(),
+  kind: z.enum(['official', 'hack_gate']).optional(),
+  score: z.number(),
+  type: z.enum(['min', 'max', 'sum']),
+  cases: z.array(ProblemTestCasePairSchema),
 });
 
 export const ProblemJudgeSubtaskSchema = z.object({
   id: z.number().int(),
   score: z.number(),
-  type: z.enum(["min", "max", "sum"]),
+  type: z.enum(["min", "max", "sum"]).optional(),
+  groups: z.array(ProblemJudgeGroupSchema).optional(),
   if: z.array(z.number().int()).optional(),
   time: z.string().optional(),
   memory: z.string().optional(),
@@ -526,6 +545,7 @@ export const ProblemJudgeConfigSchema = z.object({
   judge_extra_files: z.array(z.string()).optional(),
   langs: z.array(z.string()).optional(),
   subtasks: z.array(ProblemJudgeSubtaskSchema).optional(),
+  cases: z.array(ProblemTestCasePairSchema).optional(),
 });
 
 export const ProblemJudgeSettingsSchema = z.object({
@@ -538,6 +558,7 @@ export const ProblemJudgeSettingsSchema = z.object({
 });
 
 export const ProblemJudgeSettingsInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   expectedFencingToken: z.number().int().nonnegative().nullable().optional(),
   expectedUpdatedAt: DateTimeWireSchema.optional(),
   problemType: z.string().min(1).optional(),
@@ -569,6 +590,10 @@ export const ProblemCheckerFileSchema = z.object({
 });
 
 export const ProblemTestdataFileSchema = z.object({
+  usedIn: z.array(z.enum(['STABLE', 'EVOLVING'])).default([]),
+  hasPreviousVersionInUse: z.boolean().default(false),
+  isProtected: z.boolean().default(false),
+  source: z.string().default('official'),
   id: z.string(),
   filename: z.string(),
   size: z.number().int().nonnegative(),
@@ -583,6 +608,7 @@ export const ProblemTestdataSchema = z.object({
 });
 
 export const ProblemTestSetSlotSchema = z.object({
+  caseCount: z.number().int().nonnegative().optional(), subtaskCount: z.number().int().nonnegative().optional(),
   problemId: z.string(),
   slot: z.enum(["STABLE", "EVOLVING"]),
   mode: z.enum(["acm", "oi"]),
@@ -613,6 +639,9 @@ export const ProblemTestSetWriterSchema = z.object({
 });
 
 export const ProblemTestSetPromotionJobSchema = z.object({
+  capturedMode: z.enum(['acm', 'oi']).nullable().optional(), capturedCaseCount: z.number().int().nonnegative().nullable().optional(),
+  qualityJobId: z.string().nullable().optional(), qualitySnapshotId: z.string().nullable().optional(),
+  writerId: z.string().nullable().optional(), writerStatus: z.string().nullable().optional(),
   id: z.string(),
   problemId: z.string(),
   status: z.string(),
@@ -708,16 +737,20 @@ export const ProblemTestGraphWorkspaceSchema = z.object({
   source: z.string().optional(),
   updatedAt: DateTimeWireSchema.optional(),
   migrated: z.boolean(),
+  initialSetup: z.boolean().optional(),
   canMigrate: z.boolean().optional(),
   migrationIssues: z.array(z.string()).optional(),
   subtasks: z.array(ProblemTestGraphSubtaskSchema),
   files: z.array(ProblemTestGraphFileSchema),
   pairs: z.array(ProblemTestGraphPairSchema),
+  pairIssues: z.array(z.object({ key: z.string(), kind: z.enum(['missing_input', 'missing_output', 'ambiguous']), filenames: z.array(z.string()) })).default([]),
   unmatchedFiles: z.array(ProblemTestGraphFileSchema.pick({ id: true, filename: true, size: true })),
   testcases: z.array(ProblemTestGraphTestcaseSchema),
+  mutation: z.object({ status: z.enum(['applied', 'queued', 'rejected']), operationId: z.string(), message: z.string() }).optional(),
 });
 
 export const ProblemTestGraphSaveInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   slot: z.enum(["STABLE", "EVOLVING"]).optional(),
   expectedFencingToken: z.number().int().nonnegative(),
   subtasks: z.array(ProblemTestGraphSubtaskSchema),
@@ -992,19 +1025,21 @@ export const JudgeProgramDraftInputSchema = z.object({
   kind: JudgeProgramKindSchema,
   name: z.string().min(1).max(80).optional(),
   programId: z.string().optional(),
-  expectedRevision: z.number().int().positive().optional(),
+  expectedRevision: z.number().int().nonnegative().optional(),
   ...JudgeProgramSourceInputShape,
 });
 export const JudgeProgramCreateInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   kind: JudgeProgramKindSchema,
   name: z.string().min(1).max(80).optional(),
   ...JudgeProgramSourceInputShape,
 });
-export const JudgeProgramVersionCreateInputSchema = z.object(JudgeProgramSourceInputShape);
+export const JudgeProgramVersionCreateInputSchema = z.object({ ...JudgeProgramSourceInputShape, requestId: z.string().uuid().optional() });
 export const JudgeProgramFixtureSetInputSchema = z.object({
   fixtures: z.array(JudgeProgramFixtureInputSchema).min(1).max(50),
 });
 export const JudgeProgramPreflightInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   fixtureSetId: z.string().optional(),
   fixtures: z.array(JudgeProgramFixtureInputSchema).min(1).max(50).optional(),
 });
@@ -1013,7 +1048,7 @@ export const JudgeProgramUpdateInputSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   status: z.literal("archived").optional(),
 }).refine(value => Object.keys(value).length > 0, { message: "至少提供一项更新" });
-export const ValidatorSpecCreateInputSchema = z.object({ spec: z.unknown() }).refine(
+export const ValidatorSpecCreateInputSchema = z.object({ spec: z.unknown(), requestId: z.string().uuid().optional() }).refine(
   value => Object.prototype.hasOwnProperty.call(value, "spec"),
   { message: "spec 不能为空" },
 );
@@ -1036,6 +1071,7 @@ export const DataGenerationCaseInputSchema = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 export const DataGenerationJobCreateInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   sourceMode: z.enum(["generator", "input"]).default("generator"),
   generatorVersionId: z.string().min(1).optional(),
   standardVersionId: z.string().min(1).optional(),
@@ -1061,6 +1097,8 @@ export const DataGenerationJobSchema = z.object({
 });
 export const DataGenerationJobDetailSchema = DataGenerationJobSchema.extend({
   cases: z.array(DataGenerationCaseSchema),
+  adoption: z.object({ operationId: z.string(), status: z.enum(['QUEUED', 'DRAINING', 'APPLYING', 'SUCCEEDED', 'FAILED', 'CANCELLED']), selectedCaseIds: z.array(z.string()) }).nullable().optional(),
+  retry: DataGenerationJobCreateInputSchema.nullable().optional(),
 });
 export const DataGenerationJobPromoteInputSchema = z.object({
   expectedEvolvingFencingToken: z.number().int().nonnegative(),
@@ -1134,6 +1172,7 @@ export const CandidateSelectorDecisionSchema = z.object({
   requiredGain: z.number(),
 });
 export const CandidateSelectorResultSchema = z.object({
+  writerId: z.string().optional(),
   promoted: z.boolean(),
   reason: z.string().optional(),
   graphHash: z.string().optional(),
@@ -1227,6 +1266,7 @@ export const AiValidatorRequestSchema = z.object({
 });
 
 export const AiValidatorGenerateInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   statementId: z.string().min(1).optional(),
 });
 export const AiValidatorSaveInputSchema = z.object({
@@ -1235,6 +1275,7 @@ export const AiValidatorSaveInputSchema = z.object({
 });
 
 export const ProblemJudgeModeTransitionInputSchema = z.object({
+  requestId: z.string().uuid().optional(),
   targetMode: z.enum(["acm", "oi"]),
   slot: z.enum(["STABLE", "EVOLVING"]),
   expectedFencingToken: z.number().int().nonnegative(),
@@ -1344,6 +1385,7 @@ export const ProblemContracts = {
     key: "problem.candidate-generator.create", method: "POST", scope: "context",
     body: ProblemCandidateGeneratorInputSchema, data: ProblemContributionJobResultSchema,
   }),
+  getContributionTask: defineApiEndpoint({ key: 'problem.contribution.get', method: 'GET', scope: 'context', data: ProblemContributionTaskSchema }),
   listHackAttempts: defineApiEndpoint({
     key: "problem.hack-attempts.list", method: "GET", scope: "context",
     query: ProblemHackAttemptListQuerySchema, data: ProblemHackAttemptListSchema,
@@ -1451,13 +1493,29 @@ export const ProblemContracts = {
     key: 'problem.test-set-writer.get', method: 'GET', scope: 'context',
     data: ProblemTestSetWriterSchema,
   }),
+  applyTestdataSelection: defineApiEndpoint({
+    key: 'problem.testdata.apply-selection', method: 'PUT', scope: 'context',
+    body: z.object({ requestId: z.string().uuid().optional(), slot: z.enum(['STABLE', 'EVOLVING']), expectedFencingToken: z.number().int().nonnegative(), pairs: z.array(ProblemTestGraphPairInputSchema) }),
+    data: ProblemTestSetWriterSchema,
+  }),
+  localJudgeReadiness: defineApiEndpoint({
+    key: 'problem.local-judge-readiness', method: 'GET', scope: 'context',
+    data: z.object({ ready: z.boolean(), pending: z.boolean(), checks: z.array(z.object({ code: z.string(), passed: z.boolean(), section: z.enum(['judge', 'testdata']), focus: z.string().optional() })) }),
+  }),
+  getTestSetWriterByRequest: defineApiEndpoint({
+    key: 'problem.test-set-writers.request', method: 'GET', scope: 'context',
+    query: z.object({ requestId: z.string().uuid() }), data: ProblemTestSetWriterSchema.nullable(),
+  }),
+  getTestSetPromotionJob: defineApiEndpoint({
+    key: 'problem.test-set-promotion-jobs.get', method: 'GET', scope: 'context', data: ProblemTestSetPromotionJobSchema,
+  }),
   listTestSetPromotionJobs: defineApiEndpoint({
     key: "problem.test-set-promotion-jobs.list", method: "GET", scope: "context",
     data: z.object({ jobs: z.array(ProblemTestSetPromotionJobSchema) }),
   }),
   captureTestSetPromotion: defineApiEndpoint({
     key: "problem.test-set-promotion-jobs.capture", method: "POST", scope: "context",
-    body: z.object({}), data: ProblemTestSetPromotionCaptureSchema,
+    body: z.object({ requestId: z.string().uuid() }), data: ProblemTestSetPromotionCaptureSchema,
   }),
   completeTestSetPromotion: defineApiEndpoint({
     key: "problem.test-set-promotion-jobs.complete", method: "POST", scope: "context",
@@ -1467,6 +1525,7 @@ export const ProblemContracts = {
     key: "problem.test-graph.get",
     method: "GET",
     scope: "context",
+    query: z.object({ slot: z.enum(['STABLE', 'EVOLVING']).optional() }),
     data: ProblemTestGraphWorkspaceSchema,
   }),
   saveTestGraph: defineApiEndpoint({
@@ -1544,7 +1603,7 @@ export const ProblemContracts = {
   }),
   compileJudgeProgramVersion: defineApiEndpoint({
     key: "judge-program.version.compile", method: "POST", scope: "context",
-    body: z.object({}), data: JudgeProgramVerificationSchema,
+    body: z.object({ requestId: z.string().uuid().optional() }), data: JudgeProgramVerificationSchema,
   }),
   preflightJudgeProgramVersion: defineApiEndpoint({
     key: "judge-program.version.preflight", method: "POST", scope: "context",
@@ -1552,6 +1611,7 @@ export const ProblemContracts = {
   }),
   getJudgeProgramVerification: defineApiEndpoint({
     key: "judge-program.version.verification", method: "GET", scope: "context",
+    query: z.object({ requestId: z.string().uuid().optional() }),
     data: z.array(JudgeProgramVerificationSchema),
   }),
   updateJudgeProgram: defineApiEndpoint({
@@ -1628,7 +1688,7 @@ export const ProblemContracts = {
   }),
   repairAiValidator: defineApiEndpoint({
     key: "problem.ai-validator.repair", method: "POST", scope: "context",
-    body: z.object({}), data: AiValidatorRequestSchema,
+    body: z.object({ requestId: z.string().uuid().optional() }), data: AiValidatorRequestSchema,
   }),
   getAiValidatorRequest: defineApiEndpoint({
     key: "problem.ai-validator.get", method: "GET", scope: "context",

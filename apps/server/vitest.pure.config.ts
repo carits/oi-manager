@@ -1,6 +1,8 @@
+import path from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  resolve: { alias: { '@oi-manager/contracts': path.resolve(__dirname, '../../packages/contracts/src/index.ts') } },
   test: {
     globals: true,
     environment: 'node',
@@ -10,6 +12,9 @@ export default defineConfig({
       'tests/contest-scoring-rules.test.ts',
       'tests/authorization-boundary.test.ts',
       'tests/api-contract-layer.test.ts',
+      'tests/problem-judge-readiness-unit.test.ts',
+      'tests/problem-ai-recovery-unit.test.ts',
+      'tests/contribution-task-unit.test.ts',
     ],
   },
 })

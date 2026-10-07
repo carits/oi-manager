@@ -4,6 +4,34 @@ import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
 const base = `/api/problems/${ids.problem}`
+
+for (const width of [1920, 1440, 1280, 390]) {
+  test(`管理五分区显示真实内容并保持顺序 ${width}px @smoke`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    const errors: string[] = []
+    const serverErrors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('response', response => { if (response.url().includes('/api/') && response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`) })
+    await page.goto(`/platform-admin/problems/${ids.problem}/manage`)
+    const labels = ['题目内容', '评测配置', '测试数据', '数据贡献', '检查与发布']
+    const navigation = page.getByRole('button', { name: /^(题目内容|评测配置|测试数据|数据贡献|检查与发布)$/ })
+    await expect(navigation).toHaveText(labels)
+    await expect(page.getByRole('button', { name: '保存题目内容', exact: true })).toBeVisible()
+    for (const label of labels.slice(1)) {
+      await page.getByRole('button', { name: label, exact: true }).click()
+      await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-current', 'page')
+      if (label === '评测配置') await expect(page.getByRole('button', { name: '保存评测配置', exact: true })).toBeVisible()
+      if (label === '数据贡献') await expect(page.getByRole('region', { name: '反例贡献设置', exact: true })).toBeVisible()
+      if (label === '检查与发布') await expect(page.getByRole('region', { name: '本地评测就绪检查', exact: true })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await page.screenshot({ path: testInfo.outputPath(`manage-${label}-${width}.png`), fullPage: true })
+    }
+    await page.getByRole('button', { name: '题目内容', exact: true }).click()
+    await expect(page.getByRole('button', { name: '保存题目内容', exact: true })).toBeVisible()
+    expect(errors).toEqual([])
+    expect(serverErrors).toEqual([])
+  })
+}
 test.use({ storageState: accounts.platformAdmin.storageState })
 
 for (const width of [1440, 390]) {
@@ -31,19 +59,19 @@ for (const width of [1440, 390]) {
     await statement.fill('# 本页未保存的题面')
     await page.waitForTimeout(1100)
     expect(contentWrites).toHaveLength(0)
-    await page.getByRole('button', { name: '评测设置', exact: true }).click()
+    await page.getByRole('button', { name: '评测配置', exact: true }).click()
     const time = page.locator('input[type=number]').filter({ visible: true }).first()
     await expect(time).toHaveValue('1000')
     await time.fill('2300')
-    await page.getByRole('button', { name: '题面', exact: true }).click()
+    await page.getByRole('button', { name: '题目内容', exact: true }).click()
     await expect(statement).toHaveValue('# 本页未保存的题面')
-    await page.getByRole('button', { name: '评测设置', exact: true }).click()
+    await page.getByRole('button', { name: '评测配置', exact: true }).click()
     await expect(time).toHaveValue('2300')
     await page.getByRole('button', { name: '保存评测配置', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: '评测配置已变化' }).first()).toBeVisible()
     await expect(time).toHaveValue('2300')
-    expect(page.url()).toContain('/edit?')
-    await page.getByRole('button', { name: '题面', exact: true }).click()
+    expect(page.url()).toContain('/manage?')
+    await page.getByRole('button', { name: '题目内容', exact: true }).click()
     await page.getByRole('button', { name: '保存题目内容', exact: true }).click()
     await expect(page.getByRole('main').getByRole('alert').filter({ hasText: '题目已被其他管理员修改' })).toBeVisible()
     await expect(statement).toHaveValue('# 本页未保存的题面')
@@ -86,11 +114,11 @@ test('配置生效不能将别人已修改的内容版本套给旧草稿', async
   await page.goto(`/platform-admin/problems/${ids.problem}/edit`)
   const statement = page.getByPlaceholder('请输入题面内容（支持 Markdown 和 LaTeX）')
   await statement.fill('# 我的未保存题面')
-  await page.getByRole('button', { name: '评测设置', exact: true }).click()
+  await page.getByRole('button', { name: '评测配置', exact: true }).click()
   await page.locator('input[type=number]').filter({ visible: true }).first().fill('2300')
   await page.getByRole('button', { name: '保存评测配置', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '其他管理员修改' })).toBeVisible()
-  await page.getByRole('button', { name: '题面', exact: true }).click()
+  await page.getByRole('button', { name: '题目内容', exact: true }).click()
   await expect(statement).toHaveValue('# 我的未保存题面')
   await page.getByRole('button', { name: '保存题目内容', exact: true }).click()
   await expect.poll(() => submittedVersion).toBe(originalVersion)

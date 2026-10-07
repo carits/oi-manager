@@ -4,7 +4,7 @@ import type { Problem } from '@prisma/client'
 import yazl from 'yazl'
 import { authenticate, type AuthRequest as MiddlewareAuthRequest } from '../middleware/auth'
 import { logger } from '../lib/logger'
-import { sendContractData } from '../lib/api-contract'
+import { parseContractBody, sendContractData, sendContractError } from '../lib/api-contract'
 import {
   cleanupTestdataStaging,
   collectUploadedTestdata,
@@ -20,6 +20,7 @@ import {
 } from '../modules/testdata/testdata-storage'
 import {
   authorizeTestdata,
+  applyTestdataSelection,
   deleteTestdata,
   detectTestdataPairs,
   getTestdataExport,
@@ -68,6 +69,17 @@ testdataRouter.get('/problems/:id/testdata', authenticate, requireView, async (r
   } catch (error) {
     logger.error('get_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
     res.status(500).json({ success: false, message: 'Testdata operation failed' })
+  }
+})
+
+testdataRouter.put('/problems/:id/testdata/selection', authenticate, requireView, async (req: AuthRequest, res, next) => {
+  try {
+    const body = parseContractBody(ProblemContracts.applyTestdataSelection, req.body)
+    sendContractData(res, ProblemContracts.applyTestdataSelection, await applyTestdataSelection(req.user!, req.params.id, body))
+  } catch (error) {
+    if (sendContractError(error, res)) return
+    if (error instanceof TestdataApplicationError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    next(error)
   }
 })
 

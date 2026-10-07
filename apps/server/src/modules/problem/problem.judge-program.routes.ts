@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { ProblemContracts } from '@oi-manager/contracts'
-import { parseContractBody, sendContractData, sendContractError } from '../../lib/api-contract'
+import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramFixtureSet, createJudgeProgramVersion, deleteJudgeProgramDraft, getJudgeProgramCapabilities, getJudgeProgramVerification, JudgeProgramError, listJudgeProgramAuditLogs, listJudgeProgramDrafts, listJudgeProgramFixtureSets, listJudgePrograms, listJudgeProgramTemplates, preflightJudgeProgramVersion, readJudgeProgramTemplate, saveJudgeProgramDraft, updateJudgeProgram } from './problem.judge-program.service'
@@ -83,8 +83,8 @@ problemJudgeProgramRouter.get('/:id/judge-programs/:programId/fixture-sets', aut
 }))
 problemJudgeProgramRouter.post('/:id/judge-programs/:programId/versions/:versionId/compile', authenticate, asyncHandler(async (req, res) => {
   try {
-    parseContractBody(ProblemContracts.compileJudgeProgramVersion, req.body || {})
-    sendContractData(res, ProblemContracts.compileJudgeProgramVersion, await compileJudgeProgramVersion({ user: req.user!, problemId: req.params.id, programId: req.params.programId, versionId: req.params.versionId }), 202)
+    const body = parseContractBody(ProblemContracts.compileJudgeProgramVersion, req.body || {})
+    sendContractData(res, ProblemContracts.compileJudgeProgramVersion, await compileJudgeProgramVersion({ user: req.user!, problemId: req.params.id, programId: req.params.programId, versionId: req.params.versionId, ...body }), 202)
   } catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.post('/:id/judge-programs/:programId/versions/:versionId/preflight', authenticate, asyncHandler(async (req, res) => {
@@ -94,7 +94,10 @@ problemJudgeProgramRouter.post('/:id/judge-programs/:programId/versions/:version
   } catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.get('/:id/judge-programs/:programId/versions/:versionId/verification', authenticate, asyncHandler(async (req, res) => {
-  try { sendContractData(res, ProblemContracts.getJudgeProgramVerification, await getJudgeProgramVerification(req.user!, req.params.id, req.params.programId, req.params.versionId)) }
+  try {
+    const query = parseContractQuery(ProblemContracts.getJudgeProgramVerification, req.query)
+    sendContractData(res, ProblemContracts.getJudgeProgramVerification, await getJudgeProgramVerification(req.user!, req.params.id, req.params.programId, req.params.versionId, query.requestId))
+  }
   catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.patch('/:id/judge-programs/:programId', authenticate, asyncHandler(async (req, res) => {

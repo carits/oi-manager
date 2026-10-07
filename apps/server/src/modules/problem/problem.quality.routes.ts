@@ -8,6 +8,7 @@ import {
   getQualityJob,
   getSlotQuality,
   listSolutionProfiles,
+  listReferenceSubmissions,
   listProblemQualityAssessments,
   listQualityJobs,
   requestQualityEvaluation,
@@ -16,7 +17,7 @@ import {
   updateSolutionProfile,
 } from './problem.quality.service'
 import { ProblemQualityContracts } from '@oi-manager/contracts'
-import { parseContractBody, sendContractData, sendContractError } from '../../lib/api-contract'
+import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 
 export const problemQualityRouter = Router()
 
@@ -52,8 +53,15 @@ problemQualityRouter.get('/:id/quality-evaluation-jobs', authenticate, asyncHand
 }))
 
 problemQualityRouter.get('/:id/quality-evaluation-jobs/:jobId', authenticate, asyncHandler(async (req, res) => {
-  try { res.json({ success: true, data: await getQualityJob(req.user!, req.params.id, req.params.jobId) }) }
+  try { sendContractData(res, ProblemQualityContracts.evaluation, await getQualityJob(req.user!, req.params.id, req.params.jobId)) }
   catch (error) { return sendQualityError(error, res) }
+}))
+
+problemQualityRouter.get('/:id/reference-submissions', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const query = parseContractQuery(ProblemQualityContracts.referenceSubmissions, req.query)
+    sendContractData(res, ProblemQualityContracts.referenceSubmissions, await listReferenceSubmissions(req.user!, req.params.id, query.page, query.q))
+  } catch (error) { return sendQualityError(error, res) }
 }))
 
 problemQualityRouter.get('/:id/solution-profiles', authenticate, asyncHandler(async (req, res) => {

@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), 'src'),
+      '@oi-manager/contracts': path.resolve(process.cwd(), '../../packages/contracts/src/index.ts'),
     },
   },
   test: {

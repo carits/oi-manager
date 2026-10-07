@@ -1,8 +1,9 @@
 'use client'
 
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { problemManagementHref } from '../model/problemManagementRouting'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './PlatformProblemManagementPage.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './PlatformProblemManagementPage.unified.module.css'
@@ -55,9 +56,9 @@ export function PlatformProblemManagementPage() {
   const canManageCredentials = hasAccountCapability(user?.accountRole, 'manage-platform-secrets')
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
 
-  // 从URL参数获取当前tab，默认为 'fetch'
-  const [activeTab, setActiveTab] = useState<'fetch' | 'public' | 'private'>(
-    tabParam === 'private' ? 'public' : (tabParam as 'fetch' | 'public') || 'fetch'
+  // 平台题库统一管理，导入记录作为次级入口。
+  const [activeTab, setActiveTab] = useState<'fetch' | 'public'>(
+    tabParam === 'fetch' ? 'fetch' : 'public'
   )
 
   // 拉取队列状态
@@ -88,20 +89,18 @@ export function PlatformProblemManagementPage() {
   const [publicTotal, setPublicTotal] = useState(0)
   const [publicPageSize, setPublicPageSize] = useState(10)
 
-  // 私有题库
-  const [privateProblems, setPrivateProblems] = useState<Problem[]>([])
-  const [privateLoading, setPrivateLoading] = useState(false)
-  const [privatePage, setPrivatePage] = useState(1)
-  const [privateTotalPages, setPrivateTotalPages] = useState(1)
-  const [privateTotal, setPrivateTotal] = useState(0)
-  const [privatePageSize, setPrivatePageSize] = useState(10)
+
 
   // 筛选
   const [selectedPlatform, setSelectedPlatform] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'draft' | 'published' | 'archived'>('')
+  const [readinessFilter, setReadinessFilter] = useState<'' | 'ready' | 'not_ready' | 'pending'>('')
+  const [problemListError, setProblemListError] = useState('')
+  const listSequence = useRef(0)
 
   // 切换tab时更新URL
-  const handleTabChange = (tab: 'fetch' | 'public' | 'private') => {
+  const handleTabChange = (tab: 'fetch' | 'public') => {
     setActiveTab(tab)
     router.push(`/platform-admin/problems?tab=${tab}`)
   }
@@ -143,6 +142,7 @@ export function PlatformProblemManagementPage() {
 
   // 加载公共题库
   const fetchPublicProblems = async () => {
+    const request = ++listSequence.current
     try {
       setPublicLoading(true)
       const result = await listPlatformManagedProblems({
@@ -151,36 +151,24 @@ export function PlatformProblemManagementPage() {
         pageSize: publicPageSize,
         ...(selectedPlatform ? { platform: selectedPlatform } : {}),
         ...(searchKeyword ? { keyword: searchKeyword } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(readinessFilter ? { judgeReadiness: readinessFilter } : {}),
       })
+      if (request !== listSequence.current) return
+      setProblemListError('')
       setPublicProblems(result.data)
       setPublicTotalPages(result.totalPages)
       setPublicTotal(result.total)
     } catch (error) {
+      if (request !== listSequence.current) return
       console.error('Failed to fetch public problems:', error)
+      setProblemListError('题库列表读取失败，请重新读取；已有记录保留。')
     } finally {
-      setPublicLoading(false)
+      if (request === listSequence.current) setPublicLoading(false)
     }
   }
 
-  // 加载私有题库
-  const fetchPrivateProblems = async () => {
-    try {
-      setPrivateLoading(true)
-      const result = await listPlatformManagedProblems({
-        visibility: 'private',
-        page: privatePage,
-        pageSize: privatePageSize,
-        ...(searchKeyword ? { keyword: searchKeyword } : {}),
-      })
-      setPrivateProblems(result.data)
-      setPrivateTotalPages(result.totalPages)
-      setPrivateTotal(result.total)
-    } catch (error) {
-      console.error('Failed to fetch private problems:', error)
-    } finally {
-      setPrivateLoading(false)
-    }
-  }
+
 
   // ==================== 操作 ====================
 
@@ -253,16 +241,16 @@ export function PlatformProblemManagementPage() {
   const handleDeleteProblem = async (problemId: string) => {
     setConfirmState({
       id: problemId,
-      message: '确定删除此题目？此操作不可恢复。',
+      message: '确定归档此题目？归档后不再供业务选题使用，历史提交与评测事实保留。',
       action: async () => {
         try {
           const result = await archivePlatformManagedProblem(problemId)
           if (!result.ok) throw result.error
           if (activeTab === 'public') fetchPublicProblems()
-          else if (activeTab === 'private') fetchPrivateProblems()
+
         } catch (error) {
           console.error('Failed to delete problem:', error)
-          toast.error('删除失败')
+          toast.error('归档失败')
         }
       }
     })
@@ -285,21 +273,20 @@ export function PlatformProblemManagementPage() {
   // ==================== Effects ====================
 
   useEffect(() => {
-    if (canManageCredentials) fetchConfig()
-    fetchJobs()
-  }, [canManageCredentials])
+    if (activeTab === 'fetch' && canManageCredentials) fetchConfig()
+  }, [canManageCredentials, activeTab])
   // 从 localStorage 恢复平台选择（SSR 安全）
   useEffect(() => {
     const saved = localStorage.getItem('oj-fetch-platform')
     if (saved && saved !== fetchPlatform) setFetchPlatform(saved)
   }, [])
   useEffect(() => {
-    if (canManageCredentials) fetchConfig()
+    if (activeTab === 'fetch' && canManageCredentials) fetchConfig()
     localStorage.setItem('oj-fetch-platform', fetchPlatform)
-  }, [canManageCredentials, fetchPlatform])
-  useEffect(() => { if (activeTab === 'public') fetchPublicProblems() }, [activeTab, publicPage, publicPageSize, selectedPlatform, searchKeyword])
-  useEffect(() => { if (activeTab === 'private') fetchPrivateProblems() }, [activeTab, privatePage, privatePageSize, searchKeyword])
-  useEffect(() => { if (activeTab === 'fetch') fetchJobs() }, [jobsPage, jobsPageSize, jobsPlatformFilter, jobsStatusFilter])
+  }, [canManageCredentials, fetchPlatform, activeTab])
+  useEffect(() => { if (activeTab === 'public') void fetchPublicProblems(); return () => { listSequence.current++ } }, [activeTab, publicPage, publicPageSize, selectedPlatform, searchKeyword, statusFilter, readinessFilter])
+
+  useEffect(() => { if (activeTab === 'fetch') fetchJobs() }, [activeTab, jobsPage, jobsPageSize, jobsPlatformFilter, jobsStatusFilter])
 
   // 自动刷新任务列表
   useEffect(() => {
@@ -363,6 +350,8 @@ export function PlatformProblemManagementPage() {
                 <TableHeaderCell className={unifiedStyles.u6}>题号</TableHeaderCell>
                 <TableHeaderCell className={unifiedStyles.u6}>标题</TableHeaderCell>
                 {showPlatform && <TableHeaderCell className={unifiedStyles.u6}>来源</TableHeaderCell>}
+                <TableHeaderCell className={unifiedStyles.u6}>发布状态</TableHeaderCell>
+                <TableHeaderCell className={unifiedStyles.u6}>本地评测</TableHeaderCell>
                 <TableHeaderCell className={unifiedStyles.u6}>操作</TableHeaderCell>
               </TableRow>
             </TableHead>
@@ -376,14 +365,16 @@ export function PlatformProblemManagementPage() {
                       <Button variant="ghost" type="button" onClick={() => router.push(`/platform-admin/problems/${problem.id}`)} className={unifiedStyles.u8}>{problem.title}</Button>
                     </TableCell>
                     {showPlatform && <TableCell className={unifiedStyles.u9}>{source}</TableCell>}
+                    <TableCell>{problem.status === 'published' ? '已发布' : problem.status === 'draft' ? '草稿' : problem.status === 'archived' ? '已归档' : '状态待确认'}</TableCell>
+                    <TableCell><Button variant="ghost" onClick={() => router.push(problemManagementHref('/platform-admin', problem.id, { section: 'publish', focus: 'checks' }))}>{problem.judgeReadiness === 'ready' ? '已就绪' : problem.judgeReadiness === 'pending' ? '等待数据更新' : problem.judgeReadiness === 'not_ready' ? '条件未齐全' : problem.judgeConfigurationPresent ? '检查就绪情况' : '尚未配置'}</Button></TableCell>
                     <TableCell className={unifiedStyles.u7}>
                       <div className={unifiedStyles.u10}>
                         <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${problem.id}`)}>查看</Button>
-                        <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${problem.id}/edit`)}>编辑</Button>
+                        <Button variant="secondary" size="sm" onClick={() => router.push(problemManagementHref('/platform-admin', problem.id, { returnTo: '/platform-admin/problems?tab=public' }))}>编辑</Button>
                         {showRefetch && problem.ojBindings && (
                           <Button variant="primary" size="sm" onClick={() => handleRefetchProblem(problem)}>重新拉取</Button>
                         )}
-                        <Button variant="danger" size="sm" onClick={() => handleDeleteProblem(problem.id)}>删除</Button>
+                        <Button variant="danger" size="sm" onClick={() => handleDeleteProblem(problem.id)}>归档</Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -413,7 +404,7 @@ export function PlatformProblemManagementPage() {
 
         {/* Tab 切换 */}
         <div className={unifiedStyles.u13}>
-          <Button variant="ghost" className={unifiedStyles.tabButton} data-active={activeTab === 'fetch'} onClick={() => handleTabChange('fetch')}>拉取队列</Button>
+          <Button variant="ghost" className={unifiedStyles.tabButton} data-active={activeTab === 'fetch'} onClick={() => handleTabChange('fetch')}>导入记录</Button>
           <Button variant="ghost" className={unifiedStyles.tabButton} data-active={activeTab === 'public'} onClick={() => handleTabChange('public')}>平台题库</Button>
         </div>
 
@@ -564,16 +555,18 @@ export function PlatformProblemManagementPage() {
             <div className={unifiedStyles.u35}>
               <div>
                 <label className={unifiedStyles.u17}>平台</label>
-                <Select aria-label="选择" value={selectedPlatform} onChange={(e) => setSelectedPlatform(e.target.value)} className={unifiedStyles.filterSelect}>
+                <Select aria-label="选择" value={selectedPlatform} onChange={(e) => { setSelectedPlatform(e.target.value); setPublicPage(1) }} className={unifiedStyles.filterSelect}>
                   {OJ_PLATFORMS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </Select>
               </div>
               <div className={unifiedStyles.u36}>
                 <label className={unifiedStyles.u17}>搜索</label>
-                <Input type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} placeholder="搜索题号或标题..."
+                <Input type="text" value={searchKeyword} onChange={(e) => { setSearchKeyword(e.target.value); setPublicPage(1) }} placeholder="搜索题号或标题..."
                   className={unifiedStyles.u37} />
               </div>
-              <Button variant="ghost" onClick={() => { setSelectedPlatform(''); setSearchKeyword('') }}
+              <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => { setReadinessFilter(event.target.value as typeof readinessFilter); setPublicPage(1) }}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
+              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => { setStatusFilter(event.target.value as typeof statusFilter); setPublicPage(1) }}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
+              <Button variant="ghost" onClick={() => { setSelectedPlatform(''); setSearchKeyword(''); setStatusFilter(''); setPublicPage(1) }}
                 className={unifiedStyles.u28}>
                 重置
               </Button>
@@ -582,31 +575,12 @@ export function PlatformProblemManagementPage() {
                 + 新建题目
               </Button>
             </div>
+            {problemListError && <p role="alert">{problemListError}<Button variant="ghost" onClick={() => void fetchPublicProblems()}>重新读取</Button></p>}
             {renderProblemTable(publicProblems, publicLoading, publicPage, publicTotalPages, publicTotal, publicPageSize, setPublicPage, setPublicPageSize, true, true)}
           </div>
         )}
 
-        {/* ==================== 私有题库 Tab ==================== */}
-        {activeTab === 'private' && (
-          <div>
-            <div className={unifiedStyles.u35}>
-              <div className={unifiedStyles.u36}>
-                <label className={unifiedStyles.u17}>搜索</label>
-                <Input type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} placeholder="搜索题号或标题..."
-                  className={unifiedStyles.u38} />
-              </div>
-              <Button variant="ghost" onClick={() => setSearchKeyword('')}
-                className={unifiedStyles.u28}>
-                重置
-              </Button>
-              <Button variant="ghost" onClick={() => router.push('/platform-admin/problems/new')}
-                className={unifiedStyles.u24}>
-                + 新建题目
-              </Button>
-            </div>
-            {renderProblemTable(privateProblems, privateLoading, privatePage, privateTotalPages, privateTotal, privatePageSize, setPrivatePage, setPrivatePageSize, false, false)}
-          </div>
-        )}
+
       </div>
 
       <ConfirmModal

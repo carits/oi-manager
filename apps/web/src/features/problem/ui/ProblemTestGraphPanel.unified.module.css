@@ -44,7 +44,7 @@
 .groupCase strong, .groupCase span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupCase span { color: var(--text-secondary); font-size: var(--text-xs); }
 .poolToolbar { display: grid; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border); }
-.unregistered { display: grid; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--warning-light); font-size: var(--text-xs); }
+.unregistered { max-height: 240px; overflow-y: auto; display: grid; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--warning-light); font-size: var(--text-xs); }
 .unregistered span, .unregistered small, .unmatched { overflow: hidden; color: var(--text-secondary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
 .unmatched { padding: var(--space-2); border-left: 3px solid var(--warning); background: var(--bg-muted); }
 .testcaseCard { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); }

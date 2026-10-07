@@ -5,6 +5,7 @@ import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest
 import { createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
 import { createTestProblem } from './helpers/problemListHelpers'
+import { ensureInitialTestSetSlots } from '../src/modules/problem/problem.testset-slot.service'
 
 const app = createTestApp()
 
@@ -12,11 +13,22 @@ describe('bounded Candidate HTTP boundary', () => {
   let manager: Awaited<ReturnType<typeof createTestUser>>, student: Awaited<ReturnType<typeof createTestUser>>, problem: Awaited<ReturnType<typeof createTestProblem>>
   beforeEach(async () => {
     manager = await createTestUser({ accountRole: 'platform_admin' }); student = await createTestUser({ organization: { role: 'student' } }); problem = await createTestProblem({ ownerId: manager.user.id, title: 'Candidate API 测试题' })
+    await prisma.problem.update({ where: { id: problem.id }, data: { dataContributionEnabled: true, judgeConfig: 'mode: acm\nchecker_type: default\ncases: []\n' } })
     for (const kind of ['standard', 'validator']) {
       const programId = crypto.randomUUID(), versionId = crypto.randomUUID()
       await prisma.problemJudgeProgram.create({ data: { id: programId, problemId: problem.id, kind, name: kind, language: 'cpp17', currentVersionId: versionId, createdBy: manager.user.id } })
       await prisma.problemJudgeProgramVersion.create({ data: { id: versionId, programId, problemId: problem.id, versionNumber: 1, language: 'cpp17', source: 'int main(){return 0;}', sourceSha256: kind.repeat(32).slice(0, 64), compileStatus: 'passed', lifecycleStatus: 'active', protocol: kind === 'standard' ? 'oj.standard/v1' : 'oj.validator/v1', activatedAt: new Date(), createdBy: manager.user.id } })
     }
+    await ensureInitialTestSetSlots(problem.id, manager.user.id)
+  })
+
+  it('未开启贡献时拒绝提交，不因程序可用而绕过开关', async () => {
+    await prisma.problem.update({ where: { id: problem.id }, data: { dataContributionEnabled: false } })
+    const client = createAuthenticatedRequest(app, generateTokenFromUser({ ...student.user, workspaceMode: 'personal' }))
+    const response = await client.post(`/api/problems/${problem.id}/candidates/data`).send({ inputData: '1 2\n' })
+    expect(response.status).toBe(409)
+    expect(response.body.code).toBe('CONTRIBUTION_DISABLED')
+    expect(await prisma.problemDataGenerationJob.count({ where: { problemId: problem.id } })).toBe(0)
   })
 
   it('lets a submit-capable user contribute while keeping the management pool private', async () => {

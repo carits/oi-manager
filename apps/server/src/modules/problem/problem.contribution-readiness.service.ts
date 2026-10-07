@@ -1,3 +1,6 @@
+import fs from 'fs'
+import path from 'path'
+import { testSetSlotAbsolutePath } from './problem.testset-slot.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canModifyProblem, canViewProblem } from './problem.access'
@@ -76,7 +79,7 @@ async function assetStatus(problemId: string, kind: AssetKind, active: Awaited<R
 export async function resolveContributionContext(user: JwtPayload, problemId: string) {
   const problem = await prisma.problem.findUnique({
     where: { id: problemId },
-    include: { TestSetSlots: { where: { slot: { in: ['EVOLVING', 'STABLE'] } }, select: { slot: true, judgeConfig: true } } },
+    include: { TestSetSlots: { where: { slot: { in: ['EVOLVING', 'STABLE'] } }, select: { slot: true, judgeConfig: true, materializedPath: true } } },
   })
   if (!problem) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const canManage = canModifyProblem(user, problem)
@@ -85,7 +88,17 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
 
   const selectedSlot = problem.TestSetSlots.find(item => item.slot === 'EVOLVING') || problem.TestSetSlots.find(item => item.slot === 'STABLE')
   const judgeConfig = selectedSlot?.judgeConfig || problem.judgeConfig || ''
-  const mode = resolveJudgeMode(parseJudgeConfig(judgeConfig))
+  const parsedConfig = parseJudgeConfig(judgeConfig)
+  const mode = resolveJudgeMode(parsedConfig)
+  const checkerType = String(parsedConfig.checker_type ?? parsedConfig.checkerType ?? 'default').toLowerCase()
+  const checkerName = typeof parsedConfig.checker === 'string' ? parsedConfig.checker : parsedConfig.checker?.file
+  let checkerReady = ['default', 'strict'].includes(checkerType) && !checkerName
+  if (selectedSlot && typeof checkerName === 'string' && checkerName) {
+    try {
+      const root = testSetSlotAbsolutePath(problemId, selectedSlot), file = path.resolve(root, checkerName)
+      checkerReady = file.startsWith(root + path.sep) && (await fs.promises.stat(file)).isFile()
+    } catch { checkerReady = false }
+  }
   const [standardProgram, validatorProgram, classifierProgram, hackConfig, corpus, validatorSpec, subtaskReadiness] = await Promise.all([
     resolveActiveProgramVersion(problemId, 'standard'),
     resolveActiveProgramVersion(problemId, 'validator'),
@@ -109,10 +122,13 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
         : validatorBase
 
   const blockers: Array<{ code: string; message: string }> = []
+  if (!canManage && !problem.dataContributionEnabled) blockers.push({ code: 'CONTRIBUTION_DISABLED', message: '当前题目未开启数据贡献' })
+  if (!selectedSlot || !judgeConfig.trim()) blockers.push({ code: 'TESTDATA_NOT_READY', message: '当前题目尚未配置可用评测数据' })
+  if (!checkerReady) blockers.push({ code: 'CHECKER_NOT_READY', message: '当前题目的答案检查程序不可用' })
   if (!canManage && problem.status !== 'published') blockers.push({ code: 'CONTRIBUTION_NOT_AVAILABLE', message: '当前题目尚未发布，暂不能贡献数据' })
   if (!standardProgram) blockers.push({ code: 'STD_NOT_ACTIVE', message: '当前题目尚未启用标准答案程序' })
   if (!validatorProgram) blockers.push({ code: 'VALIDATOR_NOT_ACTIVE', message: '当前题目尚未启用输入校验规则' })
-  if (!canManage && mode === 'oi' && subtaskReadiness.length > 0 && subtaskReadiness.every(item => item.contributionMode === 'closed')) {
+  if (!canManage && mode === 'oi' && (subtaskReadiness.length === 0 || subtaskReadiness.every(item => item.contributionMode === 'closed'))) {
     blockers.push({ code: 'WRONG_CORPUS_REQUIRED', message: '当前题目正在建立错误程序样本，暂时无法可靠评估新增数据价值' })
   }
 

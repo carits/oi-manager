@@ -107,6 +107,61 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('click', protectLink, true)
   }, [hasUnsavedChanges])
 
+  useEffect(() => {
+    const originalPush = window.history.pushState
+    const originalReplace = window.history.replaceState
+    const indexKey = '__oiUnsavedIndex'
+    let index = typeof window.history.state?.[indexKey] === 'number' ? window.history.state[indexKey] : 0
+    let currentHref = window.location.href
+    let restoring = false
+    let targetDelta = 0
+    const push: History['pushState'] = function (data, unused, url) {
+      const next = index + 1
+      originalPush.call(window.history, { ...data, [indexKey]: next }, unused, url)
+      index = next
+      currentHref = window.location.href
+    }
+    const replace: History['replaceState'] = function (data, unused, url) {
+      originalReplace.call(window.history, { ...data, [indexKey]: index }, unused, url)
+      currentHref = window.location.href
+    }
+    originalReplace.call(window.history, { ...window.history.state, [indexKey]: index }, '', currentHref)
+    window.history.pushState = push
+    window.history.replaceState = replace
+    const protectHistory = (event: PopStateEvent) => {
+      if (restoring) {
+        event.stopImmediatePropagation()
+        restoring = false
+        const delta = targetDelta
+        setPending({ kind: 'action', run: () => window.history.go(delta) })
+        return
+      }
+      const destination = window.location.href
+      const nextIndex = typeof event.state?.[indexKey] === 'number' ? event.state[indexKey] : index - 1
+      const oldPath = new URL(currentHref).pathname
+      const newPath = new URL(destination).pathname
+      const internalSection = oldPath === newPath && new RegExp('problems/[^/]+/manage$').test(oldPath)
+      if (dirtyScopeVersions.current.size === 0 || bypass.current || internalSection) {
+        index = nextIndex
+        currentHref = destination
+        return
+      }
+      const delta = nextIndex - index
+      if (!delta) return
+      // Restore before Next sees the pop event; keeping the mounted editor preserves its drafts.
+      event.stopImmediatePropagation()
+      restoring = true
+      targetDelta = delta
+      window.history.go(-delta)
+    }
+    window.addEventListener('popstate', protectHistory, true)
+    return () => {
+      window.removeEventListener('popstate', protectHistory, true)
+      if (window.history.pushState === push) window.history.pushState = originalPush
+      if (window.history.replaceState === replace) window.history.replaceState = originalReplace
+    }
+  }, [])
+
   const value = useMemo(() => ({ hasUnsavedChanges, setDirty, requestNavigation, requestAction }), [hasUnsavedChanges, requestAction, requestNavigation, setDirty])
   return <UnsavedChangesContext.Provider value={value}>
     {children}

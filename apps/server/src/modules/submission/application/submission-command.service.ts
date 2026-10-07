@@ -9,6 +9,7 @@ import {
 } from '../../../lib/idempotency'
 import { findUsableProblemByExternalId } from '../../problem/problem.access'
 import { ensureInitialTestSetSlots } from '../../problem/problem.testset-slot.service'
+import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
 import {
   createQueuedSubmissionWithRun,
   rejudgeSubmissionWithRun,
@@ -98,7 +99,10 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
       `problem-submit:${context.userId}`,
       input.idempotencyKey || null,
       fingerprint,
-      () => createQueuedSubmissionWithRun({
+      async () => {
+        const readiness = await getLocalJudgeReadiness(problem.id, stable.fencingToken)
+        if (!readiness.ready) throw new SubmissionCommandError(409, readiness.pending ? 'TEST_SET_UPDATE_PENDING' : 'LOCAL_JUDGE_NOT_CONFIGURED', readiness.pending ? '评测数据正在安全更新，请稍后再提交' : '当前配置或正式测试文件尚未准备完整，请联系题目管理员')
+        return createQueuedSubmissionWithRun({
         userId: context.userId,
         workspaceScope: context.workspaceScope,
         organizationId: context.organizationId || null,
@@ -116,7 +120,8 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
         testSetGraphHash: stable?.graphHash || null,
         judgeConfigHash: stable?.judgeConfigHash || null,
         ...submissionIo,
-      }, { requestedBy: context.userId }),
+        }, { requestedBy: context.userId })
+      },
     )
   } catch (error) {
     if (error instanceof IdempotencyConflictError) {

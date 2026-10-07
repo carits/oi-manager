@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
 import collisionStyles from './JudgeSettingsTab.collision.module.css'
@@ -19,6 +20,7 @@ import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
   getProblemJudgeSettings,
   getProblemTestSetWriter,
+  getProblemTestSetWriterByRequest,
   deleteProblemChecker,
   listProblemCheckers,
   listProblemTestdata,
@@ -52,6 +54,9 @@ interface JudgeSettingsTabProps {
   onTimeLimitChange: (v: string) => void
   onMemoryLimitChange: (v: string) => void
   onApplied?: (updatedAt: string) => void
+  managementSection?: 'judge' | 'testdata' | 'contributions' | 'publish'
+  active?: boolean
+  focus?: string
 }
 
 export type JudgeSaveOutcome = { status: 'applied' | 'queued' | 'rejected' | 'unknown'; message: string; operationId?: string | null }
@@ -73,9 +78,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     onTimeLimitChange,
     onMemoryLimitChange,
     onApplied,
+    managementSection,
+    active = true,
+    focus,
   }: JudgeSettingsTabProps, ref) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const managementRoot = useRef<HTMLDivElement>(null)
   const initialConfigRef = useRef<string>('')
 
   // ==================== 状态 ====================
@@ -83,19 +92,46 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [saveOutcome, setSaveOutcome] = useState<JudgeSaveOutcome | null>(null)
   const baseRef = useRef<{ updatedAt: string; fencingToken: number | null } | null>(null)
   const baselineFingerprintRef = useRef('')
+  const saveRequestId = useRef('')
   const [configRevision, setConfigRevision] = useState(0)
   const [graphVisited, setGraphVisited] = useState(false)
+  const [testdataVisited, setTestdataVisited] = useState(false)
+  const [hackVisited, setHackVisited] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [activeTab, setActiveTab] = useState<'basic' | 'data' | 'testdata' | 'assets' | 'hack'>('basic')
+  const [legacyTab, setActiveTab] = useState<'basic' | 'data' | 'testdata' | 'assets' | 'hack'>('basic')
   const [testGraphDirty, setTestGraphDirty] = useState(false)
   const [yamlCollapsed, setYamlCollapsed] = useState(true)
 
   // 基础配置
   const [problemType, setProblemType] = useState('default')
   const [judgeMode, setJudgeMode] = useState<'acm' | 'oi'>('acm')
+  const activeTab = managementSection === 'judge' ? 'basic' : managementSection === 'testdata' ? (judgeMode === 'oi' ? 'data' : 'testdata') : managementSection === 'contributions' ? 'hack' : managementSection === 'publish' ? 'assets' : legacyTab
+  useEffect(() => {
+    if (managementSection === 'testdata' && judgeMode === 'oi') setGraphVisited(true)
+    if (managementSection === 'testdata' && judgeMode === 'acm') setTestdataVisited(true)
+    if (managementSection === 'contributions') setHackVisited(true)
+  }, [managementSection, judgeMode])
+  useEffect(() => {
+    const root = managementRoot.current
+    if (!active || loading || !focus || !root) return
+    let frame = 0, observer: MutationObserver | undefined
+    const locate = () => {
+      const target = Array.from(root.querySelectorAll<HTMLElement>('[data-management-focus]')).find(item => item.dataset.managementFocus === focus && item.getClientRects().length > 0)
+      if (!target) return
+      observer?.disconnect()
+      frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'auto' }))
+    }
+    observer = new MutationObserver(locate)
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
+    locate()
+    return () => { observer?.disconnect(); cancelAnimationFrame(frame) }
+  }, [active, loading, focus, managementSection])
   const [loadedJudgeMode, setLoadedJudgeMode] = useState<'acm' | 'oi'>('acm')
   const [pendingJudgeMode, setPendingJudgeMode] = useState<'acm' | 'oi' | null>(null)
   const [transitioningMode, setTransitioningMode] = useState(false)
+  const [modeOutcome, setModeOutcome] = useState<{ status: string; message: string } | null>(null)
+  const modeLock = useRef(false), configFingerprintRef = useRef('')
+  const modeRequest = useRef<{ id: string; target: 'acm' | 'oi'; fence: number; fingerprint: string } | null>(null)
   const [checkerType, setCheckerType] = useState('default')
   const [ignoreTrailingSpace, setIgnoreTrailingSpace] = useState(true)
   const [fileioPrefix, setFileioPrefix] = useState('')
@@ -122,8 +158,12 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // 测试数据
   const [testdataFiles, setTestdataFiles] = useState<TestdataFile[]>([])
+  const [testdataLoaded, setTestdataLoaded] = useState(false)
+  const [testdataLoadError, setTestdataLoadError] = useState(false)
   const [testdataPairs, setTestdataPairs] = useState<TestCasePair[]>([])
   const [uploading, setUploading] = useState(false)
+  const uploadLock = useRef(false)
+  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
   const [deletingFile, setDeletingFile] = useState<string | null>(null)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -136,20 +176,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [stagedPairs, setStagedPairs] = useState<TestCasePair[]>([])
 
   // 从 File[] 自动检测配对
-  const detectPairs = (files: File[]): TestCasePair[] => {
-    const pairs: TestCasePair[] = []
-    const inFiles = files.filter(f => f.name.endsWith('.in'))
-    for (const inFile of inFiles) {
-      const baseName = inFile.name.replace(/\.in$/, '')
-      const outFile = files.find(f => f.name === `${baseName}.out`)
-      const ansFile = files.find(f => f.name === `${baseName}.ans`)
-      const outputFile = outFile || ansFile
-      if (outputFile) {
-        pairs.push({ input: inFile.name, output: outputFile.name })
-      }
-    }
-    return pairs
-  }
+  const detectPairs = (files: File[]): TestCasePair[] => inspectTestdataPairs(files.map(file => file.name)).pairs
 
   // ==================== 构建配置对象 ====================
 
@@ -246,10 +273,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
   }, [problemId])
 
-  const fetchJudgeConfig = async () => {
+  const fetchJudgeConfig = async (expectedFingerprint?: string) => {
     try {
       setLoading(true)
       const data = await getProblemJudgeSettings(problemId)
+      if (expectedFingerprint && configFingerprintRef.current !== expectedFingerprint) { setModeOutcome({ status: 'applied', message: '赛制已更新，但读取期间有新增修改；输入保留，请核对后重新读取' }); return }
       if (data) {
         const { config, problemType: pt, timeLimit: tl, memoryLimit: ml } = data
         baseRef.current = { updatedAt: data.updatedAt, fencingToken: data.expectedFencingToken }
@@ -349,7 +377,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const data = await listProblemTestdata(problemId)
       setTestdataFiles(data.files)
       setTestdataPairs(data.pairs)
+      setTestdataLoaded(true)
+      setTestdataLoadError(false)
     } catch (error) {
+      setTestdataLoadError(true)
       console.error('Failed to fetch testdata:', error)
     }
   }
@@ -384,11 +415,14 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       setSaveOutcome(outcome)
       return outcome
     }
-    if (!baseRef.current || saving || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown') {
+    if (!baseRef.current || saving || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '') || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown') {
       return { status: 'rejected', message: '请先核对当前加载或更新状态' } as JudgeSaveOutcome
     }
     const submittedFingerprint = JSON.stringify(buildConfig(subtasksOverride))
     const base = { ...baseRef.current }
+    const requestId = crypto.randomUUID()
+    saveRequestId.current = requestId
+    baselineFingerprintRef.current = submittedFingerprint
     try {
       setSaving(true)
       const config: JudgeConfig = buildConfig(subtasksOverride)
@@ -400,6 +434,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         'subtasks:', JSON.stringify(config.subtasks))
 
       const result = await saveProblemJudgeSettings(pid, {
+        requestId,
         problemType,
         timeLimit: timeVal,
         memoryLimit: memVal,
@@ -418,6 +453,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const outcome: JudgeSaveOutcome = result.data.mutation
       setSaveOutcome(outcome)
       if (outcome.status === 'applied') {
+        if (result.data.mutation.operationId && result.data.mutation.expectedFencingToken !== (base.fencingToken ?? 0) + 1) { toast.error('本次配置已生效，但数据随后又有变化；当前输入保留，请重新核对配置'); return outcome }
         initialConfigRef.current = submittedFingerprint
         baseRef.current = { updatedAt: result.data.updatedAt, fencingToken: result.data.mutation.expectedFencingToken }
         setConfigRevision(value => value + 1)
@@ -437,39 +473,67 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
   }
 
+  const finishModeTransition = async () => {
+    const original = modeRequest.current
+    if (!original) return
+    setLoadedJudgeMode(original.target)
+    if (configFingerprintRef.current !== original.fingerprint) { setModeOutcome({ status: 'applied', message: '赛制更新已生效，但本地有新增修改；输入保留，请核对后重新读取配置' }); return }
+    const latest = await getProblemJudgeSettings(problemId)
+    if (latest.expectedFencingToken !== original.fence + 1) { setModeOutcome({ status: 'applied', message: '本次赛制更新已生效，但数据随后又有变化，请核对后重新读取' }); return }
+    setModeOutcome({ status: 'applied', message: '评测赛制已更新，反例设置需重新确认' })
+    await fetchJudgeConfig(original.fingerprint)
+  }
   const confirmModeTransition = async () => {
-    if (!pendingJudgeMode || pendingJudgeMode === loadedJudgeMode) { setPendingJudgeMode(null); return }
-    if (!problemId) { setJudgeMode(pendingJudgeMode); setLoadedJudgeMode(pendingJudgeMode); setPendingJudgeMode(null); return }
-    setTransitioningMode(true)
+    if (!pendingJudgeMode || transitioningMode || modeLock.current || ['queued', 'unknown'].includes(modeOutcome?.status || '')) return
+    if (pendingJudgeMode === loadedJudgeMode) { setPendingJudgeMode(null); return }
+    const targetMode = pendingJudgeMode
+    modeLock.current = true; setTransitioningMode(true)
+    let writing = false
     try {
       const slotState = await listProblemTestSetSlots(problemId)
       const targetSlot = slotState.slots.find(item => item.slot === 'STABLE')
-        || slotState.slots.find(item => item.slot === 'EVOLVING')
-      if (!targetSlot) return toast.error('题目尚无可迁移的评测数据')
-      const result = await transitionProblemJudgeMode(problemId, {
-        targetMode: pendingJudgeMode,
-        slot: targetSlot.slot,
-        expectedFencingToken: targetSlot.fencingToken,
-      })
-      if (!result.ok) return toast.error(result.error.userMessage || '评测模式迁移失败')
-      if (result.data.status !== 'SUCCEEDED') {
-        toast.warning(['FAILED', 'CANCELLED'].includes(result.data.status) ? '评测模式未改变，请核对最新数据后重试' : '评测模式更新正在等待，当前模式尚未改变')
-        return
+      if (!targetSlot) {
+        setJudgeMode(targetMode)
+        if (targetMode === 'oi' && !subtasks.length) setSubtasks([{ id: 1, score: 100, type: 'min', cases: [] }])
+        if (targetMode === 'acm' && checkerType === 'lemon') { setCheckerType('default'); setCheckerFile(''); setCheckerCategory('preset') }
+        setPendingJudgeMode(null); toast.success('首次评测方式已选择，应用配置后生效'); return
       }
-      toast.success('评测模式迁移完成，Hack 已关闭并需要重新确认')
-      setJudgeMode(pendingJudgeMode)
-      setLoadedJudgeMode(pendingJudgeMode)
+      if (initialConfigRef.current && initialConfigRef.current !== JSON.stringify(configForYaml)) { toast.error('请先应用或明确放弃当前配置修改，再切换已生效赛制'); return }
+      if (baseRef.current?.fencingToken !== targetSlot.fencingToken) { setModeOutcome({ status: 'rejected', message: '配置已被其他页面更新，当前输入保留；请核对后重新读取' }); return }
+      modeRequest.current = { id: crypto.randomUUID(), target: targetMode, fence: targetSlot.fencingToken, fingerprint: configFingerprintRef.current }
+      writing = true
+      const result = await transitionProblemJudgeMode(problemId, { requestId: modeRequest.current.id, targetMode, slot: 'STABLE', expectedFencingToken: baseRef.current.fencingToken! })
       setPendingJudgeMode(null)
-      await fetchJudgeConfig()
-    } finally { setTransitioningMode(false) }
+      if (!result.ok) {
+        setModeOutcome({ status: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? 'rejected' : 'unknown', message: result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500 ? publicErrorMessage(result.error, '赛制未更新，输入仍保留') : '赛制更新结果待确认，请读取原任务，不要重复切换' }); return
+      }
+      if (result.data.status === 'SUCCEEDED') await finishModeTransition()
+      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(result.data.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(result.data.status) ? '赛制更新未生效，当前输入保留' : '赛制更新仍在等待，当前赛制未改变' })
+    } catch {
+      setPendingJudgeMode(null)
+      setModeOutcome({ status: writing ? 'unknown' : 'rejected', message: writing ? '赛制更新结果待确认，请读取原任务；输入仍保留' : '原数据读取失败，本次未发起赛制更新' })
+    } finally { modeLock.current = false; setTransitioningMode(false) }
   }
-
-  const checkPendingOperation = async () => {
-    if (!saveOutcome?.operationId) return
+  const checkModeTransition = async () => {
+    const original = modeRequest.current
+    if (!original || modeLock.current) return
+    modeLock.current = true; setTransitioningMode(true)
     try {
-      const writer = await getProblemTestSetWriter(problemId, saveOutcome.operationId)
+      const writer = await getProblemTestSetWriterByRequest(problemId, original.id)
+      if (!writer) { setModeOutcome({ status: 'unknown', message: '原赛制更新暂未找到，请稍后再次读取；不会重新切换' }); return }
+      if (writer.status === 'SUCCEEDED') await finishModeTransition()
+      else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(writer.status) ? '原赛制更新未生效，输入仍保留' : '原更新仍在等待，当前赛制未改变' })
+    } catch { setModeOutcome({ status: 'unknown', message: '原更新暂时无法读取，结果仍待确认；不会重新切换' }) }
+    finally { modeLock.current = false; setTransitioningMode(false) }
+  }
+  const checkPendingOperation = async () => {
+    if (!saveOutcome?.operationId && !saveRequestId.current) return
+    try {
+      const writer = saveOutcome?.operationId ? await getProblemTestSetWriter(problemId, saveOutcome.operationId) : await getProblemTestSetWriterByRequest(problemId, saveRequestId.current)
+      if (!writer) { toast.error('尚未找到原更新记录，请稍后再核对；当前修改仍保留'); return }
       if (writer.status === 'SUCCEEDED') {
         const latest = await getProblemJudgeSettings(problemId)
+        if (latest.expectedFencingToken !== (baseRef.current?.fencingToken ?? 0) + 1) { setSaveOutcome({ status: 'applied', operationId: writer.id, message: '本次配置已生效，但数据随后又有变化，请重新核对配置' }); return }
         baseRef.current = { updatedAt: latest.updatedAt, fencingToken: latest.expectedFencingToken }
         initialConfigRef.current = baselineFingerprintRef.current
         setConfigRevision(value => value + 1)
@@ -482,9 +546,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   }
 
   const configFingerprint = JSON.stringify(configForYaml)
+  configFingerprintRef.current = configFingerprint
   useUnsavedChanges(`problem-judge:${problemId}`,
-    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving,
-    `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}`)
+    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving || Boolean(uploadAttempt),
+    `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}:${uploadAttempt?.status || ''}`)
 
   // 脏检测：对比当前配置与初始配置
   const checkIsDirty = (): boolean => {
@@ -502,60 +567,59 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 测试数据操作 ====================
 
-  const uploadTestdataFiles = async (files: File[], replace = false) => {
-    return uploadProblemTestdata(problemId, files, replace)
+  const performUpload = async (files: File[], replace = false) => {
+    if (uploadLock.current || !files.length) return
+    uploadLock.current = true; setUploading(true)
+    try {
+      const result = await uploadProblemTestdata(problemId, files, replace)
+      if (result.success) {
+        setUploadAttempt(null)
+        toast.success('本批文件已上传；唯一配对已进入测试点池，尚未自动应用为评测数据')
+        await fetchTestdata()
+      } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
+        setUploadAttempt({ files, replace, status: 'conflict', message: '存在同名文件，本批未上传。确认替换前请核对服务器上的文件。' })
+      } else {
+        const rejected = result.status >= 400 && result.status < 500
+        setUploadAttempt({ files, replace, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+      }
+    } catch {
+      setUploadAttempt({ files, replace, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+    } finally { uploadLock.current = false; setUploading(false) }
   }
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
-    const selectedFiles = Array.from(files)
-
+  const readUploadResult = async () => {
+    const original = uploadAttempt
+    if (!original || uploadLock.current) return
+    uploadLock.current = true; setUploading(true)
+    try {
+      const current = await listProblemTestdata(problemId)
+      setTestdataFiles(current.files); setTestdataPairs(current.pairs); setTestdataLoaded(true); setTestdataLoadError(false)
+      if (original.status !== 'unknown') return
+      if (original.files.some(file => /\.zip$/i.test(file.name)) || !globalThis.crypto?.subtle) {
+        setUploadAttempt({ ...original, message: '服务器文件已读取，但当前上传不能逐项核对；仍保留待确认，不会重发。' })
+        return
+      }
+      const checks = await Promise.all(original.files.map(async file => {
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
+        return current.files.some(item => item.filename === file.name && item.sha256 === hash)
+      }))
+      if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('服务器现有文件与本批逐项一致；未再次上传，也不代表已经应用为评测数据') }
+      else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
+    } catch { setUploadAttempt({ ...original, message: '服务器文件读取失败，待上传文件仍保留；没有再次上传。' }) }
+    finally { uploadLock.current = false; setUploading(false) }
+  }
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!files.length || uploadLock.current || uploadAttempt) return
     if (!problemId) {
-      // staged files before the problem exists
-      setStagedFiles(prev => {
-        const updated = [...prev, ...selectedFiles]
-        setStagedPairs(detectPairs(updated))
-        return updated
+      setStagedFiles(current => {
+        const next = [...current, ...files]; setStagedPairs(detectPairs(next)); return next
       })
-      toast.success(`\u5df2\u6682\u5b58 ${selectedFiles.length} \u4e2a\u6587\u4ef6\uff0c\u4fdd\u5b58\u9898\u76ee\u540e\u5c06\u81ea\u52a8\u4e0a\u4f20`)
-      if (fileInputRef.current) fileInputRef.current.value = ''
+      toast.success('文件已暂存，保存题目后上传')
       return
     }
-
-    try {
-      setUploading(true)
-      const result = await uploadTestdataFiles(selectedFiles)
-      if (result.success) {
-        toast.success(`\u6210\u529f\u4e0a\u4f20 ${selectedFiles.length} \u4e2a\u6587\u4ef6`)
-        fetchTestdata()
-      } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
-        const data = result.data as { conflicts?: { filename: string }[] } | undefined
-        const names = data?.conflicts?.map(c => c.filename).filter(Boolean) || []
-        setConfirmState({
-          message: names.length
-            ? `\u5b58\u5728\u540c\u540d\u6d4b\u8bd5\u6570\u636e\u6587\u4ef6\uff1a${names.slice(0, 8).join(', ')}${names.length > 8 ? ' ...' : ''}\u3002\u662f\u5426\u66ff\u6362\uff1f`
-            : '\u5b58\u5728\u540c\u540d\u6d4b\u8bd5\u6570\u636e\u6587\u4ef6\uff0c\u662f\u5426\u66ff\u6362\uff1f',
-          action: async () => {
-            try {
-              setUploading(true)
-              const retry = await uploadTestdataFiles(selectedFiles, true)
-              if (retry.success) { toast.success(`\u6210\u529f\u66ff\u6362\u5e76\u4e0a\u4f20 ${selectedFiles.length} \u4e2a\u6587\u4ef6`); fetchTestdata() }
-              else console.error('Test data retry response:', retry); toast.error('\u4e0a\u4f20\u5931\u8d25')
-            } catch { toast.error('\u4e0a\u4f20\u5931\u8d25') }
-            finally { setUploading(false) }
-          }
-        })
-      } else {
-        console.error('Test data upload response:', result); toast.error('\u4e0a\u4f20\u5931\u8d25')
-      }
-    } catch { toast.error('\u4e0a\u4f20\u5931\u8d25') }
-    finally {
-      setUploading(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    }
+    await performUpload(files)
   }
-
   const handleDeleteFile = (fileId: string, filename: string) => {
     // 创建模式：删除暂存文件
     if (!problemId) {
@@ -615,9 +679,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   }
 
   return (
-    <div>
+    <div ref={managementRoot}>
       {/* ===== 顶部: 时间/内存 + YAML 预览切换 + 保存 ===== */}
-      <div className={unifiedStyles.u2}>
+      <div data-management-focus="configuration" hidden={Boolean(managementSection && managementSection !== 'judge')}><div className={unifiedStyles.u2}>
         <div className={unifiedStyles.u3}>
           <label className={unifiedStyles.u4}>时间限制</label>
           <Input type="number" value={timeLimit} onChange={(e) => onTimeLimitChange(e.target.value)}
@@ -634,7 +698,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           <Button variant="outline" size="sm" type="button" onClick={() => setYamlCollapsed(!yamlCollapsed)}>
             {yamlCollapsed ? '查看 YAML' : '收起 YAML'}
           </Button>
-          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown'}>
+          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '') || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown'}>
             {saving ? '保存中...' : '保存评测配置'}
           </Button>
         </div>
@@ -652,8 +716,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         </div>
       )}
 
+      </div>
       {/* ===== Tab 切换 ===== */}
-      <div className={unifiedStyles.u9}>
+      {!managementSection && <div className={unifiedStyles.u9}>
         {([['basic', '基础配置'], ...(judgeMode === 'oi' && problemId ? [['data', '数据与分组'] as const] : []), ...(judgeMode === 'acm' ? [['testdata', '测试数据'] as const] : []), ...(problemId ? [['assets', '评测资产与生成'] as const, ['hack', 'Hack'] as const] : [])] as const).map(([key, label]) => (
           <Button variant="ghost" type="button" key={key} onClick={() => {
             if (key === 'data') setGraphVisited(true)
@@ -669,12 +734,14 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         ))}
       </div>
 
+      }
+      {modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>读取原赛制更新</Button>}</div>}
       {saveOutcome && <div role="status" aria-live="polite">
         <p>{saveOutcome.message}</p>
-        {saveOutcome.operationId && <Button type="button" variant="ghost" onClick={() => void checkPendingOperation()}>查看更新状态</Button>}
+        {(saveOutcome.operationId || saveOutcome.status === 'unknown') && <Button type="button" variant="ghost" onClick={() => void checkPendingOperation()}>查看更新状态</Button>}
       </div>}
       {judgeMode === 'oi' && problemId && (activeTab === 'data' || graphVisited) && (
-        <div hidden={activeTab !== 'data'}><ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} /></div>
+        <div data-management-focus="groups" hidden={activeTab !== 'data'}><ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} /></div>
       )}
 
       {/* ===== 基础配置 Tab ===== */}
@@ -725,7 +792,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
           {/* 传统题: Checker 配置 */}
           {problemType === 'default' && (
-            <div className={unifiedStyles.settingsCard}>
+            <div data-management-focus="checker" className={unifiedStyles.settingsCard}>
               <div className={unifiedStyles.sectionHeading}>比较器 (Checker)</div>
 
               <div className={unifiedStyles.u13}>
@@ -918,14 +985,28 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       )}
 
       {/* ===== 测试数据 Tab ===== */}
-      {activeTab === 'testdata' && (
-        <JudgeTestdataPanel
+      {activeTab === 'testdata' && testdataLoadError && <div role="alert">测试数据读取失败，不能确认使用情况。<Button variant="outline" onClick={fetchTestdata}>重新读取</Button></div>}
+      {(activeTab === 'testdata' || testdataVisited) && (
+        <div data-management-focus="import" hidden={activeTab !== 'testdata'}>
+          {uploadAttempt && <section aria-label="待上传文件">
+            <p role="status">{uploadAttempt.message}</p>
+            <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
+            <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
+            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.replace)}>重试保留的文件</Button>}
+            {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setConfirmState({ message: '确认替换本批同名文件？原评测槽引用的文件对象继续保留，上传后仍需明确应用测试点。', action: async () => { await performUpload(uploadAttempt.files, true) } })}>确认替换同名文件</Button>}
+            {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
+          </section>}
+          <JudgeTestdataPanel
+          configurationRevision={configRevision}
+          filesLoaded={testdataLoaded && !testdataLoadError}
+          onRefresh={fetchTestdata}
           problemId={problemId}
           stagedFiles={stagedFiles}
           stagedPairs={stagedPairs}
           testdataFiles={testdataFiles}
           testdataPairs={testdataPairs}
           uploading={uploading}
+          uploadBlocked={Boolean(uploadAttempt)}
           deletingFile={deletingFile}
           downloadingFile={downloadingFile}
           downloadingAll={downloadingAll}
@@ -934,13 +1015,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           onDownloadAll={() => void handleDownloadAllTestdata()}
           onDownload={(file) => void handleDownloadFile(file)}
           onDelete={(id, filename) => void handleDeleteFile(id, filename)}
-        />
+        /></div>
       )}
 
-      {activeTab === 'hack' && problemId && (
-        <ProblemHackConfigPanel problemId={problemId} judgeMode={judgeMode} problemType={problemType} />
+      {(activeTab === 'hack' || hackVisited) && problemId && (
+        <div hidden={activeTab !== 'hack'}><ProblemHackConfigPanel problemId={problemId} judgeMode={judgeMode} problemType={problemType} active={active && activeTab === 'hack'} /></div>
       )}
-      {activeTab === 'assets' && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode} />}
+      {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode} managementSection={managementSection} active={active} focus={focus} />}
 
       {/* ===== 确认弹窗 ===== */}
       <ConfirmModal
@@ -954,11 +1035,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       />
       <ConfirmModal
         isOpen={!!pendingJudgeMode}
-        onClose={() => setPendingJudgeMode(null)}
+        onClose={() => { if (!transitioningMode) setPendingJudgeMode(null) }}
         onConfirm={confirmModeTransition}
         title={`切换为 ${pendingJudgeMode?.toUpperCase() || ''} 评测模式？`}
         message="模式切换会创建新的不可变正式测试版本，并自动关闭 Hack。已固定旧版本的比赛、训练和作业不会变化；切换后需要重新确认 Hack 配置。"
-        confirmText={transitioningMode ? '迁移中…' : '确认迁移'}
+        confirmText={transitioningMode ? '更新中…' : '确认更新'}
         danger
       />
     </div>

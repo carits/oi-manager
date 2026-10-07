@@ -1,109 +1,117 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import Link from 'next/link'
+import { Input, Select } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
-import { useToast } from '@/components/ui/Toast'
+import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import styles from './ProblemHackConfigPanel.module.css'
 import { getProblemHackConfig, saveProblemHackConfig } from '../api/problemHackConfigApi'
+import { listJudgePrograms } from '../api/judgeProgramApi'
+import { problemManagementHref } from '../model/problemManagementRouting'
 import type { ProblemHackConfig } from '@oi-manager/contracts'
 
-type HackConfig = ProblemHackConfig
+type VersionChoice = { id: string; kind: string; label: string }
+const fingerprint = (config: ProblemHackConfig) => JSON.stringify({ enabled: config.enabled, standardProgramVersionId: config.standardProgramVersionId || null, validatorProgramVersionId: config.validatorProgramVersionId || null, classifierProgramVersionId: config.classifierProgramVersionId || null })
 
-export function ProblemHackConfigPanel({ problemId, judgeMode, problemType }: {
-  problemId: string
-  judgeMode: 'acm' | 'oi'
-  problemType: string
-}) {
-  const toast = useToast()
-  const [config, setConfig] = useState<HackConfig>({ enabled: false, mode: judgeMode, standardSource: '', validatorSource: '', classifierSource: '', revision: 0 })
-  const [loading, setLoading] = useState(true)
+export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, active = true }: { problemId: string; judgeMode: 'acm' | 'oi'; problemType: string; active?: boolean }) {
+  const pathname = usePathname()
+  const [config, setConfig] = useState<ProblemHackConfig | null>(null)
+  const configRef = useRef(config)
+  configRef.current = config
+  const baseline = useRef('')
+  const [versions, setVersions] = useState<VersionChoice[]>([])
+  const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [revision, setRevision] = useState(0)
+  const initialized = useRef(false)
+  const saveLock = useRef(false)
+  const [pendingSnapshot, setPendingSnapshot] = useState<ProblemHackConfig | null>(null)
+  const dirty = Boolean(config && fingerprint(config) !== baseline.current)
+  useUnsavedChanges(`problem-hack-config:${problemId}`, dirty || Boolean(pendingSnapshot), config ? fingerprint(config) : '')
 
   useEffect(() => {
-    let mounted = true
+    if (!active) return
+    let live = true
     setLoading(true)
-    getProblemHackConfig(problemId).then(result => {
-      if (mounted) setConfig(result)
-    }).catch(() => {
-      if (mounted) toast.error('反例设置加载失败')
-    }).finally(() => { if (mounted) setLoading(false) })
-    return () => { mounted = false }
-  }, [problemId])
-
-  const readSource = async (file: File | undefined, key: 'standardSource' | 'validatorSource' | 'classifierSource') => {
-    if (!file) return
-    if (file.size > 256 * 1024) return toast.error('源码文件不能超过 256 KiB')
-    const source = await file.text()
-    setConfig(current => ({ ...current, [key]: source }))
-  }
+    Promise.all([getProblemHackConfig(problemId), listJudgePrograms(problemId)]).then(([current, catalog]) => {
+      if (!live) return
+      const replacing = !initialized.current
+      if (replacing) { setConfig(current); baseline.current = fingerprint(current); initialized.current = true }
+      setVersions(catalog.flatMap(program => program.versions.filter(version => version.id === program.currentVersionId && version.lifecycleStatus === 'active').map(version => ({ id: version.id, kind: program.kind, label: `${program.name} · 第 ${version.versionNumber} 版` }))))
+      setError(!replacing && configRef.current && current.revision !== configRef.current.revision ? '反例设置已发生变化，当前输入保留；请核对后重新读取再应用。' : '')
+    }).catch(() => { if (live) setError('反例设置或程序版本读取失败，不能应用。请重试。') }).finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [problemId, active, revision, judgeMode])
 
   const save = async () => {
-    setSaving(true)
+    if (!config || error || saving || saveLock.current || pendingSnapshot) return
+    const snapshot = { ...config }
+    saveLock.current = true; setSaving(true)
+    setMessage('')
     try {
       const result = await saveProblemHackConfig(problemId, {
-        enabled: config.enabled,
-        standardSource: config.standardSource,
-        validatorSource: config.validatorSource,
-        classifierSource: config.classifierSource,
-        expectedRevision: config.revision,
+        enabled: snapshot.enabled, expectedRevision: snapshot.revision,
+        standardSource: snapshot.standardProgramVersionId ? '' : snapshot.standardSource,
+        validatorSource: snapshot.validatorProgramVersionId ? '' : snapshot.validatorSource,
+        classifierSource: snapshot.classifierProgramVersionId ? '' : snapshot.classifierSource,
+        standardProgramVersionId: snapshot.standardProgramVersionId || null,
+        validatorProgramVersionId: snapshot.validatorProgramVersionId || null,
+        classifierProgramVersionId: snapshot.classifierProgramVersionId || null,
       })
-      if (!result.ok) return toast.error(result.error.userMessage || '保存失败')
-      setConfig(result.data)
-      toast.success(config.enabled ? '已允许提交反例' : '反例设置已保存')
-    } finally {
-      setSaving(false)
-    }
+      if (!result.ok) {
+        const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
+        if (!rejected) setPendingSnapshot(snapshot)
+        setMessage(rejected ? result.error.userMessage || '应用未生效，修改已保留' : '应用结果待确认，修改已保留；请读取原设置，不要重复应用')
+        return
+      }
+      baseline.current = fingerprint(snapshot)
+      if (configRef.current && fingerprint(configRef.current) === fingerprint(snapshot)) setConfig(result.data)
+      else setConfig(current => current && { ...current, revision: result.data.revision })
+      setMessage(snapshot.enabled ? '反例贡献设置已启用' : '反例贡献设置已保存')
+    } catch { setPendingSnapshot(snapshot); setMessage('应用结果待确认，修改已保留；请核对当前反例设置') }
+    finally { saveLock.current = false; setSaving(false) }
   }
-
-  const hackable = ['acm', 'oi'].includes(judgeMode) && ['default', 'standard'].includes(problemType)
-  if (loading) return <div className={styles.intro}>正在加载反例设置…</div>
-
-  return (
-    <div className={styles.panel}>
-      <div className={styles.intro}>
-        {judgeMode === 'oi'
-          ? 'OI / IOI 题会自动判断反例影响的子任务。只有能使证明程序得分下降的输入才算有效；通过检查的数据会进入候选数据，不会改动历史评测结果。'
-          : 'ACM 题会先检查反例输入，再生成标准答案并重复验证用户程序。通过检查的反例会成为正式测试点，不会改动历史评测结果。'}
-      </div>
-      <div className={styles.switchRow}>
-        <div>
-          <div className={styles.switchTitle}>允许拥有题目提交权限的用户提交反例</div>
-          <div className={styles.switchHint}>{hackable ? `启用前会编译并检查标准答案程序、输入检查程序${judgeMode === 'oi' ? '和子任务判定程序' : ''}。` : '仅 ACM / OI 的标准批处理题支持提交反例。'}</div>
-        </div>
-        <label>
-          <Input type="checkbox" checked={config.enabled} disabled={!hackable} onChange={event => setConfig(current => ({ ...current, enabled: event.target.checked }))} /> 允许提交反例
-        </label>
-      </div>
-      <div className={styles.sourceGrid}>
-        <SourceEditor title="标准答案程序" hint="C++17 · 遵循题目现有文件读写配置" value={config.standardSource} onChange={value => setConfig(current => ({ ...current, standardSource: value }))} onFile={file => readSource(file, 'standardSource')} />
-        <SourceEditor title="输入检查程序" hint={'C++17 · 可直接 #include "testlib.h"'} value={config.validatorSource} onChange={value => setConfig(current => ({ ...current, validatorSource: value }))} onFile={file => readSource(file, 'validatorSource')} />
-        {judgeMode === 'oi' && <SourceEditor title="子任务判定程序" hint={'C++17 · 输出命中的全部子任务编号'} value={config.classifierSource} onChange={value => setConfig(current => ({ ...current, classifierSource: value }))} onFile={file => readSource(file, 'classifierSource')} />}
-      </div>
-      <div className={styles.footer}>
-        <span className={styles.revision}>当前配置</span>
-        <Button variant="ghost" type="button" className={styles.save} disabled={saving || (config.enabled && (!config.standardSource.trim() || !config.validatorSource.trim() || (judgeMode === 'oi' && !config.classifierSource.trim())))} onClick={save}>
-          {saving ? '正在编译检查并保存…' : '保存反例设置'}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function SourceEditor({ title, hint, value, onChange, onFile }: {
-  title: string
-  hint: string
-  value: string
-  onChange: (value: string) => void
-  onFile: (file?: File) => void
-}) {
-  return (
-    <section className={styles.sourceCard}>
-      <div className={styles.sourceHeader}>
-        <div><div className={styles.sourceTitle}>{title}</div><div className={styles.sourceMeta}>{hint}</div></div>
-        <label className={styles.upload}>上传源码<Input type="file" accept=".cpp,.cc,.cxx,text/plain" onChange={event => onFile(event.target.files?.[0])} /></label>
-      </div>
-      <Textarea className={styles.editor} spellCheck={false} value={value} onChange={event => onChange(event.target.value)} placeholder={`在这里填写${title}源码…`} />
-    </section>
-  )
+  const readOriginal = async () => {
+    const original = pendingSnapshot
+    if (!original || saveLock.current) return
+    saveLock.current = true; setSaving(true)
+    try {
+      const current = await getProblemHackConfig(problemId)
+      if (current.revision !== original.revision + 1 || fingerprint(current) !== fingerprint(original)) {
+        setMessage('当前设置尚不能确认本次更新，输入继续保留；没有重复应用')
+        return
+      }
+      baseline.current = fingerprint(original)
+      setConfig(input => input && { ...input, revision: current.revision })
+      setPendingSnapshot(null); setError(''); setMessage('本次反例设置已保存，后续新增修改仍保留')
+    } catch { setMessage('设置读取失败，输入仍保留；没有重复应用') }
+    finally { saveLock.current = false; setSaving(false) }
+  }
+  const reloadSettings = () => {
+    if (saving || pendingSnapshot) return
+    if (dirty && !window.confirm('放弃尚未应用的反例设置，并读取当前设置？')) return
+    initialized.current = false; setRevision(value => value + 1)
+  }
+  const hackable = ['default', 'standard'].includes(problemType)
+  const workspace = pathname.split('/problems/')[0]
+  const programsHref = problemManagementHref(workspace, problemId, { section: 'judge', focus: 'programs' })
+  if (!config) return <div className={styles.intro}>{loading ? '正在读取反例设置…' : error || '反例设置未读取'}{error && <Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button>}</div>
+  const controls: Array<{ kind: string; title: string; key: 'standardProgramVersionId' | 'validatorProgramVersionId' | 'classifierProgramVersionId'; source: string }> = [
+    { kind: 'standard', title: '标准答案程序', key: 'standardProgramVersionId', source: config.standardSource },
+    { kind: 'validator', title: '输入检查程序', key: 'validatorProgramVersionId', source: config.validatorSource },
+    ...(judgeMode === 'oi' ? [{ kind: 'classifier', title: '子任务判定程序', key: 'classifierProgramVersionId' as const, source: config.classifierSource }] : []),
+  ]
+  return <section className={styles.panel} aria-label="反例贡献设置">
+    <div className={styles.switchRow}><strong>反例贡献</strong><label><Input type="checkbox" checked={config.enabled} disabled={!hackable || Boolean(error)} onChange={event => setConfig(current => current && { ...current, enabled: event.target.checked })} />允许提交反例</label></div>
+    {error && <p role="alert">{error}<Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button></p>}
+    <div className={styles.sourceGrid}>{controls.map(control => <label key={control.kind}>{control.title}<Select value={config[control.key] || ''} onChange={event => setConfig(current => current && { ...current, [control.key]: event.target.value || null })}><option value="">{control.source ? '沿用现有只读程序' : '请选择已启用版本'}</option>{versions.filter(version => version.kind === control.kind).map(version => <option key={version.id} value={version.id}>{version.label}</option>)}{config[control.key] && !versions.some(version => version.id === config[control.key]) && <option value={config[control.key]!}>原版本已停用，请重新选择</option>}</Select>{!config[control.key] && control.source && <details><summary>查看现有程序（只读）</summary><pre>{control.source}</pre></details>}</label>)}</div>
+    {!hackable && <p>该题型不支持反例贡献。</p>}
+    <div className={styles.footer}><Link href={programsHref}>管理评测程序</Link><Button variant="primary" disabled={!dirty || Boolean(error) || saving || Boolean(pendingSnapshot)} onClick={save}>{saving ? '正在应用…' : '应用反例设置'}</Button></div>
+    <Button variant="outline" disabled={saving || Boolean(pendingSnapshot)} onClick={reloadSettings}>读取当前设置</Button>
+    {message && <p role="status">{message}{pendingSnapshot && <Button variant="outline" disabled={saving} onClick={readOriginal}>核对原设置更新</Button>}</p>}
+  </section>
 }

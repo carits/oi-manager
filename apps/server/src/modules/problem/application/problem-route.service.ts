@@ -125,9 +125,9 @@ export async function getProblemTestSetSlot(problemId: string, slot: 'STABLE' | 
   return state ? { ...state, spec: await loadTestSetSlotSpec(problemId, slot) } : null
 }
 
-export async function getTestGraphWorkspace(problemId: string) {
-  const [graph, inspection] = await Promise.all([loadTestGraphWorkspace(problemId), inspectLegacyTestGraph(problemId)])
-  return { ...graph, migrationIssues: inspection.issues, canMigrate: inspection.ok && !inspection.alreadyMigrated }
+export async function getTestGraphWorkspace(problemId: string, slot?: 'STABLE' | 'EVOLVING') {
+  const [graph, inspection] = await Promise.all([loadTestGraphWorkspace(problemId, slot), inspectLegacyTestGraph(problemId)])
+  return { ...graph, migrationIssues: graph && 'initialSetup' in graph && graph.initialSetup ? [] : inspection.issues, canMigrate: Boolean(graph && !('initialSetup' in graph && graph.initialSetup) && inspection.ok && !inspection.alreadyMigrated) }
 }
 
 export async function migrateProblemTestGraph(problemId: string, userId: string) {

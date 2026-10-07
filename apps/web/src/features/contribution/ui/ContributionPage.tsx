@@ -1,7 +1,9 @@
 "use client";
+import { useAuth } from '@/features/auth'
 import { publicErrorMessage } from '@/lib/humanErrors'
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ContributionTasks } from './ContributionTasks'
 import { PageFrame } from "@/components/ui/PageFrame";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/Badge";
@@ -26,6 +28,12 @@ import {
 import styles from "./ContributionPage.module.css";
 
 export function ContributionPage() {
+  const { sessionKey } = useAuth()
+  return <ContributionPageContent key={sessionKey} />
+}
+
+function ContributionPageContent() {
+  const [tab, setTab] = useState<'tasks' | 'rewards'>('tasks');
   const [summary, setSummary] = useState<ContributionSummary | null>(null),
     [events, setEvents] = useState<ContributionEvent[]>([]),
     [eventsLoaded, setEventsLoaded] = useState(false),
@@ -68,18 +76,22 @@ export function ContributionPage() {
     setLoading(false);
   }, [page, pageSize]);
   useEffect(() => {
+    if (tab !== 'rewards') return;
     void load();
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [load, tab]);
   return (
     <PageFrame width="reading">
       <div className={styles.stack}>
         <PageHeader
           title="我的贡献"
-          description="贡献值是不可消费的声誉；正式测试数据被采用后才会获得贡献值和 Carits币。"
+          description="查看数据贡献与 Hack 的处理进度；数据采用、贡献认可和奖励结算分别记录。"
         />
+        <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => setTab('rewards')}>奖励记录</Button></div>
+        <div hidden={tab !== 'tasks'}><ContributionTasks active={tab === 'tasks'} /></div>
+        <div hidden={tab !== 'rewards'}>
         <div className={styles.summary}>
           <article>
             <span>贡献等级</span>
@@ -165,6 +177,7 @@ export function ContributionPage() {
             pageSizeOptions={[10, 20, 50, 100]}
           />
         )}
+        </div>
       </div>
     </PageFrame>
   );

@@ -24,7 +24,7 @@ problemCandidateRouter.get('/:id/contributions/mine', authenticate, asyncHandler
     return sendContractData(res, ProblemContracts.listContributions, await listMyContributions(req.user!, req.params.id))
   } catch (error) { return send(error, res) }
 }))
-problemCandidateRouter.get('/:id/contributions/:jobId', authenticate, asyncHandler(async (req, res) => { try { res.json({ success: true, data: await getContribution(req.user!, req.params.id, req.params.jobId) }) } catch (error) { return send(error, res) } }))
+problemCandidateRouter.get('/:id/contributions/:jobId', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemContracts.getContributionTask, await getContribution(req.user!, req.params.id, req.params.jobId)) } catch (error) { return send(error, res) } }))
 
 problemCandidateRouter.post('/:id/candidates/data', authenticate, asyncHandler(async (req, res) => {
   try {

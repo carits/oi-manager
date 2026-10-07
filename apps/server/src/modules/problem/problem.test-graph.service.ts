@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import yaml from 'js-yaml'
+import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
 import { prisma } from '../../prisma'
 import {
   TestSetSlotFenceConflict,
@@ -180,9 +181,9 @@ export async function migrateLegacyTestGraph(problemId: string) {
   return { ...inspected, alreadyMigrated: false, migrated: true }
 }
 
-export async function loadTestGraph(problemId: string) {
+export async function loadTestGraph(problemId: string, slot?: 'STABLE' | 'EVOLVING') {
   await ensureInitialTestSetSlots(problemId)
-  const slotGraph = await loadSlotGraph(problemId, 'EVOLVING') || await loadSlotGraph(problemId, 'STABLE')
+  const slotGraph = slot ? await loadSlotGraph(problemId, slot) : await loadSlotGraph(problemId, 'EVOLVING') || await loadSlotGraph(problemId, 'STABLE')
   return slotGraph ? { ...slotGraph, migrated: true } : null
 }
 
@@ -191,23 +192,15 @@ function naturalCompare(left: string, right: string) {
 }
 
 function detectTestdataPairs(files: Array<{ id: string; filename: string }>) {
-  const byName = new Map(files.map(file => [file.filename.toLowerCase(), file]))
-  const pairs: Array<{ inputFileId: string; outputFileId: string; input: string; output: string }> = []
-  const used = new Set<string>()
-  for (const input of files.filter(file => file.filename.toLowerCase().endsWith('.in')).sort((a, b) => naturalCompare(a.filename, b.filename))) {
-    const stem = input.filename.slice(0, -3)
-    const output = byName.get(`${stem}.out`.toLowerCase()) || byName.get(`${stem}.ans`.toLowerCase())
-    if (!output) continue
-    pairs.push({ inputFileId: input.id, outputFileId: output.id, input: input.filename, output: output.filename })
-    used.add(input.id)
-    used.add(output.id)
-  }
-  return { pairs, used }
+  const byName = new Map(files.map(file => [file.filename, file]))
+  const result = inspectTestdataPairs(files.map(file => file.filename))
+  const pairs = result.pairs.map(pair => ({ ...pair, inputFileId: byName.get(pair.input)!.id, outputFileId: byName.get(pair.output)!.id }))
+  return { pairs, issues: result.issues, used: new Set(pairs.flatMap(pair => [pair.inputFileId, pair.outputFileId])) }
 }
 
-export async function loadTestGraphWorkspace(problemId: string) {
+export async function loadTestGraphWorkspace(problemId: string, slot?: 'STABLE' | 'EVOLVING') {
   const [graph, files, testcases] = await Promise.all([
-    loadTestGraph(problemId),
+    loadTestGraph(problemId, slot),
     prisma.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } }),
     prisma.problemTestcase.findMany({
       where: { problemId },
@@ -219,11 +212,13 @@ export async function loadTestGraphWorkspace(problemId: string) {
       },
     }),
   ])
-  if (!graph) return null
+  const initialProblem = !graph ? await prisma.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }) : null
+  if (!graph && !initialProblem) return null
+  const graphState = graph || { slot: slot || 'STABLE', graphHash: '', fencingToken: 0, migrated: false, initialSetup: !initialProblem?.judgeConfig, subtasks: [] }
   const registeredByPair = new Map(testcases.map(item => [`${item.inputFileId}\0${item.outputFileId}`, item.id]))
   const detected = detectTestdataPairs(files)
   return {
-    ...graph,
+    ...graphState,
     files: files.map(file => ({
       id: file.id,
       filename: file.filename,
@@ -231,6 +226,7 @@ export async function loadTestGraphWorkspace(problemId: string) {
       sha256: file.sha256,
       uploadedAt: file.uploadedAt,
     })),
+    pairIssues: detected.issues,
     pairs: detected.pairs.map(pair => ({
       ...pair,
       testcaseId: registeredByPair.get(`${pair.inputFileId}\0${pair.outputFileId}`) || null,
@@ -283,13 +279,14 @@ export async function registerOfficialTestcases(problemId: string, pairs: Array<
   for (const pair of normalized) {
     const input = byId.get(pair.inputFileId)!
     const output = byId.get(pair.outputFileId)!
-    if (!input.filename.toLowerCase().endsWith('.in') || !/\.(out|ans)$/i.test(output.filename)) {
-      return { ok: false as const, code: 'INVALID_TESTCASE_PAIR', issues: [`${input.filename} / ${output.filename} 不是有效的 .in 与 .out/.ans 配对`] }
+    if (input.id === output.id || testdataFileRole(input.filename) !== 'input' || testdataFileRole(output.filename) !== 'output') {
+      return { ok: false as const, code: 'INVALID_TESTCASE_PAIR', issues: [`${input.filename} / ${output.filename} 不是有效的输入与答案配对`] }
     }
   }
-  const currentMax = await prisma.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
-  let nextOrder = (currentMax._max.orderIndex ?? -1) + 1
   const registered = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${problemId}, 0)) IS NULL AS locked`
+    const currentMax = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
+    let nextOrder = (currentMax._max.orderIndex ?? -1) + 1
     const result = []
     for (const pair of normalized) {
       const input = byId.get(pair.inputFileId)!
@@ -445,7 +442,7 @@ export async function replaceTestGraph(problemId: string, input: any) {
   const testcaseCount = await prisma.problemTestcase.count({ where: { problemId, id: { in: testcaseIds as string[] } } })
   if (testcaseCount !== testcaseIds.length) return { ok: false as const, code: 'INVALID_TEST_GRAPH', issues: ['存在不属于当前题目的 Testcase'], errors: [{ path: 'subtasks', message: '存在不属于当前题目的 Testcase' }] }
 
-  const current = await loadTestGraph(problemId)
+  const current = await loadTestGraph(problemId, input.slot)
   if (current?.migrated) {
     if (Number(input?.expectedFencingToken) !== current.fencingToken) {
       return { ok: false as const, code: 'TEST_GRAPH_STALE', issues: ['题目测试数据已变化，请刷新后重试'], errors: [{ path: 'expectedFencingToken', message: '题目测试数据已变化，请刷新后重试' }] }
@@ -472,8 +469,9 @@ export async function replaceTestGraph(problemId: string, input: any) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true, dataContributionEnabled: true } })
   if (!problem) return { ok: false as const, code: 'INVALID_TEST_GRAPH', issues: ['题目不存在'], errors: [{ path: 'problemId', message: '题目不存在' }] }
   await ensureInitialTestSetSlots(problemId)
-  const slot = problem.dataContributionEnabled ? 'EVOLVING' as const : 'STABLE' as const
+  const slot: 'STABLE' | 'EVOLVING' = input.slot || current?.slot || 'STABLE'
   const currentSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })
+  let mutation: { status: 'applied' | 'queued' | 'rejected'; operationId: string; message: string } | undefined
   const expectedFencingToken = Number.isInteger(Number(input?.expectedFencingToken))
     ? Number(input.expectedFencingToken)
     : currentSlot?.fencingToken || null
@@ -504,14 +502,16 @@ export async function replaceTestGraph(problemId: string, input: any) {
       slot,
       expectedFencingToken,
       source: 'admin_edit',
+      sourceId: input.requestId,
+      bootstrapTestcaseIds: [...bootstrapTestcaseIds],
       requestedBy: typeof input?.updatedBy === 'string' ? input.updatedBy : null,
       baseConfigText: currentSlot?.judgeConfig || problem.judgeConfig || null,
       spec,
     })
-    if (bootstrapTestcaseIds.size) await prisma.problemTestcase.updateMany({ where: { id: { in: [...bootstrapTestcaseIds] }, problemId }, data: { isProtected: true, protectionReason: 'bootstrap_core', protectedUntil: null } })
+    mutation = { status: writer.status === 'SUCCEEDED' ? 'applied' : ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued', operationId: writer.id, message: writer.status === 'SUCCEEDED' ? '评测数据已生效' : ['FAILED', 'CANCELLED'].includes(writer.status) ? '评测数据未更新，修改已保留' : '评测数据更新已排队，尚未生效' }
     if (usedOverride) await prisma.platformAuditLog.create({ data: {
       id: crypto.randomUUID(), actorUserId: typeof input?.updatedBy === 'string' ? input.updatedBy : null,
-      action: 'test_graph_force_published', targetType: 'problem', targetId: problemId,
+      action: 'test_graph_force_requested', targetType: 'problem', targetId: problemId,
       metadata: { reason: overrideReason.slice(0, 1000), slot, fromGraphHash: currentSlot?.graphHash || null, writerId: writer.id },
     } })
   } catch (error: any) {
@@ -520,5 +520,6 @@ export async function replaceTestGraph(problemId: string, input: any) {
     }
     throw error
   }
-  return { ok: true as const, graph: await loadTestGraphWorkspace(problemId) }
+  const graph = await loadTestGraphWorkspace(problemId, slot)
+  return { ok: true as const, graph: graph ? { ...graph, mutation } : null }
 }

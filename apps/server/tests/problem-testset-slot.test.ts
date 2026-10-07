@@ -152,8 +152,8 @@ describe('Stable/Evolving current TestSet slots', () => {
       const evaluation = await prisma.qualityEvaluationJob.create({ data: {
         id: crypto.randomUUID(), problemId: problem.id, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
         qualityRuleVersion: 'test', ruleConfig: {}, inputHash, featureSchemaHash: 'test', solutionProfileSchemaHash: 'test', checkerHash,
-        judgeConfigHash: mismatch === 'config' ? 'different-config' : configHash, status: 'SUCCEEDED', verificationStatus: mismatch === 'verification' ? 'pending' : 'passed', createdBy: owner.user.id,
-        inputSnapshot: { problemId: problem.id, testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken + (mismatch === 'fence' ? 1 : 0), judgeConfigHash: configHash }, programs: { ...programs, ...(mismatch === 'program' ? { standardVersionId: 'another-version' } : {}) }, ...(mismatch === 'checker' ? {} : { checker: { kind: 'testlib', hash: checkerHash, asset } }) },
+        judgeConfigHash: mismatch === 'config' ? 'different-config' : configHash, status: 'SUCCEEDED', verificationStatus: mismatch === 'verification' ? 'pending' : 'complete', verificationReport: { outcome: 'passed' }, createdBy: owner.user.id,
+        inputSnapshot: { problemId: problem.id, promotionJobId: capture.jobId, testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken + (mismatch === 'fence' ? 1 : 0), judgeConfigHash: configHash }, programs: { ...programs, ...(mismatch === 'program' ? { standardVersionId: 'another-version' } : {}) }, ...(mismatch === 'checker' ? {} : { checker: { kind: 'testlib', hash: checkerHash, asset } }) },
       } })
       const certificate = await prisma.testSetQualitySnapshot.create({ data: {
         id: crypto.randomUUID(), problemId: problem.id, slot: 'EVOLVING', graphHash: mismatch === 'graph' ? 'another-graph' : capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'test', inputHash,

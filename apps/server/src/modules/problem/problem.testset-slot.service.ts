@@ -312,6 +312,10 @@ function projectRevisionConfig(baseConfigText: string | null, spec: TestSetSlotS
     mode: 'oi',
     subtasks: (spec.subtasks || []).map(subtask => ({
       id: subtask.id, score: subtask.score, if: subtask.if,
+      ...(base.subtasks?.find((item: any) => Number(item.id) === subtask.id)?.time
+        ? { time: base.subtasks.find((item: any) => Number(item.id) === subtask.id).time } : {}),
+      ...(base.subtasks?.find((item: any) => Number(item.id) === subtask.id)?.memory
+        ? { memory: base.subtasks.find((item: any) => Number(item.id) === subtask.id).memory } : {}),
       groups: subtask.groups.map(group => ({
         id: group.key, name: group.name, kind: group.kind, score: group.score, type: group.type,
         cases: group.cases.map(item => ({
@@ -354,6 +358,7 @@ type TestSetSlot = 'STABLE' | 'EVOLVING'
 type SlotSource = 'initial' | 'admin_edit' | 'hack' | 'contribution' | 'promotion' | 'mode_transition' | 'migration'
 
 type SlotManifest = {
+  bootstrapTestcaseIds?: string[]
   problemId: string
   slot: TestSetSlot
   source: SlotSource
@@ -434,7 +439,7 @@ async function readManifest(stagingPath: string): Promise<SlotManifest> {
   return JSON.parse(await fs.promises.readFile(path.join(stagingPath, '.slot-manifest.json'), 'utf8')) as SlotManifest
 }
 
-function validateSpec(spec: TestSetSlotSpec) {
+export function validateSpec(spec: TestSetSlotSpec) {
   if (spec.mode === 'acm') {
     const uniqueCases = new Set((spec.cases || []).map(item => item.testcaseId || item.inputObjectId + '\0' + item.outputObjectId))
     if (uniqueCases.size > 100) throw new TestSetCaseLimitError()
@@ -499,6 +504,8 @@ async function writeSlotRows(tx: Prisma.TransactionClient, manifest: SlotManifes
       await tx.problemTestSetSlotDependency.create({ data: { id: crypto.randomUUID(), subtaskId, dependsOnId } })
     }
   }
+  if (source === 'mode_transition' && current && current.mode !== spec.mode) await tx.problemHackConfig.updateMany({ where: { problemId }, data: { enabled: false, revision: { increment: 1 } } })
+  if (manifest.bootstrapTestcaseIds?.length) await tx.problemTestcase.updateMany({ where: { problemId, id: { in: manifest.bootstrapTestcaseIds } }, data: { isProtected: true, protectionReason: 'bootstrap_core', protectedUntil: null } })
   return fencingToken
 }
 
@@ -566,6 +573,7 @@ export async function releaseTestSetReader(readerId: string, status: 'RELEASED' 
 }
 
 async function queueSlotWriter(params: {
+  bootstrapTestcaseIds?: string[]
   problemProjection?: SlotManifest['problemProjection']
   problemId: string
   slot: TestSetSlot
@@ -584,8 +592,9 @@ async function queueSlotWriter(params: {
     judgeConfigHash:sha256(judgeConfig),graphHash:stableHash(params.spec),
     expectedFencingToken:params.expectedFencingToken ?? null,
     problemProjection:params.problemProjection,
+    bootstrapTestcaseIds:params.bootstrapTestcaseIds,
   }
-  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash,expectedFencingToken:manifest.expectedFencingToken,problemProjection:manifest.problemProjection})
+  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash,expectedFencingToken:manifest.expectedFencingToken,problemProjection:manifest.problemProjection,bootstrapTestcaseIds:manifest.bootstrapTestcaseIds||[]})
   const existing=await prisma.problemTestSetWriter.findUnique({where:{problemId_slot_requestHash:{problemId:params.problemId,slot:params.slot,requestHash}}})
   if (existing) return existing
   const writerId=crypto.randomUUID()
@@ -758,7 +767,10 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
   }
 }
 
+export function hashTestSetSpec(spec: TestSetSlotSpec) { return stableHash(spec) }
+
 export async function replaceTestSetSlot(params: {
+  bootstrapTestcaseIds?: string[]
   problemProjection?: SlotManifest['problemProjection']
   problemId: string
   slot: TestSetSlot
@@ -835,9 +847,11 @@ export async function resolveSubmissionTestSet(params:{
 }
 
 export async function getTestSetSlotState(problemId:string){
-  return prisma.problemTestSetSlot.findMany({where:{problemId},select:{
+  const rows = await prisma.problemTestSetSlot.findMany({where:{problemId},select:{
     problemId:true,slot:true,mode:true,source:true,graphHash:true,judgeConfigHash:true,fencingToken:true,writerGateClosed:true,activeReaderCount:true,updatedAt:true,
+    _count: { select: { Cases: true, Subtasks: true } },
   },orderBy:{slot:'asc'}})
+  return rows.map(({ _count, ...row }) => ({ ...row, caseCount: _count.Cases, subtaskCount: _count.Subtasks }))
 }
 
 export async function loadTestSetGraph(problemId:string,slot:TestSetSlot='STABLE'){
@@ -921,13 +935,37 @@ export async function getTestSetWriterSummary(problemId: string, writerId: strin
   return writer ? { ...writer, errorMessage: null } : null
 }
 
-export async function listTestSetPromotionJobs(problemId:string){
-  return prisma.problemTestSetPromotionJob.findMany({
-    where:{problemId},orderBy:{createdAt:'desc'},take:100,select:{
+export async function getTestSetWriterByRequest(problemId: string, requestId: string, userId: string) {
+  const writer = await prisma.problemTestSetWriter.findFirst({ where: { problemId, sourceId: requestId, requestedBy: userId, sourceType: { in: ['admin_edit', 'initial', 'mode_transition'] } }, orderBy: { requestedAt: 'desc' }, select: { id: true } })
+  return writer ? getTestSetWriterSummary(problemId, writer.id) : null
+}
+
+export async function listTestSetPromotionJobs(problemId:string, jobId?: string){
+  const jobs = await prisma.problemTestSetPromotionJob.findMany({
+    where:{problemId, ...(jobId ? { id: jobId } : {})},orderBy:[{createdAt:'desc'}, {id:'desc'}],take:100,select:{
       id:true,problemId:true,status:true,evolvingGraphHash:true,evolvingFencingToken:true,
       validatorPassed:true,standardPassed:true,acceptedReplayPassed:true,failureReason:true,createdAt:true,startedAt:true,finishedAt:true,
     },
   })
+  if (!jobs.length) return []
+  const [evaluations, writers] = await Promise.all([
+    prisma.qualityEvaluationJob.findMany({ where: { problemId, OR: jobs.map(job => ({ inputSnapshot: { path: ['promotionJobId'], equals: job.id } })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, inputSnapshot: true, Snapshot: { select: { id: true } } } }),
+    prisma.problemTestSetWriter.findMany({ where: { problemId, sourceType: 'promotion', sourceId: { in: jobs.map(job => job.id) } }, orderBy: { requestedAt: 'desc' }, select: { id: true, sourceId: true, status: true } }),
+  ])
+  return Promise.all(jobs.map(async job => {
+    let capturedMode: 'acm' | 'oi' | null = null, capturedCaseCount: number | null = null
+    try {
+      const capture = JSON.parse(await fs.promises.readFile(path.join(promotionSnapshotDirectory(problemId, job.id), '.promotion-manifest.json'), 'utf8')) as { problemId: string; graphHash: string; fencingToken: number; spec: TestSetSlotSpec }
+      if (capture.problemId === problemId && capture.graphHash === job.evolvingGraphHash && capture.fencingToken === job.evolvingFencingToken && stableHash(capture.spec) === capture.graphHash) {
+        capturedMode = capture.spec.mode
+        const cases = capture.spec.mode === 'acm' ? capture.spec.cases || [] : (capture.spec.subtasks || []).flatMap(item => item.groups.flatMap(group => group.cases))
+        capturedCaseCount = new Set(cases.map(item => item.inputObjectId + '\0' + item.outputObjectId)).size
+      }
+    } catch { /* 捕获不存在或不可读时不使用当前数据冒充历史事实。 */ }
+    const evaluation = evaluations.find(item => (item.inputSnapshot as any)?.promotionJobId === job.id)
+    const writer = writers.find(item => item.sourceId === job.id)
+    return { ...job, capturedMode, capturedCaseCount, qualityJobId: evaluation?.id || null, qualitySnapshotId: evaluation?.Snapshot?.id || null, writerId: writer?.id || null, writerStatus: writer?.status || null }
+  }))
 }
 
 async function captureProgramBindings(problemId: string) {
@@ -943,8 +981,20 @@ async function captureProgramBindings(problemId: string) {
   return bindings
 }
 
-export async function captureEvolvingForPromotion(params:{problemId:string;requestedBy?:string|null}){
-  const jobId=crypto.randomUUID()
+export async function captureEvolvingForPromotion(params:{problemId:string;requestedBy?:string|null;requestId?:string}){
+  const jobId = params.requestId || crypto.randomUUID()
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`promotion:${jobId}`}, 0))`
+    const existing = await tx.problemTestSetPromotionJob.findUnique({ where: { id: jobId } })
+    if (existing) {
+      if (existing.problemId !== params.problemId || existing.requestedBy !== (params.requestedBy || null)) throw Object.assign(new Error('正式更新任务不存在'), { statusCode: 404, code: 'PROMOTION_NOT_FOUND' })
+      return { jobId, graphHash: existing.evolvingGraphHash, fencingToken: existing.evolvingFencingToken }
+    }
+    return captureNewEvolvingForPromotion(params, jobId)
+  }, { timeout: 120_000 })
+}
+
+async function captureNewEvolvingForPromotion(params:{problemId:string;requestedBy?:string|null}, jobId:string){
   const acquired=await acquireTestSetReader({problemId:params.problemId,slot:'EVOLVING',ownerType:'PROMOTION_CAPTURE',ownerId:jobId})
   const snapshot=promotionSnapshotDirectory(params.problemId,jobId)
   try{
@@ -964,6 +1014,15 @@ export async function captureEvolvingForPromotion(params:{problemId:string;reque
   }finally{
     await releaseTestSetReader(acquired.reader.id)
   }
+}
+
+export async function loadPromotionCapture(problemId: string, jobId: string) {
+  const job = await prisma.problemTestSetPromotionJob.findFirst({ where: { id: jobId, problemId } })
+  if (!job || !['captured', 'validation_failed', 'validated', 'waiting_stable_barrier'].includes(job.status)) throw Object.assign(new Error('正式更新任务不存在或已结束'), { statusCode: 404, code: 'PROMOTION_NOT_FOUND' })
+  const directory = promotionSnapshotDirectory(problemId, jobId)
+  const captured = JSON.parse(await fs.promises.readFile(path.join(directory, '.promotion-manifest.json'), 'utf8')) as { problemId: string; graphHash: string; fencingToken: number; judgeConfig: string; spec: TestSetSlotSpec; programs: Record<string, string | null> }
+  if (captured.problemId !== problemId || captured.graphHash !== job.evolvingGraphHash || captured.fencingToken !== job.evolvingFencingToken || stableHash(captured.spec) !== captured.graphHash) throw Object.assign(new Error('正式更新数据快照校验失败'), { statusCode: 409, code: 'PROMOTION_CAPTURE_INVALID' })
+  return { job, ...captured, materializedPath: path.relative(problemRoot(problemId), directory) }
 }
 
 export async function promoteCapturedEvolving(params:{
@@ -1021,8 +1080,8 @@ export async function promoteCapturedEvolvingFromQuality(params:{problemId:strin
   const captured = JSON.parse(await fs.promises.readFile(path.join(promotionSnapshotDirectory(job.problemId,job.id),'.promotion-manifest.json'),'utf8'))
   const evaluation = snapshot.EvaluationJob
   const input = evaluation.inputSnapshot as any
-  if (evaluation.problemId !== job.problemId || evaluation.status !== 'SUCCEEDED' || evaluation.verificationStatus !== 'passed'
-    || input?.problemId !== job.problemId || input?.testSet?.slot !== 'EVOLVING'
+  if (evaluation.problemId !== job.problemId || evaluation.status !== 'SUCCEEDED' || evaluation.verificationStatus !== 'complete' || (evaluation.verificationReport as any)?.outcome !== 'passed'
+    || input?.problemId !== job.problemId || input?.promotionJobId !== job.id || input?.testSet?.slot !== 'EVOLVING'
     || input?.testSet?.graphHash !== job.evolvingGraphHash || input?.testSet?.fencingToken !== job.evolvingFencingToken
     || evaluation.judgeConfigHash !== sha256(captured.judgeConfig) || input?.testSet?.judgeConfigHash !== evaluation.judgeConfigHash
     || !captured.programs || Object.entries(captured.programs).some(([key,value]) => (input?.programs?.[key] ?? null) !== value)) {
@@ -1073,12 +1132,12 @@ export async function reconcilePromotionWriters() {
   return{scanned:jobs.length,succeeded,failed}
 }
 
-export async function transitionJudgeMode(params:{problemId:string;targetMode:'acm'|'oi';slot?:TestSetSlot;expectedFencingToken:number;updatedBy:string}){
+export async function transitionJudgeMode(params:{problemId:string;targetMode:'acm'|'oi';slot?:TestSetSlot;expectedFencingToken:number;updatedBy:string;requestId?:string}){
   const slot=params.slot||'STABLE'
   const currentRow=await prisma.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:params.problemId,slot}}})
   if(!currentRow)throw new Error('题目尚无测试数据')
   if(currentRow.fencingToken!==params.expectedFencingToken)throw new TestSetSlotFenceConflict()
-  if(currentRow.mode===params.targetMode)return currentRow
+  if(currentRow.mode===params.targetMode)throw Object.assign(new Error('当前数据已是目标赛制，请重新读取后核对'),{statusCode:409,code:'JUDGE_MODE_ALREADY_APPLIED'})
   const current=await loadTestSetSlotSpec(params.problemId,slot)
   if(!current)throw new Error('当前测试数据不存在')
   let spec:TestSetSlotSpec
@@ -1096,5 +1155,5 @@ export async function transitionJudgeMode(params:{problemId:string;targetMode:'a
     if(!cases.length)throw new Error('OI 数据没有可转换的测试点')
     spec={mode:'acm',cases}
   }
-  return replaceTestSetSlot({problemId:params.problemId,slot,source:'mode_transition',requestedBy:params.updatedBy,baseConfigText:currentRow.judgeConfig,spec,expectedFencingToken:params.expectedFencingToken})
+  return replaceTestSetSlot({problemId:params.problemId,slot,source:'mode_transition',sourceId:params.requestId,requestedBy:params.updatedBy,baseConfigText:currentRow.judgeConfig,spec,expectedFencingToken:params.expectedFencingToken})
 }

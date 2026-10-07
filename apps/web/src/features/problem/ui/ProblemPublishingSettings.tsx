@@ -9,6 +9,7 @@ export type ProblemOjBinding = { platform: string; problemId: string; url?: stri
 
 type Props = {
   role: 'teacher' | 'student' | 'admin'
+  showStatus?: boolean
   status: string
   bindings: ProblemOjBinding[]
   bindingsError?: string
@@ -22,6 +23,7 @@ type Props = {
 
 export function ProblemPublishingSettings({
   role,
+  showStatus = true,
   status,
   bindings,
   bindingsError,
@@ -40,7 +42,7 @@ export function ProblemPublishingSettings({
           <p className={unifiedStyles.u31}>平台题库</p>
         </div>
       )}
-      <div className={unifiedStyles.u30}>
+      {showStatus && <div className={unifiedStyles.u30}>
         <label className={unifiedStyles.u8}>状态</label>
         <Select
           aria-label="选择题目状态"
@@ -52,7 +54,7 @@ export function ProblemPublishingSettings({
           <option value="published">已发布</option>
           {status === 'archived' && <option value="archived">已归档</option>}
         </Select>
-      </div>
+      </div>}
       <div className={unifiedStyles.u30}>
         <label className={unifiedStyles.u8}>附加来源</label>
         <p className={unifiedStyles.u32}>仅记录来源，最多 3 项；不参与题号检索，不决定主 OJ 或主题号。拉取是独立的管理操作。</p>

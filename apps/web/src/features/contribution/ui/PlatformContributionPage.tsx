@@ -20,7 +20,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth";
 import { getPlatformCaritsAudit } from "@/features/carits";
 import type { AuditContributionEvent, ContributionEvidence, PlatformCarits } from "@oi-manager/contracts";
-import { acceptContribution, getContributionEvidence, listContributionAudit, rejectContribution, retryContributionReward, revokeContribution } from "../api/contributionApi";
+import { acceptContribution, getContributionAuditRecord, getContributionEvidence, listContributionAudit, rejectContribution, retryContributionReward, revokeContribution } from "../api/contributionApi";
 import {
   candidateSourceLabel,
   contributionSourceLabel,
@@ -49,6 +49,10 @@ const rewardStatus: Record<string, string> = {
   failed: "奖励结算失败",
 };
 
+function reviewReasonLabel(value?: string) {
+  const labels: Record<string, string> = { manual_promotion: '管理员紧急采用，待人工认定', reward_failed: '奖励结算失败', reward_deferred: '奖励受额度限制延后', reward_missing: '奖励任务待创建', none: '无需人工处理' };
+  return value ? labels[value] || '原因待确认' : '原因待确认';
+}
 function rewardVariant(value?: string) {
   if (value === "posted") return "success" as const;
   if (value === "failed" || value === "reversed") return "error" as const;
@@ -83,12 +87,18 @@ function ContributionEvidenceSummary({ detail }: { detail: ContributionEvidence 
 }
 
 export default function PlatformContributionPage() {
+  const { user } = useAuth();
+  return <PlatformContributionPageContent key={user?.userId || "signed-out"} />;
+}
+
+function PlatformContributionPageContent() {
   const toast = useToast();
   const { user } = useAuth();
   const canDecide = user?.accountRole === "super_admin";
   const [items, setItems] = useState<AuditContributionEvent[]>([]),
     [economy, setEconomy] = useState<PlatformCarits | null>(null),
-    [status, setStatus] = useState(""),
+    [status, setStatus] = useState("pending"),
+    [view, setView] = useState<"contributions" | "economy">("contributions"),
     [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(20),
     [total, setTotal] = useState(0),
@@ -103,44 +113,28 @@ export default function PlatformContributionPage() {
     [loading, setLoading] = useState(true),
     [itemsLoaded, setItemsLoaded] = useState(false),
     [loadError, setLoadError] = useState("");
-  const requestSequence = useRef(0);
+  const requestSequence = useRef(0), decisionLock = useRef(false), evidenceSequence = useRef(0);
+  useEffect(() => () => { evidenceSequence.current += 1; }, []);
+  const [unknownDecision, setUnknownDecision] = useState<{ id: string; action: ReviewAction; rewardUpdatedAt: string } | null>(null);
+  const [decisionMessage, setDecisionMessage] = useState("");
   const load = useCallback(async () => {
     const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadError("");
-    const [resultState, economyState] = await Promise.allSettled([
-      listContributionAudit({ status: status ? status as "pending" | "accepted" | "rejected" | "revoked" : undefined, page, pageSize }),
-      getPlatformCaritsAudit(),
-    ]);
-    if (sequence !== requestSequence.current) return;
-    const result = resultState.status === "fulfilled" ? resultState.value : null;
-    if (result) {
-      setItems(result.items);
-      setItemsLoaded(true);
-      setTotal(result.total);
-      setTotalPages(result.totalPages);
-      setPendingCount(result.pending);
+    if (view === 'economy') {
+      try { const next = await getPlatformCaritsAudit(); if (sequence !== requestSequence.current) return; setEconomy(next); }
+      catch { if (sequence !== requestSequence.current) return; setEconomy(null); setLoadError('经济记录读取失败，请重新读取'); }
     } else {
-      setItems([]);
-      setItemsLoaded(false);
-      setTotal(0);
-      setTotalPages(0);
-      setPendingCount(null);
-      if (resultState.status === "rejected") console.error(resultState.reason);
-      setLoadError("贡献审计记录加载失败，请重试。");
-    }
-    if (economyState.status === "fulfilled")
-      setEconomy(economyState.value);
-    else {
-      setEconomy(null);
-      setLoadError((current) =>
-        [current, "Carits 账本摘要加载失败，请重试。"]
-          .filter(Boolean)
-          .join("；"),
-      );
-    }
-    setLoading(false);
-  }, [page, pageSize, status]);
+      try {
+        const result = await listContributionAudit({ status: status ? status as 'pending' | 'reward_attention' | 'accepted' | 'rejected' | 'revoked' : undefined, page, pageSize });
+        if (sequence !== requestSequence.current) return;
+        setItems(result.items); setItemsLoaded(true); setTotal(result.total); setTotalPages(result.totalPages); setPendingCount(result.pending);
+      } catch {
+        if (sequence !== requestSequence.current) return;
+        setItemsLoaded(false); setLoadError('贡献审计记录读取失败，已有记录不会作为空结果处理');
+      }
+    }    setLoading(false);
+  }, [page, pageSize, status, view]);
   useEffect(() => {
     void load();
     return () => {
@@ -148,38 +142,54 @@ export default function PlatformContributionPage() {
     };
   }, [load]);
   const decide = async () => {
-    if (!selected || !action) return;
-    if ((action === "reject" || action === "revoke") && reason.trim().length < 10) {
-      toast.error("请填写至少 10 个字的审核原因");
-      return;
-    }
-    setSaving(true);
-    const result = action === "accept" ? await acceptContribution(selected.id)
-      : action === "reject" ? await rejectContribution(selected.id, { reason })
-      : action === "revoke" ? await revokeContribution(selected.id, { reason })
-      : await retryContributionReward(selected.id);
-    setSaving(false);
-    if (!result.ok) return toast.error(result.error.userMessage);
-    const successMessage: Record<ReviewAction, string> = {
-      accept: "贡献已接受，奖励进入结算队列",
-      reject: "贡献已拒绝",
-      revoke: "贡献及经济奖励已撤销",
-      retry: "奖励已重新进入结算队列",
-    };
-    toast.success(successMessage[action]);
-    setSelected(null);
-    setAction(null);
-    setReason("");
-    await load();
+    if (!selected || !action || decisionLock.current || unknownDecision) return;
+    if ((action === 'reject' || action === 'revoke') && reason.trim().length < 10) { toast.error('请填写至少 10 个字的审核原因'); return; }
+    const original = { id: selected.id, action, rewardUpdatedAt: selected.RewardDelivery?.updatedAt || '' };
+    decisionLock.current = true; setSaving(true); setDecisionMessage('');
+    try {
+      const result = action === 'accept' ? await acceptContribution(original.id)
+        : action === 'reject' ? await rejectContribution(original.id, { reason })
+        : action === 'revoke' ? await revokeContribution(original.id, { reason })
+        : await retryContributionReward(original.id);
+      if (!result.ok) {
+        if (result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500) setDecisionMessage(result.error.userMessage);
+        else { setUnknownDecision(original); setDecisionMessage('处理结果尚未确认，请读取原记录，不要重复处理'); }
+        return;
+      }
+      const successMessage: Record<ReviewAction, string> = { accept: '贡献已认可，奖励任务已创建，尚不表示到账', reject: '贡献已拒绝', revoke: '贡献已撤销，奖励按原规则处理', retry: '奖励任务已重新排队，尚不表示到账' };
+      setDecisionMessage(successMessage[action]); setAction(null);
+      try { const updated = await getContributionAuditRecord(original.id); setSelected(current => current?.id === original.id ? updated : current); }
+      catch { setDecisionMessage('本次处理已确认，最新记录读取失败，请重新读取；不会重复处理'); }
+      await load();
+    } catch { setUnknownDecision(original); setDecisionMessage('处理结果尚未确认，请读取原记录；当前原因已保留'); }
+    finally { decisionLock.current = false; setSaving(false); }
   };
-  const openReview = (item: AuditContributionEvent, nextAction: ReviewAction | null = null) => {
+  const recoverDecision = async () => {
+    const pending = unknownDecision;
+    if (!pending || decisionLock.current) return;
+    decisionLock.current = true; setSaving(true);
+    try {
+      const current = await getContributionAuditRecord(pending.id);
+      const confirmed = pending.action === 'accept' ? current.status === 'accepted'
+        : pending.action === 'reject' ? current.status === 'rejected'
+        : pending.action === 'revoke' ? current.status === 'revoked'
+        : Boolean(current.RewardDelivery && current.RewardDelivery.updatedAt !== pending.rewardUpdatedAt);
+      setSelected(previous => previous?.id === pending.id ? current : previous);
+      if (!confirmed) { setDecisionMessage('原处理尚未确认，请稍后继续读取；不会重复执行'); return; }
+      setUnknownDecision(null); setAction(null); setDecisionMessage('原处理已确认，以下为当前贡献和奖励事实');
+      await load();
+    } catch { setDecisionMessage('原记录暂时无法读取，结果仍待确认；不会重新执行'); }
+    finally { decisionLock.current = false; setSaving(false); }
+  };  const openReview = (item: AuditContributionEvent, nextAction: ReviewAction | null = null) => {
+    if (saving || unknownDecision) return;
+    evidenceSequence.current++; setEvidenceDetail(null); setDecisionMessage("");
     setSelected(item);
     setAction(nextAction);
     setReason("");
   };
   const closeReview = () => {
-    if (saving) return;
-    setEvidenceDetail(null);
+    if (saving || unknownDecision) return;
+    evidenceSequence.current++; setEvidenceDetail(null);
     setSelected(null);
     setAction(null);
     setReason("");
@@ -192,6 +202,7 @@ export default function PlatformContributionPage() {
       toast.error("该贡献没有可用的详情引用");
       return;
     }
+    const request = ++evidenceSequence.current;
     const title = kind === "candidate" ? "候选测试数据" : "当前数据变化";
     setEvidenceDetail({ kind, title, data: null, error: "" });
     setEvidenceLoading(true);
@@ -199,6 +210,7 @@ export default function PlatformContributionPage() {
       data => ({ data, error: "" }),
       error => { console.error(error); return { data: null, error: "证据详情加载失败，请重试。" }; },
     );
+    if (request !== evidenceSequence.current) return;
     setEvidenceLoading(false);
     setEvidenceDetail(current => current?.kind === kind
       ? {
@@ -211,7 +223,7 @@ export default function PlatformContributionPage() {
   const actionCopy = action
     ? {
         accept: {
-          title: "接受贡献并发放奖励",
+          title: "认可贡献并创建奖励任务",
           description:
             "请核对题目、候选测试数据和质量检查结果。接受后会创建奖励任务。",
           submitText: "确认接受",
@@ -246,6 +258,7 @@ export default function PlatformContributionPage() {
           title="贡献与奖励审计"
           description="自动晋升直接接受；管理员紧急发布必须由超级管理员确认。平台管理员仅可查看。"
         />
+        <div role="tablist" aria-label="审计视图"><Button role="tab" aria-selected={view === "contributions"} variant={view === "contributions" ? "primary" : "ghost"} onClick={() => setView("contributions")}>贡献处理</Button><Button role="tab" aria-selected={view === "economy"} variant={view === "economy" ? "primary" : "ghost"} onClick={() => setView("economy")}>经济记录</Button></div>
         {loadError && (
           <div className={styles.loadError} role="alert">
             <span>{loadError}</span>
@@ -259,12 +272,8 @@ export default function PlatformContributionPage() {
             </Button>
           </div>
         )}
+{view === 'contributions' ? <p>待人工认定：{pendingCount ?? '尚未读取'}</p> : (
         <div className={styles.summaryGrid} aria-label="贡献经济摘要">
-          <article>
-            <span>待审核贡献</span>
-            <strong>{pendingCount ?? "—"}</strong>
-            <small>{pendingCount === null ? "数据未加载" : "需要超级管理员处理"}</small>
-          </article>
           <article>
             <span>累计发放</span>
             <strong>{economy ? `${economy.summary.rewardedCarits} C` : "—"}</strong>
@@ -280,10 +289,10 @@ export default function PlatformContributionPage() {
             <strong>
               {economy ? economy.summary.purchasedCredits.toLocaleString() : "—"}
             </strong>
-            <small>组织匹配奖励未启用</small>
+            <small>已购额度仍受每日与平台硬限制</small>
           </article>
-        </div>
-        <div className={styles.toolbar}>
+        </div>)}
+        {view === "contributions" && <div className={styles.toolbar}>
           <Select
             aria-label="贡献状态"
             value={status}
@@ -292,13 +301,15 @@ export default function PlatformContributionPage() {
               setPage(1);
             }}
           >
+            <option value="reward_attention">奖励延后与异常</option>
             <option value="">全部状态</option>
             <option value="pending">待审核</option>
             <option value="accepted">已接受</option>
             <option value="rejected">已拒绝</option>
             <option value="revoked">已撤销</option>
           </Select>
-        </div>
+        </div>}
+        {view === "economy" && (
         <section>
           <h2 className={styles.sectionTitle}>最近 Carits 账本交易</h2>
           <div className={styles.tableWrap}>
@@ -346,12 +357,16 @@ export default function PlatformContributionPage() {
             </TableRoot>
           </div>
         </section>
-        <div className={styles.tableWrap}>
+        )}
+        {view === "contributions" && <div className={styles.tableWrap}>
           <TableRoot>
             <TableHead>
               <TableRow>
                 <TableHeaderCell>时间</TableHeaderCell>
-                <TableHeaderCell>用户</TableHeaderCell>
+                <TableHeaderCell>贡献人</TableHeaderCell>
+                <TableHeaderCell>题目</TableHeaderCell>
+                <TableHeaderCell>来源</TableHeaderCell>
+                <TableHeaderCell>处理原因</TableHeaderCell>
                 <TableHeaderCell>类型</TableHeaderCell>
                 <TableHeaderCell>贡献值</TableHeaderCell>
                 <TableHeaderCell>状态/奖励</TableHeaderCell>
@@ -365,6 +380,9 @@ export default function PlatformContributionPage() {
                     {new Date(item.createdAt).toLocaleString("zh-CN")}
                   </TableCell>
                   <TableCell>{item.Actor.username}</TableCell>
+                  <TableCell>{item.problem?.title || "题目当前不可访问"}</TableCell>
+                  <TableCell>{candidateSourceLabel(item.evidence?.candidateSource)}</TableCell>
+                  <TableCell>{reviewReasonLabel(item.reviewReason)}</TableCell>
                   <TableCell>{contributionTypeLabel(item.type)}</TableCell>
                   <TableCell>{item.score}</TableCell>
                   <TableCell>
@@ -423,23 +441,23 @@ export default function PlatformContributionPage() {
               ))}
               {!loading && itemsLoaded && items.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6}>暂无符合条件的贡献记录</TableCell>
+                  <TableCell colSpan={9}>{status === "pending" ? "暂无需要人工认定的贡献" : "暂无符合条件的贡献记录"}</TableCell>
                 </TableRow>
               )}
               {loading && items.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6}>正在加载贡献记录…</TableCell>
+                  <TableCell colSpan={9}>正在加载贡献记录…</TableCell>
                 </TableRow>
               )}
               {!loading && !itemsLoaded && (
                 <TableRow>
-                  <TableCell colSpan={6}>贡献审计记录加载失败，请重试</TableCell>
+                  <TableCell colSpan={9}>贡献审计记录加载失败，请重试</TableCell>
                 </TableRow>
               )}
             </TableBody>
           </TableRoot>
-        </div>
-        {itemsLoaded && total > 0 && (
+        </div>}
+        {view === "contributions" && itemsLoaded && total > 0 && (
           <Pagination
             currentPage={page}
             totalPages={totalPages}
@@ -456,14 +474,14 @@ export default function PlatformContributionPage() {
         <FormDialog
           isOpen={Boolean(selected)}
           onClose={closeReview}
-          onSubmit={action ? () => void decide() : undefined}
+          onSubmit={action && !unknownDecision ? () => void decide() : undefined}
           loading={saving}
-          dirty={Boolean(reason)}
+          dirty={Boolean(reason) || Boolean(unknownDecision)}
           danger={action === "reject" || action === "revoke"}
           submitText={actionCopy.submitText}
           submitDisabled={
-            Boolean(action === "reject" || action === "revoke") &&
-            reason.trim().length < 10
+            Boolean(unknownDecision) || (Boolean(action === "reject" || action === "revoke") &&
+            reason.trim().length < 10)
           }
           size="lg"
           title={actionCopy.title}
@@ -474,6 +492,8 @@ export default function PlatformContributionPage() {
             </Button>
           ) : undefined}
         >
+          {decisionMessage && <p role="status">{decisionMessage}</p>}
+          {unknownDecision && <Button variant="outline" loading={saving} onClick={recoverDecision}>读取原处理结果</Button>}
           {selected && (
             <div className={styles.evidence}>
               <dl>
@@ -491,7 +511,7 @@ export default function PlatformContributionPage() {
                 </div>
                 <div>
                   <dt>题目</dt>
-                  <dd>{selected.evidence?.problemId ? "已关联题目" : "—"}</dd>
+                  <dd>{selected.problem?.title || "题目当前不可访问"}</dd>
                 </div>
                 <div>
                   <dt>候选测试数据</dt>
@@ -573,6 +593,7 @@ export default function PlatformContributionPage() {
                   原因（至少 10 个字）
                   <Textarea
                     rows={4}
+                    disabled={saving || Boolean(unknownDecision)}
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                   />

@@ -7,6 +7,7 @@ import { normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './ProblemPrimaryIdentity'
 import { readEditorBindings } from '../model/problemEditorBindings'
 import { contentBaseline, savedContentBasis } from '../model/problemContentBaseline'
+import { parseProblemManagementLocation, problemManagementHref, type ProblemManagementSection } from '../model/problemManagementRouting'
 import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
@@ -79,19 +80,20 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const fingerprintProblemIdRef = useRef<string | null>(null)
   const judgeSettingsRef = useRef<JudgeSettingsTabHandle>(null)
   const [loading, setLoading] = useState(true)
-  type TabType = 'statement' | 'solution' | 'judge_settings' | 'settings' | 'attachments'
-  const VALID_TABS: TabType[] = ['statement', 'solution', 'judge_settings', 'settings', 'attachments']
-  const [activeTab, setActiveTab] = useState<TabType>(
-    VALID_TABS.includes(searchParams.get('tab') as TabType) ? (searchParams.get('tab') as TabType) : 'statement'
-  )
+  const initialLocation = parseProblemManagementLocation(searchParams, currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal'))
+  const [activeTab, setActiveTab] = useState<ProblemManagementSection>(initialLocation.section)
+  const [canPublish, setCanPublish] = useState(false)
+  const [canArchive, setCanArchive] = useState(false)
+  const [publicationConfirm, setPublicationConfirm] = useState(false)
   const [editMode, setEditMode] = useState<'edit' | 'preview'>('edit')
   const [attachments, setAttachments] = useState<ProblemAttachment[]>([])
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: string | null }>({ isOpen: false, attachmentId: null })
-  const [judgeVisited, setJudgeVisited] = useState(searchParams.get('tab') === 'judge_settings')
+  const [judgeVisited, setJudgeVisited] = useState(initialLocation.section !== 'content')
   const pathPrefix = currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal')
   const editorContext = `${sessionKey}:${pathPrefix}:${problemId || 'new'}`
+  const canonicalEditorReady = mode !== 'edit' || pathname.endsWith('/manage')
 
   useEffect(() => {
     // Setup must restore this after Strict Mode's cleanup/setup cycle.
@@ -109,9 +111,17 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     if (mode !== 'create' || !user) return
     let cancelled = false
     const context = editorContext
+    const draftRequestId = searchParams.get('draftRequestId')
+    if (!draftRequestId) {
+      const params = new URLSearchParams(searchParams.toString())
+      params.set('draftRequestId', crypto.randomUUID())
+      router.replace(`${pathPrefix}/problems/new?${params}`)
+      return
+    }
+    const requestKey = `${context}:${draftRequestId}`
     const bootstrap = async () => {
-      const request = problemDraftBootstraps.get(context) || createProblem({ platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [] })
-      problemDraftBootstraps.set(context, request)
+      const request = problemDraftBootstraps.get(requestKey) || createProblem({ platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [], draftRequestId })
+      problemDraftBootstraps.set(requestKey, request)
       try {
         const result = await request
         if (cancelled || contextRef.current !== context) return
@@ -120,33 +130,35 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
           setLoading(false)
           return
         }
-        router.replace(`${pathPrefix}/problems/${result.data.id}/edit?new=1`)
+        router.replace(problemManagementHref(pathPrefix, result.data.id, { newDraft: true }))
       } catch (error) {
         if (cancelled || contextRef.current !== context) return
         setLoadError(requestErrorMessage(error, '创建结果待确认，请先返回题库核对草稿，避免重复创建'))
         setLoading(false)
       } finally {
         window.setTimeout(() => {
-          if (problemDraftBootstraps.get(context) === request) problemDraftBootstraps.delete(context)
+          if (problemDraftBootstraps.get(requestKey) === request) problemDraftBootstraps.delete(requestKey)
         }, 1000)
       }
     }
     void bootstrap()
     return () => { cancelled = true }
-  }, [mode, pathPrefix, router, editorContext, user?.userId])
+  }, [mode, pathPrefix, router, editorContext, user?.userId, searchParams])
 
+  const location = parseProblemManagementLocation(searchParams, pathPrefix)
   useEffect(() => {
-    const tab = searchParams.get('tab') as TabType
-    if (VALID_TABS.includes(tab)) { setActiveTab(tab); if (tab === 'judge_settings') setJudgeVisited(true) }
-  }, [searchParams])
+    const parsed = parseProblemManagementLocation(searchParams, pathPrefix)
+    setActiveTab(parsed.section)
+    if (parsed.section !== 'content') setJudgeVisited(true)
+    if (mode === 'edit' && problemId && !pathname.endsWith('/manage')) {
+      router.replace(problemManagementHref(pathPrefix, problemId, { ...parsed, newDraft: searchParams.get('new') === '1' }), { scroll: false })
+    }
+  }, [searchParams, pathPrefix, problemId, mode, pathname, router])
 
-  const handleTabChange = (tab: TabType) => {
-    setActiveTab(tab)
-    if (tab === 'judge_settings') setJudgeVisited(true)
-    const base = mode === 'edit' ? `${pathPrefix}/problems/${problemId}/edit` : `${pathPrefix}/problems/new`
-    const params = new URLSearchParams(searchParams.toString())
-    params.set('tab', tab)
-    router.push(`${base}?${params.toString()}`, { scroll: false })
+  const handleTabChange = (section: ProblemManagementSection) => {
+    setActiveTab(section)
+    if (section !== 'content') setJudgeVisited(true)
+    if (problemId) router.push(problemManagementHref(pathPrefix, problemId, { section, returnTo: location.returnTo, newDraft: searchParams.get('new') === '1' }), { scroll: false })
   }
 
   const [form, setForm] = useState<{
@@ -161,7 +173,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     const data: EditorDraft = {
       title: form.title.trim() || '未命名题目',
       difficulty: form.difficulty || null,
-      status: form.status,
       statements: statements.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
       solutions: solutions.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
     }
@@ -196,13 +207,13 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const [downloadingAttachment, setDownloadingAttachment] = useState<string | null>(null)
 
   useEffect(() => {
-    if (mode === 'edit' && problemId) {
+    if (mode === 'edit' && problemId && canonicalEditorReady) {
       void fetchProblem()
       void fetchAttachments()
     }
     // Fetch functions intentionally belong to the keyed editor instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, problemId, editorContext])
+  }, [mode, problemId, editorContext, canonicalEditorReady])
 
   const persistEditorDraft = (draft: EditorDraft) => {
     const context = editorContext
@@ -262,6 +273,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityDraft(identity)
       setEditingIdentity(false)
       setIdentityEditable(p.permissions.canEditIdentity)
+      setCanPublish(p.permissions.canPublish)
+      setCanArchive(p.permissions.canArchive)
       setStableReady(p.readiness.stable)
       setForm({
         title: p.title, platform: p.platform || '', difficulty: p.difficulty || '',
@@ -490,7 +503,36 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
 
-  if (loading) return <div className={unifiedStyles.u1}>
+  useEffect(() => {
+    if (loading || !location.focus) return
+    const frame = window.requestAnimationFrame(() => {
+      const element = document.getElementById(`problem-manage-${location.focus}`)
+      if (element && !element.closest('[hidden]')) { element.scrollIntoView({ block: 'nearest' }); element.focus({ preventScroll: true }) }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [loading, activeTab, location.focus])
+
+  const changePublication = async (status: 'published' | 'archived') => {
+    if (!problemId || saving || !(status === 'archived' ? canArchive : canPublish) || !editorVersionRef.current) return
+    const context = editorContext
+    const version = editorVersionRef.current
+    setSaving(true)
+    try {
+      const result = await updateProblem(problemId, { status, expectedUpdatedAt: version })
+      if (contextRef.current !== context) return
+      if (!result.ok) { setEditorError(result.error.userMessage); return }
+      editorVersionRef.current = result.data.updatedAt
+      if (contentBasisRef.current) contentBasisRef.current = { ...contentBasisRef.current, status, updatedAt: result.data.updatedAt }
+      setForm(current => ({ ...current, status }))
+      setIdentityEditable(false)
+      judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
+      setEditorError('')
+      toast.success(status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : '题目已归档，历史提交保留')
+    } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
+    finally { if (contextRef.current === context) setSaving(false) }
+  }
+
+  if (loading || !canonicalEditorReady) return <div className={unifiedStyles.u1}>
     <span className={['resource-skeleton-line', collisionStyles.u1].filter(Boolean).join(' ')} aria-label="内容正在准备" />
   </div>
   if (loadError) return <div className={unifiedStyles.u2}>
@@ -502,62 +544,76 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   return (
     <div className={unifiedStyles.u2}>
       <div className={unifiedStyles.u3}>
-        <Button variant="ghost" onClick={() => requestNavigation(mode === 'edit' && problemId ? `${pathPrefix}/problems/${problemId}` : `${pathPrefix}/problems`)} className={unifiedStyles.u4}>← 返回</Button>
-        <div>
-          <div className={unifiedStyles.u5}>
-            <h2 className={unifiedStyles.u6}>{mode === 'create' ? '正在创建题目草稿' : '编辑题目'}</h2>
-            <p aria-live="polite" className={unifiedStyles.u8}>
-              {saving || autoSaveStatus === 'saving' ? '正在保存…' : autoSaveStatus === 'failed' ? '保存失败，草稿已保留，请使用页面底部的保存按钮重试' : formDirty ? '有更改待保存' : '当前版本已保存'}
-            </p>
-            {editorError && <p role="alert" className={unifiedStyles.u32}>{editorError}</p>}
-            {bindingsError && activeTab !== 'settings' && <p role="alert" className={unifiedStyles.u32}>{bindingsError}</p>}
-            <ProblemPrimaryIdentity current={primaryIdentity} value={identityDraft} editing={editingIdentity}
-              editable={identityEditable} disabled={saving || autoSaveStatus === 'saving'} stable={stableReady}
-              published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
-            <div className={unifiedStyles.u7}>
-              <div>
-                <label className={unifiedStyles.u8}>标题 *</label>
-                <Input type="text" value={form.title} onChange={(e) => handleChange('title', e.target.value)} className={unifiedStyles.u9} placeholder="请输入题目标题" />
+        <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)} className={unifiedStyles.u4}>返回</Button>
+        <header className={unifiedStyles.managementHeader}>
+          <h2 className={unifiedStyles.u6}>题目管理</h2>
+          <p aria-live="polite">{saving ? '正在保存…' : formDirty ? '题目内容有更改待保存' : '题目内容已保存'}</p>
+          {editorError && <p role="alert">{editorError}</p>}
+        </header>
+        <div className={unifiedStyles.managementLayout}>
+          <nav className={unifiedStyles.managementNavigation} aria-label="题目管理分区">
+            {([['content', '题目内容'], ['judge', '评测配置'], ['testdata', '测试数据'], ['contributions', '数据贡献'], ['publish', '检查与发布']] as const).map(([section, label]) =>
+              <Button key={section} variant="ghost" type="button" aria-current={activeTab === section ? 'page' : undefined} onClick={() => handleTabChange(section)}>{label}</Button>
+            )}
+          </nav>
+          <div className={unifiedStyles.managementContent}>
+            <section hidden={activeTab !== 'content'} aria-label="题目内容">
+              <div className={unifiedStyles.u5} id="problem-manage-identity" tabIndex={-1}>
+                <ProblemPrimaryIdentity current={primaryIdentity} value={identityDraft} editing={editingIdentity}
+                  editable={identityEditable} disabled={saving} stable={stableReady}
+                  published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
+                <div className={unifiedStyles.u7}>
+                  <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
+                  <label className={unifiedStyles.u8}>难度<Select aria-label="选择难度" value={form.difficulty} onChange={event => handleChange('difficulty', event.target.value)}>
+                    <option value="">请选择</option><option value="简单">简单</option><option value="中等">中等</option><option value="困难">困难</option>
+                  </Select></label>
+                </div>
+                <ProblemPublishingSettings role={role} showStatus={false} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
+                  onStatusChange={value => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={index => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />
               </div>
-              <div>
-                <label className={unifiedStyles.u8}>难度</label>
-                <Select aria-label="选择难度" value={form.difficulty} onChange={(e) => handleChange('difficulty', e.target.value)} className={unifiedStyles.u9}>
-                  <option value="">请选择</option><option value="简单">简单</option><option value="中等">中等</option><option value="困难">困难</option>
-                </Select>
+              <div className={unifiedStyles.u5} id="problem-manage-statement" tabIndex={-1}>
+                <h3>题面</h3>
+                <ProblemContentVersions kind="statement" items={statements} mode={mode} problemId={problemId} editMode={editMode}
+                  onEditModeChange={setEditMode} onUpdate={updateStatement} onRemove={removeStatement} onAdd={addStatement} onUploadPdf={(index, file) => void uploadPdf('statement', index, file)} />
               </div>
-            </div>
-          </div>
-          <div className={unifiedStyles.u11}>
-            <Button variant="ghost" type="button" onClick={() => handleTabChange('statement')} className={unifiedStyles.tabButton} aria-selected={activeTab === 'statement'}>题面</Button>
-            <Button variant="ghost" type="button" onClick={() => handleTabChange('solution')} className={unifiedStyles.tabButton} aria-selected={activeTab === 'solution'}>题解</Button>
-            <Button variant="ghost" type="button" onClick={() => handleTabChange('judge_settings')} className={unifiedStyles.tabButton} aria-selected={activeTab === 'judge_settings'}>评测设置</Button>
-            <Button variant="ghost" type="button" onClick={() => handleTabChange('settings')} className={unifiedStyles.tabButton} aria-selected={activeTab === 'settings'}>发布设置</Button>
-            {mode === 'edit' && <Button variant="ghost" type="button" onClick={() => handleTabChange('attachments')} className={`${unifiedStyles.tabButton} ${unifiedStyles.attachmentTab}`} aria-selected={activeTab === 'attachments'}>
-              附件{attachments.length > 0 && <span className={unifiedStyles.u12}>{attachments.length}</span>}
-            </Button>}
-          </div>
-          <div className={unifiedStyles.u5}>
-            {activeTab === 'statement' && <ProblemContentVersions kind="statement" items={statements} mode={mode} problemId={problemId} editMode={editMode}
-              onEditModeChange={setEditMode} onUpdate={updateStatement} onRemove={removeStatement} onAdd={addStatement} onUploadPdf={(index, file) => void uploadPdf('statement', index, file)} />}
-            {activeTab === 'solution' && <ProblemContentVersions kind="solution" items={solutions} mode={mode} problemId={problemId} editMode={editMode}
-              onEditModeChange={setEditMode} onUpdate={updateSolution} onRemove={removeSolution} onAdd={addSolution} onUploadPdf={(index, file) => void uploadPdf('solution', index, file)} />}
-            {judgeVisited && <div hidden={activeTab !== 'judge_settings'}><JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
-              onApplied={() => { void reconcileAppliedVersion() }}
-              onTimeLimitChange={(v) => handleChange('timeLimit', v)} onMemoryLimitChange={(v) => handleChange('memoryLimit', v)} /></div>}
-            {activeTab === 'settings' && <ProblemPublishingSettings role={role} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
-              onStatusChange={(value) => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={(index) => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />}
-            {activeTab === 'attachments' && <ProblemAttachments attachments={attachments} remoteAttachments={remoteAttachments} loading={attachmentsLoading}
-              uploading={uploadingAttachment} downloadingFilename={downloadingAttachment} onUpload={handleAttachmentUpload} onDelete={handleAttachmentDelete}
-              onDownloadRemote={(attachment) => void handleDownloadRemoteAttachment(attachment)} />}
-          </div>
-          <div className={unifiedStyles.u45}>
-            <Button variant="ghost" type="button" onClick={() => requestNavigation(mode === 'edit' && problemId ? `${pathPrefix}/problems/${problemId}` : `${pathPrefix}/problems`)} className={unifiedStyles.u36}>取消</Button>
-            <Button variant="primary" type="button" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中...' : '保存题目内容'}</Button>
+              <div className={unifiedStyles.u5} id="problem-manage-solution" tabIndex={-1}>
+                <h3>题解</h3>
+                <ProblemContentVersions kind="solution" items={solutions} mode={mode} problemId={problemId} editMode={editMode}
+                  onEditModeChange={setEditMode} onUpdate={updateSolution} onRemove={removeSolution} onAdd={addSolution} onUploadPdf={(index, file) => void uploadPdf('solution', index, file)} />
+              </div>
+              <div className={unifiedStyles.u5} id="problem-manage-attachments" tabIndex={-1}>
+                <h3>附件</h3>
+                <ProblemAttachments attachments={attachments} remoteAttachments={remoteAttachments} loading={attachmentsLoading}
+                  uploading={uploadingAttachment} downloadingFilename={downloadingAttachment} onUpload={handleAttachmentUpload} onDelete={handleAttachmentDelete}
+                  onDownloadRemote={attachment => void handleDownloadRemoteAttachment(attachment)} />
+              </div>
+              <div className={unifiedStyles.u45}>
+                <Button variant="ghost" onClick={() => requestNavigation(location.returnTo || `${pathPrefix}/problems/${problemId}`)}>取消</Button>
+                <Button variant="primary" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中…' : '保存题目内容'}</Button>
+              </div>
+            </section>
+            <section hidden={activeTab !== 'publish'} aria-label="内容发布">
+              <h3>内容发布</h3>
+              <p>当前状态：{form.status === 'published' ? '已发布' : form.status === 'archived' ? '已归档' : '草稿'}</p>
+              <p>发布使用已保存内容，不会同时保存评测配置或未保存的输入。</p>
+              {(canPublish || canArchive) && <div className={unifiedStyles.u11}>
+                {canPublish && form.status !== 'published' && <Button disabled={saving} onClick={() => void changePublication('published')}>发布题目内容</Button>}
+                {canArchive && form.status !== 'archived' && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>归档题目</Button>}
+              </div>}
+            </section>
+            {judgeVisited && <div hidden={activeTab === 'content'}>
+              <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
+                managementSection={activeTab === 'content' ? 'judge' : activeTab} active={activeTab !== 'content'} focus={location.focus}
+                onApplied={() => void reconcileAppliedVersion()}
+                onTimeLimitChange={value => handleChange('timeLimit', value)} onMemoryLimitChange={value => handleChange('memoryLimit', value)} />
+            </div>}
           </div>
         </div>
       </div>
       <ConfirmModal isOpen={deleteAttachmentConfirm.isOpen} onClose={() => setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })}
         onConfirm={confirmDeleteAttachment} title="删除附件" message="确定要删除这个附件吗？" confirmText="删除" danger />
+      <ConfirmModal isOpen={publicationConfirm} onClose={() => setPublicationConfirm(false)} onConfirm={() => { setPublicationConfirm(false); void changePublication('archived') }}
+        title="归档题目" message="归档后题目不再供业务选题使用，历史提交与评测事实保留。未保存输入仍留在当前页面。" confirmText="归档" danger />
     </div>
   )
 }

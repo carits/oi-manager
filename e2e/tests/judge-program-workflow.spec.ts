@@ -7,12 +7,47 @@ import { accounts } from '../fixtures/auth'
 import { ensureInitialTestSetSlots, transitionJudgeMode } from '../../apps/server/src/modules/problem/problem.testset-slot.service'
 import { prisma } from '../../apps/server/src/prisma'
 
+for (const mode of ['acm', 'oi'] as const) {
+  test(`全新 ${mode} 题从 API 首次配置后在管理页显示实际就绪`, async ({ browser, request }, testInfo) => {
+    const manager = await loginAs(request, 'platformAdmin')
+    const headers = sessionCookie(manager)
+    const created = await request.post('/api/problems', { headers, data: { platform: 'carits', title: `首次配置 ${mode}`, status: 'draft', statements: [], solutions: [] } })
+    expect(created.status(), await created.text()).toBe(201)
+    const problemId = (await created.json()).data.id as string
+    const pairs = Array.from({ length: mode === 'oi' ? 3 : 1 }, (_, index) => ({ input: `${index + 1}.in`, output: `${index + 1}.out` }))
+    for (const [index, pair] of pairs.entries()) {
+      for (const name of [pair.input, pair.output]) {
+        const uploaded = await request.post(`/api/problems/${problemId}/testdata`, { headers, multipart: { files: { name, mimeType: 'text/plain', buffer: Buffer.from(`${index + 1}\n`) } } })
+        expect(uploaded.status(), await uploaded.text()).toBe(200)
+      }
+    }
+    const initial = await request.get(`/api/problems/${problemId}/judge-config`, { headers })
+    expect(initial.status(), await initial.text()).toBe(200)
+    const basis = (await initial.json()).data
+    expect(basis.expectedFencingToken).toBeNull()
+    const config = mode === 'oi' ? { mode, checker_type: 'default', subtasks: [{ id: 1, score: 100, type: 'min', cases: pairs }] } : { mode, checker_type: 'default', cases: pairs }
+    const applied = await request.put(`/api/problems/${problemId}/judge-config`, { headers, data: { requestId: crypto.randomUUID(), expectedUpdatedAt: basis.updatedAt, expectedFencingToken: 0, problemType: 'default', timeLimit: 1000, memoryLimit: 256, config } })
+    expect(applied.status(), await applied.text()).toBe(200)
+    expect((await applied.json()).data.mutation.status).toBe('applied')
+    const context = await browser.newContext({ storageState: accounts.platformAdmin.storageState })
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(`/platform-admin/problems/${problemId}/manage?section=publish`)
+    await expect(page.getByRole('region', { name: '本地评测就绪检查' })).toContainText('当前配置和文件已具备本地评测条件')
+    await page.screenshot({ path: testInfo.outputPath(`initial-${mode}.png`), fullPage: true })
+    expect(errors).toEqual([])
+    await context.close()
+  })
+}
+
 test('judge program workspace exposes complete templates and blocks unknown Classifier subtasks @compact', async ({ browser, request }) => {
   const manager = await loginAs(request, 'platformAdmin')
   const headers = sessionCookie(manager)
   const created = await request.post('/api/problems', {
     headers,
     data: {
+      platform: 'carits',
       title: 'E2E Judge Program Template Gallery',
       description: 'Template gallery and Classifier fixture workflow.',
       timeLimit: 1000,
@@ -20,7 +55,7 @@ test('judge program workspace exposes complete templates and blocks unknown Clas
       status: 'draft',
     },
   })
-  expect(created.status()).toBe(201)
+  expect(created.status(), await created.text()).toBe(201)
   const problemId = String((await created.json()).data.id)
   const testdataDir = path.join(process.env.TESTDATA_DIR!, problemId)
   await fs.promises.mkdir(testdataDir, { recursive: true })
@@ -50,41 +85,32 @@ test('judge program workspace exposes complete templates and blocks unknown Clas
 
   const context = await browser.newContext({ storageState: accounts.platformAdmin.storageState })
   const page = await context.newPage()
-  await page.goto(`/platform-admin/problems/${problemId}/edit`)
-  await page.getByRole('button', { name: '评测设置', exact: true }).click()
-  await page.getByRole('button', { name: '评测资产与生成', exact: true }).click()
-
-  await expect(page.getByRole('heading', { name: '内置模板与完整示例' })).toBeVisible()
-  for (const label of ['标准程序 STD 示例', '输入校验器 Validator 示例', '子任务分类器 Classifier 示例', '数据生成器 Generator 示例']) {
-    await expect(page.getByRole('tab', { name: label })).toBeVisible()
-  }
-
-  await page.getByRole('tab', { name: '子任务分类器 Classifier 示例' }).click()
-  const classifierCard = page.locator('article').filter({ hasText: 'C++17 子任务分类器' }).first()
-  await expect(classifierCard).toContainText('3 个 Fixture')
-  await classifierCard.getByRole('button', { name: '查看完整示例' }).click()
-
-  const preview = page.getByRole('dialog', { name: /C\+\+17 子任务分类器 · 完整示例/ })
-  await expect(preview).toBeVisible()
-  await expect(preview.getByText('当前题目 Subtask：1（100 分）', { exact: true })).toBeVisible()
-  await expect(preview.getByText('Subtask 1（100 分）', { exact: true })).toBeVisible()
-  await expect(preview.getByText(/不存在的 Subtask：2, 3/)).toBeVisible()
-  await expect(preview.getByText(/"subtasks"/).first()).toBeVisible()
-  await preview.getByRole('button', { name: '使用此模板' }).click()
-
+  await page.goto(`/platform-admin/problems/${problemId}/manage?section=judge`)
+  await page.getByRole('button', { name: '新增评测程序', exact: true }).click()
   const wizard = page.getByRole('dialog', { name: '新增评测程序' })
-  await expect(wizard.getByRole('heading', { name: '选择模板或空白开始' })).toBeVisible()
+  await expect(wizard).toBeVisible()
+  for (const label of ['标准答案程序', '输入检查程序', '子任务判定程序', '数据生成程序']) {
+    await expect(wizard.getByRole('button', { name: new RegExp(label) })).toBeVisible()
+  }
+  await wizard.getByRole('button', { name: /子任务判定程序/ }).click()
   await wizard.getByRole('button', { name: /下一步/ }).click()
-  await expect(wizard.getByText('正在使用：C++17 子任务分类器 v2')).toBeVisible()
+  await expect(wizard.getByRole('heading', { name: '选择模板或空白开始' })).toBeVisible()
+  const classifierCard = wizard.locator('article').filter({ hasText: /C\+\+17.*子任务/ }).first()
+  await expect(classifierCard).toContainText('3 个验证样例')
+  await classifierCard.getByRole('button', { name: '预览完整示例' }).click()
+  await expect(wizard.getByRole('heading', { name: /完整示例/ })).toBeVisible()
+  await expect(wizard.locator('pre').first()).toContainText('subtasks')
+  await classifierCard.getByRole('button', { name: '使用此模板', exact: true }).click()
+  await wizard.getByRole('button', { name: /下一步/ }).click()
   await expect(wizard.getByText('这是教学示例，必须按当前题目修改。')).toBeVisible()
   await expect(wizard.getByLabel('模板源码示例（可修改）')).toHaveValue(/subtasks/)
-  await expect(wizard.getByText('当前题目 Subtask：1（100 分）', { exact: true })).toBeVisible()
-  await expect(wizard.getByText('Subtask 1（100 分）', { exact: true })).toBeVisible()
-
+  await expect(wizard.getByText('当前题目子任务：1（100 分）', { exact: true })).toBeVisible()
+  await expect(wizard.getByText('子任务 1（100 分）', { exact: true })).toBeVisible()
+  await expect(wizard.getByText(/不存在的子任务：2, 3/)).toBeVisible()
   await wizard.getByRole('button', { name: /下一步/ }).click()
-  await expect(wizard.getByText(/以下 Subtask 不属于当前题目：2, 3/)).toBeVisible()
+  await expect(wizard.getByText(/以下子任务不属于当前题目：2, 3/)).toBeVisible()
   await expect(wizard.getByText('模板示例')).toHaveCount(3)
-  await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   await context.close()
 })

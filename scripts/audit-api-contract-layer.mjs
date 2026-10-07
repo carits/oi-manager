@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { countAnyTypes } from './lib/type-any-tokens.mjs'
 
 const root = process.cwd()
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8')
@@ -406,7 +407,7 @@ for (const slice of slices) {
   const prefix = path.join(root, 'apps/web/src/features', slice.name) + path.sep
   const count = featureFiles
     .filter(file => file.startsWith(prefix))
-    .reduce((total, file) => total + (fs.readFileSync(file, 'utf8').match(/\bany\b/g)?.length ?? 0), 0)
+    .reduce((total, file) => total + (countAnyTypes(fs.readFileSync(file, 'utf8'), file)), 0)
   if (count > slice.allowedAnyTokens) {
     failures.push(`apps/web/src/features/${slice.name}: any debt increased from ${slice.allowedAnyTokens} to ${count}`)
   }

@@ -1,6 +1,7 @@
 import {
   ProblemContracts,
   type ProblemJudgeSettingsInput,
+  type EndpointBody,
 } from "@oi-manager/contracts";
 import { apiClient } from "@/lib/apiClient";
 
@@ -53,12 +54,18 @@ export const listProblemTestSetSlots = (problemId: string) =>
     `${problemPath(problemId)}/test-set-slots`,
   );
 
+export const getProblemLocalJudgeReadiness = (problemId: string) =>
+  apiClient.queryContract(ProblemContracts.localJudgeReadiness, `${problemPath(problemId)}/local-judge-readiness`);
+
+export const getProblemTestSetWriterByRequest = (problemId: string, requestId: string) =>
+  apiClient.queryContract(ProblemContracts.getTestSetWriterByRequest, `${problemPath(problemId)}/test-set-writers?requestId=${encodeURIComponent(requestId)}`);
+
 export const getProblemTestSetWriter = (problemId: string, writerId: string) =>
   apiClient.queryContract(ProblemContracts.getTestSetWriter, `${problemPath(problemId)}/test-set-writers/${encodeURIComponent(writerId)}`);
 
 export const transitionProblemJudgeMode = (
   problemId: string,
-  body: { targetMode: "acm" | "oi"; slot: "STABLE" | "EVOLVING"; expectedFencingToken: number },
+  body: EndpointBody<typeof ProblemContracts.transitionJudgeMode>,
 ) =>
   apiClient.mutateContract(
     ProblemContracts.transitionJudgeMode,

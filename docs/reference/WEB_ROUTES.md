@@ -37,6 +37,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/admin/contributions` | 超级管理员 | 贡献审批、奖励冲正与经济账本审计 |
 | `/platform-admin/chat-reports` | 平台管理员 | 私信举报审核 |
 | `/admin/platform-bindings` | 见页面权限布局 | 当前页面 |
+| `/admin/problems/[id]/manage` | 超级管理员，题目权限再次校验 | 五分区题目管理 |
 | `/admin/profile` | 见页面权限布局 | 当前页面 |
 | `/admin/schools` | 见页面权限布局 | 当前页面 |
 | `/admin/schools/[id]` | 见页面权限布局 | 当前页面 |
@@ -75,6 +76,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/personal/problem-lists/new` | 见页面权限布局 | 当前页面 |
 | `/personal/problems` | 见页面权限布局 | 当前页面 |
 | `/personal/problems/[id]` | 见页面权限布局 | 当前页面 |
+| `/personal/problems/[id]/manage` | 已登录账号，服务端题目管理权限 | 同一题目管理工作区 |
 | `/personal/problems/[id]/note` | 已登录个人账号 | 个人题目笔记 |
 | `/personal/rankings` | 见页面权限布局 | 当前页面 |
 | `/personal/submissions` | 见页面权限布局 | 当前页面 |
@@ -103,6 +105,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/platform-admin/problems` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/[id]` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/[id]/edit` | 见页面权限布局 | 当前页面 |
+| `/platform-admin/problems/[id]/manage` | 平台管理员，题库归属再次校验 | 五分区题目管理 |
 | `/platform-admin/problems/[id]/note` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/new` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/submissions` | 见页面权限布局 | 当前页面 |

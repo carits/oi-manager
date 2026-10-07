@@ -215,6 +215,8 @@ describe('feature slice contracts', () => {
 
   it('shares Problem judge settings, testdata and mode transition contracts', () => {
     const settings = ProblemJudgeSettingsSchema.parse({
+      updatedAt: '2026-10-07T00:00:00.000Z',
+      expectedFencingToken: 1,
       problemType: 'default',
       timeLimit: 1000,
       memoryLimit: 256,
@@ -231,6 +233,12 @@ describe('feature slice contracts', () => {
       },
     })
     expect(settings.config?.mode).toBe('oi')
+    expect(settings.expectedFencingToken).toBe(1)
+    expect(ProblemJudgeSettingsSchema.safeParse({ problemType: 'default', timeLimit: 1000, memoryLimit: 256 }).success).toBe(false)
+    const grouped = { mode: 'oi', subtasks: [{ id: 1, score: 100, groups: [{ id: 'official', kind: 'official', score: 100, type: 'min', cases: [{ input: '1.in', output: '1.out', time: '1500ms', memory: '128MB' }] }] }] }
+    expect(ProblemJudgeSettingsSchema.parse({ ...settings, config: grouped }).config).toEqual(grouped)
+    const flat = { mode: 'acm', cases: [{ input: '1.in', output: '1.ans', time: '2s' }] }
+    expect(ProblemJudgeSettingsSchema.parse({ ...settings, config: flat }).config).toEqual(flat)
 
     const testdata = ProblemTestdataSchema.parse({
       files: [{

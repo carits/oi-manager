@@ -234,9 +234,11 @@ export async function retryContributionReward(userId: string, contributionId: st
 export async function listContributionAudit(
   status?: string,
   pagination: { page: number; pageSize: number; skip: number } = { page: 1, pageSize: 20, skip: 0 },
+  selectedId?: string,
 ) {
   const allowed = ['pending', 'accepted', 'rejected', 'revoked']
-  const where = status && allowed.includes(status) ? { status } : {}
+  const rewardWhere: Prisma.ContributionEventWhereInput = { OR: [{ RewardDelivery: { is: { status: { in: ['failed', 'deferred_budget'] } } } }, { status: 'accepted', RewardDelivery: { is: null } }] }
+  const where: Prisma.ContributionEventWhereInput = selectedId ? { id: selectedId } : status === 'attention' ? { OR: [{ status: 'pending' }, rewardWhere] } : status === 'reward_attention' ? rewardWhere : status && allowed.includes(status) ? { status } : {}
   const [items, total, pending] = await Promise.all([
     prisma.contributionEvent.findMany({
       where,
@@ -257,8 +259,15 @@ export async function listContributionAudit(
     prisma.contributionEvent.count({ where }),
     prisma.contributionEvent.count({ where: { status: 'pending' } }),
   ])
+  const problemIds = [...new Set(items.flatMap(item => {
+    const evidence = item.evidence && typeof item.evidence === 'object' && !Array.isArray(item.evidence) ? item.evidence as Record<string, unknown> : {}
+    return typeof evidence.problemId === 'string' ? [evidence.problemId] : []
+  }))]
+  const problems = await prisma.problem.findMany({ where: { id: { in: problemIds }, libraryScope: 'platform', libraryKey: 'platform' }, select: { id: true, title: true, platform: true, problemId: true } })
   return {
     items: items.map(item => ({
+      problem: problems.find(problem => problem.id === (item.evidence as Record<string, unknown> | null)?.problemId) || null,
+      reviewReason: item.status === 'pending' ? 'manual_promotion' as const : item.RewardDelivery?.status === 'failed' ? 'reward_failed' as const : item.RewardDelivery?.status === 'deferred_budget' ? 'reward_deferred' as const : item.status === 'accepted' && !item.RewardDelivery ? 'reward_missing' as const : 'none' as const,
       ...item,
       RewardDelivery: item.RewardDelivery
         ? {

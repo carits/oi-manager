@@ -82,11 +82,23 @@ export const SolutionProfileCreateInputSchema = z.object({
 })
 
 export const ProblemQualityContracts = {
+  referenceSubmissions: defineApiEndpoint({
+    key: 'problem-quality.reference-submissions.list', method: 'GET', scope: 'context',
+    query: z.object({ page: z.coerce.number().int().positive().default(1), q: z.string().trim().max(80).default('') }),
+    data: z.object({
+      items: z.array(z.object({ id: z.number().int().positive(), language: z.string(), createdAt: DateTimeWireSchema, result: z.string(), score: z.number().nullable() })),
+      total: z.number().int().nonnegative(), page: z.number().int().positive(), pageSize: z.number().int().positive(),
+    }),
+  }),
   dashboard: defineApiEndpoint({ key: 'problem-quality.dashboard', method: 'GET', scope: 'context', data: ProblemQualityDashboardSchema }),
   requestEvaluation: defineApiEndpoint({
     key: 'problem-quality.evaluation.request', method: 'POST', scope: 'context',
-    body: z.object({ slot: z.enum(['STABLE', 'EVOLVING']).default('STABLE'), corpusRevisionId: z.string().optional() }),
+    body: z.object({ slot: z.enum(['STABLE', 'EVOLVING']).default('STABLE'), corpusRevisionId: z.string().optional(), promotionJobId: z.string().min(1).optional() }),
     data: z.object({ queued: z.boolean(), jobId: z.string(), snapshotId: z.string().optional(), status: z.string() }),
+  }),
+  evaluation: defineApiEndpoint({
+    key: 'problem-quality.evaluation.get', method: 'GET', scope: 'context',
+    data: ProblemQualityJobSchema.extend({ snapshot: TestSetQualitySnapshotSchema.nullable(), inputSnapshot: z.record(z.string(), z.unknown()), promotionJobId: z.string().nullable() }),
   }),
   runAutomated: defineApiEndpoint({
     key: 'problem-quality.automated.run', method: 'POST', scope: 'context', body: z.object({}), data: ProblemQualityAssessmentSchema,

@@ -8,7 +8,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { canModifyProblem, canViewProblem, isPlatformManager } from './problem.access'
-import { acquireTestSetReader, acquireTestSetReaderTx, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath } from './problem.testset-slot.service'
+import { acquireTestSetReader, acquireTestSetReaderTx, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
 
 export const QUALITY_RULE_VERSION = 'QUALITY_RULE_V1'
 export const PROBLEM_QUALITY_RULE_VERSION = 'PROBLEM_QUALITY_RULE_V1'
@@ -85,6 +85,7 @@ type QualityInputSnapshot = {
   // the same evidence set idempotent, while allowing a later retrospective
   // assessment to record a genuinely newer observation date.
   asOfDate: string
+  promotionJobId?: string
   testSet: {
     slot: 'STABLE' | 'EVOLVING'
     mode: string
@@ -274,17 +275,18 @@ async function manageableProblem(user: JwtPayload, problemId: string) {
 }
 
 
-async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', corpusRevisionId?: string | null): Promise<QualityInputSnapshot> {
+async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', corpusRevisionId?: string | null, promotionJobId?: string): Promise<QualityInputSnapshot> {
   const ownerId = crypto.randomUUID()
-  const acquired = await acquireTestSetReader({ problemId, slot, ownerType: 'QUALITY_SNAPSHOT', ownerId, expiresAt: new Date(Date.now() + 5 * 60_000) })
+  const capture = promotionJobId ? await loadPromotionCapture(problemId, promotionJobId) : null
+  const acquired = capture ? null : await acquireTestSetReader({ problemId, slot, ownerType: 'QUALITY_SNAPSHOT', ownerId, expiresAt: new Date(Date.now() + 5 * 60_000) })
   try {
-    const testSet = acquired.slot
+    const testSet = capture ? { mode: capture.spec.mode, updatedAt: capture.job.createdAt, graphHash: capture.graphHash, judgeConfigHash: sha256(capture.judgeConfig), judgeConfig: capture.judgeConfig, materializedPath: capture.materializedPath, fencingToken: capture.fencingToken } : acquired!.slot
     const corpus = corpusRevisionId
       ? await prisma.wrongCorpusRevision.findFirst({ where: { id: corpusRevisionId, problemId } })
       : await prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } })
     if (!corpus) fail(409, 'QUALITY_CORPUS_NOT_READY', '题目尚无可用的 Wrong Behavior Corpus 版本')
 
-    const [acmCases, groupCases, slotSubtasks, slotGroups, dependencies, clusters, features, programs, candidates, submissionCount, submissions, validHackCount, criticalIncidents, solutionProfiles] = await Promise.all([
+    const [liveAcmCases, liveGroupCases, liveSlotSubtasks, liveSlotGroups, liveDependencies, clusters, features, programs, candidates, submissionCount, submissions, validHackCount, criticalIncidents, solutionProfiles] = await Promise.all([
       prisma.problemTestSetSlotCase.findMany({ where: { problemId, slot }, orderBy: { orderIndex: 'asc' } }),
       prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId, slot }, include: { Group: { include: { Subtask: true } } }, orderBy: [{ groupId: 'asc' }, { orderIndex: 'asc' }] }),
       prisma.problemTestSetSlotSubtask.findMany({ where: { problemId, slot }, orderBy: { orderIndex: 'asc' } }),
@@ -313,15 +315,22 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
         include: { Submission: { select: { id: true, CurrentJudgeRun: { select: { status: true, testSetSlot: true, testSetGraphHash: true, result: true, score: true, subtasks: true } } } } },
       }),
     ])
-    const versionIds = programs.map(item => item.currentVersionId).filter((id): id is string => Boolean(id))
+    const acmCases = capture ? (capture.spec.mode === 'acm' ? capture.spec.cases || [] : []) : liveAcmCases
+    const capturedSubtasks = capture?.spec.mode === 'oi' ? capture.spec.subtasks || [] : []
+    const groupCases = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.flatMap(group => group.cases.map(item => ({ ...item, groupId: `${subtask.id}:${group.key}`, Group: { key: group.key, kind: group.kind, Subtask: { subtaskId: subtask.id } } })))) : liveGroupCases
+    const slotSubtasks = capture ? capturedSubtasks.map(subtask => ({ id: String(subtask.id), subtaskId: subtask.id, score: subtask.score })) : liveSlotSubtasks
+    const slotGroups = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.map(group => ({ id: `${subtask.id}:${group.key}`, subtaskId: String(subtask.id), key: group.key, kind: group.kind, score: group.score, aggregation: group.type }))) : liveSlotGroups
+    const dependencies = capture ? capturedSubtasks.flatMap(subtask => subtask.if.map(id => ({ subtaskId: String(subtask.id), DependsOn: { subtaskId: id } }))) : liveDependencies
+    const versionIds = capture ? ['standard', 'validator', 'classifier'].flatMap(kind => capture.programs[`${kind}VersionId`] ? [capture.programs[`${kind}VersionId`]!] : []) : programs.map(item => item.currentVersionId).filter((id): id is string => Boolean(id))
     const versions = versionIds.length ? await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId }, select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } }) : []
-    const standardVersion = activeProgramVersion(programs, versions, 'standard')
-    const validatorVersion = activeProgramVersion(programs, versions, 'validator')
-    const classifierVersion = activeProgramVersion(programs, versions, 'classifier')
+    const boundVersion = (kind: string) => capture ? versions.find(version => version.id === capture.programs[`${kind}VersionId`] && version.sourceSha256 === capture.programs[`${kind}SourceSha256`]) || null : activeProgramVersion(programs, versions, kind)
+    const standardVersion = boundVersion('standard')
+    const validatorVersion = boundVersion('validator')
+    const classifierVersion = boundVersion('classifier')
 
     const cases: PinnedCase[] = testSet.mode === 'acm'
-      ? acmCases.map(item => ({ testcaseId: item.testcaseId, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: null, groupKey: null, groupKind: null }))
-      : groupCases.map(item => ({ testcaseId: item.testcaseId, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, groupKind: item.Group.kind }))
+      ? acmCases.map(item => ({ testcaseId: item.testcaseId ?? null, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: null, groupKey: null, groupKind: null }))
+      : groupCases.map(item => ({ testcaseId: item.testcaseId ?? null, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, groupKind: item.Group.kind }))
     const objectRoles = new Map<string, 'input' | 'output'>()
     for (const item of cases) {
       objectRoles.set(item.inputObjectId, 'input')
@@ -343,7 +352,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
 
     const config = parseConfig(testSet.judgeConfig)
     const checker = await pinnedChecker(problemId, testSet, config)
-    const groupsBySubtask = new Map<string, typeof slotGroups>()
+    const groupsBySubtask = new Map<string, Array<(typeof slotGroups)[number]>>()
     for (const group of slotGroups) groupsBySubtask.set(group.subtaskId, [...(groupsBySubtask.get(group.subtaskId) || []), group])
     const depsBySubtask = new Map<string, number[]>()
     for (const dependency of dependencies) depsBySubtask.set(dependency.subtaskId, [...(depsBySubtask.get(dependency.subtaskId) || []), dependency.DependsOn.subtaskId])
@@ -353,6 +362,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
     return {
       problemId,
       asOfDate: new Date().toISOString().slice(0, 10),
+      ...(capture ? { promotionJobId: capture.job.id } : {}),
       testSet: { slot, mode: testSet.mode, updatedAt: testSet.updatedAt.toISOString(), graphHash: testSet.graphHash, judgeConfigHash: testSet.judgeConfigHash, judgeConfig: testSet.judgeConfig, materializedPath: testSet.materializedPath, fencingToken: testSet.fencingToken },
       cases,
       objects,
@@ -392,13 +402,13 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       checker,
     }
   } finally {
-    await releaseTestSetReader(acquired.reader.id)
+    if (acquired) await releaseTestSetReader(acquired.reader.id)
   }
 }
 
-export async function enqueueQualityEvaluationForSlot(input: { problemId: string; slot?: 'STABLE' | 'EVOLVING'; createdBy: string; corpusRevisionId?: string | null }) {
-  const slot = input.slot || 'STABLE'
-  const snapshot = await buildPinnedInput(input.problemId, slot, input.corpusRevisionId)
+export async function enqueueQualityEvaluationForSlot(input: { problemId: string; slot?: 'STABLE' | 'EVOLVING'; createdBy: string; corpusRevisionId?: string | null; promotionJobId?: string }) {
+  const slot = input.promotionJobId ? 'EVOLVING' : input.slot || 'STABLE'
+  const snapshot = await buildPinnedInput(input.problemId, slot, input.corpusRevisionId, input.promotionJobId)
   const featureSchemaHash = stableHash(snapshot.features)
   const solutionProfileSchemaHash = stableHash(snapshot.solutionProfiles.map(profile => ({ id: profile.id, definitionHash: profile.definitionHash, definitionRevision: profile.definitionRevision })))
   const inputHash = stableHash({ rule: RULE_CONFIG, snapshot })
@@ -455,6 +465,16 @@ export async function claimQualityVerificationJob(judgeId: string) {
     const job = await tx.qualityEvaluationJob.findUnique({ where: { id: rows[0].id } })
     if (!job) return null
     const input = parseQualityInput(job.inputSnapshot)
+    let capture: Awaited<ReturnType<typeof loadPromotionCapture>> | null = null
+    if (input.promotionJobId) {
+      try {
+        capture = await loadPromotionCapture(job.problemId, input.promotionJobId)
+        if (capture.graphHash !== input.testSet.graphHash || capture.fencingToken !== input.testSet.fencingToken || sha256(capture.judgeConfig) !== input.testSet.judgeConfigHash || capture.materializedPath !== input.testSet.materializedPath) throw new Error('捕获数据与检查任务不一致')
+      } catch {
+        await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { verificationStatus: 'complete', verificationReport: { outcome: 'not_ready', code: 'PROMOTION_CAPTURE_INVALID' } } })
+        return null
+      }
+    }
     const versionIds = [job.standardVersionId, job.validatorVersionId, job.classifierVersionId].filter((id): id is string => Boolean(id))
     const versions = versionIds.length ? await tx.problemJudgeProgramVersion.findMany({
       where: { id: { in: versionIds }, problemId: job.problemId },
@@ -464,7 +484,7 @@ export async function claimQualityVerificationJob(judgeId: string) {
     const standard = job.standardVersionId ? byId.get(job.standardVersionId) : null
     const validator = job.validatorVersionId ? byId.get(job.validatorVersionId) : null
     const classifier = job.classifierVersionId ? byId.get(job.classifierVersionId) : null
-    const validVersion = (version: typeof standard, expectedHash: string | null) => Boolean(version && version.compileStatus === 'passed' && version.lifecycleStatus === 'active' && version.sourceSha256 === expectedHash && sha256(version.source) === expectedHash)
+    const validVersion = (version: typeof standard, expectedHash: string | null) => Boolean(version && version.compileStatus === 'passed' && (capture ? ['active', 'verified', 'retired'].includes(version.lifecycleStatus) : version.lifecycleStatus === 'active') && version.sourceSha256 === expectedHash && sha256(version.source) === expectedHash)
     const prerequisitesReady = validVersion(standard, input.programs.standardSourceSha256)
       && validVersion(validator, input.programs.validatorSourceSha256)
       && (input.testSet.mode !== 'oi' || validVersion(classifier, input.programs.classifierSourceSha256))
@@ -476,8 +496,8 @@ export async function claimQualityVerificationJob(judgeId: string) {
       })
       return null
     }
-    const held = await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 60 * 60_000) })
-    if (held.slot.graphHash !== job.graphHash || held.slot.fencingToken !== input.testSet.fencingToken) {
+    const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 60 * 60_000) })
+    if (held && (held.slot.graphHash !== job.graphHash || held.slot.fencingToken !== input.testSet.fencingToken)) {
       await releaseTestSetReaderTx(tx, held.reader.id)
       await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { verificationStatus: 'complete', verificationReport: { outcome: 'not_ready', code: 'QUALITY_TEST_SET_STALE' } } })
       return null
@@ -487,7 +507,7 @@ export async function claimQualityVerificationJob(judgeId: string) {
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'pending' },
       data: {
         verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken,
-        verificationLeaseExpiresAt: new Date(Date.now() + 60 * 60_000), verificationAttempts: { increment: 1 }, testSetReaderId: held.reader.id,
+        verificationLeaseExpiresAt: new Date(Date.now() + 60 * 60_000), verificationAttempts: { increment: 1 }, testSetReaderId: held?.reader.id || null,
       },
     })
     if (changed.count !== 1) return null
@@ -555,7 +575,7 @@ export async function requestQualityEvaluation(user: JwtPayload, problemId: stri
   await manageableProblem(user, problemId)
   const request = asObject(body)
   const slot = request.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
-  return enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId: typeof request.corpusRevisionId === 'string' ? request.corpusRevisionId : null })
+  return enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId: typeof request.corpusRevisionId === 'string' ? request.corpusRevisionId : null, promotionJobId: typeof request.promotionJobId === 'string' ? request.promotionJobId : undefined })
 }
 
 export async function enqueueLatestQualityAfterEvidenceChange(problemId: string, createdBy: string) {
@@ -691,6 +711,26 @@ const solutionProfileSubmission = { select: {
   id: true,
   CurrentJudgeRun: { select: { status: true, testSetSlot: true, testSetGraphHash: true, result: true, score: true, subtasks: true } },
 } } as const
+
+export async function listReferenceSubmissions(user: JwtPayload, problemId: string, page: number, query = '') {
+  await manageableProblem(user, problemId)
+  const pageSize = 20
+  const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } })
+  if (!slot) return { items: [], total: 0, page, pageSize }
+  const where: Prisma.SubmissionWhereInput = {
+    problemInternalId: problemId, submitMethod: 'local',
+    ...(!isPlatformManager(user.accountRole) ? { userId: user.userId } : {}),
+    CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: 'STABLE', testSetGraphHash: slot.graphHash, result: { not: null, notIn: ['queuing', 'judging', 'compiling', 'system_error'] } } },
+    ...(query ? { OR: [{ language: { contains: query, mode: 'insensitive' as const } }, { CurrentJudgeRun: { is: { result: { contains: query, mode: 'insensitive' as const } } } }] } : {}),
+  }
+  const [total, submissions] = await prisma.$transaction([
+    prisma.submission.count({ where }),
+    prisma.submission.findMany({ where, skip: (page - 1) * pageSize, take: pageSize, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, language: true, createdAt: true, CurrentJudgeRun: { select: { result: true, score: true } } },
+    }),
+  ])
+  return { total, page, pageSize, items: submissions.map(item => ({ id: item.id, language: item.language, createdAt: item.createdAt, result: item.CurrentJudgeRun!.result!, score: item.CurrentJudgeRun!.score })) }
+}
 
 export async function listSolutionProfiles(user: JwtPayload, problemId: string) {
   await manageableProblem(user, problemId)
@@ -857,7 +897,9 @@ export async function calculateQualitySnapshot(job: {
     })
   }
   const warnings: Array<{ code: string; message: string }> = []
-  const currentSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: job.problemId, slot: job.slot } }, select: { judgeConfig: true, judgeConfigHash: true, graphHash: true } })
+  const currentSlot = input.promotionJobId
+    ? await loadPromotionCapture(job.problemId, input.promotionJobId).then(capture => ({ judgeConfig: capture.judgeConfig, judgeConfigHash: sha256(capture.judgeConfig), graphHash: capture.graphHash })).catch(() => null)
+    : await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: job.problemId, slot: job.slot } }, select: { judgeConfig: true, judgeConfigHash: true, graphHash: true } })
   if (!currentSlot || sha256(currentSlot.judgeConfig) !== input.testSet.judgeConfigHash || currentSlot.judgeConfigHash !== input.testSet.judgeConfigHash || currentSlot.graphHash !== input.testSet.graphHash) {
     criticalIssues.push({ code: 'TEST_SET_SLOT_INTEGRITY_MISMATCH', objectId: job.graphHash, message: '不可变测试集投影完整性校验失败' })
   }
@@ -1087,8 +1129,18 @@ export async function claimQualityEvaluationJob(workerId: string) {
     if (!rows[0]) return null
     const job = await tx.qualityEvaluationJob.findUnique({ where: { id: rows[0].id } })
     if (!job) return null
-    const held = await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_EVALUATION', ownerId: job.id, expiresAt: new Date(Date.now() + 15 * 60_000) })
-    if (held.slot.graphHash !== job.graphHash) {
+    const input = parseQualityInput(job.inputSnapshot)
+    if (input.promotionJobId) {
+      try {
+        const capture = await loadPromotionCapture(job.problemId, input.promotionJobId)
+        if (capture.graphHash !== job.graphHash || capture.fencingToken !== input.testSet.fencingToken || sha256(capture.judgeConfig) !== input.testSet.judgeConfigHash || capture.materializedPath !== input.testSet.materializedPath) throw new Error('捕获数据已失效')
+      } catch {
+        await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { status: 'FAILED', errorCode: 'PROMOTION_CAPTURE_INVALID', errorMessage: '本次检查的数据快照已失效，请重新捕获', finishedAt: new Date() } })
+        return null
+      }
+    }
+    const held = input.promotionJobId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_EVALUATION', ownerId: job.id, expiresAt: new Date(Date.now() + 15 * 60_000) })
+    if (held && held.slot.graphHash !== job.graphHash) {
       await releaseTestSetReaderTx(tx, held.reader.id)
       await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { status: 'FAILED', errorCode: 'QUALITY_TEST_SET_STALE', errorMessage: '数据槽已更新，请重新创建质量评估', finishedAt: new Date() } })
       return null
@@ -1096,10 +1148,10 @@ export async function claimQualityEvaluationJob(workerId: string) {
     const fencingToken = crypto.randomUUID()
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'complete' },
-      data: { status: 'RUNNING', leaseOwner: workerId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attempts: { increment: 1 }, errorCode: null, errorMessage: null, testSetReaderId: held.reader.id },
+      data: { status: 'RUNNING', leaseOwner: workerId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attempts: { increment: 1 }, errorCode: null, errorMessage: null, testSetReaderId: held?.reader.id || null },
     })
     if (!changed.count) {
-      await releaseTestSetReaderTx(tx, held.reader.id)
+      if (held) await releaseTestSetReaderTx(tx, held.reader.id)
       return null
     }
     return tx.qualityEvaluationJob.findUnique({ where: { id: job.id } })
@@ -1331,7 +1383,8 @@ export async function getQualityJob(user: JwtPayload, problemId: string, jobId: 
   await manageableProblem(user, problemId)
   const job = await prisma.qualityEvaluationJob.findFirst({ where: { id: jobId, problemId }, include: { Snapshot: true } })
   if (!job) fail(404, 'QUALITY_EVALUATION_JOB_NOT_FOUND', '质量评估任务不存在')
-  return job
+  const input = parseQualityInput(job.inputSnapshot)
+  return { id: job.id, slot: job.slot, graphHash: job.graphHash, corpusRevisionId: job.corpusRevisionId, qualityRuleVersion: job.qualityRuleVersion, status: job.status, attempts: job.attempts, errorCode: job.errorCode, queuedAt: job.queuedAt, startedAt: job.startedAt, finishedAt: job.finishedAt, snapshot: job.Snapshot, inputSnapshot: job.inputSnapshot, promotionJobId: input.promotionJobId || null }
 }
 
 function textContains(content: string, patterns: RegExp[]) { return patterns.some(pattern => pattern.test(content)) }

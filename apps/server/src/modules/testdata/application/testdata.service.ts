@@ -1,4 +1,7 @@
 import crypto from 'crypto'
+import { testdataFileRole } from '@oi-manager/contracts'
+import yaml from 'js-yaml'
+import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
 import { prisma } from '../../../prisma'
 import {
@@ -41,13 +44,62 @@ export async function authorizeTestdata(user: AuthUser, problemId: string) {
 }
 
 export async function listTestdata(problemId: string) {
-  const files = await prisma.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } })
+  const [files, flatCases, groupedCases, testcases] = await Promise.all([
+    prisma.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } }),
+    prisma.problemTestSetSlotCase.findMany({ where: { problemId }, include: { InputObject: { select: { sha256: true } }, OutputObject: { select: { sha256: true } } } }),
+    prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId }, include: { InputObject: { select: { sha256: true } }, OutputObject: { select: { sha256: true } } } }),
+    prisma.problemTestcase.findMany({ where: { problemId } }),
+  ])
+  const currentCases = [...flatCases, ...groupedCases]
   return {
-    files: naturalSortTestdata(files).map(file => ({
-      id: file.id, filename: file.filename, size: file.size, md5: file.md5,
-      sha256: file.sha256, uploadedAt: file.uploadedAt,
-    })),
+    files: naturalSortTestdata(files).map(file => {
+      const references = testcases.filter(item => item.inputFileId === file.id || item.outputFileId === file.id)
+      const sameName = currentCases.filter(item => item.inputName === file.filename || item.outputName === file.filename)
+      const uses = sameName.filter(item => item.inputName === file.filename ? item.InputObject.sha256 === file.sha256 : item.OutputObject.sha256 === file.sha256)
+      return {
+        id: file.id, filename: file.filename, size: file.size, md5: file.md5,
+        sha256: file.sha256, uploadedAt: file.uploadedAt,
+        usedIn: [...new Set(uses.map(item => item.slot))],
+        hasPreviousVersionInUse: sameName.length > uses.length,
+        isProtected: references.some(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date())),
+        source: references.some(item => item.source === 'hack') ? 'hack' : 'official',
+      }
+    }),
     pairs: autoDetectTestdataPairs(files.map(file => file.filename)),
+  }
+}
+
+export async function applyTestdataSelection(user: AuthUser, problemId: string, input: { requestId?: string; slot: 'STABLE' | 'EVOLVING'; expectedFencingToken: number; pairs: Array<{ inputFileId: string; outputFileId: string }> }) {
+  const problem = await authorizeTestdata(user, problemId)
+  if (!problem.judgeConfig) fail(409, '请先应用评测配置，再选择测试点', 'LOCAL_JUDGE_NOT_CONFIGURED')
+  const slot = input.slot
+  const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })
+  if (!current) fail(409, '请先应用评测配置，再选择测试点', 'TEST_SET_SLOT_REQUIRED')
+  if (current.mode !== 'acm') fail(409, 'OI 题请在子任务评分组中安排测试点', 'OI_GROUP_REQUIRED')
+  if (current.fencingToken !== input.expectedFencingToken) fail(409, '评测数据已变化，当前选择仍保留，请核对后重新加载', 'TEST_SET_SLOT_STALE')
+  const ids = [...new Set(input.pairs.flatMap(pair => [pair.inputFileId, pair.outputFileId]))]
+  const files = await prisma.testdataFile.findMany({ where: { problemId, id: { in: ids } } })
+  if (files.length !== ids.length) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
+  const byId = new Map(files.map(file => [file.id, file]))
+  const seen = new Set<string>()
+  const cases = input.pairs.map(pair => {
+    const source = byId.get(pair.inputFileId)!
+    const answer = byId.get(pair.outputFileId)!
+    if (source.id === answer.id || testdataFileRole(source.filename) !== 'input' || testdataFileRole(answer.filename) !== 'output') fail(422, '每个测试点必须包含输入与答案文件', 'INVALID_TESTDATA_PAIR')
+    const key = `${pair.inputFileId}:${pair.outputFileId}`
+    if (seen.has(key)) fail(422, '同一测试点不能重复安排', 'DUPLICATE_TESTCASE')
+    seen.add(key)
+    return { input: source.filename, output: answer.filename }
+  })
+  const protectedCases = await prisma.problemTestSetSlotCase.findMany({ where: { problemId, slot, Testcase: { OR: [{ isProtected: true }, { protectedUntil: { gt: new Date() } }] } } })
+  if (protectedCases.some(item => !cases.some(pair => pair.input === item.inputName && pair.output === item.outputName))) fail(409, '当前数据包含受保护测试点，不能从评测中移除', 'TESTDATA_PROTECTED')
+  try {
+    const config = yaml.load(current.judgeConfig) as Record<string, unknown>
+    const spec = await resolveConfigSpec(problemId, yaml.dump({ ...config, mode: 'acm', cases }))
+    return await replaceTestSetSlot({ problemId, slot, source: 'admin_edit', sourceId: input.requestId, requestedBy: user.userId, expectedFencingToken: input.expectedFencingToken, baseConfigText: current.judgeConfig, spec })
+  } catch (error) {
+    if (error instanceof TestSetSlotConflict) fail(409, '评测数据已变化，请核对后重新应用', 'TEST_SET_SLOT_STALE')
+    throw error
   }
 }
 
@@ -106,6 +158,19 @@ export async function uploadTestdata(
           })
         }
       }
+      // 唯一同名配对随上传进入测试点池；评分组和正式数据仍由管理者明确应用。
+      const currentFiles = await tx.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } })
+      const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
+      const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
+      let nextOrder = (maxOrder._max.orderIndex ?? -1) + 1
+      for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
+        const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
+        await tx.problemTestcase.upsert({
+          where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
+          update: {},
+          create: { id: crypto.randomUUID(), problemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+        })
+      }
       return uploaded
     })
   } catch (error) {
@@ -128,6 +193,11 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
         where: { problemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] },
         include: { GroupLinks: { include: { Group: { include: { Subtask: true } } } } },
       })
+      const protectedItems = references.filter(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date()))
+      if (protectedItems.length) fail(409, '测试点仍在保护期内，不能删除其文件', 'TESTDATA_PROTECTED')
+      const slotReferences = await tx.problemTestSetSlotCase.count({ where: { problemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
+      const groupedReferences = await tx.problemTestSetSlotGroupCase.count({ where: { problemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
+      if (slotReferences || groupedReferences) fail(409, '文件仍被当前评测数据使用，请先应用移除该测试点的数据安排', 'TESTDATA_IN_USE')
       const used = references.filter(reference => reference.GroupLinks.length > 0)
       if (used.length) {
         const locations = new Map(used.flatMap(reference => reference.GroupLinks.map(link => {

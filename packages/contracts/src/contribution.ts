@@ -9,6 +9,7 @@ export const ContributionRewardDeliverySchema = z.object({
   organizationCarits: z.string().regex(/^\d+$/).optional(),
   attemptCount: z.number().int().nonnegative().optional(),
   errorMessage: z.string().nullable().optional(),
+  updatedAt: DateTimeWireSchema.optional(),
 }).passthrough()
 
 export const ContributionEventSchema = z.object({
@@ -49,6 +50,8 @@ const RankingQuerySchema = PaginationQuerySchema.extend({ q: z.string().trim().m
 const RankingSchema = paginatedDataSchema(ContributionRankingRowSchema)
 const OrganizationEventsSchema = z.object({ items: z.array(ContributionEventSchema) })
 export const AuditContributionEventSchema = ContributionEventSchema.extend({
+  problem: z.object({ id: z.string(), title: z.string(), platform: z.string(), problemId: z.string() }).nullable().optional(),
+  reviewReason: z.enum(['manual_promotion', 'reward_failed', 'reward_deferred', 'reward_missing', 'none']).optional(),
   createdAt: DateTimeWireSchema,
   Actor: z.object({ username: z.string() }),
 })
@@ -57,7 +60,7 @@ const AuditPageSchema = paginatedDataSchema(AuditContributionEventSchema).extend
 export type ContributionAuditPage = z.infer<typeof AuditPageSchema>
 const EmptyBodySchema = z.object({}).default({})
 const ReasonBodySchema = z.object({ reason: z.string().trim().min(10).max(2000) })
-const AuditQuerySchema = PaginationQuerySchema.extend({ status: z.enum(['pending', 'accepted', 'rejected', 'revoked']).optional() })
+const AuditQuerySchema = PaginationQuerySchema.extend({ status: z.enum(['attention', 'reward_attention', 'pending', 'accepted', 'rejected', 'revoked']).optional() })
 const EvidenceQuerySchema = z.object({ kind: z.enum(['candidate', 'evolving']) })
 const EvidenceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('candidate'), problemId: z.string(), candidate: z.object({ id: z.string() }).passthrough() }),
@@ -65,13 +68,33 @@ const EvidenceSchema = z.discriminatedUnion('kind', [
 ])
 export type ContributionEvidence = z.infer<typeof EvidenceSchema>
 
+export const ContributionTaskSchema = z.object({
+  id: z.string(), kind: z.enum(['generation', 'hack']), createdAt: DateTimeWireSchema, finishedAt: NullableDateSchema,
+  technicalStatus: z.string(), organizationName: z.string().nullable(),
+  problem: z.object({ id: z.string(), title: z.string(), platform: z.string(), problemId: z.string() }).nullable(),
+  checks: z.array(z.object({ name: z.string(), status: z.string(), failureStage: z.string().nullable() })),
+  data: z.array(z.object({ status: z.string(), adoptedAt: NullableDateSchema, usage: z.enum(['formal', 'evolving', 'retired', 'not_adopted', 'unknown']).optional() })),
+  recognition: z.array(z.object({ status: z.string(), score: z.number().nullable() })),
+  rewards: z.array(z.object({ status: z.string(), amount: z.string().nullable(), postedAt: NullableDateSchema })),
+})
+export type ContributionTask = z.infer<typeof ContributionTaskSchema>
+export const ContributionTaskDetailSchema = z.object({
+  task: ContributionTaskSchema, inputData: z.string().nullable(), generatorSource: z.string().nullable(), generatorLanguage: z.string().nullable(),
+  hackSource: z.string().nullable(), hackLanguage: z.string().nullable(),
+  cases: z.array(z.object({ name: z.string(), input: z.string().nullable(), output: z.string().nullable(), status: z.string() })),
+})
+export type ContributionTaskDetail = z.infer<typeof ContributionTaskDetailSchema>
+
 export const ContributionContracts = {
+  taskDetail: defineApiEndpoint({ key: 'contribution.task-detail', method: 'GET', scope: 'account', data: ContributionTaskDetailSchema }),
+  tasks: defineApiEndpoint({ key: 'contribution.tasks', method: 'GET', scope: 'account', query: PaginationQuerySchema.extend({ problemId: z.string().trim().min(1).max(200).optional() }), data: paginatedDataSchema(ContributionTaskSchema) }),
   summary: defineApiEndpoint({ key: 'contribution.summary', method: 'GET', scope: 'account', data: ContributionSummarySchema }),
   mine: defineApiEndpoint({ key: 'contribution.mine', method: 'GET', scope: 'account', query: PaginationQuerySchema, data: EventPageSchema }),
   userRanking: defineApiEndpoint({ key: 'contribution.user-ranking', method: 'GET', scope: 'account', query: RankingQuerySchema, data: RankingSchema }),
   organizationRanking: defineApiEndpoint({ key: 'contribution.organization-ranking', method: 'GET', scope: 'organization', query: RankingQuerySchema, data: RankingSchema }),
   organizationEvents: defineApiEndpoint({ key: 'contribution.organization-events', method: 'GET', scope: 'organization', data: OrganizationEventsSchema }),
   audit: defineApiEndpoint({ key: 'contribution.audit', method: 'GET', scope: 'platform', query: AuditQuerySchema, data: AuditPageSchema }),
+  auditDetail: defineApiEndpoint({ key: 'contribution.audit-detail', method: 'GET', scope: 'platform', data: AuditContributionEventSchema }),
   evidence: defineApiEndpoint({ key: 'contribution.evidence', method: 'GET', scope: 'platform', query: EvidenceQuerySchema, data: EvidenceSchema }),
   accept: defineApiEndpoint({ key: 'contribution.accept', method: 'POST', scope: 'platform', body: EmptyBodySchema, data: z.object({ accepted: z.literal(true) }) }),
   reject: defineApiEndpoint({ key: 'contribution.reject', method: 'POST', scope: 'platform', body: ReasonBodySchema, data: z.object({ rejected: z.literal(true) }) }),

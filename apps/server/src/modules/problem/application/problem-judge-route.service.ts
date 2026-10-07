@@ -246,6 +246,7 @@ export async function saveProblemJudgeConfig(input: {
         slot: 'STABLE',
         expectedFencingToken: stable?.fencingToken ?? 0,
         source: stable ? 'admin_edit' : 'initial',
+        sourceId: input.body.requestId,
         requestedBy: input.user.userId,
         baseConfigText: baseConfig,
         spec,

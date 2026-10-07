@@ -63,6 +63,7 @@
         "packages/contracts/src/problem.ts",
         "packages/contracts/src/problem-list.ts",
         "packages/contracts/src/problem-quality.ts",
+        "packages/contracts/src/problem-testdata-pairs.ts",
         "packages/contracts/src/problem-selection.ts",
         "packages/contracts/src/oj-account.ts",
         "packages/contracts/src/oj-fetcher.ts",

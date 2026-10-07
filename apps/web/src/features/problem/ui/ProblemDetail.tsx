@@ -14,6 +14,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
+import { problemManagementHref } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -419,7 +420,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     setCopyingToSchool(false)
     if (result.ok) {
       toast.success('已复制到校内题库，并保存为草稿')
-      router.push(`${pathPrefix}/problems/${result.data.problem.id}/edit`)
+      router.push(problemManagementHref(pathPrefix, result.data.problem.id))
       return
     }
     if (result.error.code === 'SCHOOL_PROBLEM_EXISTS') {
@@ -576,7 +577,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
               items={[
                 ...(problem.permissions.canCopyToSchool ? [{ key: 'copy', label: copyingToSchool ? '正在复制…' : '复制到校内题库', disabled: copyingToSchool, onSelect: () => void copyToSchool() }] : []),
                 ...(canModify() ? [
-                  { key: 'edit', label: '编辑题目', onSelect: () => router.push(`${pathPrefix}/problems/${problemId}/edit`) },
+                  { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
                   { key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete },
                 ] : []),
               ]}
@@ -779,7 +780,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           )}
 
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
-            <ProblemHackPanel problemId={problemId} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={() => router.push(`${pathPrefix}/problems/${problemId}/edit?section=judge-assets`)} />
+            <ProblemHackPanel problemId={problemId} accountId={user?.userId || 'account'} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
           )}
 
           {/* 提交记录 Tab */}

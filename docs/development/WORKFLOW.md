@@ -1,11 +1,23 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
 # 开发工作流
+
+## 开发分支收口（待整体验收）
+
+本次题目管理验收补充：服务端 vitest.pure.config.ts 纳入完全模拟的本地评测就绪与 AI 原请求恢复测试，不加载数据库初始化；这类测试不能代替隔离数据库接口或浏览器验收。用户要求整体编码后集中测试时，先完成代码与测试编写，再一次性执行门禁并记录真实证据。
+
+类型债务检查通过 TypeScript 语法树统计显式 `any` 类型；HTML 的合法 `step="any"`、字符串和注释不计为类型债务。对应回归检查使用 `node --test scripts/lib/type-any-tokens.test.mjs`，不得通过增加白名单或修改 HTML 小数输入语义绕过检查。
+
+## 工作树依赖来源
+
+每个工作树必须在自身目录执行 `pnpm install --frozen-lockfile`，允许复用包缓存，但禁止将根目录或应用的 `node_modules` 指向另一工作树。Contract、Shared 的 workspace 链接必须落在当前工作树；Server 的类型与运行时使用本树编译产物，Web 与 Vitest 的源码别名也必须指向本树。
+
+`pnpm workspace:check` 校验依赖目录与 workspace 链接，Server/Web 构建前执行该校验。发现旧包来源时修复依赖拓扑，不允许以反复重建掩盖跨树解析。应用源码、依赖或构建配置改变后候选失效；只有这些输入未变时才能复用同一候选。
 
 ## 根命令
 
@@ -18,6 +30,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 | `pnpm preview:health` | 检查优化预览健康状态 |
 | `pnpm run restart` | 重启开发服务 |
 | `pnpm stop` | 停止开发服务 |
+
 | `pnpm build` | 构建 Shared、生成 Prisma Client，再构建 Server、Web、Judge |
 | `pnpm test` | 依次运行 Server、Web、Judge Vitest |
 | `pnpm test:ui:smoke` | Chromium/Firefox UI 冒烟 |
@@ -82,6 +95,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 ## 代码组织
 
+- 测试数据文件角色与唯一配对的共享契约位于 `packages/contracts/src/problem-testdata-pairs.ts`，归属题目领域文档；前后端使用同一规则，不得各自重复猜测输入/答案角色。
 - 新业务优先进入现有 `apps/server/src/modules/<domain>`，避免继续扩张单文件路由。
 - `routes/` 只允许请求解析、DTO 校验、认证上下文、application service 调用和响应映射；禁止新增 Prisma、事务、文件操作、Judge 操作、状态转换或业务权限判断。
 - 核心状态只能通过 domain transition 函数修改；禁止在 route 或无状态机保护的 service 中直接写状态字符串。

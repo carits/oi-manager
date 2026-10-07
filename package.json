@@ -107,6 +107,7 @@
     "routes:audit": "node scripts/audit-web-navigation.mjs",
     "lint": "pnpm -r lint",
     "install:all": "pnpm install",
+    "workspace:check": "node scripts/check-workspace-dependencies.mjs",
     "ui:language-check": "node scripts/ui-language-check.mjs"
   },
   "keywords": [

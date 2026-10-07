@@ -12,7 +12,7 @@
 }
 
 .u3 {
-  max-width: 1000px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 2rem;
 }
@@ -306,6 +306,17 @@
 .attachmentTab { display: flex; align-items: center; gap: 0.25rem; }
 .editorModeButton { padding: 0.25rem 0.75rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-card); color: var(--gray-600); font-size: 0.75rem; }
 .editorModeButton[aria-pressed='true'] { background: var(--primary); color: var(--text-inverse); }
+
+.managementHeader { margin-bottom: 1rem; }
+.managementLayout { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 1.25rem; }
+.managementNavigation { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; align-self: start; }
+.managementNavigation button { justify-content: flex-start; }
+.managementNavigation [aria-current='page'] { color: var(--primary); background: var(--primary-light); }
+.managementContent { min-width: 0; }
+@media (max-width: 900px) {
+  .managementLayout { grid-template-columns: minmax(0, 1fr); }
+  .managementNavigation { flex-direction: row; flex-wrap: wrap; }
+}
 
 @media (max-width: 640px) {
   .u3 { padding: 1rem; min-width: 0; }

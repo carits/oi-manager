@@ -8,6 +8,7 @@ import { Copy, Eye, Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { copyProblemToSchool } from '../api/problemEditorApi'
+import { problemManagementHref } from '../model/problemManagementRouting'
 import { OJ_PLATFORMS, OJ_PLATFORMS_NO_ALL, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { Button } from '@/components/ui/Button'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -162,7 +163,7 @@ export function ProblemList({ role }: ProblemListProps) {
       } else {
         toast.success('已复制到校内题库，并保存为草稿')
       }
-      router.push(`${pathPrefix}/problems/${result.data.problem.id}/edit`)
+      router.push(problemManagementHref(pathPrefix, result.data.problem.id))
       return
     }
     const existingId = (result.error.data as { id?: string } | undefined)?.id
@@ -274,7 +275,7 @@ export function ProblemList({ role }: ProblemListProps) {
             : <>
                 <Button size="sm" variant="secondary" icon={<Eye size={15} />} onClick={() => router.push(`${pathPrefix}/problems/${problem.id}`)}>查看</Button>
                 {problem.permissions.canEdit && (
-                  <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(`${pathPrefix}/problems/${problem.id}/edit`)}>编辑</Button>
+                  <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
                 )}
               </>
           : undefined}

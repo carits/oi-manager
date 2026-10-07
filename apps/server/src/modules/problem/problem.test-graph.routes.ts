@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { ProblemContracts } from '@oi-manager/contracts'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
-import { parseContractBody, sendContractData, sendContractError } from '../../lib/api-contract'
+import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import {
   findManageableProblem,
   getTestGraphWorkspace,
@@ -16,7 +16,10 @@ export const problemTestGraphRouter = Router()
 problemTestGraphRouter.get('/:id/test-graph', authenticate, asyncHandler(async (req, res) => {
   const problem = await findManageableProblem(req.user!, req.params.id)
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
-  sendContractData(res, ProblemContracts.getTestGraph, await getTestGraphWorkspace(problem.id))
+  let query
+  try { query = parseContractQuery(ProblemContracts.getTestGraph, req.query) }
+  catch (error) { if (sendContractError(error, res)) return; throw error }
+  sendContractData(res, ProblemContracts.getTestGraph, await getTestGraphWorkspace(problem.id, query.slot))
 }))
 
 problemTestGraphRouter.post('/:id/test-graph/testcases', authenticate, asyncHandler(async (req, res) => {
