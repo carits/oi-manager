@@ -124,7 +124,7 @@ const generatorProtocolConfig = {
     b: { type: 'integer', minimum: -1_000_000_000, maximum: 1_000_000_000 },
   },
   profiles: [
-    { id: 'official-smoke', label: '正式生成探针', params: { a: 1, b: 2 } },
+    { id: 'official-smoke', label: '正式生成探针', params: { a: 4, b: 5 } },
     { id: 'candidate-smoke', label: '候选分类探针', params: { a: -7, b: 3 } },
   ],
 }
@@ -134,7 +134,7 @@ async function main() {
   const problem = await request('POST', '/api/problems', {
     platform: 'Carits',
     title: `系统验证：Validator / Classifier 协议闭环 ${stamp}`,
-    description: '生产发布探针草稿题，仅用于验证评测程序资产、数据生成、Classifier 与不可变测试版本闭环。',
+    description: '生产发布探针草稿题，仅用于验证评测程序资产、数据生成、Classifier 与数据槽闭环。',
     status: 'draft',
     problemType: 'local',
     timeLimit: 1000,
@@ -237,6 +237,12 @@ async function main() {
   if (promoted.slot !== 'EVOLVING' || !['SUCCEEDED', 'QUEUED', 'DRAINING'].includes(promoted.status)) {
     throw new Error(`unexpected Evolving writer: ${JSON.stringify(promoted)}`)
   }
+  await waitFor(
+    'Evolving writer completion',
+    () => request('GET', `/api/problems/${problemId}/data-generation-jobs/${managerJob.id}`),
+    job => job.status === 'promoted',
+    750,
+  )
 
   const contribution = await request('POST', `/api/problems/${problemId}/candidates/generator`, {
     language: 'python3',

@@ -57,7 +57,9 @@ Node 为受限的 `/opt/oi-manager/runtime` 部署运行时，不安装全局项
 本次异机备份未启用；本机备份不能当作已经完成异机灾备。
 
 原生 PostgreSQL 的本机备份使用 `deploy/multinode/backup-main.sh`，成对保存数据库、正式文件与受限配置；
-校验归档哈希并恢复到本次独立创建的临时验证库，核对账号、题目、提交数量后只清理该验证库。
+快照期间短暂停止新环境 API、Scheduler 和 Executor，文件归档完成后恢复原先运行的服务；
+校验归档哈希并恢复到本次独立创建的临时验证库，记录恢复后账号、题目、提交和迁移数量并验证表结构，
+成功后只清理该验证库。该检查不代表异机完整应用恢复演练。
 `oi-manager-new-backup.timer` 每天北京时间 03:30 运行。备份保存在 `/data/oi-manager/backups/automatic`，
 本次尚未启用自动删除策略，须监控容量并另行确定保留周期；未建立异机备份或完成旧站切换。
 
@@ -137,8 +139,9 @@ pnpm preview:promote
 
 Validator / Classifier / STD / Generator 改动发布后，使用短期超级管理员
 Session Token（通过 Cookie 发送） 在不可见的草稿题上执行一次完整线上闭环。探针会创建初始 OI
-Stable 槽、异步编译并预检四类程序、激活版本、生成 Candidate 更新 Evolving，
-再验证 Promotion 原子更新 Stable，并确认 Classifier 命中 Subtask：
+Stable 槽、异步编译并预检四类程序、激活版本、生成数据并等待 Evolving 写入成功，
+再确认贡献 Candidate 的 Classifier 命中 Subtask。正式 Promotion 更新 Stable 另需匹配的 READY 质量证书，
+此探针没有绕过或覆盖该门禁：
 
 ```bash
 BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:workflow:live

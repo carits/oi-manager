@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 test "$(id -u)" = 0
+cd /
 root=/data/oi-manager/backups/automatic
 install -d -m 0700 "$root"
 exec 9>/run/oi-manager-new-backup.lock
@@ -11,10 +12,22 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 pair="$root/pair-$stamp"
 test ! -e "$pair"
 mkdir -m 0700 "$pair"
+# 数据库快照和文件归档期间短暂停止本新环境的写入服务，避免两份备份互相错位。
+mapfile -t writers < <(systemctl list-units --type=service --state=active --plain --no-legend \
+  'oi-manager-server@*.service' 'oi-manager-worker.service' 'oi-manager-executor@*.service' | awk '{print $1}')
+resume_writers() {
+  if ((${#writers[@]})); then
+    systemctl start "${writers[@]}"
+    writers=()
+  fi
+}
+trap resume_writers EXIT
+if ((${#writers[@]})); then systemctl stop "${writers[@]}"; fi
 sudo -u postgres pg_dump -Fc oi_manager_new >"$pair/database.dump"
 pg_restore --list "$pair/database.dump" >"$pair/restore-list.txt"
 tar -C /data/oi-manager/storage -czf "$pair/storage.tar.gz" testdata uploads
 tar -C /data/oi-manager -czf "$pair/config.tar.gz" config
+resume_writers
 tar -tzf "$pair/storage.tar.gz" >/dev/null
 tar -tzf "$pair/config.tar.gz" >/dev/null
 sha256sum "$pair/database.dump" "$pair/storage.tar.gz" "$pair/config.tar.gz" >"$pair/SHA256SUMS"
