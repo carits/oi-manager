@@ -1,0 +1,36 @@
+name: Publish Judge protocol
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/judge-repository-split]
+    paths: ['packages/judge-protocol/**', '.github/workflows/judge-protocol.yml']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@carits'
+      - name: Build and test the authoritative protocol
+        working-directory: packages/judge-protocol
+        run: |
+          npm install --ignore-scripts --no-package-lock
+          npm run build
+          npm test
+      - name: Publish an immutable protocol version
+        working-directory: packages/judge-protocol
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if npm view "@carits/oi-manager-judge-protocol@$version" version >/dev/null 2>&1; then
+            echo "该版本已经发布，请修改协议版本后再发布"
+            exit 1
+          fi
+          npm publish

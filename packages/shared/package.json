@@ -9,10 +9,11 @@
     "./*": "./dist/*.js"
   },
   "scripts": {
-    "build": "tsc"
+    "build": "pnpm --filter @carits/oi-manager-judge-protocol build && tsc"
   },
   "dependencies": {
-    "@oi-manager/contracts": "workspace:*"
+    "@oi-manager/contracts": "workspace:*",
+    "@carits/oi-manager-judge-protocol": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.3.0"
