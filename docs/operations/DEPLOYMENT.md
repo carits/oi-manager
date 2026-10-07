@@ -140,3 +140,5 @@ BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:wo
 7. 回滚仅恢复对应 Judge 提交/产物/单元；协议范围变化时同时恢复匹配 API。无 Schema 变化，不执行数据迁移或手改数据库。
 
 新平台必须和匹配的新 Judge 协调切换，不能先启用严格协议校验却继续保留不报告协议版本的旧执行器。独立运行手册见 Judge 仓库 docs/RUNBOOK.md。
+
+Judge 遥测由独立仓库写入 `.run/judge-metrics.json`；主平台监控和事故取证默认读取 `/data/oi-manager-judge/.run/judge-metrics.json`，支持 `JUDGE_ROOT` 或 `JUDGE_METRICS_SNAPSHOT_PATH` 显式覆盖，不再读取主平台旧快照。2026-10-08 已完成 API/Judge 协调切换，运行版本 1.0.1、协议版本 1；旧 API drain 剩余任务为 0，注册与消费已通过日志核验。

@@ -97,7 +97,7 @@ pnpm backup:verify
 pnpm backup:assets:verify
 jq . .run/operational-state.json
 jq . ".run/metrics-$(cat .run/api-active-upstream).json"
-jq . .run/judge-metrics.json
+jq . "${JUDGE_METRICS_SNAPSHOT_PATH:-${JUDGE_ROOT:-/data/oi-manager-judge}/.run/judge-metrics.json}"
 INCIDENT_REASON='manual investigation' pnpm incident:capture
 pnpm incident:verify
 ```

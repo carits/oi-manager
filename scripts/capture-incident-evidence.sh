@@ -115,8 +115,9 @@ else
   printf '{"status":"unavailable","reason":"active API metrics snapshot missing"}\n' \
     > "$work_dir/application/api-metrics.json"
 fi
-if [ -s "$ROOT_DIR/.run/judge-metrics.json" ]; then
-  cp -- "$ROOT_DIR/.run/judge-metrics.json" "$work_dir/application/judge-metrics.json"
+judge_metrics_file="${JUDGE_METRICS_SNAPSHOT_PATH:-${JUDGE_ROOT:-/data/oi-manager-judge}/.run/judge-metrics.json}"
+if [ -s "$judge_metrics_file" ]; then
+  cp -- "$judge_metrics_file" "$work_dir/application/judge-metrics.json"
 else
   printf '{"status":"unavailable","reason":"Judge metrics snapshot missing"}\n' \
     > "$work_dir/application/judge-metrics.json"

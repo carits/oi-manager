@@ -5,6 +5,12 @@ last_verified: 2026-10-08
 source_of_truth: Git history
 ---
 
+## 2026-10-08 Judge 独立部署收尾
+
+- 独立 Judge 发布到 `/data/oi-manager-judge`，配置从 `/etc/oi-manager-judge.env` 读取，保留原测试数据事实与沙箱容器。
+- 修复拆仓后遥测沿旧目录层级写到根目录的问题；主平台监控和事故取证改为读取独立节点快照。
+- 主 API 与 Judge 协调切换；运行目录、版本和真实发布证据同步到状态及运行文档。
+
 ## 2026-10-08 Judge Runtime 拆仓
 
 - Judge 执行器、go-judge 镜像、Checker、执行测试与节点部署迁入 carits/oi-manager-judge；主仓库保留业务、调度、租约、结果持久化和测试数据事实。
