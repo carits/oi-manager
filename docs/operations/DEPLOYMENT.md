@@ -1,7 +1,7 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-10-06
+last_verified: 2026-10-08
 source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
@@ -32,7 +32,7 @@ Router 活动端口由 `.run/api-active-upstream` 原子文件决定，只接受
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter server test
-pnpm --filter @oi-manager/judge test
+pnpm --filter @carits/oi-manager-judge-protocol test
 pnpm --filter server exec vitest run tests/chat.test.ts
 pnpm test:chat:race
 pnpm test:chat:release
@@ -126,3 +126,17 @@ BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:wo
 ## 当前线上说明
 
 正式入口为 `https://www.carits.top`，HTTP 自动跳转 HTTPS，HSTS 已生效；Secure Cookie 与 CSP 尚未完成。部署完成不能只凭构建成功判断，必须核对候选与正式 BUILD_ID、API readiness、Router 指针、Judge 注册和外部 HTTPS 探针。真实外部告警、异机日志或备份等需要所有者资源的事项，只有取得实际送达或恢复证据后才能标记完成。
+
+## Judge 独立发布
+
+执行仓库为 [oi-manager-judge](https://github.com/carits/oi-manager-judge)。主仓库 systemd 安装器不再安装、重启 Judge；主 Compose 只管理数据库。节点目录、go-judge 镜像、运行单元和环境配置由独立仓库维护，协议事实保留在本仓库 packages/judge-protocol。
+
+1. 通过 Judge protocol 发布工作流发布新的精确协议版本。GitHub Packages 读取需 read:packages，人工发布需 write:packages；SSH 公钥不代替包注册表权限。工作流使用最小 packages:write 的 GITHUB_TOKEN，消费仓库必须获准读取私有包。
+2. 在独立 Judge 仓库使用固定锁文件安装并执行 build、test、templates:check 与 smoke:program-protocols。专项联调在本仓库显式传入 JUDGE_ROOT=/data/oi-manager-judge，不属于普通 Web/Server 构建测试。
+3. 记录旧节点提交、运行单元与环境文件；等待 processingCount 为 0 后停止旧节点。必要时停止新任务分配，沿用主平台 drain/租约恢复，不直接修改任务状态。
+4. 环境文件使用 /etc/oi-manager-judge.env（0600）。配置 JUDGE_TOKEN、WS/WSS 地址、沙箱与主平台授予的数据目录；禁止提交凭据或复制正式测试数据到 Git。
+5. 同机现存 oi-judge 与 oi-postgres 沿用 Compose project oi-manager；Judge 仓库仅 up judge，不 down、不使用 --remove-orphans，避免删除主平台容器。
+6. 通过独立仓库 deploy/install.sh 安装单元，核验新注册的运行版本、协议版本、能力与心跳；执行隔离 C++/程序协议 smoke，检查队列恢复。
+7. 回滚仅恢复对应 Judge 提交/产物/单元；协议范围变化时同时恢复匹配 API。无 Schema 变化，不执行数据迁移或手改数据库。
+
+新平台必须和匹配的新 Judge 协调切换，不能先启用严格协议校验却继续保留不报告协议版本的旧执行器。独立运行手册见 Judge 仓库 docs/RUNBOOK.md。

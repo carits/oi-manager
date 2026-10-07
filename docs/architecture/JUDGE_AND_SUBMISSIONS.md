@@ -1,8 +1,8 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
-source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, apps/judge/src
+last_verified: 2026-10-08
+source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
 ## 题目级双赛制评测
@@ -282,3 +282,15 @@ OI 正式图还有不可绕过的产品边界：最多 15 个 Subtask；每个 S
 10 个测试点；至少保留 3 个 Official Core。题目管理者可填写原因永久保护测试点。自动 Selector 在
 Subtask 达到 10 点时执行 11 选 10，并保护手工点、新增 7 天点、有效 Hack 14 天点；退出成员只在
 `TestcaseMembershipRetirement` 中记录，只记录成员替换审计，不保留旧槽快照；仍被当前槽或其他业务引用的内容对象不会删除。
+
+## 独立 Judge 仓库
+
+Judge 执行代码、运行测试、checker-includes、go-judge Dockerfile 和节点安装归属 [carits/oi-manager-judge](https://github.com/carits/oi-manager-judge)。主仓库不再包含 apps/judge；Web、Server、Prisma、Scheduler/Executor、WS Server、任务租约和测试数据事实继续由本仓库维护，不再额外拆分。
+
+唯一协议源码为 packages/judge-protocol，发布为 @carits/oi-manager-judge-protocol。业务 Shared 仅重新导出该包的程序协议；独立 Judge 不依赖 Shared、Contracts、Prisma 或组织模型。主工作树 workspace 解析必须指向本树协议产物；独立 Judge 使用精确发布版本与锁文件，不能读取另一工作树的 Shared。
+
+注册强制携带 judgeId、judgeVersion、protocolVersion、capabilities、languages。协议版本范围和执行能力不满足时，WS 返回 JUDGE_PROTOCOL_INCOMPATIBLE 并关闭连接；节点不加入注册表，不能启动消费。任务与结果的 JudgeRun/JudgeAttempt、fencing token、IO adapter 和租约语义保持原样，拆仓不改变 ACM/OI 评分。
+
+TESTDATA_DIR 只表示本节点可访问的授权挂载/缓存；测试槽、对象与数据版本仍由主平台管理。当前同机部署直接访问分配的目录，异机部署需要已有共享挂载或数据传输能力，拆仓不新增一套测试数据数据库。
+
+协议或任务语义变化先提升协议包版本、验证两端再发布；不兼容旧节点不做静默降级。独立节点构建/回滚与主平台构建/回滚分别进行；变更协议接受范围时需要协调两端切换。详见 [部署手册](../operations/DEPLOYMENT.md#judge-独立发布)。

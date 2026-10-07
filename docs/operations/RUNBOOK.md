@@ -203,7 +203,7 @@ pnpm audit --prod --audit-level low
 pnpm build
 pnpm --filter server test
 pnpm --filter web test
-pnpm --filter @oi-manager/judge test
+JUDGE_ROOT=/data/oi-manager-judge bash scripts/run-judge-command.sh test
 ```
 
 当前 Web 应用不导入 `next/image`；在当前 Next.js 版本支持修复版前，有意不引入可选 Sharp 依赖。删除 pnpm 安全覆盖前，必须确认解析后的 lockfile 仍能通过 `pnpm audit --prod`。

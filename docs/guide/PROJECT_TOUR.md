@@ -76,7 +76,7 @@ sequenceDiagram
 | 大型业务模块 | `apps/server/src/modules/` |
 | 传统路由 | `apps/server/src/routes/` |
 | 数据模型 | `apps/server/prisma/schema.prisma` |
-| Judge 协议 | `apps/server/src/ws/judge.ts`、`apps/judge/src/client.ts` |
+| Judge 协议 | `apps/server/src/ws/judge.ts`、`carits/oi-manager-judge/src/client.ts` |
 | UI 测试数据 | `e2e/fixtures/` |
 
 构建必须先生成 Shared 类型，再构建 Server、Web 和 Judge。不要直接编辑

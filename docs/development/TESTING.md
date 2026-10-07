@@ -51,7 +51,7 @@ pnpm test
 # 单独工作区
 pnpm --filter server test
 pnpm --filter web test
-pnpm --filter @oi-manager/judge test
+JUDGE_ROOT=/data/oi-manager-judge bash scripts/run-judge-command.sh test
 
 # 单个 Server 文件
 pnpm --filter server exec vitest run tests/security-boundaries.test.ts

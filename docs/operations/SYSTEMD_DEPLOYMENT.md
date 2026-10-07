@@ -31,14 +31,13 @@ pnpm runtime:audit
 - `oi-manager-server@3302.service` / `@3303.service`：蓝绿 API 实例；任一时刻一个活动，另一个用于候选启动。
 - `oi-manager-worker.service`：兼容名称保留，实际是唯一 Scheduler，只运行 Cron 和 OJ 账号自动验证；持有 PostgreSQL session advisory leader lock。
 - `oi-manager-executor@1.service`：执行可并行的旧远程提交轮询；每条任务使用 PostgreSQL session advisory lease，增加 `@2` 等实例不会重复处理同一记录。
-- `oi-manager-judge.service`：运行 Judge 客户端并自动重连 API。
+- `oi-manager-judge.service`：运行独立仓库 /data/oi-manager-judge 中的客户端；单元由该仓库 deploy/install.sh 安装，不再由主仓库安装器维护。
 - `oi-manager-web.service`：运行已发布的 `.next-current` 预览产物，只监听 `127.0.0.1:3000`。
 
-PostgreSQL 与 go-judge 继续由 Docker Compose 管理。应用运行不再依赖 PM2 或 Nix。所有应用服务均以
+PostgreSQL 由主仓库 Compose 管理，go-judge 由独立 Judge 仓库 Compose 管理；同机沿用 project oi-manager，禁止 down/--remove-orphans。应用运行不再依赖 PM2 或 Nix。所有应用服务均以
 `ecs-user` 运行，日志进入 journald，异常退出后自动重启，并按当前 3.7 GiB 主机容量设置内存上限。
 PostgreSQL 和 go-judge 容器都使用 `unless-stopped`，保证 Docker 在主机重启后重新拉起基础设施。API 与
-Worker 显式依赖 Docker 并在启动前等待 PostgreSQL health；Judge 还会等待 go-judge `/version` 和稳定 API
-`/api/readiness`。等待上限默认 120 秒，避免 systemd 在基础设施尚未就绪时耗尽启动频率额度。
+Worker 显式依赖 Docker 并在启动前等待 PostgreSQL health；独立 Judge 在启动前等待 go-judge `/version`，API 暂不可用时通过 WebSocket 重连恢复。等待上限默认 120 秒，避免 systemd 在基础设施尚未就绪时耗尽启动频率额度。
 Router、API、Worker、Judge 与 Web 同时设置 `TasksMax`、`LimitNOFILE`、停止超时和 60 秒内最多 10 次
 启动的频率保护。go-judge 设置 1.5 CPU、1536 MiB 内存、256 PID、65536 NOFILE、只读根文件系统、
 `no-new-privileges` 和 512 MiB 临时文件系统；宿主内核没有 swap accounting 时，Docker 只能强制内存
@@ -62,7 +61,7 @@ sudo bash scripts/install-systemd-services.sh
 ```
 
 首次安装会启动 3302 并通过 `/api/readiness`，再停用旧的直连 3002 Server，启动稳定 Router，最后
-启动单例 Worker 并重启 Judge/Web。重复执行时不会把活动端口强行改回 3302，而是保留当前指针、使用
+启动单例 Worker 并重启 Web；Judge 独立发布。重复执行时不会把活动端口强行改回 3302，而是保留当前指针、使用
 正常蓝绿流程启动另一端口并 drain 原实例。脚本不会构建代码，也不会修改数据库。
 
 后续 API 发布使用：

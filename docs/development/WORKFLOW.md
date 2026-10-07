@@ -233,3 +233,7 @@ Server Vitest 显式解析本工作树的 contracts 源入口，避免复用依�
 - 统一使用根目录 `pnpm-lock.yaml`。
 - 不提交 Shared 源目录中的生成 JS/DTS。
 - 文档移动使用 `git mv`，同时更新仓库内引用。
+
+## Judge 跨仓库协作
+
+Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库；主仓库仅保留调度与 packages/judge-protocol。普通 pnpm build/test 不依赖执行仓库。协议变化同步唯一协议源码、版本、两端定向测试和架构文档；发布包后才更新 Judge 精确依赖与锁文件，不用重复构建掩盖另一工作树包解析。执行器联调显式配置 JUDGE_ROOT，部署、回滚分别记录两边提交及协议版本。

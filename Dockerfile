@@ -7,7 +7,6 @@ FROM base AS deps
 COPY pnpm-lock.yaml package.json pnpm-workspace.yaml ./
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
-COPY apps/judge/package.json ./apps/judge/
 COPY packages/shared/package.json ./packages/shared/
 RUN pnpm install --frozen-lockfile
 
@@ -36,13 +35,6 @@ COPY apps/web/ ./apps/web/
 COPY packages/shared/ ./packages/shared/
 RUN cd apps/web && pnpm build
 
-# --- Build judge ---
-FROM base AS build-judge
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/judge/node_modules ./apps/judge/node_modules
-COPY apps/judge/ ./apps/judge/
-RUN cd apps/judge && pnpm build
-
 # --- Production server ---
 FROM node:20-alpine AS production
 RUN corepack enable
@@ -64,7 +56,6 @@ COPY --from=build-server /app/apps/server/prisma ./apps/server/prisma
 COPY --from=build-web /app/apps/web/.next ./apps/web/.next
 COPY --from=build-web /app/apps/web/public ./apps/web/public
 COPY --from=build-web /app/apps/web/package.json ./apps/web/package.json
-COPY --from=build-judge /app/apps/judge/dist ./apps/judge/dist
 
 # Copy shared package
 COPY --from=build-shared /app/packages/shared/dist ./packages/shared/dist
@@ -78,5 +69,5 @@ COPY ecosystem.config.js ./
 
 EXPOSE 3000 3002
 
-# 使用 PM2 启动前端、后端和评测机
+# 旧组合镜像入口不用于当前 systemd 部署；不包含 Judge Runtime
 CMD ["pm2-runtime", "start", "ecosystem.config.js"]

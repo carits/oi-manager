@@ -17,8 +17,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Prisma 枚举 | 69 |
 | Legacy route adapters | 18 |
 | Module route adapters | 53 |
-| systemd 单元 | 8 |
-| Referenced environment keys | 490 |
+| systemd 单元 | 7 |
+| Referenced environment keys | 481 |
 
 ## HTTP 适配器归属
 
@@ -372,7 +372,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 - `oi-manager-api-router.service`
 - `oi-manager-executor@.service`
-- `oi-manager-judge.service`
 - `oi-manager-operations@.service`
 - `oi-manager-server.service`
 - `oi-manager-server@.service`
@@ -394,7 +393,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ALERT_COMMAND`
 - `ALLOW_HTTP`
 - `ALLOW_ISOLATED`
-- `ALLOW_LOCAL_JUDGE_FALLBACK`
 - `ALLOW_UNAUTHENTICATED_JUDGE`
 - `API_ACTIVE_UPSTREAM_FILE`
 - `API_ALLOWED_UPSTREAMS`
@@ -441,7 +439,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSIGNMENT_TEST_SCHEMA`
 - `ASSIGNMENT_TEST_SCOPE`
 - `AUDIT_DIR`
-- `BACKEND_URL`
 - `BACKGROUND_WORKER_LOCK_NAME`
 - `BACKUP_DIR`
 - `BACKUP_FILE`
@@ -560,8 +557,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `GO_JUDGE_URL`
 - `GREEN_PID`
 - `GREEN_PORT`
-- `HACK_COMPILE_CACHE_MAX_ENTRIES`
-- `HACK_COMPILE_CACHE_TTL_MS`
 - `HDU_BASE_URL`
 - `HEALTH_BODY`
 - `HMR_URL`
@@ -578,19 +573,15 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `INSTANCE_ID`
 - `JSON`
 - `JUDGE_CONTAINER`
-- `JUDGE_ID`
 - `JUDGE_METRICS_CHECK`
-- `JUDGE_METRICS_SNAPSHOT_PATH`
 - `JUDGE_PID`
-- `JUDGE_PROGRAM_TEMPLATES`
 - `JUDGE_PROJECTION_CHECK`
 - `JUDGE_RESULT_DB_RETRY_MS`
+- `JUDGE_ROOT`
 - `JUDGE_SLO_CHECK`
 - `JUDGE_TEMPLATE_PROBE_BASE_URL`
 - `JUDGE_TEMPLATE_PROBE_PROBLEM_ID`
-- `JUDGE_TIMEOUT`
 - `JUDGE_TOKEN`
-- `JUDGE_TOOLCHAIN_VERSION`
 - `JUDGE_URL`
 - `JWT_SECRET`
 - `KEEP_DAYS`
@@ -625,7 +616,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `MAIN`
 - `MAX_BATCH_PROBLEM_IDS`
 - `MAX_CASES`
-- `MAX_CONCURRENT`
 - `MAX_REFERENCES`
 - `MAX_STICKERS`
 - `MAX_TAGS`

@@ -70,7 +70,7 @@ export default defineConfig({
       STRESS_RESULTS_DIR: resultsDir,
       JUDGE_ID: 'restore-audit-judge',
       MAX_CONCURRENT: '1',
-      CHECKER_INCLUDE_DIR: path.join(rootDir, 'apps/judge/checker-includes'),
+      CHECKER_INCLUDE_DIR: path.join(process.env.JUDGE_ROOT || '/data/oi-manager-judge', 'checker-includes'),
     },
   },
 })

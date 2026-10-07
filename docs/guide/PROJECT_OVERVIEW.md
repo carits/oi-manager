@@ -2,7 +2,7 @@
 status: current
 audience: development, operations
 last_verified: 2026-09-27
-source_of_truth: apps/web, apps/server, apps/judge, packages/shared
+source_of_truth: apps/web, apps/server, packages/judge-protocol, packages/shared
 ---
 
 # 项目概览
@@ -48,7 +48,7 @@ TrainingSession 是阶段驱动训练聚合，Assignment 是独立作业聚合�
 
 - `apps/web`：Next.js 前端；页面路由数量由生成清单维护。
 - `apps/server`：Express API、Prisma 数据访问、外部 OJ 和 Judge WebSocket。
-- `apps/judge`：独立评测客户端，连接 Server 并调用 go-judge。
+- `packages/judge-protocol`：唯一版本化评测协议；执行客户端与 go-judge 在独立 carits/oi-manager-judge 仓库。
 - `packages/shared`：JWT、登录响应等共享类型的唯一来源。
 - `e2e`：隔离的 Playwright 角色、数据、Mock 和业务流程。
 

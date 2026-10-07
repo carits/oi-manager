@@ -145,7 +145,7 @@ pnpm exec playwright test e2e/tests/internal-link-audit.spec.ts --project=chromi
 | Web 组件或页面 | `pnpm --filter web test`、`pnpm --filter web build` |
 | API、权限或 Prisma | `pnpm --filter server prisma:generate`、`pnpm --filter server build`、`pnpm --filter server test` |
 | 路由、按钮、菜单、通知、返回链接或工作区 | Web 验证 + `pnpm routes:audit` + 对应角色实际点击巡检 |
-| Judge | `pnpm --filter @oi-manager/judge build`、`pnpm --filter @oi-manager/judge test` |
+| Judge | `JUDGE_ROOT=/data/oi-manager-judge bash scripts/run-judge-command.sh build`、`JUDGE_ROOT=/data/oi-manager-judge bash scripts/run-judge-command.sh test` |
 | 跨端或高风险改动 | `pnpm build`、`pnpm test`、`pnpm docs:check`，并按风险增加 E2E |
 
 E2E 准备命令会重建 PostgreSQL 的 `e2e` schema 并写入固定 fixture：

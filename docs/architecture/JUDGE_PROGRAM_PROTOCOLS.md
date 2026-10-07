@@ -2,13 +2,13 @@
 status: current
 audience: development, operations
 last_verified: 2026-09-07
-source_of_truth: packages/shared/src/judge-program-protocol.ts, apps/judge/src/judge-program-runner.ts, ProblemJudgeProgramVersion
+source_of_truth: packages/judge-protocol/src/programs.ts, carits/oi-manager-judge/src/judge-program-runner.ts, ProblemJudgeProgramVersion
 ---
 
 # 评测程序协议与模板
 
 评测程序的能力矩阵、机器 Schema、帮助文本和编辑器模板统一定义在
-`packages/shared/src/judge-program-protocol.ts`。Web、Server、Judge 和测试不得再自行维护语言或协议列表。
+`packages/judge-protocol/src/programs.ts`。Web、Server、Judge 和测试不得再自行维护语言或协议列表。
 
 ## 程序职责
 

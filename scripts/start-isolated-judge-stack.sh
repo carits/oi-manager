@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+: "${JUDGE_ROOT:?需要独立 Judge 仓库路径}"
 RESULTS_DIR="${STRESS_RESULTS_DIR:-$ROOT_DIR/test-results/stress}"
 SANDBOX_PORT="${STRESS_GO_JUDGE_PORT:-15050}"
 SANDBOX_NAME="${STRESS_GO_JUDGE_NAME:-oi-manager-e2e-stress-go-judge}"
@@ -88,7 +89,7 @@ done
 curl --fail --silent "http://127.0.0.1:${PORT}/api/health" >/dev/null
 
 (
-  cd "$ROOT_DIR/apps/judge"
+  cd "$JUDGE_ROOT"
   exec pnpm exec tsx src/index.ts
 ) >"$RESULTS_DIR/judge.log" 2>&1 &
 JUDGE_PID=$!

@@ -18,6 +18,7 @@ import path from 'path'
 import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../modules/judge/domain/submission-io'
 import { getHeartbeatAction } from './judge-protocol'
+import { isCompatibleJudgeRegistration, JUDGE_PROTOCOL_RANGE, type RegisterMessage, type JudgeRequest, type HackJudgeRequest, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { finalizeHackResult } from '../modules/problem/problem.hack.service'
 import {
   transitionHackAttempt,
@@ -46,6 +47,9 @@ interface JudgeConnection {
   ws: WebSocket
   judgeId: string
   languages: string[]
+  judgeVersion: string
+  protocolVersion: number
+  capabilities: string[]
   consumer: JudgeConsumer | null
 }
 
@@ -254,7 +258,7 @@ class JudgeConsumer {
           hackAttemptId: attempt.id,
           problemId: attempt.problemId,
           testdataPath: testSetSlotAbsolutePath(attempt.problemId, baseSlot),
-          config: yaml.load(baseSlot.judgeConfig || '{}'),
+          config: yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig,
           judgeConfigHash: attempt.judgeConfigHash,
           hackConfigRevision: attempt.hackConfigRevision,
           hackMode: hackConfig.mode as 'acm' | 'oi',
@@ -262,7 +266,7 @@ class JudgeConsumer {
           inputMode: attempt.inputMode as 'data' | 'generator',
           inputData: attempt.inputData || undefined,
           generatorSource: attempt.generatorSource || undefined,
-          generatorLanguage: attempt.generatorLanguage || undefined,
+          generatorLanguage: (attempt.generatorLanguage || undefined) as HackJudgeRequest['generatorLanguage'],
           generatorProtocol: (attempt.generatorProtocol || 'legacy-empty-stdin-v1') as 'oj.generator/v1' | 'legacy-empty-stdin-v1',
           hackSource: attempt.hackSource,
           hackLanguage: attempt.hackLanguage,
@@ -341,44 +345,16 @@ class JudgeConsumer {
   }
 }
 
-interface JudgeTask {
+type JudgeTask = JudgeRequest & {
   taskType: 'submission'
-  submissionId: string
-  problemId: string
-  code: string
-  language: string
   judgeRunId: string
   judgeAttemptId: string
   fencingToken: string
-  dispatchedAt?: number
-  testdataPath: string
-  config: any
   ioAdapterVersion: number
   io: { inputFile: string | null; outputFile: string | null }
 }
 
-interface HackTask {
-  taskType: 'hack'
-  hackAttemptId: string
-  problemId: string
-  testdataPath: string
-  config: any
-  judgeConfigHash: string
-  hackConfigRevision: number
-  hackMode: 'acm' | 'oi'
-  testGraphRevision: number
-  inputMode: 'data' | 'generator'
-  inputData?: string
-  generatorSource?: string
-  generatorLanguage?: string
-  hackSource: string
-  hackLanguage: string
-  inputFilename?: string | null
-  outputFilename?: string | null
-  standardSource: string
-  validatorSource: string
-  classifierSource?: string
-}
+type HackTask = HackJudgeRequest & { hackMode: 'acm' | 'oi'; testGraphRevision: number }
 
 type DataGenerationTask = NonNullable<Awaited<ReturnType<typeof claimDataGenerationJob>>>
 type CandidateEvaluationTask = NonNullable<Awaited<ReturnType<typeof claimCandidateEvaluationRun>>>
@@ -699,13 +675,21 @@ async function handleQualityEvaluationVerificationResult(ws: WebSocket, payload:
 /**
  * 处理评测机注册
  */
-async function handleRegister(ws: WebSocket, payload: { judgeId: string; languages: string[] }) {
-  const { judgeId, languages } = payload
+async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']) {
+  if (!isCompatibleJudgeRegistration(payload)) {
+    ws.send(JSON.stringify({ type: 'error', payload: { code: 'JUDGE_PROTOCOL_INCOMPATIBLE', message: 'Judge protocol or capabilities are incompatible', acceptedProtocol: JUDGE_PROTOCOL_RANGE } }))
+    ws.close(1002, 'Incompatible judge protocol')
+    return
+  }
+  const { judgeId, languages, judgeVersion, protocolVersion, capabilities } = payload
 
   judges.set(ws, {
     ws,
     judgeId,
     languages,
+    judgeVersion,
+    protocolVersion,
+    capabilities,
     consumer: null
   })
 
@@ -713,7 +697,7 @@ async function handleRegister(ws: WebSocket, payload: { judgeId: string; languag
 
   logger.info('judge_ws_registered', {
     action: 'judge_ws',
-    metadata: { judgeId, languages }
+    metadata: { judgeId, languages, judgeVersion, protocolVersion, capabilities }
   })
 
   // 发送确认

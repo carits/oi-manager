@@ -50,7 +50,7 @@ const expectedUnits = {
   'oi-manager-server@3303.service': { MemoryMax: 1024 * 1024 * 1024, TasksMax: '512', LimitNOFILE: '65536', TimeoutStopUSec: 45_000_000, requires: 'docker.service', preStartMode: 'database' },
   'oi-manager-worker.service': { MemoryMax: 768 * 1024 * 1024, TasksMax: '256', LimitNOFILE: '65536', TimeoutStopUSec: 45_000_000, requires: 'docker.service', preStartMode: 'database' },
   'oi-manager-executor@1.service': { MemoryMax: 768 * 1024 * 1024, TasksMax: '256', LimitNOFILE: '65536', TimeoutStopUSec: 45_000_000, requires: 'docker.service', preStartMode: 'database' },
-  'oi-manager-judge.service': { MemoryMax: 768 * 1024 * 1024, TasksMax: '512', LimitNOFILE: '65536', TimeoutStopUSec: 60_000_000, requires: 'docker.service', preStartMode: 'judge' },
+  'oi-manager-judge.service': { MemoryMax: 768 * 1024 * 1024, TasksMax: '512', LimitNOFILE: '65536', TimeoutStopUSec: 60_000_000, requires: 'docker.service', independentJudge: true },
   'oi-manager-web.service': { MemoryMax: 1024 * 1024 * 1024, TasksMax: '256', LimitNOFILE: '65536', TimeoutStopUSec: 45_000_000 },
 }
 
@@ -69,6 +69,9 @@ for (const [unit, expected] of Object.entries(expectedUnits)) {
   assert(Number(values.StartLimitBurst) === 10, `${unit} must allow at most 10 starts per interval`, failures)
   assert(systemdDurationToMicroseconds(values.StartLimitIntervalUSec) === 60_000_000, `${unit} restart interval must be 60 seconds`, failures)
   if (expected.requires) assert(values.Requires?.split(/\s+/).includes(expected.requires), `${unit} must require ${expected.requires}`, failures)
+  if (expected.independentJudge) {
+    assert(values.ExecStartPre?.includes('/deploy/wait-sandbox.sh'), `${unit} must use the independent Judge sandbox readiness check`, failures)
+  }
   if (expected.preStartMode) {
     assert(
       values.ExecStartPre?.includes('/scripts/wait-runtime-dependencies.sh') && values.ExecStartPre?.includes(` ${expected.preStartMode}`),

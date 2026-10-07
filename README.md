@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-OI Manager V2 同时包含组织管理域、个人工作区与本地评测域。组织管理域负责学校组织、成员关系、教师/学生组织档案、团队、训练、作业和比赛；个人工作区承载账号自己的题目、题单、提交和团队；评测域负责题目 Stable / Evolving 测试数据槽、Submission、JudgeRun/JudgeAttempt、ACM/OI 判定、Hack 和重测。系统保持模块化单体 Server 与独立 Judge Runtime，不拆分微服务。
+OI Manager V2 同时包含组织管理域、个人工作区与本地评测域。组织管理域负责学校组织、成员关系、教师/学生组织档案、团队、训练、作业和比赛；个人工作区承载账号自己的题目、题单、提交和团队；评测域负责题目 Stable / Evolving 测试数据槽、Submission、JudgeRun/JudgeAttempt、ACM/OI 判定、Hack 和重测。业务保持模块化单体 Server；Judge Runtime 已拆到独立仓库，不继续拆分 Web、Server 或 Worker。
 
 ### 核心功能
 
@@ -52,8 +52,8 @@ OI Manager V2 同时包含组织管理域、个人工作区与本地评测域。
 
 ### 环境要求
 
-- Node.js >= 18
-- pnpm >= 8
+- Node.js >= 22
+- pnpm 10.33.0
 - Docker >= 20 (用于 PostgreSQL)
 
 ### 安装依赖
@@ -65,7 +65,7 @@ pnpm install
 ### 启动数据库
 
 ```bash
-docker-compose up -d db judge
+docker-compose -p oi-manager up -d db
 ```
 
 ### 数据库初始化
@@ -94,6 +94,18 @@ cd apps/server && pnpm dev   # 后端: http://localhost:3002
 apps/server/prisma/seed.ts、apps/server/scripts/e2e/seed.ts 和 Playwright fixture
 在隔离环境创建；凭据只从运行环境或测试夹具读取，不提交到仓库。
 
+## Judge 独立仓库
+
+- [carits/oi-manager](https://github.com/carits/oi-manager)：Web、API、数据库、Scheduler/Worker、Judge 调度、租约、结果持久化和 WebSocket Server。
+- [carits/oi-manager-judge](https://github.com/carits/oi-manager-judge)：Judge Client、评测执行、Hack、数据生成、程序与质量验证、缓存、go-judge、Checker 和节点部署；普通单包 Node/pnpm 项目。
+- 主平台 `pnpm build` / `pnpm test` 不构建或测试 Judge 执行器；Judge 在自己的仓库安装、构建、测试和发布。
+- 唯一协议源码在 `packages/judge-protocol`，通过 GitHub Packages 发布 `@carits/oi-manager-judge-protocol`；主仓库使用本工作树 workspace 包，Judge 固定依赖已发布的精确版本。
+- 节点注册报告运行版本、协议版本、能力和语言；不兼容节点不领取任务。
+- 测试数据、槽与对象事实仍属于主平台；Judge 只访问分配的挂载/缓存。拆仓不复制正式数据，不新建数据库。
+- 主平台 Compose 只管理 PostgreSQL；go-judge 镜像与服务安装由 Judge 仓库负责。专项联合检查显式传入 `JUDGE_ROOT`，不恢复 `apps/judge`。
+
+安装、协议发布、独立升级与回滚见 [评测架构](docs/architecture/JUDGE_AND_SUBMISSIONS.md#独立-judge-仓库) 和 [部署手册](docs/operations/DEPLOYMENT.md#judge-独立发布)。
+
 ## 项目结构
 
 ```
@@ -115,9 +127,10 @@ oi-manager-v2/
 │   │   │   └── index.ts     # 入口文件
 │   │   ├── prisma/          # Prisma schema + 种子数据
 │   │   └── package.json
-│   └── judge/               # 评测服务 (go-judge 沙箱)
 ├── packages/
-│   └── shared/              # 共享类型定义
+│   ├── contracts/           # 业务 Contract
+│   ├── shared/              # 业务共享工具
+│   └── judge-protocol/      # Judge 唯一协议源码与版本
 ├── docs/                    # 项目文档
 │   ├── guide/               # 入门与项目导览
 │   ├── architecture/        # 架构与业务模块

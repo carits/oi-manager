@@ -54,7 +54,7 @@ systemd 的 `WorkingDirectory` 均指向当前仓库：
 ```text
 /data/oi-manager-response-refactor/apps/server
 /data/oi-manager-response-refactor/apps/web
-/data/oi-manager-response-refactor/apps/judge
+/data/oi-manager-judge
 ```
 
 Server/Judge 从当前仓库内 mode-600 环境文件加载配置。不要从旧 `/data/oi-manager` 工作树复制
