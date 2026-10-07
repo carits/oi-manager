@@ -9,7 +9,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 ## 2026-10-08 本机运行身份发布
 
-- 仅部署既有主机 `47.99.222.76`；主平台运行源码 `f00891ac`、Judge `846759c`，两仓独立 `codex/runtime-release-identity` 分支已推送，未合并 main。Web 新构建 `FO7zGLDzPEYtKhQ3tLjKv`，服务目录仍为 `/data/oi-manager-response-refactor` 与 `/data/oi-manager-judge`。
+- 仅部署既有主机 `47.99.222.76`；主平台运行源码 `f00891ac`、Judge `846759c`，两仓 `codex/runtime-release-identity` 已快进合并并推送 main，部署以 main 提交为准。Web 新构建 `FO7zGLDzPEYtKhQ3tLjKv`，服务目录仍为 `/data/oi-manager-response-refactor` 与 `/data/oi-manager-judge`。
 - API、Web、Scheduler、Executor、Judge 启动身份全部 supported，0600 私有文件的 PID 与 systemd MainPID 相同，摘要与 root 所有的 0444 清单一致，启动 UUID 独立。31 秒观察期间固定字段不变、observedAt 持续刷新；Judge metrics 实测采样 30 秒。
 - Server/Web/Judge 构建、两仓各 5 项身份脚本测试、Judge 身份与采样用例、10 项运维测试、主仓文档/鉴权/架构门禁通过。Judge 全套首次 127/128 通过，旧 GC 用例 5 秒超时；构建结束后原阈值定向复跑该文件 17/17 通过，未改无关实现或放宽断言。
 - 公网 HTTPS 登录和健康、稳定 API readiness 均 200；管理接口确认节点已注册、队列为 0、无告警。沙箱隔离测试 Accepted、文件库存 0→0，未创建正式提交、迁移或重评。
