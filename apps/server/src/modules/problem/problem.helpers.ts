@@ -3,6 +3,7 @@
  * 题目模块辅助函数
  */
 
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../prisma'
 export { canModifyProblem } from './problem.access'
 
@@ -12,20 +13,14 @@ export { canModifyProblem } from './problem.access'
  * 使用 CaritsSequence 单行表做原子自增，避免并发竞争。
  * 首次调用时自动初始化序列行。
  */
-export async function generateCaritsProblemId(): Promise<string> {
-  // 确保序列行存在
-  let seq = await (prisma as any).carits_sequence.findFirst()
-  if (!seq) {
-    seq = await (prisma as any).carits_sequence.create({ data: { nextId: 1000 } })
-  }
-
-  // 原子递增：读取当前 nextId 并 +1
-  const updated = await (prisma as any).carits_sequence.update({
-    where: { id: seq.id },
-    data: { nextId: seq.nextId + 1 }
+export async function generateCaritsProblemId(client: Prisma.TransactionClient = prisma): Promise<string> {
+  const sequence = await client.carits_sequence.upsert({
+    where: { id: 1 },
+    create: { id: 1, nextId: 1001 },
+    update: { nextId: { increment: 1 } },
   })
-
-  return String(seq.nextId)
+  if (sequence.nextId <= 1000) throw new Error('题号分配状态异常，请联系管理员')
+  return String(sequence.nextId - 1)
 }
 
 /**

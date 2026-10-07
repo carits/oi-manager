@@ -163,6 +163,54 @@ describe('学校私有题库隔离', () => {
     expect(manualCaritsNumber.body.code).toBe('CARITS_PROBLEM_ID_SERVER_ASSIGNED')
   })
 
+  it('并发创建 Carits 题从 1000 连续分配，归档后不回收', async () => {
+    const created = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+      schoolARequest(ownerAToken).post('/api/problems').send({ title: `并发题目 ${index}`, platform: 'carits' }),
+    ))
+    created.forEach(result => expect(result.status, JSON.stringify(result.body)).toBe(201))
+    expect(created.map(result => Number(result.body.data.problemId)).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 8 }, (_, index) => 1000 + index),
+    )
+    const removed = await schoolARequest(ownerAToken).delete(`/api/problems/${created[0].body.data.id}`)
+    expect(removed.status).toBe(200)
+    const next = await schoolARequest(ownerAToken).post('/api/problems').send({ title: '归档后新题', platform: 'carits' })
+    expect(next.status).toBe(201)
+    expect(next.body.data.problemId).toBe('1008')
+  })
+
+  it('Carits 草稿拒绝改号及切换主平台，普通内容仍可保存', async () => {
+    const created = await schoolARequest(ownerAToken).post('/api/problems').send({ title: '固定题号', platform: 'carits' })
+    expect(created.status).toBe(201)
+    const problem = created.body.data
+    const detail = await schoolARequest(ownerAToken).get(`/api/problems/${problem.id}`)
+    expect(detail.body.data.permissions.canEditIdentity).toBe(false)
+    for (const identity of [{ platform: 'carits', problemId: '9000' }, { platform: 'luogu', problemId: 'P1000' }]) {
+      const changed = await schoolARequest(ownerAToken).put(`/api/problems/${problem.id}`).send({ ...identity, expectedUpdatedAt: problem.updatedAt })
+      expect(changed.status).toBe(400)
+      expect(changed.body.code).toBe('CARITS_PROBLEM_ID_IMMUTABLE')
+    }
+    const saved = await schoolARequest(ownerAToken).put(`/api/problems/${problem.id}`).send({
+      title: '正常编辑标题', platform: 'carits', problemId: problem.problemId, expectedUpdatedAt: problem.updatedAt,
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.body.data.problemId).toBe(problem.problemId)
+  })
+
+  it('外部草稿不能手工改入 Carits，但仍可修正外部原题号', async () => {
+    const created = await createSchoolProblem()
+    const problem = created.body.data
+    const rejected = await schoolARequest(ownerAToken).put(`/api/problems/${problem.id}`).send({
+      platform: 'carits', problemId: '9000', expectedUpdatedAt: problem.updatedAt,
+    })
+    expect(rejected.status).toBe(400)
+    expect(rejected.body.code).toBe('CARITS_PROBLEM_ID_IMMUTABLE')
+    const corrected = await schoolARequest(ownerAToken).put(`/api/problems/${problem.id}`).send({
+      platform: 'luogu', problemId: 'P2000', expectedUpdatedAt: problem.updatedAt,
+    })
+    expect(corrected.status).toBe(200)
+    expect(corrected.body.data.problemId).toBe('P2000')
+  })
+
   it('不同学校可使用相同 OJ 题号，同校重复创建被拒绝', async () => {
     const payload = {
       title: 'P1000 学校副本',

@@ -201,17 +201,16 @@ export async function createProblem(user: JwtPayload, body: any) {
   if (canonicalPlatform === 'carits' && body?.problemId !== undefined) {
     fail(400, 'CARITS_PROBLEM_ID_SERVER_ASSIGNED', 'Carits 题号由服务器分配，创建时不能自行指定')
   }
-  const identity = normalizePrimaryProblemIdentity(
-    canonicalPlatform,
-    canonicalPlatform === 'carits' ? await generateCaritsProblemId() : body?.problemId,
-  )
-  const { platform, problemId } = identity
-  if (platform === 'carits' && !/^\d+$/.test(problemId)) fail(400, 'INVALID_CARITS_PROBLEM_ID', 'Carits 题号必须是纯数字')
+  const requestedIdentity = canonicalPlatform === 'carits'
+    ? null
+    : normalizePrimaryProblemIdentity(canonicalPlatform, body?.problemId)
   const ojBindings = normalizeProblemOjBindings(body?.ojBindings)
 
   let problem
   try {
     problem = await prisma.$transaction(async tx => {
+      const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
+      const { platform, problemId } = identity
       await assertPrimaryIdentityAvailable(tx, libraryKey, identity)
       const duplicate = await tx.problem.findUnique({
         where: { libraryKey_platform_problemId: { libraryKey, platform, problemId } },
@@ -303,7 +302,7 @@ export async function createProblem(user: JwtPayload, body: any) {
   } catch (error: any) {
     if (error instanceof ProblemCrudError) throw error
     if (error?.code === 'P2002') {
-      fail(409, 'PROBLEM_EXISTS', `${platform}-${problemId} 已存在`)
+      fail(409, 'PROBLEM_EXISTS', '当前题库已存在相同平台题号')
     }
     throw error
   }
@@ -311,7 +310,7 @@ export async function createProblem(user: JwtPayload, body: any) {
   logger.audit('problem_created', {
     userId: user.userId,
     action: 'create_problem',
-    target: `${libraryKey}:${platform}-${problemId}`,
+    target: `${libraryKey}:${problem.platform}-${problem.problemId}`,
     metadata: { libraryScope, organizationId, status },
   })
   return { ...problem, permissions: problemPermissions(user, problem) }
@@ -502,8 +501,10 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
       const changedIdentity = identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)
       if (changedIdentity) {
+        if (existing.platform === 'carits' || identity.platform === 'carits') {
+          fail(400, 'CARITS_PROBLEM_ID_IMMUTABLE', 'Carits 题号从 1000 起由服务器递增分配，创建后不可修改，也不能从其他平台手工改入')
+        }
         if (!await canChangePrimaryIdentity(tx, existing)) fail(409, 'PROBLEM_IDENTITY_LOCKED', '已发布或被业务引用的主身份不能在普通编辑中修改')
-        if (identity.platform === 'carits' && !/^\d+$/.test(identity.problemId)) fail(400, 'INVALID_CARITS_PROBLEM_ID', 'Carits 题号必须是纯数字')
         await assertPrimaryIdentityAvailable(tx, existing.libraryKey, identity, existing.id)
       }
       const updated = await tx.problem.update({ where: { id: existing.id }, data: {

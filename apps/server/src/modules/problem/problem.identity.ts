@@ -94,8 +94,8 @@ export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionC
   }
 }
 
-export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: string; status: string; publishedAt: Date | null }) {
-  if (problem.status !== 'draft' || problem.publishedAt) return false
+export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: string; platform: string; status: string; publishedAt: Date | null }) {
+  if (normalizeOjPlatformKey(problem.platform) === 'carits' || problem.status !== 'draft' || problem.publishedAt) return false
   const [references, submissions] = await Promise.all([
     client.problem.findUnique({ where: { id: problem.id }, select: { _count: { select: {
       ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
