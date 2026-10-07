@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
@@ -38,11 +38,12 @@ PID、当前蓝绿槽或统计数量。
 
 ## 最近发布
 
-1. **2026-10-06 Training 阶段编辑与名单流统一**：首阶段和后续阶段复用同一编辑器；创建时只有空的“第 1 组”，不默认加入学生或创建“全班”；团队成员进入现有组。提交 `b6f598a5` 已发布。
-2. **2026-10-05 Training 容器与阶段模型**：训练收敛为长期容器，阶段成为完整课堂执行单位；私有活动改为明确参与关系。
-3. **2026-10-01 HTTPS 恢复**：正式域名证书重新签发，安装自动续期与 Nginx reload hook，外部探针改查正式 HTTPS。
-4. **2026-09-30 统一题目引用交互**：比赛、作业、训练和题单统一使用平台 + 题号解析及 ProblemListEditor。
-5. **2026-09-28 TestSet 双槽与 UI Shell 收口**：TestSet Revision 退役为 Stable / Evolving；认证应用统一根级外壳。
+1. **2026-10-07 题目管理与贡献流程交付**：五分区管理、OI 配置契约、原任务恢复及正式更新屏障修复已合入 main，并部署 Web/API；上线后真实管理页与发布探针通过，无 Schema 迁移或历史重评。应用合并提交 `b95b6da2`，详细证据见 [实施记录](development/PROBLEM_MANAGEMENT_WORKFLOW.md)。
+2. **2026-10-06 Training 阶段编辑与名单流统一**：首阶段和后续阶段复用同一编辑器；创建时只有空的“第 1 组”，不默认加入学生或创建“全班”；团队成员进入现有组。提交 `b6f598a5` 已发布。
+3. **2026-10-05 Training 容器与阶段模型**：训练收敛为长期容器，阶段成为完整课堂执行单位；私有活动改为明确参与关系。
+4. **2026-10-01 HTTPS 恢复**：正式域名证书重新签发，安装自动续期与 Nginx reload hook，外部探针改查正式 HTTPS。
+5. **2026-09-30 统一题目引用交互**：比赛、作业、训练和题单统一使用平台 + 题号解析及 ProblemListEditor。
+6. **2026-09-28 TestSet 双槽与 UI Shell 收口**：TestSet Revision 退役为 Stable / Evolving；认证应用统一根级外壳。
 
 ## 历史
 
