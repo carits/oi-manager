@@ -54,8 +54,10 @@ systemd 的 `WorkingDirectory` 均指向当前仓库：
 ```text
 /data/oi-manager-response-refactor/apps/server
 /data/oi-manager-response-refactor/apps/web
-/data/oi-manager-judge
+/data/oi-manager-response-refactor/apps/judge
 ```
+
+2026-10-08 拆仓代码已推送，但 Judge 运行单元尚未切换。独立执行仓库为 `/data/oi-manager-judge`；后续按部署手册协调 API 协议校验与 Judge 注册切换，成功核对 systemd 后再更新本节实际运行目录。代码仓库创建不代表已部署。
 
 Server/Judge 从当前仓库内 mode-600 环境文件加载配置。不要从旧 `/data/oi-manager` 工作树复制
 `.env`，也不要输出密钥原文。运行时密钥检查、轮换和恢复流程见安全与运行手册。

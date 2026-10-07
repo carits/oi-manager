@@ -25,6 +25,8 @@ pnpm runtime:audit
 
 # systemd 恢复部署
 
+以下 Judge 路径与安装方式是拆仓后的发布目标；截至 2026-10-08，线上仍运行 `/data/oi-manager-response-refactor/apps/judge`。当前实际目录以 `REMOTE_ENVIRONMENT_MAP.md` 和 systemd 为准，尚未执行独立 Judge 切换。
+
 当前开发服务器使用稳定 Router、蓝绿 API、单例 Scheduler、可并行 Executor 及两个应用服务：
 
 - `oi-manager-api-router.service`：稳定监听 `127.0.0.1:3002`，每个 HTTP/WebSocket 连接固定转发到活动实例。
