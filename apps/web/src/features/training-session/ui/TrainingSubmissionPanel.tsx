@@ -1,19 +1,18 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import {
   ActivitySubmissionTable,
+  ActivitySubmissionFilters,
   activityProblemLabel,
   type ActivitySubmissionRow,
 } from '@/features/activity-content'
 import { getLanguageLabel, judgeResultLabel, JUDGE_RESULT_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/judge-constants'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { getTrainingSubmissions } from '../api/trainingSessionApi'
-import styles from './TrainingClassroom.module.css'
 
 type SubmissionData = Awaited<ReturnType<typeof getTrainingSubmissions>>
 
@@ -47,6 +46,7 @@ export function TrainingSubmissionPanel({
   const [problemId, setProblemId] = useState(initialProblemId || '')
   const [userId, setUserId] = useState(initialUserId || '')
   const [keyword, setKeyword] = useState('')
+  const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [result, setResult] = useState('')
   const [language, setLanguage] = useState('')
   const [historyScope, setHistoryScope] = useState<'stage' | 'through-stage'>('stage')
@@ -63,6 +63,11 @@ export function TrainingSubmissionPanel({
   }, [initialProblemId, initialUserId, resetKey])
 
   useEffect(() => {
+    const timer = window.setTimeout(() => { setDebouncedKeyword(keyword.trim()); setPage(1) }, 300)
+    return () => window.clearTimeout(timer)
+  }, [keyword])
+
+  useEffect(() => {
     let current = true
     setLoading(true)
     setError('')
@@ -71,7 +76,7 @@ export function TrainingSubmissionPanel({
       groupId,
       sessionProblemId: problemId || undefined,
       userId: userId || undefined,
-      keyword: keyword || undefined,
+      keyword: debouncedKeyword || undefined,
       result: result || undefined,
       language: language || undefined,
       historyScope,
@@ -85,7 +90,7 @@ export function TrainingSubmissionPanel({
       if (current) setLoading(false)
     })
     return () => { current = false }
-  }, [groupId, historyScope, keyword, language, page, problemId, result, revision, sessionId, stageId, userId])
+  }, [groupId, historyScope, debouncedKeyword, language, page, problemId, result, revision, sessionId, stageId, userId])
 
   const rows = useMemo<ActivitySubmissionRow[]>(() => (data?.submissions || []).map(item => ({
     id: item.id,
@@ -108,30 +113,34 @@ export function TrainingSubmissionPanel({
     setProblemId('')
     setUserId('')
     setKeyword('')
+    setDebouncedKeyword('')
     setResult('')
     setLanguage('')
     setHistoryScope('stage')
     setPage(1)
   }
 
-  const filters = <div className={styles.submissionFilters} role="search" aria-label="训练评测记录筛选">
-    <label>题目<Select value={problemId} onChange={event => { setProblemId(event.target.value); setPage(1) }}>
+  const filters = <ActivitySubmissionFilters
+    label="训练评测记录筛选"
+    activeCount={[problemId, userId || keyword, result, language, historyScope === 'stage' ? '' : historyScope].filter(Boolean).length}
+    onReset={reset}
+    primaryFilter={<label>题目<Select aria-label="题目" value={problemId} onChange={event => { setProblemId(event.target.value); setPage(1) }}>
       <option value="">全部题目</option>
-      {problems.map(problem => <option key={problem.id} value={problem.id}>{activityProblemLabel(problem.orderIndex)} · {problem.alias || problem.title}</option>)}
-    </Select></label>
-    {data?.capabilities.canViewOtherUsers && <label>学生<Input value={keyword} onChange={event => { setKeyword(event.target.value); setUserId(''); setPage(1) }} placeholder="姓名或用户名" /></label>}
-    {data?.capabilities.canFilterResult && <label>评测结果<Select value={result} onChange={event => { setResult(event.target.value); setPage(1) }}>
+      {problems.map(problem => <option key={problem.id} value={problem.id}>{activityProblemLabel(problem.orderIndex)} - {problem.alias || problem.title}</option>)}
+    </Select></label>}
+  >
+    {data?.capabilities.canViewOtherUsers && <label>学生<Input aria-label="学生" value={keyword} onChange={event => { setKeyword(event.target.value); setUserId('') }} placeholder="姓名或用户名" /></label>}
+    {data?.capabilities.canFilterResult && <label>评测结果<Select aria-label="评测结果" value={result} onChange={event => { setResult(event.target.value); setPage(1) }}>
       {JUDGE_RESULT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部结果'}</option>)}
     </Select></label>}
-    <label>语言<Select value={language} onChange={event => { setLanguage(event.target.value); setPage(1) }}>
+    <label>语言<Select aria-label="语言" value={language} onChange={event => { setLanguage(event.target.value); setPage(1) }}>
       {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部语言'}</option>)}
     </Select></label>
-    <label>历史范围<Select value={historyScope} onChange={event => { setHistoryScope(event.target.value as 'stage' | 'through-stage'); setPage(1) }}>
+    <label>历史范围<Select aria-label="历史范围" value={historyScope} onChange={event => { setHistoryScope(event.target.value as 'stage' | 'through-stage'); setPage(1) }}>
       <option value="stage">仅本阶段</option>
       <option value="through-stage">本阶段及此前</option>
     </Select></label>
-    <Button variant="secondary" onClick={reset}>重置</Button>
-  </div>
+  </ActivitySubmissionFilters>
 
   if (error && !data) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
   if (loading && !data) return <SkeletonRegion rows={6} label="评测记录正在准备" />

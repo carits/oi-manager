@@ -1,11 +1,11 @@
 'use client'
 
-import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import {
   ActivitySubmissionTable,
+  ActivitySubmissionFilters,
   activityProblemLabel,
   type ActivitySubmissionRow,
 } from '@/features/activity-content'
@@ -96,39 +96,35 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
     createdAt: submission.createdAt,
   }))
 
-  const filterGridClass = contest.isAdmin
-    ? styles.submissionFilterGridAdmin
-    : hideProblemSource
-      ? styles.submissionFilterGridHidden
-      : styles.submissionFilterGridParticipant
-  const filters = <div className={styles.submissionFilterPanel} role="search" aria-label="比赛评测记录筛选">
-    <div className={`${styles.submissionFilterGrid} ${filterGridClass}`}>
-      {!hideProblemSource && <label className={styles.submissionFilterField}>
-        <span>题目</span>
-        <Select className={styles.submissionFilterControl} aria-label="题目" value={filterProblemId} onChange={event => change(setFilterProblemId, event.target.value)}>
-          <option value="">全部题目</option>
-          {problems.map(problem => <option key={problem.id} value={problem.id}>{activityProblemLabel(problem.orderIndex ?? 0)}</option>)}
-        </Select>
-      </label>}
-      {contest.isAdmin && <label className={styles.submissionFilterField}>
-        <span>用户名</span>
-        <Input className={styles.submissionFilterControl} aria-label="用户名" value={filterUsername} onChange={event => change(setFilterUsername, event.target.value)} placeholder="搜索用户名" />
-      </label>}
-      {!hideOiResults && <label className={styles.submissionFilterField}>
-        <span>评测结果</span>
-        <Select className={styles.submissionFilterControl} aria-label="评测结果" value={filterResult} onChange={event => change(setFilterResult, event.target.value)}>
-          {JUDGE_RESULT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部结果'}</option>)}
-        </Select>
-      </label>}
-      <label className={styles.submissionFilterField}>
-        <span>语言</span>
-        <Select className={styles.submissionFilterControl} aria-label="语言" value={filterLanguage} onChange={event => change(setFilterLanguage, event.target.value)}>
-          {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部语言'}</option>)}
-        </Select>
-      </label>
-      <div className={styles.submissionFilterActions}><Button variant="secondary" onClick={resetFilters}>重置</Button></div>
-    </div>
-  </div>
+  const filters = <ActivitySubmissionFilters
+    label="比赛评测记录筛选"
+    activeCount={[filterProblemId, filterUsername, filterResult, filterLanguage].filter(Boolean).length}
+    onReset={resetFilters}
+    primaryFilter={!hideProblemSource ? <label>
+      <span>题目</span>
+      <Select aria-label="题目" value={filterProblemId} onChange={event => change(setFilterProblemId, event.target.value)}>
+        <option value="">全部题目</option>
+        {problems.map(problem => <option key={problem.id} value={problem.id}>{activityProblemLabel(problem.orderIndex ?? 0)}</option>)}
+      </Select>
+    </label> : undefined}
+  >
+    {contest.isAdmin && <label>
+      <span>用户名</span>
+      <Input aria-label="用户名" value={filterUsername} onChange={event => change(setFilterUsername, event.target.value)} placeholder="搜索用户名" />
+    </label>}
+    {!hideOiResults && <label>
+      <span>评测结果</span>
+      <Select aria-label="评测结果" value={filterResult} onChange={event => change(setFilterResult, event.target.value)}>
+        {JUDGE_RESULT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部结果'}</option>)}
+      </Select>
+    </label>}
+    <label>
+      <span>语言</span>
+      <Select aria-label="语言" value={filterLanguage} onChange={event => change(setFilterLanguage, event.target.value)}>
+        {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部语言'}</option>)}
+      </Select>
+    </label>
+  </ActivitySubmissionFilters>
 
   return <div className={styles.surface}>
     {error && <LoadError compact message={error} onRetry={onRetry || (() => undefined)} />}

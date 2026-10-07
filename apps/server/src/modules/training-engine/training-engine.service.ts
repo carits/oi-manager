@@ -1528,6 +1528,7 @@ async function rankingRows(
     groupId: group.id,
     groupName: group.name,
     problems,
+    viewerCells: rankedEntries.find(entry => entry.user.id === userId)?.cells ?? null,
     entries: pagedEntries,
     page,
     pageSize,

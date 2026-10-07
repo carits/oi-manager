@@ -2,6 +2,7 @@ export { ActivityContentTabs } from './ActivityContentTabs'
 export { ActivityProblemLayout } from './ActivityProblemLayout'
 export { ActivityProblemReader } from './ActivityProblemReader'
 export { ActivityDocument, ProblemReadingHeader, ProblemReadingSurface, type ActivityStatement } from './ProblemReadingSurface'
+export { ActivitySubmissionFilters } from './ActivitySubmissionFilters'
 export { ActivitySubmissionTable, type ActivitySubmissionRow } from './ActivitySubmissionTable'
 export {
   ActivityRankTable,

@@ -403,6 +403,7 @@ export const TrainingPeerProgressSchema = z.object({
     stageNotSubmittedCount: z.number().int().nonnegative(),
     currentFullCount: z.number().int().nonnegative(),
   })),
+  viewerCells: z.array(TrainingProgressCellSchema).nullable(),
   entries: z.array(z.object({
     rank: z.number().int().positive(),
     user: TrainingUserSummarySchema,
@@ -588,3 +589,5 @@ export type TrainingCoachDashboard = z.infer<typeof TrainingCoachDashboardSchema
 export type TrainingReport = z.infer<typeof TrainingReportSchema>
 export type TrainingSessionCreateInput = z.infer<typeof TrainingSessionCreateInputSchema>
 export type TrainingStageInput = z.infer<typeof TrainingStageInputSchema>
+
+export type TrainingPeerProgress = z.infer<typeof TrainingPeerProgressSchema>

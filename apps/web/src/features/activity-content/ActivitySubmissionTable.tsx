@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import {
   TableBody,
@@ -11,6 +11,7 @@ import {
   TableRow,
 } from '@/components/ui/TablePrimitives'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { submissionColumns, submissionTime } from './submissionLayout'
 import styles from './ActivityContent.module.css'
 
 export type ActivitySubmissionRow = {
@@ -62,36 +63,24 @@ export function ActivitySubmissionTable({
   pageCount: number
   onPageChange: (page: number) => void
 }) {
-  const columnCount = 4
-    + (showProblem ? 1 : 0)
-    + (showUser ? 1 : 0)
-    + (showScore ? 1 : 0)
-    + (showPerformance ? 2 : 0)
-    + (showCodeLength ? 1 : 0)
+  const columns = submissionColumns({ showProblem, showUser, showScore, showPerformance, showCodeLength })
+  const columnCount = columns.length
+  const tableStyle = { '--submission-min-width': `${columns.reduce((sum, column) => sum + column.width, 0)}px` } as CSSProperties
   return <div className={styles.submissionSurface}>
     {filters}
     <div className={styles.submissionScroll}>
-      <TableRoot className={loading ? styles.loading : undefined}>
-        <TableHead><TableRow>
-          <TableHeaderCell>评测 ID</TableHeaderCell>
-          {showProblem && <TableHeaderCell>题目</TableHeaderCell>}
-          {showUser && <TableHeaderCell>学生</TableHeaderCell>}
-          <TableHeaderCell>评测结果</TableHeaderCell>
-          {showScore && <TableHeaderCell>分数</TableHeaderCell>}
-          {showPerformance && <><TableHeaderCell>耗时</TableHeaderCell><TableHeaderCell>内存</TableHeaderCell></>}
-          {showCodeLength && <TableHeaderCell>代码长度</TableHeaderCell>}
-          <TableHeaderCell>语言</TableHeaderCell>
-          <TableHeaderCell>提交时间</TableHeaderCell>
-        </TableRow></TableHead>
+      <TableRoot className={`${styles.submissionTable} ${loading ? styles.loading : ''} `} style={tableStyle} aria-label="活动评测记录" aria-busy={loading}>
+        <colgroup>{columns.map(column => <col key={column.key} width={column.key === 'problem' ? undefined : column.width} />)}</colgroup>
+        <TableHead><TableRow>{columns.map(column => <TableHeaderCell key={column.key} scope="col">{column.label}</TableHeaderCell>)}</TableRow></TableHead>
         <TableBody>
-          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}>{emptyMessage}</TableCell></TableRow> : rows.map(row => <TableRow key={row.id}>
+          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => <TableRow key={row.id}>
             <TableCell><Button variant="ghost" onClick={() => onOpen(row.id)} disabled={row.canViewDetail === false}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
-              <span className={styles.problemIdentity}><strong>{row.problemLabel || '-'}</strong>{row.problemTitle && <small>{row.problemTitle}</small>}{row.stageLabel && <small>{row.stageLabel}</small>}</span>
+              <span className={styles.problemIdentity}><strong title={[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ')}>{[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ') || '-'}</strong>{row.stageLabel && <small title={row.stageLabel}>{row.stageLabel}</small>}</span>
             </TableCell>}
             {showUser && <TableCell>{row.user && <span className={styles.userIdentity}>
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="xs" decorative />
-              <span><strong>{row.user.displayName}</strong><small>@{row.user.username}</small></span>
+              <span><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
             </span>}</TableCell>}
             <TableCell><span className={styles.resultText} data-tone={row.resultTone || 'neutral'}>{row.resultLabel}</span>{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
             {showScore && <TableCell>{row.score ?? '-'}</TableCell>}
@@ -100,7 +89,7 @@ export function ActivitySubmissionTable({
             <TableCell>{onOpenLanguage && row.canViewDetail !== false
               ? <Button variant="ghost" onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
-            <TableCell>{new Date(row.createdAt).toLocaleString('zh-CN')}</TableCell>
+            <TableCell>{submissionTime(row.createdAt)}</TableCell>
           </TableRow>)}
         </TableBody>
       </TableRoot>

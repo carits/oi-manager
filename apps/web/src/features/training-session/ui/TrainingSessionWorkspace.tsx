@@ -53,6 +53,7 @@ import {
   TrainingProblemPanel,
   TrainingSolutionPanel,
 } from './TrainingActivityContent'
+import { TrainingProblemList } from './TrainingProblemList'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
 import styles from './TrainingEngine.module.css'
@@ -174,6 +175,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const viewStageIdRef = useRef(searchParams.get('stage') || '')
   const viewGroupIdRef = useRef(searchParams.get('group') || '')
   const activeFocusRef = useRef(false)
+  const focusIdentityRef = useRef('')
   const [rankingError, setRankingError] = useState('')
   const [rankingKeyword, setRankingKeyword] = useState('')
   const [rankingPage, setRankingPage] = useState(1)
@@ -213,14 +215,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [focusGroupId, setFocusGroupId] = useState('')
   const requestedTab = searchParams.get('tab') as ActivityContentTab | null
   const [classroomTab, setClassroomTab] = useState<ActivityContentTab>(
-    ['problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(requestedTab || '')
+    ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(requestedTab || '')
       ? requestedTab!
-      : 'problems',
+      : 'problemList',
   )
   const [submitOpen, setSubmitOpen] = useState(false)
   const submitOpenRef = useRef(false)
   useEffect(() => { submitOpenRef.current = submitOpen }, [submitOpen])
-  const [submissionFilter, setSubmissionFilter] = useState<{ userId?: string; sessionProblemId?: string; key: number }>({ key: 0 })
+  const [submissionFilter, setSubmissionFilter] = useState<{ userId?: string; sessionProblemId?: string; scopeKey?: string; key: number }>({ key: 0 })
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
@@ -237,7 +239,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   ) => {
     const next = new URLSearchParams(pendingNavigationQuery.current ?? searchParams.toString())
     for (const [key, value] of Object.entries(patch)) {
-      if (!value || (key === 'tab' && value === 'problems')) next.delete(key)
+      if (!value || (key === 'tab' && value === 'problemList')) next.delete(key)
       else next.set(key, value)
     }
     const href = `${pathname}${next.size ? `?${next}` : ''}`
@@ -280,6 +282,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           && overlay.targetType === 'GROUP'
           && overlay.targetId === nextViewGroupId)?.sessionProblemId || ''
         : ''
+      const focusIdentity = activeFocus ? workspace.session.Overlays.find(overlay => overlay.status === 'active' && overlay.type === 'FOCUS_PROBLEM' && overlay.targetId === nextViewGroupId)?.id || focusedProblemId : ''
+      const focusJustStarted = Boolean(focusIdentity && focusIdentity !== focusIdentityRef.current)
+      focusIdentityRef.current = focusIdentity
+      if (focusJustStarted) setClassroomTab('problems')
       const focusJustEnded = activeFocusRef.current && !activeFocus
       activeFocusRef.current = activeFocus
       setSelectedId(current => submitOpenRef.current
@@ -327,6 +333,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const displayedProblems = useMemo(() => stageProblems(displayedStage, displayedGroup?.id), [displayedGroup?.id, displayedStage])
   const selected = useMemo(() => displayedProblems.find(problem => problem.id === selectedId), [displayedProblems, selectedId])
   const selectedProblemId = selected?.id || ''
+  const submissionScopeKey = `${viewStageId}:${viewGroupId}`
+  const activeSubmissionFilter: typeof submissionFilter = submissionFilter.scopeKey === submissionScopeKey ? submissionFilter : { key: 0 }
+
+  useEffect(() => {
+    setSubmissionFilter({ key: 0 })
+    setRankingKeyword('')
+    setRankingPage(1)
+  }, [viewStageId, viewGroupId])
 
   useEffect(() => {
     if (!visibleStages.length) return
@@ -335,11 +349,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (pendingNavigationQuery.current !== null && pendingNavigationQuery.current !== query) return
     pendingNavigationQuery.current = null
     if (appliedNavigationQuery.current === query) return
+    const firstNavigation = appliedNavigationQuery.current === null
     appliedNavigationQuery.current = query
     const urlTab = searchParams.get('tab')
-    const normalizedTab = ['problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
+    const normalizedTab = ['problemList', 'problems', 'submissions', 'solutions', 'attachments', 'ranking'].includes(urlTab || '')
       ? urlTab as ActivityContentTab
-      : 'problems'
+      : firstNavigation && activeFocusRef.current ? 'problems' : 'problemList'
     setClassroomTab(normalizedTab)
     const urlStageId = searchParams.get('stage')
     const urlStage = visibleStages.find(stage => stage.id === urlStageId)
@@ -378,7 +393,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     next.set('group', viewGroupId)
     if (selectedProblemId) next.set('problem', selectedProblemId)
     else next.delete('problem')
-    if (classroomTab === 'problems') next.delete('tab')
+    if (classroomTab === 'problemList') next.delete('tab')
     else next.set('tab', classroomTab)
     if (next.toString() !== searchParams.toString()) {
       pendingNavigationQuery.current = next.toString()
@@ -438,7 +453,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [focusAssignments, focusOpen, focusProblemId])
 
   useEffect(() => {
-    setRanking(undefined)
+    setRanking(current => current?.stageId === displayedStage?.id && current?.groupId === displayedGroup?.id ? current : undefined)
     setRankingError('')
     if (!data || !displayedStage || !displayedGroup) return
     let active = true
@@ -803,6 +818,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     <div className={classroomStyles.classroomTabs}>
       <ActivityContentTabs
         label="训练内容"
+        problemListVisible
         value={classroomTab}
         onChange={tab => {
           setClassroomTab(tab)
@@ -812,6 +828,22 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </div>
 
     {displayedStage && displayedGroup ? <>
+      {classroomTab === 'problemList' && <TrainingProblemList
+        key={`${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+        manager={data.manager}
+        contentRevision={data.session.statusRevision}
+        progress={ranking?.stageId === displayedStage.id && ranking.groupId === displayedGroup.id ? ranking : undefined}
+        progressError={rankingError}
+        onRetryProgress={() => void refresh(true)}
+        onSelect={problemId => {
+          setSelectedId(problemId)
+          setClassroomTab('problems')
+          navigateActivity({ stage: displayedStage.id, group: displayedGroup.id, problem: problemId, tab: 'problems' })
+        }}
+      />}
       {classroomTab === 'problems' && <TrainingProblemPanel
         sessionId={sessionId}
         stageId={displayedStage.id}
@@ -831,7 +863,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             onClick={() => setSubmitOpen(true)}
           >提交代码</Button>}
           <Button variant="outline" onClick={() => {
-            setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, key: Date.now() })
+            setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, scopeKey: submissionScopeKey, key: Date.now() })
             setClassroomTab('submissions')
             navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
           }}>查看提交记录</Button>
@@ -847,6 +879,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       />}
 
       {classroomTab === 'submissions' && <TrainingSubmissionPanel
+        key={`${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
@@ -859,9 +892,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             alias: item.alias,
             title: item.SessionProblem.titleSnapshot,
           }))}
-        initialProblemId={submissionFilter.sessionProblemId}
-        initialUserId={submissionFilter.userId}
-        resetKey={submissionFilter.key}
+        initialProblemId={activeSubmissionFilter.sessionProblemId}
+        initialUserId={activeSubmissionFilter.userId}
+        resetKey={activeSubmissionFilter.key}
         onOpen={setSubmissionDetailId}
       />}
 
@@ -889,6 +922,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         onPageChange={setRankingPage}
         onOpenCell={(entry, problem) => {
           setSubmissionFilter({
+            scopeKey: submissionScopeKey,
             userId: entry.user.id,
             sessionProblemId: problem.sessionProblemId,
             key: Date.now(),
