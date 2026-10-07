@@ -10,7 +10,7 @@ export function submissionColumns(options: SubmissionColumnOptions) {
   return [
     { key: 'id', label: '评测 ID', width: 88 },
     ...(options.showProblem ? [{ key: 'problem', label: '题目', width: 176 }] : []),
-    ...(options.showUser ? [{ key: 'user', label: '学生', width: 176 }] : []),
+    ...(options.showUser ? [{ key: 'user', label: '用户', width: 176 }] : []),
     { key: 'result', label: '评测结果', width: 160 },
     ...(options.showScore ? [{ key: 'score', label: '分数', width: 72 }] : []),
     ...(options.showPerformance ? [{ key: 'time', label: '耗时', width: 88 }, { key: 'memory', label: '内存', width: 96 }] : []),

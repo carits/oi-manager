@@ -103,7 +103,7 @@ export async function queryContestSubmissions(params: {
   const submissions = rawSubmissions.map(projectSubmissionJudgeResult)
   const userIds = [...new Set(submissions.map(submission => submission.userId))]
   const [users, memberships] = await Promise.all([
-    prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true } }),
+    prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, avatar: true } }),
     contest.organizationId ? prisma.organizationMembership.findMany({
       where: { organizationId: contest.organizationId, userId: { in: userIds }, status: 'active' },
       select: {

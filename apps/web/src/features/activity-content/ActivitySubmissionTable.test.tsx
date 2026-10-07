@@ -22,8 +22,20 @@ describe('共享活动评测表实际渲染', () => {
       resultLabel: 'Wrong Answer', resultTone: 'danger', score: 0, languageLabel: 'C++ 17', createdAt: new Date(2026, 9, 7, 1, 2, 3),
     }]} showUser onOpen={() => undefined} page={1} pageCount={0} onPageChange={() => undefined} />)
     expect(html).toContain(`title="AA - ${title}"`)
-    expect(html).toContain('data-size="xs"')
+    expect(html).toContain('data-size="sm"')
     expect(html).toContain('@long-user')
+    expect(html).toContain('>用户</th>')
+    expect(html).toContain('submissionAvatar')
+    expect(html).toContain('userText')
     expect(html).toContain('2026-10-07 01:02:03')
+  })
+  it('renders the supplied account avatar instead of a generated initial', () => {
+    const html = renderToStaticMarkup(<ActivitySubmissionTable rows={[{
+      id: 2, user: { id: 'u', username: 'alice', displayName: 'Alice', avatar: '/uploads/avatar/alice.png' },
+      resultLabel: 'Accepted', languageLabel: 'C++', createdAt: '2026-10-07T00:00:00Z',
+    }]} showUser onOpen={() => undefined} page={1} pageCount={1} onPageChange={() => undefined} />)
+    expect(html).toContain('/uploads/avatar/alice.png')
+    expect(html).toContain('<img')
+    expect(html).toContain('data-size="sm"')
   })
 })

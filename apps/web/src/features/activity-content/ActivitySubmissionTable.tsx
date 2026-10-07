@@ -79,8 +79,8 @@ export function ActivitySubmissionTable({
               <span className={styles.problemIdentity}><strong title={[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ')}>{[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ') || '-'}</strong>{row.stageLabel && <small title={row.stageLabel}>{row.stageLabel}</small>}</span>
             </TableCell>}
             {showUser && <TableCell>{row.user && <span className={styles.userIdentity}>
-              <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="xs" decorative />
-              <span><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
+              <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
+              <span className={styles.userText}><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
             </span>}</TableCell>}
             <TableCell><span className={styles.resultText} data-tone={row.resultTone || 'neutral'}>{row.resultLabel}</span>{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
             {showScore && <TableCell>{row.score ?? '-'}</TableCell>}

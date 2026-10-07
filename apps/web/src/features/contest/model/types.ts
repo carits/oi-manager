@@ -88,6 +88,7 @@ export interface SubmissionRow {
   userId: string
   userName: string
   username: string
+  avatar?: string | null
   userType?: string
   problemSourceHidden?: boolean
   /** @deprecated compatibility with older API payloads */

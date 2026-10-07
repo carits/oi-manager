@@ -379,7 +379,7 @@
 
 .problemIdentity,
 .userIdentity,
-.userIdentity > span {
+.userText {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -387,7 +387,7 @@
 }
 
 .problemIdentity,
-.userIdentity > span {
+.userText {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
@@ -552,8 +552,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.submissionTable .userIdentity > span:last-child { flex: 1; }
-.submissionTable .userIdentity > :first-child { flex: none; align-items: center; width: 24px; height: 24px; }
+.submissionTable .userText { flex: 1; }
+.submissionTable .submissionAvatar {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
 .submissionTable .emptyCell { padding: 0 !important; height: 120px; text-align: center; }
 .submissionScroll { container-type: inline-size; }
 .submissionEmpty { position: sticky; left: 0; display: block; width: 100cqw; max-width: 100%; padding: 32px 12px; box-sizing: border-box; text-align: center; }

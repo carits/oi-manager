@@ -259,4 +259,4 @@ grid、min/max、aspect-ratio 或稳定按钮尺寸，避免动态内容导致�
 
 ### 活动题目列表与评测表样式归属
 
-训练题目列表属于 `features/training-session`，仅适配阶段、分组快照和权威进度；共享评测表与移动端筛选属于 `features/activity-content`。`ActivitySubmissionTable` 根据权限生成唯一列配置，列头、宽度和空状态 colspan 使用同一配置；动态最小宽度通过受控 CSS 变量表达。表头 44px、记录行约 56px、字号 14px，题目列承担剩余空间，其他列固定宽度，溢出只在表格内滚动。提交时间固定为 YYYY-MM-DD HH:mm:ss。移动端折叠筛选不重置筛选值，图标重置必须有名称与 tooltip。不得依靠比赛或训练祖先选择器修补共享表格，也不得改通用 TablePrimitives 扩散样式。
+训练题目列表属于 `features/training-session`，仅适配阶段、分组快照和权威进度；共享评测表与移动端筛选属于 `features/activity-content`。`ActivitySubmissionTable` 根据权限生成唯一列配置，列头、宽度和空状态 colspan 使用同一配置；动态最小宽度通过受控 CSS 变量表达。表头 44px、记录行约 56px、字号 14px，题目列承担剩余空间，其他列固定宽度，溢出只在表格内滚动。人员列表头统一为“用户”，头像读取账号真实头像，缺失时使用首字占位；评测表头像固定为 32px 圆形、内容居中，姓名和用户名布局仅作用于文字容器，不得覆盖头像组件的布局。提交时间固定为 YYYY-MM-DD HH:mm:ss。移动端折叠筛选不重置筛选值，图标重置必须有名称与 tooltip。不得依靠比赛或训练祖先选择器修补共享表格，也不得改通用 TablePrimitives 扩散样式。

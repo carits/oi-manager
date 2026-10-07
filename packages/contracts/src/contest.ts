@@ -30,6 +30,7 @@ export const ContestSubmissionListItemSchema = z.object({
   userId: z.string(),
   userName: z.string(),
   username: z.string(),
+  avatar: z.string().nullable(),
   problemSourceHidden: z.boolean().optional(),
   problemAlias: z.string(),
   problemOrderIndex: z.number().int(),

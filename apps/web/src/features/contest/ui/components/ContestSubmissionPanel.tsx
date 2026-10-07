@@ -81,6 +81,7 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
       id: submission.userId,
       displayName: submission.userName || submission.username,
       username: submission.username,
+      avatar: submission.avatar,
     } : null,
     resultLabel: submission.hidden || submission.displayResult === 'pending'
       ? '已提交'

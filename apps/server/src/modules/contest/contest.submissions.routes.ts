@@ -199,6 +199,7 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
       if (contestProblem.problemId) contestProblemByProblemId.set(contestProblem.problemId, contestProblem)
     }
 
+    const avatarMap = new Map(users.map(user => [user.id, user.avatar]))
     const usernameMap = new Map<string, string>(users.map(u => [u.id, u.username] as [string, string]))
     const nameMap = new Map<string, string>(memberships.map((membership) => [
       membership.userId,
@@ -223,6 +224,7 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
         userId: s.userId,
         userName: nameMap.get(s.userId) || '未知',
         username: usernameMap.get(s.userId) || '未知',
+        avatar: avatarMap.get(s.userId) || null,
         problemSourceHidden: hideProblemIdentity,
         problemAlias: contestProblem?.alias || s.problemId,
         problemOrderIndex: contestProblem?.orderIndex ?? 0,
