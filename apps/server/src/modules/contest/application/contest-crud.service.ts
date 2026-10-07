@@ -190,12 +190,12 @@ export async function createPlatformContest(params: { user: any; input: any }) {
   return contest
 }
 
-export async function synchronizeContestStatus(contest: any, now: Date) {
+export async function synchronizeContestStatus(publicId: number, contest: any, now: Date) {
   const computedStatus = getComputedContestStatus(contest, now)
   if (computedStatus === contest.status) return computedStatus
   const synchronization = await prisma.$transaction(async tx => {
     const result = await transitionContestLifecycleTx(tx, {
-      publicId: contest.id,
+      publicId,
       actorUserId: contest.createdBy,
       expectedStatus: contest.status,
       targetStatus: computedStatus as 'upcoming' | 'ongoing' | 'finished',
@@ -214,7 +214,7 @@ export async function getContestDetail(id: number, userId: string) {
   if (!await canAccessContest(userId, contest)) {
     fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看该比赛')
   }
-  const status = await synchronizeContestStatus(contest, new Date())
+  const status = await synchronizeContestStatus(id, contest, new Date())
   const isAdmin = await canManageContest(userId, contest)
   return {
     id: contest.id,

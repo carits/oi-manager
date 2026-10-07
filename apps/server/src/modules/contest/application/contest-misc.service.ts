@@ -76,7 +76,7 @@ export async function getContestOverview(id: number, userId: string) {
   if (!contest) fail(404, 'TRAINING_NOT_FOUND', '训练不存在')
   if (!await canAccessContest(userId, contest)) fail(403, 'TRAINING_ACCESS_DENIED', '无权查看该训练')
 
-  const status = await synchronizeContestStatus(contest, new Date())
+  const status = await synchronizeContestStatus(id, contest, new Date())
   const isAdmin = await canManageContest(userId, contest)
   const canSeeProblems = status !== 'upcoming' || isAdmin
   const submissions = canSeeProblems
