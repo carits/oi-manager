@@ -4,8 +4,8 @@ set -euo pipefail
 MODE="${1:-}"
 TIMEOUT_SECONDS="${OI_DEPENDENCY_WAIT_SECONDS:-120}"
 
-if [[ "$MODE" != "database" && "$MODE" != "judge" ]]; then
-  echo "Usage: $0 database|judge" >&2
+if [[ "$MODE" != "database" ]]; then
+  echo "Usage: $0 database (Judge readiness belongs to the independent Judge repository)" >&2
   exit 2
 fi
 if [[ ! "$TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] || (( TIMEOUT_SECONDS > 600 )); then
@@ -33,8 +33,3 @@ database_healthy() {
 }
 
 wait_until "PostgreSQL container health" database_healthy
-
-if [[ "$MODE" == "judge" ]]; then
-  wait_until "go-judge sandbox" curl --fail --silent --max-time 2 http://127.0.0.1:5050/version
-  wait_until "stable API readiness" curl --fail --silent --max-time 2 http://127.0.0.1:3002/api/readiness
-fi

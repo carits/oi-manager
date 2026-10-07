@@ -630,7 +630,7 @@ export const ProblemTestSetWriterSchema = z.object({
   problemId: z.string(),
   slot: z.enum(["STABLE", "EVOLVING"]),
   sourceType: z.string(),
-  status: z.enum(["QUEUED", "DRAINING", "APPLYING", "SUCCEEDED", "FAILED", "CANCELLED"]),
+  status: z.enum(["QUEUED", "REPLICATING", "DRAINING", "APPLYING", "SUCCEEDED", "FAILED", "CANCELLED"]),
   requestedAt: DateTimeWireSchema,
   startedAt: DateTimeWireSchema.nullable(),
   finishedAt: DateTimeWireSchema.nullable(),
@@ -1097,7 +1097,7 @@ export const DataGenerationJobSchema = z.object({
 });
 export const DataGenerationJobDetailSchema = DataGenerationJobSchema.extend({
   cases: z.array(DataGenerationCaseSchema),
-  adoption: z.object({ operationId: z.string(), status: z.enum(['QUEUED', 'DRAINING', 'APPLYING', 'SUCCEEDED', 'FAILED', 'CANCELLED']), selectedCaseIds: z.array(z.string()) }).nullable().optional(),
+  adoption: z.object({ operationId: z.string(), status: z.enum(['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING', 'SUCCEEDED', 'FAILED', 'CANCELLED']), selectedCaseIds: z.array(z.string()) }).nullable().optional(),
   retry: DataGenerationJobCreateInputSchema.nullable().optional(),
 });
 export const DataGenerationJobPromoteInputSchema = z.object({

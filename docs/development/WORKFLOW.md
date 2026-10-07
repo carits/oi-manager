@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-07
+last_verified: 2026-10-08
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 | 命令 | 用途 |
 |------|------|
-| `pnpm dev` | 构建 Shared、生成 Prisma Client、检查 `3001/3002`，启动内部 HMR、Server 和 Judge |
+| `pnpm dev` | 构建 Contracts/Shared、生成 Prisma Client、检查 `3001/3002`，启动主工作区内部 HMR 与 Server，不启动独立 Judge |
 | `pnpm dev:dirty` | 生成 Prisma Client、检查 `3001/3002`，不重建 Shared，直接启动工作区 |
 | `pnpm preview:build` | 生成供公网检查的优化 Web 构建 |
 | `pnpm preview:start` | 由独立 PID 启动 `3000` 优化预览 |
@@ -31,8 +31,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 | `pnpm run restart` | 重启开发服务 |
 | `pnpm stop` | 停止开发服务 |
 
-| `pnpm build` | 构建 Shared、生成 Prisma Client，再构建 Server、Web、Judge |
-| `pnpm test` | 依次运行 Server、Web、Judge Vitest |
+| `pnpm build` | 构建 Contracts/Shared、生成 Prisma Client，再构建 Server、Web，不构建独立 Judge |
+| `pnpm test` | 依次运行协议包、Server、Web 测试，不运行独立 Judge 测试 |
 | `pnpm test:ui:smoke` | Chromium/Firefox UI 冒烟 |
 | `pnpm test:ui` | 全量 Playwright |
 | `pnpm docs:impact-check -- --base origin/main --head HEAD` | 按代码变化检查领域唯一归属文档；本地未提交变化也会纳入 |
@@ -225,7 +225,7 @@ Server Vitest 显式解析本工作树的 contracts 源入口，避免复用依�
 
 共享开发、预览和正式环境只使用版本化 Prisma migration；先确认 DATABASE_URL 的数据库和 schema，再执行 pnpm --filter server exec prisma migrate deploy。一次性数据修复只能通过仓库内受控离线任务，不得用浏览器接口或临时 SQL 写入。临时本地实验如需 prisma db push，必须使用独立 disposable 数据库，不能把该命令写进发布流程。测试只能使用 test 或 e2e schema。
 
-历史 migration 及其校验和不可修改。新增迁移必须同时验证全新空库与最新正式备份恢复库，二者规范结构签名一致后才允许部署。生产迁移前必须生成并校验备份。
+历史 migration 及其校验和不可修改。新增迁移必须同时验证官方 baseline 初始化的全新空库与最新正式备份恢复库升级，二者规范结构签名一致后才允许部署。空库先执行 `pnpm db:bootstrap:check`，获准后执行 `pnpm db:bootstrap`；存量库禁止 bootstrap。历史 migration 全链重放的已知错误单独报告，不能用 baseline 通过掩盖，也不能修改断言或历史 SQL 绕过。生产迁移前必须生成并校验备份。安装边界见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。
 
 ## 版本控制
 
@@ -241,3 +241,13 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 协议包仅通过手动发布工作流或 `judge-protocol-v<版本>` 标签发布，标签必须匹配 package.json 的版本；普通业务提交不触发发布，已发布包版本不得覆盖。私有包读取权限独立于仓库 SSH 权限。
 
 主平台监控与事故取证脚本归属部署域，读取独立 Judge 的遥测而不管理其执行代码；运行目录或快照契约变化必须同步部署手册与两端读写路径。
+
+浏览器与普通业务/E2E 的 Bearer/JWT 兼容入口继续禁止。唯一机器控制面例外为 `apps/server/src/modules/judge/transport/judge-dataset.routes.ts` 的 `GET /api/judge/datasets/current`：仅使用 `Authorization: Bearer <JUDGE_TOKEN>` 与 `X-OI-Judge-ID`，校验服务密钥、节点身份、enabled 与复制能力，不接受用户 JWT，不供浏览器调用。审计只能固定到该文件和机器路由校验，不能扩大成目录白名单、通用 Bearer 入口或放宽浏览器禁令；具体接口见 [API 参考](../reference/api/README.md)。
+
+### V2 有界交付
+
+主树 `/data/oi-manager-training-contest-unification` 与 Judge 树 `/data/oi-manager-judge-replica-v2` 分别维护实现、依赖和测试。协议 `2.0.0` 已由 workflow `37671020757` 成功发布；统筹人已确认 Judge `1.1.0` 的精确协议依赖、真实 registry 锁文件与 integrity，Runtime build、全部 98 项测试通过。Node ops 最新 10 项全部通过，取代原 5 项说明；此次修复只涉及运维脚本与 fixture，没有运行 src 变化，未重新构建 Runtime。不用开发链接代替该证据，也不将其当作生产升级。后续发布与锁文件由统筹人处理。定向协议测试和 `replica-aux-locality` mock 测试不启动正式数据库、不消费正式队列；共享重型构建按约定串行，不以全 Server tsc 代替局部验证。
+
+新 Dataset Placement 方案的讨论不自动授权改模型或机械改名；已有 Replica 表承载 placement。默认规划一个选定目标、比赛每题一可用 READY，具体契约只维护在 Judge primaryDoc。模板拆分 P2 不在本轮范围。
+
+正式范围仅 `47.99.222.76` 同机的 split + metadata 与 optional replica 能力；因同机不复制数据保持 `legacy_local`，不是以当前空间不足作为理由，现有数据不搬迁。代码通过与生产部署、replicated 启用、跨云验收是不同证据。不得降低空间阈值强行启用，也不重评历史。STATUS 只在真实部署后由部署负责人更新；本轮文档和定向测试不触发提交、publish、迁移或服务部署。

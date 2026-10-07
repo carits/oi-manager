@@ -64,11 +64,39 @@ pnpm security:audit
 
 1. 数据库中不存在旧 Revision 表或 revisionId 列，物化目录只包含 `slots/stable` 与可选的 `slots/evolving`。
 2. Contest 使用 Stable 长期 Reader；Training 每次提交读取 Evolving，缺失时回退 Stable；Assignment 每次提交读取 Stable。
-3. Writer 关闭目标槽 gate 后等待已有 Reader 释放，再以 fencing token 原子替换槽；不得绕过屏障直接覆盖文件。
+3. legacy_local Writer 关闭目标槽 gate 后等待已有 Reader；replicated Writer 在 REPLICATING 期间保持旧槽可读，目标达到可用 READY 后才关闭 gate、排空 Reader，再以 fencing token 原子替换槽；不得绕过屏障直接覆盖文件。
 4. Promotion 验证当前 Evolving 后更新 Stable；临时验证副本不进入业务模型，底层 `TestdataObject` 按内容寻址复用。
 5. 候选 API、Worker、Executor 和 Judge 必须通过 Stable 练习、Evolving 训练、Contest Stable Reader 与 Promotion 闭环后才能恢复流量。
 
 旧 Revision 到双槽的一次性迁移已经完成，历史步骤只保存在 Git 与归档发布记录中，不得在日常发布时重复执行。
+
+### 数据库安装与历史迁移边界
+
+上文的双槽迁移记录不代表历史 migration 全链空库重放通过。真实安装阻塞是旧 baseline 的 empty bootstrap 在 `20260925` 迁移的 drop_constraint 阶段失败；不得改历史 SQL、校验和或旧 baseline 修饰结果。新 baseline 安装成功也不等于旧 baseline 或历史全链成功。
+
+本轮由 Goodall 使用官方 `pnpm db:baseline:create`（scripts/create-database-baseline.mjs）创建新不可变 epoch `20261008_judge_dataset_v2`，使用验证过的备份恢复库结构签名作为输入。生成器创建新的 schema.sql/manifest.json 并拒绝覆盖已有 epoch；所有历史 migration 与旧 baseline 原样保留，`apps/server/prisma/baselines/current.json` 仅切换 epoch 指针，不改写历史内容。不得以手工编辑快照、删除迁移、任意 resolve 或只切指针代替安装验证。
+
+首个未发布候选暴露另一真实安装阻塞：empty bootstrap 中，生成时使用的 `apps/server/prisma/bootstrap/supplement.sql` 的 `BlogReference_target_shape_check` 引用了已删除的 `problemRevisionId/trainingId`。这不是可以忽略的安装问题；baseline 元数据检查通过不证明 SQL 可安装。Goodall 按 rehearsal 与现有正式 migration 的实际约束修正 bootstrap supplement，仅使安装模板同步已经应用的结构，不修改历史 migration、旧 baseline、业务接口或业务规则。失败的未发布候选只暂存 `.run` 作为审计证据，不发布、不作为正确 baseline；修正补充后用官方生成器重新生成正确 candidate，再执行两条安装路径和结构签名核验，不沿用旧候选的检查结果。
+
+Godel 对失败候选的结构核对还确认模板多出已退役 CHECK、4 个 trigger、2 个 function，缺少 5 个 CHECK、3 个 partial index 和一个现有孤立函数；SolutionVersion 的 immutable function 旧 Revision 字段也与正式 slot 迁移定义不一致。安装修复必须同步这些已应用定义，保留历史 migration 与业务接口，不能只让 bootstrap 不报错就结束。完整规范结构签名仍要求相同，包括孤立函数，不能排除差异或已知风险来制造一致；具体存量函数边界见 [数据模型](../architecture/DATA_MODEL.md#安装对齐与存量函数风险)。
+
+校准前最后三项严格签名差异为：模板 `ContestInvitation.updatedAt` 缺存量已有的 `CURRENT_TIMESTAMP` 默认；`TrainingRoundLifecycle` 的 PAUSED/ENDED 顺序不同；`Contest_publicId_seq` 初装 int32、存量 bigint。Goodall 已仅将 Schema 默认/枚举顺序及 bootstrap 序列元数据校准到存量，不改业务字段类型、Contest.publicId/题号分配规则、历史 migration 或签名脚本。正确 candidate 重生成后已完成两条安装路径与完整签名复验，没有放宽比较。
+
+全新空库使用仓库官方 baseline 初始化：先确认 DATABASE_URL 指向获准的独立空库，运行 `pnpm db:bootstrap:check`，审核目标与 baseline 后才运行 `pnpm db:bootstrap`。该受控脚本读取 `apps/server/prisma/baselines/current.json`，校验快照和历史校验和、拒绝非空库，加载 baseline 并执行 baseline 之后的 migration。安装路径验收使用 `pnpm db:install-paths:verify`；不得用 `db push`、随意 resolve 或删历史迁移制造通过。
+
+存量生产库保留数据，备份与校验后按标准 `prisma migrate deploy` 执行新增迁移，绝不运行空库 bootstrap。本轮 replica Schema 仍是工作树成果，未在正式库应用；隔离库门禁、正式备份恢复库升级与真实发布分别报告，由部署负责人授权和执行。
+
+正式 migration 的前置门槛是：最新备份恢复到隔离库后升级成功、修正 supplement 后生成的正确 `20261008_judge_dataset_v2` candidate 在另一独立空库 bootstrap 成功，并且两库的规范结构签名对比一致。baseline 元数据/校验和检查通过不能替代这两条真实安装路径；不满足时阻止生产迁移，保留失败与修复证据。
+
+2026-10-08 实际安装路径验收已 PASS。依据 `.run/replica-v2/install-paths-agent.log` 的最新记录，官方 `scripts/verify-database-install-paths.sh` 使用真实备份的隔离恢复库进行升级，并与独立空库比较：
+
+- 空库：baseline `20261008_judge_dataset_v2`，96 条 baseline migration、0 条后续 migration、197 张表，seed 与 migrate deploy 均验证通过。
+- 备份恢复升级库：197 张表、108 条 migration 记录、20,270 个用户，migrate deploy 验证通过。
+- 完整规范结构签名：`af29bd0dd6d70a29acbd954720666428176c51b22b607470c28e82b6be1bc5b5`，`schema_match=true`，`exit_code=0`。
+
+这是严格空库安装与真实备份恢复升级验收，不是正式数据库执行了 migration，也不是生产服务已部署。此前失败、未发布候选与修复记录继续保留；不据此更新 STATUS 或称历史全链、所有业务更新全面通过。本次验证事实至此冻结。
+
+安装路径验收不代表相关业务更新已验收。两个现有库与模板共同存在的 DataProduct/QualityEvaluationJob 旧 revisionId 函数风险本轮保留，不在安装模板修复中改业务语义。此次正式 `legacy_local` 发布不新启用 quality 功能；后续启用复制质量流程前须另行处理上述风险并验收，不将 full signature 一致、构建或安装通过描述成全面业务验收。
 
 ### 经济闭环扩展发布
 
@@ -137,8 +165,28 @@ BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:wo
 4. 环境文件使用 /etc/oi-manager-judge.env（0600）。配置 JUDGE_TOKEN、WS/WSS 地址、沙箱与主平台授予的数据目录；禁止提交凭据或复制正式测试数据到 Git。
 5. 同机现存 oi-judge 与 oi-postgres 沿用 Compose project oi-manager；Judge 仓库仅 up judge，不 down、不使用 --remove-orphans，避免删除主平台容器。
 6. 通过独立仓库 deploy/install.sh 安装单元，核验新注册的运行版本、协议版本、能力与心跳；执行隔离 C++/程序协议 smoke，检查队列恢复。
-7. 回滚仅恢复对应 Judge 提交/产物/单元；协议范围变化时同时恢复匹配 API。无 Schema 变化，不执行数据迁移或手改数据库。
+7. 回滚仅恢复对应 Judge 提交/产物/单元；协议范围变化时同时恢复匹配 API。仅 Runtime 的发布不执行数据迁移或手改数据库；涉及主平台新增 Schema 时另走数据库发布与回退评估，不把 Judge 回滚当作 Schema 回滚。
 
 新平台必须和匹配的新 Judge 协调切换，不能先启用严格协议校验却继续保留不报告协议版本的旧执行器。独立运行手册见 Judge 仓库 docs/RUNBOOK.md。
 
 Judge 遥测由独立仓库写入 `.run/judge-metrics.json`；主平台监控和事故取证默认读取 `/data/oi-manager-judge/.run/judge-metrics.json`，支持 `JUDGE_ROOT` 或 `JUDGE_METRICS_SNAPSHOT_PATH` 显式覆盖，不再读取主平台旧快照。2026-10-08 已完成 API/Judge 协调切换，运行版本 1.0.1、协议版本 1；旧 API drain 剩余任务为 0，注册与消费已通过日志核验。
+
+### V2 工作树交付与正式模式
+
+前述发布记录属于已发生的协议 v1 拆仓切换，不是本轮 V2 已部署证明。本轮主树为 `/data/oi-manager-training-contest-unification`，Judge 树为 `/data/oi-manager-judge-replica-v2`；协议 `2.0.0` 已由 workflow `37671020757` 成功发布，WS v2 接受 v1–v2。统筹人已确认 Judge `1.1.0` / 协议 `2.0.0` 精确依赖的真实 registry 锁文件安装与 integrity 固定，以及 Runtime build、全 98 项测试通过；Node ops 最新为 10 项全部通过，取代此前 5 项说明。本次 Node ops 修复只涉及运维脚本与 fixture，没有运行 src 变化，未因此重新构建 Runtime。这些是包发布与工作树验证，不是正式运行注册版本或服务部署证明。实际部署提交及运行注册版本另行核验。
+
+独立 Judge PR #1 已合并，origin/main 为 `1b55d1f969770815f42969fb26d2995a20a8f6b4`。这是源码合并事实，不代表该提交已在正式服务运行；本轮不再修改 Judge 文件。
+
+最新正式部署范围仅同机 `47.99.222.76`，Judge 不迁往其他服务器。本轮拟发布范围仅 split + metadata 与 optional replica 能力；主平台与 Judge 正式保持 `JUDGE_DATA_MODE=legacy_local`，原因是同机不复制数据，不是当前空间不足。现有测试数据和目录不搬迁，沙箱与结果保留，不调用 Judge 重评历史。经用户授权清理 `/data` 历史缓存、Penpot 和旧备份后，最新实测 `/data` 空闲 23 GB、系统盘空闲 21 GB。未来 replicated 仍须满足独立空间审计，不降低 `DATA_SYNC_MIN_FREE_GB` 或关闭校验绕过门禁。V2 能力、隔离测试与未来跨机验收分开记录，本轮没有 replicated 生产启用或跨云 PASS，也尚不记正式部署完成。
+
+统筹人已确认 Server build PASS、Web 候选构建 PASS（BUILD_ID `mEavPlIe5NioU_tqUwV0P`）。构建证据不包含候选 readiness、Router 提升、正式 BUILD_ID 或运行探针，不据此更新线上部署完成状态。
+
+未来获准启用 replicated 时，先验证目标磁盘余量、持久 CAS、只读 rsync/SSH 源、独立同步密钥和固定 known_hosts，再验证断线续传、SHA-256、重连 inventory、缺失/损坏、GC 与四类任务便携程序配置。不要在任务执行中同步数据。placement 默认只规划一个选定目标，不机械全节点复制；比赛预检默认每题一可用 READY。无 READY 的任务保持 QUEUED，不消费 attempt 或候选额度。业务屏障与协议详见 [Judge 架构](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+
+### 监控与运行审计职责
+
+主平台负责 API/Router、Scheduler/Executor、PostgreSQL、业务队列、placement 新鲜度和业务租约；主平台 `pnpm runtime:audit` 不再审计 Judge unit、go-judge 容器或 Judge 数据盘。平台监控与 `incident:capture` 可读取显式配置的 Judge 遥测，用于关联业务事件，不拥有节点执行进程，也不能把主平台门禁当成 Judge 节点通过证明。
+
+独立 Judge 负责自身 service/go-judge、连接与任务、持久 CAS 空间、复制进度、节点运行审计、节点监控及事故证据。入口是独立仓库 `node scripts/runtime-audit.mjs`、`bash scripts/monitor-node.sh`、`bash scripts/incident-capture.sh`；运行前核对实际发布版本和环境路径，不在开发树误审计生产后宣称开发能力通过。遥测可读不代表新的节点监控 timer、告警通道或跨机部署已安装；安装与故障送达需独立实证。
+
+`docs/STATUS.md` 留待部署负责人在真实发布后更新。本轮不得以文档收口更新线上状态或隐去历史迁移失败。

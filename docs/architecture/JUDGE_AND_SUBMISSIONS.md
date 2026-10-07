@@ -246,7 +246,7 @@ Assignment 的逐提交 Reader 和 Promotion 的事务临时文件分别解决�
 
 - 每个 Problem 最多只有 `STABLE` 与 `EVOLVING` 两条 `ProblemTestSetSlot`。普通题只有 Stable；启用 Hack/贡献后创建 Evolving。没有历史版本表、latest 指针或 revisionId。
 - 测试输入/答案继续复用 `(problemId, sha256)` 内容寻址的 `TestdataObject`；槽只保存当前关系图、Judge 投影、哈希、fencing token 和物化目录。槽替换不会复制对象字节。
-- Reader 以 `(problemId, slot, ownerType, ownerId)` 持有当前槽。Writer 排队时先关闭该槽 gate，阻止新 Reader；已有 Reader 全部释放后，队首 Writer 才能以 staging → rename → 数据库事务原子替换槽。
+- Reader 以 `(problemId, slot, ownerType, ownerId)` 持有当前槽。`legacy_local` Writer 关闭 gate 后等待已有 Reader；`replicated` Writer 先进入 `REPLICATING`，旧槽 gate 保持开放，目标 manifest 至少有一个可用 READY 后才进入 drain、关闭 gate 并等待已有 Reader。队首 Writer 最后以 staging → rename → 数据库事务原子替换槽。
 - Writer 使用期望 fencing token。排队期间槽已变化的写入以 `TEST_SET_SLOT_FENCE_CONFLICT` 失败，必须重新验证；同题 Evolving 的 Hack、贡献和管理写入因此严格串行。
 - 普通题库提交和 Assignment 每次提交动态读取当时 Stable。Training 每次提交动态读取当时 Evolving，若题目没有 Evolving 则回退 Stable。
 - Contest/Exam 发布或开始强逻辑前取得长生命周期 Stable Reader；比赛及其 Judge/Rejudge 全部结束后才释放。Stable 更新在此期间保持排队，不能穿透屏障。
@@ -291,6 +291,24 @@ Judge 执行代码、运行测试、checker-includes、go-judge Dockerfile 和�
 
 注册强制携带 judgeId、judgeVersion、protocolVersion、capabilities、languages。协议版本范围和执行能力不满足时，WS 返回 JUDGE_PROTOCOL_INCOMPATIBLE 并关闭连接；节点不加入注册表，不能启动消费。任务与结果的 JudgeRun/JudgeAttempt、fencing token、IO adapter 和租约语义保持原样，拆仓不改变 ACM/OI 评分。
 
-TESTDATA_DIR 只表示本节点可访问的授权挂载/缓存；测试槽、对象与数据版本仍由主平台管理。当前同机部署直接访问分配的目录，异机部署需要已有共享挂载或数据传输能力，拆仓不新增一套测试数据数据库。
+TESTDATA_DIR 只表示本节点可访问的授权目录；测试槽、对象与业务数据事实仍由主平台管理。正式同机部署保留 `legacy_local` 和原数据。开发分支的 `replicated` 使用独立 Judge 持久 CAS，不建立第二套业务版本库，启用条件与发布证据见部署手册。
 
 协议或任务语义变化先提升协议包版本、验证两端再发布；不兼容旧节点不做静默降级。独立节点构建/回滚与主平台构建/回滚分别进行；变更协议接受范围时需要协调两端切换。详见 [部署手册](../operations/DEPLOYMENT.md#judge-独立发布)。
+
+## Dataset Manifest 与节点放置（开发分支，未部署）
+
+协议源码包版本为 `2.0.0`，WebSocket 协议版本为 `2`，主平台接受范围为 `1–2`。原六项基础能力保留；`dataset_replication_v1` 为可选能力，不要求 v1 节点声明。兼容注册不等于允许 v1 节点执行 replicated 任务：此模式需协议 v2、复制能力及本节点 READY。
+
+Canonical manifest 的身份为 `(problemId, slot, manifestHash)`，`slot` 仅 STABLE/EVOLVING。固定字段包括 schemaVersion、graphHash、judgeConfigHash、files、objectCount、totalBytes；文件仅含 logicalName、objectSha256、size、role，role 只允许 input/output。白名单重建剔除额外字段，文件按逻辑名稳定排序，`manifestHash` 不包含自身；SHA-256 为 64 位十六进制，大小为非负安全整数，同名、绝对路径、路径穿越与文件/目录冲突均拒绝。objectCount 与 totalBytes 按唯一对象 digest 计数，同 digest 大小不一致拒绝。Manifest hash 标识内容，不替代业务 fence 或租约。
+
+`dataset_sync_plan/status` 负责异步同步与校验状态；`dataset_inventory_request/inventory` 在重连时对账；`dataset_replica_report/control` 报告缺失/损坏及控制 activate/stale。主平台校验报告所属节点与身份、进度和新鲜度，不能只凭数据库残留 READY 派发任务。控制消息只控制缓存引用，不改变业务槽或 fencing token。
+
+节点 HTTP 控制面仅 `GET /api/judge/datasets/current`，由 `apps/server/src/modules/judge/transport/judge-dataset.routes.ts` 固定机器路由承载。它使用 `Authorization: Bearer <JUDGE_TOKEN>` 与 `X-OI-Judge-ID`，校验服务密钥和节点授权，不接受用户 JWT，不供浏览器调用；这是浏览器/业务 Bearer 禁令的唯一机器控制面例外，不能推广为目录级或用户鉴权兼容入口。管理员基础设施查询仍走既有用户会话与管理员授权，不能使用机器凭据替代。响应、错误与规划副作用见 [API 参考](../reference/api/README.md)。
+
+现有 `ProblemTestSetReplica` 表承担 dataset placement 记录，不因概念调整机械全仓改名，也不表示全节点都应存完整题库。默认同步规划只选择一个符合槽授权与可用性要求的目标，已有放置记录用于对账和修复；扩容或额外副本须显式规划。比赛预检默认每题至少一个符合比赛资格的可用 READY，不要求所有节点 READY。
+
+Judge/Hack/Candidate/Quality 四类数据任务携带 `datasetManifestHash` 与 `datasetSlot`；replicated 模式 `testdataPath` 为空，执行只读取本地已验证对象，禁止在任务执行时下载补齐。领取前按当前节点过滤 READY，再在锁内复核；无 READY 保持 QUEUED，不创建执行 attempt、不消费候选额度或改变基准，也不先获取 Reader 再以基础设施失败计次。Quality promotion 使用捕获的 immutable manifest，不猜当前槽 hash；题目领域的捕获与幂等规则见 [PROBLEMS_AND_OJ.md](modules/PROBLEMS_AND_OJ.md#replicated-辅助任务与捕获)。
+
+Manifest 仅传测例，不传 checker/interactor/manager。这些程序由 `portableProblemConfig` 从任务选定的物化槽读取安全 basename 文件（单文件上限 1 MiB），转换成 `code + language` 源码快照并删除 `file`；extra_files 沿用已有 content 映射。Promotion 必须读取 capture 的目录，不能引用 current。程序快照检查、编译、节点 testlib 头文件与其他依赖仍是独立前置条件；数据 READY 不能冒充整个题目可执行。
+
+主平台拥有 placement 规划、Reader/Writer、调度、租约与结果持久化；独立 Judge 拥有对象同步、SHA-256 校验、持久 CAS、运行时消费、节点遥测和缓存 GC。监控、运行审计与事故取证的部署职责见部署手册。该能力不修改历史结果，不调用 Judge 自动重评历史提交。

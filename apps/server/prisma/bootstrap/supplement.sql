@@ -2,6 +2,26 @@
 -- Keep this file synchronized with the active historical migrations and the
 -- public-schema comparison in scripts/verify-database-install-paths.sh.
 
+-- 仅校准新库序列元数据，保持存量字段类型和编号规则不变。
+ALTER SEQUENCE "Contest_publicId_seq" AS BIGINT
+  INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807
+  START WITH 1 CACHE 1 NO CYCLE;
+
+-- 与正式迁移及隔离克隆结构一致的补充约束和部分唯一索引。
+ALTER TABLE "OrganizationMembership"
+  ADD CONSTRAINT "OrganizationMembership_status_check" CHECK (status = ANY (ARRAY['active'::text, 'disabled'::text, 'archived'::text]));
+ALTER TABLE "Submission"
+  ADD CONSTRAINT "Submission_contest_requires_canonical_identity_check" CHECK ("submitScope" = 'contest'::text AND "canonicalContestId" IS NOT NULL AND "canonicalContestProblemId" IS NOT NULL OR "submitScope" <> 'contest'::text AND "canonicalContestId" IS NULL AND "canonicalContestProblemId" IS NULL);
+ALTER TABLE "Submission"
+  ADD CONSTRAINT "Submission_submitMethod_no_archive_ck" CHECK ("submitMethod" <> 'archive'::text);
+ALTER TABLE "Submission"
+  ADD CONSTRAINT "Submission_submitMethod_no_remote_archive" CHECK ("submitMethod" <> 'archive'::text);
+ALTER TABLE "TrainingRoundMember"
+  ADD CONSTRAINT "TrainingRoundMember_identity_check" CHECK ("participantId" IS NOT NULL AND "invitedUserId" IS NULL OR "participantId" IS NULL AND "invitedUserId" IS NOT NULL);
+CREATE UNIQUE INDEX "TrainingRoundProblemAssignment_active_order_key" ON public."TrainingRoundProblemAssignment" USING btree ("roundId", "groupId", "orderIndex") WHERE (active = true);
+CREATE UNIQUE INDEX "TrainingSessionGroup_active_round_name_key" ON public."TrainingSessionGroup" USING btree ("roundId", lower(name)) WHERE (status = 'active'::text);
+CREATE UNIQUE INDEX "TrainingSessionGroup_active_round_order_key" ON public."TrainingSessionGroup" USING btree ("roundId", "orderIndex") WHERE (status = 'active'::text);
+
 ALTER TABLE "CaritsAccount"
   ADD CONSTRAINT "CaritsAccount_owner_shape_check" CHECK (
     ("ownerType" = 'USER' AND "userId" IS NOT NULL AND "organizationId" IS NULL AND "systemKey" IS NULL)
@@ -181,11 +201,11 @@ ALTER TABLE "BlogReference"
   ADD CONSTRAINT "BlogReference_ordinal_check" CHECK ("ordinal" >= 0);
 ALTER TABLE "BlogReference"
   ADD CONSTRAINT "BlogReference_target_shape_check" CHECK (
-    ("referenceType" = 'PROBLEM' AND "problemId" IS NOT NULL AND "problemRevisionId" IS NULL AND "solutionVersionId" IS NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL)
-    OR ("referenceType" = 'PROBLEM_REVISION' AND "problemId" IS NOT NULL AND "problemRevisionId" IS NOT NULL AND "solutionVersionId" IS NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL)
-    OR ("referenceType" = 'SOLUTION_VERSION' AND "problemId" IS NULL AND "problemRevisionId" IS NULL AND "solutionVersionId" IS NOT NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL)
-    OR ("referenceType" = 'CONTEST_STANDING' AND "problemId" IS NULL AND "problemRevisionId" IS NULL AND "solutionVersionId" IS NULL AND "trainingId" IS NOT NULL AND "standingSnapshotId" IS NOT NULL AND "ratingChangeId" IS NULL)
-    OR ("referenceType" = 'RATING_CHANGE' AND "problemId" IS NULL AND "problemRevisionId" IS NULL AND "solutionVersionId" IS NULL AND "trainingId" IS NOT NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NOT NULL)
+    ("referenceType" = 'PROBLEM' AND "problemId" IS NOT NULL AND "solutionVersionId" IS NULL AND "contestId" IS NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL AND "submissionSnapshotId" IS NULL)
+    OR ("referenceType" = 'SOLUTION_VERSION' AND "problemId" IS NULL AND "solutionVersionId" IS NOT NULL AND "contestId" IS NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL AND "submissionSnapshotId" IS NULL)
+    OR ("referenceType" = 'CONTEST_STANDING' AND "problemId" IS NULL AND "solutionVersionId" IS NULL AND "contestId" IS NOT NULL AND "standingSnapshotId" IS NOT NULL AND "ratingChangeId" IS NULL AND "submissionSnapshotId" IS NULL)
+    OR ("referenceType" = 'RATING_CHANGE' AND "problemId" IS NULL AND "solutionVersionId" IS NULL AND "contestId" IS NOT NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NOT NULL AND "submissionSnapshotId" IS NULL)
+    OR ("referenceType" = 'SUBMISSION_SNAPSHOT' AND "problemId" IS NULL AND "solutionVersionId" IS NULL AND "contestId" IS NULL AND "standingSnapshotId" IS NULL AND "ratingChangeId" IS NULL AND "submissionSnapshotId" IS NOT NULL)
   );
 ALTER TABLE "BlogSeries"
   ADD CONSTRAINT "BlogSeries_revision_check" CHECK ("revision" > 0);
@@ -223,8 +243,6 @@ ALTER TABLE "DataEntitlement"
     OR ("licenseType" = 'ORGANIZATION' AND "buyerOrganizationId" IS NOT NULL AND "contestId" IS NULL)
     OR ("licenseType" = 'CONTEST' AND "contestId" IS NOT NULL)
   );
-ALTER TABLE "DataEntitlementRevision"
-  ADD CONSTRAINT "DataEntitlementRevision_sequence_check" CHECK ("sequence" > 0);
 
 ALTER TABLE "SolutionContribution"
   ADD CONSTRAINT "SolutionContribution_revision_check" CHECK ("currentRevision" >= 0);
@@ -288,13 +306,6 @@ ALTER TABLE "TestSetQualitySnapshot"
     ("qualityStatus" IN ('NOT_READY', 'CRITICAL') AND "overallScore" IS NULL) OR
     ("qualityStatus" = 'READY' AND "overallScore" IS NOT NULL) OR
     ("qualityStatus" = 'STALE')
-  );
-ALTER TABLE "TestSetQualitySnapshot"
-  ADD CONSTRAINT "TestSetQualitySnapshot_evidence_counts_check" CHECK (
-    "wrongProgramCount" >= 0 AND "behaviorClusterCount" >= 0 AND
-    "evaluationClusterCount" >= 0 AND "holdoutClusterCount" >= 0 AND
-    "realSubmissionCount" >= 0 AND "validHackCount" >= 0 AND
-    "revisionAgeDays" >= 0 AND "criticalIssueCount" >= 0 AND "warningCount" >= 0
   );
 ALTER TABLE "TestSetQualitySnapshot"
   ADD CONSTRAINT "TestSetQualitySnapshot_ratios_check" CHECK (
@@ -443,9 +454,6 @@ FOR EACH ROW EXECUTE FUNCTION reject_data_market_immutable_update();
 CREATE TRIGGER "DataEntitlement_identity_immutable"
 BEFORE UPDATE ON "DataEntitlement"
 FOR EACH ROW EXECUTE FUNCTION enforce_data_entitlement_identity_immutable();
-CREATE TRIGGER "DataEntitlementRevision_immutable"
-BEFORE UPDATE OR DELETE ON "DataEntitlementRevision"
-FOR EACH ROW EXECUTE FUNCTION reject_data_market_immutable_update();
 
 CREATE OR REPLACE FUNCTION prevent_quality_job_input_mutation()
 RETURNS trigger AS $$
@@ -568,7 +576,8 @@ BEGIN
     OR NEW."licenseDeclarationVersion" IS DISTINCT FROM OLD."licenseDeclarationVersion"
     OR NEW."statementSnapshot" IS DISTINCT FROM OLD."statementSnapshot"
     OR NEW."statementSnapshotHash" IS DISTINCT FROM OLD."statementSnapshotHash"
-    OR NEW."verifiedTestSetRevisionId" IS DISTINCT FROM OLD."verifiedTestSetRevisionId"
+    OR NEW."verifiedTestSetSlot" IS DISTINCT FROM OLD."verifiedTestSetSlot"
+    OR NEW."verifiedTestSetGraphHash" IS DISTINCT FROM OLD."verifiedTestSetGraphHash"
     OR NEW."sourceContributionRevisionId" IS DISTINCT FROM OLD."sourceContributionRevisionId"
     OR NEW."verificationId" IS DISTINCT FROM OLD."verificationId"
     OR NEW."contentHash" IS DISTINCT FROM OLD."contentHash"
@@ -663,66 +672,12 @@ CREATE TRIGGER "EvaluationCreditLedgerEntry_prevent_mutation"
 BEFORE UPDATE OR DELETE ON "EvaluationCreditLedgerEntry"
 FOR EACH ROW EXECUTE FUNCTION "evaluation_credit_ledger_entry_immutable"();
 
--- Contest owns the durable Rating identity while Training remains the numeric
--- route/runtime projection. These triggers keep old blue/green binaries and
--- clean-bootstrap databases on the same dual-write contract.
-CREATE OR REPLACE FUNCTION "set_canonical_contest_id_from_runtime"()
-RETURNS trigger AS $$
-DECLARE
-  expected_contest_id TEXT;
+-- 正式结构保留此孤立函数，不恢复已退役的触发器或运行快照表。
+CREATE OR REPLACE FUNCTION public.training_stage_runtime_snapshot_immutable()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
 BEGIN
-  SELECT "id" INTO expected_contest_id
-  FROM "Contest"
-  WHERE "runtimeTrainingId" = NEW."trainingId";
-
-  IF expected_contest_id IS NULL THEN
-    IF NEW."contestId" IS NOT NULL THEN
-      RAISE EXCEPTION 'rating row references an unmapped contest runtime: %', NEW."trainingId";
-    END IF;
-    RETURN NEW;
-  END IF;
-  IF NEW."contestId" IS NOT NULL AND NEW."contestId" <> expected_contest_id THEN
-    RAISE EXCEPTION 'rating row contest identity does not match runtime: %', NEW."trainingId";
-  END IF;
-  NEW."contestId" := expected_contest_id;
-  RETURN NEW;
+  RAISE EXCEPTION 'TrainingSessionStageRuntimeSnapshot is immutable' USING ERRCODE = '55000';
 END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER "TrainingRatingConfig_canonical_contest_identity"
-BEFORE INSERT OR UPDATE OF "trainingId", "contestId" ON "TrainingRatingConfig"
-FOR EACH ROW EXECUTE FUNCTION "set_canonical_contest_id_from_runtime"();
-CREATE TRIGGER "ContestStandingSnapshot_canonical_contest_identity"
-BEFORE INSERT OR UPDATE OF "trainingId", "contestId" ON "ContestStandingSnapshot"
-FOR EACH ROW EXECUTE FUNCTION "set_canonical_contest_id_from_runtime"();
-CREATE TRIGGER "RatingBatch_canonical_contest_identity"
-BEFORE INSERT OR UPDATE OF "trainingId", "contestId" ON "RatingBatch"
-FOR EACH ROW EXECUTE FUNCTION "set_canonical_contest_id_from_runtime"();
-
-CREATE OR REPLACE FUNCTION "backfill_contest_rating_identity_from_aggregate"()
-RETURNS trigger AS $$
-BEGIN
-  IF TG_OP = 'UPDATE'
-     AND OLD."runtimeTrainingId" IS DISTINCT FROM NEW."runtimeTrainingId"
-     AND (
-       EXISTS (SELECT 1 FROM "TrainingRatingConfig" WHERE "contestId" = NEW."id")
-       OR EXISTS (SELECT 1 FROM "ContestStandingSnapshot" WHERE "contestId" = NEW."id")
-       OR EXISTS (SELECT 1 FROM "RatingBatch" WHERE "contestId" = NEW."id")
-     ) THEN
-    RAISE EXCEPTION 'cannot remap canonical contest with rating history: %', NEW."id";
-  END IF;
-  IF NEW."runtimeTrainingId" IS NOT NULL THEN
-    UPDATE "TrainingRatingConfig" SET "contestId" = NEW."id"
-      WHERE "trainingId" = NEW."runtimeTrainingId" AND "contestId" IS NULL;
-    UPDATE "ContestStandingSnapshot" SET "contestId" = NEW."id"
-      WHERE "trainingId" = NEW."runtimeTrainingId" AND "contestId" IS NULL;
-    UPDATE "RatingBatch" SET "contestId" = NEW."id"
-      WHERE "trainingId" = NEW."runtimeTrainingId" AND "contestId" IS NULL;
-  END IF;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER "Contest_backfill_rating_identity"
-AFTER INSERT OR UPDATE OF "runtimeTrainingId" ON "Contest"
-FOR EACH ROW EXECUTE FUNCTION "backfill_contest_rating_identity_from_aggregate"();
+$function$;

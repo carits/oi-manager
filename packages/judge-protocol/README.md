@@ -2,9 +2,42 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@1.0.0` 定义任务、结果、注册和程序协议。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。
+`@carits/oi-manager-judge-protocol@2.0.0` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。此版本为开发契约，尚未发布或进行生产切换。
 
-当前 WebSocket 协议版本为 1，服务端接受范围为 1–1；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。
+当前 WebSocket 协议版本为 2，服务端接受范围为 1–2；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
+
+## Canonical Manifest
+
+JudgeDatasetManifest 包含 schemaVersion:1、problemId、slot、graphHash、judgeConfigHash、manifestHash、objectCount、totalBytes 和 files。每个文件只包含 logicalName、objectSha256、size、role。slot 为 STABLE 或 EVOLVING，role 为 input 或 output。
+
+- canonicalizeJudgeDatasetManifest(value) 校验不可信输入、重建白名单载荷并计算统计；serializeJudgeDatasetManifest(value) 返回该载荷的规范 JSON，不含 manifestHash。
+- createJudgeDatasetManifest(value)、computeJudgeDatasetManifestHash(value)、verifyJudgeDatasetManifest(value) 为异步 Web Crypto SHA-256 API；不导入 Node 内置模块，不新增运行依赖。环境需提供 globalThis.crypto.subtle 和 TextEncoder（现代浏览器安全上下文或 Node 20+）。verify 对无效结构、统计或 hash 返回 false。
+- 固定顶层键顺序为 schemaVersion/problemId/slot/graphHash/judgeConfigHash/objectCount/totalBytes/files；文件键顺序为 logicalName/objectSha256/size/role。逻辑名按 ASCII 比较排序，不使用 localeCompare。64 位十六进制摘要统一为小写。
+- objectCount 与 totalBytes 按唯一 objectSha256 去重；同摘要不同 size 拒绝，size 与总字节数必须是非负安全整数。输入携带统计时必须与重算一致。
+- 文件名为相对 POSIX 路径，每段使用 ASCII 字母、数字、点、下划线或连字符；拒绝绝对路径、反斜杠、空段、`.`/`..`、Windows 保留名、尾点、同名重复以及文件/目录覆盖。problemId 必须为单个安全段。未知字段（含源码路径、Token）不会进入 canonical payload；物化必须使用重建后的载荷，不应再使用原始清单。
+
+## 副本控制消息
+
+仅在认证、注册为 v2 且具有复制能力的会话启用；不在 WS 传对象内容、SSH 私钥或数据源凭据。库存和状态的 judgeId 由服务端会话绑定。
+
+| 方向 | type | payload |
+| --- | --- | --- |
+| Server → Judge | dataset_sync_plan | replicaId, problemId, slot, manifest |
+| Judge → Server | dataset_sync_status | replicaId, problemId, slot, manifestHash, status, transferredBytes, verifiedObjectCount, errorCode?, safeMessage? |
+| Server → Judge | dataset_inventory_request | {} |
+| Judge → Server | dataset_inventory | replicas:[{replicaId, problemId, slot, manifestHash, status, transferredBytes?, verifiedObjectCount?}], complete:true |
+| Judge → Server | dataset_replica_report | problemId, slot, manifestHash, replicaId?, status:missing/corrupted, errorCode?, safeMessage? |
+| Server → Judge | dataset_replica_control | problemId, slot, manifestHash, action:activate/stale |
+
+sync_status 的 status 为 syncing/verifying/ready/failed/corrupted；inventory 另允许 missing/stale。plan 的外层 problemId/slot 必须与 manifest 一致；READY 身份为 problemId+slot+manifestHash，不能只按 hash 判断。库存为完整快照，仅能更新当前认证节点，重连前的 READY 不可直接视为本会话可信状态。progress 数值必须为非负安全整数且不超清单统计；safeMessage 只允许脱敏固定文案。控制 activate/stale 只保护或释放本地缓存，不更新业务槽、fence 或租约。
+
+JudgeRequest、HackJudgeRequest、CandidateEvaluationRequest、QualityEvaluationVerificationRequest 共享 JudgeDatasetTaskReference，增加可选 datasetManifestHash 和 datasetSlot。v1 legacy_local 保留 testdataPath；v2 远程数据模式必须同时给出 problemId/slot/hash，仅从已校验 READY 本地副本解析路径，忽略 Server 的 testdataPath，执行阶段禁止同步/下载。缺失或损坏时返回 retryable 基础设施错误并发送 replica_report。Data Generation 和 Program Verification 无数据依赖时不要求 Manifest。此包提供契约，认证、READY 调度、输入映射和禁止 inline sync 由两端实现。
+
+## 配置程序资产
+
+Manifest 的 role 只允许 input/output，READY 只证明测例清单完成，并不自动证明程序资产或题型执行能力已满足。Checker、Interactor、Manager 沿用现有 CompilableSource.code/language 源码快照，由主服务在任务派发前从已捕获的配置事实提供，不在 Judge 执行阶段下载。快照必须删除 file（及历史字符串文件引用），因为现有执行器优先读取 file；旧 lang 必须规范为 language，不能只保留 lang 或保留冲突值。isPortableReplicatedProblemConfig(value) 检查配置程序为非空 code 快照、没有 file，并检查额外文件名/内容；该函数不代替完整 ProblemConfig 验证、来源鉴权或执行能力判断。
+
+user_extra_files/judge_extra_files 是安全逻辑名到内容的快照，不是磁盘引用。内置 testlib.h 由 Judge 安装资源提供；任意外部 include 或尚未被执行器消费的额外程序资产不能被假定支持。主服务必须将源码快照绑定到捕获的配置/任务身份，不能在派发时静默读取已变化文件并沿用旧 judgeConfigHash。无法形成便携配置的任务应被拒绝或显示基础设施阻塞，不以测例 READY 冒充整题可执行。本次不引入模板拆分 P2，也不新增 Manifest role。
 
 协议更新必须先验证服务端和 Judge，再发布新的不可变包版本；Judge 固定使用精确包版本。仅新增可选字段可在同一协议版本迭代，删除字段或改变语义必须升级协议版本与接受范围。
 

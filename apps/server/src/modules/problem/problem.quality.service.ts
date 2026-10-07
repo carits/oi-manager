@@ -4,11 +4,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
 import type { JwtPayload } from '@oi-manager/shared'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import type { ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { canModifyProblem, canViewProblem, isPlatformManager } from './problem.access'
-import { acquireTestSetReader, acquireTestSetReaderTx, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReader, acquireTestSetReaderTx, buildDatasetManifest, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
+import { judgeCanReadDataset, persistDatasetManifest, replicatedJudgeData, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
+import { portableProblemConfig } from '../judge/application/judge-portable-config'
 
 export const QUALITY_RULE_VERSION = 'QUALITY_RULE_V1'
 export const PROBLEM_QUALITY_RULE_VERSION = 'PROBLEM_QUALITY_RULE_V1'
@@ -95,6 +98,8 @@ type QualityInputSnapshot = {
     judgeConfig: string
     materializedPath: string
     fencingToken: number
+    datasetManifestHash?: string | null
+    portableJudgeConfig?: ProblemConfig
   }
   cases: PinnedCase[]
   objects: PinnedObject[]
@@ -276,11 +281,19 @@ async function manageableProblem(user: JwtPayload, problemId: string) {
 
 
 async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', corpusRevisionId?: string | null, promotionJobId?: string): Promise<QualityInputSnapshot> {
+  const replicated = replicatedJudgeData()
   const ownerId = crypto.randomUUID()
   const capture = promotionJobId ? await loadPromotionCapture(problemId, promotionJobId) : null
   const acquired = capture ? null : await acquireTestSetReader({ problemId, slot, ownerType: 'QUALITY_SNAPSHOT', ownerId, expiresAt: new Date(Date.now() + 5 * 60_000) })
   try {
     const testSet = capture ? { mode: capture.spec.mode, updatedAt: capture.job.createdAt, graphHash: capture.graphHash, judgeConfigHash: sha256(capture.judgeConfig), judgeConfig: capture.judgeConfig, materializedPath: capture.materializedPath, fencingToken: capture.fencingToken } : acquired!.slot
+    let datasetManifestHash = acquired?.slot.datasetManifestHash || null
+    if (capture && replicated) {
+      // 捕获可能已不是当前 Evolving；其数据身份必须由捕获 spec 重建。
+      const manifest = await buildDatasetManifest(problemId, slot, capture.spec, testSet.judgeConfigHash, capture.graphHash)
+      await persistDatasetManifest(manifest)
+      datasetManifestHash = manifest.manifestHash
+    }
     const corpus = corpusRevisionId
       ? await prisma.wrongCorpusRevision.findFirst({ where: { id: corpusRevisionId, problemId } })
       : await prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } })
@@ -352,6 +365,9 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
 
     const config = parseConfig(testSet.judgeConfig)
     const checker = await pinnedChecker(problemId, testSet, config)
+    const portableJudgeConfig = replicated
+      ? await portableProblemConfig(config, testSetSlotAbsolutePath(problemId, capture || testSet))
+      : undefined
     const groupsBySubtask = new Map<string, Array<(typeof slotGroups)[number]>>()
     for (const group of slotGroups) groupsBySubtask.set(group.subtaskId, [...(groupsBySubtask.get(group.subtaskId) || []), group])
     const depsBySubtask = new Map<string, number[]>()
@@ -363,7 +379,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       problemId,
       asOfDate: new Date().toISOString().slice(0, 10),
       ...(capture ? { promotionJobId: capture.job.id } : {}),
-      testSet: { slot, mode: testSet.mode, updatedAt: testSet.updatedAt.toISOString(), graphHash: testSet.graphHash, judgeConfigHash: testSet.judgeConfigHash, judgeConfig: testSet.judgeConfig, materializedPath: testSet.materializedPath, fencingToken: testSet.fencingToken },
+      testSet: { slot, mode: testSet.mode, updatedAt: testSet.updatedAt.toISOString(), graphHash: testSet.graphHash, judgeConfigHash: testSet.judgeConfigHash, judgeConfig: testSet.judgeConfig, materializedPath: testSet.materializedPath, fencingToken: testSet.fencingToken, ...(replicated ? { datasetManifestHash, ...(portableJudgeConfig ? { portableJudgeConfig } : {}) } : {}) },
       cases,
       objects,
       subtasks: slotSubtasks.map(subtask => ({
@@ -455,16 +471,50 @@ export async function claimQualityVerificationJob(judgeId: string) {
         verificationReport: { outcome: 'not_ready', code: 'QUALITY_VERIFICATION_RETRY_EXHAUSTED' },
       },
     })
+    const replicated = replicatedJudgeData()
+    const locality = replicated ? Prisma.sql`
+      AND EXISTS (
+        SELECT 1 FROM "ProblemTestSetReplica" replica
+        JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
+        WHERE replica."problemId" = job."problemId" AND replica.slot = job.slot
+          AND replica."manifestHash" = job."inputSnapshot"->'testSet'->>'datasetManifestHash'
+          AND replica."judgeId" = ${judgeId} AND replica.status = 'READY'
+          AND replica."heartbeatAt" >= ${replicaFreshAfter()}
+          AND node.enabled = true AND node.connected = true AND node.draining = false
+          AND (CASE WHEN job.slot = 'STABLE' THEN node."allowStable" ELSE node."allowEvolving" END)
+          AND node."lastSeenAt" >= ${replicaFreshAfter()}
+      )
+      AND (
+        job."inputSnapshot"->>'promotionJobId' IS NOT NULL
+        OR EXISTS (
+          SELECT 1 FROM "ProblemTestSetSlot" slot
+          WHERE slot."problemId" = job."problemId" AND slot.slot = job.slot
+            AND slot."writerGateClosed" = false
+            AND slot."datasetManifestHash" = job."inputSnapshot"->'testSet'->>'datasetManifestHash'
+        )
+      )
+    ` : Prisma.empty
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM "QualityEvaluationJob"
-      WHERE status = 'QUEUED' AND "verificationStatus" = 'pending'
-      ORDER BY "queuedAt" ASC
-      FOR UPDATE SKIP LOCKED LIMIT 1
+      SELECT job.id FROM "QualityEvaluationJob" job
+      WHERE job.status = 'QUEUED' AND job."verificationStatus" = 'pending'
+      ${locality}
+      ORDER BY job."queuedAt" ASC
+      FOR UPDATE OF job SKIP LOCKED LIMIT 1
     `
     if (!rows[0]) return null
     const job = await tx.qualityEvaluationJob.findUnique({ where: { id: rows[0].id } })
     if (!job) return null
     const input = parseQualityInput(job.inputSnapshot)
+    if (replicated) {
+      const manifestHash = input.testSet?.datasetManifestHash
+      if (!manifestHash || input.testSet.slot !== job.slot) return null
+      if (!input.promotionJobId) {
+        await acquireProblemMutationLock(tx, job.problemId)
+        const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: job.problemId, slot: job.slot } } })
+        if (!current || current.writerGateClosed || current.datasetManifestHash !== manifestHash) return null
+      }
+      if (!await judgeCanReadDataset(tx, judgeId, job.problemId, job.slot, manifestHash)) return null
+    }
     let capture: Awaited<ReturnType<typeof loadPromotionCapture>> | null = null
     if (input.promotionJobId) {
       try {
@@ -503,6 +553,9 @@ export async function claimQualityVerificationJob(judgeId: string) {
       return null
     }
     const fencingToken = crypto.randomUUID()
+    const datasetPath = testSetSlotAbsolutePath(job.problemId, capture || input.testSet)
+    const config = input.testSet.portableJudgeConfig || parseConfig(input.testSet.judgeConfig)
+    const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : parseConfig(input.testSet.judgeConfig)
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'pending' },
       data: {
@@ -510,7 +563,10 @@ export async function claimQualityVerificationJob(judgeId: string) {
         verificationLeaseExpiresAt: new Date(Date.now() + 60 * 60_000), verificationAttempts: { increment: 1 }, testSetReaderId: held?.reader.id || null,
       },
     })
-    if (changed.count !== 1) return null
+    if (changed.count !== 1) {
+      if (held) await releaseTestSetReaderTx(tx, held.reader.id)
+      return null
+    }
     const expectedSubtasksByCase = new Map<string, Set<number>>()
     const physicalCases = new Map<string, { key: string; input: string; output: string }>()
     for (const item of input.cases) {
@@ -522,14 +578,14 @@ export async function claimQualityVerificationJob(judgeId: string) {
         expectedSubtasksByCase.set(key, ids)
       }
     }
-    const testdataRoot = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
     return {
       taskType: 'quality_evaluation_verification' as const,
       jobId: job.id,
       problemId: job.problemId,
       fencingToken,
-      testdataPath: path.join(testdataRoot, job.problemId, input.testSet.materializedPath),
-      problemConfig: parseConfig(input.testSet.judgeConfig),
+      ...(replicated ? { datasetManifestHash: input.testSet.datasetManifestHash!, datasetSlot: job.slot } : {}),
+      testdataPath: replicated ? '' : datasetPath,
+      problemConfig,
       standard: { language: standard!.language, source: standard!.source },
       validator: { language: validator!.language, source: validator!.source },
       classifier: classifier ? { language: classifier.language, source: classifier.source } : null,

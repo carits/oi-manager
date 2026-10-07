@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { createJudgeDatasetManifest, type JudgeDatasetManifest } from '@carits/oi-manager-judge-protocol'
+import { replicatedJudgeData, persistDatasetManifest, planDatasetReplicas, datasetHasReadyReplica, markWriterReplicasStale, activateDatasetReplicas } from '../judge/application/judge-data-replica.service'
 import { hashQualityEvidence } from './problem.quality-hash'
 import fs from 'fs'
 import path from 'path'
@@ -358,6 +360,7 @@ type TestSetSlot = 'STABLE' | 'EVOLVING'
 type SlotSource = 'initial' | 'admin_edit' | 'hack' | 'contribution' | 'promotion' | 'mode_transition' | 'migration'
 
 type SlotManifest = {
+  dataset?: JudgeDatasetManifest
   bootstrapTestcaseIds?: string[]
   problemId: string
   slot: TestSetSlot
@@ -431,6 +434,22 @@ async function materializeSpec(problemId: string, destination: string, spec: Tes
   }
 }
 
+export async function buildDatasetManifest(problemId: string, slot: TestSetSlot, spec: TestSetSlotSpec, judgeConfigHash: string, graphHash: string) {
+  const cases = spec.mode === 'acm' ? spec.cases || [] : (spec.subtasks || []).flatMap(item => item.groups.flatMap(group => group.cases))
+  const ids = [...new Set(cases.flatMap(item => [item.inputObjectId, item.outputObjectId]))]
+  const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: ids } } })
+  if (objects.length !== ids.length) throw new Error('DATASET_OBJECT_MISSING')
+  const byId = new Map(objects.map(item => [item.id, item]))
+  const files = new Map<string, { logicalName: string; objectSha256: string; size: number; role: 'input' | 'output' }>()
+  for (const item of cases) for (const [name, id, role] of [[item.inputName, item.inputObjectId, 'input'], [item.outputName, item.outputObjectId, 'output']] as const) {
+    const object = byId.get(id)!
+    const existing = files.get(name)
+    if (existing && (existing.objectSha256 !== object.sha256 || existing.role !== role)) throw new Error('DATASET_LOGICAL_NAME_CONFLICT')
+    files.set(name, { logicalName: name, objectSha256: object.sha256, size: object.size, role })
+  }
+  return createJudgeDatasetManifest({ schemaVersion: 1, problemId, slot, graphHash, judgeConfigHash, files: [...files.values()] })
+}
+
 async function writeManifest(stagingPath: string, manifest: SlotManifest) {
   await fs.promises.writeFile(path.join(stagingPath, '.slot-manifest.json'), JSON.stringify(manifest), 'utf8')
 }
@@ -452,6 +471,7 @@ async function writeSlotRows(tx: Prisma.TransactionClient, manifest: SlotManifes
   const { problemId, slot, spec, judgeConfig, judgeConfigHash, graphHash, source } = manifest
   const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })
   const fencingToken = (current?.fencingToken || 0) + 1
+  const datasetFields = manifest.dataset ? { datasetManifestHash: manifest.dataset.manifestHash, datasetObjectCount: manifest.dataset.objectCount, datasetTotalBytes: BigInt(manifest.dataset.totalBytes) } : {}
   if (current) {
     const subtasks = await tx.problemTestSetSlotSubtask.findMany({ where: { problemId, slot }, select: { id: true } })
     const subtaskIds = subtasks.map(item => item.id)
@@ -465,8 +485,8 @@ async function writeSlotRows(tx: Prisma.TransactionClient, manifest: SlotManifes
   }
   await tx.problemTestSetSlot.upsert({
     where: { problemId_slot: { problemId, slot } },
-    update: { mode: spec.mode, source, judgeConfig, judgeConfigHash, graphHash, materializedPath, fencingToken, activeReaderCount: 0 },
-    create: { problemId, slot, mode: spec.mode, source, judgeConfig, judgeConfigHash, graphHash, materializedPath, fencingToken, writerGateClosed: true },
+    update: { mode: spec.mode, source, judgeConfig, judgeConfigHash, graphHash, materializedPath, fencingToken, activeReaderCount: 0, ...datasetFields },
+    create: { problemId, slot, mode: spec.mode, source, judgeConfig, judgeConfigHash, graphHash, materializedPath, fencingToken, writerGateClosed: true, ...datasetFields },
   })
   if (spec.mode === 'acm') {
     for (const [orderIndex, item] of (spec.cases || []).entries()) {
@@ -537,6 +557,7 @@ export async function acquireTestSetReaderTx(tx: Prisma.TransactionClient, param
   const slotRow = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: params.problemId, slot: params.slot } } })
   if (!slotRow) throw new Error(params.slot + ' 测试数据尚未配置')
   if (slotRow.writerGateClosed) throw new TestSetSlotBusyError(params.slot)
+  if (replicatedJudgeData() && !slotRow.datasetManifestHash) throw new Error('DATASET_MANIFEST_NOT_INITIALIZED')
   const existing = await tx.problemTestSetReader.findUnique({
     where: { problemId_slot_ownerType_ownerId: { problemId: params.problemId, slot: params.slot, ownerType: params.ownerType, ownerId: params.ownerId } },
   })
@@ -585,31 +606,34 @@ async function queueSlotWriter(params: {
   expectedFencingToken?: number | null
 }) {
   validateSpec(params.spec)
+  const capturedSlot = replicatedJudgeData() ? await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: params.problemId, slot: params.slot } }, select: { fencingToken: true } }) : null
   const judgeConfig=projectRevisionConfig(params.baseConfigText,params.spec)
   const manifest: SlotManifest={
     problemId:params.problemId,slot:params.slot,source:params.source,sourceId:params.sourceId,
     requestedBy:params.requestedBy,spec:params.spec,judgeConfig,
     judgeConfigHash:sha256(judgeConfig),graphHash:stableHash(params.spec),
-    expectedFencingToken:params.expectedFencingToken ?? null,
+    expectedFencingToken:params.expectedFencingToken ?? (replicatedJudgeData() ? capturedSlot?.fencingToken ?? 0 : null),
     problemProjection:params.problemProjection,
     bootstrapTestcaseIds:params.bootstrapTestcaseIds,
   }
-  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash,expectedFencingToken:manifest.expectedFencingToken,problemProjection:manifest.problemProjection,bootstrapTestcaseIds:manifest.bootstrapTestcaseIds||[]})
+  const requestHash=stableHash({slot:params.slot,source:params.source,sourceId:params.sourceId||null,graphHash:manifest.graphHash,judgeConfigHash:manifest.judgeConfigHash,expectedFencingToken:params.expectedFencingToken ?? null,problemProjection:manifest.problemProjection,bootstrapTestcaseIds:manifest.bootstrapTestcaseIds||[]})
   const existing=await prisma.problemTestSetWriter.findUnique({where:{problemId_slot_requestHash:{problemId:params.problemId,slot:params.slot,requestHash}}})
   if (existing) return existing
   const writerId=crypto.randomUUID()
   const stagingPath=path.join(stagingRoot(params.problemId),writerId)
   await materializeSpec(params.problemId,stagingPath,params.spec,judgeConfig)
+  manifest.dataset = await buildDatasetManifest(params.problemId, params.slot, params.spec, manifest.judgeConfigHash, manifest.graphHash)
+  await persistDatasetManifest(manifest.dataset)
   await writeManifest(stagingPath,manifest)
   try {
     return await prisma.$transaction(async tx=>{
       await acquireProblemMutationLock(tx,params.problemId)
       const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:params.problemId,slot:params.slot}}})
-      if (params.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== params.expectedFencingToken) throw new TestSetSlotFenceConflict()
-      if (slotRow) await setSlotWriterGate(tx, params.problemId, params.slot, true)
+      if (manifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
+      if (slotRow && !replicatedJudgeData()) await setSlotWriterGate(tx, params.problemId, params.slot, true)
       return tx.problemTestSetWriter.create({data:{
         id:writerId,problemId:params.problemId,slot:params.slot,sourceType:params.source,sourceId:params.sourceId||null,
-        requestedBy:params.requestedBy||null,requestHash,status:'QUEUED',stagingPath:path.relative(problemRoot(params.problemId),stagingPath),
+        requestedBy:params.requestedBy||null,requestHash,status:'QUEUED',datasetManifestHash:manifest.dataset!.manifestHash,datasetManifest:manifest.dataset as unknown as Prisma.InputJsonValue,stagingPath:path.relative(problemRoot(params.problemId),stagingPath),
       }})
     },{timeout:15_000})
   } catch(error) {
@@ -654,9 +678,9 @@ export async function recoverInterruptedTestSetWriters(now = new Date()) {
           where: { id: writer.id, status: 'APPLYING' },
           data: { status: 'FAILED', finishedAt: new Date(), errorCode: 'INTERRUPTED_WRITER_RECOVERY_FAILED', errorMessage: String((error as Error).message).slice(0, 4000) },
         })
-        const pending = await tx.problemTestSetWriter.count({ where: { problemId: writer.problemId, slot: writer.slot, status: { in: ['QUEUED', 'DRAINING', 'APPLYING'] } } })
+        const pending = await tx.problemTestSetWriter.count({ where: { problemId: writer.problemId, slot: writer.slot, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] } } })
         const slotRow = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: writer.problemId, slot: writer.slot } } })
-        if (slotRow) await setSlotWriterGate(tx, writer.problemId, writer.slot as TestSetSlot, pending > 0)
+        if (slotRow) await setSlotWriterGate(tx, writer.problemId, writer.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
         return result
       })
       failed += changed.count
@@ -667,7 +691,7 @@ export async function recoverInterruptedTestSetWriters(now = new Date()) {
 
 export async function processTestSetWriters(filter?: {problemId?: string; slot?: TestSetSlot}) {
   const queued=await prisma.problemTestSetWriter.findMany({
-    where:{...(filter?.problemId?{problemId:filter.problemId}:{}),...(filter?.slot?{slot:filter.slot}:{}),status:{in:['QUEUED','DRAINING']}},
+    where:{...(filter?.problemId?{problemId:filter.problemId}:{}),...(filter?.slot?{slot:filter.slot}:{}),status:{in:['QUEUED', 'REPLICATING','DRAINING']}},
     orderBy:{requestedAt:'asc'},take:20,
   })
   for (const candidate of queued) {
@@ -679,7 +703,7 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
       await prisma.$transaction(async tx => {
         await acquireProblemMutationLock(tx, candidate.problemId)
         const current = await tx.problemTestSetWriter.findUnique({ where: { id: candidate.id } })
-        if (!current || !['QUEUED', 'DRAINING'].includes(current.status)) return
+        if (!current || !['QUEUED', 'REPLICATING', 'DRAINING'].includes(current.status)) return
         await tx.problemTestSetWriter.update({
           where: { id: candidate.id },
           data: {
@@ -690,25 +714,35 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
           },
         })
         const pending = await tx.problemTestSetWriter.count({
-          where: { problemId: candidate.problemId, slot: candidate.slot, status: { in: ['QUEUED', 'DRAINING'] } },
+          where: { problemId: candidate.problemId, slot: candidate.slot, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
         })
         const slotRow = await tx.problemTestSetSlot.findUnique({
           where: { problemId_slot: { problemId: candidate.problemId, slot: candidate.slot } },
         })
-        if (slotRow) await setSlotWriterGate(tx, candidate.problemId, candidate.slot as TestSetSlot, pending > 0)
+        if (slotRow) await setSlotWriterGate(tx, candidate.problemId, candidate.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
       }).catch(() => {})
       await fs.promises.rm(queuedStaging, { recursive: true, force: true }).catch(() => {})
       continue
     }
+    if (replicatedJudgeData()) {
+      if (!queuedManifest.dataset) throw new Error('WRITER_DATASET_MANIFEST_MISSING')
+      await planDatasetReplicas(queuedManifest.dataset, candidate.id)
+    }
     const ready=await prisma.$transaction(async tx=>{
       await acquireProblemMutationLock(tx,candidate.problemId)
-      const first=await tx.problemTestSetWriter.findFirst({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED','DRAINING']}},orderBy:{requestedAt:'asc'}})
+      const first=await tx.problemTestSetWriter.findFirst({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}},orderBy:{requestedAt:'asc'}})
       if (!first || first.id!==candidate.id) return null
       const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:candidate.problemId,slot:candidate.slot}}})
       if (queuedManifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== queuedManifest.expectedFencingToken) {
         await tx.problemTestSetWriter.update({where:{id:candidate.id},data:{status:'FAILED',finishedAt:new Date(),errorCode:'TEST_SET_SLOT_FENCE_CONFLICT',errorMessage:'测试数据已变化，排队写入必须重新验证'}})
-        const pending=await tx.problemTestSetWriter.count({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED','DRAINING']}}})
-        if (slotRow) await setSlotWriterGate(tx,candidate.problemId,candidate.slot as TestSetSlot,pending>0)
+        await markWriterReplicasStale(tx, candidate.id)
+        const pending=await tx.problemTestSetWriter.count({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
+        if (slotRow) await setSlotWriterGate(tx,candidate.problemId,candidate.slot as TestSetSlot,!replicatedJudgeData() && pending>0)
+        return null
+      }
+      if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, candidate.problemId, candidate.slot, queuedManifest.dataset!.manifestHash)) {
+        await tx.problemTestSetWriter.update({ where: { id: candidate.id }, data: { status: 'REPLICATING', startedAt: candidate.startedAt || new Date() } })
+        if (slotRow) await setSlotWriterGate(tx, candidate.problemId, candidate.slot, false)
         return null
       }
       if (slotRow && !slotRow.writerGateClosed) await setSlotWriterGate(tx, candidate.problemId, candidate.slot as TestSetSlot, true)
@@ -737,6 +771,9 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
           await acquireProblemMutationLock(tx,ready.problemId)
           const latest=await tx.problemTestSetWriter.findUnique({where:{id:ready.id}})
           if (latest?.status!=='APPLYING') throw new Error('写任务状态已变化')
+          const slotRow = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: ready.problemId, slot: ready.slot } } })
+          if (manifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
+          if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, ready.problemId, ready.slot, manifest.dataset!.manifestHash)) throw new Error('WAITING_FOR_DATA_REPLICA')
           await writeSlotRows(tx,manifest,path.relative(problemRoot(ready.problemId),final))
           await tx.problem.update({
             where: { id: ready.problemId },
@@ -746,22 +783,23 @@ export async function processTestSetWriters(filter?: {problemId?: string; slot?:
             },
           })
           await tx.problemTestSetWriter.update({where:{id:ready.id},data:{status:'SUCCEEDED',finishedAt:new Date(),stagingPath:null}})
-          const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED','DRAINING']}}})
-          await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, pending > 0)
+          const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
+          await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
         },{timeout:30_000})
       } catch(error) {
         await fs.promises.rm(final,{recursive:true,force:true}).catch(()=>{})
         if (fs.existsSync(backup)) await fs.promises.rename(backup,final)
         throw error
       }
+      if (manifest.dataset) await activateDatasetReplicas(ready.problemId, ready.slot, manifest.dataset.manifestHash)
       await fs.promises.rm(backup,{recursive:true,force:true}).catch(()=>{})
     } catch(error) {
       await prisma.$transaction(async tx=>{
         await acquireProblemMutationLock(tx,ready.problemId)
         await tx.problemTestSetWriter.update({where:{id:ready.id},data:{status:'FAILED',finishedAt:new Date(),errorCode:(error as any)?.code||'SLOT_WRITE_FAILED',errorMessage:String((error as any)?.message||error)}})
-        const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED','DRAINING']}}})
+        const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
         const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:ready.problemId,slot:ready.slot}}})
-        if (slotRow) await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, pending > 0)
+        if (slotRow) await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
       }).catch(()=>{})
     }
   }
@@ -876,7 +914,7 @@ export async function materializeCurrentTestSetSlots(problemId?: string) {
   const [activeReaders, activeWriters] = await Promise.all([
     prisma.problemTestSetReader.count({ where: { ...(problemId ? { problemId } : {}), status: 'ACTIVE' } }),
     prisma.problemTestSetWriter.count({
-      where: { ...(problemId ? { problemId } : {}), status: { in: ['QUEUED', 'DRAINING', 'APPLYING'] } },
+      where: { ...(problemId ? { problemId } : {}), status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] } },
     }),
   ])
   if (activeReaders || activeWriters) {

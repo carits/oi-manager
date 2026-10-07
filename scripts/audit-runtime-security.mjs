@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const serverEnvPath = path.resolve(process.env.RUNTIME_SERVER_ENV || path.join(root, 'apps/server/.env'))
-const judgeEnvPath = path.resolve(process.env.RUNTIME_JUDGE_ENV || '/etc/oi-manager-judge.env')
 
 function parseEnv(file) {
   const values = {}
@@ -41,9 +40,7 @@ function field(values, name, minimumLength) {
 }
 
 const server = parseEnv(serverEnvPath)
-const judge = parseEnv(judgeEnvPath)
 const serverFile = inspectFile(serverEnvPath)
-const judgeFile = inspectFile(judgeEnvPath)
 const secrets = {
   JWT_SECRET: field(server, 'JWT_SECRET', 32),
   JUDGE_TOKEN: field(server, 'JUDGE_TOKEN', 32),
@@ -66,9 +63,8 @@ for (const [name, state] of Object.entries(secrets)) {
 }
 if (!secrets.ACCOUNT_ENCRYPT_KEY.validHexKey) violations.push('ACCOUNT_ENCRYPT_KEY must contain exactly 64 hexadecimal characters')
 if (new Set(secretValues).size !== secretValues.length) violations.push('Runtime secrets must be mutually distinct')
-if (!judge.JUDGE_TOKEN || judge.JUDGE_TOKEN !== server.JUDGE_TOKEN) violations.push('Server and Judge JUDGE_TOKEN values must match')
-if (!serverFile.safePermissions || !judgeFile.safePermissions) violations.push('Runtime env files must not be group-writable or world-accessible')
-if (!serverFile.ownerIsCurrentUser || !judgeFile.ownerIsCurrentUser) violations.push('Runtime env files must be owned by the service user')
+if (!serverFile.safePermissions) violations.push('Runtime env files must not be group-writable or world-accessible')
+if (!serverFile.ownerIsCurrentUser) violations.push('Runtime env files must be owned by the service user')
 if (origins.some(origin => origin === '*' || origin.includes('*'))) violations.push('CORS_ORIGINS must not contain wildcards')
 if (origins.length === 0) warnings.push('CORS_ORIGINS is empty; cross-origin requests remain blocked')
 if (server.COOKIE_SECURE !== 'true') warnings.push('COOKIE_SECURE is not true; enable it together with HTTPS')
@@ -85,10 +81,9 @@ if (server.COOKIE_SECURE === 'true' && csrfOrigins.some(origin => !origin.starts
 if (!serverFile.resolvedInsideRepository) warnings.push('Server env still resolves outside the current deployment repository')
 
 const report = {
-  files: { server: serverFile, judge: judgeFile },
+  files: { server: serverFile },
   secrets,
   secretsMutuallyDistinct: new Set(secretValues).size === secretValues.length,
-  judgeTokenMatchesServer: Boolean(judge.JUDGE_TOKEN) && judge.JUDGE_TOKEN === server.JUDGE_TOKEN,
   cors: { configuredOriginCount: origins.length, containsWildcard: origins.some(origin => origin.includes('*')) },
   cookieSecure: server.COOKIE_SECURE === 'true',
   csrf: {

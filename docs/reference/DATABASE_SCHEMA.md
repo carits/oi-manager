@@ -1,7 +1,7 @@
 ---
 status: reference
 audience: development, testing
-last_verified: 2026-09-13
+last_verified: 2026-10-08
 source_of_truth: apps/server/prisma/schema.prisma
 ---
 
@@ -12,6 +12,8 @@ source_of_truth: apps/server/prisma/schema.prisma
 独立作业由 `Assignment`、`AssignmentProblem`、`AssignmentRecipient`、`AssignmentRecipientOverride`、`AssignmentProblemProgress`、`AssignmentCorrection`、`AssignmentFeedback`、`AssignmentScoreAdjustment`、`AssignmentGradeSnapshot` 和 `AssignmentEvent` 组成。作业题目只保存 canonical Problem；每次 `Submission/JudgeRun` 固定作业上下文和当时取得的 Stable 槽身份，旧 `Training(type=homework)` 只作为迁移来源保留。
 
 联系人和私信域由 `ChatPrivacySetting`、`FriendRequest`、`Friendship`、`UserBlock`、`DirectConversation`、`DirectConversationMember`、`DirectMessage`、`ChatUserEvent`、`ChatReport`、`ChatMaintenanceCursor`、`ChatStickerPack`、`ChatSticker` 和 `ChatStickerImport` 组成。有序用户对和数据库约束保证唯一关系与会话；消息不可编辑，举报先保存独立证据快照，终态满一年后最小化证据并释放可清理消息引用。表情包版本和资源不可变，退役版本继续服务历史消息。
+
+Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理名称承载 placement，不要求全节点复制。Schema 清单代表开发契约，不证明生产迁移已执行；正式保持 legacy_local。唯一模型语义见 [数据模型](../architecture/DATA_MODEL.md#dataset-placement开发分支未部署)，调度与 canonical 契约见 [Judge 与提交](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
 
 | 模型 | 说明 |
 |---|---|
@@ -77,6 +79,7 @@ source_of_truth: apps/server/prisma/schema.prisma
 | `ContributionProject` | 以 Prisma schema 为准 |
 | `File` | 以 Prisma schema 为准 |
 | `JudgeAttempt` | 一次 JudgeRun 的物理执行尝试，保存状态、执行者、fencing token、租约、阶段结果与六段延迟；终态不可重新打开 |
+| `JudgeNode` | judgeId 唯一的节点注册与授权事实；启停、Stable/Evolving 许可、比赛资格、drain、连接身份、运行/协议版本、能力及 lastSeenAt |
 | `JudgeRun` | 一次逻辑评测运行，固定测试版本、配置哈希与提交级输入/输出文件 IO，并聚合可重试的 JudgeAttempt |
 | `LoginLog` | 以 Prisma schema 为准 |
 | `Milestone` | 以 Prisma schema 为准 |
@@ -154,14 +157,15 @@ source_of_truth: apps/server/prisma/schema.prisma
 | `ProblemTestGroup` | Subtask 的官方计分组或系统 Hack Gate |
 | `ProblemTestcaseGroup` | Testcase 与 Test Group 多对多关系及点级限制/分值 |
 | `TestdataObject` | 题目内以 SHA-256 寻址的不可变测试内容对象，可被 Stable/Evolving 及其他业务引用复用 |
-| `ProblemTestSetSlot` | 每题 Stable/Evolving 当前槽；Judge 投影、graph hash、fencing token、gate 与物化路径 |
+| `ProblemTestSetReplica` | 按 judgeId/problemId/slot/manifestHash 唯一的 placement；记录 Writer、状态、对象数/字节进度、错误与心跳；READY 需复核节点可用性与新鲜度 |
+| `ProblemTestSetSlot` | 每题 Stable/Evolving 当前槽；Judge 投影、graph hash、fencing token、gate、物化路径及可空 datasetManifestHash、datasetObjectCount、datasetTotalBytes |
 | `ProblemTestSetSlotCase` | ACM 槽当前有序输入/答案关系，引用 TestdataObject |
 | `ProblemTestSetSlotSubtask` | OI 槽当前 Subtask |
 | `ProblemTestSetSlotDependency` | 当前槽 Subtask 依赖 |
 | `ProblemTestSetSlotGroup` | 当前槽 Official Group/Hack Gate |
 | `ProblemTestSetSlotGroupCase` | 当前槽 Group 与内容对象/Testcase 的关系 |
 | `ProblemTestSetReader` | `(problem, slot)` 当前 Reader 租约；Judge、Contest、Training 等持有 |
-| `ProblemTestSetWriter` | writer-priority 排队写入、fencing、staging 与终态审计 |
+| `ProblemTestSetWriter` | writer-priority 排队写入、fencing、staging 与终态审计；replicated 增加目标 manifest 和 REPLICATING 阶段，READY 后才 drain |
 | `ProblemTestSetPromotionJob` | 捕获 Evolving graph/fence 的 Promotion 验证任务；临时副本不入模型 |
 | `ProblemList` | 可复用题目集合根 |
 | `ProblemListEntry` | 题单中的 canonical Problem 条目 |
