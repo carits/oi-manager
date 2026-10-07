@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-07
+last_verified: 2026-10-08
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
@@ -37,6 +37,8 @@ PID、当前蓝绿槽或统计数量。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
 ## 最近发布
+
+- **2026-10-08 活动评测用户与头像发布**：应用提交 `d7579807` 已合入 main 并发布，评测人员表头改为“用户”，比赛提交传递真实账号头像，缺失头像使用 32px 居中首字圆形。9 项定向测试、Server/Web 类型检查及构建、文档影响与语言检查通过；候选 `3200`、正式 `3000`、HTTPS 登录页、API 健康与 readiness、新构建 `I8y9HZ6xoPzeK0X908Kzv` 均核对通过，已发布 CSS 与运行时头像契约确认命中。上一版 Web/API 产物保留，无数据库迁移；按用户要求不重跑无关 E2E 或聊天探针，未完成目标校园账号的真实页面验收。
 
 - **2026-10-07 比赛自动状态同步修复**：应用提交 `d0128c76` 修复比赛详情在自动开始或结束时混用字符串 ID 与数字查询 ID 导致的 500；API 已发布，Web 产物不变。3 项定向测试、Server 构建、文档影响检查与差异检查通过。真实目标接口复验因 `platform_admin` 无该校园成员关系返回 403，尚未完成有权限账号与页面验收；未执行无关 E2E。
 
