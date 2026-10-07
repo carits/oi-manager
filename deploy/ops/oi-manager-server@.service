@@ -23,6 +23,6 @@ MemoryMax=1024M
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/data/oi-manager/storage /var/lib/oi-manager /run/oi-manager-api-%i
+ReadWritePaths=/data/oi-manager/storage /var/lib/oi-manager /var/lib/oi-manager-ops-readable /run/oi-manager-api-%i
 [Install]
 WantedBy=multi-user.target

@@ -49,9 +49,11 @@ class JudgeClient {
     console.log(`[Judge] Connecting to ${url}...`)
     judgeTelemetry.increment('connection.attempted')
 
-    this.ws = new WebSocket(url)
+    const socket = new WebSocket(url)
+    this.ws = socket
 
     this.ws.on('open', () => {
+      if (this.ws !== socket) { socket.close(); return }
       console.log('[Judge] Connected to backend')
       this.isConnected = true
       judgeTelemetry.setConnection(true)
@@ -62,7 +64,7 @@ class JudgeClient {
           type: 'auth',
           payload: { token: config.judgeToken }
         }
-        this.ws!.send(JSON.stringify(authMsg))
+        socket.send(JSON.stringify(authMsg))
         console.log('[Judge] Sent authentication message')
       } else {
         // 开发环境无 token，直接注册
@@ -71,13 +73,13 @@ class JudgeClient {
     })
 
     this.ws.on('message', async (data: Buffer) => {
+      if (this.ws !== socket) return
       try {
         const msg: WSMessage = JSON.parse(data.toString())
         const taskTypes: Record<string, TaskType> = { judge: 'submission', hack: 'hack', data_generation: 'data_generation', candidate_evaluation: 'candidate_evaluation', judge_program_verification: 'judge_program_verification', quality_evaluation_verification: 'quality_evaluation_verification' }
         const type = taskTypes[msg.type]
         const id = msg.payload?.opsDeliveryId
         if (type && typeof id === 'string') {
-          const socket = this.ws!
           judgeTelemetry.beginDelivery(id, type)
           const startedAt = type === 'submission' || type === 'hack' ? null : judgeTelemetry.startTask(type)
           await this.deliveryContext.run({ id, socket }, async () => {
@@ -96,6 +98,7 @@ class JudgeClient {
     })
 
     this.ws.on('close', () => {
+      if (this.ws !== socket) return
       console.log('[Judge] Disconnected from backend')
       this.isConnected = false
       this.isAuthenticated = false
