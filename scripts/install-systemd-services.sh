@@ -48,7 +48,6 @@ else
 fi
 
 systemctl disable --now oi-manager-server.service 2>/dev/null || true
-systemctl restart
 systemctl restart oi-manager-web.service
 bash "$ROOT_DIR/scripts/install-operation-timers.sh"
 
