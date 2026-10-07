@@ -56,6 +56,11 @@ Node 为受限的 `/opt/oi-manager/runtime` 部署运行时，不安装全局项
 命令无法访问主机正式存储及 SSH 凭据，并核对内存与超时判定。变更不得扩散到旧服务器或百度云。
 本次异机备份未启用；本机备份不能当作已经完成异机灾备。
 
+原生 PostgreSQL 的本机备份使用 `deploy/multinode/backup-main.sh`，成对保存数据库、正式文件与受限配置；
+校验归档哈希并恢复到本次独立创建的临时验证库，核对账号、题目、提交数量后只清理该验证库。
+`oi-manager-new-backup.timer` 每天北京时间 03:30 运行。备份保存在 `/data/oi-manager/backups/automatic`，
+本次尚未启用自动删除策略，须监控容量并另行确定保留周期；未建立异机备份或完成旧站切换。
+
 ## 发布前门禁
 
 ```bash

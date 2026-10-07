@@ -1,0 +1,10 @@
+[Unit]
+Description=OI Manager new deployment daily local backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Shanghai
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

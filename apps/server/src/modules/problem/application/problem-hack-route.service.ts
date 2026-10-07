@@ -119,6 +119,10 @@ export async function saveProblemHackConfig(input: {
   const parsedConfig = parseJudgeConfig(effectiveConfig)
   const mode = resolveJudgeMode(parsedConfig)
   if (enabled) {
+    if (process.env.JUDGE_ASSET_DISTRIBUTION === 'true'
+      && (!programVersionIds.standard || !programVersionIds.validator || (mode === 'oi' && !programVersionIds.classifier))) {
+      fail(409, 'HACK_PROGRAM_VERSION_REQUIRED', '请先在评测程序管理中验证并激活标程、校验器和分类器，再选择对应程序')
+    }
     if (!isHackableJudgeConfig(parsedConfig)) {
       fail(409, 'HACK_REQUIRES_BATCH', '只有 ACM 或 OI 本地批处理题可以启用 Hack')
     }
@@ -138,9 +142,9 @@ export async function saveProblemHackConfig(input: {
       )
     }
     try {
-      await compileJudgeProgram(standardSource, standardLanguage, '标准程序')
-      await compileJudgeProgram(validatorSource, validatorLanguage, 'Validator')
-      if (mode === 'oi') await compileJudgeProgram(classifierSource, classifierLanguage, 'Classifier')
+      if (!programVersionIds.standard) await compileJudgeProgram(standardSource, standardLanguage, '标准程序')
+      if (!programVersionIds.validator) await compileJudgeProgram(validatorSource, validatorLanguage, 'Validator')
+      if (mode === 'oi' && !programVersionIds.classifier) await compileJudgeProgram(classifierSource, classifierLanguage, 'Classifier')
     } catch (error) {
       fail(
         422,
