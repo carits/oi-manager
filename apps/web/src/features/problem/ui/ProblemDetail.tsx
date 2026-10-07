@@ -3,6 +3,8 @@
 import { publicErrorMessage } from '@/lib/humanErrors'
 
 import { useState, useEffect, useRef } from 'react'
+import type { ProblemStatementVersion } from '@oi-manager/contracts'
+import { ProblemReadingHeader, type ActivityMetadataItem } from '@/features/activity-content'
 import collisionStyles from './ProblemDetail.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemDetail.unified.module.css'
@@ -27,12 +29,13 @@ import {
 } from '../api/problemDetailApi'
 import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
-import { getOjProblemUrl, ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
 import { SubmissionDetailModal, SubmissionIoFields, SubmissionCodeEditor, submitProblem, type SubmissionIoValue } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
+import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
 import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
@@ -181,7 +184,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [submissionTotalPages, setSubmissionTotalPages] = useState(0)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
-  const [selectedStatementId, setSelectedStatementId] = useState<string | null>(null)
+  const [visibleStatement, setVisibleStatement] = useState<ProblemStatementVersion | null>(null)
+  const [statementRefreshKey, setStatementRefreshKey] = useState(0)
+  const selectedStatementId = officialStatementAiId(visibleStatement, problem?.statements || [])
   const [selectedSolutionId, setSelectedSolutionId] = useState<string | null>(null)
   const [hasVisitedAttachments, setHasVisitedAttachments] = useState(false)
   const [showTranslateModal, setShowTranslateModal] = useState(false)
@@ -204,6 +209,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const returnHref = requestedReturn?.startsWith(`${pathPrefix}/problem-lists/`) ? requestedReturn : `${pathPrefix}/problems`
 
   useEffect(() => {
+    setVisibleStatement(null)
     fetchProblem()
     fetchAttachments()  // 同时获取附件数据，用于气泡显示
   }, [problemId])
@@ -218,6 +224,11 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     setActiveTab(VALID_TABS.includes(tab) ? tab : 'statement')
   }, [searchParams])
 
+  useEffect(() => {
+    setShowTranslateModal(false)
+    setAiError(null)
+  }, [visibleStatement?.id])
+
   const handleTabChange = (tab: TabType) => {
     const next = new URLSearchParams(searchParams.toString())
     if (tab === 'statement') next.delete('tab')
@@ -228,26 +239,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   // 当 problem 数据更新后，设置默认选中的版本
   useEffect(() => {
     if (problem) {
-      // 题面版本选择（所有版本可见）
-      const visibleStatements = problem.statements
-      if (visibleStatements.length > 0 && !selectedStatementId) {
-        // 1. 优先恢复用户上次的选择（localStorage）
-        const savedStatementKey = localStorage.getItem(`problem-stmt-pref-${problem.id}`)
-        const savedStatement = savedStatementKey
-          ? visibleStatements.find(s =>
-              `${s.format}-${s.language || 'unknown'}` === savedStatementKey
-            )
-          : null
-
-        if (savedStatement) {
-          setSelectedStatementId(savedStatement.id)
-        } else {
-          // 2. 默认选中文版本
-          const zhStatement = visibleStatements.find(s => s.language === 'zh')
-          setSelectedStatementId(zhStatement?.id || visibleStatements[0].id)
-        }
-      }
-
       // 题解版本选择
       const visibleSolutions = problem.solutions.filter(s => s.isVisible || canModify())
       if (visibleSolutions.length > 0 && !selectedSolutionId) {
@@ -276,9 +267,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     }
   }
 
-  const fetchProblem = async () => {
+  const fetchProblem = async (background = false) => {
     try {
-      setLoading(true)
+      if (!background) setLoading(true)
       setProblemError(null)
       const result = await getProblemDetail(problemId)
       setProblem(result)
@@ -287,13 +278,16 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
       const langs: PlatformLanguage[] = result.allowedLanguages
         ? JSON.parse(result.allowedLanguages)
         : []
-      if (langs.length > 0) {
+      if (!background && langs.length > 0) {
         setSubmitLanguage(langs[0].id)
       }
     } catch (error) {
       console.error('Failed to fetch problem:', error)
-      setProblem(null)
-      setProblemError(errorMessage(error, '题目加载失败，请稍后重试'))
+      if (background) toast.error(errorMessage(error, '题面更新失败，请稍后重试'))
+      else {
+        setProblem(null)
+        setProblemError(errorMessage(error, '题目加载失败，请稍后重试'))
+      }
     } finally {
       setLoading(false)
     }
@@ -442,22 +436,10 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     return problem?.permissions.canEdit ?? false
   }
 
-  // 获取选中的题面
-  const getSelectedStatement = (): Statement | null => {
-    if (!problem) return null
-    return problem.statements.find(s => s.id === selectedStatementId) || problem.statements[0] || null
-  }
-
   // 获取选中的题解
   const getSelectedSolution = (): Statement | null => {
     if (!problem) return null
     return problem.solutions.find(s => s.id === selectedSolutionId) || problem.solutions[0] || null
-  }
-
-  // 获取可显示的题面列表（所有版本对所有人可见，不做 isVisible 限制）
-  const getVisibleStatements = (): Statement[] => {
-    if (!problem) return []
-    return problem.statements
   }
 
   // 获取可显示的题解列表
@@ -473,7 +455,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
   // AI 翻译处理
   const handleTranslate = async (targetLang: string) => {
-    if (!problem) return
+    if (!problem || !selectedStatementId) return
     setAiLoading('translate')
     setAiError(null)
     try {
@@ -485,8 +467,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         setAiError(result.error.userMessage)
         return
       }
-      // 重新获取题目数据以包含新翻译的版本
-      await fetchProblem()
+      // 更新列表而不卸载当前阅读器，保留用户的题面选择。
+      await fetchProblem(true)
+      setStatementRefreshKey(value => value + 1)
       void fetchAiUsage()
       setShowTranslateModal(false)
     } catch (error: unknown) {
@@ -498,7 +481,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
   // AI 格式化处理
   const handleFormat = async () => {
-    if (!problem) return
+    if (!problem || !selectedStatementId) return
     setAiLoading('format')
     setAiError(null)
     try {
@@ -509,7 +492,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         setAiError(result.error.userMessage)
         return
       }
-      await fetchProblem()
+      await fetchProblem(true)
+      setStatementRefreshKey(value => value + 1)
       void fetchAiUsage()
     } catch (error: unknown) {
       setAiError(errorMessage(error, '格式化失败'))
@@ -540,9 +524,20 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
   const ojBindings: OjBinding[] = problem.ojBindings ? JSON.parse(problem.ojBindings) : []
 
-  const visibleStatements = getVisibleStatements()
   const visibleSolutions = getVisibleSolutions()
-  const currentStatement = getSelectedStatement()
+  const currentStatement = visibleStatement
+  const sourcePlatform = normalizeOjPlatformKey(problem.platform)
+  const sourceBinding = ojBindings.find(item => normalizeOjPlatformKey(item.platform) === sourcePlatform && item.problemId === problem.problemId)
+  const sourceHref = sourcePlatform === 'carits' ? `${pathPrefix}/problems/${problem.id}`
+    : sourceBinding?.url || getOjProblemUrl(problem.platform, problem.problemId) || undefined
+  const secondaryBindings = ojBindings.filter(item => item !== sourceBinding)
+  const metadata: ActivityMetadataItem[] = [
+    ...(problem.difficulty ? [{ label: '难度', value: problem.difficulty }] : []),
+    ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
+    ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
+    { label: '题库', value: problem.libraryScope === 'platform' ? '平台题库' : '校内题库' },
+    ...(problem.libraryScope === 'school' ? [{ label: '状态', value: problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿' }] : []),
+  ]
   const currentSolution = getSelectedSolution()
   const hackLanguages = (() => {
     const localLanguages = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3']
@@ -570,27 +565,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
         {/* 题目头部 */}
         <div className={unifiedStyles.u5}>
-          <div className={unifiedStyles.u6}>
-            <div>
-              <div className={unifiedStyles.u7}>
-                <span className={unifiedStyles.u8}>{problem.problemId}</span>
-                <h1 className={unifiedStyles.u9}>{problem.title}</h1>
-              </div>
-              <div className={unifiedStyles.u10}>
-                {problem.difficulty && (
-                  <span className={unifiedStyles.difficulty} data-difficulty={problem.difficulty}>{problem.difficulty}</span>
-                )}
-                {problem.timeLimit && <span>时间限制: {problem.timeLimit}ms</span>}
-                {problem.memoryLimit && <span>空间限制: {problem.memoryLimit}MB</span>}
-                <span className={unifiedStyles.libraryScope} data-scope={problem.libraryScope}>
-                  {problem.libraryScope === 'platform' ? '平台题库' : '校内题库'}
-                </span>
-                {problem.libraryScope === 'school' && (
-                  <span>{problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿'}</span>
-                )}
-              </div>
-            </div>
-            {(canModify() || problem.permissions.canCopyToSchool) && <ActionMenu
+          <ProblemReadingHeader
+            title={problem.title}
+            headingLevel={1}
+            source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
+            metadata={metadata}
+            actions={(canModify() || problem.permissions.canCopyToSchool) && <ActionMenu
               label="题目管理操作"
               trigger={<Button variant="outline">管理题目</Button>}
               items={[
@@ -601,13 +581,13 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                 ] : []),
               ]}
             />}
-          </div>
+          />
 
           {/* OJ 绑定 */}
-          {ojBindings.length > 0 && (
+          {secondaryBindings.length > 0 && (
             <div className={unifiedStyles.u14}>
               <span className={unifiedStyles.u15}>OJ链接:</span>
-              {ojBindings.map((binding, index) => (
+              {secondaryBindings.map((binding, index) => (
                 <a
                   key={index}
                   href={binding.url || getOjProblemUrl(binding.platform, binding.problemId) || undefined}
@@ -668,10 +648,10 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         <div className={unifiedStyles.u20}>
           {/* 主内容 */}
           <div className={unifiedStyles.u21}>
-            <div className={unifiedStyles.u22}>
+            <div className={activeTab === 'statement' ? undefined : unifiedStyles.u22}>
           {/* 题面 Tab */}
           {activeTab === 'statement' && (
-            <StatementVersionWorkspace problemId={problemId} managementOpen={statementManagerOpen} onManagementClose={() => setStatementManagerOpen(false)} />
+            <StatementVersionWorkspace key={problemId} problemId={problemId} managementOpen={statementManagerOpen} onManagementClose={() => setStatementManagerOpen(false)} onSelectionChange={setVisibleStatement} refreshKey={statementRefreshKey} />
           )}
 
           {/* 题解 Tab */}
@@ -897,7 +877,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                   <>
                     <Button variant="primary"
                       onClick={() => !alreadyTranslated && setShowTranslateModal(true)}
-                      disabled={aiLoading === 'translate' || !!alreadyTranslated}
+                      disabled={!!aiLoading || !!alreadyTranslated || !selectedStatementId}
+                      title={!selectedStatementId ? 'AI 工具仅支持当前可编辑的官方 Markdown 题面' : undefined}
                       className={unifiedStyles.aiAction}
                     >
                       {aiLoading === 'translate' ? '翻译中...' : alreadyTranslated ? '已翻译' : '翻译'}
@@ -909,7 +890,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                     )}
                     <Button variant="secondary"
                       onClick={() => !alreadyFormatted && handleFormat()}
-                      disabled={aiLoading === 'format' || !!alreadyFormatted}
+                      disabled={!!aiLoading || !!alreadyFormatted || !selectedStatementId}
+                      title={!selectedStatementId ? 'AI 工具仅支持当前可编辑的官方 Markdown 题面' : undefined}
                       className={unifiedStyles.aiAction}
                     >
                       {aiLoading === 'format' ? '格式化中...' : alreadyFormatted ? '✨ 已格式化' : '✨ 格式化'}

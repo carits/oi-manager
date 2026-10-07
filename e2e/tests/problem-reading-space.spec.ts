@@ -41,7 +41,7 @@ function pdfFixture() {
 test.use({ storageState: accounts.personalStudent.storageState })
 
 for (const width of [1920, 1440, 390]) {
-  test(`单题面仍显示选择器并保留提交入口 ${width}px @smoke`, async ({ page }, testInfo) => {
+  test(`单题面直接阅读并保留管理与提交入口 ${width}px @smoke`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -53,20 +53,18 @@ for (const width of [1920, 1440, 390]) {
     const content = page.getByTestId('problem-statement-content')
     await expect(content.getByRole('heading', { name: '题目描述', exact: true })).toBeVisible()
     const chooser = workspace.getByRole('combobox', { name: '题面版本' })
-    await expect(chooser).toBeVisible()
-    await expect(chooser).toHaveValue(official.id)
-    await expect(chooser.locator('option')).toHaveCount(1)
-    expect((await chooser.boundingBox())!.width).toBeLessThanOrEqual(240)
+    await expect(chooser).toHaveCount(0)
     await expect(workspace.locator('aside')).toHaveCount(0)
     await expect(workspace.getByText('我的题面', { exact: true })).toHaveCount(0)
     await expect(workspace.getByText('暂无', { exact: true })).toHaveCount(0)
     await expect(workspace.getByRole('button', { name: '+ 创建', exact: true })).toHaveCount(0)
     await expect(content.locator('.katex')).toBeVisible()
-    const sizes = await content.evaluate(element => ({
+    const sizes = await content.locator('.markdown-content').locator('..').evaluate(element => ({
       width: element.getBoundingClientRect().width,
       maxWidth: getComputedStyle(element).maxWidth,
       padding: getComputedStyle(element).padding,
     }))
+    await expect(workspace.getByTestId('problem-reading-surface')).toBeVisible()
     expect(sizes.maxWidth).toBe('1050px')
     expect(sizes.width).toBeLessThanOrEqual(1050)
     expect(sizes.padding).toBe('20px 24px')
@@ -110,7 +108,10 @@ test('多题面可切换 Markdown、PDF 与深链接，管理不常驻 @smoke', 
   const chooser = page.getByRole('combobox', { name: '题面版本', exact: true })
   await expect(chooser).toBeVisible()
   const box = await chooser.boundingBox()
-  expect(box!.width).toBeLessThanOrEqual(240)
+  expect(Math.round(box!.width)).toBe(140)
+  expect(Math.round(box!.height)).toBe(32)
+  const surface = (await page.getByTestId('problem-reading-surface').boundingBox())!
+  expect(box!.x - surface.x).toBeLessThanOrEqual(18)
   await chooser.selectOption(alternate.id)
   await expect(page.getByRole('heading', { name: 'English statement' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp('statementVersion=' + alternate.id))
@@ -121,6 +122,16 @@ test('多题面可切换 Markdown、PDF 与深链接，管理不常驻 @smoke', 
   await expect(page.getByTitle('官方 PDF', { exact: true })).toBeVisible()
   await expect.poll(() => pdfReads).toBeGreaterThan(0)
   await chooser.selectOption(official.id)
+  await expect(page.getByRole('heading', { name: '题目描述', exact: true })).toBeVisible()
+  await page.evaluate(id => {
+    const url = new URL(location.href)
+    url.searchParams.set('statementVersion', id)
+    history.pushState(null, '', url)
+  }, alternate.id)
+  await expect(chooser).toHaveValue(alternate.id)
+  await expect(page.getByRole('heading', { name: 'English statement' })).toBeVisible()
+  await page.goBack()
+  await expect(chooser).toHaveValue(official.id)
   await expect(page.getByRole('heading', { name: '题目描述', exact: true })).toBeVisible()
   const dialog = await manage(page)
   await dialog.getByRole('button', { name: '+ 创建', exact: true }).click()

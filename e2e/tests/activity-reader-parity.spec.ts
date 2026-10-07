@@ -6,8 +6,8 @@ const ids = loadFixtureIds()
 const organizationId = `org_${ids.school}`
 const markdown = '# 阅读一致性\n\n正文 **加粗**、*强调*、`code`。\n\n## 样例\n\n| 输入 | 输出 |\n| --- | --- |\n| 1 2 | 3 |\n\n```cpp\nint main() { return 0; }\n```\n\n> 样例解释\n\n- 第一项\n- 第二项\n\n$a+b=c$\n\n![示例图片](/logo.png)'
 
-async function renderedDocument(page: Page) {
-  const document = page.getByTestId('activity-problem-reader').locator('.markdown-content')
+async function renderedDocument(page: Page, testId = 'activity-problem-reader') {
+  const document = page.getByTestId(testId).locator('.markdown-content')
   await expect(document.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
   await expect(document.locator('.katex')).toBeVisible()
   await expect.poll(() => document.locator('img').evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true)
@@ -23,6 +23,7 @@ async function renderedDocument(page: Page) {
 for (const width of [1440, 390]) {
   for (const format of ['OI', 'IOI', 'ACM'] as const) {
     test(`训练与比赛完整阅读界面一致 ${format} ${width}px`, async ({ browser }, testInfo) => {
+      test.setTimeout(90_000)
       const context = await browser.newContext({
         storageState: accounts.principal.storageState,
         extraHTTPHeaders: { 'X-OI-Organization-ID': organizationId },
@@ -138,7 +139,27 @@ for (const width of [1440, 390]) {
       }
       showMultipleVersions = true
       for (const page of pages) await page.reload()
-      expect(await renderedDocument(pages[0])).toEqual(await renderedDocument(pages[1]))
+      const trainingDocument = await renderedDocument(pages[0])
+      expect(trainingDocument).toEqual(await renderedDocument(pages[1]))
+      const ordinaryPage = await context.newPage()
+      ordinaryPage.on('pageerror', error => pageErrors.push(error.message))
+      await ordinaryPage.route(`**/api/problems/${ids.problem}/statement-versions?*`, route => route.fulfill({ json: {
+        success: true, data: {
+          official: [{ id: 'shared-statement', name: '中文题面', isOfficial: true, visibility: 'public', language: 'zh', format: 'markdown', content: markdown },
+            { id: 'alternate-statement', name: '另一题面', isOfficial: true, visibility: 'public', language: 'zh', format: 'markdown', content: '# 另一题面内容' }],
+          mine: [], public: [], publicPagination: { page: 1, pageSize: 10, total: 0 },
+        },
+      } }))
+      await ordinaryPage.goto(`/org/${organizationId}/problems/${ids.problem}`)
+      expect(trainingDocument).toEqual(await renderedDocument(ordinaryPage, 'problem-reading-surface'))
+      const ordinaryChooser = ordinaryPage.getByRole('combobox', { name: '题面版本' })
+      const ordinaryBox = (await ordinaryChooser.boundingBox())!
+      const ordinarySurface = (await ordinaryPage.getByTestId('problem-reading-surface').boundingBox())!
+      expect(Math.round(ordinaryBox.width)).toBe(140)
+      expect(Math.round(ordinaryBox.height)).toBe(32)
+      expect(ordinaryBox.x - ordinarySurface.x).toBeLessThan(20)
+      expect(await ordinaryPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+      await ordinaryPage.screenshot({ path: testInfo.outputPath(`ordinary-${width}.png`), fullPage: true })
       for (const [index, page] of pages.entries()) {
         await expect(page.getByRole('combobox', { name: '题面版本', exact: true })).toBeVisible()
         await expect(page.getByRole('navigation', { name: '题目列表' })).toBeVisible()

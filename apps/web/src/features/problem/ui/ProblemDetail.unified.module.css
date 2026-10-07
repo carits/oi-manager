@@ -30,9 +30,8 @@
   background: var(--bg-card);
   border-radius: 8px;
   border: 1px solid var(--border);
-  padding: 1.25rem;
+  overflow: hidden;
   margin-bottom: 1rem;
-  box-shadow: var(--shadow-xs);
 }
 
 .u6 > div {
@@ -98,9 +97,7 @@
 }
 
 .u14 {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
 }
 
 .u15 {

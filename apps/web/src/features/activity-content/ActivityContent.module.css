@@ -1,5 +1,8 @@
 
 .problemLayout,
+.readerArticle,
+.readerIdentity,
+.readerMetadata,
 .resourceList,
 .submissionSurface,
 .rankScroll {
@@ -48,12 +51,18 @@
   background: var(--bg-hover);
 }
 
+.readerIdentity h1,
 .readerIdentity h3 {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-lg);
   font-weight: 600;
+}
+
+.readerHeaderActions {
+  min-width: 0;
+  margin-left: auto;
 }
 
 .readerSource {
