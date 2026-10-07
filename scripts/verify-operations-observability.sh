@@ -2,6 +2,9 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ "${OPERATIONS_OBSERVABILITY_FIXTURE:-0}" != 1 ]]; then
+  exec node "$ROOT_DIR/scripts/tests/run-main-operations-fixture.mjs" "$0"
+fi
 TEST_ROOT="$(mktemp -d)"
 SERVER_PID=""
 cleanup() {
@@ -49,12 +52,6 @@ fs.writeFileSync(`${root}/api-unhealthy.json`, JSON.stringify({
   endpoints: [{ endpoint: 'GET:/api/test', count: 20, status5xx: 4, p99Ms: 7000 }],
   runtimeEvents: { series: [{ kind: 'error', action: 'failure', count: 11 }, { kind: 'warn', action: 'client_telemetry', count: 21 }], droppedSeries: 0 },
 }))
-fs.writeFileSync(`${root}/judge-unhealthy.json`, JSON.stringify({
-  ...base,
-  judgeId: 'unknown',
-  connection: { connected: false, authenticated: false, lastMessageAt: null },
-  counters: { 'task.submission.infrastructure_retry': 6 },
-}))
 NODE
 node "$ROOT_DIR/scripts/validate-runtime-snapshot.mjs" api "$TEST_ROOT/api-healthy.json" >/dev/null
 if node "$ROOT_DIR/scripts/validate-runtime-snapshot.mjs" api "$TEST_ROOT/api-unhealthy.json" >/dev/null 2>&1; then
@@ -72,10 +69,6 @@ EOF
 NETWORK_AUDIT_INPUT_FILE="$TEST_ROOT/listeners-safe.txt" node "$ROOT_DIR/scripts/audit-network-exposure.mjs" >/dev/null
 if NETWORK_AUDIT_INPUT_FILE="$TEST_ROOT/listeners-unsafe.txt" node "$ROOT_DIR/scripts/audit-network-exposure.mjs" >/dev/null 2>&1; then
   echo 'Public PostgreSQL listener passed the network exposure audit' >&2
-  exit 1
-fi
-if node "$ROOT_DIR/scripts/validate-runtime-snapshot.mjs" judge "$TEST_ROOT/judge-unhealthy.json" >/dev/null 2>&1; then
-  echo 'Unhealthy Judge snapshot passed validation' >&2
   exit 1
 fi
 
@@ -141,7 +134,7 @@ NODE
 
 monitor_state="$TEST_ROOT/monitor.state"
 if MONITOR_API_URL='http://127.0.0.1:1/unavailable' \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 \
   MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 MONITOR_ASSET_BACKUP_CHECK=0 \
   MONITOR_NETWORK_EXPOSURE_CHECK=0 \
@@ -156,7 +149,7 @@ fi
 
 scheduler_state="$TEST_ROOT/scheduler-monitor.state"
 if MONITOR_SCHEDULER_CHECK=1 MONITOR_REQUIRED_OPERATION_TIMERS='missing-operation.timer' \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 \
   MONITOR_ASSET_BACKUP_CHECK=0 MONITOR_NETWORK_EXPOSURE_CHECK=0 MONITOR_SECURITY_BASELINE_CHECK=0 \
   MONITOR_INCIDENT_CAPTURE_COMMAND= MONITOR_STATE_FILE="$scheduler_state" \
@@ -175,7 +168,7 @@ SH
 chmod 700 "$incident_capture"
 incident_state="$TEST_ROOT/incident-monitor.state"
 if MONITOR_API_URL='http://127.0.0.1:1/unavailable' \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 \
   MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 MONITOR_ASSET_BACKUP_CHECK=0 \
   MONITOR_NETWORK_EXPOSURE_CHECK=0 \
@@ -197,7 +190,7 @@ MONITOR_ALERT_TEST_MODE=1 MONITOR_ALERT_CAPTURE_FILE='$transition_capture' \
 SH
 chmod 700 "$alert_command"
 if MONITOR_API_URL='http://127.0.0.1:1/unavailable' \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 \
   MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 MONITOR_ASSET_BACKUP_CHECK=0 \
   MONITOR_NETWORK_EXPOSURE_CHECK=0 \
@@ -211,7 +204,7 @@ fi
 # The detail text changed, but the failing check identity did not. This must
 # not emit another incident transition or duplicate alert.
 if MONITOR_API_URL='http://127.0.0.1:2/still-unavailable' \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 \
   MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 MONITOR_ASSET_BACKUP_CHECK=0 \
   MONITOR_NETWORK_EXPOSURE_CHECK=0 \
@@ -223,7 +216,7 @@ if MONITOR_API_URL='http://127.0.0.1:2/still-unavailable' \
   exit 1
 fi
 MONITOR_STATE_FILE="$monitor_state" MONITOR_ALERT_COMMAND="$alert_command" MONITOR_QUIET_SUCCESS=1 \
-  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_METRICS_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
+  MONITOR_METRICS_CHECK=0 MONITOR_JUDGE_CLUSTER_CHECK=0 MONITOR_OPERATIONAL_STATE_CHECK=0 \
   MONITOR_JUDGE_SLO_CHECK=0 \
   MONITOR_SYSTEMD_CHECK=0 MONITOR_RESTORE_VERIFY_CHECK=0 MONITOR_ASSET_BACKUP_CHECK=0 \
   MONITOR_NETWORK_EXPOSURE_CHECK=0 \
@@ -271,8 +264,8 @@ actual_sha="$(sha256sum "$archive" | cut -d' ' -f1)"
 [[ "$actual_sha" == "$expected_sha" ]]
 tar -tzf "$archive" > "$TEST_ROOT/archive-list.txt"
 grep -Fxq './manifest.txt' "$TEST_ROOT/archive-list.txt"
-grep -Fxq './journal/oi-manager-judge.service.log' "$TEST_ROOT/archive-list.txt"
-grep -Fxq './docker/oi-judge.log' "$TEST_ROOT/archive-list.txt"
+grep -Fxq './journal/oi-manager-worker.service.log' "$TEST_ROOT/archive-list.txt"
+grep -Fxq './docker/oi-postgres.log' "$TEST_ROOT/archive-list.txt"
 marker="$(find "$TEST_ROOT/spool" -maxdepth 1 -type f -name '*.tar.gz.uploaded' -print -quit)"
 [[ -n "$marker" ]]
 

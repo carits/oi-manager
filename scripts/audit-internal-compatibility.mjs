@@ -71,7 +71,14 @@ const compatibilityCode = activeCode.filter(file => ![
 
 forbidPattern(activeCode, /\bLegacyUserRoleSchema\b/g, 'legacy role schema is forbidden')
 forbidPattern(compatibilityCode, /\bstudentMode\b/g, 'legacy student mode is forbidden')
-forbidPattern(compatibilityCode, /\bBearer\b|Authorization:\s*['"`]Bearer/g, 'Bearer authentication is forbidden in application and E2E code')
+// Judge 控制面是机器密钥，不是浏览器 JWT 兼容；仅这个固定路由可使用它。
+const judgeMachineRoute = 'apps/server/src/modules/judge/transport/judge-dataset.routes.ts'
+const judgeMachineSource = read(judgeMachineRoute)
+for (const required of ['process.env.JUDGE_TOKEN', 'crypto.timingSafeEqual', "req.header('X-OI-Judge-ID')", 'replicaNodeCanSync', "judgeDatasetRouter.get('/datasets/current', authenticate"]) {
+  if (!judgeMachineSource.includes(required)) failures.push('Judge machine authentication invariant missing: ' + required)
+}
+if (/from\s+['"][^'"]*jwt|\bjwt\s*\.|req\.user|middleware\/auth|\.post\(/i.test(judgeMachineSource)) failures.push('Judge machine route must not use browser identity or writable endpoints')
+forbidPattern(compatibilityCode.filter(file => file !== judgeMachineRoute), /\bBearer\b|Authorization:\s*['"`]Bearer/g, 'Bearer authentication is forbidden in browser application and E2E code')
 forbidPattern(compatibilityCode, /role:\s*account\.loginRole/g, 'role-selecting login fixture is forbidden')
 forbidPattern(activeCode, /['"`]\/(?:student|teacher)(?:\/|['"`])/g, 'retired role workspace route is forbidden')
 forbidPattern(activeCode, /\baccountRoleFromLegacy\b/g, 'legacy JWT role conversion is forbidden')

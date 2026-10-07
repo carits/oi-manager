@@ -1,7 +1,7 @@
 ---
 status: reference
 audience: development, testing
-last_verified: 2026-09-27
+last_verified: 2026-10-08
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
@@ -16,19 +16,29 @@ Runtime Schema；AI 输入检查生成/修复可携带关联编号，原请求�
 或页面私有响应类型作为事实源。Training 结构保存成功响应固定为重新读取后的 Design DTO，而非内部 Session 记录。
 
 `pnpm api:auth-audit` 会把本清单中的全部端点与 Express 路由声明、路由挂载认证和
-`scripts/api-public-endpoints.json` 对照。当前 582 个端点中 568 个必须认证，14 个允许匿名访问；
+`scripts/api-public-endpoints.json` 对照。当前 586 个端点中 572 个必须认证，14 个允许匿名访问；
 任何新增匿名端点都必须登记最小公开理由，否则 `pnpm docs:check` 失败。该门禁只证明认证边界，
 本人、同组织、跨组织及各管理员的资源级授权继续由权限矩阵测试证明。
 
 列表上下文与通知一致性约定：团队关联的比赛、训练和题单统一使用 `teamId` 查询参数，并由服务端重新校验当前用户的团队关系；教师读取团队管理邀请时必须同时提供当前 `organizationId`，避免跨学校聚合。通知列表使用真实游标分页，读取接口返回权威 `unreadCount`；客户端不得通过本地减一推断未读数，超过首批 50 条时必须继续分页。
-`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 582 个无会话请求：568 个受保护端点必须返回
+`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 586 个无会话请求：572 个受保护端点必须返回
 401，14 个公开端点必须返回非鉴权、非 5xx 响应。参数统一替换为不存在的审计 ID，写请求使用空对象，
 用于验证认证中间件必须先于业务写入执行。
 
 程序创建、版本创建、输入规则创建、编译与运行规则检查支持请求编号；检查读取的 `requestId` 查询参数仅筛选同题同程序版本的原任务。草稿初次保存使用原编辑版本 `0`，后续使用读取到的原版本，不因后台刷新自动重置。
 
+Dataset V2 控制面（开发分支，未部署）：新增三个 admin/data GET 要求登录且 accountRole 为 super_admin/platform_admin，响应为 `{success:true,data}`，非管理员 403，内部故障返回 500 与固定安全消息。cluster 返回 schemaVersion、timestamp、dataMode、alerts、queuedRuns、waitingForDataReplica、nodes、slots 与 replicas；BigInt 字节值序列化为十进制字符串。管理员 current 返回当前有 manifest 的槽清单，不返回对象字节。比赛 infrastructure-readiness 返回 `{ready,blockers}`；replicated 下每题至少一个符合比赛资格的可用 Stable READY，缺 eligible 节点或 hash/graph 不匹配会阻断，不要求所有节点 READY。legacy_local 不以 replica 缺失阻断，但此结果不是整个比赛发布就绪证明。
+
+节点 `GET /api/judge/datasets/current` 要求 `Authorization: Bearer <JUDGE_TOKEN>` 与 `X-OI-Judge-ID`，不接受用户 JWT；节点必须 enabled 并具备 dataset_replication_v1。query `slots` 是逗号分隔的 STABLE/EVOLVING，默认 STABLE，返回 `{complete:true,plans}`，每个 plan 包含 replicaId、problemId、slot、manifest。按槽授权过滤，并幂等调用默认单目标 placement 规划；仅返回本节点已有放置记录的计划，可能为空，不是纯只读请求或全库导出。错误为 401 JUDGE_SERVICE_UNAUTHORIZED、403 JUDGE_NODE_REQUIRED/JUDGE_NODE_UNAVAILABLE、400 DATASET_SLOT_INVALID、503 JUDGE_CONTROL_UNAVAILABLE/DATASET_CONTROL_UNAVAILABLE；禁止在日志输出密钥。
+
+这些端点不提供源码、同步密钥或测试对象下载，不创建 Judge attempt 或重评历史。它们不是新模型或新部署已启用的证据；正式仍 legacy_local，核心职责与策略只维护在 [Judge primaryDoc](../../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| `GET` | `/api/admin/data/judge-cluster` | 管理员读取节点、槽、placement 进度、等待数据队列与基础设施告警摘要 |
+| `GET` | `/api/admin/data/judge-datasets/current` | 管理员读取当前槽 canonical manifest 清单；不返回对象字节 |
+| `GET` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 管理员预检比赛数据放置；replicated 每题至少一 eligible READY，不要求全节点 |
+| `GET` | `/api/judge/datasets/current` | Judge 服务密钥与节点身份鉴权，按 slots 授权及本节点 placement 返回 current 同步计划 |
 | `GET` | `/api/data-products` | 读取当前 ACTIVE 数据商品及公开质量证书，不返回隐藏证据或测试数据 |
 | `GET` | `/api/data-products/:id` | 读取指定商品证书；已停售商品仍保留历史状态但不能购买 |
 | `POST` | `/api/problems/:problemId/data-products` | 题目管理员绑定当前 slot/graph 与质量快照发布商品；服务端自动定级定价 |

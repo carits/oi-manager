@@ -11,6 +11,8 @@
 import { Router, Request, Response } from 'express'
 import { WebSocketServer, WebSocket } from 'ws'
 import { prisma } from '../prisma'
+import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
+import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
 import { logger } from '../lib/logger'
 import { onSubmissionJudged } from '../lib/submission-sync'
 import { normalizeResult } from '../lib/result-enum'
@@ -50,6 +52,7 @@ interface JudgeConnection {
   judgeVersion: string
   protocolVersion: number
   capabilities: string[]
+  replicaConnectionId: string | null
   consumer: JudgeConsumer | null
 }
 
@@ -59,6 +62,8 @@ const judgeHeartbeats = new Map<WebSocket, number>()
 
 let wss: WebSocketServer | null = null
 let acceptingJudgeTasks = true
+let replicaTimer: ReturnType<typeof setInterval> | null = null
+let replicaDispatching = false
 
 /**
  * JudgeConsumer 类：轮询 JudgeAttempt，分发任务到评测机
@@ -128,6 +133,8 @@ class JudgeConsumer {
   }
 
   async fetchNextTask(): Promise<DispatchTask | null> {
+    const node = await prisma.judgeNode.findUnique({ where: { judgeId: this.judgeId }, select: { enabled: true, connected: true, draining: true } }).catch(() => null)
+    if (!node?.enabled || !node.connected || node.draining) return null
     const preferred = judgeLaneForDispatch(this.laneCursor)
     this.laneCursor = (this.laneCursor + 1) % 10
     const lanes = [preferred, ...['submission', 'hack', 'generation'].filter(lane => lane !== preferred)]
@@ -154,7 +161,8 @@ class JudgeConsumer {
       if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash) {
         throw new Error('JudgeRun 的测试数据槽已失效')
       }
-      const config = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
+      const rawConfig = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
+      const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(claimed.problemInternalId, slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)
       return {
         taskType: 'submission' as const,
@@ -165,7 +173,8 @@ class JudgeConsumer {
         judgeRunId: claimed.judgeRunId,
         judgeAttemptId: claimed.judgeAttemptId,
         fencingToken: claimed.fencingToken,
-        testdataPath: testSetSlotAbsolutePath(claimed.problemInternalId, slot),
+        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(claimed.problemInternalId, slot),
+        ...(replicatedJudgeData() ? { datasetManifestHash: claimed.testSetManifestHash!, datasetSlot: slot.slot } : {}),
         config,
         ioAdapterVersion: io.ioAdapterVersion,
         io: { inputFile: io.inputFile, outputFile: io.outputFile },
@@ -194,6 +203,15 @@ class JudgeConsumer {
           SELECT candidate.id
           FROM "ProblemHackAttempt" candidate
           WHERE candidate.status = 'queuing'
+            AND (${!replicatedJudgeData()} OR EXISTS (
+              SELECT 1 FROM "ProblemTestSetSlot" slot
+              JOIN "ProblemTestSetReplica" replica ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot AND replica."manifestHash" = slot."datasetManifestHash"
+              JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
+              WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING'
+                AND replica."judgeId" = ${this.judgeId} AND replica.status = 'READY'
+                AND replica."heartbeatAt" >= ${new Date(Date.now() - Number(process.env.JUDGE_REPLICA_STATUS_STALE_SECONDS || 180) * 1000)}
+                AND node.enabled AND node.connected AND NOT node.draining AND node."allowEvolving"
+            ))
             AND NOT EXISTS (
               SELECT 1 FROM "ProblemHackAttempt" active
               WHERE active."problemId" = candidate."problemId"
@@ -246,6 +264,7 @@ class JudgeConsumer {
           })
           return null
         }
+        if (!await judgeCanReadDataset(tx, this.judgeId, attempt.problemId, baseSlot.slot, baseSlot.datasetManifestHash)) return null
         const claimed = await transitionHackAttempt(tx, {
           id: attempt.id,
           from: 'queuing',
@@ -257,8 +276,9 @@ class JudgeConsumer {
           taskType: 'hack' as const,
           hackAttemptId: attempt.id,
           problemId: attempt.problemId,
-          testdataPath: testSetSlotAbsolutePath(attempt.problemId, baseSlot),
-          config: yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig,
+          testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
+          ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
+          config: replicatedJudgeData() ? await portableProblemConfig(yaml.load(baseSlot.judgeConfig || '{}'), testSetSlotAbsolutePath(attempt.problemId, baseSlot)) : yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig,
           judgeConfigHash: attempt.judgeConfigHash,
           hackConfigRevision: attempt.hackConfigRevision,
           hackMode: hackConfig.mode as 'acm' | 'oi',
@@ -514,6 +534,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       if (judge) {
         // 断连时精准恢复该评测机的任务
         await judge.consumer?.destroy()
+        if (judge.replicaConnectionId) await disconnectReplicaNode(judge.judgeId, judge.replicaConnectionId)
 
         logger.info('judge_ws_disconnected', {
           action: 'judge_ws',
@@ -532,6 +553,13 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
     })
   })
 
+  if (replicaTimer) clearInterval(replicaTimer)
+  replicaTimer = setInterval(() => {
+    if (replicaDispatching) return
+    replicaDispatching = true
+    void dispatchReplicaPlans().catch(error => logger.error('judge_replica_dispatch_failed', { action: 'judge_replica', metadata: { message: error instanceof Error ? error.message : 'replica dispatch failed' } })).finally(() => { replicaDispatching = false })
+  }, 30_000)
+  replicaTimer.unref()
   logger.info('judge_ws_started', {
     action: 'judge_ws',
     metadata: { path: '/ws/judge' }
@@ -552,6 +580,8 @@ export async function drainJudgeWebSocket(timeoutMs = 30_000) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   const remaining = [...judges.values()].reduce((total, judge) => total + (judge.consumer?.processing.size || 0), 0)
+  if (replicaTimer) clearInterval(replicaTimer)
+  replicaTimer = null
   for (const ws of judges.keys()) ws.close(1012, 'API deployment')
   if (wss) await new Promise<void>(resolve => wss!.close(() => resolve()))
   logger.info('judge_ws_drained', { action: 'judge_ws', metadata: { remaining } })
@@ -597,6 +627,8 @@ async function handleMessage(ws: WebSocket, msg: any) {
   const heartbeat = getHeartbeatAction(msg.type)
   if (heartbeat.handled) {
     judgeHeartbeats.set(ws, Date.now())
+    const connection = judges.get(ws)
+    if (connection?.replicaConnectionId) await heartbeatReplicaNode(connection.judgeId, connection.replicaConnectionId)
     if (heartbeat.reply) {
       ws.send(JSON.stringify({ type: heartbeat.reply }))
     }
@@ -604,6 +636,25 @@ async function handleMessage(ws: WebSocket, msg: any) {
   }
 
   switch (msg.type) {
+    case 'dataset_sync_status':
+    case 'dataset_replica_report': {
+      const connection = judges.get(ws)
+      if (!connection?.replicaConnectionId || !connection.capabilities.includes('dataset_replication_v1')) throw new Error('REPLICA_SESSION_REQUIRED')
+      let payload = msg.payload
+      if (msg.type === 'dataset_replica_report' && !payload?.replicaId) {
+        const row = await prisma.problemTestSetReplica.findUnique({ where: { judgeId_problemId_slot_manifestHash: { judgeId: connection.judgeId, problemId: payload?.problemId, slot: payload?.slot, manifestHash: payload?.manifestHash } } })
+        if (!row) throw new Error('REPLICA_NOT_OWNED')
+        payload = { ...payload, replicaId: row.id }
+      }
+      await acceptReplicaStatus(connection.judgeId, connection.replicaConnectionId, payload)
+      break
+    }
+    case 'dataset_inventory': {
+      const connection = judges.get(ws)
+      if (!connection?.replicaConnectionId || !connection.capabilities.includes('dataset_replication_v1')) throw new Error('REPLICA_SESSION_REQUIRED')
+      await reconcileReplicaInventory(connection.judgeId, connection.replicaConnectionId, msg.payload)
+      break
+    }
     case 'register':
       await handleRegister(ws, msg.payload)
       break
@@ -683,6 +734,11 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   }
   const { judgeId, languages, judgeVersion, protocolVersion, capabilities } = payload
 
+  if (judges.has(ws) || [...judges.values()].some(connection => connection.judgeId === judgeId)) {
+    ws.close(1008, 'Duplicate judge identity')
+    return
+  }
+  const replicaConnectionId = await registerReplicaNode(payload, message => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message)) })
   judges.set(ws, {
     ws,
     judgeId,
@@ -690,6 +746,7 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
     judgeVersion,
     protocolVersion,
     capabilities,
+    replicaConnectionId,
     consumer: null
   })
 
@@ -717,7 +774,11 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
     return
   }
 
-  const judgeId = payload.judgeId || judge.judgeId || generateId()
+  if (payload.judgeId && payload.judgeId !== judge.judgeId) {
+    ws.close(1008, 'Judge identity cannot change')
+    return
+  }
+  const judgeId = judge.judgeId
   const concurrency = payload.concurrency || 1
 
   // 更新 judgeId（如果提供了新的）

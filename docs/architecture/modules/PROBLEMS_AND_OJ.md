@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-07
+last_verified: 2026-10-08
 source_of_truth: problem modules, OJ routes, adapter registry
 ---
 
@@ -219,6 +219,18 @@ L1（24 个代表簇）、L2（最多 96 个）和 Holdout（最多 256 个）�
 以错误簇覆盖、语义多样性、Feature、Hack 证据和运行成本计算集合价值；满 10 点时执行 11 选 10，
 遵守手工保护、7/14 天新点保护、至少 3 个 Official Core 和同语义簇最多 2 点，并要求替换增益达到
 `max(50, 当前质量的 5%)`。入选后通过 writer-priority 屏障串行替换 Evolving，旧成员只记录 retirement 审计且不复制 Blob。题目级写入受预算与队列限制；紧急写入需要原因和平台审计，仍须通过结构、保护和 fencing 校验。Contest 持有 Stable Reader 时 Stable 不得更新。
+
+## Replicated 辅助任务与捕获
+
+本节为开发分支能力，正式仍使用 `legacy_local`；协议、placement 与 READY 定义见 [Judge 与提交](../JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+
+Candidate 在 SQL 领取前按本节点与当前 Evolving 槽 manifest 过滤 READY，事务锁内再次复核。无 READY 保持 QUEUED，不获取 Reader、不改变候选基准、不消费 Evaluation Budget、不增加 attempt。Quality 同样在领取前过滤，不把缺数据作为一次已领取后的 infra 失败。
+
+Quality 普通验证必须匹配输入快照和当前槽；promotion 验证则只使用捕获的不可变 testSet 身份、图、配置、fence 和 manifest，不得拿当前槽 hash 替代。新 promotion 输入通过 `buildDatasetManifest/persistDatasetManifest` 生成并引用捕获 manifest，不引入额外数据库 Schema。旧 immutable 快照没有 manifest 时不能猜测补齐；legacy 快照继续省略复制字段，保留原指纹和幂等语义。
+
+构造 replicated payload 时携带 datasetManifestHash/datasetSlot，testdataPath 为空，并调用 `portableProblemConfig`。Candidate 读取所选槽，Quality promotion 读取 capture 的物化目录；checker/interactor/manager 以源码快照跨机，不扩展 manifest 的 input/output 角色。快照可用与程序编译检查独立于数据 READY。
+
+主平台还须确保排队中 capture manifest 有有效 placement、重连后可修复，并在生命周期与 GC 中保护该捕获的对象引用；旧缓存 STALE 不得冒充 current READY。定向 mock 测试证明领取前屏障，不替代真实 PostgreSQL、捕获恢复或跨机验收。此变更不触发历史重评，也不涉及模板拆分 P2。
 
 ## DQS / PQS 质量证书
 

@@ -388,6 +388,7 @@ enum ProblemTestSetWriterStatus {
   SUCCEEDED
   FAILED
   CANCELLED
+  REPLICATING
 }
 
 enum AssignmentGradingPolicy {
@@ -645,20 +646,20 @@ model ContestParticipant {
 }
 
 model ContestInvitation {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   contestId     String
   inviteeUserId String
   invitedBy     String
-  status        String   @default("pending")
+  status        String    @default("pending")
   expiresAt     DateTime
   acceptedAt    DateTime?
   rejectedAt    DateTime?
   cancelledAt   DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  Contest       Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
-  Invitee       User     @relation("ContestInvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
-  Inviter       User     @relation("ContestInvitationInviter", fields: [invitedBy], references: [id], onDelete: Restrict)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+  Contest       Contest   @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  Invitee       User      @relation("ContestInvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
+  Inviter       User      @relation("ContestInvitationInviter", fields: [invitedBy], references: [id], onDelete: Restrict)
 
   @@unique([contestId, inviteeUserId])
   @@index([inviteeUserId, status, expiresAt])
@@ -3168,6 +3169,7 @@ model JudgeRun {
   runType                   JudgeRunType
   status                    JudgeRunStatus          @default(QUEUED)
   testSetSlot               ProblemTestSetSlotKind?
+  testSetManifestHash       String?
   testSetFencingToken       Int?
   testSetGraphHash          String?
   testSetReaderId           String?                 @unique
@@ -3281,6 +3283,7 @@ model Submission {
   submissionPhase           String?
   canonicalContestId        String?
   canonicalContestProblemId String?
+  testSetManifestHash       String?
   testSetSlot               ProblemTestSetSlotKind?
   testSetFencingToken       Int?
   testSetGraphHash          String?
@@ -3647,26 +3650,86 @@ model ProblemTestcaseGroup {
   @@index([groupId, orderIndex])
 }
 
+enum ProblemTestSetReplicaStatus {
+  PLANNED
+  SYNCING
+  VERIFYING
+  READY
+  STALE
+  FAILED
+  CORRUPTED
+  CANCELLED
+}
+
+model JudgeNode {
+  judgeId         String                  @id
+  enabled         Boolean                 @default(true)
+  allowStable     Boolean                 @default(true)
+  allowEvolving   Boolean                 @default(true)
+  contestEligible Boolean                 @default(false)
+  draining        Boolean                 @default(false)
+  connected       Boolean                 @default(false)
+  connectionId    String?
+  runtimeVersion  String?
+  protocolVersion Int?
+  capabilities    String[]
+  lastSeenAt      DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  Replicas        ProblemTestSetReplica[]
+
+  @@index([enabled, connected, lastSeenAt])
+}
+
+model ProblemTestSetReplica {
+  id                  String                      @id @default(uuid())
+  judgeId             String
+  problemId           String
+  slot                ProblemTestSetSlotKind
+  manifestHash        String
+  writerId            String?
+  status              ProblemTestSetReplicaStatus @default(PLANNED)
+  expectedObjectCount Int
+  expectedBytes       BigInt
+  verifiedObjectCount Int                         @default(0)
+  graphHash           String
+  transferredBytes    BigInt                      @default(0)
+  errorCode           String?
+  heartbeatAt         DateTime?
+  readyAt             DateTime?
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  JudgeNode           JudgeNode                   @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+
+  @@unique([judgeId, problemId, slot, manifestHash])
+  @@index([problemId, slot, manifestHash, status])
+  @@index([judgeId, status, heartbeatAt])
+  @@index([writerId])
+}
+
 model ProblemTestSetSlot {
-  problemId         String
-  slot              ProblemTestSetSlotKind
-  mode              String
-  source            String
-  judgeConfig       String                        @db.Text
-  judgeConfigHash   String
-  graphHash         String
-  materializedPath  String
-  fencingToken      Int                           @default(1)
-  writerGateClosed  Boolean                       @default(false)
-  activeReaderCount Int                           @default(0)
-  createdAt         DateTime                      @default(now())
-  updatedAt         DateTime                      @updatedAt
-  Problem           Problem                       @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  Cases             ProblemTestSetSlotCase[]
-  Subtasks          ProblemTestSetSlotSubtask[]
-  Groups            ProblemTestSetSlotGroup[]
-  GroupCases        ProblemTestSetSlotGroupCase[]
-  Readers           ProblemTestSetReader[]
+  problemId           String
+  slot                ProblemTestSetSlotKind
+  mode                String
+  source              String
+  judgeConfig         String                        @db.Text
+  judgeConfigHash     String
+  graphHash           String
+  datasetManifestHash String?
+  datasetObjectCount  Int?
+  datasetTotalBytes   BigInt?
+  materializedPath    String
+  fencingToken        Int                           @default(1)
+  writerGateClosed    Boolean                       @default(false)
+  activeReaderCount   Int                           @default(0)
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  Problem             Problem                       @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Cases               ProblemTestSetSlotCase[]
+  Subtasks            ProblemTestSetSlotSubtask[]
+  Groups              ProblemTestSetSlotGroup[]
+  GroupCases          ProblemTestSetSlotGroupCase[]
+  Readers             ProblemTestSetReader[]
 
   @@id([problemId, slot])
   @@index([slot, writerGateClosed])
@@ -3792,21 +3855,23 @@ model ProblemTestSetReader {
 }
 
 model ProblemTestSetWriter {
-  id           String                     @id @default(uuid())
-  problemId    String
-  slot         ProblemTestSetSlotKind
-  sourceType   String
-  sourceId     String?
-  requestedBy  String?
-  requestHash  String
-  status       ProblemTestSetWriterStatus @default(QUEUED)
-  requestedAt  DateTime                   @default(now())
-  startedAt    DateTime?
-  finishedAt   DateTime?
-  errorCode    String?
-  errorMessage String?                    @db.Text
-  stagingPath  String?
-  Problem      Problem                    @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  id                  String                     @id @default(uuid())
+  problemId           String
+  slot                ProblemTestSetSlotKind
+  sourceType          String
+  sourceId            String?
+  requestedBy         String?
+  requestHash         String
+  status              ProblemTestSetWriterStatus @default(QUEUED)
+  requestedAt         DateTime                   @default(now())
+  startedAt           DateTime?
+  datasetManifestHash String?
+  datasetManifest     Json?
+  finishedAt          DateTime?
+  errorCode           String?
+  errorMessage        String?                    @db.Text
+  stagingPath         String?
+  Problem             Problem                    @relation(fields: [problemId], references: [id], onDelete: Cascade)
 
   @@unique([problemId, slot, requestHash])
   @@index([problemId, slot, status, requestedAt])
@@ -3836,8 +3901,8 @@ model ProblemTestSetPromotionJob {
 enum TrainingRoundLifecycle {
   PENDING
   RUNNING
-  PAUSED
   ENDED
+  PAUSED
 }
 
 enum TrainingStageFormat {
@@ -3988,7 +4053,7 @@ model TrainingSessionParticipant {
   Session                 TrainingSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   User                    User                             @relation(fields: [userId], references: [id], onDelete: Restrict)
   RoundMembers            TrainingRoundMember[]
-  StageProblemAccess       TrainingRoundProblemAccess[]
+  StageProblemAccess      TrainingRoundProblemAccess[]
   CurrentProblem          TrainingSessionProblem?          @relation("TrainingParticipantCurrentProblem", fields: [currentSessionProblemId], references: [id], onDelete: SetNull)
   ReturnProblem           TrainingSessionProblem?          @relation("TrainingParticipantReturnProblem", fields: [returnSessionProblemId], references: [id], onDelete: SetNull)
   Progress                TrainingSessionProblemProgress[]
@@ -4002,20 +4067,20 @@ model TrainingSessionParticipant {
 }
 
 model TrainingSessionGroup {
-  id          String                           @id @default(uuid())
-  roundId     String
-  name        String
-  orderIndex  Int                              @default(0)
-  format      TrainingStageFormat              @default(OI)
-  status      String                           @default("active")
-  createdAt   DateTime                         @default(now())
-  updatedAt   DateTime                         @updatedAt
-  Round       TrainingSessionRound             @relation(fields: [roundId], references: [id], onDelete: Cascade)
-  Members     TrainingRoundMember[]
-  Assignments TrainingRoundProblemAssignment[]
+  id            String                           @id @default(uuid())
+  roundId       String
+  name          String
+  orderIndex    Int                              @default(0)
+  format        TrainingStageFormat              @default(OI)
+  status        String                           @default("active")
+  createdAt     DateTime                         @default(now())
+  updatedAt     DateTime                         @updatedAt
+  Round         TrainingSessionRound             @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  Members       TrainingRoundMember[]
+  Assignments   TrainingRoundProblemAssignment[]
   ProblemAccess TrainingRoundProblemAccess[]
-  ChangesFrom TrainingSessionGroupChange[]     @relation("TrainingGroupChangeFrom")
-  ChangesTo   TrainingSessionGroupChange[]     @relation("TrainingGroupChangeTo")
+  ChangesFrom   TrainingSessionGroupChange[]     @relation("TrainingGroupChangeFrom")
+  ChangesTo     TrainingSessionGroupChange[]     @relation("TrainingGroupChangeTo")
 
   @@index([roundId, name])
   @@index([roundId, orderIndex])

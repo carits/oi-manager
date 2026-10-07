@@ -232,6 +232,7 @@ const routerPrefixes = {
   problemJudgeProgramRouter: '/api/problems',
   problemDataGenerationRouter: '/api/problems',
   judgeProgramTemplateRouter: '/api',
+  judgeDatasetRouter: '/api/judge',
   problemCandidateRouter: '/api/problems',
   problemWrongCorpusRouter: '/api/problems',
   problemQualityRouter: '/api/problems',

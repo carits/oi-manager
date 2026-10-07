@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 194 |
-| Prisma 枚举 | 69 |
+| Prisma 模型 | 196 |
+| Prisma 枚举 | 70 |
 | Legacy route adapters | 18 |
-| Module route adapters | 53 |
+| Module route adapters | 54 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 482 |
+| Referenced environment keys | 495 |
 
 ## HTTP 适配器归属
 
@@ -64,6 +64,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/contest/contest.submissions.routes.ts`
 - `apps/server/src/modules/contribution/contribution.routes.ts`
 - `apps/server/src/modules/data-market/data-market.routes.ts`
+- `apps/server/src/modules/judge/transport/judge-dataset.routes.ts`
 - `apps/server/src/modules/notification/notification.routes.ts`
 - `apps/server/src/modules/organization-creation/organization-creation.routes.ts`
 - `apps/server/src/modules/organization-join/organization-join.routes.ts`
@@ -175,6 +176,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FriendRequest`
 - `Friendship`
 - `JudgeAttempt`
+- `JudgeNode`
 - `JudgeRun`
 - `LoginLog`
 - `Milestone`
@@ -227,6 +229,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemTestGroup`
 - `ProblemTestSetPromotionJob`
 - `ProblemTestSetReader`
+- `ProblemTestSetReplica`
 - `ProblemTestSetSlot`
 - `ProblemTestSetSlotCase`
 - `ProblemTestSetSlotDependency`
@@ -338,6 +341,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemSolutionStatus`
 - `ProblemSolutionVersionStatus`
 - `ProblemTestSetReaderStatus`
+- `ProblemTestSetReplicaStatus`
 - `ProblemTestSetSlotKind`
 - `ProblemTestSetWriterStatus`
 - `QualityConfidenceLevel`
@@ -418,6 +422,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSET_BACKUP_MAX_AGE_HOURS`
 - `ASSET_BACKUP_SCHEDULE`
 - `ASSET_DB_BACKUP_DIR`
+- `ASSET_DIR`
 - `ASSET_DISABLE_LINK_DEST`
 - `ASSET_LOG_FILE`
 - `ASSET_RESTORE_ALLOW_ISOLATED`
@@ -550,11 +555,16 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FAULT_TCP_CONTROL_PORT`
 - `FAULT_TCP_PROXY_PORT`
 - `FAULT_TCP_UPSTREAM_PORT`
+- `FIXTURE_BAD_DATABASE`
+- `FIXTURE_BAD_UNIT`
+- `FIXTURE_CLUSTER_STALE`
+- `FIXTURE_COMMAND_LOG`
+- `FIXTURE_DB_DOWN`
+- `FIXTURE_PID`
 - `FRONTEND_URL`
 - `GITHUB_BASE_SHA`
 - `GITHUB_STEP_SUMMARY`
 - `GO_JUDGE_NAME`
-- `GO_JUDGE_URL`
 - `GREEN_PID`
 - `GREEN_PORT`
 - `HDU_BASE_URL`
@@ -563,27 +573,34 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `HOME`
 - `HOOK`
 - `HOST_LABEL`
+- `INCIDENT_ASSET_DIR`
+- `INCIDENT_BACKUP_DIR`
 - `INCIDENT_CAPTURE_COMMAND`
 - `INCIDENT_EVIDENCE_DIR`
 - `INCIDENT_EVIDENCE_KEEP_DAYS`
 - `INCIDENT_EVIDENCE_LOCK_FILE`
+- `INCIDENT_JUDGE_CLUSTER_CHECK`
+- `INCIDENT_NGINX_DIR`
 - `INCIDENT_REASON`
+- `INCIDENT_SECURITY_DIR`
 - `INCIDENT_SINCE_HOURS`
+- `INCIDENT_SYSTEMD_DIR`
+- `INCIDENT_VERIFY_FIXTURE`
 - `INODE_MAX_PERCENT`
 - `INSTANCE_ID`
 - `JSON`
+- `JUDGE_CLUSTER_CHECK`
 - `JUDGE_CONTAINER`
-- `JUDGE_METRICS_CHECK`
-- `JUDGE_METRICS_SNAPSHOT_PATH`
+- `JUDGE_DATA_MODE`
 - `JUDGE_PID`
 - `JUDGE_PROJECTION_CHECK`
+- `JUDGE_REPLICA_STATUS_STALE_SECONDS`
 - `JUDGE_RESULT_DB_RETRY_MS`
 - `JUDGE_ROOT`
 - `JUDGE_SLO_CHECK`
 - `JUDGE_TEMPLATE_PROBE_BASE_URL`
 - `JUDGE_TEMPLATE_PROBE_PROBLEM_ID`
 - `JUDGE_TOKEN`
-- `JUDGE_URL`
 - `JWT_SECRET`
 - `KEEP_DAYS`
 - `KEY`
@@ -653,12 +670,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `MONITOR_HOST_LABEL`
 - `MONITOR_INCIDENT_CAPTURE_COMMAND`
 - `MONITOR_INODE_MAX_PERCENT`
-- `MONITOR_JUDGE_METRICS_CHECK`
-- `MONITOR_JUDGE_METRICS_MAX_AGE_SECONDS`
+- `MONITOR_JUDGE_CLUSTER_CHECK`
 - `MONITOR_JUDGE_PROJECTION_CHECK`
-- `MONITOR_JUDGE_RSS_MAX_MB`
 - `MONITOR_JUDGE_SLO_CHECK`
-- `MONITOR_JUDGE_URL`
 - `MONITOR_LOCK_FILE`
 - `MONITOR_LOG_FILE`
 - `MONITOR_MESSAGE`
@@ -695,6 +709,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `NETWORK_AUDIT_INPUT_FILE`
 - `NETWORK_EXPOSURE_CHECK`
 - `NETWORK_PUBLIC_PORTS`
+- `NGINX_DIR`
 - `NODE_ENV`
 - `OI_API_BASE`
 - `OI_CANDIDATE_LIMITS`
@@ -706,6 +721,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPERATIONAL_STATE_CHECK`
 - `OPERATIONS_ENABLE_LOG_ARCHIVE_TIMER`
 - `OPERATIONS_ENV_FILE`
+- `OPERATIONS_OBSERVABILITY_FIXTURE`
 - `OPERATIONS_REMOVE_CRON`
 - `OPERATIONS_SERVICE_GROUP`
 - `OPERATIONS_SERVICE_USER`
@@ -771,7 +787,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ROUTER_PID`
 - `ROUTER_PORT`
 - `RUNTIME_AUDIT_REQUIRE_MONITOR_SUCCESS`
-- `RUNTIME_JUDGE_ENV`
 - `RUNTIME_SERVER_ENV`
 - `RUN_DIR`
 - `SANDBOX_HOST`
@@ -795,6 +810,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SECURITY_BASELINE_STATE_FILE`
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPTS`
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPT_TIMEOUT_SECONDS`
+- `SECURITY_DIR`
 - `SERVER_PID`
 - `SERVER_ROOT`
 - `SERVICE_GROUP`
@@ -827,6 +843,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `STRESS_SANDBOX_PROXY_PORT`
 - `SUDO_USER`
 - `SYSTEMD_CHECK`
+- `SYSTEMD_DIR`
 - `TARGET_FILE`
 - `TARGET_URL`
 - `TEMPLATE`

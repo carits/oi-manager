@@ -45,7 +45,6 @@ units=(
   oi-manager-server@3303.service
   oi-manager-worker.service
   oi-manager-executor@1.service
-  oi-manager-judge.service
   oi-manager-web.service
   oi-manager-operations@monitor.service
   oi-manager-operations@backup-db.service
@@ -60,7 +59,7 @@ for unit in "${units[@]}"; do
     > "$work_dir/journal/${unit}.log" 2>&1 || true
 done
 
-for container in oi-postgres oi-judge; do
+for container in oi-postgres; do
   docker logs --timestamps --since "${SINCE_HOURS}h" "$container" \
     > "$work_dir/docker/${container}.log" 2>&1 || true
 done

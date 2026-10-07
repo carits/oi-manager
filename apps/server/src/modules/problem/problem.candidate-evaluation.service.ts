@@ -2,11 +2,13 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { putReferencedBlob } from '../storage/content-blob.service'
 import { EVALUATION_LIMITS, reserveEvaluationCreditsInTransaction, settleEvaluationCreditsInTransaction, usageCredits } from './problem.evaluation-budget.service'
-import { acquireTestSetReaderTx, loadTestSetSlotSpec, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath } from './problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReaderTx, loadTestSetSlotSpec, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath } from './problem.testset-slot.service'
+import { judgeCanReadDataset, replicatedJudgeData, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
+import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import { parseSubtaskIds, resolveCorpusMode, uniqueSubtaskCases } from './problem.oi-candidate-policy'
 import { maybeAutoSelectCandidate } from './problem.candidate-selector.service'
 import { hasOrganizationCapability } from '../authorization/capabilities'
@@ -126,10 +128,36 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
     const running = await tx.candidateEvaluationRun.count({ where: { status: 'running' } })
     const generationRunning = await tx.problemDataGenerationJob.count({ where: { contribution: true, status: { in: ['running', 'finalizing'] } } })
     if (running || generationRunning) return null
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "CandidateEvaluationRun" WHERE status = 'queued' ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
+    const replicated = replicatedJudgeData()
+    const locality = replicated ? Prisma.sql`
+      AND EXISTS (
+        SELECT 1 FROM "ProblemTestSetSlot" slot
+        JOIN "ProblemTestSetReplica" replica
+          ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot
+          AND replica."manifestHash" = slot."datasetManifestHash"
+        JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
+        WHERE slot."problemId" = run."problemId" AND slot.slot = 'EVOLVING'
+          AND slot."writerGateClosed" = false
+          AND replica."judgeId" = ${judgeId} AND replica.status = 'READY'
+          AND replica."heartbeatAt" >= ${replicaFreshAfter()}
+          AND node.enabled = true AND node.connected = true AND node.draining = false
+          AND node."allowEvolving" = true AND node."lastSeenAt" >= ${replicaFreshAfter()}
+      )
+    ` : Prisma.empty
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT run.id FROM "CandidateEvaluationRun" run WHERE run.status = 'queued'
+      ${locality}
+      ORDER BY run."createdAt" ASC FOR UPDATE OF run SKIP LOCKED LIMIT 1
+    `
     if (!rows[0]) return null
     const run = await tx.candidateEvaluationRun.findUnique({ where: { id: rows[0].id } })
     if (!run) return null
+    if (replicated) {
+      // 与 Writer 使用同一锁，避免 READY 检查与 Reader 获取之间更换槽。
+      await acquireProblemMutationLock(tx, run.problemId)
+      const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: run.problemId, slot: 'EVOLVING' } } })
+      if (!current || current.writerGateClosed || !await judgeCanReadDataset(tx, judgeId, run.problemId, 'EVOLVING', current.datasetManifestHash)) return null
+    }
     const candidate = await tx.testcaseCandidate.findUnique({
       where: { id: run.candidateId },
       include: { InputObject: true, OutputObject: true },
@@ -205,6 +233,9 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
     const allowedSamples = selectedClusters.slice(0, allowedSlots)
     const allowedIds = new Set(allowedSamples.map(item => item.representativeSampleId))
     const fencingToken = crypto.randomUUID()
+    const datasetPath = testSetSlotAbsolutePath(run.problemId, acquired.slot)
+    const config = yaml.load(acquired.slot.judgeConfig || '{}')
+    const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : config
     const changed = await tx.candidateEvaluationRun.updateMany({
       where: { id: run.id, status: 'queued' },
       data: {
@@ -246,8 +277,9 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
       problemId: run.problemId,
       fencingToken,
       stage: run.stage as EvaluationStage,
-      testdataPath: testSetSlotAbsolutePath(run.problemId, acquired.slot),
-      problemConfig: yaml.load(acquired.slot.judgeConfig || '{}'),
+      ...(replicated ? { datasetManifestHash: acquired.slot.datasetManifestHash!, datasetSlot: 'EVOLVING' as const } : {}),
+      testdataPath: replicated ? '' : datasetPath,
+      problemConfig,
       candidateInputBase64: input.toString('base64'),
       candidateOutputBase64: output.toString('base64'),
       maxExecutionCount: remaining,

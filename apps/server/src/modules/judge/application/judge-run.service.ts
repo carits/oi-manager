@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { replicatedJudgeData, replicaFreshAfter } from './judge-data-replica.service'
 import {
   JudgeAttemptState,
   JudgeRunStatus,
@@ -26,6 +27,7 @@ export interface ClaimedSubmissionLifecycle {
   testSetSlot: 'STABLE' | 'EVOLVING' | null
   testSetFencingToken: number | null
   testSetGraphHash: string | null
+  testSetManifestHash: string | null
   testSetReaderId: string | null
   judgeConfigSnapshot: string | null
   code: string
@@ -118,6 +120,7 @@ export async function createQueuedSubmissionWithRun(
           testSetSlot: acquired.slot.slot,
           testSetFencingToken: acquired.slot.fencingToken,
           testSetGraphHash: acquired.slot.graphHash,
+          testSetManifestHash: acquired.slot.datasetManifestHash,
           judgeConfigHash: acquired.slot.judgeConfigHash,
           judgeConfigSnapshot: acquired.slot.judgeConfig,
         },
@@ -133,6 +136,7 @@ export async function createQueuedSubmissionWithRun(
         testSetSlot: acquired?.slot.slot || submission.testSetSlot,
         testSetFencingToken: acquired?.slot.fencingToken || submission.testSetFencingToken,
         testSetGraphHash: acquired?.slot.graphHash || submission.testSetGraphHash,
+        testSetManifestHash: acquired?.slot.datasetManifestHash || submission.testSetManifestHash,
         testSetReaderId: acquired?.reader.id || null,
         judgeConfigHash: acquired?.slot.judgeConfigHash || submission.judgeConfigHash,
         judgeConfigSnapshot: acquired?.slot.judgeConfig || submission.judgeConfigSnapshot,
@@ -179,6 +183,18 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
         AND submission."currentJudgeRunId" = run.id
         AND submission."problemInternalId" IS NOT NULL
         AND (submission."submitMethod" IN ('local', 'demo_scenario') OR submission.oj = 'carits')
+        AND (NOT ${replicatedJudgeData()} OR EXISTS (
+          SELECT 1 FROM "ProblemTestSetReplica" replica
+          JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
+          WHERE replica."judgeId" = ${judgeId}
+            AND replica."problemId" = submission."problemInternalId"
+            AND replica.slot = run."testSetSlot"
+            AND replica."manifestHash" = run."testSetManifestHash"
+            AND replica.status = 'READY' AND replica."heartbeatAt" >= ${replicaFreshAfter()}
+            AND node.enabled AND node.connected AND NOT node.draining
+            AND node."lastSeenAt" >= ${replicaFreshAfter()}
+            AND ((replica.slot = 'STABLE' AND node."allowStable") OR (replica.slot = 'EVOLVING' AND node."allowEvolving"))
+        ))
       ORDER BY attempt."createdAt" ASC
       FOR UPDATE OF attempt SKIP LOCKED
       LIMIT 1
@@ -228,10 +244,11 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
         testSetSlot: true,
         testSetFencingToken: true,
         testSetGraphHash: true,
+        testSetManifestHash: true,
         judgeConfigSnapshot: true,
         code: true,
         language: true,
-        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigSnapshot: true, testSetReaderId: true } },
+        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
       },
     })
     if (!submission.problemInternalId) throw new Error('Queued local submission has no internal problem')
@@ -239,9 +256,10 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
       submissionId: submission.id,
       problemInternalId: submission.problemInternalId,
       trainingSessionProblemId: submission.trainingSessionProblemId,
-      testSetSlot: submission.testSetSlot,
-      testSetFencingToken: submission.testSetFencingToken,
-      testSetGraphHash: submission.testSetGraphHash,
+      testSetSlot: submission.CurrentJudgeRun?.testSetSlot || submission.testSetSlot,
+      testSetFencingToken: submission.CurrentJudgeRun?.testSetFencingToken || submission.testSetFencingToken,
+      testSetGraphHash: submission.CurrentJudgeRun?.testSetGraphHash || submission.testSetGraphHash,
+      testSetManifestHash: submission.CurrentJudgeRun?.testSetManifestHash || submission.testSetManifestHash,
       testSetReaderId: submission.CurrentJudgeRun?.testSetReaderId || null,
       judgeConfigSnapshot: submission.CurrentJudgeRun?.judgeConfigSnapshot || submission.judgeConfigSnapshot || null,
       code: submission.code,
@@ -497,6 +515,7 @@ async function queueRejudgeRun(
       testSetSlot: acquired.slot.slot,
       testSetFencingToken: acquired.slot.fencingToken,
       testSetGraphHash: acquired.slot.graphHash,
+      testSetManifestHash: acquired.slot.datasetManifestHash,
       testSetReaderId: acquired.reader.id,
       judgeConfigHash: acquired.slot.judgeConfigHash,
       judgeConfigSnapshot: acquired.slot.judgeConfig,

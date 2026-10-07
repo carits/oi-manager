@@ -8,7 +8,7 @@ WEB_URL="${MONITOR_WEB_URL:-$WEB_ORIGIN/login}"
 # environments can opt in by setting MONITOR_HMR_URL explicitly.
 HMR_URL="${MONITOR_HMR_URL:-}"
 API_URL="${MONITOR_API_URL:-http://127.0.0.1:3002/api/health}"
-JUDGE_URL="${MONITOR_JUDGE_URL:-http://127.0.0.1:5050/version}"
+JUDGE_CLUSTER_CHECK="${MONITOR_JUDGE_CLUSTER_CHECK:-1}"
 DB_CONTAINER="${MONITOR_DB_CONTAINER:-oi-postgres}"
 DB_USER="${MONITOR_DB_USER:-oi}"
 DB_NAME="${MONITOR_DB_NAME:-oi_manager}"
@@ -28,9 +28,6 @@ EVENT_LOOP_P99_MAX_MS="${MONITOR_EVENT_LOOP_P99_MAX_MS:-250}"
 API_ENDPOINT_MIN_REQUESTS="${MONITOR_API_ENDPOINT_MIN_REQUESTS:-20}"
 API_ENDPOINT_5XX_MAX_PERCENT="${MONITOR_API_ENDPOINT_5XX_MAX_PERCENT:-5}"
 API_ENDPOINT_P99_MAX_MS="${MONITOR_API_ENDPOINT_P99_MAX_MS:-5000}"
-JUDGE_METRICS_CHECK="${MONITOR_JUDGE_METRICS_CHECK:-1}"
-JUDGE_METRICS_MAX_AGE_SECONDS="${MONITOR_JUDGE_METRICS_MAX_AGE_SECONDS:-180}"
-JUDGE_RSS_MAX_MB="${MONITOR_JUDGE_RSS_MAX_MB:-2048}"
 OPERATIONAL_STATE_CHECK="${MONITOR_OPERATIONAL_STATE_CHECK:-1}"
 SYSTEMD_CHECK="${MONITOR_SYSTEMD_CHECK:-1}"
 SCHEDULER_CHECK="${MONITOR_SCHEDULER_CHECK:-auto}"
@@ -51,7 +48,7 @@ SECURITY_BASELINE_CHECK="${MONITOR_SECURITY_BASELINE_CHECK:-1}"
 SECURITY_BASELINE_DIR="${MONITOR_SECURITY_BASELINE_DIR:-/data/backups/oi-manager/security-baseline}"
 SECURITY_BASELINE_STATE_FILE="${MONITOR_SECURITY_BASELINE_STATE_FILE:-$SECURITY_BASELINE_DIR/security-baseline.json}"
 SECURITY_BASELINE_MAX_AGE_HOURS="${MONITOR_SECURITY_BASELINE_MAX_AGE_HOURS:-192}"
-INCIDENT_CAPTURE_COMMAND="${MONITOR_INCIDENT_CAPTURE_COMMAND:-$ROOT_DIR/scripts/capture-incident-evidence.sh}"
+INCIDENT_CAPTURE_COMMAND="${MONITOR_INCIDENT_CAPTURE_COMMAND-$ROOT_DIR/scripts/capture-incident-evidence.sh}"
 LOCK_FILE="${MONITOR_LOCK_FILE:-/tmp/oi-manager-service-monitor.lock}"
 
 exec 9>"$LOCK_FILE"
@@ -334,24 +331,11 @@ check_metrics_snapshot() {
   fi
 }
 
-check_judge_metrics_snapshot() {
-  local metrics_file="${JUDGE_METRICS_SNAPSHOT_PATH:-${JUDGE_ROOT:-/data/oi-manager-judge}/.run/judge-metrics.json}"
-  local output
-  if [ ! -s "$metrics_file" ]; then
-    fail "judge-metrics-missing" "Judge metrics snapshot is missing: $metrics_file"
-    return
-  fi
-  if ! output="$(node "$ROOT_DIR/scripts/validate-runtime-snapshot.mjs" judge "$metrics_file" 2>&1)"; then
-    fail "judge-metrics-invalid" "Judge metrics snapshot failed: ${output:-validation error}"
-  fi
-}
-
 check_http "preview" "$WEB_URL"
 if [ -n "$HMR_URL" ]; then
   check_http "HMR" "$HMR_URL"
 fi
 check_health_contract "API" "$API_URL"
-check_http "go-judge" "$JUDGE_URL"
 
 if [ "$SYSTEMD_CHECK" = "1" ]; then
   active_api_port="$(cat "$ROOT_DIR/.run/api-active-upstream" 2>/dev/null || true)"
@@ -359,7 +343,6 @@ if [ "$SYSTEMD_CHECK" = "1" ]; then
   check_unit oi-manager-api-router.service
   check_unit oi-manager-worker.service
   check_unit oi-manager-executor@1.service
-  check_unit oi-manager-judge.service
   if [[ "$active_api_port" =~ ^330[23]$ ]]; then
     check_unit "oi-manager-server@${active_api_port}.service"
   else
@@ -410,9 +393,16 @@ if [ "$METRICS_CHECK" = "1" ]; then
   check_metrics_snapshot
 fi
 
-if [ "$JUDGE_METRICS_CHECK" = "1" ]; then
-  check_judge_metrics_snapshot
-fi
+case "$JUDGE_CLUSTER_CHECK" in
+  1)
+    if ! cluster_output="$(cd "$ROOT_DIR" && pnpm --filter server exec tsx scripts/judge-cluster-snapshot.ts --enforce 2>&1)"; then
+      cluster_summary="$(tail -n 30 <<<"$cluster_output" | tr '\n' ' ' | cut -c1-1600)"
+      fail "judge-cluster" "Logical Judge cluster degraded: $cluster_summary"
+    fi
+    ;;
+  0) ;;
+  *) fail "judge-cluster-config" "MONITOR_JUDGE_CLUSTER_CHECK must be 0 or 1" ;;
+esac
 
 if [ "$OPERATIONAL_STATE_CHECK" = "1" ]; then
   if ! operational_output="$(cd "$ROOT_DIR" && pnpm --silent operations:check 2>&1)"; then
