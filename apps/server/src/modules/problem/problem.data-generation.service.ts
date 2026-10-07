@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
-import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
+import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, releaseTestSetReader, replaceTestSetSlot, testSetSlotAbsolutePath, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
 import { requireProgramProblem } from './problem.judge-program.service'
 import yaml from 'js-yaml'
 import { canModifyProblem } from './problem.access'
@@ -69,6 +69,10 @@ function normalizeGeneratorV1Cases(cases: GenerationCaseInput[], protocolConfig:
   })
 }
 
+export function serializeDataGenerationJob<T extends { expectedEvolvingFence: number | null }>(job: T) {
+  return { ...job, expectedEvolvingFencingToken: job.expectedEvolvingFence }
+}
+
 export async function createDataGenerationJob(input: { user: JwtPayload; problemId: string; body: any }) {
   const contribution = input.body?.contribution === true
   const readiness = contribution ? await requireContributionReady(input.user, input.problemId) : null
@@ -113,13 +117,14 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
       targetRole: manager && input.body?.targetRole === 'official' ? 'official' : 'hack_gate', reservedCredits,
     } })
     await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId, problemId: problem.id, orderIndex, name: item.name, args: item.args, seed: item.seed })) })
-    return job
+    return serializeDataGenerationJob(job)
   })
 }
 
 export async function listDataGenerationJobs(user: JwtPayload, problemId: string) {
   await requireProgramProblem(user, problemId)
-  return prisma.problemDataGenerationJob.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100 })
+  const jobs = await prisma.problemDataGenerationJob.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100 })
+  return jobs.map(serializeDataGenerationJob)
 }
 
 export async function getDataGenerationJob(user: JwtPayload, problemId: string, jobId: string) {
@@ -127,7 +132,7 @@ export async function getDataGenerationJob(user: JwtPayload, problemId: string, 
   const job = await prisma.problemDataGenerationJob.findFirst({ where: { id: jobId, problemId } })
   if (!job) fail(404, 'GENERATION_JOB_NOT_FOUND', '数据生成任务不存在')
   const cases = await prisma.problemDataGenerationCase.findMany({ where: { jobId }, orderBy: { orderIndex: 'asc' } })
-  return { ...job, cases }
+  return { ...serializeDataGenerationJob(job), cases }
 }
 
 export async function cancelDataGenerationJob(user: JwtPayload, problemId: string, jobId: string) {
@@ -237,6 +242,7 @@ export async function claimDataGenerationJob(judgeId: string) {
       : null)
     return {
       taskType: 'data_generation' as const,
+      testdataPath: testSetSlotAbsolutePath(job.problemId, acquired.slot),
       jobId: job.id,
       problemId: job.problemId,
       fencingToken,

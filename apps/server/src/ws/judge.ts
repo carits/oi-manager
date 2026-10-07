@@ -37,6 +37,7 @@ import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
 import { acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { createJudgeAssetManifest } from '../modules/storage/judge-assets.service'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -115,10 +116,22 @@ class JudgeConsumer {
         metadata: { judgeId: this.judgeId, taskType, taskId, processingSize: this.processing.size }
       })
 
+      // Reader 在任务终态前保护源目录；传输清单覆盖数据及题目配套程序。
+      let payload: object = task
+      if (process.env.JUDGE_ASSET_DISTRIBUTION === 'true' && 'testdataPath' in task && task.testdataPath) {
+        try {
+          const assets = await createJudgeAssetManifest(task.testdataPath)
+          payload = { ...task, testdataPath: '', assets }
+        } catch (error) {
+          logger.error('judge_assets_prepare_failed', { action: 'judge_consumer', metadata: { judgeId: this.judgeId, taskType, taskId } })
+          this.ws.close(1011, 'judge assets unavailable')
+          break
+        }
+      }
       // 发送任务到评测机
       this.ws.send(JSON.stringify({
         type: taskType === 'hack' ? 'hack' : taskType === 'data_generation' ? 'data_generation' : taskType === 'candidate_evaluation' ? 'candidate_evaluation' : taskType === 'judge_program_verification' ? 'judge_program_verification' : taskType === 'quality_evaluation_verification' ? 'quality_evaluation_verification' : 'judge',
-        payload: taskType === 'submission' ? { ...task, dispatchedAt } : task
+        payload: taskType === 'submission' ? { ...payload, dispatchedAt } : payload
       }))
     }
   }

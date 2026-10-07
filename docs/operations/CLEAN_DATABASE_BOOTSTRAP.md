@@ -1,7 +1,7 @@
 ---
 status: current
 audience: operations, development
-last_verified: 2026-09-13
+last_verified: 2026-10-07
 source_of_truth: apps/server/prisma/baselines/current.json, apps/server/scripts/bootstrap-clean-database.ts, scripts/verify-database-baseline.mjs
 ---
 
@@ -44,6 +44,16 @@ Baseline Snapshot 保留该 Epoch 当时 Prisma 无法表达的 Check、部分�
 `schema_match=true`。
 
 ## 安全规则
+
+2026-10-07 的三节点空库安装在 `20260925_drop_legacy_training_domain` 失败：该迁移引用稍后才创建的训练组约束，
+且部分基线约束、索引名称与清理 SQL 不一致。本次使用受控离线脚本 `apps/server/scripts/repair-empty-bootstrap.ts`
+先检查 `oi_manager_new/public` 的账号、组织、题目、提交、比赛、训练均为空并核对已有迁移原始校验和；
+保存备份后才以 `--apply` 按依赖执行原始 session groups、group runtime、stage group unified SQL，成功后登记原始迁移，
+再桥接名称并继续标准 `migrate deploy/status`。历史 SQL 与基线不改写；此入口拒绝已有业务数据、其他数据库和其他失败迁移。
+另一个同类顺序问题是 IOI 类型迁移排在已经退役 `sessionType` 的训练容器迁移之后。恢复脚本仅在无训练数据的新库，
+短暂重建旧类型与空列，真实执行原始 IOI SQL，再删除临时重建的列和类型并登记迁移。
+最终追加 `20261007120000_multinode_bootstrap_schema_alignment` 对齐邀请的时间默认值与训练访问索引名称。
+这次恢复不代表仓库的通用空库安装顺序已修复，后续空库安装仍需专项解决并重新验证。
 
 - 默认 `db:bootstrap:check` 只检查，不写入。
 - `db:baseline:check` 校验 Epoch 指针、Snapshot、历史 migration 和冻结 supplement；该检查已进入架构/文档门禁。

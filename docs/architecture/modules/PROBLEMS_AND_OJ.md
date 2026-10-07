@@ -7,6 +7,16 @@ source_of_truth: problem modules, OJ routes, adapter registry
 
 # 题目、题单与外部 OJ
 
+Hack 配置引用已激活的题目程序时复用既有节点验证结果，不在业务主机重复编译。
+启用跨机器文件分发的新环境要求先在评测程序管理中完成节点编译、验证和激活，再选择对应程序；纯源码输入不能绕过节点验证。
+在线评测程序探针按当前创建契约指定 Carits 平台、先上传初始输入答案，并携带配置修订号。
+数据生成任务的创建、列表和详情统一将持久化 `expectedEvolvingFence` 映射为公开契约的 `expectedEvolvingFencingToken`，
+避免新任务已创建但响应因字段缺失而失败。
+
+数据生成任务现在携带其 Reader 对应的评测资产目录。跨机派发时该目录被转换为固定清单，Judge 下载校验后
+在临时目录中使用相同 Checker 验证生成数据；生成结果仍由 Server 检查并写入候选流程。文件准备与授权见
+[评测机与提交](../JUDGE_AND_SUBMISSIONS.md#跨机器文件准备)。
+
 ## 题库作用域
 
 `Problem` 按 `libraryScope` 分为两个完全独立的题库：

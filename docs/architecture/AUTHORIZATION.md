@@ -1,11 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-18
+last_verified: 2026-10-07
 source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorization capabilities, role layouts
 ---
 
 # 认证与权限
+
+新安装环境可使用 `pnpm --filter server admin:bootstrap -- --apply` 创建第一位超级管理员。
+此入口必须使用明确命名的 `oi_manager_*` 新数据库，并从受限环境读取 `OI_INITIAL_ADMIN_USERNAME` 与至少
+20 字符的随机 `OI_INITIAL_ADMIN_PASSWORD`。事务内锁定并确认账号库为空；存在任何账号时拒绝执行，
+不会重置密码或覆盖角色。现有环境账号管理继续使用有权限保护的 API。
 
 ## 登录入口
 

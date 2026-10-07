@@ -30,6 +30,7 @@ export interface JwtPayload extends SessionJwtPayload {
 }
 
 export * from './judge-program-protocol'
+export type { JudgeAssetManifest } from './judge-assets'
 
 
 // 年级计算工具

@@ -16,9 +16,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Prisma 模型 | 194 |
 | Prisma 枚举 | 69 |
 | Legacy route adapters | 18 |
-| Module route adapters | 53 |
+| Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 490 |
+| Referenced environment keys | 492 |
 
 ## HTTP 适配器归属
 
@@ -89,6 +89,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/ranking/ranking.routes.ts`
 - `apps/server/src/modules/rating/rating-domain.routes.ts`
 - `apps/server/src/modules/solution/solution.routes.ts`
+- `apps/server/src/modules/storage/judge-assets.routes.ts`
 - `apps/server/src/modules/system/health.routes.ts`
 - `apps/server/src/modules/team-import/team-import.routes.ts`
 - `apps/server/src/modules/team/team.crud.routes.ts`
@@ -577,6 +578,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `INODE_MAX_PERCENT`
 - `INSTANCE_ID`
 - `JSON`
+- `JUDGE_ASSET_DISTRIBUTION`
+- `JUDGE_ASSET_SECRET`
 - `JUDGE_CONTAINER`
 - `JUDGE_ID`
 - `JUDGE_METRICS_CHECK`

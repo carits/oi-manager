@@ -1,0 +1,19 @@
+[Unit]
+Description=OI Manager isolated go-judge runtime
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/oi-manager/runtime/go-judge
+Environment=GOMEMLIMIT=128MiB
+ExecStart=/opt/oi-manager/runtime/go-judge/go-judge -http-addr 127.0.0.1:5050 -mount-conf /data/oi-judge/config/mount.yaml -dir /data/oi-judge/compile-cache -file-timeout 1h -parallelism 2 -pre-fork 2 -cgroup-prefix oi-judge-sandbox -no-fallback -release
+Restart=on-failure
+RestartSec=3s
+Delegate=yes
+MemoryMax=384M
+TasksMax=512
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

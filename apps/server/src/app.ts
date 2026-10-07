@@ -43,6 +43,7 @@ import { rankingRouter } from './modules/ranking/ranking.routes'
 import { ratingDomainRouter } from './modules/rating/rating-domain.routes'
 import { solutionContributionRouter, solutionReviewRouter, solutionRouter } from './modules/solution/solution.routes'
 import { healthRouter } from './modules/system/health.routes'
+import { judgeAssetRouter } from './modules/storage/judge-assets.routes'
 import { trainingEngineRouter } from './modules/training-engine/training-engine.routes'
 import { contestRouter } from './modules/contest/contest.routes'
 import { teamImportRouter } from './modules/team-import/team-import.routes'
@@ -90,6 +91,7 @@ export function createApplication(options: ApplicationOptions = {}) {
 
   // Public probes must remain ahead of feature routers mounted at /api.
   app.use('/api', healthRouter)
+  app.use('/api/judge-assets', judgeAssetRouter)
   app.use('/api/auth', authRouter)
   app.use('/api/organizations/:organizationId/members', authenticate, organizationMemberRouter)
   app.use('/api/platform/organizations', platformOrganizationRouter)

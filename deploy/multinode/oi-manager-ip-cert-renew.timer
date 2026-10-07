@@ -1,0 +1,11 @@
+[Unit]
+Description=OI Manager 每六小时检查 IP 证书续期
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=oi-manager-ip-cert-renew.service
+
+[Install]
+WantedBy=timers.target

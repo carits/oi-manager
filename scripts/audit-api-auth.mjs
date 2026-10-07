@@ -117,7 +117,7 @@ for (const file of routeFiles) {
     const routePath = match[4]
     const endpoint = `${method} ${normalizePath(routerPrefixes[router] + routePath)}`
     const call = source.slice(match.index, findCallEnd(source, match.index))
-    const explicitAuth = /\bauthenticate\b/.test(call) ||
+    const explicitAuth = /\b(?:authenticate|authenticateJudgeAsset)\b/.test(call) ||
       [...authenticatedAliases].some(alias => new RegExp(`\\b${alias}\\b`).test(call))
     const mountedAuth = protectedMounts.has(router)
     const scopedPrefixes = scopedAuth.get(router) || []

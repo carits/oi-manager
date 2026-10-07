@@ -124,7 +124,7 @@ const generatorProtocolConfig = {
     b: { type: 'integer', minimum: -1_000_000_000, maximum: 1_000_000_000 },
   },
   profiles: [
-    { id: 'official-smoke', label: '正式生成探针', params: { a: 1, b: 2 } },
+    { id: 'official-smoke', label: '正式生成探针', params: { a: 4, b: 5 } },
     { id: 'candidate-smoke', label: '候选分类探针', params: { a: -7, b: 3 } },
   ],
 }
@@ -132,8 +132,9 @@ const generatorProtocolConfig = {
 async function main() {
   const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
   const problem = await request('POST', '/api/problems', {
+    platform: 'Carits',
     title: `系统验证：Validator / Classifier 协议闭环 ${stamp}`,
-    description: '生产发布探针草稿题，仅用于验证评测程序资产、数据生成、Classifier 与不可变测试版本闭环。',
+    description: '生产发布探针草稿题，仅用于验证评测程序资产、数据生成、Classifier 与数据槽闭环。',
     status: 'draft',
     problemType: 'local',
     timeLimit: 1000,
@@ -142,6 +143,14 @@ async function main() {
     solutions: [],
   })
   const problemId = problem.id
+
+  const initialData = new FormData()
+  initialData.append('files', new Blob(['1 2\n']), '1.in')
+  initialData.append('files', new Blob(['3\n']), '1.out')
+  const upload = await fetch(`${baseUrl}/api/problems/${problemId}/testdata`, {
+    method: 'POST', headers: { Cookie: headers.Cookie }, body: initialData,
+  })
+  if (!upload.ok) throw new Error(`initial testdata upload failed (${upload.status})`)
 
   const configured = await request('PUT', `/api/problems/${problemId}/judge-config`, {
     problemType: 'local',
@@ -154,6 +163,8 @@ async function main() {
       subtasks: [{
         id: 1,
         score: 100,
+        type: 'min',
+        cases: [{ input: '1.in', output: '1.out' }],
         groups: [
           { id: 'official-1', name: '官方测试组', kind: 'official', score: 100, type: 'min', cases: [] },
           { id: 'hack-gate', name: 'Hack 得分门槛', kind: 'hack_gate', score: 0, type: 'min', cases: [] },
@@ -187,8 +198,13 @@ async function main() {
     }],
   })
 
+  const initialHackConfig = await request('GET', `/api/problems/${problemId}/hack-config`)
   await request('PUT', `/api/problems/${problemId}/hack-config`, {
     enabled: true,
+    standardSource,
+    validatorSource,
+    classifierSource,
+    expectedRevision: initialHackConfig.revision,
     standardProgramVersionId: standard.versionId,
     validatorProgramVersionId: validator.versionId,
     classifierProgramVersionId: classifier.versionId,
@@ -221,6 +237,12 @@ async function main() {
   if (promoted.slot !== 'EVOLVING' || !['SUCCEEDED', 'QUEUED', 'DRAINING'].includes(promoted.status)) {
     throw new Error(`unexpected Evolving writer: ${JSON.stringify(promoted)}`)
   }
+  await waitFor(
+    'Evolving writer completion',
+    () => request('GET', `/api/problems/${problemId}/data-generation-jobs/${managerJob.id}`),
+    job => job.status === 'promoted',
+    750,
+  )
 
   const contribution = await request('POST', `/api/problems/${problemId}/candidates/generator`, {
     language: 'python3',

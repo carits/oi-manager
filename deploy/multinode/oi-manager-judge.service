@@ -1,0 +1,28 @@
+[Unit]
+Description=OI Manager remote judge client
+After=network-online.target oi-manager-sandbox.service oi-manager-tunnel.service
+Requires=oi-manager-sandbox.service oi-manager-tunnel.service
+
+[Service]
+Type=simple
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/current
+EnvironmentFile=/data/oi-judge/config/judge.env
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/oi-manager
+Environment=TMPDIR=/data/oi-judge/work
+Environment=JUDGE_METRICS_SNAPSHOT_PATH=/data/oi-judge/work/metrics.json
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/current/dist/index.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+MemoryMax=384M
+TasksMax=256
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/data/oi-judge
+
+[Install]
+WantedBy=multi-user.target

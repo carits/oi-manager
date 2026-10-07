@@ -1,0 +1,15 @@
+[Unit]
+Description=OI Manager 主机 IP 证书自动续期
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/oi-manager/runtime/certbot/bin/certbot renew --cert-name oi-manager-ip --quiet --no-random-sleep-on-renew
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/etc/letsencrypt /var/lib/letsencrypt /var/log/letsencrypt /var/www/oi-manager-acme
+NoNewPrivileges=true
+TimeoutStartSec=15min

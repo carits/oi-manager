@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/ARCHITECTURE_INVENTORY.md
 ---
 
@@ -10,6 +10,9 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 当前数据库为 PostgreSQL，Prisma Schema 是模型和关系的唯一事实源。模型数量由架构门禁自动统计，不在手写文档中固定；完整逐模型清单见[自动生成的架构清单](generated/ARCHITECTURE_INVENTORY.md)。新增或删除模型后必须重新生成清单，并同步本页与[数据库参考](../reference/DATABASE_SCHEMA.md)中的领域说明。
 
 ## 领域聚合
+
+三节点新装的受控空库迁移恢复入口与限制见[空库 Bootstrap](../operations/CLEAN_DATABASE_BOOTSTRAP.md)。
+恢复只处理无业务数据的新环境，保留历史 SQL 和迁移校验和，不改变既有业务数据库升级路径。
 
 | 领域 | 聚合根与关键事实 |
 |---|---|

@@ -1,5 +1,6 @@
 import crypto from 'crypto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as judgePrograms from '../src/modules/problem/problem.judge-program.service'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
@@ -37,6 +38,38 @@ describe('problem Hack HTTP boundary', () => {
     expect(config.status).toBe(200)
     expect(config.body.data.revision).toBe(0)
     expect((await studentClient.get(`/api/problems/${problem.id}/hack-config`)).status).toBe(404)
+  })
+
+  it('引用激活程序时复用节点验证结果，不在主机再次编译', async () => {
+    const compile = vi.spyOn(judgePrograms, 'compileJudgeProgram')
+    try {
+      await prisma.testdataFile.create({ data: { id: crypto.randomUUID(), problemId: problem.id, filename: '1.in', size: 4, md5: 'a'.repeat(32), sha256: 'a'.repeat(64) } })
+      const versions: Record<string, string> = {}
+      for (const kind of ['standard', 'validator']) {
+        const programId = crypto.randomUUID(), versionId = crypto.randomUUID()
+        versions[kind] = versionId
+        await prisma.problemJudgeProgram.create({ data: { id: programId, problemId: problem.id, kind, name: kind, language: 'cpp17', currentVersionId: versionId, createdBy: manager.user.id } })
+        await prisma.problemJudgeProgramVersion.create({ data: { id: versionId, programId, problemId: problem.id, versionNumber: 1, language: 'cpp17', source: 'int main(){return 0;}', sourceSha256: 'b'.repeat(64), compileStatus: 'passed', lifecycleStatus: 'active', protocol: `oj.${kind}/v1`, activatedAt: new Date(), createdBy: manager.user.id } })
+      }
+      const client = createAuthenticatedRequest(app, generateTokenFromUser(manager.user))
+      const result = await client.put(`/api/problems/${problem.id}/hack-config`).send({ enabled: true, standardSource: '', validatorSource: '', classifierSource: '', standardProgramVersionId: versions.standard, validatorProgramVersionId: versions.validator, expectedRevision: 0 })
+      expect(result.status, JSON.stringify(result.body)).toBe(200)
+      expect(compile).not.toHaveBeenCalled()
+    } finally { compile.mockRestore() }
+  })
+
+  it('跨机器环境要求先完成节点程序验证', async () => {
+    const previous = process.env.JUDGE_ASSET_DISTRIBUTION
+    process.env.JUDGE_ASSET_DISTRIBUTION = 'true'
+    try {
+      const client = createAuthenticatedRequest(app, generateTokenFromUser(manager.user))
+      const result = await client.put(`/api/problems/${problem.id}/hack-config`).send({ enabled: true, standardSource: 'int main(){}', validatorSource: 'int main(){}', classifierSource: '', expectedRevision: 0 })
+      expect(result.status).toBe(409)
+      expect(result.body.code).toBe('HACK_PROGRAM_VERSION_REQUIRED')
+    } finally {
+      if (previous === undefined) delete process.env.JUDGE_ASSET_DISTRIBUTION
+      else process.env.JUDGE_ASSET_DISTRIBUTION = previous
+    }
   })
 
   it('uses configuration revision CAS and allows only one concurrent writer', async () => {

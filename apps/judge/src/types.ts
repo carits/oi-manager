@@ -100,6 +100,7 @@ export interface ProblemConfig {
 // ==================== 评测请求 ====================
 
 export interface JudgeRequest {
+  assets?: import('@oi-manager/shared').JudgeAssetManifest
   submissionId: string
   judgeRunId?: string
   judgeAttemptId?: string
@@ -215,6 +216,7 @@ export interface HackJudgeTaskResult {
 }
 
 export interface DataGenerationRequest {
+  testdataPath?: string
   taskType: 'data_generation'
   jobId: string
   problemId: string

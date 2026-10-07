@@ -1,0 +1,30 @@
+[Unit]
+Description=OI Manager stable API router
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60s
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/current
+Environment=NODE_ENV=production
+Environment=API_ROUTER_HOST=127.0.0.1
+Environment=API_ROUTER_PORT=3002
+Environment=API_ACTIVE_UPSTREAM_FILE=/data/oi-manager/config/api-active-upstream
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/current/scripts/api-router.mjs
+Restart=always
+RestartSec=2s
+TimeoutStopSec=30s
+MemoryMax=128M
+TasksMax=128
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadOnlyPaths=/data/oi-manager/current
+
+[Install]
+WantedBy=multi-user.target
