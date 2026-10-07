@@ -49,16 +49,16 @@ for (const width of [1440, 390]) {
     await bRow.getByRole('button').click()
     await expect(page).toHaveURL(new RegExp(`tab=problems&problem=${visible.problemIds[1]}`))
     const reader = page.getByTestId('activity-problem-reader')
-    await expect(reader.locator('h3')).toContainText('B ·')
+    await expect(reader.locator('h3')).toContainText('B -')
     const nav = page.getByRole('navigation', { name: '题目列表', exact: true })
     await expect(nav.getByRole('button')).toHaveText(['A', 'B', 'C'])
-    await nav.getByRole('button', { name: /^C ·/ }).click()
+    await nav.getByRole('button', { name: /^C -/ }).click()
     await expect(page).toHaveURL(new RegExp(`problem=${visible.problemIds[2]}`))
-    await expect(reader.locator('h3')).toContainText('C ·')
+    await expect(reader.locator('h3')).toContainText('C -')
     await page.goBack()
-    await expect(reader.locator('h3')).toContainText('B ·')
+    await expect(reader.locator('h3')).toContainText('B -')
     await page.reload()
-    await expect(reader.locator('h3')).toContainText('B ·')
+    await expect(reader.locator('h3')).toContainText('B -')
     let overviewUnavailable = true
     await page.route(`**/contests/${visible.id}/overview`, async route => {
       if (overviewUnavailable) await route.fulfill({ status: 503, json: { success: false, message: '测试读取失败' } })
@@ -69,7 +69,7 @@ for (const width of [1440, 390]) {
     await expect(retry).toBeVisible()
     overviewUnavailable = false
     await retry.click()
-    await expect(reader.locator('h3')).toContainText('B ·')
+    await expect(reader.locator('h3')).toContainText('B -')
     await page.unroute(`**/contests/${visible.id}/overview`)
 
     const source = reader.getByRole('link', { name: /^Carits / })
@@ -86,7 +86,7 @@ for (const width of [1440, 390]) {
     await expect(tabs.getByRole('tab', { name: '题目列表', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(table).toBeVisible()
     await page.goForward()
-    await expect(reader.locator('h3')).toContainText('B ·')
+    await expect(reader.locator('h3')).toContainText('B -')
 
     // 只放大已授权响应来验收矩阵容量，不向数据库写入虚构题目。
     await page.route(`**/contests/${visible.id}/overview`, async route => {

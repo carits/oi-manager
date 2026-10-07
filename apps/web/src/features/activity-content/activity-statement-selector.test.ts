@@ -61,7 +61,9 @@ describe('比赛与训练题目阅读区', () => {
     expect(nav).toContain('<strong>AA</strong>')
     expect(nav).not.toContain('<span')
     expect(nav).toContain('title="完整标题"')
-    expect(html).toContain('<h3>A · 完整标题</h3>')
+    expect(html).toContain('<h3>A - 完整标题</h3>')
+    expect(nav).toContain('aria-label="A - 完整标题"')
+    expect(html).not.toContain('A · 完整标题')
     expect(activityProblemLabel(26)).toBe('AA')
   })
 
@@ -70,6 +72,9 @@ describe('比赛与训练题目阅读区', () => {
     const html = render([official], undefined, source)
     expect(html).toContain('href="https://codeforces.com/problemset/problem/1493/B"')
     expect(html).toContain('rel="noopener noreferrer"')
+    const header = html.match(/<header[^>]*>([\s\S]*?)<\/header>/)![1]
+    expect(header).toContain('<h3>A - 完整标题</h3><span')
+    expect(header).toContain('Codeforces 1493B')
     expect(html.indexOf('Codeforces 1493B')).toBeLessThan(html.indexOf('<dl'))
     expect(render([official], undefined, { label: '来源', value: 'Carits 1001' })).not.toContain('<a ')
     expect(render([official])).not.toContain('Codeforces')
@@ -95,6 +100,10 @@ describe('比赛与训练题目阅读区', () => {
   it('矩阵自动换行、工具栏全宽左对齐，右侧轨道不改', () => {
     const css = readFileSync(new URL('./ActivityContent.module.css', import.meta.url), 'utf8')
     expect(css).toContain('repeat(auto-fit, minmax(30px, 1fr))')
+    const headingCss = css.match(/\.readerIdentity \{([\s\S]*?)\}/)![1]
+    expect(headingCss).toContain('display: flex')
+    expect(headingCss).toContain('align-items: baseline')
+    expect(headingCss).toContain('flex-wrap: wrap')
     expect(css).toContain('.statementToolbar .statementSelect')
     expect(css).toContain('width: 140px')
     expect(css).not.toContain('width: 240px')

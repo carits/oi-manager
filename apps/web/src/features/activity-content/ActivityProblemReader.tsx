@@ -84,7 +84,7 @@ export function ActivityProblemReader({
         aria-pressed={problem.id === selectedId}
         className={styles.readerProblem}
         title={problem.alias || problem.title}
-        aria-label={`${activityProblemLabel(problem.orderIndex)} · ${problem.alias || problem.title}`}
+        aria-label={`${activityProblemLabel(problem.orderIndex)} - ${problem.alias || problem.title}`}
         onClick={() => onSelect(problem.id)}
       >
         <strong>{activityProblemLabel(problem.orderIndex)}</strong>
@@ -94,8 +94,8 @@ export function ActivityProblemReader({
     content={<article className={styles.readerArticle} data-testid="activity-problem-reader">
       {selected && <>
         <header className={styles.readerIdentity}>
-          <h3>{activityProblemLabel(selected.orderIndex)} · {title}</h3>
-          {source && <div className={styles.readerSource}>{renderValue(source)}</div>}
+          <h3>{activityProblemLabel(selected.orderIndex)} - {title}</h3>
+          {source && <span className={styles.readerSource}>{renderValue(source)}</span>}
         </header>
         <dl className={styles.readerMetadata}>{metadata.map(item => <div key={item.label}>
           <dt>{item.label}</dt><dd>{renderValue(item)}</dd>

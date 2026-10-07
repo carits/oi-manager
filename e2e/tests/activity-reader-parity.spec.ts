@@ -126,6 +126,11 @@ for (const width of [1440, 390]) {
         await expect(chooser).toHaveCount(0)
         await expect(reader.getByRole('heading', { name: '阅读一致性' })).toBeVisible()
         await expect(reader).not.toContainText('这段是题解，不是题面')
+        await expect(reader.locator('header h3')).toHaveText('A - 统一题目')
+        const titleBox = (await reader.locator('header h3').boundingBox())!
+        const sourceBox = (await reader.locator('header > span').boundingBox())!
+        expect(sourceBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
+        expect(Math.max(titleBox.y, sourceBox.y)).toBeLessThan(Math.min(titleBox.y + titleBox.height, sourceBox.y + sourceBox.height))
         await expect(reader.getByRole('navigation', { name: '题面版本' })).toHaveCount(0)
         const document = (await reader.locator('.markdown-content').boundingBox())!
         const article = (await reader.boundingBox())!
