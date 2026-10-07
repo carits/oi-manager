@@ -173,15 +173,15 @@ Judge 遥测由独立仓库写入 `.run/judge-metrics.json`；主平台监控和
 
 ### V2 工作树交付与正式模式
 
-前述发布记录属于已发生的协议 v1 拆仓切换，不是本轮 V2 已部署证明。本轮主树为 `/data/oi-manager-training-contest-unification`，Judge 树为 `/data/oi-manager-judge-replica-v2`；协议 `2.0.0` 已由 workflow `37671020757` 成功发布，WS v2 接受 v1–v2。统筹人已确认 Judge `1.1.0` / 协议 `2.0.0` 精确依赖的真实 registry 锁文件安装与 integrity 固定，以及 Runtime build、全 98 项测试通过；Node ops 最新为 10 项全部通过，取代此前 5 项说明。本次 Node ops 修复只涉及运维脚本与 fixture，没有运行 src 变化，未因此重新构建 Runtime。这些是包发布与工作树验证，不是正式运行注册版本或服务部署证明。实际部署提交及运行注册版本另行核验。
+2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。 主应用运行目录 `/data/oi-manager-response-refactor`，Judge 运行目录 `/data/oi-manager-judge`，协议发布 workflow `37671020757`。实际注册已核验六项基础能力、连接可用、集群 alerts 为空；可选复制能力不在当前模式启用。
 
-独立 Judge PR #1 已合并，origin/main 为 `1b55d1f969770815f42969fb26d2995a20a8f6b4`。这是源码合并事实，不代表该提交已在正式服务运行；本轮不再修改 Judge 文件。
+两仓代码已合入 main 并实际运行上述提交。正式迁移完成后登记 96 个数据槽、784 个对象，重跑只读核验 changed=0；1218 条 Submission、1222 条 JudgeRun 的原字段校验值均保持不变，没有重评或新建正式测试提交。
 
-最新正式部署范围仅同机 `47.99.222.76`，Judge 不迁往其他服务器。本轮拟发布范围仅 split + metadata 与 optional replica 能力；主平台与 Judge 正式保持 `JUDGE_DATA_MODE=legacy_local`，原因是同机不复制数据，不是当前空间不足。现有测试数据和目录不搬迁，沙箱与结果保留，不调用 Judge 重评历史。经用户授权清理 `/data` 历史缓存、Penpot 和旧备份后，最新实测 `/data` 空闲 23 GB、系统盘空闲 21 GB。未来 replicated 仍须满足独立空间审计，不降低 `DATA_SYNC_MIN_FREE_GB` 或关闭校验绕过门禁。V2 能力、隔离测试与未来跨机验收分开记录，本轮没有 replicated 生产启用或跨云 PASS，也尚不记正式部署完成。
+最新正式部署范围仅同机 `47.99.222.76`，Judge 不迁往其他服务器。本轮已发布范围仅 split + metadata 与 optional replica 能力；主平台与 Judge 正式保持 `JUDGE_DATA_MODE=legacy_local`，原因是同机不复制数据，不是当前空间不足。现有测试数据和目录不搬迁，沙箱与结果保留，不调用 Judge 重评历史。经用户授权清理 `/data` 历史缓存、Penpot 和旧备份后，最新实测 `/data` 空闲 23 GB、系统盘空闲 21 GB。未来 replicated 仍须满足独立空间审计，不降低 `DATA_SYNC_MIN_FREE_GB` 或关闭校验绕过门禁。V2 能力、隔离测试与未来跨机验收分开记录，本轮没有 replicated 生产启用或跨云 PASS，不宣称跨机复制验收。
 
-统筹人已确认 Server build PASS、Web 候选构建 PASS（BUILD_ID `mEavPlIe5NioU_tqUwV0P`）。构建证据不包含候选 readiness、Router 提升、正式 BUILD_ID 或运行探针，不据此更新线上部署完成状态。
+Server 最终构建、23 项定向单测、6 项真实 PostgreSQL 集成测试通过；Judge 98 项测试及 10 项节点运维测试通过。API 蓝绿由 3303 提升至 3302，readiness/health、Web 3000 与正式 HTTPS 登录页均为 200。Web 源码未变，保留正式 BUILD_ID `GnDaBhC2KwWDYQQmzVhdc`，未提升候选 `mEavPlIe5NioU_tqUwV0P`。浏览器下载受网络阻塞，未执行页面 E2E；GitHub Documentation 仍受主干未安装 TypeScript 的 CI 问题阻断，未宣称 CI 全绿。
 
-未来获准启用 replicated 时，先验证目标磁盘余量、持久 CAS、只读 rsync/SSH 源、独立同步密钥和固定 known_hosts，再验证断线续传、SHA-256、重连 inventory、缺失/损坏、GC 与四类任务便携程序配置。不要在任务执行中同步数据。placement 默认只规划一个选定目标，不机械全节点复制；比赛预检默认每题一可用 READY。无 READY 的任务保持 QUEUED，不消费 attempt 或候选额度。业务屏障与协议详见 [Judge 架构](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+当前保留的 Web 产物仅验证 legacy_local；未来启用 replicated 前需发布匹配 REPLICATING 契约的 Web 并完成页面验收。未来获准启用 replicated 时，先验证目标磁盘余量、持久 CAS、只读 rsync/SSH 源、独立同步密钥和固定 known_hosts，再验证断线续传、SHA-256、重连 inventory、缺失/损坏、GC 与四类任务便携程序配置。不要在任务执行中同步数据。placement 默认只规划一个选定目标，不机械全节点复制；比赛预检默认每题一可用 READY。无 READY 的任务保持 QUEUED，不消费 attempt 或候选额度。业务屏障与协议详见 [Judge 架构](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。
 
 ### 监控与运行审计职责
 
@@ -189,4 +189,4 @@ Judge 遥测由独立仓库写入 `.run/judge-metrics.json`；主平台监控和
 
 独立 Judge 负责自身 service/go-judge、连接与任务、持久 CAS 空间、复制进度、节点运行审计、节点监控及事故证据。入口是独立仓库 `node scripts/runtime-audit.mjs`、`bash scripts/monitor-node.sh`、`bash scripts/incident-capture.sh`；运行前核对实际发布版本和环境路径，不在开发树误审计生产后宣称开发能力通过。遥测可读不代表新的节点监控 timer、告警通道或跨机部署已安装；安装与故障送达需独立实证。
 
-`docs/STATUS.md` 留待部署负责人在真实发布后更新。本轮不得以文档收口更新线上状态或隐去历史迁移失败。
+真实发布事实已同步 `docs/STATUS.md`。节点 runtime:audit、monitor、sandbox:smoke 均通过，沙箱返回 Accepted 且文件库存 0→0。数据库备份 `/data/backups/oi-manager/automatic/pre-replica-v2-migration-20261008.dump`，旧应用/Judge 产物与环境回滚备份 `/data/backups/oi-manager/replica-v2-release-20261008` 均保留；不隐去旧安装失败或存量质量触发器风险。

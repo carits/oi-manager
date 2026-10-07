@@ -13,7 +13,7 @@ source_of_truth: apps/server/prisma/schema.prisma
 
 联系人和私信域由 `ChatPrivacySetting`、`FriendRequest`、`Friendship`、`UserBlock`、`DirectConversation`、`DirectConversationMember`、`DirectMessage`、`ChatUserEvent`、`ChatReport`、`ChatMaintenanceCursor`、`ChatStickerPack`、`ChatSticker` 和 `ChatStickerImport` 组成。有序用户对和数据库约束保证唯一关系与会话；消息不可编辑，举报先保存独立证据快照，终态满一年后最小化证据并释放可清理消息引用。表情包版本和资源不可变，退役版本继续服务历史消息。
 
-Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理名称承载 placement，不要求全节点复制。Schema 清单代表开发契约，不证明生产迁移已执行；正式保持 legacy_local。唯一模型语义见 [数据模型](../architecture/DATA_MODEL.md#dataset-placement开发分支未部署)，调度与 canonical 契约见 [Judge 与提交](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理名称承载 placement，不要求全节点复制。正式迁移已执行，96 个槽登记元数据；正式保持 legacy_local，未创建复制放置记录。唯一模型语义见 [数据模型](../architecture/DATA_MODEL.md#dataset-placement)，调度与 canonical 契约见 [Judge 与提交](../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。
 
 | 模型 | 说明 |
 |---|---|

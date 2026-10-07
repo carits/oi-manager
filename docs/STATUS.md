@@ -38,6 +38,8 @@ PID、当前蓝绿槽或统计数量。
 
 ## 最近发布
 
+- **2026-10-08 Dataset V2 同机拆分部署**：2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。 主应用 `/data/oi-manager-response-refactor`、Judge `/data/oi-manager-judge`。正式迁移及 96 槽/784 对象元数据登记完成，1218 条提交、1222 条 JudgeRun 校验值不变；没有重评、迁移测试文件或新建正式测试提交。Server 构建、23 项单测、6 项真实数据库集成，Judge 98 项测试/10 项运维、严格双安装路径、文档与架构检查通过。集群无告警、节点审计/监控及沙箱冒烟通过，HTTPS/API 健康；Web 保留 `GnDaBhC2KwWDYQQmzVhdc`。浏览器 E2E 未执行、GitHub Documentation 仍有缺 TypeScript 的基线问题；replicated 未启用，启用前须发布匹配契约的 Web 并验收。两处旧质量触发器风险保留，未宣称该流程或跨机全面验收。
+
 - **2026-10-08 Judge 独立仓库发布**：PR #16 合入 main，应用合并提交 `1c66e86b`；独立运行仓库 `carits/oi-manager-judge` 部署提交 `73dcaaf`（运行版本 1.0.1），固定协议包 1.0.0 / WebSocket 协议版本 1。主应用目录仍为 `/data/oi-manager-response-refactor`，Judge 单元已切换至 `/data/oi-manager-judge`，保留原测试数据目录和 go-judge 容器。旧 API drain 剩余任务 0，新 Judge 注册和消费、独立遥测写入正常。Server 构建和工作树依赖检查通过；Web 候选与正式发布探针通过，当前构建 `GnDaBhC2KwWDYQQmzVhdc`。不修改 Schema、不执行迁移、不重评历史提交。GitHub Documentation 因未安装 TypeScript、UI E2E 因原有活动表格门禁失败，未宣称 CI 全绿；远端文档门禁已通过。
 
 - **2026-10-08 活动评测用户与头像发布**：应用提交 `d7579807` 已合入 main 并发布，评测人员表头改为“用户”，比赛提交传递真实账号头像，缺失头像使用 32px 居中首字圆形。9 项定向测试、Server/Web 类型检查及构建、文档影响与语言检查通过；候选 `3200`、正式 `3000`、HTTPS 登录页、API 健康与 readiness、新构建 `I8y9HZ6xoPzeK0X908Kzv` 均核对通过，已发布 CSS 与运行时头像契约确认命中。上一版 Web/API 产物保留，无数据库迁移；按用户要求不重跑无关 E2E 或聊天探针，未完成目标校园账号的真实页面验收。

@@ -61,7 +61,7 @@ flowchart LR
 - Contest/ContestProblem 是比赛发现、跨领域查询和命令定位的唯一入口；Contest.publicId 承担数字路由。ContestProblem 保存实际 Stable 槽的 hash/fence/reader 身份。
 - Submission 只保存提交意图和 Contest/ContestProblem 身份；JudgeRun/JudgeAttempt 保存执行结果与实际槽快照。
 
-### Dataset placement（开发分支，未部署）
+### Dataset placement
 
 - `ProblemTestSetSlot.datasetManifestHash/datasetObjectCount/datasetTotalBytes` 描述当前槽的 canonical 数据集；旧模式允许为空，不从目录名推断身份。`ProblemTestSetWriter` 保存目标 `datasetManifestHash/datasetManifest`，增加 `REPLICATING` 阶段，旧槽在复制期间仍可读。
 - `JudgeNode` 持久化 judgeId、启停、Stable/Evolving 授权、contestEligible、draining、连接身份、运行/协议版本、能力与 lastSeenAt；连接与授权均需在调度时复核。
@@ -69,9 +69,9 @@ flowchart LR
 - 默认只规划一个选定目标；副本表不是全节点复制要求，也不是业务历史版本表。比赛默认每题一可用 READY。Manifest 与 CAS 可暂存待写入或 promotion 捕获内容，不增加第三个业务槽。
 - Quality 的 immutable `inputSnapshot.testSet` 可保存 `datasetManifestHash` 与便携程序配置；promotion 按原捕获图、fence、配置和 manifest 验证，不猜当前槽。旧快照不改写、不补猜 hash，也不因新增字段改变 legacy 幂等指纹。
 
-Canonical 契约、任务领取与 Reader/Writer 屏障的唯一说明见 [Judge 与提交](JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。本轮未执行生产迁移；空库与存量库的不同安装路径见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。
+Canonical 契约、任务领取与 Reader/Writer 屏障的唯一说明见 [Judge 与提交](JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。正式迁移 `20261008183000_judge_dataset_replicas` 已执行，96 个槽完成元数据登记；原有提交与评测记录校验值不变。空库与存量库的不同安装路径见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。
 
-数据库安装阻塞不能通过修改历史结构来掩盖：旧 baseline 的 empty bootstrap 曾在 `20260925` 迁移的 drop_constraint 阶段失败。Goodall 已使用仓库官方生成器创建新的不可变 `20261008_judge_dataset_v2` baseline，保留历史 migration、校验和与旧 baseline，`current.json` 仅切换 epoch 指针。2026-10-08 已核验严格空库 bootstrap 与真实备份恢复升级均 PASS，完整规范结构签名相同；实际计数、签名与日志依据见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。这是隔离安装路径验收，不是生产迁移或服务部署，也不将新 baseline 成功解释为历史全链成功。
+数据库安装阻塞不能通过修改历史结构来掩盖：旧 baseline 的 empty bootstrap 曾在 `20260925` 迁移的 drop_constraint 阶段失败。Goodall 已使用仓库官方生成器创建新的不可变 `20261008_judge_dataset_v2` baseline，保留历史 migration、校验和与旧 baseline，`current.json` 仅切换 epoch 指针。2026-10-08 已核验严格空库 bootstrap 与真实备份恢复升级均 PASS，完整规范结构签名相同；实际计数、签名与日志依据见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。隔离安装路径与实际生产迁移分别记录；新 baseline 成功不解释为历史全链成功。
 
 首个未发布候选的 empty bootstrap 曾失败：生成时使用的 bootstrap supplement 的 `BlogReference_target_shape_check` 引用了已删除的 `problemRevisionId/trainingId`。Goodall 已按 rehearsal 与现有正式 migration 的实际约束同步安装补充模板，不改历史 migration、旧 baseline 或业务接口。失败的未发布候选仅暂存 `.run`，不发布；正确候选重生成后已通过两条安装路径与完整规范结构签名核验。历史失败证据保留，安装通过不消除下述存量业务风险。
 
@@ -79,7 +79,7 @@ Canonical 契约、任务领取与 Reader/Writer 屏障的唯一说明见 [Judge
 
 Godel 核对失败候选的安装补充模板，确认还多出已退役 CHECK、4 个 trigger 与 2 个 function，缺少 5 个 CHECK、3 个 partial index 及一个现有孤立函数；其中 SolutionVersion 的 immutable function 沿用旧 Revision 字段，与已应用的 slot 迁移定义不一致。Goodall 已仅将 bootstrap 同步到已经应用的结构，不改历史 migration 或业务接口。孤立函数也纳入完整规范结构签名，本次核验未删减签名项绕过差异。
 
-校准前最后三项严格签名差异为：`ContestInvitation.updatedAt` 的模板缺少存量已有的 `CURRENT_TIMESTAMP` 默认；`TrainingRoundLifecycle` 的 PAUSED/ENDED 顺序与存量不一致；`Contest_publicId_seq` 初装元数据为 int32、存量为 bigint。Goodall 已仅按存量校准 Schema 默认、枚举顺序和 bootstrap 序列元数据，不改变业务字段类型、题号规则、历史 migration 或签名脚本。序列元数据校准不等于修改 Contest.publicId 字段类型；校准后完整签名对比 PASS，生产迁移与部署尚未发生。
+校准前最后三项严格签名差异为：`ContestInvitation.updatedAt` 的模板缺少存量已有的 `CURRENT_TIMESTAMP` 默认；`TrainingRoundLifecycle` 的 PAUSED/ENDED 顺序与存量不一致；`Contest_publicId_seq` 初装元数据为 int32、存量为 bigint。Goodall 已仅按存量校准 Schema 默认、枚举顺序和 bootstrap 序列元数据，不改变业务字段类型、题号规则、历史 migration 或签名脚本。序列元数据校准不等于修改 Contest.publicId 字段类型；校准后完整签名对比 PASS，随后已执行获准的正式迁移与同机部署；未改变现有业务字段或历史结果。
 
 两个现有核验库与模板共同保留的 `enforce_data_product_binding_immutable` 引用 `DataProduct.revisionId`，`prevent_quality_job_input_mutation` 引用 `QualityEvaluationJob.revisionId`。它们是本轮不修的存量风险，不是模板多余项，不能借安装同步删除或改写。结构对齐不代表这些业务更新已验收，更不是全面业务验收；后续启用复制质量流程前须另行处理并定向验收。此次线上 `legacy_local` 发布不新启用 quality 功能。
 

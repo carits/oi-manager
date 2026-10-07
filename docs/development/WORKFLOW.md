@@ -246,8 +246,8 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 
 ### V2 有界交付
 
-主树 `/data/oi-manager-training-contest-unification` 与 Judge 树 `/data/oi-manager-judge-replica-v2` 分别维护实现、依赖和测试。协议 `2.0.0` 已由 workflow `37671020757` 成功发布；统筹人已确认 Judge `1.1.0` 的精确协议依赖、真实 registry 锁文件与 integrity，Runtime build、全部 98 项测试通过。Node ops 最新 10 项全部通过，取代原 5 项说明；此次修复只涉及运维脚本与 fixture，没有运行 src 变化，未重新构建 Runtime。不用开发链接代替该证据，也不将其当作生产升级。后续发布与锁文件由统筹人处理。定向协议测试和 `replica-aux-locality` mock 测试不启动正式数据库、不消费正式队列；共享重型构建按约定串行，不以全 Server tsc 代替局部验证。
+开发树 `/data/oi-manager-training-contest-unification` 与 `/data/oi-manager-judge-replica-v2` 分别维护实现和依赖；正式目录及实际同机部署证据见部署手册。协议 `2.0.0` 已由 workflow `37671020757` 发布并以真实 registry 安装，Judge `1.1.0` 固定精确依赖与 integrity。最终 Server 构建、23 项定向单测、6 项真实 PostgreSQL 集成，Judge 构建、98 项测试、10 项节点运维均通过；隔离测试不消费正式队列，构建串行执行。
 
 新 Dataset Placement 方案的讨论不自动授权改模型或机械改名；已有 Replica 表承载 placement。默认规划一个选定目标、比赛每题一可用 READY，具体契约只维护在 Judge primaryDoc。模板拆分 P2 不在本轮范围。
 
-正式范围仅 `47.99.222.76` 同机的 split + metadata 与 optional replica 能力；因同机不复制数据保持 `legacy_local`，不是以当前空间不足作为理由，现有数据不搬迁。代码通过与生产部署、replicated 启用、跨云验收是不同证据。不得降低空间阈值强行启用，也不重评历史。STATUS 只在真实部署后由部署负责人更新；本轮文档和定向测试不触发提交、publish、迁移或服务部署。
+正式范围仅 `47.99.222.76` 同机的 split + metadata 与 optional replica 能力；因同机不复制数据保持 `legacy_local`，不是以当前空间不足作为理由，现有数据不搬迁。代码通过与生产部署、replicated 启用、跨云验收是不同证据。不得降低空间阈值强行启用，也不重评历史。此次已获准合并与同机部署，STATUS 已按真实证据更新；后续文档单独提交不重建或重启未变化的应用源码。

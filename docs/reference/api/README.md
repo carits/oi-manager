@@ -27,11 +27,11 @@ Runtime Schema；AI 输入检查生成/修复可携带关联编号，原请求�
 
 程序创建、版本创建、输入规则创建、编译与运行规则检查支持请求编号；检查读取的 `requestId` 查询参数仅筛选同题同程序版本的原任务。草稿初次保存使用原编辑版本 `0`，后续使用读取到的原版本，不因后台刷新自动重置。
 
-Dataset V2 控制面（开发分支，未部署）：新增三个 admin/data GET 要求登录且 accountRole 为 super_admin/platform_admin，响应为 `{success:true,data}`，非管理员 403，内部故障返回 500 与固定安全消息。cluster 返回 schemaVersion、timestamp、dataMode、alerts、queuedRuns、waitingForDataReplica、nodes、slots 与 replicas；BigInt 字节值序列化为十进制字符串。管理员 current 返回当前有 manifest 的槽清单，不返回对象字节。比赛 infrastructure-readiness 返回 `{ready,blockers}`；replicated 下每题至少一个符合比赛资格的可用 Stable READY，缺 eligible 节点或 hash/graph 不匹配会阻断，不要求所有节点 READY。legacy_local 不以 replica 缺失阻断，但此结果不是整个比赛发布就绪证明。
+Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求登录且 accountRole 为 super_admin/platform_admin，响应为 `{success:true,data}`，非管理员 403，内部故障返回 500 与固定安全消息。cluster 返回 schemaVersion、timestamp、dataMode、alerts、queuedRuns、waitingForDataReplica、nodes、slots 与 replicas；BigInt 字节值序列化为十进制字符串。管理员 current 返回当前有 manifest 的槽清单，不返回对象字节。比赛 infrastructure-readiness 返回 `{ready,blockers}`；replicated 下每题至少一个符合比赛资格的可用 Stable READY，缺 eligible 节点或 hash/graph 不匹配会阻断，不要求所有节点 READY。legacy_local 不以 replica 缺失阻断，但此结果不是整个比赛发布就绪证明。
 
 节点 `GET /api/judge/datasets/current` 要求 `Authorization: Bearer <JUDGE_TOKEN>` 与 `X-OI-Judge-ID`，不接受用户 JWT；节点必须 enabled 并具备 dataset_replication_v1。query `slots` 是逗号分隔的 STABLE/EVOLVING，默认 STABLE，返回 `{complete:true,plans}`，每个 plan 包含 replicaId、problemId、slot、manifest。按槽授权过滤，并幂等调用默认单目标 placement 规划；仅返回本节点已有放置记录的计划，可能为空，不是纯只读请求或全库导出。错误为 401 JUDGE_SERVICE_UNAUTHORIZED、403 JUDGE_NODE_REQUIRED/JUDGE_NODE_UNAVAILABLE、400 DATASET_SLOT_INVALID、503 JUDGE_CONTROL_UNAVAILABLE/DATASET_CONTROL_UNAVAILABLE；禁止在日志输出密钥。
 
-这些端点不提供源码、同步密钥或测试对象下载，不创建 Judge attempt 或重评历史。它们不是新模型或新部署已启用的证据；正式仍 legacy_local，核心职责与策略只维护在 [Judge primaryDoc](../../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+这些端点不提供源码、同步密钥或测试对象下载，不创建 Judge attempt 或重评历史。两个管理员清单接口已实测 200；匿名访问和用户 Cookie 访问机器接口均为 401。正式仍 legacy_local，核心职责与策略只维护在 [Judge primaryDoc](../../architecture/JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

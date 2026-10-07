@@ -5,20 +5,20 @@ last_verified: 2026-10-08
 source_of_truth: Git history
 ---
 
-## 2026-10-08 Dataset V2 工作树交付（未部署）
+## 2026-10-08 Dataset V2 同机部署
 
 - 协议源码升至 `2.0.0`，WS v2 接受 1–2，保留 v1 六项基础能力，复制能力可选；新增 canonical Dataset Manifest、同步状态与重连对账契约。Manifest 仅含 input/output，程序资产通过便携源码快照传递。
 - 新增持久 CAS 与 placement/READY 调度能力；现有 Replica 表承载放置记录，默认只规划一个选定目标，比赛每题至少一可用 READY，不要求全节点复制。Writer 在 REPLICATING 期间保留旧槽可读，达到 READY 后再 drain 并原子切换。
 - Candidate/Quality 领取前过滤本节点 READY；缺数据保持 QUEUED，不消费 attempt、额度或候选基准。Quality promotion 固定捕获 manifest 与程序配置，不猜 current hash，不触发历史重评。
 - 主平台与独立 Judge 拆分运行监控、审计和事故取证职责；同步实际 primaryDoc、开发流程及两端运行文档。本轮协议与辅助任务定向测试不替代真实数据库、部署或跨云验收。
-- 协议 workflow `37671020757` 已成功发布 `2.0.0`；统筹人确认独立 Judge `1.1.0` 的精确协议依赖、registry 锁文件/integrity，以及 Runtime build、全 98 项测试通过。Node ops 最新全 10 项 PASS；本次修复只涉及运维脚本与 fixture，没有运行 src 变化，未重新构建 Runtime。这不代表正式服务部署完成。
-- 正式范围仅同机 `47.99.222.76` 的 split + metadata 与 optional replica 能力，因同机不复制数据保持 `legacy_local`，现有文件不搬迁。经用户授权清理历史缓存、Penpot 与旧备份后，实测 `/data` 空闲 23 GB、系统盘 21 GB；不沿用旧空间不足理由。实际部署由统筹人处理，STATUS 等真实部署后更新；此前 v1 部署记录不作为 V2 上线证明。
+- 协议 workflow `37671020757` 已成功发布 `2.0.0`；统筹人确认独立 Judge `1.1.0` 的精确协议依赖、registry 锁文件/integrity，以及 Runtime build、全 98 项测试通过。Node ops 最新全 10 项 PASS；本次修复只涉及运维脚本与 fixture，没有运行 src 变化，未重新构建 Runtime。2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。
+- 正式范围仅同机 `47.99.222.76` 的 split + metadata 与 optional replica 能力，因同机不复制数据保持 `legacy_local`，现有文件不搬迁。经用户授权清理历史缓存、Penpot 与旧备份后，实测 `/data` 空闲 23 GB、系统盘 21 GB；不沿用旧空间不足理由。两仓 main 已合并并实际部署，运行与迁移证据同步 STATUS；此前 v1 记录不作为 V2 上线证明。
 - 披露旧 baseline 的 empty bootstrap 在 `20260925` drop_constraint 阶段失败。Goodall 已用官方生成器创建新不可变 `20261008_judge_dataset_v2` baseline，历史 migration/校验和与旧 baseline 不修改，current.json 只切 epoch 指针。新 baseline 成功不解释为历史全链成功。
 - 首个未发布候选 empty bootstrap 曾被生成时的 supplement `BlogReference_target_shape_check` 阻断：约束引用了已删除的 `problemRevisionId/trainingId`。Goodall 仅按 rehearsal 与现有正式 migration 的实际约束修安装补充模板，不改历史 migration、旧 baseline 或业务接口。失败的未发布候选只暂存 `.run`、不发布；正确 candidate 重生成后已通过两条安装路径与规范结构签名复验，历史失败证据保留。
 - Godel 进一步确认安装模板多出已退役 CHECK、4 个 trigger、2 个 function，缺少 5 个 CHECK、3 个 partial index 与一个现有孤立函数；SolutionVersion immutable function 的旧 Revision 字段与正式 slot 迁移不一致。安装模板只同步已应用结构，full signature 仍必须相同，不改历史 migration 或业务接口。
 - 校准前最后三项严格签名差异是 updatedAt 默认、枚举顺序和序列元数据：ContestInvitation.updatedAt 缺存量 CURRENT_TIMESTAMP，TrainingRoundLifecycle 的 PAUSED/ENDED 顺序不同，Contest_publicId_seq 初装 int32/存量 bigint。Goodall 已仅校准安装定义到存量，不改业务字段类型、题号规则、历史 migration 或签名脚本。
-- 严格空库 bootstrap 与真实备份恢复升级现已 PASS，完整签名相同、schema_match=true、exit_code=0；计数、签名和日志依据见 [部署手册](operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。这是隔离安装路径验收，不是生产 migration 或部署，不改 STATUS；本次验证事实冻结。
-- 独立 Judge PR #1 已合并，origin/main 为 `1b55d1f969770815f42969fb26d2995a20a8f6b4`；不代表已上线，本轮不再修改 Judge 文件。
+- 严格空库 bootstrap 与真实备份恢复升级现已 PASS，完整签名相同、schema_match=true、exit_code=0；计数、签名和日志依据见 [部署手册](operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。这是隔离安装路径验收；随后另行完成正式 migration、元数据登记和运行核验。
+- 独立 Judge PR #1 已合并，origin/main 为 `1b55d1f969770815f42969fb26d2995a20a8f6b4`；该运行版本现已在同机发布，复制模式未启用。
 - 明示两库与模板共同保留的 DataProduct/QualityEvaluationJob 旧 revisionId 函数为本轮不修的存量风险；结构对齐不代表相关业务更新或全面业务验收。此次线上 legacy_local 不新启用 quality 功能，复制质量流程后续启用前另行处理并验收。
 
 ## 2026-10-08 Judge 独立部署收尾

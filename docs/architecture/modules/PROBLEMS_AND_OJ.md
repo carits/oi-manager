@@ -222,7 +222,7 @@ L1（24 个代表簇）、L2（最多 96 个）和 Holdout（最多 256 个）�
 
 ## Replicated 辅助任务与捕获
 
-本节为开发分支能力，正式仍使用 `legacy_local`；协议、placement 与 READY 定义见 [Judge 与提交](../JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置开发分支未部署)。
+本节能力已随同机拆分部署，复制模式尚未开启；正式使用 `legacy_local`；协议、placement 与 READY 定义见 [Judge 与提交](../JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。
 
 Candidate 在 SQL 领取前按本节点与当前 Evolving 槽 manifest 过滤 READY，事务锁内再次复核。无 READY 保持 QUEUED，不获取 Reader、不改变候选基准、不消费 Evaluation Budget、不增加 attempt。Quality 同样在领取前过滤，不把缺数据作为一次已领取后的 infra 失败。
 
