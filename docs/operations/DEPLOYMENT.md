@@ -2,7 +2,7 @@
 status: current
 audience: operations
 last_verified: 2026-10-07
-source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
+source_of_truth: deploy/systemd and deploy/multinode, release scripts, offline invariant audits and scheduler services
 ---
 
 # 部署与回滚
@@ -39,7 +39,7 @@ Router 活动端口由 `.run/api-active-upstream` 原子文件决定，只接受
 
 部署顺序：安装并校验固定 Node 与 go-judge 制品；构建新环境代码并通过文件分发测试和文档/架构门禁；
 以不可变 baseline 初始化独立空库 `oi_manager_new` 并执行后续 migration；初始化唯一随机密码管理员；
-配置 loopback 服务、受限节点 SSH 通道与自签 IP HTTPS；启动主服务和两台 Judge；分别验证两节点普通
+配置 loopback 服务、受限节点 SSH 通道与临时 HTTPS；启动主服务后签发公开受信任的 IP 证书，启动两台 Judge；分别验证两节点普通
 提交、Checker、文件缓存复用与基础设施错误；最后创建并校验数据库/资源的本机备份。
 
 源码工作树位于 `/data/oi-manager/source`，可回滚发布位于 `/data/oi-manager/releases`，配置位于
@@ -47,7 +47,8 @@ Router 活动端口由 `.run/api-active-upstream` 原子文件决定，只接受
 Judge 使用 `/data/oi-judge/cache` 与 `/data/oi-judge/work`，没有正式存储写入凭据。
 Node 为受限的 `/opt/oi-manager/runtime` 部署运行时，不安装全局项目依赖。
 
-无域名时访问 `https://121.43.231.173`，浏览器须信任自签 IP 证书；禁止禁用 Judge 的 TLS/SSH 主机校验。
+无域名时访问 `https://121.43.231.173`。主机采用 Let's Encrypt `shortlived` IP 证书，签发前自签证书仅用于
+初始化；不要把浏览器证书警告当作部署验收通过。禁止禁用 Judge 的 TLS/SSH 主机校验。
 数据库、Web/API、go-judge 和转发端口仅监听 loopback；公网只允许 SSH 与 HTTPS 入口。
 网络无法访问 Docker Hub 时，使用 Ubuntu 官方 PostgreSQL 包和官方 go-judge 发布制品，以 systemd
 管理原生服务；编译执行仍在 go-judge 的 namespace/cgroup 沙箱中完成，禁止本地开发 fallback。
@@ -62,6 +63,25 @@ Node 为受限的 `/opt/oi-manager/runtime` 部署运行时，不安装全局项
 数量使用单条结构化查询保存，成功后只清理该验证库。该检查不代表异机完整应用恢复演练。
 `oi-manager-new-backup.timer` 每天北京时间 03:30 运行。备份保存在 `/data/oi-manager/backups/automatic`，
 本次尚未启用自动删除策略，须监控容量并另行确定保留周期；未建立异机备份或完成旧站切换。
+
+### 无域名的受信任 IP HTTPS
+
+[Let's Encrypt 官方说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot.html)支持公开 IP SAN，
+IP 证书采用约六天的有效期，必须自动续期。Ubuntu 22.04 自带旧版 Certbot 不适用；本新主机在
+`/opt/oi-manager/runtime/certbot` 的独立 Python 3.10 venv 中固定安装 Certbot 5.8.0，依赖清单保存于
+同目录 `installed-requirements.txt`，不改变系统 Python 包。
+
+Nginx 80 端口仅为 `/.well-known/acme-challenge/` 提供 `/var/www/oi-manager-acme` 文件，其余 HTTP
+仍跳转 HTTPS。初始化后执行 `deploy/multinode/configure-public-ip-tls.sh`，证书保存在
+`/etc/letsencrypt/live/oi-manager-ip`，Nginx 读取 `fullchain.pem` 和 `privkey.pem`。签发在不中断应用的
+webroot 模式完成，配置验证失败恢复原 Nginx 文件；原自签证书仅留作受限回退副本。
+
+`oi-manager-ip-cert-renew.timer` 每六小时检查一次，最多随机延迟十分钟；Certbot 在接近到期或 CA
+给定续期窗口时更新，成功后 root 所有的 deploy hook 先 `nginx -t`，再 reload。续期演练使用
+`certbot renew --cert-name oi-manager-ip --dry-run --run-deploy-hooks --no-random-sleep-on-renew`，
+演练的暂存证书不得替换线上证书。失败见 `journalctl -u oi-manager-ip-cert-renew.service` 和
+`/var/log/letsencrypt`；续期告警的异机通知仍未配置。ACME 账户和证书状态属于 `/etc/letsencrypt`，
+不在现有 `config.tar.gz` 中；恢复主机时需另行保存该 root 受限目录或重新签发。
 
 ### 本次验收与后续计划
 

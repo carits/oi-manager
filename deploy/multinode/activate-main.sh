@@ -37,7 +37,16 @@ set +a
 install -d -m 0700 /data/oi-manager/config/tls
 openssl req -x509 -newkey rsa:3072 -sha256 -days 365 -nodes -keyout /data/oi-manager/config/tls/ip.key -out /data/oi-manager/config/tls/ip.crt -subj /CN=121.43.231.173 -addext subjectAltName=IP:121.43.231.173 2>/dev/null
 chmod 0600 /data/oi-manager/config/tls/ip.key
-install -m 0644 "$source_root/deploy/multinode/nginx-main.conf" /etc/nginx/sites-available/oi-manager
+install -d -m 0755 /var/www/oi-manager-acme/.well-known/acme-challenge
+if [[ -s /etc/letsencrypt/live/oi-manager-ip/fullchain.pem ]]; then
+  install -m 0644 "$source_root/deploy/multinode/nginx-main.conf" /etc/nginx/sites-available/oi-manager
+else
+  # 新机仅在签发前使用临时自签证书；随后必须完成公开 IP 证书配置。
+  sed -e 's|/etc/letsencrypt/live/oi-manager-ip/fullchain.pem|/data/oi-manager/config/tls/ip.crt|' \
+      -e 's|/etc/letsencrypt/live/oi-manager-ip/privkey.pem|/data/oi-manager/config/tls/ip.key|' \
+      "$source_root/deploy/multinode/nginx-main.conf" >/etc/nginx/sites-available/oi-manager
+  chmod 0644 /etc/nginx/sites-available/oi-manager
+fi
 if [[ -L /etc/nginx/sites-enabled/default ]]; then mv /etc/nginx/sites-enabled/default /data/oi-manager/backups/nginx-default-link; fi
 ln -s /etc/nginx/sites-available/oi-manager /etc/nginx/sites-enabled/oi-manager
 nginx -t
