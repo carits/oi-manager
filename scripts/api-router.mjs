@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
 import http from 'node:http'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+if (process.env.RELEASE_MANIFEST_PATH) {
+  const require = createRequire(import.meta.url)
+  const directory = path.dirname(fileURLToPath(import.meta.url))
+  const identityModule = fs.existsSync(path.join(directory, 'runtime-identity.cjs')) ? path.join(directory, 'runtime-identity.cjs') : path.join(directory, '../packages/shared/dist/runtime-identity.js')
+  const { captureRuntimeIdentity, publishRuntimeIdentity } = require(identityModule)
+  publishRuntimeIdentity(captureRuntimeIdentity('router'))
+}
 
 const host = process.env.API_ROUTER_HOST || '127.0.0.1'
 const port = Number.parseInt(process.env.API_ROUTER_PORT || '3002', 10)

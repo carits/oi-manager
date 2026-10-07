@@ -6,6 +6,10 @@ node_modules
 .next-e2e
 dist
 build
+build-ops
+.release-package*
+__pycache__/
+*.pyc
 *.tsbuildinfo
 
 # Database

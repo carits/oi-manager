@@ -9,12 +9,13 @@
  */
 
 import WebSocket from 'ws'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { config } from './config'
 import { judge } from './judge'
 import { judgeHack } from './hack'
 import type { HackMessage, HackResultMessage, JudgeMessage, JudgeRequest, ResultMessage, RegisterMessage, WSMessage } from './types'
 import { getClientHeartbeatReply } from './protocol'
-import { judgeTelemetry } from './telemetry'
+import { judgeTelemetry, type TaskType } from './telemetry'
 import { generateTestdata } from './data-generation'
 import type { DataGenerationMessage, DataGenerationResultMessage } from './types'
 import type { JudgeProgramVerificationMessage, JudgeProgramVerificationResultMessage } from './types'
@@ -40,6 +41,7 @@ class JudgeClient {
   private isConnected = false
   private isAuthenticated = false
   private judgeId: string | null = null
+  private readonly deliveryContext = new AsyncLocalStorage<{ id: string; socket: WebSocket }>()
 
   connect() {
     const url = `${config.backendUrl}/ws/judge`
@@ -71,7 +73,22 @@ class JudgeClient {
     this.ws.on('message', async (data: Buffer) => {
       try {
         const msg: WSMessage = JSON.parse(data.toString())
-        await this.handleMessage(msg)
+        const taskTypes: Record<string, TaskType> = { judge: 'submission', hack: 'hack', data_generation: 'data_generation', candidate_evaluation: 'candidate_evaluation', judge_program_verification: 'judge_program_verification', quality_evaluation_verification: 'quality_evaluation_verification' }
+        const type = taskTypes[msg.type]
+        const id = msg.payload?.opsDeliveryId
+        if (type && typeof id === 'string') {
+          const socket = this.ws!
+          judgeTelemetry.beginDelivery(id, type)
+          const startedAt = type === 'submission' || type === 'hack' ? null : judgeTelemetry.startTask(type)
+          await this.deliveryContext.run({ id, socket }, async () => {
+            try { await this.handleMessage(msg) }
+            catch (error) { socket.close(1011, 'task infrastructure unavailable'); throw error }
+            finally {
+              if (startedAt !== null) judgeTelemetry.finishTask(type, socket.readyState === WebSocket.OPEN ? 'finished' : 'infrastructure_retry', startedAt)
+              if (socket.readyState !== WebSocket.OPEN || socket !== this.ws) judgeTelemetry.acknowledge(id)
+            }
+          })
+        } else await this.handleMessage(msg)
       } catch (e: any) {
         judgeTelemetry.increment('message.parse_failed')
         console.error('[Judge] Failed to parse message:', e.message)
@@ -85,6 +102,7 @@ class JudgeClient {
       this.judgeId = null
       this.stopHeartbeat()
       judgeTelemetry.setConnection(false)
+      judgeTelemetry.abandonAcknowledgments()
       this.scheduleReconnect()
     })
 
@@ -100,6 +118,8 @@ class JudgeClient {
       type: 'register',
       payload: {
         judgeId: config.judgeId,
+        opsProtocolVersion: 1,
+        runtime: { releaseId: judgeTelemetry.snapshot().runtime.releaseId, commitSha: judgeTelemetry.snapshot().runtime.commitSha, componentHash: judgeTelemetry.snapshot().runtime.componentHash },
         languages: ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3']
       }
     }
@@ -107,6 +127,18 @@ class JudgeClient {
   }
 
   private async handleMessage(msg: WSMessage) {
+    if (msg.type === 'result_ack') {
+      if (msg.payload?.schemaVersion === 1 && typeof msg.payload?.opsDeliveryId === 'string') judgeTelemetry.acknowledge(msg.payload.opsDeliveryId)
+      this.sendExecutionState()
+      return
+    }
+    if (msg.type === 'node_control') {
+      if (msg.payload?.schemaVersion === 1 && typeof msg.payload?.paused === 'boolean' && typeof msg.payload?.generation === 'string') {
+        judgeTelemetry.setControl(msg.payload.paused, msg.payload.generation)
+        this.sendExecutionState()
+      }
+      return
+    }
     const payload = msg.payload as { assets?: JudgeAssetManifest; testdataPath?: string } | undefined
     if (payload?.assets) {
       try {
@@ -118,6 +150,8 @@ class JudgeClient {
         return
       }
     }
+    const context = this.deliveryContext.getStore()
+    if (context) judgeTelemetry.setStage(context.id, 'executing')
     judgeTelemetry.noteMessage()
     const heartbeatReply = getClientHeartbeatReply(msg.type)
     if (heartbeatReply !== undefined) {
@@ -146,6 +180,7 @@ class JudgeClient {
         // 服务端确认注册成功
         this.judgeId = msg.payload?.judgeId || config.judgeId
         judgeTelemetry.setJudgeId(this.judgeId || config.judgeId)
+        judgeTelemetry.setCapacity(config.maxConcurrent)
         console.log('[Judge] Registration confirmed, judgeId:', this.judgeId)
         // 注册成功后发送 start 消息启动服务端 Consumer
         this.send({
@@ -310,9 +345,19 @@ class JudgeClient {
   }
 
   private send(msg: WSMessage) {
+    const context = this.deliveryContext.getStore()
+    if (context && ['result', 'hack_result', 'data_generation_result', 'candidate_evaluation_result', 'judge_program_verification_result', 'quality_evaluation_verification_result'].includes(msg.type)) {
+      if (context.socket !== this.ws || context.socket.readyState !== WebSocket.OPEN) { judgeTelemetry.acknowledge(context.id); return }
+      msg = { ...msg, payload: { ...msg.payload, opsDeliveryId: context.id } }
+      judgeTelemetry.setStage(context.id, 'awaiting_ack')
+    }
     if (this.ws && this.isConnected) {
       this.ws.send(JSON.stringify(msg))
     }
+  }
+
+  private sendExecutionState() {
+    this.send({ type: 'node_state', payload: { schemaVersion: 1, ...judgeTelemetry.executionSummary(), generation: judgeTelemetry.snapshot().control?.generation || 'unknown' } })
   }
 
   private startHeartbeat() {

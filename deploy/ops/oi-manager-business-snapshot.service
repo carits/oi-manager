@@ -1,0 +1,20 @@
+[Unit]
+Description=OI Manager bounded business telemetry
+After=postgresql.service
+[Service]
+Type=oneshot
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/slots/worker
+EnvironmentFile=/data/oi-manager/config/server.env
+Environment=OPS_TELEMETRY_DIR=/var/lib/oi-manager-ops-readable
+Environment=OPERATIONAL_STATE_PATH=/var/lib/oi-manager/operational-state.json
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/slots/worker/build-ops/scripts/collect-operational-state.js
+TimeoutStartSec=30s
+MemoryMax=256M
+CPUQuota=20%
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oi-manager /var/lib/oi-manager-ops-readable

@@ -12,6 +12,9 @@ import logger from './logger'
 import { getRuntimeEventSummary, resetRuntimeTelemetry } from './runtimeTelemetry'
 import { chatMetrics } from '../modules/chat/chat-metrics'
 import { trainingMetrics } from '../modules/training-engine/training-metrics'
+import crypto from 'node:crypto'
+import { captureRuntimeIdentity } from '@oi-manager/shared/runtime-identity'
+import { publishOpsTelemetry } from '@oi-manager/shared/ops-telemetry'
 
 interface EndpointMetric {
   count: number
@@ -42,6 +45,8 @@ interface ExternalCallMetric {
 }
 
 interface EndpointSummary {
+  sampleCount: number
+  truncated: boolean
   endpoint: string
   count: number
   avgMs: number
@@ -104,7 +109,9 @@ function normalizePath(method: string, path: string): string {
 export interface MetricsSnapshot {
   schemaVersion: 2
   generatedAt: string
-  window: { startedAt: string; durationSeconds: number }
+  window: { startedAt: string; durationSeconds: number; id: string; completed: boolean }
+  lastCompletedWindow: unknown
+  runtime: ReturnType<typeof captureRuntimeIdentity>
   instance: { pid: number; port: string; appEnv: string; nodeEnv: string }
   process: {
     uptimeSeconds: number
@@ -126,12 +133,16 @@ export interface MetricsSnapshot {
 }
 
 export class MetricsCollector {
+  private runtime = captureRuntimeIdentity('server')
+  private windowId = crypto.randomUUID()
+  private lastCompletedWindow: unknown = null
   private endpoints = new Map<string, EndpointMetric>()
   private externalCalls = new Map<string, ExternalCallMetric>()
   private cacheMetrics = new Map<string, CacheMetric>()
   private droppedEndpointSeries = 0
   private windowStartedAt = Date.now()
   private interval: NodeJS.Timeout | null = null
+  private opsInterval: NodeJS.Timeout | null = null
   private readonly eventLoopDelay: IntervalHistogram
 
   constructor() {
@@ -253,6 +264,8 @@ export class MetricsCollector {
     return Array.from(this.endpoints.entries())
       .map(([endpoint, m]) => ({
         endpoint,
+        sampleCount: m.count,
+        truncated: m.count > m.latencies.length,
         count: m.count,
         successCount: m.successCount,
         errorCount: m.errorCount,
@@ -315,7 +328,11 @@ export class MetricsCollector {
     return {
       schemaVersion: 2,
       generatedAt: new Date().toISOString(),
+      runtime: this.runtime,
+      lastCompletedWindow: this.lastCompletedWindow,
       window: {
+        id: this.windowId,
+        completed: false,
         startedAt: new Date(this.windowStartedAt).toISOString(),
         durationSeconds: Math.max(0, Math.floor((Date.now() - this.windowStartedAt) / 1000)),
       },
@@ -352,6 +369,7 @@ export class MetricsCollector {
   }
 
   private writeSnapshot(snapshot: MetricsSnapshot): string | null {
+    publishOpsTelemetry(`api-${process.env.PORT || '3002'}`, { runtime: snapshot.runtime, window: snapshot.window, lastCompletedWindow: snapshot.lastCompletedWindow, process: snapshot.process, endpoints: snapshot.endpoints.slice(0, 50), droppedEndpointSeries: snapshot.droppedEndpointSeries, externalCalls: snapshot.externalCalls.slice(0, 30) })
     const target = this.snapshotPath()
     const temporary = `${target}.next.${process.pid}`
     try {
@@ -378,6 +396,9 @@ export class MetricsCollector {
    */
   logSummary(): void {
     const snapshot = this.getSnapshot()
+    snapshot.window.completed = true
+    this.lastCompletedWindow = { window: snapshot.window, endpoints: snapshot.endpoints.slice(0, 50), droppedEndpointSeries: snapshot.droppedEndpointSeries, externalCalls: snapshot.externalCalls.slice(0, 30) }
+    snapshot.lastCompletedWindow = this.lastCompletedWindow
     const endpointSummary = snapshot.endpoints
     const externalSummary = snapshot.externalCalls
     const cacheSummary = snapshot.caches
@@ -416,6 +437,11 @@ export class MetricsCollector {
     // 每 5 分钟输出一次汇总
     this.interval = setInterval(() => this.logSummary(), intervalMs)
     this.interval.unref()
+    if (process.env.OPS_TELEMETRY_DIR) {
+      // 轻量状态刷新不关闭或重置五分钟业务窗口。
+      this.opsInterval = setInterval(() => this.flushSnapshot(), 15_000)
+      this.opsInterval.unref()
+    }
     logger.info('metrics_started', {
       action: 'metrics',
       metadata: { intervalMs, message: 'Metrics collector started, will output summary every 5 minutes' }
@@ -424,7 +450,9 @@ export class MetricsCollector {
 
   stopPeriodicLog(): void {
     if (this.interval) clearInterval(this.interval)
+    if (this.opsInterval) clearInterval(this.opsInterval)
     this.interval = null
+    this.opsInterval = null
     this.flushSnapshot()
   }
 
@@ -436,6 +464,7 @@ export class MetricsCollector {
   }
 
   private resetWindow(): void {
+    this.windowId = crypto.randomUUID()
     this.endpoints.clear()
     this.droppedEndpointSeries = 0
     this.externalCalls.clear()

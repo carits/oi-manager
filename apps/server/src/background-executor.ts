@@ -7,6 +7,7 @@ import { proxyManager } from './lib/browser/proxy'
 import { startExecutorServices } from './lib/background-services'
 import logger from './lib/logger'
 import { prisma } from './prisma'
+import { captureRuntimeIdentity, publishRuntimeIdentity } from '@oi-manager/shared/runtime-identity'
 
 const envFile = process.env.ENV_FILE || (process.env.NODE_ENV === 'production' ? '.env.production' : '.env')
 dotenv.config({ path: path.resolve(process.cwd(), envFile) })
@@ -15,6 +16,7 @@ validateEnv()
 proxyManager.loadFromEnv()
 
 async function main() {
+  publishRuntimeIdentity(captureRuntimeIdentity('executor'))
   const instance = process.env.EXECUTOR_INSTANCE || String(process.pid)
   const services = startExecutorServices()
   const heartbeat = setInterval(() => {

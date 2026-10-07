@@ -6,6 +6,7 @@ import https from 'node:https'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { JudgeAssetManifest } from '@oi-manager/shared'
+import { judgeTelemetry } from './telemetry'
 
 function nameValid(name: string) {
   return !!name && !name.includes('\\') && !name.includes(':') && !name.includes('\0') && !name.startsWith('/') && name.split('/').every(part => !!part && part !== '.' && part !== '..')
@@ -34,7 +35,12 @@ async function download(url: URL, grant: string, target: string, size: number, s
         done(received > size ? new Error('评测文件大小不匹配') : null, chunk)
       } })
       pipeline(response, validate, fs.createWriteStream(target, { flags: 'wx', mode: 0o600 }))
-        .then(() => { if (received !== size || hash.digest('hex') !== sha256) throw new Error('评测文件哈希不匹配') })
+        .then(() => {
+          if (received !== size || hash.digest('hex') !== sha256) {
+            judgeTelemetry.recordAsset('verificationFailures')
+            throw new Error('评测文件哈希不匹配')
+          }
+        })
         .then(resolve, reject)
     })
     request.once('timeout', () => request.destroy(new Error('评测文件下载超时')))
@@ -49,12 +55,17 @@ export async function prepareJudgeAssets(manifest: JudgeAssetManifest, cacheRoot
   const hash = crypto.createHash('sha256').update(JSON.stringify(files.map(({ name, sha256, size }) => ({ name, sha256, size })))).digest('hex')
   if (hash !== manifest.id) throw new Error('评测文件清单校验失败')
   const cache = path.resolve(cacheRoot)
+  judgeTelemetry.noteDataCacheRoot(cache)
   const destination = path.join(cache, 'sets', manifest.id)
   const key = destination
   const active = pending.get(key)
   if (active) return active
   const operation = (async () => {
-    if ((await Promise.all(files.map(file => verified(path.join(destination, file.name), file.sha256, file.size)))).every(Boolean) && await fs.promises.stat(destination).catch(() => null)) return destination
+    if ((await Promise.all(files.map(file => verified(path.join(destination, file.name), file.sha256, file.size)))).every(Boolean) && await fs.promises.stat(destination).catch(() => null)) {
+      judgeTelemetry.recordAsset('setHits')
+      return destination
+    }
+    judgeTelemetry.recordAsset('setMisses')
     await fs.promises.mkdir(path.join(cache, 'objects'), { recursive: true })
     await fs.promises.mkdir(path.join(cache, 'sets'), { recursive: true })
     const staging = await fs.promises.mkdtemp(path.join(cache, 'sets', '.prepare-'))
@@ -66,11 +77,16 @@ export async function prepareJudgeAssets(manifest: JudgeAssetManifest, cacheRoot
           try {
             const base = new URL(backendUrl.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:'))
             const url = new URL(`/api/judge-assets/${file.sha256}`, base)
-            await download(url, file.grant, temporary, file.size, file.sha256)
+            judgeTelemetry.recordAsset('objectMisses')
+            const started = performance.now()
+            try { await download(url, file.grant, temporary, file.size, file.sha256) }
+            catch (error) { judgeTelemetry.recordAsset('downloadFailures'); throw error }
+            judgeTelemetry.recordAsset('downloadMs', Math.round(performance.now() - started))
+            judgeTelemetry.recordAsset('downloadBytes', file.size)
             await fs.promises.chmod(temporary, 0o440)
             await fs.promises.rename(temporary, object)
           } finally { await fs.promises.rm(temporary, { force: true }) }
-        }
+        } else judgeTelemetry.recordAsset('objectHits')
         const target = path.join(staging, file.name)
         await fs.promises.mkdir(path.dirname(target), { recursive: true })
         await fs.promises.copyFile(object, target)

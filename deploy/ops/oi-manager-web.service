@@ -1,0 +1,24 @@
+[Unit]
+Description=OI Manager versioned standalone web
+After=network-online.target oi-manager-api-router.service
+[Service]
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/slots/web
+Environment=NODE_ENV=production
+Environment=APP_ENV=production
+Environment=CSP_MODE=enforce
+Environment=HOME=/var/lib/oi-manager
+Environment=RELEASE_MANIFEST_PATH=/data/oi-manager/slots/web/../release-manifest.json
+Environment=RUNTIME_IDENTITY_DIR=/var/lib/oi-manager-ops-readable/versions
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/slots/web/start-versioned-web.mjs
+Restart=on-failure
+TimeoutStopSec=60s
+MemoryMax=1024M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oi-manager /var/lib/oi-manager-ops-readable
+[Install]
+WantedBy=multi-user.target

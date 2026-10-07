@@ -8,6 +8,7 @@ import { proxyManager } from './lib/browser/proxy'
 import { browserManager } from './lib/browser/manager'
 import { acquireBackgroundWorkerLock } from './lib/background-worker-lock'
 import { startSchedulerServices } from './lib/background-services'
+import { captureRuntimeIdentity, publishRuntimeIdentity } from '@oi-manager/shared/runtime-identity'
 
 const envFile = process.env.ENV_FILE || (process.env.NODE_ENV === 'production' ? '.env.production' : '.env')
 dotenv.config({ path: path.resolve(process.cwd(), envFile) })
@@ -16,6 +17,7 @@ validateEnv()
 proxyManager.loadFromEnv()
 
 async function main() {
+  publishRuntimeIdentity(captureRuntimeIdentity('worker'))
   const lock = await acquireBackgroundWorkerLock()
   const services = startSchedulerServices()
   const heartbeat = setInterval(() => {

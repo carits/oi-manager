@@ -6,10 +6,12 @@ import logger from './lib/logger'
 import { metrics } from './lib/metrics'
 import { prisma } from './prisma'
 import { drainJudgeWebSocket, initJudgeWebSocket } from './ws/judge'
+import { startOpsRuntime } from './modules/system/ops-runtime'
 
 let shutdownPromise: Promise<void> | null = null
 
 export function startServerRuntime(app: Application): Server {
+  const stopOps = startOpsRuntime()
   const port = Number.parseInt(process.env.PORT || '3002', 10)
   const host = process.env.API_HOST || '127.0.0.1'
   const httpServer = app.listen(port, host, () => {
@@ -35,6 +37,7 @@ export function startServerRuntime(app: Application): Server {
     if (shutdownPromise) return shutdownPromise
     shutdownPromise = (async () => {
       logger.info('server_shutting_down', { action: 'server_shutdown', metadata: { signal } })
+      stopOps()
       await chatRealtimeHub.stop().catch(error => {
         logger.error('chat_realtime_drain_failed', error, { action: 'server_shutdown' })
       })

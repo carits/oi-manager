@@ -1,13 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
 # 系统架构
 
 ## 产品与领域边界
+
+Ops 接入由本仓库的业务适配与独立节点工具包组成。业务适配只输出白名单摘要、启动时版本身份和私有 Unix socket；不增加公网运维 HTTP 路由，不复用业务管理员或 Judge Token。`OPS_TELEMETRY_DIR`、`OPS_READ_SOCKET`、`OPS_CONTROL_SOCKET` 未配置时业务照常运行，运维能力明确为缺失/不支持。
+
+`modules/system/judge-control` 用 PostgreSQL session advisory lock 协调所有 API 的节点暂停与任务领取；暂停状态原子持久化于专用本机目录，不引入业务数据库迁移。独立 Ops 工具包负责受限 SSH、Agent、固定查询和 root 操作任务，不安装 Ops 管理台到业务节点。部署与分批放行条件见 [部署规范](../operations/DEPLOYMENT.md#ops-接入准备)。
 
 OI Manager 是面向 OI 教学与竞赛训练的一体化管理与评测平台，保持“模块化单体 Server + 独立 Judge Runtime”：
 

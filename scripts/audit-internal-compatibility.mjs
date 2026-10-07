@@ -14,7 +14,7 @@ function collect(relative) {
   if (stat.isFile()) return [relative]
   return fs.readdirSync(absolute, { withFileTypes: true }).flatMap(entry => {
     if (['dist', 'node_modules', '.next', '.next-current'].includes(entry.name)) return []
-    return collect(path.join(relative, entry.name))
+    return collect(path.join(relative, entry.name).replaceAll('\\', '/'))
   })
 }
 

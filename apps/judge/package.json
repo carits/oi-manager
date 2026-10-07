@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "OI Manager Judge Service - Local judging with go-judge sandbox",
   "main": "dist/index.js",
+  "files": ["dist", "package.json"],
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",

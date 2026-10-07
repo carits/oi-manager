@@ -1,0 +1,28 @@
+[Unit]
+Description=OI Manager versioned API %i
+After=network-online.target postgresql.service
+Requires=postgresql.service
+[Service]
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/slots/api-%i
+EnvironmentFile=/data/oi-manager/config/server.env
+Environment=RELEASE_MANIFEST_PATH=/data/oi-manager/slots/api-%i/../release-manifest.json
+Environment=RUNTIME_IDENTITY_DIR=/var/lib/oi-manager-ops-readable/versions
+Environment=OPS_TELEMETRY_DIR=/var/lib/oi-manager-ops-readable
+Environment=JUDGE_CONTROL_STATE_DIR=/var/lib/oi-manager/judge-control
+Environment=OPS_READ_SOCKET=/run/oi-manager-api-%i/read.sock
+Environment=OPS_CONTROL_SOCKET=/run/oi-manager-api-%i/control.sock
+RuntimeDirectory=oi-manager-api-%i
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/env PORT=%i API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true /opt/oi-manager/runtime/node/bin/node /data/oi-manager/slots/api-%i/dist/index.js
+KillSignal=SIGUSR2
+TimeoutStopSec=120s
+Restart=on-failure
+MemoryMax=1024M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/data/oi-manager/storage /var/lib/oi-manager /run/oi-manager-api-%i
+[Install]
+WantedBy=multi-user.target

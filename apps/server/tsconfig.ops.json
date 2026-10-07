@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "build-ops" },
+  "include": ["scripts/collect-operational-state.ts"],
+  "exclude": ["node_modules", "dist", "build-ops", "tests"]
+}
