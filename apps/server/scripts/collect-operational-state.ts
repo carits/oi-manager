@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from '../src/prisma'
+import { publishOpsTelemetry } from '@oi-manager/shared/ops-telemetry'
 
 const staleMinutes = Number.parseInt(process.env.OPERATIONAL_STALE_MINUTES || '15', 10)
 if (!Number.isInteger(staleMinutes) || staleMinutes < 1) {
@@ -29,6 +30,15 @@ function countMap(rows: Array<{ _count: { _all: number } } & Record<string, unkn
 }
 
 async function collect() {
+  const grouped = async (model: any, field: string) => countMap(await model.groupBy({ by: [field], _count: { _all: true } }), field)
+  const [readers, writers, generations, promotions, contributions, rewards, oldestRun, oldestWriter, activeReaders] = await Promise.all([
+    grouped(prisma.problemTestSetReader, 'status'), grouped(prisma.problemTestSetWriter, 'status'),
+    grouped(prisma.problemDataGenerationJob, 'status'), grouped(prisma.problemTestSetPromotionJob, 'status'),
+    grouped(prisma.contributionEvent, 'status'), grouped(prisma.contributionRewardDelivery, 'status'),
+    prisma.judgeRun.findFirst({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+    prisma.problemTestSetWriter.findFirst({ where: { status: { in: ['QUEUED', 'DRAINING'] } }, orderBy: { requestedAt: 'asc' }, select: { requestedAt: true } }),
+    prisma.problemTestSetReader.groupBy({ by: ['ownerType'], where: { status: 'ACTIVE' }, _count: { _all: true } }),
+  ])
   const [
     runStates,
     attemptStates,
@@ -186,6 +196,7 @@ async function collect() {
   return {
     schemaVersion: 2,
     generatedAt: new Date().toISOString(),
+    domain: { readers, writers, generations, promotions, contributions, rewards, activeReaderContexts: countMap(activeReaders, 'ownerType'), oldestQueuedRunAt: oldestRun?.createdAt.toISOString() || null, oldestWaitingWriterAt: oldestWriter?.requestedAt.toISOString() || null, writerWaitingIsNotFailure: true },
     staleThresholdMinutes: staleMinutes,
     status: violations.length > 0 ? 'degraded' : 'healthy',
     violations,
@@ -204,6 +215,7 @@ async function collect() {
 }
 
 function writeSnapshot(snapshot: Awaited<ReturnType<typeof collect>>) {
+  publishOpsTelemetry('business', { domain: snapshot.domain, queues: snapshot.queues, backlog: snapshot.backlog, recentFailures: snapshot.recentFailures, database: snapshot.database, storage: snapshot.storage, revisions: snapshot.revisions })
   const root = process.env.OI_MANAGER_ROOT || path.resolve(process.cwd(), '../..')
   const target = path.resolve(process.env.OPERATIONAL_STATE_PATH || path.join(root, '.run', 'operational-state.json'))
   const temporary = `${target}.next.${process.pid}`

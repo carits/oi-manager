@@ -16,6 +16,8 @@ import { onSubmissionJudged } from '../lib/submission-sync'
 import { normalizeResult } from '../lib/result-enum'
 import path from 'path'
 import yaml from 'js-yaml'
+import crypto from 'node:crypto'
+import { judgeControlEnabled, readJudgeControl, withJudgeGate } from '../modules/system/judge-control'
 import { resolveSubmissionIoSnapshot } from '../modules/judge/domain/submission-io'
 import { getHeartbeatAction } from './judge-protocol'
 import { finalizeHackResult } from '../modules/problem/problem.hack.service'
@@ -48,6 +50,9 @@ interface JudgeConnection {
   judgeId: string
   languages: string[]
   consumer: JudgeConsumer | null
+  protocolVersion: number
+  runtime: { releaseId: string | null; commitSha: string | null; componentHash: string | null }
+  nodeState: { total: number; preparing: number; executing: number; awaiting_ack: number; generation: string } | null
 }
 
 // 连接的评测机
@@ -68,12 +73,14 @@ class JudgeConsumer {
     startTime: number
     judgeAttemptId?: string
     fencingToken?: string
+    deliveryId: string
   }> = new Map()
   concurrency: number = 1
   notify: ((value?: unknown) => void) | null = null
   ws: WebSocket
   judgeId: string
   laneCursor = 0
+  claiming = 0
 
   constructor(ws: WebSocket, judgeId: string, concurrency: number = 1) {
     this.ws = ws
@@ -93,23 +100,36 @@ class JudgeConsumer {
       }
 
       // 从 Submission 表取任务（原子：查询 + 更新状态）
-      const task = await this.fetchNextTask()
+      this.claiming++
+      let task: DispatchTask | null = null
+      try {
+        task = await withJudgeGate(this.judgeId, async () => {
+          if (!this.consuming || !acceptingJudgeTasks) return null
+          if (judgeControlEnabled()) {
+            const state = await readJudgeControl(this.judgeId)
+            this.ws.send(JSON.stringify({ type: 'node_control', payload: state }))
+            if (state.paused) return null
+          }
+          const next = await this.fetchNextTask()
+          if (next) {
+            const id = next.taskType === 'hack' ? next.hackAttemptId : next.taskType === 'candidate_evaluation' ? next.runId : next.taskType === 'submission' ? next.submissionId : next.jobId
+            this.processing.set(`${next.taskType}:${id}`, { taskType: next.taskType, id, startTime: Date.now(), judgeAttemptId: 'judgeAttemptId' in next ? next.judgeAttemptId : undefined, fencingToken: 'fencingToken' in next ? next.fencingToken : undefined, deliveryId: crypto.randomUUID() })
+          }
+          return next
+        })
+      } catch {
+        logger.warn('judge_claim_gate_unavailable', { action: 'judge_consumer', metadata: { judgeId: this.judgeId } })
+      } finally { this.claiming-- }
       if (!task) {
         await new Promise(resolve => setTimeout(resolve, 1000))
         continue
       }
+      if (!this.consuming || this.ws.readyState !== WebSocket.OPEN) break
 
       const taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification' = task.taskType
       const taskId = task.taskType === 'hack' ? task.hackAttemptId : task.taskType === 'candidate_evaluation' ? task.runId : task.taskType === 'data_generation' || task.taskType === 'judge_program_verification' || task.taskType === 'quality_evaluation_verification' ? task.jobId : task.submissionId
       const taskKey = `${taskType}:${taskId}`
       const dispatchedAt = Date.now()
-      this.processing.set(taskKey, {
-        taskType,
-        id: taskId,
-        startTime: dispatchedAt,
-        judgeAttemptId: 'judgeAttemptId' in task ? task.judgeAttemptId : undefined,
-        fencingToken: 'fencingToken' in task ? task.fencingToken : undefined,
-      })
 
       logger.info('consumer_task_dispatched', {
         action: 'judge_consumer',
@@ -131,7 +151,7 @@ class JudgeConsumer {
       // 发送任务到评测机
       this.ws.send(JSON.stringify({
         type: taskType === 'hack' ? 'hack' : taskType === 'data_generation' ? 'data_generation' : taskType === 'candidate_evaluation' ? 'candidate_evaluation' : taskType === 'judge_program_verification' ? 'judge_program_verification' : taskType === 'quality_evaluation_verification' ? 'quality_evaluation_verification' : 'judge',
-        payload: taskType === 'submission' ? { ...payload, dispatchedAt } : payload
+        payload: { ...payload, ...(taskType === 'submission' ? { dispatchedAt } : {}), opsDeliveryId: this.processing.get(taskKey)!.deliveryId }
       }))
     }
   }
@@ -312,6 +332,8 @@ class JudgeConsumer {
   async destroy() {
     this.consuming = false
     this.notify?.()
+    // 等待已经进入领取临界区的流程登记所有权，随后精准恢复。
+    while (this.claiming > 0) await new Promise(resolve => setTimeout(resolve, 20))
 
     // 精准恢复该评测机的任务（断连时）
     const recoveredCount = this.processing.size
@@ -584,11 +606,11 @@ export async function drainJudgeWebSocket(timeoutMs = 30_000) {
   for (const judge of judges.values()) judge.consumer?.notify?.()
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const processing = [...judges.values()].reduce((total, judge) => total + (judge.consumer?.processing.size || 0), 0)
+    const processing = [...judges.values()].reduce((total, judge) => total + (judge.consumer?.processing.size || 0) + (judge.consumer?.claiming || 0), 0)
     if (processing === 0) break
     await new Promise(resolve => setTimeout(resolve, 100))
   }
-  const remaining = [...judges.values()].reduce((total, judge) => total + (judge.consumer?.processing.size || 0), 0)
+  const remaining = [...judges.values()].reduce((total, judge) => total + (judge.consumer?.processing.size || 0) + (judge.consumer?.claiming || 0), 0)
   for (const ws of judges.keys()) ws.close(1012, 'API deployment')
   if (wss) await new Promise<void>(resolve => wss!.close(() => resolve()))
   logger.info('judge_ws_drained', { action: 'judge_ws', metadata: { remaining } })
@@ -631,6 +653,18 @@ async function recoverAllStaleTasks() {
  * 处理消息
  */
 async function handleMessage(ws: WebSocket, msg: any) {
+  const connection = judges.get(ws)
+  if (msg.type === 'node_state') {
+    const p = msg.payload
+    const values = [p?.total, p?.preparing, p?.executing, p?.awaiting_ack]
+    if (connection?.protocolVersion === 1 && p?.schemaVersion === 1 && values.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000) && p.total === p.preparing + p.executing + p.awaiting_ack && typeof p.generation === 'string') connection.nodeState = p
+    return
+  }
+  const types: Record<string, string> = { result: 'submission', hack_result: 'hack', data_generation_result: 'data_generation', candidate_evaluation_result: 'candidate_evaluation', judge_program_verification_result: 'judge_program_verification', quality_evaluation_verification_result: 'quality_evaluation_verification' }
+  const type = types[msg.type]
+  const id = String(msg.payload?.submissionId ?? msg.payload?.hackAttemptId ?? msg.payload?.runId ?? msg.payload?.jobId ?? '')
+  const entry = type && connection?.consumer?.processing.get(`${type}:${id}`)
+  if (entry && connection?.protocolVersion === 1 && entry.deliveryId !== msg.payload?.opsDeliveryId) { ws.close(1008, 'delivery identity mismatch'); return }
   const heartbeat = getHeartbeatAction(msg.type)
   if (heartbeat.handled) {
     judgeHeartbeats.set(ws, Date.now())
@@ -674,13 +708,16 @@ async function handleMessage(ws: WebSocket, msg: any) {
         metadata: { type: msg.type }
       })
   }
+  if (entry && !connection?.consumer?.processing.has(`${type}:${id}`) && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'result_ack', payload: { schemaVersion: 1, opsDeliveryId: entry.deliveryId } }))
+  }
 }
 
 async function handleDataGenerationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeDataGenerationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('data_generation', String(payload?.jobId || '')) }
+  try { await finalizeDataGenerationJob(connection.judgeId, payload); connection.consumer?.handleResult('data_generation', String(payload?.jobId || '')) }
+  catch { ws.close(1011, 'data generation persistence unavailable') }
 }
 
 async function handleCandidateEvaluationResult(ws: WebSocket, payload: any) {
@@ -699,27 +736,33 @@ async function handleJudgeProgramVerificationResult(ws: WebSocket, payload: any)
   const connection = judges.get(ws)
   if (!connection) return
   try { await finalizeJudgeProgramVerificationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || '')) }
+  catch { ws.close(1011, 'program verification persistence unavailable'); return }
+  connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || ''))
 }
 
 async function handleQualityEvaluationVerificationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
   try { await finalizeQualityVerificationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || '')) }
+  catch { ws.close(1011, 'quality verification persistence unavailable'); return }
+  connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || ''))
 }
 
 /**
  * 处理评测机注册
  */
-async function handleRegister(ws: WebSocket, payload: { judgeId: string; languages: string[] }) {
+async function handleRegister(ws: WebSocket, payload: { judgeId: string; languages: string[]; opsProtocolVersion?: number; runtime?: any }) {
   const { judgeId, languages } = payload
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(judgeId || '') || !Array.isArray(languages) || languages.length > 30 || [...judges.values()].some(j => j.judgeId === judgeId && j.ws !== ws)) { ws.close(1008, 'invalid or duplicate judge identity'); return }
 
   judges.set(ws, {
     ws,
     judgeId,
     languages,
-    consumer: null
+    consumer: null,
+    protocolVersion: payload.opsProtocolVersion === 1 ? 1 : 0,
+    runtime: { releaseId: /^[a-zA-Z0-9_-]{1,100}$/.test(payload.runtime?.releaseId || '') ? payload.runtime.releaseId : null, commitSha: /^[a-f0-9]{40}$/.test(payload.runtime?.commitSha || '') ? payload.runtime.commitSha : null, componentHash: /^[a-f0-9]{64}$/.test(payload.runtime?.componentHash || '') ? payload.runtime.componentHash : null },
+    nodeState: null,
   })
 
   judgeHeartbeats.set(ws, Date.now())
@@ -747,6 +790,7 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
   }
 
   const judgeId = payload.judgeId || judge.judgeId || generateId()
+  if (judgeId !== judge.judgeId || judge.consumer) { ws.close(1008, 'judge identity changed or repeated start'); return }
   const concurrency = payload.concurrency || 1
 
   // 更新 judgeId（如果提供了新的）
@@ -967,7 +1011,12 @@ export function getJudgeStatus() {
       languages: j.languages,
       consuming: j.consumer?.consuming || false,
       concurrency: j.consumer?.concurrency || 0,
-      processingCount: j.consumer?.processing.size || 0
+      processingCount: j.consumer?.processing.size || 0,
+      protocolVersion: j.protocolVersion,
+      runtime: j.runtime,
+      claiming: j.consumer?.claiming || 0,
+      nodeState: j.nodeState,
+      lastHeartbeatAt: judgeHeartbeats.has(j.ws) ? new Date(judgeHeartbeats.get(j.ws)!).toISOString() : null,
     }))
   }
 }

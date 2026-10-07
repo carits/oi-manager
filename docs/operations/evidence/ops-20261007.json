@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-07T13:53:28.792379+00:00",
+  "productionScope": [
+    "121.43.231.173",
+    "8.149.141.112",
+    "122.51.82.44"
+  ],
+  "baiduAccessed": false,
+  "businessRuntimePromoted": false,
+  "databaseMigrationApplied": false,
+  "opsEndpointConfigured": false,
+  "readonlyAccess": {
+    "verifiedAt": "2026-10-07T13:52:05.333927+00:00",
+    "records": [
+      {
+        "host": "main",
+        "nodeId": "main-aliyun",
+        "authenticatedRead": true,
+        "unknownServiceDenied": true,
+        "databaseDisabled": true,
+        "arbitraryCommandDenied": true,
+        "productionWriteDisabled": true,
+        "versions": {
+          "server-3302": "missing",
+          "server-3303": "missing",
+          "worker": "missing",
+          "executor-1": "missing",
+          "web": "missing",
+          "router": "missing"
+        },
+        "certificate": {
+          "expiresAt": "2026-10-14T01:34:47+00:00",
+          "remainingHours": 155.7227036361111,
+          "status": "normal"
+        }
+      },
+      {
+        "host": "judge1",
+        "nodeId": "judge-aliyun",
+        "authenticatedRead": true,
+        "unknownServiceDenied": true,
+        "databaseDisabled": true,
+        "arbitraryCommandDenied": true,
+        "productionWriteDisabled": true,
+        "versions": {
+          "judge": "missing"
+        },
+        "certificate": null
+      },
+      {
+        "host": "judge2",
+        "nodeId": "judge-tencent",
+        "authenticatedRead": true,
+        "unknownServiceDenied": true,
+        "databaseDisabled": true,
+        "arbitraryCommandDenied": true,
+        "productionWriteDisabled": true,
+        "versions": {
+          "judge": "missing"
+        },
+        "certificate": null
+      }
+    ]
+  },
+  "shortLoadMeasurements": [
+    {
+      "nodeId": "main-aliyun",
+      "observedAt": 1791379149.9906642,
+      "durationSeconds": 40.09,
+      "rssMaxBytes": 59215872,
+      "singleCoreCpuPercent": 0.025,
+      "sources": [
+        {
+          "source": "host",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:19:09.973Z",
+          "windowUnknown": false
+        },
+        {
+          "source": "node",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:18:55.194030+00:00",
+          "windowUnknown": false
+        },
+        {
+          "source": "api-3302",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:14:42.059Z",
+          "windowUnknown": true
+        },
+        {
+          "source": "business",
+          "quality": "missing",
+          "generatedAt": null,
+          "windowUnknown": false
+        }
+      ],
+      "outboundEndpointConfigured": false,
+      "profile": "isolated-build-and-test-load"
+    },
+    {
+      "nodeId": "judge-aliyun",
+      "observedAt": 1791378866.1896498,
+      "durationSeconds": 40.1,
+      "rssMaxBytes": 51802112,
+      "singleCoreCpuPercent": 0.025,
+      "sources": [
+        {
+          "source": "host",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:14:26.173Z",
+          "windowUnknown": false
+        },
+        {
+          "source": "node",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:14:23.319857+00:00",
+          "windowUnknown": false
+        },
+        {
+          "source": "judge",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:13:31.873Z",
+          "windowUnknown": true
+        }
+      ],
+      "outboundEndpointConfigured": false,
+      "profile": "three-bounded-eight-second-sandbox-cpu-tasks"
+    },
+    {
+      "nodeId": "judge-tencent",
+      "observedAt": 1791378866.6268058,
+      "durationSeconds": 40.08,
+      "rssMaxBytes": 51859456,
+      "singleCoreCpuPercent": 0.0,
+      "sources": [
+        {
+          "source": "host",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:14:26.612Z",
+          "windowUnknown": false
+        },
+        {
+          "source": "node",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:14:13.201832+00:00",
+          "windowUnknown": false
+        },
+        {
+          "source": "judge",
+          "quality": "available",
+          "generatedAt": "2026-10-07T13:13:33.442Z",
+          "windowUnknown": true
+        }
+      ],
+      "outboundEndpointConfigured": false,
+      "profile": "three-bounded-eight-second-sandbox-cpu-tasks"
+    }
+  ],
+  "artifact": {
+    "schemaVersion": 1,
+    "manifestCommitSha": "9642a91cb67c4160031c067508382c9d05d514cf",
+    "sourceTree": "9f3c74285c6441bbbe905ae66e4c760b5f4edf60",
+    "publicationStatus": "local-validation-unapproved",
+    "archiveSha256": "5b2488d725c572665f73d6cb7c68aef4952d7c8d881ff920634f1090a631b05f",
+    "archiveBytes": 69443255,
+    "componentsHashVerified": true,
+    "safeExtractionVerified": true,
+    "runtimeDependenciesVerified": true,
+    "ciApproved": false,
+    "boeApproved": false
+  },
+  "regression": {
+    "initialPassedFiles": 67,
+    "initialPassedTests": 559,
+    "remainder": {
+      "passedFiles": 19,
+      "failedFiles": 18,
+      "passedTests": 148,
+      "failedTests": 27
+    },
+    "newFailureGroups": [],
+    "baselineOnlyFailureGroups": [],
+    "sameFailureGroups": 28,
+    "failedGroups": [
+      "tests/activity-revision-repair.test.ts [ tests/activity-revision-repair.test.ts ]",
+      "tests/api-contract-layer.test.ts > shared API contract adapter > guards Training V3 stage creation, editing and lifecycle commands with one contract",
+      "tests/authorization-boundary.test.ts > authorization boundary > does not authorize organization member routes or service scopes from memberRole",
+      "tests/dashboard-workspace.test.ts > dashboard and workspace application routes > keeps campus dashboard team aggregates inside the active organization",
+      "tests/economy-api.test.ts > contribution economy HTTP permissions > denies organization wallet access after a school is isolated as legacy",
+      "tests/economy-loop.test.ts > Contribution, Carits and Evaluation Credits loop > keeps Evaluation Credit daily ledgers immutable at the database boundary",
+      "tests/economy-loop.test.ts > Contribution, Carits and Evaluation Credits loop > keeps posted Carits transactions and entries immutable at the database boundary",
+      "tests/featureAvailability.test.ts > Carits与贡献功能状态 > 平台入口仅接受平台级管理员",
+      "tests/featureAvailability.test.ts > Carits与贡献功能状态 > 组织钱包只允许当前组织的教师和负责人",
+      "tests/file-security.test.ts > file storage security > supports canonical organization contest files without requiring a team and isolates active organization context",
+      "tests/ownership-matrix.test.ts > resource ownership permission matrix > separates activity participation from activity management",
+      "tests/permissions.test.ts > current organization permission model > student profiles > keeps global administrators out of personal-context profile management",
+      "tests/platform-contests.test.ts > platform contest lifecycle > lets only platform managers create an account-level contest with a default frozen-domain config",
+      "tests/problem-candidate-api.test.ts > bounded Candidate HTTP boundary > does not let the legacy generation promoter bypass Candidate selection",
+      "tests/problem-candidate-api.test.ts > bounded Candidate HTTP boundary > lets a submit-capable user contribute while keeping the management pool private",
+      "tests/problem-candidate-api.test.ts > bounded Candidate HTTP boundary > prevents another active contribution task for the same problem",
+      "tests/problem-candidate-api.test.ts > bounded Candidate HTTP boundary > requires a complete Generator v1 manifest and stores a server-generated seed",
+      "tests/remote-archive-retirement.test.ts > retired remote code archive > rejects remote archive rows while retaining normal remote identity fields",
+      "tests/team-import-organization.test.ts > team import organization isolation > fails closed for legacy batches without an organization mapping",
+      "tests/team-import-organization.test.ts > team import organization isolation > keeps teams, batches, preview, result, history and confirm inside the active organization",
+      "tests/user-admin-contract.test.ts > managed user runtime contract > creates a platform administrator only from validated input",
+      "tests/user-problem-content.test.ts > VJudge 式多题面版本与活动快照 > 比赛选用 PDF 后复制为比赛资源，不受来源文件替换影响",
+      "tests/user-problem-content.test.ts > VJudge 式多题面版本与活动快照 > 比赛选用个人题面后固化 Markdown，不受来源后续修改影响",
+      "tests/user-problem-content.test.ts > VJudge 式多题面版本与活动快照 > 题面管理只允许比赛管理员，组织成员只能读取已固化题面",
+      "tests/user-profile.test.ts > public user profile contract > rejects unsupported profile types at the shared contract boundary",
+      "tests/user-profile.test.ts > public user profile contract > returns only account profile data in personal context",
+      "tests/user-profile.test.ts > public user profile contract > returns the requested organization profile in explicit organization context",
+      "tests/validator-spec.test.ts > Validator DSL compiler > compiles bounded arrays, EOF and declarative assertions"
+    ]
+  },
+  "focusedTests": {
+    "judge": 52,
+    "judgeFiles": 17,
+    "nodeCoordination": 3,
+    "serverProtocol": 7,
+    "serverProtocolFiles": 5,
+    "opsJavaScript": 3,
+    "opsPythonLinux": 14,
+    "releaseLinksLinux": 2,
+    "backupProofLinux": 3,
+    "databaseTemplates": 6
+  },
+  "pending": [
+    "trusted-ci",
+    "boe",
+    "production-runtime-promotion",
+    "production-readonly-db-grants",
+    "real-application-blue-green-and-judge-upgrade-matrix",
+    "off-host-backup",
+    "long-duration-networked-agent-load"
+  ]
+}

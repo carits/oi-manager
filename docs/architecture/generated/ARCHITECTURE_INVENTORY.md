@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 492 |
+| Referenced environment keys | 499 |
 
 ## HTTP 适配器归属
 
@@ -556,6 +556,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FAULT_TCP_UPSTREAM_PORT`
 - `FRONTEND_URL`
 - `GITHUB_BASE_SHA`
+- `GITHUB_RUN_ID`
 - `GITHUB_STEP_SUMMARY`
 - `GO_JUDGE_NAME`
 - `GO_JUDGE_URL`
@@ -581,6 +582,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_ASSET_DISTRIBUTION`
 - `JUDGE_ASSET_SECRET`
 - `JUDGE_CONTAINER`
+- `JUDGE_CONTROL_STATE_DIR`
 - `JUDGE_ID`
 - `JUDGE_METRICS_CHECK`
 - `JUDGE_METRICS_SNAPSHOT_PATH`
@@ -721,6 +723,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPERATIONS_REMOVE_CRON`
 - `OPERATIONS_SERVICE_GROUP`
 - `OPERATIONS_SERVICE_USER`
+- `OPS_TELEMETRY_DIR`
 - `OTHER_KEY`
 - `OUTPUT`
 - `PASSWORD_OPERATION_MAX`
@@ -754,6 +757,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `READY_FILE`
 - `REASON`
 - `REGISTER_IP_MAX`
+- `RELEASE_MANIFEST_PATH`
+- `RELEASE_OUTPUT_DIR`
 - `REMOTE_ARCHIVE_DB_CONTAINER`
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
@@ -762,6 +767,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `REQUIRED_NODE_ENV`
 - `REQUIRED_OPERATION_TIMERS`
 - `RESET`
+- `RESTART_BACKGROUND_COMPONENTS`
 - `RESTART_STATE_FILE`
 - `RESTORE_ALLOW_ISOLATED`
 - `RESTORE_AUDIT_DIR`
@@ -809,6 +815,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPT_TIMEOUT_SECONDS`
 - `SERVER_PID`
 - `SERVER_ROOT`
+- `SERVER_URL`
 - `SERVICE_GROUP`
 - `SERVICE_RESTART_MAX_DELTA`
 - `SERVICE_USER`

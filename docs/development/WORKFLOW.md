@@ -9,6 +9,10 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 ## 根命令
 
+Ops 接入新增隔离单元测试入口 `pnpm --filter server exec vitest run --config vitest.ops.config.ts`，不连接业务数据库；它验证领取屏障、持久暂停和六类任务排空条件。`pnpm --filter server build:ops` 单独编译业务采集脚本。不可变发布的 Linux 构建、测试与打包入口为 `.github/workflows/delivery.yml`；测试数据库只能使用显式隔离地址。新 unit/运维接口修改仍需更新部署或系统架构的主文档，并重新生成 architecture inventory。
+
+### 根命令列表
+
 | 命令 | 用途 |
 |------|------|
 | `pnpm dev` | 构建 Shared、生成 Prisma Client、检查 `3001/3002`，启动内部 HMR、Server 和 Judge |

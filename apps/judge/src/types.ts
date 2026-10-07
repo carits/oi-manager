@@ -396,7 +396,7 @@ export interface SandboxResult {
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error' | 'result_ack' | 'node_control' | 'node_state'
   payload: any
 }
 
@@ -405,6 +405,8 @@ export interface RegisterMessage {
   payload: {
     judgeId: string
     languages: string[]
+    opsProtocolVersion?: 1
+    runtime?: { releaseId: string | null; commitSha: string | null; componentHash: string | null }
   }
 }
 

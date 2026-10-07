@@ -1,0 +1,26 @@
+[Unit]
+Description=OI Manager versioned executor %i
+After=network-online.target postgresql.service
+Requires=postgresql.service
+[Service]
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/slots/executor
+EnvironmentFile=/data/oi-manager/config/server.env
+Environment=NODE_ENV=production
+Environment=APP_ENV=production
+Environment=HOME=/var/lib/oi-manager
+Environment=EXECUTOR_INSTANCE=%i
+Environment=RELEASE_MANIFEST_PATH=/data/oi-manager/slots/executor/../release-manifest.json
+Environment=RUNTIME_IDENTITY_DIR=/var/lib/oi-manager-ops-readable/versions
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/slots/executor/dist/background-executor.js
+Restart=on-failure
+TimeoutStopSec=120s
+MemoryMax=768M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/data/oi-manager/storage /var/lib/oi-manager /var/lib/oi-manager-ops-readable
+[Install]
+WantedBy=multi-user.target

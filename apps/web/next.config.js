@@ -7,6 +7,7 @@ const { PHASE_DEVELOPMENT_SERVER } = require('next/constants')
 function createNextConfig(phase) {
   const appEnv = process.env.APP_ENV || 'development'
   return {
+    ...(process.env.OI_RELEASE_BUILD === 'true' ? { output: 'standalone' } : {}),
     env: {
       NEXT_PUBLIC_APP_ENV: appEnv,
     },

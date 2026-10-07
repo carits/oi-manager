@@ -9,6 +9,7 @@ import { client } from './client'
 import * as sandbox from './sandbox/client'
 import { disposeHackCompileCache, getHackCompileCacheStats } from './compiled-program-cache'
 import { judgeTelemetry } from './telemetry'
+import { captureRuntimeIdentity, publishRuntimeIdentity } from '@oi-manager/shared/runtime-identity'
 
 console.log('========================================')
 console.log('OI Manager Judge Service')
@@ -34,6 +35,7 @@ async function checkSandbox() {
 
 // 启动服务
 async function start() {
+  publishRuntimeIdentity(captureRuntimeIdentity('judge'))
   // 检查沙箱
   await checkSandbox()
 

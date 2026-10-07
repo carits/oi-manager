@@ -46,6 +46,19 @@ SQL
 table_count="$(sudo -u postgres psql -X -d "$audit_db" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")"
 test "$table_count" -gt 100
 sudo -u postgres psql -X -d "$audit_db" -Atc 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;' >"$pair/restored-migrations.txt"
+sudo -u postgres psql -X -d "$audit_db" -At -v ON_ERROR_STOP=1 >"$pair/restored-references.jsonl" <<'SQL'
+SELECT json_build_object('path', 'testdata/' || "problemId" || '/' || "storageKey", 'sha256', sha256, 'size', size) FROM "TestdataObject"
+UNION ALL
+SELECT json_build_object('path', 'testdata/' || "storageKey", 'sha256', sha256, 'size', size) FROM "BlobObject"
+UNION ALL
+SELECT json_build_object('path', 'uploads/' || "relativePath" || '/' || "fileName", 'sha256', "sha256Hash", 'size', "fileSize") FROM "File" WHERE "storageType" = 'local' AND status = 'active';
+SQL
+# 该验证器必须安装为 root 所有的固定适配器，缺失时阻断，不执行可变源码目录脚本。
+proof_helper=/usr/local/lib/oi-manager-ops-node/verify-backup-proof.py
+test -f "$proof_helper"
+test "$(stat -c '%U' "$proof_helper")" = root
+test -z "$(find "$proof_helper" -maxdepth 0 -perm /022 -print)"
+python3 "$proof_helper" "$pair"
 # audit_db 由本次步骤独立创建，验证成功后只清理此临时验证库。
 sudo -u postgres dropdb "$audit_db"
 printf 'database=oi_manager_new\ncreated_at=%s\nrestore_verified=true\noff_host=false\n' "$stamp" >"$pair/manifest.txt"

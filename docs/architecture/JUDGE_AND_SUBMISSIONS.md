@@ -7,6 +7,18 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 
 ## 题目级双赛制评测
 
+## Ops 节点协议与排空
+
+新 Judge 注册 `opsProtocolVersion=1` 并报告启动时的 release/commit/组件哈希。服务端为普通提交、Hack、数据生成、候选评估、题目程序验证和质量验证的每次下发生成 `opsDeliveryId`；Judge 回传携带原 ID，服务端通过原有 owner/lease/fencing 校验并完成结果处理后才发送 `result_ack`。结果处理失败保留领取记录并断开连接进入恢复；旧连接的执行结果不能发送到新连接。
+
+节点本地统计区分 `preparing`、`executing`、`awaiting_ack`；执行结束不等于可升级。私有控制 socket 的 `drain/resume` 先取得与领取相同的 PG session advisory lock，等已进入的领取登记完成后才持久化暂停。API 切换、Judge 重连仍读取同一暂停记录，暂停不会因重启消失。
+
+`drained` 要求协议版本已确认、单一且心跳未过期的连接、领取数为零、服务端六类任务无未终态记录、Judge 本地三个阶段均归零，以及节点已确认本次控制 generation。未连接、状态过期、写回未确认、状态文件损坏都不能返回排空成功。排空超时保持暂停，禁止杀任务或继续升级；API 整体退出 drain 也计入尚未结束的领取流程。
+
+窗口有独立 UUID、完成标记、样本数和截断标记；无样本分位数为 `null`。数据缓存与编译缓存分开，遥测不输出输入、答案、源代码或存储授权。生产旧客户端仍能正常评测，但不满足新升级协议，必须明确标记能力缺失。
+
+### 题目级双赛制说明
+
 题目评测配置通过 YAML 的 `mode` 字段选择赛制：`acm` 为通过制，`oi` 为分数制。未设置该字段时，含有子任务的历史配置按 OI 解释，其余按 ACM 解释。
 
 ACM 模式按测试点串行执行；首个非 Accepted 结果后，尚未开始的测试点返回 `Skipped`，题目总分为全通过 100 分，否则 0 分。编译失败不产生测试点，System Error 终止整题。

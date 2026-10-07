@@ -1,0 +1,22 @@
+[Unit]
+Description=OI Manager versioned stable router
+After=network-online.target
+[Service]
+User=oi-manager
+Group=oi-manager
+WorkingDirectory=/data/oi-manager/slots/router
+Environment=NODE_ENV=production
+Environment=API_ROUTER_HOST=127.0.0.1
+Environment=API_ROUTER_PORT=3002
+Environment=API_ACTIVE_UPSTREAM_FILE=/data/oi-manager/config/api-active-upstream
+Environment=RELEASE_MANIFEST_PATH=/data/oi-manager/slots/router/../release-manifest.json
+Environment=RUNTIME_IDENTITY_DIR=/var/lib/oi-manager-ops-readable/versions
+ExecStart=/opt/oi-manager/runtime/node/bin/node /data/oi-manager/slots/router/api-router.mjs
+Restart=on-failure
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oi-manager-ops-readable
+[Install]
+WantedBy=multi-user.target

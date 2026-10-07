@@ -15,6 +15,23 @@ source_of_truth: deploy/systemd and deploy/multinode, release scripts, offline i
 
 ## 服务拓扑
 
+## Ops 接入准备
+
+新增代码提供只读业务适配和安全发布所需的节点能力，首次安装只启用监控。A/B/C/D 分批放行，不把“代码存在”当成“生产升级已验证”。操作手册与接口说明见 [OPS_NODE_INTEGRATION.md](OPS_NODE_INTEGRATION.md)。
+
+2026-10-07 前三节点已安装只读 Agent、exporter 和独立受限 SSH；生产查询、写动作、外部上报关闭，API/Web/Judge 未切换到本次 Ops 版本。广度回归的既有失败与原部署基线复现一致，仍阻断完整交付放行；证据和缺项见 [验收报告](OPS_ACCEPTANCE_20261007.md)。
+
+- 启动版本从 `release-manifest.json` 捕获一次：API 两槽、Router、Web、Scheduler、Executor、Judge 各自报告 release ID、commit、组件哈希；Web 另报 BUILD_ID。缺 manifest 时回报未知，不从后来变化的 `current` 猜测运行版本。
+- 原始指标保持 `0600`。`OPS_TELEMETRY_DIR` 输出 `0640` 的白名单文件，独立低权限 Agent 每 15 秒读取；业务汇总用 `oi-manager-business-snapshot.timer` 每五分钟采集，正常比赛 Reader 与 Writer 等待按业务原因保留。
+- `deploy/ops` 的 unit 是待放行模板：`slots/api-3302`、`api-3303`、`web`、`router`、`worker`、`executor`、`judge` 各自指向不可变制品内组件。替换旧 unit 前须完成隔离测试、目录预置、迁移兼容检查和独立审批；只读安装不替换它们。
+- `.github/workflows/delivery.yml` 在独立测试库运行检查并产出固定 manifest、运行依赖、组件哈希、Node 身份和完整迁移 inventory。发布准备比较目标迁移 inventory；有未知差异即阻断，不自动迁移生产数据库。root 制品批准记录必须同时证明可信 CI 和 BOE 验证；未知 BOE 不得默认通过。
+- `promote-api.sh` 不再默认重启 Worker/Executor；后台更新需显式组件动作。Web 当前仅单实例，更新有短暂停机。代码回退不回退数据库、题目数据或奖励，首期没有覆盖生产恢复按钮。
+- `readonly.sql` 是待审核的显式授权安装，固定参数化模板使用只读事务、三秒 statement timeout、最多 200 行/1 MiB。专用角色只能读审核视图/函数；若继承公共 CREATE 权限，安装直接拒绝，不能为安装而修改生产 PUBLIC 权限。
+- 运维执行器使用 operation ID、请求哈希、目标期望版本和节点锁；同 ID 同请求回读原任务，不同请求冲突。SSH 断线不取消目标机任务；重启后的非终态任务先回读实际状态，要求人工核验，不能重复执行。
+- 备份 proof 核对隔离恢复数据库引用的 TestdataObject、BlobObject、有效本地 File 与归档字节/哈希，记录归档身份、完成状态、范围和未覆盖项。异机副本未配置时为未完成；Judge 缓存不是备份。原备份短暂停写必须在操作计划中展示。IP 证书私钥另行备份或明确重新签发，剩余 48 小时预警、24 小时紧急。
+
+### 服务拓扑说明
+
 ```text
 公网 80/443 → Nginx → loopback `127.0.0.1:3000` oi-manager-web
 本机 3002 → oi-manager-api-router → 3302 或 3303

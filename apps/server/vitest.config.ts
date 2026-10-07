@@ -7,6 +7,8 @@ export default defineConfig({
     // PostgreSQL 测试使用独立 schema，但仍建议串行执行以避免连接池竞争
     fileParallelism: false,
     include: ['tests/**/*.test.ts'],
+    // 节点协调单元测试使用独立配置，不加载数据库清理 fixture。
+    exclude: ['tests/ops-node.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

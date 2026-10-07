@@ -2,6 +2,7 @@
   "name": "server",
   "version": "1.0.0",
   "private": true,
+  "files": ["dist", "prisma", "build-ops", "package.json"],
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
@@ -9,6 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "prebuild": "pnpm --filter @oi-manager/contracts build && pnpm --filter @oi-manager/shared build && prisma generate",
     "build": "tsc",
+    "build:ops": "tsc -p tsconfig.ops.json",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
