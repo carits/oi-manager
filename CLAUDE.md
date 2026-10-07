@@ -14,9 +14,13 @@
 
 **2026-04-17 事故**：使用 `--force-reset` 导致生产数据库全部数据丢失（评测记录、OJ账号、训练等），无法恢复。
 
-Schema 变更只用 `prisma db push`（安全增量更新）。如果需要新字段，先加 `@default` 再 push，永远不需要重置。
+共享开发、预览和正式环境的 Schema 变更只使用版本化 Prisma migration，具体步骤与验证要求以
+`docs/development/WORKFLOW.md` 的“数据库变化”为准。`prisma db push` 只能用于明确隔离、可丢弃的
+本地实验数据库，不能进入共享环境或发布流程。隔离测试 fixture 的受控清理不等于允许破坏生产或
+共享开发数据，必须继续遵守测试脚本的数据库 URL 防护。
 
-**自动备份已配置**：cron 每小时整点执行 `scripts/backup-db.sh`，备份到 `/data/oi-manager/backups/`，保留 7 天。恢复命令：`gunzip -c /data/oi-manager/backups/oi_manager_时间戳.sql.gz | docker exec -i oi-postgres psql -U oi -d oi_manager`
+备份和恢复能力以运行手册、当前状态文档及实际演练证据为准，不在本文件硬编码未经本次核验的路径、
+保留周期或恢复命令。
 
 ### 禁止直接操作数据库（必须走 API）
 
@@ -53,15 +57,14 @@ Schema 变更只用 `prisma db push`（安全增量更新）。如果需要新�
 
 ## 一、启动时默认加载的项目文档
 
-### 1. 必读文档（优先加载）
+### 1. 规则与归属入口
 @AGENTS.md
-@docs/guide/CODEX_ONBOARDING.md
 @docs/development/WORKFLOW.md
-@docs/README.md
-@docs/STATUS.md
-@docs/guide/PROJECT_OVERVIEW.md
-@docs/guide/PROJECT_TOUR.md
-@docs/architecture/SYSTEM_OVERVIEW.md
+@docs/documentation-ownership.json
+
+先读取根目录和当前路径作用域内的 `AGENTS.md`，再通过文档归属表找到本任务的 `primaryDoc`。
+只有首次了解整个项目或处理跨域设计时才读取项目概览、导览和系统架构；只有任务涉及当前部署能力、
+运行限制或线上事实时才读取 `docs/STATUS.md`。不要为局部任务默认加载全部项目文档。
 
 ### 2. 按需加载文档
 - 涉及数据库结构、数据关系、Prisma 模型时：
@@ -144,27 +147,23 @@ Schema 变更只用 `prisma db push`（安全增量更新）。如果需要新�
 
 ## 三、完成任务前必须检查
 
-### 1. 必须同步更新状态与变更记录
-- 当前事实发生变化时更新 `docs/STATUS.md`
-- 对外行为或工程流程变化时追加 `docs/CHANGELOG.md`
-- 运行 `pnpm docs:check`
+### 1. 按风险级别完成门禁
+
+完成条件、一级/二级/三级风险门禁、验证调度与结果复用统一以根 `AGENTS.md` 和
+`docs/development/WORKFLOW.md` 为准。本文件不再维护第二套无差别检查清单。
+
+只有部署状态、线上拓扑、当前重大能力或限制变化时更新 `docs/STATUS.md`；用户可见行为或契约变化
+按归属规则更新 `docs/CHANGELOG.md`。局部任务不得为了过门禁制造无意义文档改动。
 
 ### 2. 必须检查是否需要同步更新文档
-若本次改动影响以下任一内容，必须同步更新相应文档：
-- 项目结构、目录职责、真实运行链路 → `docs/architecture/SYSTEM_OVERVIEW.md`
-- 启动方式、环境变量、调试流程 → `docs/operations/RUNBOOK.md`
-- 权限、身份、JWT、角色关系 → `docs/architecture/AUTHORIZATION.md`
-- 模块入口、核心文件、状态说明 → `docs/guide/PROJECT_TOUR.md` 与 `docs/architecture/modules/`
-- 已知问题、技术债、风险提示 → `docs/STATUS.md`
-- 关键背景、架构决策 → `docs/guide/PROJECT_OVERVIEW.md` 与对应架构文档
+通过 `docs/documentation-ownership.json` 确定本次领域唯一 `primaryDoc`。代码改变业务模型、API、
+权限、数据、用户可见行为或运行方式时同步对应归属文档；没有长期影响时记录明确原因，不制造第二份事实源。
 
 ### 3. 不允许在以下情况下直接结束任务
-- 当前事实变化却没有更新 `docs/STATUS.md`
-- 对外行为变化却没有追加 `docs/CHANGELOG.md`
-- 没有运行 `pnpm docs:check`
-- 改了结构/接口/权限/环境变量却没有检查文档是否需要同步
-- 发现文档与代码不一致却未说明
-- 留下“待确认”信息却没有在输出中明确列出
+- 必要归属文档或变更记录仍与当前实现不一致。
+- 对应风险门禁尚未执行或失败，却声称已经验收、可合并或可发布。
+- 发现文档与代码不一致、遗留待确认信息或外部阻塞却未说明。
+- 实际没有完成的提交、推送、迁移、部署或上线被写成完成。
 
 ---
 
@@ -175,7 +174,8 @@ Schema 变更只用 `prisma db push`（安全增量更新）。如果需要新�
 - 先理解现有实现，再动代码
 - 不因局部任务顺手大面积改风格或重命名
 - 新增约定、目录说明、开发规范，优先补充到文档中
-- 新的长期协作规范，优先更新本文件
+- 高频、跨工具协作约束写入根 `AGENTS.md`；详细执行方法写入 `docs/development/WORKFLOW.md`；
+  本文件只保留 Claude 工具特有入口，不维护冲突的测试、文档或发布规则
 
 ### 2. 文档原则
 - 文档优先写“真实状态”，不要写成理想状态
