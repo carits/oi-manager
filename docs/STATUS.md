@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-07
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
@@ -20,6 +20,20 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 具体启停、日志、备份和故障处理见 [运行手册](operations/RUNBOOK.md)；本文件不复制易过期的进程
 PID、当前蓝绿槽或统计数量。
+
+## 独立三节点新环境
+
+2026-10-07 按用户确认部署 `https://121.43.231.173`：主机保存正式文件与独立新库；
+阿里云 `8.149.141.112`、腾讯云 `122.51.82.44` 各运行 Judge 与 go-judge，数据按清单下载到本机缓存，
+各使用一个任务并发。新环境不迁移旧数据，百度云未连接或修改，原域名环境未切换。
+
+两节点分别通过 C++、Python、WA、CE 和上传 Checker 的实际提交；程序编译、预检、生成、Evolving
+写入与 Classifier 贡献闭环通过。本机成对备份和临时数据库恢复检查通过，已配置每日任务。
+证据见 [三节点部署验收](operations/multinode-deployment-evidence.json)，操作与后续计划见
+[部署文档](operations/DEPLOYMENT.md#三节点新环境部署)。
+
+当前使用自签 IP 证书；浏览器视觉验收被工具管理员策略阻止，未标记通过。
+异机备份、容量告警、缓存自动淘汰与正式可信证书尚未完成，不能把节点缓存或本机备份当作异机灾备。
 
 ## 当前主要架构
 

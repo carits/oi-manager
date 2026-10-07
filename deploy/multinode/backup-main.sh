@@ -36,7 +36,13 @@ audit_db="oi_manager_backup_audit_${stamp,,}"
 [[ "$audit_db" =~ ^oi_manager_backup_audit_[0-9]{8}t[0-9]{6}z$ ]]
 sudo -u postgres createdb -O oi "$audit_db"
 sudo -u postgres pg_restore --no-owner --role=oi -d "$audit_db" <"$pair/database.dump"
-sudo -u postgres psql -X -d "$audit_db" -Atc 'SELECT count(*) FROM "User"; SELECT count(*) FROM "Problem"; SELECT count(*) FROM "Submission";' >"$pair/restored-counts.txt"
+sudo -u postgres psql -X -d "$audit_db" -At -v ON_ERROR_STOP=1 >"$pair/restored-counts.txt" <<'SQL'
+SELECT json_build_object(
+  'users', (SELECT count(*) FROM "User"),
+  'problems', (SELECT count(*) FROM "Problem"),
+  'submissions', (SELECT count(*) FROM "Submission")
+);
+SQL
 table_count="$(sudo -u postgres psql -X -d "$audit_db" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")"
 test "$table_count" -gt 100
 sudo -u postgres psql -X -d "$audit_db" -Atc 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;' >"$pair/restored-migrations.txt"
