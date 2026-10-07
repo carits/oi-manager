@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 53 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 481 |
+| Referenced environment keys | 482 |
 
 ## HTTP 适配器归属
 
@@ -574,6 +574,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JSON`
 - `JUDGE_CONTAINER`
 - `JUDGE_METRICS_CHECK`
+- `JUDGE_METRICS_SNAPSHOT_PATH`
 - `JUDGE_PID`
 - `JUDGE_PROJECTION_CHECK`
 - `JUDGE_RESULT_DB_RETRY_MS`

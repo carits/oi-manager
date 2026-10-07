@@ -24,7 +24,7 @@ source_of_truth: scripts/monitor-services.sh, runtime telemetry snapshots, incid
 | Web | 构建 ID、静态资源可达、浏览器 error/rejection/resource failure | Web journal、客户端错误指纹 | 回切上一 `.next` 构建 |
 | API | health/readiness、端点 2xx/4xx/5xx、P50/P95/P99、RSS/Heap、事件循环、审计/安全事件 | `.run/metrics-<port>.json`、journald | Router 回切上一 API slot |
 | Scheduler/Executor | 领取、执行、重试、终态、陈旧任务 | operational snapshot、journald | drain 后重启单个执行单元 |
-| Judge | WebSocket 连接/认证、最后消息、在途任务、任务耗时、缓存、RSS、事件循环 | `.run/judge-metrics.json`、Judge/go-judge 日志 | 停止领取、重连或受控重启 |
+| Judge | WebSocket 连接/认证、最后消息、在途任务、任务耗时、缓存、RSS、事件循环 | 独立 Judge 仓库的 `.run/judge-metrics.json`、Judge/go-judge 日志 | 停止领取、重连或受控重启 |
 | 数据域 | JudgeRun/Attempt/Batch/Hack/Candidate/OJ Fetch 状态、陈旧记录、Revision 投影差异 | `.run/operational-state.json` | 先取证，再按状态机恢复 |
 | 数据库 | readiness、连接利用率、长事务/锁等待、容量、备份新鲜度、真实恢复校验 | verified custom dump、`restore-verification.json`、恢复演练报告 | 按 DR 手册恢复到隔离库并校验 |
 | 主机 | 磁盘/inode/内存/进程/端口暴露/重启/内核、全部 systemd 单元及 restart delta | incident evidence bundle | 隔离故障单元，禁止盲目清理数据 |
@@ -36,7 +36,7 @@ source_of_truth: scripts/monitor-services.sh, runtime telemetry snapshots, incid
 过期、缺字段或无法解析的快照，不能把“没有数据”解释为健康。
 
 - API：活动蓝绿端口对应 `.run/metrics-3302.json` 或 `.run/metrics-3303.json`。
-- Judge：`.run/judge-metrics.json`。
+- Judge：独立 Judge 仓库的 `.run/judge-metrics.json`。
 - 业务状态：`.run/operational-state.json`。
 
 API 使用 5 分钟滚动窗口，Judge 使用 1 分钟滚动窗口；窗口结束时把状态族、延迟、错误、安全事件、客户端

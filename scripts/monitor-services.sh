@@ -335,7 +335,7 @@ check_metrics_snapshot() {
 }
 
 check_judge_metrics_snapshot() {
-  local metrics_file="$ROOT_DIR/.run/judge-metrics.json"
+  local metrics_file="${JUDGE_METRICS_SNAPSHOT_PATH:-${JUDGE_ROOT:-/data/oi-manager-judge}/.run/judge-metrics.json}"
   local output
   if [ ! -s "$metrics_file" ]; then
     fail "judge-metrics-missing" "Judge metrics snapshot is missing: $metrics_file"

@@ -262,6 +262,8 @@
         "scripts/promote-preview.sh",
         "scripts/rollback-preview.sh",
         "scripts/install-*.sh",
+        "scripts/monitor-services.sh",
+        "scripts/capture-incident-evidence.sh",
         "scripts/verify-*runtime*.sh",
         "scripts/backup-*.sh",
         "scripts/restore-*.sh",
