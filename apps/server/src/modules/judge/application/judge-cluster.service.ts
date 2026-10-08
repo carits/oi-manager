@@ -56,7 +56,12 @@ export async function judgeClusterSnapshot() {
     }),
     homes: homes.map(home => ({ problemId: home.problemId, judgeId: home.judgeId, homeEpoch: home.homeEpoch.toString() })),
     slots: slots.map(slot => ({ ...slot, datasetTotalBytes: slot.datasetTotalBytes?.toString() ?? null, readyNodes: ready.filter(replica => replica.problemId === slot.problemId && replica.slot === slot.slot && replica.manifestHash === slot.datasetManifestHash).map(replica => replica.judgeId) })),
-    replicas: replicas.map(replica => ({ id: replica.id, judgeId: replica.judgeId, problemId: replica.problemId, slot: replica.slot, manifestHash: replica.manifestHash, status: replica.status, expectedObjectCount: replica.expectedObjectCount, expectedBytes: replica.expectedBytes.toString(), verifiedObjectCount: replica.verifiedObjectCount, transferredBytes: replica.transferredBytes.toString(), errorCode: replica.errorCode, heartbeatAt: replica.heartbeatAt, readyAt: replica.readyAt })),
+    replicas: replicas.map(replica => ({ homeReady: Boolean(ready.includes(replica)
+      && homes.some(home => home.problemId === replica.problemId && home.judgeId === replica.judgeId && home.homeEpoch === replica.homeEpoch)
+      && capacityNodes.some(node => node.judgeId === replica.judgeId && nodeCapacityEligible(node, now, false)
+        && replica.readyConnectionId === node.connectionId && replica.readyProcessBootId === node.processBootId
+        && replica.readyDataVolumeId === node.expectedDataVolumeId)),
+      reservationState: replica.reservationState, homeEpoch: replica.homeEpoch?.toString() ?? null, id: replica.id, judgeId: replica.judgeId, problemId: replica.problemId, slot: replica.slot, manifestHash: replica.manifestHash, status: replica.status, expectedObjectCount: replica.expectedObjectCount, expectedBytes: replica.expectedBytes.toString(), verifiedObjectCount: replica.verifiedObjectCount, transferredBytes: replica.transferredBytes.toString(), errorCode: replica.errorCode, heartbeatAt: replica.heartbeatAt, readyAt: replica.readyAt })),
   }
 }
 

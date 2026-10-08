@@ -3,8 +3,11 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { PrismaClient } from '@prisma/client'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
+import { registerReplicaNode, disconnectReplicaNode, reconcileReplicaInventory,
+  bootstrapCurrentProblemHome, persistDatasetManifest, acceptReplicaStatus } from '../src/modules/judge/application/judge-data-replica.service'
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
-import { createJudgeDatasetManifest, type JudgeCapacityQuote, type JudgeCapacityReport } from '@carits/oi-manager-judge-protocol'
+import { JUDGE_CAPABILITIES, createJudgeDatasetManifest, type JudgeCapacityQuote, type JudgeCapacityReport } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
 import { GIB, wholeProblemPeak } from '../src/modules/judge/application/judge-home-capacity.policy'
 import {
@@ -294,6 +297,123 @@ describe('真实 PostgreSQL 单归属与容量预留', () => {
         child.once('exit', () => resolve())
         child.kill('SIGTERM')
       })))
+    }
+  })
+})
+
+describe('受控逐题导入（真实隔离PG）', () => {
+  async function preparation() {
+    await node('import-a')
+    const p = await problem(), dataset = await manifest(p)
+    await prisma.problemTestSetSlot.create({ data: { problemId: p, slot: dataset.slot, mode: 'acm', source: 'test',
+      judgeConfig: '{}', judgeConfigHash: dataset.judgeConfigHash, graphHash: dataset.graphHash,
+      datasetManifestHash: dataset.manifestHash, materializedPath: 'isolated-not-read' } })
+    return { p, dataset, input: { manifests: [dataset], targetManifestHash: dataset.manifestHash,
+      assignedBy: 'test-admin', importApproval: { judgeId: 'import-a', reason: '隔离逐题导入',
+        connectionId: 'session-import-a', processBootId: 'boot-import-a', dataVolumeId: 'volume-import-a',
+        verifiedAt: Date.now(), manifestHashes: [dataset.manifestHash] } } }
+  }
+  it('固定已核验节点、审计和幂等复用，拒绝普通actor', async () => {
+    const { p, input } = await preparation()
+    await expect(planSingleHomeDataset({ ...input, assignedBy: p })).rejects.toThrow('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
+    await node('other-node')
+    const planned = await planSingleHomeDataset(input)
+    expect(planned.kind).toBe('planned')
+    expect(planned.kind === 'planned' && planned.home.judgeId).toBe('import-a')
+    expect(await planSingleHomeDataset(input)).toMatchObject({ reused: true })
+    expect(await prisma.platformAuditLog.count({ where: { action: 'JUDGE_HOME_BOOTSTRAP' } })).toBe(1)
+  })
+  it('旧会话、过期库存、缺失或变化槽身份不得导入', async () => {
+    const { p, input } = await preparation()
+    await expect(planSingleHomeDataset({ ...input, importApproval: { ...input.importApproval,
+      connectionId: 'stale' } })).rejects.toThrow('HOME_IMPORT_INVENTORY_REQUIRED')
+    await expect(planSingleHomeDataset({ ...input, importApproval: { ...input.importApproval,
+      verifiedAt: Date.now() - 31_000 } })).rejects.toThrow('HOME_IMPORT_INVENTORY_REQUIRED')
+    await expect(planSingleHomeDataset({ ...input, importApproval: { ...input.importApproval,
+      manifestHashes: ['f'.repeat(64)] } })).rejects.toThrow('HOME_IMPORT_SOURCE_CHANGED')
+    await prisma.problemTestSetSlot.update({ where: { problemId_slot: { problemId: p, slot: 'STABLE' } },
+      data: { graphHash: 'e'.repeat(64) } })
+    await expect(planSingleHomeDataset(input)).rejects.toThrow('HOME_IMPORT_SOURCE_CHANGED')
+    expect(await prisma.problemJudgeHome.count()).toBe(0)
+  })
+  it('上一题HELD未结算阻止下一题；本题幂等重试不再预留', async () => {
+    await node('import-a')
+    const previous = await first(await problem())
+    const p = await problem(), dataset = await manifest(p)
+    await prisma.problemTestSetSlot.create({ data: { problemId: p, slot: 'STABLE', mode: 'acm', source: 'test',
+      judgeConfig: '{}', judgeConfigHash: dataset.judgeConfigHash, graphHash: dataset.graphHash,
+      datasetManifestHash: dataset.manifestHash, materializedPath: 'isolated-not-read' } })
+    const input = { manifests: [dataset], targetManifestHash: dataset.manifestHash, assignedBy: 'test-admin',
+      importApproval: { judgeId: 'import-a', reason: '逐题串行', connectionId: 'session-import-a',
+        processBootId: 'boot-import-a', dataVolumeId: 'volume-import-a', verifiedAt: Date.now(),
+        manifestHashes: [dataset.manifestHash] } }
+    await expect(planSingleHomeDataset(input)).rejects.toThrow('HOME_IMPORT_PREVIOUS_SYNC_PENDING')
+    expect(await prisma.problemJudgeHome.count({ where: { problemId: p } })).toBe(0)
+    await settleHomeCapacityReservation('import-a', 'session-import-a', {
+      reservationToken: previous.replica.reservationToken, operationId: 'sync:' + previous.replica.reservationToken,
+      disposition: 'completed', writesStopped: true, temporaryFilesAccounted: true, report: report('import-a', 2),
+    })
+    expect((await planSingleHomeDataset(input)).kind).toBe('planned')
+  })
+})
+
+describe('当前认证库存导入门禁（真实隔离PG）', () => {
+  it('完整空库存可以显式认领一题；不完整新库存立即撤回许可，不接受客户端伪造证明', async () => {
+    await node('inventory-import')
+    await prisma.judgeNode.update({ where: { judgeId: 'inventory-import' }, data: { connected: false } })
+    const connectionId = await registerReplicaNode({ judgeId: 'inventory-import', processBootId: 'boot-inventory-import',
+      judgeVersion: '1.2.0', protocolVersion: 3, languages: ['cpp17'],
+      capabilities: [...JUDGE_CAPABILITIES, 'dataset_replication_v1', 'single_home_capacity_v1', 'dataset_references_v1'] }, () => {})
+    const p = await problem(), dataset = await manifest(p)
+    await prisma.problemTestSetSlot.create({ data: { problemId: p, slot: 'STABLE', mode: 'acm', source: 'test',
+      judgeConfig: '{}', judgeConfigHash: dataset.judgeConfigHash, graphHash: dataset.graphHash,
+      datasetManifestHash: dataset.manifestHash, materializedPath: 'isolated-not-read' } })
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'home-import-test-'))
+    const previous = process.env.TESTDATA_DIR
+    process.env.TESTDATA_DIR = root
+    try {
+      await persistDatasetManifest(dataset)
+      await acceptHomeCapacityReport('inventory-import', connectionId, report('inventory-import', 1, { connectionId }))
+      const input = { judgeId: 'inventory-import', problemId: p, actorUserId: 'test-admin',
+        reason: '完整认证库存核验后导入', manifestHashes: [dataset.manifestHash],
+        confirmation: { confirmed: true as const, judgeId: 'inventory-import', problemId: p,
+          action: 'BOOTSTRAP_CURRENT_HOME' as const } }
+      await expect(bootstrapCurrentProblemHome(input)).rejects.toThrow('HOME_IMPORT_INVENTORY_REQUIRED')
+      await reconcileReplicaInventory('inventory-import', connectionId, {
+        complete: true, replicas: [], references: { connectionId, processBootId: 'boot-inventory-import',
+          dataVolumeId: 'volume-inventory-import', taskPins: [] },
+      })
+      expect(await bootstrapCurrentProblemHome(input)).toMatchObject({
+        kind: 'planned', judgeId: 'inventory-import', completed: false,
+      })
+      const replica = await prisma.problemTestSetReplica.findFirstOrThrow({ where: { problemId: p } })
+      await settleHomeCapacityReservation('inventory-import', connectionId, {
+        reservationToken: replica.reservationToken, operationId: 'sync:' + replica.reservationToken,
+        disposition: 'completed', writesStopped: true, temporaryFilesAccounted: true,
+        report: report('inventory-import', 2, { connectionId }),
+      })
+      const ready = { replicaId: replica.id, problemId: p, slot: dataset.slot, manifestHash: dataset.manifestHash,
+        status: 'ready' as const, verifiedObjectCount: dataset.objectCount, transferredBytes: dataset.totalBytes }
+      await acceptReplicaStatus('inventory-import', connectionId, { ...ready, home: {
+        homeJudgeId: 'inventory-import', homeEpoch: '1', connectionId,
+        processBootId: 'boot-inventory-import', dataVolumeId: 'volume-inventory-import',
+      } })
+      // observe 中的 Home 缓存也必须按原会话刷新，库存条目不能补造 Home 身份。
+      await reconcileReplicaInventory('inventory-import', connectionId, {
+        complete: true, replicas: [ready], references: { connectionId, processBootId: 'boot-inventory-import',
+          dataVolumeId: 'volume-inventory-import', taskPins: [] },
+      })
+      expect(await bootstrapCurrentProblemHome(input)).toMatchObject({ reused: true })
+      await expect(reconcileReplicaInventory('inventory-import', connectionId, { complete: false, replicas: [] }))
+        .rejects.toThrow('REPLICA_INVENTORY_INVALID')
+      await expect(bootstrapCurrentProblemHome(input)).rejects.toThrow('HOME_IMPORT_INVENTORY_REQUIRED')
+      expect(await prisma.problemJudgeHome.count()).toBe(1)
+      expect(await prisma.platformAuditLog.count({ where: { action: 'JUDGE_HOME_BOOTSTRAP' } })).toBe(1)
+    } finally {
+      await disconnectReplicaNode('inventory-import', connectionId)
+      if (previous === undefined) delete process.env.TESTDATA_DIR
+      else process.env.TESTDATA_DIR = previous
+      await fs.rm(root, { recursive: true, force: true })
     }
   })
 })

@@ -45,6 +45,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/drain` | 记录排空请求；不冒充沙箱已结束 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/resume-execution` | 确认并审计恢复符合当前会话/卷/核定预算的执行；不自动启用新 Home |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/retry-home-sync` | 对原 Home/epoch/placement 重试当前槽或原 Writer 的同步，保留原 token 与 R |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/bootstrap-current-home` | 管理员明确确认当前题目清单、节点与原因；当前认证库存核验后按题导入，前一题未结算时阻止接纳 |
 | `GET` | `/api/judge/datasets/current` | Judge 服务密钥与节点身份鉴权，按 slots 授权及本节点 placement 返回 current 同步计划 |
 | `GET` | `/api/data-products` | 读取当前 ACTIVE 数据商品及公开质量证书，不返回隐藏证据或测试数据 |
 | `GET` | `/api/data-products/:id` | 读取指定商品证书；已停售商品仍保留历史状态但不能购买 |

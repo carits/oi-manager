@@ -104,6 +104,10 @@ export async function planSingleHomeDataset(input: {
   writerId?: string
   quote?: JudgeCapacityQuote
   assignedBy: string
+  importApproval?: {
+    judgeId: string; reason: string; connectionId: string; processBootId: string
+    dataVolumeId: string; verifiedAt: number; manifestHashes: string[]
+  }
 }, now = new Date(), database: PrismaClient = prisma) {
   if (!input.assignedBy.trim()) throw new Error('HOME_ACTOR_REQUIRED')
   if (!input.manifests.length || input.manifests.length > 1000) throw new Error('DATASET_MANIFEST_REQUIRED')
@@ -114,7 +118,36 @@ export async function planSingleHomeDataset(input: {
   const quote = input.quote === undefined ? null : parseJudgeCapacityQuote(input.quote)
   return withHomeCapacityTransaction(async tx => {
     await problemLock(tx, target.problemId)
+    const approval = input.importApproval
+    if (approval) {
+      const actor = await tx.user.findUnique({ where: { id: input.assignedBy }, select: { role: true, status: true } })
+      if (!actor || actor.status !== 'active' || !['platform_admin', 'super_admin'].includes(actor.role))
+        throw new Error('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
+      if (!approval.reason.trim() || approval.reason.trim().length > 500
+        || now.getTime() - approval.verifiedAt < 0 || now.getTime() - approval.verifiedAt > 30_000)
+        throw new Error('HOME_IMPORT_INVENTORY_REQUIRED')
+      const node = await capacityNode(tx, approval.judgeId)
+      if (!node || node.connectionId !== approval.connectionId || node.processBootId !== approval.processBootId
+        || node.expectedDataVolumeId !== approval.dataVolumeId || !nodeCapacityEligible(node, now, false))
+        throw new Error('HOME_IMPORT_INVENTORY_REQUIRED')
+      const slots = await tx.problemTestSetSlot.findMany({ where: { problemId: target.problemId } })
+      const hashes = slots.map(slot => slot.datasetManifestHash).sort()
+      if (!hashes.length || hashes.some(hash => !hash)
+        || JSON.stringify(hashes) !== JSON.stringify([...approval.manifestHashes].sort())
+        || JSON.stringify(hashes) !== JSON.stringify(input.manifests.map(manifest => manifest.manifestHash).sort())
+        || input.manifests.some(manifest => !slots.some(slot => slot.slot === manifest.slot
+          && slot.datasetManifestHash === manifest.manifestHash && slot.graphHash === manifest.graphHash
+          && slot.judgeConfigHash === manifest.judgeConfigHash)))
+        throw new Error('HOME_IMPORT_SOURCE_CHANGED')
+      if (await tx.problemTestSetWriter.count({ where: { problemId: target.problemId,
+        status: { notIn: ['SUCCEEDED', 'CANCELLED', 'FAILED'] } } }))
+        throw new Error('HOME_IMPORT_WRITER_ACTIVE')
+      if (await tx.problemTestSetReplica.count({ where: { judgeId: approval.judgeId,
+        problemId: { not: target.problemId }, reservationState: { in: ['HELD', 'SETTLING'] } } }))
+        throw new Error('HOME_IMPORT_PREVIOUS_SYNC_PENDING')
+    }
     const home = await tx.problemJudgeHome.findUnique({ where: { problemId: target.problemId } })
+    if (approval && home && home.judgeId !== approval.judgeId) throw new Error('HOME_IMPORT_WRONG_HOME')
     const existing = home ? await tx.problemTestSetReplica.findUnique({
       where: { judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: target.problemId, slot: target.slot, manifestHash: target.manifestHash } },
     }) : null
@@ -143,6 +176,7 @@ export async function planSingleHomeDataset(input: {
       peakBytes = wholePeak.peakBytes
       const nodes = await tx.judgeNode.findMany({ where: {
         enabled: true, connected: true, draining: false, acceptNewProblems: true,
+        ...(approval ? { judgeId: approval.judgeId } : {}),
         budgetApprovedAt: { not: null }, protocolVersion: { gte: 3 }, capabilities: { has: 'single_home_capacity_v1' },
       }, orderBy: { judgeId: 'asc' }, take: 1000 })
       const candidates: HomeCapacityNode[] = []
@@ -159,6 +193,15 @@ export async function planSingleHomeDataset(input: {
     const assigned = home ?? await tx.problemJudgeHome.create({ data: {
       problemId: target.problemId, judgeId: selected.judgeId, homeEpoch: 1n,
       assignedBy: input.assignedBy, reason: 'CAPACITY_WEIGHTED_WHOLE_PROBLEM', policyVersion: HOME_POLICY_VERSION,
+    } })
+    if (approval && !home) await tx.platformAuditLog.create({ data: {
+      id: crypto.randomUUID(), actorUserId: input.assignedBy, action: 'JUDGE_HOME_BOOTSTRAP',
+      targetType: 'Problem', targetId: target.problemId, metadata: {
+        reason: approval.reason.trim(), confirmed: true, judgeId: assigned.judgeId,
+        connectionId: approval.connectionId, processBootId: approval.processBootId,
+        dataVolumeId: approval.dataVolumeId, inventoryVerifiedAt: approval.verifiedAt,
+        manifestHashes: [...approval.manifestHashes].sort(), reservedPeakBytes: peakBytes.toString(),
+      },
     } })
     const replica = await tx.problemTestSetReplica.create({ data: {
       judgeId: assigned.judgeId, problemId: assigned.problemId, homeEpoch: assigned.homeEpoch,

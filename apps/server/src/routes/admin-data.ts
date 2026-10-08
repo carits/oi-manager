@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { bootstrapCurrentProblemHome } from '../modules/judge/application/judge-data-replica.service'
 import { ContestInfrastructureError } from '../modules/judge/application/contest-home-readiness.service'
 import { manageJudgeNode, type JudgeNodeManagementCommand } from '../modules/judge/application/judge-node-management.service'
 import { authenticate } from '../middleware/auth'
@@ -40,6 +41,11 @@ function endpoint(handler: (req: any) => Promise<unknown>, safeError = false) {
 }
 
 const NODE_ACTION_ERRORS: Record<string, [number, string]> = {
+  HOME_IMPORT_INVENTORY_REQUIRED: [409, '请先核验当前节点完整库存、会话和数据卷'],
+  HOME_IMPORT_SOURCE_CHANGED: [409, '当前题目数据已变化，请重新核验'],
+  HOME_IMPORT_WRITER_ACTIVE: [409, '题目正在更新，请等待更新完成'],
+  HOME_IMPORT_PREVIOUS_SYNC_PENDING: [409, '请等待上一题同步及容量结算完成'],
+  HOME_IMPORT_WRONG_HOME: [409, '题目已有其他节点归属，禁止重新认领'],
   JUDGE_NODE_MANAGEMENT_FORBIDDEN: [403, '需要有效平台管理员身份'],
   JUDGE_NODE_NOT_FOUND: [404, '评测节点不存在'],
   JUDGE_NODE_MANAGEMENT_INVALID: [400, '节点管理参数不正确'],
@@ -83,3 +89,8 @@ adminDataRouter.post('/judge-nodes/:judgeId/capacity', nodeAction('CONFIGURE_CAP
 adminDataRouter.post('/judge-nodes/:judgeId/drain', nodeAction('DRAIN'))
 adminDataRouter.post('/judge-nodes/:judgeId/resume-execution', nodeAction('RESUME_EXECUTION'))
 adminDataRouter.post('/judge-nodes/:judgeId/retry-home-sync', nodeAction('RETRY_HOME_SYNC'))
+adminDataRouter.post('/judge-nodes/:judgeId/bootstrap-current-home', endpoint(req => bootstrapCurrentProblemHome({
+  judgeId: String(req.params.judgeId), actorUserId: req.user.userId,
+  problemId: req.body?.problemId, reason: req.body?.reason,
+  manifestHashes: req.body?.manifestHashes, confirmation: req.body?.confirmation,
+}), true))

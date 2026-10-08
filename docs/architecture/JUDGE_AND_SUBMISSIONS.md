@@ -15,6 +15,25 @@ OI 模式保留子任务、依赖及 `min`、`max`、`sum` 计分语义。当前
 
 # 评测机与提交
 
+## V3 本机逐题导入（开发中，未部署）
+
+平台管理员使用 `POST /api/admin/data/judge-nodes/:judgeId/bootstrap-current-home` 显式确认题目、
+当前清单集合和原因。证明来自此 API 进程的当前认证 WS 完整库存，不接受客户端提交库存证明。
+库存含未知缓存、残留任务 pin、未结算预留、不同卷/启动/会话或超过30秒时禁止导入；
+新一次不完整库存立即撤回许可。该库存证明独立于 GC roots，不授予数据删除权限。
+
+容量事务再次核对真实管理员、当前全部槽/配置/图摘要、无活动 Writer 和原 Home。
+只在所确认节点选点；其他题 HELD/SETTLING 未结算时拒绝新题，不能一次性占住全部历史题。
+Home、首槽峰值预留及导入审计共用事务；重复调用复用原 Home/token，已有其他 Home 不移动。
+在 observe + legacy_local 期间也可以显式同步已批准 Home；后台不会据此批量认领未批准旧题。
+
+`apps/server/scripts/bootstrap-single-home.ts` 只用鉴权 API，令牌来自 JUDGE_ADMIN_BEARER。
+按题串行检查全部当前槽精确 Home READY 且预留 RELEASED 后才开始下一题；超时保留原占位，
+错误不自动删数据或释放额度。管理快照单独返回 homeReady/预留状态，不把普通 READY 当严格证明。
+
+47.99.222.76 用户批准节点级至少20GiB物理保留、实际盘70%预算、执行槽1及串行同步；
+全局50GiB默认不变。此批准不是在线配置或 strict 已启用的声明，实际接入和评测仍须验收。
+
 ## V3 原任务数据占用恢复（开发中，未部署）
 
 协议 3.0.5 增加精确 releasedTaskPins 授权，绑定原任务、原 fence/Home、原沙箱 generation 摘要、
