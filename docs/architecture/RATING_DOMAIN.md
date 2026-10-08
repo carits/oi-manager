@@ -14,6 +14,9 @@ Rating 配置、榜单快照和结算批次的唯一规范比赛身份；参赛�
 三类 Rating 事实只保存规范 `contestId`。旧 `Contest.countRating`、用户资料上的旧 rating
 字段不参与新链路。
 
+`ContestRatingConfig` 与比赛一对一，以 `contestId` 为主键，不再生成独立配置 ID；
+配置的 revision CAS、锁定时间、权限和规则快照保持原语义。
+
 系统按赛制和范围建立相互独立的池：
 
 - Track：`OI`、`IOI`、`ACM`。

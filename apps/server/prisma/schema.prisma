@@ -798,8 +798,7 @@ model ContestUserProblemStatus {
 }
 
 model ContestRatingConfig {
-  id                          String      @id
-  contestId                   String      @unique
+  contestId                   String      @id
   scope                       RatingScope @default(NONE)
   track                       RatingTrack
   weightBasisPoints           Int         @default(10000)

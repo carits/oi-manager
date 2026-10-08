@@ -207,7 +207,7 @@ describe('rating domain HTTP and persistence', () => {
       testSetJudgeConfigHash: stable.judgeConfigHash, testSetFencingToken: stable.fencingToken,
       alias: 'A', orderIndex: 0, points: 100, title: problem.title, ojName: problem.platform, problemId: problem.problemId,
     } })
-    await prisma.contestRatingConfig.create({ data: { id: crypto.randomUUID(), contestId: contest.canonicalContestId, scope: 'ORGANIZATION', track: 'IOI', organizationMinParticipants: 2, globalMinParticipants: 2, scoringRules: { problemPolicy: 'BEST_SUBMISSION' }, rulesHash: 'fixture', createdBy: manager.user.id } })
+    await prisma.contestRatingConfig.create({ data: { contestId: contest.canonicalContestId, scope: 'ORGANIZATION', track: 'IOI', organizationMinParticipants: 2, globalMinParticipants: 2, scoringRules: { problemPolicy: 'BEST_SUBMISSION' }, rulesHash: 'fixture', createdBy: manager.user.id } })
     for (const [index, user] of [first, second].entries()) {
       await createFinalizedContestSubmission({ userId: user.user.id, oj: 'carits', problemId: problem.problemId, problemInternalId: problem.id, language: 'cpp', code: 'int main(){}', codeLength: 12, submitMethod: 'local', submitScope: 'contest', workspaceScope: 'campus', organizationId, canonicalContestId: canonicalProblem.contestId, canonicalContestProblemId: canonicalProblem.id, createdAt: new Date(contest.startTime.getTime() + (index + 1) * 60_000) }, index === 0 ? 'accepted' : 'wrong_answer', index === 0 ? 100 : 20)
     }
@@ -345,7 +345,7 @@ describe('rating domain HTTP and persistence', () => {
       status: 'ongoing', createdBy: manager.user.id,
     } })
     await prisma.contestRatingConfig.create({ data: {
-      id: crypto.randomUUID(), contestId: contest.canonicalContestId, scope: 'BOTH', track: 'IOI',
+      contestId: contest.canonicalContestId, scope: 'BOTH', track: 'IOI',
       scoringRules: { problemPolicy: 'BEST_SUBMISSION' }, rulesHash: 'both-fixture', createdBy: manager.user.id,
     } })
     const firstToken = generateTestToken({ userId: first.user.id, username: first.user.username, accountRole: first.user.accountRole })
@@ -390,7 +390,7 @@ describe('rating domain HTTP and persistence', () => {
       status: 'ongoing', createdBy: manager.user.id,
     } })
     await prisma.contestRatingConfig.create({ data: {
-      id: crypto.randomUUID(), contestId: globalContest.canonicalContestId, scope: 'GLOBAL', track: 'OI',
+      contestId: globalContest.canonicalContestId, scope: 'GLOBAL', track: 'OI',
       scoringRules: { problemPolicy: 'LAST_SUBMISSION' }, rulesHash: 'global-fixture', createdBy: manager.user.id,
     } })
     await prisma.$transaction(tx => lockRatingParticipantTx(tx, globalContest, first.user.id, new Date()))
@@ -403,7 +403,7 @@ describe('rating domain HTTP and persistence', () => {
       status: 'ongoing', createdBy: manager.user.id,
     } })
     await prisma.contestRatingConfig.create({ data: {
-      id: crypto.randomUUID(), contestId: organizationContest.canonicalContestId, scope: 'ORGANIZATION', track: 'OI',
+      contestId: organizationContest.canonicalContestId, scope: 'ORGANIZATION', track: 'OI',
       scoringRules: { problemPolicy: 'LAST_SUBMISSION' }, rulesHash: 'organization-fixture', createdBy: manager.user.id,
     } })
     await prisma.$transaction(tx => lockRatingParticipantTx(tx, organizationContest, second.user.id, new Date()))

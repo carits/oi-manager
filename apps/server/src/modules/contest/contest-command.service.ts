@@ -136,7 +136,6 @@ export async function createContestTx(
   const scoringRules = defaultScoringRules(track)
   await tx.contestRatingConfig.create({
     data: {
-      id: crypto.randomUUID(),
       contestId: contest.id,
       scope: 'NONE',
       track,
@@ -314,7 +313,7 @@ export async function updateContestTx(
       const track = trackForFormat(input.patch.format)
       const scoringRules = defaultScoringRules(track)
       await tx.contestRatingConfig.update({
-        where: { id: contest.RatingConfig.id },
+        where: { contestId: contest.id },
         data: {
           track,
           scoringRules,

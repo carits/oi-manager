@@ -10,6 +10,7 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 ## 边界
 
 比赛由 Contest 聚合及其题目、参与关系、提交和排名事实独立承载，不复用 TrainingSession。
+比赛的 Rating 配置与 `Contest` 一对一，以 `contestId` 为主键，不另建配置身份；原有配置内容、修订号和锁定规则不变。
 创建、题目管理、可见性、比赛内容、提交读取、排名与赛后处理进入 Contest 模块；Rating 是比赛结果之上的独立领域，规则见 [比赛 Rating](../RATING_DOMAIN.md)。
 
 ## 身份与访问

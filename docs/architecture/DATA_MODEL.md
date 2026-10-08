@@ -33,6 +33,8 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 `OrganizationContributionAttribution` 是贡献事件的一对一归因，直接使用 `contributionId` 作为主键；
 不再生成无独立业务意义的归因 ID。这个调整仅收敛身份，不改贡献认定和奖励金额。
 
+`ContestRatingConfig` 与比赛一对一，直接使用 `contestId` 作为主键，原 Rating 配置和修订版本保持不变。
+
 ## Judge 执行能力报告
 
 JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。

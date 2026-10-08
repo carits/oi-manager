@@ -321,8 +321,8 @@ export async function updateContestRatingConfig(contestId: number, userId: strin
     if ((current?.revision ?? 0) !== expectedRevision) fail(409, 'RATING_CONFIG_STALE', 'Rating 配置已被其他管理员修改，请刷新后重试')
     await assertNoOverlap(tx, training, scope, track)
     return current
-      ? tx.contestRatingConfig.update({ where: { id: current.id }, data: { scope, track, weightBasisPoints: Math.round(weight * 10_000), organizationMinParticipants, globalMinParticipants, scoringRules, rulesHash, revision: { increment: 1 } } })
-      : tx.contestRatingConfig.create({ data: { id: crypto.randomUUID(), contestId: resolved.canonical.id, scope, track, weightBasisPoints: Math.round(weight * 10_000), organizationMinParticipants, globalMinParticipants, scoringRules, rulesHash, createdBy: userId } })
+      ? tx.contestRatingConfig.update({ where: { contestId: current.contestId }, data: { scope, track, weightBasisPoints: Math.round(weight * 10_000), organizationMinParticipants, globalMinParticipants, scoringRules, rulesHash, revision: { increment: 1 } } })
+      : tx.contestRatingConfig.create({ data: { contestId: resolved.canonical.id, scope, track, weightBasisPoints: Math.round(weight * 10_000), organizationMinParticipants, globalMinParticipants, scoringRules, rulesHash, createdBy: userId } })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   return { ...configDto(config, training), allowedScopes, context: ratingContext(training) }
 }
@@ -335,8 +335,8 @@ export async function lockContestRatingConfigTx(tx: Prisma.TransactionClient, co
   const track = trackForFormat(format)
   const now = new Date()
   return existing
-    ? tx.contestRatingConfig.update({ where: { id: existing.id }, data: { lockedAt: now } })
-    : tx.contestRatingConfig.create({ data: { id: crypto.randomUUID(), contestId: canonicalContestId, scope: 'NONE', track, scoringRules: defaultScoringRules(track), rulesHash: hash({ track, scoringRules: defaultScoringRules(track) }), createdBy: actorUserId, lockedAt: now } })
+    ? tx.contestRatingConfig.update({ where: { contestId: existing.contestId }, data: { lockedAt: now } })
+    : tx.contestRatingConfig.create({ data: { contestId: canonicalContestId, scope: 'NONE', track, scoringRules: defaultScoringRules(track), rulesHash: hash({ track, scoringRules: defaultScoringRules(track) }), createdBy: actorUserId, lockedAt: now } })
 }
 
 async function organizationSnapshotTx(tx: Prisma.TransactionClient, training: any, userId: string, config: any, existing: any) {
