@@ -380,8 +380,12 @@ export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writer
     if (plan.kind !== 'planned') return
     replica = plan.replica
   }
+  // A completed reservation can re-verify its exact cached dataset after reconnect.
+  // It cannot authorize new writes, another volume, or a different Home epoch.
+  const reverifyReady = replica.status === 'READY' && replica.reservationState === 'RELEASED'
   if (replica.homeEpoch !== home.homeEpoch || !replica.reservationToken
-    || replica.reservationConnectionId !== identity.connectionId || replica.reservationProcessBootId !== identity.processBootId
+    || !reverifyReady && (replica.reservationConnectionId !== identity.connectionId
+      || replica.reservationProcessBootId !== identity.processBootId)
     || replica.reservationDataVolumeId !== identity.dataVolumeId
     || !['HELD', 'SETTLING', 'RELEASED'].includes(replica.reservationState ?? '')) return
   connection.send({ type: 'dataset_sync_plan', payload: {

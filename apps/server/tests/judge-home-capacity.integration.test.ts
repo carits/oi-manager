@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { registerReplicaNode, disconnectReplicaNode, reconcileReplicaInventory,
-  bootstrapCurrentProblemHome, persistDatasetManifest, acceptReplicaStatus } from '../src/modules/judge/application/judge-data-replica.service'
+  bootstrapCurrentProblemHome, persistDatasetManifest, acceptReplicaStatus, dispatchHomeDataset } from '../src/modules/judge/application/judge-data-replica.service'
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
 import { JUDGE_CAPABILITIES, createJudgeDatasetManifest, type JudgeCapacityQuote, type JudgeCapacityReport } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
@@ -414,6 +414,64 @@ describe('当前认证库存导入门禁（真实隔离PG）', () => {
       if (previous === undefined) delete process.env.TESTDATA_DIR
       else process.env.TESTDATA_DIR = previous
       await fs.rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+
+describe('已完成副本的重连重证（隔离 PG）', () => {
+  it('保留原 token 与 Home，显式计划后才绑定新会话 READY', async () => {
+    const previousMode = process.env.JUDGE_HOME_MODE
+    process.env.JUDGE_HOME_MODE = 'strict'
+    let currentConnection: string | null = null
+    const judgeId = 'reverify-home'
+    const processBootId = crypto.randomUUID()
+    const volumeId = 'volume-reverify-home'
+    const capabilities = [...JUDGE_CAPABILITIES, 'dataset_replication_v1', 'single_home_capacity_v1',
+      'dataset_references_v1', 'task_progress_v1']
+    const register = (send: (message: unknown) => void) => registerReplicaNode({
+      judgeId, processBootId, judgeVersion: '1.2.0', protocolVersion: 3, languages: ['cpp17'], capabilities,
+    }, send)
+    try {
+      await node(judgeId)
+      await prisma.judgeNode.update({ where: { judgeId }, data: { connected: false } })
+      currentConnection = await register(() => {})
+      await acceptHomeCapacityReport(judgeId, currentConnection, report(judgeId, 2, { connectionId: currentConnection, processBootId }))
+      const p = await problem(), planned = await first(p)
+      await settleHomeCapacityReservation(judgeId, currentConnection, {
+        reservationToken: planned.replica.reservationToken, operationId: 'sync:' + planned.replica.reservationToken,
+        disposition: 'completed', writesStopped: true, temporaryFilesAccounted: true,
+        report: report(judgeId, 3, { connectionId: currentConnection, processBootId }),
+      })
+      const ready = { replicaId: planned.replica.id, problemId: p, slot: 'STABLE' as const,
+        manifestHash: planned.dataset.manifestHash, status: 'ready' as const,
+        verifiedObjectCount: planned.dataset.objectCount, transferredBytes: planned.dataset.totalBytes }
+      await acceptReplicaStatus(judgeId, currentConnection, { ...ready, home: {
+        homeJudgeId: judgeId, homeEpoch: '1', connectionId: currentConnection, processBootId, dataVolumeId: volumeId,
+      } })
+      const oldConnection = currentConnection
+      await disconnectReplicaNode(judgeId, oldConnection)
+      const sent: unknown[] = []
+      currentConnection = await register(message => sent.push(message))
+      await acceptHomeCapacityReport(judgeId, currentConnection, report(judgeId, 4, { connectionId: currentConnection, processBootId }))
+      const stale = await prisma.problemTestSetReplica.findUniqueOrThrow({ where: { id: planned.replica.id } })
+      expect(stale.readyConnectionId).toBe(oldConnection)
+      await dispatchHomeDataset(planned.dataset)
+      expect(sent).toContainEqual(expect.objectContaining({ type: 'dataset_sync_plan', payload: expect.objectContaining({
+        replicaId: planned.replica.id, reservationToken: planned.replica.reservationToken,
+        home: expect.objectContaining({ connectionId: currentConnection, homeEpoch: '1', dataVolumeId: volumeId }),
+      }) }))
+      await acceptReplicaStatus(judgeId, currentConnection, { ...ready, home: {
+        homeJudgeId: judgeId, homeEpoch: '1', connectionId: currentConnection, processBootId, dataVolumeId: volumeId,
+      } })
+      const rebound = await prisma.problemTestSetReplica.findUniqueOrThrow({ where: { id: planned.replica.id } })
+      expect(rebound.readyConnectionId).toBe(currentConnection)
+      expect(rebound.reservationToken).toBe(planned.replica.reservationToken)
+      expect(rebound.reservationState).toBe('RELEASED')
+    } finally {
+      if (currentConnection) await disconnectReplicaNode(judgeId, currentConnection)
+      if (previousMode === undefined) delete process.env.JUDGE_HOME_MODE
+      else process.env.JUDGE_HOME_MODE = previousMode
     }
   })
 })
