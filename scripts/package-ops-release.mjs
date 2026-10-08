@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {copyHoistedDependencies,copyPackageGraph} from './lib/ops-package-dependencies.mjs'
 import {reviewedMigrationBytes} from './lib/ops-migration-bytes.mjs'
+import {hasForbiddenRuntimePath} from './lib/ops-runtime-path-policy.mjs'
 
 const root=process.cwd(),commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 if(process.platform!=='linux'||process.arch!=='x64'||process.versions.node!=='24.21.0'||!/^[a-f0-9]{40}$/.test(commit)||process.env.GITHUB_SHA!==commit||process.env.GITHUB_REPOSITORY!=='carits/oi-manager'||process.env.GITHUB_REF!=='refs/heads/main'||!['push','workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME))throw new Error('只允许固定可信主分支 CI 构建 Linux x64 制品')
@@ -17,8 +18,8 @@ async function fileSha(file){const h=createHash('sha256');for await(const chunk 
 async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
   const rows=[]
   for(const name of (await readdir(dir)).sort()){
-    if(name==='.env'||name.startsWith('.env.')||['.git','uploads','testdata','secrets'].includes(name)||/\.(sqlite|db|pem|key)$/.test(name))throw new Error('运行包意外包含秘密或业务数据')
     const file=join(dir,name),path=(prefix?prefix+'/':'')+name,st=await lstat(file)
+    if(hasForbiddenRuntimePath(path))throw new Error('运行包意外包含秘密或业务数据')
     if(++budget.entries>19999||path.length>240||!/^[-a-zA-Z0-9_./@+]+$/.test(path)||st.isSymbolicLink()||!st.isFile()&&!st.isDirectory())throw new Error('运行包包含不支持的路径、链接或超过条目限额')
     if(st.isDirectory())rows.push(...await inventory(file,path,budget))
     else {if(st.size>128*1024*1024||(budget.bytes+=st.size)>512*1024*1024-4096)throw new Error('运行文件超过制品限额或缺少身份清单余量');if(!path.endsWith('/release-identity.json'))rows.push({path,mode:st.mode&0o111?0o555:0o444,sha256:await fileSha(file),bytes:st.size})}

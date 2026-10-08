@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {runtimeFiles} from './ops-package-verification.mjs'
 import {copyHoistedDependencies} from './ops-package-dependencies.mjs'
+import {hasForbiddenRuntimePath} from './ops-runtime-path-policy.mjs'
 
 async function fixture(run) {
   const root=await mkdtemp(join(tmpdir(),'oi-runtime-archive-'))
@@ -40,6 +41,28 @@ test('拒绝秘密文件、业务数据目录和不受支持的文件名',()=>fi
   }
   await mkdir(join(root,'testdata'))
   await assert.rejects(runtimeFiles(root),/不安全/)
+}))
+
+test('仅准许准确的依赖源码与编译模块目录，不放宽业务数据和密钥路径',()=>fixture(async root=>{
+  const knownCode=[
+    'apps/server/node_modules/openai/resources/uploads/index.js',
+    'apps/server/node_modules/openai/src/resources/uploads/parts.js',
+    'apps/server/dist/modules/testdata/index.js',
+  ]
+  for(const path of knownCode){
+    assert.equal(hasForbiddenRuntimePath(path),false,path)
+    const file=join(root,...path.split('/'))
+    await mkdir(join(file,'..'),{recursive:true})
+    await writeFile(file,'code')
+  }
+  assert.equal((await runtimeFiles(root)).length,knownCode.length)
+  for(const path of [
+    'uploads/a.txt','apps/server/uploads/a.txt','apps/server/public/uploads/a.txt',
+    'apps/server/dist/data/testdata/a.txt','apps/server/node_modules/other/uploads/a.txt',
+    'apps/server/node_modules/openai/resources/uploads/.env.production',
+    'apps/server/dist/modules/testdata/private.pem','apps/server/dist/modules/testdata/secrets/a.txt',
+    'apps/server/node_modules/openai/resources/uploads/.ENV.production',
+  ]) assert.equal(hasForbiddenRuntimePath(path),true,path)
 }))
 
 test('条目和总字节限额在哈希读取前阻断',()=>fixture(async root=>{
