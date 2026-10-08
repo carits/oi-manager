@@ -98,8 +98,8 @@ V2 行。新归属一经登记，复合外键和延迟约束强制该题全部 p
 
 追加 `20261009120500_judge_capacity_report_identity` 约束报告会话、启动身份、有效序号、READY 栅栏及结算 disposition。
 追加 `20261009121000_writer_apply_identity` 保存 Writer 阶段时钟、下次检查时间、应用 operationId 和租约；
-不猜测旧 APPLYING 记录身份。开发演练仅使用独立 `oi_manager_single_home_v3_test_20261008/e2e`；正式迁移须先通过备份恢复与安装路径对账。
-现有题、Submission、JudgeRun、数据目录均不自动改写。空库安装与备份升级双路径及全任务路径仍须完成
+不猜测旧 APPLYING 记录身份。开发演练仅使用独立 `oi_manager_single_home_v3_test_20261008/e2e`；正式迁移已按用户授权执行，备份恢复和安装路径对账通过；九张历史表迁移前后摘要一致。
+现有题、Submission、JudgeRun、数据目录均不自动改写。空库安装与备份升级双路径已通过，全任务路径仍须完成
 后才可把 V3 标为已验收，不以新增表存在代替运行验证。
 
 ```mermaid

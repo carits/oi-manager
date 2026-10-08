@@ -7,6 +7,15 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-08 单题归属容量基础发布
+
+- 主服务应用提交 `4d762579`、Judge 应用提交 `b889db2` 已快进合入两仓 main 并部署至既有目录；Judge 运行版本 `1.2.0`，精确 registry 协议包 `3.0.0`。Web 新构建 `AWk58FvqPi_bWDS7izaUr`。
+- 经用户授权，正式执行三项追加迁移；空库与备份升级结构摘要一致，恢复库保留 20,270 个账号。独立恢复演练与线上迁移前后，九张题目、提交、JudgeRun、成绩、训练历史表摘要一致，不重评、不搬测试文件。
+- 协议 55 项、容量/认证纯规则 13 项、真实 PG 集成 18 项、Writer 专项 19 项、Judge 存储 53 项及客户端/配置 15 项通过；Writer 专项使用 mock DB 和真实隔离文件/内核锁，不能代替真实 PG 崩溃验收。Server/Web/Judge 构建、文档/架构/鉴权和差异检查通过。
+- 候选 3200 与正式 3000 页面 HTTP、构建 ID、公网 HTTPS 登录/健康、API readiness 通过；五组件身份均 supported。按用户授权未执行无关聊天或 UI E2E，不报告浏览器验收通过。
+- **仍为 observe + legacy_local，strict 未启用**。只读数据库库存审计发现 118 道题尚无 Home/placement、物理库存未核验，不能默认导入。全 lane Home claim/result 栅栏、持久节点预留同步/回执、完整控制面 GC 根、比赛聚合容量及 72 项验收仍未全部完成；本次基础发布不代表整个 V3 完成。
+- 正式备份：`/data/backups/oi-manager/single-home-v3/oi_manager_20261008_100805.dump`；迁移对账在开发树 `.run/single-home-v3/production-migration.json`，制品清单与上版产物保留在运行树 `.run/single-home-v3-release/`。
+
 ## 2026-10-08 本机运行身份发布
 
 - 仅部署既有主机 `47.99.222.76`；主平台运行源码 `f00891ac`、Judge `846759c`，两仓 `codex/runtime-release-identity` 已快进合并并推送 main，部署以 main 提交为准。Web 新构建 `FO7zGLDzPEYtKhQ3tLjKv`，服务目录仍为 `/data/oi-manager-response-refactor` 与 `/data/oi-manager-judge`。
