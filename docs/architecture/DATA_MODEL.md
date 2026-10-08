@@ -42,6 +42,11 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 `LoginLog.id` 是首个按旧新映射完成隔离演练的数字资源主键：历史记录按映射保留，
 新日志由 PostgreSQL 序列分配编号。其他资源与生产库尚未转换。
 
+`Contest` 的数据层硬切已在独立克隆库预演，未纳入正式迁移：使用原 `publicId` 作为数字主键，
+同时转换 16 个入站外键并沿用编号序列。逐表校验器对比旧新映射后的 17 张表、3,205 行，
+并验证 90 个关联索引和 12 个 CHECK 定义保持一致。应用契约、路由、JSON 引用及其他资源主键
+仍未切换，不能以此数据层演练结果部署新版服务。
+
 ## Judge 执行能力报告
 
 JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。
