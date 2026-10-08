@@ -50,7 +50,7 @@ export async function updateOjPlatformConfig(platform: string, rawCookies: unkno
   const config = await prisma.ojPlatformConfig.upsert({
     where: { platform },
     update: { cookies: serialized, lastUsedAt: new Date() },
-    create: { id: crypto.randomUUID(), platform, cookies: serialized, lastUsedAt: new Date() },
+    create: { platform, cookies: serialized, lastUsedAt: new Date() },
   })
   return cookieSummary(platform, cookies, config.lastUsedAt)
 }

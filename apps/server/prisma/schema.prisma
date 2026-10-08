@@ -1114,8 +1114,7 @@ model OjFetchJob {
 }
 
 model OjPlatformConfig {
-  id         String    @id
-  platform   String    @unique
+  platform   String    @id
   cookies    String?
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())

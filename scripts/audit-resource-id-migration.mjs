@@ -35,7 +35,7 @@ const entries = models.map(model => {
   let candidate = 'numeric-surrogate'
   if (primaryKey.length > 1) candidate = 'existing-composite'
   else if (primaryTypes[0] === 'Int' || primaryTypes[0] === 'BigInt') candidate = 'existing-numeric'
-  else if (model.name === 'JudgeNode' || model.name === 'ChatMaintenanceCursor') candidate = 'natural-string'
+  else if (['JudgeNode', 'ChatMaintenanceCursor', 'OjPlatformConfig'].includes(model.name)) candidate = 'natural-string'
   else if (primaryKey.length === 1 && relationFields.has(primaryKey[0])) candidate = 'shared-parent-key'
   else if (incoming.get(model.name)?.length === 0 && uniqueRelations.length === 1) candidate = 'shared-parent-review'
   else if (incoming.get(model.name)?.length === 0 && uniqueKeys.some(key => key.length > 1)) candidate = 'composite-review'

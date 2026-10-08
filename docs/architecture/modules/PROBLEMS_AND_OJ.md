@@ -178,6 +178,7 @@ Carits 本地题和外部 OJ 题共用 `Problem`。题面、PDF、附件、测�
 适配器查找以及 Web 的筛选项、标签和原题链接均从该注册表派生；`oj.uz → ojuz`、
 `loj → libreoj` 等历史值只在系统边界规范化，不再维护第二份平台清单。新增平台时必须先
 登记 canonical key 与能力，再注册适配器；不得在业务页面复制 URL `switch` 或平台数组。
+`OjPlatformConfig` 直接以该平台 key 为主键，不另存无用途的配置记录 ID。
 
 - Cookie 配置：仅超级管理员，响应脱敏。
 - 全局抓题任务：超级管理员和平台管理员。

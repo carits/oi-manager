@@ -24,6 +24,8 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 | 私信 | 好友、拉黑、会话、单调消息序号、持久事件、举报证据和版本化表情包 |
 | 文件、AI 与运维 | 内容寻址 Blob/File、AI Token 账本、迁移和平台审计事实 |
 
+`OjPlatformConfig` 由唯一的平台代码直接标识，不再保存无业务用途的独立字符串 ID；外部 OJ 题号仍保留其原始字符串格式。
+
 ## Judge 执行能力报告
 
 JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。
