@@ -204,7 +204,7 @@ describe('authorization boundary', () => {
     expect(await hasOrganizationCapability(member.user.id, school.organizationId!, 'membership.manage.teachers')).toBe(false)
 
     await prisma.organizationMembershipCapability.create({ data: {
-      id: crypto.randomUUID(), membershipId: membership.id, capabilityKey: 'membership.manage.teachers', source: 'authorization_test',
+      membershipId: membership.id, capabilityKey: 'membership.manage.teachers', source: 'authorization_test',
     } })
     const authorization = await resolveOrganizationAuthorization(member.user.id, school.organizationId!)
     expect(authorization?.capabilities.has('membership.manage.teachers')).toBe(true)

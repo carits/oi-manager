@@ -2801,7 +2801,6 @@ model OrganizationMembership {
 /// OrganizationMembership.memberRole remains only the profile discriminator;
 /// authorization reads this relation and explicit capability grants.
 model OrganizationMembershipRole {
-  id           String                 @id
   membershipId String
   roleKey      String
   source       String                 @default("application")
@@ -2809,14 +2808,13 @@ model OrganizationMembershipRole {
   createdAt    DateTime               @default(now())
   Membership   OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
-  @@unique([membershipId, roleKey])
+  @@id([membershipId, roleKey])
   @@index([roleKey])
 }
 
 /// Explicit capability grants supplement role-derived capabilities. Revoking a
 /// role does not rewrite historical profile identity.
 model OrganizationMembershipCapability {
-  id            String                 @id
   membershipId  String
   capabilityKey String
   source        String                 @default("explicit")
@@ -2824,7 +2822,7 @@ model OrganizationMembershipCapability {
   createdAt     DateTime               @default(now())
   Membership    OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
-  @@unique([membershipId, capabilityKey])
+  @@id([membershipId, capabilityKey])
   @@index([capabilityKey])
 }
 

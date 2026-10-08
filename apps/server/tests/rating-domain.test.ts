@@ -300,7 +300,7 @@ describe('rating domain HTTP and persistence', () => {
       memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date(),
     } })
     await prisma.organizationMembershipRole.create({ data: {
-      id: crypto.randomUUID(), membershipId: platformMembership.id, roleKey: 'teacher',
+      membershipId: platformMembership.id, roleKey: 'teacher',
       source: 'test', grantedBy: manager.user.id,
     } })
     const platformToken = generateTestToken({ userId: platformAdmin.user.id, username: platformAdmin.user.username, accountRole: platformAdmin.user.accountRole })

@@ -99,6 +99,9 @@ Policy 校验，不能用学生/教师/负责人枚举代替登录态。
 
 `OrganizationMembershipRole` 与 `OrganizationMembershipCapability` 是组织授权的唯一事实源。认证中间件按请求中的组织 ID 解析唯一基础 RoleAssignment 和 CapabilityGrant；缺少基础角色或同时存在多个基础角色时返回 `403 ORGANIZATION_AUTHORIZATION_INCOMPLETE`。生产数据已通过离线审计归一，运行时不读取旧角色映射，也不暴露在线迁移开关。后续一致性检查和修复只能通过受控离线脚本执行。
 
+两张授权关联表分别使用 `(membershipId, roleKey)` 与 `(membershipId, capabilityKey)` 作为复合主键，
+不生成无业务用途的独立 ID。对应结构变更仅在数字 ID 收敛分支的隔离库演练，正式环境仍以已部署版本为准。
+
 资源所有权回归矩阵同时固定以下边界：平台管理员和超级管理员都可读取全局提交；组织活动只有负责人、
 创建者和超级管理员可管理，平台管理员仅有全局只读访问；校园团队同样只有 owner/admin 与超级管理员
 可管理；平台管理员与超级管理员可以管理平台题，但都不能绕过组织上下文读取或修改校内题库。

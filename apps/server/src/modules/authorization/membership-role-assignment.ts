@@ -1,5 +1,4 @@
 import type { Prisma } from '@prisma/client'
-import crypto from 'node:crypto'
 
 export const ORGANIZATION_BASE_ROLE_KEYS = ['student', 'teacher', 'school_principal'] as const
 export type OrganizationBaseRoleKey = typeof ORGANIZATION_BASE_ROLE_KEYS[number]
@@ -30,7 +29,6 @@ export async function syncOrganizationMembershipBaseRole(
   })
   await tx.organizationMembershipRole.createMany({
     data: [{
-      id: crypto.randomUUID(),
       membershipId,
       roleKey,
       source: options.source || 'application',
