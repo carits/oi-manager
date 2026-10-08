@@ -25,6 +25,8 @@ const entries = models.map(model => {
   const scalarFields = model.fields.filter(field => field.kind === 'scalar')
   const primaryTypes = primaryKey.map(name => scalarFields.find(field => field.name === name)?.type ?? 'unknown')
   const uniqueKeys = model.uniqueFields
+  const uniqueFields = scalarFields.filter(field => field.isUnique).map(field => field.name)
+  const uniqueRelations = uniqueFields.filter(name => relationFields.has(name))
   const jsonFields = scalarFields.filter(field => field.type === 'Json').map(field => field.name)
   const unboundIdFields = scalarFields.filter(field =>
     /(?:Id|ID)$/.test(field.name) && !primaryKey.includes(field.name) && !relationFields.has(field.name),
@@ -35,6 +37,7 @@ const entries = models.map(model => {
   else if (primaryTypes[0] === 'Int' || primaryTypes[0] === 'BigInt') candidate = 'existing-numeric'
   else if (model.name === 'JudgeNode' || model.name === 'ChatMaintenanceCursor') candidate = 'natural-string'
   else if (primaryKey.length === 1 && relationFields.has(primaryKey[0])) candidate = 'shared-parent-key'
+  else if (incoming.get(model.name)?.length === 0 && uniqueRelations.length === 1) candidate = 'shared-parent-review'
   else if (incoming.get(model.name)?.length === 0 && uniqueKeys.some(key => key.length > 1)) candidate = 'composite-review'
 
   return {
@@ -42,6 +45,7 @@ const entries = models.map(model => {
     primaryKey: primaryKey.map((name, index) => ({ name, type: primaryTypes[index] })),
     candidate,
     uniqueKeys,
+    uniqueFields,
     incoming: incoming.get(model.name),
     relations: model.fields.filter(field => field.kind === 'object' && field.relationFromFields?.length)
       .map(field => ({ target: field.type, fields: field.relationFromFields, references: field.relationToFields })),
