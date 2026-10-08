@@ -5,7 +5,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import type { JwtPayload } from '@oi-manager/shared'
 import { Prisma } from '@prisma/client'
-import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, verificationSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, verificationSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
@@ -495,17 +495,14 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
         )
       )
     ` : Prisma.empty
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT job.id FROM "QualityEvaluationJob" job
+    for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+      SELECT job.id, job.id AS "queueId", job."queuedAt" AS "queueTime" FROM "QualityEvaluationJob" job
       WHERE job.status = 'QUEUED' AND job."verificationStatus" = 'pending'
       ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session,
         slot: Prisma.sql`job.slot`, manifest: Prisma.sql`job."inputSnapshot"->'testSet'->>'datasetManifestHash'` })}
       ${locality}
-      ORDER BY job."queuedAt" ASC
-      FOR UPDATE OF job SKIP LOCKED LIMIT 1
-    `
-    if (!rows[0]) return null
-    const job = await tx.qualityEvaluationJob.findUnique({ where: { id: rows[0].id } })
+    `, { time: Prisma.sql`job."queuedAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
+    const job = await tx.qualityEvaluationJob.findUnique({ where: { id: row.id } })
     if (!job) return null
     const input = parseQualityInput(job.inputSnapshot)
     if (replicated) {
@@ -549,13 +546,16 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       })
       return null
     }
+    const datasetPath = testSetSlotAbsolutePath(job.problemId, capture || input.testSet)
+    const config = input.testSet.portableJudgeConfig || parseConfig(input.testSet.judgeConfig)
+    const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : parseConfig(input.testSet.judgeConfig)
     const home = await captureExecutionHome(tx, {
       problemId: job.problemId, judgeId, session,
       dataset: { slot: job.slot, manifestHash: input.testSet.datasetManifestHash ?? null },
-      configText: input.testSet.judgeConfig,
+      config: problemConfig,
       languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : [])],
     })
-    if (home === null) return null
+    if (home === null) continue
     const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 60 * 60_000) })
     if (held && (held.slot.graphHash !== job.graphHash || held.slot.fencingToken !== input.testSet.fencingToken)) {
       await releaseTestSetReaderTx(tx, held.reader.id)
@@ -563,9 +563,6 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       return null
     }
     const fencingToken = crypto.randomUUID()
-    const datasetPath = testSetSlotAbsolutePath(job.problemId, capture || input.testSet)
-    const config = input.testSet.portableJudgeConfig || parseConfig(input.testSet.judgeConfig)
-    const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : parseConfig(input.testSet.judgeConfig)
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'pending' },
       data: {
@@ -604,7 +601,9 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       knownSubtaskIds: input.subtasks.map(item => item.id),
       cases: [...physicalCases.values()].map(item => ({ ...item, expectedSubtaskIds: [...(expectedSubtasksByCase.get(item.key) || [])].sort((a, b) => a - b) })),
     }
-  })
+    }
+    return null
+  }, { timeout: 30_000 })
 }
 
 export async function finalizeQualityVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {

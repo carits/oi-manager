@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
-import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
 import { replicatedJudgeData, replicaFreshAfter } from './judge-data-replica.service'
 import {
   JudgeAttemptState,
@@ -169,13 +169,16 @@ export async function createQueuedSubmissionWithRun(
 /** Claim the next physical attempt without mutating Submission result mirrors. */
 export async function claimNextQueuedSubmission(judgeId: string, session?: JudgeExecutionSession): Promise<ClaimedSubmissionLifecycle | null> {
   return prisma.$transaction(async tx => {
-    const candidates = await tx.$queryRaw<Array<{
+    for await (const candidate of executionQueueCandidates<{
+      queueId: string
+      queueTime: Date
       submissionId: number
       judgeRunId: string
       judgeAttemptId: string
       fencingToken: string
-    }>>`
-      SELECT submission.id AS "submissionId", run.id AS "judgeRunId",
+    }>(tx, Prisma.sql`
+      SELECT attempt.id AS "queueId", attempt."createdAt" AS "queueTime",
+             submission.id AS "submissionId", run.id AS "judgeRunId",
              attempt.id AS "judgeAttemptId", attempt."fencingToken"
       FROM "JudgeAttempt" attempt
       JOIN "JudgeRun" run ON run.id = attempt."judgeRunId"
@@ -200,12 +203,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
             AND node."lastSeenAt" >= ${replicaFreshAfter()}
             AND ((replica.slot = 'STABLE' AND node."allowStable") OR (replica.slot = 'EVOLVING' AND node."allowEvolving"))
         ))
-      ORDER BY attempt."createdAt" ASC
-      FOR UPDATE OF attempt SKIP LOCKED
-      LIMIT 1
-    `
-    const candidate = candidates[0]
-    if (!candidate) return null
+    `, { time: Prisma.sql`attempt."createdAt"`, id: Prisma.sql`attempt.id`, lock: Prisma.sql`attempt` })) {
 
     const queued = await tx.judgeRun.findUniqueOrThrow({ where: { id: candidate.judgeRunId }, include: { Submission: true } })
     const home = await captureExecutionHome(tx, {
@@ -214,7 +212,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       languages: [queued.Submission.language],
       configText: queued.judgeConfigSnapshot ?? queued.Submission.judgeConfigSnapshot,
     })
-    if (home === null) return null
+    if (home === null) continue
     const now = new Date()
     assertJudgeAttemptTransition('QUEUED', 'CLAIMED')
     const claimed = await tx.judgeAttempt.updateMany({
@@ -286,7 +284,9 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       judgeAttemptId: candidate.judgeAttemptId,
       fencingToken: candidate.fencingToken,
     }
-  })
+    }
+    return null
+  }, { timeout: 30_000 })
 }
 
 /** Finalize exactly the currently owned attempt. JudgeRun is the only local result fact. */

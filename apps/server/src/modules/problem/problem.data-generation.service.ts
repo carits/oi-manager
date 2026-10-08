@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { Prisma } from '@prisma/client'
-import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
@@ -178,13 +178,11 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     const contributionRunning = await tx.problemDataGenerationJob.count({ where: { contribution: true, status: { in: ['running', 'finalizing'] } } })
     const evaluationRunning = await tx.candidateEvaluationRun.count({ where: { status: 'running' } })
     if (contributionRunning >= 1 || evaluationRunning >= 1) return null
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT job.id FROM "ProblemDataGenerationJob" job WHERE job.status = 'queued'
+    for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+      SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemDataGenerationJob" job WHERE job.status = 'queued'
       ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session })}
-      ORDER BY job."createdAt" ASC FOR UPDATE OF job SKIP LOCKED LIMIT 1
-    `
-    if (!rows[0]) return null
-    const job = await tx.problemDataGenerationJob.findUniqueOrThrow({ where: { id: rows[0].id } })
+    `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
+    const job = await tx.problemDataGenerationJob.findUniqueOrThrow({ where: { id: row.id } })
     const classifierVersionId = typeof (job.config as any)?.classifierVersionId === 'string'
       ? (job.config as any).classifierVersionId
       : null
@@ -242,11 +240,14 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       return null
     }
 
+    const generatorConfig = config.generator || (generator
+      ? { language: generator.language, source: generator.source, protocol: generator.protocol || 'legacy-args-v1' }
+      : null)
     const home = await captureExecutionHome(tx, {
       problemId: job.problemId, judgeId, session,
-      languages: [standard!.language, validator!.language, ...[generator?.language, classifier?.language].filter((language): language is string => Boolean(language))],
+      languages: [standard!.language, validator!.language, ...[generatorConfig?.language, classifier?.language].filter((language): language is string => Boolean(language))],
     })
-    if (home === null) return null
+    if (home === null) continue
     const acquired = await acquireTestSetReaderTx(tx, {
       problemId: job.problemId,
       slot: 'EVOLVING',
@@ -272,9 +273,6 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     })
     if (!changed.count) return null
 
-    const generatorConfig = config.generator || (generator
-      ? { language: generator.language, source: generator.source, protocol: generator.protocol || 'legacy-args-v1' }
-      : null)
     return {
       home,
       taskType: 'data_generation' as const,
@@ -302,7 +300,9 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
         params: config.cases?.[index]?.params,
       })),
     }
-  })
+    }
+    return null
+  }, { timeout: 30_000 })
 }
 
 export async function finalizeDataGenerationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {

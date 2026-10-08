@@ -15,7 +15,7 @@ import { Prisma } from '@prisma/client'
 import crypto from 'node:crypto'
 import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress } from '../modules/judge/application/judge-task-lease.service'
 import { JUDGE_TASK_PROGRESS_CAPABILITY, type JudgeTaskProgress } from '@carits/oi-manager-judge-protocol'
-import { captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
 import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
@@ -47,7 +47,7 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, 
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
-import { acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -82,6 +82,129 @@ let replicaDispatching = false
 /**
  * JudgeConsumer 类：轮询 JudgeAttempt，分发任务到评测机
  */
+export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecutionSession): Promise<HackTask | null> {
+  try {
+    return await prisma.$transaction(async tx => {
+      for await (const candidate of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+        SELECT candidate.id, candidate.id AS "queueId", candidate."createdAt" AS "queueTime"
+        FROM "ProblemHackAttempt" candidate
+        WHERE candidate.status = 'queuing'
+          ${executionHomePredicate({ problem: Prisma.sql`candidate."problemId"`, judgeId: judgeId, session: session,
+            slot: Prisma.sql`'EVOLVING'::"ProblemTestSetSlotKind"`,
+            manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING')`,
+            language: Prisma.sql`candidate."hackLanguage"` })}
+          AND (${!replicatedJudgeData()} OR EXISTS (
+            SELECT 1 FROM "ProblemTestSetSlot" slot
+            JOIN "ProblemTestSetReplica" replica ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot AND replica."manifestHash" = slot."datasetManifestHash"
+            JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
+            WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING'
+              AND replica."judgeId" = ${judgeId} AND replica.status = 'READY'
+              AND replica."heartbeatAt" >= ${new Date(Date.now() - Number(process.env.JUDGE_REPLICA_STATUS_STALE_SECONDS || 180) * 1000)}
+              AND node.enabled AND node.connected AND NOT node.draining AND node."allowEvolving"
+          ))
+          AND NOT EXISTS (
+            SELECT 1 FROM "ProblemHackAttempt" active
+            WHERE active."problemId" = candidate."problemId"
+              AND active.status IN ('judging', 'finalizing')
+          )
+      `, { time: Prisma.sql`candidate."createdAt"`, id: Prisma.sql`candidate.id`, lock: Prisma.sql`candidate` })) {
+      const attempt = await tx.problemHackAttempt.findUnique({ where: { id: candidate.id } })
+      if (!attempt) continue
+      const [problem, hackConfig] = await Promise.all([
+        tx.problem.findUnique({ where: { id: attempt.problemId }, select: { judgeConfig: true, testGraphRevision: true } }),
+        tx.problemHackConfig.findUnique({ where: { problemId: attempt.problemId } }),
+      ])
+      const reader = attempt.testSetReaderId
+        ? await tx.problemTestSetReader.findUnique({ where: { id: attempt.testSetReaderId }, include: { Slot: true } })
+        : null
+      await acquireProblemMutationLock(tx, attempt.problemId)
+      const baseSlot = reader?.Slot ?? await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: attempt.problemId, slot: 'EVOLVING' } } })
+      if (!baseSlot || baseSlot.writerGateClosed) continue
+      if (!problem || !hackConfig?.enabled || (reader && reader.status !== 'ACTIVE') || hackConfig.revision !== attempt.hackConfigRevision ||
+          baseSlot.judgeConfigHash !== attempt.judgeConfigHash ||
+          (hackConfig.mode === 'oi' && problem.testGraphRevision !== attempt.testGraphRevision)) {
+        await transitionHackAttempt(tx, {
+          id: attempt.id,
+          from: 'queuing',
+          to: 'stale',
+          data: { failureStage: 'stale', message: 'Hack 配置已变化，请重新发起', finishedAt: new Date() },
+        })
+        continue
+      }
+      if (!await judgeCanReadDataset(tx, judgeId, attempt.problemId, baseSlot.slot, baseSlot.datasetManifestHash)) continue
+      const config = replicatedJudgeData() ? await portableProblemConfig(yaml.load(baseSlot.judgeConfig || '{}'), testSetSlotAbsolutePath(attempt.problemId, baseSlot)) : yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig
+      const home = await captureExecutionHome(tx, {
+        problemId: attempt.problemId, judgeId, session, config,
+        dataset: { slot: baseSlot.slot, manifestHash: baseSlot.datasetManifestHash },
+        languages: [attempt.hackLanguage, hackConfig.standardLanguage, hackConfig.validatorLanguage,
+          ...[attempt.generatorSource ? attempt.generatorLanguage : null, hackConfig.classifierSource ? hackConfig.classifierLanguage : null].filter((language): language is string => Boolean(language))],
+      })
+      if (home === null) continue
+      if (!reader) {
+        const acquired = await acquireTestSetReaderTx(tx, {
+          problemId: attempt.problemId,
+          slot: 'EVOLVING',
+          ownerType: 'HACK_ATTEMPT',
+          ownerId: attempt.id,
+        })
+        await updateHackAttemptMetadata(tx, {
+          id: attempt.id,
+          state: 'queuing',
+          data: {
+            testSetReaderId: acquired.reader.id,
+            baseSlot: 'EVOLVING',
+            baseGraphHash: acquired.slot.graphHash,
+            baseFencingToken: acquired.slot.fencingToken,
+            judgeConfigHash: acquired.slot.judgeConfigHash,
+          },
+        })
+      }
+      const fencingToken = crypto.randomUUID()
+      const claimed = await transitionHackAttempt(tx, {
+        id: attempt.id,
+        from: 'queuing',
+        to: 'judging',
+        data: { judgeId: judgeId, fencingToken, executionDeadlineAt: null, leaseExpiresAt: new Date(Date.now() + 120_000), homeIdentity: executionHomeJson(home), judgeStarted: new Date() },
+      })
+      if (claimed.count !== 1) continue
+      return {
+        home,
+        taskType: 'hack' as const,
+        hackAttemptId: attempt.id,
+        fencingToken,
+        problemId: attempt.problemId,
+        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
+        ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
+        config,
+        judgeConfigHash: attempt.judgeConfigHash,
+        hackConfigRevision: attempt.hackConfigRevision,
+        hackMode: hackConfig.mode as 'acm' | 'oi',
+        testGraphRevision: attempt.testGraphRevision,
+        inputMode: attempt.inputMode as 'data' | 'generator',
+        inputData: attempt.inputData || undefined,
+        generatorSource: attempt.generatorSource || undefined,
+        generatorLanguage: (attempt.generatorLanguage || undefined) as HackJudgeRequest['generatorLanguage'],
+        generatorProtocol: (attempt.generatorProtocol || 'legacy-empty-stdin-v1') as 'oj.generator/v1' | 'legacy-empty-stdin-v1',
+        hackSource: attempt.hackSource,
+        hackLanguage: attempt.hackLanguage,
+        inputFilename: attempt.inputFilename,
+        outputFilename: attempt.outputFilename,
+        standardSource: hackConfig.standardSource,
+        standardLanguage: hackConfig.standardLanguage as 'cpp17',
+        validatorSource: hackConfig.validatorSource,
+        validatorLanguage: hackConfig.validatorLanguage as 'cpp17' | 'python3',
+        classifierSource: hackConfig.classifierSource || undefined,
+        classifierLanguage: hackConfig.classifierLanguage as 'cpp17' | 'python3',
+      }
+      }
+      return null
+    }, { timeout: 30_000 })
+  } catch (error: any) {
+    logger.error('fetch_hack_task_error', { action: 'judge_consumer', metadata: { judgeId: judgeId, error: error.message } })
+    return null
+  }
+}
+
 class JudgeConsumer {
   consuming: boolean = false
   processing: Map<string, {
@@ -238,128 +361,7 @@ class JudgeConsumer {
   }
 
   async fetchNextHackTask(): Promise<HackTask | null> {
-    try {
-      return await prisma.$transaction(async tx => {
-        const candidates = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT candidate.id
-          FROM "ProblemHackAttempt" candidate
-          WHERE candidate.status = 'queuing'
-            ${executionHomePredicate({ problem: Prisma.sql`candidate."problemId"`, judgeId: this.judgeId, session: this.executionSession,
-              slot: Prisma.sql`'EVOLVING'::"ProblemTestSetSlotKind"`,
-              manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING')`,
-              language: Prisma.sql`candidate."hackLanguage"` })}
-            AND (${!replicatedJudgeData()} OR EXISTS (
-              SELECT 1 FROM "ProblemTestSetSlot" slot
-              JOIN "ProblemTestSetReplica" replica ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot AND replica."manifestHash" = slot."datasetManifestHash"
-              JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
-              WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING'
-                AND replica."judgeId" = ${this.judgeId} AND replica.status = 'READY'
-                AND replica."heartbeatAt" >= ${new Date(Date.now() - Number(process.env.JUDGE_REPLICA_STATUS_STALE_SECONDS || 180) * 1000)}
-                AND node.enabled AND node.connected AND NOT node.draining AND node."allowEvolving"
-            ))
-            AND NOT EXISTS (
-              SELECT 1 FROM "ProblemHackAttempt" active
-              WHERE active."problemId" = candidate."problemId"
-                AND active.status IN ('judging', 'finalizing')
-            )
-          ORDER BY candidate."createdAt" ASC
-          FOR UPDATE SKIP LOCKED
-          LIMIT 1
-        `
-        const candidate = candidates[0]
-        if (!candidate) return null
-        const attempt = await tx.problemHackAttempt.findUnique({ where: { id: candidate.id } })
-        if (!attempt) return null
-        const [problem, hackConfig] = await Promise.all([
-          tx.problem.findUnique({ where: { id: attempt.problemId }, select: { judgeConfig: true, testGraphRevision: true } }),
-          tx.problemHackConfig.findUnique({ where: { problemId: attempt.problemId } }),
-        ])
-        let reader = attempt.testSetReaderId
-          ? await tx.problemTestSetReader.findUnique({ where: { id: attempt.testSetReaderId }, include: { Slot: true } })
-          : null
-        if (!reader) {
-          const acquired = await acquireTestSetReaderTx(tx, {
-            problemId: attempt.problemId,
-            slot: 'EVOLVING',
-            ownerType: 'HACK_ATTEMPT',
-            ownerId: attempt.id,
-          })
-          await updateHackAttemptMetadata(tx, {
-            id: attempt.id,
-            state: 'queuing',
-            data: {
-              testSetReaderId: acquired.reader.id,
-              baseSlot: 'EVOLVING',
-              baseGraphHash: acquired.slot.graphHash,
-              baseFencingToken: acquired.slot.fencingToken,
-              judgeConfigHash: acquired.slot.judgeConfigHash,
-            },
-          })
-          reader = { ...acquired.reader, Slot: acquired.slot }
-        }
-        const baseSlot = reader.Slot
-        if (!problem || !hackConfig?.enabled || reader.status !== 'ACTIVE' || hackConfig.revision !== attempt.hackConfigRevision ||
-            baseSlot.judgeConfigHash !== attempt.judgeConfigHash ||
-            (hackConfig.mode === 'oi' && problem.testGraphRevision !== attempt.testGraphRevision)) {
-          await transitionHackAttempt(tx, {
-            id: attempt.id,
-            from: 'queuing',
-            to: 'stale',
-            data: { failureStage: 'stale', message: 'Hack 配置已变化，请重新发起', finishedAt: new Date() },
-          })
-          return null
-        }
-        if (!await judgeCanReadDataset(tx, this.judgeId, attempt.problemId, baseSlot.slot, baseSlot.datasetManifestHash)) return null
-        const home = await captureExecutionHome(tx, {
-          problemId: attempt.problemId, judgeId: this.judgeId, session: this.executionSession,
-          dataset: { slot: baseSlot.slot, manifestHash: baseSlot.datasetManifestHash },
-          configText: baseSlot.judgeConfig,
-          languages: [attempt.hackLanguage, hackConfig.standardLanguage, hackConfig.validatorLanguage,
-            ...[attempt.generatorLanguage, hackConfig.classifierLanguage].filter((language): language is string => Boolean(language))],
-        })
-        if (home === null) return null
-        const fencingToken = crypto.randomUUID()
-        const claimed = await transitionHackAttempt(tx, {
-          id: attempt.id,
-          from: 'queuing',
-          to: 'judging',
-          data: { judgeId: this.judgeId, fencingToken, executionDeadlineAt: null, leaseExpiresAt: new Date(Date.now() + 120_000), homeIdentity: executionHomeJson(home), judgeStarted: new Date() },
-        })
-        if (claimed.count !== 1) return null
-        return {
-          home,
-          taskType: 'hack' as const,
-          hackAttemptId: attempt.id,
-          fencingToken,
-          problemId: attempt.problemId,
-          testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
-          ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
-          config: replicatedJudgeData() ? await portableProblemConfig(yaml.load(baseSlot.judgeConfig || '{}'), testSetSlotAbsolutePath(attempt.problemId, baseSlot)) : yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig,
-          judgeConfigHash: attempt.judgeConfigHash,
-          hackConfigRevision: attempt.hackConfigRevision,
-          hackMode: hackConfig.mode as 'acm' | 'oi',
-          testGraphRevision: attempt.testGraphRevision,
-          inputMode: attempt.inputMode as 'data' | 'generator',
-          inputData: attempt.inputData || undefined,
-          generatorSource: attempt.generatorSource || undefined,
-          generatorLanguage: (attempt.generatorLanguage || undefined) as HackJudgeRequest['generatorLanguage'],
-          generatorProtocol: (attempt.generatorProtocol || 'legacy-empty-stdin-v1') as 'oj.generator/v1' | 'legacy-empty-stdin-v1',
-          hackSource: attempt.hackSource,
-          hackLanguage: attempt.hackLanguage,
-          inputFilename: attempt.inputFilename,
-          outputFilename: attempt.outputFilename,
-          standardSource: hackConfig.standardSource,
-          standardLanguage: hackConfig.standardLanguage as 'cpp17',
-          validatorSource: hackConfig.validatorSource,
-          validatorLanguage: hackConfig.validatorLanguage as 'cpp17' | 'python3',
-          classifierSource: hackConfig.classifierSource || undefined,
-          classifierLanguage: hackConfig.classifierLanguage as 'cpp17' | 'python3',
-        }
-      })
-    } catch (error: any) {
-      logger.error('fetch_hack_task_error', { action: 'judge_consumer', metadata: { judgeId: this.judgeId, error: error.message } })
-      return null
-    }
+    return claimNextQueuedHack(this.judgeId, this.executionSession)
   }
 
   handleResult(taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification', id: string, payload: { home?: unknown; fencingToken?: string }) {

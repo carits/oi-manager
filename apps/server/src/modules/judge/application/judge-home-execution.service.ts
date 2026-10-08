@@ -42,6 +42,26 @@ export function executionHomeJson(home: JudgeHomeTaskReference | undefined) {
   return home ? { ...home } : Prisma.DbNull
 }
 
+// 每页有界但不截断整个队列；固定本轮时间上界，避免持续入队使扫描无法结束。
+export async function* executionQueueCandidates<T extends { queueId: string; queueTime: Date }>(
+  tx: Database, query: Prisma.Sql, order: { time: Prisma.Sql; id: Prisma.Sql; lock: Prisma.Sql },
+) {
+  const upper = new Date()
+  let cursor: { queueId: string; queueTime: Date } | undefined
+  for (;;) {
+    const after = cursor ? Prisma.sql`AND (${order.time}, ${order.id}) > (${cursor.queueTime}, ${cursor.queueId})` : Prisma.empty
+    const page: T[] = await tx.$queryRaw(Prisma.sql`
+      ${query} AND ${order.time} <= ${upper} ${after}
+      ORDER BY ${order.time} ASC, ${order.id} ASC
+      FOR UPDATE OF ${order.lock} SKIP LOCKED LIMIT 32
+    `)
+    if (!page.length) return
+    for (const candidate of page) yield candidate
+    cursor = page[page.length - 1]
+    if (page.length < 32) return
+  }
+}
+
 // 候选查询先过滤归属和精确清单，不能让别的节点的队首任务阻塞本站队列。
 export function executionHomePredicate(input: {
   problem: Prisma.Sql
@@ -96,6 +116,7 @@ export async function captureExecutionHome(tx: Database, input: {
   dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
   languages?: string[]
   configText?: string | null
+  config?: unknown
 }): Promise<JudgeHomeTaskReference | null | undefined> {
   if (singleHomeMode() !== 'strict') return undefined
   const session = input.session
@@ -138,9 +159,10 @@ export async function captureExecutionHome(tx: Database, input: {
   const configText = input.configText !== undefined ? input.configText : (await tx.problemTestSetSlot.findUnique({
     where: { problemId_slot: { problemId: input.problemId, slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
   }))?.judgeConfig
-  if (configText == null) return null
+  if (input.config === undefined && configText == null) return null
   try {
-    const need = judgeExecutionRequirements(yaml.load(configText), input.languages)
+    const need = judgeExecutionRequirements(input.config !== undefined ? input.config : yaml.load(configText!), input.languages)
+    if (need.languages.some(language => !session.languages.includes(language))) return null
     if (executionProfileBlocker(profile, need, Number(occupied[0].total))) return null
   } catch { return null }
   return {
