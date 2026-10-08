@@ -1,16 +1,32 @@
 import { prisma } from '../../../prisma'
+import { contestHomeReadiness } from './contest-home-readiness.service'
+import { singleHomeMode } from './judge-home-capacity.service'
+import { nodeCapacityEligible, availableWindow } from './judge-home-capacity.policy'
 import { replicaFreshAfter, replicatedJudgeData, readDatasetManifest } from './judge-data-replica.service'
 
 export async function judgeClusterSnapshot() {
   const now = new Date(), fresh = replicaFreshAfter(now)
-  const [nodes, slots, replicas, queue] = await Promise.all([
+  const [nodes, slots, replicas, queue, homes] = await Promise.all([
     prisma.judgeNode.findMany({ orderBy: { judgeId: 'asc' } }),
     prisma.problemTestSetSlot.findMany({ select: { problemId: true, slot: true, datasetManifestHash: true, graphHash: true, datasetObjectCount: true, datasetTotalBytes: true } }),
     prisma.problemTestSetReplica.findMany({ orderBy: [{ judgeId: 'asc' }, { problemId: 'asc' }, { slot: 'asc' }] }),
     prisma.judgeRun.findMany({ where: { status: 'QUEUED' }, select: { id: true, testSetSlot: true, testSetManifestHash: true, Submission: { select: { problemInternalId: true } } } }),
+    prisma.problemJudgeHome.findMany(),
   ])
-  const available = new Map(nodes.map(node => [node.judgeId, node.enabled && node.connected && !node.draining && Boolean(node.lastSeenAt && node.lastSeenAt >= fresh)]))
-  const ready = replicas.filter(replica => replica.status === 'READY' && replica.heartbeatAt && replica.heartbeatAt >= fresh && available.get(replica.judgeId) && nodes.some(node => node.judgeId === replica.judgeId && (replica.slot === 'STABLE' ? node.allowStable : node.allowEvolving)))
+  const strict = singleHomeMode() === 'strict'
+  const capacityNodes = nodes.map(node => ({ ...node,
+    reservedBytes: replicas.filter(replica => replica.judgeId === node.judgeId && ['HELD', 'SETTLING'].includes(replica.reservationState ?? '')).reduce((total, replica) => total + replica.reservedBytes, 0n),
+    assignedProblemCount: homes.filter(home => home.judgeId === node.judgeId).length,
+  }))
+  const available = new Map(capacityNodes.map(node => [node.judgeId, strict ? Boolean(node.budgetApprovedAt && nodeCapacityEligible(node, now, false)) : node.enabled && node.connected && !node.draining && Boolean(node.lastSeenAt && node.lastSeenAt >= fresh)]))
+  const ready = replicas.filter(replica => {
+    const node = nodes.find(node => node.judgeId === replica.judgeId), home = homes.find(home => home.problemId === replica.problemId)
+    return replica.status === 'READY' && replica.heartbeatAt && replica.heartbeatAt <= now && replica.heartbeatAt >= (strict ? new Date(now.getTime() - 60_000) : fresh)
+      && available.get(replica.judgeId) && node && (replica.slot === 'STABLE' ? node.allowStable : node.allowEvolving)
+      && (!strict || home?.judgeId === replica.judgeId && home.homeEpoch === replica.homeEpoch && replica.readyAt
+        && replica.verifiedObjectCount === replica.expectedObjectCount && replica.readyConnectionId === node.connectionId
+        && replica.readyProcessBootId === node.processBootId && replica.readyDataVolumeId === node.expectedDataVolumeId)
+  })
   const key = (problemId: string, slot: string, hash: string) => JSON.stringify([problemId, slot, hash])
   const readyKeys = new Set(ready.map(replica => key(replica.problemId, replica.slot, replica.manifestHash)))
   const waiting = replicatedJudgeData() ? queue.filter(run => !run.Submission.problemInternalId || !run.testSetSlot || !run.testSetManifestHash || !readyKeys.has(key(run.Submission.problemInternalId, run.testSetSlot, run.testSetManifestHash))) : []
@@ -24,29 +40,28 @@ export async function judgeClusterSnapshot() {
     if (replicas.some(replica => replica.status === 'FAILED')) alerts.push('REPLICA_SYNC_FAILED')
   }
   return {
-    schemaVersion: 1, timestamp: now.toISOString(), dataMode: replicatedJudgeData() ? 'replicated' : 'legacy_local',
+    schemaVersion: 2, homeMode: singleHomeMode(), timestamp: now.toISOString(), dataMode: replicatedJudgeData() ? 'replicated' : 'legacy_local',
     alerts, queuedRuns: queue.length, waitingForDataReplica: waiting.length,
     nodes: nodes.map(node => ({ judgeId: node.judgeId, enabled: node.enabled, connected: Boolean(node.connected && node.lastSeenAt && node.lastSeenAt >= fresh), available: Boolean(available.get(node.judgeId)), allowStable: node.allowStable, allowEvolving: node.allowEvolving, contestEligible: node.contestEligible, draining: node.draining, runtimeVersion: node.runtimeVersion, protocolVersion: node.protocolVersion, capabilities: node.capabilities, lastSeenAt: node.lastSeenAt })),
+    homeCapacity: capacityNodes.map(node => {
+      const window = nodeCapacityEligible(node, now, false) ? availableWindow(node) : null
+      return { judgeId: node.judgeId, acceptNewProblems: node.acceptNewProblems, expectedDataVolumeId: node.expectedDataVolumeId,
+        reportedDataVolumeId: node.reportedDataVolumeId, volumeHealthy: node.capacityHealthy, volumeWritable: node.capacityWritable,
+        capacityReportedAt: node.capacityReportedAt, effectiveJudgeSlots: node.effectiveJudgeSlots, budgetApprovedAt: node.budgetApprovedAt,
+        datasetBudgetBytes: node.datasetBudgetBytes?.toString() ?? null, datasetUsedBytes: node.reportedDatasetUsedBytes?.toString() ?? null,
+        availableBytes: node.reportedAvailableBytes?.toString() ?? null, reservedBytes: node.reservedBytes.toString(),
+        newProblemCapacityBytes: window?.newProblemBytes.toString() ?? null, updateHeadroomBytes: window?.existingProblemBytes.toString() ?? null,
+        assignedProblemCount: node.assignedProblemCount,
+        blockedSubmissionCount: waiting.filter(run => homes.some(home => home.judgeId === node.judgeId && home.problemId === run.Submission.problemInternalId)).length }
+    }),
+    homes: homes.map(home => ({ problemId: home.problemId, judgeId: home.judgeId, homeEpoch: home.homeEpoch.toString() })),
     slots: slots.map(slot => ({ ...slot, datasetTotalBytes: slot.datasetTotalBytes?.toString() ?? null, readyNodes: ready.filter(replica => replica.problemId === slot.problemId && replica.slot === slot.slot && replica.manifestHash === slot.datasetManifestHash).map(replica => replica.judgeId) })),
     replicas: replicas.map(replica => ({ id: replica.id, judgeId: replica.judgeId, problemId: replica.problemId, slot: replica.slot, manifestHash: replica.manifestHash, status: replica.status, expectedObjectCount: replica.expectedObjectCount, expectedBytes: replica.expectedBytes.toString(), verifiedObjectCount: replica.verifiedObjectCount, transferredBytes: replica.transferredBytes.toString(), errorCode: replica.errorCode, heartbeatAt: replica.heartbeatAt, readyAt: replica.readyAt })),
   }
 }
 
-export async function contestReplicaReadiness(contestId: string) {
-  const [problems, snapshot] = await Promise.all([
-    prisma.contestProblem.findMany({ where: { contestId }, select: { canonicalProblemId: true, testSetGraphHash: true } }),
-    judgeClusterSnapshot(),
-  ])
-  const targets = snapshot.nodes.filter(node => node.enabled && node.contestEligible)
-  const blockers: Array<{ judgeId: string | null; problemId: string | null; code: string }> = []
-  if (replicatedJudgeData()) {
-    if (!targets.length) blockers.push({ judgeId: null, problemId: null, code: 'NO_CONTEST_ELIGIBLE_JUDGE' })
-    for (const problem of problems) {
-      const slot = snapshot.slots.find(item => item.problemId === problem.canonicalProblemId && item.slot === 'STABLE')
-      if (!slot || (problem.testSetGraphHash && problem.testSetGraphHash !== slot.graphHash) || !slot.datasetManifestHash || !targets.some(node => slot.readyNodes.includes(node.judgeId))) blockers.push({ judgeId: null, problemId: problem.canonicalProblemId, code: 'CONTEST_STABLE_REPLICA_NOT_READY' })
-    }
-  }
-  return { ready: blockers.length === 0, blockers }
+export async function contestReplicaReadiness(contestId: string, plan?: unknown) {
+  return contestHomeReadiness(contestId, plan)
 }
 
 export async function currentDatasetManifests() {

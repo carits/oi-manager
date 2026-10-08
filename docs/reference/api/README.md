@@ -27,7 +27,7 @@ Runtime Schema；AI 输入检查生成/修复可携带关联编号，原请求�
 
 程序创建、版本创建、输入规则创建、编译与运行规则检查支持请求编号；检查读取的 `requestId` 查询参数仅筛选同题同程序版本的原任务。草稿初次保存使用原编辑版本 `0`，后续使用读取到的原版本，不因后台刷新自动重置。
 
-Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求登录且 accountRole 为 super_admin/platform_admin，响应为 `{success:true,data}`，非管理员 403，内部故障返回 500 与固定安全消息。cluster 返回 schemaVersion、timestamp、dataMode、alerts、queuedRuns、waitingForDataReplica、nodes、slots 与 replicas；BigInt 字节值序列化为十进制字符串。管理员 current 返回当前有 manifest 的槽清单，不返回对象字节。比赛 infrastructure-readiness 返回 `{ready,blockers}`；replicated 下每题至少一个符合比赛资格的可用 Stable READY，缺 eligible 节点或 hash/graph 不匹配会阻断，不要求所有节点 READY。legacy_local 不以 replica 缺失阻断，但此结果不是整个比赛发布就绪证明。
+Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求登录且 accountRole 为 super_admin/platform_admin，响应为 `{success:true,data}`，非管理员 403，内部故障返回 500 与固定安全消息。cluster 返回 schemaVersion、timestamp、dataMode、alerts、queuedRuns、waitingForDataReplica、nodes、slots 与 replicas；BigInt 字节值序列化为十进制字符串。管理员 current 返回当前有 manifest 的槽清单，不返回对象字节。开发分支的比赛 infrastructure-readiness 已升级为 `{schemaVersion:2,ready,dataReady,assessment,blockers,problems,homes,retainedUntilFinalized,planningOnly,timestamp}`：核对唯一 Home、当前会话/启动/卷和捕获 Stable graph/config/fence/Reader/READY。GET 缺规划时明确未评估；POST 仅只读评估 `{homes:[{judgeId,expectedSubmissionsPerSecond}],languages,safetyFactor?,maxPressure?}`，拒绝重复节点、未使用节点与额外字段。缺峰值/当前身份测量样本/语言或沙箱资源证据不能产生完整绿灯。该变更尚未部署，不修改比赛时间、状态、成绩或数据保护。
 
 节点 `GET /api/judge/datasets/current` 要求 `Authorization: Bearer <JUDGE_TOKEN>` 与 `X-OI-Judge-ID`，不接受用户 JWT；节点必须 enabled 并具备 dataset_replication_v1。query `slots` 是逗号分隔的 STABLE/EVOLVING，默认 STABLE，返回 `{complete:true,plans}`，每个 plan 包含 replicaId、problemId、slot、manifest。按槽授权过滤，并幂等调用默认单目标 placement 规划；仅返回本节点已有放置记录的计划，可能为空，不是纯只读请求或全库导出。错误为 401 JUDGE_SERVICE_UNAUTHORIZED、403 JUDGE_NODE_REQUIRED/JUDGE_NODE_UNAVAILABLE、400 DATASET_SLOT_INVALID、503 JUDGE_CONTROL_UNAVAILABLE/DATASET_CONTROL_UNAVAILABLE；禁止在日志输出密钥。
 
@@ -37,7 +37,14 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 |---|---|---|
 | `GET` | `/api/admin/data/judge-cluster` | 管理员读取节点、槽、placement 进度、等待数据队列与基础设施告警摘要 |
 | `GET` | `/api/admin/data/judge-datasets/current` | 管理员读取当前槽 canonical manifest 清单；不返回对象字节 |
-| `GET` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 管理员预检比赛数据放置；replicated 每题至少一 eligible READY，不要求全节点 |
+| `GET` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 平台管理员只读预检唯一 Home 与捕获 Stable；未知吞吐/资源明确未评估 |
+| `POST` | `/api/admin/data/contests/:contestId/infrastructure-readiness` | 平台管理员提交固定峰值/语言规划，只读评估逐 Home 聚合压力，不写比赛 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/enable-new-homes` | 确认并审计启用已核定且新鲜可用节点的新 Home 接纳 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/pause-new-homes` | 确认并审计暂停新 Home；不改变已有归属或在途任务 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/capacity` | 确认并审计卷、挂载、字节预算/余量与执行槽；收缩不删数据，不搬题 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/drain` | 记录排空请求；不冒充沙箱已结束 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/resume-execution` | 确认并审计恢复符合当前会话/卷/核定预算的执行；不自动启用新 Home |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/retry-home-sync` | 对原 Home/epoch/placement 重试当前槽或原 Writer 的同步，保留原 token 与 R |
 | `GET` | `/api/judge/datasets/current` | Judge 服务密钥与节点身份鉴权，按 slots 授权及本节点 placement 返回 current 同步计划 |
 | `GET` | `/api/data-products` | 读取当前 ACTIVE 数据商品及公开质量证书，不返回隐藏证据或测试数据 |
 | `GET` | `/api/data-products/:id` | 读取指定商品证书；已停售商品仍保留历史状态但不能购买 |

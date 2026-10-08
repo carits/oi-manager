@@ -13,6 +13,11 @@ import { nodeCapacityEligible } from './judge-home-capacity.policy'
 type Database = Prisma.TransactionClient
 type Sender = (message: unknown) => void
 const connections = new Map<string, { connectionId: string; send: Sender; replicates: boolean; references: boolean; referenceSequence: number }>()
+const runtimeLanguages = new Map<string, { connectionId: string; processBootId: string | null; languages: string[] }>()
+export function registeredJudgeLanguages(judgeId: string, connectionId: string | null, processBootId: string | null) {
+  const current = runtimeLanguages.get(judgeId)
+  return current && current.connectionId === connectionId && current.processBootId === processBootId ? [...current.languages] : null
+}
 const capacityQuotes = new Map<string, JudgeCapacityQuote>()
 const quoteKey = (judgeId: string, manifestHash: string) => JSON.stringify([judgeId, manifestHash])
 
@@ -55,6 +60,7 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
   }, database)
   connections.set(payload.judgeId, { connectionId, send, replicates: supportsDatasetReplication(payload),
     references: payload.capabilities.includes(DATASET_REFERENCES_CAPABILITY), referenceSequence: 0 })
+  runtimeLanguages.set(payload.judgeId, { connectionId, processBootId: payload.processBootId ?? null, languages: [...payload.languages] })
   return connectionId
 }
 
@@ -64,6 +70,7 @@ export async function heartbeatReplicaNode(judgeId: string, connectionId: string
 
 export async function disconnectReplicaNode(judgeId: string, connectionId: string) {
   if (connections.get(judgeId)?.connectionId === connectionId) connections.delete(judgeId)
+  if (runtimeLanguages.get(judgeId)?.connectionId === connectionId) runtimeLanguages.delete(judgeId)
   await prisma.judgeNode.updateMany({ where: { judgeId, connectionId }, data: { connected: false, connectionId: null } })
 }
 
