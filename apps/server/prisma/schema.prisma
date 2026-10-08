@@ -3105,8 +3105,7 @@ model ContributionRewardDelivery {
 }
 
 model OrganizationContributionAttribution {
-  id             String            @id
-  contributionId String            @unique
+  contributionId String            @id
   organizationId String
   reason         String
   evidence       Json?

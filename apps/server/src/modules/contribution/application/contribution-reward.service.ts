@@ -94,7 +94,7 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
   if (candidate.contributionOrganizationId) {
     await tx.organizationContributionAttribution.upsert({
       where: { contributionId: event.id }, update: {},
-      create: { id: crypto.randomUUID(), contributionId: event.id, organizationId: candidate.contributionOrganizationId, reason: 'contributor_selected_at_submission', evidence: { candidateId: candidate.id } },
+      create: { contributionId: event.id, organizationId: candidate.contributionOrganizationId, reason: 'contributor_selected_at_submission', evidence: { candidateId: candidate.id } },
     })
   }
   if (event.status === 'accepted' && !event.revokedAt) {

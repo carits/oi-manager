@@ -61,6 +61,7 @@ Candidate/Hack 正式晋升
 
 贡献提交时可明确选择自己当时有效的组织，并将归因快照固定到生成任务、Hack Attempt 和 Candidate。
 默认是个人贡献；不按事后成员关系推断。首版组织 Carits 匹配奖励固定为 0。
+归因记录与贡献事件一对一，以 `contributionId` 为主键；不对外分配额外的归因资源 ID。
 
 ## Carits 账本
 

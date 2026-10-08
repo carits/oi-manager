@@ -722,7 +722,7 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
       policyVersion: RULE_VERSION, userCarits: reward.carits,
     } })
     if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
-      id: crypto.randomUUID(), contributionId: event.id, organizationId: current.organizationId,
+      contributionId: event.id, organizationId: current.organizationId,
       reason: 'solution_contributor_selected_at_submission', evidence: { versionId: version.id },
     } })
     return version
