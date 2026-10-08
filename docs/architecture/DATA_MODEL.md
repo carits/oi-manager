@@ -24,6 +24,14 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 | 私信 | 好友、拉黑、会话、单调消息序号、持久事件、举报证据和版本化表情包 |
 | 文件、AI 与运维 | 内容寻址 Blob/File、AI Token 账本、迁移和平台审计事实 |
 
+## Judge 执行能力报告
+
+JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。
+它与 capacityReportedAt、reportedConnectionId、reportedProcessBootId 一起使用；注册和缺测量报告清空，
+不从管理员 effectiveJudgeSlots 或宿主机总内存推断。追加迁移
+20261009123000_judge_execution_profile 已在专用隔离库演练；尚未执行线上迁移。
+它不是用户成绩、预算或跨节点迁移事实。
+
 ## Judge 执行归属快照
 
 JudgeAttempt、ProblemHackAttempt、ProblemDataGenerationJob、CandidateEvaluationRun 和

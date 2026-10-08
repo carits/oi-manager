@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client'
-import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
+import yaml from 'js-yaml'
+import { EXECUTION_PROFILE_CAPABILITY, parseJudgeExecutionProfile, judgeExecutionRequirements, executionProfileBlocker,
+  type JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { singleHomeMode } from './judge-home-capacity.service'
 import { nodeCapacityEligible } from './judge-home-capacity.policy'
 
@@ -11,6 +13,17 @@ export interface JudgeExecutionSession {
 }
 type Database = Prisma.TransactionClient
 const HOME_KEYS = ['homeJudgeId', 'homeEpoch', 'connectionId', 'processBootId', 'dataVolumeId'] as const
+
+export function currentExecutionProfile(node: {
+  capabilities: string[]; executionProfile: unknown; capacityReportedAt: Date | null;
+  connectionId: string | null; processBootId: string | null; reportedConnectionId: string | null; reportedProcessBootId: string | null;
+}, now = new Date()) {
+  if (!node.capabilities.includes(EXECUTION_PROFILE_CAPABILITY) || !node.capacityReportedAt
+    || node.capacityReportedAt.getTime() > now.getTime() || node.capacityReportedAt.getTime() < now.getTime() - 60_000
+    || !node.connectionId || !node.processBootId || node.reportedConnectionId !== node.connectionId
+    || node.reportedProcessBootId !== node.processBootId) return null
+  try { return parseJudgeExecutionProfile(node.executionProfile) } catch { return null }
+}
 
 export function parseExecutionHome(input: unknown): JudgeHomeTaskReference | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
@@ -68,6 +81,7 @@ export function executionHomePredicate(input: {
         AND node."expectedDataMount" = node."reportedDataMount"
         AND node."budgetApprovedAt" IS NOT NULL AND node."effectiveJudgeSlots" > 0
         AND node."capacityHealthy" AND node."capacityWritable"
+        AND node."executionProfile" IS NOT NULL AND ${EXECUTION_PROFILE_CAPABILITY} = ANY(node.capabilities)
         AND node."capacityReportedAt" BETWEEN ${new Date(Date.now() - 60_000)} AND ${new Date()}
         ${ready}
     )
@@ -81,6 +95,7 @@ export async function captureExecutionHome(tx: Database, input: {
   session?: JudgeExecutionSession
   dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
   languages?: string[]
+  configText?: string | null
 }): Promise<JudgeHomeTaskReference | null | undefined> {
   if (singleHomeMode() !== 'strict') return undefined
   const session = input.session
@@ -118,6 +133,16 @@ export async function captureExecutionHome(tx: Database, input: {
     )::bigint AS total
   `
   if (occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return null
+  const profile = currentExecutionProfile(node)
+  if (!profile) return null
+  const configText = input.configText !== undefined ? input.configText : (await tx.problemTestSetSlot.findUnique({
+    where: { problemId_slot: { problemId: input.problemId, slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
+  }))?.judgeConfig
+  if (configText == null) return null
+  try {
+    const need = judgeExecutionRequirements(yaml.load(configText), input.languages)
+    if (executionProfileBlocker(profile, need, Number(occupied[0].total))) return null
+  } catch { return null }
   return {
     homeJudgeId: home.judgeId, homeEpoch: home.homeEpoch.toString(), connectionId: session.connectionId,
     processBootId: session.processBootId, dataVolumeId: node.expectedDataVolumeId!,

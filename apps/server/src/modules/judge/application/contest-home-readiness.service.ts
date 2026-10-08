@@ -1,8 +1,10 @@
 import { Prisma } from '@prisma/client'
+import yaml from 'js-yaml'
+import { judgeExecutionRequirements, executionProfileBlocker } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
 import { nodeCapacityEligible, availableWindow } from './judge-home-capacity.policy'
 import { registeredJudgeLanguages } from './judge-data-replica.service'
-import { parseExecutionHome } from './judge-home-execution.service'
+import { parseExecutionHome, currentExecutionProfile } from './judge-home-execution.service'
 import { assessContestHomeCapacity, contestCapacityPlanSchema, type ContestCapacityPlan } from './contest-home-capacity.policy'
 
 export class ContestInfrastructureError extends Error {
@@ -96,18 +98,30 @@ export async function contestHomeReadiness(contestId: string, input?: unknown) {
           && identity.dataVolumeId === node.expectedDataVolumeId && start && sample.finalizedAt
           ? [sample.finalizedAt.getTime() - start.getTime()] : []
       })
-      const throughput = assessContestHomeCapacity({ slots: node.effectiveJudgeSlots, queue, occupied: Number(occupied[0].total), serviceTimesMs,
+      const profile = currentExecutionProfile(node, now)
+      const runtimeSlots = profile && node.effectiveJudgeSlots ? Math.min(profile.maxConcurrent, node.effectiveJudgeSlots) : node.effectiveJudgeSlots
+      const throughput = assessContestHomeCapacity({ slots: runtimeSlots, queue, occupied: Number(occupied[0].total), serviceTimesMs,
         peak: plan?.homes.find(home => home.judgeId === judgeId)?.expectedSubmissionsPerSecond,
         safetyFactor: plan?.safetyFactor ?? 1.3, maxPressure: plan?.maxPressure ?? 0.8 })
       if (throughput.status !== 'pass') block(null, judgeId, throughput.reason!)
       const languages = registeredJudgeLanguages(judgeId, node.connectionId, node.processBootId)
       if (!languages || !plan) block(null, judgeId, 'CONTEST_LANGUAGES_UNASSESSED')
       else if (plan.languages.some(language => !languages.includes(language))) block(null, judgeId, 'CONTEST_LANGUAGE_UNSUPPORTED')
-      // 当前注册协议没有题型与沙箱资源上限证据；缺证据绝不以数据 READY 冒充可执行。
-      block(null, judgeId, 'CONTEST_EXECUTION_RESOURCES_UNASSESSED')
+      const resourceBlockers: Array<{ problemId: string; code: string }> = []
+      if (!profile || !plan) block(null, judgeId, 'CONTEST_EXECUTION_RESOURCES_UNASSESSED')
+      else for (const problemId of ids) {
+        const slot = slots.find(item => item.problemId === problemId)
+        let code: string | null = null
+        try {
+          if (!slot) code = 'CONTEST_EXECUTION_CONFIG_UNAVAILABLE'
+          else code = executionProfileBlocker(profile, judgeExecutionRequirements(yaml.load(slot.judgeConfig), plan.languages), Number(occupied[0].total))
+        } catch { code = 'CONTEST_EXECUTION_CONFIG_INVALID' }
+        if (code) { resourceBlockers.push({ problemId, code }); block(problemId, judgeId, code) }
+      }
       const capacityNode = { ...node, reservedBytes: held._sum.reservedBytes ?? 0n, assignedProblemCount: ids.length }
       const window = nodeCapacityEligible(capacityNode, now, false) ? availableWindow(capacityNode) : null
-      homeResults.push({ judgeId, problemIds: ids, throughput, languages, executionResources: 'unassessed',
+      homeResults.push({ judgeId, problemIds: ids, throughput, languages, runtimeSlots,
+        executionResources: profile && plan ? resourceBlockers.length ? 'blocked' : 'pass' : 'unassessed', resourceBlockers,
         updateHeadroomBytes: window?.existingProblemBytes.toString() ?? null, reservedBytes: capacityNode.reservedBytes.toString() })
     }
     return { schemaVersion: 2, ready: blockers.length === 0, dataReady: problemResults.length > 0 && problemResults.every(problem => problem.ready),

@@ -313,6 +313,7 @@ class JudgeConsumer {
         const home = await captureExecutionHome(tx, {
           problemId: attempt.problemId, judgeId: this.judgeId, session: this.executionSession,
           dataset: { slot: baseSlot.slot, manifestHash: baseSlot.datasetManifestHash },
+          configText: baseSlot.judgeConfig,
           languages: [attempt.hackLanguage, hackConfig.standardLanguage, hackConfig.validatorLanguage,
             ...[attempt.generatorLanguage, hackConfig.classifierLanguage].filter((language): language is string => Boolean(language))],
         })

@@ -1,7 +1,10 @@
+import { parseJudgeExecutionProfile, type JudgeExecutionProfile } from './execution'
+
 // 容量值只使用有界十进制字符串，不能经浮点或 JSON number 折算。
 export const MAX_CAPACITY_BYTES = 9223372036854775807n
 export const SINGLE_HOME_CAPABILITY = 'single_home_capacity_v1'
 export interface JudgeCapacityReport {
+  execution?: JudgeExecutionProfile | null
   connectionId: string
   processBootId: string
   dataVolumeId: string
@@ -82,6 +85,7 @@ export function parseJudgeCapacityReport(value: unknown): JudgeCapacityReport {
     reportSeq: String(sequence), totalBytes: String(total), availableBytes: String(available),
     datasetUsedBytes: String(used), availableInodes: String(item.availableInodes),
     writable: flag(item.writable), healthy: flag(item.healthy), unsettledReservations: reservations,
+    ...(item.execution === undefined ? {} : { execution: item.execution === null ? null : parseJudgeExecutionProfile(item.execution) }),
   }
 }
 export function parseJudgeCapacityQuote(value: unknown): JudgeCapacityQuote {

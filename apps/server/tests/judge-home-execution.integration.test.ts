@@ -4,6 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createJudgeDatasetManifest, type JudgeDatasetManifest } from '@carits/oi-manager-judge-protocol'
 import { Prisma } from '@prisma/client'
+import { executionProfileFixture } from './judge-execution-profile.fixture'
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
 import { GIB } from '../src/modules/judge/application/judge-home-capacity.policy'
@@ -58,7 +59,8 @@ async function fixture(ready = true, manifest?: JudgeDatasetManifest) {
   await prisma.problem.create({ data: { id, platform: 'carits', problemId: id, title: '执行栅栏夹具', ownerId: id } })
   await prisma.judgeNode.create({ data: {
     judgeId: session.judgeId, connected: true, connectionId: session.connectionId, processBootId: session.processBootId,
-    protocolVersion: 3, capabilities: ['single_home_capacity_v1', 'dataset_replication_v1'], lastSeenAt: now,
+    protocolVersion: 3, capabilities: ['single_home_capacity_v1', 'dataset_replication_v1', 'execution_profile_v1'], lastSeenAt: now,
+    executionProfile: executionProfileFixture as unknown as Prisma.InputJsonObject,
     expectedDataVolumeId: home.dataVolumeId, expectedDataMount: '/data', reportedDataVolumeId: home.dataVolumeId, reportedDataMount: '/data',
     reportedConnectionId: session.connectionId, reportedProcessBootId: session.processBootId,
     datasetBudgetBytes: 70n * GIB, physicalReserveBytes: 5n * GIB, runtimeScratchReserveBytes: 2n * GIB,
@@ -80,7 +82,7 @@ async function fixture(ready = true, manifest?: JudgeDatasetManifest) {
 async function submission(id: string) {
   const submission = await prisma.submission.create({ data: { userId: id, problemInternalId: id, oj: 'carits', problemId: id, language: 'cpp17', code: 'int main(){}', codeLength: 12, submitMethod: 'local', submitScope: 'problem' } })
   const runId = crypto.randomUUID(), attemptId = crypto.randomUUID(), fence = crypto.randomUUID()
-  await prisma.judgeRun.create({ data: { id: runId, submissionId: submission.id, runNumber: 1, runType: 'NORMAL', testSetSlot: 'STABLE', testSetManifestHash: hash } })
+  await prisma.judgeRun.create({ data: { id: runId, submissionId: submission.id, runNumber: 1, runType: 'NORMAL', testSetSlot: 'STABLE', testSetManifestHash: hash, judgeConfigSnapshot: 'mode: acm\ncases: []\n' } })
   await prisma.judgeAttempt.create({ data: { id: attemptId, judgeRunId: runId, attemptNumber: 1, fencingToken: fence } })
   await prisma.judgeRun.update({ where: { id: runId }, data: { currentAttemptId: attemptId } })
   await prisma.submission.update({ where: { id: submission.id }, data: { currentJudgeRunId: runId } })
@@ -133,6 +135,34 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
     expect(claimed).toMatchObject({ ...queued, home })
     expect(await prisma.judgeAttempt.findUnique({ where: { id: queued.judgeAttemptId } })).toMatchObject({ state: 'RUNNING', homeIdentity: home })
     expect(await finalizeOwnedJudgeAttempt({ ...queued, judgeId: session.judgeId, home, session, projection: { result: 'accepted', score: 100 } })).not.toBeNull()
+  })
+  it('实测资源缺失、容量不足和超限不能领取或增加尝试', async () => {
+    const id = await fixture(), queued = await submission(id)
+    await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { executionProfile: Prisma.DbNull } })
+    expect(await claimNextQueuedSubmission(session.judgeId, session)).toBeNull()
+    await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { executionProfile: { ...executionProfileFixture, memoryAvailableBytes: '1' } } })
+    expect(await claimNextQueuedSubmission(session.judgeId, session)).toBeNull()
+    await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { executionProfile: { ...executionProfileFixture } } })
+    await prisma.judgeRun.update({ where: { id: queued.judgeRunId }, data: { judgeConfigSnapshot: 'memory: 1GB' } })
+    expect(await claimNextQueuedSubmission(session.judgeId, session)).toBeNull()
+    await prisma.judgeRun.update({ where: { id: queued.judgeRunId }, data: { judgeConfigSnapshot: 'type: interactive\noutput_limit: 64MB\nmemory: 512MB\ntime: 90s' } })
+    expect(await claimNextQueuedSubmission(session.judgeId, session)).toBeNull()
+    expect(await prisma.judgeAttempt.findUnique({ where: { id: queued.judgeAttemptId } })).toMatchObject({ state: 'QUEUED', attemptNumber: 1 })
+    await prisma.judgeRun.update({ where: { id: queued.judgeRunId }, data: { judgeConfigSnapshot: 'memory: 256MB' } })
+    expect(await claimNextQueuedSubmission(session.judgeId, session)).not.toBeNull()
+  })
+  it('新鲜容量报告撤销缺失执行证据，旧序号不能复活', async () => {
+    await fixture()
+    const report = { connectionId: session.connectionId, processBootId: session.processBootId,
+      dataVolumeId: home.dataVolumeId, dataMount: '/data', reportSeq: '2',
+      totalBytes: String(100n * GIB), availableBytes: String(90n * GIB), datasetUsedBytes: '0',
+      availableInodes: '1000', writable: true, healthy: true, unsettledReservations: [] }
+    await acceptHomeCapacityReport(session.judgeId, session.connectionId, { ...report, execution: executionProfileFixture })
+    expect((await prisma.judgeNode.findUniqueOrThrow({ where: { judgeId: session.judgeId } })).executionProfile).toEqual(executionProfileFixture)
+    await acceptHomeCapacityReport(session.judgeId, session.connectionId, { ...report, reportSeq: '3' })
+    expect((await prisma.judgeNode.findUniqueOrThrow({ where: { judgeId: session.judgeId } })).executionProfile).toBeNull()
+    await expect(acceptHomeCapacityReport(session.judgeId, session.connectionId, { ...report, execution: executionProfileFixture })).rejects.toThrow('CAPACITY_REPORT_STALE')
+    expect((await prisma.judgeNode.findUniqueOrThrow({ where: { judgeId: session.judgeId } })).executionProfile).toBeNull()
   })
   it('strict 下缺少会话或未声明语言不领取普通提交', async () => {
     const id = await fixture(); await submission(id)
@@ -241,13 +271,13 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
       await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { connected: false } })
       const boot = crypto.randomUUID()
       connectionId = await registerReplicaNode({ judgeId: session.judgeId, judgeVersion: '1.1.0', protocolVersion: 3, languages: [...session.languages],
-        capabilities: ['judge', 'hack', 'data_generation', 'candidate_evaluation', 'judge_program_verification', 'quality_evaluation_verification', 'dataset_replication_v1', 'single_home_capacity_v1'],
+        capabilities: ['judge', 'hack', 'data_generation', 'candidate_evaluation', 'judge_program_verification', 'quality_evaluation_verification', 'dataset_replication_v1', 'single_home_capacity_v1', 'execution_profile_v1'],
         processBootId: boot }, value => messages.push(value as { type: string; payload: any }))
       const scope = { ...session, connectionId, processBootId: boot }
       const identity = { ...home, connectionId, processBootId: boot }
       const report = (seq: string) => ({ connectionId, processBootId: boot, dataVolumeId: home.dataVolumeId, dataMount: '/data',
         reportSeq: seq, totalBytes: String(100n * GIB), availableBytes: String(90n * GIB), datasetUsedBytes: '0',
-        availableInodes: '1000', writable: true, healthy: true, unsettledReservations: [] })
+        availableInodes: '1000', writable: true, healthy: true, unsettledReservations: [], execution: executionProfileFixture })
       await acceptHomeCapacityReport(session.judgeId, connectionId, report('1'))
       await persistDatasetManifest(manifest)
       await dispatchReplicaPlans()

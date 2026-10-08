@@ -552,6 +552,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     const home = await captureExecutionHome(tx, {
       problemId: job.problemId, judgeId, session,
       dataset: { slot: job.slot, manifestHash: input.testSet.datasetManifestHash ?? null },
+      configText: input.testSet.judgeConfig,
       languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : [])],
     })
     if (home === null) return null

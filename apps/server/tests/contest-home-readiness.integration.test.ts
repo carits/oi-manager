@@ -5,6 +5,7 @@ import { GIB } from '../src/modules/judge/application/judge-home-capacity.policy
 import { contestHomeReadiness } from '../src/modules/judge/application/contest-home-readiness.service'
 import { judgeClusterSnapshot } from '../src/modules/judge/application/judge-cluster.service'
 import { registerReplicaNode, registeredJudgeLanguages, disconnectReplicaNode } from '../src/modules/judge/application/judge-data-replica.service'
+import { executionProfileFixture } from './judge-execution-profile.fixture'
 import { JUDGE_CAPABILITIES } from '@carits/oi-manager-judge-protocol'
 
 let tables = ''
@@ -122,6 +123,19 @@ describe('真实 PostgreSQL 比赛 Home 预检', () => {
     expect(result.blockers).toContainEqual({ problemId: null, judgeId: data.judgeId, code: 'CONTEST_EXECUTION_RESOURCES_UNASSESSED' })
     const risky = await contestHomeReadiness(data.id, { ...data.plan, homes: [{ judgeId: data.judgeId, expectedSubmissionsPerSecond: 3 }] })
     expect(risky.homes[0].throughput.status).toBe('risk')
+  })
+  it('实测执行资源与同会话吞吐均满足才通过，未知或超限仍阻止', async () => {
+    const data = await fixture(); await measured(data)
+    await prisma.judgeNode.update({ where: { judgeId: data.judgeId }, data: {
+      capabilities: { push: 'execution_profile_v1' }, executionProfile: { ...executionProfileFixture },
+    } })
+    const passed = await contestHomeReadiness(data.id, data.plan)
+    expect(passed.ready).toBe(true)
+    expect(passed.homes[0].executionResources).toBe('pass')
+    await prisma.problemTestSetSlot.updateMany({ where: { problemId: data.id }, data: { judgeConfig: 'memory: 1GB' } })
+    expect((await contestHomeReadiness(data.id, data.plan)).blockers).toContainEqual({ problemId: data.id, judgeId: data.judgeId, code: 'EXECUTION_LIMIT_UNSUPPORTED' })
+    await prisma.judgeNode.update({ where: { judgeId: data.judgeId }, data: { executionProfile: { ...executionProfileFixture, maxConcurrent: 1 } } })
+    expect((await contestHomeReadiness(data.id, data.plan)).homes[0].throughput.status).toBe('risk')
   })
   it('旧会话性能样本和不支持语言不产生绿灯', async () => {
     const data = await fixture(); await measured(data, true)

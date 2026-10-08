@@ -6,6 +6,15 @@
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 
+## 执行能力测量
+
+3.0.4 增加独立可选 execution_profile_v1。capacity_report.execution 为当前可信沙箱能力白名单，
+包含有限 cgroup 内存预算、实际可用内存、临时盘空间、CPU/墙钟、单命令与任务聚合上限、
+执行并发、语言和题型。缺少测量时为 null；旧报告未提供字段也会撤销服务端执行证据。
+数据容量健康与执行能力健康分别判断，不以宿主机总内存或管理预算推定可执行。
+parseJudgeExecutionProfile、judgeExecutionRequirements 和 executionProfileBlocker 提供两端一致的
+结构、资源需求及准入判断；编译、测试点覆盖值和交互/通信聚合预算均计入，不改选手题目限制。
+
 ## 单题归属与容量契约
 
 single_home_capacity_v1 同时要求协议 3、dataset_replication_v1 和 processBootId。register 成功返回服务端 connectionId；严格模式使用节点独立凭据，不接受共享密钥任意声明 judgeId。基础六项能力及 legacy_local 过渡不因此删除。

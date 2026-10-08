@@ -3708,6 +3708,7 @@ model JudgeNode {
   connected       Boolean                 @default(false)
   connectionId    String?
   runtimeVersion  String?
+  executionProfile Json?
   protocolVersion Int?
   capabilities    String[]
   lastSeenAt      DateTime?

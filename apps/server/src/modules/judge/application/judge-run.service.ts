@@ -212,6 +212,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       problemId: queued.Submission.problemInternalId!, judgeId, session,
       dataset: queued.testSetSlot ? { slot: queued.testSetSlot, manifestHash: queued.testSetManifestHash } : undefined,
       languages: [queued.Submission.language],
+      configText: queued.judgeConfigSnapshot ?? queued.Submission.judgeConfigSnapshot,
     })
     if (home === null) return null
     const now = new Date()

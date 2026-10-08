@@ -69,6 +69,7 @@ async function applyCapacityReport(tx: Database, judgeId: string, report: JudgeC
     reportedTotalBytes: BigInt(report.totalBytes), reportedAvailableBytes: BigInt(report.availableBytes),
     reportedDatasetUsedBytes: BigInt(report.datasetUsedBytes), reportedAvailableInodes: BigInt(report.availableInodes),
     capacityWritable: report.writable, capacityHealthy: report.healthy,
+    executionProfile: report.execution ? report.execution as unknown as Prisma.InputJsonObject : Prisma.DbNull,
   } })
   return { accepted: true as const }
 }

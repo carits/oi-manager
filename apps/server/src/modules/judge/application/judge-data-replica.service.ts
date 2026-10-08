@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Prisma, PrismaClient } from '@prisma/client'
+import { Prisma as PrismaValues, type Prisma, type PrismaClient } from '@prisma/client'
 import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry, JudgeCapacityQuote, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { DATASET_REFERENCES_CAPABILITY, parseDatasetReferenceInventory, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
@@ -46,6 +46,7 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
     const data = {
       connectionId, connected: true, processBootId: payload.processBootId ?? null,
       runtimeVersion: payload.judgeVersion, protocolVersion: payload.protocolVersion, capabilities: payload.capabilities, lastSeenAt: now,
+      executionProfile: PrismaValues.DbNull,
       capacityReportSeq: 0n, capacityReportedAt: null, reportedConnectionId: null, reportedProcessBootId: null,
       reportedDataVolumeId: null, reportedDataMount: null, reportedTotalBytes: null,
       reportedAvailableBytes: null, reportedDatasetUsedBytes: null, reportedAvailableInodes: null,

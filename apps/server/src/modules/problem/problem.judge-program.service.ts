@@ -399,6 +399,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       : [null, null]
     const home = await captureExecutionHome(tx, {
       problemId: job.problemId, judgeId, session,
+      configText: yaml.dump(problemConfig ?? {}),
       languages: [job.Version.language, ...[validator?.language, standard?.language].filter((language): language is string => Boolean(language))],
     })
     if (home === null) return null

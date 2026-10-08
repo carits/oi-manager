@@ -3,6 +3,7 @@ export * from './programs'
 export * from './dataset'
 export * from './capacity'
 export * from './references'
+export * from './execution'
 
 import type { RegisterMessage } from './messages'
 
