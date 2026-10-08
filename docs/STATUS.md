@@ -7,6 +7,13 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-08 V3 正式结构迁移完成（应用尚未切换）
+
+- 经隔离演练、四项迁移校验和与新备份核验，正式 Prisma 已应用 `20261009121500`、`20261009122000`、`20261009122500`、`20261009123000`；未重新评测或迁移测试文件。
+- 九张题目、比赛、提交、JudgeRun、训练历史表迁移前后记录数及摘要一致；对账报告为 `.run/single-home-v3/final-migration-before.json` 与 `final-migration-after.json`。
+- 备份 `/data/backups/oi-manager/single-home-v3/oi_manager_20261008_090109_before_task_home_deploy.dump` 已核验，SHA256 为 `c0ae1b83e69ed72f02b507bbd9055791013b013b6e134ab017e611b6d28330cc`。
+- 线上应用仍为 Main `4d762579`、Judge `b889db27`，保持 observe + legacy_local。节点预算、物理库存、逐题同步及 strict 实机评测尚未完成；正式结构迁移通过不代表 V3 完整验收或新版应用已部署。
+
 ## 2026-10-08 单题归属容量基础发布
 
 - 主服务应用提交 `4d762579`、Judge 应用提交 `b889db2` 已快进合入两仓 main 并部署至既有目录；Judge 运行版本 `1.2.0`，精确 registry 协议包 `3.0.0`。Web 新构建 `AWk58FvqPi_bWDS7izaUr`。
