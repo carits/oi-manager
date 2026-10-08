@@ -26,6 +26,19 @@ test('hoisted 目录保留传递依赖，不能省略隐藏虚拟库', () => fix
   await assert.rejects(copyHoistedDependencies(source, join(root, 'invalid')), /虚拟依赖库/)
 }))
 
+test('仅有锁元数据的 .pnpm 可省略，实际虚拟包仍拒绝', () => fixture(async root => {
+  const source = join(root, 'source', 'node_modules'), target = join(root, 'target', 'node_modules')
+  await pkg(join(source, 'a'), 'a')
+  const metadata = join(source, '.pnpm')
+  await mkdir(metadata)
+  await writeFile(join(metadata, 'lock.yaml'), 'lockfileVersion: 9.0\n')
+  await copyHoistedDependencies(source, target)
+  assert.equal(createRequire(join(target, 'a', 'package.json'))('a'), 'a')
+  await assert.rejects(readdir(join(target, '.pnpm')), {code: 'ENOENT'})
+  await pkg(join(metadata, 'b@1', 'node_modules', 'b'), 'b')
+  await assert.rejects(copyHoistedDependencies(source, join(root, 'invalid')), /虚拟依赖库/)
+}))
+
 test('复制 CLI 依赖闭包而非包目录的任意兄弟文件', () => fixture(async root => {
   const source = join(root, 'source'), modules = join(source, 'node_modules'), target = join(root, 'target', 'node_modules')
   await pkg(join(modules, 'tool'), 'tool', {dep: '1'})

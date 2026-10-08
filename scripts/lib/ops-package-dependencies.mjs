@@ -17,7 +17,15 @@ export async function copyHoistedDependencies(source, target, sourceBoundary = s
       await mkdir(output, {recursive: true})
       const next = new Set(parents); next.add(actual)
       for (const name of (await readdir(actual)).sort()) {
-        if (name === '.pnpm') throw new Error('部署仍是隔离链接布局，不能省略虚拟依赖库')
+        if (name === '.pnpm') {
+          const metadata = join(actual, name), entries = await readdir(metadata).catch(() => [])
+          const lock = entries.length === 1 && entries[0] === 'lock.yaml'
+            ? await lstat(join(metadata, 'lock.yaml')) : null
+          if (!(await lstat(metadata)).isDirectory() || !lock?.isFile() || lock.size > 4 * 1024 * 1024)
+            throw new Error('部署仍是隔离链接布局，不能省略虚拟依赖库')
+          // hoisted deploy 有时仅留下 pnpm 的锁元数据；运行包无需携带它。
+          continue
+        }
         await copy(join(actual, name), join(output, name), next)
       }
     } else if (st.isFile()) await cp(actual, output)
