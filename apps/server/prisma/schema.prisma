@@ -5324,3 +5324,15 @@ model BlogFeature {
   @@index([status, createdAt])
   @@index([postId, status])
 }
+
+/// Offline-only audit map for the numeric resource ID hard cut. Runtime routes
+/// must never use this table to resolve retired string URLs.
+model ResourceIdMigrationMap {
+  modelName String
+  oldId     String
+  newId     BigInt
+  mappedAt  DateTime @default(now())
+
+  @@id([modelName, oldId])
+  @@unique([modelName, newId])
+}

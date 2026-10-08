@@ -35,6 +35,10 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 `ContestRatingConfig` 与比赛一对一，直接使用 `contestId` 作为主键，原 Rating 配置和修订版本保持不变。
 
+全库数字主键硬切使用仅供离线迁移审计的 `ResourceIdMigrationMap`，以 `(modelName, oldId)`
+为复合主键，并要求 `(modelName, newId)` 唯一。映射表不参与线上路由解析；旧字符串 URL 仍按硬切规则返回 410。
+当前只有结构在独立分支和隔离库演练，完整映射与正式切换尚未完成。
+
 ## Judge 执行能力报告
 
 JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。
