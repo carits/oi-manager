@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import type { JudgeTaskProgress, JudgeExecutionTaskType, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
+import { recordDatasetExecutionClaim } from './judge-task-pin-recovery.service'
 
 const LEASE_MS = 120_000
 const MAX_WALL_MS = 24 * 60 * 60_000
@@ -19,6 +20,7 @@ export interface ExecutionTask {
   judgeAttemptId?: string
   fencingToken: string
   home?: JudgeHomeTaskReference
+  dataset?: { slot?: string | null; manifestHash?: string | null }
 }
 interface OwnedRow { problemId: string; homeIdentity: unknown; deadline: Date | null; lease: Date | null }
 const count = (value: unknown) => Array.isArray(value) ? value.length : 0
@@ -75,6 +77,12 @@ export async function initializeExecutionLease(tx: Prisma.TransactionClient, tas
   if (!task.fencingToken || !lanes[task.taskType]) return null
   const current = await owned(tx, task, judgeId, session)
   if (!current?.lease || current.lease <= now) return null
+  if (task.home && ['submission', 'hack', 'candidate_evaluation', 'quality_evaluation_verification'].includes(task.taskType)) {
+    const dataset = task.dataset
+    if (!dataset?.manifestHash || !['STABLE', 'EVOLVING'].includes(dataset.slot ?? '')) return null
+    await recordDatasetExecutionClaim(tx, { problemId: current.problemId, slot: dataset.slot as 'STABLE' | 'EVOLVING',
+      manifestHash: dataset.manifestHash, binding: { ...task, taskType: task.taskType as 'submission' | 'hack' | 'candidate_evaluation' | 'quality_evaluation_verification', home: task.home } })
+  }
   if (current.deadline) return current.deadline > now ? current.deadline.getTime() : null
   const deadline = new Date(now.getTime() + Math.min(MAX_WALL_MS, Math.max(LEASE_MS, budgetMs)))
   const lane = lanes[task.taskType]

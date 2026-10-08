@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
 import { createJudgeDatasetManifest, type JudgeDatasetReplicaInventoryEntry } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
 import { collectDatasetReferences } from '../src/modules/judge/application/judge-dataset-references.service'
+import { recordDatasetExecutionClaim } from '../src/modules/judge/application/judge-task-pin-recovery.service'
 import { registerReplicaNode, reconcileReplicaInventory, disconnectReplicaNode } from '../src/modules/judge/application/judge-data-replica.service'
 
 const judgeId = 'refs-home', connectionId = 'refs-session'
@@ -60,16 +61,45 @@ async function candidate(status: 'ADMITTED' | 'FAILED' = 'ADMITTED') {
     inputSize: 1, outputSize: 1, inputFileName: '1.in', outputFileName: '1.out' } })
 }
 describe('实际 PostgreSQL 完整数据引用收集', () => {
+  it('精确原领取授权可解除当前清单上的停止 pin，但不能删除当前清单', async () => {
+    const run = await queuedRun(hash('a'))
+    const home = { homeJudgeId: judgeId, homeEpoch: '1', connectionId: 'old-session',
+      processBootId: 'old-boot', dataVolumeId: references.dataVolumeId }
+    const binding = { taskType: 'submission' as const, taskId: String(run.submissionId), judgeAttemptId: 'original-attempt',
+      fencingToken: 'original-fence', home }
+    const pin = { leaseId: crypto.randomUUID(), problemId, slot: 'STABLE' as const, manifestHash: hash('a'),
+      ownerStopped: true, binding, sandboxGenerationId: hash('8'), pinDigest: hash('9') }
+    await prisma.judgeRun.update({ where: { id: run.id }, data: { status: 'FINALIZED' } })
+    await prisma.judgeAttempt.create({ data: { id: binding.judgeAttemptId, judgeRunId: run.id, attemptNumber: 1,
+      state: 'SUCCEEDED', fencingToken: binding.fencingToken, homeIdentity: home } })
+    expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+    await prisma.$transaction(tx => recordDatasetExecutionClaim(tx, pin))
+    const result = await collect({ ...references, taskPins: [pin] })
+    expect(result.releasedTaskLeaseIds).toEqual([])
+    expect(result.releasedTaskPins).toEqual([{ ...pin, ownerStopped: undefined,
+      currentHome: { ...home, connectionId, processBootId: references.processBootId } }].map(({ ownerStopped, ...grant }) => grant))
+    expect(result.protectedManifestHashes).toContain(hash('a'))
+    expect(result.unreferencedManifestHashes).not.toContain(hash('a'))
+    await prisma.judgeAttempt.update({ where: { id: binding.judgeAttemptId }, data: { state: 'RUNNING' } })
+    expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+    await prisma.judgeAttempt.update({ where: { id: binding.judgeAttemptId }, data: { state: 'SUCCEEDED' } })
+    await prisma.problemTestSetReader.create({ data: { problemId, slot: 'STABLE', ownerType: 'fixture',
+      ownerId: 'still-active', fencingToken: 2, expiresAt: new Date(0) } })
+    expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+  })
+
   it('两槽 current 始终保留，仅明确旧库存进入 unreferenced', async () => {
     const result = await collect()
     expect(result).toMatchObject({ complete: true, sessionId: connectionId, dataVolumeId: references.dataVolumeId,
       protectedManifestHashes: [hash('a'), hash('c')], unreferencedManifestHashes: [hash('b'), hash('d')], releasedTaskLeaseIds: [] })
     expect(result.expiresAt - Date.now()).toBeGreaterThan(40_000)
   })
-  it.each(['connected', 'volume', 'boot', 'stale', 'capability', 'unhealthy'])('不确定节点身份 %s 不授权 GC', async kind => {
+  it.each(['connected', 'volume', 'boot', 'stale', 'capability', 'unhealthy', 'capacity_stale', 'reported_session', 'reported_boot'])('不确定节点身份 %s 不授权 GC', async kind => {
     await prisma.judgeNode.update({ where: { judgeId }, data: kind === 'connected' ? { connected: false } : kind === 'volume' ? { reportedDataVolumeId: 'wrong' }
       : kind === 'boot' ? { processBootId: 'new-boot' } : kind === 'stale' ? { lastSeenAt: new Date(0) }
-      : kind === 'unhealthy' ? { capacityHealthy: false } : { capabilities: [] } })
+      : kind === 'unhealthy' ? { capacityHealthy: false } : kind === 'capacity_stale' ? { capacityReportedAt: new Date(0) }
+      : kind === 'reported_session' ? { reportedConnectionId: 'old-session' }
+      : kind === 'reported_boot' ? { reportedProcessBootId: 'old-boot' } : { capabilities: [] } })
     await expect(collect()).rejects.toThrow('DATA_GC_UNCERTAIN')
   })
   it('未知、错误归属或重复库存不被当作可删除孤儿', async () => {

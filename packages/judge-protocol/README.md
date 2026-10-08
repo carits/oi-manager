@@ -2,7 +2,7 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.1` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
+`@carits/oi-manager-judge-protocol@3.0.5`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 
@@ -65,6 +65,16 @@ user_extra_files/judge_extra_files 是安全逻辑名到内容的快照，不是
 协议更新必须先验证服务端和 Judge，再发布新的不可变包版本；Judge 固定使用精确包版本。仅新增可选字段可在同一协议版本迭代，删除字段或改变语义必须升级协议版本与接受范围。
 
 发布：在主仓库手动运行专用协议发布 workflow，或推送与包版本一致的 `judge-protocol-v<版本>` 标签。普通业务提交不触发发布；已发布版本不能覆盖。私有 GitHub Packages 安装需要具有 read:packages 的凭据；凭据仅由环境传入，不提交 npm token。
+
+## 3.0.5 原任务占用精确恢复
+
+库存 pin 可携带原 taskType/taskId/attempt/fence/Home、sandboxGenerationId 和 pinDigest，三份证据必须同时存在。
+快照 releasedTaskPins 绑定该 pin、原领取事实和当前 Home 会话；解析器裁剪路径、PID 及额外字段，
+拒绝半份证据、重复授权或跨当前连接/启动/卷授权。旧裸 releasedTaskLeaseIds 不能解除带新证据的 pin。
+
+精确授权只解除已停止原任务的数据占用，不授予清单删除资格；当前两槽等仍引用清单时继续保护。
+控制面核对派发前持久原领取与任务终态，执行端另核对原进程与原沙箱 generation，并在恢复锁内重新检查。
+缺失历史证据不猜补。协议字段和开发测试通过不表示正式库、Judge 或 strict 已部署。
 
 ## 3.0.2 数据引用授权
 

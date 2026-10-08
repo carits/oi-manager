@@ -255,6 +255,8 @@ class JudgeConsumer {
       const executionTask = {
         taskType, taskId, judgeAttemptId: 'judgeAttemptId' in task ? task.judgeAttemptId : undefined,
         fencingToken: task.fencingToken, home: task.home,
+        dataset: { slot: 'datasetSlot' in task ? task.datasetSlot : undefined,
+          manifestHash: 'datasetManifestHash' in task ? task.datasetManifestHash : undefined },
       }
       this.processing.set(taskKey, {
         taskType,

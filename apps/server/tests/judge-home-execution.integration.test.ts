@@ -341,7 +341,7 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
     '%s 的真实行仅由当前尝试续租且不复活过期租约', async taskType => {
       const id = await fixture(); await lanes(id)
       const now = new Date(), future = new Date(now.getTime() + 60_000)
-      let task: ExecutionTask = { taskType, taskId: '', fencingToken: 'lease-fence', home }
+      let task: ExecutionTask = { taskType, taskId: '', fencingToken: 'lease-fence', home, dataset: { slot: 'STABLE', manifestHash: hash } }
       const target: Record<string, { model: any; id: string }> = {
         hack: { model: prisma.problemHackAttempt, id: 'hack-job' },
         data_generation: { model: prisma.problemDataGenerationJob, id: 'generation-job' },
@@ -369,6 +369,7 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
       }
       const deadline = await prisma.$transaction(tx => initializeExecutionLease(tx, task, session.judgeId, session, 600_000, now))
       expect(deadline).toBe(now.getTime() + 600_000)
+      expect(await prisma.platformAuditLog.count({ where: { action: 'JUDGE_DATASET_EXECUTION_CLAIM' } })).toBe(['submission', 'hack', 'candidate_evaluation', 'quality_evaluation_verification'].includes(taskType) ? 1 : 0)
       expect(await prisma.$transaction(tx => initializeExecutionLease(tx, task, session.judgeId, session, 900_000, now))).toBe(deadline)
       const progress = { ...task, sequence: 1 }
       const renew = (input: typeof progress, at = now, owner = session) => prisma.$transaction(tx => renewExecutionLease(tx, input, owner.judgeId, owner, at))

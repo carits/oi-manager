@@ -1,7 +1,8 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { DATASET_REFERENCES_CAPABILITY, parseDatasetReferenceInventory, verifyJudgeDatasetManifest,
-  type JudgeDatasetReplicaInventoryEntry, type JudgeDatasetReferenceSnapshot } from '@carits/oi-manager-judge-protocol'
+  type JudgeDatasetReplicaInventoryEntry, type JudgeDatasetReferenceSnapshot, type JudgeDatasetReleasedTaskPin } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
+import { originalDatasetClaimEnded } from './judge-task-pin-recovery.service'
 
 const digest = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 function uncertain(): never { throw new Error('DATA_GC_UNCERTAIN') }
@@ -16,8 +17,11 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     if (!node?.connected || node.connectionId !== connectionId || node.processBootId !== reference.processBootId
       || !node.capabilities.includes(DATASET_REFERENCES_CAPABILITY) || !node.expectedDataVolumeId
       || node.expectedDataVolumeId !== reference.dataVolumeId || node.reportedDataVolumeId !== reference.dataVolumeId
-      || !node.capacityHealthy || !node.capacityWritable || !node.lastSeenAt || node.lastSeenAt.getTime() < Date.now() - 60_000) uncertain()
-    const homes = await tx.problemJudgeHome.findMany({ where: { judgeId }, select: { problemId: true } })
+      || !node.capacityHealthy || !node.capacityWritable || !node.lastSeenAt || node.lastSeenAt.getTime() < Date.now() - 60_000
+      || node.reportedConnectionId !== connectionId || node.reportedProcessBootId !== reference.processBootId
+      || !node.capacityReportedAt || node.capacityReportedAt.getTime() > Date.now()
+      || node.capacityReportedAt.getTime() < Date.now() - 60_000) uncertain()
+    const homes = await tx.problemJudgeHome.findMany({ where: { judgeId }, select: { problemId: true, homeEpoch: true } })
     if (homes.length > 100_000) uncertain()
     const problemIds = homes.map(home => home.problemId), owned = new Set(problemIds)
     const replicas = await tx.problemTestSetReplica.findMany({ where: { judgeId, problemId: { in: problemIds } },
@@ -121,15 +125,24 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     const unreferenced = [...inventoryHashes].filter(hash => !protectedHashes.has(hash)).sort()
     const unreferencedSet = new Set(unreferenced)
     const releasedTaskLeaseIds: string[] = []
+    const releasedTaskPins: JudgeDatasetReleasedTaskPin[] = []
     for (const pin of reference.taskPins) {
       if (!owned.has(pin.problemId) || !replicas.some(row => row.problemId === pin.problemId && row.slot === pin.slot && row.manifestHash === pin.manifestHash)) uncertain()
-      if (pin.ownerStopped && unreferencedSet.has(pin.manifestHash)) releasedTaskLeaseIds.push(pin.leaseId)
+      const home = homes.find(home => home.problemId === pin.problemId)
+      if (home && pin.binding?.home.homeJudgeId === judgeId && pin.binding.home.homeEpoch === home.homeEpoch.toString()
+        && pin.binding.home.dataVolumeId === reference.dataVolumeId && await originalDatasetClaimEnded(tx, pin)) {
+        releasedTaskPins.push({ leaseId: pin.leaseId, problemId: pin.problemId, slot: pin.slot, manifestHash: pin.manifestHash,
+          binding: pin.binding, sandboxGenerationId: pin.sandboxGenerationId!, pinDigest: pin.pinDigest!,
+          currentHome: { homeJudgeId: judgeId, homeEpoch: home.homeEpoch.toString(), connectionId,
+            processBootId: reference.processBootId, dataVolumeId: reference.dataVolumeId } })
+        // 当前槽等根集合仍保护清单；解除原任务占用不意味着删除现用数据。
+      } else if (!pin.binding && pin.ownerStopped && unreferencedSet.has(pin.manifestHash)) releasedTaskLeaseIds.push(pin.leaseId)
       else protectedHashes.add(pin.manifestHash)
     }
     return { complete: true, sessionId: connectionId, processBootId: reference.processBootId, dataVolumeId: reference.dataVolumeId,
       sequence, expiresAt: Date.now() + 45_000, protectedManifestHashes: [...protectedHashes].sort(),
       unreferencedManifestHashes: unreferenced.filter(hash => !protectedHashes.has(hash)),
       protectedObjects: [...objects.values()].sort((a, b) => (a.problemId + a.sha256).localeCompare(b.problemId + b.sha256)),
-      releasedTaskLeaseIds: releasedTaskLeaseIds.sort() }
+      releasedTaskLeaseIds: releasedTaskLeaseIds.sort(), releasedTaskPins: releasedTaskPins.sort((a, b) => a.leaseId.localeCompare(b.leaseId)) }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 20_000 })
 }
