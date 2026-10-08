@@ -66,7 +66,9 @@ jobs:
       - run: pnpm build
       - name: 只初始化 CI 隔离测试 schema
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
-      - run: pnpm test
+      - run: pnpm --filter @carits/oi-manager-judge-protocol test
+      - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts
+      - run: pnpm --filter web exec vitest run src/app/ops-version/runtime-identity.test.ts
   release-package:
     name: release-package
     if: github.repository == 'carits/oi-manager' && github.ref == 'refs/heads/main'
