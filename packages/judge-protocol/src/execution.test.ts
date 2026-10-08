@@ -26,6 +26,7 @@ describe('执行能力实测契约', () => {
   it('提取编译、题目和测试点最大资源，不因失败回退到默认值', () => {
     const need = judgeExecutionRequirements({ time: '2s', memory: '256MB', cases: [{ time: '90s', memory: '512MB' }] }, ['cpp17'])
     expect(need).toMatchObject({ cpuTimeMs: 90000, wallTimeMs: 270000, memoryBytes: 512n * mib, taskMemoryBytes: 512n * mib })
+    expect(judgeExecutionRequirements({ type: 'standard' }).problemType).toBe('default')
     for (const config of [{ type: 'objective' }, { memory: 'bad' }, { time: -1 }, { memory: '2s' }, { num_processes: 40, type: 'communication' }])
       expect(() => judgeExecutionRequirements(config)).toThrow()
   })

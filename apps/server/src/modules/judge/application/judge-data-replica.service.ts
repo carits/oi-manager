@@ -341,6 +341,15 @@ export async function acceptHomeDatasetQuote(judgeId: string, connectionId: stri
     reservationState: { in: ['HELD', 'SETTLING'] }, reservationConnectionId: connectionId,
   } })
   if (existing?.reservationToken) await increaseHomeCapacityReservation(existing.reservationToken, quote)
+  // Quotes are tied to the latest capacity report. Plan immediately instead of
+  // waiting for the next scan, by which time a newer report may stale the quote.
+  const [slot, writer] = await Promise.all([
+    prisma.problemTestSetSlot.findFirst({ where: { problemId: quote.problemId, datasetManifestHash: quote.manifestHash }, select: { problemId: true } }),
+    prisma.problemTestSetWriter.findFirst({ where: { problemId: quote.problemId, datasetManifestHash: quote.manifestHash, status: 'REPLICATING' }, select: { id: true } }),
+  ])
+  if (!slot && !writer) throw new Error('CAPACITY_QUOTE_SOURCE_CHANGED')
+  const manifest = await readDatasetManifest(quote.manifestHash)
+  await dispatchHomeDataset(manifest, writer?.id)
 }
 
 export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writerId?: string) {

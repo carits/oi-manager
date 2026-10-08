@@ -89,7 +89,8 @@ function quantity(value: unknown, kind: 'time' | 'memory' | 'output', fallback: 
 export function judgeExecutionRequirements(value: unknown, languages: readonly string[] = []): JudgeExecutionRequirements {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('EXECUTION_REQUIREMENTS_INVALID')
   const config = value as Record<string, any>
-  const problemType = config.type ?? 'default'
+  // The Judge executes legacy standard problems through its default path.
+  const problemType = config.type === 'standard' ? 'default' : config.type ?? 'default'
   if (!TYPES.includes(problemType)) throw new Error('EXECUTION_REQUIREMENTS_INVALID')
   let cpuTimeMs = 60_000, memoryBytes = 512n * MIB, outputBytes = 64n * MIB, userMemoryBytes = 0n, userCpuTimeMs = 0
   const time = quantity(config.time ?? config.timeLimit, 'time', 1000)
