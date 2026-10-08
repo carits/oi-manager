@@ -3,6 +3,7 @@
  * 兼容 Hydro OJ 的 ProblemConfigFile
  */
 
+import type { JudgeDatasetReferenceInventory, JudgeDatasetReferenceSnapshot } from './references'
 import type { JudgeHomeTaskReference, JudgeCapacityReport, JudgeCapacityQuote, JudgeCapacityReceipt } from './capacity'
 import type { JudgeDatasetIdentity, JudgeDatasetManifest, JudgeDatasetReplicaInventoryEntry, JudgeDatasetSlot } from './dataset'
 import { isSafeDatasetLogicalName } from './dataset'
@@ -508,6 +509,7 @@ export interface DatasetInventoryMessage {
   payload: {
     replicas: JudgeDatasetReplicaInventoryEntry[]
     complete: true
+    references?: JudgeDatasetReferenceInventory
   }
 }
 
@@ -539,5 +541,7 @@ export interface CapacityQuoteRequestMessage { type: 'capacity_quote_request'; p
 export interface CapacityQuoteMessage { type: 'capacity_quote'; payload: JudgeCapacityQuote }
 export interface CapacityReceiptMessage { type: 'capacity_receipt'; payload: JudgeCapacityReceipt }
 
-export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | DatasetReplicaControlMessage
+export interface DatasetReferenceSnapshotMessage { type: 'dataset_reference_snapshot'; payload: JudgeDatasetReferenceSnapshot }
+
+export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | DatasetReplicaControlMessage | DatasetReferenceSnapshotMessage
 export type DatasetJudgeMessage = DatasetSyncStatusMessage | DatasetInventoryMessage | DatasetReplicaReportMessage

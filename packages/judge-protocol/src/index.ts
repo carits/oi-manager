@@ -2,6 +2,7 @@ export * from './messages'
 export * from './programs'
 export * from './dataset'
 export * from './capacity'
+export * from './references'
 
 import type { RegisterMessage } from './messages'
 

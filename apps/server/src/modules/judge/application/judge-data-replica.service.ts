@@ -3,15 +3,16 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry, JudgeCapacityQuote, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
-import { isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
+import { DATASET_REFERENCES_CAPABILITY, parseDatasetReferenceInventory, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
+import { collectDatasetReferences } from './judge-dataset-references.service'
 import { singleHomeMode, withHomeCapacityTransaction, planSingleHomeDataset, increaseHomeCapacityReservation } from './judge-home-capacity.service'
 import { parseExecutionHome } from './judge-home-execution.service'
 import { nodeCapacityEligible } from './judge-home-capacity.policy'
 
 type Database = Prisma.TransactionClient
 type Sender = (message: unknown) => void
-const connections = new Map<string, { connectionId: string; send: Sender; replicates: boolean }>()
+const connections = new Map<string, { connectionId: string; send: Sender; replicates: boolean; references: boolean; referenceSequence: number }>()
 const capacityQuotes = new Map<string, JudgeCapacityQuote>()
 const quoteKey = (judgeId: string, manifestHash: string) => JSON.stringify([judgeId, manifestHash])
 
@@ -52,7 +53,8 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
       if (changed.count !== 1) throw new Error('JUDGE_ID_ALREADY_CONNECTED')
     }
   }, database)
-  connections.set(payload.judgeId, { connectionId, send, replicates: supportsDatasetReplication(payload) })
+  connections.set(payload.judgeId, { connectionId, send, replicates: supportsDatasetReplication(payload),
+    references: payload.capabilities.includes(DATASET_REFERENCES_CAPABILITY), referenceSequence: 0 })
   return connectionId
 }
 
@@ -207,7 +209,7 @@ export async function readDatasetManifest(manifestHash: string) {
 
 export async function reconcileReplicaInventory(judgeId: string, connectionId: string, payload: unknown) {
   if (!payload || typeof payload !== 'object') throw new Error('REPLICA_INVENTORY_INVALID')
-  const inventory = payload as { complete: unknown; replicas: unknown }
+  const inventory = payload as { complete: unknown; replicas: unknown; references?: unknown }
   if (inventory.complete !== true || !Array.isArray(inventory.replicas) || inventory.replicas.length > 100000) throw new Error('REPLICA_INVENTORY_INVALID')
   const entries = inventory.replicas as JudgeDatasetReplicaInventoryEntry[]
   const ids = new Set<string>()
@@ -235,6 +237,19 @@ export async function reconcileReplicaInventory(judgeId: string, connectionId: s
     where: { judgeId, status: 'READY', id: { notIn: [...ids] }, JudgeNode: { connectionId } },
     data: { status: 'PLANNED', readyAt: null, readyConnectionId: null, readyProcessBootId: null, readyDataVolumeId: null },
   })
+  const connection = connections.get(judgeId)
+  if (!connection?.references || connection.connectionId !== connectionId) return
+  const sequence = ++connection.referenceSequence
+  let snapshot
+  try { snapshot = await collectDatasetReferences(judgeId, connectionId, inventory.references, entries, sequence) }
+  catch {
+    // 新一次对账不完整时立即撤回旧授权，不能沿用上一次可删除结论。
+    const reference = parseDatasetReferenceInventory(inventory.references)
+    snapshot = { complete: false, sessionId: connectionId, processBootId: reference.processBootId, dataVolumeId: reference.dataVolumeId,
+      sequence, expiresAt: Date.now() + 45_000, protectedManifestHashes: [], unreferencedManifestHashes: [], protectedObjects: [], releasedTaskLeaseIds: [] }
+  }
+  if (connections.get(judgeId) === connection && connection.referenceSequence === sequence)
+    connection.send({ type: 'dataset_reference_snapshot', payload: snapshot })
 }
 
 export async function markWriterReplicasStale(tx: Database, writerId: string) {
