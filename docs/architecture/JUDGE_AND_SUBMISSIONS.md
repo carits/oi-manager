@@ -35,7 +35,7 @@ OI 模式保留子任务、依赖及 `min`、`max`、`sum` 计分语义。当前
 Home、首槽峰值预留及导入审计共用事务；重复调用复用原 Home/token，已有其他 Home 不移动。
 在 observe + legacy_local 期间也可以显式同步已批准 Home；后台不会据此批量认领未批准旧题。
 
-`apps/server/scripts/bootstrap-single-home.ts` 只用鉴权 API，令牌来自 JUDGE_ADMIN_BEARER。
+`apps/server/scripts/bootstrap-single-home.ts` 只用鉴权 API，登录会话来自 JUDGE_ADMIN_SESSION，使用现有 Cookie 契约而非 Bearer。
 按题串行检查全部当前槽精确 Home READY 且预留 RELEASED 后才开始下一题；超时保留原占位，
 错误不自动删数据或释放额度。管理快照单独返回 homeReady/预留状态，不把普通 READY 当严格证明。
 

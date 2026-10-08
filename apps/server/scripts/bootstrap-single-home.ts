@@ -10,7 +10,7 @@ async function main() {
   const argument = (name: string) => { const index = args.indexOf(name); return index < 0 ? undefined : args[index + 1] }
   const base = new URL(argument('--base-url') || '')
   const judgeId = argument('--judge-id')
-  const token = process.env.JUDGE_ADMIN_BEARER
+  const token = process.env.JUDGE_ADMIN_SESSION
   if (!args.includes('--confirm-current-source') || !token || !judgeId
     || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(judgeId)
     || base.username || base.password || base.search || base.hash || base.pathname !== '/'
@@ -19,7 +19,7 @@ async function main() {
   async function request<T>(route: string, body?: unknown): Promise<T> {
     const response = await fetch(new URL('/api/admin/data/' + route, base), {
       method: body === undefined ? 'GET' : 'POST', signal: AbortSignal.timeout(15_000),
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      headers: { Cookie: 'oi_session=' + encodeURIComponent(token), Origin: base.origin, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     const result = await response.json() as { success?: boolean; data?: T; message?: string }

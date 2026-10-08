@@ -13,6 +13,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 九张题目、比赛、提交、JudgeRun、训练历史表迁移前后记录数及摘要一致；对账报告为 `.run/single-home-v3/final-migration-before.json` 与 `final-migration-after.json`。
 - 备份 `/data/backups/oi-manager/single-home-v3/oi_manager_20261008_090109_before_task_home_deploy.dump` 已核验，SHA256 为 `c0ae1b83e69ed72f02b507bbd9055791013b013b6e134ab017e611b6d28330cc`。
 - 线上应用仍为 Main `4d762579`、Judge `b889db27`，保持 observe + legacy_local。节点预算、物理库存、逐题同步及 strict 实机评测尚未完成；正式结构迁移通过不代表 V3 完整验收或新版应用已部署。
+- 本机十个旧源链接已经规范化；只读同步通道、数据卷标记和20GiB/70%策略候选配置已准备。现有Judge并发已核定为1，实际测试进程所在cgroup限为1.5GiB；正式Home与节点预算尚未导入，strict仍关闭。
 
 ## 2026-10-08 单题归属容量基础发布
 
