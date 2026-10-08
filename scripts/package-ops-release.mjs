@@ -5,6 +5,7 @@ import {createReadStream} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {copyHoistedDependencies,copyPackageGraph} from './lib/ops-package-dependencies.mjs'
+import {reviewedMigrationBytes} from './lib/ops-migration-bytes.mjs'
 
 const root=process.cwd(),commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 if(process.platform!=='linux'||process.arch!=='x64'||process.versions.node!=='24.21.0'||!/^[a-f0-9]{40}$/.test(commit)||process.env.GITHUB_SHA!==commit||process.env.GITHUB_REPOSITORY!=='carits/oi-manager'||process.env.GITHUB_REF!=='refs/heads/main'||!['push','workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME))throw new Error('只允许固定可信主分支 CI 构建 Linux x64 制品')
@@ -26,13 +27,16 @@ async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
 }
 const manifestComponents=[]
 const migrationReview=JSON.parse(await readFile('deploy/ops-release-policy.json','utf8'))
+const byteReview=migrationReview.migrationByteNormalization
+if(byteReview?.id!=='20261009123000_judge_execution_profile'||byteReview.lineEnding!=='CRLF'||byteReview.sourceSha256!=='9599b7e0bfbbf17a8a7734ca26bd277e9abad9a867fc06276aca01765f6c9971'||byteReview.packagedSha256!=='d22e4966a766e65c95c9d43a2cf775db6e44bfdbfe6973a4f457791fbd6fbbc3')throw new Error('生产已应用迁移字节审查未绑定准确版本与摘要')
+const migrationBytes=async id=>reviewedMigrationBytes(id,await readFile(join('apps/server/prisma/migrations',id,'migration.sql')),byteReview)
 const protocol=createRequire(resolve('packages/judge-protocol/package.json'))('./dist/index.js')
 if(migrationReview.compatibility.protocol!==protocol.JUDGE_PROTOCOL_VERSION)throw new Error('制品审查协议与实际构建协议不符')
 const schemaChecksums={}
 for(const entry of await readdir('apps/server/prisma/migrations',{withFileTypes:true})){
   if(!entry.isDirectory())continue
   if(!/^(?:[0-9]{8}|[0-9]{14})_[a-zA-Z0-9_-]{1,112}$/.test(entry.name))throw new Error('存在未识别的迁移版本格式，需先审查版本协议')
-  schemaChecksums[entry.name]=sha(await readFile(join('apps/server/prisma/migrations',entry.name,'migration.sql')))
+  schemaChecksums[entry.name]=sha(await migrationBytes(entry.name))
 }
 if(Object.keys(schemaChecksums).length>1000)throw new Error('迁移版本清单超限')
 migrationReview.compatibility.schemaChecksums=schemaChecksums
@@ -68,6 +72,7 @@ for(const name of ['api','web','scheduler','executor']){
   if(name==='api'){
     await cp('apps/server/prisma/schema.prisma',join(appRoot,'database','schema.prisma'))
     await cp('apps/server/prisma/migrations',join(appRoot,'database','migrations'),{recursive:true})
+    await writeFile(join(appRoot,'database','migrations',byteReview.id,'migration.sql'),await migrationBytes(byteReview.id))
     // 迁移 CLI 和引擎来自冻结锁的可信 CI，目标机不联网安装或执行 npm 钩子。
     await copyPackageGraph('prisma',resolve('apps/server'),join(appRoot,'database','prisma-tool','node_modules'),root)
     await mkdir(join(appRoot,'database','migration-baselines'),{recursive:true})

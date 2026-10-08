@@ -224,7 +224,7 @@ Web 的服务 cwd 必须是该次制品的 apps/web，启动钩子读取经 real
 
 Web 只移除构建缓存、类型和 trace，保留运行字节与编译配置。当前 BACKEND_URL 在 build 绑定3002，生产字节在 BOE 隔离网络中复用还须解决该端口/反代关系；不能改归档后继承原摘要，也不能拿另一份 BOE build 的结果放行。上传前检查准确归档的 SHA、内容摘要、固定清单与低权限 Node 加载；Web 目前仅检查依赖与编译入口，API/后台不连接业务 DB。这些检查不代替 Next 实际进程、业务 smoke、迁移兼容、BOE 或生产验收。
 
-manifest 绑定 repository、commit、workflowPath、runId、runAttempt、平台、构建输入、各归档/内容摘要和迁移清单。下载身份由 GitHub 不可变 artifact ID/digest 补齐，不做归档自哈希。归档/展开/条目/清单均有上限，上传仅 manifest 与组件归档，保留30天，不上传认证安装目录。deploy/ops-release-policy.json 的 schema 范围默认 unverified、回退/前后端兼容默认 false；尚未形成审核和真实验证时不得启用生产。
+manifest 绑定 repository、commit、workflowPath、runId、runAttempt、平台、构建输入、各归档/内容摘要和迁移清单。下载身份由 GitHub 不可变 artifact ID/digest 补齐，不做归档自哈希。归档/展开/条目/清单均有上限，上传仅 manifest 与组件归档，保留30天，不上传认证安装目录。`deploy/ops-release-policy.json` 的 schema 范围仅锁定主服务器只读核对的最新成功迁移 `20261009123000_judge_execution_profile`；旧代码回退及前后端并行兼容仍为 false，发布时需接受维护窗口。生产同一迁移的已应用 SQL 是 CRLF 字节，SHA-256 为 `d22e4966a766e65c95c9d43a2cf775db6e44bfdbfe6973a4f457791fbd6fbbc3`；Git 提交中的 LF 原始字节 SHA-256 为 `9599b7e0bfbbf17a8a7734ca26bd277e9abad9a867fc06276aca01765f6c9971`。打包器只对这一准确迁移做经双摘要固定的 LF→CRLF 转换，归档和 manifest 均记录与生产一致的字节，不重写生产迁移历史。生产还有一条环境专用成功迁移 `20261007120000_multinode_bootstrap_schema_alignment` 不在仓库，故不宣称迁移全历史一致；本次 `migrations=[]`，不执行迁移。BOE、制品和其他发布前置条件仍需独立通过。
 
 本批新增7个依赖闭包与6个归档场景源码，共13项未执行；未运行本工作树依赖、构建、CI、测试或发布。统一阶段执行这些用例及实际 frozen install/build、当前协议和原生引擎、归档解包/真实启动、docs:impact-check/docs:check/架构/语言门禁，再取得 GitHub run/attempt/artifact 的真实证据。生成库存仍待统一阶段维护，不手工改统计数字。
 

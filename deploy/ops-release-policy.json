@@ -1,10 +1,16 @@
 {
   "compatibility": {
-    "protocol": 2,
-    "schemaMin": "unverified",
-    "schemaMax": "unverified",
+    "protocol": 3,
+    "schemaMin": "20261009123000_judge_execution_profile",
+    "schemaMax": "20261009123000_judge_execution_profile",
     "previousCodeCompatible": false,
     "frontendPreviousApiCompatible": false
   },
-  "migrations": []
+  "migrations": [],
+  "migrationByteNormalization": {
+    "id": "20261009123000_judge_execution_profile",
+    "lineEnding": "CRLF",
+    "sourceSha256": "9599b7e0bfbbf17a8a7734ca26bd277e9abad9a867fc06276aca01765f6c9971",
+    "packagedSha256": "d22e4966a766e65c95c9d43a2cf775db6e44bfdbfe6973a4f457791fbd6fbbc3"
+  }
 }

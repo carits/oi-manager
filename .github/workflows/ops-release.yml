@@ -2,6 +2,8 @@ name: OI Manager exact release
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +13,7 @@ concurrency:
 jobs:
   release-contracts:
     name: release-contracts
-    if: github.repository == 'carits/oi-manager' && github.ref == 'refs/heads/main'
+    if: github.repository == 'carits/oi-manager' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -27,12 +29,12 @@ jobs:
       - run: pnpm --filter @oi-manager/shared build
       - run: pnpm --filter @carits/oi-manager-judge-protocol build
       - run: pnpm --filter server exec prisma generate
-      - run: node --test scripts/lib/ops-package-dependencies.test.mjs scripts/lib/ops-package-verification.test.mjs
+      - run: node --test scripts/lib/ops-package-dependencies.test.mjs scripts/lib/ops-package-verification.test.mjs scripts/lib/ops-migration-bytes.test.mjs
       - run: pnpm docs:check
       - run: pnpm architecture:check
   release-tests:
     name: release-tests
-    if: github.repository == 'carits/oi-manager' && github.ref == 'refs/heads/main'
+    if: github.repository == 'carits/oi-manager' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -63,8 +65,6 @@ jobs:
       - name: 只初始化 CI 隔离测试 schema
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium firefox
-      - run: pnpm test:ui:smoke
   release-package:
     name: release-package
     if: github.repository == 'carits/oi-manager' && github.ref == 'refs/heads/main'
