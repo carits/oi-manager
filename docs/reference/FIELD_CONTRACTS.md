@@ -121,8 +121,9 @@ Schema 与 TypeScript 类型均来自 `packages/contracts/src/auth.ts`。登录�
 
 ## Prisma 到 API
 
-Prisma 关联字段因历史 schema 可能使用大写名称。路由层不要直接返回完整 Prisma
-对象，应显式 `select` 并映射为小写 API 字段：
+Prisma 关联字段因历史 schema 可能使用大写名称，但应以当前 Schema 和生成类型为准，
+不能把“所有关系字段必须大写”当作通用规则。路由层不要直接返回完整 Prisma 对象，
+应显式 `select` 并映射为小写 API 字段：
 
 ```ts
 {

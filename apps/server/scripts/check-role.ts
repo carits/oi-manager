@@ -1,8 +1,7 @@
 /**
- * ⚠️ 已废弃 — 此脚本直接操作数据库，违反项目规范
- * 所有数据操作必须通过 API 进行，禁止脚本直接读写数据库
- * 如需类似功能，请创建对应的 API 端点
- * 详见 CLAUDE.md "禁止直接操作数据库" 规则
+ * ⚠️ 已废弃 — 此脚本直接修改业务数据，不得作为日常操作入口。
+ * 普通业务写入应使用受权限保护的 API；一次性数据修复按受控离线流程执行。
+ * 详见 AGENTS.md 与 docs/development/WORKFLOW.md 的数据库操作边界。
  */
 
 import { PrismaClient } from '@prisma/client'

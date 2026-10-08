@@ -7,6 +7,11 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 # 开发工作流
 
+## 协作规则入口
+
+根目录 `AGENTS.md` 是唯一仓库协作入口；本文件承接执行方法，领域细节由文档归属表指向唯一主文档。
+第一方目录规则只能通过适用范围内的 `AGENTS.md` 补充，不再维护第二份工具专属规则文件。
+
 ## 运行身份脚本归属
 
 清单生成、可信清单安装、同 PID launcher 和定向测试归部署领域，已登记 documentation-ownership。修改时同步部署手册并执行 `node --test scripts/lib/runtime-identity.test.mjs`。Judge 同格式脚本在独立仓库验证。生产身份只读取启动时核验的实际制品，不能把磁盘 HEAD 或后来生成的文件当成运行身份。
@@ -181,7 +186,7 @@ pnpm docs:impact-check -- --base <基线> --head HEAD
 | 级别 | 适用范围 | 必须记录 | 必须验证 |
 |---|---|---|---|
 | 1：局部实现 | CSS/UI、小缺陷、内部重构、测试补充；不改变公开契约、权限、Schema、部署流程或运行状态 | 只有既有活动文档会失真时才更新；不强制 CHANGELOG、STATUS 或 last_verified | 受影响测试/构建和 `git diff --check`；视觉、路由或交互按对应专项门禁验证 |
-| 2：行为与契约 | API/Runtime Contract、用户可见行为、权限/隐私规则、运维命令语义 | 归属文档与 `docs/CHANGELOG.md`；只刷新实际改动或复核文档的 last_verified | 模块测试、类型/构建和定向 API/浏览器验证；触及路由、模型、API 或架构库存时运行 `pnpm docs:check` |
+| 2：行为与契约 | API/Runtime Contract、用户可见行为、权限/隐私规则、运维命令语义 | 归属文档与 `docs/CHANGELOG.md`；只刷新实际改动或复核文档的 last_verified | 模块测试、类型/构建、定向 API/浏览器验证及完整 `pnpm docs:check` |
 | 3：架构、数据与发布 | 架构边界、Prisma/数据迁移、安全边界、部署回滚、生产状态、跨系统变更 | 归属文档与 CHANGELOG；当前能力、限制、拓扑、验证或 rollout 变化时更新 STATUS | `pnpm docs:check`、相关架构/迁移检查、按爆炸半径执行广泛测试或 E2E；部署时验证并记录真实运行证据 |
 
 共同规则：
@@ -229,6 +234,21 @@ Server Vitest 显式解析本工作树的 contracts 源入口，避免复用依�
 ## 数据库变化
 
 共享开发、预览和正式环境只使用版本化 Prisma migration；先确认 DATABASE_URL 的数据库和 schema，再执行 pnpm --filter server exec prisma migrate deploy。一次性数据修复只能通过仓库内受控离线任务，不得用浏览器接口或临时 SQL 写入。临时本地实验如需 prisma db push，必须使用独立 disposable 数据库，不能把该命令写进发布流程。测试只能使用 test 或 e2e schema。
+
+正常业务创建、编辑和批量操作必须走受认证、授权与审计保护的业务 API；只读诊断允许使用获授权
+的查询工具或只读脚本，但需明确环境和负载。一次性历史数据修复只走仓库登记的受控离线任务，
+写明目标、阻塞条件、对账及恢复依据；不得借修复名义创建通用修库接口。测试 fixture 只可在
+经主机、库名、账号和 schema 共同验证的隔离目标内创建或清理，不能仅凭 `schema=test` 字样认定安全。
+
+| 操作类别 | 允许路径 | 不允许的做法 |
+|---|---|---|
+| 日常业务写入 | 受保护的领域 API | 临时 SQL、绕过权限与审计的脚本 |
+| 只读核验 | 已授权的只读 API、查询或脚本 | 将只读排查升级为写入 |
+| 一次性数据修复 | 已登记且可对账的受控离线任务 | 浏览器修库接口、未经核准的临时写库 |
+| Schema 变更 | 新的版本化 migration | 改历史 migration、重置共享库 |
+| 测试 fixture | 已验证隔离的测试入口 | 连接共享业务库、仅凭 schema 字符串放行 |
+
+生产或共享环境严禁 `prisma migrate reset`、`prisma db push --force-reset`、`DROP DATABASE`、`TRUNCATE` 业务数据及删除持久卷。隔离测试的受控清理不是共享环境清理许可；具体运行和恢复步骤以运行手册为准。
 
 历史 migration 及其校验和不可修改。新增迁移必须同时验证官方 baseline 初始化的全新空库与最新正式备份恢复库升级，二者规范结构签名一致后才允许部署。空库先执行 `pnpm db:bootstrap:check`，获准后执行 `pnpm db:bootstrap`；存量库禁止 bootstrap。历史 migration 全链重放的已知错误单独报告，不能用 baseline 通过掩盖，也不能修改断言或历史 SQL 绕过。生产迁移前必须生成并校验备份。安装边界见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。
 
