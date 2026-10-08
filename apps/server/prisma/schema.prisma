@@ -1367,6 +1367,7 @@ model ProblemJudgeProgramFixtureSet {
 }
 
 model ProblemJudgeProgramVerificationJob {
+  executionDeadlineAt DateTime?
   homeIdentity               Json?
   id             String                        @id
   problemId      String
@@ -1418,6 +1419,7 @@ model ProblemJudgeProgramAuditLog {
 }
 
 model ProblemDataGenerationJob {
+  executionDeadlineAt DateTime?
   homeIdentity               Json?
   id                         String                      @id
   problemId                  String
@@ -1491,6 +1493,9 @@ model ProblemDataGenerationCase {
 }
 
 model ProblemHackAttempt {
+  executionDeadlineAt DateTime?
+  fencingToken String? @unique
+  leaseExpiresAt DateTime?
   homeIdentity               Json?
   id                         String                 @id
   problemId                  String
@@ -1676,6 +1681,7 @@ model WrongCorpusRevision {
 }
 
 model QualityEvaluationJob {
+  executionDeadlineAt DateTime?
   verificationHomeIdentity   Json?
   id                         String                     @id
   problemId                  String
@@ -1991,6 +1997,7 @@ model BugCategory {
 }
 
 model CandidateEvaluationRun {
+  executionDeadlineAt DateTime?
   homeIdentity               Json?
   id               String                @id
   candidateId      String
@@ -3217,6 +3224,7 @@ model JudgeRun {
 }
 
 model JudgeAttempt {
+  executionDeadlineAt DateTime?
   homeIdentity               Json?
   id                String            @id
   judgeRunId        String

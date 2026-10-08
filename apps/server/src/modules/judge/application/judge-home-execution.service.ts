@@ -129,9 +129,13 @@ export async function executionResultOwned(tx: Database, input: {
   problemId: string
   judgeId: string
   storedHome: unknown
+  executionDeadlineAt?: Date | null
+  executionLeaseUntil?: Date | null
   resultHome: unknown
   session?: JudgeExecutionSession
 }) {
+  if (input.executionDeadlineAt && input.executionDeadlineAt.getTime() <= Date.now()) return false
+  if (input.executionDeadlineAt && (!input.executionLeaseUntil || input.executionLeaseUntil.getTime() <= Date.now())) return false
   const stored = parseExecutionHome(input.storedHome)
   if (!stored) return singleHomeMode() !== 'strict' && input.storedHome == null && input.resultHome == null
   if (!sameExecutionHome(stored, input.resultHome) || stored.homeJudgeId !== input.judgeId

@@ -569,7 +569,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'pending' },
       data: {
         verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken,
-        verificationHomeIdentity: executionHomeJson(home),
+        verificationHomeIdentity: executionHomeJson(home), executionDeadlineAt: null,
         verificationLeaseExpiresAt: new Date(Date.now() + 60 * 60_000), verificationAttempts: { increment: 1 }, testSetReaderId: held?.reader.id || null,
       },
     })
@@ -615,7 +615,7 @@ export async function finalizeQualityVerificationJob(judgeId: string, payload: a
   return prisma.$transaction(async tx => {
     const job = await tx.qualityEvaluationJob.findFirst({ where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.verificationHomeIdentity, resultHome: payload?.home, session,
+      problemId: job.problemId, judgeId, storedHome: job.verificationHomeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.verificationLeaseExpiresAt, resultHome: payload?.home, session,
     })) return false
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken },

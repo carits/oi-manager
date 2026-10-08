@@ -12,6 +12,9 @@ import { Router, Request, Response } from 'express'
 import { WebSocketServer, WebSocket } from 'ws'
 import { prisma } from '../prisma'
 import { Prisma } from '@prisma/client'
+import crypto from 'node:crypto'
+import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress } from '../modules/judge/application/judge-task-lease.service'
+import { JUDGE_TASK_PROGRESS_CAPABILITY, type JudgeTaskProgress } from '@carits/oi-manager-judge-protocol'
 import { captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
@@ -85,6 +88,7 @@ class JudgeConsumer {
     taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification'
     id: string
     startTime: number
+    progressSequence: number
     judgeAttemptId?: string
     fencingToken?: string
     home?: JudgeHomeTaskReference
@@ -125,14 +129,29 @@ class JudgeConsumer {
       const taskId = task.taskType === 'hack' ? task.hackAttemptId : task.taskType === 'candidate_evaluation' ? task.runId : task.taskType === 'data_generation' || task.taskType === 'judge_program_verification' || task.taskType === 'quality_evaluation_verification' ? task.jobId : task.submissionId
       const taskKey = `${taskType}:${taskId}`
       const dispatchedAt = Date.now()
+      const executionTask = {
+        taskType, taskId, judgeAttemptId: 'judgeAttemptId' in task ? task.judgeAttemptId : undefined,
+        fencingToken: task.fencingToken, home: task.home,
+      }
       this.processing.set(taskKey, {
         taskType,
         id: taskId,
         startTime: dispatchedAt,
+        progressSequence: 0,
         judgeAttemptId: 'judgeAttemptId' in task ? task.judgeAttemptId : undefined,
         fencingToken: 'fencingToken' in task ? task.fencingToken : undefined,
         home: task.home,
       })
+
+      let deadline: number | null = null
+      try {
+        deadline = await prisma.$transaction(tx => initializeExecutionLease(
+          tx, executionTask, this.judgeId, this.executionSession, executionWallBudget(task),
+        ))
+      } catch (error: any) {
+        logger.error('judge_task_lease_init_failed', { action: 'judge_consumer', metadata: { taskType, taskId, error: error.message } })
+      }
+      if (!deadline) { await this.destroy(); this.ws.close(1011, 'task ownership unavailable'); return }
 
       if (!this.consuming || this.ws.readyState !== WebSocket.OPEN) {
         await this.destroy()
@@ -146,7 +165,7 @@ class JudgeConsumer {
       // 发送任务到评测机
       this.ws.send(JSON.stringify({
         type: taskType === 'hack' ? 'hack' : taskType === 'data_generation' ? 'data_generation' : taskType === 'candidate_evaluation' ? 'candidate_evaluation' : taskType === 'judge_program_verification' ? 'judge_program_verification' : taskType === 'quality_evaluation_verification' ? 'quality_evaluation_verification' : 'judge',
-        payload: taskType === 'submission' ? { ...task, dispatchedAt } : task
+        payload: { ...task, executionDeadlineAt: deadline, ...(taskType === 'submission' ? { dispatchedAt } : {}) }
       }))
     }
   }
@@ -154,6 +173,7 @@ class JudgeConsumer {
   async fetchNextTask(): Promise<DispatchTask | null> {
     const node = await prisma.judgeNode.findUnique({ where: { judgeId: this.judgeId }, select: { enabled: true, connected: true, draining: true } }).catch(() => null)
     if (!node?.enabled || !node.connected || node.draining) return null
+    if (singleHomeMode() === 'strict' && !judges.get(this.ws)?.capabilities.includes(JUDGE_TASK_PROGRESS_CAPABILITY)) return null
     const preferred = judgeLaneForDispatch(this.laneCursor)
     this.laneCursor = (this.laneCursor + 1) % 10
     const lanes = [preferred, ...['submission', 'hack', 'generation'].filter(lane => lane !== preferred)]
@@ -297,17 +317,19 @@ class JudgeConsumer {
             ...[attempt.generatorLanguage, hackConfig.classifierLanguage].filter((language): language is string => Boolean(language))],
         })
         if (home === null) return null
+        const fencingToken = crypto.randomUUID()
         const claimed = await transitionHackAttempt(tx, {
           id: attempt.id,
           from: 'queuing',
           to: 'judging',
-          data: { judgeId: this.judgeId, homeIdentity: executionHomeJson(home), judgeStarted: new Date() },
+          data: { judgeId: this.judgeId, fencingToken, executionDeadlineAt: null, leaseExpiresAt: new Date(Date.now() + 120_000), homeIdentity: executionHomeJson(home), judgeStarted: new Date() },
         })
         if (claimed.count !== 1) return null
         return {
           home,
           taskType: 'hack' as const,
           hackAttemptId: attempt.id,
+          fencingToken,
           problemId: attempt.problemId,
           testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
           ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
@@ -341,10 +363,22 @@ class JudgeConsumer {
 
   handleResult(taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification', id: string, payload: { home?: unknown; fencingToken?: string }) {
     const active = this.processing.get(`${taskType}:${id}`)
-    if (active?.home && (!sameExecutionHome(active.home, payload.home)
-      || (active.fencingToken && active.fencingToken !== payload.fencingToken))) return
+    if (!active || (active.home && !sameExecutionHome(active.home, payload.home))
+      || (active.fencingToken && active.fencingToken !== payload.fencingToken)) return
     this.processing.delete(`${taskType}:${id}`)
     this.notify?.()
+  }
+
+  async handleProgress(payload: JudgeTaskProgress) {
+    if (!validTaskProgress(payload)) return false
+    const active = this.processing.get(`${payload.taskType}:${payload.taskId}`)
+    if (!active || active.fencingToken !== payload.fencingToken
+      || active.judgeAttemptId !== payload.judgeAttemptId
+      || (active.home && !sameExecutionHome(active.home, payload.home))
+      || payload.sequence <= active.progressSequence) return false
+    // 先占用序号，避免同一连接的并发重复脉冲绕过去重。
+    active.progressSequence = payload.sequence
+    return prisma.$transaction(tx => renewExecutionLease(tx, payload, this.judgeId, this.executionSession))
   }
 
   setConcurrency(n: number) {
@@ -383,8 +417,8 @@ class JudgeConsumer {
           else await transitionHackAttempts(prisma, {
             from: ['judging', 'finalizing'],
             to: 'queuing',
-            where: { id: task.id, judgeId: this.judgeId, ...executionSessionWhere(this.executionSession) },
-            data: { judgeId: null, judgeStarted: null },
+            where: { id: task.id, judgeId: this.judgeId, fencingToken: task.fencingToken, ...executionSessionWhere(this.executionSession) },
+            data: { judgeId: null, judgeStarted: null, fencingToken: null, leaseExpiresAt: null },
           })
         }
       } catch (e: any) {
@@ -464,8 +498,8 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       const staleHacks = await transitionHackAttempts(prisma, {
         from: ['judging', 'finalizing'],
         to: 'queuing',
-        where: { judgeStarted: { lt: new Date(Date.now() - 15 * 60 * 1000) } },
-        data: { judgeId: null, judgeStarted: null },
+        where: { leaseExpiresAt: { lt: new Date() } },
+        data: { judgeId: null, judgeStarted: null, fencingToken: null, leaseExpiresAt: null },
       })
       const staleGeneration = await prisma.problemDataGenerationJob.updateMany({
         where: { status: { in: ['running', 'finalizing'] }, leaseExpiresAt: { lt: new Date() } },
@@ -654,8 +688,8 @@ async function recoverAllStaleTasks() {
     const recoveredHacks = await transitionHackAttempts(prisma, {
       from: ['judging', 'finalizing'],
       to: 'queuing',
-      ...(strict ? { where: { judgeStarted: { lt: new Date(now.getTime() - 15 * 60 * 1000) } } } : {}),
-      data: { judgeId: null, judgeStarted: null },
+      ...(strict ? { where: { leaseExpiresAt: { lt: now } } } : {}),
+      data: { judgeId: null, judgeStarted: null, fencingToken: null, leaseExpiresAt: null },
     })
     const recoveredGeneration = await prisma.problemDataGenerationJob.updateMany({ where: { status: { in: ['running', 'finalizing'] }, ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
     const recoveredVerification = await prisma.problemJudgeProgramVerificationJob.updateMany({ where: { status: 'running', ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
@@ -743,6 +777,18 @@ async function handleMessage(ws: WebSocket, msg: any) {
     case 'result':
       await handleResult(ws, msg.payload)
       break
+    case 'task_progress': {
+      const connection = judges.get(ws)
+      if (!connection || !validTaskProgress(msg.payload)) throw new Error('INVALID_TASK_PROGRESS')
+      const accepted = await connection.consumer?.handleProgress(msg.payload) || false
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({
+        type: 'task_progress_ack', payload: {
+          taskType: msg.payload.taskType, taskId: msg.payload.taskId, fencingToken: msg.payload.fencingToken,
+          sequence: msg.payload.sequence, accepted,
+        },
+      }))
+      break
+    }
     case 'hack_result':
       await handleHackResult(ws, msg.payload)
       break

@@ -13,6 +13,7 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob }
 import { claimDataGenerationJob, finalizeDataGenerationJob } from '../src/modules/problem/problem.data-generation.service'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun } from '../src/modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob } from '../src/modules/problem/problem.quality.service'
+import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress, type ExecutionTask } from '../src/modules/judge/application/judge-task-lease.service'
 import { finalizeHackResult } from '../src/modules/problem/problem.hack.service'
 import { acceptReplicaStatus, reconcileReplicaInventory, registerReplicaNode, disconnectReplicaNode, persistDatasetManifest, dispatchReplicaPlans, acceptHomeDatasetQuote } from '../src/modules/judge/application/judge-data-replica.service'
 
@@ -29,7 +30,7 @@ async function isolation() {
 }
 beforeAll(async () => {
   await isolation()
-  for (const migrationName of ['20261009121500_judge_task_home_identity', '20261009122000_quality_slot_input_guard']) {
+  for (const migrationName of ['20261009121500_judge_task_home_identity', '20261009122000_quality_slot_input_guard', '20261009122500_judge_task_progress_lease']) {
     const [row] = await prisma.$queryRaw<Array<{ checksum: string; finished_at: Date | null }>>`SELECT checksum, finished_at FROM "_prisma_migrations" WHERE migration_name = ${migrationName} AND finished_at IS NOT NULL`
     const sql = await fs.readFile(path.resolve(__dirname, '../prisma/migrations', migrationName, 'migration.sql'), 'utf8')
     expect(row?.finished_at).toBeInstanceOf(Date)
@@ -155,14 +156,14 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
       await (model.updateMany as Function)({ data: { status: 'running', judgeId: session.judgeId, fencingToken: 'old-fence', homeIdentity: home } })
     }
     await prisma.qualityEvaluationJob.updateMany({ data: { verificationStatus: 'running', verificationJudgeId: session.judgeId, verificationFencingToken: 'old-fence', verificationLeaseExpiresAt: new Date(Date.now() + 60_000), verificationHomeIdentity: home } })
-    await prisma.problemHackAttempt.updateMany({ data: { status: 'judging', judgeId: session.judgeId, homeIdentity: home } })
+    await prisma.problemHackAttempt.updateMany({ data: { status: 'judging', judgeId: session.judgeId, homeIdentity: home, fencingToken: 'old-fence' } })
     await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { connectionId: 'new-session', processBootId: 'new-boot' } })
     expect(await finalizeOwnedJudgeAttempt({ ...queued, judgeId: session.judgeId, home, session, projection: { result: 'accepted', score: 100 } })).toBeNull()
     expect(await finalizeJudgeProgramVerificationJob(session.judgeId, { jobId: 'program-job', fencingToken: 'old-fence', home, outcome: 'success' }, session)).toEqual({ stale: true })
     expect(await finalizeDataGenerationJob(session.judgeId, { jobId: 'generation-job', fencingToken: 'old-fence', home, cases: [] }, session)).toEqual({ stale: true })
     expect(await finalizeCandidateEvaluationRun(session.judgeId, { runId: 'candidate-run', fencingToken: 'old-fence', home, retryable: true }, session)).toMatchObject({ stale: true })
     expect(await finalizeQualityVerificationJob(session.judgeId, { jobId: 'quality-job', fencingToken: 'old-fence', home, report: { outcome: 'passed' } }, session)).toBe(false)
-    await finalizeHackResult({ hackAttemptId: 'hack-job', outcome: 'rejected', home }, { judgeId: session.judgeId, session })
+    await finalizeHackResult({ hackAttemptId: 'hack-job', fencingToken: 'old-fence', outcome: 'rejected', home }, { judgeId: session.judgeId, session })
     expect(await prisma.judgeAttempt.findFirst()).toMatchObject({ state: 'RUNNING', result: null })
     expect(await prisma.problemDataGenerationJob.findFirst()).toMatchObject({ status: 'running' })
     expect(await prisma.candidateEvaluationRun.findFirst()).toMatchObject({ status: 'running', executionCount: 0 })
@@ -184,7 +185,7 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
     for (const model of [prisma.problemJudgeProgramVerificationJob, prisma.problemDataGenerationJob, prisma.candidateEvaluationRun]) {
       await (model.updateMany as Function)({ data: { status: 'running', judgeId: session.judgeId, homeIdentity: home } })
     }
-    await prisma.problemHackAttempt.updateMany({ data: { status: 'judging', judgeId: session.judgeId, homeIdentity: home } })
+    await prisma.problemHackAttempt.updateMany({ data: { status: 'judging', judgeId: session.judgeId, homeIdentity: home, fencingToken: 'old-fence' } })
     await prisma.qualityEvaluationJob.updateMany({ data: { verificationStatus: 'running', verificationJudgeId: session.judgeId, verificationFencingToken: 'slot-fence', verificationLeaseExpiresAt: new Date(Date.now() + 60_000), verificationHomeIdentity: home } })
     await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { effectiveJudgeSlots: 6 } })
     expect(await prisma.$transaction(tx => captureExecutionHome(tx, { problemId: id, judgeId: session.judgeId, session }))).toBeNull()
@@ -306,4 +307,97 @@ describe('真实 PostgreSQL 执行 Home 栅栏', () => {
     expect(await prisma.$transaction(tx => executionResultOwned(tx, { problemId: id, judgeId: session.judgeId, storedHome: home, resultHome: home }))).toBe(false)
     expect(await prisma.$transaction(tx => executionResultOwned(tx, { problemId: id, judgeId: session.judgeId, storedHome: null, resultHome: undefined }))).toBe(true)
   })
+  it.each(['submission', 'hack', 'data_generation', 'candidate_evaluation', 'judge_program_verification', 'quality_evaluation_verification'] as const)(
+    '%s 的真实行仅由当前尝试续租且不复活过期租约', async taskType => {
+      const id = await fixture(); await lanes(id)
+      const now = new Date(), future = new Date(now.getTime() + 60_000)
+      let task: ExecutionTask = { taskType, taskId: '', fencingToken: 'lease-fence', home }
+      const target: Record<string, { model: any; id: string }> = {
+        hack: { model: prisma.problemHackAttempt, id: 'hack-job' },
+        data_generation: { model: prisma.problemDataGenerationJob, id: 'generation-job' },
+        candidate_evaluation: { model: prisma.candidateEvaluationRun, id: 'candidate-run' },
+        judge_program_verification: { model: prisma.problemJudgeProgramVerificationJob, id: 'program-job' },
+        quality_evaluation_verification: { model: prisma.qualityEvaluationJob, id: 'quality-job' },
+      }
+      let model: any, rowId: string, leaseField = 'leaseExpiresAt'
+      if (taskType === 'submission') {
+        const queued = await submission(id)
+        expect(await claimNextQueuedSubmission(session.judgeId, session)).not.toBeNull()
+        task = { ...task, taskId: String(queued.submissionId), judgeAttemptId: queued.judgeAttemptId, fencingToken: queued.fencingToken }
+        model = prisma.judgeAttempt; rowId = queued.judgeAttemptId; leaseField = 'leaseUntil'
+      } else {
+        const selected = target[taskType]; model = selected.model; rowId = selected.id
+        task.taskId = rowId
+        if (taskType === 'quality_evaluation_verification') {
+          leaseField = 'verificationLeaseExpiresAt'
+          await model.update({ where: { id: rowId }, data: { verificationStatus: 'running', verificationJudgeId: session.judgeId,
+            verificationFencingToken: task.fencingToken, verificationHomeIdentity: home, verificationLeaseExpiresAt: future } })
+        } else {
+          await model.update({ where: { id: rowId }, data: { status: taskType === 'hack' ? 'judging' : 'running',
+            judgeId: session.judgeId, fencingToken: task.fencingToken, homeIdentity: home, leaseExpiresAt: future } })
+        }
+      }
+      const deadline = await prisma.$transaction(tx => initializeExecutionLease(tx, task, session.judgeId, session, 600_000, now))
+      expect(deadline).toBe(now.getTime() + 600_000)
+      expect(await prisma.$transaction(tx => initializeExecutionLease(tx, task, session.judgeId, session, 900_000, now))).toBe(deadline)
+      const progress = { ...task, sequence: 1 }
+      const renew = (input: typeof progress, at = now, owner = session) => prisma.$transaction(tx => renewExecutionLease(tx, input, owner.judgeId, owner, at))
+      expect(await renew({ ...progress, fencingToken: 'old-fence' })).toBe(false)
+      expect(await renew(progress, now, { ...session, connectionId: 'old-session' })).toBe(false)
+      expect(await renew(progress, new Date(now.getTime() + 30_000))).toBe(true)
+      expect((await model.findUnique({ where: { id: rowId } }))[leaseField].getTime()).toBe(now.getTime() + 150_000)
+      await model.update({ where: { id: rowId }, data: { [leaseField]: future } })
+      expect(await renew(progress, new Date(now.getTime() + 60_001))).toBe(false)
+      await model.update({ where: { id: rowId }, data: { [leaseField]: new Date(now.getTime() + 700_000) } })
+      expect(await renew(progress, new Date(deadline!))).toBe(false)
+    },
+  )
+  it('同一 Home 会话下 Hack 重领后旧 fence 不能完成新尝试', async () => {
+    const id = await fixture(); await lanes(id)
+    await prisma.problemHackAttempt.update({ where: { id: 'hack-job' }, data: {
+      status: 'judging', judgeId: session.judgeId, fencingToken: 'new-hack-fence', homeIdentity: home,
+    } })
+    const payload = { hackAttemptId: 'hack-job', home, outcome: 'rejected' as const }
+    await finalizeHackResult({ ...payload, fencingToken: 'old-hack-fence' }, { judgeId: session.judgeId, session })
+    expect(await prisma.problemHackAttempt.findUnique({ where: { id: 'hack-job' } })).toMatchObject({ status: 'judging', finishedAt: null })
+    await finalizeHackResult({ ...payload, fencingToken: 'new-hack-fence' }, { judgeId: session.judgeId, session })
+    expect(await prisma.problemHackAttempt.findUnique({ where: { id: 'hack-job' } })).toMatchObject({ status: 'rejected' })
+  })
+  it('超过持久化墙钟后正常提交也不能计分', async () => {
+    const id = await fixture(), queued = await submission(id)
+    await claimNextQueuedSubmission(session.judgeId, session)
+    await prisma.judgeAttempt.update({ where: { id: queued.judgeAttemptId }, data: { executionDeadlineAt: new Date(Date.now() - 1) } })
+    expect(await finalizeOwnedJudgeAttempt({ ...queued, judgeId: session.judgeId, home, session, projection: { result: 'accepted', score: 100 } })).toBeNull()
+    expect(await prisma.judgeRun.findUnique({ where: { id: queued.judgeRunId } })).toMatchObject({ status: 'RUNNING', result: null, score: null })
+  })
+  it.each([true, false])('普通提交租约过期=%s 时按真实租约决定是否计分', async expired => {
+    const id = await fixture(), queued = await submission(id)
+    await claimNextQueuedSubmission(session.judgeId, session)
+    await prisma.judgeAttempt.update({ where: { id: queued.judgeAttemptId }, data: {
+      executionDeadlineAt: new Date(Date.now() + 600_000), leaseUntil: new Date(Date.now() + (expired ? -1 : 60_000)),
+    } })
+    const result = await finalizeOwnedJudgeAttempt({ ...queued, judgeId: session.judgeId, home, session, projection: { result: 'accepted', score: 100 } })
+    if (expired) {
+      expect(result).toBeNull()
+      expect(await prisma.judgeRun.findUnique({ where: { id: queued.judgeRunId } })).toMatchObject({ status: 'RUNNING', score: null })
+    } else {
+      expect(result).not.toBeNull()
+      expect(await prisma.judgeRun.findUnique({ where: { id: queued.judgeRunId } })).toMatchObject({ score: 100 })
+    }
+  })
+  it('任务进度拒绝非法身份及序号类型', () => {
+    const progress = { taskType: 'hack', taskId: 'hack', fencingToken: 'fence', sequence: 1 }
+    expect(validTaskProgress(progress)).toBe(true)
+    for (const change of [{ taskType: 'toString' }, { sequence: 0 }, { sequence: NaN }, { sequence: 1.5 }, { fencingToken: '' }, { taskId: '' }]) {
+      expect(validTaskProgress({ ...progress, ...change })).toBe(false)
+    }
+    expect(validTaskProgress({ ...progress, taskType: 'submission' })).toBe(false)
+  })
+  it('墙钟随测试点限时及数量增长且不超过24小时', () => {
+    const ordinary = { taskType: 'submission', config: { time: '1s', cases: [{ input: '1.in', output: '1.out' }] } }
+    expect(executionWallBudget(ordinary)).toBeGreaterThan(120_000)
+    expect(executionWallBudget({ ...ordinary, config: { time: '120s', cases: Array.from({ length: 100 }, () => ({})) } })).toBeGreaterThan(executionWallBudget(ordinary))
+    expect(executionWallBudget({ ...ordinary, config: { time: '3600s', cases: Array.from({ length: 1000 }, () => ({})) } })).toBe(24 * 60 * 60_000)
+  })
+
 })

@@ -46,6 +46,7 @@ export async function transitionHackAttempt(
     from: HackAttemptState
     to: HackAttemptState
     judgeId?: string
+    fencingToken?: string
     data?: Record<string, unknown>
   },
 ) {
@@ -55,6 +56,7 @@ export async function transitionHackAttempt(
       id: input.id,
       status: input.from,
       ...(input.judgeId ? { judgeId: input.judgeId } : {}),
+      ...(input.fencingToken ? { fencingToken: input.fencingToken } : {}),
     },
     data: { ...input.data, status: input.to },
   })

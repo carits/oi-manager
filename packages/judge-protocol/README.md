@@ -2,7 +2,7 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.0` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
+`@carits/oi-manager-judge-protocol@3.0.1` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 
@@ -13,6 +13,12 @@ single_home_capacity_v1 同时要求协议 3、dataset_replication_v1 和 proces
 capacity_report 使用十进制字符串表达 totalBytes、availableBytes（bavail）、datasetUsedBytes、availableInodes 和 reportSeq。服务端使用接收时间判断新鲜度，报告只能更新当前 connectionId/processBootId/dataVolumeId 的观测，不能改管理员预算。capacity_quote 描述缺失对象、最大临时对象和元数据峰值；capacity_receipt 必须确认写入已停止和临时文件已计入，再原子结算预留。相同 operationId 不允许改变 disposition。
 
 所有题目关联 lane 的任务和结果预留 home 身份（homeJudgeId、homeEpoch、connectionId、processBootId、dataVolumeId）。严格模式的 sync plan 还必须携带 reservationToken、reservedPeakBytes 和 operationId；未完成相应两端运行时验收不得启用。协议类型存在不代表调度、结果 fence 或持久回执已经接入。
+
+## 执行尝试租约
+
+3.0.1 新增 task_progress_v1 能力。每个 Hack 领取也有独立 fencingToken，不能用数据槽 fence 替代；正常、失败结果均回显原请求令牌。六类任务使用服务器持久化 executionDeadlineAt，本次尝试墙钟从领取后开始，编译、测试点执行上限及平台开销计入预算，最长 24 小时；同步排队不占执行预算。
+
+Judge 对真实 active 执行每 20 秒发送 task_progress，携带 taskType/taskId、可选 judgeAttemptId、fencingToken、递增 sequence 和原 Home。主服务仅为当前会话、当前令牌、尚未失效且未超过墙钟的运行尝试续租 120 秒，节点 ping 不续任务租约；重复序号或过期租约不能复活。task_progress_ack 回显身份、序号和 accepted。拒绝或墙钟结束后，Judge 禁止提交该尝试结果；断线任务不能借重连套用新会话，执行器真实结束前仍保留 Reader/数据 pin。
 
 ## Canonical Manifest
 

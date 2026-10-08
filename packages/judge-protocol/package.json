@@ -1,6 +1,6 @@
 {
   "name": "@carits/oi-manager-judge-protocol",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "OI Manager 与独立 Judge Runtime 的唯一版本化协议",
   "license": "MIT",
   "main": "./dist/index.js",

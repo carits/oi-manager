@@ -246,6 +246,7 @@ export function appendHackCase(
 export interface HackJudgeResultPayload {
   home?: JudgeHomeTaskReference
   hackAttemptId: string
+  fencingToken?: string
   outcome: 'accepted' | 'rejected' | 'system_error'
   failureStage?: 'input' | 'generator' | 'validator' | 'classifier' | 'standard' | 'checker' | 'baseline' | 'candidate'
   baselineResult?: string
@@ -264,14 +265,16 @@ export async function finalizeHackResult(
   payload: HackJudgeResultPayload,
   owner: { judgeId?: string; session?: JudgeExecutionSession } = {},
 ): Promise<void> {
+  if (!owner.judgeId || !payload.fencingToken) return
   const claimed = await prisma.$transaction(async tx => {
     const attempt = await tx.problemHackAttempt.findUnique({ where: { id: payload.hackAttemptId } })
-    if (!attempt || !await executionResultOwned(tx, {
+    if (!attempt || attempt.judgeId !== owner.judgeId || attempt.fencingToken !== payload.fencingToken || !await executionResultOwned(tx, {
       problemId: attempt.problemId, judgeId: owner.judgeId || '',
-      storedHome: attempt.homeIdentity, resultHome: payload.home, session: owner.session,
+      storedHome: attempt.homeIdentity, executionDeadlineAt: attempt.executionDeadlineAt, executionLeaseUntil: attempt.leaseExpiresAt, resultHome: payload.home, session: owner.session,
     })) return { count: 0 }
     return transitionHackAttempt(tx, {
-      id: payload.hackAttemptId, from: 'judging', to: 'finalizing', judgeId: owner.judgeId,
+      id: payload.hackAttemptId, from: 'judging', to: 'finalizing', judgeId: owner.judgeId, fencingToken: payload.fencingToken,
+      data: { leaseExpiresAt: new Date(Date.now() + 15 * 60_000) },
     })
   })
   if (claimed.count !== 1) return
@@ -279,7 +282,7 @@ export async function finalizeHackResult(
   if (!attempt || attempt.status !== 'finalizing') return
 
   const assertOwned = async (tx: Prisma.TransactionClient) => {
-    const current = await tx.problemHackAttempt.findFirst({ where: { id: attempt.id, status: 'finalizing', judgeId: owner.judgeId } })
+    const current = await tx.problemHackAttempt.findFirst({ where: { id: attempt.id, status: 'finalizing', judgeId: owner.judgeId, fencingToken: payload.fencingToken } })
     if (!current || !await executionResultOwned(tx, {
       problemId: attempt.problemId, judgeId: owner.judgeId || '',
       storedHome: current.homeIdentity, resultHome: payload.home, session: owner.session,
@@ -479,11 +482,11 @@ export async function finalizeHackResult(
     if (!(error instanceof Error) || error.message !== 'JUDGE_TASK_SESSION_STALE') throw error
   } finally {
     const terminal = await prisma.problemHackAttempt.findUnique({ where: { id: attempt.id } })
-    if (attempt.testSetReaderId && terminal && ['accepted', 'rejected', 'stale', 'system_error'].includes(terminal.status)) {
+    if (attempt.testSetReaderId && terminal?.fencingToken === payload.fencingToken && ['accepted', 'rejected', 'stale', 'system_error'].includes(terminal.status)) {
       await releaseTestSetReader(attempt.testSetReaderId).catch(() => undefined)
       await updateHackAttemptMetadata(prisma, {
         id: attempt.id,
-        where: { testSetReaderId: attempt.testSetReaderId },
+        where: { testSetReaderId: attempt.testSetReaderId, fencingToken: payload.fencingToken },
         data: { testSetReaderId: null },
       }).catch(() => undefined)
     }

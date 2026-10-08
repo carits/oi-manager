@@ -405,7 +405,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     const fencingToken = crypto.randomUUID()
     const changed = await tx.problemJudgeProgramVerificationJob.updateMany({
       where: { id: job.id, status: 'queued' },
-      data: { status: 'running', homeIdentity: executionHomeJson(home), judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } },
+      data: { status: 'running', homeIdentity: executionHomeJson(home), executionDeadlineAt: null, judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } },
     })
     if (!changed.count) return null
     return {
@@ -424,7 +424,7 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
   return prisma.$transaction(async tx => {
     const job = await tx.problemJudgeProgramVerificationJob.findFirst({ where: { id: String(payload?.jobId || ''), judgeId, fencingToken: String(payload?.fencingToken || ''), status: 'running' }, include: { Version: true, Program: true } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, resultHome: payload?.home, session,
+      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return { stale: true }
     const outcome = String(payload?.outcome || 'infrastructure_error')
     if (outcome === 'infrastructure_error' && job.attemptCount < 3) {

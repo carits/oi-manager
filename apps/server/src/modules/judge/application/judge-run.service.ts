@@ -225,7 +225,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       },
       data: {
         state: 'CLAIMED',
-        homeIdentity: executionHomeJson(home),
+        homeIdentity: executionHomeJson(home), executionDeadlineAt: null,
         judgeId,
         claimedAt: now,
         leaseUntil: new Date(now.getTime() + 5 * 60_000),
@@ -312,7 +312,7 @@ export async function finalizeOwnedJudgeAttempt(input: {
     })
     if (!owned || !await executionResultOwned(tx, {
       problemId: owned.JudgeRun.Submission.problemInternalId!, judgeId: input.judgeId,
-      storedHome: owned.homeIdentity, resultHome: input.home, session: input.session,
+      storedHome: owned.homeIdentity, executionDeadlineAt: owned.executionDeadlineAt, executionLeaseUntil: owned.leaseUntil, resultHome: input.home, session: input.session,
     })) return null
     assertJudgeAttemptTransition('RUNNING', 'FINALIZING')
     const finalizing = await tx.judgeAttempt.updateMany({

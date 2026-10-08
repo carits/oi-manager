@@ -259,7 +259,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       where: { id: job.id, status: 'queued' },
       data: {
         status: 'running',
-        homeIdentity: executionHomeJson(home),
+        homeIdentity: executionHomeJson(home), executionDeadlineAt: null,
         judgeId,
         fencingToken,
         testSetReaderId: acquired.reader.id,
@@ -309,11 +309,11 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
   const job = await prisma.$transaction(async tx => {
     const job = await tx.problemDataGenerationJob.findFirst({ where: { id: String(payload?.jobId || ''), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, resultHome: payload?.home, session,
+      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return null
     const claimed = await tx.problemDataGenerationJob.updateMany({
       where: { id: job.id, status: 'running', judgeId, fencingToken: job.fencingToken },
-      data: { status: 'finalizing' },
+      data: { status: 'finalizing', leaseExpiresAt: new Date(Date.now() + 15 * 60_000) },
     })
     return claimed.count === 1 ? job : null
   })

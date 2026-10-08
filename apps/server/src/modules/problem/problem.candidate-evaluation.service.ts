@@ -250,7 +250,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
       where: { id: run.id, status: 'queued' },
       data: {
         status: 'running',
-        homeIdentity: executionHomeJson(home),
+        homeIdentity: executionHomeJson(home), executionDeadlineAt: null,
         judgeId,
         fencingToken,
         testSetReaderId: acquired.reader.id,
@@ -313,7 +313,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   if (payload?.retryable) {
     if (run.attempts < 3) {
       const changed = await prisma.$transaction(async tx => {
-        if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return { count: 0 }
+        if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, executionDeadlineAt: run.executionDeadlineAt, executionLeaseUntil: run.leaseExpiresAt, resultHome: payload?.home, session })) return { count: 0 }
         return tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, testSetReaderId: null, executionCount: { increment: Math.max(0, Number(payload?.executionCount || 0)) }, cpuMilliseconds: { increment: Math.max(0, Number(payload?.cpuMilliseconds || 0)) }, message: String(payload?.message || 'Judge 基础设施暂时不可用，等待重试').slice(0, 2000) } })
       })
       if (changed.count === 1 && run.testSetReaderId) await releaseTestSetReader(run.testSetReaderId).catch(() => undefined)
@@ -321,7 +321,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
     }
     let failed = false
     await prisma.$transaction(async tx => {
-      if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return
+      if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, executionDeadlineAt: run.executionDeadlineAt, executionLeaseUntil: run.leaseExpiresAt, resultHome: payload?.home, session })) return
       const changed = await tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken }, data: { status: 'failed', judgeId: null, fencingToken: null, leaseExpiresAt: null, testSetReaderId: null, executionCount: { increment: Math.max(0, Number(payload?.executionCount || 0)) }, cpuMilliseconds: { increment: Math.max(0, Number(payload?.cpuMilliseconds || 0)) }, message: String(payload?.message || 'Judge 基础设施连续失败').slice(0, 2000), finishedAt: new Date() } })
       if (!changed.count) return
       failed = true
@@ -336,7 +336,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   // cannot overwrite the candidate's durable result.
   const finalizationToken = crypto.randomUUID()
   const claimed = await prisma.$transaction(async tx => {
-    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return { count: 0 }
+    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, executionDeadlineAt: run.executionDeadlineAt, executionLeaseUntil: run.leaseExpiresAt, resultHome: payload?.home, session })) return { count: 0 }
     return tx.candidateEvaluationRun.updateMany({
       where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken },
       data: { fencingToken: finalizationToken },
@@ -362,7 +362,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   const cpu = Math.max(0, Number(payload?.cpuMilliseconds || 0))
   let finalized = false
   await prisma.$transaction(async tx => {
-    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return
+    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, executionDeadlineAt: run.executionDeadlineAt, executionLeaseUntil: run.leaseExpiresAt, resultHome: payload?.home, session })) return
     const completed = await tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: finalizationToken }, data: { status: 'succeeded', executionCount: { increment: executed }, cpuMilliseconds: { increment: cpu }, value: 0, testSetReaderId: null, message: String(payload?.message || '').slice(0, 2000) || null, judgeId: null, fencingToken: null, leaseExpiresAt: null, finishedAt: new Date() } })
     if (!completed.count) return
     finalized = true

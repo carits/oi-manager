@@ -35,7 +35,13 @@ QualityEvaluationJob 使用 verificationHomeIdentity。它们记录一次执行�
 追加迁移 20261009121500_judge_task_home_identity 定义执行身份字段与约束。
 追加迁移 20261009122000_quality_slot_input_guard 修复质量任务输入不可变触发器：
 使用实际 slot 和 graphHash，不再引用已经删除的 revisionId；输入快照和完成证据仍不可修改。
-两个迁移目前只在独立测试库演练，尚未执行正式库迁移；历史迁移及其校验摘要不改。
+以上迁移目前只在独立测试库演练，尚未执行正式库迁移；历史迁移及其校验摘要不改。
+
+六类执行模型新增 executionDeadlineAt，只属于已经领取的尝试，不使用排队时间或用户提交时间。
+追加 20261009122500_judge_task_progress_lease 同时增加 Hack 的独立 fencingToken（唯一索引）和 leaseExpiresAt；
+数据槽 baseFencingToken 不承担执行尝试身份。已有运行 Hack 仅回填原 15 分钟恢复边界，不改结果或消费事实。
+每次新领取清空旧 deadline 后，由派发服务在当前 fence/Home/session 下设置不可续长的截止时间。
+续租只更新执行租约，不改墙钟上限；该迁移仍只用于隔离演练。
 
 ## 身份与授权
 

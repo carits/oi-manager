@@ -132,7 +132,11 @@ export function isPortableReplicatedProblemConfig(value: unknown): boolean {
 
 // ==================== 评测请求 ====================
 
-export interface JudgeHomeBoundTask { home?: JudgeHomeTaskReference }
+export interface JudgeHomeBoundTask {
+  home?: JudgeHomeTaskReference
+  /** 服务器持久化的本次尝试墙钟截止时间，排队等待不计入。 */
+  executionDeadlineAt?: number
+}
 export interface JudgeDatasetTaskReference extends JudgeHomeBoundTask {
   /** v2 远程模式必须携带，只能读取本地 READY 副本；任务执行阶段禁止下载。 */
   datasetManifestHash?: string
@@ -214,6 +218,7 @@ export interface JudgeTaskResult extends JudgeHomeBoundTask {
 export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   taskType: 'hack'
   hackAttemptId: string
+  fencingToken: string
   problemId: string
   testdataPath: string
   config: ProblemConfig
@@ -240,6 +245,7 @@ export interface HackJudgeRequest extends JudgeDatasetTaskReference {
 
 export interface HackJudgeTaskResult extends JudgeHomeBoundTask {
   hackAttemptId: string
+  fencingToken: string
   outcome: 'accepted' | 'rejected' | 'system_error'
   failureStage?: 'input' | 'generator' | 'validator' | 'classifier' | 'standard' | 'checker' | 'baseline' | 'candidate'
   baselineResult?: JudgeResult
@@ -388,10 +394,28 @@ export interface QualityEvaluationVerificationResult extends JudgeHomeBoundTask 
   }
 }
 
+export type JudgeExecutionTaskType = 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification'
+
+export interface JudgeTaskProgress extends JudgeHomeBoundTask {
+  taskType: JudgeExecutionTaskType
+  taskId: string
+  judgeAttemptId?: string
+  fencingToken: string
+  sequence: number
+}
+export interface JudgeTaskProgressAck {
+  taskType: JudgeExecutionTaskType
+  taskId: string
+  fencingToken: string
+  sequence: number
+  accepted: boolean
+}
+export const JUDGE_TASK_PROGRESS_CAPABILITY = 'task_progress_v1'
+
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'task_progress' | 'task_progress_ack' | 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
   payload: any
 }
 
