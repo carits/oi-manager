@@ -283,6 +283,8 @@
       "paths": [
         "AGENTS.md",
         "scripts/docs-check.mjs",
+        "scripts/lib/repository-instructions.mjs",
+        "scripts/lib/repository-instructions.test.mjs",
         "scripts/docs-impact-check.mjs",
         ".github/workflows/docs.yml",
         "docs/documentation-ownership.json",

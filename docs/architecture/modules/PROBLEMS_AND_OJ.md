@@ -176,6 +176,14 @@ AI 翻译、格式整理和 Validator 助手只对题目管理者开放，并在
 `AiTokenPool`、追加式 `AiTokenLedgerEntry` 和逐次调用的 `AiGenerationRequest` 组成；
 `AiUsageLog` 通过 request ID 关联真实输入、输出和总 Token 数。
 
+### AI 翻译的格式保护
+
+题面翻译必须先保护代码块与行内代码、数学公式、样例输入输出、URL、文件名、HTML/XML 标签
+和竞赛要求的输出字面量，再分块翻译、还原占位符并校验 Markdown 结构。上述内容不得因翻译
+改变字符、缩进或定界符；校验失败不能静默发布损坏结果。现行流水线以
+`apps/server/src/lib/ai-translate/` 的 `protectFull`、分块、`restoreAndVerify` 与 `validate`
+为准，术语优先级以 `glossary.ts` 实现为准；修改时补格式保护回归，不以整篇直接交给模型替代保护流程。
+
 Validator 助手只接受官方 Markdown 题面。题面以不可信分隔区传入模型，默认返回受 JSON
 Schema 约束的 Validator DSL、Feature、Subtask Rule 建议和边界样例；服务端以可信模板生成
 C++17/testlib Validator 并在 go-judge 编译。DSL 无法表达时保留 C++17 fallback。AI 结果不会

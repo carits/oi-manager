@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-08-24
+last_verified: 2026-10-08
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
@@ -30,6 +30,7 @@ postgresql://oi:oi_password@localhost:5432/oi_manager?schema=test
 - 不直接创建未统一清理的 PrismaClient。
 - fixture 使用唯一 ID，并按依赖顺序清理。
 - 破坏性准备脚本必须拒绝无 schema、`public` 和非测试 URL。
+- 清理或重建 fixture 前同时核对数据库主机、库名、账号和 schema 与预定隔离测试目标一致；仅看到 `schema=test` 或 `schema=e2e` 字符串不足以证明安全。
 
 ## 测试分层
 

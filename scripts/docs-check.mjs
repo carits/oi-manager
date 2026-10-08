@@ -1,12 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkInstructionLinks, inspectRepositoryInstructions } from './lib/repository-instructions.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const docsRoot = path.join(root, 'docs')
 const errors = []
 
-const repositoryInstructions = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')
+const instructionInspection = inspectRepositoryInstructions(root)
+errors.push(...instructionInspection.errors)
+for (const warning of instructionInspection.warnings) console.warn(`警告：${warning}`)
+
+const repositoryInstructions = fs.existsSync(path.join(root, 'AGENTS.md'))
+  ? fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')
+  : ''
 const workflowInstructions = fs.readFileSync(
   path.join(docsRoot, 'development/WORKFLOW.md'),
   'utf8',
@@ -84,11 +91,11 @@ function compareSets(label, actual, documented) {
 const markdownFiles = walk(docsRoot).filter(file => file.endsWith('.md'))
 const activeMarkdown = markdownFiles.filter(file => !relative(file).startsWith('docs/archive/'))
 const archivedMarkdown = markdownFiles.filter(file => relative(file).startsWith('docs/archive/'))
-const linkedMarkdown = [
+const linkedMarkdown = [...new Set([
+  ...instructionInspection.agentFiles,
   path.join(root, 'README.md'),
-  path.join(root, 'CLAUDE.md'),
   ...markdownFiles,
-]
+])]
 
 for (const file of activeMarkdown) {
   const content = fs.readFileSync(file, 'utf8')
@@ -114,22 +121,7 @@ for (const file of archivedMarkdown) {
   }
 }
 
-for (const file of linkedMarkdown) {
-  const content = fs.readFileSync(file, 'utf8')
-  const linkPattern = /!?\[[^\]]*]\(([^)]+)\)/g
-  for (const match of content.matchAll(linkPattern)) {
-    let target = match[1].trim()
-    if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1)
-    if (/^(https?:|mailto:|#|\/)/.test(target)) continue
-    if (!target.includes('/') && !target.includes('.')) continue
-    target = decodeURIComponent(target.split('#')[0])
-    if (!target) continue
-    const resolved = path.resolve(path.dirname(file), target)
-    if (!fs.existsSync(resolved)) {
-      errors.push(`${relative(file)} has broken link: ${match[1]}`)
-    }
-  }
-}
+errors.push(...checkInstructionLinks(root, linkedMarkdown))
 
 const codeReferencePattern =
   /`((?:(?:apps|packages|e2e|scripts|nginx)\/[^`\r\n]+)|(?:package\.json|docker-compose\.yml|ecosystem\.config\.js|playwright(?:\.live)?\.config\.ts))`/g
