@@ -60,7 +60,7 @@ async function writeLoginLog(data: {
   userAgent: string
 }) {
   await prisma.loginLog.create({
-    data: { id: crypto.randomUUID(), ...data },
+    data,
   })
 }
 
@@ -108,7 +108,7 @@ export async function loginAccount(params: {
     prisma.personalProfile.upsert({ where: { userId: user.id }, create: { userId: user.id }, update: {} }),
     prisma.loginLog.create({
       data: {
-        id: crypto.randomUUID(), userId: user.id, username: params.username,
+        userId: user.id, username: params.username,
         accountRoleSnapshot: user.role, result: 'success', ipAddress: params.ipAddress, userAgent: params.userAgent,
       },
     }),

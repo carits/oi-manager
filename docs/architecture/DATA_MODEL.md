@@ -39,6 +39,9 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 为复合主键，并要求 `(modelName, newId)` 唯一。映射表不参与线上路由解析；旧字符串 URL 仍按硬切规则返回 410。
 当前只有结构在独立分支和隔离库演练，完整映射与正式切换尚未完成。
 
+`LoginLog.id` 是首个按旧新映射完成隔离演练的数字资源主键：历史记录按映射保留，
+新日志由 PostgreSQL 序列分配编号。其他资源与生产库尚未转换。
+
 ## Judge 执行能力报告
 
 JudgeNode.executionProfile 为可空 JSON，仅保存当前认证会话测量到的沙箱执行能力。

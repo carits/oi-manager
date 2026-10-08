@@ -1010,7 +1010,7 @@ model File {
 }
 
 model LoginLog {
-  id                  String   @id
+  id                  Int      @id @default(autoincrement())
   userId              String?
   username            String
   accountRoleSnapshot String?
