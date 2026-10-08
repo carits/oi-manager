@@ -248,24 +248,27 @@ export function startSchedulerServices(): BackgroundServicesHandle {
   const stopSolutionSimilarities = startSolutionSimilarityScheduler()
   logger.info('scheduler_services_started', { action: 'background_scheduler' })
 
-  let stopped = false
+  let stopPromise: Promise<void> | null = null
   return {
-    async stop() {
-      if (stopped) return
-      stopped = true
-      await Promise.all([
-        stopOjFetchQueue(),
-        stopTrainingEngine(),
-        stopAssignments(),
-        stopContributionRewards(),
-        stopEvaluationReservations(),
-        stopContestRatings(),
-        stopQualityEvaluations(),
-        stopSolutionSimilarities(),
-      ])
-      await stopAutoVerify()
-      stopCronTasks()
-      logger.info('scheduler_services_stopped', { action: 'background_scheduler' })
+    stop() {
+      if (stopPromise) return stopPromise
+      stopPromise = (async () => {
+        const results = await Promise.allSettled([
+          stopCronTasks(),
+          stopAutoVerify(),
+          stopOjFetchQueue(),
+          stopTrainingEngine(),
+          stopAssignments(),
+          stopContributionRewards(),
+          stopEvaluationReservations(),
+          stopContestRatings(),
+          stopQualityEvaluations(),
+          stopSolutionSimilarities(),
+        ])
+        if (results.some(result => result.status === 'rejected')) throw new Error('后台排空未完成')
+        logger.info('scheduler_services_stopped', { action: 'background_scheduler' })
+      })()
+      return stopPromise
     },
   }
 }

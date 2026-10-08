@@ -61,4 +61,15 @@ describe('singleton background service orchestration', () => {
     await services.stop()
     await services.stop()
   })
+
+  it('并发停止均等待同一 Cron 与自动验证排空', async () => {
+    let release!: () => void
+    mocks.stopCron.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
+    const services = startSchedulerServices(), first = services.stop(), second = services.stop()
+    expect(second).toBe(first)
+    let drained = false; void second.then(() => { drained = true })
+    await Promise.resolve(); expect(drained).toBe(false)
+    expect(mocks.stopCron).toHaveBeenCalledTimes(1); expect(mocks.stopAutoVerify).toHaveBeenCalledTimes(1)
+    release(); await first; expect(drained).toBe(true)
+  })
 })

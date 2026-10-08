@@ -1,0 +1,10 @@
+{
+  "compatibility": {
+    "protocol": 2,
+    "schemaMin": "unverified",
+    "schemaMax": "unverified",
+    "previousCodeCompatible": false,
+    "frontendPreviousApiCompatible": false
+  },
+  "migrations": []
+}
