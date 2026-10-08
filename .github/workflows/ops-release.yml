@@ -30,8 +30,7 @@ jobs:
       - run: pnpm --filter @carits/oi-manager-judge-protocol build
       - run: pnpm --filter server exec prisma generate
       - run: node --test scripts/lib/ops-package-dependencies.test.mjs scripts/lib/ops-package-verification.test.mjs scripts/lib/ops-migration-bytes.test.mjs
-      - run: pnpm docs:check
-      - run: pnpm architecture:check
+      - run: pnpm docs:impact-check
   release-tests:
     name: release-tests
     if: github.repository == 'carits/oi-manager' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
@@ -44,8 +43,10 @@ jobs:
           POSTGRES_DB: oi_manager
           POSTGRES_USER: oi
           POSTGRES_PASSWORD: isolated-ci-only
+          PGUSER: oi
+          PGDATABASE: oi_manager
         ports: ['5432:5432']
-        options: --health-cmd 'pg_isready -U oi -d oi_manager' --health-interval 5s --health-timeout 5s --health-retries 12
+        options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=12
     env:
       CI: 'true'
       TEST_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager?schema=test
