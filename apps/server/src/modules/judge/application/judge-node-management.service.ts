@@ -6,7 +6,7 @@ import { prisma } from '../../../prisma'
 import { withHomeCapacityTransaction } from './judge-home-capacity.service'
 import { availableWindow, nodeCapacityEligible, type HomeCapacityNode } from './judge-home-capacity.policy'
 
-type Action = 'ENABLE_NEW_HOMES' | 'PAUSE_NEW_HOMES' | 'CONFIGURE_CAPACITY' | 'DRAIN' | 'RESUME_EXECUTION' | 'RETRY_HOME_SYNC'
+type Action = 'ENABLE_NEW_HOMES' | 'PAUSE_NEW_HOMES' | 'CONFIGURE_CAPACITY' | 'SET_CONTEST_ELIGIBILITY' | 'DRAIN' | 'RESUME_EXECUTION' | 'RETRY_HOME_SYNC'
 interface CommandBase {
   judgeId: string
   actorUserId: string
@@ -25,8 +25,9 @@ export type JudgeNodeManagementCommand = CommandBase & (
   { action: 'ENABLE_NEW_HOMES' | 'PAUSE_NEW_HOMES' | 'DRAIN' | 'RESUME_EXECUTION' }
   | { action: 'CONFIGURE_CAPACITY'; capacity: CapacityConfiguration }
   | { action: 'RETRY_HOME_SYNC'; problemId: string; homeEpoch: string; replicaId: string }
+  | { action: 'SET_CONTEST_ELIGIBILITY'; contestEligible: boolean }
 )
-const ACTIONS: readonly Action[] = ['ENABLE_NEW_HOMES', 'PAUSE_NEW_HOMES', 'CONFIGURE_CAPACITY', 'DRAIN', 'RESUME_EXECUTION', 'RETRY_HOME_SYNC']
+const ACTIONS: readonly Action[] = ['ENABLE_NEW_HOMES', 'PAUSE_NEW_HOMES', 'CONFIGURE_CAPACITY', 'SET_CONTEST_ELIGIBILITY', 'DRAIN', 'RESUME_EXECUTION', 'RETRY_HOME_SYNC']
 const id = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 function validate(input: JudgeNodeManagementCommand) {
   if (!ACTIONS.includes(input.action) || typeof input.judgeId !== 'string' || !id.test(input.judgeId)
@@ -35,6 +36,8 @@ function validate(input: JudgeNodeManagementCommand) {
     throw new Error('JUDGE_NODE_MANAGEMENT_INVALID')
   if (input.confirmation?.confirmed !== true || input.confirmation.judgeId !== input.judgeId
     || input.confirmation.action !== input.action) throw new Error('JUDGE_NODE_CONFIRMATION_REQUIRED')
+  if (input.action === 'SET_CONTEST_ELIGIBILITY' && typeof input.contestEligible !== 'boolean')
+    throw new Error('JUDGE_NODE_MANAGEMENT_INVALID')
 }
 function configuration(input: CapacityConfiguration) {
   if (!input || typeof input.expectedDataVolumeId !== 'string' || !id.test(input.expectedDataVolumeId) || typeof input.expectedDataMount !== 'string'
@@ -51,7 +54,7 @@ function configuration(input: CapacityConfiguration) {
 }
 function policy(node: JudgeNode) {
   return {
-    enabled: node.enabled, acceptNewProblems: node.acceptNewProblems, draining: node.draining,
+    enabled: node.enabled, acceptNewProblems: node.acceptNewProblems, draining: node.draining, contestEligible: node.contestEligible,
     dataVolumeId: node.expectedDataVolumeId, dataMount: node.expectedDataMount,
     datasetBudgetBytes: node.datasetBudgetBytes?.toString() ?? null,
     physicalReserveBytes: node.physicalReserveBytes?.toString() ?? null,
@@ -122,6 +125,12 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
     let retry: Awaited<ReturnType<typeof retryHomeSync>> | null = null
     let admissionBlocked = false
     if (input.action === 'RETRY_HOME_SYNC') retry = await retryHomeSync(tx, node, input, now)
+    else if (input.action === 'SET_CONTEST_ELIGIBILITY') {
+      if (input.contestEligible && !usable({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, now, false))
+        throw new Error('JUDGE_NODE_CONTEST_NOT_AVAILABLE')
+      updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId },
+        data: { contestEligible: input.contestEligible } })
+    }
     else if (input.action === 'PAUSE_NEW_HOMES') updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: { acceptNewProblems: false } })
     else if (input.action === 'DRAIN') {
       // 只请求停止新领取；不声称 active task/sandbox 已排空，也不关闭 WS 或重置结果身份。

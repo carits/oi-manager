@@ -52,6 +52,7 @@ function command(action: JudgeNodeManagementCommand['action'] = 'ENABLE_NEW_HOME
       runtimeScratchReserveBytes: String(2n * GIB), effectiveJudgeSlots: 2,
     } } : {}),
     ...(action === 'RETRY_HOME_SYNC' ? { problemId: 'problem-a', homeEpoch: '3', replicaId: 'replica-a' } : {}),
+    ...(action === 'SET_CONTEST_ELIGIBILITY' ? { contestEligible: true } : {}),
   } as JudgeNodeManagementCommand
 }
 async function manage(input = command()) { return manageJudgeNode(input, now, database) }
@@ -110,6 +111,29 @@ describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG
   it.each([null, { role: 'super_admin', status: 'banned' }])('不存在或非active actor拒绝', async value => {
     actor = value
     await expect(manage()).rejects.toThrow('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
+  })
+  it('管理员核验节点后启用比赛能力，并记录旧值与新值', async () => {
+    const result = await manage(command('SET_CONTEST_ELIGIBILITY'))
+    expect(result.policy.contestEligible).toBe(true)
+    expect(tx.judgeNode.update.mock.calls[0][0].data).toEqual({ contestEligible: true })
+    expect(audit[0]).toMatchObject({ action: 'JUDGE_NODE_SET_CONTEST_ELIGIBILITY',
+      metadata: { previous: { contestEligible: false }, approved: { contestEligible: true } } })
+  })
+  it('容量或会话失效时不得开启比赛；关闭比赛不依赖节点在线', async () => {
+    node.capacityReportedAt = new Date(now.getTime() - 60_001)
+    await expect(manage(command('SET_CONTEST_ELIGIBILITY'))).rejects.toThrow('JUDGE_NODE_CONTEST_NOT_AVAILABLE')
+    expect(tx.judgeNode.update).not.toHaveBeenCalled()
+    const disable = command('SET_CONTEST_ELIGIBILITY')
+    if (disable.action !== 'SET_CONTEST_ELIGIBILITY') throw new Error('fixture')
+    disable.contestEligible = false
+    expect((await manage(disable)).policy.contestEligible).toBe(false)
+  })
+  it('比赛能力只能传布尔值，普通用户不能配置', async () => {
+    const input = command('SET_CONTEST_ELIGIBILITY')
+    Object.assign(input, { contestEligible: 'true' })
+    await expect(manage(input)).rejects.toThrow('JUDGE_NODE_MANAGEMENT_INVALID')
+    actor!.role = 'user'
+    await expect(manage(command('SET_CONTEST_ELIGIBILITY'))).rejects.toThrow('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
   })
   it.each([
     { confirmed: false }, { action: 'DRAIN' }, { judgeId: 'other-judge' },

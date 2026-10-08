@@ -169,6 +169,9 @@ Hack 每次领取生成独立 fencingToken；初次结果 CAS、后续采纳步�
 管理员基础设施预检采用只读 RepeatableRead，核对每题唯一 Home、比赛资格、管理员预算、
 当前连接/启动/卷、新鲜容量，以及捕获 Stable 的 graph、配置 hash、fence、Reader 和精确 READY。
 其他节点的 READY 不替代 Home；缺少 Home 不触发自动规划，基础设施故障不改变比赛状态、时间或成绩。
+比赛节点资格默认关闭。平台管理员须在节点容量、连接、启动身份和数据卷核验通过后，
+通过 `POST /api/admin/data/judge-nodes/:judgeId/contest-eligibility` 显式设置布尔值并确认动作；
+服务端同事务记录操作者、原因和变更前后策略，节点失去资格时允许立即关闭。
 比赛结束但尚未 FINALIZED 时仍要求原 Reader；不以 endAt 或过期时间释放保护。
 
 每个 Home 汇总所有归属题的六类等待队列与当前执行占用，管理者通过固定规划请求提供该 Home
