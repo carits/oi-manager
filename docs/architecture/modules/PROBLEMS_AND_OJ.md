@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-09
 source_of_truth: problem modules, OJ routes, adapter registry
 ---
 
@@ -33,6 +33,7 @@ DB 提交前补偿。提交回包丢失时先确认记录，不删除可能已�
 
 程序验证、数据生成、候选评估、质量验证和 Hack 沿用各自队列，不新增第二套任务服务。
 严格模式领取时保存题目的 Home、epoch 和实际节点会话；结果处理在写事务内重查原身份。
+本分支为 Hack、数据生成、候选评估、程序验证和质量验证的领取事务接入与普通提交相同的容量 advisory lock、节点 advisory lock 及 `JudgeNode FOR UPDATE`。扫描队列前，在锁内核对节点仍启用、已连接、未排空，并匹配当前 connectionId/processBootId；节点 DRAIN 使用同一锁序，提交后旧的准入检查不能再穿透为新领取。锁竞争和 DRAIN 并发仍需在隔离 PostgreSQL 上验收，本分支的单测不证明生产排空已经完成。
 数据生成及 Hack 的候选创建通过内部事务回调核对执行所有权，防止旧节点结果采纳候选或扣额度。
 这不是外部 API 参数，也不改变题目权限、评分、正常贡献准入和 Writer 语义。
 Hack 每次领取生成独立执行 fencingToken；数据槽 baseFencingToken 不能替代它。旧尝试不能完成

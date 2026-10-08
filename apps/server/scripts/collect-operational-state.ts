@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from '../src/prisma'
+import { opsBusinessSnapshot } from '../src/modules/system/ops-business-snapshot'
 
 const staleMinutes = Number.parseInt(process.env.OPERATIONAL_STALE_MINUTES || '15', 10)
 if (!Number.isInteger(staleMinutes) || staleMinutes < 1) {
@@ -72,7 +73,7 @@ async function collect() {
       where: { status: { in: ['VALIDATED', 'PROMOTING'] }, updatedAt: { lt: staleBefore } },
     }),
     prisma.ojFetchJob.count({
-      where: { status: { in: ['pending', 'processing'] }, updatedAt: { lt: staleBefore } },
+      where: { status: { in: ['pending', 'fetching'] }, updatedAt: { lt: staleBefore } },
     }),
     prisma.judgeAttempt.count({ where: { state: 'INFRA_ERROR', updatedAt: { gte: staleBefore } } }),
     prisma.rejudgeBatch.count({ where: { status: 'FAILED', completedAt: { gte: staleBefore } } }),
@@ -144,7 +145,7 @@ async function collect() {
       .reduce((sum, state) => sum + Number(queues.judgeAttempts[state] || 0), 0),
     pendingHacks: ['queuing', 'judging', 'validating', 'promoting']
       .reduce((sum, state) => sum + Number(queues.hackAttempts[state] || 0), 0),
-    pendingOjFetch: ['pending', 'processing']
+    pendingOjFetch: ['pending', 'fetching']
       .reduce((sum, state) => sum + Number(queues.ojFetchJobs[state] || 0), 0),
   }
   const recentFailures = {
@@ -157,15 +158,15 @@ async function collect() {
   const workflowFailureCount = recentFailedBatches + recentFailedHacks + recentFailedCandidates + recentFailedOjFetchJobs
   const databaseRow = databaseHealthRows[0]
   const database = {
-    connections: Number(databaseRow?.connections || 0),
-    maxConnections: Number(databaseRow?.max_connections || 0),
+    connections: databaseRow?.connections == null ? null : Number(databaseRow.connections),
+    maxConnections: databaseRow?.max_connections == null ? null : Number(databaseRow.max_connections),
     connectionUtilizationPercent: databaseRow?.max_connections
       ? Math.round((Number(databaseRow.connections) / Number(databaseRow.max_connections)) * 1000) / 10
-      : 0,
-    longTransactions: Number(databaseRow?.long_transactions || 0),
-    idleTransactions: Number(databaseRow?.idle_transactions || 0),
-    lockWaits: Number(databaseRow?.lock_waits || 0),
-    databaseBytes: Number(databaseRow?.database_bytes || 0),
+      : null,
+    longTransactions: databaseRow?.long_transactions == null ? null : Number(databaseRow.long_transactions),
+    idleTransactions: databaseRow?.idle_transactions == null ? null : Number(databaseRow.idle_transactions),
+    lockWaits: databaseRow?.lock_waits == null ? null : Number(databaseRow.lock_waits),
+    databaseBytes: databaseRow?.database_bytes == null ? null : Number(databaseRow.database_bytes),
   }
   const revisionMismatch = Number(revisionInconsistency[0]?.count || 0)
   const violations = [
@@ -177,10 +178,11 @@ async function collect() {
     ...(backlog.pendingOjFetch > thresholds.pendingOjFetch ? [`pendingOjFetch:${backlog.pendingOjFetch}`] : []),
     ...(recentInfraErrors > thresholds.recentInfraErrors ? [`recentInfraErrors:${recentInfraErrors}`] : []),
     ...(workflowFailureCount > thresholds.recentWorkflowFailures ? [`recentWorkflowFailures:${workflowFailureCount}`] : []),
-    ...(database.connectionUtilizationPercent >= 80 ? [`databaseConnections:${database.connectionUtilizationPercent}%`] : []),
-    ...(database.longTransactions > 0 ? [`databaseLongTransactions:${database.longTransactions}`] : []),
-    ...(database.idleTransactions > 0 ? [`databaseIdleTransactions:${database.idleTransactions}`] : []),
-    ...(database.lockWaits > 0 ? [`databaseLockWaits:${database.lockWaits}`] : []),
+    ...(Object.values(database).some(value => value === null) ? ['databaseHealth:missing'] : []),
+    ...(database.connectionUtilizationPercent !== null && database.connectionUtilizationPercent >= 80 ? [`databaseConnections:${database.connectionUtilizationPercent}%`] : []),
+    ...(database.longTransactions !== null && database.longTransactions > 0 ? [`databaseLongTransactions:${database.longTransactions}`] : []),
+    ...(database.idleTransactions !== null && database.idleTransactions > 0 ? [`databaseIdleTransactions:${database.idleTransactions}`] : []),
+    ...(database.lockWaits !== null && database.lockWaits > 0 ? [`databaseLockWaits:${database.lockWaits}`] : []),
   ]
 
   return {
@@ -213,11 +215,26 @@ function writeSnapshot(snapshot: Awaited<ReturnType<typeof collect>>) {
   return target
 }
 
+function writeOpsSnapshot(snapshot: ReturnType<typeof opsBusinessSnapshot>) {
+  const root = process.env.OI_MANAGER_ROOT || path.resolve(process.cwd(), '../..')
+  const target = path.resolve(process.env.OPS_BUSINESS_SNAPSHOT_PATH || path.join(root, '.run', 'ops-business-snapshot.json'))
+  const temporary = `${target}.next.${process.pid}`
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  // 仅脱敏白名单副本供受限组读取；原始 operational-state.json 仍为 0600。
+  fs.writeFileSync(temporary, `${JSON.stringify(snapshot)}\n`, { mode: 0o640 })
+  fs.chmodSync(temporary, 0o640)
+  fs.renameSync(temporary, target)
+  return target
+}
+
 async function main() {
   try {
     const snapshot = await collect()
     const target = writeSnapshot(snapshot)
-    console.log(JSON.stringify({ ...snapshot, snapshotPath: target }, null, 2))
+    if (process.argv.includes('--ops')) {
+      const ops = opsBusinessSnapshot(snapshot, process.env.OPS_NODE_ID || 'main-aliyun')
+      console.log(JSON.stringify({ snapshotPath: target, opsSnapshotPath: writeOpsSnapshot(ops), quality: ops.quality, missing: ops.missing }))
+    } else console.log(JSON.stringify({ ...snapshot, snapshotPath: target }, null, 2))
     if (process.argv.includes('--enforce') && snapshot.status !== 'healthy') process.exitCode = 1
   } finally {
     await prisma.$disconnect()

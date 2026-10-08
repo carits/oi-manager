@@ -5,7 +5,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import type { JwtPayload } from '@oi-manager/shared'
 import { Prisma } from '@prisma/client'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, verificationSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, verificationSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
@@ -461,6 +461,7 @@ function parseQualityInput(value: Prisma.JsonValue): QualityInputSnapshot {
 
 export async function claimQualityVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
+    if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
     await tx.qualityEvaluationJob.updateMany({
       where: { verificationStatus: 'running', verificationLeaseExpiresAt: { lte: new Date() }, verificationAttempts: { lt: 3 } },
       data: { verificationStatus: 'pending', verificationJudgeId: null, verificationFencingToken: null, verificationLeaseExpiresAt: null },

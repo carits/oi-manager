@@ -12,6 +12,20 @@ export interface JudgeExecutionSession {
   languages: readonly string[]
 }
 type Database = Prisma.TransactionClient
+
+// 所有六类任务在事务开始时取得与节点管理相同的容量/节点锁。
+// DRAIN 提交之后，不会再有先前通过检查、随后才完成领取的事务。
+export async function acquireJudgeClaimAdmission(tx: Database, judgeId: string, session?: JudgeExecutionSession): Promise<boolean> {
+  if (!session || session.judgeId !== judgeId) return false
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(731803::integer, 1::integer)`
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(731803::integer, hashtext(${'node:' + judgeId}))`
+  await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${judgeId} FOR UPDATE`
+  const node = await tx.judgeNode.findUnique({ where: { judgeId }, select: {
+    enabled: true, connected: true, draining: true, connectionId: true, processBootId: true,
+  } })
+  return Boolean(node?.enabled && node.connected && !node.draining
+    && node.connectionId === session.connectionId && node.processBootId === session.processBootId)
+}
 const HOME_KEYS = ['homeJudgeId', 'homeEpoch', 'connectionId', 'processBootId', 'dataVolumeId'] as const
 
 export function currentExecutionProfile(node: {

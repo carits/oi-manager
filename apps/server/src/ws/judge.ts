@@ -15,7 +15,7 @@ import { Prisma } from '@prisma/client'
 import crypto from 'node:crypto'
 import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress } from '../modules/judge/application/judge-task-lease.service'
 import { JUDGE_TASK_PROGRESS_CAPABILITY, type JudgeTaskProgress } from '@carits/oi-manager-judge-protocol'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
 import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
@@ -85,6 +85,7 @@ let replicaDispatching = false
 export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecutionSession): Promise<HackTask | null> {
   try {
     return await prisma.$transaction(async tx => {
+      if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
       for await (const candidate of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
         SELECT candidate.id, candidate.id AS "queueId", candidate."createdAt" AS "queueTime"
         FROM "ProblemHackAttempt" candidate

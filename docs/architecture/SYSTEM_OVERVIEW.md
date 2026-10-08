@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-09
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
@@ -45,6 +45,12 @@ flowchart LR
 - Router 固定监听回环地址 `3002`，一条既有 HTTP/WebSocket 连接固定到同一上游 slot。
 - API 提升先启动候选 slot、执行 readiness，再原子切换 Router；旧 API drain 后以 WebSocket 1012 让 Judge 重连。
 - 正式域名 `carits.top` 与 `www.carits.top` 使用 Let's Encrypt TLS；HTTP 返回 308，证书由 certbot timer 自动续期并在成功后校验、reload Nginx。
+
+## Ops 只读业务摘要
+
+主服务的独立采集命令从 PostgreSQL 现有队列、积压、近期失败及数据库聚合生成固定字段的业务摘要。它校验状态键、非负安全整数和源时间，在私有目录写原始快照，再原子写供受限只读账号读取的白名单副本。白名单保留源观测时间和 360 秒有效期；数据库事实缺失时返回 `missing`，不填零。最老等待、Stable/Evolving Reader/Writer、生成、推广、贡献、奖励的独立窗口和结果持久化 ACK 尚无可靠来源，摘要明确列为缺项并标记 `partial`，不得用通用队列数代替。
+
+三节点接入阶段仅在主机安装独立的五分钟采集 timer 与受限 readctl；运行中的 API、Web、Worker、Executor 和 Judge 仍是原 release。该摘要不证明节点排空、结果持久化确认或可安全升级；生产版本身份与发布门禁仍以各自独立证据为准。
 
 ## 共享 API 契约
 

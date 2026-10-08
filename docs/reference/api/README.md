@@ -42,6 +42,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/enable-new-homes` | 确认并审计启用已核定且新鲜可用节点的新 Home 接纳 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/pause-new-homes` | 确认并审计暂停新 Home；不改变已有归属或在途任务 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/capacity` | 确认并审计卷、挂载、字节预算/余量与执行槽；收缩不删数据，不搬题 |
+| `POST` | `/api/admin/data/judge-nodes/:judgeId/contest-eligibility` | 显式确认并审计节点比赛可用性；启用前核对当前容量与节点状态 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/drain` | 记录排空请求；不冒充沙箱已结束 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/resume-execution` | 确认并审计恢复符合当前会话/卷/核定预算的执行；不自动启用新 Home |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/retry-home-sync` | 对原 Home/epoch/placement 重试当前槽或原 Writer 的同步，保留原 token 与 R |

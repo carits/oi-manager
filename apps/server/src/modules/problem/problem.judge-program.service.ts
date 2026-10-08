@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol } from '@oi-manager/shared'
 import {
   defaultProtocolFor, getJudgeProgramTemplate, isJudgeProgramCombinationAllowed,
@@ -379,6 +379,7 @@ async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: str
 
 export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
+    if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
     for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"

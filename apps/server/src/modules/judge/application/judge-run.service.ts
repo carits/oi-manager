@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
 import { replicatedJudgeData, replicaFreshAfter } from './judge-data-replica.service'
 import {
   JudgeAttemptState,
@@ -169,6 +169,7 @@ export async function createQueuedSubmissionWithRun(
 /** Claim the next physical attempt without mutating Submission result mirrors. */
 export async function claimNextQueuedSubmission(judgeId: string, session?: JudgeExecutionSession): Promise<ClaimedSubmissionLifecycle | null> {
   return prisma.$transaction(async tx => {
+    if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
     for await (const candidate of executionQueueCandidates<{
       queueId: string
       queueTime: Date

@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { Prisma } from '@prisma/client'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
@@ -174,6 +174,7 @@ export async function cancelDataGenerationJob(user: JwtPayload, problemId: strin
 
 export async function claimDataGenerationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
+    if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('candidate-evaluation-global-lane', 0)) IS NULL AS locked`
     const contributionRunning = await tx.problemDataGenerationJob.count({ where: { contribution: true, status: { in: ['running', 'finalizing'] } } })
     const evaluationRunning = await tx.candidateEvaluationRun.count({ where: { status: 'running' } })
