@@ -13,6 +13,15 @@ source_of_truth: problem modules, OJ routes, adapter registry
 
 评测配置的契约保留 ACM 顶层测试点和 OI 子任务内的多分组、分组聚合、成员及单点限制；OI 分组配置不要求扁平子任务的 `type`。读取和保存不得将分组或测试点静默裁剪。
 
+## Writer 应用与恢复边界
+
+排队写入由实际队首决定 gate；复制和读者排空分别记录阶段时间，不用排队起点判定 APPLYING 超时。
+每次应用保存独立 operationId 与 120 秒租约；跨进程内核锁保护目录 rename，持久身份和原槽备份支持
+DB 提交前补偿。提交回包丢失时先确认记录，不删除可能已生效的目录；DB 不可确认时保留现场与 gate。
+确认已提交后的通知重试不得回滚原槽或重新激活后续 Writer 已替换的清单。nextCheckAt 使超过 20 个阻塞
+任务仍能公平检查；单题异常不终止整轮。历史无操作身份的 APPLYING 只标记待受控核对，不猜测恢复。
+这套服务同时保留 legacy_local 正常写入；专项单测使用 mock DB 与真实隔离文件系统，不代替真实 PG 崩溃验收。
+
 ## 题库作用域
 
 `Problem` 按 `libraryScope` 分为两个完全独立的题库：

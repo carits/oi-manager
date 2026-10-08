@@ -85,6 +85,23 @@ Godel 核对失败候选的安装补充模板，确认还多出已退役 CHECK�
 
 ## Submission 与 Judge
 
+### V3 单题归属与容量约束（开发中）
+
+新增迁移 `20261009120000_judge_single_home_capacity` 是追加结构，不修改历史迁移或 baseline。
+`ProblemJudgeHome(problemId, judgeId, homeEpoch)` 为唯一整题归属；Replica 的可空 epoch 只留给未导入的
+V2 行。新归属一经登记，复合外键和延迟约束强制该题全部 placement 匹配 Home，不能用空 epoch 绕过；
+归属身份不能自动变更，含未结算预留的 placement 不能被删除或换 token 掩盖空间占用。
+
+`JudgeNode` 将管理员预算、槽位、预期卷与运行报告分离，接纳新题默认关闭。预期与实际卷 ID 均有唯一约束，
+不能把同一数据盘接成两份容量。Replica 保存 HELD/SETTLING/RELEASED、峰值字节、会话、Quote 与结算身份；
+资金账本不参与容量预留。完成回执与新 U/F 在同一短事务更新，序号和会话不允许回退。
+
+追加 `20261009120500_judge_capacity_report_identity` 约束报告会话、启动身份、有效序号、READY 栅栏及结算 disposition。
+追加 `20261009121000_writer_apply_identity` 保存 Writer 阶段时钟、下次检查时间、应用 operationId 和租约；
+不猜测旧 APPLYING 记录身份。开发演练仅使用独立 `oi_manager_single_home_v3_test_20261008/e2e`；正式迁移须先通过备份恢复与安装路径对账。
+现有题、Submission、JudgeRun、数据目录均不自动改写。空库安装与备份升级双路径及全任务路径仍须完成
+后才可把 V3 标为已验收，不以新增表存在代替运行验证。
+
 ```mermaid
 erDiagram
   Submission ||--o{ JudgeRun : owns

@@ -13,6 +13,8 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { prisma } from '../prisma'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
 import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
+import { singleHomeMode, acceptHomeCapacityReport, settleHomeCapacityReservation } from '../modules/judge/application/judge-home-capacity.service'
+import { parseJudgeNodeCredentials, authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
 import { logger } from '../lib/logger'
 import { onSubmissionJudged } from '../lib/submission-sync'
 import { normalizeResult } from '../lib/result-enum'
@@ -387,11 +389,13 @@ type DispatchTask = JudgeTask | HackTask | DataGenerationTask | CandidateEvaluat
  */
 export function initJudgeWebSocket(server: import('node:http').Server) {
   acceptingJudgeTasks = true
+  const strictHome = singleHomeMode() === 'strict'
+  const nodeCredentials = strictHome ? parseJudgeNodeCredentials(process.env.JUDGE_NODE_TOKENS_JSON) : null
   const judgeToken = process.env.JUDGE_TOKEN?.trim()
   const allowUnauthenticatedLocalJudge =
     process.env.ALLOW_UNAUTHENTICATED_JUDGE === 'true'
 
-  if (!judgeToken && !allowUnauthenticatedLocalJudge) {
+  if (!strictHome && !judgeToken && !allowUnauthenticatedLocalJudge) {
     logger.error('judge_ws_no_token', {
       message: 'JUDGE_TOKEN must be set unless loopback-only development is explicitly enabled'
     })
@@ -466,17 +470,18 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       clientIp === '::1' ||
       clientIp === '::ffff:127.0.0.1'
     const requiresAuth =
-      Boolean(judgeToken) || !allowUnauthenticatedLocalJudge || !isLoopback
+      strictHome || Boolean(judgeToken) || !allowUnauthenticatedLocalJudge || !isLoopback
 
     // 从 URL query 或 first message 中获取 token
     let authenticated = !requiresAuth
+    let authenticatedJudgeId: string | null = null
 
     logger.info('judge_ws_connected', {
       action: 'judge_ws',
       metadata: { clientIp, requiresAuth }
     })
 
-    if (requiresAuth && !judgeToken) {
+    if (requiresAuth && !judgeToken && !nodeCredentials) {
       ws.send(JSON.stringify({
         type: 'error',
         payload: { message: 'Judge authentication is not configured' }
@@ -500,7 +505,8 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
 
         // 认证消息
         if (msg.type === 'auth') {
-          if (judgeToken && msg.payload?.token !== judgeToken) {
+          const nodeIdentity = nodeCredentials ? authenticateJudgeNode(nodeCredentials, msg.payload) : null
+          if ((nodeCredentials && !nodeIdentity) || (!nodeCredentials && judgeToken && msg.payload?.token !== judgeToken)) {
             logger.warn('judge_ws_auth_failed', { action: 'judge_ws' })
             clearTimeout(authTimeout)
             ws.send(JSON.stringify({ type: 'error', payload: { message: 'Invalid token' } }))
@@ -508,6 +514,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
             return
           }
           authenticated = true
+          authenticatedJudgeId = nodeIdentity
           clearTimeout(authTimeout)
           ws.send(JSON.stringify({ type: 'auth_success' }))
           return
@@ -519,6 +526,10 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
           return
         }
 
+        if (strictHome && msg.type === 'register' && msg.payload?.judgeId !== authenticatedJudgeId) {
+          ws.close(1008, 'Judge identity does not match credential')
+          return
+        }
         await handleMessage(ws, msg)
       } catch (e: any) {
         logger.error('judge_ws_parse_error', {
@@ -636,6 +647,20 @@ async function handleMessage(ws: WebSocket, msg: any) {
   }
 
   switch (msg.type) {
+    case 'capacity_report':
+    case 'capacity_receipt': {
+      const connection = judges.get(ws)
+      if (!connection?.replicaConnectionId || connection.protocolVersion < 3
+        || !connection.capabilities.includes('single_home_capacity_v1')) throw new Error('CAPACITY_SESSION_REQUIRED')
+      if (msg.type === 'capacity_report') {
+        await acceptHomeCapacityReport(connection.judgeId, connection.replicaConnectionId, msg.payload)
+        ws.send(JSON.stringify({ type: 'capacity_report_ack', payload: { connectionId: connection.replicaConnectionId, reportSeq: msg.payload.reportSeq } }))
+      } else {
+        await settleHomeCapacityReservation(connection.judgeId, connection.replicaConnectionId, msg.payload)
+        ws.send(JSON.stringify({ type: 'capacity_receipt_ack', payload: { connectionId: connection.replicaConnectionId, reservationToken: msg.payload.reservationToken, operationId: msg.payload.operationId } }))
+      }
+      break
+    }
     case 'dataset_sync_status':
     case 'dataset_replica_report': {
       const connection = judges.get(ws)
@@ -760,7 +785,7 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   // 发送确认
   ws.send(JSON.stringify({
     type: 'registered',
-    payload: { judgeId }
+    payload: { judgeId, connectionId: replicaConnectionId, processBootId: payload.processBootId ?? null }
   }))
 }
 

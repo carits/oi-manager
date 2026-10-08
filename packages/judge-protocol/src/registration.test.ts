@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_RANGE, JUDGE_PROTOCOL_VERSION, isCompatibleJudgeRegistration, supportsDatasetReplication } from './index'
+import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_RANGE, JUDGE_PROTOCOL_VERSION, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity } from './index'
 
 const registration = { judgeId: 'test-judge', judgeVersion: '1.0.0', protocolVersion: JUDGE_PROTOCOL_VERSION, capabilities: [...JUDGE_CAPABILITIES], languages: ['cpp17'] }
 describe('独立 Judge 注册契约', () => {
   it('接受完整的当前协议节点', () => expect(isCompatibleJudgeRegistration(registration)).toBe(true))
   it('拒绝缺失版本、过旧及超前协议', () => {
-    for (const protocolVersion of [undefined, 0, 3, '1', 1.5]) {
+    for (const protocolVersion of [undefined, 0, 4, '1', 1.5]) {
       expect(isCompatibleJudgeRegistration({ ...registration, protocolVersion })).toBe(false)
     }
   })
@@ -15,8 +15,8 @@ describe('独立 Judge 注册契约', () => {
     }
   })
   it('保留 v1 六项基础能力与 v2 的复制能力可选兼容窗口', () => {
-    expect(JUDGE_PROTOCOL_VERSION).toBe(2)
-    expect(JUDGE_PROTOCOL_RANGE).toEqual({ minimum: 1, maximum: 2 })
+    expect(JUDGE_PROTOCOL_VERSION).toBe(3)
+    expect(JUDGE_PROTOCOL_RANGE).toEqual({ minimum: 1, maximum: 3 })
     expect(JUDGE_CAPABILITIES).toHaveLength(6)
     for (const protocolVersion of [1, 2]) {
       expect(isCompatibleJudgeRegistration({ ...registration, protocolVersion })).toBe(true)
@@ -29,6 +29,11 @@ describe('独立 Judge 注册契约', () => {
     expect(supportsDatasetReplication({ ...registration, protocolVersion: 2, capabilities })).toBe(true)
     expect(supportsDatasetReplication({ ...registration, capabilities: ['dataset_replication_v1'] })).toBe(false)
     expect(supportsDatasetReplication(null)).toBe(false)
+  })
+  it('单 Home 节点要求协议3、复制能力与进程启动身份', () => {
+    const home = { ...registration, processBootId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', capabilities: [...registration.capabilities, 'dataset_replication_v1', 'single_home_capacity_v1'] }
+    expect(supportsSingleHomeCapacity(home)).toBe(true)
+    for (const changes of [{ protocolVersion: 2 }, { processBootId: undefined }, { capabilities: registration.capabilities }]) expect(supportsSingleHomeCapacity({ ...home, ...changes })).toBe(false)
   })
   it('拒绝不完整或异常注册信息', () => {
     for (const value of [null, {}, { ...registration, judgeVersion: '' }, { ...registration, languages: [] }, { ...registration, judgeId: '' }]) {

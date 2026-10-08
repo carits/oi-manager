@@ -1,11 +1,13 @@
 export * from './messages'
 export * from './programs'
 export * from './dataset'
+export * from './capacity'
 
 import type { RegisterMessage } from './messages'
 
-export const JUDGE_PROTOCOL_VERSION = 2
-export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 2 } as const
+import { SINGLE_HOME_CAPABILITY } from './capacity'
+export const JUDGE_PROTOCOL_VERSION = 3
+export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 3 } as const
 export const JUDGE_CAPABILITIES = [
   'judge', 'hack', 'data_generation', 'candidate_evaluation',
   'judge_program_verification', 'quality_evaluation_verification',
@@ -18,6 +20,12 @@ export function supportsDatasetReplication(value: unknown): value is RegisterMes
   return isCompatibleJudgeRegistration(value)
     && value.protocolVersion >= 2
     && value.capabilities.includes(JUDGE_DATASET_REPLICATION_CAPABILITY)
+}
+
+export function supportsSingleHomeCapacity(value: unknown): value is RegisterMessage['payload'] {
+  return supportsDatasetReplication(value) && value.protocolVersion >= 3
+    && value.capabilities.includes(SINGLE_HOME_CAPABILITY)
+    && typeof value.processBootId === 'string' && /^[a-f0-9-]{36}$/.test(value.processBootId)
 }
 
 export function isCompatibleJudgeRegistration(value: unknown): value is RegisterMessage['payload'] {

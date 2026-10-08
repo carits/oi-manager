@@ -1226,6 +1226,7 @@ model Problem {
   BlogReferences                     BlogReference[]                      @relation("BlogReferenceProblem")
   ContestProblems                    ContestProblem[]                     @relation("ContestCanonicalProblem")
   DataEntitlement                    DataEntitlement[]
+  JudgeHome                          ProblemJudgeHome?
 
   @@unique([libraryKey, platform, problemId])
   @@index([createdAt])
@@ -3661,6 +3662,28 @@ enum ProblemTestSetReplicaStatus {
   CANCELLED
 }
 
+enum JudgeCapacityReservationState {
+  HELD
+  SETTLING
+  RELEASED
+}
+
+model ProblemJudgeHome {
+  problemId    String    @id
+  judgeId      String
+  homeEpoch    BigInt    @default(1)
+  assignedAt   DateTime  @default(now())
+  assignedBy   String
+  reason       String
+  policyVersion String   @default("single-home-v1")
+  Problem      Problem   @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  JudgeNode    JudgeNode @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+  Replicas     ProblemTestSetReplica[]
+
+  @@unique([problemId, judgeId, homeEpoch])
+  @@index([judgeId])
+}
+
 model JudgeNode {
   judgeId         String                  @id
   enabled         Boolean                 @default(true)
@@ -3677,6 +3700,29 @@ model JudgeNode {
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
   Replicas        ProblemTestSetReplica[]
+  acceptNewProblems           Boolean   @default(false)
+  expectedDataVolumeId         String?   @unique
+  expectedDataMount            String?
+  datasetBudgetBytes           BigInt?
+  physicalReserveBytes         BigInt?
+  runtimeScratchReserveBytes   BigInt?
+  effectiveJudgeSlots          Int?
+  budgetApprovedAt             DateTime?
+  budgetApprovedBy             String?
+  processBootId                String?
+  reportedConnectionId         String?
+  reportedProcessBootId        String?
+  reportedDataVolumeId         String?   @unique
+  reportedDataMount            String?
+  capacityReportSeq            BigInt    @default(0)
+  capacityReportedAt           DateTime?
+  reportedTotalBytes           BigInt?
+  reportedAvailableBytes       BigInt?
+  reportedDatasetUsedBytes     BigInt?
+  reportedAvailableInodes      BigInt?
+  capacityWritable             Boolean   @default(false)
+  capacityHealthy              Boolean   @default(false)
+  Homes                        ProblemJudgeHome[]
 
   @@index([enabled, connected, lastSeenAt])
 }
@@ -3700,11 +3746,31 @@ model ProblemTestSetReplica {
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
   JudgeNode           JudgeNode                   @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+  homeEpoch                    BigInt?
+  reservationToken             String?   @unique
+  reservedBytes                BigInt    @default(0)
+  reservationState             JudgeCapacityReservationState?
+  reservationConnectionId      String?
+  reservationProcessBootId     String?
+  reservationDataVolumeId      String?
+  reservationReportSeq         BigInt?
+  reservationQuoteId           String?
+  reservedAt                   DateTime?
+  lastProgressAt               DateTime?
+  nextCheckAt                  DateTime?
+  settledAt                    DateTime?
+  settledOperationId           String?
+  settledDisposition           String?
+  readyConnectionId            String?
+  readyProcessBootId            String?
+  readyDataVolumeId             String?
+  Home                         ProblemJudgeHome? @relation(fields: [problemId, judgeId, homeEpoch], references: [problemId, judgeId, homeEpoch], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([judgeId, problemId, slot, manifestHash])
   @@index([problemId, slot, manifestHash, status])
   @@index([judgeId, status, heartbeatAt])
   @@index([writerId])
+  @@index([judgeId, reservationState, nextCheckAt])
 }
 
 model ProblemTestSetSlot {
@@ -3865,6 +3931,10 @@ model ProblemTestSetWriter {
   status              ProblemTestSetWriterStatus @default(QUEUED)
   requestedAt         DateTime                   @default(now())
   startedAt           DateTime?
+  phaseStartedAt      DateTime?
+  nextCheckAt         DateTime                   @default(now())
+  applyOperationId    String?                    @unique
+  applyLeaseExpiresAt DateTime?
   datasetManifestHash String?
   datasetManifest     Json?
   finishedAt          DateTime?
@@ -3875,6 +3945,7 @@ model ProblemTestSetWriter {
 
   @@unique([problemId, slot, requestHash])
   @@index([problemId, slot, status, requestedAt])
+  @@index([status, nextCheckAt, requestedAt])
 }
 
 model ProblemTestSetPromotionJob {

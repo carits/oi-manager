@@ -2,9 +2,17 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@2.0.0` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。此版本为开发契约，尚未发布或进行生产切换。
+`@carits/oi-manager-judge-protocol@3.0.0` 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
-当前 WebSocket 协议版本为 2，服务端接受范围为 1–2；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
+当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
+
+## 单题归属与容量契约
+
+single_home_capacity_v1 同时要求协议 3、dataset_replication_v1 和 processBootId。register 成功返回服务端 connectionId；严格模式使用节点独立凭据，不接受共享密钥任意声明 judgeId。基础六项能力及 legacy_local 过渡不因此删除。
+
+capacity_report 使用十进制字符串表达 totalBytes、availableBytes（bavail）、datasetUsedBytes、availableInodes 和 reportSeq。服务端使用接收时间判断新鲜度，报告只能更新当前 connectionId/processBootId/dataVolumeId 的观测，不能改管理员预算。capacity_quote 描述缺失对象、最大临时对象和元数据峰值；capacity_receipt 必须确认写入已停止和临时文件已计入，再原子结算预留。相同 operationId 不允许改变 disposition。
+
+所有题目关联 lane 的任务和结果预留 home 身份（homeJudgeId、homeEpoch、connectionId、processBootId、dataVolumeId）。严格模式的 sync plan 还必须携带 reservationToken、reservedPeakBytes 和 operationId；未完成相应两端运行时验收不得启用。协议类型存在不代表调度、结果 fence 或持久回执已经接入。
 
 ## Canonical Manifest
 

@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { spawn } from 'node:child_process'
 import { createJudgeDatasetManifest, type JudgeDatasetManifest } from '@carits/oi-manager-judge-protocol'
 import { replicatedJudgeData, persistDatasetManifest, planDatasetReplicas, datasetHasReadyReplica, markWriterReplicasStale, activateDatasetReplicas } from '../judge/application/judge-data-replica.service'
 import { hashQualityEvidence } from './problem.quality-hash'
@@ -451,7 +452,7 @@ export async function buildDatasetManifest(problemId: string, slot: TestSetSlot,
 }
 
 async function writeManifest(stagingPath: string, manifest: SlotManifest) {
-  await fs.promises.writeFile(path.join(stagingPath, '.slot-manifest.json'), JSON.stringify(manifest), 'utf8')
+  await durableWriterJson(path.join(stagingPath, '.slot-manifest.json'), manifest)
 }
 
 async function readManifest(stagingPath: string): Promise<SlotManifest> {
@@ -633,174 +634,400 @@ async function queueSlotWriter(params: {
       if (slotRow && !replicatedJudgeData()) await setSlotWriterGate(tx, params.problemId, params.slot, true)
       return tx.problemTestSetWriter.create({data:{
         id:writerId,problemId:params.problemId,slot:params.slot,sourceType:params.source,sourceId:params.sourceId||null,
-        requestedBy:params.requestedBy||null,requestHash,status:'QUEUED',datasetManifestHash:manifest.dataset!.manifestHash,datasetManifest:manifest.dataset as unknown as Prisma.InputJsonValue,stagingPath:path.relative(problemRoot(params.problemId),stagingPath),
+        requestedBy:params.requestedBy||null,requestHash,status:'QUEUED',phaseStartedAt:new Date(),nextCheckAt:new Date(),datasetManifestHash:manifest.dataset!.manifestHash,datasetManifest:manifest.dataset as unknown as Prisma.InputJsonValue,stagingPath:path.relative(problemRoot(params.problemId),stagingPath),
       }})
     },{timeout:15_000})
   } catch(error) {
-    await fs.promises.rm(stagingPath,{recursive:true,force:true}).catch(()=>{})
-    if ((error as any)?.code === 'P2002') return prisma.problemTestSetWriter.findUniqueOrThrow({where:{problemId_slot_requestHash:{problemId:params.problemId,slot:params.slot,requestHash}}})
+    // 提交回包丢失不等于回滚；DB 不可确认时保留 staging，不能删除已入队 Writer 的数据。
+    const committed = await prisma.problemTestSetWriter.findUnique({
+      where: { problemId_slot_requestHash: { problemId: params.problemId, slot: params.slot, requestHash } },
+    })
+    if (committed?.id === writerId) return committed
+    await fs.promises.rm(stagingPath, { recursive: true, force: true }).catch(() => {})
+    if (committed) return committed
     throw error
   }
 }
 
-export async function recoverInterruptedTestSetWriters(now = new Date()) {
-  const staleBefore = new Date(now.getTime() - 2 * 60_000)
-  const writers = await prisma.problemTestSetWriter.findMany({
-    where: { status: 'APPLYING', startedAt: { lte: staleBefore } },
-    orderBy: { startedAt: 'asc' },
-    take: 100,
+const ACTIVE_WRITER_STATUSES = ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] as const
+const WRITER_CHECK_DELAY_MS = 5_000
+const APPLY_LEASE_MS = 120_000
+const writerOrder = [{ requestedAt: 'asc' as const }, { id: 'asc' as const }]
+
+function writerStaging(writer: { id: string; problemId: string; stagingPath: string | null }) {
+  const expected = path.join(stagingRoot(writer.problemId), writer.id)
+  if (!writer.stagingPath || path.resolve(problemRoot(writer.problemId), writer.stagingPath) !== expected) {
+    throw new Error('SLOT_STAGING_INVALID')
+  }
+  return expected
+}
+
+async function writerGateFromHead(tx: Prisma.TransactionClient, problemId: string, slot: TestSetSlot) {
+  const head = await tx.problemTestSetWriter.findFirst({
+    where: { problemId, slot, status: { in: [...ACTIVE_WRITER_STATUSES] } }, orderBy: writerOrder,
   })
-  let recovered = 0
-  let failed = 0
-  for (const writer of writers) {
-    const root = problemRoot(writer.problemId)
-    const staging = path.resolve(root, writer.stagingPath || '')
-    const final = slotDirectory(writer.problemId, writer.slot as TestSetSlot)
-    const backup = `${final}.backup-${writer.id}`
+  const closed = Boolean(head && (!replicatedJudgeData() || ['DRAINING', 'APPLYING'].includes(head.status)))
+  await setSlotWriterGate(tx, problemId, slot, closed)
+}
+
+async function syncDirectory(directory: string) {
+  const handle = await fs.promises.open(directory, 'r')
+  try { await handle.sync() } finally { await handle.close() }
+}
+
+async function durableWriterJson(target: string, value: unknown) {
+  const temporary = target + '.next-' + crypto.randomUUID()
+  const handle = await fs.promises.open(temporary, 'wx', 0o600)
+  try { await handle.writeFile(JSON.stringify(value)); await handle.sync() } finally { await handle.close() }
+  await fs.promises.rename(temporary, target)
+  await syncDirectory(path.dirname(target))
+}
+
+type SlotApplyIdentity = {
+  writerId: string; operationId: string; problemId: string; slot: TestSetSlot
+  baseFencingToken: number; hadFinal: boolean
+}
+async function readApplyIdentity(directory: string): Promise<SlotApplyIdentity | null> {
+  try { return JSON.parse(await fs.promises.readFile(path.join(directory, '.slot-apply.json'), 'utf8')) as SlotApplyIdentity }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+async function directoryExists(target: string): Promise<boolean> {
+  try {
+    const stat = await fs.promises.lstat(target)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('SLOT_DIRECTORY_INVALID')
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+// 租约用于 DB fencing，内核锁防止仍存活的旧操作与恢复器同时 rename；崩溃自动释放。
+async function withWriterFilesystemLock<T>(problemId: string, slot: TestSetSlot, action: () => Promise<T>): Promise<T | null> {
+  const directory = path.join(problemRoot(problemId), '.slot-writer-locks')
+  await fs.promises.mkdir(directory, { recursive: true, mode: 0o700 })
+  await directoryExists(directory)
+  const lock = path.join(directory, slot.toLowerCase() + '.lock')
+  const handle = await fs.promises.open(lock, fs.constants.O_CREAT | fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW, 0o600)
+  await handle.close()
+  const child = spawn('flock', ['--exclusive', '--nonblock', lock, process.execPath, '-e',
+    'process.stdout.write("locked");process.stdin.resume();process.stdin.on("end",()=>process.exit(0))'],
+  { shell: false, stdio: ['pipe', 'pipe', 'ignore'] })
+  const exited = new Promise<void>(resolve => child.once('close', () => resolve()))
+  try {
+    const acquired = await new Promise<boolean>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('exit', code => code === 1 ? resolve(false) : reject(new Error('SLOT_FILESYSTEM_LOCK_FAILED')))
+      child.stdout.once('data', () => resolve(true))
+    })
+    if (!acquired) return null
+    return await action()
+  } finally { child.stdin.end(); await exited }
+}
+
+async function renewApplyLease(writerId: string, operationId: string) {
+  const now = new Date()
+  const changed = await prisma.problemTestSetWriter.updateMany({
+    where: { id: writerId, status: 'APPLYING', applyOperationId: operationId, applyLeaseExpiresAt: { gt: now } },
+    data: { applyLeaseExpiresAt: new Date(now.getTime() + APPLY_LEASE_MS) },
+  })
+  if (changed.count !== 1) throw new Error('WRITER_APPLY_LEASE_LOST')
+}
+
+async function restoreWriterDirectories(writer: { id: string; problemId: string; slot: TestSetSlot; stagingPath: string | null; applyOperationId: string | null }) {
+  const staging = writerStaging(writer)
+  const final = slotDirectory(writer.problemId, writer.slot)
+  const backup = final + '.backup-' + writer.id + (writer.applyOperationId ? '.' + writer.applyOperationId : '')
+  const staged = await directoryExists(staging), installed = await directoryExists(final), saved = await directoryExists(backup)
+  const identity = await readApplyIdentity(staged ? staging : final)
+  if (!writer.applyOperationId) {
+    throw new Error('WRITER_LEGACY_APPLY_UNCERTAIN')
+  }
+  if (!identity || identity.writerId !== writer.id || identity.operationId !== writer.applyOperationId
+    || identity.problemId !== writer.problemId || identity.slot !== writer.slot
+    || !Number.isSafeInteger(identity.baseFencingToken) || identity.baseFencingToken < 0 || typeof identity.hadFinal !== 'boolean') {
+    // identity 写入前崩溃时 staging 原样且无本操作 backup，可以直接重排。
+    if (staged && !saved && !identity) return
+    throw new Error('WRITER_APPLY_IDENTITY_INVALID')
+  }
+  const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: writer.problemId, slot: writer.slot } } })
+  if ((slot?.fencingToken ?? 0) !== identity.baseFencingToken) throw new Error('WRITER_APPLY_COMPENSATION_FENCE_CONFLICT')
+  if (!staged) {
+    if (!installed || identity.hadFinal && !saved) throw new Error('WRITER_APPLY_BACKUP_MISSING')
+    await fs.promises.rename(final, staging)
+    await syncDirectory(path.dirname(final)); await syncDirectory(path.dirname(staging))
+  } else if (saved && installed) throw new Error('WRITER_APPLY_DIRECTORY_UNCERTAIN')
+  if (saved) {
+    await fs.promises.rename(backup, final)
+    await syncDirectory(path.dirname(final))
+  }
+}
+
+async function finishCommittedWriter(writer: { id: string; problemId: string; slot: TestSetSlot; applyOperationId: string | null; datasetManifestHash: string | null }) {
+  if (!writer.applyOperationId) return
+  const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: writer.problemId, slot: writer.slot } } })
+  const identity = await readApplyIdentity(slotDirectory(writer.problemId, writer.slot))
+  if (!slot || !await directoryExists(slotDirectory(writer.problemId, writer.slot)) || !identity) throw new Error('WRITER_COMMITTED_DIRECTORY_UNCERTAIN')
+  // 后续 Writer 已提交时不能把旧清单重新 activate；只收尾本操作的备份。
+  if (identity?.operationId === writer.applyOperationId && slot?.datasetManifestHash === writer.datasetManifestHash && writer.datasetManifestHash) {
+    await activateDatasetReplicas(writer.problemId, writer.slot, writer.datasetManifestHash)
+  }
+  const backup = slotDirectory(writer.problemId, writer.slot) + '.backup-' + writer.id + '.' + writer.applyOperationId
+  if (await directoryExists(backup)) await fs.promises.rm(backup, { recursive: true, force: true })
+  await prisma.problemTestSetWriter.updateMany({
+    where: { id: writer.id, status: 'SUCCEEDED', applyOperationId: writer.applyOperationId },
+    data: { applyLeaseExpiresAt: null },
+  })
+}
+
+export async function recoverInterruptedTestSetWriters(now = new Date()) {
+  const staleBefore = new Date(now.getTime() - APPLY_LEASE_MS)
+  const writers = await prisma.problemTestSetWriter.findMany({
+    where: { OR: [
+      { status: 'APPLYING', applyLeaseExpiresAt: { lte: now } },
+      { status: 'APPLYING', applyOperationId: null, applyLeaseExpiresAt: null, startedAt: { lte: staleBefore } },
+      { status: 'SUCCEEDED', applyLeaseExpiresAt: { not: null }, nextCheckAt: { lte: now } },
+    ] },
+    orderBy: [{ nextCheckAt: 'asc' }, ...writerOrder], take: 100,
+  })
+  let recovered = 0, failed = 0
+  for (const candidate of writers) {
     try {
-      if (!fs.existsSync(staging)) {
-        if (!fs.existsSync(final)) throw new Error('中断写任务缺少 staging 和目标目录')
-        const slotExists = Boolean(await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: writer.problemId, slot: writer.slot } }, select: { problemId: true } }))
-        if (slotExists && !fs.existsSync(backup)) throw new Error('中断写任务缺少原槽位备份，拒绝猜测恢复')
-        await fs.promises.mkdir(path.dirname(staging), { recursive: true })
-        await fs.promises.rename(final, staging)
-        if (fs.existsSync(backup)) await fs.promises.rename(backup, final)
-      }
-      const changed = await prisma.problemTestSetWriter.updateMany({
-        where: { id: writer.id, status: 'APPLYING', startedAt: writer.startedAt },
-        data: { status: 'QUEUED', startedAt: null, errorCode: 'INTERRUPTED_WRITER_RECOVERED', errorMessage: null },
-      })
-      recovered += changed.count
-    } catch (error) {
-      const changed = await prisma.$transaction(async tx => {
-        await acquireProblemMutationLock(tx, writer.problemId)
-        const result = await tx.problemTestSetWriter.updateMany({
-          where: { id: writer.id, status: 'APPLYING' },
-          data: { status: 'FAILED', finishedAt: new Date(), errorCode: 'INTERRUPTED_WRITER_RECOVERY_FAILED', errorMessage: String((error as Error).message).slice(0, 4000) },
+      await withWriterFilesystemLock(candidate.problemId, candidate.slot, async () => {
+        const claimed = await prisma.$transaction(async tx => {
+          await acquireProblemMutationLock(tx, candidate.problemId)
+          const current = await tx.problemTestSetWriter.findUnique({ where: { id: candidate.id } })
+          if (!current || current.status !== candidate.status || current.applyOperationId !== candidate.applyOperationId) return null
+          if (current.status === 'SUCCEEDED') {
+            await tx.problemTestSetWriter.update({ where: { id: current.id }, data: { nextCheckAt: new Date(now.getTime() + WRITER_CHECK_DELAY_MS) } })
+            return current
+          }
+          if (current.applyLeaseExpiresAt && current.applyLeaseExpiresAt > now) return null
+          if (!current.applyOperationId) {
+            if (!current.startedAt || current.startedAt > staleBefore) return null
+            // 默认时间不是阶段证据；旧执行器没有 opID fencing，须先由受控修复确认停止。
+            await tx.problemTestSetWriter.update({ where: { id: current.id }, data: {
+              nextCheckAt: new Date(now.getTime() + WRITER_CHECK_DELAY_MS), errorCode: 'WRITER_LEGACY_APPLY_UNCERTAIN',
+              errorMessage: '旧写入缺少操作身份，须确认原执行进程停止并核对目录后受控修复',
+            } })
+            failed++
+            return null
+          }
+          return tx.problemTestSetWriter.update({
+            where: { id: current.id }, data: { applyLeaseExpiresAt: new Date(now.getTime() + APPLY_LEASE_MS), nextCheckAt: new Date(now.getTime() + WRITER_CHECK_DELAY_MS) },
+          })
         })
-        const pending = await tx.problemTestSetWriter.count({ where: { problemId: writer.problemId, slot: writer.slot, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] } } })
-        const slotRow = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: writer.problemId, slot: writer.slot } } })
-        if (slotRow) await setSlotWriterGate(tx, writer.problemId, writer.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
-        return result
+        if (!claimed) return
+        if (claimed.status === 'SUCCEEDED') { await finishCommittedWriter(claimed); return }
+        try {
+          await restoreWriterDirectories(claimed)
+          const changed = await prisma.$transaction(async tx => {
+            await acquireProblemMutationLock(tx, claimed.problemId)
+            const result = await tx.problemTestSetWriter.updateMany({
+              where: { id: claimed.id, status: 'APPLYING', applyOperationId: claimed.applyOperationId },
+              data: { status: 'QUEUED', phaseStartedAt: now, nextCheckAt: now, applyOperationId: null, applyLeaseExpiresAt: null,
+                errorCode: 'INTERRUPTED_WRITER_RECOVERED', errorMessage: null },
+            })
+            await writerGateFromHead(tx, claimed.problemId, claimed.slot)
+            return result
+          })
+          recovered += changed.count
+        } catch (error) {
+          // 补偿证据不足时保留 APPLYING/gate/现场；不能标终态放后队继续覆盖半目录。
+          await prisma.problemTestSetWriter.updateMany({
+            where: { id: claimed.id, status: 'APPLYING', applyOperationId: claimed.applyOperationId },
+            data: { nextCheckAt: new Date(now.getTime() + WRITER_CHECK_DELAY_MS),
+              errorCode: 'INTERRUPTED_WRITER_RECOVERY_BLOCKED', errorMessage: String((error as Error).message).slice(0, 4000) },
+          })
+          failed++
+        }
       })
-      failed += changed.count
+    } catch {
+      // 单题错误不能中断整个扫描轮次；DB 不可用时不动文件、不开放 gate。
+      failed++
     }
   }
   return { scanned: writers.length, recovered, failed }
 }
 
-export async function processTestSetWriters(filter?: {problemId?: string; slot?: TestSetSlot}) {
-  const queued=await prisma.problemTestSetWriter.findMany({
-    where:{...(filter?.problemId?{problemId:filter.problemId}:{}),...(filter?.slot?{slot:filter.slot}:{}),status:{in:['QUEUED', 'REPLICATING','DRAINING']}},
-    orderBy:{requestedAt:'asc'},take:20,
+async function applyReadyWriter(ready: NonNullable<Awaited<ReturnType<typeof prisma.problemTestSetWriter.findUnique>>>) {
+  const staging = writerStaging(ready), final = slotDirectory(ready.problemId, ready.slot)
+  const operationId = ready.applyOperationId!
+  const backup = final + '.backup-' + ready.id + '.' + operationId
+  let heartbeatFailed = false
+  let heartbeat = Promise.resolve()
+  const timer = setInterval(() => {
+    heartbeat = heartbeat.then(() => renewApplyLease(ready.id, operationId)).catch(() => { heartbeatFailed = true })
+  }, 20_000)
+  timer.unref()
+  try {
+    const manifest = await readManifest(staging)
+    if (manifest.problemId !== ready.problemId || manifest.slot !== ready.slot
+      || manifest.dataset?.manifestHash !== ready.datasetManifestHash) throw new Error('SLOT_STAGING_IDENTITY_INVALID')
+    await renewApplyLease(ready.id, operationId)
+    const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: ready.problemId, slot: ready.slot } } })
+    const identity: SlotApplyIdentity = { writerId: ready.id, operationId, problemId: ready.problemId, slot: ready.slot,
+      baseFencingToken: slot?.fencingToken ?? 0, hadFinal: await directoryExists(final) }
+    await durableWriterJson(path.join(staging, '.slot-apply.json'), identity)
+    await fs.promises.mkdir(path.dirname(final), { recursive: true })
+    if (await directoryExists(backup)) throw new Error('WRITER_APPLY_BACKUP_EXISTS')
+    await renewApplyLease(ready.id, operationId)
+    if (identity.hadFinal) {
+      await fs.promises.rename(final, backup)
+      await syncDirectory(path.dirname(final))
+    }
+    await renewApplyLease(ready.id, operationId)
+    await fs.promises.rename(staging, final)
+    await syncDirectory(path.dirname(final)); await syncDirectory(path.dirname(staging))
+    if (heartbeatFailed) throw new Error('WRITER_APPLY_LEASE_LOST')
+    await prisma.$transaction(async tx => {
+      await acquireProblemMutationLock(tx, ready.problemId)
+      const now = new Date()
+      const latest = await tx.problemTestSetWriter.findUnique({ where: { id: ready.id } })
+      if (latest?.status !== 'APPLYING' || latest.applyOperationId !== operationId
+        || !latest.applyLeaseExpiresAt || latest.applyLeaseExpiresAt <= now) throw new Error('WRITER_APPLY_LEASE_LOST')
+      const head = await tx.problemTestSetWriter.findFirst({
+        where: { problemId: ready.problemId, slot: ready.slot, status: { in: [...ACTIVE_WRITER_STATUSES] } }, orderBy: writerOrder,
+      })
+      const currentSlot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: ready.problemId, slot: ready.slot } } })
+      if (head?.id !== ready.id || (currentSlot?.activeReaderCount ?? 0) > 0) throw new Error('WRITER_APPLY_NOT_HEAD')
+      if ((currentSlot?.fencingToken ?? 0) !== identity.baseFencingToken
+        || manifest.expectedFencingToken != null && (currentSlot?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
+      if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, ready.problemId, ready.slot, manifest.dataset!.manifestHash)) throw new Error('WAITING_FOR_DATA_REPLICA')
+      await writeSlotRows(tx, manifest, path.relative(problemRoot(ready.problemId), final))
+      await tx.problem.update({ where: { id: ready.problemId }, data: {
+        ...(ready.slot === 'STABLE' ? { judgeConfig: manifest.judgeConfig, ...manifest.problemProjection } : {}),
+        testGraphRevision: { increment: 1 },
+      } })
+      await tx.problemTestSetWriter.update({
+        where: { id: ready.id }, data: { status: 'SUCCEEDED', phaseStartedAt: now, finishedAt: now, stagingPath: null, nextCheckAt: now },
+      })
+      await writerGateFromHead(tx, ready.problemId, ready.slot)
+    }, { timeout: 30_000 })
+    // 通知/清理是提交后的可重试收尾，不得将已提交 Writer 改 FAILED 或回滚目录。
+    await finishCommittedWriter(ready).catch(() => {})
+  } catch (error) {
+    const current = await prisma.problemTestSetWriter.findUnique({ where: { id: ready.id } }).catch(() => null)
+    if (!current || current.applyOperationId !== operationId) return
+    if (current.status === 'SUCCEEDED') { await finishCommittedWriter(current).catch(() => {}); return }
+    if (current.status !== 'APPLYING' || !current.applyLeaseExpiresAt || current.applyLeaseExpiresAt <= new Date()) return
+    try {
+      await restoreWriterDirectories(current)
+      await prisma.$transaction(async tx => {
+        await acquireProblemMutationLock(tx, ready.problemId)
+        const retry = (error as Error).message === 'WAITING_FOR_DATA_REPLICA'
+        const now = new Date()
+        const changed = await tx.problemTestSetWriter.updateMany({
+          where: { id: ready.id, status: 'APPLYING', applyOperationId: operationId, applyLeaseExpiresAt: { gt: now } },
+          data: retry
+            ? { status: 'REPLICATING', phaseStartedAt: now, nextCheckAt: new Date(now.getTime() + WRITER_CHECK_DELAY_MS), applyOperationId: null, applyLeaseExpiresAt: null,
+                errorCode: 'WAITING_FOR_DATA_REPLICA', errorMessage: null }
+            : { status: 'FAILED', phaseStartedAt: now, finishedAt: now, applyLeaseExpiresAt: null,
+                errorCode: error instanceof TestSetSlotFenceConflict ? error.code : 'SLOT_WRITE_FAILED', errorMessage: String((error as Error).message).slice(0, 4000) },
+        })
+        if (changed.count && !retry) await markWriterReplicasStale(tx, ready.id)
+        await writerGateFromHead(tx, ready.problemId, ready.slot)
+      })
+    } catch {
+      // DB 结果未知或补偿失败：保留 opID、备份和关闭的 gate，租约后受控恢复。
+    }
+  } finally { clearInterval(timer); await heartbeat }
+}
+
+export async function processTestSetWriters(filter?: { problemId?: string; slot?: TestSetSlot }) {
+  const now = new Date()
+  const queued = await prisma.problemTestSetWriter.findMany({
+    where: { ...(filter?.problemId ? { problemId: filter.problemId } : {}),
+      ...(filter?.slot ? { slot: filter.slot } : {}),
+      ...(!filter?.problemId ? { nextCheckAt: { lte: now } } : {}),
+      status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
+    orderBy: [{ nextCheckAt: 'asc' }, ...writerOrder], take: 20,
   })
   for (const candidate of queued) {
-    const queuedStaging=path.resolve(problemRoot(candidate.problemId),candidate.stagingPath||'')
-    let queuedManifest: SlotManifest
     try {
-      queuedManifest = await readManifest(queuedStaging)
-    } catch (error) {
-      await prisma.$transaction(async tx => {
-        await acquireProblemMutationLock(tx, candidate.problemId)
-        const current = await tx.problemTestSetWriter.findUnique({ where: { id: candidate.id } })
-        if (!current || !['QUEUED', 'REPLICATING', 'DRAINING'].includes(current.status)) return
-        await tx.problemTestSetWriter.update({
-          where: { id: candidate.id },
-          data: {
-            status: 'FAILED',
-            finishedAt: new Date(),
-            errorCode: 'SLOT_STAGING_INVALID',
-            errorMessage: String((error as any)?.message || error),
-          },
-        })
-        const pending = await tx.problemTestSetWriter.count({
-          where: { problemId: candidate.problemId, slot: candidate.slot, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
-        })
-        const slotRow = await tx.problemTestSetSlot.findUnique({
-          where: { problemId_slot: { problemId: candidate.problemId, slot: candidate.slot } },
-        })
-        if (slotRow) await setSlotWriterGate(tx, candidate.problemId, candidate.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
-      }).catch(() => {})
-      await fs.promises.rm(queuedStaging, { recursive: true, force: true }).catch(() => {})
-      continue
-    }
-    if (replicatedJudgeData()) {
-      if (!queuedManifest.dataset) throw new Error('WRITER_DATASET_MANIFEST_MISSING')
-      await planDatasetReplicas(queuedManifest.dataset, candidate.id)
-    }
-    const ready=await prisma.$transaction(async tx=>{
-      await acquireProblemMutationLock(tx,candidate.problemId)
-      const first=await tx.problemTestSetWriter.findFirst({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}},orderBy:{requestedAt:'asc'}})
-      if (!first || first.id!==candidate.id) return null
-      const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:candidate.problemId,slot:candidate.slot}}})
-      if (queuedManifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== queuedManifest.expectedFencingToken) {
-        await tx.problemTestSetWriter.update({where:{id:candidate.id},data:{status:'FAILED',finishedAt:new Date(),errorCode:'TEST_SET_SLOT_FENCE_CONFLICT',errorMessage:'测试数据已变化，排队写入必须重新验证'}})
-        await markWriterReplicasStale(tx, candidate.id)
-        const pending=await tx.problemTestSetWriter.count({where:{problemId:candidate.problemId,slot:candidate.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
-        if (slotRow) await setSlotWriterGate(tx,candidate.problemId,candidate.slot as TestSetSlot,!replicatedJudgeData() && pending>0)
-        return null
-      }
-      if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, candidate.problemId, candidate.slot, queuedManifest.dataset!.manifestHash)) {
-        await tx.problemTestSetWriter.update({ where: { id: candidate.id }, data: { status: 'REPLICATING', startedAt: candidate.startedAt || new Date() } })
-        if (slotRow) await setSlotWriterGate(tx, candidate.problemId, candidate.slot, false)
-        return null
-      }
-      if (slotRow && !slotRow.writerGateClosed) await setSlotWriterGate(tx, candidate.problemId, candidate.slot as TestSetSlot, true)
-      if ((slotRow?.activeReaderCount||0)>0) {
-        await tx.problemTestSetWriter.update({where:{id:candidate.id},data:{status:'DRAINING',startedAt:candidate.startedAt||new Date()}})
-        return null
-      }
-      return tx.problemTestSetWriter.update({where:{id:candidate.id},data:{status:'APPLYING',startedAt:candidate.startedAt||new Date()}})
-    },{timeout:15_000})
-    if (!ready) {
-      const terminal=await prisma.problemTestSetWriter.findUnique({where:{id:candidate.id},select:{status:true}})
-      if (terminal?.status==='FAILED'||terminal?.status==='CANCELLED') await fs.promises.rm(queuedStaging,{recursive:true,force:true}).catch(()=>{})
-      continue
-    }
-    const staging=path.resolve(problemRoot(ready.problemId),ready.stagingPath||'')
-    const final=slotDirectory(ready.problemId,ready.slot as TestSetSlot)
-    const backup=final+'.backup-'+ready.id
-    try {
-      const manifest=await readManifest(staging)
-      await fs.promises.mkdir(path.dirname(final),{recursive:true})
-      await fs.promises.rm(backup,{recursive:true,force:true})
-      if (fs.existsSync(final)) await fs.promises.rename(final,backup)
-      await fs.promises.rename(staging,final)
-      try {
-        await prisma.$transaction(async tx=>{
-          await acquireProblemMutationLock(tx,ready.problemId)
-          const latest=await tx.problemTestSetWriter.findUnique({where:{id:ready.id}})
-          if (latest?.status!=='APPLYING') throw new Error('写任务状态已变化')
-          const slotRow = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: ready.problemId, slot: ready.slot } } })
-          if (manifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
-          if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, ready.problemId, ready.slot, manifest.dataset!.manifestHash)) throw new Error('WAITING_FOR_DATA_REPLICA')
-          await writeSlotRows(tx,manifest,path.relative(problemRoot(ready.problemId),final))
-          await tx.problem.update({
-            where: { id: ready.problemId },
-            data: {
-              ...(ready.slot === 'STABLE' ? { judgeConfig: manifest.judgeConfig, ...manifest.problemProjection } : {}),
-              testGraphRevision: { increment: 1 },
-            },
+      const checked = await withWriterFilesystemLock(candidate.problemId, candidate.slot, async () => {
+        let staging: string, manifest: SlotManifest
+        try {
+          staging = writerStaging(candidate)
+          manifest = await readManifest(staging)
+          if (manifest.problemId !== candidate.problemId || manifest.slot !== candidate.slot
+            || manifest.dataset?.manifestHash !== candidate.datasetManifestHash) throw new Error('SLOT_STAGING_IDENTITY_INVALID')
+        } catch (error) {
+          await prisma.$transaction(async tx => {
+            await acquireProblemMutationLock(tx, candidate.problemId)
+            const changed = await tx.problemTestSetWriter.updateMany({
+              where: { id: candidate.id, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
+              data: { status: 'FAILED', phaseStartedAt: new Date(), finishedAt: new Date(),
+                errorCode: 'SLOT_STAGING_INVALID', errorMessage: String((error as Error).message).slice(0, 4000) },
+            })
+            if (changed.count) await markWriterReplicasStale(tx, candidate.id)
+            await writerGateFromHead(tx, candidate.problemId, candidate.slot)
           })
-          await tx.problemTestSetWriter.update({where:{id:ready.id},data:{status:'SUCCEEDED',finishedAt:new Date(),stagingPath:null}})
-          const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
-          await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
-        },{timeout:30_000})
-      } catch(error) {
-        await fs.promises.rm(final,{recursive:true,force:true}).catch(()=>{})
-        if (fs.existsSync(backup)) await fs.promises.rename(backup,final)
-        throw error
-      }
-      if (manifest.dataset) await activateDatasetReplicas(ready.problemId, ready.slot, manifest.dataset.manifestHash)
-      await fs.promises.rm(backup,{recursive:true,force:true}).catch(()=>{})
-    } catch(error) {
-      await prisma.$transaction(async tx=>{
-        await acquireProblemMutationLock(tx,ready.problemId)
-        await tx.problemTestSetWriter.update({where:{id:ready.id},data:{status:'FAILED',finishedAt:new Date(),errorCode:(error as any)?.code||'SLOT_WRITE_FAILED',errorMessage:String((error as any)?.message||error)}})
-        const pending=await tx.problemTestSetWriter.count({where:{problemId:ready.problemId,slot:ready.slot,status:{in:['QUEUED', 'REPLICATING','DRAINING']}}})
-        const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:ready.problemId,slot:ready.slot}}})
-        if (slotRow) await setSlotWriterGate(tx, ready.problemId, ready.slot as TestSetSlot, !replicatedJudgeData() && pending > 0)
-      }).catch(()=>{})
+          return
+        }
+        // 计划事务之外只读/预同步；失败局限本题，不得影响后续题目扫描。
+        if (replicatedJudgeData()) {
+          if (!manifest.dataset) throw new Error('WRITER_DATASET_MANIFEST_MISSING')
+          await planDatasetReplicas(manifest.dataset, candidate.id)
+        }
+        const ready = await prisma.$transaction(async tx => {
+          await acquireProblemMutationLock(tx, candidate.problemId)
+          const current = await tx.problemTestSetWriter.findUnique({ where: { id: candidate.id } })
+          if (!current || !['QUEUED', 'REPLICATING', 'DRAINING'].includes(current.status)) return null
+          const phaseNow = new Date()
+          await tx.problemTestSetWriter.update({ where: { id: candidate.id },
+            data: { nextCheckAt: new Date(phaseNow.getTime() + WRITER_CHECK_DELAY_MS) } })
+          const head = await tx.problemTestSetWriter.findFirst({
+            where: { problemId: candidate.problemId, slot: candidate.slot, status: { in: [...ACTIVE_WRITER_STATUSES] } }, orderBy: writerOrder,
+          })
+          if (!head || head.id !== candidate.id) return null
+          const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: candidate.problemId, slot: candidate.slot } } })
+          if (manifest.expectedFencingToken != null && (slot?.fencingToken ?? 0) !== manifest.expectedFencingToken) {
+            await tx.problemTestSetWriter.update({ where: { id: candidate.id }, data: {
+              status: 'FAILED', phaseStartedAt: phaseNow, finishedAt: phaseNow,
+              errorCode: 'TEST_SET_SLOT_FENCE_CONFLICT', errorMessage: '测试数据已变化，排队写入必须重新验证',
+            } })
+            await markWriterReplicasStale(tx, candidate.id)
+            await writerGateFromHead(tx, candidate.problemId, candidate.slot)
+            return null
+          }
+          if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, candidate.problemId, candidate.slot, manifest.dataset!.manifestHash)) {
+            await tx.problemTestSetWriter.update({ where: { id: current.id }, data: {
+              status: 'REPLICATING', startedAt: current.startedAt ?? phaseNow,
+              ...(current.status !== 'REPLICATING' ? { phaseStartedAt: phaseNow } : {}),
+            } })
+            await writerGateFromHead(tx, candidate.problemId, candidate.slot)
+            return null
+          }
+          await setSlotWriterGate(tx, candidate.problemId, candidate.slot, true)
+          if ((slot?.activeReaderCount ?? 0) > 0) {
+            await tx.problemTestSetWriter.update({ where: { id: current.id }, data: {
+              status: 'DRAINING', startedAt: current.startedAt ?? phaseNow,
+              ...(current.status !== 'DRAINING' ? { phaseStartedAt: phaseNow } : {}),
+            } })
+            return null
+          }
+          return tx.problemTestSetWriter.update({ where: { id: current.id }, data: {
+            status: 'APPLYING', startedAt: current.startedAt ?? phaseNow, phaseStartedAt: phaseNow,
+            applyOperationId: crypto.randomUUID(), applyLeaseExpiresAt: new Date(phaseNow.getTime() + APPLY_LEASE_MS),
+          } })
+        }, { timeout: 15_000 })
+        if (ready) await applyReadyWriter(ready)
+      })
+      if (checked === null) await prisma.problemTestSetWriter.updateMany({
+        where: { id: candidate.id, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
+        data: { nextCheckAt: new Date(Date.now() + WRITER_CHECK_DELAY_MS) },
+      })
+    } catch (error) {
+      // 下次再检查，不把外部复制/DB 暂时故障当作业务写入失败。
+      await prisma.problemTestSetWriter.updateMany({
+        where: { id: candidate.id, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } },
+        data: { nextCheckAt: new Date(Date.now() + WRITER_CHECK_DELAY_MS),
+          errorCode: 'WRITER_CHECK_DEFERRED', errorMessage: String((error as Error).message).slice(0, 4000) },
+      }).catch(() => {})
     }
   }
 }

@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 196 |
-| Prisma 枚举 | 70 |
+| Prisma 模型 | 197 |
+| Prisma 枚举 | 71 |
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 510 |
+| Referenced environment keys | 513 |
 
 ## HTTP 适配器归属
 
@@ -207,6 +207,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemFeatureDefinition`
 - `ProblemHackAttempt`
 - `ProblemHackConfig`
+- `ProblemJudgeHome`
 - `ProblemJudgeProgram`
 - `ProblemJudgeProgramAuditLog`
 - `ProblemJudgeProgramDraft`
@@ -335,6 +336,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DataProductUpdatePolicy`
 - `DataPurchaseStatus`
 - `JudgeAttemptState`
+- `JudgeCapacityReservationState`
 - `JudgeRunStatus`
 - `JudgeRunType`
 - `ProblemQualityAssessmentStatus`
@@ -597,6 +599,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_CLUSTER_CHECK`
 - `JUDGE_CONTAINER`
 - `JUDGE_DATA_MODE`
+- `JUDGE_HOME_MODE`
+- `JUDGE_NODE_TOKENS_JSON`
 - `JUDGE_PID`
 - `JUDGE_PROJECTION_CHECK`
 - `JUDGE_REPLICA_STATUS_STALE_SECONDS`
@@ -615,6 +619,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `LOAD_REQUESTS`
 - `LOAD_URL`
 - `LOCK_FILE`
+- `LOCK_NAMESPACE`
 - `LOGIN_ACCOUNT_FAILED_MAX`
 - `LOGIN_IP_FAILED_MAX`
 - `LOG_ARCHIVE_CHECKSUM_PATH`

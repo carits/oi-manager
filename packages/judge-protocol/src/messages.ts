@@ -3,6 +3,7 @@
  * 兼容 Hydro OJ 的 ProblemConfigFile
  */
 
+import type { JudgeHomeTaskReference, JudgeCapacityReport, JudgeCapacityQuote, JudgeCapacityReceipt } from './capacity'
 import type { JudgeDatasetIdentity, JudgeDatasetManifest, JudgeDatasetReplicaInventoryEntry, JudgeDatasetSlot } from './dataset'
 import { isSafeDatasetLogicalName } from './dataset'
 
@@ -131,7 +132,8 @@ export function isPortableReplicatedProblemConfig(value: unknown): boolean {
 
 // ==================== 评测请求 ====================
 
-export interface JudgeDatasetTaskReference {
+export interface JudgeHomeBoundTask { home?: JudgeHomeTaskReference }
+export interface JudgeDatasetTaskReference extends JudgeHomeBoundTask {
   /** v2 远程模式必须携带，只能读取本地 READY 副本；任务执行阶段禁止下载。 */
   datasetManifestHash?: string
   /** READY 身份包含 problemId、slot 和 manifestHash，不以 hash 单独匹配。 */
@@ -183,7 +185,7 @@ export interface SubtaskResult {
   cases: JudgeCaseResult[]
 }
 
-export interface JudgeTaskResult {
+export interface JudgeTaskResult extends JudgeHomeBoundTask {
   submissionId: string
   judgeRunId?: string
   judgeAttemptId?: string
@@ -236,7 +238,7 @@ export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   testGraphRevision?: number
 }
 
-export interface HackJudgeTaskResult {
+export interface HackJudgeTaskResult extends JudgeHomeBoundTask {
   hackAttemptId: string
   outcome: 'accepted' | 'rejected' | 'system_error'
   failureStage?: 'input' | 'generator' | 'validator' | 'classifier' | 'standard' | 'checker' | 'baseline' | 'candidate'
@@ -254,7 +256,7 @@ export interface HackJudgeTaskResult {
   retryable?: boolean
 }
 
-export interface DataGenerationRequest {
+export interface DataGenerationRequest extends JudgeHomeBoundTask {
   taskType: 'data_generation'
   jobId: string
   problemId: string
@@ -270,7 +272,7 @@ export interface DataGenerationRequest {
   cases: Array<{ id: string; name: string; args: string[]; seed?: string | null; inputData?: string; profile?: string; params?: Record<string, unknown> }>
 }
 
-export interface DataGenerationResult {
+export interface DataGenerationResult extends JudgeHomeBoundTask {
   jobId: string
   fencingToken: string
   retryable?: boolean
@@ -294,7 +296,7 @@ export interface CandidateEvaluationRequest extends JudgeDatasetTaskReference {
   samples: Array<{ sampleId: string; clusterId: string; weight: number; language: string; source: string; inputFilename?: string | null; outputFilename?: string | null }>
 }
 
-export interface CandidateEvaluationResult {
+export interface CandidateEvaluationResult extends JudgeHomeBoundTask {
   runId: string
   candidateId: string
   fencingToken: string
@@ -309,7 +311,7 @@ export interface CandidateEvaluationResult {
 
 import type { JudgeProgramFixture } from './programs'
 
-export interface JudgeProgramVerificationRequest {
+export interface JudgeProgramVerificationRequest extends JudgeHomeBoundTask {
   taskType: 'judge_program_verification'
   jobId: string
   problemId: string
@@ -334,7 +336,7 @@ export interface JudgeProgramVerificationRequest {
 export type JudgeProgramVerificationOutcome = 'success' | 'user_error' | 'program_error' | 'infrastructure_error'
 export type JudgeProgramVerificationStage = 'compile' | 'protocol' | 'fixture' | 'integration'
 
-export interface JudgeProgramVerificationResult {
+export interface JudgeProgramVerificationResult extends JudgeHomeBoundTask {
   jobId: string
   fencingToken: string
   outcome: JudgeProgramVerificationOutcome
@@ -372,7 +374,7 @@ export interface QualityEvaluationVerificationRequest extends JudgeDatasetTaskRe
   cases: Array<{ key: string; input: string; output: string; expectedSubtaskIds: number[] }>
 }
 
-export interface QualityEvaluationVerificationResult {
+export interface QualityEvaluationVerificationResult extends JudgeHomeBoundTask {
   jobId: string
   fencingToken: string
   retryable?: boolean
@@ -389,7 +391,7 @@ export interface QualityEvaluationVerificationResult {
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
   payload: any
 }
 
@@ -398,6 +400,7 @@ export interface RegisterMessage {
   payload: {
     judgeId: string
     judgeVersion: string
+    processBootId?: string
     protocolVersion: number
     capabilities: string[]
     languages: string[]
@@ -455,12 +458,17 @@ export interface DatasetSyncPlanMessage {
     problemId: string
     slot: JudgeDatasetSlot
     manifest: JudgeDatasetManifest
+    home?: JudgeHomeTaskReference
+    reservationToken?: string
+    reservedPeakBytes?: string
+    operationId?: string
   }
 }
 
 export interface DatasetSyncStatusMessage {
   type: 'dataset_sync_status'
   payload: JudgeDatasetIdentity & {
+    home?: JudgeHomeTaskReference
     replicaId: string
     status: 'syncing' | 'verifying' | 'ready' | 'failed' | 'corrupted'
     transferredBytes: number
@@ -501,6 +509,11 @@ export interface DatasetReplicaControlMessage {
     action: 'activate' | 'stale'
   }
 }
+
+export interface CapacityReportMessage { type: 'capacity_report'; payload: JudgeCapacityReport }
+export interface CapacityQuoteRequestMessage { type: 'capacity_quote_request'; payload: { manifest: JudgeDatasetManifest; home: JudgeHomeTaskReference } }
+export interface CapacityQuoteMessage { type: 'capacity_quote'; payload: JudgeCapacityQuote }
+export interface CapacityReceiptMessage { type: 'capacity_receipt'; payload: JudgeCapacityReceipt }
 
 export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | DatasetReplicaControlMessage
 export type DatasetJudgeMessage = DatasetSyncStatusMessage | DatasetInventoryMessage | DatasetReplicaReportMessage

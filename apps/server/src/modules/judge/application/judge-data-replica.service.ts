@@ -1,10 +1,11 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Prisma } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry } from '@carits/oi-manager-judge-protocol'
-import { isCompatibleJudgeRegistration, supportsDatasetReplication, verifyJudgeDatasetManifest, isDatasetDigest } from '@carits/oi-manager-judge-protocol'
+import { isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
+import { singleHomeMode, withHomeCapacityTransaction } from './judge-home-capacity.service'
 
 type Database = Prisma.TransactionClient
 type Sender = (message: unknown) => void
@@ -22,16 +23,31 @@ export function replicaFreshAfter(now = new Date()) {
   return new Date(now.getTime() - seconds * 1000)
 }
 
-export async function registerReplicaNode(payload: RegisterMessage['payload'], send: Sender) {
+export async function registerReplicaNode(payload: RegisterMessage['payload'], send: Sender, database: PrismaClient = prisma) {
   if (!isCompatibleJudgeRegistration(payload)) throw new Error('JUDGE_PROTOCOL_INCOMPATIBLE')
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(payload.judgeId)) throw new Error('JUDGE_ID_INVALID')
+  if (singleHomeMode() === 'strict' && !supportsSingleHomeCapacity(payload)) throw new Error('JUDGE_HOME_CAPABILITY_REQUIRED')
   if (connections.has(payload.judgeId)) throw new Error('JUDGE_ID_ALREADY_CONNECTED')
-  const connectionId = crypto.randomUUID()
-  await prisma.judgeNode.upsert({
-    where: { judgeId: payload.judgeId },
-    create: { judgeId: payload.judgeId, connectionId, connected: true, runtimeVersion: payload.judgeVersion, protocolVersion: payload.protocolVersion, capabilities: payload.capabilities, lastSeenAt: new Date() },
-    update: { connectionId, connected: true, runtimeVersion: payload.judgeVersion, protocolVersion: payload.protocolVersion, capabilities: payload.capabilities, lastSeenAt: new Date() },
-  })
+  const connectionId = crypto.randomUUID(), now = new Date()
+  await withHomeCapacityTransaction(async tx => {
+    const node = await tx.judgeNode.findUnique({ where: { judgeId: payload.judgeId } })
+    if (node?.connected && node.connectionId && node.lastSeenAt && node.lastSeenAt.getTime() >= now.getTime() - 60_000)
+      throw new Error('JUDGE_ID_ALREADY_CONNECTED')
+    const data = {
+      connectionId, connected: true, processBootId: payload.processBootId ?? null,
+      runtimeVersion: payload.judgeVersion, protocolVersion: payload.protocolVersion, capabilities: payload.capabilities, lastSeenAt: now,
+      capacityReportSeq: 0n, capacityReportedAt: null, reportedConnectionId: null, reportedProcessBootId: null,
+      reportedDataVolumeId: null, reportedDataMount: null, reportedTotalBytes: null,
+      reportedAvailableBytes: null, reportedDatasetUsedBytes: null, reportedAvailableInodes: null,
+      capacityWritable: false, capacityHealthy: false,
+    }
+    if (!node) await tx.judgeNode.create({ data: { judgeId: payload.judgeId, ...data } })
+    else {
+      // 比较旧会话身份；多个 API 实例不能同时取得同一 Judge。
+      const changed = await tx.judgeNode.updateMany({ where: { judgeId: payload.judgeId, connectionId: node.connectionId }, data })
+      if (changed.count !== 1) throw new Error('JUDGE_ID_ALREADY_CONNECTED')
+    }
+  }, database)
   connections.set(payload.judgeId, { connectionId, send, replicates: supportsDatasetReplication(payload) })
   return connectionId
 }
