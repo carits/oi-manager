@@ -77,7 +77,22 @@ export async function acceptHomeCapacityReport(judgeId: string, connectionId: st
   if (report.connectionId !== connectionId) throw new Error('CAPACITY_SESSION_STALE')
   const result = await withHomeCapacityTransaction(async tx => {
     await nodeLock(tx, judgeId)
-    return applyCapacityReport(tx, judgeId, report, now)
+    const accepted = await applyCapacityReport(tx, judgeId, report, now)
+    if (!accepted.accepted) return accepted
+    // 同卷、同 Home 的节点持久凭证证明原占位仍存在；只换授权会话，不释放或减少 R。
+    const resumedReservationCount = report.unsettledReservations.length ? await tx.$executeRaw`
+      UPDATE "ProblemTestSetReplica" replica SET
+        "reservationConnectionId" = ${connectionId}, "reservationProcessBootId" = ${report.processBootId},
+        "reservationReportSeq" = ${BigInt(report.reportSeq)}, "lastProgressAt" = ${now}, "nextCheckAt" = ${now}
+      WHERE replica."judgeId" = ${judgeId} AND replica."reservationDataVolumeId" = ${report.dataVolumeId}
+        AND replica."reservationState" IN ('HELD', 'SETTLING')
+        AND replica."reservationToken" = ANY(${report.unsettledReservations}::text[])
+        AND EXISTS (SELECT 1 FROM "ProblemJudgeHome" home WHERE home."problemId" = replica."problemId"
+          AND home."judgeId" = replica."judgeId" AND home."homeEpoch" = replica."homeEpoch")
+        AND (replica."reservationConnectionId" IS DISTINCT FROM ${connectionId}
+          OR replica."reservationProcessBootId" IS DISTINCT FROM ${report.processBootId})
+    ` : 0
+    return { ...accepted, resumedReservationCount }
   })
   if (!result.accepted) throw new Error(result.reason)
   return result
@@ -168,8 +183,7 @@ export async function settleHomeCapacityReservation(judgeId: string, connectionI
     if (!reportMatchesSession(node, receipt.report)) throw new Error('CAPACITY_SESSION_STALE')
     if (row.reservationState === 'RELEASED') {
       if (row.settledOperationId !== receipt.operationId || row.settledDisposition !== receipt.disposition
-        || row.reservationConnectionId !== connectionId || row.reservationProcessBootId !== receipt.report.processBootId
-        || row.reservationDataVolumeId !== receipt.report.dataVolumeId) throw new Error('CAPACITY_RECEIPT_CONFLICT')
+        || row.reservationDataVolumeId !== receipt.report.dataVolumeId || node.expectedDataVolumeId !== receipt.report.dataVolumeId) throw new Error('CAPACITY_RECEIPT_CONFLICT')
       return { accepted: true as const, reused: true }
     }
     if (row.reservationConnectionId !== connectionId || row.reservationProcessBootId !== receipt.report.processBootId

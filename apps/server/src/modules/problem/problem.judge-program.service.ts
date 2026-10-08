@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import yaml from 'js-yaml'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol } from '@oi-manager/shared'
 import {
   defaultProtocolFor, getJudgeProgramTemplate, isJudgeProgramCombinationAllowed,
@@ -376,24 +377,39 @@ async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: str
   return tx.problemJudgeProgramVersion.findFirst({ where: { id: program.currentVersionId, programId: program.id, problemId, lifecycleStatus: 'active', compileStatus: 'passed' } })
 }
 
-export async function claimJudgeProgramVerificationJob(judgeId: string) {
+export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ProblemJudgeProgramVerificationJob" WHERE status='queued' ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT job.id FROM "ProblemJudgeProgramVerificationJob" job
+      JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
+      WHERE job.status = 'queued'
+      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` })}
+      ORDER BY job."createdAt" ASC FOR UPDATE OF job SKIP LOCKED LIMIT 1
+    `
     if (!rows[0]) return null
     const job = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: rows[0].id }, include: { Program: true, Version: true, FixtureSet: true } })
     if (!job || (job.mode === 'compile' ? job.Version.lifecycleStatus !== 'draft' : job.Version.lifecycleStatus !== 'compiled')) {
       if (job) await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled', errorCode: 'PROGRAM_VERSION_STATE_CONFLICT', errorMessage: '版本状态已变化', finishedAt: new Date() } })
       return null
     }
-    const fencingToken = crypto.randomUUID()
-    const changed = await tx.problemJudgeProgramVerificationJob.updateMany({ where: { id: job.id, status: 'queued' }, data: { status: 'running', judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } } })
-    if (!changed.count) return null
     const problem = await tx.problem.findUnique({ where: { id: job.problemId }, include: { TestSetSlots: { where: { slot: 'EVOLVING' }, select: { judgeConfig: true } } } })
     const problemConfig = yaml.load(problem?.TestSetSlots[0]?.judgeConfig || problem?.judgeConfig || '{}') as any
     const [validator, standard] = job.mode === 'preflight' && ['classifier', 'generator'].includes(job.Program.kind)
       ? await Promise.all([activeVersionForKind(tx, job.problemId, 'validator'), job.Program.kind === 'generator' ? activeVersionForKind(tx, job.problemId, 'standard') : Promise.resolve(null)])
       : [null, null]
+    const home = await captureExecutionHome(tx, {
+      problemId: job.problemId, judgeId, session,
+      languages: [job.Version.language, ...[validator?.language, standard?.language].filter((language): language is string => Boolean(language))],
+    })
+    if (home === null) return null
+    const fencingToken = crypto.randomUUID()
+    const changed = await tx.problemJudgeProgramVerificationJob.updateMany({
+      where: { id: job.id, status: 'queued' },
+      data: { status: 'running', homeIdentity: executionHomeJson(home), judgeId, fencingToken, leaseExpiresAt: new Date(Date.now() + 10 * 60_000), startedAt: new Date(), attemptCount: { increment: 1 } },
+    })
+    if (!changed.count) return null
     return {
+      home,
       taskType: 'judge_program_verification' as const,
       jobId: job.id, problemId: job.problemId, programId: job.programId, versionId: job.versionId, fixtureSetId: job.fixtureSetId, fencingToken,
       mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
@@ -404,10 +420,12 @@ export async function claimJudgeProgramVerificationJob(judgeId: string) {
   })
 }
 
-export async function finalizeJudgeProgramVerificationJob(judgeId: string, payload: any) {
+export async function finalizeJudgeProgramVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
     const job = await tx.problemJudgeProgramVerificationJob.findFirst({ where: { id: String(payload?.jobId || ''), judgeId, fencingToken: String(payload?.fencingToken || ''), status: 'running' }, include: { Version: true, Program: true } })
-    if (!job) return { stale: true }
+    if (!job || !await executionResultOwned(tx, {
+      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, resultHome: payload?.home, session,
+    })) return { stale: true }
     const outcome = String(payload?.outcome || 'infrastructure_error')
     if (outcome === 'infrastructure_error' && job.attemptCount < 3) {
       await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, errorCode: String(payload?.code || 'PROGRAM_INFRA_ERROR'), errorMessage: String(payload?.message || '').slice(0, 4000) } })
@@ -435,8 +453,8 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
   })
 }
 
-export async function recoverJudgeProgramVerificationJobs(judgeId: string) {
-  return prisma.problemJudgeProgramVerificationJob.updateMany({ where: { judgeId, status: 'running' }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+export async function recoverJudgeProgramVerificationJobs(judgeId: string, session?: JudgeExecutionSession) {
+  return prisma.problemJudgeProgramVerificationJob.updateMany({ where: { judgeId, status: 'running', ...executionSessionWhere(session) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string }) {

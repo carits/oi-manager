@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { Prisma } from '@prisma/client'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
@@ -170,13 +172,17 @@ export async function cancelDataGenerationJob(user: JwtPayload, problemId: strin
   })
 }
 
-export async function claimDataGenerationJob(judgeId: string) {
+export async function claimDataGenerationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('candidate-evaluation-global-lane', 0)) IS NULL AS locked`
     const contributionRunning = await tx.problemDataGenerationJob.count({ where: { contribution: true, status: { in: ['running', 'finalizing'] } } })
     const evaluationRunning = await tx.candidateEvaluationRun.count({ where: { status: 'running' } })
     if (contributionRunning >= 1 || evaluationRunning >= 1) return null
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ProblemDataGenerationJob" WHERE status = 'queued' ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT job.id FROM "ProblemDataGenerationJob" job WHERE job.status = 'queued'
+      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session })}
+      ORDER BY job."createdAt" ASC FOR UPDATE OF job SKIP LOCKED LIMIT 1
+    `
     if (!rows[0]) return null
     const job = await tx.problemDataGenerationJob.findUniqueOrThrow({ where: { id: rows[0].id } })
     const classifierVersionId = typeof (job.config as any)?.classifierVersionId === 'string'
@@ -236,6 +242,11 @@ export async function claimDataGenerationJob(judgeId: string) {
       return null
     }
 
+    const home = await captureExecutionHome(tx, {
+      problemId: job.problemId, judgeId, session,
+      languages: [standard!.language, validator!.language, ...[generator?.language, classifier?.language].filter((language): language is string => Boolean(language))],
+    })
+    if (home === null) return null
     const acquired = await acquireTestSetReaderTx(tx, {
       problemId: job.problemId,
       slot: 'EVOLVING',
@@ -248,6 +259,7 @@ export async function claimDataGenerationJob(judgeId: string) {
       where: { id: job.id, status: 'queued' },
       data: {
         status: 'running',
+        homeIdentity: executionHomeJson(home),
         judgeId,
         fencingToken,
         testSetReaderId: acquired.reader.id,
@@ -264,6 +276,7 @@ export async function claimDataGenerationJob(judgeId: string) {
       ? { language: generator.language, source: generator.source, protocol: generator.protocol || 'legacy-args-v1' }
       : null)
     return {
+      home,
       taskType: 'data_generation' as const,
       jobId: job.id,
       problemId: job.problemId,
@@ -292,21 +305,35 @@ export async function claimDataGenerationJob(judgeId: string) {
   })
 }
 
-export async function finalizeDataGenerationJob(judgeId: string, payload: any) {
-  const job = await prisma.problemDataGenerationJob.findFirst({ where: { id: String(payload?.jobId || ''), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
-  if (!job) return { stale: true }
-  const claimed = await prisma.problemDataGenerationJob.updateMany({
-    where: { id: job.id, status: 'running', judgeId, fencingToken: job.fencingToken },
-    data: { status: 'finalizing' },
+export async function finalizeDataGenerationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
+  const job = await prisma.$transaction(async tx => {
+    const job = await tx.problemDataGenerationJob.findFirst({ where: { id: String(payload?.jobId || ''), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
+    if (!job || !await executionResultOwned(tx, {
+      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, resultHome: payload?.home, session,
+    })) return null
+    const claimed = await tx.problemDataGenerationJob.updateMany({
+      where: { id: job.id, status: 'running', judgeId, fencingToken: job.fencingToken },
+      data: { status: 'finalizing' },
+    })
+    return claimed.count === 1 ? job : null
   })
-  if (claimed.count !== 1) return { stale: true }
+  if (!job) return { stale: true }
+  const assertOwned = async (tx: Prisma.TransactionClient) => {
+    const current = await tx.problemDataGenerationJob.findFirst({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken } })
+    if (!current || !await executionResultOwned(tx, { problemId: job.problemId, judgeId, storedHome: current.homeIdentity, resultHome: payload?.home, session })) {
+      throw new Error('JUDGE_TASK_SESSION_STALE')
+    }
+  }
   const candidatesToEvaluate: string[] = []
   try {
     for (const result of Array.isArray(payload?.cases) ? payload.cases : []) {
       const current = await prisma.problemDataGenerationCase.findFirst({ where: { id: String(result.id), jobId: job.id } })
       if (!current) continue
       if (result.status !== 'validated') {
-        await prisma.problemDataGenerationCase.update({ where: { id: current.id }, data: { status: result.failureStage === 'deduplication' ? 'duplicate' : 'failed', failureStage: result.failureStage || 'unknown', message: String(result.message || '').slice(0, 4000), generatorTimeMs: result.generatorTimeMs, validatorTimeMs: result.validatorTimeMs, standardTimeMs: result.standardTimeMs, inputSha256: result.failureStage === 'deduplication' && result.inputData ? crypto.createHash('sha256').update(String(result.inputData)).digest('hex') : null } })
+        await prisma.$transaction(async tx => {
+          await assertOwned(tx)
+      await tx.problemDataGenerationCase.update({ where: { id: current.id }, data: { status: result.failureStage === 'deduplication' ? 'duplicate' : 'failed', failureStage: result.failureStage || 'unknown', message: String(result.message || '').slice(0, 4000), generatorTimeMs: result.generatorTimeMs, validatorTimeMs: result.validatorTimeMs, standardTimeMs: result.standardTimeMs, inputSha256: result.failureStage === 'deduplication' && result.inputData ? crypto.createHash('sha256').update(String(result.inputData)).digest('hex') : null } })
+        })
         continue
       }
       const input = Buffer.from(String(result.inputData || '')), output = Buffer.from(String(result.outputData || ''))
@@ -327,22 +354,26 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any) {
             : !eligibleSubtask
             ? 'awaiting_corpus'
             : 'awaiting_evaluator'
-        const admitted = await createAdmittedCandidate({ problemId: job.problemId, createdBy: job.createdBy, contributionOrganizationId: job.contributionOrganizationId, source: (job.config as any)?.sourceMode === 'generator' ? 'generator' : 'direct_data', targetRole: job.targetRole as 'official' | 'hack_gate', baseSlot: 'EVOLVING', baseGraphHash: job.baseTestSetGraphHash, baseFencingToken: job.baseTestSetFencingToken, input, output, inputFileName: `candidate_${current.id}.in`, outputFileName: `candidate_${current.id}.out`, standardVersionId: job.standardVersionId, validatorVersionId: job.validatorVersionId, classifierVersionId: (job.config as any)?.classifierVersionId || null, generatorVersionId: job.generatorVersionId, affectedSubtaskIds, status: 'ADMITTED', evaluationStage, provenance: { protocol: (job.config as any)?.generator?.protocol || null, context: (job.config as any)?.cases?.[current.orderIndex] || null, standardVersionId: job.standardVersionId, validatorVersionId: job.validatorVersionId, classifierVersionId: (job.config as any)?.classifierVersionId || null, generatorVersionId: job.generatorVersionId, timings: { generatorMs: result.generatorTimeMs || 0, validatorMs: result.validatorTimeMs || 0, standardMs: result.standardTimeMs || 0 }, inputSha256: inputObject.sha256, outputSha256: outputObject.sha256 } })
+        const admitted = await createAdmittedCandidate({ beforeCreate: assertOwned, problemId: job.problemId, createdBy: job.createdBy, contributionOrganizationId: job.contributionOrganizationId, source: (job.config as any)?.sourceMode === 'generator' ? 'generator' : 'direct_data', targetRole: job.targetRole as 'official' | 'hack_gate', baseSlot: 'EVOLVING', baseGraphHash: job.baseTestSetGraphHash, baseFencingToken: job.baseTestSetFencingToken, input, output, inputFileName: `candidate_${current.id}.in`, outputFileName: `candidate_${current.id}.out`, standardVersionId: job.standardVersionId, validatorVersionId: job.validatorVersionId, classifierVersionId: (job.config as any)?.classifierVersionId || null, generatorVersionId: job.generatorVersionId, affectedSubtaskIds, status: 'ADMITTED', evaluationStage, provenance: { protocol: (job.config as any)?.generator?.protocol || null, context: (job.config as any)?.cases?.[current.orderIndex] || null, standardVersionId: job.standardVersionId, validatorVersionId: job.validatorVersionId, classifierVersionId: (job.config as any)?.classifierVersionId || null, generatorVersionId: job.generatorVersionId, timings: { generatorMs: result.generatorTimeMs || 0, validatorMs: result.validatorTimeMs || 0, standardMs: result.standardTimeMs || 0 }, inputSha256: inputObject.sha256, outputSha256: outputObject.sha256 } })
         duplicateCandidate = admitted.duplicate
         candidateId = admitted.duplicate ? null : admitted.candidate.id
         if (candidateId && evaluationStage === 'awaiting_evaluator') candidatesToEvaluate.push(candidateId)
       }
-      await prisma.problemDataGenerationCase.update({ where: { id: current.id }, data: {
+      await prisma.$transaction(async tx => {
+        await assertOwned(tx)
+        return tx.problemDataGenerationCase.update({ where: { id: current.id }, data: {
         status: duplicateCandidate ? 'duplicate' : 'validated', inputObjectId: inputObject.id, outputObjectId: outputObject.id,
         inputSha256: inputObject.sha256, outputSha256: outputObject.sha256, inputSize: input.length, outputSize: output.length,
         inputPreview: input.toString('utf8').slice(0, 8192), outputPreview: output.toString('utf8').slice(0, 8192),
         generatorTimeMs: result.generatorTimeMs, validatorTimeMs: result.validatorTimeMs, standardTimeMs: result.standardTimeMs,
         candidateId, failureStage: duplicateCandidate ? 'deduplication' : null, message: duplicateCandidate ? '与现有候选或正式测试数据完全重复' : (result.classificationMessage || null),
       } })
+      })
     }
     const cases = await prisma.problemDataGenerationCase.findMany({ where: { jobId: job.id } })
     const actual = job.reservedCredits ? usageCredits({ executions: cases.length * 4, cpuMs: cases.reduce((sum, item) => sum + (item.generatorTimeMs || 0) + (item.validatorTimeMs || 0) + (item.standardTimeMs || 0), 0), generatedBytes: cases.reduce((sum, item) => sum + (item.inputSize || 0) + (item.outputSize || 0), 0) }) : 0
     await prisma.$transaction(async tx => {
+      await assertOwned(tx)
       const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken }, data: { status: 'completed', judgeId: null, testSetReaderId: null, leaseExpiresAt: null, finishedAt: new Date() } })
       if (!changed.count) throw new Error('数据生成任务终态已变化')
       if (job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: job.id, reserved: job.reservedCredits, actual, metadata: { status: 'completed' } })
@@ -351,7 +382,9 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any) {
     for (const candidateId of candidatesToEvaluate) await queueCandidateEvaluation(candidateId).catch(() => undefined)
     return { stale: false }
   } catch (error) {
+    if (error instanceof Error && error.message === 'JUDGE_TASK_SESSION_STALE') return { stale: true }
     await prisma.$transaction(async tx => {
+      await assertOwned(tx)
       const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken }, data: { status: 'failed', errorCode: 'GENERATION_PERSIST_FAILED', errorMessage: String((error as Error).message).slice(0, 4000), judgeId: null, testSetReaderId: null, leaseExpiresAt: null, finishedAt: new Date() } })
       if (changed.count && job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: job.id, reserved: job.reservedCredits, actual: Math.min(job.reservedCredits, 1), metadata: { status: 'failed' } })
     })

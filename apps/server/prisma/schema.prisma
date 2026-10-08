@@ -1367,6 +1367,7 @@ model ProblemJudgeProgramFixtureSet {
 }
 
 model ProblemJudgeProgramVerificationJob {
+  homeIdentity               Json?
   id             String                        @id
   problemId      String
   programId      String
@@ -1417,6 +1418,7 @@ model ProblemJudgeProgramAuditLog {
 }
 
 model ProblemDataGenerationJob {
+  homeIdentity               Json?
   id                         String                      @id
   problemId                  String
   createdBy                  String
@@ -1489,6 +1491,7 @@ model ProblemDataGenerationCase {
 }
 
 model ProblemHackAttempt {
+  homeIdentity               Json?
   id                         String                 @id
   problemId                  String
   userId                     String
@@ -1673,6 +1676,7 @@ model WrongCorpusRevision {
 }
 
 model QualityEvaluationJob {
+  verificationHomeIdentity   Json?
   id                         String                     @id
   problemId                  String
   slot                       ProblemTestSetSlotKind
@@ -1987,6 +1991,7 @@ model BugCategory {
 }
 
 model CandidateEvaluationRun {
+  homeIdentity               Json?
   id               String                @id
   candidateId      String
   problemId        String
@@ -3212,6 +3217,7 @@ model JudgeRun {
 }
 
 model JudgeAttempt {
+  homeIdentity               Json?
   id                String            @id
   judgeRunId        String
   attemptNumber     Int

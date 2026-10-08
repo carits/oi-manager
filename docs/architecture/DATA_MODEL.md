@@ -24,6 +24,19 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 | 私信 | 好友、拉黑、会话、单调消息序号、持久事件、举报证据和版本化表情包 |
 | 文件、AI 与运维 | 内容寻址 Blob/File、AI Token 账本、迁移和平台审计事实 |
 
+## Judge 执行归属快照
+
+JudgeAttempt、ProblemHackAttempt、ProblemDataGenerationJob、CandidateEvaluationRun 和
+ProblemJudgeProgramVerificationJob 增加可空 homeIdentity；
+QualityEvaluationJob 使用 verificationHomeIdentity。它们记录一次执行实际领取时的五项身份，
+不替代题目的唯一 ProblemJudgeHome，也不是客户端指定归属的入口。
+数据库校验 JSON 字段完整性和正整数 epoch；观察模式未绑定执行仍为空，不伪造 Home。
+
+追加迁移 20261009121500_judge_task_home_identity 定义执行身份字段与约束。
+追加迁移 20261009122000_quality_slot_input_guard 修复质量任务输入不可变触发器：
+使用实际 slot 和 graphHash，不再引用已经删除的 revisionId；输入快照和完成证据仍不可修改。
+两个迁移目前只在独立测试库演练，尚未执行正式库迁移；历史迁移及其校验摘要不改。
+
 ## 身份与授权
 
 ```mermaid

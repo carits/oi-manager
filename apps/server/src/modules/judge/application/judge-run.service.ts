@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
 import { replicatedJudgeData, replicaFreshAfter } from './judge-data-replica.service'
 import {
   JudgeAttemptState,
@@ -21,6 +23,7 @@ export interface CreateQueuedSubmissionOptions {
 }
 
 export interface ClaimedSubmissionLifecycle {
+  home?: JudgeHomeTaskReference
   submissionId: number
   problemInternalId: string
   trainingSessionProblemId: string | null
@@ -164,7 +167,7 @@ export async function createQueuedSubmissionWithRun(
 }
 
 /** Claim the next physical attempt without mutating Submission result mirrors. */
-export async function claimNextQueuedSubmission(judgeId: string): Promise<ClaimedSubmissionLifecycle | null> {
+export async function claimNextQueuedSubmission(judgeId: string, session?: JudgeExecutionSession): Promise<ClaimedSubmissionLifecycle | null> {
   return prisma.$transaction(async tx => {
     const candidates = await tx.$queryRaw<Array<{
       submissionId: number
@@ -183,6 +186,8 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
         AND submission."currentJudgeRunId" = run.id
         AND submission."problemInternalId" IS NOT NULL
         AND (submission."submitMethod" IN ('local', 'demo_scenario') OR submission.oj = 'carits')
+        ${executionHomePredicate({ problem: Prisma.sql`submission."problemInternalId"`, judgeId, session,
+          slot: Prisma.sql`run."testSetSlot"`, manifest: Prisma.sql`run."testSetManifestHash"`, language: Prisma.sql`submission.language` })}
         AND (NOT ${replicatedJudgeData()} OR EXISTS (
           SELECT 1 FROM "ProblemTestSetReplica" replica
           JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
@@ -202,6 +207,13 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
     const candidate = candidates[0]
     if (!candidate) return null
 
+    const queued = await tx.judgeRun.findUniqueOrThrow({ where: { id: candidate.judgeRunId }, include: { Submission: true } })
+    const home = await captureExecutionHome(tx, {
+      problemId: queued.Submission.problemInternalId!, judgeId, session,
+      dataset: queued.testSetSlot ? { slot: queued.testSetSlot, manifestHash: queued.testSetManifestHash } : undefined,
+      languages: [queued.Submission.language],
+    })
+    if (home === null) return null
     const now = new Date()
     assertJudgeAttemptTransition('QUEUED', 'CLAIMED')
     const claimed = await tx.judgeAttempt.updateMany({
@@ -213,6 +225,7 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
       },
       data: {
         state: 'CLAIMED',
+        homeIdentity: executionHomeJson(home),
         judgeId,
         claimedAt: now,
         leaseUntil: new Date(now.getTime() + 5 * 60_000),
@@ -253,6 +266,7 @@ export async function claimNextQueuedSubmission(judgeId: string): Promise<Claime
     })
     if (!submission.problemInternalId) throw new Error('Queued local submission has no internal problem')
     return {
+      home,
       submissionId: submission.id,
       problemInternalId: submission.problemInternalId,
       trainingSessionProblemId: submission.trainingSessionProblemId,
@@ -281,6 +295,8 @@ export async function finalizeOwnedJudgeAttempt(input: {
   judgeAttemptId: string
   fencingToken: string
   judgeId: string
+  home?: JudgeHomeTaskReference
+  session?: JudgeExecutionSession
   projection: JudgeResultProjection
   performance?: {
     resultReceivedAt: Date
@@ -290,6 +306,14 @@ export async function finalizeOwnedJudgeAttempt(input: {
   }
 }) {
   const finalized = await prisma.$transaction(async tx => {
+    const owned = await tx.judgeAttempt.findFirst({
+      where: { id: input.judgeAttemptId, judgeRunId: input.judgeRunId, fencingToken: input.fencingToken, judgeId: input.judgeId, state: 'RUNNING' },
+      include: { JudgeRun: { include: { Submission: true } } },
+    })
+    if (!owned || !await executionResultOwned(tx, {
+      problemId: owned.JudgeRun.Submission.problemInternalId!, judgeId: input.judgeId,
+      storedHome: owned.homeIdentity, resultHome: input.home, session: input.session,
+    })) return null
     assertJudgeAttemptTransition('RUNNING', 'FINALIZING')
     const finalizing = await tx.judgeAttempt.updateMany({
       where: {
@@ -389,7 +413,7 @@ export async function finalizeOwnedJudgeAttempt(input: {
 
 async function retryAttemptTransaction(
   tx: Prisma.TransactionClient,
-  input: { submissionId: number; judgeAttemptId?: string; judgeId?: string; reason: string },
+  input: { submissionId: number; judgeAttemptId?: string; judgeId?: string; reason: string; home?: JudgeHomeTaskReference; session?: JudgeExecutionSession },
 ) {
   const submission = await tx.submission.findUnique({
     where: { id: input.submissionId },
@@ -405,6 +429,10 @@ async function retryAttemptTransaction(
   if (input.judgeAttemptId && attempt.id !== input.judgeAttemptId) return false
   if (input.judgeId && attempt.judgeId !== input.judgeId) return false
   if (!ACTIVE_ATTEMPT_STATES.includes(attempt.state)) return false
+  if (input.session && !await executionResultOwned(tx, {
+    problemId: submission.problemInternalId!, judgeId: input.judgeId || '',
+    storedHome: attempt.homeIdentity, resultHome: input.home, session: input.session,
+  })) return false
 
   const now = new Date()
   assertJudgeAttemptTransition(attempt.state, 'INFRA_ERROR')
@@ -441,6 +469,8 @@ export async function retryOwnedJudgeAttempt(input: {
   submissionId: number
   judgeAttemptId?: string
   judgeId?: string
+  home?: JudgeHomeTaskReference
+  session?: JudgeExecutionSession
   reason: string
 }) {
   return prisma.$transaction(tx => retryAttemptTransaction(tx, input))

@@ -5,6 +5,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import type { JwtPayload } from '@oi-manager/shared'
 import { Prisma } from '@prisma/client'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, verificationSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
@@ -458,7 +459,7 @@ function parseQualityInput(value: Prisma.JsonValue): QualityInputSnapshot {
   return value as unknown as QualityInputSnapshot
 }
 
-export async function claimQualityVerificationJob(judgeId: string) {
+export async function claimQualityVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
     await tx.qualityEvaluationJob.updateMany({
       where: { verificationStatus: 'running', verificationLeaseExpiresAt: { lte: new Date() }, verificationAttempts: { lt: 3 } },
@@ -497,6 +498,8 @@ export async function claimQualityVerificationJob(judgeId: string) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT job.id FROM "QualityEvaluationJob" job
       WHERE job.status = 'QUEUED' AND job."verificationStatus" = 'pending'
+      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session,
+        slot: Prisma.sql`job.slot`, manifest: Prisma.sql`job."inputSnapshot"->'testSet'->>'datasetManifestHash'` })}
       ${locality}
       ORDER BY job."queuedAt" ASC
       FOR UPDATE OF job SKIP LOCKED LIMIT 1
@@ -546,6 +549,12 @@ export async function claimQualityVerificationJob(judgeId: string) {
       })
       return null
     }
+    const home = await captureExecutionHome(tx, {
+      problemId: job.problemId, judgeId, session,
+      dataset: { slot: job.slot, manifestHash: input.testSet.datasetManifestHash ?? null },
+      languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : [])],
+    })
+    if (home === null) return null
     const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 60 * 60_000) })
     if (held && (held.slot.graphHash !== job.graphHash || held.slot.fencingToken !== input.testSet.fencingToken)) {
       await releaseTestSetReaderTx(tx, held.reader.id)
@@ -560,6 +569,7 @@ export async function claimQualityVerificationJob(judgeId: string) {
       where: { id: job.id, status: 'QUEUED', verificationStatus: 'pending' },
       data: {
         verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken,
+        verificationHomeIdentity: executionHomeJson(home),
         verificationLeaseExpiresAt: new Date(Date.now() + 60 * 60_000), verificationAttempts: { increment: 1 }, testSetReaderId: held?.reader.id || null,
       },
     })
@@ -579,6 +589,7 @@ export async function claimQualityVerificationJob(judgeId: string) {
       }
     }
     return {
+      home,
       taskType: 'quality_evaluation_verification' as const,
       jobId: job.id,
       problemId: job.problemId,
@@ -595,7 +606,7 @@ export async function claimQualityVerificationJob(judgeId: string) {
   })
 }
 
-export async function finalizeQualityVerificationJob(judgeId: string, payload: any) {
+export async function finalizeQualityVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   const jobId = String(payload?.jobId || '')
   const fencingToken = String(payload?.fencingToken || '')
   if (!jobId || !fencingToken) return false
@@ -603,7 +614,9 @@ export async function finalizeQualityVerificationJob(judgeId: string, payload: a
   if (!payload?.retryable && !['passed', 'not_ready', 'critical'].includes(String(report.outcome || ''))) throw new Error('QUALITY_VERIFICATION_REPORT_INVALID')
   return prisma.$transaction(async tx => {
     const job = await tx.qualityEvaluationJob.findFirst({ where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken } })
-    if (!job) return false
+    if (!job || !await executionResultOwned(tx, {
+      problemId: job.problemId, judgeId, storedHome: job.verificationHomeIdentity, resultHome: payload?.home, session,
+    })) return false
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken },
       data: payload?.retryable
@@ -615,11 +628,11 @@ export async function finalizeQualityVerificationJob(judgeId: string, payload: a
   })
 }
 
-export async function recoverQualityVerificationJobs(judgeId: string) {
+export async function recoverQualityVerificationJobs(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
-    const jobs = await tx.qualityEvaluationJob.findMany({ where: { status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId }, select: { id: true, testSetReaderId: true } })
+    const jobs = await tx.qualityEvaluationJob.findMany({ where: { status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, ...verificationSessionWhere(session) }, select: { id: true, testSetReaderId: true } })
     const result = await tx.qualityEvaluationJob.updateMany({
-      where: { status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId },
+      where: { status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, ...verificationSessionWhere(session) },
       data: { verificationStatus: 'pending', verificationJudgeId: null, verificationFencingToken: null, verificationLeaseExpiresAt: null, testSetReaderId: null },
     })
     for (const job of jobs) if (job.testSetReaderId) await releaseTestSetReaderTx(tx, job.testSetReaderId)

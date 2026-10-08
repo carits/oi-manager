@@ -2,14 +2,18 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry } from '@carits/oi-manager-judge-protocol'
-import { isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest } from '@carits/oi-manager-judge-protocol'
+import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry, JudgeCapacityQuote, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
+import { isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
-import { singleHomeMode, withHomeCapacityTransaction } from './judge-home-capacity.service'
+import { singleHomeMode, withHomeCapacityTransaction, planSingleHomeDataset, increaseHomeCapacityReservation } from './judge-home-capacity.service'
+import { parseExecutionHome } from './judge-home-execution.service'
+import { nodeCapacityEligible } from './judge-home-capacity.policy'
 
 type Database = Prisma.TransactionClient
 type Sender = (message: unknown) => void
 const connections = new Map<string, { connectionId: string; send: Sender; replicates: boolean }>()
+const capacityQuotes = new Map<string, JudgeCapacityQuote>()
+const quoteKey = (judgeId: string, manifestHash: string) => JSON.stringify([judgeId, manifestHash])
 
 export function replicatedJudgeData() {
   const mode = process.env.JUDGE_DATA_MODE || 'legacy_local'
@@ -63,6 +67,7 @@ export async function disconnectReplicaNode(judgeId: string, connectionId: strin
 
 export async function planDatasetReplicas(manifest: JudgeDatasetManifest, writerId?: string) {
   if (!await verifyJudgeDatasetManifest(manifest)) throw new Error('DATASET_MANIFEST_INVALID')
+  if (singleHomeMode() === 'strict') { await dispatchHomeDataset(manifest, writerId); return }
   // 放置一经选定就保持稳定；重复扫描和节点重连不能扩散为全节点复制。
   await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dataset-placement:' + manifest.manifestHash}))`
@@ -112,7 +117,7 @@ export async function judgeCanReadDataset(tx: Database, judgeId: string, problem
 const STATUS = { missing: 'PLANNED', syncing: 'SYNCING', verifying: 'VERIFYING', ready: 'READY', failed: 'FAILED', corrupted: 'CORRUPTED', stale: 'STALE' } as const
 export async function acceptReplicaStatus(judgeId: string, connectionId: string, payload: unknown) {
   if (!payload || typeof payload !== 'object') throw new Error('REPLICA_STATUS_INVALID')
-  const item = payload as JudgeDatasetReplicaInventoryEntry & { errorCode?: string }
+  const item = payload as JudgeDatasetReplicaInventoryEntry & { errorCode?: string; home?: JudgeHomeTaskReference }
   if (!Object.prototype.hasOwnProperty.call(STATUS, item.status)) throw new Error('REPLICA_STATUS_INVALID')
   if (typeof item.replicaId !== 'string' || typeof item.manifestHash !== 'string') throw new Error('REPLICA_IDENTITY_INVALID')
   const verified = item.verifiedObjectCount ?? 0, transferred = item.transferredBytes ?? 0
@@ -121,14 +126,28 @@ export async function acceptReplicaStatus(judgeId: string, connectionId: string,
     const node = await tx.judgeNode.findFirst({ where: { judgeId, connectionId, connected: true } })
     if (!node) throw new Error('REPLICA_SESSION_STALE')
     const replica = await tx.problemTestSetReplica.findFirst({ where: { id: item.replicaId, judgeId, manifestHash: item.manifestHash } })
-    if (!replica) throw new Error('REPLICA_NOT_OWNED')
+    if (!replica || item.problemId !== replica.problemId || item.slot !== replica.slot) throw new Error('REPLICA_NOT_OWNED')
+    const home = parseExecutionHome(item.home)
+    if (replica.homeEpoch !== null) {
+      const assigned = await tx.problemJudgeHome.findUnique({ where: { problemId: replica.problemId } })
+      if (!home || !assigned || home.homeJudgeId !== judgeId || home.homeEpoch !== assigned.homeEpoch.toString()
+        || home.homeEpoch !== replica.homeEpoch.toString() || assigned.judgeId !== judgeId
+        || home.connectionId !== connectionId || home.processBootId !== node.processBootId
+        || home.dataVolumeId !== node.expectedDataVolumeId || home.dataVolumeId !== node.reportedDataVolumeId)
+        throw new Error('REPLICA_SESSION_STALE')
+    } else if (singleHomeMode() === 'strict') throw new Error('REPLICA_HOME_REQUIRED')
     if (verified > replica.expectedObjectCount || BigInt(transferred) > replica.expectedBytes) throw new Error('REPLICA_COUNTER_INVALID')
     if (item.status === 'ready' && verified !== replica.expectedObjectCount) throw new Error('REPLICA_READY_INCOMPLETE')
     // 旧 Writer 的迟到 READY 只能更新缓存，不能重新取得调度资格。
     const status = replica.status === 'STALE' || replica.status === 'CANCELLED' ? replica.status : STATUS[item.status]
     return tx.problemTestSetReplica.update({ where: { id: replica.id }, data: {
       status, verifiedObjectCount: verified, transferredBytes: BigInt(transferred), heartbeatAt: new Date(),
-      readyAt: status === 'READY' ? new Date() : replica.readyAt,
+      readyAt: status === 'READY' ? new Date() : null,
+      ...(replica.homeEpoch !== null ? {
+        readyConnectionId: status === 'READY' ? connectionId : null,
+        readyProcessBootId: status === 'READY' ? home!.processBootId : null,
+        readyDataVolumeId: status === 'READY' ? home!.dataVolumeId : null,
+      } : {}),
       errorCode: typeof item.errorCode === 'string' && /^[A-Z0-9_]{1,80}$/.test(item.errorCode) ? item.errorCode : null,
     } })
   })
@@ -140,6 +159,10 @@ export async function dispatchReplicaPlans() {
   const current = await prisma.problemTestSetSlot.findMany({ where: { datasetManifestHash: { not: null } }, select: { datasetManifestHash: true } })
   for (const slot of current) {
     const manifest = await readDatasetManifest(slot.datasetManifestHash!)
+    if (singleHomeMode() === 'strict') {
+      await dispatchHomeDataset(manifest)
+      continue
+    }
     await planDatasetReplicas(manifest)
     const replicas = await prisma.problemTestSetReplica.findMany({ where: { problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash } })
     for (const replica of replicas) {
@@ -152,6 +175,10 @@ export async function dispatchReplicaPlans() {
   for (const writer of writers) {
     if (!writer.datasetManifest) continue
     const manifest = writer.datasetManifest as unknown as JudgeDatasetManifest
+    if (singleHomeMode() === 'strict') {
+      await dispatchHomeDataset(manifest, writer.id)
+      continue
+    }
     await planDatasetReplicas(manifest, writer.id)
     const replicas = await prisma.problemTestSetReplica.findMany({ where: { writerId: writer.id, status: { in: ['PLANNED', 'SYNCING', 'VERIFYING', 'FAILED', 'CORRUPTED'] } } })
     for (const replica of replicas) {
@@ -187,11 +214,26 @@ export async function reconcileReplicaInventory(judgeId: string, connectionId: s
   for (const item of entries) {
     if (ids.has(item.replicaId)) throw new Error('REPLICA_INVENTORY_DUPLICATE')
     ids.add(item.replicaId)
-    await acceptReplicaStatus(judgeId, connectionId, item)
+    // 库存只对账缓存；严格 READY 必须由带原 Home 身份的同步回报确认。
+    if (singleHomeMode() !== 'strict') await acceptReplicaStatus(judgeId, connectionId, item)
+    else if (item.status === 'ready') {
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${judgeId} FOR SHARE`
+        const node = await tx.judgeNode.findFirst({ where: { judgeId, connectionId, connected: true } })
+        if (!node || !node.processBootId || !node.expectedDataVolumeId
+          || node.expectedDataVolumeId !== node.reportedDataVolumeId) return
+        const replica = await tx.problemTestSetReplica.findFirst({ where: {
+          id: item.replicaId, judgeId, manifestHash: item.manifestHash, status: 'READY',
+          readyConnectionId: connectionId, readyProcessBootId: node.processBootId, readyDataVolumeId: node.expectedDataVolumeId,
+        } })
+        if (replica?.homeEpoch !== null && replica && item.verifiedObjectCount === replica.expectedObjectCount)
+          await tx.problemTestSetReplica.update({ where: { id: replica.id }, data: { heartbeatAt: new Date() } })
+      })
+    }
   }
   await prisma.problemTestSetReplica.updateMany({
     where: { judgeId, status: 'READY', id: { notIn: [...ids] }, JudgeNode: { connectionId } },
-    data: { status: 'PLANNED', readyAt: null },
+    data: { status: 'PLANNED', readyAt: null, readyConnectionId: null, readyProcessBootId: null, readyDataVolumeId: null },
   })
 }
 
@@ -219,10 +261,78 @@ export async function currentDatasetPlans(judgeId: string, requested: Array<'STA
   const plans = []
   for (const slot of current) {
     const manifest = await readDatasetManifest(slot.datasetManifestHash!)
+    if (singleHomeMode() === 'strict') {
+      await dispatchHomeDataset(manifest)
+      continue
+    }
     await planDatasetReplicas(manifest)
     const replica = await prisma.problemTestSetReplica.findUnique({ where: { judgeId_problemId_slot_manifestHash: { judgeId, problemId: slot.problemId, slot: slot.slot, manifestHash: manifest.manifestHash } } })
     if (!replica) continue
     plans.push({ replicaId: replica.id, problemId: slot.problemId, slot: slot.slot, manifest })
   }
   return { complete: true, plans }
+}
+
+export async function acceptHomeDatasetQuote(judgeId: string, connectionId: string, input: unknown) {
+  const quote = parseJudgeCapacityQuote(input)
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId } })
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: quote.problemId } })
+  if (!node?.connected || !home || home.judgeId !== judgeId || home.homeEpoch.toString() !== quote.homeEpoch
+    || node.connectionId !== connectionId || quote.connectionId !== connectionId
+    || node.processBootId !== quote.processBootId || node.expectedDataVolumeId !== quote.dataVolumeId
+    || quote.expiresAt <= Date.now()) throw new Error('CAPACITY_QUOTE_STALE')
+  capacityQuotes.set(quoteKey(judgeId, quote.manifestHash), quote)
+  const existing = await prisma.problemTestSetReplica.findFirst({ where: {
+    judgeId, problemId: quote.problemId, manifestHash: quote.manifestHash,
+    reservationState: { in: ['HELD', 'SETTLING'] }, reservationConnectionId: connectionId,
+  } })
+  if (existing?.reservationToken) await increaseHomeCapacityReservation(existing.reservationToken, quote)
+}
+
+async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writerId?: string) {
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: manifest.problemId } })
+  // 已有题的归属只能来自受控核验；定时同步不能顺便认领旧题。
+  if (!home) return
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId: home.judgeId } })
+  const connection = connections.get(home.judgeId)
+  if (!node?.connected || !connection?.replicates || connection.connectionId !== node.connectionId
+    || !node.processBootId || !node.expectedDataVolumeId
+    || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)) return
+  const identity: JudgeHomeTaskReference = {
+    homeJudgeId: home.judgeId, homeEpoch: home.homeEpoch.toString(), connectionId: connection.connectionId,
+    processBootId: node.processBootId, dataVolumeId: node.expectedDataVolumeId,
+  }
+  const existing = await prisma.problemTestSetReplica.findUnique({ where: {
+    judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash },
+  } })
+  if (existing?.status === 'READY' && existing.readyConnectionId === identity.connectionId
+    && existing.readyProcessBootId === identity.processBootId && existing.readyDataVolumeId === identity.dataVolumeId
+    && existing.heartbeatAt && existing.heartbeatAt.getTime() >= Date.now() - 30_000) return
+  let replica = existing
+  if (!replica) {
+    const key = quoteKey(home.judgeId, manifest.manifestHash), quote = capacityQuotes.get(key)
+    if (!quote || quote.expiresAt <= Date.now() || quote.connectionId !== identity.connectionId
+      || quote.processBootId !== identity.processBootId || quote.dataVolumeId !== identity.dataVolumeId
+      || quote.reportSeq !== node.capacityReportSeq.toString()) {
+      capacityQuotes.delete(key)
+      connection.send({ type: 'capacity_quote_request', payload: { manifest, home: identity } })
+      return
+    }
+    const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId: manifest.problemId, datasetManifestHash: { not: null } } })
+    const manifests = [manifest]
+    for (const slot of slots) if (slot.datasetManifestHash !== manifest.manifestHash)
+      manifests.push(await readDatasetManifest(slot.datasetManifestHash!))
+    const plan = await planSingleHomeDataset({ manifests, targetManifestHash: manifest.manifestHash, writerId, quote, assignedBy: home.assignedBy })
+    if (plan.kind !== 'planned') return
+    replica = plan.replica
+  }
+  if (replica.homeEpoch !== home.homeEpoch || !replica.reservationToken
+    || replica.reservationConnectionId !== identity.connectionId || replica.reservationProcessBootId !== identity.processBootId
+    || replica.reservationDataVolumeId !== identity.dataVolumeId
+    || !['HELD', 'SETTLING', 'RELEASED'].includes(replica.reservationState ?? '')) return
+  connection.send({ type: 'dataset_sync_plan', payload: {
+    replicaId: replica.id, problemId: manifest.problemId, slot: manifest.slot, manifest, home: identity,
+    reservationToken: replica.reservationToken, reservedPeakBytes: replica.reservedBytes.toString(),
+    operationId: 'sync:' + replica.reservationToken,
+  } })
 }

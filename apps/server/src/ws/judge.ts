@@ -11,8 +11,11 @@
 import { Router, Request, Response } from 'express'
 import { WebSocketServer, WebSocket } from 'ws'
 import { prisma } from '../prisma'
+import { Prisma } from '@prisma/client'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
+import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
-import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
+import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
 import { singleHomeMode, acceptHomeCapacityReport, settleHomeCapacityReservation } from '../modules/judge/application/judge-home-capacity.service'
 import { parseJudgeNodeCredentials, authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
 import { logger } from '../lib/logger'
@@ -55,7 +58,13 @@ interface JudgeConnection {
   protocolVersion: number
   capabilities: string[]
   replicaConnectionId: string | null
+  processBootId: string | null
   consumer: JudgeConsumer | null
+}
+
+function executionSessionFor(connection: JudgeConnection | undefined): JudgeExecutionSession | undefined {
+  if (!connection?.replicaConnectionId || !connection.processBootId) return undefined
+  return { judgeId: connection.judgeId, connectionId: connection.replicaConnectionId, processBootId: connection.processBootId, languages: connection.languages }
 }
 
 // 连接的评测机
@@ -78,6 +87,7 @@ class JudgeConsumer {
     startTime: number
     judgeAttemptId?: string
     fencingToken?: string
+    home?: JudgeHomeTaskReference
   }> = new Map()
   concurrency: number = 1
   notify: ((value?: unknown) => void) | null = null
@@ -90,6 +100,8 @@ class JudgeConsumer {
     this.judgeId = judgeId
     this.concurrency = concurrency
   }
+
+  get executionSession() { return executionSessionFor(judges.get(this.ws)) }
 
   async consume() {
     while (this.consuming) {
@@ -119,8 +131,13 @@ class JudgeConsumer {
         startTime: dispatchedAt,
         judgeAttemptId: 'judgeAttemptId' in task ? task.judgeAttemptId : undefined,
         fencingToken: 'fencingToken' in task ? task.fencingToken : undefined,
+        home: task.home,
       })
 
+      if (!this.consuming || this.ws.readyState !== WebSocket.OPEN) {
+        await this.destroy()
+        return
+      }
       logger.info('consumer_task_dispatched', {
         action: 'judge_consumer',
         metadata: { judgeId: this.judgeId, taskType, taskId, processingSize: this.processing.size }
@@ -145,7 +162,7 @@ class JudgeConsumer {
         ? await this.fetchNextSubmissionTask()
         : lane === 'hack'
           ? await this.fetchNextHackTask()
-          : await claimQualityVerificationJob(this.judgeId) || await claimJudgeProgramVerificationJob(this.judgeId) || await claimDataGenerationJob(this.judgeId) || await claimCandidateEvaluationRun(this.judgeId)
+          : await claimQualityVerificationJob(this.judgeId, this.executionSession) || await claimJudgeProgramVerificationJob(this.judgeId, this.executionSession) || await claimDataGenerationJob(this.judgeId, this.executionSession) || await claimCandidateEvaluationRun(this.judgeId, this.executionSession)
       if (task) return task
     }
     return null
@@ -154,7 +171,7 @@ class JudgeConsumer {
   async fetchNextSubmissionTask(): Promise<JudgeTask | null> {
     let claimed: Awaited<ReturnType<typeof claimNextQueuedSubmission>> = null
     try {
-      claimed = await claimNextQueuedSubmission(this.judgeId)
+      claimed = await claimNextQueuedSubmission(this.judgeId, this.executionSession)
       if (!claimed) return null
       if (!claimed.testSetSlot) throw new Error('JudgeRun 缺少测试数据槽')
       const slot = await prisma.problemTestSetSlot.findUnique({
@@ -167,6 +184,7 @@ class JudgeConsumer {
       const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(claimed.problemInternalId, slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)
       return {
+        home: claimed.home,
         taskType: 'submission' as const,
         submissionId: String(claimed.submissionId),
         problemId: claimed.problemInternalId,
@@ -187,6 +205,7 @@ class JudgeConsumer {
           submissionId: claimed.submissionId,
           judgeAttemptId: claimed.judgeAttemptId,
           judgeId: this.judgeId,
+          home: claimed.home, session: this.executionSession,
           reason: `Task construction failed: ${e.message}`,
         }).catch(() => undefined)
       }
@@ -205,6 +224,10 @@ class JudgeConsumer {
           SELECT candidate.id
           FROM "ProblemHackAttempt" candidate
           WHERE candidate.status = 'queuing'
+            ${executionHomePredicate({ problem: Prisma.sql`candidate."problemId"`, judgeId: this.judgeId, session: this.executionSession,
+              slot: Prisma.sql`'EVOLVING'::"ProblemTestSetSlotKind"`,
+              manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = candidate."problemId" AND slot.slot = 'EVOLVING')`,
+              language: Prisma.sql`candidate."hackLanguage"` })}
             AND (${!replicatedJudgeData()} OR EXISTS (
               SELECT 1 FROM "ProblemTestSetSlot" slot
               JOIN "ProblemTestSetReplica" replica ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot AND replica."manifestHash" = slot."datasetManifestHash"
@@ -267,14 +290,22 @@ class JudgeConsumer {
           return null
         }
         if (!await judgeCanReadDataset(tx, this.judgeId, attempt.problemId, baseSlot.slot, baseSlot.datasetManifestHash)) return null
+        const home = await captureExecutionHome(tx, {
+          problemId: attempt.problemId, judgeId: this.judgeId, session: this.executionSession,
+          dataset: { slot: baseSlot.slot, manifestHash: baseSlot.datasetManifestHash },
+          languages: [attempt.hackLanguage, hackConfig.standardLanguage, hackConfig.validatorLanguage,
+            ...[attempt.generatorLanguage, hackConfig.classifierLanguage].filter((language): language is string => Boolean(language))],
+        })
+        if (home === null) return null
         const claimed = await transitionHackAttempt(tx, {
           id: attempt.id,
           from: 'queuing',
           to: 'judging',
-          data: { judgeId: this.judgeId, judgeStarted: new Date() },
+          data: { judgeId: this.judgeId, homeIdentity: executionHomeJson(home), judgeStarted: new Date() },
         })
         if (claimed.count !== 1) return null
         return {
+          home,
           taskType: 'hack' as const,
           hackAttemptId: attempt.id,
           problemId: attempt.problemId,
@@ -308,7 +339,10 @@ class JudgeConsumer {
     }
   }
 
-  handleResult(taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification', id: string) {
+  handleResult(taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification', id: string, payload: { home?: unknown; fencingToken?: string }) {
+    const active = this.processing.get(`${taskType}:${id}`)
+    if (active?.home && (!sameExecutionHome(active.home, payload.home)
+      || (active.fencingToken && active.fencingToken !== payload.fencingToken))) return
     this.processing.delete(`${taskType}:${id}`)
     this.notify?.()
   }
@@ -335,20 +369,21 @@ class JudgeConsumer {
             submissionId: parseInt(task.id),
             judgeAttemptId: task.judgeAttemptId,
             judgeId: this.judgeId,
+            home: task.home, session: this.executionSession,
             reason: 'Judge connection closed before result persistence',
           })
         } else {
           if (task.taskType === 'data_generation') await prisma.problemDataGenerationJob.updateMany({
-            where: { id: task.id, judgeId: this.judgeId, status: { in: ['running', 'finalizing'] } },
+            where: { id: task.id, judgeId: this.judgeId, fencingToken: task.fencingToken, status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(this.executionSession) },
             data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
           })
-          else if (task.taskType === 'candidate_evaluation') await recoverCandidateEvaluationRuns(this.judgeId)
-          else if (task.taskType === 'judge_program_verification') await recoverJudgeProgramVerificationJobs(this.judgeId)
-          else if (task.taskType === 'quality_evaluation_verification') await recoverQualityVerificationJobs(this.judgeId)
+          else if (task.taskType === 'candidate_evaluation') await recoverCandidateEvaluationRuns(this.judgeId, this.executionSession)
+          else if (task.taskType === 'judge_program_verification') await recoverJudgeProgramVerificationJobs(this.judgeId, this.executionSession)
+          else if (task.taskType === 'quality_evaluation_verification') await recoverQualityVerificationJobs(this.judgeId, this.executionSession)
           else await transitionHackAttempts(prisma, {
             from: ['judging', 'finalizing'],
             to: 'queuing',
-            where: { id: task.id, judgeId: this.judgeId },
+            where: { id: task.id, judgeId: this.judgeId, ...executionSessionWhere(this.executionSession) },
             data: { judgeId: null, judgeStarted: null },
           })
         }
@@ -499,6 +534,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       }
     }, 10000)
 
+    let storageMessages: Promise<void> = Promise.resolve()
     ws.on('message', async (data) => {
       try {
         const msg = JSON.parse(data.toString())
@@ -530,7 +566,12 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
           ws.close(1008, 'Judge identity does not match credential')
           return
         }
-        await handleMessage(ws, msg)
+        // 同一节点的报告、Quote 和回执按到达顺序处理；等待期间不阻塞心跳与结果。
+        if (/^(capacity_|dataset_)/.test(msg.type)) {
+          const pending = storageMessages.then(() => handleMessage(ws, msg))
+          storageMessages = pending.catch(() => {})
+          await pending
+        } else await handleMessage(ws, msg)
       } catch (e: any) {
         logger.error('judge_ws_parse_error', {
           action: 'judge_ws',
@@ -604,18 +645,22 @@ export async function drainJudgeWebSocket(timeoutMs = 30_000) {
  */
 async function recoverAllStaleTasks() {
   try {
+    const strict = process.env.JUDGE_HOME_MODE === 'strict'
+    const now = new Date()
     const recoveredCount = await recoverStaleJudgeAttempts({
       reason: 'API restart recovered an unfinished Judge attempt',
+      ...(strict ? { leaseBefore: now } : {}),
     })
     const recoveredHacks = await transitionHackAttempts(prisma, {
       from: ['judging', 'finalizing'],
       to: 'queuing',
+      ...(strict ? { where: { judgeStarted: { lt: new Date(now.getTime() - 15 * 60 * 1000) } } } : {}),
       data: { judgeId: null, judgeStarted: null },
     })
-    const recoveredGeneration = await prisma.problemDataGenerationJob.updateMany({ where: { status: { in: ['running', 'finalizing'] } }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
-    const recoveredVerification = await prisma.problemJudgeProgramVerificationJob.updateMany({ where: { status: 'running' }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
-    const recoveredCandidateEvaluation = await prisma.candidateEvaluationRun.updateMany({ where: { status: 'running' }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
-    const recoveredQualityVerification = await prisma.qualityEvaluationJob.updateMany({ where: { status: 'QUEUED', verificationStatus: 'running' }, data: { verificationStatus: 'pending', verificationJudgeId: null, verificationFencingToken: null, verificationLeaseExpiresAt: null } })
+    const recoveredGeneration = await prisma.problemDataGenerationJob.updateMany({ where: { status: { in: ['running', 'finalizing'] }, ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+    const recoveredVerification = await prisma.problemJudgeProgramVerificationJob.updateMany({ where: { status: 'running', ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+    const recoveredCandidateEvaluation = await prisma.candidateEvaluationRun.updateMany({ where: { status: 'running', ...(strict ? { leaseExpiresAt: { lt: now } } : {}) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
+    const recoveredQualityVerification = await prisma.qualityEvaluationJob.updateMany({ where: { status: 'QUEUED', verificationStatus: 'running', ...(strict ? { verificationLeaseExpiresAt: { lt: now } } : {}) }, data: { verificationStatus: 'pending', verificationJudgeId: null, verificationFencingToken: null, verificationLeaseExpiresAt: null } })
 
     if (recoveredCount > 0 || recoveredHacks.count > 0 || recoveredGeneration.count > 0 || recoveredVerification.count > 0 || recoveredCandidateEvaluation.count > 0 || recoveredQualityVerification.count > 0) {
       logger.info('startup_recovered_stale_tasks', {
@@ -647,6 +692,12 @@ async function handleMessage(ws: WebSocket, msg: any) {
   }
 
   switch (msg.type) {
+    case 'capacity_quote': {
+      const connection = judges.get(ws)
+      if (!connection?.replicaConnectionId || !connection.capabilities.includes('single_home_capacity_v1')) throw new Error('CAPACITY_SESSION_REQUIRED')
+      await acceptHomeDatasetQuote(connection.judgeId, connection.replicaConnectionId, msg.payload)
+      break
+    }
     case 'capacity_report':
     case 'capacity_receipt': {
       const connection = judges.get(ws)
@@ -687,7 +738,7 @@ async function handleMessage(ws: WebSocket, msg: any) {
       await handleStart(ws, msg.payload)
       break
     case 'config':
-      handleConfig(ws, msg.payload)
+      await handleConfig(ws, msg.payload)
       break
     case 'result':
       await handleResult(ws, msg.payload)
@@ -718,34 +769,34 @@ async function handleMessage(ws: WebSocket, msg: any) {
 async function handleDataGenerationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeDataGenerationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('data_generation', String(payload?.jobId || '')) }
+  try { await finalizeDataGenerationJob(connection.judgeId, payload, executionSessionFor(connection)) }
+  finally { connection.consumer?.handleResult('data_generation', String(payload?.jobId || ''), payload) }
 }
 
 async function handleCandidateEvaluationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeCandidateEvaluationRun(connection.judgeId, payload) }
+  try { await finalizeCandidateEvaluationRun(connection.judgeId, payload, executionSessionFor(connection)) }
   catch (error: any) {
     logger.error('candidate_evaluation_finalize_error', { action: 'judge_consumer', metadata: { runId: payload?.runId, error: error.message } })
     ws.close(1011, 'candidate evaluation persistence unavailable')
     return
   }
-  connection.consumer?.handleResult('candidate_evaluation', String(payload?.runId || ''))
+  connection.consumer?.handleResult('candidate_evaluation', String(payload?.runId || ''), payload)
 }
 
 async function handleJudgeProgramVerificationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeJudgeProgramVerificationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || '')) }
+  try { await finalizeJudgeProgramVerificationJob(connection.judgeId, payload, executionSessionFor(connection)) }
+  finally { connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || ''), payload) }
 }
 
 async function handleQualityEvaluationVerificationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeQualityVerificationJob(connection.judgeId, payload) }
-  finally { connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || '')) }
+  try { await finalizeQualityVerificationJob(connection.judgeId, payload, executionSessionFor(connection)) }
+  finally { connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || ''), payload) }
 }
 
 /**
@@ -772,6 +823,7 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
     protocolVersion,
     capabilities,
     replicaConnectionId,
+    processBootId: payload.processBootId ?? null,
     consumer: null
   })
 
@@ -804,19 +856,18 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
     return
   }
   const judgeId = judge.judgeId
-  const concurrency = payload.concurrency || 1
-
-  // 更新 judgeId（如果提供了新的）
-  if (payload.judgeId) {
-    judge.judgeId = payload.judgeId
+  const concurrency = await approvedConcurrency(judge, payload.concurrency)
+  if (judge.consumer) {
+    judge.consumer.setConcurrency(concurrency)
+  } else {
+    const consumer = new JudgeConsumer(ws, judgeId, concurrency)
+    judge.consumer = consumer
+    consumer.consuming = true
+    void consumer.consume().catch(error => {
+      logger.error('judge_consumer_failed', { metadata: { judgeId, error: String(error) } })
+      ws.close(1011, 'Judge consumer unavailable')
+    })
   }
-
-  // 创建 Consumer
-  const consumer = new JudgeConsumer(ws, judgeId, concurrency)
-  judge.consumer = consumer
-
-  consumer.consuming = true
-  consumer.consume()
 
   ws.send(JSON.stringify({
     type: 'started',
@@ -832,7 +883,16 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
 /**
  * 处理动态调整并发
  */
-function handleConfig(ws: WebSocket, payload: { concurrency?: number }) {
+async function approvedConcurrency(judge: JudgeConnection, requested?: number) {
+  const value = Number.isSafeInteger(requested) && requested! > 0 ? requested! : 1
+  if (singleHomeMode() !== 'strict') return value
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId: judge.judgeId } })
+  if (!node?.budgetApprovedAt || !node.effectiveJudgeSlots || node.connectionId !== judge.replicaConnectionId
+    || node.processBootId !== judge.processBootId) throw new Error('JUDGE_EXECUTION_BUDGET_REQUIRED')
+  return Math.min(value, node.effectiveJudgeSlots)
+}
+
+async function handleConfig(ws: WebSocket, payload: { concurrency?: number }) {
   const judge = judges.get(ws)
   if (!judge?.consumer) {
     logger.warn('config_no_consumer', {
@@ -843,7 +903,7 @@ function handleConfig(ws: WebSocket, payload: { concurrency?: number }) {
   }
 
   if (payload.concurrency && Number.isSafeInteger(payload.concurrency) && payload.concurrency > 0) {
-    judge.consumer.setConcurrency(payload.concurrency)
+    judge.consumer.setConcurrency(await approvedConcurrency(judge, payload.concurrency))
   }
 }
 
@@ -865,10 +925,10 @@ async function handleResult(ws: WebSocket, payload: any) {
   try {
     if (!connection?.judgeId) return
     const claimed = await retryJudgePersistence(
-      () => persistOwnedSubmissionResult(payload, connection.judgeId, resultReceivedAt),
+      () => persistOwnedSubmissionResult(payload, connection.judgeId, resultReceivedAt, executionSessionFor(connection)),
       { taskType: 'submission', taskId: String(submissionId) },
     )
-    connection.consumer?.handleResult('submission', String(submissionId))
+    connection.consumer?.handleResult('submission', String(submissionId), payload)
     if (!claimed) {
       logger.warn('judge_ws_stale_result_ignored', {
         action: 'judge_ws', metadata: { submissionId, judgeId: connection.judgeId },
@@ -913,7 +973,7 @@ export async function retryJudgePersistence<T>(
   }
 }
 
-export async function persistOwnedSubmissionResult(payload: any, judgeId: string, resultReceivedAt = new Date()): Promise<boolean> {
+export async function persistOwnedSubmissionResult(payload: any, judgeId: string, resultReceivedAt = new Date(), session?: JudgeExecutionSession): Promise<boolean> {
   const submissionId = Number.parseInt(String(payload?.submissionId || ''), 10)
   const judgeRunId = String(payload?.judgeRunId || '')
   const judgeAttemptId = String(payload?.judgeAttemptId || '')
@@ -926,6 +986,8 @@ export async function persistOwnedSubmissionResult(payload: any, judgeId: string
     judgeAttemptId,
     fencingToken,
     judgeId,
+    home: payload.home,
+    session,
     performance: {
       resultReceivedAt,
       dispatchLatencyMs: payload.phaseMetrics?.dispatchMs,
@@ -971,10 +1033,10 @@ async function handleHackResult(ws: WebSocket, payload: any) {
   })
   try {
     await retryJudgePersistence(
-      () => finalizeHackResult(payload, { judgeId: connection?.judgeId }),
+      () => finalizeHackResult(payload, { judgeId: connection?.judgeId, session: executionSessionFor(connection) }),
       { taskType: 'hack', taskId: hackAttemptId },
     )
-    connection?.consumer?.handleResult('hack', hackAttemptId)
+    connection?.consumer?.handleResult('hack', hackAttemptId, payload)
   } catch (error: any) {
     logger.error('judge_ws_hack_finalize_error', {
       action: 'judge_ws',

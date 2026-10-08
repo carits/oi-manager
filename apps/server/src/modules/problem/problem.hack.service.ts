@@ -1,4 +1,7 @@
 import crypto from 'crypto'
+import type { Prisma } from '@prisma/client'
+import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
+import { executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
@@ -241,6 +244,7 @@ export function appendHackCase(
 }
 
 export interface HackJudgeResultPayload {
+  home?: JudgeHomeTaskReference
   hackAttemptId: string
   outcome: 'accepted' | 'rejected' | 'system_error'
   failureStage?: 'input' | 'generator' | 'validator' | 'classifier' | 'standard' | 'checker' | 'baseline' | 'candidate'
@@ -258,18 +262,35 @@ export interface HackJudgeResultPayload {
 
 export async function finalizeHackResult(
   payload: HackJudgeResultPayload,
-  owner: { judgeId?: string } = {},
+  owner: { judgeId?: string; session?: JudgeExecutionSession } = {},
 ): Promise<void> {
-  const claimed = await transitionHackAttempt(prisma, {
-    id: payload.hackAttemptId,
-    from: 'judging',
-    to: 'finalizing',
-    judgeId: owner.judgeId,
+  const claimed = await prisma.$transaction(async tx => {
+    const attempt = await tx.problemHackAttempt.findUnique({ where: { id: payload.hackAttemptId } })
+    if (!attempt || !await executionResultOwned(tx, {
+      problemId: attempt.problemId, judgeId: owner.judgeId || '',
+      storedHome: attempt.homeIdentity, resultHome: payload.home, session: owner.session,
+    })) return { count: 0 }
+    return transitionHackAttempt(tx, {
+      id: payload.hackAttemptId, from: 'judging', to: 'finalizing', judgeId: owner.judgeId,
+    })
   })
   if (claimed.count !== 1) return
   const attempt = await prisma.problemHackAttempt.findUnique({ where: { id: payload.hackAttemptId } })
   if (!attempt || attempt.status !== 'finalizing') return
 
+  const assertOwned = async (tx: Prisma.TransactionClient) => {
+    const current = await tx.problemHackAttempt.findFirst({ where: { id: attempt.id, status: 'finalizing', judgeId: owner.judgeId } })
+    if (!current || !await executionResultOwned(tx, {
+      problemId: attempt.problemId, judgeId: owner.judgeId || '',
+      storedHome: current.homeIdentity, resultHome: payload.home, session: owner.session,
+    })) throw new Error('JUDGE_TASK_SESSION_STALE')
+  }
+  const persistHackStep = <T>(write: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(async tx => {
+    await assertOwned(tx)
+    return write(tx)
+  })
+  const transitionOwned = (input: Parameters<typeof transitionHackAttempt>[1]) =>
+    persistHackStep(tx => transitionHackAttempt(tx, input))
   try {
     const resultFields = {
       baselineResult: payload.baselineResult || null,
@@ -281,7 +302,7 @@ export async function finalizeHackResult(
       affectedSubtaskIds: payload.affectedSubtaskIds?.length ? JSON.stringify(payload.affectedSubtaskIds) : null,
     }
     if (payload.outcome !== 'accepted') {
-      await transitionHackAttempt(prisma, {
+      await transitionOwned({
         id: attempt.id,
         from: 'finalizing',
         to: payload.outcome,
@@ -316,7 +337,7 @@ export async function finalizeHackResult(
       || current.judgeConfigHash !== evolving.judgeConfigHash
       || (mode === 'oi' && current.testGraphRevision !== problem.testGraphRevision)
     if (stale) {
-      await transitionHackAttempt(prisma, {
+      await transitionOwned({
         id: current.id,
         from: 'finalizing',
         to: 'stale',
@@ -334,7 +355,7 @@ export async function finalizeHackResult(
     const inputData = payload.inputData || ''
     const outputData = payload.outputData ?? ''
     if (!inputData.trim() || Buffer.byteLength(inputData, 'utf8') > HACK_INPUT_LIMIT || Buffer.byteLength(outputData, 'utf8') > HACK_INPUT_LIMIT) {
-      await transitionHackAttempt(prisma, {
+      await transitionOwned({
         id: current.id,
         from: 'finalizing',
         to: 'system_error',
@@ -367,6 +388,7 @@ export async function finalizeHackResult(
     const affected = payload.affectedSubtaskIds || []
     if (mode === 'oi' && affected.length === 0) throw new Error('OI Hack missing affected subtasks')
     const candidate = await createValidatedHackCandidate({
+      beforeCreate: assertOwned,
       problemId: current.problemId,
       hackAttemptId: current.id,
       createdBy: current.userId,
@@ -384,8 +406,8 @@ export async function finalizeHackResult(
 
     if (duplicate) {
       await Promise.all([
-        setCandidateStatus(candidate.id, 'REDUNDANT', '候选输入与当前 Evolving 数据重复'),
-        transitionHackAttempt(prisma, {
+        persistHackStep(tx => tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: 'REDUNDANT', message: '候选输入与当前 Evolving 数据重复' } })),
+        transitionOwned({
           id: current.id,
           from: 'finalizing',
           to: 'rejected',
@@ -419,7 +441,7 @@ export async function finalizeHackResult(
       ? currentSpec?.mode === 'acm' && (currentSpec.cases?.length || 0) >= 100
       : subtaskCapacity.some(item => item.caseCount >= item.caseLimit)
 
-    await prisma.testcaseCandidate.update({
+    await persistHackStep(tx => tx.testcaseCandidate.update({
       where: { id: candidate.id },
       data: {
         status: requiresReplacement ? 'WAITING_REPLACEMENT' : 'ELIGIBLE',
@@ -431,8 +453,8 @@ export async function finalizeHackResult(
         selectionOutcome: { technicalHackAccepted: true, subtaskCapacity, requiresReplacement },
         protectedUntil: new Date(Date.now() + OI_CANDIDATE_LIMITS.SUCCESSFUL_HACK_PROTECTION_DAYS * 24 * 60 * 60_000),
       },
-    })
-    await transitionHackAttempt(prisma, {
+    }))
+    await transitionOwned({
       id: current.id,
       from: 'finalizing',
       to: 'accepted',
@@ -453,8 +475,11 @@ export async function finalizeHackResult(
     })
     if (mode === 'oi') await queueCandidateEvaluation(candidate.id).catch(() => undefined)
     else await maybeAutoSelectCandidate(candidate.id).catch(() => undefined)
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'JUDGE_TASK_SESSION_STALE') throw error
   } finally {
-    if (attempt.testSetReaderId) {
+    const terminal = await prisma.problemHackAttempt.findUnique({ where: { id: attempt.id } })
+    if (attempt.testSetReaderId && terminal && ['accepted', 'rejected', 'stale', 'system_error'].includes(terminal.status)) {
       await releaseTestSetReader(attempt.testSetReaderId).catch(() => undefined)
       await updateHackAttemptMetadata(prisma, {
         id: attempt.id,

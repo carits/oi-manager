@@ -48,6 +48,7 @@ export async function createAdmittedCandidate(params: {
   hackAttemptId?: string | null
   status?: 'ADMITTED' | 'ELIGIBLE' | 'REDUNDANT'
   evaluationStage?: string
+  beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>
 }) {
   if (!params.input.length || !params.output.length || params.input.length > EVALUATION_LIMITS.maxCandidateBytes || params.output.length > EVALUATION_LIMITS.maxCandidateBytes) {
     throw new EvaluationBudgetError(413, 'CANDIDATE_DATA_TOO_LARGE', '候选输入或答案为空，或超过 16 MiB')
@@ -56,6 +57,7 @@ export async function createAdmittedCandidate(params: {
   const inputSha256 = digest(params.input), outputSha256 = digest(params.output)
   const [inputObject, outputObject] = await Promise.all([ingestTestdataObject(params.problemId, params.input), ingestTestdataObject(params.problemId, params.output)])
   const result = await prisma.$transaction(async tx => {
+    await params.beforeCreate?.(tx)
     // Capacity is a problem-wide invariant. Serializing only identical hashes
     // lets different inputs race past the count/byte hard limits.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`candidate-pool:${params.problemId}`}, 0)) IS NULL AS locked`
@@ -121,6 +123,7 @@ export async function createValidatedHackCandidate(params: {
   outputFileName: string
   affectedSubtaskIds: number[]
   canonicalDuplicate?: boolean
+  beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>
 }) {
   const inputSha256 = digest(params.input)
   const outputSha256 = digest(params.output)
@@ -139,10 +142,15 @@ export async function createValidatedHackCandidate(params: {
       evaluationStage: params.canonicalDuplicate ? 'canonical_duplicate' : 'technical_validated',
     })
     if (params.canonicalDuplicate) return admitted.candidate
-    return prisma.testcaseCandidate.update({ where: { id: admitted.candidate.id }, data: { status: 'ELIGIBLE', evaluationStage: 'technical_validated' } })
+    return prisma.$transaction(async tx => {
+      await params.beforeCreate?.(tx)
+      return tx.testcaseCandidate.update({ where: { id: admitted.candidate.id }, data: { status: 'ELIGIBLE', evaluationStage: 'technical_validated' } })
+    })
   }
   const [inputObject, outputObject] = await Promise.all([ingestTestdataObject(params.problemId, params.input), ingestTestdataObject(params.problemId, params.output)])
-  return prisma.testcaseCandidate.upsert({
+  return prisma.$transaction(async tx => {
+    await params.beforeCreate?.(tx)
+    return tx.testcaseCandidate.upsert({
     where: { hackAttemptId: params.hackAttemptId },
     update: {
       status: 'ELIGIBLE',
@@ -178,6 +186,7 @@ export async function createValidatedHackCandidate(params: {
       createdBy: params.createdBy,
       contributionOrganizationId: params.contributionOrganizationId || null,
     },
+    })
   })
 }
 

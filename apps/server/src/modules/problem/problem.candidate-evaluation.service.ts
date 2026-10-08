@@ -3,6 +3,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
 import { Prisma } from '@prisma/client'
+import { captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { putReferencedBlob } from '../storage/content-blob.service'
 import { EVALUATION_LIMITS, reserveEvaluationCreditsInTransaction, settleEvaluationCreditsInTransaction, usageCredits } from './problem.evaluation-budget.service'
@@ -103,7 +104,7 @@ async function settleRunReservation(tx: Prisma.TransactionClient, run: { id: str
   })
 }
 
-export async function claimCandidateEvaluationRun(judgeId: string) {
+export async function claimCandidateEvaluationRun(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('candidate-evaluation-global-lane', 0)) IS NULL AS locked`
     const expired = await tx.candidateEvaluationRun.findMany({
@@ -146,6 +147,9 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
     ` : Prisma.empty
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT run.id FROM "CandidateEvaluationRun" run WHERE run.status = 'queued'
+      ${executionHomePredicate({ problem: Prisma.sql`run."problemId"`, judgeId, session,
+        slot: Prisma.sql`'EVOLVING'::"ProblemTestSetSlotKind"`,
+        manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = run."problemId" AND slot.slot = 'EVOLVING')` })}
       ${locality}
       ORDER BY run."createdAt" ASC FOR UPDATE OF run SKIP LOCKED LIMIT 1
     `
@@ -167,6 +171,12 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
       await settleRunReservation(tx, run, { status: 'candidate_object_missing' }, false)
       return null
     }
+    const currentDataset = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: run.problemId, slot: 'EVOLVING' } } })
+    const home = await captureExecutionHome(tx, {
+      problemId: run.problemId, judgeId, session,
+      dataset: { slot: 'EVOLVING', manifestHash: currentDataset?.datasetManifestHash ?? null },
+    })
+    if (home === null) return null
     const acquired = await acquireTestSetReaderTx(tx, {
       problemId: run.problemId,
       slot: 'EVOLVING',
@@ -240,6 +250,7 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
       where: { id: run.id, status: 'queued' },
       data: {
         status: 'running',
+        homeIdentity: executionHomeJson(home),
         judgeId,
         fencingToken,
         testSetReaderId: acquired.reader.id,
@@ -271,6 +282,7 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
       getTestdataBlobStore().get(problemBlobKey(run.problemId, candidate.OutputObject.storageKey)),
     ])
     return {
+      home,
       taskType: 'candidate_evaluation' as const,
       runId: run.id,
       candidateId: candidate.id,
@@ -290,7 +302,7 @@ export async function claimCandidateEvaluationRun(judgeId: string) {
   }, { timeout: 30_000 })
 }
 
-export async function finalizeCandidateEvaluationRun(judgeId: string, payload: any) {
+export async function finalizeCandidateEvaluationRun(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   const run = await prisma.candidateEvaluationRun.findFirst({ where: { id: String(payload?.runId || ''), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
   if (!run) return { stale: true }
   const candidate = await prisma.testcaseCandidate.findUnique({ where: { id: run.candidateId } })
@@ -300,12 +312,16 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   }
   if (payload?.retryable) {
     if (run.attempts < 3) {
-      const changed = await prisma.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, testSetReaderId: null, executionCount: { increment: Math.max(0, Number(payload?.executionCount || 0)) }, cpuMilliseconds: { increment: Math.max(0, Number(payload?.cpuMilliseconds || 0)) }, message: String(payload?.message || 'Judge 基础设施暂时不可用，等待重试').slice(0, 2000) } })
+      const changed = await prisma.$transaction(async tx => {
+        if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return { count: 0 }
+        return tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, testSetReaderId: null, executionCount: { increment: Math.max(0, Number(payload?.executionCount || 0)) }, cpuMilliseconds: { increment: Math.max(0, Number(payload?.cpuMilliseconds || 0)) }, message: String(payload?.message || 'Judge 基础设施暂时不可用，等待重试').slice(0, 2000) } })
+      })
       if (changed.count === 1 && run.testSetReaderId) await releaseTestSetReader(run.testSetReaderId).catch(() => undefined)
       return { stale: changed.count !== 1, retrying: changed.count === 1 }
     }
     let failed = false
     await prisma.$transaction(async tx => {
+      if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return
       const changed = await tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken }, data: { status: 'failed', judgeId: null, fencingToken: null, leaseExpiresAt: null, testSetReaderId: null, executionCount: { increment: Math.max(0, Number(payload?.executionCount || 0)) }, cpuMilliseconds: { increment: Math.max(0, Number(payload?.cpuMilliseconds || 0)) }, message: String(payload?.message || 'Judge 基础设施连续失败').slice(0, 2000), finishedAt: new Date() } })
       if (!changed.count) return
       failed = true
@@ -319,9 +335,12 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   // content-addressed Kill Vector. A duplicate callback carrying the old fence
   // cannot overwrite the candidate's durable result.
   const finalizationToken = crypto.randomUUID()
-  const claimed = await prisma.candidateEvaluationRun.updateMany({
-    where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken },
-    data: { fencingToken: finalizationToken },
+  const claimed = await prisma.$transaction(async tx => {
+    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return { count: 0 }
+    return tx.candidateEvaluationRun.updateMany({
+      where: { id: run.id, status: 'running', judgeId, fencingToken: run.fencingToken },
+      data: { fencingToken: finalizationToken },
+    })
   })
   if (!claimed.count) return { stale: true }
   const prior = objectValue(candidate.selectionOutcome)
@@ -343,6 +362,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   const cpu = Math.max(0, Number(payload?.cpuMilliseconds || 0))
   let finalized = false
   await prisma.$transaction(async tx => {
+    if (!await executionResultOwned(tx, { problemId: run.problemId, judgeId, storedHome: run.homeIdentity, resultHome: payload?.home, session })) return
     const completed = await tx.candidateEvaluationRun.updateMany({ where: { id: run.id, status: 'running', judgeId, fencingToken: finalizationToken }, data: { status: 'succeeded', executionCount: { increment: executed }, cpuMilliseconds: { increment: cpu }, value: 0, testSetReaderId: null, message: String(payload?.message || '').slice(0, 2000) || null, judgeId: null, fencingToken: null, leaseExpiresAt: null, finishedAt: new Date() } })
     if (!completed.count) return
     finalized = true
@@ -376,9 +396,9 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
   return { stale: false }
 }
 
-export async function recoverCandidateEvaluationRuns(judgeId: string) {
+export async function recoverCandidateEvaluationRuns(judgeId: string, session?: JudgeExecutionSession) {
   const runs = await prisma.candidateEvaluationRun.findMany({
-    where: { judgeId, status: 'running' },
+    where: { judgeId, status: 'running', ...executionSessionWhere(session) },
     select: { id: true, testSetReaderId: true },
   })
   for (const run of runs) {
@@ -386,7 +406,7 @@ export async function recoverCandidateEvaluationRuns(judgeId: string) {
   }
   if (runs.length) {
     await prisma.candidateEvaluationRun.updateMany({
-      where: { id: { in: runs.map(item => item.id) }, judgeId, status: 'running' },
+      where: { id: { in: runs.map(item => item.id) }, judgeId, status: 'running', ...executionSessionWhere(session) },
       data: {
         status: 'queued',
         judgeId: null,

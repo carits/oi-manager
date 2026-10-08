@@ -1,0 +1,168 @@
+import { Prisma } from '@prisma/client'
+import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
+import { singleHomeMode } from './judge-home-capacity.service'
+import { nodeCapacityEligible } from './judge-home-capacity.policy'
+
+export interface JudgeExecutionSession {
+  judgeId: string
+  connectionId: string
+  processBootId: string
+  languages: readonly string[]
+}
+type Database = Prisma.TransactionClient
+const HOME_KEYS = ['homeJudgeId', 'homeEpoch', 'connectionId', 'processBootId', 'dataVolumeId'] as const
+
+export function parseExecutionHome(input: unknown): JudgeHomeTaskReference | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  const value = input as Record<string, unknown>
+  if (Object.keys(value).length !== HOME_KEYS.length
+    || !HOME_KEYS.every(key => typeof value[key] === 'string' && value[key].length > 0 && value[key].length <= 256)
+    || !/^[1-9][0-9]{0,18}$/.test(String(value.homeEpoch))) return null
+  if (BigInt(String(value.homeEpoch)) > 9223372036854775807n) return null
+  return value as unknown as JudgeHomeTaskReference
+}
+export function sameExecutionHome(left: unknown, right: unknown) {
+  const a = parseExecutionHome(left), b = parseExecutionHome(right)
+  return Boolean(a && b && HOME_KEYS.every(key => a[key] === b[key]))
+}
+export function executionHomeJson(home: JudgeHomeTaskReference | undefined) {
+  return home ? { ...home } : Prisma.DbNull
+}
+
+// 候选查询先过滤归属和精确清单，不能让别的节点的队首任务阻塞本站队列。
+export function executionHomePredicate(input: {
+  problem: Prisma.Sql
+  judgeId: string
+  session?: JudgeExecutionSession
+  slot?: Prisma.Sql
+  manifest?: Prisma.Sql
+  language?: Prisma.Sql
+}) {
+  if (singleHomeMode() !== 'strict') return Prisma.empty
+  const session = input.session
+  if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
+  const ready = input.slot && input.manifest ? Prisma.sql`
+    AND EXISTS (
+      SELECT 1 FROM "ProblemTestSetReplica" replica
+      WHERE replica."problemId" = home."problemId" AND replica."judgeId" = home."judgeId"
+        AND replica."homeEpoch" = home."homeEpoch" AND replica.slot = ${input.slot}
+        AND replica."manifestHash" = ${input.manifest} AND replica.status = 'READY'
+        AND replica."verifiedObjectCount" = replica."expectedObjectCount"
+        AND replica."readyConnectionId" = node."connectionId"
+        AND replica."readyProcessBootId" = node."processBootId"
+        AND replica."readyDataVolumeId" = node."expectedDataVolumeId"
+        AND replica."heartbeatAt" >= ${new Date(Date.now() - 60_000)}
+        AND (CASE WHEN replica.slot = 'STABLE' THEN node."allowStable" ELSE node."allowEvolving" END)
+    )
+  ` : Prisma.empty
+  const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
+  return Prisma.sql`
+    AND EXISTS (
+      SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
+      WHERE home."problemId" = ${input.problem} AND home."judgeId" = ${input.judgeId}
+        AND node.connected AND node.enabled AND NOT node.draining
+        AND node."connectionId" = ${session.connectionId} AND node."processBootId" = ${session.processBootId}
+        AND node."reportedConnectionId" = node."connectionId"
+        AND node."reportedProcessBootId" = node."processBootId"
+        AND node."expectedDataVolumeId" = node."reportedDataVolumeId"
+        AND node."expectedDataMount" = node."reportedDataMount"
+        AND node."budgetApprovedAt" IS NOT NULL AND node."effectiveJudgeSlots" > 0
+        AND node."capacityHealthy" AND node."capacityWritable"
+        AND node."capacityReportedAt" BETWEEN ${new Date(Date.now() - 60_000)} AND ${new Date()}
+        ${ready}
+    )
+    ${language}
+  `
+}
+
+export async function captureExecutionHome(tx: Database, input: {
+  problemId: string
+  judgeId: string
+  session?: JudgeExecutionSession
+  dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
+  languages?: string[]
+}): Promise<JudgeHomeTaskReference | null | undefined> {
+  if (singleHomeMode() !== 'strict') return undefined
+  const session = input.session
+  if (!session || session.judgeId !== input.judgeId) return null
+  // 节点行锁串行准入六类既有任务；注册换会话也必须取得此行锁。
+  await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} FOR UPDATE`
+  const [home, node] = await Promise.all([
+    tx.problemJudgeHome.findUnique({ where: { problemId: input.problemId } }),
+    tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } }),
+  ])
+  if (!home || !node || home.judgeId !== input.judgeId || !node.budgetApprovedAt
+    || node.connectionId !== session.connectionId || node.processBootId !== session.processBootId
+    || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)
+    || input.languages?.some(language => !session.languages.includes(language))) return null
+  if (input.dataset) {
+    const replica = input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
+      where: { judgeId_problemId_slot_manifestHash: {
+        judgeId: input.judgeId, problemId: input.problemId, slot: input.dataset.slot, manifestHash: input.dataset.manifestHash,
+      } },
+    }) : null
+    if (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
+      || replica.verifiedObjectCount !== replica.expectedObjectCount
+      || replica.readyConnectionId !== session.connectionId || replica.readyProcessBootId !== session.processBootId
+      || replica.readyDataVolumeId !== node.expectedDataVolumeId
+      || !replica.heartbeatAt || replica.heartbeatAt.getTime() < Date.now() - 60_000) return null
+  }
+  const occupied = await tx.$queryRaw<Array<{ total: bigint }>>`
+    SELECT (
+      (SELECT count(*) FROM "JudgeAttempt" WHERE "judgeId" = ${input.judgeId} AND state IN ('CLAIMED','COMPILING','RUNNING','FINALIZING')) +
+      (SELECT count(*) FROM "ProblemHackAttempt" WHERE "judgeId" = ${input.judgeId} AND status IN ('judging','finalizing')) +
+      (SELECT count(*) FROM "ProblemDataGenerationJob" WHERE "judgeId" = ${input.judgeId} AND status IN ('running','finalizing')) +
+      (SELECT count(*) FROM "CandidateEvaluationRun" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
+      (SELECT count(*) FROM "ProblemJudgeProgramVerificationJob" WHERE "judgeId" = ${input.judgeId} AND status = 'running') +
+      (SELECT count(*) FROM "QualityEvaluationJob" WHERE "verificationJudgeId" = ${input.judgeId} AND "verificationStatus" = 'running')
+    )::bigint AS total
+  `
+  if (occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return null
+  return {
+    homeJudgeId: home.judgeId, homeEpoch: home.homeEpoch.toString(), connectionId: session.connectionId,
+    processBootId: session.processBootId, dataVolumeId: node.expectedDataVolumeId!,
+  }
+}
+
+// 与结果状态 CAS 位于同一事务；保留节点共享锁直到写入完成，迟到会话不得应用结果或扣额度。
+export async function executionResultOwned(tx: Database, input: {
+  problemId: string
+  judgeId: string
+  storedHome: unknown
+  resultHome: unknown
+  session?: JudgeExecutionSession
+}) {
+  const stored = parseExecutionHome(input.storedHome)
+  if (!stored) return singleHomeMode() !== 'strict' && input.storedHome == null && input.resultHome == null
+  if (!sameExecutionHome(stored, input.resultHome) || stored.homeJudgeId !== input.judgeId
+    || !input.session || input.session.judgeId !== input.judgeId
+    || input.session.connectionId !== stored.connectionId || input.session.processBootId !== stored.processBootId) return false
+  await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} FOR SHARE`
+  const [node, home] = await Promise.all([
+    tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } }),
+    tx.problemJudgeHome.findUnique({ where: { problemId: input.problemId } }),
+  ])
+  return Boolean(home && node?.enabled && node.connected && home.judgeId === stored.homeJudgeId
+    && home.homeEpoch.toString() === stored.homeEpoch && node.connectionId === stored.connectionId
+    && node.processBootId === stored.processBootId && node.expectedDataVolumeId === stored.dataVolumeId
+    && node.reportedDataVolumeId === stored.dataVolumeId)
+}
+
+export function executionSessionWhere(session?: JudgeExecutionSession) {
+  if (singleHomeMode() !== 'strict') return {}
+  return session ? {
+    AND: [
+      { homeIdentity: { path: ['connectionId'], equals: session.connectionId } },
+      { homeIdentity: { path: ['processBootId'], equals: session.processBootId } },
+    ],
+  } : { id: { in: [] as string[] } }
+}
+export function verificationSessionWhere(session?: JudgeExecutionSession) {
+  if (singleHomeMode() !== 'strict') return {}
+  return session ? {
+    AND: [
+      { verificationHomeIdentity: { path: ['connectionId'], equals: session.connectionId } },
+      { verificationHomeIdentity: { path: ['processBootId'], equals: session.processBootId } },
+    ],
+  } : { id: { in: [] as string[] } }
+}
