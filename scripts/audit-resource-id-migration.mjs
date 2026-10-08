@@ -28,12 +28,13 @@ const entries = models.map(model => {
   const uniqueFields = scalarFields.filter(field => field.isUnique).map(field => field.name)
   const uniqueRelations = uniqueFields.filter(name => relationFields.has(name))
   const jsonFields = scalarFields.filter(field => field.type === 'Json').map(field => field.name)
-  const unboundIdFields = scalarFields.filter(field =>
+  const unboundIdFields = scalarFields.filter(field => model.name !== 'ResourceIdMigrationMap' &&
     /(?:Id|ID)$/.test(field.name) && !primaryKey.includes(field.name) && !relationFields.has(field.name),
   ).map(field => field.name)
 
   let candidate = 'numeric-surrogate'
-  if (primaryKey.length > 1) candidate = 'existing-composite'
+  if (model.name === 'ResourceIdMigrationMap') candidate = 'migration-audit'
+  else if (primaryKey.length > 1) candidate = 'existing-composite'
   else if (primaryTypes[0] === 'Int' || primaryTypes[0] === 'BigInt') candidate = 'existing-numeric'
   else if (['JudgeNode', 'ChatMaintenanceCursor', 'OjPlatformConfig'].includes(model.name)) candidate = 'natural-string'
   else if (primaryKey.length === 1 && relationFields.has(primaryKey[0])) candidate = 'shared-parent-key'
