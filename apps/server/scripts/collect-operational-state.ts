@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from '../src/prisma'
+import { opsBusinessSnapshot } from '../src/modules/system/ops-business-snapshot'
 
 const staleMinutes = Number.parseInt(process.env.OPERATIONAL_STALE_MINUTES || '15', 10)
 if (!Number.isInteger(staleMinutes) || staleMinutes < 1) {
@@ -213,11 +214,24 @@ function writeSnapshot(snapshot: Awaited<ReturnType<typeof collect>>) {
   return target
 }
 
+function writeOpsSnapshot(snapshot: ReturnType<typeof opsBusinessSnapshot>) {
+  const root = process.env.OI_MANAGER_ROOT || path.resolve(process.cwd(), '../..')
+  const target = path.resolve(process.env.OPS_BUSINESS_SNAPSHOT_PATH || path.join(root, '.run', 'ops-business-snapshot.json'))
+  const temporary = `${target}.next.${process.pid}`
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(temporary, `${JSON.stringify(snapshot)}\n`, { mode: 0o600 })
+  fs.renameSync(temporary, target)
+  return target
+}
+
 async function main() {
   try {
     const snapshot = await collect()
     const target = writeSnapshot(snapshot)
-    console.log(JSON.stringify({ ...snapshot, snapshotPath: target }, null, 2))
+    if (process.argv.includes('--ops')) {
+      const ops = opsBusinessSnapshot(snapshot, process.env.OPS_NODE_ID || 'main-aliyun')
+      console.log(JSON.stringify({ snapshotPath: target, opsSnapshotPath: writeOpsSnapshot(ops), quality: ops.quality, missing: ops.missing }))
+    } else console.log(JSON.stringify({ ...snapshot, snapshotPath: target }, null, 2))
     if (process.argv.includes('--enforce') && snapshot.status !== 'healthy') process.exitCode = 1
   } finally {
     await prisma.$disconnect()

@@ -97,6 +97,7 @@
     "judge:protocols:smoke": "bash scripts/run-judge-command.sh smoke:program-protocols",
     "judge:workflow:live": "node scripts/verify-live-judge-program-workflow.mjs",
     "operations:snapshot": "pnpm --filter server exec tsx scripts/collect-operational-state.ts",
+    "operations:ops-snapshot": "pnpm --filter server exec tsx scripts/collect-operational-state.ts --ops",
     "operations:check": "pnpm --filter server exec tsx scripts/collect-operational-state.ts --enforce",
     "incident:capture": "bash scripts/capture-incident-evidence.sh",
     "incident:verify": "bash scripts/verify-incident-evidence.sh",

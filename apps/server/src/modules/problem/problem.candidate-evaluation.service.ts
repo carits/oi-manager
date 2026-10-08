@@ -3,7 +3,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
 import { Prisma } from '@prisma/client'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { acquireJudgeClaimAdmission, executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { putReferencedBlob } from '../storage/content-blob.service'
 import { EVALUATION_LIMITS, reserveEvaluationCreditsInTransaction, settleEvaluationCreditsInTransaction, usageCredits } from './problem.evaluation-budget.service'
@@ -106,6 +106,7 @@ async function settleRunReservation(tx: Prisma.TransactionClient, run: { id: str
 
 export async function claimCandidateEvaluationRun(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
+    if (!await acquireJudgeClaimAdmission(tx, judgeId, session)) return null
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('candidate-evaluation-global-lane', 0)) IS NULL AS locked`
     const expired = await tx.candidateEvaluationRun.findMany({
       where: { status: 'running', leaseExpiresAt: { lte: new Date() } },

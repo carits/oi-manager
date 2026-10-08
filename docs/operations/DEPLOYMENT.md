@@ -22,6 +22,8 @@ systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。�
 
 当前线上使用 systemd 管理 Web、稳定 API Router、蓝绿 API、单例 Scheduler、可并行 Executor 和 Judge。PM2/Nix/开发 watch 进程不属于现行部署链。详细 unit 参数见 [SYSTEMD_DEPLOYMENT.md](SYSTEMD_DEPLOYMENT.md)。
 
+Ops 只读业务源可用 `pnpm operations:ops-snapshot` 在本机采集。它保留原有 `operational-state.json`，并以 0600 原子写入固定白名单的 `.run/ops-business-snapshot.json`；生产可设置 `OPS_BUSINESS_SNAPSHOT_PATH` 为受限本机路径。快照只含已存在的队列、积压、近期失败和数据库聚合；最老等待、Stable/Evolving Reader/Writer、生成、推广、贡献、奖励和结果持久化 ACK 仍列在 `missing`，`quality=partial`，不能视为完整 Ops 接入。生产 5 分钟定时器和受限 readctl 尚须联调验收后安装。
+
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。
 
 正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
