@@ -11,6 +11,7 @@ export default defineConfig({
       'tests/solution-similarity.test.ts',
       'tests/contest-scoring-rules.test.ts',
       'tests/contest-numeric-id.test.ts',
+      'tests/user-numeric-id.test.ts',
       'tests/authorization-boundary.test.ts',
       'tests/api-contract-layer.test.ts',
       'tests/problem-judge-readiness-unit.test.ts',

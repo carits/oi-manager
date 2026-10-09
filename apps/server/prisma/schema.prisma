@@ -5019,8 +5019,8 @@ model UserStatusLog {
   newStatus    String
   reason       String?
   createdAt    DateTime @default(now())
-  operatorId   String
-  targetId     String
+  operatorId   Int
+  targetId     Int
 }
 
 model carits_sequence {

@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
 import { paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
@@ -12,13 +11,22 @@ export class UserApplicationError extends Error {
 }
 
 export interface UserActor {
-  userId: string
+  userId: number
   accountRole: string
-  organizationId?: string | null
+  organizationId?: number | null
   personalContext: boolean
 }
 
 function fail(statusCode: number, message: string): never { throw new UserApplicationError(statusCode, message) }
+export function userIdFromRoute(raw: string): number {
+  if (!/^[1-9]\d*$/.test(raw)) {
+    if (!raw || /^-?\d+(?:\.\d+)?$/.test(raw)) fail(400, '用户编号必须为正整数')
+    fail(410, '旧版用户链接已停用')
+  }
+  const id = Number(raw)
+  if (!Number.isSafeInteger(id) || id > 2147483647) fail(400, '用户编号必须为正整数')
+  return id
+}
 function requireAdmin(actor: UserActor) {
   if (actor.accountRole !== 'super_admin' && actor.accountRole !== 'platform_admin') fail(403, '权限不足')
 }
@@ -26,9 +34,10 @@ function requireAdmin(actor: UserActor) {
 export async function getUserProfile(actor: UserActor, userId: string, requestedType: unknown) {
   const userType = typeof requestedType === 'string' ? requestedType : 'user'
   if (!['teacher', 'student', 'user'].includes(userType)) fail(400, 'userType 参数无效')
+  const id = userIdFromRoute(userId)
   if (actor.personalContext || userType === 'user') {
     const user = await prisma.user.findUnique({
-      where: { id: userId },
+      where: { id },
       select: { id: true, username: true, avatar: true, bio: true, status: true },
     })
     if (!user || user.status !== 'active') fail(404, '用户不存在')
@@ -39,7 +48,7 @@ export async function getUserProfile(actor: UserActor, userId: string, requested
   if (!organizationId) fail(404, '用户不存在')
   if (userType === 'student') {
     const profile = await prisma.organizationStudentProfile.findFirst({
-      where: { OR: [{ id: userId }, { Membership: { userId, organizationId, status: 'active' } }] },
+      where: { Membership: { userId: id, organizationId, status: 'active' } },
       include: {
         Membership: {
           include: {
@@ -63,7 +72,7 @@ export async function getUserProfile(actor: UserActor, userId: string, requested
   }
 
   const profile = await prisma.organizationTeacherProfile.findFirst({
-    where: { OR: [{ id: userId }, { Membership: { userId, organizationId, status: 'active' } }] },
+    where: { Membership: { userId: id, organizationId, status: 'active' } },
     include: {
       Membership: {
         include: {
@@ -106,8 +115,9 @@ export async function listGlobalUsers(actor: UserActor, query: any, page: number
 
 export async function getGlobalUser(actor: UserActor, userId: string) {
   requireAdmin(actor)
+  const id = userIdFromRoute(userId)
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id },
     include: {
       OrganizationMembership: {
         where: { status: 'active' },
@@ -135,7 +145,7 @@ export async function createPlatformAdmin(actor: UserActor, body: any) {
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) fail(409, '用户名已存在')
   const user = await prisma.user.create({
     data: {
-      id: crypto.randomUUID(), username, passwordHash: await bcrypt.hash(password, 10),
+      username, passwordHash: await bcrypt.hash(password, 10),
       role: 'platform_admin', phone: phone || null, email: email || null, bio: bio || null,
     },
   })
@@ -148,16 +158,17 @@ function protectAdminTarget(actor: UserActor, targetRole: string, message: strin
 
 export async function updateGlobalUserStatus(actor: UserActor, userId: string, body: any) {
   requireAdmin(actor)
+  const id = userIdFromRoute(userId)
   const status = body.status
   if (status !== 'active' && status !== 'disabled') fail(400, '状态值无效')
-  const target = await prisma.user.findUnique({ where: { id: userId } })
+  const target = await prisma.user.findUnique({ where: { id } })
   if (!target) fail(404, '用户不存在')
   protectAdminTarget(actor, target.role, '平台管理员不能操作管理员账号')
   const [updated] = await prisma.$transaction([
     prisma.user.update({ where: { id: target.id }, data: { status } }),
     prisma.userStatusLog.create({
       data: {
-        id: crypto.randomUUID(), targetId: target.id, operatorId: actor.userId, operatorRole: actor.accountRole,
+        targetId: target.id, operatorId: actor.userId, operatorRole: actor.accountRole,
         oldStatus: target.status, newStatus: status, reason: String(body.reason || ''),
       },
     }),
@@ -167,10 +178,11 @@ export async function updateGlobalUserStatus(actor: UserActor, userId: string, b
 
 export async function resetGlobalUserPassword(actor: UserActor, userId: string, newPassword: unknown) {
   requireAdmin(actor)
+  const id = userIdFromRoute(userId)
   const password = typeof newPassword === 'string' ? newPassword : ''
   const validation = validatePassword(password)
   if (!validation.valid) fail(400, validation.message || '密码无效')
-  const target = await prisma.user.findUnique({ where: { id: userId } })
+  const target = await prisma.user.findUnique({ where: { id } })
   if (!target) fail(404, '用户不存在')
   protectAdminTarget(actor, target.role, '平台管理员不能重置管理员密码')
   await prisma.user.update({

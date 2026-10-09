@@ -23,6 +23,10 @@ const connect = name => {
 }
 const source = connect(sourceName)
 const target = connect(targetName)
+const tables = [
+  { name: 'LoginLog', columns: ['userId'], mappedPrimaryKey: false },
+  { name: 'UserStatusLog', columns: ['operatorId', 'targetId'], mappedPrimaryKey: true },
+]
 
 try {
   await source.connect()
@@ -36,26 +40,44 @@ try {
     WHERE "modelName" = 'User'`)
   const oldToNew = new Map(mappings.rows.map(row => [row.oldId, Number(row.newId)]))
   if (oldToNew.size !== mappings.rows.length) throw new Error('User 旧 ID 映射重复')
-  const [before, after] = await Promise.all([
-    source.query('SELECT * FROM "LoginLog" ORDER BY id'),
-    target.query('SELECT * FROM "LoginLog" ORDER BY id'),
-  ])
-  if (before.rows.length !== after.rows.length) throw new Error('LoginLog 行数不一致')
-  let linked = 0
-  for (let i = 0; i < before.rows.length; i++) {
-    const original = before.rows[i]
-    const converted = after.rows[i]
-    const numericId = original.userId === null ? null : oldToNew.get(original.userId)
-    if (original.userId !== null && numericId === undefined) {
-      throw new Error(`LoginLog ${original.id} 缺少 User 映射`)
+  const results = []
+  for (const table of tables) {
+    const [before, after] = await Promise.all([
+      source.query(`SELECT * FROM "${table.name}"`),
+      target.query(`SELECT * FROM "${table.name}"`),
+    ])
+    if (before.rows.length !== after.rows.length) throw new Error(`${table.name} 行数不一致`)
+    const targetById = new Map(after.rows.map(row => [row.id, row]))
+    if (targetById.size !== after.rows.length) throw new Error(`${table.name} 数字主键重复`)
+    let primaryMap = null
+    if (table.mappedPrimaryKey) {
+      const mappings = await target.query(`SELECT "oldId", "newId" FROM "ResourceIdMigrationMap"
+        WHERE "modelName" = $1`, [table.name])
+      primaryMap = new Map(mappings.rows.map(row => [row.oldId, Number(row.newId)]))
+      if (primaryMap.size !== mappings.rows.length) throw new Error(`${table.name} 主键映射重复`)
     }
-    if (numericId !== null) linked++
-    if (JSON.stringify({ ...original, userId: numericId }) !== JSON.stringify(converted)) {
-      throw new Error(`LoginLog ${original.id} 内容或顺序不一致`)
+    let linked = 0
+    for (const original of before.rows) {
+      const expected = { ...original }
+      if (primaryMap) expected.id = primaryMap.get(original.id)
+      if (expected.id === undefined) throw new Error(`${table.name} ${original.id} 缺少主键映射`)
+      for (const column of table.columns) {
+        const value = original[column]
+        expected[column] = value === null ? null : oldToNew.get(value)
+        if (value !== null && expected[column] === undefined) {
+          throw new Error(`${table.name} ${original.id} 的 ${column} 缺少 User 映射`)
+        }
+        if (value !== null) linked++
+      }
+      const converted = targetById.get(expected.id)
+      if (JSON.stringify(expected) !== JSON.stringify(converted)) {
+        throw new Error(`${table.name} ${original.id} 内容不一致`)
+      }
     }
+    results.push({ table: table.name, checkedRows: before.rows.length, linkedValues: linked })
   }
   console.log(JSON.stringify({ source: sourceName, target: targetName,
-    checkedRows: before.rows.length, linkedRows: linked, status: 'PASS_ISOLATED_ONLY' }))
+    tables: results, status: 'PASS_ISOLATED_ONLY' }))
 } finally {
   await source.query('ROLLBACK').catch(() => undefined)
   await target.query('ROLLBACK').catch(() => undefined)
