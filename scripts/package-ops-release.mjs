@@ -59,6 +59,8 @@ for(const name of ['api','web','scheduler','executor']){
     // 构建缓存与类型生成不属于运行包；保留实际服务端/静态产物，不重写编译配置。
     const omitted=new Set(['cache','types','trace'].map(p=>resolve('apps/web/.next',p)))
     await cp('apps/web/.next',join(appRoot,'.next'),{recursive:true,filter:source=>!omitted.has(resolve(source))})
+    // The systemd Web unit bind-mounts a private writable cache here; keep only the empty mount point in the immutable archive.
+    await mkdir(join(appRoot,'.next','cache'))
     if(await stat('apps/web/public').catch(()=>null))await cp('apps/web/public',join(appRoot,'public'),{recursive:true})
     await cp('apps/web/next.config.js',join(appRoot,'next.config.js'))
   }
