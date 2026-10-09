@@ -25,7 +25,10 @@ if any(not path.is_file() or path.is_symlink() for path in files):
     raise SystemExit('Release contains missing or linked files')
 with ZipFile(root / 'delivery.zip', 'w', compression=ZIP_STORED, allowZip64=False) as archive:
     for path in files:
-        archive.write(path, path.as_posix())
+        # The bootstrap receiver consumes a delivery ZIP whose contract is
+        # rooted at manifest.json and components/.  Keep the build workspace
+        # prefix out of the published archive.
+        archive.write(path, path.relative_to(root).as_posix())
 if (root / 'delivery.zip').stat().st_size > 512 * 1024 * 1024:
     raise SystemExit('Release delivery ZIP exceeds bounded size')
 PY
