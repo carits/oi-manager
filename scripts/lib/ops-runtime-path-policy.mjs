@@ -5,6 +5,12 @@ const knownCodeDirectories = [
 
 export const maximumRuntimeEntries = 50000
 
+export function maximumRuntimeFileBytes(path) {
+  return path === 'apps/web/node_modules/@next/swc-linux-x64-gnu/next-swc.linux-x64-gnu.node'
+    ? 160 * 1024 * 1024
+    : 128 * 1024 * 1024
+}
+
 export function isSafeRuntimePath(path) {
   return path.length > 0 && path.length <= 240 &&
     /^[-a-zA-Z0-9_./@+()[\]]+$/.test(path) &&

@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {runtimeFiles} from './ops-package-verification.mjs'
 import {copyHoistedDependencies} from './ops-package-dependencies.mjs'
-import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries} from './ops-runtime-path-policy.mjs'
+import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries,maximumRuntimeFileBytes} from './ops-runtime-path-policy.mjs'
 
 async function fixture(run) {
   const root=await mkdtemp(join(tmpdir(),'oi-runtime-archive-'))
@@ -81,6 +81,16 @@ test('Next 动态路由路径允许方括号和路由组，仍拒绝穿越及绝
   await writeFile(file,'next-code')
   assert.deepEqual((await runtimeFiles(root)).map(row=>row.path),[route])
 }))
+
+test('只为准确的 Next Linux SWC 原生依赖保留 160 MiB 单文件空间',()=>{
+  const swc='apps/web/node_modules/@next/swc-linux-x64-gnu/next-swc.linux-x64-gnu.node'
+  assert.equal(maximumRuntimeFileBytes(swc),160*1024*1024)
+  for(const path of [
+    'apps/web/node_modules/@next/other/next-swc.linux-x64-gnu.node',
+    'apps/web/node_modules/@next/swc-linux-x64-gnu/other.node',
+    'apps/server/node_modules/@next/swc-linux-x64-gnu/next-swc.linux-x64-gnu.node',
+  ])assert.equal(maximumRuntimeFileBytes(path),128*1024*1024,path)
+})
 
 test('不会丢弃隔离 pnpm 虚拟库冒充完整生产依赖',()=>fixture(async root=>{
   const source=join(root,'source'),target=join(root,'target')
