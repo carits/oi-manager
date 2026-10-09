@@ -216,7 +216,9 @@ Web 的服务 cwd 必须是该次制品的 apps/web，启动钩子读取经 real
 
 先完成剩余协作源码，再统一执行当前工作树依赖、定向用例、构建、文档影响/架构/API/浏览器门禁及 Linux 受限身份故障场景。源码分支 codex/ops-split-runtime-contracts 基于 11d3ae9c，所有本批命令未执行，不列为部署证据；不修改现有同机部署记录或 STATUS。
 
-## Ops 准确制品 CI（源码新增，尚未运行）
+## Ops 准确制品 CI
+
+Actions artifact 上传失败时，`release-package` 的同一次打包 job 可在仓库启用 Release immutability 后，将相同清单和组件归档组成有界 ZIP，发布到绑定准确 commit/run/attempt 的 GitHub Release。发布后核对 immutable 状态、tag 指向、资产 SHA-256；接收方还须独立核对三个固定 job、Release attestation、ZIP 与 manifest/组件。Release asset ID 与 Actions artifact ID 是不同来源，不能混用。发布/回读失败时整个 job 失败，不能交付生产。该回退以实际 CI 和接收端独立验收为准。
 
 本分支新增 `.github/workflows/ops-release.yml`、`scripts/package-ops-release.mjs`、`scripts/verify-ops-release.mjs` 和 `scripts/lib/ops-package-*.mjs`。只在 carits/oi-manager 的 main push/manual run 生产制品，三个固定 job 为 release-contracts、release-tests、release-package；前两者均成功后构建/打包/归档检查，之后才上传。Node 固定24.21.0、pnpm10.33.0、Ubuntu24.04、Linux x64/glibc，Actions 使用完整提交 SHA。工作流只声明权限和执行路径，本地源码存在不等于 GitHub CI 已运行成功。
 

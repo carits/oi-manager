@@ -75,6 +75,8 @@ jobs:
     needs: [release-contracts, release-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    permissions:
+      contents: write
     env:
       APP_ENV: production
       CSP_MODE: enforce
@@ -94,7 +96,9 @@ jobs:
       - run: pnpm build
       - run: node scripts/package-ops-release.mjs
       - run: node scripts/verify-ops-release.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - id: actions_artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: oi-manager-release-${{ github.sha }}
           path: |
@@ -104,3 +108,8 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           compression-level: 0
+      - name: Publish immutable Release when Actions artifact upload fails
+        if: steps.actions_artifact.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-ops-release-fallback.sh
