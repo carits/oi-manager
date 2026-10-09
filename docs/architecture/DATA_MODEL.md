@@ -39,6 +39,8 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 为复合主键，并要求 `(modelName, newId)` 唯一。映射表不参与线上路由解析；旧字符串 URL 仍按硬切规则返回 410。
 当前只有结构在独立分支和隔离库演练，完整映射与正式切换尚未完成。
 
+迁移审计对未受 Prisma 外键约束的 `*Id` 和 JSON 字段单独统计，不能据字段名批量数字化。隔离恢复库目前有 54 个非空无外键 ID 字段和 19 个非空 JSON 字段需要逐项分类；`ProblemTestSetReader.ownerId` 的大量 `QUALITY_SNAPSHOT` 值由每次捕获生成的临时 UUID 构成，属于租约持有者标识，不映射到资源主键。`Problem.problemId` 与外部 OJ 原题号继续保留字符串；`Submission.problemInternalId` 则需跟随内部题目主键迁移。此分类仅用于制定完整切换规则，不表示数据已转换。
+
 `LoginLog.id` 是首个按旧新映射完成隔离演练的数字资源主键：历史记录按映射保留，
 新日志由 PostgreSQL 序列分配编号。其他资源与生产库尚未转换。
 
