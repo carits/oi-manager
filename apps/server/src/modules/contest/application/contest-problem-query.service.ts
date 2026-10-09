@@ -11,13 +11,13 @@ import {
 
 export async function findContestForProblemAccess(id: number, _includeTeam = false) {
   const result = await findContestForAccess(id)
-  return result ? { ...result.contest, publicId: result.canonical.publicId } : null
+  return result ? { ...result.contest, publicId: result.canonical.id } : null
 }
 
 async function findCanonicalContest(publicId: number) {
   return prisma.contest.findUnique({
-    where: { publicId },
-    select: { id: true, publicId: true },
+    where: { id: publicId },
+    select: { id: true },
   })
 }
 
@@ -29,7 +29,7 @@ export async function listContestProblems(contestId: number) {
     include: contestProblemInclude,
     orderBy: { orderIndex: 'asc' },
   })
-  return problems.map(problem => toContestProblemView(problem, contest.publicId))
+  return problems.map(problem => toContestProblemView(problem, contest.id))
 }
 
 export async function getContestProblemStatusData(contestId: number, userId: string, submitScope: string) {
@@ -48,7 +48,7 @@ export async function getContestProblemStatusData(contestId: number, userId: str
     }),
   ])
   return {
-    problems: rows.map(problem => toContestProblemView(problem, contest.publicId)),
+    problems: rows.map(problem => toContestProblemView(problem, contest.id)),
     submissions: submissions.map(projectSubmissionJudgeResult),
   }
 }
@@ -66,7 +66,7 @@ export async function getContestProblemDetailData(
       include: contestProblemInclude,
     })
     if (!row || row.contestId !== contest.id) return null
-    const contestProblem = toContestProblemView(row, contest.publicId)
+    const contestProblem = toContestProblemView(row, contest.id)
     const note = row.canonicalProblemId
       ? await prisma.problemNote.findUnique({
           where: { problemId_userId_userType: { problemId: row.canonicalProblemId, userId, userType } },

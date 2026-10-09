@@ -57,9 +57,10 @@ async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerI
       return Boolean(problem && (action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)))
     }
     case 'contest': {
-      const numericPublicId = /^\d+$/.test(ownerId) ? Number(ownerId) : null
+      const contestId = Number(ownerId)
+      if (!Number.isSafeInteger(contestId) || contestId <= 0) return false
       const contest = await prisma.contest.findFirst({
-        where: numericPublicId ? { OR: [{ id: ownerId }, { publicId: numericPublicId }] } : { id: ownerId },
+        where: { id: contestId },
         select: {
           id: true, teamId: true, organizationId: true, createdBy: true, scope: true,
           Team: { select: { organizationId: true } },

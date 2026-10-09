@@ -568,8 +568,7 @@ model AiGenerationRequest {
 }
 
 model Contest {
-  id                    String                     @id
-  publicId              Int                        @unique @default(autoincrement())
+  id                    Int                        @id @default(autoincrement())
   createdBy             String?
   organizationId        String?
   title                 String
@@ -623,7 +622,7 @@ model Contest {
 
 model ContestParticipant {
   id                      String                       @id
-  contestId               String
+  contestId               Int
   userId                  String
   userType                String
   joinedAt                DateTime                     @default(now())
@@ -647,7 +646,7 @@ model ContestParticipant {
 
 model ContestInvitation {
   id            String    @id @default(uuid())
-  contestId     String
+  contestId     Int
   inviteeUserId String
   invitedBy     String
   status        String    @default("pending")
@@ -668,7 +667,7 @@ model ContestInvitation {
 
 model ContestProblem {
   id                     String                     @id
-  contestId              String
+  contestId              Int
   canonicalProblemId     String?
   testSetSlot            ProblemTestSetSlotKind     @default(STABLE)
   testSetGraphHash       String?
@@ -705,7 +704,7 @@ model ContestProblem {
 
 model ContestProblemScore {
   id                         String                     @id
-  contestId                  String
+  contestId                  Int
   problemId                  String
   studentProfileId           String
   studentNameSnapshot        String
@@ -724,7 +723,7 @@ model ContestProblemScore {
 
 model ContestRecord {
   id                 String   @id
-  canonicalContestId String?
+  canonicalContestId Int?
   userId             String
   userType           String
   content            String   @default("")
@@ -740,7 +739,7 @@ model ContestRecord {
 
 model ContestResource {
   id               String          @id
-  contestId        String
+  contestId        Int
   contestProblemId String?
   fileName         String
   fileType         String
@@ -755,7 +754,7 @@ model ContestResource {
 
 model ContestResult {
   id                         String                     @id
-  contestId                  String
+  contestId                  Int
   studentProfileId           String
   studentNameSnapshot        String
   usernameSnapshot           String
@@ -777,7 +776,7 @@ model ContestResult {
 
 model ContestUserProblemStatus {
   id               String         @id
-  contestId        String
+  contestId        Int
   userId           String
   contestProblemId String
   bestScore        Int?
@@ -798,7 +797,7 @@ model ContestUserProblemStatus {
 }
 
 model ContestRatingConfig {
-  contestId                   String      @id
+  contestId                   Int         @id
   scope                       RatingScope @default(NONE)
   track                       RatingTrack
   weightBasisPoints           Int         @default(10000)
@@ -822,7 +821,7 @@ model ContestRatingConfig {
 
 model ContestStandingSnapshot {
   id                  String                 @id
-  contestId           String
+  contestId           Int
   revision            Int
   scoringMode         RatingTrack
   rulesHash           String
@@ -912,7 +911,7 @@ model RatingAccount {
 
 model RatingBatch {
   id                 String                  @id
-  contestId          String
+  contestId          Int
   poolId             String
   standingSnapshotId String
   algorithmCode      String
@@ -968,7 +967,7 @@ model RatingChange {
 model RatingRebuildJob {
   id            String     @id
   poolId        String
-  fromContestId String
+  fromContestId Int
   status        String     @default("pending")
   requestedBy   String
   report        Json?
@@ -1899,7 +1898,7 @@ model DataPurchase {
   priceId                    String
   buyerUserId                String
   buyerOrganizationId        String?
-  contestId                  String?
+  contestId                  Int?
   licenseType                DataLicenseType
   purchasedGraphHash         String
   qualitySnapshotId          String
@@ -1932,7 +1931,7 @@ model DataEntitlement {
   problemId           String
   buyerUserId         String
   buyerOrganizationId String?
-  contestId           String?
+  contestId           Int?
   licenseType         DataLicenseType
   downloadAllowed     Boolean         @default(true)
   importAllowed       Boolean         @default(true)
@@ -3150,7 +3149,7 @@ model SchoolProblemList {
 
 model RejudgeBatch {
   id           String             @id
-  contestId    String?
+  contestId    Int?
   scopeType    String
   scopePayload Json?
   status       RejudgeBatchStatus @default(CREATED)
@@ -3291,7 +3290,7 @@ model Submission {
   assignmentProblemId       String?
   assignmentRecipientId     String?
   submissionPhase           String?
-  canonicalContestId        String?
+  canonicalContestId        Int?
   canonicalContestProblemId String?
   testSetManifestHash       String?
   testSetSlot               ProblemTestSetSlotKind?
@@ -5122,7 +5121,7 @@ model BlogReference {
   status               BlogReferenceStatus       @default(CURRENT)
   problemId            String?
   solutionVersionId    String?
-  contestId            String?
+  contestId            Int?
   standingSnapshotId   String?
   ratingChangeId       String?
   submissionSnapshotId String?

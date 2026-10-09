@@ -15,8 +15,8 @@ export const localJudgeSubmissionWhere = () => ({
 
 async function findContest(publicId: number) {
   return prisma.contest.findUnique({
-    where: { publicId },
-    select: { id: true, publicId: true },
+    where: { id: publicId },
+    select: { id: true },
   })
 }
 
@@ -31,7 +31,7 @@ export async function loadContestProblemForSubmission(contestId: number, contest
       TestSetReader: { include: { Slot: true } },
     },
   })
-  return row ? toContestProblemView(row, contest.publicId) : null
+  return row ? toContestProblemView(row, contest.id) : null
 }
 
 export function countProblemTestdata(problemId: string) {

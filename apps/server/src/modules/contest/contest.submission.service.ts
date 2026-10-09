@@ -6,7 +6,7 @@ export interface QueuedContestSubmissionInput {
   userId: string
   contest: {
     id: number
-    canonicalContestId: string
+    canonicalContestId: number
     scope: string
     type: string
     format: string

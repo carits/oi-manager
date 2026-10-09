@@ -21,6 +21,8 @@ ProblemList / Growth            Judge scheduling / result projection
 
 不引入微服务、Kafka、全量 Event Sourcing 或独立消息中间件。领域复杂度通过模块、不可变版本、状态机、数据库事务、CAS 和租约收口。
 
+全库资源 ID 数字化仍在独立开发分支：当前只完成比赛主键的隔离数据演练和对应应用契约调整。用户、组织、题目、团队及 Judge 数据目录等尚未整体切换；正式服务与数据保持原身份，不能混用开发分支 Prisma Client 或将局部演练作为部署依据。
+
 ## 生产运行拓扑
 
 ```mermaid

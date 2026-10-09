@@ -196,7 +196,7 @@ export async function getContestSolutions(id: number, userId: string) {
   const contest = await requireAccessibleContest(id, userId)
   const isAdmin = await canManageContest(userId, contest)
   if (!(isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime)) return {}
-  const contestRow = await prisma.contest.findUnique({ where: { publicId: id }, select: { id: true } })
+  const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return {}
   const problems = await prisma.contestProblem.findMany({
     where: { contestId: contestRow.id },
@@ -240,7 +240,7 @@ export async function getContestAttachments(id: number, userId: string) {
   const contest = await requireAccessibleContest(id, userId)
   const notStarted = await requireContestStarted(contest, userId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
-  const contestRow = await prisma.contest.findUnique({ where: { publicId: id }, select: { id: true } })
+  const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return {}
   const problems = await prisma.contestProblem.findMany({
     where: { contestId: contestRow.id },
@@ -270,7 +270,7 @@ export async function getContestProblemSolution(id: number, contestProblemId: st
   const isAdmin = await canManageContest(userId, contest)
   const showSolution = isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime
   if (!showSolution) return { data: null, message: '题解将在比赛结束后显示' }
-  const contestRow = await prisma.contest.findUnique({ where: { publicId: id }, select: { id: true } })
+  const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return { data: null }
   const item = await prisma.contestProblem.findFirst({
     where: { id: contestProblemId, contestId: contestRow.id },
@@ -299,7 +299,7 @@ export async function getContestProblemAttachments(id: number, contestProblemId:
   const contest = await requireAccessibleContest(id, userId)
   const notStarted = await requireContestStarted(contest, userId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
-  const contestRow = await prisma.contest.findUnique({ where: { publicId: id }, select: { id: true } })
+  const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return []
   const item = await prisma.contestProblem.findFirst({
     where: { id: contestProblemId, contestId: contestRow.id },
@@ -316,7 +316,7 @@ export async function downloadContestProblemFile(params: { contestId: number; co
   const contest = await requireAccessibleContest(params.contestId, params.userId, true)
   const notStarted = await requireContestStarted(contest, params.userId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
-  const contestRow = await prisma.contest.findUnique({ where: { publicId: params.contestId }, select: { id: true } })
+  const contestRow = await prisma.contest.findUnique({ where: { id: params.contestId }, select: { id: true } })
   const item = contestRow ? await prisma.contestProblem.findFirst({
     where: { id: params.contestProblemId, contestId: contest.id },
     include: {

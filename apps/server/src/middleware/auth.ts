@@ -20,7 +20,7 @@ declare global {
 export interface AuthRequest extends Request {
   user?: JwtPayload
   authContext?: RequestAuthContext
-  contestPublicId?: number
+  contestId?: number
 }
 
 export interface RequestAuthContext {

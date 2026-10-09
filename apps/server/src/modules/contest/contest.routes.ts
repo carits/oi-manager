@@ -20,10 +20,7 @@ function contestRouteId(url: string): string | null {
   return match?.[1] || null
 }
 
-// Resolve and rewrite the contest identity before any child router consumes
-// the /contests/:id segment. Mounting middleware on that segment first would
-// move it into req.baseUrl, leaving only the suffix in req.url and making the
-// downstream numeric compatibility rewrite ineffective.
+// Resolve the contest identity before child routers consume /contests/:id.
 contestRouter.use((req, res, next) => {
   if (!contestRouteId(req.url)) return next()
   return authenticate(req, res, next)
@@ -33,21 +30,21 @@ contestRouter.use(async (req: AuthRequest, res, next) => {
   const routeId = contestRouteId(req.url)
   if (!routeId || !req.user) return next()
 
+  if (!/^[1-9]\d{0,9}$/.test(routeId) || Number(routeId) > 2147483647) {
+    const retired = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(routeId)
+    return res.status(retired ? 410 : 400).json({
+      success: false,
+      code: retired ? 'CONTEST_ID_RETIRED' : 'CONTEST_ID_INVALID',
+      message: retired ? '旧比赛地址已停用' : '比赛 ID 无效',
+    })
+  }
+
   const identity = await resolveContestRouteIdentity(routeId)
-  if (!identity || !await contestMatchesWorkspaceScope(identity.publicId, req.user)) {
+  if (!identity || !await contestMatchesWorkspaceScope(identity.id, req.user)) {
     return res.status(404).json({ success: false, message: '比赛不存在' })
   }
 
-  req.contestPublicId = identity.publicId
-  // Downstream contest services still consume the legacy numeric publicId
-  // internally. New browser/API links use canonical Contest.id; rewrite only
-  // the internal router URL until those services are migrated in a later step.
-  if (routeId !== String(identity.publicId)) {
-    req.url = req.url.replace(
-      /^\/contests\/[^/?]+/,
-      '/contests/' + identity.publicId,
-    )
-  }
+  req.contestId = identity.id
   next()
 })
 

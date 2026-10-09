@@ -418,9 +418,10 @@ class FileService {
         return !!problem && canViewProblem(user, problem)
       }
       case 'contest': {
-        const numericPublicId = /^\d+$/.test(file.ownerId) ? Number(file.ownerId) : null
+        const contestId = Number(file.ownerId)
+        if (!Number.isSafeInteger(contestId) || contestId <= 0) return false
         const contest = await prisma.contest.findFirst({
-          where: numericPublicId ? { OR: [{ id: file.ownerId }, { publicId: numericPublicId }] } : { id: file.ownerId },
+          where: { id: contestId },
           select: {
             id: true,
             teamId: true,

@@ -8,7 +8,7 @@ async function lockContestFinalizationTx(
   consumer: string,
 ) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contest-finalize:${publicId}`}, 0)) IS NULL AS locked`
-  const contest = await tx.contest.findUnique({ where: { publicId } })
+  const contest = await tx.contest.findUnique({ where: { id: publicId } })
   if (!contest) {
     logger.error('contest_missing', new Error('Contest does not exist'), {
       action: 'contest_command',

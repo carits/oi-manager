@@ -87,7 +87,7 @@ export async function isOrganizationMember(userId: string, organizationId: strin
 export type ContestListStatus = 'ongoing' | 'upcoming' | 'finished' | string
 
 export interface ContestListSortItem {
-  id: string
+  id: string | number
   title: string
   status: ContestListStatus
   startTime: string | Date
@@ -138,36 +138,24 @@ export function sortContestListForDisplay<T extends ContestListSortItem>(items: 
     const createdDiff = timeValue(b.createdAt) - timeValue(a.createdAt)
     if (createdDiff !== 0) return createdDiff
 
-    return b.id.localeCompare(a.id)
+    return typeof a.id === 'number' && typeof b.id === 'number'
+      ? b.id - a.id
+      : String(b.id).localeCompare(String(a.id))
   })
 }
 
 
 export interface ContestRouteIdentity {
-  id: string
-  publicId: number
+  id: number
 }
 
-/**
- * Resolve the canonical Contest.id first. Numeric publicId is accepted only as
- * a legacy route fallback while old links are phased out.
- */
 export async function resolveContestRouteIdentity(raw: string): Promise<ContestRouteIdentity | null> {
-  const id = raw.trim()
-  if (!id || id.length > 128) return null
-
-  const canonical = await prisma.contest.findUnique({
-    where: { id },
-    select: { id: true, publicId: true },
-  })
-  if (canonical) return canonical
-
-  if (!/^\d+$/.test(id)) return null
-  const publicId = Number(id)
-  if (!Number.isSafeInteger(publicId) || publicId <= 0) return null
+  if (!/^[1-9]\d*$/.test(raw)) return null
+  const id = Number(raw)
+  if (!Number.isInteger(id) || id > 2147483647) return null
   return prisma.contest.findUnique({
-    where: { publicId },
-    select: { id: true, publicId: true },
+    where: { id },
+    select: { id: true },
   })
 }
 
@@ -184,24 +172,20 @@ export function getContestAccessMode(contest: { teamId: string | null; organizat
 /** 检查用户是否有权限访问比赛（统一入口） */
 export async function canAccessContest(
   userId: string,
-  contest: { id: string | number; teamId: string | null; organizationId: string | null; createdBy?: string | null; scope?: string },
+  contest: { id: number; teamId: string | null; organizationId: string | null; createdBy?: string | null; scope?: string },
 ): Promise<boolean> {
   const mode = getContestAccessMode(contest)
   if (mode === 'platform') {
     return Boolean(await prisma.user.findFirst({ where: { id: userId, status: 'active' }, select: { id: true } }))
   }
   if (mode !== 'team' && mode !== 'organization') return false
-  const canonicalContestId = typeof contest.id === 'string'
-    ? contest.id
-    : (await prisma.contest.findUnique({ where: { publicId: contest.id }, select: { id: true } }))?.id
-  if (!canonicalContestId) return false
   if (await canManageContest(userId, {
     ...contest,
     createdBy: contest.createdBy || '',
   })) return true
   return Boolean(await prisma.contestParticipant.findFirst({
     where: {
-      contestId: canonicalContestId,
+      contestId: contest.id,
       userId,
       accessStatus: 'active',
       accessRevokedAt: null,
@@ -232,7 +216,7 @@ export async function getUserTypeForContest(userId: string, contestId: number): 
   const [user, contest] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.contest.findUnique({
-      where: { publicId: contestId },
+      where: { id: contestId },
       select: { organizationId: true, teamId: true, Team: { select: { organizationId: true } } },
     }),
   ])
@@ -275,11 +259,11 @@ export function buildContestProblemData(problem: {
   }
 }
 
-/** Legacy-only parser used after the route boundary resolves canonical IDs to publicId. */
+/** Only positive database-assigned contest IDs are valid in routes. */
 export function parseContestId(raw: string): number {
-  if (!/^\d+$/.test(raw)) throw new Error('无效的比赛 ID')
+  if (!/^[1-9]\d*$/.test(raw)) throw new Error('无效的比赛 ID')
   const n = Number(raw)
-  if (!Number.isSafeInteger(n) || n <= 0) throw new Error('无效的比赛 ID')
+  if (!Number.isInteger(n) || n > 2147483647) throw new Error('无效的比赛 ID')
   return n
 }
 

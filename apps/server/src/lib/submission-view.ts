@@ -30,7 +30,7 @@ export interface SubmissionRecord {
   submitScope: string
   trainingSessionId: string | null
   trainingSessionProblemId: string | null
-  canonicalContestId: string | null
+  canonicalContestId: number | null
   canonicalContestProblemId: string | null
   isGlobalVisible: boolean
 }
@@ -72,7 +72,7 @@ export interface SubmissionViewResult {
   submitScope: string
   trainingSessionId: string | null
   trainingSessionProblemId: string | null
-  canonicalContestId: string | null
+  canonicalContestId: number | null
   canonicalContestProblemId: string | null
 
   // 可见性依赖字段（可能 null）

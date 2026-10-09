@@ -198,7 +198,7 @@ async function requireVisibleSubmission(
     include: {
       User: { select: { username: true, avatar: true } },
       OjAccount: { select: { username: true } },
-      CanonicalContest: { select: { publicId: true } },
+      CanonicalContest: { select: { id: true } },
       CurrentJudgeRun: { select: CURRENT_JUDGE_RUN_SELECT },
     },
   })
@@ -219,7 +219,7 @@ async function requireVisibleSubmission(
   } | null = null
   let hasContestManagerAccess = false
   const expectedContestId = expectedActivity?.kind === 'contest' ? expectedActivity.id : undefined
-  const activityPublicId = expectedContestId ?? submission.CanonicalContest?.publicId ?? null
+  const activityPublicId = expectedContestId ?? submission.CanonicalContest?.id ?? null
   if (expectedActivity?.kind === 'training' && submission.canonicalContestId) throw notFound()
   if (activityPublicId !== null) {
     const activity = await findContestForSubmission(activityPublicId)

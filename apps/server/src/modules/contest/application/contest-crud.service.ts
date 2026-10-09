@@ -397,7 +397,7 @@ export async function deleteContest(id: number, userId: string) {
 
 export async function createMakeupHomework(id: number, userId: string, input: any) {
   const contest = await prisma.contest.findUnique({
-    where: { publicId: id },
+    where: { id: id },
     include: {
       Team: { select: { organizationId: true } },
       ContestProblem: {

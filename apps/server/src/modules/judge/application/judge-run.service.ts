@@ -59,7 +59,7 @@ export interface JudgeResultProjection {
 interface RejudgeRequest {
   submissionIds: number[]
   requestedBy: string
-  contestId?: string | null
+  contestId?: number | null
   scopeType: string
   scopePayload?: Prisma.InputJsonValue | null
 }
@@ -511,7 +511,7 @@ export async function recoverStaleJudgeAttempts(input: {
 async function queueRejudgeRun(
   tx: Prisma.TransactionClient,
   submissionId: number,
-  input: { requestedBy: string; rejudgeBatchId?: string | null; contestId?: string | null },
+  input: { requestedBy: string; rejudgeBatchId?: string | null; contestId?: number | null },
 ) {
   await tx.$queryRaw`SELECT id FROM "Submission" WHERE id = ${submissionId} FOR UPDATE`
   const submission = await tx.submission.findUnique({

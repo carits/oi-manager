@@ -60,7 +60,7 @@ export async function validateContestParticipantIntents(
 export async function materializeContestParticipantIntents(
   tx: Prisma.TransactionClient,
   input: {
-    contestId: string
+    contestId: number
     actorUserId: string
     organizationId: string | null
     contestEndAt: Date
@@ -95,7 +95,7 @@ export async function materializeContestParticipantIntents(
   }
 }
 
-export async function notifyContestInvitees(contestId: string) {
+export async function notifyContestInvitees(contestId: number) {
   const contest = await prisma.contest.findUnique({
     where: { id: contestId },
     select: {

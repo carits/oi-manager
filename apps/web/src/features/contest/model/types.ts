@@ -4,7 +4,7 @@ export interface PlatformLanguage {
 }
 
 export interface ContestInfo {
-  id: string
+  id: number
   teamId: string | null
   organizationId?: string | null
   scope?: string
@@ -22,7 +22,7 @@ export interface ContestInfo {
   includeAdminInRanking: boolean
   problemCount: number
   isAdmin: boolean
-  sourceContestId?: string | null
+  sourceContestId?: number | null
   finalizationStatus?: 'LIVE' | 'JUDGING' | 'FINALIZING' | 'FINALIZED' | 'HELD' | 'FAILED'
   finalizedStandingId?: string | null
   ratingConfig?: {

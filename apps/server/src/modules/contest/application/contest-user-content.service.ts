@@ -3,7 +3,7 @@ import { prisma } from '../../../prisma'
 
 async function resolveProblemId(activityId: number, activityProblemId: string) {
   const contest = await prisma.contest.findUnique({
-    where: { publicId: activityId },
+    where: { id: activityId },
     select: {
       ContestProblem: {
         where: { id: activityProblemId },
@@ -42,7 +42,7 @@ export async function saveContestProblemNote(
 }
 
 export async function getContestRecord(contestId: number, userId: string, userType: string) {
-  const contest = await prisma.contest.findUnique({ where: { publicId: contestId }, select: { id: true } })
+  const contest = await prisma.contest.findUnique({ where: { id: contestId }, select: { id: true } })
   if (!contest) return null
   return (await prisma.contestRecord.findUnique({
     where: { canonicalContestId_userId_userType: {
@@ -56,7 +56,7 @@ export async function getContestRecord(contestId: number, userId: string, userTy
 export async function saveContestRecord(
   contestId: number, userId: string, userType: string, content: unknown,
 ) {
-  const contest = await prisma.contest.findUnique({ where: { publicId: contestId }, select: { id: true } })
+  const contest = await prisma.contest.findUnique({ where: { id: contestId }, select: { id: true } })
   if (!contest) return null
   return prisma.contestRecord.upsert({
     where: { canonicalContestId_userId_userType: {

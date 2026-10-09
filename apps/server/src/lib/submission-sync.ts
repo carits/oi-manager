@@ -83,7 +83,7 @@ export async function syncProblemAC(
  */
 export async function syncContestProblemStatus(
   userId: string,
-  contestId: string,
+  contestId: number,
   contestProblemId: string,
   result: string | null,
   score: number | null,
@@ -156,7 +156,7 @@ export async function onSubmissionJudged(submission: {
   result: string | null
   score: number | null
   submitScope: string
-  canonicalContestId?: string | null
+  canonicalContestId?: number | null
   canonicalContestProblemId?: string | null
   trainingSessionId?: string | null
   trainingSessionProblemId?: string | null
@@ -246,7 +246,7 @@ export async function syncContestEndAC(contestId: number): Promise<void> {
     logger.info('Starting contest end AC sync', { contestId })
 
     const contest = await prisma.contest.findUnique({
-      where: { publicId: contestId },
+      where: { id: contestId },
       select: { id: true },
     })
     if (!contest) throw new Error('Contest runtime has no canonical aggregate')

@@ -86,7 +86,7 @@ export async function getContestStatementManagement(contestId: number, userId: s
 
 type StatementSelection = { contestProblemId?: unknown; visibleOptionKeys?: unknown; defaultOptionKey?: unknown }
 
-async function replaceStatementPdf(contestId: string, contestProblemId: string, option: ContentOption, selectedBy: string) {
+async function replaceStatementPdf(contestId: number, contestProblemId: string, option: ContentOption, selectedBy: string) {
   if (!option.fileId) fail(400, 'STATEMENT_OPTION_UNAVAILABLE', '所选 PDF 题面不存在')
   const source = await fileService.download(option.fileId)
   const copied = await fileService.upload(source.buffer, {

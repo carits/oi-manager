@@ -227,16 +227,16 @@ async function accessibleScopeIds(user: JwtPayload) {
     prisma.teamMember.findMany({ where: { userId: user.userId, status: 'active', role: { in: ['owner', 'admin'] } }, select: { teamId: true } }),
   ])
   const organizationIds = authorizations.filter(item => item.capabilities.has('contest.manage')).map(item => item.organizationId)
-  const contests = (await listContestIdsForLicenseScopes({ organizationIds, teamIds: teamMemberships.map(item => item.teamId) })).map(String)
+  const contests = await listContestIdsForLicenseScopes({ organizationIds, teamIds: teamMemberships.map(item => item.teamId) })
   return { organizations: organizationIds, contests }
 }
-function entitlementVisible(user: JwtPayload, entitlement: DataEntitlement, scopes: { organizations: string[]; contests: string[] }) {
+function entitlementVisible(user: JwtPayload, entitlement: DataEntitlement, scopes: { organizations: string[]; contests: number[] }) {
   if (isPlatformManager(user.accountRole)) return true
   if (entitlement.licenseType === 'PERSONAL') return entitlement.buyerUserId === user.userId
   if (entitlement.licenseType === 'ORGANIZATION') return Boolean(entitlement.buyerOrganizationId && scopes.organizations.includes(entitlement.buyerOrganizationId))
   return Boolean(entitlement.contestId && scopes.contests.includes(entitlement.contestId))
 }
-function entitlementVisibilityWhere(user: JwtPayload, scopes: { organizations: string[]; contests: string[] }) {
+function entitlementVisibilityWhere(user: JwtPayload, scopes: { organizations: string[]; contests: number[] }) {
   return isPlatformManager(user.accountRole) ? {} : { OR: [
     { licenseType: 'PERSONAL' as const, buyerUserId: user.userId },
     { licenseType: 'ORGANIZATION' as const, buyerOrganizationId: { in: scopes.organizations } },

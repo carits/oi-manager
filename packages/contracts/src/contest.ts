@@ -17,7 +17,7 @@ export const ContestMakeupHomeworkSchema = z.object({
   id: z.string(),
   title: z.string(),
   type: z.literal('assignment'),
-  sourceContestId: z.string(),
+  sourceContestId: z.number().int().positive(),
   startTime: DateTimeWireSchema,
   endTime: DateTimeWireSchema,
   teamId: z.string().nullable(),
@@ -113,7 +113,7 @@ export const ContestStatementOptionSchema = z.object({
 })
 
 export const ContestStatementManagementSchema = z.object({
-  contest: z.object({ id: z.string(), title: z.string(), type: z.literal('contest') }),
+  contest: z.object({ id: z.number().int().positive(), title: z.string(), type: z.literal('contest') }),
   problems: z.array(z.object({
     contestProblemId: z.string(),
     alias: z.string().nullable(),
@@ -152,7 +152,7 @@ export const ContestTestSetUpdateResultSchema = z.object({
 })
 
 export const ContestTeamSummarySchema = z.object({
-  id: z.string().min(1), title: z.string(), description: z.string().nullable().optional(),
+  id: z.number().int().positive(), title: z.string(), description: z.string().nullable().optional(),
   format: z.string().nullable().optional(), startTime: DateTimeWireSchema, endTime: DateTimeWireSchema,
   status: z.string(), createdBy: z.string().nullable().optional(), type: z.literal('contest'),
   problemCount: z.number().int().nonnegative(), participantCount: z.number().int().nonnegative(), createdAt: DateTimeWireSchema,

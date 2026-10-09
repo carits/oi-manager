@@ -5,7 +5,7 @@ import { canAccessContest } from './contest.helpers'
 
 async function findContestByPublicId(publicId: number) {
   return prisma.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     include: contestInclude,
   })
 }
@@ -33,13 +33,13 @@ export async function listContestsForMaintenance(input: {
   if (input.publicIds && input.publicIds.length === 0) return []
   const contests = await prisma.contest.findMany({
     where: {
-      ...(input.publicIds && { publicId: { in: input.publicIds } }),
+      ...(input.publicIds && { id: { in: input.publicIds } }),
       ...(input.teamId !== undefined && { teamId: input.teamId }),
       ...(input.titlePrefix !== undefined && { title: { startsWith: input.titlePrefix } }),
       ...(input.scope !== undefined && { scope: input.scope }),
     },
     include: contestInclude,
-    orderBy: { publicId: 'asc' },
+    orderBy: { id: 'asc' },
   })
   return contests.map(toContestView)
 }
@@ -56,9 +56,9 @@ export async function listTeamContests(teamId: string, scope: string) {
 export async function listFinishedContestPublicIds() {
   const rows = await prisma.contest.findMany({
     where: { status: 'finished' },
-    select: { publicId: true },
+    select: { id: true },
   })
-  return rows.map(row => row.publicId)
+  return rows.map(row => row.id)
 }
 
 export async function listFinishedContestIds() {
@@ -71,7 +71,7 @@ export async function listFinishedContestIds() {
 
 export async function findContestForLicense(publicId: number) {
   const contest = await prisma.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     include: {
       ...contestInclude,
       Team: { include: { TeamMember: true } },
@@ -149,12 +149,12 @@ export async function listDueRatedContests(now = new Date(), limit = 20) {
       finalizationStatus: { in: ['LIVE', 'JUDGING'] },
       RatingConfig: { isNot: null },
     },
-    select: { publicId: true, createdBy: true, endAt: true },
-    orderBy: [{ endAt: 'asc' }, { publicId: 'asc' }],
+    select: { id: true, createdBy: true, endAt: true },
+    orderBy: [{ endAt: 'asc' }, { id: 'asc' }],
     take: Math.max(1, Math.min(100, Math.trunc(limit))),
   })
   return rows.flatMap(row => !row.endAt ? [] : [{
-    id: row.publicId,
+    id: row.id,
     createdBy: row.createdBy || '',
     endTime: row.endAt,
   }])

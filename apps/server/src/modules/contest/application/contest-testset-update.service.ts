@@ -20,8 +20,8 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
 
 async function loadContext(client: any, contestId: number, contestProblemId: string) {
   const contest = await client.contest.findUnique({
-    where: { publicId: contestId },
-    select: { id: true, publicId: true, startAt: true, contestDate: true },
+    where: { id: contestId },
+    select: { id: true, startAt: true, contestDate: true },
   })
   if (!contest) return null
   const problem = await client.contestProblem.findFirst({

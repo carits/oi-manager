@@ -15,7 +15,7 @@ describe('Contest aggregate write boundary', () => {
 
   it('keeps canonical Contest.id as the external contest identity', () => {
     expect(ContestContracts.listTeam.data.safeParse([{
-      id: 'contest-canonical-id',
+      id: 128,
       title: '比赛',
       description: null,
       format: 'oi',
@@ -29,7 +29,7 @@ describe('Contest aggregate write boundary', () => {
       createdAt: '2026-10-01T00:00:00.000Z',
     }]).success).toBe(true)
     expect(ContestContracts.listTeam.data.safeParse([{
-      id: 128,
+      id: 'contest-canonical-id',
       title: '比赛',
       startTime: '2026-10-02T00:00:00.000Z',
       endTime: '2026-10-02T01:00:00.000Z',

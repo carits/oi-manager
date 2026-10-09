@@ -70,9 +70,13 @@ if (/clearedSubmissionProjection|data:\s*\{\s*(?:\.\.\.input\.projection|result:
 
 const contestRating = fs.readFileSync(path.join(modulesRoot, 'rating/application/contest-rating.service.ts'), 'utf8')
 const contestQueryFacade = fs.readFileSync(path.join(modulesRoot, 'contest/contest-query.facade.ts'), 'utf8')
+const contestModel = prismaSchema.match(/model\s+Contest\s*\{([\s\S]*?)\n\}/)?.[1] || ''
+if (!/\bid\s+Int\s+@id\b/.test(contestModel) || /\bpublicId\b/.test(contestModel)) {
+  violations.push('Contest identity has not converged to one numeric primary key')
+}
 for (const modelName of ['ContestRatingConfig', 'ContestStandingSnapshot', 'RatingBatch']) {
   const model = prismaSchema.match(new RegExp(`model\\s+${modelName}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] || ''
-  if (!model || /\btrainingId\b/.test(model) || !/\bcontestId\s+String\b/.test(model)) {
+  if (!model || /\btrainingId\b/.test(model) || !/\bcontestId\s+Int\b/.test(model)) {
     violations.push(`${modelName} is not exclusively owned by canonical Contest identity`)
   }
 }

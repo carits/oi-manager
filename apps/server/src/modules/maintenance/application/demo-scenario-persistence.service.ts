@@ -26,8 +26,8 @@ export function normalizeDemoSubmission(sourceId: string, createdAt: Date) {
   return prisma.submission.updateMany({ where: { sourceId }, data: { createdAt, updatedAt: new Date() } })
 }
 
-export async function findDemoContestProblems(contestPublicId: number) {
-  const contest = await prisma.contest.findUnique({ where: { publicId: contestPublicId }, select: { id: true } })
+export async function findDemoContestProblems(contestId: number) {
+  const contest = await prisma.contest.findUnique({ where: { id: contestId }, select: { id: true } })
   if (!contest) return []
   const rows = await prisma.contestProblem.findMany({
     where: { contestId: contest.id, canonicalProblemId: { not: null } },

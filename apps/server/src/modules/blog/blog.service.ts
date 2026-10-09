@@ -229,7 +229,7 @@ type ResolvedReference = {
   accessMode: BlogVisibility
   problemId?: string
   solutionVersionId?: string
-  contestId?: string
+  contestId?: number
   standingSnapshotId?: string
   ratingChangeId?: string
   submissionSnapshotId?: string
@@ -300,13 +300,13 @@ async function resolveReference(db: Db, user: JwtPayload, input: DraftReferenceI
     return {
       ...shared,
       referenceType: input.type,
-      referenceId: contest.id,
+      referenceId: String(contest.id),
       referenceVersionId: snapshot.id,
       contestId: contest.id,
       standingSnapshotId: snapshot.id,
       accessMode,
       snapshotData: {
-        kind: 'contest-standing', contestId: contest.id, publicId: contest.publicId, title: contest.title,
+        kind: 'contest-standing', contestId: contest.id, publicId: contest.id, title: contest.title,
         organizationId: contest.organizationId,
         format: contest.format, standingRevision: snapshot.revision, scoringMode: snapshot.scoringMode,
         rank: entry.rank, score: entry.totalScore === null ? null : Number(entry.totalScore),
@@ -367,7 +367,7 @@ async function resolveReference(db: Db, user: JwtPayload, input: DraftReferenceI
       scope: pool.scopeType, organizationId: pool.organizationId, track: pool.track,
       ratingBefore: change.ratingBefore, appliedDelta: change.appliedDelta, ratingAfter: change.ratingAfter,
       rank: change.rank, fieldSize: change.fieldSize,
-      contest: { id: contest.publicId, contestId: String(contest.id), title: contest.title },
+      contest: { id: contest.id, contestId: String(contest.id), title: contest.title },
     },
   }
 }
@@ -1141,12 +1141,12 @@ export function listProblemBlogs(user: JwtPayload, problemId: string, query: any
   return discoveryRows(user, { problemId }, query)
 }
 
-export async function listContestBlogs(user: JwtPayload, contestPublicId: number, query: any) {
+export async function listContestBlogs(user: JwtPayload, contestId: number, query: any) {
   const contest = await prisma.contest.findUnique({
-    where: { publicId: contestPublicId },
+    where: { id: contestId },
     select: { id: true },
   })
-  return discoveryRows(user, { contestId: contest?.id ?? '__contest_not_found__' }, query)
+  return discoveryRows(user, { contestId: { in: contest ? [contest.id] : [] } }, query)
 }
 
 export async function listSolutionBlogs(user: JwtPayload, solutionId: string, query: any) {

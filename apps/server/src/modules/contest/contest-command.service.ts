@@ -87,7 +87,7 @@ async function lockContest(tx: Prisma.TransactionClient, publicId: number) {
 
 async function findContest(tx: Prisma.TransactionClient, publicId: number) {
   return tx.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     include: {
       Team: true,
       RatingConfig: true,
@@ -113,7 +113,6 @@ export async function createContestTx(
 ) {
   const contest = await tx.contest.create({
     data: {
-      id: crypto.randomUUID(),
       createdBy: input.createdBy,
       organizationId: input.organizationId,
       title: input.title,
@@ -144,7 +143,7 @@ export async function createContestTx(
       createdBy: input.createdBy,
     },
   })
-  return toContestView(await findContest(tx, contest.publicId))
+  return toContestView(await findContest(tx, contest.id))
 }
 
 export async function deleteContestTx(
@@ -153,7 +152,7 @@ export async function deleteContestTx(
 ) {
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     select: { id: true, finalizedStandingId: true },
   })
   if (!contest) {
@@ -175,7 +174,7 @@ export async function createContestProblemTx(
 ) {
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     select: { id: true, solutionVisible: true },
   })
   if (!contest) {
@@ -223,7 +222,7 @@ export async function reorderContestProblemsTx(
 ) {
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({
-    where: { publicId },
+    where: { id: publicId },
     select: { id: true, ContestProblem: { select: { id: true } } },
   })
   if (!contest) return { conflict: 'scope' as const }
@@ -253,7 +252,7 @@ export async function updateContestProblemTx(
   patch: { alias?: string | null; points?: number | null },
 ) {
   await lockContest(tx, publicId)
-  const contest = await tx.contest.findUnique({ where: { publicId }, select: { id: true } })
+  const contest = await tx.contest.findUnique({ where: { id: publicId }, select: { id: true } })
   if (!contest) return { conflict: 'scope' as const, problem: null }
   const existing = await tx.contestProblem.findFirst({
     where: { id: contestProblemId, contestId: contest.id },
@@ -277,7 +276,7 @@ export async function deleteContestProblemTx(
   contestProblemId: string,
 ) {
   await lockContest(tx, publicId)
-  const contest = await tx.contest.findUnique({ where: { publicId }, select: { id: true } })
+  const contest = await tx.contest.findUnique({ where: { id: publicId }, select: { id: true } })
   if (!contest) return { conflict: 'scope' as const }
   const item = await tx.contestProblem.findFirst({ where: { id: contestProblemId, contestId: contest.id }, select: { testSetReaderId: true } })
   if (item?.testSetReaderId) await releaseTestSetReaderTx(tx, item.testSetReaderId)
@@ -420,8 +419,8 @@ export async function prepareDemoContestsTx(
   input: PrepareDemoContestsInput,
 ) {
   const ids = [...new Set(input.publicIds)]
-  const contests = await tx.contest.findMany({ where: { publicId: { in: ids } } })
-  const byId = new Map(contests.map(contest => [contest.publicId, contest]))
+  const contests = await tx.contest.findMany({ where: { id: { in: ids } } })
+  const byId = new Map(contests.map(contest => [contest.id, contest]))
   if (contests.length !== ids.length) throw new Error('One or more demo contests do not exist')
   for (const publicId of ids) {
     const contest = byId.get(publicId)!
@@ -454,11 +453,11 @@ export async function prepareDemoContestsTx(
  */
 export async function ensureContestRejudgeBarrierTx(
   tx: Prisma.TransactionClient,
-  contestId: string,
+  contestId: number,
 ) {
-  const identity = await tx.contest.findUnique({ where: { id: contestId }, select: { publicId: true } })
+  const identity = await tx.contest.findUnique({ where: { id: contestId }, select: { id: true } })
   if (!identity) throw new ContestRejudgeBarrierError('比赛不存在')
-  await lockContest(tx, identity.publicId)
+  await lockContest(tx, identity.id)
   const contest = await tx.contest.findUnique({
     where: { id: contestId },
     include: {

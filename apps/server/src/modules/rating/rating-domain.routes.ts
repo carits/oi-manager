@@ -42,52 +42,53 @@ function contestRouteId(url: string): string | null {
   return match?.[1] || null
 }
 
-function resolvedContestPublicId(req: AuthRequest): number {
-  return req.contestPublicId ?? parseContestId(req.params.id)
+function resolvedContestId(req: AuthRequest): number {
+  return req.contestId ?? parseContestId(req.params.id)
 }
 
-// Resolve the canonical Contest.id before the child rating routes consume the
-// path. The rating router is mounted separately from the contest router, so it
-// needs the same legacy numeric adapter at its own boundary.
+// The rating router is mounted separately from the contest router.
 ratingDomainRouter.use('/contests', authenticate)
 
 ratingDomainRouter.use(async (req: AuthRequest, res, next) => {
   const routeId = contestRouteId(req.url)
   if (!routeId || !req.user) return next()
 
+  if (!/^[1-9]\d{0,9}$/.test(routeId) || Number(routeId) > 2147483647) {
+    const retired = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(routeId)
+    return res.status(retired ? 410 : 400).json({
+      success: false,
+      code: retired ? 'CONTEST_ID_RETIRED' : 'CONTEST_ID_INVALID',
+      message: retired ? '旧比赛地址已停用' : '比赛 ID 无效',
+    })
+  }
+
   const identity = await resolveContestRouteIdentity(routeId)
-  if (!identity || !await contestMatchesWorkspaceScope(identity.publicId, req.user)) {
+  if (!identity || !await contestMatchesWorkspaceScope(identity.id, req.user)) {
     return res.status(404).json({ success: false, code: 'CONTEST_NOT_FOUND', message: '比赛不存在' })
   }
 
-  req.contestPublicId = identity.publicId
-  if (routeId !== String(identity.publicId)) {
-    req.url = req.url.replace(
-      /^\/contests\/[^/?]+/,
-      '/contests/' + identity.publicId,
-    )
-  }
+  req.contestId = identity.id
   next()
 })
 
-ratingDomainRouter.get('/contests/:id/rating-config', endpoint(async (req, res) => res.json({ success: true, data: await getContestRatingConfig(resolvedContestPublicId(req), req.user!.userId) })))
-ratingDomainRouter.put('/contests/:id/rating-config', endpoint(async (req, res) => res.json({ success: true, data: await updateContestRatingConfig(resolvedContestPublicId(req), req.user!.userId, req.body) })))
-ratingDomainRouter.get('/contests/:id/rating-participation', endpoint(async (req, res) => sendContractData(res, ContestRatingContracts.participation, await getRatingParticipation(resolvedContestPublicId(req), req.user!.userId))))
+ratingDomainRouter.get('/contests/:id/rating-config', endpoint(async (req, res) => res.json({ success: true, data: await getContestRatingConfig(resolvedContestId(req), req.user!.userId) })))
+ratingDomainRouter.put('/contests/:id/rating-config', endpoint(async (req, res) => res.json({ success: true, data: await updateContestRatingConfig(resolvedContestId(req), req.user!.userId, req.body) })))
+ratingDomainRouter.get('/contests/:id/rating-participation', endpoint(async (req, res) => sendContractData(res, ContestRatingContracts.participation, await getRatingParticipation(resolvedContestId(req), req.user!.userId))))
 ratingDomainRouter.put('/contests/:id/rating-participation', endpoint(async (req, res) => {
   const body = parseContractBody(ContestRatingContracts.updateParticipation, req.body)
-  return sendContractData(res, ContestRatingContracts.updateParticipation, await updateRatingParticipation(resolvedContestPublicId(req), req.user!.userId, body))
+  return sendContractData(res, ContestRatingContracts.updateParticipation, await updateRatingParticipation(resolvedContestId(req), req.user!.userId, body))
 }))
-ratingDomainRouter.get('/contests/:id/rating', endpoint(async (req, res) => sendContractData(res, ContestRatingContracts.detail, await getContestRating(resolvedContestPublicId(req), req.user!.userId))))
+ratingDomainRouter.get('/contests/:id/rating', endpoint(async (req, res) => sendContractData(res, ContestRatingContracts.detail, await getContestRating(resolvedContestId(req), req.user!.userId))))
 ratingDomainRouter.post('/contests/:id/finalize', endpoint(async (req, res) => {
   parseContractBody(ContestRatingContracts.finalize, req.body)
-  return sendContractData(res, ContestRatingContracts.finalize, await finalizeContestRating(resolvedContestPublicId(req), req.user!.userId))
+  return sendContractData(res, ContestRatingContracts.finalize, await finalizeContestRating(resolvedContestId(req), req.user!.userId))
 }))
 ratingDomainRouter.post('/contests/:id/rating/rebuild', endpoint(async (req, res) => {
   parseContractBody(ContestRatingContracts.rebuild, req.body)
-  return sendContractData(res, ContestRatingContracts.rebuild, await rebuildContestRating(resolvedContestPublicId(req), req.user!.userId))
+  return sendContractData(res, ContestRatingContracts.rebuild, await rebuildContestRating(resolvedContestId(req), req.user!.userId))
 }))
-ratingDomainRouter.post('/contests/:id/problems/:contestProblemId/final-submission/:submissionId', endpoint(async (req, res) => res.json({ success: true, data: await setFinalSubmission(resolvedContestPublicId(req), req.params.contestProblemId, Number(req.params.submissionId), req.user!.userId) })))
+ratingDomainRouter.post('/contests/:id/problems/:contestProblemId/final-submission/:submissionId', endpoint(async (req, res) => res.json({ success: true, data: await setFinalSubmission(resolvedContestId(req), req.params.contestProblemId, Number(req.params.submissionId), req.user!.userId) })))
 
 ratingDomainRouter.patch('/contests/:id/rating-participants/:userId', endpoint(async (req, res) => {
-  res.json({ success: true, data: await updateRatingParticipantDisposition(resolvedContestPublicId(req), req.params.userId, req.user!.userId, req.body) })
+  res.json({ success: true, data: await updateRatingParticipantDisposition(resolvedContestId(req), req.params.userId, req.user!.userId, req.body) })
 }))

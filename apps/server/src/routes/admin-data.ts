@@ -76,8 +76,16 @@ adminDataRouter.post('/fix-submission-visibility', endpoint(() => fixSubmissionV
 
 adminDataRouter.get('/judge-cluster', endpoint(() => judgeClusterSnapshot(), true))
 adminDataRouter.get('/judge-datasets/current', endpoint(() => currentDatasetManifests(), true))
-adminDataRouter.get('/contests/:contestId/infrastructure-readiness', endpoint(req => contestReplicaReadiness(String(req.params.contestId)), true))
-adminDataRouter.post('/contests/:contestId/infrastructure-readiness', endpoint(req => contestReplicaReadiness(String(req.params.contestId), req.body), true))
+function contestIdFromRoute(raw: string): number {
+  const id = Number(raw)
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(id)) {
+    throw new ContestInfrastructureError(400, '比赛 ID 必须为正整数')
+  }
+  return id
+}
+
+adminDataRouter.get('/contests/:contestId/infrastructure-readiness', endpoint(req => contestReplicaReadiness(contestIdFromRoute(req.params.contestId)), true))
+adminDataRouter.post('/contests/:contestId/infrastructure-readiness', endpoint(req => contestReplicaReadiness(contestIdFromRoute(req.params.contestId), req.body), true))
 
 function nodeAction(action: JudgeNodeManagementCommand['action']) {
   return endpoint(req => manageJudgeNode({

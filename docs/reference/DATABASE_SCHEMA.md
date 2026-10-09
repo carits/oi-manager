@@ -65,7 +65,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `RatingBatch` | 以规范 `contestId` 归属比赛和 RatingPool 的不可变结算/重放批次 |
 | `CaritsLedgerEntry` | 交易内按账户聚合的双向分录；posted 后不得追加、修改或删除 |
 | `CaritsTransaction` | 平衡的 Carits 交易、幂等业务引用、请求指纹及冲正关系；同键差异载荷必须拒绝 |
-| `Contest` | 唯一比赛聚合；以独立 `publicId` 支持数字路由，并直接拥有题目、参赛者、生命周期、Rating 配置、最终榜单快照和结算批次 |
+| `Contest` | 唯一比赛聚合；数字主键直接沿用原 `publicId`，不再保存第二份比赛编号；此 Schema 调整仅在开发分支及隔离库验证，尚未整体切换或部署 |
 | `ContestParticipant` | 私有比赛的明确访问事实与 Rating 锁定事实；保存用户、访问来源/状态、组织快照、处置状态和首交时间，成员离开范围后历史访问不被反推删除 |
 | `ContestInvitation` | 私有比赛邀请；保存受邀用户、邀请人、有效期和接受/拒绝/取消状态，接受后转为明确参赛访问事实 |
 | `ContestProblem` | 比赛题目；固定 Canonical Problem、Stable Reader/hash/fence、序号、别名与内容快照，不关联 TrainingProblem |
@@ -106,6 +106,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `ProblemChecker` | Lemon SPJ 源码与头文件记录 |
 | `ProblemHackAttempt` | 题目级 ACM/OI Hack 独立队列、Generator 协议、证明程序提交级文件 IO、前后 Verdict/分数、命中 Subtask 与落库状态 |
 | `ProblemHackConfig` | 题目级 Hack 开关、STD、Validator、OI Classifier 和配置 revision |
+| `ResourceIdMigrationMap` | 仅供受控离线 ID 迁移对账的旧新编号映射，不参与线上路由解析；目前只是开发分支和隔离演练能力 |
 | `ProblemJudgeProgram` | 题目的逻辑 STD、Validator、Classifier 或命名 Generator 及当前版本指针 |
 | `ProblemJudgeProgramVersion` | 不可变程序源码版本、哈希、语言、协议/模板、compiled/verified/active/retired 生命周期、预检报告、作者和 AI 来源 |
 | `ProblemJudgeProgramDraft` | 题目管理员按程序类型保存、带乐观锁 revision 的服务端编辑草稿 |

@@ -65,7 +65,7 @@ export async function judgeClusterSnapshot() {
   }
 }
 
-export async function contestReplicaReadiness(contestId: string, plan?: unknown) {
+export async function contestReplicaReadiness(contestId: number, plan?: unknown) {
   return contestHomeReadiness(contestId, plan)
 }
 

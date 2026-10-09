@@ -11,7 +11,7 @@ export class ContestInfrastructureError extends Error {
   constructor(public readonly statusCode: number, message: string) { super(message) }
 }
 
-export async function contestHomeReadiness(contestId: string, input?: unknown) {
+export async function contestHomeReadiness(contestId: number, input?: unknown) {
   const parsed = input === undefined ? undefined : contestCapacityPlanSchema.safeParse(input)
   if (parsed && !parsed.success) throw new ContestInfrastructureError(400, '比赛容量规划参数不正确')
   const plan: ContestCapacityPlan | undefined = parsed?.success ? parsed.data : undefined

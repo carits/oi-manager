@@ -145,7 +145,7 @@ export const RatingAccountsSchema = z.object({
 
 export const RatingHistoryItemSchema = z.object({
   id: z.string(),
-  contest: z.object({ id: z.string(), canonicalId: z.string(), title: z.string(), endTime: DateTimeWireSchema }),
+  contest: z.object({ id: z.number().int().positive(), canonicalId: z.number().int().positive(), title: z.string(), endTime: DateTimeWireSchema }),
   rank: z.number().int().positive(), fieldSize: z.number().int().positive(),
   ratingBefore: z.number(), appliedDelta: z.number(), ratingAfter: z.number(),
   expectedPerformance: z.number(), actualPerformance: z.number(), createdAt: DateTimeWireSchema,

@@ -71,7 +71,7 @@ type RankingRatingChange = {
   appliedDelta: number
 }
 
-async function ratingChangesByUser(contestId: string): Promise<Map<string, RankingRatingChange[]>> {
+async function ratingChangesByUser(contestId: number): Promise<Map<string, RankingRatingChange[]>> {
   const batches = await prisma.ratingBatch.findMany({
     where: { contestId, status: 'APPLIED', supersededAt: null },
     select: {
@@ -98,7 +98,7 @@ async function ratingChangesByUser(contestId: string): Promise<Map<string, Ranki
   return result
 }
 
-async function appendFinalizedRatingChanges(contest: any, contestId: string | null, payload: any) {
+async function appendFinalizedRatingChanges(contest: any, contestId: number | null, payload: any) {
   if (contest.type !== 'contest' || contest.status !== 'finished' || payload.hidden) return payload
   if (!contestId) fail(409, 'CONTEST_CANONICAL_IDENTITY_MISSING', '比赛缺少规范身份，无法读取 Rating 变化')
   const byUser = await ratingChangesByUser(contestId)

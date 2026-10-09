@@ -270,7 +270,7 @@ B 题：...
         ▶ 提交代码
       </Button>
       {selectedProblem && contest.isAdmin && (
-        <ContestHackSyncAction contestId={contest.id} contestProblemId={selectedProblem.id} />
+        <ContestHackSyncAction contestId={String(contest.id)} contestProblemId={selectedProblem.id} />
       )}
       {selectedProblem && contest.isAdmin && (
         <Button variant="ghost"

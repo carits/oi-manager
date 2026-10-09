@@ -67,10 +67,9 @@ async function requireContestResolved(contestId: number) {
   return resolved
 }
 
-async function canonicalContestIdTx(tx: Prisma.TransactionClient, contestIdentity: number | string) {
-  if (typeof contestIdentity === 'string') return contestIdentity
+async function canonicalContestIdTx(tx: Prisma.TransactionClient, contestIdentity: number) {
   const contest = await tx.contest.findUnique({
-    where: { publicId: contestIdentity },
+    where: { id: contestIdentity },
     select: { id: true },
   })
   if (!contest) fail(409, 'CONTEST_CANONICAL_IDENTITY_MISSING', '比赛缺少规范 Contest 身份，已拒绝写入 Rating 数据')
@@ -216,7 +215,7 @@ export async function updateRatingParticipation(contestId: number, userId: strin
   await withSerializableRetry(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`rating-participant:${contestId}:${userId}`}, 0)) IS NULL AS locked`
     const currentContest = await tx.contest.findUnique({
-      where: { publicId: contestId },
+      where: { id: contestId },
       include: {
         RatingConfig: true,
         Team: { select: { organizationId: true } },
@@ -327,7 +326,7 @@ export async function updateContestRatingConfig(contestId: number, userId: strin
   return { ...configDto(config, training), allowedScopes, context: ratingContext(training) }
 }
 
-export async function lockContestRatingConfigTx(tx: Prisma.TransactionClient, contestId: number | string, actorUserId: string, format: string) {
+export async function lockContestRatingConfigTx(tx: Prisma.TransactionClient, contestId: number, actorUserId: string, format: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`rating-config:${contestId}`}, 0)) IS NULL AS locked`
   const canonicalContestId = await canonicalContestIdTx(tx, contestId)
   const existing = await tx.contestRatingConfig.findUnique({ where: { contestId: canonicalContestId } })
@@ -503,7 +502,7 @@ async function assertNoEarlierRatedContestPendingTx(tx: Prisma.TransactionClient
       RatingConfig: { select: { scope: true } },
       Team: { select: { organizationId: true } },
     },
-    orderBy: [{ endAt: 'asc' }, { publicId: 'asc' }],
+    orderBy: [{ endAt: 'asc' }, { id: 'asc' }],
   })
   const earlier = input.scopeType === 'GLOBAL'
     ? candidates[0]
@@ -513,7 +512,7 @@ async function assertNoEarlierRatedContestPendingTx(tx: Prisma.TransactionClient
 }
 
 async function createAndApplyBatchTx(tx: Prisma.TransactionClient, input: {
-  contestId: string; training: any; config: any; snapshot: any; scopeType: Extract<RatingScope, 'GLOBAL' | 'ORGANIZATION'>; organizationId: string | null; entries: any[]; minimum: number
+  contestId: number; training: any; config: any; snapshot: any; scopeType: Extract<RatingScope, 'GLOBAL' | 'ORGANIZATION'>; organizationId: string | null; entries: any[]; minimum: number
 }) {
   const pool = await ensurePoolTx(tx, input.scopeType, input.organizationId, input.config.track)
   await assertNoEarlierRatedContestPendingTx(tx, {
@@ -546,7 +545,7 @@ async function finalizeContestRatingCore(contestId: number, actorUserId: string)
   return withSerializableRetry(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contest-finalize:${contestId}`}, 0)) IS NULL AS locked`
     const lockedAggregate = await tx.contest.findUnique({
-      where: { publicId: contestId },
+      where: { id: contestId },
       include: {
         RatingConfig: true,
         Team: { select: { organizationId: true } },
@@ -624,7 +623,7 @@ export async function updateRatingParticipantDisposition(contestId: number, targ
   if (disposition !== 'NORMAL' && (reason.length < 5 || reason.length > 1000)) fail(422, 'RATING_DISPOSITION_REASON_REQUIRED', '非正常 Rating 处置必须填写 5～1000 字原因')
   return withSerializableRetry(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contest-finalize:${contestId}`}, 0)) IS NULL AS locked`
-    const lockedContest = await tx.contest.findUniqueOrThrow({ where: { publicId: contestId }, include: { Team: { select: { organizationId: true } } } })
+    const lockedContest = await tx.contest.findUniqueOrThrow({ where: { id: contestId }, include: { Team: { select: { organizationId: true } } } })
     const locked = toContestView(lockedContest)
     if (['FINALIZING', 'FINALIZED'].includes(locked.finalizationStatus)) fail(409, 'CONTEST_RATING_DISPOSITION_FROZEN', '最终榜单正在生成或已生成；如需变更请先进入显式重测与重放流程')
     const updated = await tx.contestParticipant.updateMany({
@@ -684,7 +683,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contest-rebuild:${contestId}`}, 0)) IS NULL AS locked`
     const lockedAggregate = await tx.contest.findUnique({
-      where: { publicId: contestId },
+      where: { id: contestId },
       include: {
         RatingConfig: true,
         Team: { select: { organizationId: true } },
@@ -830,7 +829,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
 
 async function loadContestRatingTx(tx: Prisma.TransactionClient, contestId: number, requestingUserId?: string) {
   const aggregate = await tx.contest.findUnique({
-    where: { publicId: contestId },
+    where: { id: contestId },
     include: {
       RatingConfig: true,
       Team: true,

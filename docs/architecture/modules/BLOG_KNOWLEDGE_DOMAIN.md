@@ -34,6 +34,8 @@ BlogPostVersion ─COPY→ SolutionContribution(DRAFT)
 
 ## 结构化事实引用
 
+数字 ID 迁移的开发分支已将 `BlogReference.contestId` 改为数字比赛主键；多态的 `referenceId` 仍为字符串，比赛引用写入时使用数字主键的字符串表示。发布与反向发现必须先校验对应比赛的可见性。此契约尚未部署，历史引用需按持久旧新映射对账，不能只按 Prisma 外键迁移推断已覆盖 Blog 快照。
+
 Markdown URL 不是事实索引。发布时 `BlogPublishService` 解析草稿中的结构化引用，裁剪为无敏感字段的 `snapshotData`，并生成不可变 `BlogReference`。
 
 | 引用 | 固定规则 |

@@ -80,6 +80,7 @@ try {
   if (JSON.stringify(targetFks) !== JSON.stringify(fkRows)) throw new Error('比赛外键定义或数量改变')
 
   const tables = [{ table: 'Contest', column: 'id' },
+    { table: 'RatingRebuildJob', column: 'fromContestId' },
     ...fkRows.map(row => ({ table: row.table_name, column: row.column_name }))]
   const childNames = [...new Set(fkRows.map(row => row.table_name))]
   const indexSql = `

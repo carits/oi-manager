@@ -33,6 +33,9 @@ BEGIN
 END;
 $map$;
 
+ALTER TABLE "RatingRebuildJob" ALTER COLUMN "fromContestId" TYPE INTEGER
+USING "_contest_numeric_id_rehearsal"("fromContestId");
+
 CREATE TEMP TABLE contest_inbound_fkeys ON COMMIT DROP AS
 SELECT constraint_record.conrelid::REGCLASS AS child_table,
        constraint_record.conname AS constraint_name,

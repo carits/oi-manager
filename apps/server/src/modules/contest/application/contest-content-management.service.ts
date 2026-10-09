@@ -90,7 +90,7 @@ async function applyMarkdown(contestProblemId: string, kind: ContentKind, conten
   })
 }
 
-async function applyPdf(contestId: string, contestProblemId: string, kind: ContentKind, fileId: string, fileName: string) {
+async function applyPdf(contestId: number, contestProblemId: string, kind: ContentKind, fileId: string, fileName: string) {
   await removeResources(contestProblemId, kind)
   await prisma.$transaction(async tx => {
     await tx.contestResource.create({ data: {
