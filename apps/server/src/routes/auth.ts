@@ -84,9 +84,9 @@ authRouter.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) 
       username: result.user.username,
       workspaceMode: result.workspaceMode,
     })
-    updateRequestContext(req, result.user.id, result.user.role)
+    updateRequestContext(req, String(result.user.id), result.user.role)
     logger.audit('login_success', {
-      userId: result.user.id, action: 'login', target: username,
+      userId: String(result.user.id), action: 'login', target: username,
       metadata: { accountRole: result.accountRole, ip: clientIp(req) },
     })
     const responseData = LoginResponseDataSchema.parse({

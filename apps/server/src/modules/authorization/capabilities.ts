@@ -61,17 +61,17 @@ function capabilitiesFromRoles(roleKeys: string[]) {
 }
 
 export interface OrganizationAuthorization {
-  userId: string
-  membershipId: string
+  userId: number
+  membershipId: number
   accountRole: string
   roleKeys: ReadonlySet<string>
   capabilities: ReadonlySet<OrganizationCapability>
   memberRole?: string
   organizationRole?: string | null
-  organizationId?: string
+  organizationId?: number
   organizationName?: string
   profile?: {
-    id: string
+    id: number | string
     name: string
     avatar: string | null
     rating?: number | null
@@ -82,7 +82,7 @@ export interface OrganizationAuthorization {
 }
 
 export interface AuthorizationAccountSnapshot {
-  id: string
+  id: number
   username: string
   role: string
   status: string
@@ -116,15 +116,15 @@ type AuthorizationClient = {
 }
 
 function authorizationFromMembership(accountRole: string, membership: {
-  id: string
-  userId: string
-  organizationId?: string
+  id: number
+  userId: number
+  organizationId?: number
   memberRole?: string
   organizationRole?: string | null
   RoleAssignments: Array<{ roleKey: string }>
   CapabilityGrants: Array<{ capabilityKey: string }>
   Organization?: { name: string } | null
-  StudentProfile?: { id: string; name: string; avatar: string | null; rating: number | null; enrollmentYear: number | null } | null
+  StudentProfile?: { id: number; name: string; avatar: string | null; rating: number | null; enrollmentYear: number | null } | null
   TeacherProfile?: { id: string; name: string; avatar: string | null; title: string | null } | null
 }): OrganizationAuthorization {
   const roleKeys = new Set(membership.RoleAssignments.map(item => item.roleKey))
@@ -155,8 +155,8 @@ function authorizationFromMembership(accountRole: string, membership: {
 }
 
 export async function resolveOrganizationAuthorization(
-  userId: string,
-  organizationId: string,
+  userId: number,
+  organizationId: number,
   client: AuthorizationClient = prisma as AuthorizationClient,
   accountOverride?: Pick<AuthorizationAccountSnapshot, 'role' | 'status'>,
 ): Promise<OrganizationAuthorization | null> {
@@ -186,10 +186,10 @@ export async function resolveOrganizationAuthorization(
 
 /** Resolve every active organization authorization for one account in one query. */
 export async function resolveOrganizationAuthorizationsForUser(
-  userId: string,
-  organizationIds?: string[],
+  userId: number,
+  organizationIds?: number[],
   client: AuthorizationClient = prisma as AuthorizationClient,
-): Promise<Array<OrganizationAuthorization & { organizationId: string }>> {
+): Promise<Array<OrganizationAuthorization & { organizationId: number }>> {
   const account = await client.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
   if (!account || account.status !== 'active') return []
   const memberships = await client.organizationMembership.findMany({
@@ -215,7 +215,7 @@ export async function resolveOrganizationAuthorizationsForUser(
 
 /** Resolve active members that hold a capability; used for notifications and policy projections. */
 export async function resolveOrganizationAuthorizationsForOrganization(
-  organizationId: string,
+  organizationId: number,
   client: AuthorizationClient = prisma as AuthorizationClient,
 ): Promise<OrganizationAuthorization[]> {
   const memberships = await client.organizationMembership.findMany({
@@ -263,8 +263,8 @@ export function requestHasOrganizationCapability(
 
 export function requestOrganizationCapabilityScope(
   user: {
-    userId: string
-    organizationMembershipId?: string
+    userId: number
+    organizationMembershipId?: number
     accountRole?: string
     organizationRole?: string
     organizationCapabilities?: string[]
@@ -272,9 +272,6 @@ export function requestOrganizationCapabilityScope(
   capability: OrganizationCapability,
 ): 'none' | 'own' | 'all' {
   return organizationCapabilityScope({
-    userId: user.userId,
-    membershipId: user.organizationMembershipId || '',
-    accountRole: user.accountRole || 'user',
     roleKeys: new Set(user.organizationRole ? [user.organizationRole] : []),
     capabilities: new Set((user.organizationCapabilities || []).filter(key => ORGANIZATION_CAPABILITY_KEYS.has(key as OrganizationCapability)) as OrganizationCapability[]),
   }, capability)
@@ -282,7 +279,7 @@ export function requestOrganizationCapabilityScope(
 
 /** Default teacher roles manage their own resources; principals and explicit non-teacher grants are broad. */
 export function organizationCapabilityScope(
-  authorization: OrganizationAuthorization,
+  authorization: Pick<OrganizationAuthorization, 'capabilities' | 'roleKeys'>,
   capability: OrganizationCapability,
 ): 'none' | 'own' | 'all' {
   if (!authorization.capabilities.has(capability)) return 'none'
@@ -296,14 +293,14 @@ export function organizationCapabilityScope(
 
 export interface OrganizationCapabilityOptions {
   /** Teachers may only manage resources they created; principals are unrestricted. */
-  resourceCreatedByUserId?: string
+  resourceCreatedByUserId?: number
   /** Creation flows need the membership row after authorization. */
   requireMembership?: boolean
 }
 
 export async function hasOrganizationCapability(
-  userId: string,
-  organizationId: string,
+  userId: number,
+  organizationId: number,
   capability: OrganizationCapability,
   options: OrganizationCapabilityOptions = {},
 ): Promise<boolean> {
@@ -323,8 +320,8 @@ export async function hasOrganizationCapability(
 }
 
 export async function hasTeamCapability(
-  userId: string,
-  teamId: string,
+  userId: number,
+  teamId: number,
   _capability: TeamCapability,
 ): Promise<boolean> {
   const [account, team, membership] = await Promise.all([

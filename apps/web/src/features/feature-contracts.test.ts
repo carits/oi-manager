@@ -31,6 +31,7 @@ import {
   WorkspaceListSchema,
   CurrentAccountSchema,
   IdentityContracts,
+  WorkspaceContextSchema,
 } from '@oi-manager/contracts'
 
 describe('feature slice contracts', () => {
@@ -60,11 +61,18 @@ describe('feature slice contracts', () => {
 
   it('shares account authentication contracts and rejects malformed identities', () => {
     expect(CurrentAccountSchema.safeParse({
-      userId: 'user-1', username: 'teacher1', accountRole: 'user', role: 'teacher',
-      organizationRole: 'teacher', organizationId: 'organization-1', schoolId: 'school-1',
+      userId: 1, username: 'teacher1', accountRole: 'user', role: 'teacher',
+      organizationRole: 'teacher', organizationId: 2, organizationMembershipId: 3,
     }).success).toBe(true)
     expect(CurrentAccountSchema.safeParse({
       userId: 'user-1', username: 'teacher1', accountRole: 'teacher', role: 'teacher',
+    }).success).toBe(false)
+    expect(CurrentAccountSchema.safeParse({ userId: '1', username: 'teacher1', accountRole: 'user' }).success).toBe(false)
+    expect(AuthContracts.login.data.safeParse({
+      userId: 1, username: 'teacher1', accountRole: 'user', workspaceMode: 'personal', next: '/personal',
+    }).success).toBe(true)
+    expect(AuthContracts.login.data.safeParse({
+      userId: '1', username: 'teacher1', accountRole: 'user', workspaceMode: 'personal', next: '/personal',
     }).success).toBe(false)
     expect(AuthContracts.updateProfile.body.safeParse({ email: 'teacher@example.com' }).success).toBe(true)
   })
@@ -73,9 +81,17 @@ describe('feature slice contracts', () => {
     expect(IdentityContracts.publicProfile.query.safeParse({ userType: 'teacher' }).success).toBe(true)
     expect(IdentityContracts.publicProfile.query.safeParse({ userType: 'principal' }).success).toBe(false)
     expect(IdentityContracts.publicProfile.data.safeParse({
+      id: 1, profileId: 'teacher-profile-1', username: 'teacher1', avatar: null, bio: '简介', userType: 'teacher',
+      school: { id: 2, name: '测试学校' },
+    }).success).toBe(true)
+    expect(IdentityContracts.publicProfile.data.safeParse({
       id: 'user-1', username: 'teacher1', avatar: null, bio: '简介', userType: 'teacher',
       school: { id: 'organization-1', name: '测试学校' },
-    }).success).toBe(true)
+    }).success).toBe(false)
+    expect(WorkspaceContextSchema.safeParse({ type: 'organization', organizationId: 2,
+      membershipId: 3, membershipRole: 'teacher' }).success).toBe(true)
+    expect(WorkspaceContextSchema.safeParse({ type: 'organization', organizationId: '2',
+      membershipId: '3', membershipRole: 'teacher' }).success).toBe(false)
 
   })
 

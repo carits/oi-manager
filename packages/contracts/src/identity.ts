@@ -18,8 +18,8 @@ export const WorkspaceContextSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('platform') }),
   z.object({
     type: z.literal('organization'),
-    organizationId: z.string().min(1),
-    membershipId: z.string().min(1),
+    organizationId: z.number().int().positive().max(2147483647),
+    membershipId: z.number().int().positive().max(2147483647),
     membershipRole: OrganizationMembershipRoleSchema,
   }),
 ])
@@ -43,22 +43,22 @@ export const PublicUserProfileQuerySchema = z.object({
 })
 
 export const PublicUserProfileSchema = z.object({
-  id: z.string().min(1),
-  profileId: z.string().min(1).optional(),
+  id: z.number().int().positive().max(2147483647),
+  profileId: z.union([z.number().int().positive().max(2147483647), z.string().min(1)]).optional(),
   name: z.string().nullable().optional(),
   username: z.string().min(1),
   avatar: z.string().nullable(),
   bio: z.string().nullable(),
   userType: ProfileUserTypeSchema,
   school: z.object({
-    id: z.string().min(1),
+    id: z.number().int().positive().max(2147483647),
     name: z.string().min(1),
   }).nullable().optional(),
 })
 export type PublicUserProfile = z.infer<typeof PublicUserProfileSchema>
 
 export const ManagedUserSchema = z.object({
-  id: z.string().min(1), username: z.string().min(1), name: z.string().optional(), accountRole: AccountRoleSchema,
+  id: z.number().int().positive().max(2147483647), username: z.string().min(1), name: z.string().optional(), accountRole: AccountRoleSchema,
   status: z.enum(['active', 'disabled']), avatar: z.string().nullable().optional(), phone: z.string().nullable().optional(),
   email: z.string().nullable().optional(), bio: z.string().nullable().optional(), createdAt: DateTimeWireSchema,
   profile: z.object({ name: z.string(), schoolName: z.string().optional(), teamName: z.string().optional() }).optional(),
@@ -87,12 +87,12 @@ export const IdentityContracts = {
   createPlatformAdmin: defineApiEndpoint({
     key: 'identity.platformAdmin.create', method: 'POST', scope: 'account',
     body: z.object({ username: z.string().trim().min(3).max(80), password: z.string().min(6).max(200), name: z.string().trim().min(1).max(80), phone: z.string().max(30).optional(), email: z.string().max(160).optional(), bio: z.string().max(2000).optional() }),
-    data: z.object({ userId: z.string().min(1), username: z.string(), accountRole: z.literal('platform_admin') }),
+    data: z.object({ userId: z.number().int().positive().max(2147483647), username: z.string(), accountRole: z.literal('platform_admin') }),
   }),
   updateManagedUserStatus: defineApiEndpoint({
     key: 'identity.managedUser.status', method: 'PUT', scope: 'account',
     body: z.object({ status: z.enum(['active', 'disabled']), reason: z.string().max(1000).default('') }),
-    data: z.object({ userId: z.string().min(1), status: z.enum(['active', 'disabled']) }),
+    data: z.object({ userId: z.number().int().positive().max(2147483647), status: z.enum(['active', 'disabled']) }),
   }),
   resetManagedUserPassword: defineApiEndpoint({
     key: 'identity.managedUser.password.reset', method: 'POST', scope: 'account',

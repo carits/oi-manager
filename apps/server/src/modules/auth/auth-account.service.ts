@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
@@ -11,7 +10,7 @@ export type WorkspaceMode = 'work' | 'personal'
 
 export interface CurrentAccountContext {
   account: {
-    id: string
+    id: number
     username: string
     role: string
     status: string
@@ -22,13 +21,13 @@ export interface CurrentAccountContext {
     bio: string | null
   }
   organization?: {
-    organizationId?: string
-    membershipId: string
+    organizationId?: number
+    membershipId: number
     memberRole?: string
     organizationRole?: string | null
     organizationName?: string
     profile?: {
-      id: string
+      id: number
       name: string
       avatar: string | null
       rating?: number | null
@@ -44,14 +43,14 @@ export type LoginAccountResult =
   | { ok: false; message: string }
   | {
       ok: true
-      user: { id: string; username: string; role: string; avatar: string | null; sessionVersion: number }
+      user: { id: number; username: string; role: string; avatar: string | null; sessionVersion: number }
       accountRole: AccountRole
       workspaceMode: WorkspaceMode
       isGlobalAdmin: boolean
     }
 
 async function writeLoginLog(data: {
-  userId?: string
+  userId?: number
   username: string
   accountRoleSnapshot?: string
   result: string
@@ -129,7 +128,7 @@ export async function registerPersonalAccount(username: string, password: string
       const existing = await tx.user.findUnique({ where: { username }, select: { id: true } })
       if (existing) return null
       const user = await tx.user.create({
-        data: { id: crypto.randomUUID(), username, passwordHash, role: 'user' },
+        data: { username, passwordHash, role: 'user' },
       })
       await tx.personalProfile.create({ data: { userId: user.id } })
       return user
@@ -141,8 +140,8 @@ export async function registerPersonalAccount(username: string, password: string
 }
 
 export async function loadCurrentAccount(
-  userId: string,
-  requestedOrganizationId?: string,
+  userId: number,
+  requestedOrganizationId?: number,
   context?: CurrentAccountContext,
 ) {
   const user = context?.account || await prisma.user.findUnique({ where: { id: userId } })
@@ -196,7 +195,7 @@ export async function loadCurrentAccount(
   }
 }
 
-export async function resolveWorkspaceSwitch(userId: string, workspaceMode: WorkspaceMode) {
+export async function resolveWorkspaceSwitch(userId: number, workspaceMode: WorkspaceMode) {
   if (workspaceMode === 'personal') {
     await prisma.personalProfile.upsert({ where: { userId }, create: { userId }, update: {} })
   }
@@ -219,7 +218,7 @@ function publicFileId(url: string | null | undefined) {
 export async function uploadAccountAvatar(payload: JwtPayload, file: Express.Multer.File) {
   const oldUser = await prisma.user.findUnique({ where: { id: payload.userId }, select: { avatar: true } })
   const uploaded = await fileService.uploadFromMulter(file, {
-    category: 'avatar', ownerType: 'user', ownerId: payload.userId, isPublic: true,
+    category: 'avatar', ownerType: 'user', ownerId: String(payload.userId), isPublic: true,
   })
   const avatar = `/api/files/${uploaded.id}/public`
   try {
@@ -249,7 +248,7 @@ export async function uploadAccountAvatar(payload: JwtPayload, file: Express.Mul
   return { avatar, fileId: uploaded.id, originalName: uploaded.originalName }
 }
 
-export async function changeAccountPassword(userId: string, currentPassword: string, newPassword: string) {
+export async function changeAccountPassword(userId: number, currentPassword: string, newPassword: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } })
   if (!user) return { ok: false as const, statusCode: 404, message: '用户不存在' }
   if (!await bcrypt.compare(currentPassword, user.passwordHash)) {
@@ -263,16 +262,16 @@ export async function changeAccountPassword(userId: string, currentPassword: str
     data: { passwordHash: await bcrypt.hash(newPassword, 10), sessionVersion: { increment: 1 } },
     select: { sessionVersion: true },
   })
-  logger.audit('password_change_success', { userId, action: 'password_change' })
+  logger.audit('password_change_success', { userId: String(userId), action: 'password_change' })
   return { ok: true as const, sessionVersion: updated.sessionVersion }
 }
 
-export async function revokeOtherAccountSessions(userId: string) {
+export async function revokeOtherAccountSessions(userId: number) {
   const updated = await prisma.user.update({
     where: { id: userId },
     data: { sessionVersion: { increment: 1 } },
     select: { sessionVersion: true },
   })
-  logger.audit('other_sessions_revoked', { userId, action: 'session_revoke' })
+  logger.audit('other_sessions_revoked', { userId: String(userId), action: 'session_revoke' })
   return updated.sessionVersion
 }

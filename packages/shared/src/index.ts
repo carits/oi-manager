@@ -8,7 +8,7 @@ export type ResourceScope = 'campus' | 'personal'
 export type ProblemLibraryScope = 'platform' | 'school'
 
 export interface SessionJwtPayload {
-  userId: string
+  userId: number
   /** Incremented whenever all existing sessions must be revoked. */
   sessionVersion?: number
   accountRole: AccountRole
@@ -25,8 +25,8 @@ export interface JwtPayload extends SessionJwtPayload {
   organizationRole?: OrganizationMembershipRole
   /** Request-scoped authorization facts derived from roles and explicit grants. */
   organizationCapabilities?: string[]
-  organizationId?: string
-  organizationMembershipId?: string
+  organizationId?: number
+  organizationMembershipId?: number
 }
 
 export * from '@carits/oi-manager-judge-protocol'

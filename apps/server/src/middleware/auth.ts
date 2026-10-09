@@ -41,7 +41,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   } catch {
     return res.status(401).json({ success: false, code: 'AUTH_INVALID_SESSION', message: '登录状态无效或已过期' })
   }
-  if (!decoded?.userId) {
+  if (!Number.isSafeInteger(decoded?.userId) || decoded.userId < 1 || decoded.userId > 2147483647) {
     return res.status(401).json({ success: false, code: 'AUTH_INVALID_SESSION', message: '登录状态无效或已过期' })
   }
 
@@ -88,7 +88,15 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       decoded.workspaceMode = 'work'
     }
 
-    const organizationId = req.get('x-oi-organization-id')
+    const organizationHeader = req.get('x-oi-organization-id')
+    let organizationId: number | undefined
+    if (organizationHeader !== undefined) {
+      const parsed = Number(organizationHeader)
+      if (!/^[1-9]\d*$/.test(organizationHeader) || !Number.isSafeInteger(parsed) || parsed > 2147483647) {
+        return res.status(400).json({ success: false, code: 'ORGANIZATION_ID_INVALID', message: '校园编号无效' })
+      }
+      organizationId = parsed
+    }
     let organizationAuthorization: OrganizationAuthorization | undefined
     if (organizationId) {
       const authorization = await resolveOrganizationAuthorization(decoded.userId, organizationId, prisma, account)
@@ -122,7 +130,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   } catch (error) {
     logger.error('authentication_service_error', error, {
       requestId: req.requestId,
-      userId: decoded.userId,
+      userId: String(decoded.userId),
       action: 'authenticate',
       metadata: { path: req.path, method: req.method },
     })
@@ -138,7 +146,7 @@ export async function optionalAuthenticate(req: AuthRequest, res: Response, next
   return authenticate(req, res, next)
 }
 
-export function getActiveOrganizationId(user?: JwtPayload): string | undefined {
+export function getActiveOrganizationId(user?: JwtPayload): number | undefined {
   return user?.organizationId
 }
 

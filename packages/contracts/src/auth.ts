@@ -5,6 +5,8 @@ import {
 } from './identity'
 import { defineApiEndpoint } from './http'
 
+const InternalIdSchema = z.number().int().positive().max(2147483647)
+
 export const LoginRequestSchema = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(256),
@@ -14,7 +16,7 @@ export type LoginRequestContract = z.infer<typeof LoginRequestSchema>
 
 /** Browser authentication is Cookie-only. A bearer token is never returned. */
 export const LoginResponseDataSchema = z.object({
-  userId: z.string().min(1),
+  userId: InternalIdSchema,
   accountRole: z.enum(['user', 'platform_admin', 'super_admin']),
   username: z.string().min(1),
   workspaceMode: z.enum(['work', 'personal']),
@@ -24,16 +26,16 @@ export const LoginResponseDataSchema = z.object({
 export type LoginResponseData = z.infer<typeof LoginResponseDataSchema>
 
 export const CurrentAccountSchema = z.object({
-  userId: z.string().min(1),
+  userId: InternalIdSchema,
   username: z.string().min(1),
   accountRole: AccountRoleSchema,
   avatar: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
   email: z.string().nullable().optional(),
   bio: z.string().nullable().optional(),
-  organizationId: z.string().min(1).optional(),
+  organizationId: InternalIdSchema.optional(),
   organizationName: z.string().min(1).optional(),
-  organizationMembershipId: z.string().min(1).optional(),
+  organizationMembershipId: InternalIdSchema.optional(),
   organizationRole: OrganizationMembershipRoleSchema.optional(),
   workspaceMode: z.enum(['work', 'personal']).optional(),
   profile: z.unknown().optional(),
@@ -41,7 +43,7 @@ export const CurrentAccountSchema = z.object({
 export type CurrentAccount = z.infer<typeof CurrentAccountSchema>
 
 export const AccountProfileSchema = z.object({
-  userId: z.string().min(1),
+  userId: InternalIdSchema,
   username: z.string().min(1),
   accountRole: AccountRoleSchema,
   avatar: z.string().nullable().optional(),
@@ -53,7 +55,7 @@ export type AccountProfile = z.infer<typeof AccountProfileSchema>
 
 export const AvatarUploadResultSchema = z.object({
   avatar: z.string().min(1),
-  fileId: z.string().min(1),
+  fileId: InternalIdSchema,
 })
 
 const EmptyResultSchema = z.object({})
