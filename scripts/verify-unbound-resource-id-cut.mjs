@@ -27,7 +27,7 @@ const tables = [
   { name: 'LoginLog', columns: { userId: 'User' }, mappedPrimaryKey: false },
   { name: 'UserStatusLog', columns: { operatorId: 'User', targetId: 'User' }, mappedPrimaryKey: true },
   { name: 'School', columns: { currentPrincipalMembershipId: 'OrganizationMembership' },
-    batchColumns: { organizationId: 'Organization' }, mappedPrimaryKey: false },
+    dropColumns: ['organizationId'], mappedPrimaryKey: true },
   { name: 'OrganizationStudentProfile', columns: { headTeacherMembershipId: 'OrganizationMembership' },
     batchColumns: { membershipId: 'OrganizationMembership' }, mappedPrimaryKey: true },
 ]
@@ -75,9 +75,12 @@ try {
         }
         if (value !== null && column in table.columns) linked++
       }
+      for (const column of table.dropColumns ?? []) delete expected[column]
       const converted = targetById.get(expected.id)
-      if (JSON.stringify(expected) !== JSON.stringify(converted)) {
-        throw new Error(`${table.name} ${original.id} 内容不一致`)
+      const fields = new Set([...Object.keys(expected), ...Object.keys(converted ?? {})])
+      const differences = [...fields].filter(field => JSON.stringify(expected[field]) !== JSON.stringify(converted?.[field]))
+      if (differences.length) {
+        throw new Error(`${table.name} ${original.id} 字段不一致: ${differences.join(', ')}`)
       }
     }
     results.push({ table: table.name, checkedRows: before.rows.length, linkedValues: linked })

@@ -55,6 +55,12 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 此前已转换的 `organizationId`、`membershipId` 等字段，不把既有数字化误报为内容丢失。
 负责人与主教练的应用读写、请求契约和正式迁移仍未收口。
 
+`School` 是 `Organization(type=school)` 的一对一资料。隔离库中 4,943 所学校与 4,943 个组织
+完全对应，`School.id` 没有入站外键；独立事务演练保留旧新映射后，将 `School.id` 改为
+`Organization.id` 共享数字主键，并将关系约束改为禁止级联删除。4,943 行逐字段对账、
+重复执行及创建学校后主动回滚的真实 Prisma 流程均通过。平台学校管理、历史链接、
+其他应用调用与正式 Prisma 迁移尚未完成，不能单独发布这一 Schema。
+
 `Contest` 的数据层硬切已在独立克隆库预演，未纳入正式迁移：使用原 `publicId` 作为数字主键，
 同时转换 16 个入站外键及无外键的 Rating 重建起点，并沿用编号序列。逐表校验器对比旧新映射后的
 18 张表、3,205 行；比赛应用契约与数字路由已在开发分支调整，但其他资源主键仍未整体切换，
@@ -74,7 +80,7 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 事务化演练转换了 181 张表，独立校验器对比 403,206 行的完整内容摘要，并确认
 全部 388 条外键、24 个用户触发器和 112 个新序列保持预期状态。
 这一批仅证明受约束数据层可迁移；`Contest` 仍由单独的数字主键演练覆盖，
-共享/复合主键去重、无外键字段、多态引用、JSON、路径、Judge 协议及应用代码仍未整体切换。
+其他共享/复合主键去重、无外键字段、多态引用、JSON、路径、Judge 协议及应用代码仍未整体切换。
 不得将本演练库或部分 Prisma Schema 用于服务发布。
 
 独立集成分支 `codex/numeric-id-schema-integration` 已按上述 477 列映射机械更新 Prisma Schema：

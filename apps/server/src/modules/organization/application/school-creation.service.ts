@@ -30,14 +30,14 @@ export type SchoolCreationInput = {
   principalTitle?: string | null
 }
 
-type ExistingPrincipal = { type: 'existing'; userId: string }
-type NewPrincipal = { type: 'new'; userId: string; username: string; passwordHash: string }
+type ExistingPrincipal = { type: 'existing'; userId: number }
+type NewPrincipal = { type: 'new'; username: string; passwordHash: string }
 
 export async function lockSchoolCreation(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SCHOOL_CREATION_LOCK})`
 }
 
-export async function findLegacySchoolNameConflict(tx: Prisma.TransactionClient, nameKey: string, excludeId?: string) {
+export async function findLegacySchoolNameConflict(tx: Prisma.TransactionClient, nameKey: string, excludeId?: number) {
   const rows = await tx.school.findMany({
     where: { nameKey: null, directoryStatus: { not: 'legacy' }, ...(excludeId ? { id: { not: excludeId } } : {}) },
     select: { id: true, name: true },
@@ -56,38 +56,34 @@ export async function createSchoolOrganizationCore(
     throw new SchoolNameConflictError()
   }
 
-  const organizationId = crypto.randomUUID()
-  const membershipId = crypto.randomUUID()
-  await tx.organization.create({
-    data: { id: organizationId, name: input.name.trim(), type: 'school', status: 'active', joinPolicy: 'invite_only', description: input.description || null },
+  const organization = await tx.organization.create({
+    data: { name: input.name.trim(), type: 'school', status: 'active', joinPolicy: 'invite_only', description: input.description || null },
   })
-  if (principal.type === 'new') {
-    await tx.user.create({
-      data: { id: principal.userId, username: principal.username, passwordHash: principal.passwordHash, role: 'user' },
-    })
-  }
-  await tx.organizationMembership.create({
-    data: { id: membershipId, organizationId, userId: principal.userId, memberRole: 'school_principal', relationType: 'employee', status: 'active', joinedAt: new Date() },
+  const userId = principal.type === 'new'
+    ? (await tx.user.create({ data: { username: principal.username, passwordHash: principal.passwordHash, role: 'user' } })).id
+    : principal.userId
+  const membership = await tx.organizationMembership.create({
+    data: { organizationId: organization.id, userId, memberRole: 'school_principal', relationType: 'employee', status: 'active', joinedAt: new Date() },
   })
-  await syncOrganizationMembershipBaseRole(tx, membershipId, 'school_principal', {
+  await syncOrganizationMembershipBaseRole(tx, membership.id, 'school_principal', {
     source: 'school_creation',
-    grantedBy: principal.type === 'existing' ? principal.userId : null,
+    grantedBy: principal.type === 'existing' ? String(principal.userId) : null,
   })
   await tx.organizationTeacherProfile.create({
     data: {
-      id: crypto.randomUUID(), membershipId, name: input.principalName,
+      id: crypto.randomUUID(), membershipId: membership.id, name: input.principalName,
       title: input.principalTitle || null, email: input.contactEmail || null, phone: input.contactPhone || null,
     },
   })
   const school = await tx.school.create({
     data: {
-      id: crypto.randomUUID(), name: input.name.trim(), nameKey, shortName: input.shortName || null,
+      id: organization.id, name: input.name.trim(), nameKey, shortName: input.shortName || null,
       directoryStatus: 'verified',
-      description: input.description || null, organizationId, currentPrincipalMembershipId: membershipId,
+      description: input.description || null, currentPrincipalMembershipId: membership.id,
       region: input.region || null, schoolType: input.schoolType || null, schoolNature: input.schoolNature || null,
       educationSystem: input.educationSystem || '6-3-3', contactPerson: input.contactPerson || null,
       contactPhone: input.contactPhone || null, contactEmail: input.contactEmail || null,
     },
   })
-  return { organizationId, membershipId, schoolId: school.id, userId: principal.userId, nameKey }
+  return { organizationId: organization.id, membershipId: membership.id, schoolId: school.id, userId, nameKey }
 }

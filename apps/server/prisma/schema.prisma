@@ -2692,7 +2692,7 @@ model SolutionContentFingerprint {
 }
 
 model School {
-  id                           String        @id
+  id                           Int           @id
   name                         String
   nameKey                      String?       @unique
   shortName                    String?
@@ -2715,8 +2715,7 @@ model School {
   currentPrincipalMembershipId Int?          @unique
   createdAt                    DateTime      @default(now())
   updatedAt                    DateTime      @default(now())
-  organizationId               Int?          @unique
-  Organization                 Organization? @relation(fields: [organizationId], references: [id])
+  Organization                 Organization  @relation(fields: [id], references: [id], onDelete: Restrict)
 
   @@index([directoryStatus, status])
 }

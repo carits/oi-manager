@@ -94,7 +94,7 @@ function optionalText(body: any, key: string) {
   return body[key] === undefined ? undefined : typeof body[key] === 'string' ? body[key].trim() || null : null
 }
 
-export async function createPlatformOrganization(body: any, actorUserId?: string) {
+export async function createPlatformOrganization(body: any, actorUserId?: number) {
   const name = trimmed(body, 'name')
   const username = trimmed(body, 'username')
   const teacherName = trimmed(body, 'teacherName')
@@ -112,10 +112,10 @@ export async function createPlatformOrganization(body: any, actorUserId?: string
         contactPerson: trimmed(body, 'contactPerson') || null, contactPhone: trimmed(body, 'contactPhone') || null,
         contactEmail: trimmed(body, 'contactEmail') || null, principalName: teacherName,
         principalTitle: trimmed(body, 'teacherTitle') || null,
-      }, { type: 'new', userId: crypto.randomUUID(), username, passwordHash })
+      }, { type: 'new', username, passwordHash })
       await tx.platformAuditLog.create({ data: {
-        id: crypto.randomUUID(), actorUserId: actorUserId || null, action: 'organization_created_directly', targetType: 'organization',
-        targetId: result.organizationId, metadata: { nameKey: result.nameKey },
+        actorUserId: actorUserId || null, action: 'organization_created_directly', targetType: 'organization',
+        targetId: String(result.organizationId), metadata: { nameKey: result.nameKey },
       } })
       return { organizationId: result.organizationId }
     }, { isolationLevel: 'Serializable' })

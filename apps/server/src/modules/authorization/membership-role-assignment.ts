@@ -16,7 +16,7 @@ function assertBaseRole(roleKey: string): asserts roleKey is OrganizationBaseRol
  */
 export async function syncOrganizationMembershipBaseRole(
   tx: Prisma.TransactionClient,
-  membershipId: string,
+  membershipId: number,
   roleKey: string,
   options: { source?: string; grantedBy?: string | null } = {},
 ) {
