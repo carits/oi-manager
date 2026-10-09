@@ -3,7 +3,7 @@ import {createReadStream} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {resolve, join, dirname, basename} from 'node:path'
-import {hasForbiddenRuntimePath} from './ops-runtime-path-policy.mjs'
+import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries} from './ops-runtime-path-policy.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 async function fileDigest(file) { const hash=createHash('sha256'); for await (const bytes of createReadStream(file)) hash.update(bytes); return hash.digest('hex') }
@@ -12,7 +12,7 @@ export async function runtimeFiles(root, prefix='', budget={entries:0,bytes:0}) 
   const rows=[]
   for (const name of (await readdir(root)).sort()) {
     const path=prefix?`${prefix}/${name}`:name, file=join(root,name), info=await lstat(file)
-    if (++budget.entries>20000 || path.length>240 || !/^[-a-zA-Z0-9_./@+]+$/.test(path) || info.isSymbolicLink() || !info.isFile()&&!info.isDirectory() || hasForbiddenRuntimePath(path)) throw new Error('制品展开后的路径或文件类型不安全')
+    if (++budget.entries>maximumRuntimeEntries || !isSafeRuntimePath(path) || info.isSymbolicLink() || !info.isFile()&&!info.isDirectory() || hasForbiddenRuntimePath(path)) throw new Error('制品展开后的路径或文件类型不安全')
     if (info.isDirectory()) rows.push(...await runtimeFiles(file,path,budget))
     else {
       if (info.size>128*1024*1024 || (budget.bytes+=info.size)>512*1024*1024) throw new Error('制品展开后超过运行限额')

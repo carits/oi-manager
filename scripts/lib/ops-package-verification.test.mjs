@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {runtimeFiles} from './ops-package-verification.mjs'
 import {copyHoistedDependencies} from './ops-package-dependencies.mjs'
-import {hasForbiddenRuntimePath} from './ops-runtime-path-policy.mjs'
+import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries} from './ops-runtime-path-policy.mjs'
 
 async function fixture(run) {
   const root=await mkdtemp(join(tmpdir(),'oi-runtime-archive-'))
@@ -67,8 +67,19 @@ test('仅准许准确的依赖源码与编译模块目录，不放宽业务数�
 
 test('条目和总字节限额在哈希读取前阻断',()=>fixture(async root=>{
   await writeFile(join(root,'index.js'),'fixture')
-  await assert.rejects(runtimeFiles(root,'',{entries:20000,bytes:0}),/不安全/)
+  await assert.rejects(runtimeFiles(root,'',{entries:maximumRuntimeEntries,bytes:0}),/不安全/)
   await assert.rejects(runtimeFiles(root,'',{entries:0,bytes:512*1024*1024}),/限额/)
+}))
+
+test('Next 动态路由路径允许方括号和路由组，仍拒绝穿越及绝对路径',()=>fixture(async root=>{
+  const route='apps/web/.next/server/app/personal/submissions/[id]/page.js'
+  assert.equal(isSafeRuntimePath(route),true)
+  assert.equal(isSafeRuntimePath('apps/web/.next/server/app/(group)/page.js'),true)
+  for(const path of ['/apps/web/index.js','apps/../web/index.js','apps//web/index.js','apps/web/./index.js','apps/web\\index.js','apps/web/[id]/{bad}.js'])assert.equal(isSafeRuntimePath(path),false,path)
+  const file=join(root,...route.split('/'))
+  await mkdir(join(file,'..'),{recursive:true})
+  await writeFile(file,'next-code')
+  assert.deepEqual((await runtimeFiles(root)).map(row=>row.path),[route])
 }))
 
 test('不会丢弃隔离 pnpm 虚拟库冒充完整生产依赖',()=>fixture(async root=>{
