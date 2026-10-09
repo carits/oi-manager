@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process'
 
 await verifyDelivery('carits/oi-manager',['api','web','scheduler','executor'], async ({component,cwd,manifest}) => {
   // Web 完整启动与反代由 BOE/真实进程覆盖；此处只核对归档依赖与编译入口。
+  if(component.name==='api')execFileSync(process.execPath,['--check','scripts/api-router.mjs'],{cwd,timeout:10000,stdio:'pipe',maxBuffer:8192})
   const code=component.name==='web'
     ? "const fs=require('node:fs');require('next');const routes=JSON.parse(fs.readFileSync('.next/server/app-paths-manifest.json','utf8'));if(!routes['/ops-version/route'])throw Error('missing');console.log(JSON.stringify({packageLoaded:true}))"
     : `if(require('@carits/oi-manager-judge-protocol').JUDGE_PROTOCOL_VERSION!==${JSON.stringify(manifest.compatibility.protocol)})throw Error('protocol');require('@oi-manager/contracts');require('@oi-manager/shared');const {PrismaClient}=require('@prisma/client');const prisma=new PrismaClient();console.log(JSON.stringify(require('./dist/modules/system/release-identity.js').processIdentitySnapshot(require('./dist/modules/system/release-identity.js').captureProcessIdentity(${JSON.stringify(component.name)}))));void prisma.$disconnect()`

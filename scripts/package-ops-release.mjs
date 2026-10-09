@@ -73,6 +73,10 @@ for(const name of ['api','web','scheduler','executor']){
     await mkdir(join(appRoot,'database'),{recursive:true});await writeFile(join(appRoot,'database','boe-bootstrap.sql'),bootstrapSql)
   }
   if(name==='api'){
+    // Router is a separate systemd process, but its fixed entry must come from
+    // the same immutable, audited API archive used for first installation.
+    await mkdir(join(appRoot,'scripts'),{recursive:true})
+    await cp('scripts/api-router.mjs',join(appRoot,'scripts','api-router.mjs'))
     await cp('apps/server/prisma/schema.prisma',join(appRoot,'database','schema.prisma'))
     await cp('apps/server/prisma/migrations',join(appRoot,'database','migrations'),{recursive:true})
     await writeFile(join(appRoot,'database','migrations',byteReview.id,'migration.sql'),await migrationBytes(byteReview.id))
