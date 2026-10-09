@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-06
+last_verified: 2026-10-08
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
@@ -100,3 +100,19 @@ Submission (用户提交意图，基本不可变)
 - 旧或重复 Judge 回传：只能终结匹配 fencing token/owner 的 Attempt，不能覆盖当前 Run。
 - API 蓝绿并存：数据库 advisory lock、CAS、唯一约束和状态机共同保证单次 finalization。
 - 文件与数据库：先写隔离 pending/object，数据库事务发布 manifest，失败清理孤儿；定期 GC 只删除无引用对象。
+
+## Ops 只读运行身份（源码新增，待统一验收）
+
+在拆分基线 11d3ae9c 的独立功能分支新增进程身份。制品内 apps/server/release-identity.json 与 apps/web/release-identity.json 固定四项：schemaVersion=1、component、准确 commit、组件内容摘要 releaseId。API、Scheduler、每个 Executor 必须来自各自组件的隔离制品；不能用另一组件的清单或 package version。没有/非法清单时返回 missing/invalid 和 null，不借环境变量或全局 current 补值。
+
+API 在应用构造/监听前捕获；Web 通过 Next.js 15 instrumentation 的 register 在新服务启动时捕获，并用本进程不可覆盖的共享状态供 GET /ops-version 查询。版本文件在启动后改变不会改变已捕获身份；启动钩子未执行时接口返回 uninitialized/503，首次请求不读磁盘补绿。Web 响应 no-store；文件读取有四 KiB上界，拒绝链接、额外字段及组件错配。Next.js 钩子的具体约定见 https://nextjs.org/docs/15/app/api-reference/file-conventions/instrumentation。
+
+GET /api/readiness 保留原数据库就绪语义，增补可空的 release 和 runtime。数据库 ready 不等于制品可信或已经可发布；旧响应在共享契约中仍可解析，但 Ops 的新门禁不能用缺少运行身份的旧响应放行。API 排空会保留同一 processBootId 并标记 draining；不凭数据库 ready 放行该实例。
+
+每个实际进程记录 component/instance、processBootId、PID、捕获时间 startedAt、观测时间 observedAt 和运行阶段。Linux 另记录内核 boot UUID 与 /proc/self/stat 的进程起点 ticks；未知为 null。Ops 将记录与 systemd MainPID/UID、实际 cwd、已安装清单的 commit/内容摘要、三十秒新鲜度和实际 /proc 起点核对，防止 PID 复用后的陈旧状态被采纳。这些声明仍不是 CI、签名、完整代码哈希或业务健康证明，信任链和发布资格由 Ops 的独立门禁负责。
+
+后台身份只写显式 OPS_BACKGROUND_STATE_ROOT 的私有文件，Scheduler 为 scheduler.json，Executor 为 executor-N.json；每十秒原子替换，文件 0600，目录必须预先具备安全权限。EXECUTOR_INSTANCE 保持原业务/日志含义；OPS_RUNTIME_INSTANCE 可单独指定 Ops 服务列表中零到十五的实例位置，不因 unit 从 @1 开始而猜映射。没有开启状态目录时不创建文件；配置或写入故障只记录固定脱敏告警并使运维事实缺失/过旧，后台业务照常运行。drained 只在既有 services.stop、浏览器与数据库退出完成后记录；缺终态文件不能用进程退出码代替。
+
+本批不改变业务数据库、Judge 协议或贡献/奖励流程，不实现 Judge 排空/六类持久写回 ACK。独立 Judge 的生产者、可信两仓 CI、运行目录安装、权限/故障/重启/资源与浏览器等验收仍有缺项。源码、用例与手册先编写；用户要求先写完再统一测试，所有新增验证均未执行，未提交/合并/部署。真实节点仍不能继承旧 P0 或另一机器的验收。
+
+Scheduler 的 Cron 排空同时追踪已开始的三个固定任务。停止先关闭回调领取门，再停止计时器和等待在途 Promise；停止失败保留失败，不产生已排空证明。Scheduler 组合并行关闭所有周期/自动验证/Cron 入口，等待全部停止结果，并发调用返回同一等待 Promise。仅停止计时器或第二次 stop 立即返回不能证明业务写回完成；这项修复不改变 Writer/Reader、选拔、贡献或奖励语义。新增 3 个 Cron 隔离用例与 1 个组合并发停止场景，本批 Main 合计 16 个新场景仍未执行，实际长任务/信号/进程退出/断线必须在统一验证阶段证明。

@@ -31,6 +31,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 ## 根命令
 
+Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；文档归属已登记。release-contracts/tests/package 是准确制品的三个固定门禁，不能用其它 workflow 的绿勾或跳过的 job 替代。它们只生成制品，不调用生产 SSH 或业务初始化。当前分支尚未运行这些命令；具体包布局、依赖、范围和待验收边界见 [部署文档](../operations/DEPLOYMENT.md#ops-准确制品-ci源码新增尚未运行)。用户指定源码完成后统一测试，本批继续遵守。
+
 | 命令 | 用途 |
 |------|------|
 | `pnpm dev` | 构建 Contracts/Shared、生成 Prisma Client、检查 `3001/3002`，启动主工作区内部 HMR 与 Server，不启动独立 Judge |
@@ -276,3 +278,9 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 新 Dataset Placement 方案的讨论不自动授权改模型或机械改名；已有 Replica 表承载 placement。默认规划一个选定目标、比赛每题一可用 READY，具体契约只维护在 Judge primaryDoc。模板拆分 P2 不在本轮范围。
 
 正式范围仅 `47.99.222.76` 同机的 split + metadata 与 optional replica 能力；因同机不复制数据保持 `legacy_local`，不是以当前空间不足作为理由，现有数据不搬迁。代码通过与生产部署、replicated 启用、跨云验收是不同证据。不得降低空间阈值强行启用，也不重评历史。此次已获准合并与同机部署，STATUS 已按真实证据更新；后续文档单独提交不重建或重启未变化的应用源码。
+
+### Ops 运行身份协作分支（待统一验收）
+
+按当前拆分基线 11d3ae9c 建立 codex/ops-split-runtime-contracts；原旧 monorepo 工作树与未提交内容保留，不直接复制旧 Judge 目录。新增运行身份接口/契约的归属登记在 platform_system，唯一主文档为 SYSTEM_OVERVIEW，部署准备仅链接和记录操作边界。新增 Server pure 用例及 Web 入口用例没有依赖正式数据库。
+
+用户要求先写完再统一测试，本批不运行 architecture:progress、类型检查、构建、测试或其它门禁。生成的 architecture-progress.json 原样保留，不手工改数字；统一验证阶段生成当前库存并执行 docs:impact-check、docs:check、架构/语言与相关运行测试后才能宣称可提交、合并或发布。原历史部署与测试不覆盖本批源码。

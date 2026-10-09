@@ -6,6 +6,7 @@ import logger from './lib/logger'
 import { metrics } from './lib/metrics'
 import { prisma } from './prisma'
 import { drainJudgeWebSocket, initJudgeWebSocket } from './ws/judge'
+import { setApiRuntimeState } from './modules/system/api-runtime-identity'
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -34,6 +35,7 @@ export function startServerRuntime(app: Application): Server {
   const gracefulShutdown = async (signal: string) => {
     if (shutdownPromise) return shutdownPromise
     shutdownPromise = (async () => {
+      setApiRuntimeState('draining')
       logger.info('server_shutting_down', { action: 'server_shutdown', metadata: { signal } })
       await chatRealtimeHub.stop().catch(error => {
         logger.error('chat_realtime_drain_failed', error, { action: 'server_shutdown' })
@@ -43,6 +45,7 @@ export function startServerRuntime(app: Application): Server {
       })
       await browserManager.close()
       await new Promise<void>(resolve => httpServer.close(() => resolve()))
+      setApiRuntimeState('drained')
       metrics.stopPeriodicLog()
       await prisma.$disconnect()
       process.exit(0)

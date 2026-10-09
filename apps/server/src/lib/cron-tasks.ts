@@ -23,16 +23,26 @@ async function expireCandidateData() {
   return { expired: candidates.length }
 }
 
-let cronStopper: (() => void) | null = null
+let cronStopper: (() => Promise<void>) | null = null
 
 export function startCronTasks() {
   if (cronStopper) {
     logger.warn('cron_tasks_already_running', { action: 'cron_start' })
     return cronStopper
   }
+  // 排空先关闭领取门，再等待已经开始的 Cron；不以停止计时器代替业务完成。
+  let stopped = false
+  const inFlight = new Set<Promise<void>>()
+  const schedule = (expression: string, work: () => Promise<void>) => cron.schedule(expression, () => {
+    if (stopped) return
+    const promise = work()
+    inFlight.add(promise)
+    void promise.finally(() => inFlight.delete(promise)).catch(() => {})
+    return promise
+  })
   // Content-addressed uploads may be left behind when a slot writer fails. Remove only
   // objects older than 24 hours and still unreferenced, under the problem lock.
-  const gcTask = cron.schedule('17 3 * * *', async () => {
+  const gcTask = schedule('17 3 * * *', async () => {
     try {
       const result = await collectOrphanTestdataObjects()
       logger.info('testdata_object_gc_done', { action: 'testdata_object_gc', metadata: result })
@@ -44,7 +54,7 @@ export function startCronTasks() {
     }
   })
 
-  const chatTask = cron.schedule('23 * * * *', async () => {
+  const chatTask = schedule('23 * * * *', async () => {
     try {
       const result = await runChatMaintenance()
       const expiredStickerImports = await expireStagedStickerImports()
@@ -56,7 +66,7 @@ export function startCronTasks() {
 
   // Eligible candidates can be left waiting when the per-problem publish
   // bucket is exhausted. Re-run the idempotent selector after tokens recover.
-  const selectorTask = cron.schedule('*/10 * * * *', async () => {
+  const selectorTask = schedule('*/10 * * * *', async () => {
     try {
       const readers = await expireTestSetReaders()
       const interruptedWriters = await recoverInterruptedTestSetWriters()
@@ -74,12 +84,18 @@ export function startCronTasks() {
   })
 
   logger.info('cron_tasks_started', { action: 'cron_start' })
+  let stopPromise: Promise<void> | null = null
   cronStopper = () => {
-    gcTask.stop()
-    chatTask.stop()
-    selectorTask.stop()
-    cronStopper = null
-    logger.info('cron_tasks_stopped', { action: 'cron_stop' })
+    if (stopPromise) return stopPromise
+    stopped = true
+    stopPromise = (async () => {
+      const stoppedTasks = await Promise.allSettled([gcTask.stop(), chatTask.stop(), selectorTask.stop()])
+      await Promise.allSettled([...inFlight])
+      if (stoppedTasks.some(result => result.status === 'rejected')) throw new Error('Cron 排空未完成')
+      cronStopper = null
+      logger.info('cron_tasks_stopped', { action: 'cron_stop' })
+    })()
+    return stopPromise
   }
   return cronStopper
 }
