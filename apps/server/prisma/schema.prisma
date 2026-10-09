@@ -484,7 +484,7 @@ enum RatingBatchStatus {
 }
 
 model AiUsageLog {
-  id               String   @id
+  id               Int      @id @default(autoincrement())
   userId           String
   problemId        String
   action           String
@@ -507,7 +507,7 @@ model AiUsageLog {
 }
 
 model AiTokenPool {
-  id              String   @id
+  id              Int      @id @default(autoincrement())
   availableTokens BigInt   @default(0)
   reservedTokens  BigInt   @default(0)
   consumedTokens  BigInt   @default(0)
@@ -518,7 +518,7 @@ model AiTokenPool {
 }
 
 model AiTokenLedgerEntry {
-  id             String   @id
+  id             Int      @id @default(autoincrement())
   poolId         String
   type           String
   amount         BigInt
@@ -537,7 +537,7 @@ model AiTokenLedgerEntry {
 }
 
 model AiGenerationRequest {
-  id               String    @id
+  id               Int       @id @default(autoincrement())
   userId           String
   problemId        String
   statementId      String?
@@ -570,7 +570,7 @@ model AiGenerationRequest {
 model Contest {
   id                    Int                        @id @default(autoincrement())
   createdBy             String?
-  organizationId        String?
+  organizationId        Int?
   title                 String
   description           String?
   contestDate           DateTime
@@ -580,14 +580,14 @@ model Contest {
   statusRevision        Int                        @default(0)
   status                String                     @default("upcoming")
   type                  String                     @default("mock")
-  teamId                String?
+  teamId                Int?
   countRating           Boolean                    @default(false)
   scope                 String                     @default("public")
   problemIdVisible      Boolean                    @default(false)
   solutionVisible       Boolean                    @default(false)
   includeAdminInRanking Boolean                    @default(false)
   finalizationStatus    ContestFinalizationStatus  @default(LIVE)
-  finalizedStandingId   String?                    @unique
+  finalizedStandingId   Int?                       @unique
   createdAt             DateTime                   @default(now())
   updatedAt             DateTime                   @default(now())
   Team                  Team?                      @relation(fields: [teamId], references: [id])
@@ -647,8 +647,8 @@ model ContestParticipant {
 model ContestInvitation {
   id            String    @id @default(uuid())
   contestId     Int
-  inviteeUserId String
-  invitedBy     String
+  inviteeUserId Int
+  invitedBy     Int
   status        String    @default("pending")
   expiresAt     DateTime
   acceptedAt    DateTime?
@@ -666,14 +666,14 @@ model ContestInvitation {
 }
 
 model ContestProblem {
-  id                     String                     @id
+  id                     Int                        @id @default(autoincrement())
   contestId              Int
-  canonicalProblemId     String?
+  canonicalProblemId     Int?
   testSetSlot            ProblemTestSetSlotKind     @default(STABLE)
   testSetGraphHash       String?
   testSetJudgeConfigHash String?
   testSetFencingToken    Int?
-  testSetReaderId        String?                    @unique
+  testSetReaderId        Int?                       @unique
   orderIndex             Int
   alias                  String?
   title                  String?
@@ -705,8 +705,8 @@ model ContestProblem {
 model ContestProblemScore {
   id                         String                     @id
   contestId                  Int
-  problemId                  String
-  studentProfileId           String
+  problemId                  Int
+  studentProfileId           Int
   studentNameSnapshot        String
   usernameSnapshot           String
   score                      Float?
@@ -738,9 +738,9 @@ model ContestRecord {
 }
 
 model ContestResource {
-  id               String          @id
+  id               Int             @id @default(autoincrement())
   contestId        Int
-  contestProblemId String?
+  contestProblemId Int?
   fileName         String
   fileType         String
   fileFormat       String          @default("pdf")
@@ -755,7 +755,7 @@ model ContestResource {
 model ContestResult {
   id                         String                     @id
   contestId                  Int
-  studentProfileId           String
+  studentProfileId           Int
   studentNameSnapshot        String
   usernameSnapshot           String
   rank                       Int?
@@ -777,8 +777,8 @@ model ContestResult {
 model ContestUserProblemStatus {
   id               String         @id
   contestId        Int
-  userId           String
-  contestProblemId String
+  userId           Int
+  contestProblemId Int
   bestScore        Int?
   bestResult       String?
   attemptCount     Int            @default(0)
@@ -820,7 +820,7 @@ model ContestRatingConfig {
 }
 
 model ContestStandingSnapshot {
-  id                  String                 @id
+  id                  Int                    @id @default(autoincrement())
   contestId           Int
   revision            Int
   scoringMode         RatingTrack
@@ -843,8 +843,8 @@ model ContestStandingSnapshot {
 
 model ContestStandingEntry {
   id                     String                       @id
-  snapshotId             String
-  userId                 String
+  snapshotId             Int
+  userId                 Int
   organizationIdSnapshot String?
   rank                   Int
   ratingTieGroup         String
@@ -866,9 +866,9 @@ model ContestStandingEntry {
 }
 
 model RatingPool {
-  id               String             @id
+  id               Int                @id @default(autoincrement())
   scopeType        RatingScope
-  organizationId   String?
+  organizationId   Int?
   track            RatingTrack
   baseRating       Int                @default(1500)
   scale            Int                @default(400)
@@ -889,9 +889,9 @@ model RatingPool {
 }
 
 model RatingAccount {
-  id                String         @id
-  poolId            String
-  userId            String
+  id                Int            @id @default(autoincrement())
+  poolId            Int
+  userId            Int
   rating            Int            @default(1500)
   peakRating        Int            @default(1500)
   ratedContestCount Int            @default(0)
@@ -910,10 +910,10 @@ model RatingAccount {
 }
 
 model RatingBatch {
-  id                 String                  @id
+  id                 Int                     @id @default(autoincrement())
   contestId          Int
-  poolId             String
-  standingSnapshotId String
+  poolId             Int
+  standingSnapshotId Int
   algorithmCode      String
   algorithmVersion   Int
   batchRevision      Int                     @default(1)
@@ -927,7 +927,7 @@ model RatingBatch {
   calculatedAt       DateTime?
   appliedAt          DateTime?
   supersededAt       DateTime?
-  supersedesBatchId  String?
+  supersedesBatchId  Int?
   Contest            Contest                 @relation("CanonicalContestRatingBatches", fields: [contestId], references: [id], onDelete: Restrict)
   Pool               RatingPool              @relation(fields: [poolId], references: [id], onDelete: Restrict)
   StandingSnapshot   ContestStandingSnapshot @relation(fields: [standingSnapshotId], references: [id], onDelete: Restrict)
@@ -941,10 +941,10 @@ model RatingBatch {
 }
 
 model RatingChange {
-  id                  String          @id
-  batchId             String
-  accountId           String
-  userId              String
+  id                  Int             @id @default(autoincrement())
+  batchId             Int
+  accountId           Int
+  userId              Int
   ratingBefore        Int
   expectedPerformance Decimal         @db.Decimal(8, 7)
   actualPerformance   Decimal         @db.Decimal(8, 7)
@@ -965,8 +965,8 @@ model RatingChange {
 }
 
 model RatingRebuildJob {
-  id            String     @id
-  poolId        String
+  id            Int        @id @default(autoincrement())
+  poolId        Int
   fromContestId Int
   status        String     @default("pending")
   requestedBy   String
@@ -980,7 +980,7 @@ model RatingRebuildJob {
 }
 
 model File {
-  id           String    @id
+  id           Int       @id @default(autoincrement())
   storageType  String    @default("local")
   disk         String    @default("default")
   relativePath String
@@ -1025,9 +1025,9 @@ model LoginLog {
 }
 
 model Milestone {
-  id                  String                 @id
-  studentMembershipId String
-  teacherMembershipId String
+  id                  Int                    @id @default(autoincrement())
+  studentMembershipId Int
+  teacherMembershipId Int
   studentNameSnapshot String
   teacherNameSnapshot String
   title               String
@@ -1045,7 +1045,7 @@ model Milestone {
 }
 
 model OjAccount {
-  id                          String       @id
+  id                          Int          @id @default(autoincrement())
   platform                    String
   username                    String
   password                    String?
@@ -1120,7 +1120,7 @@ model OjPlatformConfig {
 }
 
 model PasswordResetLog {
-  id           String   @id
+  id           Int      @id @default(autoincrement())
   operatorRole String
   resetMethod  String
   result       String
@@ -1131,10 +1131,10 @@ model PasswordResetLog {
 }
 
 model PrincipalTransferLog {
-  id                       String                  @id
-  organizationId           String
-  oldPrincipalMembershipId String?
-  newPrincipalMembershipId String
+  id                       Int                     @id @default(autoincrement())
+  organizationId           Int
+  oldPrincipalMembershipId Int?
+  newPrincipalMembershipId Int
   oldPrincipalNameSnapshot String?
   newPrincipalNameSnapshot String
   result                   String
@@ -1151,7 +1151,7 @@ model PrincipalTransferLog {
 }
 
 model Problem {
-  id                                 String                               @id
+  id                                 Int                                  @id @default(autoincrement())
   platform                           String
   problemId                          String
   title                              String
@@ -1169,11 +1169,11 @@ model Problem {
   problemType                        String                               @default("default")
   visibility                         String                               @default("private")
   ownerType                          String                               @default("teacher")
-  ownerId                            String
+  ownerId                            Int
   libraryScope                       String                               @default("platform")
   libraryKey                         String                               @default("platform")
-  organizationId                     String?
-  sourceProblemId                    String?
+  organizationId                     Int?
+  sourceProblemId                    Int?
   status                             String                               @default("draft")
   publishedAt                        DateTime?
   createdAt                          DateTime                             @default(now())
@@ -1237,7 +1237,7 @@ model Problem {
 
 model ProblemHackConfig {
   id                         String   @id
-  problemId                  String   @unique
+  problemId                  Int      @unique
   enabled                    Boolean  @default(false)
   mode                       String   @default("acm")
   standardSource             String   @db.Text
@@ -1260,8 +1260,8 @@ model ProblemHackConfig {
 }
 
 model ProblemJudgeProgram {
-  id               String                               @id
-  problemId        String
+  id               Int                                  @id @default(autoincrement())
+  problemId        Int
   kind             String
   name             String
   language         String
@@ -1283,8 +1283,8 @@ model ProblemJudgeProgram {
 }
 
 model ProblemJudgeProgramVersion {
-  id               String                               @id
-  programId        String
+  id               Int                                  @id @default(autoincrement())
+  programId        Int
   problemId        String
   versionNumber    Int
   language         String
@@ -1302,7 +1302,7 @@ model ProblemJudgeProgramVersion {
   runtimeMetadata  Json?
   protocolConfig   Json?
   preflightReport  Json?
-  fixtureSetId     String?
+  fixtureSetId     Int?
   verifiedAt       DateTime?
   activatedAt      DateTime?
   createdBy        String
@@ -1321,8 +1321,8 @@ model ProblemJudgeProgramVersion {
 
 model ProblemJudgeProgramDraft {
   id              String               @id
-  problemId       String
-  programId       String?
+  problemId       Int
+  programId       Int?
   userId          String
   kind            String
   name            String
@@ -1345,9 +1345,9 @@ model ProblemJudgeProgramDraft {
 }
 
 model ProblemJudgeProgramFixtureSet {
-  id               String                               @id
-  problemId        String
-  programId        String
+  id               Int                                  @id @default(autoincrement())
+  problemId        Int
+  programId        Int
   revision         Int
   fixtures         Json
   fixtureHash      String
@@ -1365,30 +1365,30 @@ model ProblemJudgeProgramFixtureSet {
 
 model ProblemJudgeProgramVerificationJob {
   executionDeadlineAt DateTime?
-  homeIdentity               Json?
-  id             String                        @id
-  problemId      String
-  programId      String
-  versionId      String
-  fixtureSetId   String
-  mode           String
-  status         String                        @default("queued")
-  judgeId        String?
-  fencingToken   String?                       @unique
-  leaseExpiresAt DateTime?
-  attemptCount   Int                           @default(0)
-  report         Json?
-  errorCode      String?
-  errorMessage   String?                       @db.Text
-  createdBy      String
-  startedAt      DateTime?
-  finishedAt     DateTime?
-  createdAt      DateTime                      @default(now())
-  updatedAt      DateTime                      @updatedAt
-  Problem        Problem                       @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  Program        ProblemJudgeProgram           @relation(fields: [programId], references: [id], onDelete: Cascade)
-  Version        ProblemJudgeProgramVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  FixtureSet     ProblemJudgeProgramFixtureSet @relation(fields: [fixtureSetId], references: [id], onDelete: Restrict)
+  homeIdentity        Json?
+  id                  Int                           @id @default(autoincrement())
+  problemId           Int
+  programId           Int
+  versionId           Int
+  fixtureSetId        Int
+  mode                String
+  status              String                        @default("queued")
+  judgeId             String?
+  fencingToken        String?                       @unique
+  leaseExpiresAt      DateTime?
+  attemptCount        Int                           @default(0)
+  report              Json?
+  errorCode           String?
+  errorMessage        String?                       @db.Text
+  createdBy           String
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  Problem             Problem                       @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Program             ProblemJudgeProgram           @relation(fields: [programId], references: [id], onDelete: Cascade)
+  Version             ProblemJudgeProgramVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  FixtureSet          ProblemJudgeProgramFixtureSet @relation(fields: [fixtureSetId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
   @@index([problemId, createdAt])
@@ -1397,10 +1397,10 @@ model ProblemJudgeProgramVerificationJob {
 }
 
 model ProblemJudgeProgramAuditLog {
-  id          String                      @id
-  problemId   String
-  programId   String
-  versionId   String?
+  id          Int                         @id @default(autoincrement())
+  problemId   Int
+  programId   Int
+  versionId   Int?
   actorUserId String
   action      String
   metadata    Json?
@@ -1416,10 +1416,10 @@ model ProblemJudgeProgramAuditLog {
 }
 
 model ProblemDataGenerationJob {
-  executionDeadlineAt DateTime?
+  executionDeadlineAt        DateTime?
   homeIdentity               Json?
-  id                         String                      @id
-  problemId                  String
+  id                         Int                         @id @default(autoincrement())
+  problemId                  Int
   createdBy                  String
   status                     String                      @default("queued")
   baseTestSetGraphHash       String?
@@ -1440,8 +1440,8 @@ model ProblemDataGenerationJob {
   contribution               Boolean                     @default(false)
   targetRole                 String                      @default("official")
   reservedCredits            Int                         @default(0)
-  contributionOrganizationId String?
-  testSetReaderId            String?                     @unique
+  contributionOrganizationId Int?
+  testSetReaderId            Int?                        @unique
   createdAt                  DateTime                    @default(now())
   updatedAt                  DateTime                    @updatedAt
   Problem                    Problem                     @relation(fields: [problemId], references: [id], onDelete: Cascade)
@@ -1457,7 +1457,7 @@ model ProblemDataGenerationJob {
 
 model ProblemDataGenerationCase {
   id                 String                   @id
-  jobId              String
+  jobId              Int
   problemId          String
   orderIndex         Int
   name               String
@@ -1490,14 +1490,14 @@ model ProblemDataGenerationCase {
 }
 
 model ProblemHackAttempt {
-  executionDeadlineAt DateTime?
-  fencingToken String? @unique
-  leaseExpiresAt DateTime?
+  executionDeadlineAt        DateTime?
+  fencingToken               String?                @unique
+  leaseExpiresAt             DateTime?
   homeIdentity               Json?
-  id                         String                 @id
-  problemId                  String
-  userId                     String
-  contributionOrganizationId String?
+  id                         Int                    @id @default(autoincrement())
+  problemId                  Int
+  userId                     Int
+  contributionOrganizationId Int?
   status                     String                 @default("queuing")
   inputMode                  String
   inputData                  String?                @db.Text
@@ -1521,7 +1521,7 @@ model ProblemHackAttempt {
   baseSlot                   ProblemTestSetSlotKind @default(EVOLVING)
   baseGraphHash              String?
   baseFencingToken           Int?
-  testSetReaderId            String?                @unique
+  testSetReaderId            Int?                   @unique
   candidateTestcaseId        String?
   promotedGraphHash          String?
   canonicalStatus            String?
@@ -1551,8 +1551,8 @@ model ProblemHackAttempt {
 
 model TestcaseCandidate {
   id                         String                  @id
-  problemId                  String
-  hackAttemptId              String?                 @unique
+  problemId                  Int
+  hackAttemptId              Int?                    @unique
   source                     String                  @default("hack")
   targetRole                 String                  @default("hack_gate")
   status                     TestcaseCandidateStatus @default(VALIDATED)
@@ -1560,8 +1560,8 @@ model TestcaseCandidate {
   baseSlot                   ProblemTestSetSlotKind  @default(EVOLVING)
   baseGraphHash              String?
   baseFencingToken           Int?
-  inputObjectId              String?
-  outputObjectId             String?
+  inputObjectId              Int?
+  outputObjectId             Int?
   inputSha256                String
   outputSha256               String
   inputSize                  Int
@@ -1585,7 +1585,7 @@ model TestcaseCandidate {
   expiresAt                  DateTime?
   selectedAt                 DateTime?
   createdBy                  String
-  contributionOrganizationId String?
+  contributionOrganizationId Int?
   promotedTestcaseId         String?
   promotedGraphHash          String?
   message                    String?                 @db.Text
@@ -1658,7 +1658,7 @@ model WrongBehaviorCluster {
 }
 
 model WrongCorpusRevision {
-  id                    String                   @id
+  id                    Int                      @id @default(autoincrement())
   problemId             String
   revisionNumber        Int
   status                String                   @default("building")
@@ -1678,13 +1678,13 @@ model WrongCorpusRevision {
 }
 
 model QualityEvaluationJob {
-  executionDeadlineAt DateTime?
+  executionDeadlineAt        DateTime?
   verificationHomeIdentity   Json?
-  id                         String                     @id
-  problemId                  String
+  id                         Int                        @id @default(autoincrement())
+  problemId                  Int
   slot                       ProblemTestSetSlotKind
   graphHash                  String
-  corpusRevisionId           String
+  corpusRevisionId           Int
   qualityRuleVersion         String
   ruleConfig                 Json
   inputSnapshot              Json
@@ -1697,7 +1697,7 @@ model QualityEvaluationJob {
   checkerHash                String
   judgeConfigHash            String
   verificationStatus         String                     @default("pending")
-  testSetReaderId            String?                    @unique
+  testSetReaderId            Int?                       @unique
   verificationReport         Json?
   verificationJudgeId        String?
   verificationLeaseExpiresAt DateTime?
@@ -1710,7 +1710,7 @@ model QualityEvaluationJob {
   attempts                   Int                        @default(0)
   errorCode                  String?
   errorMessage               String?                    @db.Text
-  createdBy                  String
+  createdBy                  Int
   queuedAt                   DateTime                   @default(now())
   startedAt                  DateTime?
   finishedAt                 DateTime?
@@ -1732,7 +1732,7 @@ model QualityEvaluationJob {
 
 model ProblemSolutionProfile {
   id                    String     @id
-  problemId             String
+  problemId             Int
   key                   String
   name                  String
   expectedClass         String
@@ -1745,7 +1745,7 @@ model ProblemSolutionProfile {
   definitionHash        String
   revision              Int        @default(1)
   status                String     @default("active")
-  createdBy             String
+  createdBy             Int
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
   Problem               Problem    @relation(fields: [problemId], references: [id], onDelete: Restrict)
@@ -1760,12 +1760,12 @@ model ProblemSolutionProfile {
 }
 
 model TestSetQualitySnapshot {
-  id                      String                 @id
-  problemId               String
+  id                      Int                    @id @default(autoincrement())
+  problemId               Int
   slot                    ProblemTestSetSlotKind
   graphHash               String
-  corpusRevisionId        String
-  evaluationJobId         String                 @unique
+  corpusRevisionId        Int
+  evaluationJobId         Int                    @unique
   qualityRuleVersion      String
   inputHash               String
   correctnessScore        Int
@@ -1808,7 +1808,7 @@ model TestSetQualitySnapshot {
 
 model ProblemQualityAssessment {
   id                       String                         @id
-  problemId                String
+  problemId                Int
   ruleVersion              String
   subjectVersionHash       String
   status                   ProblemQualityAssessmentStatus @default(AUTOMATED_READY)
@@ -1827,8 +1827,8 @@ model ProblemQualityAssessment {
   confidenceLevel          QualityConfidenceLevel
   automatedEvidence        Json
   expertEvidence           Json?
-  createdBy                String
-  reviewedBy               String?
+  createdBy                Int
+  reviewedBy               Int?
   evaluatedAt              DateTime                       @default(now())
   reviewedAt               DateTime?
   createdAt                DateTime                       @default(now())
@@ -1843,14 +1843,14 @@ model ProblemQualityAssessment {
 }
 
 model DataProduct {
-  id                   String                  @id
-  problemId            String
+  id                   Int                     @id @default(autoincrement())
+  problemId            Int
   slot                 ProblemTestSetSlotKind  @default(STABLE)
   graphHash            String
-  qualitySnapshotId    String
+  qualitySnapshotId    Int
   sellerType           DataProductSellerType
-  sellerUserId         String
-  sellerOrganizationId String?
+  sellerUserId         Int
+  sellerOrganizationId Int?
   grade                DataProductGrade
   updatePolicy         DataProductUpdatePolicy @default(SNAPSHOT)
   status               DataProductStatus       @default(ACTIVE)
@@ -1858,7 +1858,7 @@ model DataProduct {
   publishedAt          DateTime                @default(now())
   suspendedAt          DateTime?
   suspensionReason     String?
-  suspensionIncidentId String?
+  suspensionIncidentId Int?
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt
   Problem              Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
@@ -1878,8 +1878,8 @@ model DataProduct {
 }
 
 model DataProductPrice {
-  id              String          @id
-  dataProductId   String
+  id              Int             @id @default(autoincrement())
+  dataProductId   Int
   licenseType     DataLicenseType
   amountCarits    BigInt
   pricingVersion  Int             @default(1)
@@ -1893,20 +1893,20 @@ model DataProductPrice {
 }
 
 model DataPurchase {
-  id                         String                 @id
-  dataProductId              String
-  priceId                    String
-  buyerUserId                String
-  buyerOrganizationId        String?
+  id                         Int                    @id @default(autoincrement())
+  dataProductId              Int
+  priceId                    Int
+  buyerUserId                Int
+  buyerOrganizationId        Int?
   contestId                  Int?
   licenseType                DataLicenseType
   purchasedGraphHash         String
-  qualitySnapshotId          String
+  qualitySnapshotId          Int
   amountCarits               BigInt
   status                     DataPurchaseStatus     @default(POSTED)
   idempotencyKey             String                 @unique
   requestFingerprint         String
-  caritsTransactionId        String                 @unique
+  caritsTransactionId        Int                    @unique
   qualityCertificateSnapshot Json
   createdAt                  DateTime               @default(now())
   Product                    DataProduct            @relation(fields: [dataProductId], references: [id], onDelete: Restrict)
@@ -1927,10 +1927,10 @@ model DataPurchase {
 
 model DataEntitlement {
   id                  String          @id
-  purchaseId          String          @unique
-  problemId           String
-  buyerUserId         String
-  buyerOrganizationId String?
+  purchaseId          Int             @unique
+  problemId           Int
+  buyerUserId         Int
+  buyerOrganizationId Int?
   contestId           Int?
   licenseType         DataLicenseType
   downloadAllowed     Boolean         @default(true)
@@ -1952,8 +1952,8 @@ model DataEntitlement {
 }
 
 model TestSetQualityIncident {
-  id                 String                         @id
-  problemId          String
+  id                 Int                            @id @default(autoincrement())
+  problemId          Int
   slot               ProblemTestSetSlotKind
   affectedGraphHash  String
   severity           TestSetQualityIncidentSeverity
@@ -1961,9 +1961,9 @@ model TestSetQualityIncident {
   description        String                         @db.Text
   evidence           Json
   status             TestSetQualityIncidentStatus   @default(OPEN)
-  discoveredByUserId String
-  confirmedByUserId  String?
-  resolvedByUserId   String?
+  discoveredByUserId Int
+  confirmedByUserId  Int?
+  resolvedByUserId   Int?
   fixedByGraphHash   String?
   discoveredAt       DateTime                       @default(now())
   confirmedAt        DateTime?
@@ -1995,33 +1995,33 @@ model BugCategory {
 
 model CandidateEvaluationRun {
   executionDeadlineAt DateTime?
-  homeIdentity               Json?
-  id               String                @id
-  candidateId      String
-  problemId        String
-  corpusRevisionId String?
-  stage            String
-  status           String                @default("queued")
-  budgetTaskId     String?
-  budgetCredits    Int                   @default(400)
-  executionCount   Int                   @default(0)
-  cpuMilliseconds  Int                   @default(0)
-  generatedBytes   BigInt                @default(0)
-  newClusterWeight Int                   @default(0)
-  newCategoryCount Int                   @default(0)
-  newFeatureCount  Int                   @default(0)
-  similarity       Float                 @default(0)
-  value            Float                 @default(0)
-  message          String?               @db.Text
-  judgeId          String?
-  fencingToken     String?
-  leaseExpiresAt   DateTime?
-  attempts         Int                   @default(0)
-  startedAt        DateTime?
-  finishedAt       DateTime?
-  testSetReaderId  String?               @unique
-  TestSetReader    ProblemTestSetReader? @relation("CandidateEvaluationTestSetReader", fields: [testSetReaderId], references: [id], onDelete: SetNull)
-  createdAt        DateTime              @default(now())
+  homeIdentity        Json?
+  id                  String                @id
+  candidateId         String
+  problemId           String
+  corpusRevisionId    String?
+  stage               String
+  status              String                @default("queued")
+  budgetTaskId        String?
+  budgetCredits       Int                   @default(400)
+  executionCount      Int                   @default(0)
+  cpuMilliseconds     Int                   @default(0)
+  generatedBytes      BigInt                @default(0)
+  newClusterWeight    Int                   @default(0)
+  newCategoryCount    Int                   @default(0)
+  newFeatureCount     Int                   @default(0)
+  similarity          Float                 @default(0)
+  value               Float                 @default(0)
+  message             String?               @db.Text
+  judgeId             String?
+  fencingToken        String?
+  leaseExpiresAt      DateTime?
+  attempts            Int                   @default(0)
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  testSetReaderId     Int?                  @unique
+  TestSetReader       ProblemTestSetReader? @relation("CandidateEvaluationTestSetReader", fields: [testSetReaderId], references: [id], onDelete: SetNull)
+  createdAt           DateTime              @default(now())
 
   @@index([candidateId, stage])
   @@index([budgetTaskId])
@@ -2030,7 +2030,7 @@ model CandidateEvaluationRun {
 }
 
 model CanonicalSelectionRun {
-  id                   String    @id
+  id                   Int       @id @default(autoincrement())
   problemId            String
   baseGraphHash        String
   corpusRevisionId     String?
@@ -2054,7 +2054,7 @@ model CanonicalSelectionRun {
 }
 
 model ProblemCandidatePolicy {
-  id                      String   @id
+  id                      Int      @id @default(autoincrement())
   problemId               String   @unique
   revision                Int      @default(1)
   selectorMode            String   @default("auto")
@@ -2071,7 +2071,7 @@ model ProblemCandidatePolicy {
 }
 
 model EvaluationCreditAccount {
-  id                   String                        @id
+  id                   Int                           @id @default(autoincrement())
   subjectType          String
   subjectId            String
   periodStart          DateTime
@@ -2091,8 +2091,8 @@ model EvaluationCreditAccount {
 }
 
 model EvaluationCreditLedgerEntry {
-  id             String                  @id
-  accountId      String
+  id             Int                     @id @default(autoincrement())
+  accountId      Int
   type           String
   amount         Int
   idempotencyKey String                  @unique
@@ -2107,8 +2107,8 @@ model EvaluationCreditLedgerEntry {
 }
 
 model EvaluationCreditWallet {
-  id               String                        @id
-  userId           String                        @unique
+  id               Int                           @id @default(autoincrement())
+  userId           Int                           @unique
   availableCredits Int                           @default(0)
   reservedCredits  Int                           @default(0)
   consumedCredits  BigInt                        @default(0)
@@ -2123,8 +2123,8 @@ model EvaluationCreditWallet {
 }
 
 model EvaluationCreditWalletEntry {
-  id               String                 @id
-  walletId         String
+  id               Int                    @id @default(autoincrement())
+  walletId         Int
   type             String
   amount           Int
   balanceAfter     Int
@@ -2142,13 +2142,13 @@ model EvaluationCreditWalletEntry {
 
 model EvaluationCreditReservation {
   id                String                  @id
-  userId            String
+  userId            Int
   taskType          String
   taskId            String
   periodStart       DateTime
-  freeAccountId     String
-  platformAccountId String
-  walletId          String?
+  freeAccountId     Int
+  platformAccountId Int
+  walletId          Int?
   freeReserved      Int                     @default(0)
   paidReserved      Int                     @default(0)
   platformReserved  Int
@@ -2169,8 +2169,8 @@ model EvaluationCreditReservation {
 }
 
 model ResourcePurchase {
-  id                  String                      @id
-  userId              String
+  id                  Int                         @id @default(autoincrement())
+  userId              Int
   packageCode         String
   caritsAmount        BigInt
   evaluationCredits   Int
@@ -2178,8 +2178,8 @@ model ResourcePurchase {
   policyVersion       Int
   status              String                      @default("posted")
   idempotencyKey      String                      @unique
-  caritsTransactionId String                      @unique
-  walletEntryId       String                      @unique
+  caritsTransactionId Int                         @unique
+  walletEntryId       Int                         @unique
   createdAt           DateTime                    @default(now())
   User                User                        @relation(fields: [userId], references: [id], onDelete: Restrict)
   CaritsTransaction   CaritsTransaction           @relation(fields: [caritsTransactionId], references: [id], onDelete: Restrict)
@@ -2242,7 +2242,7 @@ model ProblemSubtaskRule {
 }
 
 model BlobObject {
-  id             String          @id
+  id             Int             @id @default(autoincrement())
   sha256         String          @unique
   size           BigInt
   storageKey     String          @unique
@@ -2259,7 +2259,7 @@ model BlobObject {
 
 model BlobReference {
   id        String     @id
-  blobId    String
+  blobId    Int
   ownerType String
   ownerId   String
   role      String
@@ -2272,8 +2272,8 @@ model BlobReference {
 }
 
 model ProblemAttachment {
-  id          String   @id
-  problemId   String
+  id          Int      @id @default(autoincrement())
+  problemId   Int
   fileName    String
   fileSize    Int
   fileUrl     String
@@ -2286,7 +2286,7 @@ model ProblemAttachment {
 
 model ProblemChecker {
   id         String   @id
-  problemId  String
+  problemId  Int
   fileName   String
   fileSize   Int
   fileUrl    String
@@ -2299,11 +2299,11 @@ model ProblemChecker {
 }
 
 model ProblemList {
-  id                 String               @id
+  id                 Int                  @id @default(autoincrement())
   title              String
   description        String?
   coverUrl           String?
-  organizationId     String?
+  organizationId     Int?
   ownerId            String
   ownerType          String               @default("teacher")
   scope              String               @default("campus")
@@ -2326,7 +2326,7 @@ model ProblemList {
 }
 
 model PersonalProfile {
-  userId    String   @id
+  userId    Int      @id
   rating    Int      @default(1200)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
@@ -2337,8 +2337,8 @@ model PersonalProfile {
 
 model ProblemListEntry {
   id                 String             @id
-  sectionId          String
-  problemId          String
+  sectionId          Int
+  problemId          Int
   sortOrder          Int                @default(0)
   alias              String?
   notes              String?
@@ -2354,8 +2354,8 @@ model ProblemListEntry {
 }
 
 model ProblemListSection {
-  id               String             @id
-  problemListId    String
+  id               Int                @id @default(autoincrement())
+  problemListId    Int
   title            String
   sortOrder        Int                @default(0)
   createdAt        DateTime           @default(now())
@@ -2368,7 +2368,7 @@ model ProblemListSection {
 
 model ProblemListShare {
   id            String      @id
-  problemListId String
+  problemListId Int
   targetType    String
   targetId      String
   permission    String      @default("view")
@@ -2383,7 +2383,7 @@ model ProblemListShare {
 
 model ProblemNote {
   id        String   @id
-  problemId String
+  problemId Int
   userId    String
   userType  String
   content   String   @default("")
@@ -2398,7 +2398,7 @@ model ProblemNote {
 
 model ProblemStatement {
   id        String   @id
-  problemId String
+  problemId Int
   type      String
   format    String
   language  String?
@@ -2414,9 +2414,9 @@ model ProblemStatement {
 }
 
 model UserProblemContent {
-  id                   String    @id
-  problemId            String
-  userId               String
+  id                   Int       @id @default(autoincrement())
+  problemId            Int
+  userId               Int
   kind                 String
   name                 String?
   nameKey              String?
@@ -2443,13 +2443,13 @@ model UserProblemContent {
 }
 
 model SolutionContribution {
-  id                        String                         @id
-  problemId                 String
-  authorUserId              String
-  organizationId            String?
+  id                        Int                            @id @default(autoincrement())
+  problemId                 Int
+  authorUserId              Int
+  organizationId            Int?
   type                      SolutionType
-  baseSolutionId            String?
-  baseVersionId             String?
+  baseSolutionId            Int?
+  baseVersionId             Int?
   title                     String
   summary                   String?
   contentMarkdown           String                         @db.Text
@@ -2489,8 +2489,8 @@ model SolutionContribution {
 }
 
 model SolutionContributionRevision {
-  id                        String                    @id
-  contributionId            String
+  id                        Int                       @id @default(autoincrement())
+  contributionId            Int
   revision                  Int
   title                     String
   summary                   String?
@@ -2525,8 +2525,8 @@ model SolutionContributionRevision {
 }
 
 model SolutionVerification {
-  id                       String                       @id
-  contributionRevisionId   String                       @unique
+  id                       Int                          @id @default(autoincrement())
+  contributionRevisionId   Int                          @unique
   submissionId             Int?                         @unique
   verifiedTestSetSlot      ProblemTestSetSlotKind       @default(STABLE)
   verifiedTestSetGraphHash String
@@ -2547,10 +2547,10 @@ model SolutionVerification {
 }
 
 model SolutionReview {
-  id                     String                       @id
-  contributionId         String
-  contributionRevisionId String
-  reviewerUserId         String
+  id                     Int                          @id @default(autoincrement())
+  contributionId         Int
+  contributionRevisionId Int
+  reviewerUserId         Int
   reviewType             SolutionReviewType
   decision               SolutionReviewDecision
   checklist              Json?
@@ -2566,18 +2566,18 @@ model SolutionReview {
 }
 
 model ProblemSolution {
-  id               String                   @id
-  problemId        String
+  id               Int                      @id @default(autoincrement())
+  problemId        Int
   type             SolutionType
-  authorUserId     String?
-  organizationId   String?
+  authorUserId     Int?
+  organizationId   Int?
   approachKey      String?
   title            String
   status           ProblemSolutionStatus    @default(PUBLISHED)
   primary          Boolean                  @default(false)
   recommended      Boolean                  @default(false)
   visibilityPolicy SolutionVisibilityPolicy @default(PUBLIC)
-  currentVersionId String?                  @unique
+  currentVersionId Int?                     @unique
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
   Problem          Problem                  @relation(fields: [problemId], references: [id], onDelete: Restrict)
@@ -2593,8 +2593,8 @@ model ProblemSolution {
 }
 
 model ProblemSolutionVersion {
-  id                           String                       @id
-  solutionId                   String
+  id                           Int                          @id @default(autoincrement())
+  solutionId                   Int
   version                      Int
   title                        String
   contentMarkdown              String                       @db.Text
@@ -2612,12 +2612,12 @@ model ProblemSolutionVersion {
   statementSnapshotHash        String
   verifiedTestSetSlot          ProblemTestSetSlotKind       @default(STABLE)
   verifiedTestSetGraphHash     String
-  sourceContributionRevisionId String                       @unique
-  verificationId               String                       @unique
+  sourceContributionRevisionId Int                          @unique
+  verificationId               Int                          @unique
   contentHash                  String
   status                       ProblemSolutionVersionStatus @default(PUBLISHED)
   visibilityPolicy             SolutionVisibilityPolicy     @default(PUBLIC)
-  publishedByUserId            String
+  publishedByUserId            Int
   publishedAt                  DateTime                     @default(now())
   createdAt                    DateTime                     @default(now())
   Solution                     ProblemSolution              @relation("ProblemSolutionVersions", fields: [solutionId], references: [id], onDelete: Restrict)
@@ -2635,13 +2635,13 @@ model ProblemSolutionVersion {
 
 model SolutionSimilarityCheck {
   id                            String                        @id
-  contributionRevisionId        String                        @unique
+  contributionRevisionId        Int                           @unique
   textSimilarityBasisPoints     Int
   codeSimilarityBasisPoints     Int
   maximumSimilarityBasisPoints  Int
   riskLevel                     SolutionSimilarityRisk
-  matchedSolutionVersionId      String?
-  matchedContributionRevisionId String?
+  matchedSolutionVersionId      Int?
+  matchedContributionRevisionId Int?
   sourceDeclared                Boolean
   comparisonCount               Int
   algorithmVersion              Int                           @default(1)
@@ -2658,7 +2658,7 @@ model SolutionSimilarityCheck {
 
 model SolutionSimilarityJob {
   id                     String                       @id
-  contributionRevisionId String                       @unique
+  contributionRevisionId Int                          @unique
   status                 String                       @default("QUEUED")
   attempts               Int                          @default(0)
   leaseOwner             String?
@@ -2715,14 +2715,14 @@ model School {
   currentPrincipalMembershipId String?       @unique
   createdAt                    DateTime      @default(now())
   updatedAt                    DateTime      @default(now())
-  organizationId               String?       @unique
+  organizationId               Int?          @unique
   Organization                 Organization? @relation(fields: [organizationId], references: [id])
 
   @@index([directoryStatus, status])
 }
 
 model Organization {
-  id                       String                                @id
+  id                       Int                                   @id @default(autoincrement())
   name                     String
   type                     String                                @default("school")
   status                   String                                @default("active")
@@ -2765,9 +2765,9 @@ model Organization {
 }
 
 model OrganizationMembership {
-  id                       String                             @id
-  organizationId           String
-  userId                   String
+  id                       Int                                @id @default(autoincrement())
+  organizationId           Int
+  userId                   Int
   memberRole               String
   relationType             String
   status                   String                             @default("active")
@@ -2799,7 +2799,7 @@ model OrganizationMembership {
 /// OrganizationMembership.memberRole remains only the profile discriminator;
 /// authorization reads this relation and explicit capability grants.
 model OrganizationMembershipRole {
-  membershipId String
+  membershipId Int
   roleKey      String
   source       String                 @default("application")
   grantedBy    String?
@@ -2813,7 +2813,7 @@ model OrganizationMembershipRole {
 /// Explicit capability grants supplement role-derived capabilities. Revoking a
 /// role does not rewrite historical profile identity.
 model OrganizationMembershipCapability {
-  membershipId  String
+  membershipId  Int
   capabilityKey String
   source        String                 @default("explicit")
   grantedBy     String?
@@ -2825,17 +2825,17 @@ model OrganizationMembershipCapability {
 }
 
 model OrganizationJoinApplication {
-  id                     String                  @id
-  organizationId         String
-  userId                 String
+  id                     Int                     @id @default(autoincrement())
+  organizationId         Int
+  userId                 Int
   requestedRole          String
   requestedRelationType  String
   realName               String
   profileData            Json?
   message                String?
   status                 String                  @default("pending")
-  reviewedByUserId       String?
-  reviewedByMembershipId String?
+  reviewedByUserId       Int?
+  reviewedByMembershipId Int?
   reviewedAt             DateTime?
   decisionMessage        String?
   internalReviewNote     String?
@@ -2851,14 +2851,14 @@ model OrganizationJoinApplication {
 }
 
 model OrganizationInvitation {
-  id                      String                  @id
-  organizationId          String
-  userId                  String
+  id                      Int                     @id @default(autoincrement())
+  organizationId          Int
+  userId                  Int
   memberRole              String
   relationType            String
-  invitedByUserId         String
-  invitedByMembershipId   String
-  headTeacherMembershipId String?
+  invitedByUserId         Int
+  invitedByMembershipId   Int
+  headTeacherMembershipId Int?
   profileData             Json?
   message                 String?
   status                  String                  @default("pending")
@@ -2878,8 +2878,8 @@ model OrganizationInvitation {
 }
 
 model OrganizationAuditLog {
-  id                String       @id
-  organizationId    String
+  id                Int          @id @default(autoincrement())
+  organizationId    Int
   actorUserId       String?
   actorMembershipId String?
   action            String
@@ -2896,8 +2896,8 @@ model OrganizationAuditLog {
 }
 
 model OrganizationCreationApplication {
-  id                    String        @id
-  applicantUserId       String
+  id                    Int           @id @default(autoincrement())
+  applicantUserId       Int
   organizationType      String        @default("school")
   name                  String
   nameKey               String
@@ -2914,11 +2914,11 @@ model OrganizationCreationApplication {
   description           String        @db.Text
   evidenceData          Json?
   status                String        @default("pending")
-  reviewedByUserId      String?
+  reviewedByUserId      Int?
   reviewedAt            DateTime?
   decisionMessage       String?
   internalReviewNote    String?
-  createdOrganizationId String?
+  createdOrganizationId Int?
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   Applicant             User          @relation("OrganizationCreationApplicant", fields: [applicantUserId], references: [id], onDelete: Restrict)
@@ -2931,8 +2931,8 @@ model OrganizationCreationApplication {
 }
 
 model PlatformAuditLog {
-  id          String   @id
-  actorUserId String?
+  id          Int      @id @default(autoincrement())
+  actorUserId Int?
   action      String
   targetType  String?
   targetId    String?
@@ -2946,8 +2946,8 @@ model PlatformAuditLog {
 }
 
 model OrganizationStudentProfile {
-  id                      String                      @id
-  membershipId            String                      @unique
+  id                      Int                         @id @default(autoincrement())
+  membershipId            Int                         @unique
   name                    String
   gender                  String?
   enrollmentYear          Int?
@@ -2971,7 +2971,7 @@ model OrganizationStudentProfile {
 
 model OrganizationTeacherProfile {
   id           String                 @id
-  membershipId String                 @unique
+  membershipId Int                    @unique
   name         String
   email        String?
   phone        String?
@@ -2993,10 +2993,10 @@ enum CaritsAccountOwnerType {
 }
 
 model CaritsAccount {
-  id             String                 @id
+  id             Int                    @id @default(autoincrement())
   ownerType      CaritsAccountOwnerType
-  userId         String?                @unique
-  organizationId String?                @unique
+  userId         Int?                   @unique
+  organizationId Int?                   @unique
   systemKey      String?                @unique
   balance        BigInt                 @default(0)
   status         String                 @default("active")
@@ -3011,15 +3011,15 @@ model CaritsAccount {
 }
 
 model CaritsTransaction {
-  id                 String                       @id
+  id                 Int                          @id @default(autoincrement())
   type               String
   status             String                       @default("draft")
   idempotencyKey     String                       @unique
   requestFingerprint String?
   referenceType      String?
   referenceId        String?
-  operatorUserId     String?
-  organizationId     String?
+  operatorUserId     Int?
+  organizationId     Int?
   metadata           Json?
   createdAt          DateTime                     @default(now())
   postedAt           DateTime?
@@ -3037,8 +3037,8 @@ model CaritsTransaction {
 
 model CaritsLedgerEntry {
   id            String            @id
-  transactionId String
-  accountId     String
+  transactionId Int
+  accountId     Int
   amount        BigInt
   balanceAfter  BigInt
   createdAt     DateTime          @default(now())
@@ -3051,8 +3051,8 @@ model CaritsLedgerEntry {
 }
 
 model ContributionEvent {
-  id             String                               @id
-  actorUserId    String
+  id             Int                                  @id @default(autoincrement())
+  actorUserId    Int
   type           String
   sourceType     String
   sourceId       String
@@ -3077,15 +3077,15 @@ model ContributionEvent {
 }
 
 model ContributionRewardDelivery {
-  id                    String             @id
-  contributionId        String             @unique
+  id                    Int                @id @default(autoincrement())
+  contributionId        Int                @unique
   policyCode            String
   policyVersion         Int
   userCarits            BigInt
   organizationCarits    BigInt             @default(0)
   status                String             @default("pending")
-  transactionId         String?            @unique
-  reversalTransactionId String?            @unique
+  transactionId         Int?               @unique
+  reversalTransactionId Int?               @unique
   attemptCount          Int                @default(0)
   fencingToken          String?            @unique
   leaseExpiresAt        DateTime?
@@ -3103,8 +3103,8 @@ model ContributionRewardDelivery {
 }
 
 model OrganizationContributionAttribution {
-  contributionId String            @id
-  organizationId String
+  contributionId Int               @id
+  organizationId Int
   reason         String
   evidence       Json?
   createdAt      DateTime          @default(now())
@@ -3115,8 +3115,8 @@ model OrganizationContributionAttribution {
 }
 
 model ContributionProject {
-  id                    String       @id
-  organizationId        String
+  id                    Int          @id @default(autoincrement())
+  organizationId        Int
   name                  String
   description           String?
   resourceType          String?
@@ -3132,8 +3132,8 @@ model ContributionProject {
 
 model SchoolProblemList {
   id             String       @id
-  organizationId String
-  problemListId  String
+  organizationId Int
+  problemListId  Int
   addedBy        String
   addedByRole    String
   sortOrder      Int          @default(0)
@@ -3148,7 +3148,7 @@ model SchoolProblemList {
 }
 
 model RejudgeBatch {
-  id           String             @id
+  id           Int                @id @default(autoincrement())
   contestId    Int?
   scopeType    String
   scopePayload Json?
@@ -3170,7 +3170,7 @@ model RejudgeBatch {
 }
 
 model JudgeRun {
-  id                        String                  @id
+  id                        Int                     @id @default(autoincrement())
   submissionId              Int
   runNumber                 Int
   runType                   JudgeRunType
@@ -3179,13 +3179,13 @@ model JudgeRun {
   testSetManifestHash       String?
   testSetFencingToken       Int?
   testSetGraphHash          String?
-  testSetReaderId           String?                 @unique
+  testSetReaderId           Int?                    @unique
   judgeConfigHash           String?
   judgeConfigSnapshot       String?                 @db.Text
   inputFilename             String?
   outputFilename            String?
   ioAdapterVersion          Int                     @default(1)
-  rejudgeBatchId            String?
+  rejudgeBatchId            Int?
   requestedBy               String?
   result                    String?
   score                     Int?
@@ -3197,7 +3197,7 @@ model JudgeRun {
   memoryUsed                Int?
   timeoutReason             String?
   metricSource              String?
-  currentAttemptId          String?                 @unique
+  currentAttemptId          Int?                    @unique
   trainingScoreGoalIndex    Int?
   trainingScoreGoalSnapshot Json?
   createdAt                 DateTime                @default(now())
@@ -3219,40 +3219,40 @@ model JudgeRun {
 
 model JudgeAttempt {
   executionDeadlineAt DateTime?
-  homeIdentity               Json?
-  id                String            @id
-  judgeRunId        String
-  attemptNumber     Int
-  state             JudgeAttemptState @default(QUEUED)
-  judgeId           String?
-  fencingToken      String            @unique
-  retryOfAttemptId  String?
-  leaseUntil        DateTime?
-  result            String?
-  score             Int?
-  cases             String?
-  subtasks          String?
-  errorMessage      String?
-  timeUsed          Int?
-  wallTimeUsed      Int?
-  memoryUsed        Int?
-  timeoutReason     String?
-  metricSource      String?
-  queueLatencyMs    Int?
-  dispatchLatencyMs Int?
-  compileLatencyMs  Int?
-  runLatencyMs      Int?
-  persistLatencyMs  Int?
-  totalLatencyMs    Int?
-  createdAt         DateTime          @default(now())
-  claimedAt         DateTime?
-  startedAt         DateTime?
-  finalizedAt       DateTime?
-  updatedAt         DateTime          @updatedAt
-  JudgeRun          JudgeRun          @relation("JudgeRunAttempts", fields: [judgeRunId], references: [id], onDelete: Cascade)
-  CurrentForRun     JudgeRun?         @relation("JudgeRunCurrentAttempt")
-  RetryOfAttempt    JudgeAttempt?     @relation("JudgeAttemptRetry", fields: [retryOfAttemptId], references: [id], onDelete: SetNull)
-  RetriedBy         JudgeAttempt[]    @relation("JudgeAttemptRetry")
+  homeIdentity        Json?
+  id                  Int               @id @default(autoincrement())
+  judgeRunId          Int
+  attemptNumber       Int
+  state               JudgeAttemptState @default(QUEUED)
+  judgeId             String?
+  fencingToken        String            @unique
+  retryOfAttemptId    Int?
+  leaseUntil          DateTime?
+  result              String?
+  score               Int?
+  cases               String?
+  subtasks            String?
+  errorMessage        String?
+  timeUsed            Int?
+  wallTimeUsed        Int?
+  memoryUsed          Int?
+  timeoutReason       String?
+  metricSource        String?
+  queueLatencyMs      Int?
+  dispatchLatencyMs   Int?
+  compileLatencyMs    Int?
+  runLatencyMs        Int?
+  persistLatencyMs    Int?
+  totalLatencyMs      Int?
+  createdAt           DateTime          @default(now())
+  claimedAt           DateTime?
+  startedAt           DateTime?
+  finalizedAt         DateTime?
+  updatedAt           DateTime          @updatedAt
+  JudgeRun            JudgeRun          @relation("JudgeRunAttempts", fields: [judgeRunId], references: [id], onDelete: Cascade)
+  CurrentForRun       JudgeRun?         @relation("JudgeRunCurrentAttempt")
+  RetryOfAttempt      JudgeAttempt?     @relation("JudgeAttemptRetry", fields: [retryOfAttemptId], references: [id], onDelete: SetNull)
+  RetriedBy           JudgeAttempt[]    @relation("JudgeAttemptRetry")
 
   @@unique([judgeRunId, attemptNumber])
   @@index([state, createdAt])
@@ -3262,14 +3262,14 @@ model JudgeAttempt {
 
 model Submission {
   id                        Int                      @id @default(autoincrement())
-  userId                    String
+  userId                    Int
   oj                        String
   problemId                 String
   language                  String
   code                      String
   codeLength                Int
   submitMethod              String
-  ojAccountId               String?
+  ojAccountId               Int?
   ojRemoteId                String?
   createdAt                 DateTime                 @default(now())
   updatedAt                 DateTime                 @default(now())
@@ -3279,19 +3279,19 @@ model Submission {
   submitSource              String?
   submitScope               String                   @default("problem")
   workspaceScope            String                   @default("campus")
-  organizationId            String?
-  trainingSessionId         String?
-  trainingSessionProblemId  String?
-  trainingRoundId           String?
+  organizationId            Int?
+  trainingSessionId         Int?
+  trainingSessionProblemId  Int?
+  trainingRoundId           Int?
   trainingElapsedSeconds    Int?
   trainingScoreGoalIndex    Int?
   trainingScoreGoalSnapshot Json?
-  assignmentId              String?
-  assignmentProblemId       String?
-  assignmentRecipientId     String?
+  assignmentId              Int?
+  assignmentProblemId       Int?
+  assignmentRecipientId     Int?
   submissionPhase           String?
   canonicalContestId        Int?
-  canonicalContestProblemId String?
+  canonicalContestProblemId Int?
   testSetManifestHash       String?
   testSetSlot               ProblemTestSetSlotKind?
   testSetFencingToken       Int?
@@ -3301,7 +3301,7 @@ model Submission {
   inputFilename             String?
   outputFilename            String?
   ioAdapterVersion          Int                      @default(1)
-  currentJudgeRunId         String?                  @unique
+  currentJudgeRunId         Int?                     @unique
   OjAccount                 OjAccount?               @relation(fields: [ojAccountId], references: [id])
   TrainingSession           TrainingSession?         @relation(fields: [trainingSessionId], references: [id], onDelete: SetNull)
   TrainingSessionProblem    TrainingSessionProblem?  @relation(fields: [trainingSessionProblemId], references: [id], onDelete: SetNull)
@@ -3344,12 +3344,12 @@ model Submission {
 }
 
 model Team {
-  id                        String                      @id
+  id                        Int                         @id @default(autoincrement())
   name                      String
   avatar                    String?
   description               String?
   announcement              String?
-  organizationId            String?
+  organizationId            Int?
   scope                     String                      @default("campus")
   isPublic                  Boolean                     @default(true)
   createdAt                 DateTime                    @default(now())
@@ -3373,8 +3373,8 @@ model Team {
 
 model TeamJoinRequest {
   id          String    @id
-  teamId      String
-  userId      String
+  teamId      Int
+  userId      Int
   status      String    @default("pending")
   message     String?
   createdAt   DateTime  @default(now())
@@ -3388,8 +3388,8 @@ model TeamJoinRequest {
 
 model TeamMember {
   id        String   @id
-  teamId    String
-  userId    String
+  teamId    Int
+  userId    Int
   userType  String
   role      String
   status    String   @default("active")
@@ -3407,8 +3407,8 @@ model TeamMember {
 
 model TeamMemberExternalAccount {
   id                         String                      @id
-  teamId                     String
-  studentProfileId           String?
+  teamId                     Int
+  studentProfileId           Int?
   studentNameSnapshot        String?
   platform                   String
   platformUsername           String
@@ -3426,8 +3426,8 @@ model TeamMemberExternalAccount {
 }
 
 model TeamMemberImportBatch {
-  id                   String                 @id
-  teamId               String?
+  id                   Int                    @id @default(autoincrement())
+  teamId               Int?
   organizationId       String?
   operatorId           String
   platform             String
@@ -3448,8 +3448,8 @@ model TeamMemberImportBatch {
 }
 
 model TeamMemberImportItem {
-  id                      String                @id
-  batchId                 String
+  id                      Int                   @id @default(autoincrement())
+  batchId                 Int
   lineNumber              Int
   rawUsername             String
   rawStudentName          String?
@@ -3474,7 +3474,7 @@ model TeamMemberImportItem {
 }
 
 model TeamOperationLog {
-  id           String   @id
+  id           Int      @id @default(autoincrement())
   teamId       String
   operatorId   String
   operatorType String
@@ -3494,8 +3494,8 @@ model TeamOperationLog {
 
 model TeamProblemList {
   id            String      @id
-  teamId        String
-  problemListId String
+  teamId        Int
+  problemListId Int
   addedBy       String
   addedByRole   String
   sortOrder     Int         @default(0)
@@ -3510,8 +3510,8 @@ model TeamProblemList {
 }
 
 model TestdataFile {
-  id                String            @id
-  problemId         String
+  id                Int               @id @default(autoincrement())
+  problemId         Int
   filename          String
   size              Int
   md5               String?
@@ -3526,8 +3526,8 @@ model TestdataFile {
 }
 
 model TestdataObject {
-  id               String                        @id
-  problemId        String
+  id               Int                           @id @default(autoincrement())
+  problemId        Int
   sha256           String
   size             Int
   storageKey       String
@@ -3545,10 +3545,10 @@ model TestdataObject {
 }
 
 model ProblemTestcase {
-  id                  String                        @id
-  problemId           String
-  inputFileId         String
-  outputFileId        String
+  id                  Int                           @id @default(autoincrement())
+  problemId           Int
+  inputFileId         Int
+  outputFileId        Int
   source              String                        @default("official")
   hackerId            String?
   hackAttemptId       String?
@@ -3574,7 +3574,7 @@ model ProblemTestcase {
 }
 
 model TestcaseMembershipRetirement {
-  id                     String   @id
+  id                     Int      @id @default(autoincrement())
   problemId              String
   testcaseId             String
   subtaskId              Int
@@ -3597,8 +3597,8 @@ model TestcaseMembershipRetirement {
 }
 
 model ProblemSubtask {
-  id           String                     @id
-  problemId    String
+  id           Int                        @id @default(autoincrement())
+  problemId    Int
   subtaskId    Int
   score        Int
   orderIndex   Int
@@ -3615,8 +3615,8 @@ model ProblemSubtask {
 
 model ProblemSubtaskDependency {
   id          String         @id
-  subtaskId   String
-  dependsOnId String
+  subtaskId   Int
+  dependsOnId Int
   Subtask     ProblemSubtask @relation("SubtaskDependencySource", fields: [subtaskId], references: [id], onDelete: Cascade)
   DependsOn   ProblemSubtask @relation("SubtaskDependencyTarget", fields: [dependsOnId], references: [id], onDelete: Cascade)
 
@@ -3625,9 +3625,9 @@ model ProblemSubtaskDependency {
 }
 
 model ProblemTestGroup {
-  id          String                 @id
-  problemId   String
-  subtaskId   String
+  id          Int                    @id @default(autoincrement())
+  problemId   Int
+  subtaskId   Int
   key         String
   name        String
   kind        String
@@ -3646,8 +3646,8 @@ model ProblemTestGroup {
 
 model ProblemTestcaseGroup {
   id         String           @id
-  testcaseId String
-  groupId    String
+  testcaseId Int
+  groupId    Int
   orderIndex Int              @default(0)
   score      Int?
   time       String?
@@ -3677,103 +3677,103 @@ enum JudgeCapacityReservationState {
 }
 
 model ProblemJudgeHome {
-  problemId    String    @id
-  judgeId      String
-  homeEpoch    BigInt    @default(1)
-  assignedAt   DateTime  @default(now())
-  assignedBy   String
-  reason       String
-  policyVersion String   @default("single-home-v1")
-  Problem      Problem   @relation(fields: [problemId], references: [id], onDelete: Restrict)
-  JudgeNode    JudgeNode @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
-  Replicas     ProblemTestSetReplica[]
+  problemId     Int                     @id
+  judgeId       String
+  homeEpoch     BigInt                  @default(1)
+  assignedAt    DateTime                @default(now())
+  assignedBy    String
+  reason        String
+  policyVersion String                  @default("single-home-v1")
+  Problem       Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  JudgeNode     JudgeNode               @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+  Replicas      ProblemTestSetReplica[]
 
   @@unique([problemId, judgeId, homeEpoch])
   @@index([judgeId])
 }
 
 model JudgeNode {
-  judgeId         String                  @id
-  enabled         Boolean                 @default(true)
-  allowStable     Boolean                 @default(true)
-  allowEvolving   Boolean                 @default(true)
-  contestEligible Boolean                 @default(false)
-  draining        Boolean                 @default(false)
-  connected       Boolean                 @default(false)
-  connectionId    String?
-  runtimeVersion  String?
-  executionProfile Json?
-  protocolVersion Int?
-  capabilities    String[]
-  lastSeenAt      DateTime?
-  createdAt       DateTime                @default(now())
-  updatedAt       DateTime                @updatedAt
-  Replicas        ProblemTestSetReplica[]
-  acceptNewProblems           Boolean   @default(false)
-  expectedDataVolumeId         String?   @unique
-  expectedDataMount            String?
-  datasetBudgetBytes           BigInt?
-  physicalReserveBytes         BigInt?
-  runtimeScratchReserveBytes   BigInt?
-  effectiveJudgeSlots          Int?
-  budgetApprovedAt             DateTime?
-  budgetApprovedBy             String?
-  processBootId                String?
-  reportedConnectionId         String?
-  reportedProcessBootId        String?
-  reportedDataVolumeId         String?   @unique
-  reportedDataMount            String?
-  capacityReportSeq            BigInt    @default(0)
-  capacityReportedAt           DateTime?
-  reportedTotalBytes           BigInt?
-  reportedAvailableBytes       BigInt?
-  reportedDatasetUsedBytes     BigInt?
-  reportedAvailableInodes      BigInt?
-  capacityWritable             Boolean   @default(false)
-  capacityHealthy              Boolean   @default(false)
-  Homes                        ProblemJudgeHome[]
+  judgeId                    String                  @id
+  enabled                    Boolean                 @default(true)
+  allowStable                Boolean                 @default(true)
+  allowEvolving              Boolean                 @default(true)
+  contestEligible            Boolean                 @default(false)
+  draining                   Boolean                 @default(false)
+  connected                  Boolean                 @default(false)
+  connectionId               String?
+  runtimeVersion             String?
+  executionProfile           Json?
+  protocolVersion            Int?
+  capabilities               String[]
+  lastSeenAt                 DateTime?
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
+  Replicas                   ProblemTestSetReplica[]
+  acceptNewProblems          Boolean                 @default(false)
+  expectedDataVolumeId       String?                 @unique
+  expectedDataMount          String?
+  datasetBudgetBytes         BigInt?
+  physicalReserveBytes       BigInt?
+  runtimeScratchReserveBytes BigInt?
+  effectiveJudgeSlots        Int?
+  budgetApprovedAt           DateTime?
+  budgetApprovedBy           String?
+  processBootId              String?
+  reportedConnectionId       String?
+  reportedProcessBootId      String?
+  reportedDataVolumeId       String?                 @unique
+  reportedDataMount          String?
+  capacityReportSeq          BigInt                  @default(0)
+  capacityReportedAt         DateTime?
+  reportedTotalBytes         BigInt?
+  reportedAvailableBytes     BigInt?
+  reportedDatasetUsedBytes   BigInt?
+  reportedAvailableInodes    BigInt?
+  capacityWritable           Boolean                 @default(false)
+  capacityHealthy            Boolean                 @default(false)
+  Homes                      ProblemJudgeHome[]
 
   @@index([enabled, connected, lastSeenAt])
 }
 
 model ProblemTestSetReplica {
-  id                  String                      @id @default(uuid())
-  judgeId             String
-  problemId           String
-  slot                ProblemTestSetSlotKind
-  manifestHash        String
-  writerId            String?
-  status              ProblemTestSetReplicaStatus @default(PLANNED)
-  expectedObjectCount Int
-  expectedBytes       BigInt
-  verifiedObjectCount Int                         @default(0)
-  graphHash           String
-  transferredBytes    BigInt                      @default(0)
-  errorCode           String?
-  heartbeatAt         DateTime?
-  readyAt             DateTime?
-  createdAt           DateTime                    @default(now())
-  updatedAt           DateTime                    @updatedAt
-  JudgeNode           JudgeNode                   @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
-  homeEpoch                    BigInt?
-  reservationToken             String?   @unique
-  reservedBytes                BigInt    @default(0)
-  reservationState             JudgeCapacityReservationState?
-  reservationConnectionId      String?
-  reservationProcessBootId     String?
-  reservationDataVolumeId      String?
-  reservationReportSeq         BigInt?
-  reservationQuoteId           String?
-  reservedAt                   DateTime?
-  lastProgressAt               DateTime?
-  nextCheckAt                  DateTime?
-  settledAt                    DateTime?
-  settledOperationId           String?
-  settledDisposition           String?
-  readyConnectionId            String?
-  readyProcessBootId            String?
-  readyDataVolumeId             String?
-  Home                         ProblemJudgeHome? @relation(fields: [problemId, judgeId, homeEpoch], references: [problemId, judgeId, homeEpoch], onDelete: Restrict, onUpdate: Restrict)
+  id                       String                         @id @default(uuid())
+  judgeId                  String
+  problemId                Int
+  slot                     ProblemTestSetSlotKind
+  manifestHash             String
+  writerId                 String?
+  status                   ProblemTestSetReplicaStatus    @default(PLANNED)
+  expectedObjectCount      Int
+  expectedBytes            BigInt
+  verifiedObjectCount      Int                            @default(0)
+  graphHash                String
+  transferredBytes         BigInt                         @default(0)
+  errorCode                String?
+  heartbeatAt              DateTime?
+  readyAt                  DateTime?
+  createdAt                DateTime                       @default(now())
+  updatedAt                DateTime                       @updatedAt
+  JudgeNode                JudgeNode                      @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+  homeEpoch                BigInt?
+  reservationToken         String?                        @unique
+  reservedBytes            BigInt                         @default(0)
+  reservationState         JudgeCapacityReservationState?
+  reservationConnectionId  String?
+  reservationProcessBootId String?
+  reservationDataVolumeId  String?
+  reservationReportSeq     BigInt?
+  reservationQuoteId       String?
+  reservedAt               DateTime?
+  lastProgressAt           DateTime?
+  nextCheckAt              DateTime?
+  settledAt                DateTime?
+  settledOperationId       String?
+  settledDisposition       String?
+  readyConnectionId        String?
+  readyProcessBootId       String?
+  readyDataVolumeId        String?
+  Home                     ProblemJudgeHome?              @relation(fields: [problemId, judgeId, homeEpoch], references: [problemId, judgeId, homeEpoch], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([judgeId, problemId, slot, manifestHash])
   @@index([problemId, slot, manifestHash, status])
@@ -3783,7 +3783,7 @@ model ProblemTestSetReplica {
 }
 
 model ProblemTestSetSlot {
-  problemId           String
+  problemId           Int
   slot                ProblemTestSetSlotKind
   mode                String
   source              String
@@ -3812,11 +3812,11 @@ model ProblemTestSetSlot {
 
 model ProblemTestSetSlotCase {
   id             String                 @id
-  problemId      String
+  problemId      Int
   slot           ProblemTestSetSlotKind
-  testcaseId     String?
-  inputObjectId  String
-  outputObjectId String
+  testcaseId     Int?
+  inputObjectId  Int
+  outputObjectId Int
   inputName      String
   outputName     String
   orderIndex     Int
@@ -3834,8 +3834,8 @@ model ProblemTestSetSlotCase {
 }
 
 model ProblemTestSetSlotSubtask {
-  id           String                         @id
-  problemId    String
+  id           Int                            @id @default(autoincrement())
+  problemId    Int
   slot         ProblemTestSetSlotKind
   subtaskId    Int
   score        Int
@@ -3851,8 +3851,8 @@ model ProblemTestSetSlotSubtask {
 
 model ProblemTestSetSlotDependency {
   id          String                    @id
-  subtaskId   String
-  dependsOnId String
+  subtaskId   Int
+  dependsOnId Int
   Subtask     ProblemTestSetSlotSubtask @relation("SlotDependencySource", fields: [subtaskId], references: [id], onDelete: Cascade)
   DependsOn   ProblemTestSetSlotSubtask @relation("SlotDependencyTarget", fields: [dependsOnId], references: [id], onDelete: Cascade)
 
@@ -3861,10 +3861,10 @@ model ProblemTestSetSlotDependency {
 }
 
 model ProblemTestSetSlotGroup {
-  id          String                        @id
-  problemId   String
+  id          Int                           @id @default(autoincrement())
+  problemId   Int
   slot        ProblemTestSetSlotKind
-  subtaskId   String
+  subtaskId   Int
   key         String
   name        String
   kind        String
@@ -3881,12 +3881,12 @@ model ProblemTestSetSlotGroup {
 
 model ProblemTestSetSlotGroupCase {
   id             String                  @id
-  problemId      String
+  problemId      Int
   slot           ProblemTestSetSlotKind
-  groupId        String
-  testcaseId     String?
-  inputObjectId  String
-  outputObjectId String
+  groupId        Int
+  testcaseId     Int?
+  inputObjectId  Int
+  outputObjectId Int
   inputName      String
   outputName     String
   orderIndex     Int                     @default(0)
@@ -3905,8 +3905,8 @@ model ProblemTestSetSlotGroupCase {
 }
 
 model ProblemTestSetReader {
-  id                     String                     @id @default(uuid())
-  problemId              String
+  id                     Int                        @id @default(autoincrement())
+  problemId              Int
   slot                   ProblemTestSetSlotKind
   ownerType              String
   ownerId                String
@@ -3931,7 +3931,7 @@ model ProblemTestSetReader {
 
 model ProblemTestSetWriter {
   id                  String                     @id @default(uuid())
-  problemId           String
+  problemId           Int
   slot                ProblemTestSetSlotKind
   sourceType          String
   sourceId            String?
@@ -3958,8 +3958,8 @@ model ProblemTestSetWriter {
 }
 
 model ProblemTestSetPromotionJob {
-  id                      String    @id @default(uuid())
-  problemId               String
+  id                      Int       @id @default(autoincrement())
+  problemId               Int
   status                  String    @default("queued")
   evolvingGraphHash       String
   evolvingFencingToken    Int
@@ -4010,14 +4010,14 @@ enum TrainingEngineProgressStatus {
 }
 
 model TrainingSession {
-  id             String                        @id @default(uuid())
+  id             Int                           @id @default(autoincrement())
   title          String
   description    String?                       @db.Text
-  organizationId String?
-  teamId         String?
+  organizationId Int?
+  teamId         Int?
   createdBy      String
   requestKey     String?                       @unique
-  currentRoundId String?                       @unique
+  currentRoundId Int?                          @unique
   statusRevision Int                           @default(0)
   commandSeq     Int                           @default(0)
   eventSeq       Int                           @default(0)
@@ -4044,9 +4044,9 @@ model TrainingSession {
 }
 
 model TrainingSessionProblem {
-  id                  String                           @id @default(uuid())
-  sessionId           String
-  problemId           String
+  id                  Int                              @id @default(autoincrement())
+  sessionId           Int
+  problemId           Int
   alias               String?
   titleSnapshot       String
   statementsSnapshot  Json?
@@ -4069,8 +4069,8 @@ model TrainingSessionProblem {
 }
 
 model TrainingSessionRound {
-  id                   String                           @id @default(uuid())
-  sessionId            String
+  id                   Int                              @id @default(autoincrement())
+  sessionId            Int
   name                 String
   orderIndex           Int
   requestKey           String?                          @unique
@@ -4098,9 +4098,9 @@ model TrainingSessionRound {
 
 model TrainingRoundProblemAssignment {
   id               String                 @id @default(uuid())
-  roundId          String
-  groupId          String
-  sessionProblemId String
+  roundId          Int
+  groupId          Int
+  sessionProblemId Int
   orderIndex       Int
   alias            String?
   active           Boolean                @default(true)
@@ -4117,14 +4117,14 @@ model TrainingRoundProblemAssignment {
 }
 
 model TrainingSessionParticipant {
-  id                      String                           @id @default(uuid())
-  sessionId               String
-  userId                  String
+  id                      Int                              @id @default(autoincrement())
+  sessionId               Int
+  userId                  Int
   status                  String                           @default("active")
   joinSource              String                           @default("direct")
   accessRevokedAt         DateTime?
-  currentSessionProblemId String?
-  returnSessionProblemId  String?
+  currentSessionProblemId Int?
+  returnSessionProblemId  Int?
   joinedAt                DateTime                         @default(now())
   lastHeartbeatAt         DateTime?
   activeSeconds           Int                              @default(0)
@@ -4147,8 +4147,8 @@ model TrainingSessionParticipant {
 }
 
 model TrainingSessionGroup {
-  id            String                           @id @default(uuid())
-  roundId       String
+  id            Int                              @id @default(autoincrement())
+  roundId       Int
   name          String
   orderIndex    Int                              @default(0)
   format        TrainingStageFormat              @default(OI)
@@ -4169,10 +4169,10 @@ model TrainingSessionGroup {
 
 model TrainingRoundMember {
   id            String                      @id @default(uuid())
-  roundId       String
-  groupId       String
-  participantId String?
-  invitedUserId String?
+  roundId       Int
+  groupId       Int
+  participantId Int?
+  invitedUserId Int?
   status        String                      @default("confirmed")
   confirmedAt   DateTime?
   activeFrom    DateTime?
@@ -4192,10 +4192,10 @@ model TrainingRoundMember {
 
 model TrainingRoundProblemAccess {
   id               String                     @id @default(uuid())
-  roundId          String
-  groupId          String
-  participantId    String
-  sessionProblemId String
+  roundId          Int
+  groupId          Int
+  participantId    Int
+  sessionProblemId Int
   grantedAt        DateTime                   @default(now())
   Round            TrainingSessionRound       @relation(fields: [roundId], references: [id], onDelete: Cascade)
   Group            TrainingSessionGroup       @relation(fields: [groupId], references: [id], onDelete: Restrict)
@@ -4210,9 +4210,9 @@ model TrainingRoundProblemAccess {
 
 model TrainingInvitation {
   id            String          @id @default(uuid())
-  sessionId     String
-  inviteeUserId String
-  invitedBy     String
+  sessionId     Int
+  inviteeUserId Int
+  invitedBy     Int
   status        String          @default("pending")
   expiresAt     DateTime
   acceptedAt    DateTime?
@@ -4230,12 +4230,12 @@ model TrainingInvitation {
 }
 
 model TrainingSessionGroupChange {
-  id            String                     @id @default(uuid())
-  sessionId     String
-  participantId String
-  fromGroupId   String?
-  toGroupId     String
-  targetRoundId String?
+  id            Int                        @id @default(autoincrement())
+  sessionId     Int
+  participantId Int
+  fromGroupId   Int?
+  toGroupId     Int
+  targetRoundId Int?
   reason        String                     @db.Text
   changedBy     String
   appliedAt     DateTime                   @default(now())
@@ -4253,8 +4253,8 @@ model TrainingSessionGroupChange {
 
 model TrainingSessionProblemProgress {
   id               String                       @id @default(uuid())
-  participantId    String
-  sessionProblemId String
+  participantId    Int
+  sessionProblemId Int
   status           TrainingEngineProgressStatus @default(NOT_STARTED)
   firstOpenedAt    DateTime?
   lastOpenedAt     DateTime?
@@ -4277,7 +4277,7 @@ model TrainingSessionProblemProgress {
 
 model TrainingSessionCommand {
   id         String                   @id @default(uuid())
-  sessionId  String
+  sessionId  Int
   seq        Int
   type       String
   targetType TrainingEngineTargetType @default(ALL)
@@ -4292,12 +4292,12 @@ model TrainingSessionCommand {
 }
 
 model TrainingSessionOverlay {
-  id               String                   @id @default(uuid())
-  sessionId        String
+  id               Int                      @id @default(autoincrement())
+  sessionId        Int
   type             String
   targetType       TrainingEngineTargetType @default(ALL)
   targetId         String?
-  sessionProblemId String?
+  sessionProblemId Int?
   payload          Json?
   status           String                   @default("active")
   startedAt        DateTime                 @default(now())
@@ -4312,9 +4312,9 @@ model TrainingSessionOverlay {
 
 model TrainingSessionProblemDraft {
   id               String                 @id @default(uuid())
-  sessionId        String
+  sessionId        Int
   userId           String
-  sessionProblemId String
+  sessionProblemId Int
   language         String
   code             String                 @db.Text
   inputFilename    String?
@@ -4332,10 +4332,10 @@ model TrainingSessionProblemDraft {
 }
 
 model TrainingSessionScoreEvent {
-  id               String                     @id @default(uuid())
+  id               Int                        @id @default(autoincrement())
   sessionId        String
-  participantId    String
-  sessionProblemId String
+  participantId    Int
+  sessionProblemId Int
   submissionId     Int
   score            Int?
   verdict          String?
@@ -4350,7 +4350,7 @@ model TrainingSessionScoreEvent {
 
 model TrainingSessionEvent {
   id         BigInt                   @id @default(autoincrement())
-  sessionId  String
+  sessionId  Int
   seq        Int
   type       String
   targetType TrainingEngineTargetType @default(ALL)
@@ -4366,9 +4366,9 @@ model TrainingSessionEvent {
 }
 
 model Assignment {
-  id                     String                           @id @default(uuid())
-  organizationId         String
-  teamId                 String?
+  id                     Int                              @id @default(autoincrement())
+  organizationId         Int
+  teamId                 Int?
   title                  String
   description            String?                          @db.Text
   learningObjectives     String?                          @db.Text
@@ -4391,7 +4391,7 @@ model Assignment {
   dueAt                  DateTime
   closeAt                DateTime
   correctionDueAt        DateTime?
-  createdByMembershipId  String
+  createdByMembershipId  Int
   statusRevision         Int                              @default(0)
   eventSeq               Int                              @default(0)
   publishedAt            DateTime?
@@ -4424,9 +4424,9 @@ model Assignment {
 }
 
 model AssignmentProblem {
-  id                  String                      @id @default(uuid())
-  assignmentId        String
-  problemId           String
+  id                  Int                         @id @default(autoincrement())
+  assignmentId        Int
+  problemId           Int
   orderIndex          Int
   category            AssignmentProblemCategory   @default(REQUIRED)
   required            Boolean                     @default(true)
@@ -4454,10 +4454,10 @@ model AssignmentProblem {
 }
 
 model AssignmentRecipient {
-  id               String                        @id @default(uuid())
-  assignmentId     String
-  userId           String
-  membershipId     String
+  id               Int                           @id @default(autoincrement())
+  assignmentId     Int
+  userId           Int
+  membershipId     Int
   source           String                        @default("snapshot")
   status           AssignmentRecipientStatus     @default(ASSIGNED)
   assignedAt       DateTime                      @default(now())
@@ -4486,9 +4486,9 @@ model AssignmentRecipient {
 }
 
 model AssignmentRecipientOverride {
-  id               String                      @id @default(uuid())
-  assignmentId     String
-  recipientId      String
+  id               Int                         @id @default(autoincrement())
+  assignmentId     Int
+  recipientId      Int
   dueAt            DateTime?
   closeAt          DateTime?
   latePolicy       AssignmentLatePolicy?
@@ -4506,9 +4506,9 @@ model AssignmentRecipientOverride {
 
 model AssignmentProblemProgress {
   id                      String                     @id @default(uuid())
-  assignmentId            String
-  assignmentProblemId     String
-  recipientId             String
+  assignmentId            Int
+  assignmentProblemId     Int
+  recipientId             Int
   learningStatus          AssignmentLearningStatus   @default(NOT_STARTED)
   timelinessStatus        AssignmentTimelinessStatus @default(ON_TIME)
   correctionStatus        AssignmentCorrectionStatus @default(NONE)
@@ -4527,7 +4527,7 @@ model AssignmentProblemProgress {
   completedAt             DateTime?
   manualCompletionVersion Int                        @default(0)
   manualCompletedAt       DateTime?
-  manualCompletedByUserId String?
+  manualCompletedByUserId Int?
   manualCompletionReason  String?
   firstSubmittedAt        DateTime?
   lastSubmittedAt         DateTime?
@@ -4544,10 +4544,10 @@ model AssignmentProblemProgress {
 }
 
 model AssignmentCorrection {
-  id                  String                      @id @default(uuid())
-  assignmentId        String
-  assignmentProblemId String
-  recipientId         String
+  id                  Int                         @id @default(autoincrement())
+  assignmentId        Int
+  assignmentProblemId Int
+  recipientId         Int
   status              AssignmentCorrectionStatus  @default(NEEDS_CORRECTION)
   assignedBy          String
   source              String                      @default("teacher")
@@ -4570,10 +4570,10 @@ model AssignmentCorrection {
 }
 
 model AssignmentFeedback {
-  id                  String              @id @default(uuid())
-  assignmentId        String
-  assignmentProblemId String?
-  recipientId         String
+  id                  Int                 @id @default(autoincrement())
+  assignmentId        Int
+  assignmentProblemId Int?
+  recipientId         Int
   authorUserId        String
   visibility          String              @default("recipient")
   content             String              @db.Text
@@ -4587,14 +4587,14 @@ model AssignmentFeedback {
 }
 
 model AssignmentScoreAdjustment {
-  id                   String                      @id @default(uuid())
-  assignmentId         String
-  assignmentProblemId  String?
-  recipientId          String
+  id                   Int                         @id @default(autoincrement())
+  assignmentId         Int
+  assignmentProblemId  Int?
+  recipientId          Int
   delta                Int
   reason               String
   createdBy            String
-  reversedAdjustmentId String?
+  reversedAdjustmentId Int?
   createdAt            DateTime                    @default(now())
   Assignment           Assignment                  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   AssignmentProblem    AssignmentProblem?          @relation(fields: [assignmentProblemId], references: [id], onDelete: Cascade)
@@ -4608,8 +4608,8 @@ model AssignmentScoreAdjustment {
 
 model AssignmentGradeSnapshot {
   id           String                      @id @default(uuid())
-  assignmentId String
-  recipientId  String
+  assignmentId Int
+  recipientId  Int
   type         AssignmentGradeSnapshotType
   revision     Int
   totalScore   Int
@@ -4626,7 +4626,7 @@ model AssignmentGradeSnapshot {
 
 model AssignmentEvent {
   id           BigInt     @id @default(autoincrement())
-  assignmentId String
+  assignmentId Int
   seq          Int
   type         String
   actorUserId  String?
@@ -4639,7 +4639,7 @@ model AssignmentEvent {
 }
 
 model User {
-  id                                       String                            @id
+  id                                       Int                               @id @default(autoincrement())
   username                                 String                            @unique
   passwordHash                             String
   sessionVersion                           Int                               @default(1)
@@ -4738,7 +4738,7 @@ model User {
 }
 
 model ChatPrivacySetting {
-  userId                      String   @id
+  userId                      Int      @id
   allowExactUsernameDiscovery Boolean  @default(false)
   createdAt                   DateTime @default(now())
   updatedAt                   DateTime @default(now()) @updatedAt
@@ -4746,9 +4746,9 @@ model ChatPrivacySetting {
 }
 
 model FriendRequest {
-  id          String    @id
-  requesterId String
-  addresseeId String
+  id          Int       @id @default(autoincrement())
+  requesterId Int
+  addresseeId Int
   message     String?   @db.VarChar(500)
   status      String    @default("pending")
   respondedAt DateTime?
@@ -4765,12 +4765,12 @@ model FriendRequest {
 
 model Friendship {
   id          String    @id
-  userLowId   String
-  userHighId  String
+  userLowId   Int
+  userHighId  Int
   status      String    @default("active")
   acceptedAt  DateTime  @default(now())
   removedAt   DateTime?
-  removedById String?
+  removedById Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @default(now()) @updatedAt
   LowUser     User      @relation("FriendshipLowUser", fields: [userLowId], references: [id], onDelete: Restrict)
@@ -4784,8 +4784,8 @@ model Friendship {
 
 model UserBlock {
   id        String   @id
-  blockerId String
-  blockedId String
+  blockerId Int
+  blockedId Int
   createdAt DateTime @default(now())
   Blocker   User     @relation("UserBlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
   Blocked   User     @relation("UserBlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
@@ -4795,9 +4795,9 @@ model UserBlock {
 }
 
 model DirectConversation {
-  id                 String                     @id
-  userLowId          String
-  userHighId         String
+  id                 Int                        @id @default(autoincrement())
+  userLowId          Int
+  userHighId         Int
   lastMessageSeq     Int                        @default(0)
   lastMessagePreview String?
   lastMessageAt      DateTime?
@@ -4817,8 +4817,8 @@ model DirectConversation {
 
 model DirectConversationMember {
   id                String             @id
-  conversationId    String
-  userId            String
+  conversationId    Int
+  userId            Int
   lastReadSeq       Int                @default(0)
   unreadCount       Int                @default(0)
   archivedAt        DateTime?
@@ -4834,14 +4834,14 @@ model DirectConversationMember {
 }
 
 model DirectMessage {
-  id              String             @id
-  conversationId  String
-  senderUserId    String
+  id              Int                @id @default(autoincrement())
+  conversationId  Int
+  senderUserId    Int
   clientMessageId String
   seq             Int
   content         String             @db.Text
   messageType     String             @default("text")
-  stickerId       String?
+  stickerId       Int?
   createdAt       DateTime           @default(now())
   Conversation    DirectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   Sender          User               @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
@@ -4855,13 +4855,13 @@ model DirectMessage {
 }
 
 model ChatStickerPack {
-  id               String              @id
+  id               Int                 @id @default(autoincrement())
   key              String
   name             String
   version          Int
   status           String              @default("staged")
   sortOrder        Int                 @default(0)
-  createdByUserId  String
+  createdByUserId  Int
   publishedAt      DateTime?
   retiredAt        DateTime?
   createdAt        DateTime            @default(now())
@@ -4875,12 +4875,12 @@ model ChatStickerPack {
 }
 
 model ChatSticker {
-  id           String          @id
-  packId       String
+  id           Int             @id @default(autoincrement())
+  packId       Int
   key          String
   label        String
-  assetBlobId  String
-  posterBlobId String
+  assetBlobId  Int
+  posterBlobId Int
   mimeType     String
   width        Int
   height       Int
@@ -4902,13 +4902,13 @@ model ChatSticker {
 }
 
 model ChatStickerImport {
-  id               String           @id
-  uploadedByUserId String
+  id               Int              @id @default(autoincrement())
+  uploadedByUserId Int
   status           String           @default("staged")
   reportHash       String
   manifest         Json
   report           Json
-  publishedPackId  String?
+  publishedPackId  Int?
   expiresAt        DateTime
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @default(now()) @updatedAt
@@ -4921,7 +4921,7 @@ model ChatStickerImport {
 
 model ChatUserEvent {
   id             BigInt   @id @default(autoincrement())
-  userId         String
+  userId         Int
   eventType      String
   conversationId String?
   messageId      String?
@@ -4935,16 +4935,16 @@ model ChatUserEvent {
 }
 
 model ChatReport {
-  id                 String             @id
-  conversationId     String
-  messageId          String?
-  reporterUserId     String
-  targetUserId       String
+  id                 Int                @id @default(autoincrement())
+  conversationId     Int
+  messageId          Int?
+  reporterUserId     Int
+  targetUserId       Int
   reason             String
   details            String?            @db.Text
   evidenceSnapshot   Json
   status             String             @default("pending")
-  reviewedByUserId   String?
+  reviewedByUserId   Int?
   reviewedAt         DateTime?
   resolutionNote     String?            @db.Text
   evidenceHoldUntil  DateTime?
@@ -4971,7 +4971,7 @@ model ChatMaintenanceCursor {
 
 model UserNotification {
   id             String    @id
-  userId         String
+  userId         Int
   scope          String
   contextType    String    @default("account")
   contextKey     String    @default("account")
@@ -4994,7 +4994,7 @@ model UserNotification {
 
 model UserPlatformBinding {
   id               String    @id
-  userId           String
+  userId           Int
   platform         String
   platformUsername String?
   bindingStatus    String    @default("unbound")
@@ -5013,7 +5013,7 @@ model UserPlatformBinding {
 }
 
 model UserStatusLog {
-  id           String   @id
+  id           Int      @id @default(autoincrement())
   operatorRole String
   oldStatus    String
   newStatus    String
@@ -5029,14 +5029,14 @@ model carits_sequence {
 }
 
 model BlogPost {
-  id               String            @id
-  authorUserId     String
-  organizationId   String?
+  id               Int               @id @default(autoincrement())
+  authorUserId     Int
+  organizationId   Int?
   type             BlogPostType      @default(ARTICLE)
   slug             String
   status           BlogPostStatus    @default(DRAFT)
   visibility       BlogVisibility    @default(PRIVATE)
-  currentVersionId String?           @unique
+  currentVersionId Int?              @unique
   publishedAt      DateTime?
   archivedAt       DateTime?
   createdAt        DateTime          @default(now())
@@ -5061,7 +5061,7 @@ model BlogPost {
 }
 
 model BlogPostDraft {
-  postId          String   @id
+  postId          Int      @id
   revision        Int      @default(1)
   title           String
   summary         String?
@@ -5077,19 +5077,19 @@ model BlogPostDraft {
 }
 
 model BlogPostVersion {
-  id                     String                @id
-  postId                 String
+  id                     Int                   @id @default(autoincrement())
+  postId                 Int
   version                Int
   title                  String
   summary                String?
   contentMarkdown        String                @db.Text
   contentHash            String
-  sourceVersionId        String?
+  sourceVersionId        Int?
   status                 BlogPostVersionStatus @default(CURRENT)
   visibility             BlogVisibility
   organizationIdSnapshot String?
   classificationSnapshot Json                  @default("{}")
-  createdByUserId        String
+  createdByUserId        Int
   createdAt              DateTime              @default(now())
   publishedAt            DateTime              @default(now())
   Post                   BlogPost              @relation("BlogPostVersions", fields: [postId], references: [id], onDelete: Restrict)
@@ -5108,7 +5108,7 @@ model BlogPostVersion {
 
 model BlogReference {
   id                   String                    @id
-  postVersionId        String
+  postVersionId        Int
   ordinal              Int
   referenceType        BlogReferenceType
   referenceId          String
@@ -5119,12 +5119,12 @@ model BlogReference {
   snapshotData         Json
   accessMode           BlogVisibility
   status               BlogReferenceStatus       @default(CURRENT)
-  problemId            String?
-  solutionVersionId    String?
+  problemId            Int?
+  solutionVersionId    Int?
   contestId            Int?
-  standingSnapshotId   String?
-  ratingChangeId       String?
-  submissionSnapshotId String?
+  standingSnapshotId   Int?
+  ratingChangeId       Int?
+  submissionSnapshotId Int?
   createdAt            DateTime                  @default(now())
   PostVersion          BlogPostVersion           @relation(fields: [postVersionId], references: [id], onDelete: Restrict)
   Problem              Problem?                  @relation("BlogReferenceProblem", fields: [problemId], references: [id], onDelete: Restrict)
@@ -5145,9 +5145,9 @@ model BlogReference {
 }
 
 model BlogSubmissionSnapshot {
-  id              String          @id
+  id              Int             @id @default(autoincrement())
   submissionId    Int
-  ownerUserId     String
+  ownerUserId     Int
   visibility      BlogVisibility  @default(PRIVATE)
   includeCode     Boolean         @default(false)
   sourcePlatform  String
@@ -5174,9 +5174,9 @@ model BlogSubmissionSnapshot {
 }
 
 model BlogSeries {
-  id             String            @id
-  ownerUserId    String
-  organizationId String?
+  id             Int               @id @default(autoincrement())
+  ownerUserId    Int
+  organizationId Int?
   scopeKey       String
   normalizedKey  String
   title          String
@@ -5196,8 +5196,8 @@ model BlogSeries {
 }
 
 model BlogSeriesEntry {
-  seriesId   String
-  postId     String
+  seriesId   Int
+  postId     Int
   orderIndex Int
   createdAt  DateTime   @default(now())
   Series     BlogSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
@@ -5209,10 +5209,10 @@ model BlogSeriesEntry {
 }
 
 model BlogTag {
-  id            String        @id
+  id            Int           @id @default(autoincrement())
   kind          BlogTagKind
   scopeKey      String
-  ownerUserId   String?
+  ownerUserId   Int?
   name          String
   normalizedKey String
   createdAt     DateTime      @default(now())
@@ -5226,9 +5226,9 @@ model BlogTag {
 }
 
 model BlogPostTag {
-  postId        String
-  tagId         String
-  addedByUserId String
+  postId        Int
+  tagId         Int
+  addedByUserId Int
   createdAt     DateTime @default(now())
   Post          BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   Tag           BlogTag  @relation(fields: [tagId], references: [id], onDelete: Restrict)
@@ -5240,10 +5240,10 @@ model BlogPostTag {
 }
 
 model BlogComment {
-  id           String        @id
-  postId       String
-  authorUserId String
-  parentId     String?
+  id           Int           @id @default(autoincrement())
+  postId       Int
+  authorUserId Int
+  parentId     Int?
   content      String        @db.Text
   status       String        @default("visible")
   editedAt     DateTime?
@@ -5261,8 +5261,8 @@ model BlogComment {
 }
 
 model BlogReaction {
-  postId    String
-  userId    String
+  postId    Int
+  userId    Int
   type      String
   createdAt DateTime @default(now())
   Post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -5274,8 +5274,8 @@ model BlogReaction {
 }
 
 model BlogBookmark {
-  postId    String
-  userId    String
+  postId    Int
+  userId    Int
   createdAt DateTime @default(now())
   Post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -5285,15 +5285,15 @@ model BlogBookmark {
 }
 
 model BlogReport {
-  id               String       @id
-  postId           String
-  commentId        String?
-  reporterUserId   String
+  id               Int          @id @default(autoincrement())
+  postId           Int
+  commentId        Int?
+  reporterUserId   Int
   reason           String
   details          String?      @db.Text
   evidenceSnapshot Json
   status           String       @default("pending")
-  reviewedByUserId String?
+  reviewedByUserId Int?
   reviewedAt       DateTime?
   resolutionNote   String?      @db.Text
   createdAt        DateTime     @default(now())
@@ -5310,9 +5310,9 @@ model BlogReport {
 }
 
 model BlogFeature {
-  id              String    @id
-  postId          String
-  createdByUserId String
+  id              Int       @id @default(autoincrement())
+  postId          Int
+  createdByUserId Int
   status          String    @default("active")
   reason          String?
   createdAt       DateTime  @default(now())

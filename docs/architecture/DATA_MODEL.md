@@ -66,6 +66,12 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 共享/复合主键去重、无外键字段、多态引用、JSON、路径、Judge 协议及应用代码仍未整体切换。
 不得将本演练库或部分 Prisma Schema 用于服务发布。
 
+独立集成分支 `codex/numeric-id-schema-integration` 已按上述 477 列映射机械更新 Prisma Schema：
+112 个主键改为 `Int @default(autoincrement())`，受约束引用同步改为 `Int`；
+Prisma 格式化与 Schema 校验通过。生成新 Client 后，Server 类型检查仍暴露大量旧字符串 ID
+假设，涉及创建时手填 UUID、权限上下文、路由及 Judge 协议。此分支是不可部署的中间状态，
+必须完成应用/协议改造、正式迁移、隔离复验和回滚演练后才能并回发布分支。
+
 只读 JSON 审计扫描了 19 个非空 JSON 字段、923 行，精确命中 11 处旧资源 ID 路径。
 除上述额度流水外，还包括聊天事件、训练事件、题目程序版本/验证审计及贴纸导入报告等；
 这些分别归属用户、阶段、程序版本、BlobObject 等资源，须随对应资源迁移，不可统一替换为题目 ID。
