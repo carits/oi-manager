@@ -24,8 +24,12 @@ const connect = name => {
 const source = connect(sourceName)
 const target = connect(targetName)
 const tables = [
-  { name: 'LoginLog', columns: ['userId'], mappedPrimaryKey: false },
-  { name: 'UserStatusLog', columns: ['operatorId', 'targetId'], mappedPrimaryKey: true },
+  { name: 'LoginLog', columns: { userId: 'User' }, mappedPrimaryKey: false },
+  { name: 'UserStatusLog', columns: { operatorId: 'User', targetId: 'User' }, mappedPrimaryKey: true },
+  { name: 'School', columns: { currentPrincipalMembershipId: 'OrganizationMembership' },
+    batchColumns: { organizationId: 'Organization' }, mappedPrimaryKey: false },
+  { name: 'OrganizationStudentProfile', columns: { headTeacherMembershipId: 'OrganizationMembership' },
+    batchColumns: { membershipId: 'OrganizationMembership' }, mappedPrimaryKey: true },
 ]
 
 try {
@@ -36,10 +40,18 @@ try {
     const actual = await client.query('SELECT current_database() AS name')
     if (actual.rows[0]?.name !== name) throw new Error('隔离库身份不匹配')
   }
-  const mappings = await target.query(`SELECT "oldId", "newId" FROM "ResourceIdMigrationMap"
-    WHERE "modelName" = 'User'`)
-  const oldToNew = new Map(mappings.rows.map(row => [row.oldId, Number(row.newId)]))
-  if (oldToNew.size !== mappings.rows.length) throw new Error('User 旧 ID 映射重复')
+  const models = new Set(tables.flatMap(table => [
+    ...Object.values(table.columns), ...Object.values(table.batchColumns ?? {}),
+    ...(table.mappedPrimaryKey ? [table.name] : []),
+  ]))
+  const maps = new Map()
+  for (const model of models) {
+    const mappings = await target.query(`SELECT "oldId", "newId" FROM "ResourceIdMigrationMap"
+      WHERE "modelName" = $1`, [model])
+    const oldToNew = new Map(mappings.rows.map(row => [row.oldId, Number(row.newId)]))
+    if (oldToNew.size !== mappings.rows.length) throw new Error(`${model} 旧 ID 映射重复`)
+    maps.set(model, oldToNew)
+  }
   const results = []
   for (const table of tables) {
     const [before, after] = await Promise.all([
@@ -49,25 +61,19 @@ try {
     if (before.rows.length !== after.rows.length) throw new Error(`${table.name} 行数不一致`)
     const targetById = new Map(after.rows.map(row => [row.id, row]))
     if (targetById.size !== after.rows.length) throw new Error(`${table.name} 数字主键重复`)
-    let primaryMap = null
-    if (table.mappedPrimaryKey) {
-      const mappings = await target.query(`SELECT "oldId", "newId" FROM "ResourceIdMigrationMap"
-        WHERE "modelName" = $1`, [table.name])
-      primaryMap = new Map(mappings.rows.map(row => [row.oldId, Number(row.newId)]))
-      if (primaryMap.size !== mappings.rows.length) throw new Error(`${table.name} 主键映射重复`)
-    }
+    const primaryMap = table.mappedPrimaryKey ? maps.get(table.name) : null
     let linked = 0
     for (const original of before.rows) {
       const expected = { ...original }
       if (primaryMap) expected.id = primaryMap.get(original.id)
       if (expected.id === undefined) throw new Error(`${table.name} ${original.id} 缺少主键映射`)
-      for (const column of table.columns) {
+      for (const [column, model] of Object.entries({ ...table.batchColumns, ...table.columns })) {
         const value = original[column]
-        expected[column] = value === null ? null : oldToNew.get(value)
+        expected[column] = value === null ? null : maps.get(model).get(value)
         if (value !== null && expected[column] === undefined) {
-          throw new Error(`${table.name} ${original.id} 的 ${column} 缺少 User 映射`)
+          throw new Error(`${table.name} ${original.id} 的 ${column} 缺少 ${model} 映射`)
         }
-        if (value !== null) linked++
+        if (value !== null && column in table.columns) linked++
       }
       const converted = targetById.get(expected.id)
       if (JSON.stringify(expected) !== JSON.stringify(converted)) {

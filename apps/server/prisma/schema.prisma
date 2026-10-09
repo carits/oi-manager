@@ -2712,7 +2712,7 @@ model School {
   contactEmail                 String?
   status                       String        @default("active")
   directoryStatus              String        @default("pending")
-  currentPrincipalMembershipId String?       @unique
+  currentPrincipalMembershipId Int?          @unique
   createdAt                    DateTime      @default(now())
   updatedAt                    DateTime      @default(now())
   organizationId               Int?          @unique
@@ -2952,7 +2952,7 @@ model OrganizationStudentProfile {
   gender                  String?
   enrollmentYear          Int?
   targetContest           String?
-  headTeacherMembershipId String?
+  headTeacherMembershipId Int?
   tags                    String?
   notes                   String?
   avatar                  String?

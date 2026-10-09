@@ -49,6 +49,11 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 `UserStatusLog.operatorId` 与 `targetId` 同样改为数字引用；当前隔离库该表为 0 行，
 三列合并演练与逐行校验通过，但尚无非空状态日志样本。正式切换前应在隔离库补充
 含旧用户 ID 的样本并验证映射失败会回滚，不能把空表通过视为历史数据验收。
+`School.currentPrincipalMembershipId` 与 `OrganizationStudentProfile.headTeacherMembershipId`
+也属于未受外键约束的成员引用。隔离库中分别有 4,903 和 97 个非空值，均唯一映射到
+`OrganizationMembership` 数字主键；事务转换、逐行对账和幂等重跑通过。对账同时纳入这两张表
+此前已转换的 `organizationId`、`membershipId` 等字段，不把既有数字化误报为内容丢失。
+负责人与主教练的应用读写、请求契约和正式迁移仍未收口。
 
 `Contest` 的数据层硬切已在独立克隆库预演，未纳入正式迁移：使用原 `publicId` 作为数字主键，
 同时转换 16 个入站外键及无外键的 Rating 重建起点，并沿用编号序列。逐表校验器对比旧新映射后的
