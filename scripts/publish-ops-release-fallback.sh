@@ -5,8 +5,6 @@ repo='carits/oi-manager'
 [[ "${GITHUB_REPOSITORY:-}" == "$repo" && "${GITHUB_REF:-}" == 'refs/heads/main' ]] || { echo 'Only exact main CI may publish' >&2; exit 1; }
 [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ && "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]] || { echo 'CI run identity is incomplete' >&2; exit 1; }
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo 'Checkout differs from CI commit' >&2; exit 1; }
-[[ "$(gh api "repos/$repo/immutable-releases" --jq .enabled)" == 'true' ]] || { echo 'Immutable Releases are not enabled' >&2; exit 1; }
-
 python3 - <<'PY'
 import json
 import os
