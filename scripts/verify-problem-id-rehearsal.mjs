@@ -34,7 +34,12 @@ async function schema(db) {
     FROM pg_constraint AS fk JOIN pg_class AS child ON child.oid = fk.conrelid
     WHERE fk.contype = 'f' AND fk.connamespace = 'public'::regnamespace
     ORDER BY child.relname, fk.conname`)
-  return { columns: columns.rows, foreignKeys: foreignKeys.rows }
+  const triggers = await db.query(`SELECT table_name.relname AS table_name, trigger.tgname AS name,
+    trigger.tgenabled AS enabled FROM pg_trigger AS trigger
+    JOIN pg_class AS table_name ON table_name.oid = trigger.tgrelid
+    WHERE NOT trigger.tgisinternal AND table_name.relnamespace = 'public'::regnamespace
+    ORDER BY table_name.relname, trigger.tgname`)
+  return { columns: columns.rows, foreignKeys: foreignKeys.rows, triggers: triggers.rows }
 }
 
 function mappedJson(field, sourceColumn) {
@@ -54,6 +59,14 @@ async function fingerprint(db, table, changed, isSource) {
         WHERE mapping."modelName" = 'Problem' AND mapping."oldId" = ${id})`
       expression = `CASE WHEN item."ownerType" = 'problem'
         THEN jsonb_set(${expression}, '{ownerId}', to_jsonb(${mapped}), true)
+        ELSE ${expression} END`
+    }
+    if (table === 'EvaluationCreditLedgerEntry') {
+      const mapped = `(SELECT mapping."newId"::integer FROM "ResourceIdMigrationMap" AS mapping
+        WHERE mapping."modelName" = 'Problem' AND mapping."oldId" = item."metadata"->>'problemId')`
+      expression = `CASE WHEN item."metadata" ? 'problemId'
+        AND jsonb_typeof(item."metadata"->'problemId') = 'string'
+        THEN jsonb_set(${expression}, '{metadata,problemId}', to_jsonb(${mapped}), false)
         ELSE ${expression} END`
     }
   }
@@ -78,6 +91,9 @@ try {
   if (JSON.stringify(before.foreignKeys) !== JSON.stringify(after.foreignKeys)) {
     throw new Error('题目相关或其他外键定义发生变化')
   }
+  if (JSON.stringify(before.triggers) !== JSON.stringify(after.triggers)) {
+    throw new Error('迁移前后触发器启用状态发生变化')
+  }
   const oldColumns = new Map(before.columns.map(column => [`${column.table_name}.${column.column_name}`, column]))
   const converted = after.columns.filter(column => {
     const original = oldColumns.get(`${column.table_name}.${column.column_name}`)
@@ -92,6 +108,7 @@ try {
     byTable.get(column.table_name).push(column.column_name)
   }
   byTable.set('File', byTable.get('File') ?? [])
+  byTable.set('EvaluationCreditLedgerEntry', byTable.get('EvaluationCreditLedgerEntry') ?? [])
   const details = []
   for (const [table, fields] of byTable) {
     for (const column of fields) {
@@ -107,6 +124,13 @@ try {
           SELECT 1 FROM "ResourceIdMigrationMap" AS mapping
           WHERE mapping."modelName" = 'Problem' AND mapping."oldId" = item."ownerId")`)
       if (missing.rows[0].count) throw new Error('File.ownerId 存在未映射的题目属主')
+    }
+    if (table === 'EvaluationCreditLedgerEntry') {
+      const missing = await source.query(`SELECT COUNT(*)::integer AS count FROM "EvaluationCreditLedgerEntry" AS item
+        WHERE item."metadata" ? 'problemId' AND jsonb_typeof(item."metadata"->'problemId') = 'string'
+          AND NOT EXISTS (SELECT 1 FROM "ResourceIdMigrationMap" AS mapping
+            WHERE mapping."modelName" = 'Problem' AND mapping."oldId" = item."metadata"->>'problemId')`)
+      if (missing.rows[0].count) throw new Error('额度流水 metadata.problemId 存在未映射的内部题目 ID')
     }
     const original = await fingerprint(source, table, fields, true)
     const migrated = await fingerprint(target, table, fields, false)

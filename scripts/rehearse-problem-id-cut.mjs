@@ -117,6 +117,25 @@ try {
   }
   await client.query(`UPDATE "File" SET "ownerId" = "_problem_numeric_id_rehearsal"("ownerId")::text
     WHERE "ownerType" = 'problem'`)
+  const ledgerProblemIds = await client.query(`SELECT COUNT(*)::integer AS count FROM "EvaluationCreditLedgerEntry"
+    WHERE "metadata" ? 'problemId' AND jsonb_typeof("metadata"->'problemId') = 'string'`)
+  const unmappedLedgerIds = await client.query(`SELECT COUNT(*)::integer AS count FROM "EvaluationCreditLedgerEntry" AS item
+    WHERE item."metadata" ? 'problemId' AND jsonb_typeof(item."metadata"->'problemId') = 'string'
+      AND NOT EXISTS (SELECT 1 FROM "ResourceIdMigrationMap" AS mapping
+        WHERE mapping."modelName" = 'Problem' AND mapping."oldId" = item."metadata"->>'problemId')`)
+  if (unmappedLedgerIds.rows[0].count) throw new Error('额度流水 metadata.problemId 存在未映射的内部题目 ID')
+  const ledgerGuard = await client.query(`SELECT tgenabled FROM pg_trigger
+    WHERE tgrelid = '"EvaluationCreditLedgerEntry"'::regclass
+      AND tgname = 'EvaluationCreditLedgerEntry_prevent_mutation' AND NOT tgisinternal`)
+  if (ledgerGuard.rows.length !== 1 || ledgerGuard.rows[0].tgenabled !== 'O') {
+    throw new Error('额度流水不可变触发器状态异常，拒绝迁移')
+  }
+  await client.query('ALTER TABLE "EvaluationCreditLedgerEntry" DISABLE TRIGGER "EvaluationCreditLedgerEntry_prevent_mutation"')
+  await client.query(`UPDATE "EvaluationCreditLedgerEntry"
+    SET "metadata" = jsonb_set("metadata", '{problemId}',
+      to_jsonb("_problem_numeric_id_rehearsal"("metadata"->>'problemId')), false)
+    WHERE "metadata" ? 'problemId' AND jsonb_typeof("metadata"->'problemId') = 'string'`)
+  await client.query('ALTER TABLE "EvaluationCreditLedgerEntry" ENABLE TRIGGER "EvaluationCreditLedgerEntry_prevent_mutation"')
   await client.query('CREATE SEQUENCE "Problem_id_seq"')
   await client.query('ALTER SEQUENCE "Problem_id_seq" OWNED BY "Problem"."id"')
   await client.query(`ALTER TABLE "Problem" ALTER COLUMN "id" SET DEFAULT nextval('"Problem_id_seq"'::regclass)`)
@@ -128,7 +147,8 @@ try {
   await client.query('COMMIT')
   console.log(JSON.stringify({ database: databaseName, problemMappings: mapCount.rows[0].count,
     convertedColumns: columns.length, affectedTables: new Set(columns.map(item => item.table)).size,
-    restoredForeignKeys: dropped.length, status: 'DATA_LAYER_ONLY_NOT_FOR_CUTOVER' }))
+    restoredForeignKeys: dropped.length, migratedLedgerMetadata: ledgerProblemIds.rows[0].count,
+    status: 'DATA_LAYER_ONLY_NOT_FOR_CUTOVER' }))
 } finally {
   await client.query('ROLLBACK').catch(() => undefined)
   await client.end().catch(() => undefined)
