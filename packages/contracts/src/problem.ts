@@ -464,7 +464,7 @@ export const ProblemStatementVersionMetadataInputSchema = z.object({
 export const ProblemAdminListItemSchema = z.object({
   judgeConfigurationPresent: z.boolean().optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
-  id: z.string(),
+  id: z.number().int().positive(),
   problemId: z.string(),
   platform: z.string(),
   title: z.string(),
