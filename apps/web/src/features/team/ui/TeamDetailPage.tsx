@@ -437,7 +437,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
           name: team.name,
           description: team.description || '',
           isPublic: team.isPublic,
-          teamId: team.id || ''
+          teamId: team.id == null ? '' : String(team.id)
         }}
         onSuccess={refetch}
       />

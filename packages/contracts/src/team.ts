@@ -20,7 +20,7 @@ export const TeamIdentitySchema = z.object({
 export type TeamIdentity = z.infer<typeof TeamIdentitySchema>
 
 export const TeamSummarySchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   name: z.string().min(1),
   avatar: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
@@ -28,9 +28,9 @@ export const TeamSummarySchema = z.object({
   scope: TeamScopeSchema,
   isPublic: z.boolean(),
   createdAt: DateTimeWireSchema,
-  school: z.object({ id: z.string().min(1), name: z.string().min(1) }).nullable().optional(),
+  school: z.object({ id: z.number().int().positive(), name: z.string().min(1) }).nullable().optional(),
   owner: z.object({
-    id: z.string(), name: z.string(), username: z.string().optional(),
+    id: z.number().int().positive(), name: z.string(), username: z.string().optional(),
     avatar: z.string().nullable().optional(), type: TeamMemberTypeSchema.optional(),
     title: z.string().nullable().optional(),
   }).nullable().optional(),

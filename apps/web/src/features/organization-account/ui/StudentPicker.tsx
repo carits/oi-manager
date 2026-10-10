@@ -9,7 +9,7 @@ import { getOrganizationStudentOptions } from '../api/organizationAccountApi'
 import styles from './StudentPicker.module.css'
 
 type Student = { userId: string; name: string; enrollmentYear?: number | null; user?: { username?: string } }
-type Team = { id: string; name: string }
+type Team = { id: string | number; name: string }
 export function StudentPicker({ organizationId, teams, selectedIds, onChange }: {
   organizationId: string
   teams?: Team[]

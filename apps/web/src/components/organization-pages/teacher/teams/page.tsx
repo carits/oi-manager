@@ -48,13 +48,13 @@ export default function TeamsPage() {
 
   // 转换 Team 数据格式
   const teams: TeamItem[] = (data?.data || []).map((team: Team) => ({
-    id: team.id,
+    id: String(team.id),
     name: team.name,
     avatar: team.avatar,
     description: team.description,
     isPublic: team.isPublic,
-    school: team.school,
-    owner: team.owner,
+    school: team.school ? { ...team.school, id: String(team.school.id) } : null,
+    owner: team.owner ? { ...team.owner, id: String(team.owner.id) } : null,
     _count: team._count
   }))
 
