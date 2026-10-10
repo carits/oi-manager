@@ -17,6 +17,9 @@ export default defineConfig({
       'tests/problem-judge-readiness-unit.test.ts',
       'tests/problem-ai-recovery-unit.test.ts',
       'tests/contribution-task-unit.test.ts',
+      'tests/runtime-identity-unit.test.ts',
+      'tests/health-runtime-identity-unit.test.ts',
+      'tests/cron-drain-unit.test.ts',
     ],
   },
 })

@@ -1,0 +1,115 @@
+name: OI Manager exact release
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ops-release-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  release-contracts:
+    name: release-contracts
+    if: github.repository == 'carits/oi-manager' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+      - run: corepack enable && corepack prepare pnpm@10.33.0 --activate
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter @oi-manager/contracts build
+      - run: pnpm --filter @oi-manager/shared build
+      - run: pnpm --filter @carits/oi-manager-judge-protocol build
+      - run: pnpm --filter server exec prisma generate
+      - run: node --test scripts/lib/ops-package-dependencies.test.mjs scripts/lib/ops-package-verification.test.mjs scripts/lib/ops-migration-bytes.test.mjs
+      - run: pnpm docs:impact-check
+  release-tests:
+    name: release-tests
+    if: github.repository == 'carits/oi-manager' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_DB: oi_manager
+          POSTGRES_USER: oi
+          POSTGRES_PASSWORD: isolated-ci-only
+          PGUSER: oi
+          PGDATABASE: oi_manager
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=12
+    env:
+      CI: 'true'
+      TEST_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager?schema=test
+      E2E_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager?schema=e2e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+      - run: corepack enable && corepack prepare pnpm@10.33.0 --activate
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @oi-manager/contracts build && pnpm --filter @oi-manager/shared build
+      - run: pnpm --filter @carits/oi-manager-judge-protocol build
+      - run: pnpm build
+      - name: 只初始化 CI 隔离测试 schema
+        run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
+      - run: pnpm --filter @carits/oi-manager-judge-protocol test
+      - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts
+      - run: pnpm --filter web exec vitest run src/app/ops-version/runtime-identity.test.ts
+  release-package:
+    name: release-package
+    if: github.repository == 'carits/oi-manager' && github.ref == 'refs/heads/main'
+    needs: [release-contracts, release-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    env:
+      APP_ENV: production
+      CSP_MODE: enforce
+      NEXT_PUBLIC_API_URL: ''
+      BACKEND_URL: http://127.0.0.1:3002
+      DATABASE_URL: postgresql://unused:unused@127.0.0.1:1/unused?schema=test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+      - run: corepack enable && corepack prepare pnpm@10.33.0 --activate
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @carits/oi-manager-judge-protocol build
+      - run: pnpm build
+      - run: node scripts/package-ops-release.mjs
+      - run: node scripts/verify-ops-release.mjs
+      - id: actions_artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oi-manager-release-${{ github.sha }}
+          path: |
+            .ops-release/manifest.json
+            .ops-release/components/*.tar.gz
+          retention-days: 30
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+      - name: Publish immutable Release when Actions artifact upload fails
+        if: steps.actions_artifact.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-ops-release-fallback.sh

@@ -203,3 +203,31 @@ Server 最终构建、23 项定向单测、6 项真实 PostgreSQL 集成测试�
 独立 Judge 负责自身 service/go-judge、连接与任务、持久 CAS 空间、复制进度、节点运行审计、节点监控及事故证据。入口是独立仓库 `node scripts/runtime-audit.mjs`、`bash scripts/monitor-node.sh`、`bash scripts/incident-capture.sh`；运行前核对实际发布版本和环境路径，不在开发树误审计生产后宣称开发能力通过。遥测可读不代表新的节点监控 timer、告警通道或跨机部署已安装；安装与故障送达需独立实证。
 
 真实发布事实已同步 `docs/STATUS.md`。节点 runtime:audit、monitor、sandbox:smoke 均通过，沙箱返回 Accepted 且文件库存 0→0。数据库备份 `/data/backups/oi-manager/automatic/pre-replica-v2-migration-20261008.dump`，旧应用/Judge 产物与环境回滚备份 `/data/backups/oi-manager/replica-v2-release-20261008` 均保留；不隐去旧安装失败或存量质量触发器风险。
+
+## Ops 运行身份接入准备（待统一验收，未部署）
+
+接口和字段的唯一定义见 [系统架构](../architecture/SYSTEM_OVERVIEW.md#ops-只读运行身份源码新增待统一验收)。可信制品必须包含正确组件的固定 release-identity.json；版本目录与运行代码由发布方保护为不可变。主项目只声明启动时加载的清单，不自行生产 CI 或签名证明。
+
+接入前由管理员在独立维护计划中配置安全的应用状态目录，设置 OPS_BACKGROUND_STATE_ROOT。目录预先创建、归应用身份所有、不可被其它用户写入；不放秘密、数据库或测试数据。每个 Executor 的 OPS_RUNTIME_INSTANCE 与 Ops 策略 services.executor 的零起始位置准确对应；Scheduler 固定零。配置 unit/目录和安装不是普通配置保存或测试连接的副作用。本批未改模板或安装这些配置，当前真实节点仍缺新状态。
+
+Web 的服务 cwd 必须是该次制品的 apps/web，启动钩子读取经 realpath 固定的目录。API、Scheduler、Executor 从各自已加载代码模块的目录寻找清单，不能共用一个可替换应用目录；Root 应先核验完整不可变制品。API readiness 的数据库 ready 可以与 release=null 同时出现，这时只说明业务数据库可用，运维发布资格缺失。Web /ops-version 的 missing/invalid/uninitialized 返回 503，不把旧磁盘 RELEASE_REVISION 补为正常。
+
+后台的状态写入中断不重启业务、不让 Ops 终止任务。发布核对需同时核验实际 unit PID、内核 boot/进程起点、捕获身份与已安装的 commit/摘要。停机回读需原 PID/boot/ticks、准确版本、drained 与 systemd 正常退出一致；缺项保留待核对。代码回退不回退数据库或业务数据。
+
+先完成剩余协作源码，再统一执行当前工作树依赖、定向用例、构建、文档影响/架构/API/浏览器门禁及 Linux 受限身份故障场景。源码分支 codex/ops-split-runtime-contracts 基于 11d3ae9c，所有本批命令未执行，不列为部署证据；不修改现有同机部署记录或 STATUS。
+
+## Ops 准确制品 CI
+
+Actions artifact 上传失败时，`release-package` 的同一次打包 job 可在仓库启用 Release immutability 后，将相同清单和组件归档组成有界 ZIP，发布到绑定准确 commit/run/attempt 的 GitHub Release。发布后核对 immutable 状态、tag 指向、资产 SHA-256；接收方还须独立核对三个固定 job、Release attestation、ZIP 与 manifest/组件。Release asset ID 与 Actions artifact ID 是不同来源，不能混用。发布/回读失败时整个 job 失败，不能交付生产。该回退以实际 CI 和接收端独立验收为准。
+
+本分支新增 `.github/workflows/ops-release.yml`、`scripts/package-ops-release.mjs`、`scripts/verify-ops-release.mjs` 和 `scripts/lib/ops-package-*.mjs`。只在 carits/oi-manager 的 main push/manual run 生产制品，三个固定 job 为 release-contracts、release-tests、release-package；前两者均成功后构建/打包/归档检查，之后才上传。Node 固定24.21.0、pnpm10.33.0、Ubuntu24.04、Linux x64/glibc，Actions 使用完整提交 SHA。工作流只声明权限和执行路径，本地源码存在不等于 GitHub CI 已运行成功。
+
+主包只有 api、web、scheduler、executor，分别为 components/<组件>.tar.gz 与自己的启动身份。两个 API 槽仍须使用独立不可变目录；此流水线不调用旧 promote-api，不重启后台或生产服务。Judge 从独立仓库构建，不放回本树。冻结锁生成 hoisted 生产部署目录，不能丢掉 .pnpm 后假称依赖完整；Prisma 生成客户端单独保留，迁移 CLI 只复制按 Node 解析得到的真实依赖闭包（准确版本、循环可见实例、缺项/越界阻断），不复制整棵开发依赖或在生产联网安装。
+
+Web 只移除构建缓存、类型和 trace，保留运行字节与编译配置。当前 BACKEND_URL 在 build 绑定3002，生产字节在 BOE 隔离网络中复用还须解决该端口/反代关系；不能改归档后继承原摘要，也不能拿另一份 BOE build 的结果放行。上传前检查准确归档的 SHA、内容摘要、固定清单与低权限 Node 加载；Web 目前仅检查依赖与编译入口，API/后台不连接业务 DB。这些检查不代替 Next 实际进程、业务 smoke、迁移兼容、BOE 或生产验收。
+
+manifest 绑定 repository、commit、workflowPath、runId、runAttempt、平台、构建输入、各归档/内容摘要和迁移清单。下载身份由 GitHub 不可变 artifact ID/digest 补齐，不做归档自哈希。归档/展开/条目/清单均有上限，上传仅 manifest 与组件归档，保留30天，不上传认证安装目录。`deploy/ops-release-policy.json` 的 schema 范围仅锁定主服务器只读核对的最新成功迁移 `20261009123000_judge_execution_profile`；旧代码回退及前后端并行兼容仍为 false，发布时需接受维护窗口。生产同一迁移的已应用 SQL 是 CRLF 字节，SHA-256 为 `d22e4966a766e65c95c9d43a2cf775db6e44bfdbfe6973a4f457791fbd6fbbc3`；Git 提交中的 LF 原始字节 SHA-256 为 `9599b7e0bfbbf17a8a7734ca26bd277e9abad9a867fc06276aca01765f6c9971`。打包器只对这一准确迁移做经双摘要固定的 LF→CRLF 转换，归档和 manifest 均记录与生产一致的字节，不重写生产迁移历史。生产还有一条环境专用成功迁移 `20261007120000_multinode_bootstrap_schema_alignment` 不在仓库，故不宣称迁移全历史一致；本次 `migrations=[]`，不执行迁移。BOE、制品和其他发布前置条件仍需独立通过。
+
+本批新增7个依赖闭包与6个归档场景源码，共13项未执行；未运行本工作树依赖、构建、CI、测试或发布。统一阶段执行这些用例及实际 frozen install/build、当前协议和原生引擎、归档解包/真实启动、docs:impact-check/docs:check/架构/语言门禁，再取得 GitHub run/attempt/artifact 的真实证据。生成库存仍待统一阶段维护，不手工改统计数字。
+
+CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘要进入 buildInputsDigest；宿主更新使输入许可变化，缺版本证据阻断。只取 Node 运行报告的指定 glibc 字段，不保存报告或环境；宿主标签不替代真实目标 Native 兼容验收。

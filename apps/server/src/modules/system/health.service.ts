@@ -1,5 +1,6 @@
 import { HEALTH_CONTRACT_VERSION, type ReadinessResponse } from '@oi-manager/contracts'
 import { prisma } from '../../prisma'
+import { apiProcessIdentity, apiRuntimeSnapshot } from './api-runtime-identity'
 
 export async function resolveReadiness(): Promise<{ statusCode: 200 | 503; response: ReadinessResponse }> {
   const startedAt = performance.now()
@@ -11,6 +12,8 @@ export async function resolveReadiness(): Promise<{ statusCode: 200 | 503; respo
         schemaVersion: HEALTH_CONTRACT_VERSION,
         status: 'ready',
         service: 'api',
+        release: apiProcessIdentity.release,
+        runtime: apiRuntimeSnapshot(),
         timestamp: new Date().toISOString(),
         dependencies: {
           database: {
@@ -27,6 +30,8 @@ export async function resolveReadiness(): Promise<{ statusCode: 200 | 503; respo
         schemaVersion: HEALTH_CONTRACT_VERSION,
         status: 'not_ready',
         service: 'api',
+        release: apiProcessIdentity.release,
+        runtime: apiRuntimeSnapshot(),
         timestamp: new Date().toISOString(),
         dependencies: {
           database: {
