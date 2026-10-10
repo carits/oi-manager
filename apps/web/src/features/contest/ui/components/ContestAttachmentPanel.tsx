@@ -36,7 +36,7 @@ export function ContestAttachmentPanel({ problems, allAttachments, onDownload }:
   return <ActivityAttachmentPanel
     attachments={attachments}
     onDownload={attachment => {
-      const source = sourceById.get(attachment.id)
+      const source = sourceById.get(String(attachment.id))
       if (source) onDownload(source)
     }}
   />

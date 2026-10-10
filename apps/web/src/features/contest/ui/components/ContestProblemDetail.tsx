@@ -312,7 +312,7 @@ B 题：...
       title: problem.problemTitle || contestProblemTitle(problem),
     }))}
     selectedId={selectedProblemId}
-    onSelect={setSelectedProblemId}
+    onSelect={id => setSelectedProblemId(String(id))}
     title={problemDetail?.alias || problemDetail?.problemTitle || (selectedProblem ? contestProblemTitle(selectedProblem) : '')}
     source={hideProblemIdentity || problemDetail?.problemSourceHidden || problemDetail?.problemIdentityHidden ? undefined : source}
     metadata={[
@@ -335,8 +335,8 @@ B 题：...
     }] : []}
     selectedStatementId={preferredStatement}
     onSelectStatement={id => {
-      setSelectedStatementId(id)
-      if (selectedProblemId) localStorage.setItem(`contest-stmt-pref-${contest.id}-${selectedProblemId}`, id)
+      setSelectedStatementId(String(id))
+      if (selectedProblemId) localStorage.setItem(`contest-stmt-pref-${contest.id}-${selectedProblemId}`, String(id))
     }}
     contentState={problemDetailState.state === 'pending'
       ? <SkeletonRegion rows={8} label="题面正在准备" />

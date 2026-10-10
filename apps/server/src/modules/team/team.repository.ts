@@ -26,7 +26,7 @@ export class TeamRepository {
   /**
    * 根据 ID 查找团队
    */
-  async findById(id: string) {
+  async findById(id: number) {
     return prisma.team.findUnique({
       where: { id },
       include: {
@@ -83,7 +83,7 @@ export class TeamRepository {
   /**
    * 查找学校的公开团队
    */
-  async findByOrganization(organizationId: string) {
+  async findByOrganization(organizationId: number) {
     return prisma.team.findMany({
       where: {
         organizationId,
@@ -109,13 +109,12 @@ export class TeamRepository {
   async create(data: {
     name: string
     description?: string
-    organizationId: string
+    organizationId: number
     scope: TeamScope
     isPublic: boolean
   }) {
     return prisma.team.create({
       data: {
-        id: crypto.randomUUID(),
         name: data.name,
         description: data.description,
         organizationId: data.organizationId,
@@ -131,7 +130,7 @@ export class TeamRepository {
   /**
    * 更新团队
    */
-  async update(id: string, data: {
+  async update(id: number, data: {
     name?: string
     description?: string
     isPublic?: boolean
@@ -150,7 +149,7 @@ export class TeamRepository {
   /**
    * 删除团队
    */
-  async delete(id: string) {
+  async delete(id: number) {
     return prisma.team.delete({
       where: { id }
     })
@@ -162,8 +161,8 @@ export class TeamRepository {
    * 查找团队成员
    */
   async findMember(params: {
-    teamId: string
-    userId: string
+    teamId: number
+    userId: number
     userType: MemberType
   }) {
     return prisma.teamMember.findUnique({
@@ -180,7 +179,7 @@ export class TeamRepository {
   /**
    * 根据团队和用户查找成员记录（不需要 userType）
    */
-  async findMemberByUserAndTeam(teamId: string, userId: string) {
+  async findMemberByUserAndTeam(teamId: number, userId: number) {
     return prisma.teamMember.findFirst({
       where: { teamId, userId, status: 'active' }
     })
@@ -198,7 +197,7 @@ export class TeamRepository {
   /**
    * 查找团队成员列表
    */
-  async findMembers(teamId: string, filters?: {
+  async findMembers(teamId: number, filters?: {
     status?: MemberStatus
     role?: MemberRole
     userType?: MemberType
@@ -215,7 +214,7 @@ export class TeamRepository {
   /**
    * 查找团队成员列表（别名，用于批量操作）
    */
-  async findMembersByTeam(teamId: string) {
+  async findMembersByTeam(teamId: number) {
     return prisma.teamMember.findMany({
       where: { teamId }
     })
@@ -224,7 +223,7 @@ export class TeamRepository {
   /**
    * 根据规范 User.id 查找成员关系；校园作用域必须可选地绑定到当前 organizationId。
    */
-  async findMembersByUser(userId: string, userType?: MemberType, status?: MemberStatus, scope?: TeamScope, organizationId?: string) {
+  async findMembersByUser(userId: number, userType?: MemberType, status?: MemberStatus, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -239,7 +238,7 @@ export class TeamRepository {
   /**
    * 查找团队所有者
    */
-  async findOwner(teamId: string) {
+  async findOwner(teamId: number) {
     return prisma.teamMember.findFirst({
       where: { teamId, role: 'owner' }
     })
@@ -248,7 +247,7 @@ export class TeamRepository {
   /**
    * 查找团队管理员列表
    */
-  async findAdmins(teamId: string) {
+  async findAdmins(teamId: number) {
     return prisma.teamMember.findMany({
       where: { teamId, role: 'admin', status: 'active' }
     })
@@ -257,7 +256,7 @@ export class TeamRepository {
   /**
    * 统计成员数量
    */
-  async countMembers(teamId: string, excludeUserId?: string): Promise<number> {
+  async countMembers(teamId: number, excludeUserId?: number): Promise<number> {
     return prisma.teamMember.count({
       where: {
         teamId,
@@ -270,7 +269,7 @@ export class TeamRepository {
   /**
    * 统计用户的团队数量（作为所有者）
    */
-  async countUserOwnedTeams(userId: string, userType: MemberType): Promise<number> {
+  async countUserOwnedTeams(userId: number, userType: MemberType): Promise<number> {
     return prisma.teamMember.count({
       where: { userId, userType, role: 'owner' }
     })
@@ -280,11 +279,11 @@ export class TeamRepository {
    * 查找用户所属的团队ID列表
    */
   async findUserTeamIds(
-    userId: string,
+    userId: number,
     userType: MemberType,
     status: MemberStatus = 'active',
     scope?: TeamScope,
-    organizationId?: string
+    organizationId?: number
   ) {
     const memberships = await prisma.teamMember.findMany({
       where: {
@@ -302,7 +301,7 @@ export class TeamRepository {
    * 查找用户收到的待处理邀请
    * 注意：invitedBy为空的是用户主动申请加入的记录，不应显示为邀请
    */
-  async findUserPendingInvites(userId: string, userType: MemberType, scope?: TeamScope, organizationId?: string) {
+  async findUserPendingInvites(userId: number, userType: MemberType, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -318,7 +317,7 @@ export class TeamRepository {
   /**
    * 查找用户作为管理员的团队
    */
-  async findUserAdminTeams(userId: string, userType: MemberType, scope?: TeamScope, organizationId?: string) {
+  async findUserAdminTeams(userId: number, userType: MemberType, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -334,7 +333,7 @@ export class TeamRepository {
   /**
    * 查找用户作为普通成员的团队
    */
-  async findUserMemberTeams(userId: string, userType: MemberType, scope?: TeamScope, organizationId?: string) {
+  async findUserMemberTeams(userId: number, userType: MemberType, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -351,7 +350,7 @@ export class TeamRepository {
    * 查找用户收到的管理员邀请（role=admin, status=pending, invitedBy不为空）
    * 注意：invitedBy为空的是用户主动申请加入的记录，不应显示为邀请
    */
-  async findUserAdminInvites(userId: string, userType: MemberType, scope?: TeamScope, organizationId?: string) {
+  async findUserAdminInvites(userId: number, userType: MemberType, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -365,7 +364,7 @@ export class TeamRepository {
     })
   }
 
-  async hasActiveOrganizationMembership(userId: string, organizationId: string) {
+  async hasActiveOrganizationMembership(userId: number, organizationId: number) {
     const membership = await prisma.organizationMembership.findFirst({
       where: { organizationId, userId, status: 'active' },
       select: { id: true }
@@ -377,7 +376,7 @@ export class TeamRepository {
    * 查找用户收到的普通成员邀请（role=member, status=pending, invitedBy不为空）
    * 注意：invitedBy为空的是用户主动申请加入的记录，不应显示为邀请
    */
-  async findUserMemberInvites(userId: string, userType: MemberType, scope?: TeamScope, organizationId?: string) {
+  async findUserMemberInvites(userId: number, userType: MemberType, scope?: TeamScope, organizationId?: number) {
     return prisma.teamMember.findMany({
       where: {
         userId,
@@ -397,8 +396,8 @@ export class TeamRepository {
    * 创建成员记录
    */
   async createMember(data: {
-    teamId: string
-    userId: string
+    teamId: number
+    userId: number
     userType: MemberType
     role: MemberRole
     status: MemberStatus
@@ -422,8 +421,8 @@ export class TeamRepository {
    * 批量创建成员
    */
   async createMembers(members: Array<{
-    teamId: string
-    userId: string
+    teamId: number
+    userId: number
     userType: MemberType
     role: MemberRole
     status: MemberStatus
@@ -520,8 +519,8 @@ export class TeamRepository {
    * Upsert 成员记录
    */
   async upsertMember(params: {
-    teamId: string
-    userId: string
+    teamId: number
+    userId: number
     userType: MemberType
     create: {
       role: MemberRole
@@ -564,7 +563,7 @@ export class TeamRepository {
   /**
    * 查找加入申请
    */
-  async findJoinRequest(params: { teamId: string; userId: string }) {
+  async findJoinRequest(params: { teamId: number; userId: number }) {
     return prisma.teamJoinRequest.findUnique({
       where: {
         teamId_userId: params
@@ -585,8 +584,8 @@ export class TeamRepository {
    * 创建加入申请
    */
   async createJoinRequest(data: {
-    teamId: string
-    userId: string
+    teamId: number
+    userId: number
     message?: string
   }) {
     return prisma.teamJoinRequest.create({
@@ -633,7 +632,7 @@ export class TeamRepository {
   /**
    * 查找团队的加入申请列表
    */
-  async findJoinRequests(teamId: string) {
+  async findJoinRequests(teamId: number) {
     return prisma.teamJoinRequest.findMany({
       where: { teamId, status: 'pending' },
       include: {
@@ -654,7 +653,6 @@ export class TeamRepository {
     try {
       await prisma.teamOperationLog.create({
         data: {
-          id: crypto.randomUUID(),
           teamId: params.teamId,
           operatorId: params.operatorId,
           operatorType: params.operatorType,
@@ -689,7 +687,7 @@ export class TeamRepository {
   /**
    * 查找用户
    */
-  async findUser(id: string) {
+  async findUser(id: number) {
     return prisma.user.findUnique({
       where: { id },
       include: { PersonalProfile: true, OrganizationMembership: { where: { status: 'active' }, include: { StudentProfile: true, TeacherProfile: true } } }
@@ -699,7 +697,7 @@ export class TeamRepository {
   /**
    * 查找用户头像
    */
-  async findUserAvatar(userId: string) {
+  async findUserAvatar(userId: number) {
     return prisma.user.findUnique({
       where: { id: userId },
       select: { avatar: true }
@@ -710,11 +708,11 @@ export class TeamRepository {
    * 查找可邀请的成员
    */
   async findAvailableMembers(params: {
-    organizationId?: string | null
+    organizationId?: number | null
     scope: TeamScope
-    excludeTeacherIds: string[]
-    excludeStudentIds: string[]
-    excludeUserIds?: string[]
+    excludeTeacherIds: number[]
+    excludeStudentIds: number[]
+    excludeUserIds?: number[]
     keyword?: string
     type?: MemberType
   }) {
@@ -794,7 +792,7 @@ export class TeamRepository {
     })
   }
 
-  async findUsersByIds(ids: string[]) {
+  async findUsersByIds(ids: number[]) {
     return prisma.user.findMany({
       where: { id: { in: ids }, status: 'active', PersonalProfile: { isNot: null } },
       select: { id: true, username: true }

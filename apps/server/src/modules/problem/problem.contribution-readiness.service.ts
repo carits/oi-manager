@@ -16,7 +16,7 @@ export class ContributionReadinessError extends Error {
 
 type AssetKind = 'standard' | 'validator' | 'classifier' | 'generator'
 
-export async function resolveActiveProgramVersion(problemId: string, kind: AssetKind) {
+export async function resolveActiveProgramVersion(problemId: number, kind: AssetKind) {
   const config = await prisma.problemHackConfig.findUnique({
     where: { problemId },
     select: {
@@ -34,7 +34,7 @@ export async function resolveActiveProgramVersion(problemId: string, kind: Asset
         : null
   if (configuredId) {
     const version = await prisma.problemJudgeProgramVersion.findFirst({
-      where: { id: configuredId, problemId, compileStatus: 'passed', lifecycleStatus: 'active' },
+      where: { id: Number(configuredId), problemId: String(problemId), compileStatus: 'passed', lifecycleStatus: 'active' },
     })
     if (version) {
       const program = await prisma.problemJudgeProgram.findFirst({
@@ -49,17 +49,17 @@ export async function resolveActiveProgramVersion(problemId: string, kind: Asset
   })
   for (const program of programs) {
     const version = await prisma.problemJudgeProgramVersion.findFirst({
-      where: { id: program.currentVersionId!, programId: program.id, problemId, compileStatus: 'passed', lifecycleStatus: 'active' },
+      where: { id: Number(program.currentVersionId!), programId: program.id, problemId: String(problemId), compileStatus: 'passed', lifecycleStatus: 'active' },
     })
     if (version) return { version, program }
   }
   return null
 }
 
-async function assetStatus(problemId: string, kind: AssetKind, active: Awaited<ReturnType<typeof resolveActiveProgramVersion>>) {
+async function assetStatus(problemId: number, kind: AssetKind, active: Awaited<ReturnType<typeof resolveActiveProgramVersion>>) {
   if (active) return { status: 'active' as const, versionId: active.version.id }
   const versions = await prisma.problemJudgeProgramVersion.findMany({
-    where: { problemId, ...(kind ? { programId: { in: (await prisma.problemJudgeProgram.findMany({ where: { problemId, kind }, select: { id: true } })).map(item => item.id) } } : {}) },
+    where: { problemId: String(problemId), ...(kind ? { programId: { in: (await prisma.problemJudgeProgram.findMany({ where: { problemId, kind }, select: { id: true } })).map(item => item.id) } } : {}) },
     orderBy: { createdAt: 'desc' },
     take: 1,
     select: { compileStatus: true, lifecycleStatus: true },
@@ -77,16 +77,19 @@ async function assetStatus(problemId: string, kind: AssetKind, active: Awaited<R
 }
 
 export async function resolveContributionContext(user: JwtPayload, problemId: string) {
-  const problem = await prisma.problem.findUnique({
-    where: { id: problemId },
-    include: { TestSetSlots: { where: { slot: { in: ['EVOLVING', 'STABLE'] } }, select: { slot: true, judgeConfig: true, materializedPath: true } } },
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || numericProblemId <= 0) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
+  const testSetSlots = await prisma.problemTestSetSlot.findMany({
+    where: { problemId: numericProblemId, slot: { in: ['EVOLVING', 'STABLE'] } },
+    select: { slot: true, judgeConfig: true, materializedPath: true },
   })
   if (!problem) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const canManage = canModifyProblem(user, problem)
   const canAccess = canManage || (problem.status === 'published' && canViewProblem(user, problem))
   if (!canAccess) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在或当前身份不能贡献数据')
 
-  const selectedSlot = problem.TestSetSlots.find(item => item.slot === 'EVOLVING') || problem.TestSetSlots.find(item => item.slot === 'STABLE')
+  const selectedSlot = testSetSlots.find(item => item.slot === 'EVOLVING') || testSetSlots.find(item => item.slot === 'STABLE')
   const judgeConfig = selectedSlot?.judgeConfig || problem.judgeConfig || ''
   const parsedConfig = parseJudgeConfig(judgeConfig)
   const mode = resolveJudgeMode(parsedConfig)
@@ -95,23 +98,23 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   let checkerReady = ['default', 'strict'].includes(checkerType) && !checkerName
   if (selectedSlot && typeof checkerName === 'string' && checkerName) {
     try {
-      const root = testSetSlotAbsolutePath(problemId, selectedSlot), file = path.resolve(root, checkerName)
+      const root = testSetSlotAbsolutePath(numericProblemId, selectedSlot), file = path.resolve(root, checkerName)
       checkerReady = file.startsWith(root + path.sep) && (await fs.promises.stat(file)).isFile()
     } catch { checkerReady = false }
   }
   const [standardProgram, validatorProgram, classifierProgram, hackConfig, corpus, validatorSpec, subtaskReadiness] = await Promise.all([
-    resolveActiveProgramVersion(problemId, 'standard'),
-    resolveActiveProgramVersion(problemId, 'validator'),
-    resolveActiveProgramVersion(problemId, 'classifier'),
-    prisma.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
-    prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } }),
-    prisma.validatorSpec.findFirst({ where: { problemId }, orderBy: { versionNumber: 'desc' }, select: { status: true, compileStatus: true } }),
-    mode === 'oi' ? resolveSubtaskReadiness(problemId) : Promise.resolve([]),
+    resolveActiveProgramVersion(numericProblemId, 'standard'),
+    resolveActiveProgramVersion(numericProblemId, 'validator'),
+    resolveActiveProgramVersion(numericProblemId, 'classifier'),
+    prisma.problemHackConfig.findUnique({ where: { problemId: numericProblemId }, select: { enabled: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
+    prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(numericProblemId), status: 'active' }, orderBy: { revisionNumber: 'desc' } }),
+    prisma.validatorSpec.findFirst({ where: { problemId: String(numericProblemId) }, orderBy: { versionNumber: 'desc' }, select: { status: true, compileStatus: true } }),
+    mode === 'oi' ? resolveSubtaskReadiness(numericProblemId) : Promise.resolve([]),
   ])
   const [standard, validatorBase, classifier] = await Promise.all([
-    assetStatus(problemId, 'standard', standardProgram),
-    assetStatus(problemId, 'validator', validatorProgram),
-    assetStatus(problemId, 'classifier', classifierProgram),
+    assetStatus(numericProblemId, 'standard', standardProgram),
+    assetStatus(numericProblemId, 'validator', validatorProgram),
+    assetStatus(numericProblemId, 'classifier', classifierProgram),
   ])
   const validator = validatorProgram
     ? { ...validatorBase, source: validatorProgram.version.origin === 'validator_dsl' ? 'dsl' as const : 'custom' as const }
@@ -176,16 +179,25 @@ export async function requireContributionReady(user: JwtPayload, problemId: stri
 }
 
 export async function refreshAdmittedCandidateStages(problemId: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId }, include: { TestSetSlots: { where: { slot: { in: ['EVOLVING', 'STABLE'] } }, select: { slot: true, judgeConfig: true } } } })
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || numericProblemId <= 0) return { updated: 0 }
+  const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!problem) return { updated: 0 }
-  const selectedSlot = problem.TestSetSlots.find(item => item.slot === 'EVOLVING') || problem.TestSetSlots.find(item => item.slot === 'STABLE')
+  const testSetSlots = await prisma.problemTestSetSlot.findMany({
+    where: { problemId: numericProblemId, slot: { in: ['EVOLVING', 'STABLE'] } },
+    select: { slot: true, judgeConfig: true },
+  })
+  const selectedSlot = testSetSlots.find(item => item.slot === 'EVOLVING') || testSetSlots.find(item => item.slot === 'STABLE')
   const mode = resolveJudgeMode(parseJudgeConfig(selectedSlot?.judgeConfig || problem.judgeConfig || ''))
   const [classifier, corpus, subtasks] = await Promise.all([
-    mode === 'oi' ? resolveActiveProgramVersion(problemId, 'classifier') : Promise.resolve(null),
-    prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' } }),
-    mode === 'oi' ? resolveSubtaskReadiness(problemId) : Promise.resolve([]),
+    mode === 'oi' ? resolveActiveProgramVersion(numericProblemId, 'classifier') : Promise.resolve(null),
+    prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(numericProblemId), status: 'active' } }),
+    mode === 'oi' ? resolveSubtaskReadiness(numericProblemId) : Promise.resolve([]),
   ])
-  const candidates = await prisma.testcaseCandidate.findMany({ where: { problemId, status: 'ADMITTED', evaluationStage: { in: ['awaiting_classifier', 'awaiting_corpus', 'awaiting_evaluator'] } }, select: { id: true, affectedSubtaskIds: true } })
+  const candidates = await prisma.testcaseCandidate.findMany({
+    where: { problemId: numericProblemId, status: 'ADMITTED', evaluationStage: { in: ['awaiting_classifier', 'awaiting_corpus', 'awaiting_evaluator'] } },
+    select: { id: true, affectedSubtaskIds: true },
+  })
   let updated = 0
   for (const candidate of candidates) {
     const affected = parseSubtaskIds(candidate.affectedSubtaskIds)

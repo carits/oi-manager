@@ -51,7 +51,7 @@ export function ProblemReferenceSelector(props: ProblemReferenceSelectorProps) {
   const { user, sessionKey } = useAuth()
   const pathname = usePathname()
   const scope = JSON.stringify([sessionKey, pathname, props.contextKey])
-  return <ReferenceEditor key={scope} {...props} scope={scope} accountId={user?.userId || 'anonymous'} disabled={props.disabled || !sessionKey} />
+  return <ReferenceEditor key={scope} {...props} scope={scope} accountId={user?.userId == null ? 'anonymous' : String(user.userId)} disabled={props.disabled || !sessionKey} />
 }
 
 function ReferenceEditor({

@@ -14,12 +14,12 @@ export const ACTIVE_CANDIDATE_STATUSES: TestcaseCandidateStatus[] = [
   'UPLOADED', 'ADMITTED', 'VALIDATING', 'EVALUATING_L1', 'EVALUATING_L2', 'EVALUATING_HOLDOUT', 'ELIGIBLE', 'ELIGIBLE_NOT_SELECTED', 'WAITING_REPLACEMENT', 'SELECTED', 'VALIDATED', 'PROMOTING',
 ]
 
-export async function assertCandidatePoolCapacity(problemId: string, additionalBytes: number) {
+export async function assertCandidatePoolCapacity(problemId: number, additionalBytes: number) {
   const [count, size] = await Promise.all([
     prisma.testcaseCandidate.count({ where: { problemId, status: { in: ACTIVE_CANDIDATE_STATUSES } } }),
     prisma.testcaseCandidate.aggregate({ where: { problemId, status: { in: ACTIVE_CANDIDATE_STATUSES } }, _sum: { inputSize: true, outputSize: true } }),
   ])
-  const bytes = Number(size._sum.inputSize || 0) + Number(size._sum.outputSize || 0)
+  const bytes = Number(size._sum?.inputSize || 0) + Number(size._sum?.outputSize || 0)
   if (count >= EVALUATION_LIMITS.maxHotCandidates || bytes + additionalBytes > EVALUATION_LIMITS.maxHotBytes) {
     throw new EvaluationBudgetError(429, 'CANDIDATE_POOL_CAPACITY_EXCEEDED', '该题候选池已达到硬上限，请等待低价值候选淘汰')
   }
@@ -27,9 +27,9 @@ export async function assertCandidatePoolCapacity(problemId: string, additionalB
 
 export async function createAdmittedCandidate(params: {
   id?: string
-  problemId: string
+  problemId: number
   createdBy: string
-  contributionOrganizationId?: string | null
+  contributionOrganizationId?: number | null
   source: 'direct_data' | 'generator' | 'hack' | 'admin_import'
   targetRole: 'official' | 'hack_gate'
   baseSlot?: 'STABLE' | 'EVOLVING'
@@ -45,7 +45,7 @@ export async function createAdmittedCandidate(params: {
   classifierVersionId?: string | null
   generatorVersionId?: string | null
   provenance?: unknown
-  hackAttemptId?: string | null
+  hackAttemptId?: number | null
   status?: 'ADMITTED' | 'ELIGIBLE' | 'REDUNDANT'
   evaluationStage?: string
   beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>
@@ -68,7 +68,7 @@ export async function createAdmittedCandidate(params: {
       tx.testcaseCandidate.aggregate({ where: { problemId: params.problemId, status: { in: ACTIVE_CANDIDATE_STATUSES } }, _sum: { inputSize: true, outputSize: true } }),
       tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: params.problemId, slot: params.baseSlot || 'EVOLVING' } } }),
     ])
-    const bytes = Number(size._sum.inputSize || 0) + Number(size._sum.outputSize || 0)
+    const bytes = Number(size._sum?.inputSize || 0) + Number(size._sum?.outputSize || 0)
     if (count >= EVALUATION_LIMITS.maxHotCandidates || bytes + params.input.length + params.output.length > EVALUATION_LIMITS.maxHotBytes) throw new EvaluationBudgetError(429, 'CANDIDATE_POOL_CAPACITY_EXCEEDED', '该题候选池已达到硬上限，请等待低价值候选淘汰')
     const canonicalDuplicate = params.status !== 'REDUNDANT' && latest ? await tx.testdataObject.findFirst({ where: {
       problemId: params.problemId,
@@ -110,10 +110,10 @@ export async function createAdmittedCandidate(params: {
 
 export async function createValidatedHackCandidate(params: {
   id?: string
-  problemId: string
-  hackAttemptId: string
+  problemId: number
+  hackAttemptId: number
   createdBy: string
-  contributionOrganizationId?: string | null
+  contributionOrganizationId?: number | null
   baseSlot?: 'STABLE' | 'EVOLVING'
   baseGraphHash: string
   baseFencingToken: number

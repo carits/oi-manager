@@ -27,7 +27,7 @@ export function parseContentKind(value: string): ContentKind {
 const managedFileId = (url: string | null | undefined) =>
   url?.match(/\/api\/files\/([^/?#]+)\/(?:download|public)/)?.[1] || null
 
-async function loadContext(contestId: number, contestProblemId: string) {
+async function loadContext(contestId: number, contestProblemId: number) {
   const access = await findContestForAccess(contestId)
   const contest = access?.contest || null
   const row = access?.contest ? await prisma.contestProblem.findFirst({
@@ -38,7 +38,7 @@ async function loadContext(contestId: number, contestProblemId: string) {
   return { contest, contestProblem: { ...row, problemId: row.canonicalProblemId } }
 }
 
-async function requireContext(contestId: number, contestProblemId: string, userId: string, manager = false) {
+async function requireContext(contestId: number, contestProblemId: number, userId: number, manager = false) {
   const loaded = await loadContext(contestId, contestProblemId)
   const allowed = manager
     ? await canManageContest(userId, loaded.contest)
@@ -51,10 +51,10 @@ async function requireContext(contestId: number, contestProblemId: string, userI
   return loaded
 }
 
-export async function getContestMyContent(contestId: number, contestProblemId: string, userId: string) {
+export async function getContestMyContent(contestId: number, contestProblemId: number, userId: number) {
   const { contestProblem } = await requireContext(contestId, contestProblemId, userId)
   const contents = await prisma.userProblemContent.findMany({
-    where: { problemId: contestProblem.problemId, userId, deletedAt: null },
+    where: { problemId: contestProblem.problemId, userId: userId, deletedAt: null },
     orderBy: { kind: 'asc' },
   })
   return {
@@ -69,18 +69,18 @@ export async function getContestMyContent(contestId: number, contestProblemId: s
   }
 }
 
-async function removeResources(contestProblemId: string, kind: ContentKind) {
+async function removeResources(contestProblemId: number, kind: ContentKind) {
   const rows = await prisma.contestResource.findMany({
     where: { contestProblemId, fileType: kind }, select: { id: true, fileUrl: true },
   })
   await prisma.contestResource.deleteMany({ where: { id: { in: rows.map(row => row.id) } } })
   await Promise.all(rows.map(row => {
     const fileId = managedFileId(row.fileUrl)
-    return fileId ? fileService.softDelete(fileId).catch(() => undefined) : Promise.resolve()
+    return fileId ? fileService.softDelete(Number(fileId)).catch(() => undefined) : Promise.resolve()
   }))
 }
 
-async function applyMarkdown(contestProblemId: string, kind: ContentKind, content: string) {
+async function applyMarkdown(contestProblemId: number, kind: ContentKind, content: string) {
   await removeResources(contestProblemId, kind)
   return prisma.contestProblem.update({
     where: { id: contestProblemId },
@@ -90,11 +90,11 @@ async function applyMarkdown(contestProblemId: string, kind: ContentKind, conten
   })
 }
 
-async function applyPdf(contestId: number, contestProblemId: string, kind: ContentKind, fileId: string, fileName: string) {
+async function applyPdf(contestId: number, contestProblemId: number, kind: ContentKind, fileId: number, fileName: string) {
   await removeResources(contestProblemId, kind)
   await prisma.$transaction(async tx => {
     await tx.contestResource.create({ data: {
-      id: crypto.randomUUID(), contestId, contestProblemId, fileName,
+      contestId, contestProblemId, fileName,
       fileType: kind, fileFormat: 'pdf', fileUrl: `/api/files/${fileId}/download`,
       visibleRoles: 'all', uploadedBy: 'system',
     } })
@@ -108,7 +108,7 @@ async function applyPdf(contestId: number, contestProblemId: string, kind: Conte
 }
 
 export async function editContestContentMarkdown(input: {
-  contestId: number; contestProblemId: string; userId: string; kind: ContentKind; content: string
+  contestId: number; contestProblemId: number; userId: number; kind: ContentKind; content: string
 }) {
   const loaded = await requireContext(input.contestId, input.contestProblemId, input.userId, true)
   await applyMarkdown(loaded.contestProblem.id, input.kind, input.content)
@@ -116,12 +116,12 @@ export async function editContestContentMarkdown(input: {
 }
 
 export async function replaceContestContentPdf(input: {
-  contestId: number; contestProblemId: string; userId: string; kind: ContentKind; file?: Express.Multer.File
+  contestId: number; contestProblemId: number; userId: number; kind: ContentKind; file?: Express.Multer.File
 }) {
   const loaded = await requireContext(input.contestId, input.contestProblemId, input.userId, true)
   if (!input.file) fail(400, 'PDF_REQUIRED', '请选择 PDF 文件')
   const uploaded = await fileService.uploadFromMulter(input.file, {
-    category: 'pdf', ownerType: 'contest', ownerId: loaded.contestProblem.id, isPublic: false,
+    category: 'pdf', ownerType: 'contest', ownerId: String(loaded.contestProblem.id), isPublic: false,
   })
   try {
     await applyPdf(loaded.contestProblem.contestId, loaded.contestProblem.id, input.kind, uploaded.id, uploaded.originalName)
@@ -132,7 +132,7 @@ export async function replaceContestContentPdf(input: {
   }
 }
 
-async function managerOptions(contestId: number, contestProblemId: string, userId: string) {
+async function managerOptions(contestId: number, contestProblemId: number, userId: number) {
   const loaded = await requireContext(contestId, contestProblemId, userId, true)
   const organizationId = await activityOrganizationId(loaded.contest)
   const options = await listContentOptions(loaded.contestProblem.problemId, userId, organizationId)
@@ -149,7 +149,7 @@ function selectedOptionKey(kind: ContentKind, loaded: Awaited<ReturnType<typeof 
   return candidates.find(option => option.format === 'pdf' && option.fileId === fileId)?.key || null
 }
 
-export async function getContestContentOptions(contestId: number, contestProblemId: string, userId: string) {
+export async function getContestContentOptions(contestId: number, contestProblemId: number, userId: number) {
   const { loaded, options } = await managerOptions(contestId, contestProblemId, userId)
   return {
     statement: options.statement.map(publicOption),
@@ -163,7 +163,7 @@ export async function getContestContentOptions(contestId: number, contestProblem
   }
 }
 
-async function resolveManagerOption(contestId: number, contestProblemId: string, userId: string, encodedKey: string) {
+async function resolveManagerOption(contestId: number, contestProblemId: number, userId: number, encodedKey: string) {
   const { loaded, options } = await managerOptions(contestId, contestProblemId, userId)
   let key: string
   try { key = decodeURIComponent(encodedKey) } catch { fail(400, 'CONTENT_OPTION_KEY_INVALID', '内容版本参数无效') }
@@ -172,23 +172,23 @@ async function resolveManagerOption(contestId: number, contestProblemId: string,
   return { loaded, option }
 }
 
-export async function previewContestContentOption(contestId: number, contestProblemId: string, userId: string, optionKey: string) {
+export async function previewContestContentOption(contestId: number, contestProblemId: number, userId: number, optionKey: string) {
   const { option } = await resolveManagerOption(contestId, contestProblemId, userId, optionKey)
   return { ...publicOption(option), content: option.content, hasFile: Boolean(option.fileId) }
 }
 
-export async function downloadContestContentOption(contestId: number, contestProblemId: string, userId: string, optionKey: string) {
+export async function downloadContestContentOption(contestId: number, contestProblemId: number, userId: number, optionKey: string) {
   const { option } = await resolveManagerOption(contestId, contestProblemId, userId, optionKey)
   if (!option.fileId) fail(404, 'CONTENT_PDF_NOT_FOUND', 'PDF 不存在')
-  return fileService.download(option.fileId)
+  return fileService.download(Number(option.fileId))
 }
 
 async function applyOption(loaded: Awaited<ReturnType<typeof loadContext>>, kind: ContentKind, option: ContentOption) {
   if (option.format === 'pdf') {
     if (!option.fileId) fail(400, 'CONTENT_SELECTION_INVALID', '所选 PDF 文件不存在')
-    const source = await fileService.download(option.fileId)
+    const source = await fileService.download(Number(option.fileId))
     const copied = await fileService.upload(source.buffer, {
-      category: 'pdf', ownerType: 'contest', ownerId: loaded.contestProblem.id,
+      category: 'pdf', ownerType: 'contest', ownerId: String(loaded.contestProblem.id),
       originalName: source.originalName, mimeType: source.mimeType, isPublic: false,
     })
     await applyPdf(loaded.contestProblem.contestId, loaded.contestProblem.id, kind, copied.id, copied.originalName)
@@ -208,7 +208,7 @@ async function applyOption(loaded: Awaited<ReturnType<typeof loadContext>>, kind
 }
 
 export async function updateContestContentSelection(input: {
-  contestId: number; contestProblemId: string; userId: string; statementOptionKey: string; solutionOptionKey: string
+  contestId: number; contestProblemId: number; userId: number; statementOptionKey: string; solutionOptionKey: string
 }) {
   const { loaded, options } = await managerOptions(input.contestId, input.contestProblemId, input.userId)
   const statement = options.statement.find(option => option.key === input.statementOptionKey)
@@ -220,11 +220,11 @@ export async function updateContestContentSelection(input: {
 }
 
 export async function downloadContestContentFile(input: {
-  contestId: number; contestProblemId: string; userId: string; kind: ContentKind
+  contestId: number; contestProblemId: number; userId: number; kind: ContentKind
 }) {
   const loaded = await requireContext(input.contestId, input.contestProblemId, input.userId)
   if (input.kind === 'solution') {
-    const isAdmin = await canManageContest(input.userId, loaded.contest)
+    const isAdmin = await canManageContest(Number(input.userId), loaded.contest)
     const solutionAllowed = isAdmin || loaded.contest.solutionVisible
       || loaded.contest.status === 'finished' || new Date() > loaded.contest.endTime
     if (!solutionAllowed) fail(403, 'SOLUTION_NOT_VISIBLE', '题解尚未开放')
@@ -232,5 +232,5 @@ export async function downloadContestContentFile(input: {
   const resource = loaded.contestProblem.ContestResource.find(item => item.fileType === input.kind)
   const fileId = managedFileId(resource?.fileUrl)
   if (!fileId) fail(404, 'CONTENT_PDF_NOT_FOUND', 'PDF 不存在')
-  return fileService.download(fileId)
+  return fileService.download(Number(fileId))
 }

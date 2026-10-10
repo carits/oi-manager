@@ -1,6 +1,6 @@
 import type { JwtPayload } from '@oi-manager/shared'
 
-export function hasOrganizationContext(user: JwtPayload | undefined, organizationId: string) {
+export function hasOrganizationContext(user: JwtPayload | undefined, organizationId: number) {
   return Boolean(
     user
     && Boolean(user.organizationId)
@@ -9,7 +9,7 @@ export function hasOrganizationContext(user: JwtPayload | undefined, organizatio
   )
 }
 
-export function hasOrganizationWalletAccess(user: JwtPayload | undefined, organizationId: string) {
+export function hasOrganizationWalletAccess(user: JwtPayload | undefined, organizationId: number) {
   return hasOrganizationContext(user, organizationId) && (user?.organizationRole === 'school_principal' || user?.organizationRole === 'teacher')
 }
 

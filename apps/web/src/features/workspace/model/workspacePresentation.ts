@@ -7,7 +7,7 @@ export function workspaceTitle(workspace: WorkspaceSummary): string {
 export function workspaceSubtitle(workspace: WorkspaceSummary, username: string): string {
   return workspace.type === 'platform' ? '平台管理员' : workspace.type === 'personal' ? username : workspaceRoleLabel(workspace.relationLabel)
 }
-export function isCurrentWorkspace(workspace: WorkspaceSummary, organizationId: string | undefined): boolean {
+export function isCurrentWorkspace(workspace: WorkspaceSummary, organizationId: string | number | undefined): boolean {
   return workspace.type === 'organization'
     ? Boolean(organizationId && workspace.organizationId === organizationId)
     : workspace.type === 'personal' && !organizationId

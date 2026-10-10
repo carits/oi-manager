@@ -5,7 +5,7 @@ import { SubmissionQueryError } from './submission-query.service'
 
 const ALLOWED_VISIBILITY = new Set<BlogVisibility>([BlogVisibility.PRIVATE, BlogVisibility.PLATFORM, BlogVisibility.PUBLIC])
 
-export async function createSubmissionBlogSnapshot(userId: string, submissionId: number, body: any) {
+export async function createSubmissionBlogSnapshot(userId: number, submissionId: number, body: any) {
   const visibility = String(body?.visibility || 'PRIVATE').toUpperCase() as BlogVisibility
   if (!ALLOWED_VISIBILITY.has(visibility)) {
     throw new SubmissionQueryError(422, 'SUBMISSION_SNAPSHOT_VISIBILITY_INVALID', '提交快照只支持仅自己、平台用户或互联网公开')
@@ -24,7 +24,7 @@ export async function createSubmissionBlogSnapshot(userId: string, submissionId:
   const finalized = submission.CurrentJudgeRun?.status === 'FINALIZED'
   if (!finalized || !result) throw new SubmissionQueryError(409, 'SUBMISSION_NOT_FINALIZED', '评测完成后才能创建博客引用快照')
   const problem = submission.problemInternalId ? await prisma.problem.findUnique({
-    where: { id: submission.problemInternalId },
+    where: { id: Number(submission.problemInternalId) },
     select: { title: true, platform: true, problemId: true, libraryScope: true, status: true, visibility: true },
   }) : null
   if (visibility !== BlogVisibility.PRIVATE) {
@@ -53,7 +53,7 @@ export async function createSubmissionBlogSnapshot(userId: string, submissionId:
   }
   const contentHash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
   return prisma.blogSubmissionSnapshot.create({
-    data: { id: crypto.randomUUID(), submissionId, ownerUserId: userId, visibility, includeCode, ...snapshot, contentHash },
+    data: { submissionId, ownerUserId: userId, visibility, includeCode, ...snapshot, contentHash },
     select: {
       id: true, submissionId: true, visibility: true, includeCode: true,
       sourcePlatform: true, sourceProblemId: true, problemTitle: true,

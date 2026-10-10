@@ -27,8 +27,8 @@ export async function contestHomeReadiness(contestId: number, input?: unknown) {
       tx.problemTestSetReplica.findMany({ where: { problemId: { in: problemIds }, slot: 'STABLE' } }),
     ])
     const now = new Date()
-    const blockers: Array<{ judgeId: string | null; problemId: string | null; code: string }> = []
-    const block = (problemId: string | null, judgeId: string | null, code: string) => blockers.push({ problemId, judgeId, code })
+    const blockers: Array<{ judgeId: string | null; problemId: number | null; code: string }> = []
+    const block = (problemId: number | null, judgeId: string | null, code: string) => blockers.push({ problemId, judgeId, code })
     if (!problems.length) block(null, null, 'CONTEST_PROBLEMS_EMPTY')
     const nodeMap = new Map(homes.map(home => [home.judgeId, home.JudgeNode]))
     const knownHomes = new Set(nodeMap.keys())
@@ -49,7 +49,7 @@ export async function contestHomeReadiness(contestId: number, input?: unknown) {
         || problem.testSetGraphHash !== slot.graphHash || problem.testSetJudgeConfigHash !== slot.judgeConfigHash || problem.testSetFencingToken !== slot.fencingToken)) codes.push('CONTEST_STABLE_CAPTURE_MISMATCH')
       const retained = problem.TestSetReader
       if (contest.finalizationStatus !== 'FINALIZED' && (!retained || retained.status !== 'ACTIVE' || retained.problemId !== id || retained.slot !== 'STABLE'
-        || retained.fencingToken !== problem.testSetFencingToken || retained.ownerType !== 'CONTEST_PROBLEM' || retained.ownerId !== problem.id)) codes.push('CONTEST_READER_NOT_RETAINED')
+        || retained.fencingToken !== problem.testSetFencingToken || retained.ownerType !== 'CONTEST_PROBLEM' || retained.ownerId !== String(problem.id))) codes.push('CONTEST_READER_NOT_RETAINED')
       const replica = replicas.find(item => item.judgeId === judgeId && item.problemId === id && item.manifestHash === slot?.datasetManifestHash)
       if (!replica || replica.status !== 'READY' || replica.homeEpoch !== home?.homeEpoch
         || replica.graphHash !== slot?.graphHash || replica.verifiedObjectCount !== replica.expectedObjectCount
@@ -67,10 +67,10 @@ export async function contestHomeReadiness(contestId: number, input?: unknown) {
       const allIds = allHomeProblems.map(home => home.problemId)
       const [queue, occupied, samples, held] = await Promise.all([
         Promise.all([
-          tx.judgeRun.count({ where: { status: 'QUEUED', Submission: { problemInternalId: { in: allIds } } } }),
+          tx.judgeRun.count({ where: { status: 'QUEUED', Submission: { problemInternalId: { in: allIds.map(String) } } } }),
           tx.problemHackAttempt.count({ where: { problemId: { in: allIds }, status: 'queuing' } }),
           tx.problemDataGenerationJob.count({ where: { problemId: { in: allIds }, status: 'queued' } }),
-          tx.candidateEvaluationRun.count({ where: { problemId: { in: allIds }, status: 'queued' } }),
+          tx.candidateEvaluationRun.count({ where: { problemId: { in: allIds.map(String) }, status: 'queued' } }),
           tx.problemJudgeProgramVerificationJob.count({ where: { problemId: { in: allIds }, status: 'queued' } }),
           tx.qualityEvaluationJob.count({ where: { problemId: { in: allIds }, verificationStatus: 'pending' } }),
         ]).then(counts => counts.reduce((total, count) => total + count, 0)),
@@ -85,13 +85,13 @@ export async function contestHomeReadiness(contestId: number, input?: unknown) {
           )::bigint AS total
         `,
         tx.judgeAttempt.findMany({ where: { judgeId, state: { in: ['SUCCEEDED', 'USER_ERROR'] }, finalizedAt: { gte: new Date(now.getTime() - 3_600_000) },
-          JudgeRun: { Submission: { problemInternalId: { in: ids } } } }, orderBy: { finalizedAt: 'desc' }, take: 100,
+          JudgeRun: { Submission: { problemInternalId: { in: ids.map(String) } } } }, orderBy: { finalizedAt: 'desc' }, take: 100,
           select: { startedAt: true, claimedAt: true, finalizedAt: true, homeIdentity: true, JudgeRun: { select: { Submission: { select: { problemInternalId: true } } } } } }),
         tx.problemTestSetReplica.aggregate({ where: { judgeId, reservationState: { in: ['HELD', 'SETTLING'] } }, _sum: { reservedBytes: true } }),
       ])
       const serviceTimesMs = samples.flatMap(sample => {
         const identity = parseExecutionHome(sample.homeIdentity)
-        const sampleHome = homes.find(home => home.problemId === sample.JudgeRun.Submission.problemInternalId)
+        const sampleHome = homes.find(home => home.problemId === Number(sample.JudgeRun.Submission.problemInternalId))
         const start = sample.claimedAt ?? sample.startedAt
         return identity?.connectionId === node.connectionId && identity.processBootId === node.processBootId
           && identity.homeJudgeId === judgeId && identity.homeEpoch === sampleHome?.homeEpoch.toString()
@@ -107,7 +107,7 @@ export async function contestHomeReadiness(contestId: number, input?: unknown) {
       const languages = registeredJudgeLanguages(judgeId, node.connectionId, node.processBootId)
       if (!languages || !plan) block(null, judgeId, 'CONTEST_LANGUAGES_UNASSESSED')
       else if (plan.languages.some(language => !languages.includes(language))) block(null, judgeId, 'CONTEST_LANGUAGE_UNSUPPORTED')
-      const resourceBlockers: Array<{ problemId: string; code: string }> = []
+      const resourceBlockers: Array<{ problemId: number; code: string }> = []
       if (!profile || !plan) block(null, judgeId, 'CONTEST_EXECUTION_RESOURCES_UNASSESSED')
       else for (const problemId of ids) {
         const slot = slots.find(item => item.problemId === problemId)

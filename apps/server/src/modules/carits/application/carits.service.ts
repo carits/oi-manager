@@ -1,7 +1,7 @@
 import { prisma } from '../../../prisma'
 import { hasOrganizationCapability } from '../../authorization/capabilities'
 
-type Account = { id: string; balance: bigint; createdAt: Date; updatedAt: Date }
+type Account = { id: number; balance: bigint; createdAt: Date; updatedAt: Date }
 
 export class CaritsApplicationError extends Error {
   constructor(public readonly statusCode: number, message: string) { super(message) }
@@ -23,7 +23,7 @@ function serializeAccount(account: Account | null) {
       }
 }
 
-async function transactionsFor(accountId?: string) {
+async function transactionsFor(accountId?: number) {
   if (!accountId) return []
   const entries = await prisma.caritsLedgerEntry.findMany({
     where: { accountId, Transaction: { status: 'posted' } },
@@ -41,13 +41,13 @@ async function transactionsFor(accountId?: string) {
   }))
 }
 
-async function requireOrganizationManager(userId: string, organizationId: string) {
+async function requireOrganizationManager(userId: number, organizationId: number) {
   if (!await hasOrganizationCapability(userId, organizationId, 'organization.finance.view', { requireMembership: true })) {
     throw new CaritsApplicationError(403, '无权访问该校园的 Carits币信息')
   }
 }
 
-export async function getPersonalCaritsAccount(userId: string, includeTransactions = false) {
+export async function getPersonalCaritsAccount(userId: number, includeTransactions = false) {
   const account = await prisma.caritsAccount.findUnique({
     where: { userId }, select: { id: true, balance: true, createdAt: true, updatedAt: true },
   })
@@ -59,8 +59,8 @@ export async function getPersonalCaritsAccount(userId: string, includeTransactio
 }
 
 export async function getOrganizationCaritsAccount(
-  userId: string,
-  organizationId: string,
+  userId: number,
+  organizationId: number,
   includeTransactions = false,
 ) {
   await requireOrganizationManager(userId, organizationId)

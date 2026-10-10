@@ -130,7 +130,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
           setLoading(false)
           return
         }
-        router.replace(problemManagementHref(pathPrefix, result.data.id, { newDraft: true }))
+        router.replace(problemManagementHref(pathPrefix, String(result.data.id), { newDraft: true }))
       } catch (error) {
         if (cancelled || contextRef.current !== context) return
         setLoadError(requestErrorMessage(error, '创建结果待确认，请先返回题库核对草稿，避免重复创建'))

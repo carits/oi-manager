@@ -26,7 +26,7 @@ export async function listPlatformContests() {
 
 export async function listContestsForMaintenance(input: {
   publicIds?: number[]
-  teamId?: string
+  teamId?: number
   titlePrefix?: string
   scope?: string
 }) {
@@ -44,7 +44,7 @@ export async function listContestsForMaintenance(input: {
   return contests.map(toContestView)
 }
 
-export async function listTeamContests(teamId: string, scope: string) {
+export async function listTeamContests(teamId: number, scope: string) {
   const contests = await prisma.contest.findMany({
     where: { teamId, scope },
     include: contestInclude,
@@ -82,8 +82,8 @@ export async function findContestForLicense(publicId: number) {
 }
 
 export async function listContestIdsForLicenseScopes(input: {
-  organizationIds: string[]
-  teamIds: string[]
+  organizationIds: number[]
+  teamIds: number[]
 }) {
   if (!input.organizationIds.length && !input.teamIds.length) return []
   const rows = await prisma.contest.findMany({
@@ -99,16 +99,16 @@ export async function listContestIdsForLicenseScopes(input: {
 }
 
 export async function listContestsForDashboard(input: {
-  userId: string
-  teamIds: string[]
+  userId: number
+  teamIds: number[]
   resourceScope: 'campus' | 'personal'
-  organizationId?: string | null
+  organizationId?: number | null
 }) {
   const scopes: Prisma.ContestWhereInput[] = [
     {
       ContestParticipant: {
         some: {
-          userId: input.userId,
+          userId: String(input.userId),
           accessStatus: 'active',
           accessRevokedAt: null,
         },

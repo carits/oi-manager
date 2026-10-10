@@ -19,26 +19,26 @@ problemDataGenerationRouter.post('/:id/data-generation-jobs', authenticate, asyn
     const body = parseContractBody(ProblemContracts.createDataGenerationJob, req.body)
     sendContractData(res, ProblemContracts.createDataGenerationJob, await createDataGenerationJob({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       body: { ...body, contribution: false },
     }), 201)
   } catch (error) { return send(error, res) }
 }))
 
 problemDataGenerationRouter.get('/:id/data-generation-jobs', authenticate, asyncHandler(async (req, res) => {
-  try { sendContractData(res, ProblemContracts.listDataGenerationJobs, await listDataGenerationJobs(req.user!, req.params.id)) }
+  try { sendContractData(res, ProblemContracts.listDataGenerationJobs, await listDataGenerationJobs(req.user!, Number(req.params.id))) }
   catch (error) { return send(error, res) }
 }))
 
 problemDataGenerationRouter.get('/:id/data-generation-jobs/:jobId', authenticate, asyncHandler(async (req, res) => {
-  try { sendContractData(res, ProblemContracts.getDataGenerationJob, await getDataGenerationJob(req.user!, req.params.id, req.params.jobId)) }
+  try { sendContractData(res, ProblemContracts.getDataGenerationJob, await getDataGenerationJob(req.user!, Number(req.params.id), req.params.jobId)) }
   catch (error) { return send(error, res) }
 }))
 
 problemDataGenerationRouter.post('/:id/data-generation-jobs/:jobId/cancel', authenticate, asyncHandler(async (req, res) => {
   try {
     parseContractBody(ProblemContracts.cancelDataGenerationJob, req.body || {})
-    sendContractData(res, ProblemContracts.cancelDataGenerationJob, await cancelDataGenerationJob(req.user!, req.params.id, req.params.jobId))
+    sendContractData(res, ProblemContracts.cancelDataGenerationJob, await cancelDataGenerationJob(req.user!, Number(req.params.id), req.params.jobId))
   } catch (error) { return send(error, res) }
 }))
 

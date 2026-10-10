@@ -47,21 +47,21 @@ async function notificationAccess(user: AuthUser, query: Record<string, unknown>
 async function resolveNotificationRows(
   user: AuthUser,
   rows: Awaited<ReturnType<typeof prisma.userNotification.findMany>>,
-  organizationIds: string[],
+  organizationIds: number[],
   accountView: boolean,
 ) {
   const scope = getResourceScope(user)
   const teamInvitationIds = rows.filter(row => row.type === 'team_invitation').map(row => row.sourceId)
   const joinRequestIds = rows.filter(row => row.type === 'team_join_request').map(row => row.sourceId)
-  const organizationInvitationIds = rows.filter(row => row.type === 'organization_invitation').map(row => row.sourceId)
+  const organizationInvitationIds = rows.filter(row => row.type === 'organization_invitation').map(row => Number(row.sourceId)).filter(Number.isSafeInteger)
   const trainingInvitationIds = rows.filter(row => row.type === 'training_invitation').map(row => row.sourceId)
   const contestInvitationIds = rows.filter(row => row.type === 'contest_invitation').map(row => row.sourceId)
-  const joinApplicationIds = rows.filter(row => row.type === 'organization_join_application_received').map(row => row.sourceId)
-  const creationApplicationIds = rows.filter(row => row.type === 'organization_creation_application_received').map(row => row.sourceId)
+  const joinApplicationIds = rows.filter(row => row.type === 'organization_join_application_received').map(row => Number(row.sourceId)).filter(Number.isSafeInteger)
+  const creationApplicationIds = rows.filter(row => row.type === 'organization_creation_application_received').map(row => Number(row.sourceId)).filter(Number.isSafeInteger)
   const rowOrganizationIds = [...new Set(rows.flatMap(row => {
-    if (row.organizationId) return [row.organizationId]
-    const match = row.contextKey.match(/^organization:(.+)$/)
-    return match ? [match[1]] : []
+    const raw = row.organizationId || row.contextKey.match(/^organization:(.+)$/)?.[1]
+    const value = raw === undefined ? NaN : Number(raw)
+    return Number.isSafeInteger(value) && value > 0 ? [value] : []
   }))]
   const [teamMembers, administratorMemberships, organizationInvitations, trainingInvitations, contestInvitations, joinApplications, creationApplications, organizations] = await Promise.all([
     teamInvitationIds.length || joinRequestIds.length
@@ -97,7 +97,7 @@ async function resolveNotificationRows(
     joinApplicationIds.length ? prisma.organizationJoinApplication.findMany({
       where: {
         id: { in: joinApplicationIds },
-        organizationId: accountView ? { in: organizationIds } : (user.organizationId || '__none__'),
+        organizationId: accountView ? { in: organizationIds } : (user.organizationId || -1),
       }, select: { id: true, status: true },
     }) : [],
     creationApplicationIds.length && user.accountRole === 'super_admin' ? prisma.organizationCreationApplication.findMany({
@@ -131,7 +131,7 @@ async function resolveNotificationRows(
         administratorTeamIds.has(request.teamId) ? [row.id] : []
     }
     if (row.type === 'organization_invitation') {
-      const invitation = organizationInvitationById.get(row.sourceId)
+      const invitation = organizationInvitationById.get(Number(row.sourceId))
       return invitation?.status === 'pending' && (!invitation.expiresAt || invitation.expiresAt > new Date()) ? [row.id] : []
     }
     if (row.type === 'training_invitation') {
@@ -143,10 +143,10 @@ async function resolveNotificationRows(
       return invitation?.status === 'pending' && invitation.expiresAt > new Date() && Boolean(invitation.Contest.endAt && invitation.Contest.endAt > new Date()) ? [row.id] : []
     }
     if (row.type === 'organization_join_application_received') {
-      return joinApplicationById.get(row.sourceId)?.status === 'pending' ? [row.id] : []
+      return joinApplicationById.get(Number(row.sourceId))?.status === 'pending' ? [row.id] : []
     }
     if (row.type === 'organization_creation_application_received') {
-      return creationApplicationById.get(row.sourceId)?.status === 'pending' ? [row.id] : []
+      return creationApplicationById.get(Number(row.sourceId))?.status === 'pending' ? [row.id] : []
     }
     return []
   }))
@@ -163,7 +163,7 @@ async function resolveNotificationRows(
     const organizationId = row.organizationId || row.contextKey.match(/^organization:(.+)$/)?.[1] || null
     return ({
     ...row, organizationId,
-    organizationName: organizationId ? organizationById.get(organizationId) || null : null,
+    organizationName: organizationId ? organizationById.get(Number(organizationId)) || null : null,
     readAt: staleSet.has(row.id) ? markedAt : row.readAt,
     actionable: actionableIds.has(row.id),
     actions: !actionableIds.has(row.id) ? [] : ['organization_invitation', 'team_invitation', 'training_invitation', 'contest_invitation'].includes(row.type)

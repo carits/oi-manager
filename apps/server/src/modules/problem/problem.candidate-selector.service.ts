@@ -54,7 +54,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
       },
     })
     await tx.canonicalSelectionRun.updateMany({
-      where: { problemId: candidate.problemId, status: 'running', selectedCandidateIds: { array_contains: candidate.id } },
+      where: { problemId: String(candidate.problemId), status: 'running', selectedCandidateIds: { array_contains: candidate.id } },
       data: { status: 'promoted', promotedGraphHash: slot.graphHash, finishedAt: new Date() },
     })
     if (candidate.hackAttemptId) {
@@ -156,9 +156,9 @@ export async function maybeAutoSelectCandidate(
     prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: candidate.problemId, slot: 'EVOLVING' } } }),
     loadTestSetSlotSpec(candidate.problemId, 'EVOLVING'),
     prisma.problemCandidatePolicy.upsert({
-      where: { problemId: candidate.problemId },
+      where: { problemId: String(candidate.problemId) },
       update: {},
-      create: { id: crypto.randomUUID(), problemId: candidate.problemId, updatedBy: candidate.createdBy },
+      create: { problemId: String(candidate.problemId), updatedBy: candidate.createdBy },
     }),
   ])
   if (!slot || !spec) return { promoted: false, reason: 'evolving_missing' }
@@ -168,7 +168,7 @@ export async function maybeAutoSelectCandidate(
   }
   if (!override && !dryRun && policy.selectorMode !== 'auto') return { promoted: false, reason: 'observe_mode' }
   const recentPublishes = await prisma.canonicalSelectionRun.count({
-    where: { problemId: candidate.problemId, status: 'promoted', createdAt: { gte: new Date(Date.now() - 60 * 60_000) } },
+    where: { problemId: String(candidate.problemId), status: 'promoted', createdAt: { gte: new Date(Date.now() - 60 * 60_000) } },
   })
   if (!override && !dryRun && recentPublishes >= Math.min(3, policy.maxAutoPublishesPerHour)) {
     return { promoted: false, reason: 'publish_rate_limited' }
@@ -235,8 +235,7 @@ export async function maybeAutoSelectCandidate(
 
   const run = await prisma.canonicalSelectionRun.create({
     data: {
-      id: crypto.randomUUID(),
-      problemId: candidate.problemId,
+      problemId: String(candidate.problemId),
       baseGraphHash: candidate.baseGraphHash!,
       corpusRevisionId: candidate.corpusRevisionId,
       policyRevision: policy.revision,

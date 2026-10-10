@@ -32,7 +32,7 @@ function sendJudgeError(error: unknown, res: any) {
 
 problemJudgeRouter.get('/:id/checker', authenticate, asyncHandler(async (req, res) => {
   try {
-    const data = await listProblemCheckers(req.user!, req.params.id)
+    const data = await listProblemCheckers(req.user!, Number(req.params.id))
     return sendContractData(res, ProblemContracts.listCheckers, data)
   } catch (error) {
     return sendJudgeError(error, res)
@@ -41,7 +41,7 @@ problemJudgeRouter.get('/:id/checker', authenticate, asyncHandler(async (req, re
 
 problemJudgeRouter.get('/:id/checker/:fileName/download', authenticate, asyncHandler(async (req, res) => {
   try {
-    const file = await getProblemCheckerDownload(req.user!, req.params.id, req.params.fileName)
+    const file = await getProblemCheckerDownload(req.user!, Number(req.params.id), req.params.fileName)
     return res.download(file.path, file.fileName)
   } catch (error) {
     return sendJudgeError(error, res)
@@ -52,7 +52,7 @@ problemJudgeRouter.post('/:id/checker', authenticate, problemCheckerUpload.singl
   try {
     const data = await uploadProblemChecker({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       file: req.file,
     })
     return res.json({ success: true, data })
@@ -65,7 +65,7 @@ problemJudgeRouter.post('/:id/checker', authenticate, problemCheckerUpload.singl
 
 problemJudgeRouter.delete('/:id/checker/:checkerId', authenticate, asyncHandler(async (req, res) => {
   try {
-    await deleteProblemChecker(req.user!, req.params.id, req.params.checkerId)
+    await deleteProblemChecker(req.user!, Number(req.params.id), req.params.checkerId)
     return sendContractData(res, ProblemContracts.deleteChecker, {})
   } catch (error) {
     return sendJudgeError(error, res)
@@ -74,7 +74,7 @@ problemJudgeRouter.delete('/:id/checker/:checkerId', authenticate, asyncHandler(
 
 problemJudgeRouter.get('/:id/judge-config', authenticate, asyncHandler(async (req, res) => {
   try {
-    const data = await getProblemJudgeConfig(req.user!, req.params.id)
+    const data = await getProblemJudgeConfig(req.user!, Number(req.params.id))
     return sendContractData(res, ProblemContracts.getJudgeSettings, data)
   } catch (error) {
     return sendJudgeError(error, res)
@@ -85,7 +85,7 @@ problemJudgeRouter.put('/:id/judge-config', authenticate, asyncHandler(async (re
   try {
     const data = await saveProblemJudgeConfig({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       body: parseContractBody(ProblemContracts.saveJudgeSettings, req.body),
     })
     return sendContractData(res, ProblemContracts.saveJudgeSettings, data)

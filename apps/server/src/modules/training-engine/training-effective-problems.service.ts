@@ -18,9 +18,9 @@ const problemInclude = {
 } satisfies Prisma.TrainingSessionProblemInclude
 
 export function resolveEffectiveProblemIdsFromSnapshot(
-  currentRoundId: string | null,
-  groupId: string,
-  assignments: Array<{ roundId: string; groupId: string; sessionProblemId: string; active: boolean; orderIndex: number }>,
+  currentRoundId: number | null,
+  groupId: number,
+  assignments: Array<{ roundId: number; groupId: number; sessionProblemId: number; active: boolean; orderIndex: number }>,
 ) {
   if (!currentRoundId) return []
   return assignments
@@ -30,10 +30,10 @@ export function resolveEffectiveProblemIdsFromSnapshot(
 }
 
 export function resolveFocusProblemIdsFromSnapshot(
-  groupIds: string[],
-  assignments: Array<{ groupId: string; sessionProblemId: string; active: boolean; orderIndex: number }>,
+  groupIds: number[],
+  assignments: Array<{ groupId: number; sessionProblemId: number; active: boolean; orderIndex: number }>,
   targetType: 'ALL' | 'GROUP',
-  targetGroupId?: string | null,
+  targetGroupId?: number | null,
 ) {
   const targets = targetType === 'ALL' ? groupIds : groupIds.filter(id => id === targetGroupId)
   if (!targets.length) return []
@@ -48,8 +48,8 @@ export function resolveFocusProblemIdsFromSnapshot(
 }
 
 export async function resolveEffectiveProblemsForGroup(
-  sessionId: string,
-  groupId: string,
+  sessionId: number,
+  groupId: number,
   client: TrainingDb = prisma,
 ) {
   const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: { currentRoundId: true } })
@@ -63,8 +63,8 @@ export async function resolveEffectiveProblemsForGroup(
 }
 
 export async function resolveCurrentRoundMembership(
-  sessionId: string,
-  participantId: string,
+  sessionId: number,
+  participantId: number,
   client: TrainingDb = prisma,
 ) {
   const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: { currentRoundId: true } })
@@ -81,8 +81,8 @@ export async function resolveCurrentRoundMembership(
 }
 
 export async function resolveEffectiveSessionProblems(
-  sessionId: string,
-  participantId: string,
+  sessionId: number,
+  participantId: number,
   client: TrainingDb = prisma,
 ) {
   const membership = await resolveCurrentRoundMembership(sessionId, participantId, client)
@@ -91,8 +91,8 @@ export async function resolveEffectiveSessionProblems(
 }
 
 export async function reconcileParticipantCurrentProblem(
-  sessionId: string,
-  participantId: string,
+  sessionId: number,
+  participantId: number,
   client: TrainingDb = prisma,
 ) {
   const participant = await client.trainingSessionParticipant.findFirst({

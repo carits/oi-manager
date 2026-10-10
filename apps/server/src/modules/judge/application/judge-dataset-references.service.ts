@@ -31,8 +31,8 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     const problemHashes = new Map<string, Set<string>>(), graphs = new Map<string, Set<string>>()
     for (const replica of replicas) {
       if (!digest(replica.manifestHash) || !digest(replica.graphHash)) uncertain()
-      const values = problemHashes.get(replica.problemId) ?? new Set<string>()
-      values.add(replica.manifestHash); problemHashes.set(replica.problemId, values)
+      const values = problemHashes.get(String(replica.problemId)) ?? new Set<string>()
+      values.add(replica.manifestHash); problemHashes.set(String(replica.problemId), values)
       const key = JSON.stringify([replica.problemId, replica.slot, replica.graphHash])
       const graph = graphs.get(key) ?? new Set<string>(); graph.add(replica.manifestHash); graphs.set(key, graph)
     }
@@ -40,24 +40,27 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     for (const item of inventory) {
       const row = known.get(item.replicaId)
       if (!row || !['missing', 'syncing', 'verifying', 'ready', 'failed', 'corrupted', 'stale'].includes(item.status)
-        || inventoryIds.has(item.replicaId) || row.problemId !== item.problemId || row.slot !== item.slot
+        || inventoryIds.has(item.replicaId) || row.problemId !== Number(item.problemId) || row.slot !== item.slot
         || row.manifestHash !== item.manifestHash) uncertain()
       inventoryIds.add(item.replicaId); inventoryHashes.add(item.manifestHash)
     }
     const protectedHashes = new Set<string>(), objects = new Map<string, { problemId: string; sha256: string }>()
-    const protectHash = (problemId: string, hash: unknown) => {
-      if (!owned.has(problemId) || !digest(hash) || !problemHashes.get(problemId)?.has(hash)) uncertain()
+    const protectHash = (problemId: string | number, hash: unknown) => {
+      const numericProblemId = Number(problemId)
+      if (!owned.has(numericProblemId) || !digest(hash) || !problemHashes.get(String(numericProblemId))?.has(hash)) uncertain()
       protectedHashes.add(hash)
     }
-    const protectGraph = (problemId: string, slot: string, graphHash: unknown) => {
+    const protectGraph = (problemId: string | number, slot: string, graphHash: unknown) => {
       if (!digest(graphHash)) uncertain()
       const values = graphs.get(JSON.stringify([problemId, slot, graphHash]))
       if (!values?.size) uncertain()
       for (const hash of values) protectedHashes.add(hash)
     }
-    const protectObject = (problemId: string, sha256: unknown) => {
-      if (!owned.has(problemId) || !digest(sha256)) uncertain()
-      objects.set(problemId + ':' + sha256, { problemId, sha256 })
+    const protectObject = (problemId: string | number, sha256: unknown) => {
+      const numericProblemId = Number(problemId)
+      if (!owned.has(numericProblemId) || !digest(sha256)) uncertain()
+      const problemKey = String(numericProblemId)
+      objects.set(problemKey + ':' + sha256, { problemId: problemKey, sha256 })
     }
     const slots = await tx.problemTestSetSlot.findMany({ where: { problemId: { in: problemIds } },
       select: { problemId: true, slot: true, datasetManifestHash: true, graphHash: true, fencingToken: true } })
@@ -71,7 +74,7 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
       if (!slot || reader.fencingToken !== slot.fencingToken || !slot.datasetManifestHash) uncertain()
       protectHash(reader.problemId, slot.datasetManifestHash)
     }
-    const runs = await tx.judgeRun.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] }, Submission: { problemInternalId: { in: problemIds } } },
+    const runs = await tx.judgeRun.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] }, Submission: { problemInternalId: { in: problemIds.map(String) } } },
       select: { testSetManifestHash: true, Submission: { select: { problemInternalId: true } } } })
     for (const run of runs) if (run.testSetManifestHash) protectHash(run.Submission.problemInternalId!, run.testSetManifestHash)
     const contests = await tx.contestProblem.findMany({ where: { canonicalProblemId: { in: problemIds }, testSetGraphHash: { not: null },
@@ -84,7 +87,7 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
       if (!writer.datasetManifestHash) continue
       if (!writer.datasetManifest || !await verifyJudgeDatasetManifest(writer.datasetManifest)) uncertain()
       const manifest = writer.datasetManifest as unknown as { problemId: string; slot: string; manifestHash: string; files: Array<{ objectSha256: string }> }
-      if (manifest.problemId !== writer.problemId || manifest.slot !== writer.slot || manifest.manifestHash !== writer.datasetManifestHash) uncertain()
+      if (Number(manifest.problemId) !== writer.problemId || manifest.slot !== writer.slot || manifest.manifestHash !== writer.datasetManifestHash) uncertain()
       // Writer 尚未建立 placement 时，清单可尚未在库存中，SHA 对象仍受保护。
       protectedHashes.add(manifest.manifestHash)
       for (const file of manifest.files) protectObject(writer.problemId, file.objectSha256)
@@ -99,7 +102,7 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     const generation = await tx.problemDataGenerationJob.findMany({ where: { problemId: { in: problemIds }, status: { in: ['queued', 'running', 'finalizing'] } },
       select: { problemId: true, baseTestSetGraphHash: true } })
     for (const job of generation) if (job.baseTestSetGraphHash) protectGraph(job.problemId, 'EVOLVING', job.baseTestSetGraphHash)
-    const candidateRuns = await tx.candidateEvaluationRun.findMany({ where: { problemId: { in: problemIds }, status: { in: ['queued', 'running'] } }, select: { candidateId: true } })
+    const candidateRuns = await tx.candidateEvaluationRun.findMany({ where: { problemId: { in: problemIds.map(String) }, status: { in: ['queued', 'running'] } }, select: { candidateId: true } })
     const candidates = await tx.testcaseCandidate.findMany({ where: { problemId: { in: problemIds },
       OR: [{ status: { notIn: ['PROMOTED', 'REDUNDANT', 'REJECTED', 'FAILED', 'STALE', 'EXPIRED'] } },
         { isProtected: true }, { protectedUntil: { gt: new Date() } },
@@ -127,8 +130,8 @@ export async function collectDatasetReferences(judgeId: string, connectionId: st
     const releasedTaskLeaseIds: string[] = []
     const releasedTaskPins: JudgeDatasetReleasedTaskPin[] = []
     for (const pin of reference.taskPins) {
-      if (!owned.has(pin.problemId) || !replicas.some(row => row.problemId === pin.problemId && row.slot === pin.slot && row.manifestHash === pin.manifestHash)) uncertain()
-      const home = homes.find(home => home.problemId === pin.problemId)
+      if (!owned.has(Number(pin.problemId)) || !replicas.some(row => row.problemId === Number(pin.problemId) && row.slot === pin.slot && row.manifestHash === pin.manifestHash)) uncertain()
+      const home = homes.find(home => home.problemId === Number(pin.problemId))
       if (home && pin.binding?.home.homeJudgeId === judgeId && pin.binding.home.homeEpoch === home.homeEpoch.toString()
         && pin.binding.home.dataVolumeId === reference.dataVolumeId && await originalDatasetClaimEnded(tx, pin)) {
         releasedTaskPins.push({ leaseId: pin.leaseId, problemId: pin.problemId, slot: pin.slot, manifestHash: pin.manifestHash,

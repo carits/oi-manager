@@ -71,29 +71,29 @@ problemSolutionRouter.post('/:problemId/solution-contributions', authenticate, c
   SolutionReviewContracts.createContribution,
   req => createSolutionContribution(
     req.user,
-    req.params.problemId,
+    Number(req.params.problemId),
     parseContractBody(SolutionReviewContracts.createContribution, req.body),
   ),
   201,
 ))
 problemSolutionRouter.get('/:problemId/solution-contributions/me', authenticate, command(
   SolutionReviewContracts.listMyContributions,
-  req => listMySolutionContributions(req.user, req.params.problemId),
+  req => listMySolutionContributions(req.user, Number(req.params.problemId)),
 ))
 problemSolutionRouter.get('/:problemId/solutions', authenticate, command(
   SolutionReviewContracts.listProblemSolutions,
-  req => listProblemSolutions(req.user, req.params.problemId),
+  req => listProblemSolutions(req.user, Number(req.params.problemId)),
 ))
 
 solutionContributionRouter.get('/:id', authenticate, command(
   SolutionReviewContracts.getContribution,
-  req => getSolutionContribution(req.user, req.params.id),
+  req => getSolutionContribution(req.user, Number(req.params.id)),
 ))
 solutionContributionRouter.patch('/:id', authenticate, command(
   SolutionReviewContracts.updateContribution,
   req => updateSolutionContribution(
     req.user,
-    req.params.id,
+    Number(req.params.id),
     parseContractBody(SolutionReviewContracts.updateContribution, req.body),
   ),
 ))
@@ -101,37 +101,37 @@ solutionContributionRouter.post('/:id/submit', authenticate, command(
   SolutionReviewContracts.submitContribution,
   req => {
     parseContractBody(SolutionReviewContracts.submitContribution, req.body)
-    return submitSolutionContribution(req.user, req.params.id, false)
+    return submitSolutionContribution(req.user, Number(req.params.id), false)
   },
 ))
 solutionContributionRouter.post('/:id/resubmit', authenticate, command(
   SolutionReviewContracts.resubmitContribution,
   req => {
     parseContractBody(SolutionReviewContracts.resubmitContribution, req.body)
-    return submitSolutionContribution(req.user, req.params.id, true)
+    return submitSolutionContribution(req.user, Number(req.params.id), true)
   },
 ))
 solutionContributionRouter.post('/:id/verification/refresh', authenticate, command(
   SolutionReviewContracts.refreshVerification,
   req => {
     parseContractBody(SolutionReviewContracts.refreshVerification, req.body)
-    return refreshSolutionVerification(req.user, req.params.id)
+    return refreshSolutionVerification(req.user, Number(req.params.id))
   },
 ))
 
 solutionRouter.get('/:solutionId', authenticate, command(
   SolutionReviewContracts.getSolution,
-  req => getProblemSolution(req.user, req.params.solutionId),
+  req => getProblemSolution(req.user, Number(req.params.solutionId)),
 ))
 solutionRouter.get('/:solutionId/versions/:versionId', authenticate, command(
   SolutionReviewContracts.getSolutionVersion,
-  req => getProblemSolution(req.user, req.params.solutionId, req.params.versionId),
+  req => getProblemSolution(req.user, Number(req.params.solutionId), Number(req.params.versionId)),
 ))
 solutionRouter.post('/:solutionId/corrections', authenticate, command(
   SolutionReviewContracts.createCorrection,
   req => createCorrectionContribution(
     req.user,
-    req.params.solutionId,
+    Number(req.params.solutionId),
     parseContractBody(SolutionReviewContracts.createCorrection, req.body),
   ),
   201,
@@ -146,20 +146,20 @@ solutionReviewRouter.get('/', authenticate, command(
 ))
 solutionReviewRouter.get('/:id/similarity-comparison', authenticate, command(
   SolutionReviewContracts.similarityComparison,
-  req => getSolutionSimilarityComparison(req.user, req.params.id),
+  req => getSolutionSimilarityComparison(req.user, Number(req.params.id)),
 ))
 solutionReviewRouter.post('/:id/reviews', authenticate, command(
   SolutionReviewContracts.recordReview,
   req => recordSolutionReview(
     req.user,
-    req.params.id,
+    Number(req.params.id),
     parseContractBody(SolutionReviewContracts.recordReview, req.body),
   ),
   201,
 ))
 solutionReviewRouter.post('/:id/request-revision', authenticate, command(
   SolutionReviewContracts.requestRevision,
-  req => recordSolutionReview(req.user, req.params.id, {
+  req => recordSolutionReview(req.user, Number(req.params.id), {
     ...parseContractBody(SolutionReviewContracts.requestRevision, req.body),
     decision: 'REQUEST_CHANGES',
   }),
@@ -167,7 +167,7 @@ solutionReviewRouter.post('/:id/request-revision', authenticate, command(
 ))
 solutionReviewRouter.post('/:id/reject', authenticate, command(
   SolutionReviewContracts.rejectContribution,
-  req => recordSolutionReview(req.user, req.params.id, {
+  req => recordSolutionReview(req.user, Number(req.params.id), {
     ...parseContractBody(SolutionReviewContracts.rejectContribution, req.body),
     decision: 'REJECT',
   }),
@@ -177,14 +177,14 @@ solutionReviewRouter.post('/:id/accept', authenticate, command(
   SolutionReviewContracts.acceptContribution,
   req => {
     parseContractBody(SolutionReviewContracts.acceptContribution, req.body)
-    return acceptSolutionContribution(req.user, req.params.id)
+    return acceptSolutionContribution(req.user, Number(req.params.id))
   },
 ))
 solutionReviewRouter.post('/:id/publish', authenticate, command(
   SolutionReviewContracts.publishContribution,
   req => publishSolutionContribution(
     req.user,
-    req.params.id,
+    Number(req.params.id),
     parseContractBody(SolutionReviewContracts.publishContribution, req.body),
   ),
   201,
@@ -193,6 +193,6 @@ solutionReviewRouter.post('/:id/similarity/retry', authenticate, command(
   SolutionReviewContracts.retrySimilarity,
   req => {
     parseContractBody(SolutionReviewContracts.retrySimilarity, req.body)
-    return retrySolutionSimilarity(req.user, req.params.id)
+    return retrySolutionSimilarity(req.user, Number(req.params.id))
   },
 ))

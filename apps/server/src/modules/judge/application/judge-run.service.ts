@@ -19,27 +19,27 @@ import { releaseTestSetReader, resolveSubmissionTestSet } from '../../problem/pr
 export interface CreateQueuedSubmissionOptions {
   runType?: JudgeRunType
   requestedBy?: string | null
-  afterSubmissionCreated?: (tx: Prisma.TransactionClient, submission: { id: number; userId: string; createdAt: Date }) => Promise<void>
+  afterSubmissionCreated?: (tx: Prisma.TransactionClient, submission: { id: number; userId: number; createdAt: Date }) => Promise<void>
 }
 
 export interface ClaimedSubmissionLifecycle {
   home?: JudgeHomeTaskReference
   submissionId: number
   problemInternalId: string
-  trainingSessionProblemId: string | null
+  trainingSessionProblemId: number | null
   testSetSlot: 'STABLE' | 'EVOLVING' | null
   testSetFencingToken: number | null
   testSetGraphHash: string | null
   testSetManifestHash: string | null
-  testSetReaderId: string | null
+  testSetReaderId: number | null
   judgeConfigSnapshot: string | null
   code: string
   language: string
   inputFilename: string | null
   outputFilename: string | null
   ioAdapterVersion: number
-  judgeRunId: string
-  judgeAttemptId: string
+  judgeRunId: number
+  judgeAttemptId: number
   fencingToken: string
 }
 
@@ -104,13 +104,12 @@ export async function createQueuedSubmissionWithRun(
     let submission = await tx.submission.create({
       data: submissionData as Prisma.SubmissionUncheckedCreateInput,
     })
-    const runId = crypto.randomUUID()
-    const attemptId = crypto.randomUUID()
+    const readerOwnerId = crypto.randomUUID()
     const acquired = submission.problemInternalId
       ? await resolveSubmissionTestSet({
-          problemId: submission.problemInternalId,
+          problemId: Number(submission.problemInternalId),
           ownerType: 'JUDGE_RUN',
-          ownerId: runId,
+          ownerId: readerOwnerId,
           slot: submission.testSetSlot || undefined,
           useEvolving: ['training', 'training_engine'].includes(submission.submitScope),
           transaction: tx,
@@ -129,9 +128,8 @@ export async function createQueuedSubmissionWithRun(
         },
       })
     }
-    await tx.judgeRun.create({
+    const run = await tx.judgeRun.create({
       data: {
-        id: runId,
         submissionId: submission.id,
         runNumber: 1,
         runType: options.runType || 'NORMAL',
@@ -148,21 +146,20 @@ export async function createQueuedSubmissionWithRun(
         ioAdapterVersion: submission.ioAdapterVersion,
         trainingScoreGoalIndex: submission.trainingScoreGoalIndex,
         trainingScoreGoalSnapshot: submission.trainingScoreGoalSnapshot ?? undefined,
-        requestedBy: options.requestedBy ?? submission.userId,
+        requestedBy: options.requestedBy ?? String(submission.userId),
       },
     })
-    await tx.judgeAttempt.create({
+    const attempt = await tx.judgeAttempt.create({
       data: {
-        id: attemptId,
-        judgeRunId: runId,
+        judgeRunId: run.id,
         attemptNumber: 1,
         state: 'QUEUED',
         fencingToken: crypto.randomUUID(),
       },
     })
-    await tx.judgeRun.update({ where: { id: runId }, data: { currentAttemptId: attemptId } })
+    await tx.judgeRun.update({ where: { id: run.id }, data: { currentAttemptId: attempt.id } })
     if (options.afterSubmissionCreated) await options.afterSubmissionCreated(tx, submission)
-    return tx.submission.update({ where: { id: submission.id }, data: { currentJudgeRunId: runId } })
+    return tx.submission.update({ where: { id: submission.id }, data: { currentJudgeRunId: run.id } })
   })
 }
 
@@ -170,11 +167,11 @@ export async function createQueuedSubmissionWithRun(
 export async function claimNextQueuedSubmission(judgeId: string, session?: JudgeExecutionSession): Promise<ClaimedSubmissionLifecycle | null> {
   return prisma.$transaction(async tx => {
     for await (const candidate of executionQueueCandidates<{
-      queueId: string
+      queueId: number
       queueTime: Date
       submissionId: number
-      judgeRunId: string
-      judgeAttemptId: string
+      judgeRunId: number
+      judgeAttemptId: number
       fencingToken: string
     }>(tx, Prisma.sql`
       SELECT attempt.id AS "queueId", attempt."createdAt" AS "queueTime",
@@ -292,8 +289,8 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
 /** Finalize exactly the currently owned attempt. JudgeRun is the only local result fact. */
 export async function finalizeOwnedJudgeAttempt(input: {
   submissionId: number
-  judgeRunId: string
-  judgeAttemptId: string
+  judgeRunId: number
+  judgeAttemptId: number
   fencingToken: string
   judgeId: string
   home?: JudgeHomeTaskReference
@@ -414,7 +411,7 @@ export async function finalizeOwnedJudgeAttempt(input: {
 
 async function retryAttemptTransaction(
   tx: Prisma.TransactionClient,
-  input: { submissionId: number; judgeAttemptId?: string; judgeId?: string; reason: string; home?: JudgeHomeTaskReference; session?: JudgeExecutionSession },
+  input: { submissionId: number; judgeAttemptId?: number; judgeId?: string; reason: string; home?: JudgeHomeTaskReference; session?: JudgeExecutionSession },
 ) {
   const submission = await tx.submission.findUnique({
     where: { id: input.submissionId },
@@ -447,10 +444,8 @@ async function retryAttemptTransaction(
       finalizedAt: now,
     },
   })
-  const nextAttemptId = crypto.randomUUID()
-  await tx.judgeAttempt.create({
+  const nextAttempt = await tx.judgeAttempt.create({
     data: {
-      id: nextAttemptId,
       judgeRunId: run.id,
       attemptNumber: attempt.attemptNumber + 1,
       state: 'QUEUED',
@@ -460,7 +455,7 @@ async function retryAttemptTransaction(
   })
   await tx.judgeRun.update({
     where: { id: run.id },
-    data: { currentAttemptId: nextAttemptId, errorMessage: null },
+    data: { currentAttemptId: nextAttempt.id, errorMessage: null },
   })
   return true
 }
@@ -468,7 +463,7 @@ async function retryAttemptTransaction(
 /** Infrastructure retry creates a new immutable Attempt; it never reopens one. */
 export async function retryOwnedJudgeAttempt(input: {
   submissionId: number
-  judgeAttemptId?: string
+  judgeAttemptId?: number
   judgeId?: string
   home?: JudgeHomeTaskReference
   session?: JudgeExecutionSession
@@ -511,7 +506,7 @@ export async function recoverStaleJudgeAttempts(input: {
 async function queueRejudgeRun(
   tx: Prisma.TransactionClient,
   submissionId: number,
-  input: { requestedBy: string; rejudgeBatchId?: string | null; contestId?: number | null },
+  input: { requestedBy: string; rejudgeBatchId?: number | null; contestId?: number | null },
 ) {
   await tx.$queryRaw`SELECT id FROM "Submission" WHERE id = ${submissionId} FOR UPDATE`
   const submission = await tx.submission.findUnique({
@@ -526,19 +521,17 @@ async function queueRejudgeRun(
   if (submission.CurrentJudgeRun && ['QUEUED', 'RUNNING'].includes(submission.CurrentJudgeRun.status)) return false
 
   const latest = await tx.judgeRun.aggregate({ where: { submissionId }, _max: { runNumber: true } })
-  const runId = crypto.randomUUID()
-  const attemptId = crypto.randomUUID()
+  const readerOwnerId = crypto.randomUUID()
   const acquired = await resolveSubmissionTestSet({
-    problemId: submission.problemInternalId,
+    problemId: Number(submission.problemInternalId),
     ownerType: 'JUDGE_RUN',
-    ownerId: runId,
+    ownerId: readerOwnerId,
     slot: submission.testSetSlot || undefined,
     useEvolving: ['training', 'training_engine'].includes(submission.submitScope),
     transaction: tx,
   })
-  await tx.judgeRun.create({
+  const run = await tx.judgeRun.create({
     data: {
-      id: runId,
       submissionId,
       runNumber: (latest._max.runNumber || 0) + 1,
       runType: 'REJUDGE',
@@ -557,19 +550,18 @@ async function queueRejudgeRun(
       requestedBy: input.requestedBy,
     },
   })
-  await tx.judgeAttempt.create({
+  const attempt = await tx.judgeAttempt.create({
     data: {
-      id: attemptId,
-      judgeRunId: runId,
+      judgeRunId: run.id,
       attemptNumber: 1,
       state: 'QUEUED',
       fencingToken: crypto.randomUUID(),
     },
   })
-  await tx.judgeRun.update({ where: { id: runId }, data: { currentAttemptId: attemptId } })
+  await tx.judgeRun.update({ where: { id: run.id }, data: { currentAttemptId: attempt.id } })
   await tx.submission.update({
     where: { id: submissionId },
-    data: { currentJudgeRunId: runId },
+    data: { currentJudgeRunId: run.id },
   })
   return true
 }
@@ -584,10 +576,8 @@ export async function createRejudgeBatch(input: RejudgeRequest) {
     if (input.contestId && input.submissionIds.length > 0) {
       await ensureContestRejudgeBarrierTx(tx, input.contestId)
     }
-    const batchId = crypto.randomUUID()
-    await tx.rejudgeBatch.create({
+    const batch = await tx.rejudgeBatch.create({
       data: {
-        id: batchId,
         contestId: input.contestId || null,
         scopeType: input.scopeType,
         scopePayload: input.scopePayload ?? undefined,
@@ -601,15 +591,15 @@ export async function createRejudgeBatch(input: RejudgeRequest) {
     for (const submissionId of input.submissionIds) {
       if (await queueRejudgeRun(tx, submissionId, {
         requestedBy: input.requestedBy,
-        rejudgeBatchId: batchId,
+        rejudgeBatchId: batch.id,
         contestId: input.contestId,
       })) {
         queuedCount++
       }
     }
     const skippedCount = input.submissionIds.length - queuedCount
-    const batch = await tx.rejudgeBatch.update({
-      where: { id: batchId },
+    const updatedBatch = await tx.rejudgeBatch.update({
+      where: { id: batch.id },
       data: {
         status: 'COMPLETED',
         queuedCount,
@@ -617,6 +607,6 @@ export async function createRejudgeBatch(input: RejudgeRequest) {
         completedAt: new Date(),
       },
     })
-    return { batch, queuedCount, skippedCount }
+    return { batch: updatedBatch, queuedCount, skippedCount }
   })
 }

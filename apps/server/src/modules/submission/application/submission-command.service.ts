@@ -17,10 +17,10 @@ import {
 import { normalizeSubmissionIo, SubmissionIoError } from '../../judge/domain/submission-io'
 
 export interface SubmissionCommandContext {
-  userId: string
+  userId: number
   organizationRole?: 'student' | 'teacher' | 'school_principal' | null
   workspaceScope: string
-  organizationId?: string | null
+  organizationId?: number | null
   isGlobalAdmin: boolean
   authUser: any
 }
@@ -71,7 +71,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
 
   let stable
   try {
-    await ensureInitialTestSetSlots(problem.id, context.userId)
+    await ensureInitialTestSetSlots(problem.id, String(context.userId))
     stable = await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
   } catch (error: any) {
     throw new SubmissionCommandError(409, 'TEST_SET_STABLE_REQUIRED', error.message)
@@ -108,7 +108,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
         organizationId: context.organizationId || null,
         oj: problem.platform,
         problemId: problem.problemId,
-        problemInternalId: problem.id,
+        problemInternalId: String(problem.id),
         language,
         code,
         codeLength: Buffer.byteLength(code, 'utf8'),
@@ -120,7 +120,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
         testSetGraphHash: stable?.graphHash || null,
         judgeConfigHash: stable?.judgeConfigHash || null,
         ...submissionIo,
-        }, { requestedBy: context.userId })
+        }, { requestedBy: String(context.userId) })
       },
     )
   } catch (error) {
@@ -161,7 +161,7 @@ export async function rejudgeLocalCode(context: SubmissionCommandContext, submis
   if (submission.submitScope === 'contest') {
     throw new SubmissionCommandError(409, 'CONTEST_REJUDGE_REQUIRES_MANAGER', '比赛提交必须由比赛管理员统一重新评测')
   }
-  const queued = await rejudgeSubmissionWithRun(submissionId, context.userId)
+  const queued = await rejudgeSubmissionWithRun(submissionId, String(context.userId))
   if (!queued) return { success: false, message: '提交正在排队或评测中，未重复加入队列' }
   logger.info('rejudge_queued', { action: 'rejudge', metadata: { submissionId } })
   return { success: true, message: '已加入评测队列' }

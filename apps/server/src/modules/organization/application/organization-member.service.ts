@@ -8,6 +8,7 @@ import { createContestTx } from '../../contest/contest-command.service'
 import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from '../../contest/application/contest-roster.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import type { OrganizationCapability } from '../../authorization/capabilities'
+import type { Prisma } from '@prisma/client'
 
 export class OrganizationMemberError extends Error {
   constructor(public readonly statusCode: number, message: string, public readonly code?: string) {
@@ -28,6 +29,11 @@ function canManageAllStudents(actor: OrganizationActor) {
 }
 
 function notFound(message: string): never { throw new OrganizationMemberError(404, message) }
+function numericId(value: string, label: string) {
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) badRequest(label + '标识无效')
+  return parsed
+}
 function badRequest(message: string): never { throw new OrganizationMemberError(400, message) }
 function forbidden(message: string): never { throw new OrganizationMemberError(403, message) }
 
@@ -60,17 +66,14 @@ function activityStatus(startTime: Date, endTime: Date) {
 }
 
 async function schoolFor(organizationId: string) {
-  const organization = await prisma.organization.findUnique({
-    where: { id: organizationId },
-    select: { School: true },
-  })
-  if (!organization?.School) notFound('未找到校园资料')
-  return organization.School
+  const school = await prisma.school.findUnique({ where: { id: numericId(organizationId, '组织') } })
+  if (!school) notFound('未找到校园资料')
+  return school
 }
 
 export async function getCampus(actor: OrganizationActor) {
   const school = await schoolFor(actor.organizationId)
-  const organization = await prisma.organization.findUnique({ where: { id: actor.organizationId }, select: { joinPolicy: true } })
+  const organization = await prisma.organization.findUnique({ where: { id: numericId(actor.organizationId, '组织') }, select: { joinPolicy: true } })
   const principal = school.currentPrincipalMembershipId
     ? await prisma.organizationTeacherProfile.findUnique({ where: { membershipId: school.currentPrincipalMembershipId }, select: { name: true, title: true } })
     : null
@@ -106,7 +109,7 @@ export async function updateCampusAnnouncement(actor: OrganizationActor, announc
 
 async function memberTeamIds(actor: OrganizationActor) {
   const members = await prisma.teamMember.findMany({
-    where: { userId: actor.userId, status: 'active', Team: { organizationId: actor.organizationId, scope: 'campus' } },
+    where: { userId: numericId(actor.userId, '用户'), status: 'active', Team: { organizationId: numericId(actor.organizationId, '组织'), scope: 'campus' } },
     select: { teamId: true },
   })
   return members.map(item => item.teamId)
@@ -116,10 +119,10 @@ export async function listOrganizationActivities(actor: OrganizationActor, type:
   const teamIds = await memberTeamIds(actor)
   if (type === 'contest') {
     const contests = await listContestsForDashboard({
-      userId: actor.userId,
+      userId: numericId(actor.userId, '用户'),
       teamIds,
       resourceScope: 'campus',
-      organizationId: actor.organizationId,
+      organizationId: numericId(actor.organizationId, '组织'),
     })
     return contests.map(contest => ({
       id: contest.id, title: contest.title, description: contest.description,
@@ -133,12 +136,12 @@ export async function listOrganizationActivities(actor: OrganizationActor, type:
   if (!teamIds.length) return []
   const assignments = await prisma.assignment.findMany({
     where: {
-      organizationId: actor.organizationId,
+      organizationId: numericId(actor.organizationId, '组织'),
       teamId: { in: teamIds },
       status: { notIn: ['DRAFT', 'CANCELLED', 'ARCHIVED'] },
     },
     orderBy: { openAt: 'desc' },
-    include: { _count: { select: { Problems: true } } },
+    select: { id: true, title: true, description: true, openAt: true, dueAt: true, status: true, teamId: true, createdAt: true, _count: { select: { Problems: true } } },
   })
   return assignments.map(assignment => ({
     id: assignment.id, title: assignment.title, description: assignment.description,
@@ -157,24 +160,24 @@ export async function createOrganizationContest(actor: OrganizationActor, body: 
     badRequest('请填写有效的比赛名称和时间范围')
   }
   const intents = Array.isArray(body.participants)
-    ? body.participants.map((item: any) => ({ userId: String(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
+    ? body.participants.map((item: any) => ({ userId: Number(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
     : []
   try {
-    await validateContestParticipantIntents(actor.userId, { organizationId: actor.organizationId, teamId: null }, intents, body.sourceTeamIds || [])
+    await validateContestParticipantIntents(Number(actor.userId), { organizationId: Number(actor.organizationId), teamId: null }, intents, body.sourceTeamIds || [])
   } catch (error: any) {
     throw new OrganizationMemberError(error.statusCode || 422, error.message || '参赛名单无效', error.code)
   }
   const contest = await prisma.$transaction(async tx => {
     const row = await createContestTx(tx, {
       title, description: typeof body.description === 'string' ? body.description.trim() || null : null,
-      format, scope: 'campus', teamId: null, organizationId: actor.organizationId, startTime, endTime,
-      createdBy: actor.userId, problemIdVisible: Boolean(body.problemIdVisible), solutionVisible: Boolean(body.solutionVisible),
+      format, scope: 'campus', teamId: null, organizationId: Number(actor.organizationId), startTime, endTime,
+      createdBy: String(actor.userId), problemIdVisible: Boolean(body.problemIdVisible), solutionVisible: Boolean(body.solutionVisible),
       includeAdminInRanking: Boolean(body.includeAdminInRanking), status: activityStatus(startTime, endTime),
     })
     await materializeContestParticipantIntents(tx, {
       contestId: row.id,
-      actorUserId: actor.userId,
-      organizationId: actor.organizationId,
+      actorUserId: Number(actor.userId),
+      organizationId: Number(actor.organizationId),
       contestEndAt: row.endTime,
       intents,
     })
@@ -187,16 +190,16 @@ export async function createOrganizationContest(actor: OrganizationActor, body: 
 export async function listOrganizationStudents(actor: OrganizationActor, query: any, page: number, pageSize: number) {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
   const status = ['active', 'disabled'].includes(query.status) ? query.status : undefined
-  const requestedTeacher = typeof query.headTeacherMembershipId === 'string' && query.headTeacherMembershipId ? query.headTeacherMembershipId : undefined
-  const headTeacherMembershipId = canManageAllStudents(actor) ? requestedTeacher : actor.organizationMembershipId
+  const requestedTeacher = typeof query.headTeacherMembershipId === 'string' && query.headTeacherMembershipId ? numericId(query.headTeacherMembershipId, '教师') : undefined
+  const headTeacherMembershipId = canManageAllStudents(actor) ? requestedTeacher : numericId(actor.organizationMembershipId, '成员')
   const school = await schoolFor(actor.organizationId)
-  const teamId = typeof query.teamId === 'string' && query.teamId ? query.teamId : undefined
+  const teamId = typeof query.teamId === 'string' && query.teamId ? numericId(query.teamId, '团队') : undefined
   if (teamId) {
-    const team = await prisma.team.findFirst({ where: { id: teamId, organizationId: actor.organizationId, scope: 'campus' }, select: { id: true } })
+    const team = await prisma.team.findFirst({ where: { id: teamId, organizationId: numericId(actor.organizationId, '组织'), scope: 'campus' }, select: { id: true } })
     if (!team) badRequest('筛选团队不存在或不属于当前学校')
   }
-  const profileWhere = {
-    Membership: { organizationId: actor.organizationId, status: 'active', ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+  const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: 'active', ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
     ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
@@ -206,7 +209,7 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     ...(!grade ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
     include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true } } } } },
   }), grade ? Promise.resolve(0) : prisma.organizationStudentProfile.count({ where: profileWhere })])
-  const teacherIds = [...new Set(profiles.map(item => item.headTeacherMembershipId).filter((id): id is string => Boolean(id)))]
+  const teacherIds = [...new Set(profiles.map(item => item.headTeacherMembershipId).filter((id): id is number => id !== null))]
   const teachers = teacherIds.length ? await prisma.organizationTeacherProfile.findMany({ where: { membershipId: { in: teacherIds } }, select: { membershipId: true, name: true } }) : []
   const names = new Map(teachers.map(item => [item.membershipId, item.name]))
   const rows = profiles.map(profile => ({
@@ -230,7 +233,7 @@ export async function listOrganizationTeachers(actor: OrganizationActor, query: 
   const status = ['active', 'disabled'].includes(query.status) ? query.status : undefined
   const role = ['school_principal', 'teacher'].includes(query.role) ? query.role : undefined
   const profiles = await prisma.organizationTeacherProfile.findMany({
-    where: { Membership: { organizationId: actor.organizationId, status: 'active', ...(role ? { memberRole: role } : {}), ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' } } }, { TeacherProfile: { name: { contains: q, mode: 'insensitive' } } }] } : {}) }, ...(status ? { status } : {}) },
+    where: { Membership: { organizationId: numericId(actor.organizationId, '组织'), status: 'active', ...(role ? { memberRole: role } : {}), ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' } } }, { TeacherProfile: { name: { contains: q, mode: 'insensitive' } } }] } : {}) }, ...(status ? { status } : {}) },
     orderBy: { name: 'asc' }, include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true } } } } },
   })
   const rows = profiles.map(profile => ({ id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name, title: profile.title, email: profile.email, phone: profile.phone, status: profile.status, memberRole: profile.Membership.memberRole, user: profile.Membership.User }))
@@ -238,16 +241,16 @@ export async function listOrganizationTeachers(actor: OrganizationActor, query: 
   return paginatedResponse(rows.slice(start, start + pageSize), rows.length, page, pageSize)
 }
 
-async function validateTeacher(organizationId: string, membershipId?: string | null) {
+async function validateTeacher(organizationId: string, membershipId?: string | number | null) {
   if (!membershipId) return
-  const teacher = await prisma.organizationMembership.findFirst({ where: { id: membershipId, organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal'] } } })
+  const teacher = await prisma.organizationMembership.findFirst({ where: { id: typeof membershipId === 'number' ? membershipId : numericId(membershipId, '教师'), organizationId: numericId(organizationId, '组织'), status: 'active', memberRole: { in: ['teacher', 'school_principal'] } } })
   if (!teacher) badRequest('指定的主教练不存在')
 }
 
 async function studentAccess(actor: OrganizationActor, profileId: string) {
-  const profile = await prisma.organizationStudentProfile.findUnique({ where: { id: profileId }, include: { Membership: true } })
-  if (!profile || profile.Membership.organizationId !== actor.organizationId || profile.Membership.status !== 'active') notFound('学生档案不存在')
-  if (!canManageAllStudents(actor) && profile.headTeacherMembershipId !== actor.organizationMembershipId) forbidden('无权管理该学生')
+  const profile = await prisma.organizationStudentProfile.findUnique({ where: { id: numericId(profileId, '学生') }, include: { Membership: true } })
+  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || profile.Membership.status !== 'active') notFound('学生档案不存在')
+  if (!canManageAllStudents(actor) && profile.headTeacherMembershipId !== numericId(actor.organizationMembershipId, '成员')) forbidden('无权管理该学生')
   return profile
 }
 
@@ -257,14 +260,14 @@ export async function createOrganizationStudent(actor: OrganizationActor, body: 
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!username || !password || !name) badRequest('请填写用户名、密码和姓名')
   if (password.length < 6) badRequest('密码至少 6 位')
-  const headTeacherMembershipId = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? body.headTeacherMembershipId : actor.organizationMembershipId
+  const headTeacherMembershipId = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? numericId(body.headTeacherMembershipId, '教师') : numericId(actor.organizationMembershipId, '成员')
   await validateTeacher(actor.organizationId, headTeacherMembershipId)
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) throw new OrganizationMemberError(409, '用户名已存在')
   return prisma.$transaction(async tx => {
-    const user = await tx.user.create({ data: { id: crypto.randomUUID(), username, passwordHash: await bcrypt.hash(password, 10), role: 'user', avatar: body.avatar || null } })
-    const membership = await tx.organizationMembership.create({ data: { id: crypto.randomUUID(), organizationId: actor.organizationId, userId: user.id, memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date() } })
+    const user = await tx.user.create({ data: { username, passwordHash: await bcrypt.hash(password, 10), role: 'user', avatar: body.avatar || null } })
+    const membership = await tx.organizationMembership.create({ data: { organizationId: numericId(actor.organizationId, '组织'), userId: user.id, memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date() } })
     await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'organization_member', grantedBy: actor.userId })
-    const profile = await tx.organizationStudentProfile.create({ data: { id: crypto.randomUUID(), membershipId: membership.id, name, gender: body.gender || null, enrollmentYear: body.enrollmentYear ? Number(body.enrollmentYear) : null, targetContest: body.targetContest || null, headTeacherMembershipId: headTeacherMembershipId || null, tags: body.tags ? JSON.stringify(body.tags) : null, notes: body.notes || null, avatar: body.avatar || null } })
+    const profile = await tx.organizationStudentProfile.create({ data: { membershipId: membership.id, name, gender: body.gender || null, enrollmentYear: body.enrollmentYear ? Number(body.enrollmentYear) : null, targetContest: body.targetContest || null, headTeacherMembershipId: headTeacherMembershipId || null, tags: body.tags ? JSON.stringify(body.tags) : null, notes: body.notes || null, avatar: body.avatar || null } })
     return { id: profile.id, membershipId: membership.id, userId: user.id }
   })
 }
@@ -305,17 +308,17 @@ export async function archiveOrganizationStudent(actor: OrganizationActor, profi
 }
 
 export async function transferOrganizationPrincipal(actor: OrganizationActor, newPrincipalMembershipId: unknown) {
-  const targetId = typeof newPrincipalMembershipId === 'string' ? newPrincipalMembershipId : ''
+  const targetId = typeof newPrincipalMembershipId === 'string' ? numericId(newPrincipalMembershipId, '负责人') : 0
   if (!targetId || !actor.organizationMembershipId) badRequest('请选择新的学校负责人')
   const [target, school] = await Promise.all([
-    prisma.organizationMembership.findFirst({ where: { id: targetId, organizationId: actor.organizationId, status: 'active', memberRole: 'teacher' }, select: { id: true } }),
-    prisma.school.findFirst({ where: { organizationId: actor.organizationId }, select: { id: true } }),
+    prisma.organizationMembership.findFirst({ where: { id: targetId, organizationId: numericId(actor.organizationId, '组织'), status: 'active', memberRole: 'teacher' }, select: { id: true } }),
+    prisma.school.findFirst({ where: { id: numericId(actor.organizationId, '组织') }, select: { id: true } }),
   ])
   if (!target || !school) badRequest('新负责人必须是当前校园的有效教师')
   await prisma.$transaction(async tx => {
-    await tx.organizationMembership.update({ where: { id: actor.organizationMembershipId! }, data: { memberRole: 'teacher' } })
+    await tx.organizationMembership.update({ where: { id: numericId(actor.organizationMembershipId, '成员') }, data: { memberRole: 'teacher' } })
     await tx.organizationMembership.update({ where: { id: target.id }, data: { memberRole: 'school_principal' } })
-    await syncOrganizationMembershipBaseRole(tx, actor.organizationMembershipId!, 'teacher', { source: 'principal_transfer', grantedBy: actor.userId })
+    await syncOrganizationMembershipBaseRole(tx, numericId(actor.organizationMembershipId, '成员'), 'teacher', { source: 'principal_transfer', grantedBy: actor.userId })
     await syncOrganizationMembershipBaseRole(tx, target.id, 'school_principal', { source: 'principal_transfer', grantedBy: actor.userId })
     await tx.school.update({ where: { id: school.id }, data: { currentPrincipalMembershipId: target.id } })
   })
@@ -330,8 +333,8 @@ export async function createOrganizationTeacher(actor: OrganizationActor, body: 
   if (password.length < 6) badRequest('密码至少 6 位')
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) throw new OrganizationMemberError(409, '用户名已存在')
   return prisma.$transaction(async tx => {
-    const user = await tx.user.create({ data: { id: crypto.randomUUID(), username, passwordHash: await bcrypt.hash(password, 10), role: 'user', avatar: body.avatar || null, email: body.email || null, phone: body.phone || null } })
-    const membership = await tx.organizationMembership.create({ data: { id: crypto.randomUUID(), organizationId: actor.organizationId, userId: user.id, memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date() } })
+    const user = await tx.user.create({ data: { username, passwordHash: await bcrypt.hash(password, 10), role: 'user', avatar: body.avatar || null, email: body.email || null, phone: body.phone || null } })
+    const membership = await tx.organizationMembership.create({ data: { organizationId: numericId(actor.organizationId, '组织'), userId: user.id, memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date() } })
     await syncOrganizationMembershipBaseRole(tx, membership.id, 'teacher', { source: 'organization_member', grantedBy: actor.userId })
     const profile = await tx.organizationTeacherProfile.create({ data: { id: crypto.randomUUID(), membershipId: membership.id, name, email: body.email || null, phone: body.phone || null, title: body.title || null, avatar: body.avatar || null, bio: body.bio || null } })
     return { id: profile.id, membershipId: membership.id, userId: user.id }
@@ -340,7 +343,7 @@ export async function createOrganizationTeacher(actor: OrganizationActor, body: 
 
 async function teacherProfile(actor: OrganizationActor, profileId: string) {
   const profile = await prisma.organizationTeacherProfile.findUnique({ where: { id: profileId }, include: { Membership: true } })
-  if (!profile || profile.Membership.organizationId !== actor.organizationId || profile.Membership.status !== 'active') notFound('教师档案不存在')
+  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || profile.Membership.status !== 'active') notFound('教师档案不存在')
   return profile
 }
 
@@ -364,7 +367,7 @@ export async function updateOrganizationTeacher(actor: OrganizationActor, profil
 export async function setOrganizationTeacherStatus(actor: OrganizationActor, profileId: string, status: unknown) {
   if (!['active', 'disabled'].includes(String(status))) badRequest('状态参数无效')
   const profile = await teacherProfile(actor, profileId)
-  if (profile.Membership.id === actor.organizationMembershipId) badRequest('不能修改自己的状态')
+  if (profile.Membership.id === numericId(actor.organizationMembershipId, '成员')) badRequest('不能修改自己的状态')
   await prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: { status: String(status) } })
 }
 

@@ -39,7 +39,7 @@ teamInvitationsRouter.get('/invitations', authenticate, asyncHandler(async (req,
 
       let invitedByName = '未知'
       if (invite.invitedBy) {
-        invitedByName = await getUserDisplayName(invite.invitedBy, scope === 'personal' ? 'user' : 'teacher', scope, team?.organizationId || undefined)
+        invitedByName = await getUserDisplayName(Number(invite.invitedBy), scope === 'personal' ? 'user' : 'teacher', scope, team?.organizationId || undefined)
       }
 
       return {
@@ -308,7 +308,7 @@ teamInvitationsRouter.post('/invitations/:invitationId/accept', authenticate, as
   const callerType = getMembershipType(user)
   try {
     await processInvitation({
-      invitationId, teamId: invitation.teamId, userId,
+      invitationId, teamId: String(invitation.teamId), userId: String(userId),
       userType: invitation.userType as MemberType,
       operatorType: callerType as MemberType,
       accepted: true,
@@ -316,7 +316,7 @@ teamInvitationsRouter.post('/invitations/:invitationId/accept', authenticate, as
     await notificationService.markSourceRead(userId, team!.scope as any, 'team_invitation', invitationId)
     if (invitation.invitedBy) {
       await notificationService.createInvitationResponse({
-        recipientId: invitation.invitedBy,
+        recipientId: Number(invitation.invitedBy),
         scope: team!.scope as any,
         invitationId,
         teamId: invitation.teamId,
@@ -358,7 +358,7 @@ teamInvitationsRouter.post('/invitations/:invitationId/reject', authenticate, as
   const callerType = getMembershipType(user)
   try {
     await processInvitation({
-      invitationId, teamId: invitation.teamId, userId,
+      invitationId, teamId: String(invitation.teamId), userId: String(userId),
       userType: invitation.userType as MemberType,
       operatorType: callerType as MemberType,
       accepted: false,
@@ -366,7 +366,7 @@ teamInvitationsRouter.post('/invitations/:invitationId/reject', authenticate, as
     await notificationService.markSourceRead(userId, team!.scope as any, 'team_invitation', invitationId)
     if (invitation.invitedBy) {
       await notificationService.createInvitationResponse({
-        recipientId: invitation.invitedBy,
+        recipientId: Number(invitation.invitedBy),
         scope: team!.scope as any,
         invitationId,
         teamId: invitation.teamId,

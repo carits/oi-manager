@@ -3,14 +3,14 @@ import { prisma } from '../../../prisma'
 
 export interface HomeInventoryEvidence {
   judgeId: string
-  problemIds: string[]
+  problemIds: Array<string | number>
   dataVolumeId: string
   connectionId: string
   processBootId: string
   complete: boolean
 }
 export function compareHomeInventory(input: HomeInventoryEvidence[]) {
-  const holders = new Map<string, Set<string>>()
+  const holders = new Map<number, Set<string>>()
   const volumes = new Map<string, Set<string>>()
   const incomplete: string[] = []
   for (const inventory of input) {
@@ -20,7 +20,8 @@ export function compareHomeInventory(input: HomeInventoryEvidence[]) {
     }
     if (!volumes.has(inventory.dataVolumeId)) volumes.set(inventory.dataVolumeId, new Set())
     volumes.get(inventory.dataVolumeId)!.add(inventory.judgeId)
-    for (const problemId of new Set(inventory.problemIds)) {
+    for (const rawProblemId of new Set(inventory.problemIds)) {
+      const problemId = Number(rawProblemId)
       if (!problemId) throw new Error('HOME_INVENTORY_EVIDENCE_INVALID')
       if (!holders.has(problemId)) holders.set(problemId, new Set())
       holders.get(problemId)!.add(inventory.judgeId)
@@ -45,7 +46,7 @@ export async function auditSingleHomeInventory(database: PrismaClient = prisma) 
       } }),
     ])
     const byProblem = new Map(homes.map(home => [home.problemId, home]))
-    const holders = new Map<string, Set<string>>()
+    const holders = new Map<number, Set<string>>()
     for (const row of replicas) {
       if (!holders.has(row.problemId)) holders.set(row.problemId, new Set())
       holders.get(row.problemId)!.add(row.judgeId)

@@ -31,7 +31,7 @@ async function releaseExpiredReportEvidence(now: Date) {
   const batchSize = 100
   const cursor = await readCursor('report_evidence_gc')
   const reports = await prisma.chatReport.findMany({
-    where: { ...(cursor ? { id: { gt: cursor } } : {}), status: { in: ['resolved', 'dismissed'] }, evidenceReleasedAt: null, evidenceHoldUntil: { not: null, lte: now } },
+    where: { ...(cursor ? { id: { gt: Number(cursor) } } : {}), status: { in: ['resolved', 'dismissed'] }, evidenceReleasedAt: null, evidenceHoldUntil: { not: null, lte: now } },
     orderBy: { id: 'asc' }, take: batchSize,
   })
   for (const report of reports) {
@@ -49,7 +49,7 @@ async function releaseExpiredReportEvidence(now: Date) {
       },
     })
   }
-  await advanceCursor('report_evidence_gc', reports.map(report => report.id), batchSize)
+  await advanceCursor('report_evidence_gc', reports.map(report => String(report.id)), batchSize)
   return reports.length
 }
 
@@ -58,7 +58,7 @@ async function collectClearedMessages(now: Date) {
   const batchSize = 100
   const cursor = await readCursor('message_gc')
   const conversations = await prisma.directConversation.findMany({
-    where: { ...(cursor ? { id: { gt: cursor } } : {}), Members: { every: { clearedThroughSeq: { gt: 0 } } }, lastMessageAt: { lt: thirtyDaysAgo } },
+    where: { ...(cursor ? { id: { gt: Number(cursor) } } : {}), Members: { every: { clearedThroughSeq: { gt: 0 } } }, lastMessageAt: { lt: thirtyDaysAgo } },
     include: { Members: { select: { clearedThroughSeq: true } } }, orderBy: { id: 'asc' }, take: batchSize,
   })
   let deleted = 0
@@ -68,7 +68,7 @@ async function collectClearedMessages(now: Date) {
     const removed = await prisma.directMessage.deleteMany({ where: { conversationId: conversation.id, seq: { lte: throughSeq }, createdAt: { lt: thirtyDaysAgo }, Reports: { none: {} } } })
     deleted += removed.count
   }
-  await advanceCursor('message_gc', conversations.map(conversation => conversation.id), batchSize)
+  await advanceCursor('message_gc', conversations.map(conversation => String(conversation.id)), batchSize)
   return { scanned: conversations.length, deleted }
 }
 

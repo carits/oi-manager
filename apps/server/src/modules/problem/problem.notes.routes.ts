@@ -14,10 +14,10 @@ function sendNoteResult(result: any, res: any, contract: typeof ProblemContracts
 }
 
 problemNotesRouter.get('/:id/note', authenticate, asyncHandler(async (req, res) => {
-  return sendNoteResult(await getProblemNote(req.user!, req.params.id), res, ProblemContracts.getNote)
+  return sendNoteResult(await getProblemNote(req.user!, Number(req.params.id)), res, ProblemContracts.getNote)
 }))
 
 problemNotesRouter.put('/:id/note', authenticate, asyncHandler(async (req, res) => {
   const body = parseContractBody(ProblemContracts.saveNote, req.body)
-  return sendNoteResult(await saveProblemNote(req.user!, req.params.id, body.content), res, ProblemContracts.saveNote)
+  return sendNoteResult(await saveProblemNote(req.user!, Number(req.params.id), body.content), res, ProblemContracts.saveNote)
 }))

@@ -14,15 +14,14 @@ export class TeamImportRepository {
    */
   async createTeam(params: {
     name: string
-    organizationId: string
-    leaderId: string
+    organizationId: number
+    leaderId: number
     isPublic: boolean
   }) {
     return prisma.$transaction(async (tx) => {
       // 创建团队
       const team = await tx.team.create({
         data: {
-          id: uuidv4(),
           name: params.name,
           organizationId: params.organizationId,
           scope: 'campus',
@@ -50,7 +49,7 @@ export class TeamImportRepository {
   /**
    * 获取用户平台绑定状态
    */
-  async getUserPlatformBinding(userId: string, platform: string) {
+  async getUserPlatformBinding(userId: number, platform: string) {
     return prisma.userPlatformBinding.findUnique({
       where: {
         userId_platform: {
@@ -64,7 +63,7 @@ export class TeamImportRepository {
   /**
    * 获取团队信息
    */
-  async getTeamById(teamId: string) {
+  async getTeamById(teamId: number) {
     return prisma.team.findUnique({
       where: { id: teamId },
       include: {
@@ -76,7 +75,7 @@ export class TeamImportRepository {
   /**
    * 获取用户管理的团队列表
    */
-  async getTeamsByAdmin(teacherId: string) {
+  async getTeamsByAdmin(teacherId: number) {
     // 获取教师作为管理员的团队
     const adminMembers = await prisma.teamMember.findMany({
       where: {
@@ -103,7 +102,7 @@ export class TeamImportRepository {
   /**
    * 检查用户是否有权限操作团队
    */
-  async checkTeamPermission(teamId: string, teacherId: string): Promise<boolean> {
+  async checkTeamPermission(teamId: number, teacherId: number): Promise<boolean> {
     const member = await prisma.teamMember.findFirst({
       where: {
         teamId,
@@ -120,7 +119,7 @@ export class TeamImportRepository {
    * 创建导入批次
    */
   async createBatch(params: {
-    teamId?: string
+    teamId?: number
     operatorId: string
     platform: ImportPlatform
     rawInput: string
@@ -128,7 +127,6 @@ export class TeamImportRepository {
   }) {
     return prisma.teamMemberImportBatch.create({
       data: {
-        id: crypto.randomUUID(),
         teamId: params.teamId || null,
         operatorId: params.operatorId,
         platform: params.platform,
@@ -143,14 +141,13 @@ export class TeamImportRepository {
    * 批量创建导入明细
    */
   async createImportItems(
-    batchId: string,
+    batchId: number,
     parsedRows: ParsedRow[],
     matchResults: MatchResult[]
   ) {
     const data = parsedRows.map((row, index) => {
       const match = matchResults[index]
       return {
-        id: crypto.randomUUID(),
         batchId,
         lineNumber: row.lineNumber,
         rawUsername: row.rawUsername,
@@ -174,7 +171,7 @@ export class TeamImportRepository {
   /**
    * 获取批次信息
    */
-  async getBatchById(batchId: string) {
+  async getBatchById(batchId: number) {
     return prisma.teamMemberImportBatch.findUnique({
       where: { id: batchId },
       include: {
@@ -190,7 +187,7 @@ export class TeamImportRepository {
   /**
    * 获取批次明细
    */
-  async getBatchItems(batchId: string) {
+  async getBatchItems(batchId: number) {
     return prisma.teamMemberImportItem.findMany({
       where: { batchId },
       orderBy: { lineNumber: 'asc' },
@@ -200,7 +197,7 @@ export class TeamImportRepository {
   /**
    * 更新批次状态
    */
-  async updateBatchStatus(batchId: string, status: string) {
+  async updateBatchStatus(batchId: number, status: string) {
     return prisma.teamMemberImportBatch.update({
       where: { id: batchId },
       data: { status },
@@ -211,7 +208,7 @@ export class TeamImportRepository {
    * 更新批次统计
    */
   async updateBatchStats(
-    batchId: string,
+    batchId: number,
     stats: { successCount: number; skipCount: number; errorCount: number }
   ) {
     return prisma.teamMemberImportBatch.update({
@@ -228,7 +225,7 @@ export class TeamImportRepository {
    * 更新导入项状态
    */
   async updateItemStatus(
-    itemId: string,
+    itemId: number,
     data: {
       matchStatus: string
       processedAt: Date
@@ -245,7 +242,7 @@ export class TeamImportRepository {
   /**
    * 按学生姓名查找学生
    */
-  async findStudentByName(organizationId: string, name: string) {
+  async findStudentByName(organizationId: number, name: string) {
     return prisma.organizationStudentProfile.findFirst({
       where: { name, status: "active", Membership: { organizationId, status: "active", memberRole: "student" } },
       include: { Membership: { include: { User: true } } },
@@ -255,7 +252,7 @@ export class TeamImportRepository {
   /**
    * 查找学生的平台绑定
    */
-  async findStudentPlatformBinding(userId: string, platform: string) {
+  async findStudentPlatformBinding(userId: number, platform: string) {
     return prisma.userPlatformBinding.findUnique({
       where: { userId_platform: { userId, platform } },
     })
@@ -264,7 +261,7 @@ export class TeamImportRepository {
   /**
    * 查找团队内的外部账号
    */
-  async findExternalAccountInTeam(teamId: string, platform: string, username: string) {
+  async findExternalAccountInTeam(teamId: number, platform: string, username: string) {
     return prisma.teamMemberExternalAccount.findUnique({
       where: {
         teamId_platform_platformUsername: {
@@ -302,7 +299,7 @@ export class TeamImportRepository {
   /**
    * 获取团队成员（学生）
    */
-  async getTeamStudentMembers(teamId: string) {
+  async getTeamStudentMembers(teamId: number) {
     const members = await prisma.teamMember.findMany({
       where: { teamId, userType: "student", status: "active" },
       include: { Team: { select: { organizationId: true } } },
@@ -324,8 +321,8 @@ export class TeamImportRepository {
    * 创建外部账号关联
    */
   async createExternalAccount(params: {
-    teamId: string
-    studentProfileId?: string
+    teamId: number
+    studentProfileId?: number
     studentNameSnapshot?: string
     platform: string
     platformUsername: string
@@ -349,7 +346,7 @@ export class TeamImportRepository {
   /**
    * 更新外部账号关联
    */
-  async updateExternalAccount(id: string, data: { studentProfileId?: string; studentNameSnapshot?: string; status?: string }) {
+  async updateExternalAccount(id: string, data: { studentProfileId?: number; studentNameSnapshot?: string; status?: string }) {
     return prisma.teamMemberExternalAccount.update({ where: { id }, data })
   }
 
@@ -357,8 +354,8 @@ export class TeamImportRepository {
    * 创建团队成员邀请
    */
   async createTeamInvite(params: {
-    teamId: string
-    studentId: string
+    teamId: number
+    studentId: number
     invitedBy: string
   }) {
     // 先检查是否已有成员记录
@@ -400,19 +397,19 @@ export class TeamImportRepository {
    */
   async createStudentWithUser(params: {
     name: string
-    organizationId: string
-    headTeacherMembershipId?: string | null
+    organizationId: number
+    headTeacherMembershipId?: number | null
     username: string
     passwordHash: string
   }) {
     return prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { id: uuidv4(), username: params.username, passwordHash: params.passwordHash, role: 'user', status: 'active' } })
+      const user = await tx.user.create({ data: { username: params.username, passwordHash: params.passwordHash, role: 'user', status: 'active' } })
       const membership = await tx.organizationMembership.create({
-        data: { id: uuidv4(), userId: user.id, organizationId: params.organizationId, memberRole: 'student', relationType: 'enrolled', status: 'active' }
+        data: { userId: user.id, organizationId: params.organizationId, memberRole: 'student', relationType: 'enrolled', status: 'active' }
       })
       await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import' })
       const student = await tx.organizationStudentProfile.create({
-        data: { id: uuidv4(), membershipId: membership.id, name: params.name, headTeacherMembershipId: params.headTeacherMembershipId || null }
+        data: { membershipId: membership.id, name: params.name, headTeacherMembershipId: params.headTeacherMembershipId || null }
       })
       return { user, membership, student }
     })
@@ -421,7 +418,7 @@ export class TeamImportRepository {
   /**
    * 获取团队的导入历史
    */
-  async getImportHistory(teamId: string, limit = 10) {
+  async getImportHistory(teamId: number, limit = 10) {
     return prisma.teamMemberImportBatch.findMany({
       where: { teamId },
       orderBy: { createdAt: 'desc' },

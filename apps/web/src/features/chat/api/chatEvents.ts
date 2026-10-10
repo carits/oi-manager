@@ -27,7 +27,7 @@ export function parseChatEventBlock(block: string): ChatEvent | null {
  * EventSource so reconnect cursors and abort handling stay explicit. Browser
  * authentication is cookie-only and no organization identity is copied here.
  */
-export function connectChatEvents(userId: string, onEvent: ChatEventHandler): () => void {
+export function connectChatEvents(userId: string | number, onEvent: ChatEventHandler): () => void {
   const controller = new AbortController()
   const storageKey = `oi-chat-last-event-id:${userId}`
   let lastEventId = typeof window === 'undefined' ? '' : window.sessionStorage.getItem(storageKey) || ''

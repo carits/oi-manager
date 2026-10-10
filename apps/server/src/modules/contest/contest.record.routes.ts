@@ -21,7 +21,7 @@ async function context(req: AuthRequest, res: any) {
   if (!await canAccessContest(userId, contest)) { res.status(403).json({ success: false, message: '无权限' }); return null }
   const notStarted = await requireContestStarted(contest, userId)
   if (notStarted) { res.status(403).json({ success: false, message: notStarted }); return null }
-  return { contestId, userId, userType: await getUserTypeForContest(userId, contestId) }
+  return { contestId, userId: String(userId), userType: await getUserTypeForContest(userId, contestId) }
 }
 
 contestRecordRouter.get('/contests/:id/record', authenticate, asyncHandler(async (req: AuthRequest, res) => {

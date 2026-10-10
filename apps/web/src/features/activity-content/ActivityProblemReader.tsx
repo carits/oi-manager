@@ -14,14 +14,14 @@ export function ActivityProblemReader({
   selectedStatementId, onSelectStatement, resourceUrl, contentState, documentActions, actions,
 }: {
   problems: ActivityProblemSummary[]
-  selectedId?: string | null
-  onSelect: (id: string) => void
+  selectedId?: string | number | null
+  onSelect: (id: string | number) => void
   title: string
   metadata: ActivityMetadataItem[]
   source?: ActivityMetadataItem
   statements: ActivityStatement[]
-  selectedStatementId?: string | null
-  onSelectStatement: (id: string) => void
+  selectedStatementId?: string | number | null
+  onSelectStatement: (id: string | number) => void
   resourceUrl?: (url: string) => string
   contentState?: ReactNode
   documentActions?: (statement: ActivityStatement) => ReactNode

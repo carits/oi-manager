@@ -19,7 +19,7 @@ export class MemberMatchService {
    * @param members  待导入成员列表
    */
   async checkConflicts(
-    organizationId: string,
+    organizationId: number,
     members: MemberInput[]
   ): Promise<MemberValidateResult[]> {
     if (!members.length) return []
@@ -44,12 +44,12 @@ export class MemberMatchService {
       const sameUser = byUsername.get(member.username)
       if (sameUser) {
         const grade = this.calculateGrade({ enrollmentYear: sameUser.enrollmentYear, School: sameUser.Membership.Organization.School })
-        conflicts.push({ type: 'username_same_school', message: '当前校园已有用户 "' + member.username + '"（' + sameUser.name + (grade ? '，' + grade : '') + '）', matchedStudentId: sameUser.Membership.userId, matchedStudentName: sameUser.name, matchedStudentGrade: grade, matchedUsername: member.username })
+        conflicts.push({ type: 'username_same_school', message: '当前校园已有用户 "' + member.username + '"（' + sameUser.name + (grade ? '，' + grade : '') + '）', matchedStudentId: String(sameUser.Membership.userId), matchedStudentName: sameUser.name, matchedStudentGrade: grade, matchedUsername: member.username })
       }
       for (const profile of byName.get(member.studentName) || []) {
         if (profile.Membership.userId === sameUser?.Membership.userId) continue
         const grade = this.calculateGrade({ enrollmentYear: profile.enrollmentYear, School: profile.Membership.Organization.School })
-        conflicts.push({ type: 'name_same_school', message: '当前校园已有学生 "' + profile.name + '"（用户名：' + profile.Membership.User.username + '）' + (grade ? '，' + grade : ''), matchedStudentId: profile.Membership.userId, matchedStudentName: profile.name, matchedStudentGrade: grade, matchedUsername: profile.Membership.User.username })
+        conflicts.push({ type: 'name_same_school', message: '当前校园已有学生 "' + profile.name + '"（用户名：' + profile.Membership.User.username + '）' + (grade ? '，' + grade : ''), matchedStudentId: String(profile.Membership.userId), matchedStudentName: profile.name, matchedStudentGrade: grade, matchedUsername: profile.Membership.User.username })
       }
       return { username: member.username, nickname: member.nickname, studentName: member.studentName, gender: member.gender, conflicts, status: conflicts.length ? 'conflict' : 'clear' }
     })

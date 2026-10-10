@@ -85,7 +85,7 @@ export async function planDatasetReplicas(manifest: JudgeDatasetManifest, writer
   // 放置一经选定就保持稳定；重复扫描和节点重连不能扩散为全节点复制。
   await prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dataset-placement:' + manifest.manifestHash}))`
-    const existing = await tx.problemTestSetReplica.findMany({ where: { problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash } })
+    const existing = await tx.problemTestSetReplica.findMany({ where: { problemId: Number(manifest.problemId), slot: manifest.slot, manifestHash: manifest.manifestHash } })
     if (existing.length) {
       if (writerId) {
         for (const replica of existing) {
@@ -108,18 +108,18 @@ export async function planDatasetReplicas(manifest: JudgeDatasetManifest, writer
       orderBy: { judgeId: 'asc' },
     })
     if (!node) return
-    await tx.problemTestSetReplica.create({ data: { judgeId: node.judgeId, problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash, graphHash: manifest.graphHash, writerId: writerId || null, expectedObjectCount: manifest.objectCount, expectedBytes: BigInt(manifest.totalBytes) } })
+    await tx.problemTestSetReplica.create({ data: { judgeId: node.judgeId, problemId: Number(manifest.problemId), slot: manifest.slot, manifestHash: manifest.manifestHash, graphHash: manifest.graphHash, writerId: writerId || null, expectedObjectCount: manifest.objectCount, expectedBytes: BigInt(manifest.totalBytes) } })
   })
 }
 
-export async function datasetHasReadyReplica(tx: Database, problemId: string, slot: 'STABLE' | 'EVOLVING', manifestHash: string) {
+export async function datasetHasReadyReplica(tx: Database, problemId: number, slot: 'STABLE' | 'EVOLVING', manifestHash: string) {
   return await tx.problemTestSetReplica.count({ where: {
     problemId, slot, manifestHash, status: 'READY', heartbeatAt: { gte: replicaFreshAfter() },
     JudgeNode: { enabled: true, connected: true, draining: false, lastSeenAt: { gte: replicaFreshAfter() }, ...(slot === 'STABLE' ? { allowStable: true } : { allowEvolving: true }) },
   } }) > 0
 }
 
-export async function judgeCanReadDataset(tx: Database, judgeId: string, problemId: string, slot: 'STABLE' | 'EVOLVING', manifestHash: string | null) {
+export async function judgeCanReadDataset(tx: Database, judgeId: string, problemId: number, slot: 'STABLE' | 'EVOLVING', manifestHash: string | null) {
   if (!replicatedJudgeData()) return true
   if (!manifestHash) return false
   return await tx.problemTestSetReplica.count({ where: {
@@ -140,7 +140,7 @@ export async function acceptReplicaStatus(judgeId: string, connectionId: string,
     const node = await tx.judgeNode.findFirst({ where: { judgeId, connectionId, connected: true } })
     if (!node) throw new Error('REPLICA_SESSION_STALE')
     const replica = await tx.problemTestSetReplica.findFirst({ where: { id: item.replicaId, judgeId, manifestHash: item.manifestHash } })
-    if (!replica || item.problemId !== replica.problemId || item.slot !== replica.slot) throw new Error('REPLICA_NOT_OWNED')
+    if (!replica || Number(item.problemId) !== replica.problemId || item.slot !== replica.slot) throw new Error('REPLICA_NOT_OWNED')
     const home = parseExecutionHome(item.home)
     if (replica.homeEpoch !== null) {
       const assigned = await tx.problemJudgeHome.findUnique({ where: { problemId: replica.problemId } })
@@ -178,11 +178,11 @@ export async function dispatchReplicaPlans() {
       continue
     }
     await planDatasetReplicas(manifest)
-    const replicas = await prisma.problemTestSetReplica.findMany({ where: { problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash } })
+    const replicas = await prisma.problemTestSetReplica.findMany({ where: { problemId: Number(manifest.problemId), slot: manifest.slot, manifestHash: manifest.manifestHash } })
     for (const replica of replicas) {
       const connection = connections.get(replica.judgeId)
-      connection?.send({ type: 'dataset_replica_control', payload: { problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash, action: 'activate' } })
-      if (replica.status !== 'READY') connection?.send({ type: 'dataset_sync_plan', payload: { replicaId: replica.id, problemId: manifest.problemId, slot: manifest.slot, manifest } })
+      connection?.send({ type: 'dataset_replica_control', payload: { problemId: Number(manifest.problemId), slot: manifest.slot, manifestHash: manifest.manifestHash, action: 'activate' } })
+      if (replica.status !== 'READY') connection?.send({ type: 'dataset_sync_plan', payload: { replicaId: replica.id, problemId: Number(manifest.problemId), slot: manifest.slot, manifest } })
     }
   }
   for (const connection of connections.values()) if (connection.replicates) connection.send({ type: 'dataset_inventory_request', payload: {} })
@@ -197,7 +197,7 @@ export async function dispatchReplicaPlans() {
     const replicas = await prisma.problemTestSetReplica.findMany({ where: { writerId: writer.id, status: { in: ['PLANNED', 'SYNCING', 'VERIFYING', 'FAILED', 'CORRUPTED'] } } })
     for (const replica of replicas) {
       const connection = connections.get(replica.judgeId)
-      connection?.send({ type: 'dataset_sync_plan', payload: { replicaId: replica.id, problemId: manifest.problemId, slot: manifest.slot, manifest } })
+      connection?.send({ type: 'dataset_sync_plan', payload: { replicaId: replica.id, problemId: Number(manifest.problemId), slot: manifest.slot, manifest } })
     }
   }
 }
@@ -264,9 +264,9 @@ export async function reconcileReplicaInventory(judgeId: string, connectionId: s
     const byId = new Map(placements.map(row => [row.id, row]))
     const byProblem = new Map(homes.map(row => [row.problemId, row]))
     const exact = entries.every(entry => {
-      const row = byId.get(entry.replicaId), home = byProblem.get(entry.problemId)
+      const row = byId.get(entry.replicaId), home = byProblem.get(Number(entry.problemId))
       return row && home && row.homeEpoch === home.homeEpoch && row.status === 'READY'
-        && row.problemId === entry.problemId && row.slot === entry.slot && row.manifestHash === entry.manifestHash
+        && row.problemId === Number(entry.problemId) && row.slot === entry.slot && row.manifestHash === entry.manifestHash
         && row.expectedObjectCount === entry.verifiedObjectCount && row.reservationState === 'RELEASED'
         && row.readyConnectionId === connectionId && row.readyProcessBootId === reference.processBootId
         && row.readyDataVolumeId === reference.dataVolumeId
@@ -295,7 +295,7 @@ export async function markWriterReplicasStale(tx: Database, writerId: string) {
   await tx.problemTestSetReplica.updateMany({ where: { writerId }, data: { status: 'STALE' } })
 }
 
-export async function activateDatasetReplicas(problemId: string, slot: 'STABLE' | 'EVOLVING', manifestHash: string) {
+export async function activateDatasetReplicas(problemId: number, slot: 'STABLE' | 'EVOLVING', manifestHash: string) {
   const replicas = await prisma.problemTestSetReplica.findMany({ where: { problemId, slot } })
   for (const replica of replicas) connections.get(replica.judgeId)?.send({
     type: 'dataset_replica_control', payload: { problemId, slot, manifestHash: replica.manifestHash, action: replica.manifestHash === manifestHash ? 'activate' : 'stale' },
@@ -320,7 +320,7 @@ export async function currentDatasetPlans(judgeId: string, requested: Array<'STA
       continue
     }
     await planDatasetReplicas(manifest)
-    const replica = await prisma.problemTestSetReplica.findUnique({ where: { judgeId_problemId_slot_manifestHash: { judgeId, problemId: slot.problemId, slot: slot.slot, manifestHash: manifest.manifestHash } } })
+    const replica = await prisma.problemTestSetReplica.findUnique({ where: { judgeId_problemId_slot_manifestHash: { judgeId, problemId: Number(slot.problemId), slot: slot.slot, manifestHash: manifest.manifestHash } } })
     if (!replica) continue
     plans.push({ replicaId: replica.id, problemId: slot.problemId, slot: slot.slot, manifest })
   }
@@ -330,22 +330,22 @@ export async function currentDatasetPlans(judgeId: string, requested: Array<'STA
 export async function acceptHomeDatasetQuote(judgeId: string, connectionId: string, input: unknown) {
   const quote = parseJudgeCapacityQuote(input)
   const node = await prisma.judgeNode.findUnique({ where: { judgeId } })
-  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: quote.problemId } })
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: Number(quote.problemId) } })
   if (!node?.connected || !home || home.judgeId !== judgeId || home.homeEpoch.toString() !== quote.homeEpoch
     || node.connectionId !== connectionId || quote.connectionId !== connectionId
     || node.processBootId !== quote.processBootId || node.expectedDataVolumeId !== quote.dataVolumeId
     || quote.expiresAt <= Date.now()) throw new Error('CAPACITY_QUOTE_STALE')
   capacityQuotes.set(quoteKey(judgeId, quote.manifestHash), quote)
   const existing = await prisma.problemTestSetReplica.findFirst({ where: {
-    judgeId, problemId: quote.problemId, manifestHash: quote.manifestHash,
+    judgeId, problemId: Number(quote.problemId), manifestHash: quote.manifestHash,
     reservationState: { in: ['HELD', 'SETTLING'] }, reservationConnectionId: connectionId,
   } })
   if (existing?.reservationToken) await increaseHomeCapacityReservation(existing.reservationToken, quote)
   // Quotes are tied to the latest capacity report. Plan immediately instead of
   // waiting for the next scan, by which time a newer report may stale the quote.
   const [slot, writer] = await Promise.all([
-    prisma.problemTestSetSlot.findFirst({ where: { problemId: quote.problemId, datasetManifestHash: quote.manifestHash }, select: { problemId: true } }),
-    prisma.problemTestSetWriter.findFirst({ where: { problemId: quote.problemId, datasetManifestHash: quote.manifestHash, status: 'REPLICATING' }, select: { id: true } }),
+    prisma.problemTestSetSlot.findFirst({ where: { problemId: Number(quote.problemId), datasetManifestHash: quote.manifestHash }, select: { problemId: true } }),
+    prisma.problemTestSetWriter.findFirst({ where: { problemId: Number(quote.problemId), datasetManifestHash: quote.manifestHash, status: 'REPLICATING' }, select: { id: true } }),
   ])
   if (!slot && !writer) throw new Error('CAPACITY_QUOTE_SOURCE_CHANGED')
   const manifest = await readDatasetManifest(quote.manifestHash)
@@ -353,7 +353,7 @@ export async function acceptHomeDatasetQuote(judgeId: string, connectionId: stri
 }
 
 export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writerId?: string) {
-  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: manifest.problemId } })
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: Number(manifest.problemId) } })
   // 已有题的归属只能来自受控核验；定时同步不能顺便认领旧题。
   if (!home) return
   const node = await prisma.judgeNode.findUnique({ where: { judgeId: home.judgeId } })
@@ -366,7 +366,7 @@ export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writer
     processBootId: node.processBootId, dataVolumeId: node.expectedDataVolumeId,
   }
   const existing = await prisma.problemTestSetReplica.findUnique({ where: {
-    judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: manifest.problemId, slot: manifest.slot, manifestHash: manifest.manifestHash },
+    judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: Number(manifest.problemId), slot: manifest.slot, manifestHash: manifest.manifestHash },
   } })
   if (existing?.status === 'READY' && existing.readyConnectionId === identity.connectionId
     && existing.readyProcessBootId === identity.processBootId && existing.readyDataVolumeId === identity.dataVolumeId
@@ -381,7 +381,7 @@ export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writer
       connection.send({ type: 'capacity_quote_request', payload: { manifest, home: identity } })
       return
     }
-    const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId: manifest.problemId, datasetManifestHash: { not: null } } })
+    const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId: Number(manifest.problemId), datasetManifestHash: { not: null } } })
     const manifests = [manifest]
     for (const slot of slots) if (slot.datasetManifestHash !== manifest.manifestHash)
       manifests.push(await readDatasetManifest(slot.datasetManifestHash!))
@@ -398,7 +398,7 @@ export async function dispatchHomeDataset(manifest: JudgeDatasetManifest, writer
     || replica.reservationDataVolumeId !== identity.dataVolumeId
     || !['HELD', 'SETTLING', 'RELEASED'].includes(replica.reservationState ?? '')) return
   connection.send({ type: 'dataset_sync_plan', payload: {
-    replicaId: replica.id, problemId: manifest.problemId, slot: manifest.slot, manifest, home: identity,
+    replicaId: replica.id, problemId: Number(manifest.problemId), slot: manifest.slot, manifest, home: identity,
     reservationToken: replica.reservationToken, reservedPeakBytes: replica.reservedBytes.toString(),
     operationId: 'sync:' + replica.reservationToken,
   } })
@@ -424,7 +424,7 @@ export async function bootstrapCurrentProblemHome(input: {
     connection?.send({ type: 'dataset_inventory_request', payload: {} })
     throw new Error('HOME_IMPORT_INVENTORY_REQUIRED')
   }
-  const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId: input.problemId },
+  const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId: Number(input.problemId) },
     orderBy: { slot: 'asc' } })
   if (!slots.length || slots.some(slot => !slot.datasetManifestHash)
     || JSON.stringify(slots.map(slot => slot.datasetManifestHash).sort())

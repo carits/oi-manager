@@ -8,12 +8,12 @@ type Db = Prisma.TransactionClient | typeof prisma
 
 async function loadState(db: Db) {
   return db.school.findMany({
-    select: { id: true, name: true, nameKey: true, directoryStatus: true, organizationId: true, createdAt: true, updatedAt: true },
+    select: { id: true, name: true, nameKey: true, directoryStatus: true, createdAt: true, updatedAt: true },
     orderBy: { id: 'asc' },
   })
 }
 
-async function referenceTotals(db: Db, organizationIds: string[]) {
+async function referenceTotals(db: Db, organizationIds: number[]) {
   if (!organizationIds.length) return { memberships: 0, studentProfiles: 0, teacherProfiles: 0, teams: 0, problemLists: 0, problems: 0, submissions: 0, joinApplications: 0, invitations: 0 }
   const membershipWhere = { organizationId: { in: organizationIds } }
   const [memberships, studentProfiles, teacherProfiles, teams, problemLists, problems, submissions, joinApplications, invitations] = await Promise.all([
@@ -33,25 +33,25 @@ async function referenceTotals(db: Db, organizationIds: string[]) {
 function collisionReport(rows: Awaited<ReturnType<typeof loadState>>) {
   const groups = new Map<string, typeof rows>()
   for (const row of rows) {
-    if (classifyHistoricalSchool(row.id) === 'legacy') continue
+    if (classifyHistoricalSchool(String(row.id)) === 'legacy') continue
     const key = normalizeSchoolName(row.name)
     groups.set(key, [...(groups.get(key) || []), row])
   }
   return [...groups.entries()].filter(([, schools]) => schools.length > 1).map(([nameKey, schools]) => ({
     nameKey,
-    schools: schools.map(school => ({ id: school.id, name: school.name, organizationId: school.organizationId })),
+    schools: schools.map(school => ({ id: school.id, name: school.name, organizationId: school.id })),
   }))
 }
 
 export async function inspectSchoolDirectoryStatusMigration() {
   const rows = await loadState(prisma)
   const proposed = new Map<SchoolDirectoryStatus, typeof rows>([['pending', []], ['verified', []], ['hidden', []], ['legacy', []]])
-  for (const row of rows) proposed.get(classifyHistoricalSchool(row.id))!.push(row)
-  const legacyOrganizationIds = proposed.get('legacy')!.map(row => row.organizationId).filter((id): id is string => Boolean(id))
+  for (const row of rows) proposed.get(classifyHistoricalSchool(String(row.id)))!.push(row)
+  const legacyOrganizationIds = proposed.get('legacy')!.map(row => row.id).filter((id): id is number => Number.isInteger(id))
   const collisions = collisionReport(rows)
   return {
-    reportHash: schoolStateHash(rows), total: rows.length,
-    proposed: Object.fromEntries([...proposed.entries()].map(([status, schools]) => [status, { count: schools.length, samples: schools.slice(0, 10).map(school => ({ id: school.id, name: school.name, organizationId: school.organizationId, createdAt: school.createdAt })) }])),
+    reportHash: schoolStateHash(rows.map(row => ({ ...row, id: String(row.id) }))), total: rows.length,
+    proposed: Object.fromEntries([...proposed.entries()].map(([status, schools]) => [status, { count: schools.length, samples: schools.slice(0, 10).map(school => ({ id: school.id, name: school.name, organizationId: school.id, createdAt: school.createdAt })) }])),
     collisionGroupCount: collisions.length,
     collisions: collisions.slice(0, 20),
     collisionGroupsOmitted: Math.max(0, collisions.length - 20),
@@ -63,15 +63,15 @@ export async function applySchoolDirectoryStatusMigration(expectedReportHash: st
   return prisma.$transaction(async tx => {
     await lockSchoolCreation(tx)
     const rows = await loadState(tx)
-    const currentHash = schoolStateHash(rows)
+    const currentHash = schoolStateHash(rows.map(row => ({ ...row, id: String(row.id) })))
     if (!expectedReportHash || expectedReportHash !== currentHash) throw new Error('迁移检查结果已过期，请重新执行 check')
     const collisions = collisionReport(rows)
     if (collisions.length) throw new Error('非隔离学校仍存在标准化重名，本次未修改任何记录')
 
     const changed = { pending: 0, verified: 0, hidden: 0, legacy: 0 }
-    const legacyRows = rows.filter(row => classifyHistoricalSchool(row.id) === 'legacy')
+    const legacyRows = rows.filter(row => classifyHistoricalSchool(String(row.id)) === 'legacy')
     for (const row of rows) {
-      const status = classifyHistoricalSchool(row.id)
+      const status = classifyHistoricalSchool(String(row.id))
       const nameKey = status === 'legacy' ? null : normalizeSchoolName(row.name)
       if (row.directoryStatus === status && row.nameKey === nameKey) continue
       changed[status] += 1
@@ -79,22 +79,22 @@ export async function applySchoolDirectoryStatusMigration(expectedReportHash: st
     if (changed.legacy) {
       await tx.school.updateMany({ where: { id: { in: legacyRows.map(row => row.id) } }, data: { directoryStatus: 'legacy', nameKey: null } })
     }
-    for (const row of rows.filter(row => classifyHistoricalSchool(row.id) !== 'legacy')) {
-      const status = classifyHistoricalSchool(row.id)
+    for (const row of rows.filter(row => classifyHistoricalSchool(String(row.id)) !== 'legacy')) {
+      const status = classifyHistoricalSchool(String(row.id))
       const nameKey = normalizeSchoolName(row.name)
       if (row.directoryStatus === status && row.nameKey === nameKey) continue
       await tx.school.update({ where: { id: row.id }, data: { directoryStatus: status, nameKey } })
     }
     const now = new Date()
-    const legacyOrganizationIds = rows.filter(row => classifyHistoricalSchool(row.id) === 'legacy').map(row => row.organizationId).filter((id): id is string => Boolean(id))
+    const legacyOrganizationIds = rows.filter(row => classifyHistoricalSchool(String(row.id)) === 'legacy').map(row => row.id).filter((id): id is number => Number.isInteger(id))
     const [cancelledApplications, revokedInvitations, readNotifications] = await Promise.all([
       tx.organizationJoinApplication.updateMany({ where: { organizationId: { in: legacyOrganizationIds }, status: 'pending' }, data: { status: 'cancelled', reviewedAt: now } }),
       tx.organizationInvitation.updateMany({ where: { organizationId: { in: legacyOrganizationIds }, status: 'pending' }, data: { status: 'revoked', respondedAt: now } }),
-      tx.userNotification.updateMany({ where: { organizationId: { in: legacyOrganizationIds }, readAt: null, sourceType: { in: ['organization_invitation', 'organization_join_application'] } }, data: { readAt: now } }),
+      tx.userNotification.updateMany({ where: { organizationId: { in: legacyOrganizationIds.map(String) }, readAt: null, sourceType: { in: ['organization_invitation', 'organization_join_application'] } }, data: { readAt: now } }),
     ])
     const references = await referenceTotals(tx, legacyOrganizationIds)
     await tx.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId, action: 'school_directory_status_migration_applied', targetType: 'school_directory',
+      actorUserId: Number(actorUserId), action: 'school_directory_status_migration_applied', targetType: 'school_directory',
       metadata: { reportHash: currentHash, changed, legacyCount: legacyOrganizationIds.length, references, cancelledApplications: cancelledApplications.count, revokedInvitations: revokedInvitations.count, readNotifications: readNotifications.count },
     } })
     return { total: rows.length, changed, legacyCount: legacyOrganizationIds.length, references, cancelledApplications: cancelledApplications.count, revokedInvitations: revokedInvitations.count, readNotifications: readNotifications.count }

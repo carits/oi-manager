@@ -12,10 +12,10 @@ function fail(statusCode: number, message: string, code?: string): never {
   throw new ProblemListApplicationError(statusCode, message, code)
 }
 
-export async function createAssignmentFromProblemList(user: AuthUser, problemListId: string, body: any) {
+export async function createAssignmentFromProblemList(user: AuthUser, problemListId: number, body: any) {
   if (isPersonalContext(user)) fail(403, '个人工作区不能发布校园作业', 'WORKSPACE_MODE_REQUIRED')
 
-  const teamId = typeof body.teamId === 'string' ? body.teamId : ''
+  const teamId = typeof body.teamId === 'string' ? Number(body.teamId) : Number(body.teamId)
   const startTime = typeof body.startTime === 'string' ? body.startTime : ''
   const endTime = typeof body.endTime === 'string' ? body.endTime : ''
   if (!teamId) fail(400, '必须选择团队')
@@ -65,7 +65,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   const entries = problemList.ProblemListSection.flatMap(section => section.ProblemListEntry)
   if (entries.length === 0) fail(400, '题单中没有题目，无法发布')
 
-  for (const entry of entries) await ensureInitialTestSetSlots(entry.problemId, user.userId)
+  for (const entry of entries) await ensureInitialTestSetSlots(entry.problemId, String(user.userId))
   const stableSlots = await prisma.problemTestSetSlot.findMany({
     where: { problemId: { in: entries.map(entry => entry.problemId) }, slot: 'STABLE' },
   })
@@ -117,7 +117,7 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
         assignmentId: assignment.id,
         seq: 1,
         type: 'assignment.created_from_problem_list',
-        actorUserId: user.userId,
+        actorUserId: String(user.userId),
         payload: { problemListId: problemList.id, teamId, problemCount: problemsData.length },
       },
     })

@@ -16,7 +16,7 @@ export class ContestProblemManagementError extends Error {
 export async function addManagedContestProblem(params: {
   contest: any
   user: any
-  problemId: string
+  problemId: number
   alias?: string | null
   points?: number | null
   statementOptionKey?: string
@@ -41,7 +41,6 @@ export async function addManagedContestProblem(params: {
 
   try {
     const result = await prisma.$transaction(tx => createContestProblemTx(tx, contest.id, {
-      id: uuidv4(),
       problemId,
       alias: params.alias || null,
       points: params.points || null,
@@ -57,7 +56,7 @@ export async function addManagedContestProblem(params: {
   }
 }
 
-export async function reorderManagedContestProblems(contestId: number, orders: Array<{ id: string; orderIndex: number }>) {
+export async function reorderManagedContestProblems(contestId: number, orders: Array<{ id: number; orderIndex: number }>) {
   const result = await prisma.$transaction(tx => reorderContestProblemsTx(tx, contestId, orders))
   if (result.conflict === 'scope') {
     throw new ContestProblemManagementError(400, 'INVALID_PROBLEM_SCOPE', '部分题目ID不属于该比赛')
@@ -69,7 +68,7 @@ export async function reorderManagedContestProblems(contestId: number, orders: A
 
 export async function updateManagedContestProblem(
   contestId: number,
-  contestProblemId: string,
+  contestProblemId: number,
   patch: { alias?: string | null; points?: number | null },
 ) {
   const result = await prisma.$transaction(tx => updateContestProblemTx(
@@ -81,7 +80,7 @@ export async function updateManagedContestProblem(
   return result.problem
 }
 
-export async function deleteManagedContestProblem(contestId: number, contestProblemId: string) {
+export async function deleteManagedContestProblem(contestId: number, contestProblemId: number) {
   const result = await prisma.$transaction(tx => deleteContestProblemTx(tx, contestId, contestProblemId))
   if (result.conflict) {
     throw new ContestProblemManagementError(403, 'INVALID_PROBLEM_SCOPE', '题目不属于该比赛')

@@ -3,11 +3,13 @@ import type { AccountRole, OrganizationMembershipRole } from '../../../../packag
 import { prisma } from '../../src/prisma'
 
 const TEST_BCRYPT_ROUNDS = 4
+let fixtureId = 100000 + (process.pid % 1000) * 1000
+function nextFixtureId() { fixtureId += 1; return fixtureId }
 
 interface TestOrganizationMembershipOptions {
   role: OrganizationMembershipRole
-  organizationId?: string
-  headTeacherMembershipId?: string
+  organizationId?: number
+  headTeacherMembershipId?: number
   rating?: number
 }
 
@@ -21,21 +23,21 @@ interface CreateTestUserOptions {
 
 interface CreatedTestUser {
   user: {
-    id: string
+    id: number
     username: string
     passwordHash: string
     accountRole: AccountRole
     status: string
   }
-  userId: string
+  userId: number
   password: string
   accountRole: AccountRole
   organization: {
-    organizationId: string
-    membershipId: string
+    organizationId: number
+    membershipId: number
     role: OrganizationMembershipRole
     teacherProfileId?: string
-    studentProfileId?: string
+    studentProfileId?: number
   } | null
 }
 
@@ -48,11 +50,10 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
     organization,
   } = options
 
-  const userId = crypto.randomUUID()
   const passwordHash = await bcrypt.hash(password, TEST_BCRYPT_ROUNDS)
   const user = await prisma.user.create({
     data: {
-      id: userId,
+      id: nextFixtureId(),
       username: username || `t_${Math.random().toString(36).slice(2, 8)}`,
       passwordHash,
       role: accountRole,
@@ -62,29 +63,33 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
 
   let organizationFixture: CreatedTestUser['organization'] = null
   if (organization) {
-    const organizationId = organization.organizationId || (await createTestSchool()).organizationId!
-    const membershipId = crypto.randomUUID()
-    await prisma.organizationMembership.create({
+    const organizationId = organization.organizationId || (await createTestSchool()).id
+    const membership = await prisma.organizationMembership.create({
       data: {
-        id: membershipId,
+        id: nextFixtureId(),
         organizationId,
         userId: user.id,
         memberRole: organization.role,
         relationType: organization.role === 'student' ? 'enrolled' : 'employee',
         status: 'active',
         joinedAt: new Date(),
-        RoleAssignments: {
-          create: { id: crypto.randomUUID(), roleKey: organization.role, source: 'test_fixture' },
-        },
+      },
+    })
+    await prisma.organizationMembershipRole.create({
+      data: {
+        membershipId: membership.id,
+        roleKey: organization.role,
+        source: 'test_fixture',
       },
     })
 
+    const membershipId = membership.id
     let teacherProfileId: string | undefined
     let studentProfileId: string | undefined
     if (organization.role === 'student') {
       const profile = await prisma.organizationStudentProfile.create({
         data: {
-          id: crypto.randomUUID(),
+          id: nextFixtureId(),
           membershipId,
           name: 'Test student',
           rating: organization.rating ?? 1200,
@@ -105,7 +110,7 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
       teacherProfileId = profile.id
       if (organization.role === 'school_principal') {
         await prisma.school.update({
-          where: { organizationId },
+          where: { id: organizationId },
           data: { currentPrincipalMembershipId: membershipId },
         })
       }
@@ -135,32 +140,29 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
   }
 }
 
-export async function createTestSchool(options: { name?: string; principalMembershipId?: string } = {}) {
-  const idSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const organizationId = `org-test-${idSuffix}`
-  const schoolId = `school-test-${idSuffix}`
-  const name = options.name || `测试学校_${idSuffix}`
+export async function createTestSchool(options: { name?: string; principalMembershipId?: number } = {}) {
+  const idSuffix = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8)
+  const name = options.name || '\u6d4b\u8bd5\u5b66\u6821_' + idSuffix
 
-  await prisma.organization.create({
-    data: { id: organizationId, name, type: 'school', status: 'active' },
+  const organization = await prisma.organization.create({
+    data: { id: nextFixtureId(), name, type: 'school', status: 'active' },
   })
   const school = await prisma.school.create({
-    data: { id: schoolId, name, organizationId, status: 'active', directoryStatus: 'verified' },
+    data: { id: organization.id, name, status: 'active', directoryStatus: 'verified' },
   })
-
-  if (options.principalMembershipId) {
-    return prisma.school.update({
-      where: { id: school.id },
-      data: { currentPrincipalMembershipId: options.principalMembershipId },
-    })
-  }
-  return school
+  const persistedSchool = options.principalMembershipId
+    ? await prisma.school.update({
+        where: { id: school.id },
+        data: { currentPrincipalMembershipId: options.principalMembershipId },
+      })
+    : school
+  return { ...persistedSchool, organizationId: persistedSchool.id }
 }
 
 export async function createTestSchoolWithPrincipal(schoolName?: string) {
   const school = await createTestSchool({ name: schoolName })
   const principalUser = await createTestUser({
-    organization: { role: 'school_principal', organizationId: school.organizationId! },
+    organization: { role: 'school_principal', organizationId: school.id },
   })
   return {
     school,
@@ -175,8 +177,8 @@ export async function createTestSchoolWithPrincipal(schoolName?: string) {
 
 export async function createTestTeam(options: {
   name?: string
-  organizationId: string | null
-  ownerId?: string
+  organizationId: number | null
+  ownerId?: number
   ownerType?: 'teacher' | 'student' | 'user'
   isPublic?: boolean
   scope?: 'campus' | 'personal'
@@ -191,7 +193,6 @@ export async function createTestTeam(options: {
   } = options
   const team = await prisma.team.create({
     data: {
-      id: `team_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name: name || `测试团队_${Date.now()}`,
       organizationId,
       scope,

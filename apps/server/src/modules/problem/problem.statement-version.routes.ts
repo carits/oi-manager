@@ -42,7 +42,7 @@ problemStatementVersionRouter.get('/:id/statement-versions', authenticate, async
     const query = parseContractQuery(ProblemContracts.listStatementVersions, req.query)
     const data = await listProblemStatementVersions({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(Number(req.params.id)),
       pageValue: query.page,
       pageSizeValue: query.pageSize,
     })
@@ -56,8 +56,8 @@ problemStatementVersionRouter.get('/:id/statement-versions/:versionId', authenti
   try {
     const data = await getProblemStatementVersion(
       req.user!,
-      req.params.id,
-      req.params.versionId,
+      Number(Number(req.params.id)),
+      Number(req.params.versionId),
     )
     return sendContractData(res, ProblemContracts.getStatementVersion, data)
   } catch (error) {
@@ -70,7 +70,7 @@ problemStatementVersionRouter.post('/:id/statement-versions', authenticate, asyn
     const body = parseContractBody(ProblemContracts.createStatementVersion, req.body)
     const data = await createProblemStatementVersion({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(Number(req.params.id)),
       body,
     })
     return sendContractData(res, ProblemContracts.createStatementVersion, data, 201)
@@ -84,8 +84,8 @@ problemStatementVersionRouter.put('/:id/statement-versions/:versionId/content', 
     const body = parseContractBody(ProblemContracts.updateStatementVersionContent, req.body)
     const data = await updateProblemStatementMarkdown({
       user: req.user!,
-      problemId: req.params.id,
-      versionId: req.params.versionId,
+      problemId: Number(Number(req.params.id)),
+      versionId: Number(req.params.versionId),
       content: body.content,
       title: body.title,
     })
@@ -100,8 +100,8 @@ problemStatementVersionRouter.patch('/:id/statement-versions/:versionId', authen
     const body = parseContractBody(ProblemContracts.updateStatementVersionMetadata, req.body)
     const data = await updateProblemStatementMetadata({
       user: req.user!,
-      problemId: req.params.id,
-      versionId: req.params.versionId,
+      problemId: Number(Number(req.params.id)),
+      versionId: Number(req.params.versionId),
       body,
     })
     return sendContractData(res, ProblemContracts.updateStatementVersionMetadata, data)
@@ -114,8 +114,8 @@ problemStatementVersionRouter.post('/:id/statement-versions/:versionId/pdf', aut
   try {
     const data = await replaceProblemStatementPdf({
       user: req.user!,
-      problemId: req.params.id,
-      versionId: req.params.versionId,
+      problemId: Number(Number(req.params.id)),
+      versionId: Number(req.params.versionId),
       title: req.body?.title,
       file: req.file,
     })
@@ -131,8 +131,8 @@ problemStatementVersionRouter.get('/:id/statement-versions/:versionId/file', aut
   try {
     const file = await downloadProblemStatementVersion({
       user: req.user!,
-      problemId: req.params.id,
-      versionId: req.params.versionId,
+      problemId: Number(Number(req.params.id)),
+      versionId: Number(req.params.versionId),
     })
     return sendInlineFile(res, file)
   } catch (error) {
@@ -144,8 +144,8 @@ problemStatementVersionRouter.delete('/:id/statement-versions/:versionId', authe
   try {
     await deleteProblemStatementVersion({
       user: req.user!,
-      problemId: req.params.id,
-      versionId: req.params.versionId,
+      problemId: Number(Number(req.params.id)),
+      versionId: Number(req.params.versionId),
     })
     return sendContractData(res, ProblemContracts.deleteStatementVersion, {})
   } catch (error) {

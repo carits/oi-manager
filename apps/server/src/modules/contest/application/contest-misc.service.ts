@@ -46,14 +46,14 @@ function extractManagedFileId(fileUrl: string | null | undefined): string | null
   return null
 }
 
-function contestFileUrl(contestId: number, contestProblemId: string, fileUrl: string | null | undefined) {
+function contestFileUrl(contestId: number, contestProblemId: number, fileUrl: string | null | undefined) {
   const fileId = extractManagedFileId(fileUrl)
   return fileId
     ? `/api/contests/${contestId}/problems/${contestProblemId}/files/${fileId}`
     : fileUrl ?? null
 }
 
-function rewriteContestFileUrls(contestId: number, contestProblemId: string, content: string) {
+function rewriteContestFileUrls(contestId: number, contestProblemId: number, content: string) {
   let rewritten = content
   for (const pattern of managedFilePatterns) {
     pattern.lastIndex = 0
@@ -63,7 +63,7 @@ function rewriteContestFileUrls(contestId: number, contestProblemId: string, con
   return rewritten
 }
 
-async function requireAccessibleContest(id: number, userId: string, hidden = false) {
+async function requireAccessibleContest(id: number, userId: number, hidden = false) {
   const contest = (await findContestForAccess(id))?.contest || null
   if (!contest || !await canAccessContest(userId, contest)) {
     fail(hidden ? 404 : contest ? 403 : 404, hidden ? 'RESOURCE_NOT_FOUND' : contest ? 'TRAINING_ACCESS_DENIED' : 'TRAINING_NOT_FOUND', hidden ? '资源不存在' : contest ? '无权限' : '训练不存在')
@@ -72,19 +72,20 @@ async function requireAccessibleContest(id: number, userId: string, hidden = fal
 }
 
 export async function getContestOverview(id: number, userId: string) {
+  const numericUserId = Number(userId)
   const contest = (await findContestForOverview(id))?.contest || null
   if (!contest) fail(404, 'TRAINING_NOT_FOUND', '训练不存在')
-  if (!await canAccessContest(userId, contest)) fail(403, 'TRAINING_ACCESS_DENIED', '无权查看该训练')
+  if (!await canAccessContest(numericUserId, contest)) fail(403, 'TRAINING_ACCESS_DENIED', '无权查看该训练')
 
   const status = await synchronizeContestStatus(id, contest, new Date())
-  const isAdmin = await canManageContest(userId, contest)
+  const isAdmin = await canManageContest(numericUserId, contest)
   const canSeeProblems = status !== 'upcoming' || isAdmin
   const submissions = canSeeProblems
     ? await prisma.submission.findMany({
         where: {
           submitScope: 'contest',
           canonicalContestId: (contest as any).canonicalContestId,
-          userId,
+          userId: numericUserId,
         },
         select: {
           canonicalContestProblemId: true, oj: true, problemId: true,
@@ -193,8 +194,9 @@ export async function getContestOverview(id: number, userId: string) {
 }
 
 export async function getContestSolutions(id: number, userId: string) {
-  const contest = await requireAccessibleContest(id, userId)
-  const isAdmin = await canManageContest(userId, contest)
+  const numericUserId = Number(userId)
+  const contest = await requireAccessibleContest(id, numericUserId)
+  const isAdmin = await canManageContest(numericUserId, contest)
   if (!(isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime)) return {}
   const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return {}
@@ -237,8 +239,9 @@ export async function getContestSolutions(id: number, userId: string) {
 }
 
 export async function getContestAttachments(id: number, userId: string) {
-  const contest = await requireAccessibleContest(id, userId)
-  const notStarted = await requireContestStarted(contest, userId)
+  const numericUserId = Number(userId)
+  const contest = await requireAccessibleContest(id, numericUserId)
+  const notStarted = await requireContestStarted(contest, numericUserId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
   const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return {}
@@ -250,7 +253,7 @@ export async function getContestAttachments(id: number, userId: string) {
     },
     orderBy: { orderIndex: 'asc' },
   })
-  const isAdmin = await canManageContest(userId, contest)
+  const isAdmin = await canManageContest(numericUserId, contest)
   const hideIdentity = shouldHideContestProblemSource(contest, isAdmin)
   return Object.fromEntries(problems.map(item => [item.id, [
     ...item.ContestResource.map((file, index) => ({
@@ -266,67 +269,75 @@ export async function getContestAttachments(id: number, userId: string) {
 }
 
 export async function getContestProblemSolution(id: number, contestProblemId: string, userId: string) {
-  const contest = await requireAccessibleContest(id, userId)
-  const isAdmin = await canManageContest(userId, contest)
+  const numericContestProblemId = Number(contestProblemId)
+  if (!Number.isInteger(numericContestProblemId) || numericContestProblemId <= 0) return { data: null }
+  const numericUserId = Number(userId)
+  const contest = await requireAccessibleContest(id, numericUserId)
+  const isAdmin = await canManageContest(numericUserId, contest)
   const showSolution = isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime
   if (!showSolution) return { data: null, message: '题解将在比赛结束后显示' }
   const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return { data: null }
   const item = await prisma.contestProblem.findFirst({
-    where: { id: contestProblemId, contestId: contestRow.id },
+    where: { id: numericContestProblemId, contestId: contestRow.id },
     include: { ContestResource: true, CanonicalProblem: { include: { ProblemStatement: { where: { type: 'solution', isVisible: true }, orderBy: { createdAt: 'asc' }, take: 1 } } } },
   })
   if (!item) return { data: null }
   const resource = item.ContestResource.find(file => file.fileType === 'solution')
   if (item.solutionType !== 'none') return { data: {
-    content: item.solutionMarkdown ? rewriteContestFileUrls(id, contestProblemId, item.solutionMarkdown) : '',
-    solutionType: item.solutionType, fileUrl: resource?.fileUrl ? contestFileUrl(id, contestProblemId, resource.fileUrl) : null,
+    content: item.solutionMarkdown ? rewriteContestFileUrls(id, numericContestProblemId, item.solutionMarkdown) : '',
+    solutionType: item.solutionType, fileUrl: resource?.fileUrl ? contestFileUrl(id, numericContestProblemId, resource.fileUrl) : null,
     source: 'contest',
   } }
   const problem = item.CanonicalProblem
   if (problem?.solutionType !== 'none' && problem?.solutionMarkdown) return { data: {
-    content: rewriteContestFileUrls(id, contestProblemId, problem.solutionMarkdown), solutionType: problem.solutionType,
-    solutionPdfUrl: contestFileUrl(id, contestProblemId, problem.solutionPdfUrl), source: 'problem',
+    content: rewriteContestFileUrls(id, numericContestProblemId, problem.solutionMarkdown), solutionType: problem.solutionType,
+    solutionPdfUrl: contestFileUrl(id, numericContestProblemId, problem.solutionPdfUrl), source: 'problem',
   } }
   const solution = problem?.ProblemStatement[0]
   return { data: solution?.content ? {
-    content: rewriteContestFileUrls(id, contestProblemId, solution.content), format: solution.format,
-    language: solution.language, fileUrl: contestFileUrl(id, contestProblemId, solution.fileUrl), source: 'problem',
+    content: rewriteContestFileUrls(id, numericContestProblemId, solution.content), format: solution.format,
+    language: solution.language, fileUrl: contestFileUrl(id, numericContestProblemId, solution.fileUrl), source: 'problem',
   } : null }
 }
 
 export async function getContestProblemAttachments(id: number, contestProblemId: string, userId: string) {
-  const contest = await requireAccessibleContest(id, userId)
-  const notStarted = await requireContestStarted(contest, userId)
+  const numericContestProblemId = Number(contestProblemId)
+  if (!Number.isInteger(numericContestProblemId) || numericContestProblemId <= 0) return []
+  const numericUserId = Number(userId)
+  const contest = await requireAccessibleContest(id, numericUserId)
+  const notStarted = await requireContestStarted(contest, numericUserId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
   const contestRow = await prisma.contest.findUnique({ where: { id: id }, select: { id: true } })
   if (!contestRow) return []
   const item = await prisma.contestProblem.findFirst({
-    where: { id: contestProblemId, contestId: contestRow.id },
+    where: { id: numericContestProblemId, contestId: contestRow.id },
     include: { ContestResource: { where: { fileType: { notIn: ['statement', 'solution'] } } }, CanonicalProblem: { include: { ProblemAttachment: { orderBy: { uploadedAt: 'desc' } } } } },
   })
   if (!item) return []
   return [
-    ...item.ContestResource.map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, contestProblemId, file.fileUrl), fileSize: 0, uploadedAt: file.uploadedAt.toISOString() })),
-    ...(item.CanonicalProblem?.ProblemAttachment || []).map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, contestProblemId, file.fileUrl), fileSize: file.fileSize, uploadedAt: file.uploadedAt.toISOString() })),
+    ...item.ContestResource.map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, numericContestProblemId, file.fileUrl), fileSize: 0, uploadedAt: file.uploadedAt.toISOString() })),
+    ...(item.CanonicalProblem?.ProblemAttachment || []).map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, numericContestProblemId, file.fileUrl), fileSize: file.fileSize, uploadedAt: file.uploadedAt.toISOString() })),
   ]
 }
 
 export async function downloadContestProblemFile(params: { contestId: number; contestProblemId: string; fileId: string; userId: string }) {
-  const contest = await requireAccessibleContest(params.contestId, params.userId, true)
-  const notStarted = await requireContestStarted(contest, params.userId)
+  const numericUserId = Number(params.userId)
+  const numericContestProblemId = Number(params.contestProblemId)
+  const contest = await requireAccessibleContest(params.contestId, numericUserId, true)
+  const notStarted = await requireContestStarted(contest, numericUserId)
   if (notStarted) fail(403, 'CONTEST_NOT_STARTED', notStarted)
   const contestRow = await prisma.contest.findUnique({ where: { id: params.contestId }, select: { id: true } })
   const item = contestRow ? await prisma.contestProblem.findFirst({
-    where: { id: params.contestProblemId, contestId: contest.id },
+    where: { id: numericContestProblemId, contestId: contest.id },
     include: {
       ContestResource: true,
       CanonicalProblem: { include: { ProblemAttachment: true, ProblemStatement: { where: { isVisible: true } } } },
     },
   }) : null
-  const file = await fileService.getFile(params.fileId)
+  const file = await fileService.getFile(Number(params.fileId))
   if (!item?.canonicalProblemId || !file || file.status !== 'active' || file.category === 'testdata') fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
-  const isAdmin = await canManageContest(params.userId, contest)
+  const isAdmin = await canManageContest(numericUserId, contest)
   const showSolution = isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime
   const allowedIds = new Set<string>()
   const allowUrl = (url: string | null | undefined) => { const id = extractManagedFileId(url); if (id) allowedIds.add(id) }
@@ -346,6 +357,6 @@ export async function downloadContestProblemFile(params: { contestId: number; co
     if (showSolution) { allowUrl(problem.solutionPdfUrl); allowContent(problem.solutionMarkdown) }
   }
   if (!allowedIds.has(params.fileId)) fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
-  const download = await fileService.download(params.fileId)
+  const download = await fileService.download(Number(params.fileId))
   return { ...download, disposition: file.category === 'attachment' ? 'attachment' : 'inline' }
 }

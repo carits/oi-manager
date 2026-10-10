@@ -15,7 +15,7 @@ import { hasOrganizationCapability } from '../authorization/capabilities'
 export const teamImportRouter = Router()
 const service = new TeamImportService()
 
-async function canUseTeamImport(userId: string, organizationId: string) {
+async function canUseTeamImport(userId: number, organizationId: number) {
   return await hasOrganizationCapability(userId, organizationId, 'team.create', { requireMembership: true })
     && await hasOrganizationCapability(userId, organizationId, 'membership.manage.students', { requireMembership: true })
 }
@@ -475,8 +475,8 @@ teamImportRouter.post('/start', authenticate, async (req: Request, res: Response
     const createTeamValue: 'yes' = 'yes'
 
     const result = await service.createBatch({
-      operatorId: teacherId,
-      organizationId,
+      operatorId: String(teacherId),
+      organizationId: String(organizationId),
       platform: platform as ImportPlatform,
       createTeam: createTeamValue,
       visibility: visibility || 'public',

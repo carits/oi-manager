@@ -50,7 +50,7 @@ rankingRouter.get('/personal/solved', authenticate, rankingEndpoint(async (req, 
 }))
 
 rankingRouter.get('/organizations/:organizationId/:metric', authenticate, rankingEndpoint(async (req, res) => {
-  const organizationId = req.params.organizationId
+  const organizationId = Number(req.params.organizationId)
   const metric = req.params.metric
   if (!req.user || isPersonalContext(req.user) || req.user.organizationId !== organizationId) return res.status(403).json({ success: false, message: '当前组织上下文无效' })
   const query = parseContractQuery(RankingContracts.organization, req.query)

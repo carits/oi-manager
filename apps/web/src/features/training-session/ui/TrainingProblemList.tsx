@@ -15,7 +15,7 @@ type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
 
 export function TrainingProblemList({ sessionId, stageId, groupId, manager, contentRevision, progress, progressError, onRetryProgress, onSelect }: {
-  sessionId: string
+  sessionId: string | number
   stageId: string
   groupId: string
   manager: boolean
@@ -32,7 +32,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
     let active = true
     setContent(undefined)
     setError('')
-    void getTrainingGroupContent(sessionId, { stageId, groupId }).then(value => {
+    void getTrainingGroupContent(String(sessionId), { stageId: String(stageId), groupId: String(groupId) }).then(value => {
       if (active) setContent(value)
     }).catch(reason => {
       if (active) setError(publicErrorMessage(reason, '题目列表加载失败'))
@@ -64,7 +64,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
             <td><span className={styles.source} title={`${ojPlatformDisplayName(problem.source.platform)} ${problem.source.problemId}`}>
               {problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} {problem.source.problemId}
             </span></td>
-            <td><Button className={styles.title} variant="ghost" title={title} onClick={() => onSelect(problem.sessionProblemId)}>{title}</Button></td>
+            <td><Button className={styles.title} variant="ghost" title={title} onClick={() => onSelect(String(problem.sessionProblemId))}>{title}</Button></td>
           </tr>
         }) : <tr><td colSpan={4} className={styles.empty}>当前分组没有题目。</td></tr>}</tbody>
       </table>

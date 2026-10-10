@@ -4,8 +4,8 @@ export class ContributionApplicationError extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message) }
 }
 
-export async function resolveContributionOrganization(userId: string, value: unknown) {
-  const organizationId = typeof value === 'string' && value.trim() ? value.trim() : null
+export async function resolveContributionOrganization(userId: number, value: unknown) {
+  const organizationId = value === undefined || value === null || value === '' ? null : Number(value)
   if (!organizationId) return null
   const membership = await prisma.organizationMembership.findFirst({
     where: { userId, organizationId, status: 'active', Organization: { status: 'active', School: { is: { directoryStatus: { not: 'legacy' }, status: 'active' } } } },
@@ -15,7 +15,7 @@ export async function resolveContributionOrganization(userId: string, value: unk
   return organizationId
 }
 
-async function rankingRows(organizationId?: string) {
+async function rankingRows(organizationId?: number) {
   const groups = await prisma.contributionEvent.groupBy({
     by: ['actorUserId'],
     where: {
@@ -35,23 +35,23 @@ async function rankingRows(organizationId?: string) {
     const user = byId.get(group.actorUserId)
     return user ? [{
       id: user.id, userId: user.id, username: user.username, avatar: user.avatar,
-      contributionScore: group._sum.score || 0,
+      contributionScore: group._sum.score ?? 0,
     }] : []
   })
 }
 
-export async function getContributionSummary(userId: string) {
+export async function getContributionSummary(userId: number) {
   const [eventCount, aggregate] = await Promise.all([
     prisma.contributionEvent.count({ where: { actorUserId: userId, status: 'accepted', revokedAt: null } }),
     prisma.contributionEvent.aggregate({ where: { actorUserId: userId, status: 'accepted', revokedAt: null }, _sum: { score: true } }),
   ])
-  const contributionScore = aggregate._sum.score || 0
+  const contributionScore = aggregate._sum.score ?? 0
   const level = contributionScore >= 10_000 ? 'L4' : contributionScore >= 2_000 ? 'L3' : contributionScore >= 500 ? 'L2' : contributionScore >= 100 ? 'L1' : 'L0'
   return { eventCount, contributionScore, level }
 }
 
 export async function listMyContributionEvents(
-  userId: string,
+  userId: number,
   pagination: { page: number; pageSize: number; skip: number } = { page: 1, pageSize: 20, skip: 0 },
 ) {
   const where = { actorUserId: userId, status: { in: ['pending', 'accepted', 'rejected', 'revoked'] } }
@@ -103,7 +103,7 @@ export async function listMyContributionEvents(
 }
 
 export async function listContributionRanking(
-  organizationId: string | undefined,
+  organizationId: number | undefined,
   query: { page: number; pageSize: number; q?: string },
 ) {
   const normalizedQuery = query.q?.trim().toLowerCase() || ''
@@ -119,7 +119,7 @@ export async function listContributionRanking(
   }
 }
 
-export async function listOrganizationContributionEvents(organizationId: string) {
+export async function listOrganizationContributionEvents(organizationId: number) {
   const items = await prisma.contributionEvent.findMany({
     where: { status: 'accepted', revokedAt: null, Attribution: { is: { organizationId } } },
     select: { id: true, type: true, sourceType: true, score: true, acceptedAt: true, actorUserId: true },

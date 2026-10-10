@@ -8,7 +8,7 @@ import { findPrimaryUsableProblem } from './problem.identity'
 export * from './problem.authorization'
 const isOrganizationContext = (user: JwtPayload) => Boolean(user.organizationId)
 
-export async function findAccessibleProblem(user: JwtPayload, id: string, action: ProblemAccessAction = 'view') {
+export async function findAccessibleProblem(user: JwtPayload, id: number, action: ProblemAccessAction = 'view') {
   const problem = await prisma.problem.findUnique({ where: { id } })
   if (!problem) return null
   const allowed = action === 'copy' ? canCopyProblemToSchool(user, problem) : action === 'use' ? canUseProblem(user, problem) : action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)

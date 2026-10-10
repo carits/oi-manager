@@ -20,7 +20,8 @@ export { JUDGE_PROGRAM_KINDS }
 export class JudgeProgramError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
 
 export async function requireProgramProblem(user: JwtPayload, problemId: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } })
+  const numericProblemId = Number(problemId)
+  const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!problem || !canModifyProblem(user, problem)) throw new JudgeProgramError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   return problem
 }
@@ -85,15 +86,17 @@ export function getJudgeProgramCapabilities() { return { capabilities: JUDGE_PRO
 
 export async function listJudgePrograms(user: JwtPayload, problemId: string) {
   await requireProgramProblem(user, problemId)
-  const programs = await prisma.problemJudgeProgram.findMany({ where: { problemId, status: 'active' }, orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }] })
+  const numericProblemId = Number(problemId)
+  const programs = await prisma.problemJudgeProgram.findMany({ where: { problemId: numericProblemId, status: 'active' }, orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }] })
   const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { programId: { in: programs.map(item => item.id) } }, orderBy: { versionNumber: 'desc' } })
   return programs.map(program => ({ ...program, versions: versions.filter(version => version.programId === program.id) }))
 }
 
 export async function listJudgeProgramAuditLogs(user: JwtPayload, problemId: string) {
   await requireProgramProblem(user, problemId)
+  const numericProblemId = Number(problemId)
   return prisma.problemJudgeProgramAuditLog.findMany({
-    where: { problemId },
+    where: { problemId: numericProblemId },
     orderBy: { createdAt: 'desc' },
     take: 200,
     select: { id: true, programId: true, versionId: true, actorUserId: true, action: true, metadata: true, createdAt: true },
@@ -184,21 +187,22 @@ function validateProtocolConfig(kind: JudgeProgramKind, value: unknown): Prisma.
   return { profiles: normalizedProfiles, parameterSchema: normalizedSchema } as Prisma.InputJsonValue
 }
 
-async function createFixtureSet(tx: Prisma.TransactionClient, input: { problemId: string; programId: string; fixtures: unknown; createdBy: string }) {
+async function createFixtureSet(tx: Prisma.TransactionClient, input: { problemId: number; programId: number; fixtures: unknown; createdBy: string }) {
   const fixtures = normalizeFixtures(input.fixtures)
   const fixtureHash = crypto.createHash('sha256').update(canonical(fixtures)).digest('hex')
   const existing = await tx.problemJudgeProgramFixtureSet.findFirst({ where: { programId: input.programId, fixtureHash } })
   if (existing) return existing
   const max = await tx.problemJudgeProgramFixtureSet.aggregate({ where: { programId: input.programId }, _max: { revision: true } })
-  return tx.problemJudgeProgramFixtureSet.create({ data: { id: crypto.randomUUID(), problemId: input.problemId, programId: input.programId, revision: (max._max.revision || 0) + 1, fixtures: fixtures as Prisma.InputJsonValue, fixtureHash, createdBy: input.createdBy } })
+  return tx.problemJudgeProgramFixtureSet.create({ data: { problemId: input.problemId, programId: input.programId, revision: (max._max.revision || 0) + 1, fixtures: fixtures as Prisma.InputJsonValue, fixtureHash, createdBy: input.createdBy } })
 }
 
-async function auditProgram(tx: Prisma.TransactionClient, input: { problemId: string; programId: string; versionId?: string | null; actorUserId: string; action: string; metadata?: Prisma.InputJsonValue }) {
-  return tx.problemJudgeProgramAuditLog.create({ data: { id: crypto.randomUUID(), problemId: input.problemId, programId: input.programId, versionId: input.versionId || null, actorUserId: input.actorUserId, action: input.action, metadata: input.metadata } })
+async function auditProgram(tx: Prisma.TransactionClient, input: { problemId: number; programId: number; versionId?: number | null; actorUserId: string; action: string; metadata?: Prisma.InputJsonValue }) {
+  return tx.problemJudgeProgramAuditLog.create({ data: { problemId: input.problemId, programId: input.programId, versionId: input.versionId || null, actorUserId: input.actorUserId, action: input.action, metadata: input.metadata } })
 }
 
 export async function saveJudgeProgramDraft(input: CreateProgramInput & { draftId?: string; programId?: string; expectedRevision?: number }) {
   await requireProgramProblem(input.user, input.problemId)
+  const numericProblemId = Number(input.problemId)
   const identity = resolveProgramIdentity(input.kind, input.language, input.protocol)
   const template = verifyTemplate({ templateId: input.templateId, ...identity })
   const name = String(input.name || JUDGE_PROGRAM_CAPABILITIES[identity.kind].title).trim()
@@ -208,32 +212,33 @@ export async function saveJudgeProgramDraft(input: CreateProgramInput & { draftI
   const protocolConfig = validateProtocolConfig(identity.kind, input.protocolConfig)
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program-draft:${input.problemId}:${input.user.userId}:${identity.kind}`}, 0)) IS NULL AS locked`
-    const current = await tx.problemJudgeProgramDraft.findUnique({ where: { problemId_userId_kind: { problemId: input.problemId, userId: input.user.userId, kind: identity.kind } } })
+    const current = await tx.problemJudgeProgramDraft.findUnique({ where: { problemId_userId_kind: { problemId: numericProblemId, userId: String(input.user.userId), kind: identity.kind } } })
     if (!current && input.expectedRevision !== undefined && input.expectedRevision !== 0) throw new JudgeProgramError(409, 'PROGRAM_DRAFT_STALE', '原程序草稿已不存在，当前输入未覆盖服务端')
     if (current && input.expectedRevision === undefined) throw new JudgeProgramError(428, 'PROGRAM_DRAFT_BASELINE_REQUIRED', '请先读取原程序草稿，再保存修改')
     if (current && current.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'PROGRAM_DRAFT_STALE', '评测程序草稿已在其他页面更新')
     return tx.problemJudgeProgramDraft.upsert({
-      where: { problemId_userId_kind: { problemId: input.problemId, userId: input.user.userId, kind: identity.kind } },
-      create: { id: crypto.randomUUID(), problemId: input.problemId, programId: input.programId || null, userId: input.user.userId, kind: identity.kind, name, language: identity.language, protocol: identity.protocol, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, source: input.source, protocolConfig, fixtures: fixtures as Prisma.InputJsonValue },
-      update: { programId: input.programId || current?.programId || null, name, language: identity.language, protocol: identity.protocol, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, source: input.source, protocolConfig, fixtures: fixtures as Prisma.InputJsonValue, revision: { increment: 1 } },
+      where: { problemId_userId_kind: { problemId: numericProblemId, userId: String(input.user.userId), kind: identity.kind } },
+      create: { id: crypto.randomUUID(), problemId: numericProblemId, programId: input.programId ? Number(input.programId) : null, userId: String(input.user.userId), kind: identity.kind, name, language: identity.language, protocol: identity.protocol, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, source: input.source, protocolConfig, fixtures: fixtures as Prisma.InputJsonValue },
+      update: { programId: input.programId ? Number(input.programId) : current?.programId || null, name, language: identity.language, protocol: identity.protocol, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, source: input.source, protocolConfig, fixtures: fixtures as Prisma.InputJsonValue, revision: { increment: 1 } },
     })
   })
 }
 
 export async function deleteJudgeProgramDraft(user: JwtPayload, problemId: string, draftId: string) {
   await requireProgramProblem(user, problemId)
-  const changed = await prisma.problemJudgeProgramDraft.deleteMany({ where: { id: draftId, problemId, userId: user.userId } })
+  const changed = await prisma.problemJudgeProgramDraft.deleteMany({ where: { id: draftId, problemId: Number(problemId), userId: String(user.userId) } })
   if (!changed.count) throw new JudgeProgramError(404, 'PROGRAM_DRAFT_NOT_FOUND', '评测程序草稿不存在')
   return { deleted: true }
 }
 
 export async function listJudgeProgramDrafts(user: JwtPayload, problemId: string) {
   await requireProgramProblem(user, problemId)
-  return prisma.problemJudgeProgramDraft.findMany({ where: { problemId, userId: user.userId }, orderBy: { updatedAt: 'desc' } })
+  return prisma.problemJudgeProgramDraft.findMany({ where: { problemId: Number(problemId), userId: String(user.userId) }, orderBy: { updatedAt: 'desc' } })
 }
 
 export async function createJudgeProgram(input: CreateProgramInput) {
   await requireProgramProblem(input.user, input.problemId)
+  const numericProblemId = Number(input.problemId)
   const identity = resolveProgramIdentity(input.kind, input.language, input.protocol)
   const template = verifyTemplate({ templateId: input.templateId, ...identity })
   const name = String(input.name || JUDGE_PROGRAM_CAPABILITIES[identity.kind].title).trim()
@@ -241,92 +246,198 @@ export async function createJudgeProgram(input: CreateProgramInput) {
   if (!input.source.trim() || Buffer.byteLength(input.source) > 256 * 1024 || input.source.includes('\0')) throw new JudgeProgramError(422, 'PROGRAM_SOURCE_INVALID', '源码不能为空、不能包含 NUL 且最大 256 KiB')
   const sourceSha256 = crypto.createHash('sha256').update(input.source).digest('hex')
   const created = await prisma.$transaction(async tx => {
-    const id = input.requestId || crypto.randomUUID(), versionId = input.requestId || crypto.randomUUID()
-    const requestHash = crypto.createHash('sha256').update(canonical({ identity, name, source: input.source, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, fixtures: normalizeFixtures(input.fixtures || template?.examples || []), protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig), origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null })).digest('hex')
-    if (input.requestId) {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program-request:${id}`}, 0)) IS NULL AS locked`
-      const previous = await tx.problemJudgeProgram.findUnique({ where: { id } })
-      if (previous) {
-        const original = await tx.problemJudgeProgramVersion.findFirst({ where: { programId: id, versionNumber: 1 } })
-        if (previous.problemId !== input.problemId || previous.createdBy !== input.user.userId || !original || (original.runtimeMetadata as Record<string, unknown> | null)?.creationRequestHash !== requestHash) throw new JudgeProgramError(409, 'PROGRAM_REQUEST_CONFLICT', '原创建请求与当前内容不一致，请先核对原程序')
-        return { program: previous, version: original }
-      }
-    }
-    const program = await tx.problemJudgeProgram.create({ data: { id, problemId: input.problemId, kind: identity.kind, name, language: identity.language, currentVersionId: null, createdBy: input.user.userId } })
-    const fixtureSet = await createFixtureSet(tx, { problemId: input.problemId, programId: id, fixtures: input.fixtures || template?.examples || [], createdBy: input.user.userId })
-    const version = await tx.problemJudgeProgramVersion.create({ data: {
-      id: versionId, programId: id, problemId: input.problemId, versionNumber: 1, language: identity.language, source: input.source, sourceSha256,
-      origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null, compileStatus: 'pending', lifecycleStatus: 'draft',
-      protocol: identity.protocol, protocolVersion: 1, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null,
-      runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash }, protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig), fixtureSetId: fixtureSet.id, createdBy: input.user.userId,
-    } })
-    await auditProgram(tx, { problemId: input.problemId, programId: id, versionId, actorUserId: input.user.userId, action: 'version_created', metadata: { kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 } })
+    const requestHash = crypto.createHash('sha256').update(canonical({
+      identity, name, source: input.source, templateId: template?.id || null,
+      templateVersion: input.templateVersion || template?.version || null,
+      fixtures: normalizeFixtures(input.fixtures || template?.examples || []),
+      protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
+      origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
+    })).digest('hex')
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program-request:' + (input.requestId || requestHash))
+    const program = await tx.problemJudgeProgram.create({
+      data: {
+        problemId: numericProblemId,
+        kind: identity.kind,
+        name,
+        language: identity.language,
+        currentVersionId: null,
+        createdBy: String(input.user.userId),
+      },
+    })
+    const fixtureSet = await createFixtureSet(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      fixtures: input.fixtures || template?.examples || [],
+      createdBy: String(input.user.userId),
+    })
+    const version = await tx.problemJudgeProgramVersion.create({
+      data: {
+        programId: program.id,
+        problemId: String(numericProblemId),
+        versionNumber: 1,
+        language: identity.language,
+        source: input.source,
+        sourceSha256,
+        origin: input.origin || 'manual',
+        aiRequestId: input.aiRequestId || null,
+        compileStatus: 'pending',
+        lifecycleStatus: 'draft',
+        protocol: identity.protocol,
+        protocolVersion: 1,
+        templateId: template?.id || null,
+        templateVersion: input.templateVersion || template?.version || null,
+        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash },
+        protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
+        fixtureSetId: fixtureSet.id,
+        createdBy: String(input.user.userId),
+      },
+    })
+    await auditProgram(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      versionId: version.id,
+      actorUserId: String(input.user.userId),
+      action: 'version_created',
+      metadata: { kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 },
+    })
     return { program, version }
   })
-  logger.audit('judge_program_version_created', { userId: input.user.userId, role: input.user.accountRole, problemId: input.problemId, programId: created.program.id, versionId: created.version.id, kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 })
+  logger.audit('judge_program_version_created', {
+    userId: String(input.user.userId),
+    role: input.user.accountRole,
+    problemId: input.problemId,
+    programId: created.program.id,
+    versionId: created.version.id,
+    kind: identity.kind,
+    language: identity.language,
+    protocol: identity.protocol,
+    sourceSha256,
+  })
   return created
 }
 
 export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 'kind' | 'name'> & { programId: string }) {
   await requireProgramProblem(input.user, input.problemId)
-  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: input.programId, problemId: input.problemId, status: 'active' } })
+  const numericProblemId = Number(input.problemId)
+  const numericProgramId = Number(input.programId)
+  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: numericProgramId, problemId: numericProblemId, status: 'active' } })
   if (!program) throw new JudgeProgramError(404, 'PROGRAM_NOT_FOUND', '评测程序不存在')
   const identity = resolveProgramIdentity(program.kind, input.language || program.language, input.protocol)
   const template = verifyTemplate({ templateId: input.templateId, ...identity })
   if (!input.source.trim() || Buffer.byteLength(input.source) > 256 * 1024 || input.source.includes('\0')) throw new JudgeProgramError(422, 'PROGRAM_SOURCE_INVALID', '源码不能为空、不能包含 NUL 且最大 256 KiB')
   const sourceSha256 = crypto.createHash('sha256').update(input.source).digest('hex')
   const version = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
-    const requestHash = crypto.createHash('sha256').update(canonical({ identity, name: program.name, source: input.source, templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null, fixtures: normalizeFixtures(input.fixtures || template?.examples || []), protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig), origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null })).digest('hex')
-    if (input.requestId) {
-      const original = await tx.problemJudgeProgramVersion.findUnique({ where: { id: input.requestId } })
-      if (original) {
-        if (original.problemId !== input.problemId || original.programId !== program.id || original.createdBy !== input.user.userId || (original.runtimeMetadata as Record<string, unknown> | null)?.creationRequestHash !== requestHash) throw new JudgeProgramError(409, 'PROGRAM_REQUEST_CONFLICT', '原创建请求与当前内容不一致，请先核对原程序')
-        return original
-      }
-    }
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program:' + String(program.id))
+    const requestHash = crypto.createHash('sha256').update(canonical({
+      identity, name: program.name, source: input.source, templateId: template?.id || null,
+      templateVersion: input.templateVersion || template?.version || null,
+      fixtures: normalizeFixtures(input.fixtures || template?.examples || []),
+      protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
+      origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
+    })).digest('hex')
     const max = await tx.problemJudgeProgramVersion.aggregate({ where: { programId: program.id }, _max: { versionNumber: true } })
-    const previous = await tx.problemJudgeProgramVersion.findFirst({ where: { programId: program.id }, orderBy: { versionNumber: 'desc' }, select: { FixtureSet: true } })
-    const fixtureSet = await createFixtureSet(tx, { problemId: input.problemId, programId: program.id, fixtures: input.fixtures || previous?.FixtureSet?.fixtures || template?.examples || [], createdBy: input.user.userId })
-    const created = await tx.problemJudgeProgramVersion.create({ data: {
-      id: input.requestId || crypto.randomUUID(), programId: program.id, problemId: input.problemId, versionNumber: (max._max.versionNumber || 0) + 1,
-      language: identity.language, source: input.source, sourceSha256, origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
-      compileStatus: 'pending', lifecycleStatus: 'draft', protocol: identity.protocol, protocolVersion: 1,
-      templateId: template?.id || null, templateVersion: input.templateVersion || template?.version || null,
-      runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash }, protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig), fixtureSetId: fixtureSet.id, createdBy: input.user.userId,
-    } })
-    await auditProgram(tx, { problemId: input.problemId, programId: program.id, versionId: created.id, actorUserId: input.user.userId, action: 'version_created', metadata: { kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 } })
+    const previous = await tx.problemJudgeProgramVersion.findFirst({
+      where: { programId: program.id },
+      orderBy: { versionNumber: 'desc' },
+      include: { FixtureSet: true },
+    })
+    const fixtureSet = await createFixtureSet(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      fixtures: input.fixtures || previous?.FixtureSet?.fixtures || template?.examples || [],
+      createdBy: String(input.user.userId),
+    })
+    const created = await tx.problemJudgeProgramVersion.create({
+      data: {
+        programId: program.id,
+        problemId: String(numericProblemId),
+        versionNumber: (max._max.versionNumber || 0) + 1,
+        language: identity.language,
+        source: input.source,
+        sourceSha256,
+        origin: input.origin || 'manual',
+        aiRequestId: input.aiRequestId || null,
+        compileStatus: 'pending',
+        lifecycleStatus: 'draft',
+        protocol: identity.protocol,
+        protocolVersion: 1,
+        templateId: template?.id || null,
+        templateVersion: input.templateVersion || template?.version || null,
+        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash },
+        protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
+        fixtureSetId: fixtureSet.id,
+        createdBy: String(input.user.userId),
+      },
+    })
+    await auditProgram(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      versionId: created.id,
+      actorUserId: String(input.user.userId),
+      action: 'version_created',
+      metadata: { kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 },
+    })
     return created
   })
-  logger.audit('judge_program_version_created', { userId: input.user.userId, role: input.user.accountRole, problemId: input.problemId, programId: program.id, versionId: version.id, kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 })
+  logger.audit('judge_program_version_created', {
+    userId: String(input.user.userId),
+    role: input.user.accountRole,
+    problemId: input.problemId,
+    programId: program.id,
+    versionId: version.id,
+    kind: identity.kind,
+    language: identity.language,
+    protocol: identity.protocol,
+    sourceSha256,
+  })
   return version
 }
 
-async function queueVerification(input: { user: JwtPayload; problemId: string; programId: string; versionId: string; mode: 'compile' | 'preflight'; requestId?: string; fixtureSetId?: string; fixtures?: Fixture[] }) {
+async function queueVerification(input: {
+  user: JwtPayload
+  problemId: string
+  programId: string
+  versionId: string
+  mode: 'compile' | 'preflight'
+  requestId?: string
+  fixtureSetId?: string
+  fixtures?: Fixture[]
+}) {
   await requireProgramProblem(input.user, input.problemId)
+  const numericProblemId = Number(input.problemId)
+  const numericProgramId = Number(input.programId)
+  const numericVersionId = Number(input.versionId)
   return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${input.programId}`}, 0)) IS NULL AS locked`
-    const program = await tx.problemJudgeProgram.findFirst({ where: { id: input.programId, problemId: input.problemId, status: 'active' } })
-    const version = program ? await tx.problemJudgeProgramVersion.findFirst({ where: { id: input.versionId, programId: program.id, problemId: input.problemId } }) : null
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program:' + String(numericProgramId))
+    const program = await tx.problemJudgeProgram.findFirst({
+      where: { id: numericProgramId, problemId: numericProblemId, status: 'active' },
+    })
+    const version = program
+      ? await tx.problemJudgeProgramVersion.findFirst({
+          where: { id: numericVersionId, programId: program.id, problemId: String(numericProblemId) },
+        })
+      : null
     if (!program || !version) throw new JudgeProgramError(404, 'PROGRAM_VERSION_NOT_FOUND', '评测程序版本不存在')
-    if (input.requestId) {
-      const original = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: input.requestId }, include: { FixtureSet: true } })
-      if (original) {
-        const matches = original.problemId === input.problemId && original.programId === input.programId && original.versionId === input.versionId
-          && original.mode === input.mode && original.createdBy === input.user.userId
-          && (!input.fixtureSetId || original.fixtureSetId === input.fixtureSetId)
-          && (!input.fixtures || canonical(normalizeFixtures(original.FixtureSet.fixtures)) === canonical(normalizeFixtures(input.fixtures)))
-        if (!matches) throw new JudgeProgramError(409, 'PROGRAM_REQUEST_CONFLICT', '此检查请求已用于其他内容，请核对原任务')
-        return original
-      }
+    if (input.mode === 'compile' && !(version.lifecycleStatus === 'draft' && ['pending', 'failed'].includes(version.compileStatus))) {
+      throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有尚未成功编译的草稿版本可以编译')
     }
-    if (input.mode === 'compile' && !(version.lifecycleStatus === 'draft' && ['pending', 'failed'].includes(version.compileStatus))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有尚未成功编译的草稿版本可以编译')
-    if (input.mode === 'preflight' && version.lifecycleStatus !== 'compiled') throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已编译版本可以执行协议预检')
-    if (await tx.problemJudgeProgramVerificationJob.count({ where: { versionId: version.id, status: { in: ['queued', 'running'] } } })) throw new JudgeProgramError(409, 'PROGRAM_VERIFICATION_ACTIVE', '该版本已有验证任务正在执行')
+    if (input.mode === 'preflight' && version.lifecycleStatus !== 'compiled') {
+      throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已编译版本可以执行协议预检')
+    }
+    if (await tx.problemJudgeProgramVerificationJob.count({ where: { versionId: version.id, status: { in: ['queued', 'running'] } } })) {
+      throw new JudgeProgramError(409, 'PROGRAM_VERIFICATION_ACTIVE', '该版本已有验证任务正在执行')
+    }
     const fixtureSet = input.fixtureSetId
-      ? await tx.problemJudgeProgramFixtureSet.findFirst({ where: { id: input.fixtureSetId, programId: program.id, problemId: input.problemId } })
+      ? await tx.problemJudgeProgramFixtureSet.findFirst({
+          where: { id: Number(input.fixtureSetId), programId: program.id, problemId: numericProblemId },
+        })
       : input.fixtures
-        ? await createFixtureSet(tx, { problemId: input.problemId, programId: program.id, fixtures: input.fixtures, createdBy: input.user.userId })
+        ? await createFixtureSet(tx, {
+            problemId: numericProblemId,
+            programId: program.id,
+            fixtures: input.fixtures,
+            createdBy: String(input.user.userId),
+          })
         : version.fixtureSetId
           ? await tx.problemJudgeProgramFixtureSet.findFirst({ where: { id: version.fixtureSetId, programId: program.id } })
           : null
@@ -334,12 +445,35 @@ async function queueVerification(input: { user: JwtPayload; problemId: string; p
     const fixtures = normalizeFixtures(fixtureSet.fixtures)
     if (input.mode === 'preflight') {
       if (!fixtures.length) throw new JudgeProgramError(422, 'PROGRAM_FIXTURES_REQUIRED', '至少提供一条 Fixture')
-      if (program.kind === 'validator' && (!fixtures.some(item => item.expectedExitCode === 0) || !fixtures.some(item => item.expectedExitCode !== undefined && item.expectedExitCode !== 0))) throw new JudgeProgramError(422, 'VALIDATOR_FIXTURES_INCOMPLETE', 'Validator 必须同时包含应通过与应拒绝 Fixture')
-      if (program.kind === 'classifier' && fixtures.some(item => !item.expectedSubtasks?.length)) throw new JudgeProgramError(422, 'CLASSIFIER_FIXTURES_INCOMPLETE', 'Classifier Fixture 必须填写预期全部 Subtask')
+      if (program.kind === 'validator' && (!fixtures.some(item => item.expectedExitCode === 0) || !fixtures.some(item => item.expectedExitCode !== undefined && item.expectedExitCode !== 0))) {
+        throw new JudgeProgramError(422, 'VALIDATOR_FIXTURES_INCOMPLETE', 'Validator 必须同时包含应通过与应拒绝 Fixture')
+      }
+      if (program.kind === 'classifier' && fixtures.some(item => !item.expectedSubtasks?.length)) {
+        throw new JudgeProgramError(422, 'CLASSIFIER_FIXTURES_INCOMPLETE', 'Classifier Fixture 必须填写预期全部 Subtask')
+      }
     }
-    const job = await tx.problemJudgeProgramVerificationJob.create({ data: { id: input.requestId || crypto.randomUUID(), problemId: input.problemId, programId: program.id, versionId: version.id, fixtureSetId: fixtureSet.id, mode: input.mode, createdBy: input.user.userId } })
-    await tx.problemJudgeProgramVersion.update({ where: { id: version.id }, data: { fixtureSetId: fixtureSet.id, ...(input.mode === 'compile' ? { compileStatus: 'pending', compileMessage: null } : {}) } })
-    await auditProgram(tx, { problemId: input.problemId, programId: program.id, versionId: version.id, actorUserId: input.user.userId, action: `${input.mode}_queued`, metadata: { jobId: job.id, fixtureSetId: fixtureSet.id } })
+    const job = await tx.problemJudgeProgramVerificationJob.create({
+      data: {
+        problemId: numericProblemId,
+        programId: program.id,
+        versionId: version.id,
+        fixtureSetId: fixtureSet.id,
+        mode: input.mode,
+        createdBy: String(input.user.userId),
+      },
+    })
+    await tx.problemJudgeProgramVersion.update({
+      where: { id: version.id },
+      data: { fixtureSetId: fixtureSet.id, ...(input.mode === 'compile' ? { compileStatus: 'pending', compileMessage: null } : {}) },
+    })
+    await auditProgram(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      versionId: version.id,
+      actorUserId: String(input.user.userId),
+      action: input.mode + '_queued',
+      metadata: { jobId: job.id, fixtureSetId: fixtureSet.id },
+    })
     return job
   })
 }
@@ -355,31 +489,31 @@ export async function preflightJudgeProgramVersion(input: { user: JwtPayload; pr
 export async function createJudgeProgramFixtureSet(input: { user: JwtPayload; problemId: string; programId: string; fixtures: Fixture[] }) {
   await requireProgramProblem(input.user, input.problemId)
   return prisma.$transaction(async tx => {
-    const program = await tx.problemJudgeProgram.findFirst({ where: { id: input.programId, problemId: input.problemId, status: 'active' } })
+    const program = await tx.problemJudgeProgram.findFirst({ where: { id: Number(input.programId), problemId: Number(input.problemId), status: 'active' } })
     if (!program) throw new JudgeProgramError(404, 'PROGRAM_NOT_FOUND', '评测程序不存在')
-    return createFixtureSet(tx, { problemId: input.problemId, programId: input.programId, fixtures: input.fixtures, createdBy: input.user.userId })
+    return createFixtureSet(tx, { problemId: Number(input.problemId), programId: Number(input.programId), fixtures: input.fixtures, createdBy: String(input.user.userId) })
   })
 }
 
 export async function listJudgeProgramFixtureSets(user: JwtPayload, problemId: string, programId: string) {
   await requireProgramProblem(user, problemId)
-  return prisma.problemJudgeProgramFixtureSet.findMany({ where: { problemId, programId }, orderBy: { revision: 'desc' } })
+  return prisma.problemJudgeProgramFixtureSet.findMany({ where: { problemId: Number(problemId), programId: Number(programId) }, orderBy: { revision: 'desc' } })
 }
 
 export async function getJudgeProgramVerification(user: JwtPayload, problemId: string, programId: string, versionId: string, requestId?: string) {
   await requireProgramProblem(user, problemId)
-  return prisma.problemJudgeProgramVerificationJob.findMany({ where: { problemId, programId, versionId, ...(requestId ? { id: requestId } : {}) }, orderBy: { createdAt: 'desc' }, take: 20 })
+  return prisma.problemJudgeProgramVerificationJob.findMany({ where: { problemId: Number(problemId), programId: Number(programId), versionId: Number(versionId), ...(requestId ? { id: Number(requestId) } : {}) }, orderBy: { createdAt: 'desc' }, take: 20 })
 }
 
-async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: string, kind: string) {
+async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: number, kind: string) {
   const program = await tx.problemJudgeProgram.findFirst({ where: { problemId, kind, status: 'active', currentVersionId: { not: null } }, orderBy: { updatedAt: 'desc' } })
   if (!program?.currentVersionId) return null
-  return tx.problemJudgeProgramVersion.findFirst({ where: { id: program.currentVersionId, programId: program.id, problemId, lifecycleStatus: 'active', compileStatus: 'passed' } })
+  return tx.problemJudgeProgramVersion.findFirst({ where: { id: Number(program.currentVersionId), programId: program.id, problemId: String(problemId), lifecycleStatus: 'active', compileStatus: 'passed' } })
 }
 
 export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
-    for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+    for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
       WHERE job.status = 'queued'
@@ -396,7 +530,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       ? await Promise.all([activeVersionForKind(tx, job.problemId, 'validator'), job.Program.kind === 'generator' ? activeVersionForKind(tx, job.problemId, 'standard') : Promise.resolve(null)])
       : [null, null]
     const home = await captureExecutionHome(tx, {
-      problemId: job.problemId, judgeId, session,
+      problemId: String(job.problemId), judgeId, session,
       config: problemConfig,
       languages: [job.Version.language, ...[validator?.language, standard?.language].filter((language): language is string => Boolean(language))],
     })
@@ -410,7 +544,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     return {
       home,
       taskType: 'judge_program_verification' as const,
-      jobId: job.id, problemId: job.problemId, programId: job.programId, versionId: job.versionId, fixtureSetId: job.fixtureSetId, fencingToken,
+      jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
       mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
       source: job.Version.source, fixtures: normalizeFixtures(job.FixtureSet.fixtures),
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
@@ -423,9 +557,9 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
 
 export async function finalizeJudgeProgramVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
-    const job = await tx.problemJudgeProgramVerificationJob.findFirst({ where: { id: String(payload?.jobId || ''), judgeId, fencingToken: String(payload?.fencingToken || ''), status: 'running' }, include: { Version: true, Program: true } })
+    const job = await tx.problemJudgeProgramVerificationJob.findFirst({ where: { id: Number(payload?.jobId), judgeId, fencingToken: String(payload?.fencingToken || ''), status: 'running' }, include: { Version: true, Program: true } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
+      problemId: String(job.problemId), judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return { stale: true }
     const outcome = String(payload?.outcome || 'infrastructure_error')
     if (outcome === 'infrastructure_error' && job.attemptCount < 3) {
@@ -460,34 +594,37 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string }) {
   await requireProgramProblem(input.user, input.problemId)
-  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: input.programId, problemId: input.problemId } })
+  const numericProblemId = Number(input.problemId)
+  const numericProgramId = Number(input.programId)
+  const numericVersionId = input.currentVersionId ? Number(input.currentVersionId) : null
+  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: numericProgramId, problemId: numericProblemId } })
   if (!program) throw new JudgeProgramError(404, 'PROGRAM_NOT_FOUND', '评测程序不存在')
-  const selected = input.currentVersionId ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: input.currentVersionId, programId: program.id } }) : null
+  const selected = numericVersionId ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: numericVersionId, programId: program.id } }) : null
   if (input.currentVersionId && !selected) throw new JudgeProgramError(400, 'PROGRAM_VERSION_INVALID', '程序版本不属于当前程序')
-  if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === selected.id)) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
+  if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === String(selected.id))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
     if (selected) {
       await tx.problemJudgeProgramVersion.updateMany({ where: { programId: program.id, lifecycleStatus: 'active', id: { not: selected.id } }, data: { lifecycleStatus: 'retired' } })
       await tx.problemJudgeProgramVersion.update({ where: { id: selected.id }, data: { lifecycleStatus: 'active', activatedAt: new Date() } })
-      const sourceField = program.kind === 'standard' ? { standardProgramVersionId: selected.id, standardSource: selected.source, standardLanguage: selected.language }
-        : program.kind === 'validator' ? { validatorProgramVersionId: selected.id, validatorSource: selected.source, validatorLanguage: selected.language }
-          : program.kind === 'classifier' ? { classifierProgramVersionId: selected.id, classifierSource: selected.source, classifierLanguage: selected.language } : {}
-      if (program.kind !== 'generator') await tx.problemHackConfig.updateMany({ where: { problemId: input.problemId }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: input.user.userId } })
+      const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }
+        : program.kind === 'validator' ? { validatorProgramVersionId: String(selected.id), validatorSource: selected.source, validatorLanguage: selected.language }
+          : program.kind === 'classifier' ? { classifierProgramVersionId: String(selected.id), classifierSource: selected.source, classifierLanguage: selected.language } : {}
+      if (program.kind !== 'generator') await tx.problemHackConfig.updateMany({ where: { problemId: numericProblemId }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })
     }
-    const result = await tx.problemJudgeProgram.update({ where: { id: program.id }, data: { ...(selected ? { currentVersionId: selected.id, language: selected.language } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.status === 'archived' ? { status: 'archived' } : {}) } })
-    await auditProgram(tx, { problemId: input.problemId, programId: program.id, versionId: selected?.id, actorUserId: input.user.userId, action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId } : undefined })
+    const result = await tx.problemJudgeProgram.update({ where: { id: program.id }, data: { ...(selected ? { currentVersionId: String(selected.id), language: selected.language } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.status === 'archived' ? { status: 'archived' } : {}) } })
+    await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId } : undefined })
     return result
   })
-  if (selected) logger.audit('judge_program_version_activated', { userId: input.user.userId, role: input.user.accountRole, problemId: input.problemId, programId: program.id, versionId: selected.id, kind: program.kind })
+  if (selected) logger.audit('judge_program_version_activated', { userId: String(input.user.userId), role: input.user.accountRole, problemId: input.problemId, programId: program.id, versionId: selected.id, kind: program.kind })
   if (program.kind === 'classifier' || program.kind === 'validator' || program.kind === 'standard') {
     await refreshAdmittedCandidateStages(input.problemId)
-    await queueAwaitingCandidateEvaluations(input.problemId)
+    await queueAwaitingCandidateEvaluations(Number(input.problemId))
     if (selected || input.status === 'archived') {
       await import('./problem.quality.service').then(({ enqueueLatestQualityAfterEvidenceChange }) =>
-        enqueueLatestQualityAfterEvidenceChange(input.problemId, input.user.userId),
+        enqueueLatestQualityAfterEvidenceChange(Number(input.problemId), input.user.userId),
       ).catch(error => logger.warn('quality_evaluation_program_change_enqueue_skipped', {
-        userId: input.user.userId,
+        userId: String(input.user.userId),
         problemId: input.problemId,
         programId: program.id,
         error: (error as Error).message,

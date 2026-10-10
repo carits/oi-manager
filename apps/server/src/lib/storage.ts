@@ -35,7 +35,7 @@ export interface UploadOptions {
 }
 
 export interface UploadResult {
-  id: string
+  id: number
   fileName: string
   originalName: string
   relativePath: string
@@ -91,7 +91,6 @@ export class LocalStorageProvider implements StorageProvider {
     try {
       file = await prisma.file.create({
         data: {
-          id: crypto.randomUUID(),
           storageType: 'local',
           disk: 'default',
           relativePath,
@@ -174,7 +173,7 @@ export class LocalStorageProvider implements StorageProvider {
   /**
    * 获取访问 URL
    */
-  getUrl(file: { storageType: string; relativePath: string; fileName: string; isPublic: boolean; id?: string }): string {
+  getUrl(file: { storageType: string; relativePath: string; fileName: string; isPublic: boolean; id?: number }): string {
     if (file.storageType === 'local') {
       // 公开文件返回静态路径（支持缓存）
       if (file.isPublic) {
@@ -282,7 +281,7 @@ class FileService {
   /**
    * 下载文件
    */
-  async download(fileId: string): Promise<{ buffer: Buffer; originalName: string; mimeType: string }> {
+  async download(fileId: number): Promise<{ buffer: Buffer; originalName: string; mimeType: string }> {
     const file = await prisma.file.findUnique({
       where: { id: fileId }
     })
@@ -307,7 +306,7 @@ class FileService {
   /**
    * 软删除文件
    */
-  async softDelete(fileId: string): Promise<void> {
+  async softDelete(fileId: number): Promise<void> {
     const file = await prisma.file.findUnique({
       where: { id: fileId }
     })
@@ -332,7 +331,7 @@ class FileService {
   /**
    * 硬删除文件（真删除）
    */
-  async hardDelete(fileId: string): Promise<void> {
+  async hardDelete(fileId: number): Promise<void> {
     const file = await prisma.file.findUnique({
       where: { id: fileId }
     })
@@ -356,7 +355,7 @@ class FileService {
   /**
    * 获取文件信息
    */
-  async getFile(fileId: string) {
+  async getFile(fileId: number) {
     return prisma.file.findUnique({
       where: { id: fileId }
     })
@@ -385,7 +384,7 @@ class FileService {
   /**
    * 获取文件 URL
    */
-  getFileUrl(file: { id: string; storageType: string; relativePath: string; fileName: string; isPublic: boolean }): string {
+  getFileUrl(file: { id: number; storageType: string; relativePath: string; fileName: string; isPublic: boolean }): string {
     if (file.isPublic) {
       return this.provider.getUrl(file)
     }
@@ -396,7 +395,7 @@ class FileService {
   /**
    * 检查文件访问权限
    */
-  async checkAccess(user: JwtPayload, fileId: string): Promise<boolean> {
+  async checkAccess(user: JwtPayload, fileId: number): Promise<boolean> {
     const file = await prisma.file.findUnique({
       where: { id: fileId }
     })
@@ -414,7 +413,7 @@ class FileService {
     switch (file.ownerType) {
       case 'problem': {
         // 检查题目可见性和所有权
-        const problem = await prisma.problem.findUnique({ where: { id: file.ownerId } })
+        const problem = await prisma.problem.findUnique({ where: { id: Number(file.ownerId) } })
         return !!problem && canViewProblem(user, problem)
       }
       case 'contest': {
@@ -442,11 +441,11 @@ class FileService {
       }
       case 'team': {
         // 团队资源：检查是否是团队成员
-        return this.checkTeamMembership(user, file.ownerId)
+        return this.checkTeamMembership(user, Number(file.ownerId))
       }
       case 'user': {
         // 用户资源：只有本人可以访问
-        return file.ownerId === user.userId
+        return Number(file.ownerId) === user.userId
       }
       default:
         return false
@@ -488,7 +487,7 @@ class FileService {
     }
   }
 
-  private async checkTeamMembership(user: JwtPayload, teamId: string): Promise<boolean> {
+  private async checkTeamMembership(user: JwtPayload, teamId: number): Promise<boolean> {
     const expectedScope = user.organizationId ? 'campus' : 'personal'
     const team = await prisma.team.findUnique({
       where: { id: teamId },

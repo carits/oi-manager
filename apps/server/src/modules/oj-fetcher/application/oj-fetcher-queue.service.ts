@@ -91,7 +91,7 @@ export async function updateOjFetchAttachmentStatus(id: string, status: string, 
   })
 }
 
-function statementRows(problemId: string, problemData: OjProblem) {
+function statementRows(problemId: number, problemData: OjProblem) {
   return (problemData.statements || []).map(statement => ({
     id: crypto.randomUUID(),
     problemId,
@@ -122,7 +122,7 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
       allowedLanguages: problemData.allowedLanguages ? JSON.stringify(problemData.allowedLanguages) : null,
     }
 
-    let problemId: string
+    let problemId: number
     let created = false
     if (existing) {
       problemId = existing.id
@@ -134,11 +134,9 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
         orderBy: { createdAt: 'asc' },
       })
       if (!owner) throw new Error('没有可用的管理员用户作为题目所有者')
-      problemId = crypto.randomUUID()
       created = true
-      await tx.problem.create({
+      const createdProblem = await tx.problem.create({
         data: {
-          id: problemId,
           platform,
           problemId: remoteProblemId,
           ...common,
@@ -153,23 +151,24 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
           publishedAt: new Date(),
         },
       })
+      problemId = createdProblem.id
     }
 
     const statements = statementRows(problemId, problemData)
     if (statements.length) await tx.problemStatement.createMany({ data: statements })
     const oldImageIds = created ? [] : (await tx.file.findMany({
-      where: { ownerType: 'problem', ownerId: problemId, category: 'image' },
+      where: { ownerType: 'problem', ownerId: String(problemId), category: 'image' },
       select: { id: true },
     })).map(file => file.id)
     return { problemId, created, oldImageIds, statementCount: statements.length }
   })
 }
 
-export async function getProblemStatementsForImageProcessing(problemId: string) {
+export async function getProblemStatementsForImageProcessing(problemId: number) {
   return prisma.problemStatement.findMany({ where: { problemId } })
 }
 
-export async function updateFetchedProblemDescription(problemId: string, description: string) {
+export async function updateFetchedProblemDescription(problemId: number, description: string) {
   await prisma.problem.update({ where: { id: problemId }, data: { description } })
 }
 
@@ -177,7 +176,7 @@ export async function updateFetchedStatementContent(statementId: string, content
   await prisma.problemStatement.update({ where: { id: statementId }, data: { content } })
 }
 
-export async function requireModifiableProblem(user: any, problemId: string) {
+export async function requireModifiableProblem(user: any, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canViewProblem(user, problem)) throw new OjFetcherQueueError(404, '题目不存在')
   if (!canModifyProblem(user, problem)) throw new OjFetcherQueueError(403, '没有权限修改该题目')
@@ -185,7 +184,7 @@ export async function requireModifiableProblem(user: any, problemId: string) {
 }
 
 export async function replaceProblemAttachment(
-  problemId: string,
+  problemId: number,
   filename: string,
   fileSize: number,
   fileUrl: string,
@@ -195,7 +194,7 @@ export async function replaceProblemAttachment(
     const existing = await tx.problemAttachment.findFirst({ where: { problemId, fileName: filename } })
     if (existing) await tx.problemAttachment.delete({ where: { id: existing.id } })
     const attachment = await tx.problemAttachment.create({
-      data: { id: crypto.randomUUID(), problemId, fileName: filename, fileSize, fileUrl, description },
+      data: { problemId, fileName: filename, fileSize, fileUrl, description },
     })
     return {
       attachment,
@@ -204,9 +203,9 @@ export async function replaceProblemAttachment(
   })
 }
 
-export async function findExistingProblemImage(problemId: string, filename: string) {
+export async function findExistingProblemImage(problemId: number, filename: string) {
   return prisma.file.findFirst({
-    where: { ownerType: 'problem', ownerId: problemId, category: 'image', originalName: filename },
+    where: { ownerType: 'problem', ownerId: String(problemId), category: 'image', originalName: filename },
     select: { id: true },
   })
 }

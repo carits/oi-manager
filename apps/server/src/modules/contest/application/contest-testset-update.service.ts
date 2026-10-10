@@ -18,7 +18,7 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
   throw new ContestTestSetUpdateError(statusCode, code, message, data)
 }
 
-async function loadContext(client: any, contestId: number, contestProblemId: string) {
+async function loadContext(client: any, contestId: number, contestProblemId: number) {
   const contest = await client.contest.findUnique({
     where: { id: contestId },
     select: { id: true, startAt: true, contestDate: true },
@@ -63,7 +63,7 @@ async function stableState(client: any, item: any) {
   }
 }
 
-async function requireManagedContext(contestId: number, contestProblemId: string, userId: string) {
+async function requireManagedContext(contestId: number, contestProblemId: number, userId: number) {
   const [item, access] = await Promise.all([
     loadContext(prisma, contestId, contestProblemId),
     findContestForAccess(contestId),
@@ -77,8 +77,8 @@ async function requireManagedContext(contestId: number, contestProblemId: string
 
 export async function previewContestStableSnapshot(
   contestId: number,
-  contestProblemId: string,
-  userId: string,
+  contestProblemId: number,
+  userId: number,
 ) {
   const item = await requireManagedContext(contestId, contestProblemId, userId)
   return {
@@ -91,8 +91,8 @@ export async function previewContestStableSnapshot(
 
 export async function refreshContestStableSnapshot(params: {
   contestId: number
-  contestProblemId: string
-  userId: string
+  contestProblemId: number
+  userId: number
 }) {
   await requireManagedContext(params.contestId, params.contestProblemId, params.userId)
   return prisma.$transaction(async tx => {

@@ -19,7 +19,7 @@ export type BindingStatus = 'unbound' | 'pending' | 'bound' | 'failed' | 'expire
 /** 平台绑定记录 */
 export interface PlatformBindingRecord {
   id: string
-  userId: string
+  userId: number
   platform: string  // Prisma returns string, not the union type
   platformUsername: string | null
   platformUid: string | null

@@ -31,7 +31,7 @@ export class PlatformBindingService {
   /**
    * 获取用户的所有平台绑定状态
    */
-  async getUserBindings(userId: string): Promise<PlatformBindingResponse[]> {
+  async getUserBindings(userId: number): Promise<PlatformBindingResponse[]> {
     const bindings = await this.repo.findByUserId(userId)
     return bindings.map(b => ({
       id: b.id,
@@ -46,7 +46,7 @@ export class PlatformBindingService {
   /**
    * 获取用户的单个平台绑定状态（快速检查）
    */
-  async getUserPlatformBinding(userId: string, platform: BindingPlatform): Promise<{ bound: boolean; username?: string }> {
+  async getUserPlatformBinding(userId: number, platform: BindingPlatform): Promise<{ bound: boolean; username?: string }> {
     const binding = await this.repo.findByUserAndPlatform(userId, platform)
     if (!binding || binding.bindingStatus !== 'bound') {
       return { bound: false }
@@ -87,7 +87,7 @@ export class PlatformBindingService {
    * 发起平台绑定
    */
   async bindPlatform(
-    userId: string,
+    userId: number,
     platform: BindingPlatform,
     params: BindRequest
   ): Promise<BindResult> {
@@ -97,7 +97,7 @@ export class PlatformBindingService {
     if (!binder) {
       logger.warn('platform_binding_not_supported', {
         action: 'bind',
-        userId,
+        userId: String(userId),
         platform
       })
       return {
@@ -127,7 +127,7 @@ export class PlatformBindingService {
         })
 
         logger.audit('platform_binding_success', {
-          userId,
+          userId: String(userId),
           action: 'bind_platform',
           target: platform,
           metadata: { platformUsername: result.platformUsername }
@@ -148,7 +148,7 @@ export class PlatformBindingService {
         })
 
         logger.warn('platform_binding_failed', {
-          userId,
+          userId: String(userId),
           action: 'bind_platform',
           target: platform,
           metadata: { message: result.message }
@@ -161,7 +161,7 @@ export class PlatformBindingService {
       }
     } catch (error) {
       logger.error('platform_binding_error', error, {
-        userId,
+        userId: String(userId),
         action: 'bind_platform',
         target: platform
       })
@@ -178,7 +178,7 @@ export class PlatformBindingService {
    * 解除平台绑定
    */
   async unbindPlatform(
-    userId: string,
+    userId: number,
     platform: BindingPlatform
   ): Promise<UnbindResult> {
     const binding = await this.repo.findByUserAndPlatform(userId, platform)
@@ -194,10 +194,10 @@ export class PlatformBindingService {
     const binder = getBinder(platform)
     if (binder) {
       try {
-        await binder.unbind(userId)
+        await binder.unbind(String(userId))
       } catch (error) {
         logger.error('platform_unbind_error', error, {
-          userId,
+          userId: String(userId),
           action: 'unbind_platform',
           target: platform
         })
@@ -209,7 +209,7 @@ export class PlatformBindingService {
     await this.repo.reset(userId, platform)
 
     logger.audit('platform_unbind_success', {
-      userId,
+      userId: String(userId),
       action: 'unbind_platform',
       target: platform
     })
@@ -226,7 +226,7 @@ export class PlatformBindingService {
    * 刷新绑定状态
    */
   async refreshBinding(
-    userId: string,
+    userId: number,
     platform: BindingPlatform
   ): Promise<BindResult> {
     const binding = await this.repo.findByUserAndPlatform(userId, platform)
@@ -247,11 +247,11 @@ export class PlatformBindingService {
     }
 
     try {
-      const result = await binder.refresh(userId)
+      const result = await binder.refresh(String(userId))
 
       if (result.success) {
         logger.audit('platform_refresh_success', {
-          userId,
+          userId: String(userId),
           action: 'refresh_binding',
           target: platform
         })
@@ -267,7 +267,7 @@ export class PlatformBindingService {
       }
     } catch (error) {
       logger.error('platform_refresh_error', error, {
-        userId,
+        userId: String(userId),
         action: 'refresh_binding',
         target: platform
       })

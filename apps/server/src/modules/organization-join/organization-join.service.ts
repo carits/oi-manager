@@ -16,10 +16,10 @@ export class OrganizationJoinError extends Error {
 }
 
 export type JoinActor = {
-  userId: string
+  userId: number
   accountRole: string
-  organizationId?: string | null
-  organizationMembershipId?: string | null
+  organizationId?: number | null
+  organizationMembershipId?: number | null
 }
 
 function error(status: number, code: string, message: string): never {
@@ -43,7 +43,7 @@ async function expireInvitations() {
   await prisma.organizationInvitation.updateMany({ where: { status: 'pending', expiresAt: { lte: new Date() } }, data: { status: 'expired', respondedAt: new Date() } })
 }
 
-async function managerMembership(actor: JoinActor, organizationId: string) {
+async function managerMembership(actor: JoinActor, organizationId: number) {
   if (actor.organizationId !== organizationId) error(403, 'ORGANIZATION_CONTEXT_REQUIRED', '请从对应校园身份进入')
   const authorization = await resolveOrganizationAuthorization(actor.userId, organizationId)
   if (!authorization || authorization.membershipId !== actor.organizationMembershipId) {
@@ -55,11 +55,12 @@ async function managerMembership(actor: JoinActor, organizationId: string) {
   return { id: authorization.membershipId, managesStudents, managesTeachers }
 }
 
-async function audit(tx: Prisma.TransactionClient, input: { organizationId: string; actor: JoinActor; action: string; targetUserId?: string; sourceType?: string; sourceId?: string; metadata?: Prisma.InputJsonValue }) {
+async function audit(tx: Prisma.TransactionClient, input: { organizationId: number; actor: JoinActor; action: string; targetUserId?: number; sourceType?: string; sourceId?: number; metadata?: Prisma.InputJsonValue }) {
   await tx.organizationAuditLog.create({ data: {
-    id: crypto.randomUUID(), organizationId: input.organizationId, actorUserId: input.actor.userId,
-    actorMembershipId: input.actor.organizationMembershipId || null, action: input.action,
-    targetUserId: input.targetUserId || null, sourceType: input.sourceType || null, sourceId: input.sourceId || null,
+    organizationId: input.organizationId, actorUserId: String(input.actor.userId),
+    actorMembershipId: input.actor.organizationMembershipId ? String(input.actor.organizationMembershipId) : null, action: input.action,
+    targetUserId: input.targetUserId === undefined ? null : String(input.targetUserId),
+    sourceType: input.sourceType || null, sourceId: input.sourceId === undefined ? null : String(input.sourceId),
     metadata: input.metadata,
   } })
 }
@@ -111,10 +112,10 @@ export async function listMyOrganizations(actor: JoinActor) {
 
 export async function createJoinApplication(actor: JoinActor, body: Record<string, unknown>) {
   requirePersonalActor(actor)
-  const organizationId = text(body.organizationId, 100)
+  const organizationId = Number(body.organizationId)
   const requestedRole = text(body.requestedRole, 20)
   const realName = text(body.realName, 80)
-  if (!organizationId || !realName) error(422, 'JOIN_APPLICATION_INVALID', '请选择学校并填写真实姓名')
+  if (!Number.isInteger(organizationId) || organizationId < 1 || !realName) error(422, 'JOIN_APPLICATION_INVALID', 'select school and name')
   const requestedRelationType = relationForRole(requestedRole, body.requestedRelationType ?? body.relationType)
   const recentCount = await prisma.organizationJoinApplication.count({ where: { userId: actor.userId, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } } })
   if (recentCount >= 10) error(429, 'JOIN_APPLICATION_RATE_LIMITED', '今日申请次数已达上限')
@@ -133,7 +134,7 @@ export async function createJoinApplication(actor: JoinActor, body: Record<strin
     .filter(item => item.capabilities.has(recipientCapability))
   return prisma.$transaction(async tx => {
     const application = await tx.organizationJoinApplication.create({ data: {
-      id: crypto.randomUUID(), organizationId, userId: actor.userId, requestedRole, requestedRelationType,
+      organizationId, userId: actor.userId, requestedRole, requestedRelationType,
       realName, profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
     } })
     for (const recipient of recipients) await notificationService.create({
@@ -141,14 +142,14 @@ export async function createJoinApplication(actor: JoinActor, body: Record<strin
       type: 'organization_join_application_received', title: '收到加入申请',
       body: `${realName} 申请以${requestedRole === 'teacher' ? '教师' : '学生'}身份加入「${organization.name}」`,
       href: `/org/${organizationId}/management?tab=applications&applicationId=${application.id}`,
-      sourceType: 'organization_join_application', sourceId: application.id,
+      sourceType: 'organization_join_application', sourceId: String(application.id),
     }, tx)
     await audit(tx, { organizationId, actor, action: 'join_application_submitted', targetUserId: actor.userId, sourceType: 'join_application', sourceId: application.id })
     return application
   })
 }
 
-export async function cancelJoinApplication(actor: JoinActor, id: string) {
+export async function cancelJoinApplication(actor: JoinActor, id: number) {
   const application = await prisma.organizationJoinApplication.findFirst({ where: { id, userId: actor.userId } })
   if (!application) error(404, 'JOIN_APPLICATION_NOT_FOUND', '申请不存在')
   await prisma.$transaction(async tx => {
@@ -158,7 +159,7 @@ export async function cancelJoinApplication(actor: JoinActor, id: string) {
   })
 }
 
-export async function listJoinApplications(actor: JoinActor, organizationId: string, query: Record<string, unknown>) {
+export async function listJoinApplications(actor: JoinActor, organizationId: number, query: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   const page = Math.max(1, Number(query.page) || 1), pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20))
   const status = ['pending', 'approved', 'rejected', 'cancelled'].includes(String(query.status)) ? String(query.status) : undefined
@@ -173,25 +174,25 @@ export async function listJoinApplications(actor: JoinActor, organizationId: str
   return { items, total, pending, page, pageSize }
 }
 
-export async function getJoinApplication(actor: JoinActor, organizationId: string, id: string) {
+export async function getJoinApplication(actor: JoinActor, organizationId: number, id: number) {
   const manager = await managerMembership(actor, organizationId)
   const application = await prisma.organizationJoinApplication.findFirst({ where: { id, organizationId, ...(!manager.managesTeachers ? { requestedRole: 'student' } : {}) }, include: { User: { select: { username: true, avatar: true } } } })
   if (!application) error(404, 'JOIN_APPLICATION_NOT_FOUND', '申请不存在')
   return application
 }
 
-async function activateMembership(tx: Prisma.TransactionClient, input: { organizationId: string; userId: string; role: string; relationType: string; realName: string; profile: Record<string, unknown>; headTeacherMembershipId?: string | null }) {
+async function activateMembership(tx: Prisma.TransactionClient, input: { organizationId: number; userId: number; role: string; relationType: string; realName: string; profile: Record<string, unknown>; headTeacherMembershipId?: number | null }) {
   const existing = await tx.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId: input.organizationId, userId: input.userId } } })
   if (existing?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是学校成员')
   if (existing?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '该成员已停用，请先在成员管理中启用')
   const membership = existing
     ? await tx.organizationMembership.update({ where: { id: existing.id }, data: { memberRole: input.role, relationType: input.relationType, status: 'active', joinedAt: new Date() } })
-    : await tx.organizationMembership.create({ data: { id: crypto.randomUUID(), organizationId: input.organizationId, userId: input.userId, memberRole: input.role, relationType: input.relationType, status: 'active', joinedAt: new Date() } })
+    : await tx.organizationMembership.create({ data: { organizationId: input.organizationId, userId: input.userId, memberRole: input.role, relationType: input.relationType, status: 'active', joinedAt: new Date() } })
   await syncOrganizationMembershipBaseRole(tx, membership.id, input.role, { source: 'organization_join' })
   if (input.role === 'student') {
     await tx.organizationTeacherProfile.updateMany({ where: { membershipId: membership.id }, data: { status: 'archived' } })
     await tx.organizationStudentProfile.upsert({ where: { membershipId: membership.id }, create: {
-      id: crypto.randomUUID(), membershipId: membership.id, name: input.realName,
+      membershipId: membership.id, name: input.realName,
       enrollmentYear: Number(input.profile.enrollmentYear) || null, headTeacherMembershipId: input.headTeacherMembershipId || null, status: 'active',
     }, update: { name: input.realName, enrollmentYear: Number(input.profile.enrollmentYear) || null, headTeacherMembershipId: input.headTeacherMembershipId || null, status: 'active' } })
   } else {
@@ -203,7 +204,7 @@ async function activateMembership(tx: Prisma.TransactionClient, input: { organiz
   return membership
 }
 
-export async function decideJoinApplication(actor: JoinActor, organizationId: string, id: string, decision: 'approve' | 'reject', body: Record<string, unknown>) {
+export async function decideJoinApplication(actor: JoinActor, organizationId: number, id: number, decision: 'approve' | 'reject', body: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}))`
@@ -216,11 +217,12 @@ export async function decideJoinApplication(actor: JoinActor, organizationId: st
     if (decision === 'reject') {
       await tx.organizationJoinApplication.update({ where: { id }, data: { status: 'rejected', reviewedByUserId: actor.userId, reviewedByMembershipId: manager.id, reviewedAt: new Date(), decisionMessage, internalReviewNote } })
       await audit(tx, { organizationId, actor, action: 'join_application_rejected', targetUserId: application.userId, sourceType: 'join_application', sourceId: id })
-      await notificationService.create({ userId: application.userId, contextType: 'account', type: 'organization_join_application_rejected', title: '加入申请未通过', body: decisionMessage || '学校未通过你的加入申请', href: '/personal/organizations', sourceType: 'organization_join_application_decision', sourceId: id }, tx)
+      await notificationService.create({ userId: application.userId, contextType: 'account', type: 'organization_join_application_rejected', title: '加入申请未通过', body: decisionMessage || '学校未通过你的加入申请', href: '/personal/organizations', sourceType: 'organization_join_application_decision', sourceId: String(id) }, tx)
       return { status: 'rejected' }
     }
     const relationType = relationForRole(application.requestedRole, body.relationType || application.requestedRelationType)
-    let headTeacherMembershipId = application.requestedRole === 'student' ? text(body.headTeacherMembershipId, 100) || null : null
+    const requestedHeadTeacher = Number(body.headTeacherMembershipId)
+    let headTeacherMembershipId = application.requestedRole === 'student' && Number.isInteger(requestedHeadTeacher) && requestedHeadTeacher > 0 ? requestedHeadTeacher : null
     if (!manager.managesTeachers) headTeacherMembershipId = manager.id
     if (headTeacherMembershipId) {
       const teacher = await tx.organizationMembership.findFirst({ where: { id: headTeacherMembershipId, organizationId, status: 'active', TeacherProfile: { is: { status: 'active' } } } })
@@ -233,12 +235,12 @@ export async function decideJoinApplication(actor: JoinActor, organizationId: st
     await tx.organizationInvitation.updateMany({ where: { organizationId, userId: application.userId, status: 'pending' }, data: { status: 'revoked', respondedAt: new Date() } })
     const organization = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } })
     await audit(tx, { organizationId, actor, action: 'join_application_approved', targetUserId: application.userId, sourceType: 'join_application', sourceId: id, metadata: { membershipId: membership.id } })
-    await notificationService.create({ userId: application.userId, contextType: 'account', type: 'organization_join_application_approved', title: '加入申请已通过', body: `你已加入「${organization.name}」`, href: `/org/${organizationId}/overview`, sourceType: 'organization_join_application_decision', sourceId: id }, tx)
+    await notificationService.create({ userId: application.userId, contextType: 'account', type: 'organization_join_application_approved', title: '加入申请已通过', body: `你已加入「${organization.name}」`, href: `/org/${organizationId}/overview`, sourceType: 'organization_join_application_decision', sourceId: String(id) }, tx)
     return { status: 'approved', membershipId: membership.id }
   }, { isolationLevel: 'Serializable' })
 }
 
-export async function createOrganizationInvitation(actor: JoinActor, organizationId: string, body: Record<string, unknown>) {
+export async function createOrganizationInvitation(actor: JoinActor, organizationId: number, body: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   const memberRole = text(body.memberRole, 20) === 'teacher' ? 'teacher' : 'student'
   if (!manager.managesTeachers && memberRole !== 'student') error(403, 'ORGANIZATION_INVITATION_FORBIDDEN', '当前权限只能邀请学生')
@@ -255,27 +257,28 @@ export async function createOrganizationInvitation(actor: JoinActor, organizatio
   if (application) error(409, 'JOIN_APPLICATION_PENDING', '该用户已有待审核申请，请直接处理申请')
   if (await prisma.organizationInvitation.findFirst({ where: { organizationId, userId: target.id, status: 'pending' } })) error(409, 'ORGANIZATION_INVITATION_EXISTS', '该用户已有待处理邀请')
   const relationType = relationForRole(memberRole, body.relationType)
-  const requestedHeadTeacherId = memberRole === 'student' ? !manager.managesTeachers ? manager.id : text(body.headTeacherMembershipId, 100) || null : null
+  const requestedHeadTeacherValue = Number(body.headTeacherMembershipId)
+  const requestedHeadTeacherId = memberRole === 'student' ? !manager.managesTeachers ? manager.id : (Number.isInteger(requestedHeadTeacherValue) && requestedHeadTeacherValue > 0 ? requestedHeadTeacherValue : null) : null
   if (requestedHeadTeacherId) {
     const assignedTeacher = await prisma.organizationMembership.findFirst({ where: { id: requestedHeadTeacherId, organizationId, status: 'active', TeacherProfile: { is: { status: 'active' } } }, select: { id: true } })
     if (!assignedTeacher) error(422, 'HEAD_TEACHER_INVALID', '指定教师不存在或不可用')
   }
   const invitation = await prisma.$transaction(async tx => {
     const created = await tx.organizationInvitation.create({ data: {
-      id: crypto.randomUUID(), organizationId, userId: target.id, memberRole, relationType,
+      organizationId, userId: target.id, memberRole, relationType,
       invitedByUserId: actor.userId, invitedByMembershipId: manager.id,
       headTeacherMembershipId: requestedHeadTeacherId,
       profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
     } })
     await audit(tx, { organizationId, actor, action: 'invitation_created', targetUserId: target.id, sourceType: 'organization_invitation', sourceId: created.id })
-    await notificationService.create({ userId: target.id, contextType: 'account', type: 'organization_invitation', title: '收到学校邀请', body: `${organization.name} 邀请你以${memberRole === 'teacher' ? '教师' : '学生'}身份加入`, href: '/personal/organizations', sourceType: 'organization_invitation', sourceId: created.id }, tx)
+    await notificationService.create({ userId: target.id, contextType: 'account', type: 'organization_invitation', title: '收到学校邀请', body: `${organization.name} 邀请你以${memberRole === 'teacher' ? '教师' : '学生'}身份加入`, href: '/personal/organizations', sourceType: 'organization_invitation', sourceId: String(created.id) }, tx)
     return created
   })
   return invitation
 }
 
-export async function listOrganizationInvitations(actor: JoinActor, organizationId: string, query: Record<string, unknown>) {
+export async function listOrganizationInvitations(actor: JoinActor, organizationId: number, query: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   await expireInvitations()
   const page = Math.max(1, Number(query.page) || 1), pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20))
@@ -288,7 +291,7 @@ export async function listOrganizationInvitations(actor: JoinActor, organization
   return { items, total, pending, page, pageSize }
 }
 
-export async function revokeOrganizationInvitation(actor: JoinActor, organizationId: string, id: string) {
+export async function revokeOrganizationInvitation(actor: JoinActor, organizationId: number, id: number) {
   const manager = await managerMembership(actor, organizationId)
   const invitation = await prisma.organizationInvitation.findFirst({ where: { id, organizationId, ...(!manager.managesTeachers ? { invitedByMembershipId: manager.id, memberRole: 'student' } : {}) } })
   if (!invitation) error(404, 'ORGANIZATION_INVITATION_NOT_FOUND', '邀请不存在')
@@ -299,14 +302,14 @@ export async function revokeOrganizationInvitation(actor: JoinActor, organizatio
   })
 }
 
-export async function respondToInvitation(actor: JoinActor, id: string, decision: 'accept' | 'decline') {
+export async function respondToInvitation(actor: JoinActor, id: number, decision: 'accept' | 'decline') {
   requirePersonalActor(actor)
   return prisma.$transaction(async tx => {
     const invitation = await tx.organizationInvitation.findFirst({ where: { id, userId: actor.userId } })
     if (!invitation) error(404, 'ORGANIZATION_INVITATION_NOT_FOUND', '邀请不存在')
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${invitation.organizationId}))`
     const current = await tx.organizationInvitation.findUniqueOrThrow({ where: { id } })
-    const available = await tx.school.findFirst({ where: { organizationId: current.organizationId, directoryStatus: { not: 'legacy' } }, select: { id: true } })
+    const available = await tx.school.findFirst({ where: { id: current.organizationId, directoryStatus: { not: 'legacy' } }, select: { id: true } })
     if (!available) error(404, 'ORGANIZATION_NOT_AVAILABLE', '该组织不可用')
     if (current.status !== 'pending') error(409, 'ORGANIZATION_INVITATION_ALREADY_PROCESSED', '该邀请已经被处理')
     if (current.expiresAt && current.expiresAt <= new Date()) {
@@ -315,7 +318,7 @@ export async function respondToInvitation(actor: JoinActor, id: string, decision
     }
     if (decision === 'decline') {
       await tx.organizationInvitation.update({ where: { id }, data: { status: 'declined', respondedAt: new Date() } })
-      await tx.userNotification.updateMany({ where: { userId: actor.userId, contextKey: 'account', sourceType: 'organization_invitation', sourceId: id, readAt: null }, data: { readAt: new Date() } })
+      await tx.userNotification.updateMany({ where: { userId: actor.userId, contextKey: 'account', sourceType: 'organization_invitation', sourceId: String(id), readAt: null }, data: { readAt: new Date() } })
       await audit(tx, { organizationId: current.organizationId, actor, action: 'invitation_declined', targetUserId: actor.userId, sourceType: 'organization_invitation', sourceId: id })
       return { status: 'declined' }
     }
@@ -323,15 +326,15 @@ export async function respondToInvitation(actor: JoinActor, id: string, decision
     const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { username: true } })
     const membership = await activateMembership(tx, { organizationId: current.organizationId, userId: actor.userId, role: current.memberRole, relationType: current.relationType, realName: text(p.name, 80) || user.username, profile: p, headTeacherMembershipId: current.headTeacherMembershipId })
     await tx.organizationInvitation.update({ where: { id }, data: { status: 'accepted', respondedAt: new Date() } })
-    await tx.userNotification.updateMany({ where: { userId: actor.userId, contextKey: 'account', sourceType: 'organization_invitation', sourceId: id, readAt: null }, data: { readAt: new Date() } })
+    await tx.userNotification.updateMany({ where: { userId: actor.userId, contextKey: 'account', sourceType: 'organization_invitation', sourceId: String(id), readAt: null }, data: { readAt: new Date() } })
     await tx.organizationJoinApplication.updateMany({ where: { organizationId: current.organizationId, userId: actor.userId, status: 'pending' }, data: { status: 'cancelled' } })
     await audit(tx, { organizationId: current.organizationId, actor, action: 'invitation_accepted', targetUserId: actor.userId, sourceType: 'organization_invitation', sourceId: id, metadata: { membershipId: membership.id } })
-    await notificationService.create({ userId: current.invitedByUserId, contextType: 'organization', organizationId: current.organizationId, type: 'organization_invitation_accepted', title: '学校邀请已接受', body: `${user.username} 已接受邀请`, href: `/org/${current.organizationId}/management?tab=invitations`, sourceType: 'organization_invitation_response', sourceId: id }, tx)
+    await notificationService.create({ userId: current.invitedByUserId, contextType: 'organization', organizationId: current.organizationId, type: 'organization_invitation_accepted', title: '学校邀请已接受', body: `${user.username} 已接受邀请`, href: `/org/${current.organizationId}/management?tab=invitations`, sourceType: 'organization_invitation_response', sourceId: String(id) }, tx)
     return { status: 'accepted', membershipId: membership.id, organizationId: current.organizationId }
   }, { isolationLevel: 'Serializable' })
 }
 
-export async function updateJoinPolicy(actor: JoinActor, organizationId: string, value: unknown) {
+export async function updateJoinPolicy(actor: JoinActor, organizationId: number, value: unknown) {
   const policy = text(value, 32)
   if (!['invite_only', 'approval', 'closed'].includes(policy)) error(422, 'ORGANIZATION_JOIN_POLICY_INVALID', '加入策略无效')
   if (actor.accountRole !== 'super_admin') {
@@ -345,7 +348,7 @@ export async function updateJoinPolicy(actor: JoinActor, organizationId: string,
   if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '学校不存在')
   await prisma.$transaction([
     prisma.organization.update({ where: { id: organizationId }, data: { joinPolicy: policy } }),
-    prisma.organizationAuditLog.create({ data: { id: crypto.randomUUID(), organizationId, actorUserId: actor.userId, actorMembershipId: actor.organizationMembershipId || null, action: 'join_policy_updated', metadata: { policy } } }),
+    prisma.organizationAuditLog.create({ data: { organizationId, actorUserId: String(actor.userId), actorMembershipId: actor.organizationMembershipId ? String(actor.organizationMembershipId) : null, action: 'join_policy_updated', metadata: { policy } } }),
   ])
   return { joinPolicy: policy }
 }

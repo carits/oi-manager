@@ -11,7 +11,7 @@ const SCHOOL_NATURES = new Set(['公办', '民办', '其他'])
 const EDUCATION_SYSTEMS = new Set(['6-3-3', '5-4-3'])
 const ORGANIZATION_CREATION_ACCOUNT_ROLES = new Set(['user'])
 
-export type CreationActor = { userId: string; accountRole: string }
+export type CreationActor = { userId: number; accountRole: string }
 
 export class OrganizationCreationError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string) {
@@ -64,8 +64,8 @@ function publicSelection() {
   } satisfies Prisma.OrganizationCreationApplicationSelect
 }
 
-async function writePlatformAudit(tx: Prisma.TransactionClient, actorUserId: string | null, action: string, targetId: string, metadata?: Prisma.InputJsonValue) {
-  await tx.platformAuditLog.create({ data: { id: crypto.randomUUID(), actorUserId, action, targetType: 'organization_creation_application', targetId, metadata } })
+async function writePlatformAudit(tx: Prisma.TransactionClient, actorUserId: number | null, action: string, targetId: number, metadata?: Prisma.InputJsonValue) {
+  await tx.platformAuditLog.create({ data: { actorUserId, action, targetType: 'organization_creation_application', targetId: String(targetId), metadata } })
 }
 
 export async function createOrganizationApplication(actor: CreationActor, body: Record<string, unknown>) {
@@ -77,7 +77,7 @@ export async function createOrganizationApplication(actor: CreationActor, body: 
     return await prisma.$transaction(async tx => {
       const user = await tx.user.findUnique({ where: { id: actor.userId }, select: { status: true, role: true } })
       if (!user || user.status !== 'active' || !ORGANIZATION_CREATION_ACCOUNT_ROLES.has(user.role)) fail(409, 'ORGANIZATION_CREATION_APPLICANT_INVALID', '当前账号不能申请创建学校')
-      if (await tx.school.findUnique({ where: { nameKey: input.nameKey }, select: { organizationId: true } }) || await findLegacySchoolNameConflict(tx, input.nameKey)) {
+      if (await tx.school.findUnique({ where: { nameKey: input.nameKey }, select: { id: true } }) || await findLegacySchoolNameConflict(tx, input.nameKey)) {
         fail(409, 'ORGANIZATION_NAME_CONFLICT', '该学校已存在，请在学校目录中申请加入')
       }
       if (await tx.organizationCreationApplication.findFirst({ where: { applicantUserId: actor.userId, status: 'pending' }, select: { id: true } })) {
@@ -92,14 +92,14 @@ export async function createOrganizationApplication(actor: CreationActor, body: 
       if (await tx.organizationCreationApplication.findFirst({ where: { applicantUserId: actor.userId, nameKey: input.nameKey, status: 'rejected', reviewedAt: { gte: since } }, select: { id: true } })) {
         fail(429, 'ORGANIZATION_CREATION_NAME_COOLDOWN', '该学校名称被拒绝后 24 小时内不能重复申请')
       }
-      const application = await tx.organizationCreationApplication.create({ data: { id: crypto.randomUUID(), applicantUserId: actor.userId, ...input }, select: publicSelection() })
+      const application = await tx.organizationCreationApplication.create({ data: { applicantUserId: actor.userId, ...input }, select: publicSelection() })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_submitted', application.id, { nameKey: input.nameKey })
       const reviewers = await tx.user.findMany({ where: { role: 'super_admin', status: 'active' }, select: { id: true } })
       for (const reviewer of reviewers) await notificationService.create({
         userId: reviewer.id, contextType: 'account', type: 'organization_creation_application_received',
         title: '收到组织创建申请', body: `${input.applicantRealName} 申请创建「${input.name}」`,
         href: `/admin/schools?tab=applications&applicationId=${application.id}`,
-        sourceType: 'organization_creation_application', sourceId: application.id,
+        sourceType: 'organization_creation_application', sourceId: String(application.id),
       }, tx)
       return application
     }, { isolationLevel: 'Serializable' })
@@ -120,14 +120,14 @@ export async function listMyOrganizationApplications(actor: CreationActor, query
   return { ...paginatedResponse(rows, total, page, pageSize), items: rows }
 }
 
-export async function getMyOrganizationApplication(actor: CreationActor, id: string) {
+export async function getMyOrganizationApplication(actor: CreationActor, id: number) {
   if (!ORGANIZATION_CREATION_ACCOUNT_ROLES.has(actor.accountRole)) fail(403, 'ORGANIZATION_CREATION_APPLICATION_FORBIDDEN', '无权查看个人组织创建申请')
   const row = await prisma.organizationCreationApplication.findFirst({ where: { id, applicantUserId: actor.userId }, select: publicSelection() })
   if (!row) fail(404, 'ORGANIZATION_CREATION_APPLICATION_NOT_FOUND', '创建申请不存在')
   return row
 }
 
-export async function cancelOrganizationApplication(actor: CreationActor, id: string) {
+export async function cancelOrganizationApplication(actor: CreationActor, id: number) {
   if (!ORGANIZATION_CREATION_ACCOUNT_ROLES.has(actor.accountRole)) fail(403, 'ORGANIZATION_CREATION_APPLICATION_FORBIDDEN', '无权撤销个人组织创建申请')
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "OrganizationCreationApplication" WHERE id = ${id} FOR UPDATE`
@@ -162,7 +162,7 @@ export async function listOrganizationApplications(actor: CreationActor, query: 
   return { ...paginatedResponse(rows, total, page, pageSize), items: rows, pending }
 }
 
-export async function getOrganizationApplication(actor: CreationActor, id: string) {
+export async function getOrganizationApplication(actor: CreationActor, id: number) {
   requireSuperAdmin(actor)
   const row = await prisma.organizationCreationApplication.findUnique({ where: { id }, include: { Applicant: { select: { username: true, status: true, role: true } }, ReviewedBy: { select: { username: true } } } })
   if (!row) fail(404, 'ORGANIZATION_CREATION_APPLICATION_NOT_FOUND', '创建申请不存在')
@@ -170,7 +170,7 @@ export async function getOrganizationApplication(actor: CreationActor, id: strin
   return { ...row, Applicant: { ...applicant, accountRole: role } }
 }
 
-export async function decideOrganizationApplication(actor: CreationActor, id: string, decision: 'approve' | 'reject', body: Record<string, unknown>) {
+export async function decideOrganizationApplication(actor: CreationActor, id: number, decision: 'approve' | 'reject', body: Record<string, unknown>) {
   requireSuperAdmin(actor)
   const decisionMessage = text(body.decisionMessage, 1000) || null
   const internalReviewNote = text(body.internalReviewNote, 2000) || null
@@ -183,7 +183,7 @@ export async function decideOrganizationApplication(actor: CreationActor, id: st
       if (decision === 'reject') {
         const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'rejected', reviewedByUserId: actor.userId, reviewedAt: new Date(), decisionMessage, internalReviewNote } })
         await writePlatformAudit(tx, actor.userId, 'organization_creation_application_rejected', id, { applicantUserId: current.applicantUserId })
-        await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_rejected', title: '组织创建申请未通过', body: decisionMessage ? `「${current.name}」未通过：${decisionMessage}` : `「${current.name}」的创建申请未通过`, href: '/personal/organizations', sourceType: 'organization_creation_application', sourceId: id }, tx)
+        await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_rejected', title: '组织创建申请未通过', body: decisionMessage ? `「${current.name}」未通过：${decisionMessage}` : `「${current.name}」的创建申请未通过`, href: '/personal/organizations', sourceType: 'organization_creation_application', sourceId: String(id) }, tx)
         return updated
       }
       if (current.Applicant.status !== 'active' || !ORGANIZATION_CREATION_ACCOUNT_ROLES.has(current.Applicant.role)) fail(409, 'ORGANIZATION_CREATION_APPLICANT_INVALID', '申请人账号状态或角色已变化，不能创建学校')
@@ -195,8 +195,8 @@ export async function decideOrganizationApplication(actor: CreationActor, id: st
       }, { type: 'existing', userId: current.applicantUserId })
       const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'approved', reviewedByUserId: actor.userId, reviewedAt: new Date(), decisionMessage, internalReviewNote, createdOrganizationId: created.organizationId } })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_approved', id, { organizationId: created.organizationId, applicantUserId: current.applicantUserId })
-      await tx.organizationAuditLog.create({ data: { id: crypto.randomUUID(), organizationId: created.organizationId, actorUserId: actor.userId, action: 'organization_created_from_application', targetUserId: current.applicantUserId, sourceType: 'organization_creation_application', sourceId: id, metadata: { nameKey: created.nameKey } } })
-      await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_approved', title: '组织创建申请已通过', body: `「${current.name}」已创建，你已成为学校负责人`, href: `/org/${created.organizationId}/overview`, sourceType: 'organization_creation_application', sourceId: id }, tx)
+      await tx.organizationAuditLog.create({ data: { organizationId: created.organizationId, actorUserId: String(actor.userId), action: 'organization_created_from_application', targetUserId: String(current.applicantUserId), sourceType: 'organization_creation_application', sourceId: String(id), metadata: { nameKey: created.nameKey } } })
+      await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_approved', title: '组织创建申请已通过', body: `「${current.name}」已创建，你已成为学校负责人`, href: `/org/${created.organizationId}/overview`, sourceType: 'organization_creation_application', sourceId: String(id) }, tx)
       return updated
     }, { isolationLevel: 'Serializable' })
   } catch (error) {

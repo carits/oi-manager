@@ -2,8 +2,8 @@ import { TrainingContracts } from '@oi-manager/contracts'
 import type { EndpointBody } from '@oi-manager/contracts'
 import { apiClient } from '@/lib/apiClient'
 
-const sessionPath = (sessionId: string) => `/api/training-sessions/${encodeURIComponent(sessionId)}`
-const stagePath = (sessionId: string, stageId: string) => `${sessionPath(sessionId)}/stages/${encodeURIComponent(stageId)}`
+const sessionPath = (sessionId: string | number) => `/api/training-sessions/${encodeURIComponent(sessionId)}`
+const stagePath = (sessionId: string | number, stageId: string | number) => `${sessionPath(sessionId)}/stages/${encodeURIComponent(stageId)}`
 
 export const getTrainingWorkspace = (sessionId: string) =>
   apiClient.queryContract(TrainingContracts.getWorkspace, sessionPath(sessionId))
@@ -14,34 +14,42 @@ export const listTrainingSessions = (query: Record<string, string | undefined>) 
   return apiClient.queryContract(TrainingContracts.listSessions, `/api/training-sessions?${params}`)
 }
 
-export const createTrainingSession = (body: EndpointBody<typeof TrainingContracts.createSession>) =>
-  apiClient.mutateContract(TrainingContracts.createSession, '/api/training-sessions', body)
+function normalizeTrainingIds(value: unknown, key?: string): unknown {
+  if (Array.isArray(value)) return value.map(item => normalizeTrainingIds(item))
+  if (!value || typeof value !== 'object') {
+    if (typeof value === 'string' && key && ['organizationId', 'teamId', 'userId', 'problemId', 'stageId', 'groupId', 'sessionId', 'participantId'].includes(key) && /^\d+$/.test(value)) return Number(value)
+    return value
+  }
+  return Object.fromEntries(Object.entries(value).map(([entryKey, entryValue]) => [entryKey, normalizeTrainingIds(entryValue, entryKey)]))
+}
+export const createTrainingSession = (body: unknown) =>
+  apiClient.mutateContract(TrainingContracts.createSession, '/api/training-sessions', normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.createSession>)
 
 export const listTrainingParticipantCandidates = (body: EndpointBody<typeof TrainingContracts.listParticipantCandidates>) =>
   apiClient.mutateContract(TrainingContracts.listParticipantCandidates, '/api/training-sessions/participant-candidates', body)
 
-export const createTrainingStage = (sessionId: string, body: EndpointBody<typeof TrainingContracts.createStage>) =>
-  apiClient.mutateContract(TrainingContracts.createStage, `${sessionPath(sessionId)}/stages`, body)
+export const createTrainingStage = (sessionId: string | number, body: unknown) =>
+  apiClient.mutateContract(TrainingContracts.createStage, `${sessionPath(sessionId)}/stages`, normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.createStage>)
 
-export const updateTrainingStage = (sessionId: string, stageId: string, body: EndpointBody<typeof TrainingContracts.updateStage>) =>
-  apiClient.mutateContract(TrainingContracts.updateStage, stagePath(sessionId, stageId), body)
+export const updateTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
+  apiClient.mutateContract(TrainingContracts.updateStage, stagePath(sessionId, stageId), normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.updateStage>)
 
-export const deleteTrainingStage = (sessionId: string, stageId: string, body: EndpointBody<typeof TrainingContracts.deleteStage>) =>
-  apiClient.mutateContract(TrainingContracts.deleteStage, stagePath(sessionId, stageId), body)
+export const deleteTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
+  apiClient.mutateContract(TrainingContracts.deleteStage, stagePath(sessionId, stageId), normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.deleteStage>)
 
-export const executeTrainingStageCommand = (sessionId: string, stageId: string, body: EndpointBody<typeof TrainingContracts.stageCommand>) =>
-  apiClient.mutateContract(TrainingContracts.stageCommand, `${stagePath(sessionId, stageId)}/commands`, body)
+export const executeTrainingStageCommand = (sessionId: string | number, stageId: string | number, body: unknown) =>
+  apiClient.mutateContract(TrainingContracts.stageCommand, `${stagePath(sessionId, stageId)}/commands`, normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.stageCommand>)
 
-export const executeTrainingFocusCommand = (sessionId: string, body: EndpointBody<typeof TrainingContracts.focusCommand>) =>
+export const executeTrainingFocusCommand = (sessionId: string | number, body: EndpointBody<typeof TrainingContracts.focusCommand>) =>
   apiClient.mutateContract(TrainingContracts.focusCommand, `${sessionPath(sessionId)}/focus-commands`, body)
 
-type TrainingProblemScope = { stageId: string; groupId: string; sessionProblemId: string }
+type TrainingProblemScope = { stageId: string | number; groupId: string | number; sessionProblemId: string | number }
 
 export const getTrainingGroupContent = (
   sessionId: string,
   query: { stageId: string; groupId: string },
 ) => {
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, String(value)])))
   return apiClient.queryContract(TrainingContracts.getGroupContent, `${sessionPath(sessionId)}/group-content?${params}`)
 }
 
@@ -49,7 +57,7 @@ export const getTrainingProblemContent = (
   sessionId: string,
   query: TrainingProblemScope,
 ) => {
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, String(value)])))
   return apiClient.queryContract(TrainingContracts.getProblemContent, `${sessionPath(sessionId)}/problem-content?${params}`)
 }
 
@@ -58,7 +66,7 @@ export const trainingProblemFileUrl = (
   fileId: string,
   query: TrainingProblemScope,
 ) => {
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, String(value)])))
   return `${sessionPath(sessionId)}/problem-files/${encodeURIComponent(fileId)}?${params}`
 }
 
@@ -68,25 +76,25 @@ export const downloadTrainingProblemFile = (
   query: TrainingProblemScope,
 ) => apiClient.download(trainingProblemFileUrl(sessionId, fileId, query))
 
-export const actOnTrainingInvitation = (invitationId: string, body: EndpointBody<typeof TrainingContracts.actOnInvitation>) =>
+export const actOnTrainingInvitation = (invitationId: string | number, body: EndpointBody<typeof TrainingContracts.actOnInvitation>) =>
   apiClient.mutateContract(TrainingContracts.actOnInvitation, `/api/training-invitations/${encodeURIComponent(invitationId)}/actions`, body)
 
-export const sendTrainingHeartbeat = (sessionId: string, body: EndpointBody<typeof TrainingContracts.heartbeat>) =>
+export const sendTrainingHeartbeat = (sessionId: string | number, body: EndpointBody<typeof TrainingContracts.heartbeat>) =>
   apiClient.mutateContract(TrainingContracts.heartbeat, `${sessionPath(sessionId)}/heartbeat`, body)
 
-export const getTrainingDraft = (sessionId: string, sessionProblemId: string) =>
+export const getTrainingDraft = (sessionId: string | number, sessionProblemId: string | number) =>
   apiClient.queryContract(TrainingContracts.getDraft, `${sessionPath(sessionId)}/drafts/${encodeURIComponent(sessionProblemId)}`)
 
-export const saveTrainingDraft = (sessionId: string, sessionProblemId: string, body: EndpointBody<typeof TrainingContracts.saveDraft>, options: { keepalive?: boolean } = {}) =>
+export const saveTrainingDraft = (sessionId: string | number, sessionProblemId: string | number, body: EndpointBody<typeof TrainingContracts.saveDraft>, options: { keepalive?: boolean } = {}) =>
   apiClient.mutateContract(TrainingContracts.saveDraft, `${sessionPath(sessionId)}/drafts/${encodeURIComponent(sessionProblemId)}`, body, options)
 
-export const submitTrainingSolution = (sessionId: string, body: EndpointBody<typeof TrainingContracts.submit>) =>
+export const submitTrainingSolution = (sessionId: string | number, body: EndpointBody<typeof TrainingContracts.submit>) =>
   apiClient.mutateContract(TrainingContracts.submit, `${sessionPath(sessionId)}/submit`, body)
 
-export const getTrainingCoachDashboard = (sessionId: string) =>
+export const getTrainingCoachDashboard = (sessionId: string | number) =>
   apiClient.queryContract(TrainingContracts.getCoachDashboard, `${sessionPath(sessionId)}/coach-dashboard`)
 
-export const getTrainingReport = (sessionId: string) =>
+export const getTrainingReport = (sessionId: string | number) =>
   apiClient.queryContract(TrainingContracts.getReport, `${sessionPath(sessionId)}/report`)
 
 type TrainingSubmissionQuery = {
@@ -110,7 +118,7 @@ function trainingQueryParams(query: Record<string, string | number | undefined>)
   return params
 }
 
-export const getTrainingSubmissions = (sessionId: string, query: TrainingSubmissionQuery) =>
+export const getTrainingSubmissions = (sessionId: string | number, query: TrainingSubmissionQuery) =>
   apiClient.queryContract(
     TrainingContracts.getSubmissions,
     `${sessionPath(sessionId)}/submissions?${trainingQueryParams(query)}`,
@@ -126,7 +134,7 @@ export const getTrainingProblemSubmissions = (
 
 export const getTrainingProblemNonSubmitters = (
   sessionId: string,
-  query: { stageId: string; groupId: string; sessionProblemId: string; keyword?: string; page?: number; pageSize?: number },
+  query: { stageId: string | number; groupId: string | number; sessionProblemId: string | number; keyword?: string; page?: number; pageSize?: number },
 ) => apiClient.queryContract(
   TrainingContracts.getProblemNonSubmitters,
   `${sessionPath(sessionId)}/problem-non-submitters?${trainingQueryParams(query)}`,
@@ -142,12 +150,12 @@ export const getTrainingPeerProgress = (
   `${sessionPath(sessionId)}/peer-progress?${trainingQueryParams({ stageId, groupId, ...options })}`,
 )
 
-export const trainingEventStreamUrl = (sessionId: string, organizationId?: string | null) => {
+export const trainingEventStreamUrl = (sessionId: string | number, organizationId?: string | number | null) => {
   const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : ''
   return `${sessionPath(sessionId)}/events${query}`
 }
 
-export const getTrainingProblemDetail = <T>(problemId: string) =>
+export const getTrainingProblemDetail = <T>(problemId: string | number) =>
   apiClient.get<T>(`/api/problems/${encodeURIComponent(problemId)}`)
 
 export const listManagedTrainingTeams = <T>(query: URLSearchParams) =>

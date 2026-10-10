@@ -93,7 +93,7 @@ ojFetcherRouter.delete('/jobs/:id', ...adminOnly, adminEndpoint(async (req, res)
 ojFetcherRouter.post('/download-attachment', ...authenticatedUsers, asyncHandler(async (req: Request, res: Response) => {
   try {
     const body = parseContractBody(OjFetcherContracts.downloadAttachment, req.body)
-    const data = await downloadManualProblemAsset((req as any).user, body)
+    const data = await downloadManualProblemAsset((req as any).user, { ...body, problemId: Number(body.problemId) })
     sendContractData(res, OjFetcherContracts.downloadAttachment, data)
   } catch (error) {
     if (sendContractError(error, res)) return

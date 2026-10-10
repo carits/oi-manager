@@ -30,7 +30,7 @@ function sendContestMiscError(error: unknown, res: any) {
 
 contestMiscRouter.get('/contests/:id/overview', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    const data = await getContestOverview(parseContestId(req.params.id), req.user!.userId)
+    const data = await getContestOverview(parseContestId(req.params.id), String(req.user!.userId))
     return res.json({ success: true, data })
   } catch (error) {
     return sendContestMiscError(error, res)
@@ -39,7 +39,7 @@ contestMiscRouter.get('/contests/:id/overview', authenticate, asyncHandler(async
 
 contestMiscRouter.get('/contests/:id/solutions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    const data = await getContestSolutions(parseContestId(req.params.id), req.user!.userId)
+    const data = await getContestSolutions(parseContestId(req.params.id), String(req.user!.userId))
     return res.json({ success: true, data })
   } catch (error) {
     return sendContestMiscError(error, res)
@@ -48,7 +48,7 @@ contestMiscRouter.get('/contests/:id/solutions', authenticate, asyncHandler(asyn
 
 contestMiscRouter.get('/contests/:id/attachments', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    const data = await getContestAttachments(parseContestId(req.params.id), req.user!.userId)
+    const data = await getContestAttachments(parseContestId(req.params.id), String(req.user!.userId))
     return res.json({ success: true, data })
   } catch (error) {
     return sendContestMiscError(error, res)
@@ -60,7 +60,7 @@ contestMiscRouter.get('/contests/:id/problems/:problemId/solution', authenticate
     const result = await getContestProblemSolution(
       parseContestId(req.params.id),
       req.params.problemId,
-      req.user!.userId,
+      String(req.user!.userId),
     )
     return res.json({ success: true, data: result.data, ...(result.message ? { message: result.message } : {}) })
   } catch (error) {
@@ -73,7 +73,7 @@ contestMiscRouter.get('/contests/:id/problems/:problemId/attachments', authentic
     const data = await getContestProblemAttachments(
       parseContestId(req.params.id),
       req.params.problemId,
-      req.user!.userId,
+      String(req.user!.userId),
     )
     return res.json({ success: true, data })
   } catch (error) {
@@ -87,7 +87,7 @@ contestMiscRouter.get('/contests/:id/problems/:problemId/files/:fileId', authent
       contestId: parseContestId(req.params.id),
       contestProblemId: req.params.problemId,
       fileId: req.params.fileId,
-      userId: req.user!.userId,
+      userId: String(req.user!.userId),
     })
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('Content-Disposition', `${file.disposition}; filename*=UTF-8''${encodeURIComponent(file.originalName)}`)

@@ -7,9 +7,11 @@ import { problemLibraryKey } from './problem.access'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
-function fileIdFromUrl(url?: string | null): string | null {
+function fileIdFromUrl(url?: string | null): number | null {
   if (!url) return null
-  return url.match(/^\/api\/files\/([^/]+)\/(?:public|download)$/)?.[1] || null
+  const value = url.match(/^\/api\/files\/([^/]+)\/(?:public|download)$/)?.[1]
+  const id = value ? Number(value) : NaN
+  return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 async function findManagedFile(url: string | null) {
@@ -31,7 +33,7 @@ async function cloneManagedFile(
   url: string | null,
   ownerId: string,
   fallbackCategory: 'pdf' | 'attachment' | 'image',
-  cache: Map<string, { fileId: string; url: string; result: any }>,
+  cache: Map<string, { fileId: number; url: string; result: any }>,
 ) {
   if (!url) return null
   const cached = cache.get(url)
@@ -59,7 +61,7 @@ async function cloneManagedFile(
 async function cloneContentAssets(
   content: string | null,
   ownerId: string,
-  cache: Map<string, { fileId: string; url: string; result: any }>,
+  cache: Map<string, { fileId: number; url: string; result: any }>,
 ) {
   if (!content) return content
   const urls = new Set<string>()
@@ -74,8 +76,12 @@ async function cloneContentAssets(
 }
 
 export async function copyPlatformProblemToSchool(sourceId: string, userId: string, organizationId: string) {
+  const numericSourceId = Number(sourceId)
+  const numericUserId = Number(userId)
+  const numericOrganizationId = Number(organizationId)
+  if (![numericSourceId, numericUserId, numericOrganizationId].every(value => Number.isSafeInteger(value) && value > 0)) return null
   const source = await prisma.problem.findUnique({
-    where: { id: sourceId },
+    where: { id: numericSourceId },
     include: {
       ProblemStatement: true,
       ProblemAttachment: true,
@@ -84,16 +90,14 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
   })
   if (!source || source.libraryScope !== 'platform' || source.status !== 'published') return null
 
-  const libraryKey = problemLibraryKey('school', organizationId)
+  const libraryKey = problemLibraryKey('school', numericOrganizationId)
   const existing = await prisma.problem.findUnique({
     where: { libraryKey_platform_problemId: { libraryKey, platform: source.platform, problemId: source.problemId } },
   })
   if (existing) return { existing, created: null, skippedFiles: [] as string[] }
 
-  const targetId = crypto.randomUUID()
   const target = await prisma.problem.create({
     data: {
-      id: targetId,
       platform: source.platform,
       problemId: source.problemId,
       title: source.title,
@@ -109,23 +113,24 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
       problemType: source.problemType,
       visibility: 'private',
       ownerType: 'teacher',
-      ownerId: userId,
+      ownerId: numericUserId,
       libraryScope: 'school',
       libraryKey,
-      organizationId,
+      organizationId: numericOrganizationId,
       sourceProblemId: source.id,
       status: 'draft',
       allowedLanguages: source.allowedLanguages,
       ojBindings: source.ojBindings,
     },
   })
+  const targetId = target.id
 
   const skippedFiles: string[] = []
-  const clonedFiles = new Map<string, { fileId: string; url: string; result: any }>()
+  const clonedFiles = new Map<string, { fileId: number; url: string; result: any }>()
   try {
     for (const statement of source.ProblemStatement) {
       const clonedFile = statement.fileUrl
-        ? await cloneManagedFile(statement.fileUrl, targetId, 'pdf', clonedFiles)
+        ? await cloneManagedFile(statement.fileUrl, String(targetId), 'pdf', clonedFiles)
         : null
       if (statement.fileUrl && !clonedFile) skippedFiles.push(statement.fileUrl)
       await prisma.problemStatement.create({
@@ -135,7 +140,7 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
           type: statement.type,
           format: statement.format,
           language: statement.language,
-          content: await cloneContentAssets(statement.content, targetId, clonedFiles),
+          content: await cloneContentAssets(statement.content, String(targetId), clonedFiles),
           fileUrl: clonedFile?.url || null,
           isVisible: statement.isVisible,
         },
@@ -143,14 +148,13 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
     }
 
     for (const attachment of source.ProblemAttachment) {
-      const clonedFile = await cloneManagedFile(attachment.fileUrl, targetId, 'attachment', clonedFiles)
+      const clonedFile = await cloneManagedFile(attachment.fileUrl, String(targetId), 'attachment', clonedFiles)
       if (!clonedFile) {
         skippedFiles.push(attachment.fileUrl)
         continue
       }
       await prisma.problemAttachment.create({
         data: {
-          id: crypto.randomUUID(),
           problemId: targetId,
           fileName: attachment.fileName,
           fileSize: clonedFile.result.fileSize,
@@ -161,26 +165,26 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
     }
 
     const statementPdf = source.statementPdfUrl
-      ? await cloneManagedFile(source.statementPdfUrl, targetId, 'pdf', clonedFiles)
+      ? await cloneManagedFile(source.statementPdfUrl, String(targetId), 'pdf', clonedFiles)
       : null
     const solutionPdf = source.solutionPdfUrl
-      ? await cloneManagedFile(source.solutionPdfUrl, targetId, 'pdf', clonedFiles)
+      ? await cloneManagedFile(source.solutionPdfUrl, String(targetId), 'pdf', clonedFiles)
       : null
     if (source.statementPdfUrl && !statementPdf) skippedFiles.push(source.statementPdfUrl)
     if (source.solutionPdfUrl && !solutionPdf) skippedFiles.push(source.solutionPdfUrl)
     await prisma.problem.update({
       where: { id: targetId },
       data: {
-        description: await cloneContentAssets(source.description, targetId, clonedFiles),
-        solutionMarkdown: await cloneContentAssets(source.solutionMarkdown, targetId, clonedFiles),
+        description: await cloneContentAssets(source.description, String(targetId), clonedFiles),
+        solutionMarkdown: await cloneContentAssets(source.solutionMarkdown, String(targetId), clonedFiles),
         statementPdfUrl: statementPdf?.url || null,
         solutionPdfUrl: solutionPdf?.url || null,
       },
     })
 
     if (source.TestdataFile.length > 0) {
-      const sourceDir = path.join(TESTDATA_ROOT, source.id)
-      const targetDir = path.join(TESTDATA_ROOT, targetId)
+      const sourceDir = path.join(TESTDATA_ROOT, String(source.id))
+      const targetDir = path.join(TESTDATA_ROOT, String(targetId))
       fs.mkdirSync(targetDir, { recursive: true })
       for (const file of source.TestdataFile) {
         const sourcePath = path.join(sourceDir, file.filename)
@@ -191,7 +195,6 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
         fs.copyFileSync(sourcePath, path.join(targetDir, file.filename))
         await prisma.testdataFile.create({
           data: {
-            id: crypto.randomUUID(),
             problemId: targetId,
             filename: file.filename,
             size: file.size,

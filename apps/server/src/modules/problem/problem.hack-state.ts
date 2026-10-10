@@ -42,7 +42,7 @@ interface HackPersistence {
 export async function transitionHackAttempt(
   db: HackPersistence,
   input: {
-    id: string
+    id: number
     from: HackAttemptState
     to: HackAttemptState
     judgeId?: string
@@ -85,7 +85,7 @@ export async function transitionHackAttempts(
  */
 export async function updateTerminalHackAttempt(
   db: HackPersistence,
-  input: { id: string; state: Extract<HackAttemptState, 'accepted' | 'rejected' | 'system_error' | 'stale'>; data: Record<string, unknown> },
+  input: { id: number; state: Extract<HackAttemptState, 'accepted' | 'rejected' | 'system_error' | 'stale'>; data: Record<string, unknown> },
 ) {
   return db.problemHackAttempt.updateMany({
     where: { id: input.id, status: input.state },
@@ -101,7 +101,7 @@ export async function updateTerminalHackAttempt(
 export async function updateHackAttemptMetadata(
   db: HackPersistence,
   input: {
-    id: string
+    id: number
     state?: HackAttemptState | readonly HackAttemptState[]
     where?: Record<string, unknown>
     data: Record<string, unknown>

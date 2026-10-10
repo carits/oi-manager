@@ -51,9 +51,9 @@ export function ActivityAttachmentPanel({
   if (!attachments.length) return <div className={styles.empty}>{emptyMessage}</div>
   const grouped = new Map<string, { problem: ActivityAttachment['problem']; items: ActivityAttachment[] }>()
   for (const attachment of attachments) {
-    const current = grouped.get(attachment.problem.id) || { problem: attachment.problem, items: [] }
+    const current = grouped.get(String(attachment.problem.id)) || { problem: attachment.problem, items: [] }
     current.items.push(attachment)
-    grouped.set(attachment.problem.id, current)
+    grouped.set(String(attachment.problem.id), current)
   }
   return <div className={styles.resourceList}>
     {[...grouped.values()].map(group => <section className={styles.resourceSection} key={group.problem.id}>

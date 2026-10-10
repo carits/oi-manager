@@ -60,7 +60,7 @@ contestStatementManagementRouter.get('/contests/:id/problems/:contestProblemId/s
   try {
     const data = await getContestStatements(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
     )
     return res.json({
@@ -84,7 +84,7 @@ contestStatementManagementRouter.get('/contests/:id/problems/:contestProblemId/s
   try {
     const file = await downloadContestStatementFile({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
     })
     return sendInlineFile(res, file)

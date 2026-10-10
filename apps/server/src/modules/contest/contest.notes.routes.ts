@@ -27,7 +27,7 @@ async function context(req: AuthRequest, res: any) {
 contestNotesRouter.get('/contests/:id/problems/:problemId/note', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   const ctx = await context(req, res)
   if (!ctx) return
-  const note = await getContestProblemNote(ctx.contestId, req.params.problemId, ctx.userId, ctx.userType)
+  const note = await getContestProblemNote(ctx.contestId, Number(req.params.problemId), String(ctx.userId), ctx.userType)
   if (!note) return res.status(404).json({ success: false, message: '题目不存在' })
   res.json({ success: true, data: note })
 }, '查询失败'))
@@ -36,7 +36,7 @@ contestNotesRouter.put('/contests/:id/problems/:problemId/note', authenticate, a
   const ctx = await context(req, res)
   if (!ctx) return
   const note = await saveContestProblemNote(
-    ctx.contestId, req.params.problemId, ctx.userId, ctx.userType, req.body?.content,
+    ctx.contestId, Number(req.params.problemId), String(ctx.userId), ctx.userType, req.body?.content,
   )
   if (!note) return res.status(404).json({ success: false, message: '题目不存在' })
   res.json({ success: true, data: note })

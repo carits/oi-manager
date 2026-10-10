@@ -15,11 +15,11 @@ import { submissionColumns, submissionTime } from './submissionLayout'
 import styles from './ActivityContent.module.css'
 
 export type ActivitySubmissionRow = {
-  id: number
+  id: string | number
   problemLabel?: string | null
   problemTitle?: string | null
   stageLabel?: string | null
-  user?: { id: string; displayName: string; username: string; avatar?: string | null } | null
+  user?: { id: string | number; displayName: string; username: string; avatar?: string | null } | null
   resultLabel: string
   resultTone?: 'success' | 'danger' | 'warning' | 'neutral' | 'pending'
   score?: number | null
@@ -57,8 +57,8 @@ export function ActivitySubmissionTable({
   showScore?: boolean
   showPerformance?: boolean
   showCodeLength?: boolean
-  onOpen: (id: number) => void
-  onOpenLanguage?: (id: number) => void
+  onOpen: (id: string | number) => void
+  onOpenLanguage?: (id: string | number) => void
   page: number
   pageCount: number
   onPageChange: (page: number) => void

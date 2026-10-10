@@ -20,7 +20,7 @@ async function findContest(publicId: number) {
   })
 }
 
-export async function loadContestProblemForSubmission(contestId: number, contestProblemId: string) {
+export async function loadContestProblemForSubmission(contestId: number, contestProblemId: number) {
   const contest = await findContest(contestId)
   if (!contest) return null
   const row = await prisma.contestProblem.findFirst({
@@ -34,15 +34,15 @@ export async function loadContestProblemForSubmission(contestId: number, contest
   return row ? toContestProblemView(row, contest.id) : null
 }
 
-export function countProblemTestdata(problemId: string) {
+export function countProblemTestdata(problemId: number) {
   return prisma.testdataFile.count({ where: { problemId } })
 }
 
 export async function queryContestSubmissions(params: {
   contest: any
-  requesterId: string
+  requesterId: number
   isAdmin: boolean
-  filters: { userId?: string; problemId?: string; username?: string; result?: string; language?: string }
+  filters: { userId?: number; problemId?: string; username?: string; result?: string; language?: string }
   pagination: { skip: number; pageSize: number }
 }) {
   const { contest, requesterId, isAdmin, filters, pagination } = params
@@ -55,7 +55,7 @@ export async function queryContestSubmissions(params: {
   if (filters.userId) where.userId = filters.userId
   if (filters.problemId) {
     const contestProblem = await prisma.contestProblem.findFirst({
-      where: { id: filters.problemId, contestId: contest.canonicalContestId },
+      where: { id: Number(filters.problemId), contestId: contest.canonicalContestId },
       select: { id: true, problemId: true, CanonicalProblem: { select: { problemId: true } } },
     })
     where.problemId = contestProblem?.problemId || contestProblem?.CanonicalProblem?.problemId || filters.problemId
@@ -63,7 +63,7 @@ export async function queryContestSubmissions(params: {
   if (filters.result) where.AND.push(currentJudgeResultWhere(filters.result))
   if (filters.language) where.language = filters.language
   if (!isAdmin) {
-    if (where.userId && where.userId !== requesterId) return { empty: true as const }
+    if (where.userId && Number(where.userId) !== requesterId) return { empty: true as const }
     where.userId = requesterId
   }
   if (filters.username?.trim()) {
@@ -72,9 +72,9 @@ export async function queryContestSubmissions(params: {
     })
     const ids = matching.map(user => user.id)
     if (!ids.length) return { empty: true as const }
-    if (typeof where.userId === 'string') {
-      if (!ids.includes(where.userId)) return { empty: true as const }
-      where.userId = { in: [where.userId] }
+    if (where.userId !== undefined && !Array.isArray(where.userId)) {
+      if (!ids.includes(Number(where.userId))) return { empty: true as const }
+      where.userId = { in: [Number(where.userId)] }
     } else where.userId = { in: ids }
   }
   const contestProblemsPromise = prisma.contestProblem.findMany({
@@ -162,8 +162,8 @@ export async function listContestSubmissionUsers(contestId: number) {
 export async function buildRejudgeTarget(params: {
   contest: any
   scopeType: string
-  contestProblemId?: string
-  userId?: string
+  contestProblemId?: number
+  userId?: number
 }) {
   const where: any = {
     canonicalContestId: params.contest.canonicalContestId,

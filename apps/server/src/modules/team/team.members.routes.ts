@@ -26,17 +26,17 @@ teamMembersRouter.get('/:id/available-members', authenticate, asyncHandler(async
   const { keyword, type } = parseContractQuery(TeamContracts.availableMembers, req.query)
   const user = (req as any).user!
 
-  const { isAdmin } = await teamService.isTeamAdmin(id, user)
+  const { isAdmin } = await teamService.isTeamAdmin(Number(id), user)
   if (!isAdmin) {
     return res.status(403).json({ success: false, message: '无权查看' })
   }
 
-  const team = await teamRepository.findById(id)
+  const team = await teamRepository.findById(Number(id))
   if (!team) {
     return res.status(404).json({ success: false, message: '团队不存在' })
   }
 
-  const existingMembers = await teamRepository.findMembers(id)
+  const existingMembers = await teamRepository.findMembers(Number(id))
   const existingTeacherIds = existingMembers.filter(m => m.userType === 'teacher').map(m => m.userId)
   const existingStudentIds = existingMembers.filter(m => m.userType === 'student').map(m => m.userId)
   const existingUserIds = existingMembers.filter(m => m.userType === 'user').map(m => m.userId)
@@ -63,7 +63,7 @@ teamMembersRouter.post('/:id/members', authenticate, asyncHandler(async (req, re
   const user = (req as any).user!
 
   try {
-    const result = await teamService.inviteMembers(id, { members, usernames, role }, user)
+    const result = await teamService.inviteMembers(Number(id), { members: members?.map(member => ({ ...member, userId: Number(member.userId) })), usernames, role }, user)
     sendContractData(res, TeamContracts.inviteMembers, result)
   } catch (error) {
     if (error instanceof PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -81,7 +81,7 @@ teamMembersRouter.delete('/:id/members/:memberId', authenticate, validateParams(
   const { memberType } = parseContractQuery(TeamContracts.removeMember, req.query)
   const user = (req as any).user!
 
-  const { isAdmin } = await teamService.isTeamAdmin(id, user)
+  const { isAdmin } = await teamService.isTeamAdmin(Number(id), user)
   if (!isAdmin) {
     return res.status(403).json({ success: false, message: '无权操作' })
   }
@@ -89,8 +89,8 @@ teamMembersRouter.delete('/:id/members/:memberId', authenticate, validateParams(
   let member
   if (memberType && (memberType === 'teacher' || memberType === 'student' || memberType === 'user')) {
     member = await teamRepository.findMember({
-      teamId: id,
-      userId: memberId,
+      teamId: Number(id),
+      userId: Number(memberId),
       userType: memberType
     })
   } else {
@@ -101,7 +101,7 @@ teamMembersRouter.delete('/:id/members/:memberId', authenticate, validateParams(
     return res.status(404).json({ success: false, message: '成员不存在' })
   }
 
-  if (member.teamId !== id) {
+  if (member.teamId !== Number(id)) {
     return res.status(400).json({ success: false, message: '该成员不属于当前团队' })
   }
 
@@ -109,7 +109,7 @@ teamMembersRouter.delete('/:id/members/:memberId', authenticate, validateParams(
     return res.status(403).json({ success: false, message: '不能移除团队所有者' })
   }
 
-  const { isOwner } = await teamService.isTeamAdmin(id, user)
+  const { isOwner } = await teamService.isTeamAdmin(Number(id), user)
   if (!isOwner && member.role === 'admin') {
     return res.status(403).json({ success: false, message: '只有所有者可以移除管理员' })
   }
@@ -130,19 +130,20 @@ teamMembersRouter.get('/:id/pending-invites', authenticate, asyncHandler(async (
   const { id } = req.params
   const user = (req as any).user!
 
-  const { isAdmin } = await teamService.isTeamAdmin(id, user)
+  const { isAdmin } = await teamService.isTeamAdmin(Number(id), user)
   if (!isAdmin) {
     return res.status(403).json({ success: false, message: '无权查看' })
   }
 
-  const pendingMembers = await teamRepository.findMembers(id, { status: 'pending' })
-  const team = await teamService.assertTeamScope(id, user)
+  const pendingMembers = await teamRepository.findMembers(Number(id), { status: 'pending' })
+  const team = await teamService.assertTeamScope(Number(id), user)
   const scope = team.scope as 'campus' | 'personal'
 
   const inviterIds = pendingMembers.filter(m => m.invitedBy).map(m => m.invitedBy!)
+  const inviterNumericIds = inviterIds.map(Number).filter(id => Number.isSafeInteger(id))
   const [detailsMap, inviterNames, inviterUsers] = await Promise.all([
     getMemberDetailsBatch(pendingMembers.map(m => ({ userId: m.userId, userType: m.userType as MemberType })), team.organizationId || undefined),
-    getUserNames(inviterIds, 'teacher', team.organizationId || undefined),
+    getUserNames(inviterNumericIds, 'teacher', team.organizationId || undefined),
     scope === 'personal'
       ? findUsernames(inviterIds)
       : Promise.resolve([])
@@ -161,7 +162,7 @@ teamMembersRouter.get('/:id/pending-invites', authenticate, asyncHandler(async (
       type: member.userType,
       role: member.role,
       invitedAt: member.joinedAt,
-      invitedByName: member.invitedBy ? (inviterNames.get(member.invitedBy) || '未知') : '未知',
+      invitedByName: member.invitedBy ? (inviterNames.get(Number(member.invitedBy)) || '未知') : '未知',
       user: formatMemberForScope(userDetails, scope)
     }
   })
@@ -174,10 +175,10 @@ teamMembersRouter.get('/:id/pending-invites', authenticate, asyncHandler(async (
 teamMembersRouter.get('/:id/admins', authenticate, asyncHandler(async (req, res) => {
   const { id } = req.params
   const user = (req as any).user!
-  const team = await teamService.assertTeamScope(id, user)
+  const team = await teamService.assertTeamScope(Number(id), user)
   const scope = team.scope as 'campus' | 'personal'
 
-  const adminMembers = await teamRepository.findAdmins(id)
+  const adminMembers = await teamRepository.findAdmins(Number(id))
 
   const detailsMap = await getMemberDetailsBatch(adminMembers.map(m => ({ userId: m.userId, userType: m.userType as MemberType })), team.organizationId || undefined)
 
@@ -197,7 +198,7 @@ teamMembersRouter.post('/:id/admins', authenticate, asyncHandler(async (req, res
   const { memberId, memberType } = validated
   const user = (req as any).user!
 
-  const { isOwner } = await teamService.isTeamAdmin(id, user)
+  const { isOwner } = await teamService.isTeamAdmin(Number(id), user)
   if (!isOwner) {
     return res.status(403).json({ success: false, message: '只有团队所有者可以添加管理员' })
   }
@@ -205,8 +206,8 @@ teamMembersRouter.post('/:id/admins', authenticate, asyncHandler(async (req, res
   let existingMember
   if (memberType && (memberType === 'teacher' || memberType === 'student' || memberType === 'user')) {
     existingMember = await teamRepository.findMember({
-      teamId: id,
-      userId: memberId,
+      teamId: Number(id),
+      userId: Number(memberId),
       userType: memberType
     })
   } else {
@@ -217,7 +218,7 @@ teamMembersRouter.post('/:id/admins', authenticate, asyncHandler(async (req, res
     return res.status(404).json({ success: false, message: '该成员不存在' })
   }
 
-  if (existingMember.teamId !== id) {
+  if (existingMember.teamId !== Number(id)) {
     return res.status(400).json({ success: false, message: '该成员不属于当前团队' })
   }
 
@@ -234,7 +235,7 @@ teamMembersRouter.post('/:id/admins', authenticate, asyncHandler(async (req, res
     operatorType: getMembershipType(user) as MemberType,
   })
 
-  const team = await teamService.assertTeamScope(id, user)
+  const team = await teamService.assertTeamScope(Number(id), user)
   const memberName = await getUserDisplayName(
     existingMember.userId,
     existingMember.userType as MemberType,
@@ -251,7 +252,7 @@ teamMembersRouter.delete('/:id/admins/:adminId', authenticate, asyncHandler(asyn
   const adminType = req.query.adminType as string | undefined
   const user = (req as any).user!
 
-  const { isOwner } = await teamService.isTeamAdmin(id, user)
+  const { isOwner } = await teamService.isTeamAdmin(Number(id), user)
   if (!isOwner) {
     return res.status(403).json({ success: false, message: '只有团队所有者可以移除管理员' })
   }
@@ -259,8 +260,8 @@ teamMembersRouter.delete('/:id/admins/:adminId', authenticate, asyncHandler(asyn
   let adminMember
   if (adminType && (adminType === 'teacher' || adminType === 'student' || adminType === 'user')) {
     adminMember = await teamRepository.findMember({
-      teamId: id,
-      userId: adminId,
+      teamId: Number(id),
+      userId: Number(adminId),
       userType: adminType
     })
   } else {
@@ -271,7 +272,7 @@ teamMembersRouter.delete('/:id/admins/:adminId', authenticate, asyncHandler(asyn
     return res.status(404).json({ success: false, message: '管理员不存在' })
   }
 
-  if (adminMember.teamId !== id) {
+  if (adminMember.teamId !== Number(id)) {
     return res.status(400).json({ success: false, message: '该管理员不属于当前团队' })
   }
 
@@ -289,7 +290,7 @@ teamMembersRouter.delete('/:id/invites/:inviteId', authenticate, asyncHandler(as
   const { id, inviteId } = req.params
   const user = (req as any).user!
 
-  const { isAdmin } = await teamService.isTeamAdmin(id, user)
+  const { isAdmin } = await teamService.isTeamAdmin(Number(id), user)
   if (!isAdmin) {
     return res.status(403).json({ success: false, message: '无权操作' })
   }
@@ -300,7 +301,7 @@ teamMembersRouter.delete('/:id/invites/:inviteId', authenticate, asyncHandler(as
     return res.status(404).json({ success: false, message: '邀请不存在' })
   }
 
-  if (invite.teamId !== id) {
+  if (invite.teamId !== Number(id)) {
     return res.status(400).json({ success: false, message: '该邀请不属于当前团队' })
   }
 

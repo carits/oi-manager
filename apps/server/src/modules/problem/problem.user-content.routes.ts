@@ -32,7 +32,7 @@ function sendUserContentError(error: unknown, res: any) {
 
 problemUserContentRouter.get('/:id/my-content', authenticate, asyncHandler(async (req, res) => {
   try {
-    const data = await getMyProblemContent(req.user!, req.params.id)
+    const data = await getMyProblemContent(req.user!, Number(req.params.id))
     return sendContractData(res, ProblemContracts.getMyContent, data)
   } catch (error) {
     return sendUserContentError(error, res)
@@ -41,7 +41,7 @@ problemUserContentRouter.get('/:id/my-content', authenticate, asyncHandler(async
 
 problemUserContentRouter.get('/:id/content-options', authenticate, asyncHandler(async (req, res) => {
   try {
-    const data = await getProblemContentOptions(req.user!, req.params.id)
+    const data = await getProblemContentOptions(req.user!, Number(req.params.id))
     return res.json({ success: true, data })
   } catch (error) {
     return sendUserContentError(error, res)
@@ -53,7 +53,7 @@ problemUserContentRouter.put('/:id/my-content/:kind', authenticate, asyncHandler
     const body = parseContractBody(ProblemContracts.saveMyContent, req.body)
     const data = await saveProblemMarkdownContent({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       kind: parseUserContentKind(req.params.kind),
       title: body.title,
       language: body.language,
@@ -69,7 +69,7 @@ problemUserContentRouter.post('/:id/my-content/:kind/pdf', authenticate, problem
   try {
     const data = await saveProblemPdfContent({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       kind: parseUserContentKind(req.params.kind),
       title: req.body?.title,
       language: req.body?.language,
@@ -88,7 +88,7 @@ problemUserContentRouter.put('/:id/my-content/:kind/shares', authenticate, async
     const body = parseContractBody(ProblemContracts.updateMyContentShares, req.body)
     await updateProblemContentVisibility({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       kind: parseUserContentKind(req.params.kind),
       shareKeys: body.shareKeys,
     })
@@ -102,7 +102,7 @@ problemUserContentRouter.delete('/:id/my-content/:kind', authenticate, asyncHand
   try {
     await deleteMyProblemContent({
       user: req.user!,
-      problemId: req.params.id,
+      problemId: Number(req.params.id),
       kind: parseUserContentKind(req.params.kind),
     })
     return sendContractData(res, ProblemContracts.deleteMyContent, {})

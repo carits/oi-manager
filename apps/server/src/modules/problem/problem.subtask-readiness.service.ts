@@ -14,15 +14,15 @@ export type SubtaskContributionReadiness = {
 }
 
 export async function resolveSubtaskReadiness(
-  problemId: string,
+  problemId: number,
   slot: 'STABLE' | 'EVOLVING' = 'EVOLVING',
 ): Promise<SubtaskContributionReadiness[]> {
   const [preferred, samples, clusters] = await Promise.all([
     loadTestSetSlotSpec(problemId, slot),
-    prisma.wrongSolutionSample.findMany({ where: { problemId, status: 'active' }, select: { subtaskIds: true } }),
-    prisma.wrongBehaviorCluster.findMany({ where: { problemId, status: 'active' }, select: { subtaskIds: true } }),
+    prisma.wrongSolutionSample.findMany({ where: { problemId: String(problemId), status: 'active' }, select: { subtaskIds: true } }),
+    prisma.wrongBehaviorCluster.findMany({ where: { problemId: String(problemId), status: 'active' }, select: { subtaskIds: true } }),
   ])
-  const spec: TestSetSlotSpec | null = preferred || (slot === 'EVOLVING' ? await loadTestSetSlotSpec(problemId, 'STABLE') : null)
+  const spec: TestSetSlotSpec | null = preferred || (slot === 'EVOLVING' ? await loadTestSetSlotSpec(Number(problemId), 'STABLE') : null)
   if (!spec || spec.mode !== 'oi') return []
   return (spec.subtasks || []).map(subtask => {
     const wrongProgramCount = samples.filter(sample => parseSubtaskIds(sample.subtaskIds).includes(subtask.id)).length

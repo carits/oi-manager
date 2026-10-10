@@ -61,8 +61,8 @@ type Tab = 'messages' | 'contacts' | 'requests' | 'blocks'
 type ConfirmAction = 'clear' | 'archive' | 'remove' | 'block' | null
 
 const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => [...new Map([...current, ...incoming].map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq)
-const eventConversationId = (data: string) => {
-  try { const parsed = JSON.parse(data); return typeof parsed?.conversationId === 'string' ? parsed.conversationId : undefined }
+const eventConversationId = (data: string): number | undefined => {
+  try { const parsed = JSON.parse(data); return typeof parsed?.conversationId === 'number' ? parsed.conversationId : undefined }
   catch { return undefined }
 }
 
@@ -96,7 +96,7 @@ function formatConversationTime(value?: string | null) {
 }
 
 function groupMessages(messages: ChatMessage[]) {
-  return messages.reduce<Array<{ senderUserId: string; messages: ChatMessage[] }>>((groups, message) => {
+  return messages.reduce<Array<{ senderUserId: number; messages: ChatMessage[] }>>((groups, message) => {
     const previous = groups.at(-1)
     const previousMessage = previous?.messages.at(-1)
     const closeInTime = previousMessage && new Date(message.createdAt).getTime() - new Date(previousMessage.createdAt).getTime() <= 3 * 60_000
@@ -121,7 +121,7 @@ export default function ChatWorkspace() {
   const [blocks, setBlocks] = useState<ChatBlock[]>([])
   const [relationsLoading, setRelationsLoading] = useState(true)
   const [relationsError, setRelationsError] = useState<string>()
-  const [selectedId, setSelectedId] = useState<string>()
+  const [selectedId, setSelectedId] = useState<number>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [messagesError, setMessagesError] = useState<string>()
@@ -129,7 +129,7 @@ export default function ChatWorkspace() {
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   const [loadingBefore, setLoadingBefore] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [draftsLoadedFor, setDraftsLoadedFor] = useState<string>()
+  const [draftsLoadedFor, setDraftsLoadedFor] = useState<string | number>()
   const [newMessageCount, setNewMessageCount] = useState(0)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<ChatUser[]>([])
@@ -140,12 +140,12 @@ export default function ChatWorkspace() {
   const [privacy, setPrivacy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [stickerPacks, setStickerPacks] = useState<ChatStickerPack[]>([])
-  const [recentStickerIds, setRecentStickerIds] = useState<string[]>([])
-  const [sendingStickerId, setSendingStickerId] = useState<string>()
+  const [recentStickerIds, setRecentStickerIds] = useState<number[]>([])
+  const [sendingStickerId, setSendingStickerId] = useState<number>()
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null)
   const [actionTarget, setActionTarget] = useState<ChatUser>()
   const messagesRef = useRef<ChatMessage[]>([])
-  const selectedRef = useRef<string>()
+  const selectedRef = useRef<number>()
   const loadVersion = useRef(0)
   const messageListRef = useRef<HTMLDivElement>(null)
   const nearBottomRef = useRef(true)
@@ -235,7 +235,7 @@ export default function ChatWorkspace() {
     setRelationsLoading(false)
   }, [])
 
-  const markVisibleRead = useCallback(async (conversationId: string, throughSeq?: number) => {
+  const markVisibleRead = useCallback(async (conversationId: number, throughSeq?: number) => {
     if (!throughSeq) return
     const response = await markChatConversationRead(conversationId, throughSeq)
     if (!response.ok || selectedRef.current !== conversationId) return
@@ -255,7 +255,7 @@ export default function ChatWorkspace() {
       const valid = new Set(packs.flatMap(pack => pack.stickers.map(sticker => sticker.id)))
       try {
         const stored = JSON.parse(localStorage.getItem(`chat-recent-stickers:${user?.userId || 'anonymous'}`) || '[]')
-        if (Array.isArray(stored)) setRecentStickerIds(stored.filter(id => typeof id === 'string' && valid.has(id)).slice(0, 24))
+        if (Array.isArray(stored)) setRecentStickerIds(stored.filter(id => typeof id === 'number' && valid.has(id)).slice(0, 24))
       } catch { setRecentStickerIds([]) }
     }).catch(error => {
       setStickerPacks([])
@@ -292,7 +292,7 @@ export default function ChatWorkspace() {
     return () => controller.abort()
   }, [markVisibleRead, messagesReloadKey, selectedId, toast])
 
-  const loadNewMessages = useCallback(async (conversationId: string) => {
+  const loadNewMessages = useCallback(async (conversationId: number) => {
     if (selectedRef.current !== conversationId) return
     try {
       let afterSeq = messagesRef.current.at(-1)?.seq || 0
@@ -360,7 +360,7 @@ export default function ChatWorkspace() {
   const openFriend = async (friend: ChatFriend) => {
     const response = await createChatConversation(friend.user.id)
     if (!response.ok) return toast.error(response.error.userMessage || '无法创建会话')
-    setScope('active'); await loadConversations('active'); setSelectedId(response.data.id); setTab('messages')
+    setScope('active'); await loadConversations('active'); setSelectedId(Number(response.data.id)); setTab('messages')
   }
   const send = async () => {
     const conversationId = selectedId
@@ -392,10 +392,10 @@ export default function ChatWorkspace() {
     const conversationId = selectedId
     if (!conversationId || sendingRef.current) return false
     const pending = pendingStickerRef.current[conversationId]
-    const clientMessageId = pending?.stickerId === sticker.id ? pending.clientMessageId : createClientUUID()
-    pendingStickerRef.current[conversationId] = { stickerId: sticker.id, clientMessageId }
+    const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : createClientUUID()
+    pendingStickerRef.current[conversationId] = { stickerId: String(sticker.id), clientMessageId }
     sendingRef.current = true
-    setSendingStickerId(sticker.id)
+    setSendingStickerId(Number(sticker.id))
     try {
       const response = await sendChatStickerMessage(conversationId, sticker, clientMessageId)
       if (!response.ok) { toast.error(response.error.userMessage || '表情发送失败'); return false }

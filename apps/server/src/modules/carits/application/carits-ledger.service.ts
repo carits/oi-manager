@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { Prisma, type CaritsAccountOwnerType } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../../prisma'
 
 export class CaritsLedgerError extends Error {
@@ -7,8 +7,8 @@ export class CaritsLedgerError extends Error {
 }
 
 export type CaritsAccountOwner =
-  | { ownerType: 'USER'; userId: string }
-  | { ownerType: 'ORGANIZATION'; organizationId: string }
+  | { ownerType: 'USER'; userId: number }
+  | { ownerType: 'ORGANIZATION'; organizationId: number }
   | { ownerType: 'SYSTEM'; systemKey: string }
 
 type EntryInput = { owner: CaritsAccountOwner; amount: bigint; allowNegative?: boolean }
@@ -19,10 +19,6 @@ function accountIdentity(owner: CaritsAccountOwner) {
     : owner.ownerType === 'ORGANIZATION'
       ? `organization:${owner.organizationId}`
       : `system:${owner.systemKey}`
-}
-
-function accountId(owner: CaritsAccountOwner) {
-  return crypto.createHash('sha256').update(`carits\0${accountIdentity(owner)}`).digest('hex')
 }
 
 function canonicalJson(value: unknown): unknown {
@@ -36,7 +32,7 @@ function canonicalJson(value: unknown): unknown {
   return value
 }
 
-function transactionFingerprint(input: { type: string; referenceType?: string | null; referenceId?: string | null; operatorUserId?: string | null; organizationId?: string | null; metadata?: unknown }, entries: Array<{ identity: string; amount: bigint }>) {
+function transactionFingerprint(input: { type: string; referenceType?: string | null; referenceId?: string | null; operatorUserId?: number | null; organizationId?: number | null; metadata?: unknown }, entries: Array<{ identity: string; amount: bigint }>) {
   return crypto.createHash('sha256').update(JSON.stringify({
     type: input.type,
     referenceType: input.referenceType || null,
@@ -48,25 +44,20 @@ function transactionFingerprint(input: { type: string; referenceType?: string | 
   })).digest('hex')
 }
 
-function storedAccountIdentity(account: { ownerType: string; userId: string | null; organizationId: string | null; systemKey: string | null }) {
+function storedAccountIdentity(account: { ownerType: string; userId: number | null; organizationId: number | null; systemKey: string | null }) {
   if (account.ownerType === 'USER') return `user:${account.userId}`
   if (account.ownerType === 'ORGANIZATION') return `organization:${account.organizationId}`
   return `system:${account.systemKey}`
 }
 
 export async function getOrCreateCaritsAccount(tx: Prisma.TransactionClient, owner: CaritsAccountOwner) {
-  const id = accountId(owner)
-  return tx.caritsAccount.upsert({
-    where: { id },
-    update: {},
-    create: {
-      id,
-      ownerType: owner.ownerType as CaritsAccountOwnerType,
-      userId: owner.ownerType === 'USER' ? owner.userId : null,
-      organizationId: owner.ownerType === 'ORGANIZATION' ? owner.organizationId : null,
-      systemKey: owner.ownerType === 'SYSTEM' ? owner.systemKey : null,
-    },
-  })
+  if (owner.ownerType === 'USER') {
+    return tx.caritsAccount.upsert({ where: { userId: owner.userId }, update: {}, create: { ownerType: 'USER', userId: owner.userId } })
+  }
+  if (owner.ownerType === 'ORGANIZATION') {
+    return tx.caritsAccount.upsert({ where: { organizationId: owner.organizationId }, update: {}, create: { ownerType: 'ORGANIZATION', organizationId: owner.organizationId } })
+  }
+  return tx.caritsAccount.upsert({ where: { systemKey: owner.systemKey }, update: {}, create: { ownerType: 'SYSTEM', systemKey: owner.systemKey } })
 }
 
 export async function postCaritsTransaction(tx: Prisma.TransactionClient, input: {
@@ -74,8 +65,8 @@ export async function postCaritsTransaction(tx: Prisma.TransactionClient, input:
   idempotencyKey: string
   referenceType?: string
   referenceId?: string
-  operatorUserId?: string
-  organizationId?: string
+  operatorUserId?: number
+  organizationId?: number
   metadata?: Prisma.InputJsonValue
   entries: EntryInput[]
 }) {
@@ -101,7 +92,7 @@ export async function postCaritsTransaction(tx: Prisma.TransactionClient, input:
     return existing
   }
   const accounts = await Promise.all(entries.map(item => getOrCreateCaritsAccount(tx, item.owner)))
-  const ids = accounts.map(item => item.id).sort()
+  const ids = accounts.map(item => item.id).sort((a, b) => a - b)
   await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "CaritsAccount" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`)
   const byId = new Map((await tx.caritsAccount.findMany({ where: { id: { in: ids } } })).map(item => [item.id, item]))
   for (let index = 0; index < entries.length; index += 1) {
@@ -111,7 +102,7 @@ export async function postCaritsTransaction(tx: Prisma.TransactionClient, input:
     }
   }
   const transaction = await tx.caritsTransaction.create({ data: {
-    id: crypto.randomUUID(), type: input.type, status: 'draft', idempotencyKey: input.idempotencyKey,
+    type: input.type, status: 'draft', idempotencyKey: input.idempotencyKey,
     requestFingerprint,
     referenceType: input.referenceType || null, referenceId: input.referenceId || null,
     operatorUserId: input.operatorUserId || null, organizationId: input.organizationId || null,
@@ -148,12 +139,12 @@ export async function postCarits(input: Parameters<typeof postCaritsTransaction>
   throw lastError
 }
 
-export async function reverseCaritsTransaction(tx: Prisma.TransactionClient, input: { transactionId: string; idempotencyKey: string; operatorUserId: string; reason: string }) {
+export async function reverseCaritsTransaction(tx: Prisma.TransactionClient, input: { transactionId: number; idempotencyKey: string; operatorUserId: number; reason: string }) {
   const original = await tx.caritsTransaction.findUnique({ where: { id: input.transactionId }, include: { Entries: { include: { Account: true } } } })
   if (!original || original.status !== 'posted') throw new CaritsLedgerError(409, 'CARITS_TRANSACTION_NOT_POSTED', '原交易不存在或尚未入账')
   return postCaritsTransaction(tx, {
     type: 'contribution_reward_reversal', idempotencyKey: input.idempotencyKey,
-    referenceType: 'carits_transaction', referenceId: original.id, operatorUserId: input.operatorUserId,
+    referenceType: 'carits_transaction', referenceId: String(original.id), operatorUserId: input.operatorUserId,
     metadata: { reason: input.reason },
     entries: original.Entries.map(entry => ({
       owner: entry.Account.ownerType === 'USER' ? { ownerType: 'USER' as const, userId: entry.Account.userId! }

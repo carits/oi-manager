@@ -55,7 +55,7 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
     throw new ContributionRewardError(409, 'CONTRIBUTION_PROMOTION_EVIDENCE_MISMATCH', 'Candidate 的 Evolving 数据哈希与贡献证据不一致')
   }
   if (candidate.source === 'admin_import') return null
-  const actor = await tx.user.findUnique({ where: { id: candidate.createdBy }, select: { id: true, role: true, status: true } })
+  const actor = await tx.user.findUnique({ where: { id: Number(candidate.createdBy) }, select: { id: true, role: true, status: true } })
   if (!actor || actor.status !== 'active' || ['platform_admin', 'super_admin'].includes(actor.role)) return null
   const reward = rewardFor(candidate.source)
   const accepted = input.selectionMode === 'auto'
@@ -67,7 +67,7 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
     where: { dedupeKey },
     update: {},
     create: {
-      id: crypto.randomUUID(), actorUserId: actor.id, type: reward.type,
+      actorUserId: actor.id, type: reward.type,
       sourceType: 'testcase_candidate', sourceId: candidate.id, score: reward.score,
       ruleCode: POLICY_CODE, ruleVersion: POLICY_VERSION,
       dedupeKey,
@@ -102,7 +102,7 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
     await tx.contributionRewardDelivery.upsert({
       where: { contributionId: event.id }, update: {},
       create: {
-        id: crypto.randomUUID(), contributionId: event.id,
+        contributionId: event.id,
         policyCode: event.ruleCode, policyVersion: event.ruleVersion,
         userCarits: persistedReward.userCarits,
         organizationCarits: persistedReward.organizationCarits,
@@ -114,7 +114,7 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
 
 async function claimDelivery() {
   return prisma.$transaction(async tx => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "ContributionRewardDelivery" WHERE "status" IN ('pending', 'deferred_budget') AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= NOW()) AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= NOW()) ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
+    const rows = await tx.$queryRaw<Array<{ id: number }>>`SELECT "id" FROM "ContributionRewardDelivery" WHERE "status" IN ('pending', 'deferred_budget') AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= NOW()) AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= NOW()) ORDER BY "createdAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
     if (!rows[0]) return null
     const token = crypto.randomUUID()
     const changed = await tx.contributionRewardDelivery.updateMany({ where: { id: rows[0].id, status: { in: ['pending', 'deferred_budget'] } }, data: { fencingToken: token, leaseExpiresAt: new Date(Date.now() + 60_000), attemptCount: { increment: 1 } } })
@@ -122,7 +122,7 @@ async function claimDelivery() {
   })
 }
 
-async function postClaimedReward(id: string, token: string) {
+async function postClaimedReward(id: number, token: string) {
   return prisma.$transaction(async tx => {
     const rewardPeriodStart = startOfUtcDay()
     const delivery = await tx.contributionRewardDelivery.findFirst({ where: { id, fencingToken: token, status: { in: ['pending', 'deferred_budget'] } }, include: { Contribution: true } })
@@ -143,7 +143,7 @@ async function postClaimedReward(id: string, token: string) {
     }
     const transaction = await postCaritsTransaction(tx, {
       type: 'contribution_reward', idempotencyKey: `contribution:${delivery.contributionId}:reward:v${delivery.policyVersion}`,
-      referenceType: 'contribution_event', referenceId: delivery.contributionId,
+      referenceType: 'contribution_event', referenceId: String(delivery.contributionId),
       metadata: { policyCode: delivery.policyCode, policyVersion: delivery.policyVersion },
       entries: [
         { owner: { ownerType: 'SYSTEM', systemKey: 'REWARD_POOL' }, amount: -delivery.userCarits, allowNegative: true },
@@ -176,57 +176,57 @@ export async function processContributionRewardDeliveries(limit = 20) {
   return { posted, observed: 0 }
 }
 
-export async function acceptContribution(userId: string, contributionId: string) {
+export async function acceptContribution(userId: number, contributionId: number) {
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contribution-decision:${contributionId}`}, 0)) IS NULL AS locked`
-    const event = await tx.contributionEvent.findUnique({ where: { id: contributionId } })
+    const event = await tx.contributionEvent.findUnique({ where: { id: Number(contributionId) } })
     if (!event || event.status !== 'pending') throw new ContributionRewardError(409, 'CONTRIBUTION_ALREADY_PROCESSED', '贡献事件不存在或已经处理')
     const reward = rewardSnapshot(event)
     await tx.contributionEvent.update({ where: { id: event.id }, data: { status: 'accepted', acceptedAt: new Date() } })
-    await tx.contributionRewardDelivery.upsert({ where: { contributionId: event.id }, update: {}, create: { id: crypto.randomUUID(), contributionId: event.id, policyCode: event.ruleCode, policyVersion: event.ruleVersion, userCarits: reward.userCarits, organizationCarits: reward.organizationCarits } })
-    await tx.platformAuditLog.create({ data: { id: crypto.randomUUID(), actorUserId: userId, action: 'contribution_accepted', targetType: 'contribution_event', targetId: event.id } })
+    await tx.contributionRewardDelivery.upsert({ where: { contributionId: event.id }, update: {}, create: { contributionId: event.id, policyCode: event.ruleCode, policyVersion: event.ruleVersion, userCarits: reward.userCarits, organizationCarits: reward.organizationCarits } })
+    await tx.platformAuditLog.create({ data: { actorUserId: Number(userId), action: 'contribution_accepted', targetType: 'contribution_event', targetId: String(event.id) } })
     return { accepted: true }
   })
 }
 
-export async function rejectContribution(userId: string, contributionId: string, reason: string) {
+export async function rejectContribution(userId: number, contributionId: number, reason: string) {
   if (reason.trim().length < 10) throw new ContributionRewardError(422, 'CONTRIBUTION_REASON_REQUIRED', '处理原因至少需要 10 个字')
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contribution-decision:${contributionId}`}, 0)) IS NULL AS locked`
-    const changed = await tx.contributionEvent.updateMany({ where: { id: contributionId, status: 'pending' }, data: { status: 'rejected', revokeReason: reason.trim() } })
+    const changed = await tx.contributionEvent.updateMany({ where: { id: Number(contributionId), status: 'pending' }, data: { status: 'rejected', revokeReason: reason.trim() } })
     if (!changed.count) throw new ContributionRewardError(409, 'CONTRIBUTION_ALREADY_PROCESSED', '贡献事件不存在或已经处理')
-    await tx.platformAuditLog.create({ data: { id: crypto.randomUUID(), actorUserId: userId, action: 'contribution_rejected', targetType: 'contribution_event', targetId: contributionId, metadata: { reason: reason.trim() } } })
+    await tx.platformAuditLog.create({ data: { actorUserId: Number(userId), action: 'contribution_rejected', targetType: 'contribution_event', targetId: String(contributionId), metadata: { reason: reason.trim() } } })
     return { rejected: true }
   })
 }
 
-export async function revokeContribution(userId: string, contributionId: string, reason: string) {
+export async function revokeContribution(userId: number, contributionId: number, reason: string) {
   if (reason.trim().length < 10) throw new ContributionRewardError(422, 'CONTRIBUTION_REASON_REQUIRED', '撤销原因至少需要 10 个字')
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contribution-decision:${contributionId}`}, 0)) IS NULL AS locked`
-    const event = await tx.contributionEvent.findUnique({ where: { id: contributionId }, include: { RewardDelivery: true } })
+    const event = await tx.contributionEvent.findUnique({ where: { id: Number(contributionId) }, include: { RewardDelivery: true } })
     if (!event || event.status !== 'accepted' || event.revokedAt) throw new ContributionRewardError(409, 'CONTRIBUTION_ALREADY_PROCESSED', '贡献事件不存在或已经撤销')
-    let reversalId: string | null = null
+    let reversalId: number | null = null
     if (event.RewardDelivery?.status === 'posted' && event.RewardDelivery.transactionId) {
-      const reversal = await reverseCaritsTransaction(tx, { transactionId: event.RewardDelivery.transactionId, idempotencyKey: `contribution:${event.id}:reversal:v1`, operatorUserId: userId, reason: reason.trim() })
+      const reversal = await reverseCaritsTransaction(tx, { transactionId: event.RewardDelivery.transactionId, idempotencyKey: `contribution:${event.id}:reversal:v1`, operatorUserId: Number(userId), reason: reason.trim() })
       reversalId = reversal.id
       await tx.contributionRewardDelivery.update({ where: { id: event.RewardDelivery.id }, data: { status: 'reversed', reversalTransactionId: reversal.id, reversedAt: new Date() } })
     } else if (event.RewardDelivery) {
       await tx.contributionRewardDelivery.update({ where: { id: event.RewardDelivery.id }, data: { status: 'cancelled', fencingToken: null, leaseExpiresAt: null } })
     }
     await tx.contributionEvent.update({ where: { id: event.id }, data: { status: 'revoked', revokedAt: new Date(), revokeReason: reason.trim() } })
-    await tx.platformAuditLog.create({ data: { id: crypto.randomUUID(), actorUserId: userId, action: 'contribution_revoked', targetType: 'contribution_event', targetId: event.id, metadata: { reason: reason.trim(), reversalTransactionId: reversalId } } })
+    await tx.platformAuditLog.create({ data: { actorUserId: Number(userId), action: 'contribution_revoked', targetType: 'contribution_event', targetId: String(event.id), metadata: { reason: reason.trim(), reversalTransactionId: reversalId } } })
     return { revoked: true, reversalTransactionId: reversalId }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
-export async function retryContributionReward(userId: string, contributionId: string) {
+export async function retryContributionReward(userId: number, contributionId: number) {
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`contribution-decision:${contributionId}`}, 0)) IS NULL AS locked`
-    const event = await tx.contributionEvent.findUnique({ where: { id: contributionId }, include: { RewardDelivery: true } })
+    const event = await tx.contributionEvent.findUnique({ where: { id: Number(contributionId) }, include: { RewardDelivery: true } })
     if (!event || event.status !== 'accepted' || event.revokedAt || event.RewardDelivery?.status !== 'failed') throw new ContributionRewardError(409, 'CONTRIBUTION_REWARD_NOT_RETRYABLE', '该贡献奖励当前不能重试')
     await tx.contributionRewardDelivery.update({ where: { id: event.RewardDelivery.id }, data: { status: 'pending', attemptCount: 0, nextAttemptAt: null, leaseExpiresAt: null, fencingToken: null, errorMessage: null } })
-    await tx.platformAuditLog.create({ data: { id: crypto.randomUUID(), actorUserId: userId, action: 'contribution_reward_retried', targetType: 'contribution_event', targetId: event.id } })
+    await tx.platformAuditLog.create({ data: { actorUserId: Number(userId), action: 'contribution_reward_retried', targetType: 'contribution_event', targetId: String(event.id) } })
     return { retried: true }
   })
 }
@@ -234,11 +234,11 @@ export async function retryContributionReward(userId: string, contributionId: st
 export async function listContributionAudit(
   status?: string,
   pagination: { page: number; pageSize: number; skip: number } = { page: 1, pageSize: 20, skip: 0 },
-  selectedId?: string,
+  selectedId?: number,
 ) {
   const allowed = ['pending', 'accepted', 'rejected', 'revoked']
   const rewardWhere: Prisma.ContributionEventWhereInput = { OR: [{ RewardDelivery: { is: { status: { in: ['failed', 'deferred_budget'] } } } }, { status: 'accepted', RewardDelivery: { is: null } }] }
-  const where: Prisma.ContributionEventWhereInput = selectedId ? { id: selectedId } : status === 'attention' ? { OR: [{ status: 'pending' }, rewardWhere] } : status === 'reward_attention' ? rewardWhere : status && allowed.includes(status) ? { status } : {}
+  const where: Prisma.ContributionEventWhereInput = selectedId ? { id: Number(selectedId) } : status === 'attention' ? { OR: [{ status: 'pending' }, rewardWhere] } : status === 'reward_attention' ? rewardWhere : status && allowed.includes(status) ? { status } : {}
   const [items, total, pending] = await Promise.all([
     prisma.contributionEvent.findMany({
       where,
@@ -261,7 +261,7 @@ export async function listContributionAudit(
   ])
   const problemIds = [...new Set(items.flatMap(item => {
     const evidence = item.evidence && typeof item.evidence === 'object' && !Array.isArray(item.evidence) ? item.evidence as Record<string, unknown> : {}
-    return typeof evidence.problemId === 'string' ? [evidence.problemId] : []
+    return typeof evidence.problemId === 'string' && Number.isInteger(Number(evidence.problemId)) ? [Number(evidence.problemId)] : []
   }))]
   const problems = await prisma.problem.findMany({ where: { id: { in: problemIds }, libraryScope: 'platform', libraryKey: 'platform' }, select: { id: true, title: true, platform: true, problemId: true } })
   return {
@@ -285,11 +285,11 @@ export async function listContributionAudit(
   }
 }
 
-export async function getContributionEvidence(contributionId: string, kind: string) {
+export async function getContributionEvidence(contributionId: number, kind: string) {
   if (!['candidate', 'evolving'].includes(kind)) {
     throw new ContributionRewardError(400, 'CONTRIBUTION_EVIDENCE_KIND_INVALID', '贡献证据类型无效')
   }
-  const event = await prisma.contributionEvent.findUnique({ where: { id: contributionId } })
+  const event = await prisma.contributionEvent.findUnique({ where: { id: Number(contributionId) } })
   if (!event) throw new ContributionRewardError(404, 'CONTRIBUTION_NOT_FOUND', '贡献事件不存在')
   const evidence = event.evidence && typeof event.evidence === 'object' && !Array.isArray(event.evidence)
     ? event.evidence as Record<string, unknown>
@@ -300,7 +300,7 @@ export async function getContributionEvidence(contributionId: string, kind: stri
   if (!problemId || !candidateId || !graphHash || event.sourceType !== 'testcase_candidate' || event.sourceId !== candidateId) {
     throw new ContributionRewardError(409, 'CONTRIBUTION_EVIDENCE_INVALID', '贡献事件缺少可信的 Candidate 证据')
   }
-  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId } })
+  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId: Number(problemId) } })
   if (!candidate || candidate.promotedGraphHash !== graphHash) {
     throw new ContributionRewardError(409, 'CONTRIBUTION_EVIDENCE_INVALID', 'Candidate 与 Evolving 数据哈希证据不一致')
   }
@@ -308,7 +308,7 @@ export async function getContributionEvidence(contributionId: string, kind: stri
     return { kind, problemId, candidate: serializeContributionEvidence(candidate) }
   }
   const current = await prisma.problemTestSetSlot.findUnique({
-    where: { problemId_slot: { problemId, slot: 'EVOLVING' } },
+    where: { problemId_slot: { problemId: Number(problemId), slot: 'EVOLVING' } },
     select: { graphHash: true, fencingToken: true, updatedAt: true },
   })
   return {

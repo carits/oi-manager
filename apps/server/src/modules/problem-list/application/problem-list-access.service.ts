@@ -9,14 +9,8 @@ const managedProblemFilePatterns = [
   /\/api\/files\/download\/([^/?#]+)/g,
 ]
 
-export async function generateProblemListId(length = 7): Promise<string> {
-  const min = Math.pow(10, length - 1)
-  const max = Math.pow(10, length) - 1
-  let id = String(min + Math.floor(Math.random() * (max - min + 1)))
-  while (await prisma.problemList.findUnique({ where: { id }, select: { id: true } })) {
-    id = await generateProblemListId(length + 1)
-  }
-  return id
+export async function generateProblemListId(): Promise<number> {
+  return 0
 }
 
 export function extractManagedProblemFileId(value: string | null | undefined): string | null {
@@ -39,12 +33,12 @@ export function collectManagedProblemFileIds(content: string | null | undefined)
   return ids
 }
 
-export function problemListFileUrl(listId: string, entryId: string, value: string | null | undefined) {
+export function problemListFileUrl(listId: number, entryId: string, value: string | null | undefined) {
   const fileId = extractManagedProblemFileId(value)
   return fileId ? `/api/problem-lists/${listId}/entries/${entryId}/files/${fileId}` : value ?? null
 }
 
-export function rewriteProblemListFileUrls(listId: string, entryId: string, content: string | null | undefined) {
+export function rewriteProblemListFileUrls(listId: number, entryId: string, content: string | null | undefined) {
   if (!content) return content ?? null
   let rewritten = content
   for (const pattern of managedProblemFilePatterns) {
@@ -62,7 +56,7 @@ function maxPermission(a: ProblemListPermission | null, b: ProblemListPermission
 }
 
 export async function getProblemListPermission(
-  problemListId: string,
+  problemListId: number,
   user: NonNullable<Express.Request['user']>,
 ): Promise<ProblemListPermission | null> {
   const list = await prisma.problemList.findUnique({
@@ -76,12 +70,12 @@ export async function getProblemListPermission(
   } else if (list.organizationId !== null) {
     return null
   }
-  if (list.ownerId === user.userId) return 'admin'
+  if (list.ownerId === String(user.userId)) return 'admin'
 
   const shares = await prisma.problemListShare.findMany({ where: { problemListId } })
   let best: ProblemListPermission | null = null
   for (const share of shares) {
-    if (share.targetType === getMembershipType(user) && share.targetId === user.userId) {
+    if (share.targetType === getMembershipType(user) && share.targetId === String(user.userId)) {
       best = maxPermission(best, share.permission as ProblemListPermission)
     }
   }
@@ -124,10 +118,10 @@ export async function getEntryProblemListId(entryId: string) {
     where: { id: entryId },
     select: { ProblemListSection: { select: { problemListId: true } } },
   })
-  return entry?.ProblemListSection?.problemListId || null
+  return entry?.ProblemListSection?.problemListId ?? null
 }
 
-export async function getSectionProblemListId(sectionId: string) {
+export async function getSectionProblemListId(sectionId: number) {
   const section = await prisma.problemListSection.findUnique({ where: { id: sectionId }, select: { problemListId: true } })
-  return section?.problemListId || null
+  return section?.problemListId ?? null
 }

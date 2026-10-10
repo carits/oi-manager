@@ -12,12 +12,12 @@ export const problemSubmissionsRouter = Router()
 problemSubmissionsRouter.get('/:id/submissions', authenticate, asyncHandler(async (req, res) => {
   const query = parseContractQuery(ProblemContracts.listSubmissions, req.query)
   const pagination = parsePagination(query, { defaultPageSize: 20, maxPageSize: 100 })
-  const result = await listOwnProblemSubmissions(req.user!, req.params.id, pagination)
+  const result = await listOwnProblemSubmissions(req.user!, Number(req.params.id), pagination)
   if (!result) return res.status(404).json({ success: false, message: '题目不存在' })
   logger.info('problem_submissions_query', {
     action: 'problems',
     metadata: {
-      problemInternalId: req.params.id,
+      problemInternalId: Number(req.params.id),
       platform: result.problem.platform,
       problemId: result.problem.problemId,
       currentUser: req.user!.username,

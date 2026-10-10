@@ -62,7 +62,7 @@ export async function createValidatorSpec(input: { user: JwtPayload; problemId: 
   const compiled = validateAndCompileSpec(input.spec)
   const readOriginal = async () => {
     const row = input.requestId ? await prisma.validatorSpec.findUnique({ where: { id: input.requestId } }) : null
-    if (row && (row.problemId !== input.problemId || row.createdBy !== input.user.userId || row.specHash !== compiled.specHash)) fail(409, 'VALIDATOR_SPEC_REQUEST_CONFLICT', '原输入规则与当前内容不一致，请先核对原规则')
+    if (row && (row.problemId !== input.problemId || row.createdBy !== String(input.user.userId) || row.specHash !== compiled.specHash)) fail(409, 'VALIDATOR_SPEC_REQUEST_CONFLICT', '原输入规则与当前内容不一致，请先核对原规则')
     return row
   }
   const previous = await readOriginal()
@@ -73,13 +73,13 @@ export async function createValidatorSpec(input: { user: JwtPayload; problemId: 
     if (input.requestId) {
       const original = await tx.validatorSpec.findUnique({ where: { id: input.requestId } })
       if (original) {
-        if (original.problemId !== input.problemId || original.createdBy !== input.user.userId || original.specHash !== compiled.specHash) fail(409, 'VALIDATOR_SPEC_REQUEST_CONFLICT', '原输入规则与当前内容不一致，请先核对原规则')
+        if (original.problemId !== input.problemId || original.createdBy !== String(input.user.userId) || original.specHash !== compiled.specHash) fail(409, 'VALIDATOR_SPEC_REQUEST_CONFLICT', '原输入规则与当前内容不一致，请先核对原规则')
         return original
       }
     }
     if (await tx.validatorSpec.count({ where: { problemId: input.problemId } }) >= EVALUATION_LIMITS.maxFeatures) fail(409, 'VALIDATOR_SPEC_LIMIT', '输入规则版本数量达到上限')
     const max = await tx.validatorSpec.aggregate({ where: { problemId: input.problemId }, _max: { versionNumber: true } })
-    return tx.validatorSpec.create({ data: { id: input.requestId || crypto.randomUUID(), problemId: input.problemId, versionNumber: (max._max.versionNumber || 0) + 1, spec: input.spec, specHash: compiled.specHash, generatedSource: compiled.source, templateVersion: 'validator-dsl-cpp-v1', compileStatus: 'passed', verification: input.verification || { status: 'compile_only' }, origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null, createdBy: input.user.userId } })
+    return tx.validatorSpec.create({ data: { id: input.requestId || crypto.randomUUID(), problemId: input.problemId, versionNumber: (max._max.versionNumber || 0) + 1, spec: input.spec, specHash: compiled.specHash, generatedSource: compiled.source, templateVersion: 'validator-dsl-cpp-v1', compileStatus: 'passed', verification: input.verification || { status: 'compile_only' }, origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null, createdBy: String(input.user.userId) } })
   })
 }
 export async function listValidatorSpecs(user: JwtPayload, problemId: string) { await requireProgramProblem(user, problemId); return prisma.validatorSpec.findMany({ where: { problemId }, orderBy: { versionNumber: 'desc' } }) }
@@ -87,15 +87,15 @@ export async function materializeValidatorSpec(input: { user: JwtPayload; proble
   await requireProgramProblem(input.user, input.problemId)
   const spec = await prisma.validatorSpec.findFirst({ where: { id: input.specId, problemId: input.problemId, compileStatus: 'passed' } }); if (!spec) fail(404, 'VALIDATOR_SPEC_NOT_FOUND', 'Validator Spec 不存在或未通过编译')
   if (spec.programVersionId) {
-    const existing = await prisma.problemJudgeProgramVersion.findUnique({ where: { id: spec.programVersionId }, include: { Program: true } })
-    if (existing) return { spec, program: existing.Program, version: existing, requiresVerification: existing.lifecycleStatus !== 'active' }
+    const existing = await prisma.problemJudgeProgramVersion.findUnique({ where: { id: Number(spec.programVersionId) },  })
+    if (existing) { const existingProgram = await prisma.problemJudgeProgram.findUnique({ where: { id: existing.programId } }); return { spec, program: existingProgram, version: existing, requiresVerification: existing.lifecycleStatus !== 'active' } }
   }
-  const program = await prisma.problemJudgeProgram.findUnique({ where: { problemId_kind_name: { problemId: input.problemId, kind: 'validator', name: 'Validator DSL' } } })
+  const program = await prisma.problemJudgeProgram.findUnique({ where: { problemId_kind_name: { problemId: Number(input.problemId), kind: 'validator', name: 'Validator DSL' } } })
   const fixtures = Array.isArray((spec.verification as any)?.fixtures) ? (spec.verification as any).fixtures : []
   const created = program
-    ? { program, version: await createJudgeProgramVersion({ requestId: spec.id, user: input.user, problemId: input.problemId, programId: program.id, language: 'cpp17', protocol: 'oj.validator/v1', templateId: 'validator-dsl-v1', templateVersion: 1, source: spec.generatedSource, fixtures, origin: 'validator_dsl', aiRequestId: spec.aiRequestId || undefined }) }
+    ? { program, version: await createJudgeProgramVersion({ requestId: spec.id, user: input.user, problemId: input.problemId, programId: String(program.id), language: 'cpp17', protocol: 'oj.validator/v1', templateId: 'validator-dsl-v1', templateVersion: 1, source: spec.generatedSource, fixtures, origin: 'validator_dsl', aiRequestId: spec.aiRequestId || undefined }) }
     : await createJudgeProgram({ requestId: spec.id, user: input.user, problemId: input.problemId, kind: 'validator', name: 'Validator DSL', language: 'cpp17', protocol: 'oj.validator/v1', templateId: 'validator-dsl-v1', templateVersion: 1, source: spec.generatedSource, fixtures, origin: 'validator_dsl', aiRequestId: spec.aiRequestId || undefined })
-  const updated = await prisma.validatorSpec.update({ where: { id: spec.id }, data: { status: 'materialized', programVersionId: created.version.id } })
+  const updated = await prisma.validatorSpec.update({ where: { id: spec.id }, data: { status: 'materialized', programVersionId: String(created.version.id) } })
   return { spec: updated, ...created, requiresVerification: true }
 }
 

@@ -140,8 +140,8 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
           showScore={scoreBased}
           showPerformance={!hideOiResults}
           showCodeLength
-          onOpen={onViewSubmission}
-          onOpenLanguage={onLanguageClick}
+          onOpen={id => onViewSubmission(Number(id))}
+          onOpenLanguage={id => onLanguageClick(Number(id))}
           page={submissionsPage}
           pageCount={pageCount}
           onPageChange={setSubmissionsPage}

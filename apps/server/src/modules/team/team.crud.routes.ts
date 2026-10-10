@@ -72,7 +72,7 @@ teamCrudRouter.get('/organization/:organizationId', authenticate, asyncHandler(a
     return res.status(403).json({ success: false, message: '您没有权限查看该校园的团队列表' })
   }
 
-  const teams = await teamService.getOrganizationTeams(organizationId, user)
+  const teams = await teamService.getOrganizationTeams(Number(organizationId), user)
   res.json({ success: true, data: teams })
 }))
 
@@ -94,7 +94,7 @@ teamCrudRouter.get('/', authenticate, asyncHandler(async (req, res) => {
   const user = (req as any).user!
 
   const result = await teamService.getTeamList({
-    organizationId: organizationId as string,
+    organizationId: Number(organizationId),
     page,
     pageSize,
     skip,
@@ -126,7 +126,7 @@ teamCrudRouter.get('/:id', authenticate, asyncHandler(async (req, res) => {
   const { id } = req.params
   const user = (req as any).user!
 
-  const result = await teamService.getTeamDetail(id, user)
+  const result = await teamService.getTeamDetail(Number(id), user)
   sendContractData(res, TeamContracts.detail, result)
 }, '团队不存在'))
 
@@ -143,7 +143,7 @@ teamCrudRouter.post('/', authenticate, asyncHandler(async (req, res) => {
   }
 
   try {
-    const team = await teamService.createTeam({ name, description, isPublic, id }, user)
+    const team = await teamService.createTeam({ name, description, isPublic, id: Number(id) }, user)
     sendContractData(res, TeamContracts.create, team)
   } catch (error) {
     if (error instanceof Error && error.message === 'TEAM_LIMIT_EXCEEDED') {
@@ -169,7 +169,7 @@ teamCrudRouter.put('/:id', authenticate, asyncHandler(async (req, res) => {
   const { name, description, isPublic } = validated
   const user = (req as any).user!
 
-  const result = await teamService.updateTeam(id, { name, description, isPublic }, user)
+  const result = await teamService.updateTeam(Number(id), { name, description, isPublic }, user)
   sendContractData(res, TeamContracts.update, result)
 }))
 
@@ -180,7 +180,7 @@ teamCrudRouter.put('/:id/announcement', authenticate, asyncHandler(async (req, r
   const { announcement } = parseContractBody(TeamContracts.announcement, req.body)
   const user = (req as any).user!
 
-  const result = await teamService.updateAnnouncement(id, announcement ?? '', user)
+  const result = await teamService.updateAnnouncement(Number(id), announcement ?? '', user)
   sendContractData(res, TeamContracts.announcement, result)
 }))
 
@@ -220,7 +220,7 @@ teamCrudRouter.post('/:id/transfer', authenticate, asyncHandler(async (req, res)
   const user = (req as any).user!
 
   try {
-    await teamService.transferTeam(id, { newOwnerId, newOwnerType }, user)
+    await teamService.transferTeam(Number(id), { newOwnerId: Number(newOwnerId), newOwnerType }, user)
     sendContractData(res, TeamContracts.transfer, { message: '所有权转移成功' })
   } catch (error) {
     if (error instanceof Error) {
@@ -252,7 +252,7 @@ teamCrudRouter.delete('/:id', authenticate, asyncHandler(async (req, res) => {
   const user = (req as any).user!
 
   try {
-    await teamService.deleteTeam(id, user)
+    await teamService.deleteTeam(Number(id), user)
     sendContractData(res, TeamContracts.delete, { message: '团队删除成功' })
   } catch (error) {
     if (error instanceof Error && error.message === 'HAS_OTHER_MEMBERS') {
@@ -272,7 +272,7 @@ teamCrudRouter.post('/:id/leave', authenticate, asyncHandler(async (req, res) =>
   const user = (req as any).user!
 
   try {
-    const result = await teamService.leaveTeam(id, user)
+    const result = await teamService.leaveTeam(Number(id), user)
     parseContractBody(TeamContracts.leave, req.body || {})
     sendContractData(res, TeamContracts.leave, { message: result.message })
   } catch (error) {

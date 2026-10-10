@@ -129,7 +129,7 @@ export async function listProblems(input: {
     where.platform = canonicalPlatform
   }
 
-  const readinessById = new Map<string, 'ready' | 'not_ready' | 'pending'>()
+  const readinessById = new Map<number, 'ready' | 'not_ready' | 'pending'>()
   if (input.query.judgeReadiness !== undefined) {
     if (library !== 'platform' || personalWorkspace || !isPlatformManager(input.user.accountRole)) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
     if (!['ready', 'not_ready', 'pending'].includes(String(input.query.judgeReadiness))) fail(400, 'JUDGE_READINESS_FILTER_INVALID', '评测就绪筛选无效')
@@ -222,29 +222,9 @@ export async function createProblem(user: JwtPayload, body: any) {
     ? null
     : normalizePrimaryProblemIdentity(canonicalPlatform, body?.problemId)
   const ojBindings = normalizeProblemOjBindings(body?.ojBindings)
-  let draftId: string | null = null
-  if (body?.draftRequestId !== undefined) {
-    const allowed = new Set(['draftRequestId', 'platform', 'title', 'status', 'statements', 'solutions'])
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.draftRequestId)
-      || canonicalPlatform !== 'carits' || title !== '未命名题目' || status !== 'draft' || versions.length
-      || Object.keys(body).some(key => !allowed.has(key))) {
-      fail(400, 'DRAFT_REQUEST_INVALID', '草稿请求标识仅用于创建空白草稿，不能用于其他内容写入')
-    }
-    draftId = 'draft_' + crypto.createHash('sha256').update(JSON.stringify(['problem-draft-v1', user.userId, libraryKey, body.draftRequestId])).digest('hex')
-  }
-
-  let problem, reusedDraft = false
+  let problem
   try {
     problem = await prisma.$transaction(async tx => {
-      if (draftId) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${draftId}, 0)) IS NULL AS locked`
-        const previous = await tx.problem.findUnique({ where: { id: draftId } })
-        if (previous) {
-          if (previous.ownerId !== user.userId || previous.libraryKey !== libraryKey) fail(409, 'DRAFT_REQUEST_INVALID', '草稿请求上下文不一致')
-          reusedDraft = true
-          return previous
-        }
-      }
       const identity = requestedIdentity ?? normalizePrimaryProblemIdentity('carits', await generateCaritsProblemId(tx))
       const { platform, problemId } = identity
       await assertPrimaryIdentityAvailable(tx, libraryKey, identity)
@@ -262,7 +242,6 @@ export async function createProblem(user: JwtPayload, body: any) {
       }
       const created = await tx.problem.create({
         data: {
-          id: draftId ?? crypto.randomUUID(),
           platform,
           problemId,
           title,
@@ -343,8 +322,8 @@ export async function createProblem(user: JwtPayload, body: any) {
     throw error
   }
 
-  if (!reusedDraft) logger.audit('problem_created', {
-    userId: user.userId,
+  logger.audit('problem_created', {
+    userId: String(user.userId),
     action: 'create_problem',
     target: `${libraryKey}:${problem.platform}-${problem.problemId}`,
     metadata: { libraryScope, organizationId, status },
@@ -353,14 +332,16 @@ export async function createProblem(user: JwtPayload, body: any) {
 }
 
 export async function copyProblemIntoSchool(user: JwtPayload, problemId: string) {
-  const source = await prisma.problem.findUnique({ where: { id: problemId } })
+  const numericProblemId = Number(problemId)
+  if (!Number.isInteger(numericProblemId) || numericProblemId <= 0) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  const source = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!source || !canCopyProblemToSchool(user, source)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   if (!user.organizationId) {
     fail(403, 'ORGANIZATION_REQUIRED', '当前账号未关联学校')
   }
-  const result = await copyPlatformProblemToSchool(source.id, user.userId, user.organizationId)
+  const result = await copyPlatformProblemToSchool(String(source.id), String(user.userId), String(user.organizationId))
   if (!result) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   if (result.existing) {
     fail(
@@ -371,9 +352,9 @@ export async function copyProblemIntoSchool(user: JwtPayload, problemId: string)
     )
   }
   logger.audit('problem_copied_to_school', {
-    userId: user.userId,
+    userId: String(user.userId),
     action: 'copy_problem_to_school',
-    target: result.created!.id,
+    target: String(result.created!.id),
     metadata: {
       sourceProblemId: source.id,
       organizationId: user.organizationId,
@@ -413,7 +394,7 @@ export async function listSchoolProblemCreators(user: JwtPayload) {
 
 export async function getProblemDetail(user: JwtPayload, problemId: string) {
   const problem = await prisma.problem.findUnique({
-    where: { id: problemId },
+    where: { id: Number(problemId) },
     include: {
       Owner: { select: { username: true } },
       ProblemStatement: {
@@ -471,7 +452,7 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
 
 async function syncStatements(
   client: any,
-  problemId: string,
+  problemId: number,
   statements: unknown,
   solutions: unknown,
 ) {
@@ -521,6 +502,7 @@ async function syncStatements(
 }
 
 export async function updateProblem(user: JwtPayload, problemId: string, body: any) {
+  const numericProblemId = Number(problemId)
   const expected = typeof body?.expectedUpdatedAt === 'string' ? new Date(body.expectedUpdatedAt) : null
   if (!expected || !Number.isFinite(expected.getTime())) fail(428, 'PROBLEM_VERSION_REQUIRED', '请刷新编辑器后保存，缺少题目版本')
   if (body?.status !== undefined && !['draft', 'published', 'archived'].includes(body.status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
@@ -531,8 +513,8 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
   let problem
   try {
     problem = await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
-      const existing = await tx.problem.findUnique({ where: { id: problemId } })
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${numericProblemId} FOR UPDATE`
+      const existing = await tx.problem.findUnique({ where: { id: numericProblemId } })
       if (!existing || !canModifyProblem(user, existing)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
       if (existing.judgeConfig || await tx.problemTestSetSlot.count({ where: { problemId: existing.id } })) {
@@ -571,22 +553,24 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
     if (error?.code === 'P2002') fail(409, 'PROBLEM_EXISTS', '当前题库已存在相同平台题号')
     throw error
   }
-  logger.audit('problem_updated', { userId: user.userId, action: 'update_problem', target: problem.id,
+  logger.audit('problem_updated', { userId: String(user.userId), action: 'update_problem', target: String(problem.id),
     metadata: { organizationId: problem.organizationId, status: problem.status, identityChanged: identityRequested } })
   return { ...problem, permissions: problemPermissions(user, problem) }
 }
 
 export async function archiveProblem(user: JwtPayload, problemId: string) {
-  const existing = await prisma.problem.findUnique({ where: { id: problemId } })
+  const numericProblemId = Number(problemId)
+  if (!Number.isInteger(numericProblemId) || numericProblemId <= 0) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  const existing = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!existing || !canModifyProblem(user, existing)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   if (existing.status === 'archived') return { changed: false, message: '题目已归档' }
   await prisma.problem.update({ where: { id: existing.id }, data: { status: 'archived' } })
   logger.audit('problem_archived', {
-    userId: user.userId,
+    userId: String(user.userId),
     action: 'archive_problem',
-    target: existing.id,
+    target: String(existing.id),
     metadata: { organizationId: existing.organizationId, libraryScope: existing.libraryScope },
   })
   return { changed: true, message: '题目已归档' }

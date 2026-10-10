@@ -839,7 +839,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         progressError={rankingError}
         onRetryProgress={() => void refresh(true)}
         onSelect={problemId => {
-          setSelectedId(problemId)
+          setSelectedId(String(problemId))
           setClassroomTab('problems')
           navigateActivity({ stage: displayedStage.id, group: displayedGroup.id, problem: problemId, tab: 'problems' })
         }}
@@ -853,8 +853,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
         ]))}
         onSelect={problemId => {
-          setSelectedId(problemId)
-          navigateActivity({ problem: problemId })
+          setSelectedId(String(problemId))
+          navigateActivity({ problem: String(problemId) })
         }}
         readOnlyLabel={selectedReadOnly ? selectedReadOnlyLabel : undefined}
         actions={problem => <>

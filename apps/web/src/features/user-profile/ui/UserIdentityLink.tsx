@@ -9,7 +9,7 @@ import { getAssetUrl } from '@/lib/assets'
 import { isPersonalPath } from '@/lib/workspacePath'
 
 interface UserIdentityLinkProps {
-  id?: string | null
+  id?: string | number | null
   userType?: ProfileUserType | string | null
   name?: string | null
   username?: string | null
@@ -28,7 +28,7 @@ function normalizeUserType(userType?: string | null, personalMode?: boolean): Pr
   return null
 }
 
-function profileHref(id: string, userType: ProfileUserType): string {
+function profileHref(id: string | number, userType: ProfileUserType): string {
   return '/profile/' + userType + '/' + id
 }
 

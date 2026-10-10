@@ -74,7 +74,7 @@ async function retryHomeSync(tx: Prisma.TransactionClient, node: JudgeNode,
     || typeof input.replicaId !== 'string' || !input.replicaId || input.replicaId.length > 128
     || typeof input.homeEpoch !== 'string' || !/^[1-9][0-9]{0,18}$/.test(input.homeEpoch)
     || BigInt(input.homeEpoch) > 9223372036854775807n) throw new Error('JUDGE_HOME_RETRY_INVALID')
-  const home = await tx.problemJudgeHome.findUnique({ where: { problemId: input.problemId } })
+  const home = await tx.problemJudgeHome.findUnique({ where: { problemId: Number(input.problemId) } })
   if (!home || home.judgeId !== node.judgeId || home.homeEpoch.toString() !== input.homeEpoch) throw new Error('JUDGE_HOME_RETRY_STALE')
   const row = await tx.problemTestSetReplica.findUnique({ where: { id: input.replicaId } })
   if (!row || row.judgeId !== home.judgeId || row.problemId !== home.problemId || row.homeEpoch !== home.homeEpoch)
@@ -111,7 +111,7 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
   validate(input)
   const config = input.action === 'CONFIGURE_CAPACITY' ? configuration(input.capacity) : null
   return withHomeCapacityTransaction(async tx => {
-    const actor = await tx.user.findUnique({ where: { id: input.actorUserId }, select: { role: true, status: true } })
+    const actor = await tx.user.findUnique({ where: { id: Number(input.actorUserId) }, select: { role: true, status: true } })
     if (!actor || actor.status !== 'active' || !['platform_admin', 'super_admin'].includes(actor.role))
       throw new Error('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
     // 与分配器保持容量 -> 题目 -> 节点锁序；行锁同时阻止任务领取穿透 drain。
@@ -171,7 +171,7 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
     }
     const approved = policy(updated)
     await tx.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId: input.actorUserId, action: 'JUDGE_NODE_' + input.action,
+      actorUserId: Number(input.actorUserId), action: 'JUDGE_NODE_' + input.action,
       targetType: 'JudgeNode', targetId: node.judgeId,
       metadata: { reason: input.reason.trim(), confirmed: true, previous, approved,
         ...(retry ? { retry } : {}), admissionBlocked,

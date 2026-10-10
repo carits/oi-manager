@@ -63,9 +63,9 @@ export async function createTestProblem(options: {
   platform?: string
   problemId?: string
   title?: string
-  ownerId?: string
+  ownerId?: number
 }) {
-  const { platform = 'carits', problemId, title = '测试题目', ownerId = 'system' } = options
+  const { platform = 'carits', problemId, title = '测试题目', ownerId = 1 } = options
 
   const actualProblemId = problemId || (
     platform === 'carits'
@@ -75,7 +75,7 @@ export async function createTestProblem(options: {
 
   return prisma.problem.create({
     data: {
-      id: `prob_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: ++testProblemCounter,
       platform,
       problemId: actualProblemId,
       title,

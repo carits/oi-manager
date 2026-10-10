@@ -258,7 +258,7 @@ export function BlogWorkspace({ postId }: { postId?: string }) {
 
   if (loading) return <PageFrame width="reading"><p className={styles.loading}>正在加载知识文章…</p></PageFrame>
   if (error) return <PageFrame width="reading"><div className={styles.error} role="alert"><span>{error}</span><Button variant="outline" onClick={() => void load()}>重试</Button></div></PageFrame>
-  const isAuthor = !post || post.author.id === user?.userId
+  const isAuthor = !post || String(post.author.id) === String(user?.userId)
   const editable = isAuthor && (!post || Boolean(post.draft))
 
   return <PageFrame width="reading"><div className={styles.stack}>

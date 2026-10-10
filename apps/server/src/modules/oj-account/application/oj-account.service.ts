@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import { decrypt, encrypt } from '../../../lib/crypto'
 import { logger } from '../../../lib/logger'
 import { prisma } from '../../../prisma'
@@ -68,7 +67,7 @@ export async function createOjAccount(addedBy: string, input: any) {
   const encrypted = password ? encrypt(password) : null
   const loginMethod = typeof input.loginMethod === 'string' && input.loginMethod ? input.loginMethod : password ? 'password' : 'cookie'
   const account = await prisma.ojAccount.create({ data: {
-    id: crypto.randomUUID(), platform, username,
+    platform, username,
     password: encrypted?.encrypted || null, passwordIV: encrypted?.iv || null,
     cookieRaw: cookieRaw || null, cookie: cookieRaw || null,
     loginMethod, status: 'unverified', addedBy,
@@ -77,7 +76,7 @@ export async function createOjAccount(addedBy: string, input: any) {
   return safeAccount(account)
 }
 
-export async function updateOjAccount(id: string, input: any) {
+export async function updateOjAccount(id: number, input: any) {
   const account = await prisma.ojAccount.findUnique({ where: { id } })
   if (!account) throw new OjAccountServiceError(404, '账号不存在')
   const data: Record<string, any> = {}
@@ -100,7 +99,7 @@ export async function updateOjAccount(id: string, input: any) {
   return safeAccount(await prisma.ojAccount.update({ where: { id }, data }))
 }
 
-export async function deleteOjAccount(id: string) {
+export async function deleteOjAccount(id: number) {
   const account = await prisma.ojAccount.findUnique({ where: { id } })
   if (!account) throw new OjAccountServiceError(404, '账号不存在')
   await prisma.ojAccount.delete({ where: { id } })
@@ -160,7 +159,7 @@ async function loginAccount(platform: string, username: string, password: string
   }
 }
 
-export async function verifyOjAccount(id: string) {
+export async function verifyOjAccount(id: number) {
   const account = await prisma.ojAccount.findUnique({ where: { id } })
   if (!account) throw new OjAccountServiceError(404, '账号不存在')
   const cookie = account.cookie || account.cookieRaw
@@ -185,7 +184,7 @@ export async function verifyOjAccount(id: string) {
   return { status, message: result.message, lastVerifiedAt: lastVerifiedAt.toISOString() }
 }
 
-export async function loginOjAccount(id: string) {
+export async function loginOjAccount(id: number) {
   const account = await prisma.ojAccount.findUnique({ where: { id } })
   if (!account) throw new OjAccountServiceError(404, '账号不存在')
   if (!account.password || !account.passwordIV) throw new OjAccountServiceError(400, '该账号未存储密码，无法自动登录')

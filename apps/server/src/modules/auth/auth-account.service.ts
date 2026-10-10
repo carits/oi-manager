@@ -212,7 +212,8 @@ export async function updateAccountProfile(
 }
 
 function publicFileId(url: string | null | undefined) {
-  return url?.match(/^\/api\/files\/([^/]+)\/public$/)?.[1] || null
+  const value = url?.match(/^\/api\/files\/([^/]+)\/public$/)?.[1]
+  return value && Number.isSafeInteger(Number(value)) ? Number(value) : null
 }
 
 export async function uploadAccountAvatar(payload: JwtPayload, file: Express.Multer.File) {

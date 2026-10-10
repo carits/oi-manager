@@ -63,7 +63,7 @@ ojAccountsRouter.post('/', async (req: any, res) => {
 ojAccountsRouter.put('/:id', async (req, res) => {
   try {
     const body = parseContractBody(OjAccountContracts.update, req.body)
-    return sendContractData(res, OjAccountContracts.update, await updateOjAccount(req.params.id, body))
+    return sendContractData(res, OjAccountContracts.update, await updateOjAccount(Number(req.params.id), body))
   } catch (error) {
     return handleError(res, 'oj_account_update_error', '更新账号失败', error)
   }
@@ -72,7 +72,7 @@ ojAccountsRouter.put('/:id', async (req, res) => {
 ojAccountsRouter.delete('/:id', async (req, res) => {
   try {
     parseContractBody(OjAccountContracts.delete, req.body || {})
-    await deleteOjAccount(req.params.id)
+    await deleteOjAccount(Number(req.params.id))
     return sendContractData(res, OjAccountContracts.delete, {})
   } catch (error) {
     return handleError(res, 'oj_account_delete_error', '删除账号失败', error)
@@ -82,7 +82,7 @@ ojAccountsRouter.delete('/:id', async (req, res) => {
 ojAccountsRouter.post('/:id/verify', async (req, res) => {
   try {
     parseContractBody(OjAccountContracts.verify, req.body || {})
-    return sendContractData(res, OjAccountContracts.verify, await verifyOjAccount(req.params.id))
+    return sendContractData(res, OjAccountContracts.verify, await verifyOjAccount(Number(req.params.id)))
   } catch (error) {
     return handleError(res, 'oj_account_verify_error', '验证失败', error)
   }
@@ -91,7 +91,7 @@ ojAccountsRouter.post('/:id/verify', async (req, res) => {
 ojAccountsRouter.post('/:id/login', async (req, res) => {
   try {
     parseContractBody(OjAccountContracts.login, req.body || {})
-    const result = await loginOjAccount(req.params.id)
+    const result = await loginOjAccount(Number(req.params.id))
     return sendContractData(res, OjAccountContracts.login, result)
   } catch (error) {
     return handleError(res, 'oj_account_login_error', '登录失败', error)

@@ -4,7 +4,7 @@ export type TrainingJoinAction = 'DIRECT' | 'INVITE' | 'EXISTING'
 export type TrainingStageFormat = 'OI' | 'IOI' | 'ACM'
 
 export type TrainingSetupParticipant = {
-  userId: string
+  userId: string | number
   displayName: string
   username: string
   avatar?: string | null
@@ -14,12 +14,12 @@ export type TrainingSetupParticipant = {
 }
 
 export type CreateTrainingGroup = {
-  id?: string
+  id?: string | number
   clientKey: string
   name: string
   format: TrainingStageFormat
   members: TrainingSetupParticipant[]
-  problemIds: string[]
+  problemIds: Array<string | number>
   problemAliases: Record<string, string | undefined>
 }
 
@@ -61,7 +61,7 @@ export function initialTrainingGroups(participants: TrainingSetupParticipant[] =
 export function reconcileTrainingGroupParticipants(groups: CreateTrainingGroup[], participants: TrainingSetupParticipant[]) {
   if (!groups.length) return initialTrainingGroups(participants)
   const allowed = new Map(participants.map(item => [item.userId, item]))
-  const assigned = new Set<string>()
+  const assigned = new Set<string | number>()
   const next = groups.map(group => ({
     ...group,
     members: group.members.flatMap(member => {
@@ -92,7 +92,7 @@ export function addTrainingGroup(groups: CreateTrainingGroup[], sourceKey?: stri
     format: source?.format || 'OI',
     members: [],
     problemIds,
-    problemAliases: Object.fromEntries(problemIds.map(problemId => [problemId, source?.problemAliases[problemId]])),
+    problemAliases: Object.fromEntries(problemIds.map(problemId => [String(problemId), source?.problemAliases[String(problemId)]])),
   }]
 }
 
@@ -118,7 +118,7 @@ export function addTrainingParticipants(
   }
 }
 
-export function moveTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: string[], destinationKey: string) {
+export function moveTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: Array<string | number>, destinationKey: string) {
   const moving = new Set(userIds)
   const selected = groups.flatMap(group => group.members).filter(member => moving.has(member.userId))
   if (!selected.length || !groups.some(group => group.clientKey === destinationKey)) return groups
@@ -127,7 +127,7 @@ export function moveTrainingGroupParticipants(groups: CreateTrainingGroup[], use
     : { ...group, members: group.members.filter(member => !moving.has(member.userId)) })
 }
 
-export function removeTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: string[]) {
+export function removeTrainingGroupParticipants(groups: CreateTrainingGroup[], userIds: Array<string | number>) {
   const removing = new Set(userIds)
   return groups.map(group => ({ ...group, members: group.members.filter(member => !removing.has(member.userId)) }))
 }
@@ -140,8 +140,8 @@ export function removeEmptyTrainingGroup(groups: CreateTrainingGroup[], clientKe
 
 export function referencesForTrainingGroup(group: CreateTrainingGroup, catalog: TrainingProblemCatalog): SelectedProblemReference[] {
   return group.problemIds.flatMap(problemId => {
-    const item = catalog[problemId]
-    return item ? [{ problem: item.problem, alias: group.problemAliases[problemId] }] : []
+    const item = catalog[String(problemId)]
+    return item ? [{ problem: item.problem, alias: group.problemAliases[String(problemId)] }] : []
   })
 }
 
@@ -152,7 +152,7 @@ export function replaceTrainingGroupProblems(
   references: SelectedProblemReference[],
 ) {
   const nextCatalog = { ...catalog }
-  for (const reference of references) nextCatalog[reference.problem.id] = { problem: reference.problem }
+  for (const reference of references) nextCatalog[String(reference.problem.id)] = { problem: reference.problem }
   const problemIds = references.map(reference => reference.problem.id)
   const problemAliases = Object.fromEntries(references.map(reference => [
     reference.problem.id,
@@ -161,7 +161,7 @@ export function replaceTrainingGroupProblems(
   const nextGroups = groups.map(group => group.clientKey === groupKey
     ? { ...group, problemIds, problemAliases }
     : group)
-  const retained = new Set(nextGroups.flatMap(group => group.problemIds))
+  const retained = new Set(nextGroups.flatMap(group => group.problemIds).map(String))
   for (const problemId of Object.keys(nextCatalog)) if (!retained.has(problemId)) delete nextCatalog[problemId]
   return { groups: nextGroups, catalog: nextCatalog }
 }
@@ -186,7 +186,7 @@ export function getTrainingGroupValidation(groups: CreateTrainingGroup[], blocke
   if (!groups.length) return { message: '阶段至少需要一个分组' }
   if (groups.length > 50) return { message: '每个阶段最多设置 50 个分组' }
   const names = new Set<string>()
-  const users = new Set<string>()
+  const users = new Set<string | number>()
   for (const group of groups) {
     const name = group.name.trim()
     if (!name) return { message: '分组名称不能为空', groupKey: group.clientKey }
@@ -228,7 +228,7 @@ export function buildTrainingStagePayload(
       members: group.members.map(member => ({ userId: member.userId, requestedAction: member.action })),
       problems: group.problemIds.map(problemId => ({
         problemId,
-        alias: group.problemAliases[problemId] || null,
+        alias: group.problemAliases[String(problemId)] || null,
       })),
     })),
   }
@@ -253,7 +253,7 @@ export function trainingStageDraftFingerprint(
       })),
       problems: group.problemIds.map(problemId => ({
         problemId,
-        alias: group.problemAliases[problemId] || null,
+        alias: group.problemAliases[String(problemId)] || null,
       })),
     })),
   })

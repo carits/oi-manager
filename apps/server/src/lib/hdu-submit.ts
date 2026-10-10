@@ -120,7 +120,7 @@ function isCookieFresh(account: { cookie?: string | null; lastLoginAt?: Date | n
  */
 export async function submitToHdu(
   account: {
-    id: string
+    id: number
     username: string
     password: string
     passwordIV: string

@@ -40,14 +40,14 @@ function sendManagementError(error: unknown, res: any) {
 
 const managedProblemFilePattern = /\/api\/files\/([^/?#]+)\/(?:download|public)/g
 
-function contextualizeProblemContent(contestId: number, contestProblemId: string, content: string | null) {
+function contextualizeProblemContent(contestId: number, contestProblemId: number, content: string | null) {
   if (!content) return content
   managedProblemFilePattern.lastIndex = 0
   return content.replace(managedProblemFilePattern, (_url, fileId: string) =>
     `/api/contests/${contestId}/problems/${contestProblemId}/files/${fileId}`)
 }
 
-function contextualizeProblemFile(contestId: number, contestProblemId: string, fileUrl: string | null) {
+function contextualizeProblemFile(contestId: number, contestProblemId: number, fileUrl: string | null) {
   if (!fileUrl) return fileUrl
   managedProblemFilePattern.lastIndex = 0
   const match = managedProblemFilePattern.exec(fileUrl)
@@ -239,7 +239,7 @@ contestProblemsRouter.post('/contests/:id/problems', authenticate, asyncHandler(
       const contestProblem = await addManagedContestProblem({
         contest,
         user: req.user!,
-        problemId,
+        problemId: Number(problemId),
         alias,
         points,
         statementOptionKey: typeof statementOptionKey === 'string' ? statementOptionKey : undefined,
@@ -258,7 +258,7 @@ contestProblemsRouter.post('/contests/:id/problems', authenticate, asyncHandler(
 contestProblemsRouter.put('/contests/:id/problems/reorder', authenticate, asyncHandler(async (req: AuthRequest, res) => {
     const id = parseContestId(req.params.id)
     const userId = req.user!.userId
-    const { orders } = req.body as { orders: Array<{ id: string; orderIndex: number }> }
+    const { orders } = req.body as { orders: Array<{ id: number; orderIndex: number }> }
 
     const contest = await findContestForProblemAccess(id)
     if (!contest) {
@@ -280,7 +280,7 @@ contestProblemsRouter.put('/contests/:id/problems/reorder', authenticate, asyncH
  * 更新训练题目
  */
 contestProblemsRouter.put('/contests/:id/problems/:problemId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-    const id = parseContestId(req.params.id), problemId = req.params.problemId
+    const id = parseContestId(req.params.id), problemId = Number(req.params.problemId)
     const userId = req.user!.userId
     const { alias, points } = req.body
 
@@ -305,7 +305,7 @@ contestProblemsRouter.put('/contests/:id/problems/:problemId', authenticate, asy
  * 删除训练题目
  */
 contestProblemsRouter.delete('/contests/:id/problems/:problemId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-    const id = parseContestId(req.params.id), problemId = req.params.problemId
+    const id = parseContestId(req.params.id), problemId = Number(req.params.problemId)
     const userId = req.user!.userId
 
     const contest = await findContestForProblemAccess(id)
@@ -328,7 +328,7 @@ contestProblemsRouter.delete('/contests/:id/problems/:problemId', authenticate, 
  * 获取训练题目详情（题面内容）
  */
 contestProblemsRouter.get('/contests/:id/problems/:problemId/detail', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-    const id = parseContestId(req.params.id), problemId = req.params.problemId
+    const id = parseContestId(req.params.id), problemId = Number(req.params.problemId)
     const userId = req.user!.userId
 
     const contest = await findContestForProblemAccess(id)

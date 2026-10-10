@@ -17,8 +17,8 @@ export const WorkspaceSummarySchema = z.discriminatedUnion('type', [
     relationLabel: z.string().min(1).optional(),
   }),
   WorkspaceBaseSchema.extend({
-    type: z.literal('organization'), organizationId: z.string().min(1), organizationName: z.string().min(1),
-    organizationType: z.string().min(1), organizationMembershipId: z.string().min(1),
+    type: z.literal('organization'), organizationId: z.number().int().positive(), organizationName: z.string().min(1),
+    organizationType: z.string().min(1), organizationMembershipId: z.number().int().positive(),
     shortName: z.string().nullable().optional(), memberRole: z.string().min(1), relationType: z.string().min(1),
     relationLabel: z.string().min(1),
   }),

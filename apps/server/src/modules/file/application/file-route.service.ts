@@ -29,7 +29,7 @@ export function parseOwnerType(value: unknown): OwnerType {
   return value as OwnerType
 }
 
-async function hasTeamPermission(user: JwtPayload, teamId: string, requireManager: boolean) {
+async function hasTeamPermission(user: JwtPayload, teamId: number, requireManager: boolean) {
   const expectedScope = user.organizationId ? 'campus' : 'personal'
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -53,7 +53,7 @@ async function hasTeamPermission(user: JwtPayload, teamId: string, requireManage
 async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerId: string, action: 'view' | 'modify') {
   switch (ownerType) {
     case 'problem': {
-      const problem = await prisma.problem.findUnique({ where: { id: ownerId } })
+      const problem = await prisma.problem.findUnique({ where: { id: Number(ownerId) } })
       return Boolean(problem && (action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)))
     }
     case 'contest': {
@@ -82,9 +82,9 @@ async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerI
         : canAccessContest(user.userId, contestAccess)
     }
     case 'team':
-      return hasTeamPermission(user, ownerId, action === 'modify')
+      return hasTeamPermission(user, Number(ownerId), action === 'modify')
     case 'user':
-      return ownerId === user.userId
+      return ownerId === String(user.userId)
     default:
       return false
   }
@@ -109,21 +109,21 @@ export async function uploadOwnedFile(user: JwtPayload, file: Express.Multer.Fil
   return { result, category, ownerType, ownerId }
 }
 
-export async function downloadAuthorizedFile(user: JwtPayload, fileId: string) {
+export async function downloadAuthorizedFile(user: JwtPayload, fileId: number) {
   if (!await fileService.checkAccess(user, fileId)) {
     throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
   }
   return fileService.download(fileId)
 }
 
-export async function downloadPublicFile(fileId: string) {
+export async function downloadPublicFile(fileId: number) {
   const file = await fileService.getFile(fileId)
   if (!file?.isPublic) throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
   if (file.status !== 'active') throw new FileRouteError(410, 'FILE_UNAVAILABLE', '文件已不可用')
   return fileService.download(fileId)
 }
 
-export async function getAuthorizedFile(user: JwtPayload, fileId: string) {
+export async function getAuthorizedFile(user: JwtPayload, fileId: number) {
   const file = await fileService.getFile(fileId)
   if (!file || !await fileService.checkAccess(user, fileId)) {
     throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
@@ -140,7 +140,7 @@ export async function getAuthorizedFile(user: JwtPayload, fileId: string) {
   }
 }
 
-export async function deleteAuthorizedFile(user: JwtPayload, fileId: string) {
+export async function deleteAuthorizedFile(user: JwtPayload, fileId: number) {
   const file = await fileService.getFile(fileId)
   if (!file) throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
   const ownerType = parseOwnerType(file.ownerType)

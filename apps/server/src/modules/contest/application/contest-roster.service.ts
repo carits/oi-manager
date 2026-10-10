@@ -13,16 +13,16 @@ import {
 } from '../contest.helpers'
 import { ContestCrudError } from '../contest.errors'
 
-type ContestScope = { organizationId: string | null; teamId: string | null }
-export type ContestParticipantIntent = { userId: string; requestedAction: TrainingJoinAction }
+type ContestScope = { organizationId: number | null; teamId: number | null }
+export type ContestParticipantIntent = { userId: number; requestedAction: TrainingJoinAction }
 
 function fail(statusCode: number, code: string, message: string): never {
   throw new ContestCrudError(statusCode, code, message)
 }
 
 export async function listContestParticipantCandidates(
-  actorUserId: string,
-  input: { organizationId?: string | null; teamId?: string | null; teamIds?: string[]; query?: string; selectedUserIds?: string[] },
+  actorUserId: number,
+  input: { organizationId?: number | null; teamId?: number | null; teamIds?: number[]; query?: string; selectedUserIds?: number[] },
 ) {
   try {
     return await listTrainingParticipantCandidates(actorUserId, input)
@@ -32,13 +32,13 @@ export async function listContestParticipantCandidates(
 }
 
 export async function validateContestParticipantIntents(
-  actorUserId: string,
+  actorUserId: number,
   scope: ContestScope,
   intents: ContestParticipantIntent[],
-  sourceTeamIds: string[] = [],
+  sourceTeamIds: number[] = [],
 ) {
   if (!intents.length) fail(422, 'CONTEST_PARTICIPANT_REQUIRED', '校园私有比赛至少需要一名参赛学生或待邀请学生')
-  const userIds = intents.map(item => String(item.userId))
+  const userIds = intents.map(item => item.userId)
   if (new Set(userIds).size !== userIds.length) fail(422, 'CONTEST_PARTICIPANT_DUPLICATED', '同一学生不能重复加入参赛名单')
   const candidates = await listContestParticipantCandidates(actorUserId, {
     organizationId: scope.organizationId,
@@ -61,8 +61,8 @@ export async function materializeContestParticipantIntents(
   tx: Prisma.TransactionClient,
   input: {
     contestId: number
-    actorUserId: string
-    organizationId: string | null
+    actorUserId: number
+    organizationId: number | null
     contestEndAt: Date
     intents: ContestParticipantIntent[]
   },
@@ -85,9 +85,9 @@ export async function materializeContestParticipantIntents(
       data: {
         id: crypto.randomUUID(),
         contestId: input.contestId,
-        userId: intent.userId,
+        userId: String(intent.userId),
         userType: 'student',
-        organizationIdSnapshot: input.organizationId,
+        organizationIdSnapshot: input.organizationId === null ? null : String(input.organizationId),
         accessStatus: 'active',
         accessSource: 'direct',
       },
@@ -120,7 +120,7 @@ export async function notifyContestInvitees(contestId: number) {
   })))
 }
 
-export async function actOnContestInvitation(userId: string, invitationId: string, action: 'ACCEPT' | 'REJECT') {
+export async function actOnContestInvitation(userId: number, invitationId: string, action: 'ACCEPT' | 'REJECT') {
   const invitation = await prisma.contestInvitation.findUnique({
     where: { id: invitationId },
     include: {
@@ -141,7 +141,7 @@ export async function actOnContestInvitation(userId: string, invitationId: strin
   if (invitation.status !== 'pending' || invitation.expiresAt <= new Date() || !invitation.Contest.endAt || invitation.Contest.endAt <= new Date()) {
     fail(409, 'CONTEST_INVITATION_EXPIRED', '比赛邀请已经失效')
   }
-  if (!await canManageContest(invitation.invitedBy, { ...invitation.Contest, createdBy: invitation.Contest.createdBy || '' })) {
+  if (!await canManageContest(invitation.invitedBy, { ...invitation.Contest, createdBy: invitation.Contest.createdBy || null })) {
     fail(409, 'CONTEST_INVITATION_EXPIRED', '邀请人已无权管理该比赛')
   }
   if (action === 'REJECT') {
@@ -159,7 +159,7 @@ export async function actOnContestInvitation(userId: string, invitationId: strin
 
   return prisma.$transaction(async tx => {
     const existing = await tx.contestParticipant.findFirst({
-      where: { contestId: invitation.contestId, userId },
+      where: { contestId: invitation.contestId, userId: String(userId) },
       orderBy: { joinedAt: 'asc' },
     })
     if (existing) {
@@ -172,9 +172,9 @@ export async function actOnContestInvitation(userId: string, invitationId: strin
         data: {
           id: crypto.randomUUID(),
           contestId: invitation.contestId,
-          userId,
+          userId: String(userId),
           userType: 'student',
-          organizationIdSnapshot: organizationId,
+          organizationIdSnapshot: organizationId === null ? null : String(organizationId),
           accessStatus: 'active',
           accessSource: 'invitation',
         },

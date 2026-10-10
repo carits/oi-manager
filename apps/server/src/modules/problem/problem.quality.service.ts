@@ -16,7 +16,7 @@ import { portableProblemConfig } from '../judge/application/judge-portable-confi
 
 export const QUALITY_RULE_VERSION = 'QUALITY_RULE_V1'
 export const PROBLEM_QUALITY_RULE_VERSION = 'PROBLEM_QUALITY_RULE_V1'
-let qualityStaleScanCursor: string | undefined
+let qualityStaleScanCursor: number | undefined
 
 const RULE_CONFIG = Object.freeze({
   version: QUALITY_RULE_VERSION,
@@ -39,9 +39,9 @@ const RULE_CONFIG = Object.freeze({
 
 type JsonObject = Record<string, unknown>
 type PinnedCase = {
-  testcaseId: string | null
-  inputObjectId: string
-  outputObjectId: string
+  testcaseId: number | null
+  inputObjectId: number
+  outputObjectId: number
   inputName: string
   outputName: string
   source: string
@@ -49,13 +49,13 @@ type PinnedCase = {
   groupKey: string | null
   groupKind: string | null
 }
-type PinnedObject = { id: string; sha256: string; size: number; storageKey: string; role: 'input' | 'output' }
+type PinnedObject = { id: number; sha256: string; size: number; storageKey: string; role: 'input' | 'output' }
 type PinnedCluster = { id: string; weight: number; frequency: number; partition: string; categoryId: string | null }
 type PinnedFeature = { key: string; kind: string; importance: 'critical' | 'important' | 'normal'; config: JsonObject }
 type PinnedKillEvidence = { clusterId: string; caseKeys: string[] }
 type PinnedSubmissionEvidence = { fingerprint: string; outcome: string }
 type PinnedCriticalIncident = {
-  id: string
+  id: number
   type: string
   status: 'OPEN' | 'CONFIRMED' | 'RESOLVED'
   discoveredAt: string
@@ -83,7 +83,7 @@ type PinnedSolutionProfile = {
 }
 
 type QualityInputSnapshot = {
-  problemId: string
+  problemId: number
   // Time-dependent confidence/maturity evidence must be reproducible too.
   // UTC-day precision keeps retries deterministic and repeated requests on
   // the same evidence set idempotent, while allowing a later retrospective
@@ -111,7 +111,7 @@ type QualityInputSnapshot = {
     groups: Array<{ key: string; kind: string; score: number; aggregation: string; caseCount: number }>
   }>
   corpus: {
-    id: string
+    id: number
     revisionNumber: number
     corpusHash: string | null
     sampleCount: number
@@ -186,7 +186,7 @@ function checkerAssetName(config: JsonObject) {
   return normalized
 }
 
-async function pinnedChecker(problemId: string, testSet: { materializedPath: string }, config: JsonObject): Promise<QualityInputSnapshot['checker']> {
+async function pinnedChecker(problemId: number, testSet: { materializedPath: string }, config: JsonObject): Promise<QualityInputSnapshot['checker']> {
   const kind = String(config.checker_type ?? config.checkerType ?? 'default').toLowerCase()
   const expectsAsset = !['default', 'strict'].includes(kind)
   const fileName = checkerAssetName(config)
@@ -209,9 +209,9 @@ async function pinnedChecker(problemId: string, testSet: { materializedPath: str
   return { kind, expectsAsset, asset, configured, hash: stableHash({ kind, config: config.checker ?? null, asset }) }
 }
 
-function activeProgramVersion(programs: Array<{ kind: string; currentVersionId: string | null; status: string }>, versions: Array<{ id: string; compileStatus: string; lifecycleStatus: string; sourceSha256: string }>, kind: string) {
+function activeProgramVersion(programs: Array<{ kind: string; currentVersionId: string | null; status: string }>, versions: Array<{ id: number; compileStatus: string; lifecycleStatus: string; sourceSha256: string }>, kind: string) {
   const program = programs.find(item => item.kind === kind && item.status === 'active' && item.currentVersionId)
-  const version = program?.currentVersionId ? versions.find(item => item.id === program.currentVersionId) : null
+  const version = program?.currentVersionId ? versions.find(item => item.id === Number(program.currentVersionId)) : null
   return version && version.compileStatus === 'passed' && version.lifecycleStatus === 'active'
     ? { id: version.id, sourceSha256: version.sourceSha256 }
     : null
@@ -268,20 +268,20 @@ function importanceOf(config: unknown): PinnedFeature['importance'] {
   return value === 'critical' ? 'critical' : value === 'important' ? 'important' : 'normal'
 }
 
-async function visibleProblem(user: JwtPayload, problemId: string) {
+async function visibleProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canViewProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权访问')
   return problem
 }
 
-async function manageableProblem(user: JwtPayload, problemId: string) {
+async function manageableProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canModifyProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权管理')
   return problem
 }
 
 
-async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', corpusRevisionId?: string | null, promotionJobId?: string): Promise<QualityInputSnapshot> {
+async function buildPinnedInput(problemId: number, slot: 'STABLE' | 'EVOLVING', corpusRevisionId?: number | null, promotionJobId?: string): Promise<QualityInputSnapshot> {
   const replicated = replicatedJudgeData()
   const ownerId = crypto.randomUUID()
   const capture = promotionJobId ? await loadPromotionCapture(problemId, promotionJobId) : null
@@ -296,8 +296,8 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       datasetManifestHash = manifest.manifestHash
     }
     const corpus = corpusRevisionId
-      ? await prisma.wrongCorpusRevision.findFirst({ where: { id: corpusRevisionId, problemId } })
-      : await prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } })
+      ? await prisma.wrongCorpusRevision.findFirst({ where: { id: corpusRevisionId, problemId: String(problemId) } })
+      : await prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' } })
     if (!corpus) fail(409, 'QUALITY_CORPUS_NOT_READY', '题目尚无可用的 Wrong Behavior Corpus 版本')
 
     const [liveAcmCases, liveGroupCases, liveSlotSubtasks, liveSlotGroups, liveDependencies, clusters, features, programs, candidates, submissionCount, submissions, validHackCount, criticalIncidents, solutionProfiles] = await Promise.all([
@@ -306,13 +306,13 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       prisma.problemTestSetSlotSubtask.findMany({ where: { problemId, slot }, orderBy: { orderIndex: 'asc' } }),
       prisma.problemTestSetSlotGroup.findMany({ where: { problemId, slot }, orderBy: [{ subtaskId: 'asc' }, { orderIndex: 'asc' }] }),
       prisma.problemTestSetSlotDependency.findMany({ where: { Subtask: { problemId, slot } }, include: { Subtask: true, DependsOn: true } }),
-      prisma.wrongBehaviorCluster.findMany({ where: { problemId, corpusRevisionId: corpus.id }, orderBy: { id: 'asc' } }),
-      prisma.problemFeatureDefinition.findMany({ where: { problemId }, orderBy: [{ orderIndex: 'asc' }, { key: 'asc' }] }),
+      prisma.wrongBehaviorCluster.findMany({ where: { problemId: String(problemId), corpusRevisionId: String(corpus.id) }, orderBy: { id: 'asc' } }),
+      prisma.problemFeatureDefinition.findMany({ where: { problemId: String(problemId) }, orderBy: [{ orderIndex: 'asc' }, { key: 'asc' }] }),
       prisma.problemJudgeProgram.findMany({ where: { problemId }, select: { kind: true, currentVersionId: true, status: true } }),
-      prisma.testcaseCandidate.findMany({ where: { problemId, OR: [{ corpusRevisionId: corpus.id }, { promotedGraphHash: testSet.graphHash }, { promotedTestcaseId: { not: null } }] }, select: { promotedTestcaseId: true, featureFingerprint: true, semanticFingerprint: true, selectionOutcome: true } }),
-      prisma.judgeRun.count({ where: { status: 'FINALIZED', testSetSlot: slot, testSetGraphHash: testSet.graphHash, result: { notIn: ['system_error'] }, Submission: { problemInternalId: problemId } } }),
+      prisma.testcaseCandidate.findMany({ where: { problemId, OR: [{ corpusRevisionId: String(corpus.id) }, { promotedGraphHash: testSet.graphHash }, { promotedTestcaseId: { not: null } }] }, select: { promotedTestcaseId: true, featureFingerprint: true, semanticFingerprint: true, selectionOutcome: true } }),
+      prisma.judgeRun.count({ where: { status: 'FINALIZED', testSetSlot: slot, testSetGraphHash: testSet.graphHash, result: { notIn: ['system_error'] }, Submission: { problemInternalId: String(problemId) } } }),
       prisma.submission.findMany({
-        where: { problemInternalId: problemId, CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: slot, testSetGraphHash: testSet.graphHash, result: { notIn: ['system_error'] } } } },
+        where: { problemInternalId: String(problemId), CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: slot, testSetGraphHash: testSet.graphHash, result: { notIn: ['system_error'] } } } },
         orderBy: { createdAt: 'desc' },
         take: 1000,
         select: { code: true, language: true, inputFilename: true, outputFilename: true, CurrentJudgeRun: { select: { result: true, score: true } } },
@@ -324,20 +324,20 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
         select: { id: true, type: true, status: true, discoveredAt: true, confirmedAt: true },
       }),
       prisma.problemSolutionProfile.findMany({
-        where: { problemId, status: 'active' },
+        where: { problemId: Number(problemId), status: 'active' },
         orderBy: [{ key: 'asc' }, { id: 'asc' }],
         include: { Submission: { select: { id: true, CurrentJudgeRun: { select: { status: true, testSetSlot: true, testSetGraphHash: true, result: true, score: true, subtasks: true } } } } },
       }),
     ])
     const acmCases = capture ? (capture.spec.mode === 'acm' ? capture.spec.cases || [] : []) : liveAcmCases
     const capturedSubtasks = capture?.spec.mode === 'oi' ? capture.spec.subtasks || [] : []
-    const groupCases = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.flatMap(group => group.cases.map(item => ({ ...item, groupId: `${subtask.id}:${group.key}`, Group: { key: group.key, kind: group.kind, Subtask: { subtaskId: subtask.id } } })))) : liveGroupCases
-    const slotSubtasks = capture ? capturedSubtasks.map(subtask => ({ id: String(subtask.id), subtaskId: subtask.id, score: subtask.score })) : liveSlotSubtasks
-    const slotGroups = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.map(group => ({ id: `${subtask.id}:${group.key}`, subtaskId: String(subtask.id), key: group.key, kind: group.kind, score: group.score, aggregation: group.type }))) : liveSlotGroups
-    const dependencies = capture ? capturedSubtasks.flatMap(subtask => subtask.if.map(id => ({ subtaskId: String(subtask.id), DependsOn: { subtaskId: id } }))) : liveDependencies
-    const versionIds = capture ? ['standard', 'validator', 'classifier'].flatMap(kind => capture.programs[`${kind}VersionId`] ? [capture.programs[`${kind}VersionId`]!] : []) : programs.map(item => item.currentVersionId).filter((id): id is string => Boolean(id))
-    const versions = versionIds.length ? await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId }, select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } }) : []
-    const boundVersion = (kind: string) => capture ? versions.find(version => version.id === capture.programs[`${kind}VersionId`] && version.sourceSha256 === capture.programs[`${kind}SourceSha256`]) || null : activeProgramVersion(programs, versions, kind)
+    const groupCases: any[] = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.flatMap(group => group.cases.map(item => ({ ...item, groupId: `${subtask.id}:${group.key}`, Group: { key: group.key, kind: group.kind, Subtask: { subtaskId: subtask.id } } })))) : liveGroupCases
+    const slotSubtasks: any[] = capture ? capturedSubtasks.map(subtask => ({ id: String(subtask.id), subtaskId: subtask.id, score: subtask.score })) : liveSlotSubtasks
+    const slotGroups: any[] = capture ? capturedSubtasks.flatMap(subtask => subtask.groups.map(group => ({ id: `${subtask.id}:${group.key}`, subtaskId: String(subtask.id), key: group.key, kind: group.kind, score: group.score, aggregation: group.type }))) : liveSlotGroups
+    const dependencies: any[] = capture ? capturedSubtasks.flatMap(subtask => subtask.if.map(id => ({ subtaskId: String(subtask.id), DependsOn: { subtaskId: id } }))) : liveDependencies
+    const versionIds = capture ? ['standard', 'validator', 'classifier'].flatMap(kind => { const value = capture.programs[kind + 'VersionId']; return value && /^\d+$/.test(value) ? [Number(value)] : [] }) : programs.map(item => item.currentVersionId).filter((id): id is string => Boolean(id)).map(Number)
+    const versions = versionIds.length ? await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId: String(problemId) }, select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } }) : []
+    const boundVersion = (kind: string) => capture ? versions.find(version => version.id === Number(capture.programs[kind + 'VersionId']) && version.sourceSha256 === capture.programs[kind + 'SourceSha256']) || null : activeProgramVersion(programs, versions, kind)
     const standardVersion = boundVersion('standard')
     const validatorVersion = boundVersion('validator')
     const classifierVersion = boundVersion('classifier')
@@ -345,7 +345,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
     const cases: PinnedCase[] = testSet.mode === 'acm'
       ? acmCases.map(item => ({ testcaseId: item.testcaseId ?? null, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: null, groupKey: null, groupKind: null }))
       : groupCases.map(item => ({ testcaseId: item.testcaseId ?? null, inputObjectId: item.inputObjectId, outputObjectId: item.outputObjectId, inputName: item.inputName, outputName: item.outputName, source: item.source, subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, groupKind: item.Group.kind }))
-    const objectRoles = new Map<string, 'input' | 'output'>()
+    const objectRoles = new Map<number, 'input' | 'output'>()
     for (const item of cases) {
       objectRoles.set(item.inputObjectId, 'input')
       objectRoles.set(item.outputObjectId, 'output')
@@ -370,16 +370,16 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       ? await portableProblemConfig(config, testSetSlotAbsolutePath(problemId, capture || testSet))
       : undefined
     const groupsBySubtask = new Map<string, Array<(typeof slotGroups)[number]>>()
-    for (const group of slotGroups) groupsBySubtask.set(group.subtaskId, [...(groupsBySubtask.get(group.subtaskId) || []), group])
+    for (const group of slotGroups) groupsBySubtask.set(String(group.subtaskId), [...(groupsBySubtask.get(String(group.subtaskId)) || []), group])
     const depsBySubtask = new Map<string, number[]>()
-    for (const dependency of dependencies) depsBySubtask.set(dependency.subtaskId, [...(depsBySubtask.get(dependency.subtaskId) || []), dependency.DependsOn.subtaskId])
+    for (const dependency of dependencies) depsBySubtask.set(String(dependency.subtaskId), [...(depsBySubtask.get(String(dependency.subtaskId)) || []), dependency.DependsOn.subtaskId])
     const caseCount = new Map<string, number>()
-    for (const item of groupCases) caseCount.set(item.groupId, (caseCount.get(item.groupId) || 0) + 1)
+    for (const item of groupCases) caseCount.set(String(item.groupId), (caseCount.get(item.groupId) || 0) + 1)
 
     return {
       problemId,
       asOfDate: new Date().toISOString().slice(0, 10),
-      ...(capture ? { promotionJobId: capture.job.id } : {}),
+      ...(capture ? { promotionJobId: String(capture.job.id) } : {}),
       testSet: { slot, mode: testSet.mode, updatedAt: testSet.updatedAt.toISOString(), graphHash: testSet.graphHash, judgeConfigHash: testSet.judgeConfigHash, judgeConfig: testSet.judgeConfig, materializedPath: testSet.materializedPath, fencingToken: testSet.fencingToken, ...(replicated ? { datasetManifestHash, ...(portableJudgeConfig ? { portableJudgeConfig } : {}) } : {}) },
       cases,
       objects,
@@ -387,12 +387,12 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
         id: subtask.subtaskId,
         score: subtask.score,
         dependencies: (depsBySubtask.get(subtask.id) || []).sort((a, b) => a - b),
-        groups: (groupsBySubtask.get(subtask.id) || []).map(group => ({ key: group.key, kind: group.kind, score: group.score, aggregation: group.aggregation, caseCount: caseCount.get(group.id) || 0 })),
+        groups: (groupsBySubtask.get(String(subtask.id)) || []).map(group => ({ key: group.key, kind: group.kind, score: group.score, aggregation: group.aggregation, caseCount: caseCount.get(String(group.id)) || 0 })),
       })),
       corpus: { id: corpus.id, revisionNumber: corpus.revisionNumber, corpusHash: corpus.corpusHash, sampleCount: corpus.sampleCount, clusters: clusters.map(item => ({ id: item.id, weight: Math.max(1, item.weight), frequency: Math.max(1, item.frequency), partition: item.partition, categoryId: item.categoryId })) },
       features: features.map(item => ({ key: item.key, kind: item.kind, importance: importanceOf(item.config), config: asObject(item.config) })),
       killEvidence: [...killMap.entries()].map(([clusterId, keys]) => ({ clusterId, caseKeys: [...keys].sort() })).sort((a, b) => a.clusterId.localeCompare(b.clusterId)),
-      featureEvidence: [...new Map(featureEvidence.map(item => [item.testcaseId, item])).values()].sort((a, b) => a.testcaseId.localeCompare(b.testcaseId)),
+      featureEvidence: [...new Map(featureEvidence.map(item => [String(item.testcaseId), item])).values()].sort((a, b) => String(a.testcaseId).localeCompare(String(b.testcaseId))),
       submissions: {
         count: submissionCount,
         outcomes: submissions.map(item => ({
@@ -402,7 +402,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
       },
       hacks: { count: validHackCount },
       criticalIncidents: criticalIncidents.map(incident => ({ id: incident.id, type: incident.type, status: incident.status, discoveredAt: incident.discoveredAt.toISOString(), confirmedAt: incident.confirmedAt?.toISOString() || null })),
-      solutionProfiles: solutionProfiles.map(profile => {
+      solutionProfiles: (solutionProfiles as any[]).map((profile: any) => {
         const run = profile.Submission.CurrentJudgeRun?.status === 'FINALIZED' ? profile.Submission.CurrentJudgeRun : null
         return {
           id: profile.id, key: profile.key, name: profile.name, expectedClass: profile.expectedClass, expectedComplexity: profile.expectedComplexity,
@@ -412,9 +412,9 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
         }
       }),
       programs: {
-        standardVersionId: standardVersion?.id || null, standardSourceSha256: standardVersion?.sourceSha256 || null,
-        validatorVersionId: validatorVersion?.id || null, validatorSourceSha256: validatorVersion?.sourceSha256 || null,
-        classifierVersionId: classifierVersion?.id || null, classifierSourceSha256: classifierVersion?.sourceSha256 || null,
+        standardVersionId: standardVersion?.id == null ? null : String(standardVersion.id), standardSourceSha256: standardVersion?.sourceSha256 || null,
+        validatorVersionId: validatorVersion?.id == null ? null : String(validatorVersion.id), validatorSourceSha256: validatorVersion?.sourceSha256 || null,
+        classifierVersionId: classifierVersion?.id == null ? null : String(classifierVersion.id), classifierSourceSha256: classifierVersion?.sourceSha256 || null,
       },
       checker,
     }
@@ -423,7 +423,7 @@ async function buildPinnedInput(problemId: string, slot: 'STABLE' | 'EVOLVING', 
   }
 }
 
-export async function enqueueQualityEvaluationForSlot(input: { problemId: string; slot?: 'STABLE' | 'EVOLVING'; createdBy: string; corpusRevisionId?: string | null; promotionJobId?: string }) {
+export async function enqueueQualityEvaluationForSlot(input: { problemId: number; slot?: 'STABLE' | 'EVOLVING'; createdBy: number; corpusRevisionId?: number | null; promotionJobId?: string }) {
   const slot = input.promotionJobId ? 'EVOLVING' : input.slot || 'STABLE'
   const snapshot = await buildPinnedInput(input.problemId, slot, input.corpusRevisionId, input.promotionJobId)
   const featureSchemaHash = stableHash(snapshot.features)
@@ -440,8 +440,7 @@ export async function enqueueQualityEvaluationForSlot(input: { problemId: string
     return { queued: existing.status === 'QUEUED' || existing.status === 'RUNNING', jobId: existing.id, status: existing.status }
   }
   try {
-    const job = await prisma.qualityEvaluationJob.create({ data: {
-      id: crypto.randomUUID(), problemId: input.problemId, slot, graphHash: snapshot.testSet.graphHash, corpusRevisionId: snapshot.corpus.id,
+    const job = await prisma.qualityEvaluationJob.create({ data: { problemId: input.problemId, slot, graphHash: snapshot.testSet.graphHash, corpusRevisionId: snapshot.corpus.id,
       qualityRuleVersion: QUALITY_RULE_VERSION, ruleConfig: RULE_CONFIG as unknown as Prisma.InputJsonValue, inputSnapshot: snapshot as unknown as Prisma.InputJsonValue,
       inputHash, featureSchemaHash, solutionProfileSchemaHash, standardVersionId: snapshot.programs.standardVersionId, validatorVersionId: snapshot.programs.validatorVersionId,
       classifierVersionId: snapshot.programs.classifierVersionId, checkerHash: snapshot.checker.hash, judgeConfigHash: snapshot.testSet.judgeConfigHash, createdBy: input.createdBy,
@@ -495,7 +494,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
         )
       )
     ` : Prisma.empty
-    for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+    for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."queuedAt" AS "queueTime" FROM "QualityEvaluationJob" job
       WHERE job.status = 'QUEUED' AND job."verificationStatus" = 'pending'
       ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session,
@@ -513,7 +512,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
         const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: job.problemId, slot: job.slot } } })
         if (!current || current.writerGateClosed || current.datasetManifestHash !== manifestHash) return null
       }
-      if (!await judgeCanReadDataset(tx, judgeId, job.problemId, job.slot, manifestHash)) return null
+      if (!await judgeCanReadDataset(tx, judgeId, Number(job.problemId), job.slot, manifestHash)) return null
     }
     let capture: Awaited<ReturnType<typeof loadPromotionCapture>> | null = null
     if (input.promotionJobId) {
@@ -527,13 +526,13 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     }
     const versionIds = [job.standardVersionId, job.validatorVersionId, job.classifierVersionId].filter((id): id is string => Boolean(id))
     const versions = versionIds.length ? await tx.problemJudgeProgramVersion.findMany({
-      where: { id: { in: versionIds }, problemId: job.problemId },
+      where: { id: { in: versionIds.map(Number) }, problemId: String(job.problemId) },
       select: { id: true, language: true, source: true, sourceSha256: true, protocol: true, compileStatus: true, lifecycleStatus: true },
     }) : []
-    const byId = new Map(versions.map(version => [version.id, version]))
-    const standard = job.standardVersionId ? byId.get(job.standardVersionId) : null
-    const validator = job.validatorVersionId ? byId.get(job.validatorVersionId) : null
-    const classifier = job.classifierVersionId ? byId.get(job.classifierVersionId) : null
+    const byId = new Map(versions.map(version => [String(version.id), version]))
+    const standard = job.standardVersionId ? byId.get(String(job.standardVersionId)) : null
+    const validator = job.validatorVersionId ? byId.get(String(job.validatorVersionId)) : null
+    const classifier = job.classifierVersionId ? byId.get(String(job.classifierVersionId)) : null
     const validVersion = (version: typeof standard, expectedHash: string | null) => Boolean(version && version.compileStatus === 'passed' && (capture ? ['active', 'verified', 'retired'].includes(version.lifecycleStatus) : version.lifecycleStatus === 'active') && version.sourceSha256 === expectedHash && sha256(version.source) === expectedHash)
     const prerequisitesReady = validVersion(standard, input.programs.standardSourceSha256)
       && validVersion(validator, input.programs.validatorSourceSha256)
@@ -550,13 +549,13 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     const config = input.testSet.portableJudgeConfig || parseConfig(input.testSet.judgeConfig)
     const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : parseConfig(input.testSet.judgeConfig)
     const home = await captureExecutionHome(tx, {
-      problemId: job.problemId, judgeId, session,
+      problemId: String(job.problemId), judgeId, session,
       dataset: { slot: job.slot, manifestHash: input.testSet.datasetManifestHash ?? null },
       config: problemConfig,
       languages: [standard!.language, validator!.language, ...(classifier ? [classifier.language] : [])],
     })
     if (home === null) continue
-    const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: job.id, expiresAt: new Date(Date.now() + 60 * 60_000) })
+    const held = capture ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_VERIFICATION', ownerId: String(job.id), expiresAt: new Date(Date.now() + 60 * 60_000) })
     if (held && (held.slot.graphHash !== job.graphHash || held.slot.fencingToken !== input.testSet.fencingToken)) {
       await releaseTestSetReaderTx(tx, held.reader.id)
       await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { verificationStatus: 'complete', verificationReport: { outcome: 'not_ready', code: 'QUALITY_TEST_SET_STALE' } } })
@@ -607,15 +606,15 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
 }
 
 export async function finalizeQualityVerificationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
-  const jobId = String(payload?.jobId || '')
+  const jobId = Number(payload?.jobId || 0)
   const fencingToken = String(payload?.fencingToken || '')
-  if (!jobId || !fencingToken) return false
+  if (!Number.isSafeInteger(jobId) || jobId <= 0 || !fencingToken) return false
   const report = asObject(payload?.report)
   if (!payload?.retryable && !['passed', 'not_ready', 'critical'].includes(String(report.outcome || ''))) throw new Error('QUALITY_VERIFICATION_REPORT_INVALID')
   return prisma.$transaction(async tx => {
     const job = await tx.qualityEvaluationJob.findFirst({ where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.verificationHomeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.verificationLeaseExpiresAt, resultHome: payload?.home, session,
+      problemId: String(job.problemId), judgeId, storedHome: job.verificationHomeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.verificationLeaseExpiresAt, resultHome: payload?.home, session,
     })) return false
     const changed = await tx.qualityEvaluationJob.updateMany({
       where: { id: jobId, status: 'QUEUED', verificationStatus: 'running', verificationJudgeId: judgeId, verificationFencingToken: fencingToken },
@@ -640,17 +639,17 @@ export async function recoverQualityVerificationJobs(judgeId: string, session?: 
   })
 }
 
-export async function requestQualityEvaluation(user: JwtPayload, problemId: string, body: unknown) {
+export async function requestQualityEvaluation(user: JwtPayload, problemId: number, body: unknown) {
   await manageableProblem(user, problemId)
   const request = asObject(body)
   const slot = request.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
-  return enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId: typeof request.corpusRevisionId === 'string' ? request.corpusRevisionId : null, promotionJobId: typeof request.promotionJobId === 'string' ? request.promotionJobId : undefined })
+  return enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId: typeof request.corpusRevisionId === 'number' ? request.corpusRevisionId : null, promotionJobId: typeof request.promotionJobId === 'string' ? request.promotionJobId : undefined })
 }
 
-export async function enqueueLatestQualityAfterEvidenceChange(problemId: string, createdBy: string) {
+export async function enqueueLatestQualityAfterEvidenceChange(problemId: number, createdBy: number) {
   const [slot, corpus] = await Promise.all([
     prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } }),
-    prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' }, select: { id: true } }),
+    prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' }, select: { id: true } }),
   ])
   if (!slot || !corpus) return null
   try {
@@ -684,7 +683,7 @@ function scoreValue(value: unknown, field: string) {
   return Number(value)
 }
 
-async function parseSolutionProfileDefinition(user: JwtPayload, problemId: string, value: unknown, existing?: { key: string; name: string; expectedClass: string; expectedComplexity: string | null; expectedScoreMin: number; expectedScoreMax: number; expectedSubtaskScores: Prisma.JsonValue | null; submissionId: number; status: string }): Promise<SolutionProfileDefinition> {
+async function parseSolutionProfileDefinition(user: JwtPayload, problemId: number, value: unknown, existing?: { key: string; name: string; expectedClass: string; expectedComplexity: string | null; expectedScoreMin: number; expectedScoreMax: number; expectedSubtaskScores: Prisma.JsonValue | null; submissionId: number; status: string }): Promise<SolutionProfileDefinition> {
   const input = asObject(value)
   const key = requiredText(input.key ?? existing?.key, 'Profile Key', 64).toLowerCase()
   if (!/^[a-z0-9][a-z0-9_.-]*$/.test(key)) fail(422, 'INVALID_SOLUTION_PROFILE', 'Profile Key 只能包含小写字母、数字、点、下划线和连字符')
@@ -719,7 +718,7 @@ async function parseSolutionProfileDefinition(user: JwtPayload, problemId: strin
   const [submission, revisionSubtasks] = await Promise.all([
     prisma.submission.findFirst({
       where: {
-        id: submissionId, problemInternalId: problemId, submitMethod: 'local',
+        id: submissionId, problemInternalId: String(problemId), submitMethod: 'local',
         ...(!isPlatformManager(user.accountRole) ? { userId: user.userId } : {}),
       },
       select: { id: true, CurrentJudgeRun: { select: { status: true, testSetSlot: true, testSetGraphHash: true, result: true } } },
@@ -781,13 +780,13 @@ const solutionProfileSubmission = { select: {
   CurrentJudgeRun: { select: { status: true, testSetSlot: true, testSetGraphHash: true, result: true, score: true, subtasks: true } },
 } } as const
 
-export async function listReferenceSubmissions(user: JwtPayload, problemId: string, page: number, query = '') {
+export async function listReferenceSubmissions(user: JwtPayload, problemId: number, page: number, query = '') {
   await manageableProblem(user, problemId)
   const pageSize = 20
   const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } })
   if (!slot) return { items: [], total: 0, page, pageSize }
   const where: Prisma.SubmissionWhereInput = {
-    problemInternalId: problemId, submitMethod: 'local',
+    problemInternalId: String(problemId), submitMethod: 'local',
     ...(!isPlatformManager(user.accountRole) ? { userId: user.userId } : {}),
     CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: 'STABLE', testSetGraphHash: slot.graphHash, result: { not: null, notIn: ['queuing', 'judging', 'compiling', 'system_error'] } } },
     ...(query ? { OR: [{ language: { contains: query, mode: 'insensitive' as const } }, { CurrentJudgeRun: { is: { result: { contains: query, mode: 'insensitive' as const } } } }] } : {}),
@@ -801,13 +800,13 @@ export async function listReferenceSubmissions(user: JwtPayload, problemId: stri
   return { total, page, pageSize, items: submissions.map(item => ({ id: item.id, language: item.language, createdAt: item.createdAt, result: item.CurrentJudgeRun!.result!, score: item.CurrentJudgeRun!.score })) }
 }
 
-export async function listSolutionProfiles(user: JwtPayload, problemId: string) {
+export async function listSolutionProfiles(user: JwtPayload, problemId: number) {
   await manageableProblem(user, problemId)
   const profiles = await prisma.problemSolutionProfile.findMany({ where: { problemId }, orderBy: [{ status: 'asc' }, { key: 'asc' }], include: { Submission: solutionProfileSubmission } })
   return profiles.map(solutionProfileDto)
 }
 
-export async function createSolutionProfile(user: JwtPayload, problemId: string, body: unknown) {
+export async function createSolutionProfile(user: JwtPayload, problemId: number, body: unknown) {
   await manageableProblem(user, problemId)
   const definition = await parseSolutionProfileDefinition(user, problemId, body)
   const definitionHash = stableHash(definition)
@@ -825,7 +824,7 @@ export async function createSolutionProfile(user: JwtPayload, problemId: string,
   }
 }
 
-export async function updateSolutionProfile(user: JwtPayload, problemId: string, profileId: string, body: unknown) {
+export async function updateSolutionProfile(user: JwtPayload, problemId: number, profileId: string, body: unknown) {
   await manageableProblem(user, problemId)
   const current = await prisma.problemSolutionProfile.findFirst({ where: { id: profileId, problemId } })
   if (!current) fail(404, 'SOLUTION_PROFILE_NOT_FOUND', 'Solution Profile 不存在')
@@ -873,20 +872,20 @@ function jaccard(left: Set<string>, right: Set<string>) {
   return intersection / union.size
 }
 
-async function verifyObjectIntegrity(problemId: string, objects: PinnedObject[]) {
+async function verifyObjectIntegrity(problemId: number, objects: PinnedObject[]) {
   const issues: Array<{ code: string; objectId: string; message: string }> = []
   for (const object of objects) {
     try {
-      const content = await getTestdataBlobStore().get(problemBlobKey(problemId, object.storageKey))
-      if (content.length !== object.size || sha256(content) !== object.sha256) issues.push({ code: 'TESTDATA_OBJECT_HASH_MISMATCH', objectId: object.id, message: '测试数据对象大小或哈希不一致' })
+      const content = await getTestdataBlobStore().get(problemBlobKey(String(problemId), object.storageKey))
+      if (content.length !== object.size || sha256(content) !== object.sha256) issues.push({ code: 'TESTDATA_OBJECT_HASH_MISMATCH', objectId: String(object.id), message: '测试数据对象大小或哈希不一致' })
     } catch {
-      issues.push({ code: 'TESTDATA_OBJECT_MISSING', objectId: object.id, message: '测试数据对象不可读' })
+      issues.push({ code: 'TESTDATA_OBJECT_MISSING', objectId: String(object.id), message: '测试数据对象不可读' })
     }
   }
   return issues
 }
 
-async function verifyCheckerIntegrity(problemId: string, testSet: { materializedPath: string }, checker: QualityInputSnapshot['checker']) {
+async function verifyCheckerIntegrity(problemId: number, testSet: { materializedPath: string }, checker: QualityInputSnapshot['checker']) {
   if (!checker.asset) return [] as Array<{ code: string; objectId: string; message: string }>
   try {
     const slotRoot = testSetSlotAbsolutePath(problemId, testSet)
@@ -903,11 +902,11 @@ async function verifyCheckerIntegrity(problemId: string, testSet: { materialized
 }
 
 export async function calculateQualitySnapshot(job: {
-  id: string
-  problemId: string
+  id: number
+  problemId: number
   slot: 'STABLE' | 'EVOLVING'
   graphHash: string
-  corpusRevisionId: string
+  corpusRevisionId: number
   qualityRuleVersion: string
   ruleConfig: Prisma.JsonValue
   inputHash: string
@@ -961,7 +960,7 @@ export async function calculateQualitySnapshot(job: {
   for (const incident of input.criticalIncidents || []) {
     criticalIssues.push({
       code: 'CONFIRMED_CRITICAL_INCIDENT',
-      objectId: incident.id,
+      objectId: String(incident.id),
       message: `该数据槽 存在已确认的严重质量事故（${incident.type}）`,
     })
   }
@@ -989,8 +988,8 @@ export async function calculateQualitySnapshot(job: {
   const checkerReady = input.checker.configured && verificationReady && verification.checker.passed
   const qualityStatus = criticalIssues.length ? 'CRITICAL' as const : !standardReady || !validatorReady || !checkerReady || !testSetComplete || !corpusReady ? 'NOT_READY' as const : 'READY' as const
   const generatedCases = physicalCases.filter(item => item.source === 'generated' || item.source === 'hack')
-  const generatedEvidence = new Set(input.featureEvidence.map(item => item.testcaseId))
-  const generatorReproducibility = generatedCases.length ? generatedCases.filter(item => item.testcaseId && generatedEvidence.has(item.testcaseId)).length / generatedCases.length : 1
+  const generatedEvidence = new Set(input.featureEvidence.map(item => String(item.testcaseId)))
+  const generatorReproducibility = generatedCases.length ? generatedCases.filter(item => item.testcaseId && generatedEvidence.has(String(item.testcaseId))).length / generatedCases.length : 1
   const config = currentSlot ? parseConfig(currentSlot.judgeConfig) : {}
   const configComplete = Boolean(config.mode && (config.time || config.timeLimit) && (config.memory || config.memoryLimit))
   const correctnessScore = rounded(
@@ -1003,7 +1002,7 @@ export async function calculateQualitySnapshot(job: {
     (configComplete ? 2 : 0), 30,
   )
 
-  const caseKeys = new Set(physicalCases.flatMap(item => [item.testcaseId, item.inputObjectId].filter((key): key is string => Boolean(key))))
+  const caseKeys = new Set(physicalCases.flatMap(item => [item.testcaseId, item.inputObjectId].filter(key => key != null).map(String)))
   const killMap = new Map(input.killEvidence.map(item => [item.clusterId, new Set(item.caseKeys)]))
   const evaluationCoverage = clusterCoverage(evaluationClusters, killMap, caseKeys)
   const holdoutCoverage = clusterCoverage(holdoutClusters, killMap, caseKeys)
@@ -1011,7 +1010,7 @@ export async function calculateQualitySnapshot(job: {
   const discriminationScore = rounded(25 * weightedKillCoverage, 25)
 
   const featureWeight = (item: PinnedFeature) => item.importance === 'critical' ? 3 : item.importance === 'important' ? 2 : 1
-  const coveredFeatures = new Set(input.featureEvidence.filter(item => caseKeys.has(item.testcaseId)).flatMap(item => item.featureIds))
+  const coveredFeatures = new Set(input.featureEvidence.filter(item => caseKeys.has(String(item.testcaseId))).flatMap(item => item.featureIds))
   const totalFeatureWeight = input.features.reduce((sum, item) => sum + featureWeight(item), 0)
   const coveredFeatureWeight = input.features.reduce((sum, item) => sum + (coveredFeatures.has(item.key) ? featureWeight(item) : 0), 0)
   const criticalFeatures = input.features.filter(item => item.importance === 'critical')
@@ -1026,7 +1025,7 @@ export async function calculateQualitySnapshot(job: {
   const coverageScore = rounded(5 * criticalFeatureCoverage + 4 * structuralCoverage + 3 * subtaskCoverage + 3 * distributionCoverage, 15)
 
   const caseKillSets = physicalCases.map(item => {
-    const keys = new Set([item.testcaseId, item.inputObjectId].filter((key): key is string => Boolean(key)))
+    const keys = new Set([item.testcaseId, item.inputObjectId].filter(key => key != null).map(String))
     return new Set(input.corpus.clusters.filter(cluster => {
       const evidence = killMap.get(cluster.id)
       return evidence && [...evidence].some(key => keys.has(key))
@@ -1037,7 +1036,7 @@ export async function calculateQualitySnapshot(job: {
     similarityTotal += jaccard(caseKillSets[left], caseKillSets[right]); similarityPairs++
   }
   const killDiversity = similarityPairs ? 1 - similarityTotal / similarityPairs : (caseKillSets.length ? 0.5 : 0)
-  const fingerprints = input.featureEvidence.filter(item => caseKeys.has(item.testcaseId)).map(item => item.fingerprint || item.featureIds.sort().join('|')).filter(Boolean)
+  const fingerprints = input.featureEvidence.filter(item => caseKeys.has(String(item.testcaseId))).map(item => item.fingerprint || item.featureIds.sort().join('|')).filter(Boolean)
   const featureDiversity = physicalCases.length ? Math.min(1, new Set(fingerprints).size / physicalCases.length) : 0
   const distributionDiversity = inputSizes.length ? new Set(inputSizes.map(sizeBucket)).size / Math.min(3, inputSizes.length) : 0
   const diversityScore = rounded(10 * (0.4 * featureDiversity + 0.4 * killDiversity + 0.2 * distributionDiversity), 10)
@@ -1123,7 +1122,6 @@ export async function calculateQualitySnapshot(job: {
   else if (qualityStatus === 'READY' && provisionalOverall >= 70 && confidenceScore >= 45) maturityLevel = 'VALIDATED'
 
   return {
-    id: crypto.randomUUID(),
     problemId: job.problemId,
     slot: job.slot,
     graphHash: job.graphHash,
@@ -1194,7 +1192,7 @@ export async function claimQualityEvaluationJob(workerId: string) {
   return prisma.$transaction(async tx => {
     await tx.qualityEvaluationJob.updateMany({ where: { status: 'RUNNING', leaseExpiresAt: { lte: new Date() }, attempts: { lt: 3 } }, data: { status: 'QUEUED', leaseOwner: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, errorCode: 'LEASE_EXPIRED', errorMessage: '质量评估租约过期，已重新排队' } })
     await tx.qualityEvaluationJob.updateMany({ where: { status: 'RUNNING', leaseExpiresAt: { lte: new Date() }, attempts: { gte: 3 } }, data: { status: 'FAILED', leaseOwner: null, fencingToken: null, leaseExpiresAt: null, errorCode: 'QUALITY_EVALUATION_RETRY_EXHAUSTED', errorMessage: '质量评估连续三次未完成', finishedAt: new Date() } })
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "QualityEvaluationJob" WHERE status = 'QUEUED' AND "verificationStatus" = 'complete' ORDER BY "queuedAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
+    const rows = await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM "QualityEvaluationJob" WHERE status = 'QUEUED' AND "verificationStatus" = 'complete' ORDER BY "queuedAt" ASC FOR UPDATE SKIP LOCKED LIMIT 1`
     if (!rows[0]) return null
     const job = await tx.qualityEvaluationJob.findUnique({ where: { id: rows[0].id } })
     if (!job) return null
@@ -1208,7 +1206,7 @@ export async function claimQualityEvaluationJob(workerId: string) {
         return null
       }
     }
-    const held = input.promotionJobId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_EVALUATION', ownerId: job.id, expiresAt: new Date(Date.now() + 15 * 60_000) })
+    const held = input.promotionJobId ? null : await acquireTestSetReaderTx(tx, { problemId: job.problemId, slot: job.slot, ownerType: 'QUALITY_EVALUATION', ownerId: String(job.id), expiresAt: new Date(Date.now() + 15 * 60_000) })
     if (held && held.slot.graphHash !== job.graphHash) {
       await releaseTestSetReaderTx(tx, held.reader.id)
       await tx.qualityEvaluationJob.update({ where: { id: job.id }, data: { status: 'FAILED', errorCode: 'QUALITY_TEST_SET_STALE', errorMessage: '数据槽已更新，请重新创建质量评估', finishedAt: new Date() } })
@@ -1356,7 +1354,7 @@ async function staleness(snapshot: any) {
   return { isStale: reasons.length > 0, reasons }
 }
 
-async function problemAssessmentStaleness(problemId: string, assessment: any) {
+async function problemAssessmentStaleness(problemId: number, assessment: any) {
   if (!assessment) return { isStale: false, reasons: [] as string[] }
   const [problem, statement, solution, program, quality, submission] = await Promise.all([
     prisma.problem.findUnique({ where: { id: problemId }, select: { updatedAt: true } }),
@@ -1365,7 +1363,7 @@ async function problemAssessmentStaleness(problemId: string, assessment: any) {
     prisma.problemJudgeProgram.findFirst({ where: { problemId }, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }),
     prisma.testSetQualitySnapshot.findFirst({ where: { problemId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     prisma.submission.findFirst({
-      where: { problemInternalId: problemId, submitMethod: 'local', CurrentJudgeRun: { is: { status: 'FINALIZED', result: { notIn: ['system_error'] } } } },
+      where: { problemInternalId: String(problemId), submitMethod: 'local', CurrentJudgeRun: { is: { status: 'FINALIZED', result: { notIn: ['system_error'] } } } },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     }),
@@ -1409,7 +1407,7 @@ export async function enqueueStaleQualityEvaluations(limit = 10) {
   return { scanned: slots.length, queued }
 }
 
-export async function getProblemQuality(user: JwtPayload, problemId: string) {
+export async function getProblemQuality(user: JwtPayload, problemId: number) {
   const problem = await visibleProblem(user, problemId)
   const manager = canModifyProblem(user, problem)
   const stableSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true, fencingToken: true, updatedAt: true } })
@@ -1432,7 +1430,7 @@ export async function getProblemQuality(user: JwtPayload, problemId: string) {
   }
 }
 
-export async function getSlotQuality(user: JwtPayload, problemId: string, slot: 'STABLE' | 'EVOLVING') {
+export async function getSlotQuality(user: JwtPayload, problemId: number, slot: 'STABLE' | 'EVOLVING') {
   const problem = await visibleProblem(user, problemId)
   const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } }, select: { graphHash: true } })
   if (!current) fail(404, 'TEST_SET_SLOT_NOT_FOUND', '测试数据槽不存在')
@@ -1443,12 +1441,12 @@ export async function getSlotQuality(user: JwtPayload, problemId: string, slot: 
   return { ...(manager ? snapshot : publicSnapshot(snapshot)), isStale: stale.isStale, ...(manager ? { reasons: stale.reasons } : {}) }
 }
 
-export async function listQualityJobs(user: JwtPayload, problemId: string) {
+export async function listQualityJobs(user: JwtPayload, problemId: number) {
   await manageableProblem(user, problemId)
   return prisma.qualityEvaluationJob.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100, include: { Snapshot: true } })
 }
 
-export async function getQualityJob(user: JwtPayload, problemId: string, jobId: string) {
+export async function getQualityJob(user: JwtPayload, problemId: number, jobId: number) {
   await manageableProblem(user, problemId)
   const job = await prisma.qualityEvaluationJob.findFirst({ where: { id: jobId, problemId }, include: { Snapshot: true } })
   if (!job) fail(404, 'QUALITY_EVALUATION_JOB_NOT_FOUND', '质量评估任务不存在')
@@ -1458,24 +1456,27 @@ export async function getQualityJob(user: JwtPayload, problemId: string, jobId: 
 
 function textContains(content: string, patterns: RegExp[]) { return patterns.some(pattern => pattern.test(content)) }
 
-export async function runAutomatedProblemQualityAssessment(user: JwtPayload, problemId: string) {
+export async function runAutomatedProblemQualityAssessment(user: JwtPayload, problemId: number) {
   const problem = await manageableProblem(user, problemId)
   const stableSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, include: { Subtasks: { include: { Groups: { include: { Cases: true } } } } } })
   const [statements, solutions, programs, latestQuality, submissionCount, resultGroups] = await Promise.all([
     prisma.problemStatement.findMany({ where: { problemId, isVisible: true }, orderBy: { updatedAt: 'desc' } }),
     prisma.problemSolution.findMany({ where: { problemId, status: 'PUBLISHED' }, include: { CurrentVersion: true }, orderBy: { updatedAt: 'desc' } }),
-    prisma.problemJudgeProgram.findMany({ where: { problemId, status: 'active' }, select: { kind: true, currentVersionId: true } }),
+    prisma.problemJudgeProgram.findMany({ where: { problemId: Number(problemId), status: 'active' }, select: { kind: true, currentVersionId: true } }),
     stableSlot ? prisma.testSetQualitySnapshot.findFirst({ where: { problemId, slot: 'STABLE', graphHash: stableSlot.graphHash }, orderBy: { createdAt: 'desc' } }) : null,
-    prisma.judgeRun.count({ where: { status: 'FINALIZED', result: { notIn: ['system_error'] }, Submission: { problemInternalId: problemId, submitMethod: 'local' } } }),
-    prisma.judgeRun.groupBy({ by: ['result'], where: { status: 'FINALIZED', result: { notIn: ['system_error'] }, Submission: { problemInternalId: problemId, submitMethod: 'local' } }, _count: { _all: true } }),
+    prisma.judgeRun.count({ where: { status: 'FINALIZED', result: { notIn: ['system_error'] }, Submission: { problemInternalId: String(problemId), submitMethod: 'local' } } }),
+    prisma.judgeRun.groupBy({ by: ['result'], where: { status: 'FINALIZED', result: { notIn: ['system_error'] }, Submission: { problemInternalId: String(problemId), submitMethod: 'local' } }, _count: { _all: true } }),
   ])
   const versionIds = programs.map(item => item.currentVersionId).filter((id): id is string => Boolean(id))
-  const versions = versionIds.length ? await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, lifecycleStatus: 'active', compileStatus: 'passed' }, select: { id: true } }) : []
+  const versionNumericIds = versionIds.map(Number).filter(Number.isSafeInteger)
+  const versions = versionNumericIds.length ? await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionNumericIds }, lifecycleStatus: 'active', compileStatus: 'passed' }, select: { id: true } }) : []
   const activeIds = new Set(versions.map(item => item.id))
-  const standardReady = programs.some(item => item.kind === 'standard' && item.currentVersionId && activeIds.has(item.currentVersionId))
-  const validatorReady = programs.some(item => item.kind === 'validator' && item.currentVersionId && activeIds.has(item.currentVersionId))
+  const standardReady = programs.some(item => item.kind === 'standard' && item.currentVersionId && activeIds.has(Number(item.currentVersionId)))
+  const validatorReady = programs.some(item => item.kind === 'validator' && item.currentVersionId && activeIds.has(Number(item.currentVersionId)))
   const statement = statements.find(item => item.format === 'markdown' && item.content?.trim()) || statements.find(item => item.content?.trim())
-  const statementText = `${problem.title}\n${problem.description || ''}\n${statement?.content || ''}`
+  const statementText = `${problem.title}
+${problem.description || ''}
+${statement?.content || ''}`
   const statementScore = rounded(
     (problem.title.trim().length >= 3 ? 4 : 0) +
     (statementText.length >= 200 ? 4 : statementText.length >= 80 ? 2 : 0) +
@@ -1523,7 +1524,7 @@ function integerScore(value: unknown, name: string, maximum: number) {
   return Number(value)
 }
 
-export async function submitExpertProblemQualityReview(user: JwtPayload, problemId: string, assessmentId: string, body: unknown) {
+export async function submitExpertProblemQualityReview(user: JwtPayload, problemId: number, assessmentId: string, body: unknown) {
   if (!isPlatformManager(user.accountRole)) fail(403, 'PLATFORM_QUALITY_EXPERT_REQUIRED', '仅平台质量审核员可提交专家评估')
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
@@ -1548,7 +1549,7 @@ export async function submitExpertProblemQualityReview(user: JwtPayload, problem
   return prisma.problemQualityAssessment.findUniqueOrThrow({ where: { id: assessment.id } })
 }
 
-export async function listProblemQualityAssessments(user: JwtPayload, problemId: string) {
+export async function listProblemQualityAssessments(user: JwtPayload, problemId: number) {
   const problem = await visibleProblem(user, problemId)
   const manager = canModifyProblem(user, problem) || isPlatformManager(user.accountRole)
   const rows = await prisma.problemQualityAssessment.findMany({ where: { problemId }, orderBy: { evaluatedAt: 'desc' }, take: 100 })

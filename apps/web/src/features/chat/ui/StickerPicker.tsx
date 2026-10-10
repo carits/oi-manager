@@ -8,7 +8,7 @@ import styles from './StickerPicker.module.css'
 
 export type { ChatSticker, ChatStickerPack }
 
-function PickerContent({ packs, recentIds, sending, onSelect }: { packs: ChatStickerPack[]; recentIds: string[]; sending?: string; onSelect: (sticker: ChatSticker) => Promise<boolean> }) {
+function PickerContent({ packs, recentIds, sending, onSelect }: { packs: ChatStickerPack[]; recentIds: number[]; sending?: number; onSelect: (sticker: ChatSticker) => Promise<boolean> }) {
   const close = usePopoverClose()
   const stickersById = useMemo(() => new Map(packs.flatMap(pack => pack.stickers).map(sticker => [sticker.id, sticker])), [packs])
   const recent = recentIds.map(id => stickersById.get(id)).filter((item): item is ChatSticker => Boolean(item))
@@ -28,7 +28,7 @@ function PickerContent({ packs, recentIds, sending, onSelect }: { packs: ChatSti
   </div>
 }
 
-export function StickerPicker({ packs, recentIds, sending, disabled, onSelect }: { packs: ChatStickerPack[]; recentIds: string[]; sending?: string; disabled?: boolean; onSelect: (sticker: ChatSticker) => Promise<boolean> }) {
+export function StickerPicker({ packs, recentIds, sending, disabled, onSelect }: { packs: ChatStickerPack[]; recentIds: number[]; sending?: number; disabled?: boolean; onSelect: (sticker: ChatSticker) => Promise<boolean> }) {
   if (!packs.length) return null
   return <Popover side="top" align="start" label="选择表情" trigger={<IconButton variant="ghost" aria-label="选择表情" disabled={disabled}><Smile size={20} /></IconButton>}>
     <PickerContent packs={packs} recentIds={recentIds} sending={sending} onSelect={onSelect} />

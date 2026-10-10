@@ -35,9 +35,9 @@ filesRouter.post('/upload', authenticate, genericFileUpload.single('file'), asyn
   try {
     const { result, category, ownerType, ownerId } = await uploadOwnedFile(userOf(req), req.file, req.body)
     logger.audit('file_uploaded', {
-      userId: userOf(req).userId,
+      userId: String(userOf(req).userId),
       action: 'upload_file',
-      target: result.id,
+      target: String(result.id),
       metadata: { category, ownerType, ownerId, fileName: result.originalName, fileSize: result.fileSize },
     })
     return res.json({ success: true, data: result })
@@ -58,12 +58,12 @@ filesRouter.get('/by-owner/:ownerType/:ownerId', authenticate, async (req, res) 
 
 filesRouter.get('/:id/download', authenticate, async (req, res) => {
   try {
-    const file = await downloadAuthorizedFile(userOf(req), req.params.id)
+    const file = await downloadAuthorizedFile(userOf(req), Number(req.params.id))
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalName)}`)
     res.setHeader('Content-Length', file.buffer.length)
     res.send(file.buffer)
-    logger.audit('file_downloaded', { userId: userOf(req).userId, action: 'download_file', target: req.params.id })
+    logger.audit('file_downloaded', { userId: String(userOf(req).userId), action: 'download_file', target: req.params.id })
   } catch (error) {
     return sendFileError(res, error, 'file_download_error')
   }
@@ -71,7 +71,7 @@ filesRouter.get('/:id/download', authenticate, async (req, res) => {
 
 filesRouter.get('/:id/public', async (req, res) => {
   try {
-    const file = await downloadPublicFile(req.params.id)
+    const file = await downloadPublicFile(Number(req.params.id))
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('Content-Length', file.buffer.length)
     res.setHeader('Cache-Control', 'public, max-age=31536000')
@@ -83,7 +83,7 @@ filesRouter.get('/:id/public', async (req, res) => {
 
 filesRouter.get('/:id', authenticate, async (req, res) => {
   try {
-    return res.json({ success: true, data: await getAuthorizedFile(userOf(req), req.params.id) })
+    return res.json({ success: true, data: await getAuthorizedFile(userOf(req), Number(req.params.id)) })
   } catch (error) {
     return sendFileError(res, error, 'get_file_info_error')
   }
@@ -91,9 +91,9 @@ filesRouter.get('/:id', authenticate, async (req, res) => {
 
 filesRouter.delete('/:id', authenticate, async (req, res) => {
   try {
-    const file = await deleteAuthorizedFile(userOf(req), req.params.id)
+    const file = await deleteAuthorizedFile(userOf(req), Number(req.params.id))
     logger.audit('file_deleted', {
-      userId: userOf(req).userId,
+      userId: String(userOf(req).userId),
       action: 'delete_file',
       target: req.params.id,
       metadata: { originalName: file.originalName, category: file.category },

@@ -59,7 +59,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
   const { team, loading, error, refetch, joinRequests: apiJoinRequests, fetchJoinRequests } = useTeamDetail(teamId, true, sessionKey)
 
   // 使用公共 hook 计算权限
-  const permission = useTeamPermission(team, userId, userType)
+  const permission = useTeamPermission(team, userId == null ? undefined : String(userId), userType)
 
   // 编辑公告状态
   const [editingAnnouncement, setEditingAnnouncement] = useState(false)

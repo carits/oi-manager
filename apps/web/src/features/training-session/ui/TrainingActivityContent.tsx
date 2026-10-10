@@ -30,7 +30,7 @@ function externalFileUrl(path: string) {
   return `${process.env.NEXT_PUBLIC_API_URL || ''}${path}`
 }
 
-function useTrainingGroupContent(sessionId: string, stageId: string, groupId: string) {
+function useTrainingGroupContent(sessionId: string | number, stageId: string | number, groupId: string | number) {
   const [data, setData] = useState<GroupContent>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -38,7 +38,7 @@ function useTrainingGroupContent(sessionId: string, stageId: string, groupId: st
     let current = true
     setData(undefined)
     setError('')
-    void getTrainingGroupContent(sessionId, { stageId, groupId })
+    void getTrainingGroupContent(String(sessionId), { stageId: String(stageId), groupId: String(groupId) })
       .then(value => {
         if (current) setData(value)
       })
@@ -50,10 +50,10 @@ function useTrainingGroupContent(sessionId: string, stageId: string, groupId: st
   return { data, error, retry: () => setRevision(value => value + 1) }
 }
 
-function scopedFileUrl(sessionId: string, content: ProblemContent, path: string) {
+function scopedFileUrl(sessionId: string | number, content: ProblemContent, path: string) {
   const fileId = path.match(/^\/api\/files\/([^/]+)\/download$/)?.[1]
   if (!fileId) return externalFileUrl(path)
-  return externalFileUrl(trainingProblemFileUrl(sessionId, fileId, {
+  return externalFileUrl(trainingProblemFileUrl(String(sessionId), fileId, {
     stageId: content.stageId,
     groupId: content.groupId,
     sessionProblemId: content.sessionProblemId,
@@ -70,11 +70,11 @@ export function TrainingProblemPanel({
   problemLinks,
   actions,
 }: {
-  sessionId: string
-  stageId: string
-  groupId: string
-  selectedId: string
-  onSelect: (id: string) => void
+  sessionId: string | number
+  stageId: string | number
+  groupId: string | number
+  selectedId: string | number
+  onSelect: (id: string | number) => void
   readOnlyLabel?: string
   problemLinks?: Record<string, string>
   actions: (problem: ProblemContent) => ReactNode
@@ -127,8 +127,8 @@ export function TrainingProblemPanel({
     }))}
     selectedStatementId={statementId}
     onSelectStatement={id => {
-      setStatementId(id)
-      localStorage.setItem(`training-stmt-pref-${sessionId}-${selected.sessionProblemId}`, id)
+      setStatementId(String(id))
+      localStorage.setItem(`training-stmt-pref-${sessionId}-${selected.sessionProblemId}`, String(id))
     }}
     resourceUrl={url => scopedFileUrl(sessionId, selected, url)}
     actions={<>
@@ -143,9 +143,9 @@ export function TrainingSolutionPanel({
   stageId,
   groupId,
 }: {
-  sessionId: string
-  stageId: string
-  groupId: string
+  sessionId: string | number
+  stageId: string | number
+  groupId: string | number
 }) {
   const resource = useTrainingGroupContent(sessionId, stageId, groupId)
   if (resource.error) return <LoadError compact message={resource.error} onRetry={resource.retry} />
@@ -178,9 +178,9 @@ export function TrainingAttachmentPanel({
   stageId,
   groupId,
 }: {
-  sessionId: string
-  stageId: string
-  groupId: string
+  sessionId: string | number
+  stageId: string | number
+  groupId: string | number
 }) {
   const toast = useToast()
   const resource = useTrainingGroupContent(sessionId, stageId, groupId)
@@ -206,12 +206,12 @@ export function TrainingAttachmentPanel({
     }),
   )
   const download = async (item: ActivityAttachment) => {
-    const original = source.get(item.id)
+    const original = source.get(String(item.id))
     if (!original) return
     try {
       const fileId = original.attachment.fileUrl.match(/^\/api\/files\/([^/]+)\/download$/)?.[1]
       if (fileId) {
-        const result = await downloadTrainingProblemFile(sessionId, fileId, {
+        const result = await downloadTrainingProblemFile(String(sessionId), fileId, {
           stageId,
           groupId,
           sessionProblemId: original.content.sessionProblemId,

@@ -20,6 +20,11 @@ export class ContestRatingError extends Error {
 
 function fail(statusCode: number, code: string, message: string): never { throw new ContestRatingError(statusCode, code, message) }
 function hash(value: unknown) { return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex') }
+function numericId(value: string, label: string) {
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) fail(400, 'INVALID_ID', label + '标识无效')
+  return parsed
+}
 
 function isSerializableWriteConflict(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034'
@@ -109,7 +114,7 @@ async function allowedScopesFor(userId: string, training: any): Promise<RatingSc
   const context = ratingContext(training)
   if (context === 'organization') return ['NONE', 'ORGANIZATION']
   if (context === 'personal_team') return ['NONE']
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
+  const user = await prisma.user.findUnique({ where: { id: numericId(userId, '用户') }, select: { role: true } })
   return user && ['super_admin', 'platform_admin'].includes(user.role)
     ? ['NONE', 'GLOBAL', 'BOTH']
     : ['NONE']
@@ -117,14 +122,14 @@ async function allowedScopesFor(userId: string, training: any): Promise<RatingSc
 
 export async function getContestRatingConfig(contestId: number, userId: string) {
   const training = await requireContest(contestId)
-  if (!await canAccessContest(userId, training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating 配置')
+  if (!await canAccessContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating 配置')
   return { ...configDto(training.RatingConfig, training), allowedScopes: await allowedScopesFor(userId, training), context: ratingContext(training) }
 }
 
 async function activeRatingOrganizations(client: Prisma.TransactionClient | typeof prisma, userId: string) {
   const memberships = await client.organizationMembership.findMany({
     where: {
-      userId,
+      userId: numericId(userId, '用户'),
       status: 'active',
       Organization: {
         status: 'active',
@@ -141,7 +146,7 @@ async function activeRatingOrganizations(client: Prisma.TransactionClient | type
     orderBy: { createdAt: 'asc' },
   })
   return memberships.map(membership => ({
-    id: membership.organizationId,
+    id: String(membership.organizationId),
     name: membership.Organization.School?.name || membership.Organization.name,
     shortName: membership.Organization.School?.shortName || null,
   }))
@@ -178,21 +183,21 @@ function participationDto(input: {
 export async function getRatingParticipation(contestId: number, userId: string) {
   const resolved = await requireContestResolved(contestId)
   const training = resolved.contest
-  if (!await canAccessContest(userId, training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating 参与信息')
+  if (!await canAccessContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating 参与信息')
   const [participant, organizations] = await Promise.all([
-    prisma.contestParticipant.findFirst({ where: { contestId: resolved.canonical.id, userId }, orderBy: { joinedAt: 'asc' } }),
+    prisma.contestParticipant.findFirst({ where: { contestId: resolved.canonical.id, userId: String(userId) }, orderBy: { joinedAt: 'asc' } }),
     activeRatingOrganizations(prisma, userId),
   ])
   const selectedId = fixedOrganizationId(training) || participant?.organizationIdSnapshot || null
   const selectedOrganization = selectedId && !organizations.some(item => item.id === selectedId)
-    ? await prisma.organization.findUnique({ where: { id: selectedId }, select: { id: true, name: true, School: { select: { name: true, shortName: true } } } })
+    ? await prisma.organization.findUnique({ where: { id: numericId(String(selectedId), '组织') }, select: { id: true, name: true, School: { select: { name: true, shortName: true } } } })
     : null
   return participationDto({
     training,
     participant,
     organizations,
     selectedOrganization: selectedOrganization ? {
-      id: selectedOrganization.id,
+      id: String(selectedOrganization.id),
       name: selectedOrganization.School?.name || selectedOrganization.name,
       shortName: selectedOrganization.School?.shortName || null,
     } : null,
@@ -201,7 +206,7 @@ export async function getRatingParticipation(contestId: number, userId: string) 
 
 export async function updateRatingParticipation(contestId: number, userId: string, body: any) {
   const training = await requireContest(contestId)
-  if (!await canAccessContest(userId, training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限设置比赛 Rating 参与信息')
+  if (!await canAccessContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限设置比赛 Rating 参与信息')
   const fixedId = fixedOrganizationId(training)
   const rawOrganizationId = body?.organizationId
   const organizationId = rawOrganizationId === null || rawOrganizationId === undefined || rawOrganizationId === ''
@@ -226,7 +231,7 @@ export async function updateRatingParticipation(contestId: number, userId: strin
     if (currentTraining.RatingConfig?.scope !== 'BOTH' || ratingContext(currentTraining) !== 'platform') {
       fail(409, 'RATING_ORGANIZATION_SELECTION_NOT_APPLICABLE', '只有平台 BOTH Rating 比赛需要选择参赛组织')
     }
-    const existing = await tx.contestParticipant.findFirst({ where: { contestId: currentContest.id, userId }, orderBy: { joinedAt: 'asc' } })
+    const existing = await tx.contestParticipant.findFirst({ where: { contestId: currentContest.id, userId: String(userId) }, orderBy: { joinedAt: 'asc' } })
     if (existing?.ratingLockedAt || existing?.firstSubmissionAt || existing?.ratingStatus === 'RATING_LOCKED') {
       fail(409, 'RATING_PARTICIPATION_FROZEN', '首次提交后参赛组织已固定，不能修改')
     }
@@ -243,7 +248,7 @@ export async function updateRatingParticipation(contestId: number, userId: strin
       })
     } else {
       await tx.contestParticipant.create({
-        data: { id: crypto.randomUUID(), contestId: currentContest.id, userId, userType: 'student', organizationIdSnapshot: organizationId, ratingStatus: 'REGISTERED' },
+        data: { id: crypto.randomUUID(), contestId: currentContest.id, userId: String(userId), userType: 'student', organizationIdSnapshot: organizationId, ratingStatus: 'REGISTERED' },
       })
     }
   })
@@ -252,7 +257,7 @@ export async function updateRatingParticipation(contestId: number, userId: strin
 
 async function assertScopePermission(userId: string, scope: RatingScope) {
   if (!['GLOBAL', 'BOTH'].includes(scope)) return
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
+  const user = await prisma.user.findUnique({ where: { id: numericId(userId, '用户') }, select: { role: true } })
   if (!user || !['super_admin', 'platform_admin'].includes(user.role)) fail(403, 'GLOBAL_RATING_MANAGE_DENIED', '只有平台管理员可以启用全局 Rating')
 }
 
@@ -284,7 +289,7 @@ async function assertNoOverlap(client: Prisma.TransactionClient, training: any, 
 export async function updateContestRatingConfig(contestId: number, userId: string, body: any) {
   const resolved = await requireContestResolved(contestId)
   const training = resolved.contest
-  if (!await canManageContest(userId, training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以配置 Rating')
+  if (!await canManageContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以配置 Rating')
   if (training.RatingConfig?.lockedAt || new Date() >= training.startTime) fail(409, 'RATING_CONFIG_FROZEN', '比赛开始后 Rating 配置永久冻结')
   const scope = String(body.scope || 'NONE').toUpperCase() as RatingScope
   if (!Object.values(RatingScope).includes(scope)) fail(422, 'RATING_SCOPE_INVALID', 'Rating 范围无效')
@@ -382,7 +387,7 @@ async function currentSubmissionRows(tx: Prisma.TransactionClient, training: any
     select: { id: true, userId: true, canonicalContestProblemId: true, createdAt: true, submissionPhase: true, CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
   })
   return rows.filter(row => row.canonicalContestProblemId).map(row => ({
-    id: row.id, userId: row.userId, trainingProblemId: row.canonicalContestProblemId!, createdAt: row.createdAt, submissionPhase: row.submissionPhase,
+    id: row.id, userId: String(row.userId), trainingProblemId: String(row.canonicalContestProblemId!), createdAt: row.createdAt, submissionPhase: row.submissionPhase,
     result: row.CurrentJudgeRun?.status === 'FINALIZED'
       ? row.CurrentJudgeRun.result || 'unknown_error'
       : row.CurrentJudgeRun?.status === 'CANCELLED'
@@ -432,7 +437,6 @@ async function buildStandingSnapshotTx(tx: Prisma.TransactionClient, training: a
   if (previous?.inputHash === inputHash) return previous
   const snapshot = await tx.contestStandingSnapshot.create({
     data: {
-      id: crypto.randomUUID(),
       contestId,
       revision: (previous?.revision || 0) + 1,
       scoringMode: config.track,
@@ -441,7 +445,7 @@ async function buildStandingSnapshotTx(tx: Prisma.TransactionClient, training: a
       inputHash,
       createdBy: actorUserId,
       finalizedAt: new Date(),
-      Entries: { create: entries.map(entry => ({ id: crypto.randomUUID(), ...entry })) },
+      Entries: { create: entries.map(entry => ({ id: crypto.randomUUID(), ...entry, userId: Number(entry.userId) })) },
     },
   })
   if (previous) await tx.contestStandingSnapshot.update({
@@ -462,24 +466,25 @@ async function normalizeParticipantsTx(tx: Prisma.TransactionClient, training: a
 
 async function excludedManagerIdsTx(tx: Prisma.TransactionClient, training: any) {
   if (training.includeAdminInRanking) return new Set<string>()
-  const ids = new Set<string>([training.createdBy])
+  const ids = new Set<string>([String(training.createdBy)])
   if (training.teamId) {
     const members = await tx.teamMember.findMany({ where: { teamId: training.teamId, status: 'active', role: { in: ['owner', 'admin'] } }, select: { userId: true } })
-    members.forEach(item => ids.add(item.userId))
+    members.forEach(item => ids.add(String(item.userId)))
   }
   if (training.organizationId) {
-    const managers = await resolveOrganizationAuthorizationsForOrganization(training.organizationId, tx as any)
-    managers.filter(item => item.capabilities.has('contest.manage')).forEach(item => ids.add(item.userId))
+    const managers = await resolveOrganizationAuthorizationsForOrganization(Number(training.organizationId), tx as any)
+    managers.filter(item => item.capabilities.has('contest.manage')).forEach(item => ids.add(String(item.userId)))
   }
   const admins = await tx.user.findMany({ where: { role: { in: ['super_admin', 'platform_admin'] } }, select: { id: true } })
-  admins.forEach(item => ids.add(item.id))
+  admins.forEach(item => ids.add(String(item.id)))
   return ids
 }
 
 async function ensurePoolTx(tx: Prisma.TransactionClient, scopeType: Extract<RatingScope, 'GLOBAL' | 'ORGANIZATION'>, organizationId: string | null, track: RatingTrack) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`rating-pool:${scopeType}:${organizationId || 'global'}:${track}`}, 0)) IS NULL AS locked`
-  const existing = await tx.ratingPool.findFirst({ where: { scopeType, organizationId, track } })
-  return existing || tx.ratingPool.create({ data: { id: crypto.randomUUID(), scopeType, organizationId, track } })
+  const numericOrganizationId = organizationId ? numericId(organizationId, '组织') : null
+  const existing = await tx.ratingPool.findFirst({ where: { scopeType, organizationId: numericOrganizationId, track } })
+  return existing || tx.ratingPool.create({ data: { scopeType, organizationId: numericOrganizationId, track } })
 }
 
 async function assertNoEarlierRatedContestPendingTx(tx: Prisma.TransactionClient, input: {
@@ -523,15 +528,15 @@ async function createAndApplyBatchTx(tx: Prisma.TransactionClient, input: {
   })
   const eligible = input.entries.filter(entry => entry.ratingEligible && (input.scopeType === 'GLOBAL' || entry.organizationIdSnapshot === input.organizationId))
   const inputHash = hash({ poolId: pool.id, snapshotId: input.snapshot.id, users: eligible.map(entry => [entry.userId, entry.rank, entry.ratingTieGroup]) })
-  if (eligible.length < input.minimum) return tx.ratingBatch.create({ data: { id: crypto.randomUUID(), contestId: input.contestId, poolId: pool.id, standingSnapshotId: input.snapshot.id, algorithmCode: input.config.algorithmCode, algorithmVersion: input.config.algorithmVersion, fieldSize: eligible.length, status: 'SKIPPED', inputHash, sequenceAt: input.training.endTime, skipReason: 'NOT_ENOUGH_PARTICIPANTS', calculatedAt: new Date(), appliedAt: new Date() } })
+  if (eligible.length < input.minimum) return tx.ratingBatch.create({ data: { contestId: input.contestId, poolId: pool.id, standingSnapshotId: input.snapshot.id, algorithmCode: input.config.algorithmCode, algorithmVersion: input.config.algorithmVersion, fieldSize: eligible.length, status: 'SKIPPED', inputHash, sequenceAt: input.training.endTime, skipReason: 'NOT_ENOUGH_PARTICIPANTS', calculatedAt: new Date(), appliedAt: new Date() } })
   const accounts = []
-  for (const entry of eligible) accounts.push(await tx.ratingAccount.upsert({ where: { poolId_userId: { poolId: pool.id, userId: entry.userId } }, update: {}, create: { id: crypto.randomUUID(), poolId: pool.id, userId: entry.userId, rating: pool.baseRating, peakRating: pool.baseRating } }))
+  for (const entry of eligible) accounts.push(await tx.ratingAccount.upsert({ where: { poolId_userId: { poolId: pool.id, userId: entry.userId } }, update: {}, create: { poolId: pool.id, userId: Number(entry.userId), rating: pool.baseRating, peakRating: pool.baseRating } }))
   const accountByUser = new Map(accounts.map(account => [account.userId, account]))
-  const changes = calculateMultiElo(eligible.map(entry => ({ userId: entry.userId, rating: accountByUser.get(entry.userId)!.rating, tieGroup: entry.ratingTieGroup, rank: entry.rank })), { scale: pool.scale, kFactor: pool.kFactor, weightBasisPoints: input.config.weightBasisPoints })
-  const batch = await tx.ratingBatch.create({ data: { id: crypto.randomUUID(), contestId: input.contestId, poolId: pool.id, standingSnapshotId: input.snapshot.id, algorithmCode: input.config.algorithmCode, algorithmVersion: input.config.algorithmVersion, fieldSize: eligible.length, status: 'CALCULATING', inputHash, sequenceAt: input.training.endTime } })
+  const changes = calculateMultiElo(eligible.map(entry => ({ userId: entry.userId, rating: accountByUser.get(Number(entry.userId))!.rating, tieGroup: entry.ratingTieGroup, rank: entry.rank })), { scale: pool.scale, kFactor: pool.kFactor, weightBasisPoints: input.config.weightBasisPoints })
+  const batch = await tx.ratingBatch.create({ data: { contestId: input.contestId, poolId: pool.id, standingSnapshotId: input.snapshot.id, algorithmCode: input.config.algorithmCode, algorithmVersion: input.config.algorithmVersion, fieldSize: eligible.length, status: 'CALCULATING', inputHash, sequenceAt: input.training.endTime } })
   for (const change of changes) {
-    const account = accountByUser.get(change.userId)!
-    await tx.ratingChange.create({ data: { id: crypto.randomUUID(), batchId: batch.id, accountId: account.id, userId: change.userId, ratingBefore: change.ratingBefore, expectedPerformance: change.expectedPerformance, actualPerformance: change.actualPerformance, rank: change.rank, fieldSize: eligible.length, rawDelta: change.rawDelta, appliedDelta: change.appliedDelta, ratingAfter: change.ratingAfter } })
+    const account = accountByUser.get(Number(change.userId))!
+    await tx.ratingChange.create({ data: { batchId: batch.id, accountId: account.id, userId: Number(change.userId), ratingBefore: change.ratingBefore, expectedPerformance: change.expectedPerformance, actualPerformance: change.actualPerformance, rank: change.rank, fieldSize: eligible.length, rawDelta: change.rawDelta, appliedDelta: change.appliedDelta, ratingAfter: change.ratingAfter } })
     await tx.ratingAccount.update({ where: { id: account.id }, data: { rating: change.ratingAfter, peakRating: Math.max(account.peakRating, change.ratingAfter), ratedContestCount: { increment: 1 }, provisional: account.ratedContestCount + 1 < 5, lastRatedAt: input.training.endTime, version: { increment: 1 } } })
   }
   return tx.ratingBatch.update({ where: { id: batch.id }, data: { status: 'APPLIED', calculatedAt: new Date(), appliedAt: new Date() } })
@@ -583,7 +588,7 @@ async function finalizeContestRatingCore(contestId: number, actorUserId: string)
 
 export async function finalizeContestRating(contestId: number, userId: string) {
   const training = await requireContest(contestId)
-  if (!await canManageContest(userId, training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以完成最终结算')
+  if (!await canManageContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以完成最终结算')
   return finalizeContestRatingCore(contestId, userId)
 }
 
@@ -616,7 +621,7 @@ export async function processDueContestRatings(limit = 20) {
 
 export async function updateRatingParticipantDisposition(contestId: number, targetUserId: string, actorUserId: string, body: any) {
   const training = await requireContest(contestId)
-  if (!await canManageContest(actorUserId, training)) fail(403, 'CONTEST_MANAGE_DENIED', '无权限调整 Rating 资格')
+  if (!await canManageContest(numericId(actorUserId, '用户'), training)) fail(403, 'CONTEST_MANAGE_DENIED', '无权限调整 Rating 资格')
   const disposition = String(body?.disposition || '').toUpperCase()
   if (!['NORMAL', 'EXCLUDE', 'KEEP_RESULT', 'FORCE_LAST'].includes(disposition)) fail(422, 'RATING_DISPOSITION_INVALID', 'Rating 处置无效')
   const reason = String(body?.reason || '').trim()
@@ -640,13 +645,13 @@ export async function updateRatingParticipantDisposition(contestId: number, targ
     const organizationId = fixedOrganizationId(locked)
     if (organizationId) {
       await tx.organizationAuditLog.create({ data: {
-        id: crypto.randomUUID(), organizationId, actorUserId,
+        organizationId: numericId(organizationId, '组织'), actorUserId,
         action: 'contest_rating_participant_disposition_updated', targetUserId,
         sourceType: 'training', sourceId: String(contestId), metadata,
       } })
     } else {
       await tx.platformAuditLog.create({ data: {
-        id: crypto.randomUUID(), actorUserId,
+        actorUserId: numericId(actorUserId, '用户'),
         action: 'contest_rating_participant_disposition_updated', targetType: 'training',
         targetId: String(contestId), metadata: { ...metadata, targetUserId },
       } })
@@ -663,7 +668,7 @@ export async function updateRatingParticipantDisposition(contestId: number, targ
 export async function rebuildContestRating(contestId: number, userId: string) {
   const resolved = await requireContestResolved(contestId)
   const training = resolved.contest
-  if (!await canManageContest(userId, training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以申请 Rating 重放')
+  if (!await canManageContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_MANAGE_DENIED', '只有比赛管理员可以申请 Rating 重放')
   if (!resolved.canonical.finalizedStandingId) fail(409, 'CONTEST_NOT_FINALIZED', '比赛尚未生成最终榜单')
   if (resolved.canonical.finalizationStatus === 'FINALIZED') return getContestRating(contestId, userId)
   if (resolved.canonical.finalizationStatus !== 'HELD') fail(409, 'CONTEST_REBUILD_NOT_READY', '只有赛后重测完成并进入待重放状态后才能重放 Rating')
@@ -674,7 +679,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
     select: { poolId: true, Pool: { select: { scopeType: true } } },
   })
   if (affectedPools.some(item => item.Pool.scopeType === 'GLOBAL')) {
-    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
+    const actor = await prisma.user.findUnique({ where: { id: numericId(userId, '用户') }, select: { role: true } })
     if (!actor || !['super_admin', 'platform_admin'].includes(actor.role)) {
       fail(403, 'GLOBAL_RATING_REBUILD_DENIED', '全局 Rating 重放需要平台管理员执行')
     }
@@ -698,7 +703,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
     const config = lockedAggregate.RatingConfig || await lockContestRatingConfigTx(tx, contestId, userId, locked.format)
     const newSnapshot = await buildStandingSnapshotTx(tx, locked, config, userId)
     const poolIds = [...new Set(affectedPools.map(item => item.poolId))]
-    const report: Array<{ poolId: string; replayed: number; participants: number }> = []
+    const report: Array<{ poolId: number; replayed: number; participants: number }> = []
 
     for (const poolId of poolIds) {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`rating-pool:${poolId}`}, 0)) IS NULL AS locked`
@@ -713,7 +718,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
       })
       const accountRows = await tx.ratingAccount.findMany({ where: { poolId } })
       const accountByUser = new Map(accountRows.map(account => [account.userId, account]))
-      const state = new Map(accountRows.map(account => [account.userId, {
+      const state = new Map(accountRows.map(account => [String(account.userId), {
         rating: pool.baseRating,
         peak: pool.baseRating,
         count: 0,
@@ -747,8 +752,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
           replayOf: old.id,
         })
         if (eligible.length < minimum) {
-          await tx.ratingBatch.create({ data: {
-            id: crypto.randomUUID(), contestId: old.contestId, poolId,
+          await tx.ratingBatch.create({ data: { contestId: old.contestId, poolId,
             standingSnapshotId: snapshot.id, algorithmCode: old.algorithmCode,
             algorithmVersion: old.algorithmVersion, batchRevision, fieldSize: eligible.length,
             status: 'SKIPPED', inputHash: replayInputHash, sequenceAt: old.sequenceAt,
@@ -758,18 +762,18 @@ export async function rebuildContestRating(contestId: number, userId: string) {
           continue
         }
         for (const entry of eligible) {
-          if (!accountByUser.has(entry.userId)) {
+          if (!accountByUser.has(Number(entry.userId))) {
             const account = await tx.ratingAccount.create({ data: {
-              id: crypto.randomUUID(), poolId, userId: entry.userId,
+              poolId, userId: Number(entry.userId),
               rating: pool.baseRating, peakRating: pool.baseRating,
             } })
-            accountByUser.set(entry.userId, account)
-            state.set(entry.userId, { rating: pool.baseRating, peak: pool.baseRating, count: 0, lastRatedAt: null })
+            accountByUser.set(account.userId, account)
+            state.set(String(entry.userId), { rating: pool.baseRating, peak: pool.baseRating, count: 0, lastRatedAt: null })
           }
         }
         const changes = calculateMultiElo(eligible.map(entry => ({
-          userId: entry.userId,
-          rating: state.get(entry.userId)!.rating,
+          userId: String(entry.userId),
+          rating: state.get(String(entry.userId))!.rating,
           tieGroup: entry.ratingTieGroup,
           rank: entry.rank,
         })), {
@@ -778,23 +782,23 @@ export async function rebuildContestRating(contestId: number, userId: string) {
           weightBasisPoints: ratingConfig?.weightBasisPoints ?? 10_000,
         })
         const newBatch = await tx.ratingBatch.create({ data: {
-          id: crypto.randomUUID(), contestId: old.contestId, poolId,
+          contestId: old.contestId, poolId,
           standingSnapshotId: snapshot.id, algorithmCode: old.algorithmCode,
           algorithmVersion: old.algorithmVersion, batchRevision, fieldSize: eligible.length,
           status: 'APPLIED', inputHash: replayInputHash, sequenceAt: old.sequenceAt,
           calculatedAt: new Date(), appliedAt: new Date(), supersedesBatchId: old.id,
         } })
         for (const change of changes) {
-          const account = accountByUser.get(change.userId)!
+          const account = accountByUser.get(Number(change.userId))!
           await tx.ratingChange.create({ data: {
-            id: crypto.randomUUID(), batchId: newBatch.id, accountId: account.id,
-            userId: change.userId, ratingBefore: change.ratingBefore,
+            batchId: newBatch.id, accountId: account.id,
+            userId: Number(change.userId), ratingBefore: change.ratingBefore,
             expectedPerformance: change.expectedPerformance,
             actualPerformance: change.actualPerformance, rank: change.rank,
             fieldSize: eligible.length, rawDelta: change.rawDelta,
             appliedDelta: change.appliedDelta, ratingAfter: change.ratingAfter,
           } })
-          const current = state.get(change.userId)!
+          const current = state.get(String(change.userId))!
           current.rating = change.ratingAfter
           current.peak = Math.max(current.peak, change.ratingAfter)
           current.count++
@@ -803,7 +807,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
         }
       }
       for (const [userId, account] of accountByUser) {
-        const current = state.get(userId) || { rating: pool.baseRating, peak: pool.baseRating, count: 0, lastRatedAt: null }
+        const current = state.get(String(userId)) || { rating: pool.baseRating, peak: pool.baseRating, count: 0, lastRatedAt: null }
         await tx.ratingAccount.update({ where: { id: account.id }, data: {
           rating: current.rating,
           peakRating: current.peak,
@@ -814,8 +818,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
         } })
       }
       report.push({ poolId, replayed: oldBatches.length, participants: changedParticipants })
-      await tx.ratingRebuildJob.create({ data: {
-        id: crypto.randomUUID(), poolId, fromContestId: lockedAggregate.id,
+      await tx.ratingRebuildJob.create({ data: { poolId, fromContestId: lockedAggregate.id,
         status: 'completed', requestedBy: userId, report,
         startedAt: new Date(), completedAt: new Date(),
       } })
@@ -846,22 +849,22 @@ async function loadContestRatingTx(tx: Prisma.TransactionClient, contestId: numb
   const users = await tx.user.findMany({ where: { id: { in: aggregate.FinalizedStanding?.Entries.map(item => item.userId) || [] } }, select: { id: true, username: true, avatar: true } })
   const userMap = new Map(users.map(user => [user.id, user]))
   const batches = aggregate.FinalizedStanding?.RatingBatches || []
-  const organizationIds = [...new Set(batches.map(batch => batch.Pool.organizationId).filter(Boolean) as string[])]
+  const organizationIds = [...new Set(batches.map(batch => batch.Pool.organizationId).filter((id): id is number => id !== null))]
   const organizations = organizationIds.length ? await tx.organization.findMany({ where: { id: { in: organizationIds } }, select: { id: true, name: true, School: { select: { shortName: true } } } }) : []
-  const organizationMap = new Map(organizations.map(organization => [organization.id, { id: organization.id, name: organization.name, shortName: organization.School?.shortName || null }]))
+  const organizationMap = new Map(organizations.map(organization => [organization.id, { id: String(organization.id), name: organization.name, shortName: organization.School?.shortName || null }]))
   const batchDtos = batches.map(batch => ({ id: batch.id, scope: batch.Pool.scopeType, organizationId: batch.Pool.organizationId, organization: batch.Pool.organizationId ? organizationMap.get(batch.Pool.organizationId) || null : null, track: batch.Pool.track, status: batch.status, fieldSize: batch.fieldSize, skipReason: batch.skipReason, changes: batch.Changes }))
   return {
     finalizationStatus: aggregate.finalizationStatus,
     config: configDto(aggregate.RatingConfig, training),
     standing: aggregate.FinalizedStanding ? { id: aggregate.FinalizedStanding.id, revision: aggregate.FinalizedStanding.revision, finalizedAt: aggregate.FinalizedStanding.finalizedAt, entries: aggregate.FinalizedStanding.Entries.map(entry => ({ ...entry, totalScore: entry.totalScore === null ? null : Number(entry.totalScore), user: userMap.get(entry.userId) })) } : null,
     batches: batchDtos,
-    myChanges: requestingUserId ? batchDtos.flatMap(batch => batch.changes.filter(change => change.userId === requestingUserId).map(change => ({ ...change, batchId: batch.id, scope: batch.scope, track: batch.track, organizationId: batch.organizationId, organization: batch.organization }))) : [],
+    myChanges: requestingUserId ? batchDtos.flatMap(batch => batch.changes.filter(change => String(change.userId) === requestingUserId).map(change => ({ ...change, batchId: batch.id, scope: batch.scope, track: batch.track, organizationId: batch.organizationId, organization: batch.organization }))) : [],
   }
 }
 
 export async function getContestRating(contestId: number, userId: string) {
   const training = await requireContest(contestId)
-  if (!await canAccessContest(userId, training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating')
+  if (!await canAccessContest(numericId(userId, '用户'), training)) fail(403, 'CONTEST_ACCESS_DENIED', '无权限查看比赛 Rating')
   return prisma.$transaction(tx => loadContestRatingTx(tx, contestId, userId))
 }
 
@@ -870,10 +873,10 @@ export async function setFinalSubmission(contestId: number, trainingProblemId: s
   const training = resolved.contest
   if (training.format !== 'oi') fail(422, 'FINAL_SUBMISSION_UNSUPPORTED', '只有 OI 最终提交制支持手动指定最终提交')
   if (new Date() > training.endTime) fail(409, 'CONTEST_ENDED', '比赛结束后不能更改最终提交')
-  const submission = await prisma.submission.findFirst({ where: { id: submissionId, userId, canonicalContestId: resolved.canonical.id, canonicalContestProblemId: trainingProblemId, submitScope: 'contest' } })
+  const submission = await prisma.submission.findFirst({ where: { id: submissionId, userId: numericId(userId, '用户'), canonicalContestId: resolved.canonical.id, canonicalContestProblemId: numericId(trainingProblemId, '题目'), submitScope: 'contest' } })
   if (!submission) fail(404, 'SUBMISSION_NOT_FOUND', '提交不存在或不属于当前比赛题目')
   await prisma.$transaction(async tx => {
-    await tx.submission.updateMany({ where: { userId, canonicalContestId: resolved.canonical.id, canonicalContestProblemId: trainingProblemId, submissionPhase: 'FINAL' }, data: { submissionPhase: null } })
+    await tx.submission.updateMany({ where: { userId: numericId(userId, '用户'), canonicalContestId: resolved.canonical.id, canonicalContestProblemId: numericId(trainingProblemId, '题目'), submissionPhase: 'FINAL' }, data: { submissionPhase: null } })
     await tx.submission.update({ where: { id: submissionId }, data: { submissionPhase: 'FINAL' } })
   })
   return { submissionId, trainingProblemId, policy: 'MANUAL_FINAL_SUBMISSION' }

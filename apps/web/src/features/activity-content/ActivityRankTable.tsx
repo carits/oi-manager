@@ -15,7 +15,7 @@ import { activityProblemLabel } from './model'
 import styles from './ActivityContent.module.css'
 
 export type ActivityRankProblem = {
-  id: string
+  id: string | number
   orderIndex: number
   alias?: string | null
   title: string
@@ -23,7 +23,7 @@ export type ActivityRankProblem = {
 }
 
 export type ActivityRankCell = {
-  problemId: string
+  problemId: string | number
   primary: string
   secondary?: string | null
   tertiary?: string | null
@@ -33,9 +33,9 @@ export type ActivityRankCell = {
 }
 
 export type ActivityRankRow = {
-  id: string
+  id: string | number
   rank: number
-  user: { id: string; displayName: string; username: string; avatar?: string | null; userType?: string | null }
+  user: { id: string | number; displayName: string; username: string; avatar?: string | null; userType?: string | null }
   summaries: string[]
   details?: string[]
   current?: boolean
@@ -87,9 +87,9 @@ export function ActivityRankTable({
                 {row.details?.map(detail => <small key={detail}>{detail}</small>)}
               </span>
             </Button> : <span className={styles.rankUser}>
-              <UserIdentityLink id={row.user.id} userType={row.user.userType} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} />
+              <UserIdentityLink id={String(row.user.id)} userType={row.user.userType} name={row.user.displayName} username={row.user.username} avatar={row.user.avatar} avatarOnly size={32} />
               <span>
-                <UserIdentityLink id={row.user.id} userType={row.user.userType} name={row.user.displayName} username={row.user.username} currentSuffix={row.current ? '（我）' : ''} />
+                <UserIdentityLink id={String(row.user.id)} userType={row.user.userType} name={row.user.displayName} username={row.user.username} currentSuffix={row.current ? '（我）' : ''} />
                 <small>@{row.user.username}</small>
                 {row.details?.map(detail => <small key={detail}>{detail}</small>)}
               </span>

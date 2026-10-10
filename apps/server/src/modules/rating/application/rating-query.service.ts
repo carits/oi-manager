@@ -20,12 +20,12 @@ function accountDto(account: any) {
   }
 }
 
-export async function getMyRatingAccounts(userId: string) {
+export async function getMyRatingAccounts(userId: number) {
   const accounts = await prisma.ratingAccount.findMany({ where: { userId, Pool: { status: 'active' } }, include: { Pool: { include: { Organization: { include: { School: { select: { name: true, shortName: true } } } } } } }, orderBy: [{ Pool: { scopeType: 'asc' } }, { Pool: { track: 'asc' } }] })
   return { baseRating: 1500, accounts: accounts.map(accountDto), missingTracksUseBaseRating: true }
 }
 
-export async function getRatingLeaderboard(input: { scope: 'GLOBAL' | 'ORGANIZATION'; organizationId?: string; track: unknown; query: any; requestingUserId: string }) {
+export async function getRatingLeaderboard(input: { scope: 'GLOBAL' | 'ORGANIZATION'; organizationId?: number; track: unknown; query: any; requestingUserId: number }) {
   const selectedTrack = track(input.track)
   if (input.scope === 'ORGANIZATION') {
     if (!input.organizationId || !await isOrganizationMember(input.requestingUserId, input.organizationId)) throw new ContestRatingError(403, 'ORGANIZATION_RATING_ACCESS_DENIED', '无权限查看该组织 Rating')
@@ -60,7 +60,7 @@ export async function getRatingLeaderboard(input: { scope: 'GLOBAL' | 'ORGANIZAT
   return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize), track: selectedTrack, scope: input.scope, organizationId: input.organizationId || null }
 }
 
-export async function getRatingHistory(input: { userId: string; requestingUserId: string; scope?: string; organizationId?: string; track?: unknown; query: any }) {
+export async function getRatingHistory(input: { userId: number; requestingUserId: number; scope?: string; organizationId?: number; track?: unknown; query: any }) {
   if (input.userId !== input.requestingUserId) throw new ContestRatingError(403, 'RATING_HISTORY_ACCESS_DENIED', '只能查看自己的 Rating 历史')
   const selectedTrack = track(input.track || 'OI')
   const scope = String(input.scope || 'GLOBAL').toUpperCase()

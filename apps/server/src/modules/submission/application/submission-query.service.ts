@@ -25,10 +25,10 @@ import {
 } from '../../training-engine/training-engine.service'
 
 export interface SubmissionQueryContext {
-  userId: string
+  userId: number
   organizationRole?: 'student' | 'teacher' | 'school_principal' | null
   workspaceScope: string
-  organizationId?: string | null
+  organizationId?: number | null
   isGlobalAdmin: boolean
   isPersonal: boolean
 }
@@ -60,7 +60,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     : {
         isGlobalVisible: true,
         workspaceScope: context.workspaceScope,
-        organizationId: context.workspaceScope === 'campus' ? context.organizationId || '__missing_organization__' : null,
+        organizationId: context.workspaceScope === 'campus' ? context.organizationId || -1 : null,
       }
 
   // Internal Judge-backed workflows (for example solution/editorial verification)
@@ -114,8 +114,8 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     }),
   ])
 
-  const internalIds = [...new Set(submissions.map(item => item.problemInternalId).filter((id): id is string => Boolean(id)))]
-  const problemVisibility = new Map<string, string>()
+  const internalIds = [...new Set(submissions.map(item => item.problemInternalId).filter((id): id is string => Boolean(id)).map(Number))]
+  const problemVisibility = new Map<number, string>()
   if (internalIds.length) {
     const problems = await prisma.problem.findMany({
       where: { id: { in: internalIds } },
@@ -124,7 +124,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
     for (const problem of problems) problemVisibility.set(problem.id, problem.visibility)
   }
 
-  const lookup = new Map<string, string>()
+  const lookup = new Map<string, number>()
   const byPlatform = new Map<string, Set<string>>()
   for (const submission of submissions) {
     if (submission.problemInternalId) continue
@@ -146,7 +146,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
   return {
     submissions: submissions.map(rawSubmission => {
       const submission = projectSubmissionJudgeResult(rawSubmission)
-      const problemInternalId = submission.problemInternalId || lookup.get(`${submission.oj}:${submission.problemId}`) || null
+      const problemInternalId = submission.problemInternalId ? Number(submission.problemInternalId) : lookup.get('' + submission.oj + ':' + submission.problemId) || null
       const membership = submission.User.OrganizationMembership.find(item => item.organizationId === submission.organizationId)
       const organizationRole = membership
         ? organizationRoleFromRoleKeys(membership.RoleAssignments.map(item => item.roleKey))
@@ -185,7 +185,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
 }
 export type SubmissionActivityRef =
   | { kind: 'contest'; id: number }
-  | { kind: 'training'; id: string }
+  | { kind: 'training'; id: number }
 
 async function requireVisibleSubmission(
   context: SubmissionQueryContext,
@@ -206,9 +206,9 @@ async function requireVisibleSubmission(
 
   let training: {
     id: number
-    teamId: string | null
-    organizationId: string | null
-    createdBy: string
+    teamId: number | null
+    organizationId: number | null
+    createdBy: string | number
     format: string
     type: string
     status: string
@@ -238,7 +238,7 @@ async function requireVisibleSubmission(
       if (!await canAccessContest(context.userId, training)) {
         throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看该提交记录')
       }
-      const notStarted = await requireContestStarted(training, context.userId)
+      const notStarted = await requireContestStarted({ ...training, createdBy: String(training.createdBy) }, context.userId)
       if (notStarted) {
         throw new SubmissionQueryError(403, 'TRAINING_NOT_STARTED', notStarted)
       }
@@ -309,14 +309,14 @@ export async function getSubmissionDetail(
   let problemJudgeConfig: string | null = null
   let problemAlias: string | null = null
   let problemOrderIndex: number | null = null
-  let trainingProblemId: string | null = submission.canonicalContestProblemId || null
+  let trainingProblemId: number | null = submission.canonicalContestProblemId || null
   let contestFormat: string | null = null
   let sourcePlatform: string | null = submission.oj || null
   let sourceProblemId: string | null = submission.problemId || null
 
   if (submission.problemInternalId) {
     const problem = await prisma.problem.findUnique({
-      where: { id: submission.problemInternalId },
+      where: { id: Number(submission.problemInternalId) },
       select: { title: true, platform: true, problemId: true, libraryScope: true, organizationId: true, judgeConfig: true },
     })
     if (

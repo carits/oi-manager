@@ -32,7 +32,7 @@ export async function listContestProblems(contestId: number) {
   return problems.map(problem => toContestProblemView(problem, contest.id))
 }
 
-export async function getContestProblemStatusData(contestId: number, userId: string, submitScope: string) {
+export async function getContestProblemStatusData(contestId: number, userId: number, submitScope: string) {
   const contest = await findCanonicalContest(contestId)
   if (!contest) return { problems: [], submissions: [] }
   const [rows, submissions] = await Promise.all([
@@ -55,21 +55,21 @@ export async function getContestProblemStatusData(contestId: number, userId: str
 
 export async function getContestProblemDetailData(
   contestId: number,
-  contestProblemId: string,
-  userId: string,
+  contestProblemId: number,
+  userId: number,
   userType: string,
 ) {
   const contest = await findCanonicalContest(contestId)
   if (contest) {
     const row = await prisma.contestProblem.findUnique({
-      where: { id: contestProblemId },
+      where: { id: Number(contestProblemId) },
       include: contestProblemInclude,
     })
     if (!row || row.contestId !== contest.id) return null
     const contestProblem = toContestProblemView(row, contest.id)
     const note = row.canonicalProblemId
       ? await prisma.problemNote.findUnique({
-          where: { problemId_userId_userType: { problemId: row.canonicalProblemId, userId, userType } },
+          where: { problemId_userId_userType: { problemId: row.canonicalProblemId, userId: String(userId), userType } },
           select: { content: true },
         })
       : null

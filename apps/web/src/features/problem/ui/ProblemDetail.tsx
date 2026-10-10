@@ -416,11 +416,11 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const copyToSchool = async () => {
     if (!problem || copyingToSchool) return
     setCopyingToSchool(true)
-    const result = await copyProblemToSchool(problem.id)
+    const result = await copyProblemToSchool(String(problem.id))
     setCopyingToSchool(false)
     if (result.ok) {
       toast.success('已复制到校内题库，并保存为草稿')
-      router.push(problemManagementHref(pathPrefix, result.data.problem.id))
+      router.push(problemManagementHref(pathPrefix, String(result.data.problem.id)))
       return
     }
     if (result.error.code === 'SCHOOL_PROBLEM_EXISTS') {
@@ -780,7 +780,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           )}
 
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
-            <ProblemHackPanel problemId={problemId} accountId={user?.userId || 'account'} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
+            <ProblemHackPanel problemId={String(problemId)} accountId={user?.userId == null ? 'account' : String(user.userId)} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
           )}
 
           {/* 提交记录 Tab */}

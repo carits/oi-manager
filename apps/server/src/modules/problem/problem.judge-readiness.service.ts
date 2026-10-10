@@ -5,7 +5,7 @@ import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
 import { loadTestSetSlotSpec, testSetSlotAbsolutePath, validateSpec } from './problem.testset-slot.service'
 
-export async function getLocalJudgeReadiness(problemId: string, expectedFencingToken?: number) {
+export async function getLocalJudgeReadiness(problemId: number, expectedFencingToken?: number) {
   const slot = await prisma.problemTestSetSlot.findUnique({
     where: { problemId_slot: { problemId, slot: 'STABLE' } },
     include: { Cases: { include: { InputObject: true, OutputObject: true } }, Groups: { include: { Cases: { include: { InputObject: true, OutputObject: true } } } } },

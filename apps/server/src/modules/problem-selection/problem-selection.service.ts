@@ -49,7 +49,7 @@ export async function resolveProblemSelection(user: AuthUser, body: Body) {
     const stable = stableByProblem.get(selected.id)
     const evolving = evolvingByProblem.get(selected.id)
     const problem = {
-      id: selected.id, platform: selected.platform, problemId: selected.problemId,
+      id: String(selected.id), platform: selected.platform, problemId: selected.problemId,
       title: selected.title, difficulty: selected.difficulty,
       ...(stable ? { stableData: {
         slot: 'STABLE' as const, graphHash: stable.graphHash, fencingToken: stable.fencingToken,

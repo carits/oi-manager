@@ -27,14 +27,14 @@ export class LuoguImportService {
   /**
    * 获取用户绑定的洛谷会话
    */
-  private async getSession(userId: string): Promise<LuoguSession | null> {
+  private async getSession(userId: number): Promise<LuoguSession | null> {
     return LuoguSession.fromBinding(userId)
   }
 
   /**
    * 获取用户管理的洛谷团队列表
    */
-  async getGroups(userId: string) {
+  async getGroups(userId: number) {
     const session = await this.getSession(userId)
     if (!session) {
       throw new Error('请先绑定洛谷账号')
@@ -46,7 +46,7 @@ export class LuoguImportService {
    * 预览洛谷团队（公告 + 成员）
    */
   async previewGroup(
-    userId: string,
+    userId: number,
     teamId: string,
     options: {
       includeAnnouncement?: boolean
@@ -90,9 +90,9 @@ export class LuoguImportService {
    * 执行导入
    */
   async importMembers(
-    userId: string,
-    teacherId: string,
-    organizationId: string,
+    userId: number,
+    teacherId: number,
+    organizationId: number,
     request: LuoguImportRequest,
     user: any
   ): Promise<LuoguImportResult> {
@@ -101,14 +101,13 @@ export class LuoguImportService {
     let invitedCount = 0
     let skippedCount = 0
     let errorCount = 0
-    let teamId = request.teamId
+    let teamId: number | null = request.teamId ? Number(request.teamId) : null
     let teamName: string | undefined
 
     // 如果需要创建团队
     if (request.createTeam) {
       const newTeam = await prisma.team.create({
         data: {
-          id: request.teamId || request.luoguTeamId || `luogu-${Date.now()}`,
           name: request.teamName || `洛谷导入团队-${Date.now()}`,
           organizationId,
           isPublic: request.visibility === 'public',
@@ -132,15 +131,15 @@ export class LuoguImportService {
         }
       })
     } else if (request.teamId) {
-      const team = await prisma.team.findUnique({ where: { id: request.teamId } })
+      const team = await prisma.team.findUnique({ where: { id: Number(request.teamId) } })
       if (!team) throw new Error('团队不存在')
       if (team.organizationId !== organizationId) throw new Error('只能导入到本校团队')
       teamName = team.name
     }
 
     // 分离直接添加和邀请的学生
-    const directAddStudents: Array<{ id: string; type: 'student' }> = []
-    const inviteStudents: Array<{ id: string; type: 'student' }> = []
+    const directAddStudents: Array<{ id: number; type: 'student' }> = []
+    const inviteStudents: Array<{ id: number; type: 'student' }> = []
 
     for (const member of request.members) {
       try {
@@ -155,7 +154,7 @@ export class LuoguImportService {
         }
 
         if (member.status === 'invite' && member.matchedStudentId) {
-          inviteStudents.push({ id: member.matchedStudentId, type: 'student' })
+          inviteStudents.push({ id: Number(member.matchedStudentId), type: 'student' })
           invitedCount++
           details.push({
             username: member.username,
@@ -179,11 +178,10 @@ export class LuoguImportService {
 
           const student = await prisma.$transaction(async (tx) => {
             const newUser = await tx.user.create({
-              data: { id: uuidv4(), username: systemUsername, passwordHash, role: "user", status: "active" },
+              data: { username: systemUsername, passwordHash, role: "user", status: "active" },
             })
             const membership = await tx.organizationMembership.create({
               data: {
-                id: uuidv4(),
                 organizationId,
                 userId: newUser.id,
                 memberRole: "student",
@@ -192,14 +190,13 @@ export class LuoguImportService {
                 joinedAt: new Date(),
               },
             })
-            await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: teacherId })
+            await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: String(teacherId) })
             const headTeacher = await tx.organizationMembership.findFirst({
               where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal"] } },
               select: { id: true },
             })
             const profile = await tx.organizationStudentProfile.create({
               data: {
-                id: uuidv4(),
                 membershipId: membership.id,
                 name: studentName,
                 gender: member.gender || null,
@@ -230,7 +227,7 @@ export class LuoguImportService {
             username: member.username,
             nickname: member.nickname || '',
             action: 'created',
-            studentId: student.id,
+            studentId: String(student.id),
             studentName,
             systemUsername,
             tempPassword
@@ -271,7 +268,7 @@ export class LuoguImportService {
             userType: 'student',
             role: 'member',
             status: 'pending',
-            invitedBy: operatorId,
+            invitedBy: String(operatorId),
             joinedAt: new Date()
           }
         })
@@ -286,7 +283,7 @@ export class LuoguImportService {
       skippedCount,
       errorCount,
       details,
-      teamId,
+      teamId: teamId === null ? undefined : String(teamId),
       teamName
     }
   }

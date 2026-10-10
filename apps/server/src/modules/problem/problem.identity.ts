@@ -85,7 +85,7 @@ export async function findPrimaryUsableProblem(user: JwtPayload, rawPlatform: un
 }
 
 /** Write-time collision detection only; never used as a lookup fallback. Does not repair legacy rows. */
-export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionClient, libraryKey: string, identity: PrimaryProblemIdentity, exceptId?: string) {
+export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionClient, libraryKey: string, identity: PrimaryProblemIdentity, exceptId?: number) {
   const candidates = await client.problem.findMany({
     where: { libraryKey, problemId: identity.problemId }, select: { id: true, platform: true },
   })
@@ -94,14 +94,14 @@ export async function assertPrimaryIdentityAvailable(client: Prisma.TransactionC
   }
 }
 
-export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: string; platform: string; status: string; publishedAt: Date | null }) {
+export async function canChangePrimaryIdentity(client: Prisma.TransactionClient, problem: { id: number; platform: string; status: string; publishedAt: Date | null }) {
   if (normalizeOjPlatformKey(problem.platform) === 'carits' || problem.status !== 'draft' || problem.publishedAt) return false
   const [references, submissions] = await Promise.all([
     client.problem.findUnique({ where: { id: problem.id }, select: { _count: { select: {
       ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
       TrainingSessionProblem: true, CopiedProblems: true, BlogReferences: true,
     } } } }),
-    client.submission.count({ where: { problemInternalId: problem.id } }),
+    client.submission.count({ where: { problemInternalId: String(problem.id) } }),
   ])
   return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
 }

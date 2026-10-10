@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 514 |
+| Referenced environment keys | 515 |
 
 ## HTTP 适配器归属
 
@@ -395,6 +395,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `AI_MAX_ACTIVE_PER_USER`
 - `AI_MAX_HOURLY_PER_USER`
 - `AI_TOKEN_INITIAL_BALANCE`
+- `AI_TOKEN_POOL_ID`
 - `AI_VALIDATOR_MAX_OUTPUT_TOKENS`
 - `AI_VALIDATOR_PROMPT_RESERVE`
 - `ALERT_COMMAND`
@@ -748,7 +749,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `PID_FILE`
 - `PLAYWRIGHT_BROWSERS_PATH`
 - `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
-- `POOL_ID`
+- `POOL_KEY`
 - `PORT`
 - `POSTGRES_DB`
 - `POSTGRES_PASSWORD`

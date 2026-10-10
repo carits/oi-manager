@@ -5,6 +5,7 @@ import { prisma } from '../../../prisma'
 import { createSchoolOrganizationCore, findLegacySchoolNameConflict, lockSchoolCreation, normalizeSchoolName, SchoolNameConflictError } from './school-creation.service'
 import { getSchoolReferenceSummaries, getSchoolReferenceSummary, SCHOOL_DIRECTORY_STATUSES, SchoolDirectoryGovernanceError, updateSchoolDirectoryStatus } from './school-directory-governance.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
+import type { Prisma } from '@prisma/client'
 
 export class PlatformOrganizationError extends Error {
   constructor(public readonly statusCode: number, message: string, public readonly code?: string) {
@@ -16,10 +17,15 @@ export class PlatformOrganizationError extends Error {
 function badRequest(message: string): never { throw new PlatformOrganizationError(400, message) }
 function notFound(message: string): never { throw new PlatformOrganizationError(404, message) }
 function conflict(message: string): never { throw new PlatformOrganizationError(409, message) }
+function numericId(value: string, label: string) {
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) badRequest(label + '标识无效')
+  return parsed
+}
 
 async function findSchool(organizationId: string) {
   const school = await prisma.school.findFirst({
-    where: { organizationId, Organization: { type: 'school' } },
+    where: { id: numericId(organizationId, '组织'), Organization: { type: 'school' } },
   })
   if (!school) notFound('学校不存在')
   return school
@@ -32,19 +38,17 @@ async function serializeSchool(school: Awaited<ReturnType<typeof findSchool>>, p
         include: { Membership: { include: { User: { select: { username: true } } } } },
       })
     : null
-  const students = school.organizationId
-    ? await prisma.organizationStudentProfile.count({
-        where: { Membership: { organizationId: school.organizationId, status: 'active' } },
-      })
-    : 0
-  const referenceSummary = school.directoryStatus === 'legacy' && school.organizationId
-    ? prefetchedReferenceSummary || await getSchoolReferenceSummary(school.organizationId)
+  const students = await prisma.organizationStudentProfile.count({
+    where: { Membership: { organizationId: school.id, status: 'active' } },
+  })
+  const referenceSummary = school.directoryStatus === 'legacy'
+    ? prefetchedReferenceSummary || await getSchoolReferenceSummary(school.id)
     : undefined
   return {
     ...school,
     schoolId: school.id,
-    id: school.organizationId!,
-    organizationId: school.organizationId,
+    id: school.id,
+    organizationId: school.id,
     principal: principal ? {
       id: principal.membershipId,
       name: principal.name,
@@ -61,14 +65,14 @@ export async function listPlatformOrganizations(page: number, pageSize: number, 
   const requestedStatus = typeof query.directoryStatus === 'string' ? query.directoryStatus : ''
   if (requestedStatus && !SCHOOL_DIRECTORY_STATUSES.includes(requestedStatus as any)) throw new PlatformOrganizationError(400, '目录状态无效', 'SCHOOL_DIRECTORY_STATUS_INVALID')
   const q = typeof query.q === 'string' ? query.q.trim().slice(0, 100) : ''
-  const where = {
+  const numericQueryId = q && /^\\d+$/.test(q) ? Number(q) : undefined
+  const where: Prisma.SchoolWhereInput = {
     Organization: { type: 'school' },
     directoryStatus: requestedStatus || { not: 'legacy' },
     ...(q ? { OR: [
       { name: { contains: q, mode: 'insensitive' as const } },
       { shortName: { contains: q, mode: 'insensitive' as const } },
-      { id: { contains: q, mode: 'insensitive' as const } },
-      { organizationId: { contains: q, mode: 'insensitive' as const } },
+      ...(numericQueryId ? [{ id: numericQueryId }] : []),
     ] } : {}),
   }
   const [schools, total] = await Promise.all([
@@ -76,9 +80,9 @@ export async function listPlatformOrganizations(page: number, pageSize: number, 
     prisma.school.count({ where }),
   ])
   const referenceSummaries = requestedStatus === 'legacy'
-    ? await getSchoolReferenceSummaries(schools.map(school => school.organizationId).filter((id): id is string => Boolean(id)))
+    ? await getSchoolReferenceSummaries(schools.map(school => school.id))
     : new Map()
-  const rows = await Promise.all(schools.map(school => serializeSchool(school as Awaited<ReturnType<typeof findSchool>>, school.organizationId ? referenceSummaries.get(school.organizationId) : undefined)))
+  const rows = await Promise.all(schools.map(school => serializeSchool(school as Awaited<ReturnType<typeof findSchool>>, referenceSummaries.get(String(school.id)))))
   return paginatedResponse(rows, total, page, pageSize)
 }
 
@@ -134,28 +138,26 @@ export async function createPlatformOrganizationPrincipal(organizationId: string
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) conflict('用户名已存在')
 
   return prisma.$transaction(async tx => {
-    const userId = crypto.randomUUID()
-    const membershipId = crypto.randomUUID()
-    const user = await tx.user.create({ data: { id: userId, username, passwordHash: await bcrypt.hash(password, 10), role: 'user' } })
-    const formerPrincipals = await tx.organizationMembership.findMany({ where: { organizationId, memberRole: 'school_principal' }, select: { id: true } })
-    await tx.organizationMembership.updateMany({ where: { organizationId, memberRole: 'school_principal' }, data: { memberRole: 'teacher' } })
+    const user = await tx.user.create({ data: { username, passwordHash: await bcrypt.hash(password, 10), role: 'user' } })
+    const formerPrincipals = await tx.organizationMembership.findMany({ where: { organizationId: numericId(organizationId, '组织'), memberRole: 'school_principal' }, select: { id: true } })
+    await tx.organizationMembership.updateMany({ where: { organizationId: numericId(organizationId, '组织'), memberRole: 'school_principal' }, data: { memberRole: 'teacher' } })
     for (const principal of formerPrincipals) {
       await syncOrganizationMembershipBaseRole(tx, principal.id, 'teacher', { source: 'principal_transfer' })
     }
-    await tx.organizationMembership.create({
-      data: { id: membershipId, organizationId, userId, memberRole: 'school_principal', relationType: 'employee', status: 'active', joinedAt: new Date() },
+    const membership = await tx.organizationMembership.create({
+      data: { organizationId: numericId(organizationId, '组织'), userId: user.id, memberRole: 'school_principal', relationType: 'employee', status: 'active', joinedAt: new Date() },
     })
-    await syncOrganizationMembershipBaseRole(tx, membershipId, 'school_principal', { source: 'principal_transfer' })
+    await syncOrganizationMembershipBaseRole(tx, membership.id, 'school_principal', { source: 'principal_transfer' })
     const profile = await tx.organizationTeacherProfile.create({
       data: {
-        id: crypto.randomUUID(), membershipId, name,
+        id: crypto.randomUUID(), membershipId: membership.id, name,
         title: trimmed(body, 'teacherTitle') || null,
         email: trimmed(body, 'email') || null,
         phone: trimmed(body, 'phone') || null,
       },
     })
-    await tx.school.update({ where: { id: school.id }, data: { currentPrincipalMembershipId: membershipId } })
-    return { id: membershipId, name: profile.name, title: profile.title, email: profile.email, user: { username: user.username } }
+    await tx.school.update({ where: { id: school.id }, data: { currentPrincipalMembershipId: membership.id } })
+    return { id: membership.id, name: profile.name, title: profile.title, email: profile.email, user: { username: user.username } }
   })
 }
 
@@ -186,17 +188,17 @@ export async function updatePlatformOrganization(organizationId: string, body: a
         contactEmail: optionalText(body, 'contactEmail'),
       },
     })
-    if (name) await tx.organization.update({ where: { id: organizationId }, data: { name } })
+    if (name) await tx.organization.update({ where: { id: numericId(organizationId, '组织') }, data: { name } })
   }, { isolationLevel: 'Serializable' }).catch(error => {
     if (error instanceof SchoolNameConflictError) conflict(error.message)
     throw error
   })
 }
 
-export async function changePlatformOrganizationDirectoryStatus(organizationId: string, body: any, actorUserId: string) {
+export async function changePlatformOrganizationDirectoryStatus(organizationId: string, body: any, actorUserId: number) {
   try {
     const result = await updateSchoolDirectoryStatus({
-      organizationId, actorUserId, status: body?.status, reason: body?.reason,
+      organizationId: numericId(organizationId, '组织'), actorUserId, status: body?.status, reason: body?.reason,
       expectedUpdatedAt: body?.expectedUpdatedAt, confirmLegacy: body?.confirmLegacy,
     })
     return { school: await serializeSchool(result.school as Awaited<ReturnType<typeof findSchool>>), references: result.references }
@@ -208,7 +210,7 @@ export async function changePlatformOrganizationDirectoryStatus(organizationId: 
 
 export async function listPlatformOrganizationStudents(organizationId: string, page: number, pageSize: number, skip: number) {
   await findSchool(organizationId)
-  const where = { Membership: { organizationId, status: 'active' } }
+  const where: Prisma.OrganizationStudentProfileWhereInput = { Membership: { organizationId: numericId(organizationId, '组织'), status: 'active' } }
   const [profiles, total] = await Promise.all([
     prisma.organizationStudentProfile.findMany({
       where, skip, take: pageSize,
@@ -217,7 +219,7 @@ export async function listPlatformOrganizationStudents(organizationId: string, p
     }),
     prisma.organizationStudentProfile.count({ where }),
   ])
-  const ids = profiles.map(item => item.headTeacherMembershipId).filter((id): id is string => Boolean(id))
+  const ids = profiles.map(item => item.headTeacherMembershipId).filter((id): id is number => id !== null)
   const teachers = ids.length
     ? await prisma.organizationTeacherProfile.findMany({ where: { membershipId: { in: ids } }, select: { membershipId: true, name: true } })
     : []
@@ -232,7 +234,7 @@ export async function listPlatformOrganizationStudents(organizationId: string, p
 
 export async function listPlatformOrganizationTeachers(organizationId: string, page: number, pageSize: number, skip: number) {
   await findSchool(organizationId)
-  const where = { Membership: { organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal'] } } }
+  const where: Prisma.OrganizationTeacherProfileWhereInput = { Membership: { organizationId: numericId(organizationId, '组织'), status: 'active', memberRole: { in: ['teacher', 'school_principal'] } } }
   const [profiles, total] = await Promise.all([
     prisma.organizationTeacherProfile.findMany({
       where, skip, take: pageSize,
@@ -249,15 +251,15 @@ export async function listPlatformOrganizationTeachers(organizationId: string, p
 }
 
 export async function transferPlatformOrganizationPrincipal(organizationId: string, membershipId: unknown) {
-  const selectedMembershipId = typeof membershipId === 'string' ? membershipId : ''
+  const selectedMembershipId = typeof membershipId === 'string' ? numericId(membershipId, '成员') : 0
   const school = await findSchool(organizationId)
   const membership = await prisma.organizationMembership.findFirst({
-    where: { id: selectedMembershipId, organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal'] } },
+    where: { id: selectedMembershipId, organizationId: numericId(organizationId, '组织'), status: 'active', memberRole: { in: ['teacher', 'school_principal'] } },
   })
   if (!membership) badRequest('负责人必须是本校有效教师')
   await prisma.$transaction(async tx => {
-    const formerPrincipals = await tx.organizationMembership.findMany({ where: { organizationId, memberRole: 'school_principal' }, select: { id: true } })
-    await tx.organizationMembership.updateMany({ where: { organizationId, memberRole: 'school_principal' }, data: { memberRole: 'teacher' } })
+    const formerPrincipals = await tx.organizationMembership.findMany({ where: { organizationId: numericId(organizationId, '组织'), memberRole: 'school_principal' }, select: { id: true } })
+    await tx.organizationMembership.updateMany({ where: { organizationId: numericId(organizationId, '组织'), memberRole: 'school_principal' }, data: { memberRole: 'teacher' } })
     for (const principal of formerPrincipals) {
       await syncOrganizationMembershipBaseRole(tx, principal.id, 'teacher', { source: 'principal_transfer' })
     }

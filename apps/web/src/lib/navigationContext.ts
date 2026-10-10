@@ -14,7 +14,7 @@ export type NavigationContext = {
 
 type NavigationUser = {
   accountRole?: string | null
-  organizationId?: string | null
+  organizationId?: number | null
   organizationRole?: string | null
 }
 

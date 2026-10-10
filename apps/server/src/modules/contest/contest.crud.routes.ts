@@ -76,7 +76,7 @@ contestCrudRouter.get('/teams/:teamId/contests', authenticate, asyncHandler(asyn
   try {
     const query = parseContractQuery(ContestContracts.listTeam, req.query)
     const data = await listTeamContests({
-      teamId: req.params.teamId,
+      teamId: Number(req.params.teamId),
       user: req.user!,
       typeFilter: query.type,
     })
@@ -89,7 +89,7 @@ contestCrudRouter.get('/teams/:teamId/contests', authenticate, asyncHandler(asyn
 contestCrudRouter.post('/teams/:teamId/contests', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const data = await createTeamContest({
-      teamId: req.params.teamId,
+      teamId: Number(req.params.teamId),
       user: req.user!,
       input: req.body,
     })

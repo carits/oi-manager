@@ -44,10 +44,10 @@ workspaceRouter.get('/', authenticate, endpoint('获取工作区失败', async (
 }))
 
 workspaceRouter.post('/organizations/:id/invitations', authenticate, endpoint('邀请校园成员失败', async (req, res) => {
-  res.json({ success: true, data: await inviteOrganizationMember(actor(req), req.params.id, req.body) })
+  res.json({ success: true, data: await inviteOrganizationMember(actor(req), Number(req.params.id), req.body) })
 }))
 
 workspaceRouter.post('/organization-invitations/:id/:action', authenticate, endpoint('处理校园邀请失败', async (req, res) => {
-  await respondToOrganizationInvitation(actor(req), req.params.id, req.params.action)
+  await respondToOrganizationInvitation(actor(req), Number(req.params.id), req.params.action)
   res.json({ success: true })
 }))

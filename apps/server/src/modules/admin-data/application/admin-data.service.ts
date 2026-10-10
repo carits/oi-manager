@@ -83,12 +83,12 @@ export async function fixHduMemory(defaultKB: unknown) {
 }
 
 export async function resetUserPassword(userId: unknown, newPassword: unknown) {
-  if (typeof userId !== 'string' || typeof newPassword !== 'string' || !userId || !newPassword) {
+  if (!(typeof userId === 'number' || (typeof userId === 'string' && /^\\d+$/.test(userId))) || typeof newPassword !== 'string' || !userId || !newPassword) {
     throw new AdminDataError(400, '缺少 userId 或 newPassword')
   }
   if (newPassword.length < 6) throw new AdminDataError(400, '密码至少 6 位')
   const user = await prisma.user.update({
-    where: { id: userId },
+    where: { id: Number(userId) },
     data: { passwordHash: await bcrypt.hash(newPassword, 10), sessionVersion: { increment: 1 } },
     select: { id: true, username: true },
   })

@@ -33,16 +33,17 @@ export const organizationMemberRouter = Router({ mergeParams: true })
 
 async function actor(req: AuthRequest, res: Response, capability: OrganizationCapability): Promise<OrganizationActor | null> {
   const organizationId = req.params.organizationId
-  if (!organizationId || !req.user || req.user.organizationId !== organizationId) {
+  const numericOrganizationId = Number(organizationId)
+  if (!organizationId || !Number.isSafeInteger(numericOrganizationId) || !req.user || req.user.organizationId !== numericOrganizationId) {
     res.status(403).json({ success: false, code: 'ORGANIZATION_CONTEXT_REQUIRED', message: '当前组织上下文无效' })
     return null
   }
-  const authorization = await resolveOrganizationAuthorization(req.user.userId, organizationId)
+  const authorization = await resolveOrganizationAuthorization(req.user.userId, numericOrganizationId)
   if (!authorization?.capabilities.has(capability)) {
     res.status(403).json({ success: false, code: 'ORGANIZATION_CAPABILITY_REQUIRED', message: '当前组织身份缺少所需权限' })
     return null
   }
-  return { organizationId, userId: req.user.userId, organizationMembershipId: authorization.membershipId, capabilities: authorization.capabilities }
+  return { organizationId, userId: String(req.user.userId), organizationMembershipId: String(authorization.membershipId), capabilities: authorization.capabilities }
 }
 
 function endpoint(label: string, capability: OrganizationCapability, handler: (req: AuthRequest, res: Response, actor: OrganizationActor) => Promise<unknown>) {

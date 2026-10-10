@@ -27,7 +27,7 @@ export async function judgeClusterSnapshot() {
         && replica.verifiedObjectCount === replica.expectedObjectCount && replica.readyConnectionId === node.connectionId
         && replica.readyProcessBootId === node.processBootId && replica.readyDataVolumeId === node.expectedDataVolumeId)
   })
-  const key = (problemId: string, slot: string, hash: string) => JSON.stringify([problemId, slot, hash])
+  const key = (problemId: string | number, slot: string, hash: string) => JSON.stringify([problemId, slot, hash])
   const readyKeys = new Set(ready.map(replica => key(replica.problemId, replica.slot, replica.manifestHash)))
   const waiting = replicatedJudgeData() ? queue.filter(run => !run.Submission.problemInternalId || !run.testSetSlot || !run.testSetManifestHash || !readyKeys.has(key(run.Submission.problemInternalId, run.testSetSlot, run.testSetManifestHash))) : []
   const missing = slots.filter(slot => !slot.datasetManifestHash || !readyKeys.has(key(slot.problemId, slot.slot, slot.datasetManifestHash)))
@@ -52,7 +52,7 @@ export async function judgeClusterSnapshot() {
         availableBytes: node.reportedAvailableBytes?.toString() ?? null, reservedBytes: node.reservedBytes.toString(),
         newProblemCapacityBytes: window?.newProblemBytes.toString() ?? null, updateHeadroomBytes: window?.existingProblemBytes.toString() ?? null,
         assignedProblemCount: node.assignedProblemCount,
-        blockedSubmissionCount: waiting.filter(run => homes.some(home => home.judgeId === node.judgeId && home.problemId === run.Submission.problemInternalId)).length }
+        blockedSubmissionCount: waiting.filter(run => homes.some(home => home.judgeId === node.judgeId && home.problemId === Number(run.Submission.problemInternalId))).length }
     }),
     homes: homes.map(home => ({ problemId: home.problemId, judgeId: home.judgeId, homeEpoch: home.homeEpoch.toString() })),
     slots: slots.map(slot => ({ ...slot, datasetTotalBytes: slot.datasetTotalBytes?.toString() ?? null, readyNodes: ready.filter(replica => replica.problemId === slot.problemId && replica.slot === slot.slot && replica.manifestHash === slot.datasetManifestHash).map(replica => replica.judgeId) })),

@@ -26,10 +26,10 @@ export async function loginAccount(username: string, password: string) {
 }
 
 export function loadCurrentAccount(
-  organizationId?: string,
+  organizationId?: string | number,
   options: Pick<ApiClientOptions, 'suppressOrganizationUnavailableEvent'> = {},
 ) {
-  const client = organizationId ? organizationClient(organizationId) : accountClient
+  const client = organizationId ? organizationClient(String(organizationId)) : accountClient
   return client.queryContract(AuthContracts.me, '/api/auth/me', { retry: false, ...options })
 }
 

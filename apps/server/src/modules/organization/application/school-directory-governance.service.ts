@@ -27,7 +27,7 @@ export function schoolStateHash(rows: Array<{ id: string; name: string; nameKey:
   return crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex')
 }
 
-export async function getSchoolReferenceSummary(organizationId: string, tx: Prisma.TransactionClient | typeof prisma = prisma) {
+export async function getSchoolReferenceSummary(organizationId: number, tx: Prisma.TransactionClient | typeof prisma = prisma) {
   const [Membership, Team, Contest, TrainingSession, Assignment, ProblemList, Problem, Submission, JoinApplications, Invitations] = await Promise.all([
     tx.organizationMembership.count({ where: { organizationId } }),
     tx.team.count({ where: { organizationId } }),
@@ -52,8 +52,8 @@ export async function getSchoolReferenceSummary(organizationId: string, tx: Pris
   }
 }
 
-export async function getSchoolReferenceSummaries(organizationIds: string[]) {
-  const summaries = new Map<string, Awaited<ReturnType<typeof getSchoolReferenceSummary>>>()
+export async function getSchoolReferenceSummaries(organizationIds: number[]) {
+  const summaries = new Map<number, Awaited<ReturnType<typeof getSchoolReferenceSummary>>>()
   for (const organizationId of organizationIds) {
     summaries.set(organizationId, await getSchoolReferenceSummary(organizationId))
   }
@@ -65,8 +65,8 @@ function validStatus(value: unknown): value is SchoolDirectoryStatus {
 }
 
 export async function updateSchoolDirectoryStatus(input: {
-  organizationId: string
-  actorUserId: string
+  organizationId: number
+  actorUserId: number
   status: unknown
   reason: unknown
   expectedUpdatedAt: unknown
@@ -82,7 +82,7 @@ export async function updateSchoolDirectoryStatus(input: {
   try {
     return await prisma.$transaction(async tx => {
       await lockSchoolCreation(tx)
-      const school = await tx.school.findFirst({ where: { organizationId: input.organizationId, Organization: { type: 'school' } } })
+      const school = await tx.school.findFirst({ where: { id: input.organizationId, Organization: { type: 'school' } } })
       if (!school) throw new SchoolDirectoryGovernanceError(404, '学校不存在', 'SCHOOL_NOT_FOUND')
       if (school.updatedAt.getTime() !== expected.getTime()) throw new SchoolDirectoryGovernanceError(409, '学校状态已被其他管理员修改，请刷新后重试', 'SCHOOL_DIRECTORY_STATUS_STALE')
       const from = school.directoryStatus as SchoolDirectoryStatus
@@ -104,13 +104,13 @@ export async function updateSchoolDirectoryStatus(input: {
         await tx.organizationJoinApplication.updateMany({ where: { organizationId: input.organizationId, status: 'pending' }, data: { status: 'cancelled', reviewedAt: now } })
         await tx.organizationInvitation.updateMany({ where: { organizationId: input.organizationId, status: 'pending' }, data: { status: 'revoked', respondedAt: now } })
         await tx.userNotification.updateMany({
-          where: { organizationId: input.organizationId, readAt: null, sourceType: { in: ['organization_invitation', 'organization_join_application'] } },
+          where: { organizationId: String(input.organizationId), readAt: null, sourceType: { in: ['organization_invitation', 'organization_join_application'] } },
           data: { readAt: now },
         })
       }
       await tx.platformAuditLog.create({ data: {
-        id: crypto.randomUUID(), actorUserId: input.actorUserId, action: 'school_directory_status_changed',
-        targetType: 'organization', targetId: input.organizationId,
+        actorUserId: input.actorUserId, action: 'school_directory_status_changed',
+        targetType: 'organization', targetId: String(input.organizationId),
         metadata: { from, to: status, reason, references },
       } })
       return { school: updated, references }

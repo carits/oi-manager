@@ -25,15 +25,15 @@ import {
 
 export { TrainingEngineError } from './training-engine.errors'
 
-type TrainingRequestIdentity = { accountRole?: string | null; organizationId?: string | null; userId?: string | null }
-type StageMemberInput = { userId: string; requestedAction: TrainingJoinAction }
+type TrainingRequestIdentity = { accountRole?: string | null; organizationId?: number | null; userId?: number | null }
+type StageMemberInput = { userId: number; requestedAction: TrainingJoinAction }
 type StageGroupInput = {
-  id?: string
+  id?: number
   clientKey?: string
   name: string
   format: TrainingStageFormat
   members: StageMemberInput[]
-  problems: Array<{ problemId: string; alias?: string | null }>
+  problems: Array<{ problemId: number; alias?: string | null }>
 }
 type StageInput = { name: string; durationSeconds: number; groups: StageGroupInput[] }
 
@@ -83,15 +83,15 @@ function contentLabel(kind: '题面' | '题解', format: string, language?: stri
   return [languageLabel, format === 'pdf' ? 'PDF' : kind].filter(Boolean).join(' ') || kind
 }
 
-function trainingScopedFileUrl(sessionId: string, fileId: string, query: { stageId: string; groupId: string; sessionProblemId: string }) {
-  const params = new URLSearchParams(query)
+function trainingScopedFileUrl(sessionId: number, fileId: string, query: { stageId: number; groupId: number; sessionProblemId: number }) {
+  const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))
   return `/api/training-sessions/${encodeURIComponent(sessionId)}/problem-files/${encodeURIComponent(fileId)}?${params}`
 }
 
 function scopeTrainingMarkdown(
   content: string | null | undefined,
-  sessionId: string,
-  query: { stageId: string; groupId: string; sessionProblemId: string },
+  sessionId: number,
+  query: { stageId: number; groupId: number; sessionProblemId: number },
 ) {
   return content?.replace(/\/api\/files\/([^/\s)"']+)\/download/g, (_match, fileId: string) =>
     trainingScopedFileUrl(sessionId, fileId, query)) ?? content
@@ -195,8 +195,8 @@ function runningElapsed(value: { activeElapsedSeconds: number; runningSince?: Da
 }
 
 export function assertTrainingSubmissionWindow(session: {
-  currentRoundId: string | null
-  Rounds: Array<{ id: string; lifecycle: string; timeLimitSeconds?: number | null; activeElapsedSeconds: number; runningSince?: Date | null }>
+  currentRoundId: number | null
+  Rounds: Array<{ id: number; lifecycle: string; timeLimitSeconds?: number | null; activeElapsedSeconds: number; runningSince?: Date | null }>
 }, now = new Date()) {
   if (!session.currentRoundId) throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_RUNNING', '当前没有进行中的阶段')
   const stage = session.Rounds.find(item => item.id === session.currentRoundId)
@@ -209,18 +209,18 @@ export function assertTrainingSubmissionWindow(session: {
 function isGlobalTrainingRequest(identity: TrainingRequestIdentity) {
   return identity.accountRole === 'platform_admin' || identity.accountRole === 'super_admin'
 }
-async function globalRole(userId: string) {
+async function globalRole(userId: number) {
   return prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
 }
-export async function canManageSession(userId: string, session: { teamId: string | null; organizationId: string | null; createdBy: string }) {
+export async function canManageSession(userId: number, session: { teamId: number | null; organizationId: number | null; createdBy: string }) {
   const user = await globalRole(userId)
   if (!user || user.status !== 'active') return false
-  if (['super_admin', 'platform_admin'].includes(user.role) || session.createdBy === userId) return true
+  if (['super_admin', 'platform_admin'].includes(user.role) || session.createdBy === String(userId)) return true
   if (session.teamId) return isTeamAdmin(userId, session.teamId)
-  if (session.organizationId) return isOrganizationContestAdmin(userId, session.organizationId, session.createdBy)
+  if (session.organizationId) return isOrganizationContestAdmin(userId, session.organizationId, Number(session.createdBy))
   return false
 }
-export async function canAccessSession(userId: string, session: { id: string; teamId: string | null; organizationId: string | null; createdBy: string }) {
+export async function canAccessSession(userId: number, session: { id: number; teamId: number | null; organizationId: number | null; createdBy: string }) {
   const user = await globalRole(userId)
   if (!user || user.status !== 'active') return false
   if (await canManageSession(userId, session)) return true
@@ -230,10 +230,10 @@ export async function canAccessSession(userId: string, session: { id: string; te
   })
   return participant?.status === 'active' && !participant.accessRevokedAt
 }
-export async function assertTrainingScopeContextForUser(identity: TrainingRequestIdentity, scope: { organizationId?: string | null; teamId?: string | null }) {
+export async function assertTrainingScopeContextForUser(identity: TrainingRequestIdentity, scope: { organizationId?: number | null; teamId?: number | null }) {
   if (isGlobalTrainingRequest(identity)) return
-  const organizationId = scope.organizationId ? String(scope.organizationId) : null
-  const teamId = scope.teamId ? String(scope.teamId) : null
+  const organizationId = scope.organizationId || null
+  const teamId = scope.teamId || null
   if (organizationId && identity.organizationId !== organizationId) throw new TrainingEngineError(403, 'TRAINING_SCOPE_CONTEXT_MISMATCH', '训练范围不属于当前校园上下文')
   if (!teamId) return
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { scope: true, organizationId: true } })
@@ -241,7 +241,7 @@ export async function assertTrainingScopeContextForUser(identity: TrainingReques
   if (team.scope === 'campus' && team.organizationId !== identity.organizationId) throw new TrainingEngineError(403, 'TRAINING_SCOPE_CONTEXT_MISMATCH', '训练团队不属于当前校园上下文')
   if (team.scope !== 'campus' && identity.organizationId) throw new TrainingEngineError(403, 'TRAINING_SCOPE_CONTEXT_MISMATCH', '个人团队不能在校园上下文中使用')
 }
-export async function assertTrainingSessionContextForUser(identity: TrainingRequestIdentity, sessionId: string) {
+export async function assertTrainingSessionContextForUser(identity: TrainingRequestIdentity, sessionId: number) {
   if (isGlobalTrainingRequest(identity)) return
   const session = await prisma.trainingSession.findUnique({
     where: { id: sessionId },
@@ -261,7 +261,7 @@ export async function assertTrainingSessionContextForUser(identity: TrainingRequ
   if (!participant) throw new TrainingEngineError(404, 'TRAINING_NOT_FOUND', '训练不存在')
 }
 
-export async function loadSession(id: string) {
+export async function loadSession(id: number) {
   return prisma.trainingSession.findUnique({
     where: { id },
     include: {
@@ -292,13 +292,13 @@ export async function loadSession(id: string) {
     },
   })
 }
-async function assertManage(userId: string, sessionId: string) {
+async function assertManage(userId: number, sessionId: number) {
   const session = await loadSession(sessionId)
   if (!session) throw new TrainingEngineError(404, 'TRAINING_NOT_FOUND', '训练不存在')
   if (!await canManageSession(userId, session)) throw new TrainingEngineError(403, 'TRAINING_FORBIDDEN', '无权管理该训练')
   return session
 }
-async function assertAccess(userId: string, sessionId: string) {
+async function assertAccess(userId: number, sessionId: number) {
   const session = await loadSession(sessionId)
   if (!session) throw new TrainingEngineError(404, 'TRAINING_NOT_FOUND', '训练不存在')
   if (!await canAccessSession(userId, session)) throw new TrainingEngineError(404, 'TRAINING_NOT_FOUND', '训练不存在')
@@ -307,18 +307,18 @@ async function assertAccess(userId: string, sessionId: string) {
 function assertRevision(actual: number, expected: unknown) {
   if (actual !== Number(expected)) throw new TrainingEngineError(409, 'TRAINING_REVISION_CONFLICT', '训练设置已被其他页面更新，请刷新后核对')
 }
-async function lockTrainingSession(tx: Prisma.TransactionClient, sessionId: string, expectedRevision?: unknown) {
+async function lockTrainingSession(tx: Prisma.TransactionClient, sessionId: number, expectedRevision?: unknown) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`training-session:${sessionId}`}, 0)) IS NULL AS locked`
   const session = await tx.trainingSession.findUnique({ where: { id: sessionId } })
   if (!session) throw new TrainingEngineError(404, 'TRAINING_NOT_FOUND', '训练不存在')
   if (expectedRevision !== undefined) assertRevision(session.statusRevision, expectedRevision)
   return session
 }
-async function appendEvent(tx: Prisma.TransactionClient, sessionId: string, type: string, targetType: TrainingEngineTargetType = 'ALL', targetId: string | null = null, payload?: unknown) {
+async function appendEvent(tx: Prisma.TransactionClient, sessionId: number, type: string, targetType: TrainingEngineTargetType = 'ALL', targetId: string | null = null, payload?: unknown) {
   const sequence = await tx.trainingSession.update({ where: { id: sessionId }, data: { eventSeq: { increment: 1 } }, select: { eventSeq: true } })
   return tx.trainingSessionEvent.create({ data: { sessionId, seq: sequence.eventSeq, type, targetType, targetId, payload: asJson(payload), expiresAt: new Date(Date.now() + 14 * 24 * 3600_000) } })
 }
-function containerState(session: { currentRoundId: string | null; Rounds?: Array<{ id: string; lifecycle: string }> }) {
+function containerState(session: { currentRoundId: number | null; Rounds?: Array<{ id: number; lifecycle: string }> }) {
   const current = session.currentRoundId ? session.Rounds?.find(item => item.id === session.currentRoundId) : null
   return current?.lifecycle === 'RUNNING' ? 'RUNNING' as const : current?.lifecycle === 'PAUSED' ? 'PAUSED' as const : 'IDLE' as const
 }
@@ -334,7 +334,7 @@ function summary(session: any) {
     teamId: session.teamId, teamName: session.Team?.name || null, createdAt: session.createdAt,
   }
 }
-async function participantDisplayNames(session: { organizationId: string | null; Team?: { organizationId?: string | null } | null }, userIds: string[]) {
+async function participantDisplayNames(session: { organizationId: number | null; Team?: { organizationId?: number | null } | null }, userIds: number[]) {
   const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, avatar: true } })
   const organizationId = session.organizationId || session.Team?.organizationId || null
   const profiles = organizationId ? await prisma.organizationMembership.findMany({
@@ -347,7 +347,7 @@ async function participantDisplayNames(session: { organizationId: string | null;
     avatar: byProfile.get(user.id)?.avatar || user.avatar || null,
   }]))
 }
-async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: string, groups: StageGroupInput[]) {
+async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: number, groups: StageGroupInput[]) {
   const ids = [...new Set(groups.flatMap(group => group.problems.map(reference => reference.problemId)))]
   const problems = await tx.problem.findMany({
     where: { id: { in: ids }, status: 'published' },
@@ -379,7 +379,7 @@ async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: st
   })
   if (problems.length !== ids.length) throw new TrainingEngineError(422, 'TRAINING_PROBLEM_UNAVAILABLE', '题目不存在、未发布或不能用于训练')
   const byId = new Map(problems.map(problem => [problem.id, problem]))
-  const result = new Map<string, any>()
+  const result = new Map<number, any>()
   for (const problemId of ids) {
     const problem = byId.get(problemId)!
     const snapshot = createTrainingContentSnapshot(problem)
@@ -393,7 +393,7 @@ async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: st
   }
   return result
 }
-async function validateStageInput(userId: string, session: { id?: string; organizationId: string | null; teamId: string | null }, input: StageInput) {
+async function validateStageInput(userId: number, session: { id?: number; organizationId: number | null; teamId: number | null }, input: StageInput) {
   boundedText(input.name, 200, '阶段名称', 1)
   boundedInteger(input.durationSeconds, 60, 7 * 24 * 3600, '阶段时长')
   if (!input.groups.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_REQUIRED', '阶段至少需要一个分组')
@@ -416,8 +416,8 @@ async function validateStageInput(userId: string, session: { id?: string; organi
 }
 async function materializeStage(
   tx: Prisma.TransactionClient,
-  actorUserId: string,
-  session: { id: string; organizationId: string | null; teamId: string | null },
+  actorUserId: number,
+  session: { id: number; organizationId: number | null; teamId: number | null },
   input: StageInput,
   orderIndex: number,
   requestKey: string,
@@ -469,7 +469,7 @@ async function materializeStage(
   }
   return stage
 }
-async function reconcileSessionParticipants(sessionId: string) {
+async function reconcileSessionParticipants(sessionId: number) {
   const participants = await prisma.trainingSessionParticipant.findMany({
     where: { sessionId, status: 'active', accessRevokedAt: null },
     select: { id: true },
@@ -478,7 +478,7 @@ async function reconcileSessionParticipants(sessionId: string) {
     await reconcileParticipantCurrentProblem(sessionId, participant.id)
   }
 }
-async function grantStageProblemAccess(tx: Prisma.TransactionClient, stageId: string) {
+async function grantStageProblemAccess(tx: Prisma.TransactionClient, stageId: number) {
   const [members, assignments] = await Promise.all([
     tx.trainingRoundMember.findMany({
       where: { roundId: stageId, status: 'confirmed', participantId: { not: null } },
@@ -489,7 +489,7 @@ async function grantStageProblemAccess(tx: Prisma.TransactionClient, stageId: st
       select: { groupId: true, sessionProblemId: true },
     }),
   ])
-  const assignmentsByGroup = new Map<string, string[]>()
+  const assignmentsByGroup = new Map<number, number[]>()
   for (const assignment of assignments) {
     assignmentsByGroup.set(assignment.groupId, [...(assignmentsByGroup.get(assignment.groupId) || []), assignment.sessionProblemId])
   }
@@ -503,7 +503,7 @@ async function grantStageProblemAccess(tx: Prisma.TransactionClient, stageId: st
     skipDuplicates: true,
   })
 }
-async function notifyTrainingInvitees(sessionId: string) {
+async function notifyTrainingInvitees(sessionId: number) {
   const session = await prisma.trainingSession.findUnique({ where: { id: sessionId }, select: { title: true, organizationId: true } })
   if (!session) return
   const invitations = await prisma.trainingInvitation.findMany({ where: { sessionId, status: 'pending' } })
@@ -520,10 +520,10 @@ async function notifyTrainingInvitees(sessionId: string) {
   })))
 }
 
-export async function listTrainingParticipantCandidates(userId: string, body: any) {
+export async function listTrainingParticipantCandidates(userId: number, body: any) {
   return listCandidates(userId, body, body.sessionId)
 }
-export async function createTrainingSession(userId: string, body: any) {
+export async function createTrainingSession(userId: number, body: any) {
   const existing = await prisma.trainingSession.findUnique({ where: { requestKey: String(body.idempotencyKey) } })
   if (existing) return summary(await loadSession(existing.id))
   const scope = await assertTrainingScopeManagement(userId, body)
@@ -533,7 +533,7 @@ export async function createTrainingSession(userId: string, body: any) {
   await validateStageInput(userId, scope, stage)
   const createdId = await prisma.$transaction(async tx => {
     const created = await tx.trainingSession.create({
-      data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: userId, requestKey: String(body.idempotencyKey) },
+      data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: String(userId), requestKey: String(body.idempotencyKey) },
     })
     const firstStage = await materializeStage(tx, userId, created, stage, 0, `${body.idempotencyKey}:stage:0`, Boolean(body.startImmediately))
     await tx.trainingSession.update({ where: { id: created.id }, data: { statusRevision: { increment: 1 } } })
@@ -544,11 +544,11 @@ export async function createTrainingSession(userId: string, body: any) {
   await reconcileSessionParticipants(createdId)
   return summary(await loadSession(createdId))
 }
-export async function listTrainingSessions(userId: string, query: any, activeOrganizationId?: string | null) {
+export async function listTrainingSessions(userId: number, query: any, activeOrganizationId?: number | null) {
   const page = Math.max(1, Number(query.page || 1))
   const pageSize = Math.min(100, Math.max(1, Number(query.pageSize || 20)))
-  const organizationId = query.organizationId ? String(query.organizationId) : null
-  const teamId = query.teamId ? String(query.teamId) : null
+  const organizationId = query.organizationId || null
+  const teamId = query.teamId || null
   if (organizationId && !await isOrganizationMember(userId, organizationId)) throw new TrainingEngineError(404, 'TRAINING_SCOPE_NOT_FOUND', '训练范围不存在')
   if (teamId && !await isTeamMember(userId, teamId)) throw new TrainingEngineError(404, 'TRAINING_SCOPE_NOT_FOUND', '训练范围不存在')
   const scopedOrganizationId = organizationId || activeOrganizationId || null
@@ -566,7 +566,7 @@ export async function listTrainingSessions(userId: string, query: any, activeOrg
         : {}
   const accessWhere: Prisma.TrainingSessionWhereInput = scopeManager
     ? {}
-    : { OR: [{ createdBy: userId }, { Participants: { some: { userId, status: 'active', accessRevokedAt: null } } }] }
+    : { OR: [{ createdBy: String(userId) }, { Participants: { some: { userId, status: 'active', accessRevokedAt: null } } }] }
   const baseWhere: Prisma.TrainingSessionWhereInput = {
     AND: [
       scopeWhere,
@@ -596,9 +596,9 @@ export async function listTrainingSessions(userId: string, query: any, activeOrg
 }
 function visibleRounds(
   session: any,
-  participantId: string | null,
+  participantId: number | null,
   manager: boolean,
-  accessGrants: Array<{ roundId: string; groupId: string; sessionProblemId: string }> = [],
+  accessGrants: Array<{ roundId: number; groupId: number; sessionProblemId: number }> = [],
 ) {
   if (manager) return session.Rounds.map((stage: any) => ({
     ...stage,
@@ -628,7 +628,7 @@ function visibleRounds(
     }]
   })
 }
-export async function getTrainingWorkspace(userId: string, sessionId: string) {
+export async function getTrainingWorkspace(userId: number, sessionId: number) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
   const participant = await prisma.trainingSessionParticipant.findUnique({ where: { sessionId_userId: { sessionId, userId } } })
@@ -640,8 +640,8 @@ export async function getTrainingWorkspace(userId: string, sessionId: string) {
   const currentMembership = participant ? await resolveCurrentRoundMembership(sessionId, participant.id) : null
   const effectiveProblems = participant ? await resolveEffectiveSessionProblems(sessionId, participant.id) : session.Problems
   const effectiveIds = new Set(effectiveProblems.map(problem => problem.id))
-  const historicalIds = new Set<string>(rounds.flatMap((stage: any) => stage.Assignments.map((assignment: any) => String(assignment.sessionProblemId))))
-  const visibleIds: Set<string> = manager ? new Set(session.Problems.map(problem => problem.id)) : historicalIds
+  const historicalIds = new Set<number>(rounds.flatMap((stage: any) => stage.Assignments.map((assignment: any) => assignment.sessionProblemId)))
+  const visibleIds: Set<number> = manager ? new Set(session.Problems.map(problem => problem.id)) : historicalIds
   const visibleProblems = session.Problems.filter(problem => visibleIds.has(problem.id))
   const progress = participant ? await prisma.trainingSessionProblemProgress.findMany({ where: { participantId: participant.id, sessionProblemId: { in: [...visibleIds] } } }) : []
   const current = session.currentRoundId ? rounds.find((stage: any) => stage.id === session.currentRoundId) : null
@@ -660,7 +660,7 @@ export async function getTrainingWorkspace(userId: string, sessionId: string) {
     take: 100,
     include: { CurrentJudgeRun: { select: { status: true, result: true, score: true } } },
   }) : []
-  const seenRecentProblemIds = new Set<string>()
+  const seenRecentProblemIds = new Set<number>()
   const recentSubmissions = recentSubmissionRows.flatMap(submission => {
     const problemId = submission.trainingSessionProblemId
     if (!problemId || seenRecentProblemIds.has(problemId)) return []
@@ -677,7 +677,7 @@ export async function getTrainingWorkspace(userId: string, sessionId: string) {
   const visibleOverlays = manager
     ? session.Overlays
     : currentMembership
-      ? session.Overlays.filter(overlay => overlay.targetType === 'GROUP' && overlay.targetId === currentMembership.groupId)
+      ? session.Overlays.filter(overlay => overlay.targetType === 'GROUP' && overlay.targetId === String(currentMembership.groupId))
       : []
   const filtered = { ...session, Problems: visibleProblems, Rounds: rounds, Overlays: visibleOverlays }
   return {
@@ -686,7 +686,7 @@ export async function getTrainingWorkspace(userId: string, sessionId: string) {
     effectiveProblems, progress, permissions, recentSubmissions,
   }
 }
-export async function getTrainingProblemContent(userId: string, sessionId: string, query: { stageId: string; groupId: string; sessionProblemId: string }) {
+export async function getTrainingProblemContent(userId: number, sessionId: number, query: { stageId: number; groupId: number; sessionProblemId: number }) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
   const stage = session.Rounds.find(item => item.id === query.stageId)
@@ -746,9 +746,9 @@ export async function getTrainingProblemContent(userId: string, sessionId: strin
 }
 
 export async function getTrainingGroupContent(
-  userId: string,
-  sessionId: string,
-  query: { stageId: string; groupId: string },
+  userId: number,
+  sessionId: number,
+  query: { stageId: number; groupId: number },
 ) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
@@ -821,10 +821,10 @@ export async function getTrainingGroupContent(
 }
 
 export async function downloadTrainingProblemFile(
-  userId: string,
-  sessionId: string,
+  userId: number,
+  sessionId: number,
   fileId: string,
-  query: { stageId: string; groupId: string; sessionProblemId: string },
+  query: { stageId: number; groupId: number; sessionProblemId: number },
 ) {
   const content = await getTrainingProblemContent(userId, sessionId, query)
   const expectedUrl = `/api/files/${fileId}/download`
@@ -836,12 +836,12 @@ export async function downloadTrainingProblemFile(
     throw new TrainingEngineError(404, 'TRAINING_PROBLEM_FILE_NOT_FOUND', '训练题目文件不存在')
   }
   return {
-    ...await fileService.download(fileId),
+    ...await fileService.download(Number(fileId)),
     disposition: attachment ? 'attachment' as const : 'inline' as const,
   }
 }
 
-export async function createTrainingStage(userId: string, sessionId: string, body: any) {
+export async function createTrainingStage(userId: number, sessionId: number, body: any) {
   const managed = await assertManage(userId, sessionId)
   const existing = await prisma.trainingSessionRound.findUnique({ where: { requestKey: String(body.idempotencyKey) } })
   if (existing) return getTrainingWorkspace(userId, sessionId)
@@ -858,7 +858,7 @@ export async function createTrainingStage(userId: string, sessionId: string, bod
   await notifyTrainingInvitees(sessionId)
   return getTrainingWorkspace(userId, sessionId)
 }
-export async function updateTrainingStage(userId: string, sessionId: string, stageId: string, body: any) {
+export async function updateTrainingStage(userId: number, sessionId: number, stageId: number, body: any) {
   const managed = await assertManage(userId, sessionId)
   const input = body.stage as StageInput
   await validateStageInput(userId, managed, input)
@@ -936,7 +936,7 @@ export async function updateTrainingStage(userId: string, sessionId: string, sta
               toGroupId: group.id,
               targetRoundId: stageId,
               reason: '教师调整阶段分组',
-              changedBy: userId,
+              changedBy: String(userId),
             },
           })
         }
@@ -954,18 +954,18 @@ export async function updateTrainingStage(userId: string, sessionId: string, sta
       select: { targetId: true, sessionProblemId: true, createdBy: true },
     })
     for (const focus of activeFocuses) {
-      if (!focus.targetId || !stage.Groups.some(group => group.id === focus.targetId)) continue
+      if (!focus.targetId || !stage.Groups.some(group => String(group.id) === focus.targetId)) continue
       const stillAssigned = await tx.trainingRoundProblemAssignment.findFirst({
-        where: { roundId: stageId, groupId: focus.targetId, sessionProblemId: focus.sessionProblemId || '', active: true },
+        where: { roundId: stageId, groupId: Number(focus.targetId), sessionProblemId: focus.sessionProblemId || 0, active: true },
         select: { id: true },
       })
       if (!stillAssigned) {
-        await endGroupFocus(tx, sessionId, stageId, focus.targetId)
+        await endGroupFocus(tx, sessionId, stageId, Number(focus.targetId))
       } else if (focus.sessionProblemId) {
         await startGroupFocus(tx, {
           sessionId,
           stageId,
-          groupId: focus.targetId,
+          groupId: Number(focus.targetId),
           sessionProblemId: focus.sessionProblemId,
           actorUserId: focus.createdBy,
         })
@@ -978,7 +978,7 @@ export async function updateTrainingStage(userId: string, sessionId: string, sta
   await reconcileSessionParticipants(sessionId)
   return getTrainingWorkspace(userId, sessionId)
 }
-export async function deleteTrainingStage(userId: string, sessionId: string, stageId: string, body: any) {
+export async function deleteTrainingStage(userId: number, sessionId: number, stageId: number, body: any) {
   await assertManage(userId, sessionId)
   await prisma.$transaction(async tx => {
     await lockTrainingSession(tx, sessionId, body.expectedRevision)
@@ -990,7 +990,7 @@ export async function deleteTrainingStage(userId: string, sessionId: string, sta
   })
   return getTrainingWorkspace(userId, sessionId)
 }
-async function restoreGroupAfterFocus(tx: Prisma.TransactionClient, sessionId: string, stageId: string, groupId: string) {
+async function restoreGroupAfterFocus(tx: Prisma.TransactionClient, sessionId: number, stageId: number, groupId: number) {
   const [members, assignments] = await Promise.all([
     tx.trainingRoundMember.findMany({
       where: { roundId: stageId, groupId, status: 'confirmed', participantId: { not: null }, Participant: { status: 'active', accessRevokedAt: null } },
@@ -1018,19 +1018,19 @@ async function restoreGroupAfterFocus(tx: Prisma.TransactionClient, sessionId: s
   }
 }
 
-async function endGroupFocus(tx: Prisma.TransactionClient, sessionId: string, stageId: string, groupId: string) {
+async function endGroupFocus(tx: Prisma.TransactionClient, sessionId: number, stageId: number, groupId: number) {
   await tx.trainingSessionOverlay.updateMany({
-    where: { sessionId, type: 'FOCUS_PROBLEM', status: 'active', targetType: 'GROUP', targetId: groupId },
+    where: { sessionId, type: 'FOCUS_PROBLEM', status: 'active', targetType: 'GROUP', targetId: String(groupId) },
     data: { status: 'ended', endedAt: new Date() },
   })
   await restoreGroupAfterFocus(tx, sessionId, stageId, groupId)
 }
 
 async function startGroupFocus(tx: Prisma.TransactionClient, input: {
-  sessionId: string
-  stageId: string
-  groupId: string
-  sessionProblemId: string
+  sessionId: number
+  stageId: number
+  groupId: number
+  sessionProblemId: number
   actorUserId: string
 }) {
   await endGroupFocus(tx, input.sessionId, input.stageId, input.groupId)
@@ -1039,7 +1039,7 @@ async function startGroupFocus(tx: Prisma.TransactionClient, input: {
       sessionId: input.sessionId,
       type: 'FOCUS_PROBLEM',
       targetType: 'GROUP',
-      targetId: input.groupId,
+      targetId: String(input.groupId),
       sessionProblemId: input.sessionProblemId,
       payload: asJson({ stageId: input.stageId }),
       createdBy: input.actorUserId,
@@ -1071,12 +1071,12 @@ async function startGroupFocus(tx: Prisma.TransactionClient, input: {
   return members.length
 }
 
-async function endStageFocus(tx: Prisma.TransactionClient, sessionId: string, stageId: string) {
+async function endStageFocus(tx: Prisma.TransactionClient, sessionId: number, stageId: number) {
   const groups = await tx.trainingSessionGroup.findMany({ where: { roundId: stageId, status: 'active' }, select: { id: true } })
   for (const group of groups) await endGroupFocus(tx, sessionId, stageId, group.id)
 }
 
-export async function executeTrainingStageCommand(userId: string, sessionId: string, stageId: string, body: any) {
+export async function executeTrainingStageCommand(userId: number, sessionId: number, stageId: number, body: any) {
   await assertManage(userId, sessionId)
   await prisma.$transaction(async tx => {
     const session = await lockTrainingSession(tx, sessionId, body.expectedRevision)
@@ -1113,7 +1113,7 @@ export async function executeTrainingStageCommand(userId: string, sessionId: str
       if (!['RUNNING', 'PAUSED'].includes(stage.lifecycle) || session.currentRoundId !== stage.id) {
         throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_ACTIVE', '只有当前阶段可以切换到下一阶段')
       }
-      const nextStageId = String(body.payload?.nextStageId || '')
+      const nextStageId = Number(body.payload?.nextStageId || 0)
       const nextInOrder = await tx.trainingSessionRound.findFirst({
         where: { sessionId, orderIndex: { gt: stage.orderIndex } },
         orderBy: { orderIndex: 'asc' },
@@ -1151,7 +1151,7 @@ export async function executeTrainingStageCommand(userId: string, sessionId: str
   await reconcileSessionParticipants(sessionId)
   return getTrainingWorkspace(userId, sessionId)
 }
-export async function executeTrainingFocusCommand(userId: string, sessionId: string, body: any) {
+export async function executeTrainingFocusCommand(userId: number, sessionId: number, body: any) {
   const session = await assertManage(userId, sessionId)
   const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
   if (!stage || stage.id !== body.stageId || !['RUNNING', 'PAUSED'].includes(stage.lifecycle)) {
@@ -1162,7 +1162,7 @@ export async function executeTrainingFocusCommand(userId: string, sessionId: str
     ? activeGroups
     : activeGroups.filter(item => item.id === body.targetId)
   if (!targetGroups.length) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '目标分组不存在')
-  const sessionProblemId = body.sessionProblemId ? String(body.sessionProblemId) : null
+  const sessionProblemId = body.sessionProblemId ? Number(body.sessionProblemId) : null
   if (body.type === 'FOCUS_PROBLEM') {
     if (!sessionProblemId) throw new TrainingEngineError(422, 'TRAINING_FOCUS_PROBLEM_REQUIRED', '请选择聚焦题目')
     const allowedProblemIds = resolveFocusProblemIdsFromSnapshot(
@@ -1186,12 +1186,12 @@ export async function executeTrainingFocusCommand(userId: string, sessionId: str
           stageId: stage.id,
           groupId: group.id,
           sessionProblemId: sessionProblemId!,
-          actorUserId: userId,
+          actorUserId: String(userId),
         })
       } else {
         await endGroupFocus(tx, sessionId, stage.id, group.id)
       }
-      await appendEvent(tx, sessionId, body.type, 'GROUP', group.id, {
+      await appendEvent(tx, sessionId, body.type, 'GROUP', String(group.id), {
         stageId: stage.id,
         sessionProblemId,
       })
@@ -1200,7 +1200,7 @@ export async function executeTrainingFocusCommand(userId: string, sessionId: str
   })
   return getTrainingWorkspace(userId, sessionId)
 }
-export async function actOnTrainingInvitation(userId: string, invitationId: string, body: any) {
+export async function actOnTrainingInvitation(userId: number, invitationId: string, body: any) {
   const invitation = await prisma.trainingInvitation.findUnique({ where: { id: invitationId }, include: { Session: { select: { id: true, organizationId: true, teamId: true, createdBy: true } } } })
   if (!invitation || invitation.inviteeUserId !== userId) throw new TrainingEngineError(404, 'TRAINING_INVITATION_NOT_FOUND', '训练邀请不存在')
   if (invitation.status !== 'pending' || invitation.expiresAt <= new Date()) throw new TrainingEngineError(409, 'TRAINING_INVITATION_EXPIRED', '训练邀请已经失效')
@@ -1218,7 +1218,7 @@ export async function actOnTrainingInvitation(userId: string, invitationId: stri
         data: { status: 'rejected', rejectedAt: new Date() },
         select: { id: true, status: true },
       })
-      await appendEvent(tx, invitation.sessionId, 'INVITATION_REJECTED', 'USER', userId)
+      await appendEvent(tx, invitation.sessionId, 'INVITATION_REJECTED', 'USER', String(userId))
       return result
     })
   }
@@ -1245,11 +1245,11 @@ export async function actOnTrainingInvitation(userId: string, invitationId: stri
     }
     await tx.trainingRoundMember.updateMany({ where: { invitedUserId: userId, status: 'pending', Round: { sessionId: invitation.sessionId, lifecycle: 'ENDED' } }, data: { status: 'expired' } })
     const result = await tx.trainingInvitation.update({ where: { id: invitationId }, data: { status: 'accepted', acceptedAt: new Date() }, select: { id: true, status: true } })
-    await appendEvent(tx, invitation.sessionId, 'INVITATION_ACCEPTED', 'USER', userId)
+    await appendEvent(tx, invitation.sessionId, 'INVITATION_ACCEPTED', 'USER', String(userId))
     return result
   })
 }
-export async function saveTrainingDraft(userId: string, sessionId: string, sessionProblemId: string, body: any) {
+export async function saveTrainingDraft(userId: number, sessionId: number, sessionProblemId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
   const problem = session.Problems.find(item => item.id === sessionProblemId)
   if (!problem) throw new TrainingEngineError(404, 'TRAINING_PROBLEM_NOT_FOUND', '训练题目不存在')
@@ -1259,16 +1259,16 @@ export async function saveTrainingDraft(userId: string, sessionId: string, sessi
   }
   const code = String(body.code || '')
   if (Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new TrainingEngineError(422, 'TRAINING_DRAFT_TOO_LARGE', '代码不能超过 1 MiB')
-  const key = { sessionId_userId_sessionProblemId: { sessionId, userId, sessionProblemId } }
+  const key = { sessionId_userId_sessionProblemId: { sessionId, userId: String(userId), sessionProblemId } }
   const existing = await prisma.trainingSessionProblemDraft.findUnique({ where: key })
   if (body.expectedRevision && existing && existing.revision !== Number(body.expectedRevision)) throw new TrainingEngineError(409, 'TRAINING_DRAFT_CONFLICT', '草稿已被其他页面更新')
   return prisma.trainingSessionProblemDraft.upsert({
     where: key,
     update: { language: body.language, code, inputFilename: body.inputFilename || null, outputFilename: body.outputFilename || null, editorFocused: Boolean(body.editorFocused), revision: { increment: 1 } },
-    create: { sessionId, userId, sessionProblemId, language: body.language, code, inputFilename: body.inputFilename || null, outputFilename: body.outputFilename || null, editorFocused: Boolean(body.editorFocused) },
+    create: { sessionId, userId: String(userId), sessionProblemId, language: body.language, code, inputFilename: body.inputFilename || null, outputFilename: body.outputFilename || null, editorFocused: Boolean(body.editorFocused) },
   })
 }
-export async function getTrainingDraft(userId: string, sessionId: string, sessionProblemId: string) {
+export async function getTrainingDraft(userId: number, sessionId: number, sessionProblemId: number) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
   if (!manager) {
@@ -1281,12 +1281,12 @@ export async function getTrainingDraft(userId: string, sessionId: string, sessio
       .some((stage: any) => stage.Assignments.some((assignment: any) => assignment.sessionProblemId === sessionProblemId))
     if (!visible) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_VISIBLE', '该题不属于你参加过的阶段')
   }
-  return prisma.trainingSessionProblemDraft.findUnique({ where: { sessionId_userId_sessionProblemId: { sessionId, userId, sessionProblemId } } })
+  return prisma.trainingSessionProblemDraft.findUnique({ where: { sessionId_userId_sessionProblemId: { sessionId, userId: String(userId), sessionProblemId } } })
 }
-export async function recordHeartbeat(userId: string, sessionId: string, body: any) {
+export async function recordHeartbeat(userId: number, sessionId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
   const participant = await prisma.trainingSessionParticipant.findUniqueOrThrow({ where: { sessionId_userId: { sessionId, userId } } })
-  const sessionProblemId = String(body.sessionProblemId)
+  const sessionProblemId = Number(body.sessionProblemId)
   if (!(await resolveEffectiveSessionProblems(sessionId, participant.id)).some(problem => problem.id === sessionProblemId)) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在你的训练题集中')
   const now = new Date()
   const elapsed = participant.lastHeartbeatAt ? Math.min(60, Math.max(0, Math.floor((now.getTime() - participant.lastHeartbeatAt.getTime()) / 1000))) : 0
@@ -1305,11 +1305,11 @@ function cumulativeTrainingElapsed(session: NonNullable<Awaited<ReturnType<typeo
   if (!session.currentRoundId) return 0
   return session.Rounds.reduce((total, stage) => total + (stage.lifecycle === 'ENDED' ? stage.activeElapsedSeconds : stage.id === session.currentRoundId ? runningElapsed(stage) : 0), 0)
 }
-export async function submitTrainingSolution(userId: string, sessionId: string, body: any) {
+export async function submitTrainingSolution(userId: number, sessionId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
   assertTrainingSubmissionWindow(session)
   const participant = await prisma.trainingSessionParticipant.findUniqueOrThrow({ where: { sessionId_userId: { sessionId, userId } } })
-  const sessionProblemId = String(body.sessionProblemId)
+  const sessionProblemId = Number(body.sessionProblemId)
   const sessionProblem = (await resolveEffectiveSessionProblems(sessionId, participant.id)).find(problem => problem.id === sessionProblemId)
   if (!sessionProblem) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在你的训练题集中')
   const language = boundedText(body.language, 30, '语言', 1)
@@ -1319,14 +1319,14 @@ export async function submitTrainingSolution(userId: string, sessionId: string, 
   const submission = await createQueuedSubmissionWithRun({
     userId, workspaceScope: session.organizationId ? 'campus' : 'personal', organizationId: session.organizationId,
     oj: sessionProblem.Problem.platform, problemId: sessionProblem.Problem.problemId, language, code,
-    codeLength: Buffer.byteLength(code, 'utf8'), submitMethod: 'local', problemInternalId: sessionProblem.problemId,
+    codeLength: Buffer.byteLength(code, 'utf8'), submitMethod: 'local', problemInternalId: String(sessionProblem.problemId),
     submitScope: 'training_engine', trainingSessionId: sessionId, trainingSessionProblemId: sessionProblemId,
     trainingRoundId: session.currentRoundId, ...io, isGlobalVisible: false,
-  }, { requestedBy: userId })
+  }, { requestedBy: String(userId) })
   await prisma.submission.update({ where: { id: submission.id }, data: { trainingElapsedSeconds: cumulativeTrainingElapsed(session) } })
   return submission
 }
-export async function syncTrainingEngineSubmission(input: { id: number; userId: string; trainingSessionId: string | null; trainingSessionProblemId: string | null; result: string | null; score: number | null }) {
+export async function syncTrainingEngineSubmission(input: { id: number; userId: number; trainingSessionId: number | null; trainingSessionProblemId: number | null; result: string | null; score: number | null }) {
   if (!input.trainingSessionId || !input.trainingSessionProblemId || !input.result) return
   await prisma.$transaction(async tx => {
     if (await tx.trainingSessionScoreEvent.findUnique({ where: { submissionId: input.id } })) return
@@ -1343,25 +1343,25 @@ export async function syncTrainingEngineSubmission(input: { id: number; userId: 
       update: { status: completed ? 'COMPLETED' : 'WORKING', attemptCount: { increment: 1 }, bestScore, bestVerdict: existing?.acAt ? existing.bestVerdict : accepted ? 'Accepted' : input.result, acAt: existing?.acAt || (accepted ? new Date() : null), lastSubmissionAt: new Date(), lastProgressAt: new Date() },
       create: { participantId: participant.id, sessionProblemId: input.trainingSessionProblemId!, status: completed ? 'COMPLETED' : 'WORKING', attemptCount: 1, bestScore, bestVerdict: accepted ? 'Accepted' : input.result, acAt: accepted ? new Date() : null, lastSubmissionAt: new Date(), lastProgressAt: new Date() },
     })
-    await tx.trainingSessionScoreEvent.create({ data: { sessionId: input.trainingSessionId!, participantId: participant.id, sessionProblemId: input.trainingSessionProblemId!, submissionId: input.id, score, verdict: input.result } })
-    await appendEvent(tx, input.trainingSessionId!, 'SUBMISSION_JUDGED', 'USER', input.userId, { sessionProblemId: input.trainingSessionProblemId, result: input.result, score })
+    await tx.trainingSessionScoreEvent.create({ data: { sessionId: String(input.trainingSessionId!), participantId: participant.id, sessionProblemId: input.trainingSessionProblemId!, submissionId: input.id, score, verdict: input.result } })
+    await appendEvent(tx, input.trainingSessionId!, 'SUBMISSION_JUDGED', 'USER', String(input.userId), { sessionProblemId: input.trainingSessionProblemId, result: input.result, score })
   })
 }
 
 type TrainingRankingSubmission = {
   id: number
-  userId: string
-  trainingSessionProblemId: string | null
-  trainingRoundId?: string | null
+  userId: number
+  trainingSessionProblemId: number | null
+  trainingRoundId?: number | null
   trainingElapsedSeconds: number | null
   language?: string
   createdAt: Date
   CurrentJudgeRun?: { status?: string | null; result?: string | null; score?: number | null } | null
 }
-export function calculateTrainingRankingMetrics(input: { format: string; effectiveProblemIds: Iterable<string>; submissions: TrainingRankingSubmission[]; userId: string }) {
+export function calculateTrainingRankingMetrics(input: { format: string; effectiveProblemIds: Iterable<number>; submissions: TrainingRankingSubmission[]; userId: number }) {
   const effective = new Set(input.effectiveProblemIds)
   const base = { completed: 0, total: effective.size, score: 0, attempts: 0, penaltyMinutes: 0 }
-  const history = (problemId: string) => input.submissions
+  const history = (problemId: number) => input.submissions
     .filter(item => item.userId === input.userId && item.trainingSessionProblemId === problemId && item.CurrentJudgeRun?.status === 'FINALIZED')
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id)
   if (input.format === 'OI' || input.format === 'IOI') {
@@ -1399,10 +1399,10 @@ function normalizedScore(submission: TrainingRankingSubmission) {
 
 export function calculateTrainingProblemCell(input: {
   format: string
-  stageId: string
-  problemId: string
+  stageId: number
+  problemId: number
   submissions: TrainingRankingSubmission[]
-  userId: string
+  userId: number
 }) {
   const all = input.submissions
     .filter(item => item.userId === input.userId && item.trainingSessionProblemId === input.problemId)
@@ -1448,10 +1448,10 @@ export function calculateTrainingProblemCell(input: {
 }
 
 async function rankingRows(
-  userId: string,
-  sessionId: string,
-  requestedStageId?: string,
-  requestedGroupId?: string,
+  userId: number,
+  sessionId: number,
+  requestedStageId?: number,
+  requestedGroupId?: number,
   options: { keyword?: string; page?: number; pageSize?: number } = {},
 ) {
   const session = await assertAccess(userId, sessionId)
@@ -1540,10 +1540,10 @@ async function rankingRows(
   }
 }
 export async function getTrainingPeerProgress(
-  userId: string,
-  sessionId: string,
-  stageOrQuery?: string | { stageId?: string; groupId?: string; keyword?: string; page?: number; pageSize?: number },
-  legacyGroupId?: string,
+  userId: number,
+  sessionId: number,
+  stageOrQuery?: number | { stageId?: number; groupId?: number; keyword?: string; page?: number; pageSize?: number },
+  legacyGroupId?: number,
 ) {
   const query = typeof stageOrQuery === 'object' && stageOrQuery !== null
     ? stageOrQuery
@@ -1552,10 +1552,10 @@ export async function getTrainingPeerProgress(
 }
 
 type TrainingSubmissionQuery = {
-  stageId: string
-  groupId: string
-  sessionProblemId?: string
-  userId?: string
+  stageId: number
+  groupId: number
+  sessionProblemId?: number
+  userId?: number
   keyword?: string
   result?: string
   language?: string
@@ -1564,7 +1564,7 @@ type TrainingSubmissionQuery = {
   pageSize?: number
 }
 
-async function resolveTrainingSubmissionScope(userId: string, sessionId: string, query: TrainingSubmissionQuery) {
+async function resolveTrainingSubmissionScope(userId: number, sessionId: number, query: TrainingSubmissionQuery) {
   const session = await assertAccess(userId, sessionId)
   const manager = await canManageSession(userId, session)
   const stage = session.Rounds.find(item => item.id === query.stageId)
@@ -1587,7 +1587,7 @@ async function resolveTrainingSubmissionScope(userId: string, sessionId: string,
   return { session, manager, stage, group, members, assignments, targetUserId }
 }
 
-export async function getTrainingSubmissions(userId: string, sessionId: string, query: TrainingSubmissionQuery) {
+export async function getTrainingSubmissions(userId: number, sessionId: number, query: TrainingSubmissionQuery) {
   const scope = await resolveTrainingSubmissionScope(userId, sessionId, query)
   const historyScope = query.historyScope === 'through-stage' ? 'through-stage' as const : 'stage' as const
   const allowedStages = historyScope === 'through-stage'
@@ -1632,7 +1632,7 @@ export async function getTrainingSubmissions(userId: string, sessionId: string, 
     include: { CurrentJudgeRun: { select: CURRENT_JUDGE_RUN_SELECT } },
   }) : []
   const returnedUserIds = [...new Set(rows.map(item => item.userId))]
-  const returnedProblemIds = [...new Set(rows.map(item => item.trainingSessionProblemId).filter((id): id is string => Boolean(id)))]
+  const returnedProblemIds = [...new Set(rows.map(item => item.trainingSessionProblemId).filter((id): id is number => Boolean(id)))]
   const histories = returnedUserIds.length && returnedProblemIds.length ? await prisma.submission.findMany({
     where: {
       trainingSessionId: sessionId,
@@ -1707,9 +1707,9 @@ export async function getTrainingSubmissions(userId: string, sessionId: string, 
   }
 }
 
-export async function getTrainingProblemSubmissions(userId: string, sessionId: string, query: TrainingSubmissionQuery & {
-  userId: string
-  sessionProblemId: string
+export async function getTrainingProblemSubmissions(userId: number, sessionId: number, query: TrainingSubmissionQuery & {
+  userId: number
+  sessionProblemId: number
 }) {
   const data = await getTrainingSubmissions(userId, sessionId, {
     ...query,
@@ -1730,10 +1730,10 @@ export async function getTrainingProblemSubmissions(userId: string, sessionId: s
   }
 }
 
-export async function getTrainingProblemNonSubmitters(userId: string, sessionId: string, query: {
-  stageId: string
-  groupId: string
-  sessionProblemId: string
+export async function getTrainingProblemNonSubmitters(userId: number, sessionId: number, query: {
+  stageId: number
+  groupId: number
+  sessionProblemId: number
   keyword?: string
   page?: number
   pageSize?: number
@@ -1775,7 +1775,7 @@ export async function getTrainingProblemNonSubmitters(userId: string, sessionId:
     pageCount,
   }
 }
-export async function getCoachDashboard(userId: string, sessionId: string) {
+export async function getCoachDashboard(userId: number, sessionId: number) {
   const session = await assertManage(userId, sessionId)
   const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
   if (!stage) return { session: summary(session), participants: [], summary: { total: 0, working: 0, completed: 0 } }
@@ -1832,14 +1832,14 @@ export async function getCoachDashboard(userId: string, sessionId: string) {
   })
   return { session: summary(session), participants: rows, summary: { total: rows.length, working: rows.filter(item => item.completed < item.total).length, completed: rows.filter(item => item.total > 0 && item.completed === item.total).length } }
 }
-export async function getTrainingReport(userId: string, sessionId: string) {
+export async function getTrainingReport(userId: number, sessionId: number) {
   const session = await assertManage(userId, sessionId)
   const groupChanges = await prisma.trainingSessionGroupChange.findMany({ where: { sessionId }, orderBy: { createdAt: 'asc' } })
   const latest = [...session.Rounds].reverse().find(stage => stage.Groups.length)
   const ranking = latest ? await rankingRows(userId, sessionId, latest.id, latest.Groups[0].id) : null
   return { session: summary(session), rounds: session.Rounds, groupChanges, ranking }
 }
-export async function listTrainingEvents(userId: string, sessionId: string, after: number) {
+export async function listTrainingEvents(userId: number, sessionId: number, after: number) {
   const session = await assertAccess(userId, sessionId)
   const events = await prisma.trainingSessionEvent.findMany({
     where: { sessionId, seq: { gt: Math.max(0, after) }, expiresAt: { gt: new Date() } },
@@ -1856,12 +1856,12 @@ export async function listTrainingEvents(userId: string, sessionId: string, afte
   const stageIds = new Set(stages.map((stage: any) => stage.id))
   const groupIds = new Set(stages.flatMap((stage: any) => stage.Groups.map((group: any) => group.id)))
   return events.filter(event => {
-    if (event.targetType === 'USER' && event.targetId !== userId) return false
-    if (event.targetType === 'GROUP' && (!event.targetId || !groupIds.has(event.targetId))) return false
+    if (event.targetType === 'USER' && event.targetId !== String(userId)) return false
+    if (event.targetType === 'GROUP' && (!event.targetId || !groupIds.has(Number(event.targetId)))) return false
     const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
       ? event.payload as Record<string, unknown>
       : null
-    const stageId = payload && typeof payload.stageId === 'string' ? payload.stageId : null
+    const stageId = payload && typeof payload.stageId === 'number' ? payload.stageId : null
     return !stageId || stageIds.has(stageId)
   })
 }

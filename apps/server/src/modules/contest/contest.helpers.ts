@@ -8,9 +8,9 @@ import { hasOrganizationCapability, hasTeamCapability, organizationRoleFromRoleK
 
 /** 按比赛所属组织解析参赛者展示名；不读取旧 Student/Teacher 档案。 */
 export async function getParticipantNames(
-  userIds: string[],
-  organizationId?: string
-): Promise<Map<string, { name: string; username: string; avatar: string | null; userType: 'teacher' | 'student' }>> {
+  userIds: number[],
+  organizationId?: number
+): Promise<Map<number, { name: string; username: string; avatar: string | null; userType: 'teacher' | 'student' }>> {
   if (userIds.length === 0) return new Map()
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
@@ -29,7 +29,7 @@ export async function getParticipantNames(
       TeacherProfile: { select: { name: true, avatar: true } }
     }
   })
-  const result = new Map<string, { name: string; username: string; avatar: string | null; userType: 'teacher' | 'student' }>()
+  const result = new Map<number, { name: string; username: string; avatar: string | null; userType: 'teacher' | 'student' }>()
   for (const membership of memberships) {
     const user = userMap.get(membership.userId)
     if (!user) continue
@@ -43,19 +43,19 @@ export async function getParticipantNames(
 }
 
 /** 获取用户在团队中的成员信息 */
-export async function getTeamMember(userId: string, teamId: string) {
+export async function getTeamMember(userId: number, teamId: number) {
   return prisma.teamMember.findFirst({
     where: { teamId, userId, status: 'active' }
   })
 }
 
 /** 检查是否是团队管理员 */
-export async function isTeamAdmin(userId: string, teamId: string): Promise<boolean> {
+export async function isTeamAdmin(userId: number, teamId: number): Promise<boolean> {
   return hasTeamCapability(userId, teamId, 'contest.manage')
 }
 
 /** 检查是否是团队成员 */
-export async function isTeamMember(userId: string, teamId: string): Promise<boolean> {
+export async function isTeamMember(userId: number, teamId: number): Promise<boolean> {
   const [user, team] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.team.findUnique({ where: { id: teamId }, select: { scope: true } }),
@@ -69,14 +69,14 @@ export async function isTeamMember(userId: string, teamId: string): Promise<bool
 }
 
 /** 检查是否是组织比赛管理员（可创建/管理校园比赛）。 */
-export async function isOrganizationContestAdmin(userId: string, organizationId: string, contestCreatedBy?: string): Promise<boolean> {
+export async function isOrganizationContestAdmin(userId: number, organizationId: number, contestCreatedBy?: number): Promise<boolean> {
   return hasOrganizationCapability(userId, organizationId, 'contest.manage', {
     resourceCreatedByUserId: contestCreatedBy,
   })
 }
 
 /** 检查是否是组织成员（可查看/参加校园比赛）。 */
-export async function isOrganizationMember(userId: string, organizationId: string): Promise<boolean> {
+export async function isOrganizationMember(userId: number, organizationId: number): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
   if (!user) return false
   if (user.role === 'super_admin' || user.role === 'platform_admin') return true
@@ -162,7 +162,7 @@ export async function resolveContestRouteIdentity(raw: string): Promise<ContestR
 export type ContestAccessMode = 'team' | 'organization' | 'platform' | null
 
 /** 判断比赛的访问模式（基于 teamId/organizationId） */
-export function getContestAccessMode(contest: { teamId: string | null; organizationId: string | null; scope?: string }): ContestAccessMode {
+export function getContestAccessMode(contest: { teamId: number | null; organizationId: number | null; scope?: string }): ContestAccessMode {
   if (contest.teamId) return 'team'
   if (contest.organizationId) return 'organization'
   if (contest.scope === 'platform') return 'platform'
@@ -171,8 +171,8 @@ export function getContestAccessMode(contest: { teamId: string | null; organizat
 
 /** 检查用户是否有权限访问比赛（统一入口） */
 export async function canAccessContest(
-  userId: string,
-  contest: { id: number; teamId: string | null; organizationId: string | null; createdBy?: string | null; scope?: string },
+  userId: number,
+  contest: { id: number; teamId: number | null; organizationId: number | null; createdBy?: string | number | null; scope?: string },
 ): Promise<boolean> {
   const mode = getContestAccessMode(contest)
   if (mode === 'platform') {
@@ -181,12 +181,12 @@ export async function canAccessContest(
   if (mode !== 'team' && mode !== 'organization') return false
   if (await canManageContest(userId, {
     ...contest,
-    createdBy: contest.createdBy || '',
+    createdBy: contest.createdBy || null,
   })) return true
   return Boolean(await prisma.contestParticipant.findFirst({
     where: {
       contestId: contest.id,
-      userId,
+      userId: String(userId),
       accessStatus: 'active',
       accessRevokedAt: null,
     },
@@ -196,14 +196,14 @@ export async function canAccessContest(
 
 /** 检查用户是否有权限管理比赛（统一入口） */
 export async function canManageContest(
-  userId: string,
-  contest: { teamId: string | null; organizationId: string | null; createdBy: string; scope?: string },
+  userId: number,
+  contest: { teamId: number | null; organizationId: number | null; createdBy: string | number | null; scope?: string },
 ): Promise<boolean> {
   const mode = getContestAccessMode(contest)
   if (mode === 'team') {
     return isTeamAdmin(userId, contest.teamId!)
   } else if (mode === 'organization') {
-    return isOrganizationContestAdmin(userId, contest.organizationId!, contest.createdBy)
+    return isOrganizationContestAdmin(userId, contest.organizationId!, contest.createdBy == null ? undefined : Number(contest.createdBy))
   } else if (mode === 'platform') {
     const user = await prisma.user.findFirst({ where: { id: userId, status: 'active' }, select: { role: true } })
     return Boolean(user && ['super_admin', 'platform_admin'].includes(user.role))
@@ -212,7 +212,7 @@ export async function canManageContest(
 }
 
 /** 按比赛所属组织或团队确定用户类型，避免从全局账号角色推断校园身份。 */
-export async function getUserTypeForContest(userId: string, contestId: number): Promise<'teacher' | 'student'> {
+export async function getUserTypeForContest(userId: number, contestId: number): Promise<'teacher' | 'student'> {
   const [user, contest] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.contest.findUnique({
@@ -269,8 +269,8 @@ export function parseContestId(raw: string): number {
 
 /** 检查比赛是否已开始（非管理员在 upcoming 时拒绝访问） */
 export async function requireContestStarted(
-  contest: { id: number; status: string; startTime: Date; endTime: Date; teamId: string | null; organizationId: string | null; createdBy: string; scope?: string },
-  userId: string,
+  contest: { id: number; status: string; startTime: Date; endTime: Date; teamId: number | null; organizationId: number | null; createdBy: string; scope?: string },
+  userId: number,
 ): Promise<string | null> {
   let status = contest.status
   if (status !== 'finished') {
@@ -286,7 +286,7 @@ export async function requireContestStarted(
   if (mode === 'team' && contest.teamId) {
     if (await isTeamAdmin(userId, contest.teamId)) return null
   } else if (mode === 'organization' && contest.organizationId) {
-    if (await isOrganizationContestAdmin(userId, contest.organizationId, contest.createdBy)) return null
+    if (await isOrganizationContestAdmin(userId, contest.organizationId, Number(contest.createdBy))) return null
   } else if (mode === 'platform') {
     if (await canManageContest(userId, contest)) return null
   }

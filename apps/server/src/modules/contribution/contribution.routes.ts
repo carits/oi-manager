@@ -18,7 +18,7 @@ export const contributionRouter = Router()
 export const platformContributionRouter = Router()
 
 function requireOrganization(req: any, res: any) {
-  const organizationId = String(req.params.organizationId || '')
+  const organizationId = Number(req.params.organizationId || 0)
   if (!hasOrganizationContext(req.user, organizationId)) {
     res.status(403).json({ success: false, message: '无权访问该校园的贡献排名' })
     return false
@@ -32,13 +32,13 @@ contributionRouter.get('/me/summary', asyncHandler(async (req, res) => {
 
 contributionRouter.get('/me/tasks', authenticate, asyncHandler(async (req, res) => {
   const query = parseContractQuery(ContributionContracts.tasks, req.query)
-  sendContractData(res, ContributionContracts.tasks, await listMyContributionTasks(req.user!.userId, query))
+  sendContractData(res, ContributionContracts.tasks, await listMyContributionTasks(String(req.user!.userId), query))
 }))
 
 contributionRouter.get('/me/tasks/:kind/:id', authenticate, asyncHandler(async (req, res) => {
   const kind = req.params.kind
   if (kind !== 'generation' && kind !== 'hack') return res.status(404).json({ success: false, message: '贡献任务不存在' })
-  const task = await getMyContributionTask(req.user!.userId, kind, req.params.id)
+  const task = await getMyContributionTask(String(req.user!.userId), kind, req.params.id)
   if (!task) return res.status(404).json({ success: false, message: '贡献任务不存在' })
   sendContractData(res, ContributionContracts.taskDetail, task)
 }))
@@ -58,12 +58,12 @@ contributionRouter.get('/rankings/users', asyncHandler(async (req, res) => {
 contributionRouter.get('/organizations/:organizationId/rankings', asyncHandler(async (req, res) => {
   if (!requireOrganization(req, res)) return
   const query = parseContractQuery(ContributionContracts.organizationRanking, req.query)
-  sendContractData(res, ContributionContracts.organizationRanking, await listContributionRanking(req.params.organizationId, query))
+  sendContractData(res, ContributionContracts.organizationRanking, await listContributionRanking(Number(req.params.organizationId), query))
 }))
 
 contributionRouter.get('/organizations/:organizationId/events', asyncHandler(async (req, res) => {
   if (!requireOrganization(req, res)) return
-  sendContractData(res, ContributionContracts.organizationEvents, await listOrganizationContributionEvents(req.params.organizationId))
+  sendContractData(res, ContributionContracts.organizationEvents, await listOrganizationContributionEvents(Number(req.params.organizationId)))
 }))
 
 contributionRouter.get('/platform', asyncHandler(async (req, res) => {
@@ -98,7 +98,7 @@ platformContributionRouter.get('/', asyncHandler(async (req, res) => {
 }))
 platformContributionRouter.get('/:id', authenticate, asyncHandler(async (req, res) => {
   if (!isPlatformAdministrator(req.user)) return res.status(403).json({ success: false, message: '仅平台管理员可查看贡献审计入口' })
-  const page = await listContributionAudit(undefined, { page: 1, pageSize: 1, skip: 0 }, req.params.id)
+  const page = await listContributionAudit(undefined, { page: 1, pageSize: 1, skip: 0 }, Number(req.params.id))
   const item = page.items[0]
   if (!item) return res.status(404).json({ success: false, message: '贡献记录不存在' })
   sendContractData(res, ContributionContracts.auditDetail, item)
@@ -107,14 +107,14 @@ platformContributionRouter.get('/:id/evidence', asyncHandler(async (req, res) =>
   if (!isPlatformAdministrator(req.user)) return res.status(403).json({ success: false, message: '仅平台管理员可查看贡献审计证据' })
   try {
     const query = parseContractQuery(ContributionContracts.evidence, req.query)
-    sendContractData(res, ContributionContracts.evidence, await getContributionEvidence(req.params.id, query.kind))
+    sendContractData(res, ContributionContracts.evidence, await getContributionEvidence(Number(req.params.id), query.kind))
   }
   catch (error) {
     if (error instanceof ContributionRewardError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
     throw error
   }
 }))
-platformContributionRouter.post('/:id/accept', decision(ContributionContracts.accept, req => acceptContribution(req.user.userId, req.params.id)))
-platformContributionRouter.post('/:id/reject', decision(ContributionContracts.reject, (req, body) => rejectContribution(req.user.userId, req.params.id, body.reason || '')))
-platformContributionRouter.post('/:id/revoke', decision(ContributionContracts.revoke, (req, body) => revokeContribution(req.user.userId, req.params.id, body.reason || '')))
-platformContributionRouter.post('/:id/retry-reward', decision(ContributionContracts.retryReward, req => retryContributionReward(req.user.userId, req.params.id)))
+platformContributionRouter.post('/:id/accept', decision(ContributionContracts.accept, req => acceptContribution(req.user.userId, Number(req.params.id))))
+platformContributionRouter.post('/:id/reject', decision(ContributionContracts.reject, (req, body) => rejectContribution(req.user.userId, Number(req.params.id), body.reason || '')))
+platformContributionRouter.post('/:id/revoke', decision(ContributionContracts.revoke, (req, body) => revokeContribution(req.user.userId, Number(req.params.id), body.reason || '')))
+platformContributionRouter.post('/:id/retry-reward', decision(ContributionContracts.retryReward, req => retryContributionReward(req.user.userId, Number(req.params.id))))

@@ -2,7 +2,7 @@ import { DataMarketContracts, ProblemContracts, type EndpointBody } from '@oi-ma
 import apiClient from '@/lib/apiClient'
 
 export type DataMarketProblem = { id: string; problemId: string; title: string; platform: string }
-export type DataMarketSlot = { problemId: string; slot: 'STABLE' | 'EVOLVING'; graphHash: string; mode: string; fencingToken: number }
+export type DataMarketSlot = { problemId: number; slot: 'STABLE' | 'EVOLVING'; graphHash: string; mode: string; fencingToken: number }
 export type DataMarketQuality = { id: string; slot: 'STABLE' | 'EVOLVING'; graphHash: string; overallScore: number | null; qualityStatus: string; criticalIssueCount: number }
 export type DataMarketContest = { id: string | number; title?: string; name?: string; status?: string }
 

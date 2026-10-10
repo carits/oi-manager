@@ -175,10 +175,10 @@ export function ContestRankTable({
       problems={rankProblems}
       rows={rows}
       onOpenCell={(row, problem) => onOpenSubmissions?.({
-        userId: row.user.id,
+        userId: String(row.user.id),
         userName: row.user.displayName,
         username: row.user.username,
-        contestProblemId: problem.id,
+        contestProblemId: String(problem.id),
         problemAlias: problem.alias || problem.title,
       })}
     />

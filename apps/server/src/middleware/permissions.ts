@@ -12,9 +12,9 @@ import {
   resolveOrganizationAuthorization,
 } from '../modules/authorization/capabilities'
 
-function logPermissionDenied(req: AuthRequest, action: string, resourceType: string, resourceId: string, reason?: string): void {
+function logPermissionDenied(req: AuthRequest, action: string, resourceType: string, resourceId: string | number, reason?: string): void {
   logger.security('permission_denied', {
-    userId: req.user?.userId,
+    userId: req.user?.userId == null ? undefined : String(req.user.userId),
     role: req.user?.accountRole,
     action: 'access_resource',
     metadata: { resourceType, resourceId, attemptedAction: action, reason }
@@ -30,7 +30,7 @@ async function getActiveMembership(req: AuthRequest) {
   })
 }
 
-async function findStudentProfile(req: AuthRequest, profileId: string) {
+async function findStudentProfile(req: AuthRequest, profileId: number) {
   if (!req.user?.organizationId) return null
   return prisma.organizationStudentProfile.findFirst({
     where: {
@@ -52,7 +52,7 @@ async function findTeacherProfile(req: AuthRequest, profileId: string) {
   })
 }
 
-export async function canViewStudent(req: AuthRequest, profileId: string): Promise<boolean> {
+export async function canViewStudent(req: AuthRequest, profileId: number): Promise<boolean> {
   if (!req.user) return false
   if (!isPersonalContextForTeams(req.user) && ['super_admin', 'platform_admin'].includes(getAccountRole(req.user)!)) return true
   const student = await findStudentProfile(req, profileId)
@@ -67,7 +67,7 @@ export async function canViewStudent(req: AuthRequest, profileId: string): Promi
   return hasAccess
 }
 
-export async function canManageStudent(req: AuthRequest, profileId: string): Promise<boolean> {
+export async function canManageStudent(req: AuthRequest, profileId: number): Promise<boolean> {
   if (!req.user) return false
   if (!isPersonalContextForTeams(req.user) && getAccountRole(req.user) === 'super_admin') return true
   const student = await findStudentProfile(req, profileId)
@@ -115,7 +115,7 @@ export async function canManageTeacher(req: AuthRequest, profileId: string): Pro
   return hasAccess
 }
 
-export async function canViewTeam(req: AuthRequest, teamId: string): Promise<boolean> {
+export async function canViewTeam(req: AuthRequest, teamId: number): Promise<boolean> {
   const accountRole = getAccountRole(req.user)
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -138,7 +138,7 @@ export async function canViewTeam(req: AuthRequest, teamId: string): Promise<boo
   return hasAccess
 }
 
-export async function canManageTeam(req: AuthRequest, teamId: string): Promise<boolean> {
+export async function canManageTeam(req: AuthRequest, teamId: number): Promise<boolean> {
   const accountRole = getAccountRole(req.user)
   const team = await prisma.team.findUnique({ where: { id: teamId }, select: { scope: true, organizationId: true } })
   const expectedScope = isPersonalContextForTeams(req.user) ? 'personal' : 'campus'
@@ -153,7 +153,7 @@ export async function canManageTeam(req: AuthRequest, teamId: string): Promise<b
   return hasAccess
 }
 
-export async function getTeamMemberRole(teamId: string, userId: string): Promise<'owner' | 'admin' | 'member' | null> {
+export async function getTeamMemberRole(teamId: number, userId: number): Promise<'owner' | 'admin' | 'member' | null> {
   const member = await prisma.teamMember.findFirst({ where: { teamId, userId, status: 'active' } })
   return member?.role as 'owner' | 'admin' | 'member' | null || null
 }

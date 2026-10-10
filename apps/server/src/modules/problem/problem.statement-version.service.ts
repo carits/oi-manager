@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import { prisma } from '../../prisma'
 import { fileService } from '../../lib/storage'
 
@@ -11,7 +10,7 @@ export function normalizeStatementName(value: unknown) {
   return { name, nameKey: name.toLocaleLowerCase('zh-CN') }
 }
 
-export function serializeStatementVersion(item: any, currentUserId: string) {
+export function serializeStatementVersion(item: any, currentUserId: number) {
   return {
     id: item.id,
     name: item.name,
@@ -33,7 +32,7 @@ export function serializeStatementVersion(item: any, currentUserId: string) {
   }
 }
 
-export async function accessibleStatementVersion(id: string, userId: string) {
+export async function accessibleStatementVersion(id: number, userId: number) {
   const item = await prisma.userProblemContent.findFirst({
     where: { id, kind: 'statement', deletedAt: null, OR: [{ userId }, { visibility: 'public' }] },
     include: { User: { select: { username: true } } },
@@ -45,7 +44,7 @@ function managedFileId(url: string | null | undefined) {
   return url?.match(/\/api\/files\/([^/?#]+)\/(?:download|public)/)?.[1] || null
 }
 
-async function copyFile(fileId: string, ownerId: string) {
+async function copyFile(fileId: number, ownerId: string) {
   const source = await fileService.download(fileId)
   return fileService.upload(source.buffer, {
     category: 'pdf', ownerType: 'user', ownerId,
@@ -54,8 +53,8 @@ async function copyFile(fileId: string, ownerId: string) {
 }
 
 export async function resolveStatementSource(input: {
-  problemId: string
-  userId: string
+  problemId: number
+  userId: number
   sourceType: 'canonical' | 'user' | 'blank'
   sourceId?: string | null
 }) {
@@ -65,7 +64,7 @@ export async function resolveStatementSource(input: {
   }
   if (input.sourceType === 'user') {
     if (!input.sourceId) throw new Error('请选择来源题面')
-    const source = await accessibleStatementVersion(input.sourceId, input.userId)
+    const source = await accessibleStatementVersion(Number(input.sourceId), input.userId)
     if (!source || source.problemId !== input.problemId) throw new Error('来源题面不存在或不可访问')
     return {
       content: source.content || '', fileId: source.fileId, format: source.format, language: source.language || 'zh',
@@ -91,8 +90,8 @@ export async function resolveStatementSource(input: {
 }
 
 export async function createStatementVersion(input: {
-  problemId: string
-  userId: string
+  problemId: number
+  userId: number
   name: unknown
   language?: string | null
   visibility?: string
@@ -108,29 +107,28 @@ export async function createStatementVersion(input: {
   })
   if (duplicate) throw Object.assign(new Error('同名题面已经存在'), { code: 'P2002' })
   const source = await resolveStatementSource(input)
-  const id = crypto.randomUUID()
   let fileId: string | null = null
   // 空白版本没有可复制的 PDF；必须先创建 Markdown，再由专用上传接口切换为 PDF。
   const format = source.format === 'pdf' && source.fileId ? 'pdf' : 'markdown'
-  if (format === 'pdf' && source.fileId) fileId = (await copyFile(source.fileId, input.userId)).id
+  if (format === 'pdf' && source.fileId) fileId = String((await copyFile(Number(source.fileId), String(input.userId))).id)
   try {
     return await prisma.userProblemContent.create({
       data: {
-        id, problemId: input.problemId, userId: input.userId, kind: 'statement', name, nameKey,
+        problemId: input.problemId, userId: input.userId, kind: 'statement', name, nameKey,
         title: source.title, language: input.language || source.language, format,
         content: format === 'markdown' ? source.content : null, fileId,
-        visibility: input.visibility || 'private', sourceType: input.sourceType, sourceId: source.sourceId,
+        visibility: input.visibility || 'private', sourceType: input.sourceType, sourceId: source.sourceId == null ? null : String(source.sourceId),
         sourceNameSnapshot: source.sourceName, sourceAuthorSnapshot: source.sourceAuthor,
       },
       include: { User: { select: { username: true } } },
     })
   } catch (error) {
-    if (fileId) await fileService.softDelete(fileId)
+    if (fileId) await fileService.softDelete(Number(fileId))
     throw error
   }
 }
 
-export async function updateStatementMetadata(problemId: string, id: string, userId: string, input: any) {
+export async function updateStatementMetadata(problemId: number, id: number, userId: number, input: any) {
   const current = await prisma.userProblemContent.findFirst({ where: { id, problemId, userId, kind: 'statement', deletedAt: null } })
   if (!current) throw new Error('题面版本不存在')
   const name = input.name === undefined ? { name: current.name!, nameKey: current.nameKey! } : normalizeStatementName(input.name)
@@ -142,7 +140,7 @@ export async function updateStatementMetadata(problemId: string, id: string, use
   })
 }
 
-export async function updateStatementMarkdown(problemId: string, id: string, userId: string, content: string, title?: string | null) {
+export async function updateStatementMarkdown(problemId: number, id: number, userId: number, content: string, title?: string | null) {
   const current = await prisma.userProblemContent.findFirst({ where: { id, problemId, userId, kind: 'statement', deletedAt: null } })
   if (!current) throw new Error('题面版本不存在')
   if (!content.trim()) throw new Error('题面内容不能为空')
@@ -151,6 +149,6 @@ export async function updateStatementMarkdown(problemId: string, id: string, use
     where: { id }, data: { format: 'markdown', content, title: title?.trim() || current.title, fileId: null },
     include: { User: { select: { username: true } } },
   })
-  if (current.fileId) await fileService.softDelete(current.fileId)
+  if (current.fileId) await fileService.softDelete(Number(current.fileId))
   return updated
 }

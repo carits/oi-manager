@@ -186,7 +186,7 @@ export function createApplication(options: ApplicationOptions = {}) {
 
     logger.error('unhandled_error', err, {
       requestId: req.requestId,
-      userId: req.user?.userId,
+      userId: req.user?.userId == null ? undefined : String(req.user.userId),
       accountRole: req.user?.accountRole,
       organizationRole: req.user?.organizationRole,
       organizationId: req.user?.organizationId,

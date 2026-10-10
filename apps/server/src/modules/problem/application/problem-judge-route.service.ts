@@ -31,7 +31,7 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
   throw new ProblemJudgeRouteError(statusCode, code, message, data)
 }
 
-async function requireManageableProblem(user: JwtPayload, problemId: string) {
+async function requireManageableProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canModifyProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
@@ -39,7 +39,7 @@ async function requireManageableProblem(user: JwtPayload, problemId: string) {
   return problem
 }
 
-export async function listProblemCheckers(user: JwtPayload, problemId: string) {
+export async function listProblemCheckers(user: JwtPayload, problemId: number) {
   const problem = await requireManageableProblem(user, problemId)
   return prisma.problemChecker.findMany({
     where: { problemId: problem.id },
@@ -49,7 +49,7 @@ export async function listProblemCheckers(user: JwtPayload, problemId: string) {
 
 export async function getProblemCheckerDownload(
   user: JwtPayload,
-  problemId: string,
+  problemId: number,
   requestedName: string,
 ) {
   const problem = await requireManageableProblem(user, problemId)
@@ -59,21 +59,21 @@ export async function getProblemCheckerDownload(
     where: { problemId: problem.id, fileName },
   })
   if (!file) fail(404, 'CHECKER_NOT_FOUND', '文件不存在')
-  const download = resolveCheckerDownload(problem.id, fileName)
+  const download = resolveCheckerDownload(String(problem.id), fileName)
   if (!download) fail(404, 'CHECKER_NOT_FOUND', '文件不存在')
   return download
 }
 
 export async function uploadProblemChecker(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   file?: Express.Multer.File
 }) {
   const problem = await requireManageableProblem(input.user, input.problemId)
   if (!input.file) fail(400, 'CHECKER_FILE_REQUIRED', '请选择文件')
   let installation
   try {
-    installation = prepareCheckerInstallation(problem.id, input.file)
+    installation = prepareCheckerInstallation(String(problem.id), input.file)
   } catch (error) {
     fail(
       400,
@@ -111,7 +111,7 @@ export async function uploadProblemChecker(input: {
 
 export async function deleteProblemChecker(
   user: JwtPayload,
-  problemId: string,
+  problemId: number,
   checkerId: string,
 ) {
   const problem = await requireManageableProblem(user, problemId)
@@ -119,7 +119,7 @@ export async function deleteProblemChecker(
     where: { id: checkerId, problemId: problem.id },
   })
   if (!file) fail(404, 'CHECKER_NOT_FOUND', '文件不存在')
-  const removal = prepareCheckerRemoval(problem.id, file.fileName)
+  const removal = prepareCheckerRemoval(String(problem.id), file.fileName)
   try {
     await prisma.problemChecker.delete({ where: { id: file.id } })
     removal.commit()
@@ -129,7 +129,7 @@ export async function deleteProblemChecker(
   }
 }
 
-export async function getProblemJudgeConfig(user: JwtPayload, problemId: string) {
+export async function getProblemJudgeConfig(user: JwtPayload, problemId: number) {
   const problem = await requireManageableProblem(user, problemId)
   let config = null
   if (problem.judgeConfig) {
@@ -182,7 +182,7 @@ function inferExistingMode(problem: any, yaml: typeof import('js-yaml')): 'acm' 
 
 export async function saveProblemJudgeConfig(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   body: any
 }) {
   const existingProblem = await prisma.problem.findUnique({
@@ -247,7 +247,7 @@ export async function saveProblemJudgeConfig(input: {
         expectedFencingToken: stable?.fencingToken ?? 0,
         source: stable ? 'admin_edit' : 'initial',
         sourceId: input.body.requestId,
-        requestedBy: input.user.userId,
+        requestedBy: String(input.user.userId),
         baseConfigText: baseConfig,
         spec,
       })
@@ -285,9 +285,9 @@ export async function saveProblemJudgeConfig(input: {
   }
 
   logger.audit('judge_config_updated', {
-    userId: input.user.userId,
+    userId: String(input.user.userId),
     action: 'update_judge_config',
-    target: existingProblem.id,
+    target: String(existingProblem.id),
     metadata: { problemType, timeLimit, memoryLimit, mode: requestedMode, mutation },
   })
   const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } }, select: { fencingToken: true } })

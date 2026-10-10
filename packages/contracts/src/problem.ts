@@ -93,10 +93,10 @@ export const ProblemEditorDetailSchema = z.object({
 }).passthrough();
 
 export const ProblemMutationResultSchema = z.object({
-  id: z.string(), updatedAt: DateTimeWireSchema, platform: z.string(), problemId: z.string(),
+  id: z.number().int().positive(), updatedAt: DateTimeWireSchema, platform: z.string(), problemId: z.string(),
 }).passthrough();
 export const ProblemSchoolCopyResultSchema = z.object({
-  problem: z.object({ id: z.string() }).passthrough(),
+  problem: z.object({ id: z.number().int().positive() }).passthrough(),
   skippedFiles: z.array(z.string()),
 });
 
@@ -575,7 +575,7 @@ export const ProblemSummaryAfterJudgeSaveSchema = z.object({
     expectedFencingToken: z.number().int().nonnegative().nullable(),
   }),
   updatedAt: DateTimeWireSchema,
-  id: z.string(),
+  id: z.number().int().positive(),
   problemType: z.string(),
   timeLimit: z.number().nullable(),
   memoryLimit: z.number().nullable(),
@@ -609,7 +609,7 @@ export const ProblemTestdataSchema = z.object({
 
 export const ProblemTestSetSlotSchema = z.object({
   caseCount: z.number().int().nonnegative().optional(), subtaskCount: z.number().int().nonnegative().optional(),
-  problemId: z.string(),
+  problemId: z.number().int().positive(),
   slot: z.enum(["STABLE", "EVOLVING"]),
   mode: z.enum(["acm", "oi"]),
   source: z.string(),
@@ -627,7 +627,7 @@ export const ProblemTestSetSlotListSchema = z.object({
 
 export const ProblemTestSetWriterSchema = z.object({
   id: z.string(),
-  problemId: z.string(),
+  problemId: z.number().int().positive(),
   slot: z.enum(["STABLE", "EVOLVING"]),
   sourceType: z.string(),
   status: z.enum(["QUEUED", "REPLICATING", "DRAINING", "APPLYING", "SUCCEEDED", "FAILED", "CANCELLED"]),
@@ -643,7 +643,7 @@ export const ProblemTestSetPromotionJobSchema = z.object({
   qualityJobId: z.string().nullable().optional(), qualitySnapshotId: z.string().nullable().optional(),
   writerId: z.string().nullable().optional(), writerStatus: z.string().nullable().optional(),
   id: z.string(),
-  problemId: z.string(),
+  problemId: z.number().int().positive(),
   status: z.string(),
   evolvingGraphHash: z.string(),
   evolvingFencingToken: z.number().int().nonnegative(),

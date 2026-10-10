@@ -16,10 +16,10 @@ export class WorkspaceError extends Error {
 }
 
 export interface WorkspaceActor {
-  userId: string
+  userId: number
   accountRole: string
-  organizationId?: string | null
-  organizationMembershipId?: string | null
+  organizationId?: number | null
+  organizationMembershipId?: number | null
 }
 
 function modulesForRole(role: string) {
@@ -80,11 +80,11 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
   return [...organizations, personal]
 }
 
-export async function inviteOrganizationMember(actor: WorkspaceActor, organizationId: string, body: any) {
+export async function inviteOrganizationMember(actor: WorkspaceActor, organizationId: number, body: any) {
   return createOrganizationInvitation(actor, organizationId, body || {})
 }
 
-export async function respondToOrganizationInvitation(actor: WorkspaceActor, invitationId: string, action: string) {
+export async function respondToOrganizationInvitation(actor: WorkspaceActor, invitationId: number, action: string) {
   const accept = action === 'accept'
   if (!accept && action !== 'reject') throw new WorkspaceError(400, '无效操作')
   await respondToInvitation(actor, invitationId, accept ? 'accept' : 'decline')

@@ -182,7 +182,7 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
       requesterId: userId,
       isAdmin: isAdminUser,
       filters: {
-        userId: filterUserId, problemId: filterProblemId, username: filterUsername,
+        userId: filterUserId ? Number(filterUserId) : undefined, problemId: filterProblemId || undefined, username: filterUsername,
         result: filterResult, language: filterLanguage,
       },
       pagination: { skip, pageSize: pageSizeNum },
@@ -196,17 +196,17 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
     const contestProblemByProblemId = new Map<string, typeof contestProblems[number]>()
     for (const contestProblem of contestProblems) {
       if (contestProblem.Problem?.problemId) contestProblemByProblemId.set(contestProblem.Problem.problemId, contestProblem)
-      if (contestProblem.problemId) contestProblemByProblemId.set(contestProblem.problemId, contestProblem)
+      if (contestProblem.problemId) contestProblemByProblemId.set(String(contestProblem.problemId), contestProblem)
     }
 
     const avatarMap = new Map(users.map(user => [user.id, user.avatar]))
-    const usernameMap = new Map<string, string>(users.map(u => [u.id, u.username] as [string, string]))
-    const nameMap = new Map<string, string>(memberships.map((membership) => [
+    const usernameMap = new Map<number, string>(users.map(u => [u.id, u.username] as [number, string]))
+    const nameMap = new Map<number, string>(memberships.map((membership) => [
       membership.userId,
       (membership.memberRole === 'teacher' || membership.memberRole === 'school_principal'
         ? membership.TeacherProfile?.name
         : membership.StudentProfile?.name) || usernameMap.get(membership.userId) || '未知'
-    ] as [string, string]))
+    ] as [number, string]))
 
     // OI 赛制：赛中非管理员隐藏评测结果
     const now = Date.now()
@@ -307,8 +307,8 @@ contestSubmissionsRouter.get('/contests/:id/rejudge/preview', authenticate, asyn
     const where = await buildRejudgeTarget({
       contest,
       scopeType,
-      contestProblemId: query.contestProblemId || '',
-      userId: query.userId || '',
+      contestProblemId: query.contestProblemId ? Number(query.contestProblemId) : undefined,
+      userId: query.userId ? Number(query.userId) : undefined,
     })
     if (!where) return res.status(404).json({ success: false, message: '题目不属于当前比赛' })
     const { matchedCount, inProgressCount } = await previewRejudgeTarget(where)
@@ -337,8 +337,8 @@ contestSubmissionsRouter.post('/contests/:id/rejudge', authenticate, asyncHandle
     const baseWhere = await buildRejudgeTarget({
       contest,
       scopeType,
-      contestProblemId: scope.type === 'all' ? undefined : scope.contestProblemId,
-      userId: scope.type === 'user_problem' ? scope.userId : undefined,
+      contestProblemId: scope.type === 'all' ? undefined : Number(scope.contestProblemId),
+      userId: scope.type === 'user_problem' ? Number(scope.userId) : undefined,
     })
     if (!baseWhere) return res.status(404).json({ success: false, message: '题目不属于当前比赛' })
     // Snapshot the target IDs before mutating them. Running the count and update
@@ -349,7 +349,7 @@ contestSubmissionsRouter.post('/contests/:id/rejudge', authenticate, asyncHandle
     try {
       batchResult = await createRejudgeBatch({
         submissionIds: candidates.map(item => item.id),
-        requestedBy: userId,
+        requestedBy: String(userId),
         contestId: contest.canonicalContestId,
         scopeType,
         scopePayload: scope,

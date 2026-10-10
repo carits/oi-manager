@@ -27,7 +27,7 @@ contestHackSyncRouter.get('/contests/:id/problems/:contestProblemId/test-set-upd
   try {
     const data = await previewContestStableSnapshot(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
     )
     return sendContractData(res, ContestContracts.testSetUpdatePreview, data)
@@ -41,7 +41,7 @@ contestHackSyncRouter.post('/contests/:id/problems/:contestProblemId/test-set-up
     const body = parseContractBody(ContestContracts.testSetUpdate, req.body)
     const result = await refreshContestStableSnapshot({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
     })
     if (!result.updated) {

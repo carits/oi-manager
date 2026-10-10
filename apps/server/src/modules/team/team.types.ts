@@ -25,8 +25,8 @@ export type TeamScope = 'campus' | 'personal'
 /** 团队成员基础信息 */
 export interface TeamMemberBase {
   id: string
-  teamId: string
-  userId: string
+  teamId: number
+  userId: number
   userType: MemberType
   role: MemberRole
   status: MemberStatus
@@ -36,12 +36,12 @@ export interface TeamMemberBase {
 
 /** 团队基础信息 */
 export interface TeamBase {
-  id: string
+  id: number
   name: string
   avatar: string | null
   description: string | null
   announcement: string | null
-  organizationId: string | null
+  organizationId: number | null
   scope: TeamScope
   isPublic: boolean
   createdAt: Date
@@ -50,7 +50,7 @@ export interface TeamBase {
 
 /** 学校基础信息 */
 export interface SchoolBase {
-  id: string
+  id: number
   name: string
   educationSystem?: string | null
   schoolType?: string | null
@@ -60,7 +60,7 @@ export interface SchoolBase {
 
 /** 创建团队 DTO */
 export interface CreateTeamDTO {
-  id?: string
+  id?: number
   name: string
   description?: string
   isPublic?: boolean
@@ -75,14 +75,14 @@ export interface UpdateTeamDTO {
 
 /** 邀请成员 DTO */
 export interface InviteMembersDTO {
-  members?: Array<{ userId: string; userType: MemberType; role?: MemberRole }>
+  members?: Array<{ userId: number; userType: MemberType; role?: MemberRole }>
   usernames?: string[]
   role?: MemberRole
 }
 
 /** 转移团队 DTO */
 export interface TransferTeamDTO {
-  newOwnerId: string
+  newOwnerId: number
   newOwnerType: MemberType
 }
 
@@ -93,7 +93,7 @@ export interface JoinRequestDTO {
 
 /** 添加管理员 DTO */
 export interface AddAdminDTO {
-  memberId: string
+  memberId: number
   memberType: MemberType
 }
 
@@ -106,7 +106,7 @@ export interface RemoveMemberQuery {
 
 /** 团队列表查询参数 */
 export interface TeamListQuery {
-  organizationId?: string
+  organizationId?: number
   page?: number
   pageSize?: number
   view?: string
@@ -127,7 +127,7 @@ export interface RequestActionQuery {
 
 /** 成员详情 */
 export interface MemberDetails {
-  id: string
+  id: number
   name: string
   avatar: string | null
   username: string
@@ -140,7 +140,7 @@ export interface MemberDetails {
 
 /** 团队列表项 */
 export interface TeamListItem {
-  id: string
+  id: number
   name: string
   avatar: string | null
   description: string | null
@@ -149,7 +149,7 @@ export interface TeamListItem {
   createdAt: Date
   school: SchoolBase
   owner: {
-    id: string
+    id: number
     name: string
   }
   _count?: {
@@ -163,7 +163,7 @@ export interface TeamListItem {
 
 /** 团队详情 */
 export interface TeamDetail {
-  id: string
+  id: number
   name: string
   avatar: string | null
   description: string | null
@@ -182,7 +182,7 @@ export interface TeamDetail {
 /** 邀请列表项 */
 export interface InvitationItem {
   id: string
-  teamId: string
+  teamId: number
   teamName: string
   teamAvatar: string | null
   schoolName: string
@@ -216,10 +216,10 @@ export interface JoinRequestItem {
 
 /** 邀请成员结果 */
 export interface InviteMembersResult {
-  invited: string[]
+  invited: number[]
   notFound: string[]
-  notSameSchool: string[]
-  alreadyMember: string[]
+  notSameSchool: number[]
+  alreadyMember: number[]
 }
 
 // ==================== 权限相关类型 ====================
@@ -292,9 +292,9 @@ export const TeamErrorMessages: Record<TeamErrorCode, { status: number; message:
 
 /** 用户身份信息 */
 export interface UserIdentity {
-  userId: string
+  userId: number
   userType: MemberType
-  organizationId: string | null
+  organizationId: number | null
 }
 
 /** 从 JWT Payload 提取用户身份 */
@@ -314,7 +314,7 @@ export function extractUserIdentity(user: JwtPayload): UserIdentity | null {
 }
 
 /** 获取用户身份（带类型保护） */
-export function getUserIdentity(user: JwtPayload): { id: string; type: MemberType } | null {
+export function getUserIdentity(user: JwtPayload): { id: number; type: MemberType } | null {
   const type = !user.organizationId
     ? 'user'
     : user.organizationRole === 'student' ? 'student' : 'teacher'

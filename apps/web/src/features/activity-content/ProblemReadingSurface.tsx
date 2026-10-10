@@ -8,7 +8,7 @@ import type { ActivityMetadataItem } from './model'
 import styles from './ActivityContent.module.css'
 
 export type ActivityStatement = {
-  id: string
+  id: string | number
   label: string
   detail?: string
   format: 'markdown' | 'pdf'
@@ -69,8 +69,8 @@ export function ProblemReadingSurface({
   source?: ActivityMetadataItem
   metadata?: ActivityMetadataItem[]
   statements: ActivityStatement[]
-  selectedStatementId?: string | null
-  onSelectStatement: (id: string) => void
+  selectedStatementId?: string | number | null
+  onSelectStatement: (id: string | number) => void
   resourceUrl?: (url: string) => string
   contentState?: ReactNode
   documentActions?: (statement: ActivityStatement) => ReactNode

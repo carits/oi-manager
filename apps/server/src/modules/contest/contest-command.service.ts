@@ -20,8 +20,8 @@ export class ContestRejudgeBarrierError extends Error {
 }
 
 export interface CreateContestInput {
-  teamId: string | null
-  organizationId: string | null
+  teamId: number | null
+  organizationId: number | null
   scope: string
   title: string
   description: string | null
@@ -71,8 +71,8 @@ export interface PrepareDemoContestsInput {
 }
 
 type ContestProblemCreateInput = {
-  id?: string
-  problemId: string
+  id?: number
+  problemId: number
   alias?: string | null
   points?: number | null
   title?: string | null
@@ -181,7 +181,7 @@ export async function createContestProblemTx(
     reportMissingContest(publicId, 'problem_create')
     return { conflict: 'missing' as const, problem: null }
   }
-  const problem = await tx.problem.findUnique({ where: { id: data.problemId } })
+  const problem = await tx.problem.findUnique({ where: { id: Number(data.problemId) } })
   if (!problem) return { conflict: 'problem' as const, problem: null }
   const stable = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
   if (!stable) return { conflict: 'test_set' as const, problem: null }
@@ -191,7 +191,7 @@ export async function createContestProblemTx(
   })
   const created = await tx.contestProblem.create({
     data: {
-      id: data.id || crypto.randomUUID(),
+      ...(data.id !== undefined ? { id: Number(data.id) } : {}),
       contestId: contest.id,
       canonicalProblemId: problem.id,
       testSetSlot: 'STABLE',
@@ -218,7 +218,7 @@ export async function createContestProblemTx(
 export async function reorderContestProblemsTx(
   tx: Prisma.TransactionClient,
   publicId: number,
-  orders: Array<{ id: string; orderIndex: number }>,
+  orders: Array<{ id: number; orderIndex: number }>,
 ) {
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({
@@ -248,7 +248,7 @@ export async function reorderContestProblemsTx(
 export async function updateContestProblemTx(
   tx: Prisma.TransactionClient,
   publicId: number,
-  contestProblemId: string,
+  contestProblemId: number,
   patch: { alias?: string | null; points?: number | null },
 ) {
   await lockContest(tx, publicId)
@@ -273,7 +273,7 @@ export async function updateContestProblemTx(
 export async function deleteContestProblemTx(
   tx: Prisma.TransactionClient,
   publicId: number,
-  contestProblemId: string,
+  contestProblemId: number,
 ) {
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({ where: { id: publicId }, select: { id: true } })
@@ -367,7 +367,7 @@ export async function transitionContestLifecycleTx(
         problemId: item.canonicalProblemId,
         slot: 'STABLE',
         ownerType: 'CONTEST_PROBLEM',
-        ownerId: item.id,
+        ownerId: String(item.id),
       })
       await tx.contestProblem.update({
         where: { id: item.id },
@@ -484,7 +484,7 @@ export async function ensureContestRejudgeBarrierTx(
         problemId: item.canonicalProblemId,
         slot: 'STABLE',
         ownerType: 'CONTEST_PROBLEM',
-        ownerId: item.id,
+        ownerId: String(item.id),
       })
     } catch {
       throw new ContestRejudgeBarrierError('Stable 数据正在更新，无法为比赛重新建立评测屏障')

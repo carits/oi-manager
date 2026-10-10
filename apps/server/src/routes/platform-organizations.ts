@@ -69,7 +69,7 @@ platformOrganizationRouter.put('/:organizationId', ...superAdminOnly, endpoint('
 
 platformOrganizationRouter.patch('/:organizationId/directory-status', ...superAdminOnly, endpoint('更新学校目录状态失败', async (req, res) => {
   const body = parseContractBody(OrganizationContracts.updatePlatformSchoolDirectoryStatus, req.body)
-  sendContractData(res, OrganizationContracts.updatePlatformSchoolDirectoryStatus, await changePlatformOrganizationDirectoryStatus(req.params.organizationId, body, req.user!.userId))
+  sendContractData(res, OrganizationContracts.updatePlatformSchoolDirectoryStatus, await changePlatformOrganizationDirectoryStatus(req.params.organizationId, body, Number(req.user!.userId)))
 }))
 
 platformOrganizationRouter.get('/:organizationId/students', ...superAdminOnly, endpoint('获取学校学生失败', async (req, res) => {

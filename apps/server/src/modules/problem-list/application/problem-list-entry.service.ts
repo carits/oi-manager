@@ -16,7 +16,7 @@ function fail(statusCode: number, message: string, code?: string, data?: unknown
   throw new ProblemListApplicationError(statusCode, message, code, data)
 }
 
-async function requireEditable(user: AuthUser, listId: string, message: string) {
+async function requireEditable(user: AuthUser, listId: number, message: string) {
   const permission = await getProblemListPermission(listId, user)
   if (permission !== 'admin' && permission !== 'edit') fail(403, message)
 }
@@ -25,7 +25,7 @@ async function resolveProblem(user: AuthUser, platform: string, problemId: strin
   try {
     const requested = normalizePrimaryProblemIdentity(platform, problemId)
     const problem = canonicalProblemId
-      ? await findAccessibleProblem(user, canonicalProblemId, 'use')
+      ? await findAccessibleProblem(user, Number(canonicalProblemId), 'use')
       : await findUsableProblemByExternalId(user, requested.platform, requested.problemId)
     if (!problem) fail(404, '题库中未找到该题目，或无权访问', 'PROBLEM_NOT_FOUND')
 
@@ -45,7 +45,7 @@ async function resolveProblem(user: AuthUser, platform: string, problemId: strin
   }
 }
 
-async function ensureProblemFitsList(problemId: string, listId: string) {
+async function ensureProblemFitsList(problemId: number, listId: number) {
   const [problem, list] = await Promise.all([
     prisma.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true, organizationId: true } }),
     prisma.problemList.findUnique({ where: { id: listId }, select: { scope: true, organizationId: true } }),
@@ -54,7 +54,7 @@ async function ensureProblemFitsList(problemId: string, listId: string) {
     && (list.scope !== 'campus' || list.organizationId !== problem.organizationId))) fail(404, '题目不存在')
 }
 
-export async function addProblemListEntry(user: AuthUser, sectionId: string, body: any) {
+export async function addProblemListEntry(user: AuthUser, sectionId: number, body: any) {
   const listId = await getSectionProblemListId(sectionId)
   if (!listId) fail(404, '章节不存在')
   await requireEditable(user, listId, '无权限添加题目')
@@ -115,7 +115,7 @@ export async function deleteProblemListEntry(user: AuthUser, entryId: string) {
   await prisma.problemListEntry.delete({ where: { id: entryId } })
 }
 
-export async function reorderProblemListEntries(user: AuthUser, sectionId: string, entryIds: unknown) {
+export async function reorderProblemListEntries(user: AuthUser, sectionId: number, entryIds: unknown) {
   const listId = await getSectionProblemListId(sectionId)
   if (!listId) fail(404, '章节不存在')
   await requireEditable(user, listId, '无权限排序')

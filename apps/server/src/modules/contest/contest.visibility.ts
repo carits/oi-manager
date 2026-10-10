@@ -20,7 +20,7 @@ export interface ContestForVisibility {
   problemIdVisible?: boolean
   startTime: Date
   endTime: Date
-  teamId: string | null
+  teamId: number | null
 }
 
 /** 题号赛后显示时，由 API 而不是页面统一隐藏比赛原题身份。 */
@@ -104,7 +104,7 @@ export function getContestRuntimeStatus(contest: ContestForVisibility): ContestR
 /**
  * 判断用户是否为训练管理员
  */
-export async function isContestAdmin(userId: string, contestId: number): Promise<boolean> {
+export async function isContestAdmin(userId: number, contestId: number): Promise<boolean> {
   const contest = (await findContestForAccess(contestId))?.contest || null
   if (!contest) return false
   return canManageContest(userId, contest)
@@ -116,7 +116,7 @@ export async function isContestAdmin(userId: string, contestId: number): Promise
  */
 export async function shouldHideOiResults(
   contest: ContestForVisibility,
-  userId: string
+  userId: number
 ): Promise<boolean> {
   if (contest.format !== 'oi') return false
 

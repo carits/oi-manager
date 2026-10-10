@@ -28,14 +28,14 @@ export type ActivityMetadataItem = {
 }
 
 export type ActivityProblemSummary = {
-  id: string
+  id: string | number
   orderIndex: number
   alias?: string | null
   title: string
 }
 
 export type ActivitySolution = {
-  id: string
+  id: string | number
   problem: ActivityProblemSummary
   label: string
   format: 'markdown' | 'pdf'
@@ -46,7 +46,7 @@ export type ActivitySolution = {
 }
 
 export type ActivityAttachment = {
-  id: string
+  id: string | number
   problem: ActivityProblemSummary
   fileName: string
   fileSize: number

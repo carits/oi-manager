@@ -106,7 +106,7 @@ const productInclude = {
   QualitySnapshot: true,
   Prices: { orderBy: { licenseType: 'asc' as const } },
 } as const
-async function includeProduct(id: string) { return prisma.dataProduct.findUnique({ where: { id }, include: productInclude }) }
+async function includeProduct(id: number) { return prisma.dataProduct.findUnique({ where: { id }, include: productInclude }) }
 function normalizeIncludes(value: unknown) {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
   const unsupported = ['validator', 'generator', 'std', 'editorial'].filter(key => input[key] === true)
@@ -115,13 +115,13 @@ function normalizeIncludes(value: unknown) {
   return { testdata: true, checker: input.checker === true }
 }
 
-export async function createDataProduct(user: JwtPayload, problemId: string, body: any) {
+export async function createDataProduct(user: JwtPayload, problemId: number, body: any) {
   const slot = body?.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
-  const snapshotId = text(body?.qualitySnapshotId, 100)
+  const snapshotId = Number(body?.qualitySnapshotId)
   const updatePolicy = enumValue(body?.updatePolicy || 'LIFETIME', UPDATE_POLICIES, 'updatePolicy')
   const requestedLicenses: DataLicenseType[] = body?.allowedLicenses === undefined ? [...LICENSES] : Array.isArray(body.allowedLicenses)
     ? [...new Set<DataLicenseType>(body.allowedLicenses.map((item: unknown) => enumValue(item, LICENSES, 'allowedLicenses')))] : []
-  if (!snapshotId) policyFail(422, 'DATA_PRODUCT_BINDING_REQUIRED', '必须绑定当前数据槽的质量快照')
+  if (!Number.isSafeInteger(snapshotId) || snapshotId <= 0) policyFail(422, 'DATA_PRODUCT_BINDING_REQUIRED', '必须绑定当前数据槽的质量快照')
   if (!requestedLicenses.length) policyFail(422, 'DATA_PRODUCT_LICENSE_REQUIRED', '至少开放一种许可证')
   const [problem, current, snapshot] = await Promise.all([
     prisma.problem.findUnique({ where: { id: problemId } }),
@@ -136,22 +136,22 @@ export async function createDataProduct(user: JwtPayload, problemId: string, bod
   if (!grade) policyFail(409, 'DATA_PRODUCT_QUALITY_INELIGIBLE', '质量快照尚未达到出售门槛')
   const sellerOrganizationId = problem.libraryScope === 'school' ? problem.organizationId : null
   const product = await prisma.dataProduct.create({ data: {
-    id: crypto.randomUUID(), problemId, slot, graphHash: current.graphHash, qualitySnapshotId: snapshotId,
+    problemId, slot, graphHash: current.graphHash, qualitySnapshotId: snapshotId,
     sellerType: sellerOrganizationId ? 'ORGANIZATION' : 'USER', sellerUserId: user.userId, sellerOrganizationId,
     grade, updatePolicy, includes: normalizeIncludes(body?.includes),
     Prices: { create: requestedLicenses.map(licenseType => {
       const amountCarits = automaticPriceCarits(grade, licenseType)
-      return { id: crypto.randomUUID(), licenseType, amountCarits, pricingVersion: PRICING_VERSION, pricingEvidence: { grade, licenseType, policyVersion: PRICING_VERSION, formula: 'grade_base_x_license_factor' } }
+      return { licenseType, amountCarits, pricingVersion: PRICING_VERSION, pricingEvidence: { grade, licenseType, policyVersion: PRICING_VERSION, formula: 'grade_base_x_license_factor' } }
     }) },
   } })
   return productDto(await includeProduct(product.id))
 }
 export async function listDataProducts(user: JwtPayload, query: Record<string, unknown> = {}) {
-  const problemId = text(query.problemId, 100) || undefined
+  const problemId = query.problemId === undefined ? undefined : Number(query.problemId)
   const rows = await prisma.dataProduct.findMany({ where: { status: 'ACTIVE', ...(problemId ? { problemId } : {}) }, orderBy: { publishedAt: 'desc' }, include: productInclude })
   return rows.filter(row => canViewProblem(user, row.Problem)).map(productDto)
 }
-export async function getDataProduct(user: JwtPayload, id: string) {
+export async function getDataProduct(user: JwtPayload, id: number) {
   const product = await includeProduct(id)
   if (!product || !canViewProblem(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
   return productDto(product)
@@ -159,8 +159,8 @@ export async function getDataProduct(user: JwtPayload, id: string) {
 async function purchaseScope(user: JwtPayload, licenseType: DataLicenseType, body: any) {
   if (licenseType === 'PERSONAL') return { buyerOrganizationId: null, contestId: null, payer: { ownerType: 'USER' as const, userId: user.userId } }
   if (licenseType === 'ORGANIZATION') {
-    const organizationId = text(body?.organizationId, 100)
-    if (!organizationId) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '组织许可证必须指定 organizationId')
+    const organizationId = Number(body?.organizationId)
+    if (!Number.isSafeInteger(organizationId) || organizationId <= 0) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '组织许可证必须指定 organizationId')
     if (!await hasOrganizationCapability(user.userId, organizationId, 'contest.manage')) policyFail(403, 'DATA_LICENSE_SCOPE_FORBIDDEN', '当前身份无权购买组织许可证')
     return { buyerOrganizationId: organizationId, contestId: null, payer: { ownerType: 'ORGANIZATION' as const, organizationId } }
   }
@@ -177,7 +177,7 @@ function requestFingerprint(input: Record<string, unknown>) { return crypto.crea
 function qualityCertificate(product: any) {
   return { certificateVersion: 2, generatedAt: new Date().toISOString(), productId: product.id, problem: publicProblem(product.Problem), testSet: { slot: product.slot, graphHash: product.graphHash }, grade: product.grade, quality: publicSnapshot(product.QualitySnapshot) }
 }
-export async function purchaseDataProduct(user: JwtPayload, productId: string, body: any, idempotencyKey: string) {
+export async function purchaseDataProduct(user: JwtPayload, productId: number, body: any, idempotencyKey: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) policyFail(400, 'IDEMPOTENCY_KEY_REQUIRED', '购买请求需要 UUID 格式的 Idempotency-Key')
   if (body && ['price', 'amount', 'amountCarits', 'priceId'].some(key => Object.prototype.hasOwnProperty.call(body, key))) policyFail(422, 'CLIENT_PRICE_FORBIDDEN', '购买价格只能由服务端读取')
   const licenseType = enumValue(body?.license, LICENSES, 'license')
@@ -200,21 +200,21 @@ export async function purchaseDataProduct(user: JwtPayload, productId: string, b
     if (!price) policyFail(422, 'DATA_PRODUCT_LICENSE_UNAVAILABLE', '该商品未开放所选许可证')
     const duplicate = await tx.dataEntitlement.findFirst({ where: { revokedAt: null, problemId: product.problemId, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId, contestId: scope.contestId, licenseType } })
     if (duplicate) policyFail(409, 'DATA_PRODUCT_ALREADY_OWNED', '当前授权范围已拥有该题数据访问权')
-    const purchaseId = crypto.randomUUID()
+    const purchaseReferenceId = idempotencyKey
     const transaction = await postCaritsTransaction(tx, {
-      type: 'data_product_purchase', idempotencyKey: `data-purchase:${idempotencyKey}`, referenceType: 'data_purchase', referenceId: purchaseId,
+      type: 'data_product_purchase', idempotencyKey: `data-purchase:${idempotencyKey}`, referenceType: 'data_purchase', referenceId: purchaseReferenceId,
       operatorUserId: user.userId, organizationId: scope.buyerOrganizationId || undefined,
       metadata: { productId, licenseType, slot: product.slot, graphHash: product.graphHash, priceId: price.id, pricingVersion: price.pricingVersion },
       entries: [{ owner: scope.payer, amount: -price.amountCarits }, { owner: { ownerType: 'SYSTEM', systemKey: SYSTEM_RESOURCE_SINK }, amount: price.amountCarits, allowNegative: true }],
     })
     const purchase = await tx.dataPurchase.create({ data: {
-      id: purchaseId, dataProductId: product.id, priceId: price.id, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId,
+      dataProductId: product.id, priceId: price.id, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId,
       contestId: scope.contestId, licenseType, purchasedGraphHash: product.graphHash, qualitySnapshotId: product.qualitySnapshotId,
       amountCarits: price.amountCarits, idempotencyKey, requestFingerprint: fingerprint, caritsTransactionId: transaction.id,
       qualityCertificateSnapshot: qualityCertificate(product),
     } })
     const entitlement = await tx.dataEntitlement.create({ data: {
-      id: crypto.randomUUID(), purchaseId, problemId: product.problemId, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId,
+      id: crypto.randomUUID(), purchaseId: purchase.id, problemId: product.problemId, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId,
       contestId: scope.contestId, licenseType, updatesUntil: product.updatePolicy === 'UPDATE_90D' ? new Date(Date.now() + 90 * 86400_000) : null,
     } })
     return purchaseDto({ ...purchase, Entitlement: entitlement })
@@ -230,13 +230,13 @@ async function accessibleScopeIds(user: JwtPayload) {
   const contests = await listContestIdsForLicenseScopes({ organizationIds, teamIds: teamMemberships.map(item => item.teamId) })
   return { organizations: organizationIds, contests }
 }
-function entitlementVisible(user: JwtPayload, entitlement: DataEntitlement, scopes: { organizations: string[]; contests: number[] }) {
+function entitlementVisible(user: JwtPayload, entitlement: DataEntitlement, scopes: { organizations: number[]; contests: number[] }) {
   if (isPlatformManager(user.accountRole)) return true
   if (entitlement.licenseType === 'PERSONAL') return entitlement.buyerUserId === user.userId
   if (entitlement.licenseType === 'ORGANIZATION') return Boolean(entitlement.buyerOrganizationId && scopes.organizations.includes(entitlement.buyerOrganizationId))
   return Boolean(entitlement.contestId && scopes.contests.includes(entitlement.contestId))
 }
-function entitlementVisibilityWhere(user: JwtPayload, scopes: { organizations: string[]; contests: number[] }) {
+function entitlementVisibilityWhere(user: JwtPayload, scopes: { organizations: number[]; contests: number[] }) {
   return isPlatformManager(user.accountRole) ? {} : { OR: [
     { licenseType: 'PERSONAL' as const, buyerUserId: user.userId },
     { licenseType: 'ORGANIZATION' as const, buyerOrganizationId: { in: scopes.organizations } },
@@ -278,7 +278,7 @@ export async function getEntitlementManifest(user: JwtPayload, entitlementId: st
       prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId: product.problemId, slot: product.slot }, orderBy: [{ groupId: 'asc' }, { orderIndex: 'asc' }], include: { InputObject: true, OutputObject: true, Group: { include: { Subtask: true } } } }),
       prisma.testSetQualitySnapshot.findFirst({ where: { problemId: product.problemId, slot: product.slot, graphHash: held.slot.graphHash, qualityStatus: 'READY' }, orderBy: { createdAt: 'desc' } }),
     ])
-    const objectRef = (object: { id: string; sha256: string; size: number }) => ({ id: object.id, sha256: object.sha256, size: object.size, downloadHref: `/api/data-entitlements/${entitlementId}/objects/${object.id}` })
+    const objectRef = (object: { id: number; sha256: string; size: number }) => ({ id: object.id, sha256: object.sha256, size: object.size, downloadHref: `/api/data-entitlements/${entitlementId}/objects/${object.id}` })
     const manifestCases = cases.length
       ? cases.map(item => ({ orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
       : groupCases.map(item => ({ subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
@@ -291,7 +291,8 @@ export async function getEntitlementManifest(user: JwtPayload, entitlementId: st
     }
   } finally { await releaseTestSetReader(held.reader.id) }
 }
-export async function readEntitlementObject(user: JwtPayload, entitlementId: string, objectId: string) {
+export async function readEntitlementObject(user: JwtPayload, entitlementId: string, objectId: number) {
+  if (!Number.isSafeInteger(objectId) || objectId <= 0) policyFail(404, 'DATA_OBJECT_NOT_FOUND', '数据对象不存在')
   const { entitlement, product } = await requireEntitlement(user, entitlementId)
   const includes = product.includes as Record<string, boolean>
   if (!entitlement.downloadAllowed || !includes.testdata) policyFail(403, 'DATA_ENTITLEMENT_DOWNLOAD_FORBIDDEN', '当前授权不允许下载测试数据')
@@ -304,7 +305,7 @@ export async function readEntitlementObject(user: JwtPayload, entitlementId: str
       prisma.problemTestSetSlotGroupCase.count({ where: { problemId: product.problemId, slot: product.slot, OR: [{ inputObjectId: objectId }, { outputObjectId: objectId }] } }),
     ])
     if (!acmUse && !groupUse) policyFail(404, 'DATA_OBJECT_NOT_ENTITLED', '该对象不属于当前授权数据槽')
-    return { content: await getTestdataBlobStore().get(problemBlobKey(product.problemId, object.storageKey)), sha256: object.sha256, fileName: `${object.id}.bin` }
+    return { content: await getTestdataBlobStore().get(problemBlobKey(String(product.problemId), object.storageKey)), sha256: object.sha256, fileName: `${object.id}.bin` }
   } finally { await releaseTestSetReader(held.reader.id) }
 }
 export async function upgradeDataEntitlement(user: JwtPayload, id: string, _body: any) {
@@ -312,15 +313,16 @@ export async function upgradeDataEntitlement(user: JwtPayload, id: string, _body
   policyFail(410, 'DATA_ENTITLEMENT_UPGRADE_RETIRED', '双槽模型下授权始终读取当前数据，不再存在版本升级')
 }
 
-async function suspendForCriticalIncident(tx: Prisma.TransactionClient, incident: { id: string; problemId: string; slot: 'STABLE' | 'EVOLVING'; affectedGraphHash: string; description: string }) {
+async function suspendForCriticalIncident(tx: Prisma.TransactionClient, incident: { id: number; problemId: number; slot: 'STABLE' | 'EVOLVING'; affectedGraphHash: string; description: string }) {
   await tx.dataProduct.updateMany({ where: { problemId: incident.problemId, slot: incident.slot, graphHash: incident.affectedGraphHash, status: 'ACTIVE' }, data: { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: incident.description, suspensionIncidentId: incident.id } })
   const affected = await tx.dataEntitlement.findMany({ where: { revokedAt: null, problemId: incident.problemId }, select: { buyerUserId: true } })
-  for (const entitlement of affected) await notificationService.create({ userId: entitlement.buyerUserId, type: 'data_quality_critical_incident', title: '已购数据发现严重质量问题', body: incident.description, href: '/personal/data-market', sourceType: 'test_set_quality_incident', sourceId: incident.id }, tx)
+  for (const entitlement of affected) await notificationService.create({ userId: entitlement.buyerUserId, type: 'data_quality_critical_incident', title: '已购数据发现严重质量问题', body: incident.description, href: '/personal/data-market', sourceType: 'test_set_quality_incident', sourceId: String(incident.id) }, tx)
 }
 export async function createQualityIncident(user: JwtPayload, body: any) {
-  const problemId = text(body?.problemId, 100)
+  const problemId = Number(body?.problemId)
   const slot = body?.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
   const severity = enumValue(body?.severity, INCIDENT_SEVERITIES, 'severity')
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) policyFail(422, 'QUALITY_INCIDENT_FORBIDDEN', '题目标识无效')
   const type = text(body?.type, 100), description = text(body?.description, 10_000)
   const [problem, current] = await Promise.all([prisma.problem.findUnique({ where: { id: problemId } }), prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })])
   if (!problem || !current || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以登记当前数据槽的质量事故')
@@ -328,19 +330,19 @@ export async function createQualityIncident(user: JwtPayload, body: any) {
   const evidence = body?.evidence && typeof body.evidence === 'object' ? body.evidence : {}
   const incident = await prisma.$transaction(async tx => {
     const critical = severity === 'CRITICAL'
-    const created = await tx.testSetQualityIncident.create({ data: { id: crypto.randomUUID(), problemId, slot, affectedGraphHash: current.graphHash, severity, type, description, evidence, status: critical ? 'CONFIRMED' : 'OPEN', discoveredByUserId: user.userId, confirmedByUserId: critical ? user.userId : null, confirmedAt: critical ? new Date() : null } })
+    const created = await tx.testSetQualityIncident.create({ data: { problemId, slot, affectedGraphHash: current.graphHash, severity, type, description, evidence, status: critical ? 'CONFIRMED' : 'OPEN', discoveredByUserId: user.userId, confirmedByUserId: critical ? user.userId : null, confirmedAt: critical ? new Date() : null } })
     if (critical) await suspendForCriticalIncident(tx, created)
     return created
   })
   if (incident.severity === 'CRITICAL') await enqueueQualityAfterIncident(incident.problemId, user.userId)
   return incident
 }
-export async function listQualityIncidents(user: JwtPayload, problemId: string) {
+export async function listQualityIncidents(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以读取质量事故')
   return prisma.testSetQualityIncident.findMany({ where: { problemId }, orderBy: { discoveredAt: 'desc' } })
 }
-export async function confirmQualityIncident(user: JwtPayload, id: string) {
+export async function confirmQualityIncident(user: JwtPayload, id: number) {
   const incident = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quality-incident:${id}`}, 0)) IS NULL AS locked`
     const found = await tx.testSetQualityIncident.findUnique({ where: { id }, include: { Problem: true } })
@@ -353,11 +355,11 @@ export async function confirmQualityIncident(user: JwtPayload, id: string) {
   await enqueueQualityAfterIncident(incident.problemId, user.userId)
   return incident
 }
-async function enqueueQualityAfterIncident(problemId: string, userId: string) {
+async function enqueueQualityAfterIncident(problemId: number, userId: number) {
   await import('../problem/problem.quality.service').then(({ enqueueLatestQualityAfterEvidenceChange }) => enqueueLatestQualityAfterEvidenceChange(problemId, userId))
     .catch(error => console.warn('[quality-evaluation] incident change enqueue skipped', { problemId, error: (error as Error).message }))
 }
-export async function resolveQualityIncident(user: JwtPayload, id: string, body: any) {
+export async function resolveQualityIncident(user: JwtPayload, id: number, body: any) {
   const fixedByGraphHash = text(body?.fixedByGraphHash, 100)
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quality-incident:${id}`}, 0)) IS NULL AS locked`

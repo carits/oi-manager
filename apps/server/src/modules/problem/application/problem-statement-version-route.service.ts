@@ -24,7 +24,7 @@ function fail(statusCode: number, code: string, message: string): never {
   throw new ProblemStatementVersionRouteError(statusCode, code, message)
 }
 
-async function requireVisibleProblem(user: JwtPayload, problemId: string, includeStatements = false) {
+async function requireVisibleProblem(user: JwtPayload, problemId: number, includeStatements = false) {
   const problem = includeStatements
     ? await prisma.problem.findUnique({
         where: { id: problemId },
@@ -87,7 +87,7 @@ function rethrowStatementError(error: any): never {
 
 export async function listProblemStatementVersions(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   pageValue: unknown
   pageSizeValue: unknown
 }) {
@@ -138,8 +138,8 @@ export async function listProblemStatementVersions(input: {
 
 export async function getProblemStatementVersion(
   user: JwtPayload,
-  problemId: string,
-  versionId: string,
+  problemId: number,
+  versionId: number,
 ) {
   const problem = await requireVisibleProblem(user, problemId)
   const item = await accessibleStatementVersion(versionId, user.userId)
@@ -151,7 +151,7 @@ export async function getProblemStatementVersion(
 
 export async function createProblemStatementVersion(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   body: any
 }) {
   const problem = await requireVisibleProblem(input.user, input.problemId)
@@ -178,8 +178,8 @@ export async function createProblemStatementVersion(input: {
 
 export async function updateProblemStatementMarkdown(input: {
   user: JwtPayload
-  problemId: string
-  versionId: string
+  problemId: number
+  versionId: number
   content: string
   title?: string | null
 }) {
@@ -200,8 +200,8 @@ export async function updateProblemStatementMarkdown(input: {
 
 export async function updateProblemStatementMetadata(input: {
   user: JwtPayload
-  problemId: string
-  versionId: string
+  problemId: number
+  versionId: number
   body: any
 }) {
   await requireVisibleProblem(input.user, input.problemId)
@@ -220,8 +220,8 @@ export async function updateProblemStatementMetadata(input: {
 
 export async function replaceProblemStatementPdf(input: {
   user: JwtPayload
-  problemId: string
-  versionId: string
+  problemId: number
+  versionId: number
   title?: unknown
   file?: Express.Multer.File
 }) {
@@ -241,7 +241,7 @@ export async function replaceProblemStatementPdf(input: {
   const uploaded = await fileService.uploadFromMulter(input.file, {
     category: 'pdf',
     ownerType: 'user',
-    ownerId: input.user.userId,
+    ownerId: String(input.user.userId),
     isPublic: false,
   })
   try {
@@ -250,12 +250,12 @@ export async function replaceProblemStatementPdf(input: {
       data: {
         format: 'pdf',
         content: null,
-        fileId: uploaded.id,
+        fileId: String(uploaded.id),
         title: String(input.title || '').trim() || current.title,
       },
       include: { User: { select: { username: true } } },
     })
-    if (current.fileId) await fileService.softDelete(current.fileId).catch(() => undefined)
+    if (current.fileId) await fileService.softDelete(Number(current.fileId)).catch(() => undefined)
     return serializeStatementVersion(updated, input.user.userId)
   } catch (error) {
     await fileService.softDelete(uploaded.id).catch(() => undefined)
@@ -265,21 +265,21 @@ export async function replaceProblemStatementPdf(input: {
 
 export async function downloadProblemStatementVersion(input: {
   user: JwtPayload
-  problemId: string
-  versionId: string
+  problemId: number
+  versionId: number
 }) {
   await requireVisibleProblem(input.user, input.problemId)
   const item = await accessibleStatementVersion(input.versionId, input.user.userId)
   if (!item || item.problemId !== input.problemId || !item.fileId) {
     fail(404, 'STATEMENT_PDF_NOT_FOUND', 'PDF 不存在')
   }
-  return fileService.download(item.fileId)
+  return fileService.download(Number(item.fileId))
 }
 
 export async function deleteProblemStatementVersion(input: {
   user: JwtPayload
-  problemId: string
-  versionId: string
+  problemId: number
+  versionId: number
 }) {
   await requireVisibleProblem(input.user, input.problemId)
   const item = await prisma.userProblemContent.findFirst({
@@ -296,5 +296,5 @@ export async function deleteProblemStatementVersion(input: {
     where: { id: item.id },
     data: { deletedAt: new Date() },
   })
-  if (item.fileId) await fileService.softDelete(item.fileId).catch(() => undefined)
+  if (item.fileId) await fileService.softDelete(Number(item.fileId)).catch(() => undefined)
 }

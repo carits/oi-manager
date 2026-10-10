@@ -6,18 +6,18 @@ import { teamRepository } from '../team.repository'
 import type { MemberType } from '../team.types'
 
 export async function isTeamIdAvailable(teamId: string) {
-  return !await prisma.team.findUnique({ where: { id: teamId }, select: { id: true } })
+  return !await prisma.team.findUnique({ where: { id: Number(teamId) }, select: { id: true } })
 }
 
 export async function uploadTeamAvatar(teamId: string, user: any, file: Express.Multer.File) {
-  const { isOwner } = await teamService.isTeamAdmin(teamId, user)
+  const { isOwner } = await teamService.isTeamAdmin(Number(teamId), user)
   if (!isOwner) throw new Error('NOT_OWNER')
   const result = await fileService.uploadFromMulter(file, {
     category: 'avatar', ownerType: 'team', ownerId: teamId, isPublic: true,
   })
   const avatar = `/api/files/${result.id}/public`
   try {
-    await teamRepository.update(teamId, { avatar })
+    await teamRepository.update(Number(teamId), { avatar })
   } catch (error) {
     await fileService.softDelete(result.id).catch(() => undefined)
     throw error
@@ -36,16 +36,16 @@ export async function processInvitation(input: {
   return prisma.$transaction(async tx => {
     const result = input.accepted
       ? await tx.teamMember.updateMany({
-          where: { id: input.invitationId, status: 'pending', invitedBy: { not: null }, userId: input.userId },
+          where: { id: input.invitationId, status: 'pending', invitedBy: { not: null }, userId: Number(input.userId) },
           data: { status: 'active', joinedAt: new Date() },
         })
       : await tx.teamMember.deleteMany({
-          where: { id: input.invitationId, status: 'pending', invitedBy: { not: null }, userId: input.userId },
+          where: { id: input.invitationId, status: 'pending', invitedBy: { not: null }, userId: Number(input.userId) },
         })
     if (result.count === 0) throw new Error('ALREADY_PROCESSED')
     await tx.teamOperationLog.create({
       data: {
-        id: crypto.randomUUID(), teamId: input.teamId, operatorId: input.userId,
+        teamId: input.teamId, operatorId: input.userId,
         operatorType: input.operatorType, action: input.accepted ? 'invite_accept' : 'invite_reject',
         targetId: input.userId, targetType: input.userType,
       },
@@ -55,11 +55,11 @@ export async function processInvitation(input: {
 
 export async function removeMemberWithLog(teamId: string, member: any, userId: string, operatorType: MemberType) {
   return prisma.$transaction(async tx => {
-    const deleted = await tx.teamMember.deleteMany({ where: { id: member.id, teamId } })
+    const deleted = await tx.teamMember.deleteMany({ where: { id: member.id, teamId: Number(teamId) } })
     if (!deleted.count) throw new Error('MEMBER_NOT_FOUND')
     await tx.teamOperationLog.create({
       data: {
-        id: crypto.randomUUID(), teamId, operatorId: userId, operatorType,
+        teamId, operatorId: userId, operatorType,
         action: 'member_remove', targetId: member.userId, targetType: member.userType,
         oldValue: member.role, newValue: 'removed',
       },
@@ -69,7 +69,7 @@ export async function removeMemberWithLog(teamId: string, member: any, userId: s
 
 export async function findUsernames(userIds: string[]) {
   if (!userIds.length) return []
-  return prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true } })
+  return prisma.user.findMany({ where: { id: { in: userIds.map(Number) } }, select: { id: true, username: true } })
 }
 
 export async function changeMemberRoleWithLog(input: {
@@ -81,13 +81,13 @@ export async function changeMemberRoleWithLog(input: {
 }) {
   return prisma.$transaction(async tx => {
     const changed = await tx.teamMember.updateMany({
-      where: { id: input.member.id, teamId: input.teamId, role: input.member.role },
+      where: { id: input.member.id, teamId: Number(input.teamId), role: input.member.role },
       data: { role: input.role },
     })
     if (!changed.count) throw new Error('MEMBER_CHANGED')
     await tx.teamOperationLog.create({
       data: {
-        id: crypto.randomUUID(), teamId: input.teamId, operatorId: input.operatorId,
+        teamId: input.teamId, operatorId: input.operatorId,
         operatorType: input.operatorType, action: 'role_change', targetId: input.member.userId,
         targetType: input.member.userType, oldValue: input.member.role, newValue: input.role,
       },
@@ -98,7 +98,7 @@ export async function changeMemberRoleWithLog(input: {
 
 export async function listPendingJoinMembers(teamId: string) {
   return prisma.teamMember.findMany({
-    where: { teamId, status: 'pending', invitedBy: null },
+    where: { teamId: Number(teamId), status: 'pending', invitedBy: null },
     orderBy: { joinedAt: 'desc' },
   })
 }
@@ -106,7 +106,7 @@ export async function listPendingJoinMembers(teamId: string) {
 export async function findPendingJoinMember(requestId: string, scope: string) {
   return prisma.teamMember.findFirst({
     where: {
-      OR: [{ id: requestId }, { userId: requestId }],
+      OR: [{ id: requestId }, { userId: Number(requestId) }],
       status: 'pending', invitedBy: null, Team: { scope },
     },
   })
@@ -128,7 +128,7 @@ export async function decideJoinRequest(input: {
     if (!changed.count) throw new Error('ALREADY_PROCESSED')
     await tx.teamOperationLog.create({
       data: {
-        id: crypto.randomUUID(), teamId: input.member.teamId, operatorId: input.operatorId,
+        teamId: String(input.member.teamId), operatorId: input.operatorId,
         operatorType: input.operatorType, action: input.accepted ? 'join_approve' : 'join_reject',
         targetId: input.member.userId, targetType: input.member.userType,
       },

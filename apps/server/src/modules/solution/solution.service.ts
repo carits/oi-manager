@@ -45,6 +45,12 @@ function optionalText(value: unknown, max = 10_000) {
   return result || null
 }
 
+function optionalId(value: unknown) {
+  if (value === undefined || value === null || value === '') return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 function parseEnum<T extends string>(value: unknown, values: readonly T[], field: string): T {
   const result = String(value || '').toUpperCase() as T
   if (!values.includes(result)) fail(422, 'SOLUTION_FIELD_INVALID', `${field} 无效`)
@@ -102,8 +108,8 @@ function assertSubmissionComplete(input: DraftFields) {
 
 interface DraftFields {
   type: SolutionType
-  baseSolutionId: string | null
-  baseVersionId: string | null
+  baseSolutionId: number | null
+  baseVersionId: number | null
   title: string
   summary: string | null
   contentMarkdown: string
@@ -123,8 +129,8 @@ function draftFields(body: any, current?: DraftFields): DraftFields {
   const sources = Object.values(SolutionSourceType)
   return {
     type: body.type === undefined && current ? current.type : parseEnum(body.type, types, 'type'),
-    baseSolutionId: body.baseSolutionId === undefined && current ? current.baseSolutionId : optionalText(body.baseSolutionId, 100),
-    baseVersionId: body.baseVersionId === undefined && current ? current.baseVersionId : optionalText(body.baseVersionId, 100),
+    baseSolutionId: body.baseSolutionId === undefined && current ? current.baseSolutionId : optionalId(body.baseSolutionId),
+    baseVersionId: body.baseVersionId === undefined && current ? current.baseVersionId : optionalId(body.baseVersionId),
     title: body.title === undefined && current ? current.title : text(body.title, 160),
     summary: body.summary === undefined && current ? current.summary : optionalText(body.summary, 1000),
     contentMarkdown: body.contentMarkdown === undefined && current ? current.contentMarkdown : (typeof body.contentMarkdown === 'string' ? body.contentMarkdown : ''),
@@ -140,7 +146,7 @@ function draftFields(body: any, current?: DraftFields): DraftFields {
   }
 }
 
-async function statementSnapshot(problemId: string) {
+async function statementSnapshot(problemId: number) {
   const problem = await prisma.problem.findUnique({
     where: { id: problemId },
     select: {
@@ -157,19 +163,19 @@ function snapshotHash(fields: DraftFields, statementHash: string, slot: string, 
   return crypto.createHash('sha256').update(JSON.stringify({ ...fields, statementHash, slot, graphHash })).digest('hex')
 }
 
-async function requireProblem(user: JwtPayload, problemId: string) {
+async function requireProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canViewProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   return problem
 }
 
-async function resolveTargetTestSet(problemId: string) {
+async function resolveTargetTestSet(problemId: number) {
   const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } } })
   if (!slot) fail(409, 'SOLUTION_TEST_SET_REQUIRED', '题目尚无可用于验证的 Stable 数据')
   return slot
 }
 
-async function assertBase(problemId: string, fields: DraftFields) {
+async function assertBase(problemId: number, fields: DraftFields) {
   if (fields.baseSolutionId) {
     const solution = await prisma.problemSolution.findFirst({ where: { id: fields.baseSolutionId, problemId } })
     if (!solution) fail(422, 'SOLUTION_BASE_INVALID', '关联题解不属于当前题目')
@@ -181,7 +187,7 @@ async function assertBase(problemId: string, fields: DraftFields) {
   }
 }
 
-export async function createSolutionContribution(user: JwtPayload, problemId: string, body: any) {
+export async function createSolutionContribution(user: JwtPayload, problemId: number, body: any) {
   const problem = await requireProblem(user, problemId)
   if (body?.licenseAccepted !== true) fail(422, 'SOLUTION_LICENSE_REQUIRED', '必须确认原创或授权声明')
   const fields = draftFields(body)
@@ -191,14 +197,14 @@ export async function createSolutionContribution(user: JwtPayload, problemId: st
   const organizationId = await resolveContributionOrganization(user.userId, body?.organizationId)
   const statement = await statementSnapshot(problem.id)
   return prisma.solutionContribution.create({ data: {
-    id: crypto.randomUUID(), problemId: problem.id, authorUserId: user.userId, organizationId,
+    problemId: problem.id, authorUserId: user.userId, organizationId,
     ...fields, algorithmTags: fields.algorithmTags ?? Prisma.JsonNull,
     licenseDeclarationVersion: LICENSE_VERSION, licenseAcceptedAt: new Date(),
     targetTestSetSlot: 'STABLE', targetTestSetGraphHash: target.graphHash, statementSnapshotHash: statement.hash,
   } })
 }
 
-export async function updateSolutionContribution(user: JwtPayload, id: string, body: any) {
+export async function updateSolutionContribution(user: JwtPayload, id: number, body: any) {
   const contribution = await prisma.solutionContribution.findUnique({ where: { id } })
   if (!contribution || contribution.authorUserId !== user.userId) fail(404, 'SOLUTION_CONTRIBUTION_NOT_FOUND', '投稿不存在')
   if (!EDITABLE_STATUSES.includes(contribution.status)) fail(409, 'SOLUTION_CONTRIBUTION_FROZEN', '已送审内容不能修改，请等待审核结果')
@@ -214,19 +220,19 @@ export async function updateSolutionContribution(user: JwtPayload, id: string, b
   } })
 }
 
-async function assertSubmissionEligibility(user: JwtPayload, contribution: { problemId: string; type: SolutionType }) {
+async function assertSubmissionEligibility(user: JwtPayload, contribution: { problemId: number; type: SolutionType }) {
   if (!FULL_TYPES.includes(contribution.type)
     || user.accountRole === 'platform_admin'
     || user.accountRole === 'super_admin'
     || requestHasOrganizationCapability(user, 'problem.create')) return
   const solved = await prisma.submission.findFirst({ where: {
-    userId: user.userId, problemInternalId: contribution.problemId,
+    userId: user.userId, problemInternalId: String(contribution.problemId),
     CurrentJudgeRun: { is: { status: 'FINALIZED', testSetSlot: 'STABLE', result: 'accepted', score: { gte: 100 } } },
   }, select: { id: true } })
   if (!solved) fail(403, 'SOLUTION_AUTHOR_NOT_QUALIFIED', '完整题解投稿者需要先在 Stable 数据上 AC，或由教师/题目管理员投稿')
 }
 
-async function createSnapshot(user: JwtPayload, contributionId: string, resubmit: boolean) {
+async function createSnapshot(user: JwtPayload, contributionId: number, resubmit: boolean) {
   const contribution = await prisma.solutionContribution.findUnique({ where: { id: contributionId } })
   if (!contribution || contribution.authorUserId !== user.userId) fail(404, 'SOLUTION_CONTRIBUTION_NOT_FOUND', '投稿不存在')
   const expected = resubmit ? 'NEEDS_REVISION' : 'DRAFT'
@@ -237,8 +243,7 @@ async function createSnapshot(user: JwtPayload, contributionId: string, resubmit
   const target = await resolveTargetTestSet(contribution.problemId)
   const statement = await statementSnapshot(contribution.problemId)
   const revisionNumber = contribution.currentRevision + 1
-  const contributionRevisionId = crypto.randomUUID()
-  const now = new Date()
+    const now = new Date()
   return prisma.$transaction(async tx => {
     const changed = await tx.solutionContribution.updateMany({
       where: { id: contribution.id, authorUserId: user.userId, status: expected, currentRevision: contribution.currentRevision },
@@ -246,7 +251,7 @@ async function createSnapshot(user: JwtPayload, contributionId: string, resubmit
     })
     if (!changed.count) fail(409, 'SOLUTION_SUBMISSION_STALE', '投稿已被其他请求更新')
     const revision = await tx.solutionContributionRevision.create({ data: {
-      id: contributionRevisionId, contributionId: contribution.id, revision: revisionNumber,
+      contributionId: contribution.id, revision: revisionNumber,
       title: fields.title, summary: fields.summary, contentMarkdown: fields.contentMarkdown,
       algorithmTags: fields.algorithmTags ?? Prisma.JsonNull, approachKey: fields.approachKey,
       complexityTime: fields.complexityTime, complexityMemory: fields.complexityMemory,
@@ -262,7 +267,7 @@ async function createSnapshot(user: JwtPayload, contributionId: string, resubmit
   })
 }
 
-async function queueVerification(contributionRevisionId: string) {
+async function queueVerification(contributionRevisionId: number) {
   const revision = await prisma.solutionContributionRevision.findUniqueOrThrow({
     where: { id: contributionRevisionId }, include: { Contribution: { include: { Problem: true } } },
   })
@@ -270,7 +275,7 @@ async function queueVerification(contributionRevisionId: string) {
   if (!current || current.graphHash !== revision.targetTestSetGraphHash) {
     await prisma.$transaction([
       prisma.solutionVerification.create({ data: {
-        id: crypto.randomUUID(), contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
+        contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
         verifiedTestSetGraphHash: revision.targetTestSetGraphHash, status: 'INFRA_ERROR',
         errorMessage: 'Stable 数据已变化，请重新送审以使用当前数据', completedAt: new Date(),
       } }),
@@ -281,7 +286,7 @@ async function queueVerification(contributionRevisionId: string) {
   if (!revision.referenceCode || !revision.language) {
     await prisma.$transaction([
       prisma.solutionVerification.create({ data: {
-        id: crypto.randomUUID(), contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
+        contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
         verifiedTestSetGraphHash: revision.targetTestSetGraphHash, status: 'SKIPPED', completedAt: new Date(),
       } }),
       prisma.solutionContribution.update({ where: { id: revision.contributionId }, data: { status: 'TECHNICALLY_VALID' } }),
@@ -297,17 +302,17 @@ async function queueVerification(contributionRevisionId: string) {
       organizationId: revision.Contribution.organizationId,
       oj: revision.Contribution.Problem.platform,
       problemId: revision.Contribution.Problem.problemId,
-      problemInternalId: revision.Contribution.problemId,
+      problemInternalId: String(revision.Contribution.problemId),
       language: revision.language, code: revision.referenceCode,
       codeLength: Buffer.byteLength(revision.referenceCode, 'utf8'),
       submitMethod: 'local', submitScope: 'solution_verification', isGlobalVisible: false,
-      sourceId: revision.id, submitSource: 'solution_contribution', testSetSlot: 'STABLE',
+      sourceId: String(revision.id), submitSource: 'solution_contribution', testSetSlot: 'STABLE',
       judgeConfigHash: current.judgeConfigHash, judgeConfigSnapshot: current.judgeConfig, ...io,
     }, {
-      requestedBy: revision.Contribution.authorUserId,
+      requestedBy: String(revision.Contribution.authorUserId),
       afterSubmissionCreated: async (tx, submission) => {
         await tx.solutionVerification.create({ data: {
-          id: crypto.randomUUID(), contributionRevisionId: revision.id, submissionId: submission.id,
+          contributionRevisionId: revision.id, submissionId: submission.id,
           verifiedTestSetSlot: 'STABLE', verifiedTestSetGraphHash: revision.targetTestSetGraphHash, status: 'QUEUED',
         } })
         await tx.solutionContribution.update({ where: { id: revision.contributionId }, data: { status: 'AUTO_CHECKING' } })
@@ -316,7 +321,7 @@ async function queueVerification(contributionRevisionId: string) {
   } catch (error) {
     await prisma.$transaction([
       prisma.solutionVerification.create({ data: {
-        id: crypto.randomUUID(), contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
+        contributionRevisionId: revision.id, verifiedTestSetSlot: 'STABLE',
         verifiedTestSetGraphHash: revision.targetTestSetGraphHash, status: 'INFRA_ERROR',
         errorMessage: String((error as Error).message).slice(0, 2000), completedAt: new Date(),
       } }),
@@ -370,7 +375,7 @@ async function loadOrCreateFingerprints(targets: SimilarityFingerprintTarget[]) 
   return fingerprints
 }
 
-export async function runSimilarityCheck(revisionId: string) {
+export async function runSimilarityCheck(revisionId: number) {
   const subject = await prisma.solutionContributionRevision.findUniqueOrThrow({
     where: { id: revisionId },
     include: { Contribution: { select: { id: true, problemId: true, sourceType: true, sourceUrl: true, citation: true } } },
@@ -395,9 +400,9 @@ export async function runSimilarityCheck(revisionId: string) {
     }),
   ])
   const targets: SimilarityFingerprintTarget[] = [
-    { targetType: 'contribution_revision', targetId: subject.id, contentHash: subject.contentHash, contentMarkdown: subject.contentMarkdown, referenceCode: subject.referenceCode },
-    ...published.map(item => ({ targetType: 'solution_version' as const, targetId: item.id, contentHash: item.contentHash, contentMarkdown: item.contentMarkdown, referenceCode: item.referenceCode })),
-    ...contributions.map(item => ({ targetType: 'contribution_revision' as const, targetId: item.id, contentHash: item.contentHash, contentMarkdown: item.contentMarkdown, referenceCode: item.referenceCode })),
+    { targetType: 'contribution_revision', targetId: String(subject.id), contentHash: subject.contentHash, contentMarkdown: subject.contentMarkdown, referenceCode: subject.referenceCode },
+    ...published.map(item => ({ targetType: 'solution_version' as const, targetId: String(item.id), contentHash: item.contentHash, contentMarkdown: item.contentMarkdown, referenceCode: item.referenceCode })),
+    ...contributions.map(item => ({ targetType: 'contribution_revision' as const, targetId: String(item.id), contentHash: item.contentHash, contentMarkdown: item.contentMarkdown, referenceCode: item.referenceCode })),
   ]
   const fingerprints = await loadOrCreateFingerprints(targets)
   const subjectFingerprint = fingerprints.get(`contribution_revision:${subject.id}`)!
@@ -405,8 +410,8 @@ export async function runSimilarityCheck(revisionId: string) {
     textSimilarityBasisPoints: 0,
     codeSimilarityBasisPoints: 0,
     maximumSimilarityBasisPoints: 0,
-    matchedSolutionVersionId: null as string | null,
-    matchedContributionRevisionId: null as string | null,
+    matchedSolutionVersionId: null as number | null,
+    matchedContributionRevisionId: null as number | null,
   }
   for (const candidate of published) {
     const score = compareSolutionFingerprints(subjectFingerprint, fingerprints.get(`solution_version:${candidate.id}`)!)
@@ -492,13 +497,13 @@ export async function processSolutionSimilarityJobs(limit = 1) {
   return result
 }
 
-export async function submitSolutionContribution(user: JwtPayload, id: string, resubmit = false) {
+export async function submitSolutionContribution(user: JwtPayload, id: number, resubmit = false) {
   const revision = await createSnapshot(user, id, resubmit)
   await queueVerification(revision.id)
   return getSolutionContribution(user, id)
 }
 
-async function synchronizeVerificationRecord(contributionId: string, verification: any) {
+async function synchronizeVerificationRecord(contributionId: number, verification: any) {
   if (!verification.submissionId || verification.status === 'SKIPPED') return verification
   const run = verification.Submission?.CurrentJudgeRun
   if (!run) fail(409, 'SOLUTION_VERIFICATION_EVIDENCE_MISSING', '验证提交缺少 JudgeRun')
@@ -532,7 +537,7 @@ export async function syncSolutionVerificationSubmission(submissionId: number) {
   return synchronizeVerificationRecord(verification.ContributionRevision.contributionId, verification)
 }
 
-export async function refreshSolutionVerification(user: JwtPayload, contributionId: string) {
+export async function refreshSolutionVerification(user: JwtPayload, contributionId: number) {
   const contribution = await prisma.solutionContribution.findUnique({
     where: { id: contributionId }, include: { Problem: true, Revisions: { orderBy: { revision: 'desc' }, take: 1, include: { Verification: { include: { Submission: { include: { CurrentJudgeRun: true } } } } } } },
   })
@@ -544,7 +549,7 @@ export async function refreshSolutionVerification(user: JwtPayload, contribution
   return synchronizeVerificationRecord(contribution.id, verification)
 }
 
-export async function retrySolutionSimilarity(user: JwtPayload, contributionId: string) {
+export async function retrySolutionSimilarity(user: JwtPayload, contributionId: number) {
   const contribution = await prisma.solutionContribution.findUnique({
     where: { id: contributionId },
     include: { Problem: true, Revisions: { orderBy: { revision: 'desc' }, take: 1, include: { SimilarityJob: true } } },
@@ -574,14 +579,14 @@ export async function retrySolutionSimilarity(user: JwtPayload, contributionId: 
   return prisma.solutionSimilarityJob.findUniqueOrThrow({ where: { id: job.id } })
 }
 
-async function requireReviewer(user: JwtPayload, contributionId: string) {
+async function requireReviewer(user: JwtPayload, contributionId: number) {
   const contribution = await prisma.solutionContribution.findUnique({ where: { id: contributionId }, include: { Problem: true } })
   if (!contribution || !canModifyProblem(user, contribution.Problem)) fail(403, 'SOLUTION_REVIEW_FORBIDDEN', '只有题目管理员可以审核该投稿')
   if (contribution.authorUserId === user.userId) fail(403, 'SOLUTION_SELF_REVIEW_FORBIDDEN', '投稿作者不能审核自己的投稿')
   return contribution
 }
 
-export async function recordSolutionReview(user: JwtPayload, contributionId: string, body: any) {
+export async function recordSolutionReview(user: JwtPayload, contributionId: number, body: any) {
   const contribution = await requireReviewer(user, contributionId)
   if (!['TECHNICALLY_VALID', 'UNDER_REVIEW'].includes(contribution.status)) fail(409, 'SOLUTION_REVIEW_STATUS_INVALID', '当前状态不能审核')
   const reviewType = parseEnum(body?.reviewType || 'CONTENT', Object.values(SolutionReviewType), 'reviewType')
@@ -600,7 +605,7 @@ export async function recordSolutionReview(user: JwtPayload, contributionId: str
       fail(409, revision.SimilarityJob?.status === 'FAILED' ? 'SOLUTION_SIMILARITY_FAILED' : 'SOLUTION_SIMILARITY_PENDING', revision.SimilarityJob?.status === 'FAILED' ? '相似度检查失败，请联系平台管理员重试' : '相似度检查尚未完成，请稍后再审核')
     }
     const review = await tx.solutionReview.create({ data: {
-      id: crypto.randomUUID(), contributionId, contributionRevisionId: revision.id,
+      contributionId, contributionRevisionId: revision.id,
       reviewerUserId: user.userId, reviewType, decision,
       checklist: body?.checklist && typeof body.checklist === 'object' ? body.checklist : Prisma.JsonNull,
       comment,
@@ -614,7 +619,7 @@ export async function recordSolutionReview(user: JwtPayload, contributionId: str
   })
 }
 
-export async function acceptSolutionContribution(user: JwtPayload, contributionId: string) {
+export async function acceptSolutionContribution(user: JwtPayload, contributionId: number) {
   const contribution = await requireReviewer(user, contributionId)
   if (contribution.status !== 'UNDER_REVIEW') fail(409, 'SOLUTION_ACCEPT_STATUS_INVALID', '投稿尚未完成通过审核')
   return prisma.$transaction(async tx => {
@@ -641,7 +646,7 @@ function rewardFor(type: SolutionType) {
   return { score: 5, carits: 5n }
 }
 
-export async function publishSolutionContribution(user: JwtPayload, contributionId: string, body: any = {}) {
+export async function publishSolutionContribution(user: JwtPayload, contributionId: number, body: any = {}) {
   const contribution = await requireReviewer(user, contributionId)
   if (contribution.status === 'PUBLISHED') {
     return prisma.problemSolutionVersion.findFirstOrThrow({ where: { SourceContributionRevision: { contributionId, revision: contribution.currentRevision } } })
@@ -671,7 +676,7 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
     if (current.baseSolutionId && (!solution || solution.problemId !== current.problemId)) fail(409, 'SOLUTION_BASE_INVALID', '目标题解不存在')
     if (!solution) {
       solution = await tx.problemSolution.create({ data: {
-        id: crypto.randomUUID(), problemId: current.problemId, type: current.type,
+        problemId: current.problemId, type: current.type,
         authorUserId: current.authorUserId, organizationId: current.organizationId,
         approachKey: revision.approachKey, title: revision.title, visibilityPolicy: visibility,
         primary: current.type === 'OFFICIAL_EDITORIAL' && !await tx.problemSolution.count({ where: { problemId: current.problemId, primary: true, status: 'PUBLISHED' } }),
@@ -681,7 +686,7 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
     const versionNumber = (max._max.version || 0) + 1
     if (solution.currentVersionId) await tx.problemSolutionVersion.update({ where: { id: solution.currentVersionId }, data: { status: 'SUPERSEDED' } })
     const version = await tx.problemSolutionVersion.create({ data: {
-      id: crypto.randomUUID(), solutionId: solution.id, version: versionNumber,
+      solutionId: solution.id, version: versionNumber,
       title: revision.title, contentMarkdown: revision.contentMarkdown,
       algorithmTags: revision.algorithmTags ?? Prisma.JsonNull, approachKey: revision.approachKey,
       complexityTime: revision.complexityTime, complexityMemory: revision.complexityMemory,
@@ -703,8 +708,8 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
     await tx.solutionContribution.update({ where: { id: contributionId }, data: { status: 'PUBLISHED', publishedAt: new Date() } })
     const reward = rewardFor(current.type)
     const event = await tx.contributionEvent.create({ data: {
-      id: crypto.randomUUID(), actorUserId: current.authorUserId, type: 'solution_published',
-      sourceType: 'problem_solution_version', sourceId: version.id, score: reward.score,
+      actorUserId: current.authorUserId, type: 'solution_published',
+      sourceType: 'problem_solution_version', sourceId: String(version.id), score: reward.score,
       ruleCode: RULE_CODE, ruleVersion: RULE_VERSION,
       dedupeKey: `solution-contribution-revision:${revision.id}:published`, status: 'accepted',
       occurredAt: version.publishedAt, acceptedAt: version.publishedAt,
@@ -718,7 +723,7 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
       },
     } })
     await tx.contributionRewardDelivery.create({ data: {
-      id: crypto.randomUUID(), contributionId: event.id, policyCode: RULE_CODE,
+      contributionId: event.id, policyCode: RULE_CODE,
       policyVersion: RULE_VERSION, userCarits: reward.carits,
     } })
     if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
@@ -729,7 +734,7 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
-export async function getSolutionContribution(user: JwtPayload, id: string) {
+export async function getSolutionContribution(user: JwtPayload, id: number) {
   const item = await prisma.solutionContribution.findUnique({
     where: { id }, include: {
       Problem: true, Revisions: { orderBy: { revision: 'desc' }, include: { Verification: true, SimilarityCheck: true, SimilarityJob: true } },
@@ -751,7 +756,7 @@ export async function getSolutionContribution(user: JwtPayload, id: string) {
   }
 }
 
-export async function listMySolutionContributions(user: JwtPayload, problemId?: string) {
+export async function listMySolutionContributions(user: JwtPayload, problemId?: number) {
   return prisma.solutionContribution.findMany({
     where: { authorUserId: user.userId, ...(problemId ? { problemId } : {}) },
     orderBy: { updatedAt: 'desc' }, include: { Revisions: { orderBy: { revision: 'desc' }, take: 1, include: { Verification: true, SimilarityJob: true } } },
@@ -769,7 +774,7 @@ export async function listSolutionReviewQueue(user: JwtPayload, status?: string)
       ? { libraryScope: 'school', organizationId: user.organizationId }
       : user.organizationId && organizationScope === 'own'
         ? { libraryScope: 'school', organizationId: user.organizationId, ownerId: user.userId }
-        : { id: '__no_managed_problem__' }
+        : { id: -1 }
   return prisma.solutionContribution.findMany({
     where: {
       Problem: managedProblems, authorUserId: { not: user.userId },
@@ -823,7 +828,7 @@ function matchedSegments(subject: string, target: string, kind: 'text' | 'code')
   })
 }
 
-export async function getSolutionSimilarityComparison(user: JwtPayload, contributionId: string) {
+export async function getSolutionSimilarityComparison(user: JwtPayload, contributionId: number) {
   const contribution = await prisma.solutionContribution.findUnique({
     where: { id: contributionId },
     include: {
@@ -849,8 +854,8 @@ export async function getSolutionSimilarityComparison(user: JwtPayload, contribu
   const matched = published || pending
   if (!matched) {
     await prisma.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId: user.userId, action: 'solution_similarity_comparison_viewed',
-      targetType: 'SolutionContribution', targetId: contributionId,
+      actorUserId: user.userId, action: 'solution_similarity_comparison_viewed',
+      targetType: 'SolutionContribution', targetId: String(contributionId),
       metadata: { contributionRevisionId: revision.id, matchedType: null, matchedId: null, matchCount: 0 },
     } })
     return { riskLevel: check.riskLevel, textSimilarityBasisPoints: check.textSimilarityBasisPoints, codeSimilarityBasisPoints: check.codeSimilarityBasisPoints, maximumSimilarityBasisPoints: check.maximumSimilarityBasisPoints, source: null, matches: [] }
@@ -869,18 +874,18 @@ export async function getSolutionSimilarityComparison(user: JwtPayload, contribu
     author: { id: pending!.Contribution.Author.id, username: pending!.Contribution.Author.username },
   }
   await prisma.platformAuditLog.create({ data: {
-    id: crypto.randomUUID(), actorUserId: user.userId, action: 'solution_similarity_comparison_viewed',
-    targetType: 'SolutionContribution', targetId: contributionId,
+    actorUserId: user.userId, action: 'solution_similarity_comparison_viewed',
+    targetType: 'SolutionContribution', targetId: String(contributionId),
     metadata: { contributionRevisionId: revision.id, matchedType: source.type, matchedId: source.id, matchCount: matches.length },
   } })
   return { riskLevel: check.riskLevel, textSimilarityBasisPoints: check.textSimilarityBasisPoints, codeSimilarityBasisPoints: check.codeSimilarityBasisPoints, maximumSimilarityBasisPoints: check.maximumSimilarityBasisPoints, source, matches }
 }
 
-async function canReadSolution(user: JwtPayload, solution: { visibilityPolicy: SolutionVisibilityPolicy; problemId: string }, manager: boolean) {
+async function canReadSolution(user: JwtPayload, solution: { visibilityPolicy: SolutionVisibilityPolicy; problemId: number }, manager: boolean) {
   if (manager || solution.visibilityPolicy === 'PUBLIC') return true
   if (solution.visibilityPolicy === 'MANAGER_ONLY') return false
   return Boolean(await prisma.submission.findFirst({ where: {
-    userId: user.userId, problemInternalId: solution.problemId,
+    userId: user.userId, problemInternalId: String(solution.problemId),
     OR: [
       { CurrentJudgeRun: { is: { status: 'FINALIZED', result: 'accepted', score: { gte: 100 } } } },
     ],
@@ -918,7 +923,7 @@ function publishedSolutionDto(solution: any, currentVersion: any, versions?: any
   }
 }
 
-export async function listProblemSolutions(user: JwtPayload, problemId: string) {
+export async function listProblemSolutions(user: JwtPayload, problemId: number) {
   const problem = await requireProblem(user, problemId)
   const manager = canModifyProblem(user, problem)
   const rows = await prisma.problemSolution.findMany({
@@ -930,7 +935,7 @@ export async function listProblemSolutions(user: JwtPayload, problemId: string) 
   return allowed.filter((row): row is NonNullable<typeof row> => Boolean(row)).map(row => publishedSolutionDto(row, row.CurrentVersion))
 }
 
-export async function getProblemSolution(user: JwtPayload, solutionId: string, versionId?: string) {
+export async function getProblemSolution(user: JwtPayload, solutionId: number, versionId?: number) {
   const solution = await prisma.problemSolution.findUnique({ where: { id: solutionId }, include: { Problem: true, CurrentVersion: true, Versions: { orderBy: { version: 'desc' } }, Author: { select: { id: true, username: true } } } })
   if (!solution || !canViewProblem(user, solution.Problem)) fail(404, 'SOLUTION_NOT_FOUND', '题解不存在')
   const manager = canModifyProblem(user, solution.Problem)
@@ -944,7 +949,7 @@ export async function getProblemSolution(user: JwtPayload, solutionId: string, v
   return publishedSolutionDto(solution, version)
 }
 
-export async function createCorrectionContribution(user: JwtPayload, solutionId: string, body: any) {
+export async function createCorrectionContribution(user: JwtPayload, solutionId: number, body: any) {
   const solution = await prisma.problemSolution.findUnique({
     where: { id: solutionId },
     include: { Problem: true, CurrentVersion: true },

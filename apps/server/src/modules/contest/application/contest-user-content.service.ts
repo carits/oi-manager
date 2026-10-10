@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../../../prisma'
 
-async function resolveProblemId(activityId: number, activityProblemId: string) {
+async function resolveProblemId(activityId: number, activityProblemId: number) {
   const contest = await prisma.contest.findUnique({
     where: { id: activityId },
     select: {
@@ -16,7 +16,7 @@ async function resolveProblemId(activityId: number, activityProblemId: string) {
 }
 
 export async function getContestProblemNote(
-  contestId: number, contestProblemId: string, userId: string, userType: string,
+  contestId: number, contestProblemId: number, userId: string, userType: string,
 ) {
   const problemId = await resolveProblemId(contestId, contestProblemId)
   if (!problemId) return null
@@ -27,7 +27,7 @@ export async function getContestProblemNote(
 }
 
 export async function saveContestProblemNote(
-  contestId: number, contestProblemId: string, userId: string, userType: string, content: unknown,
+  contestId: number, contestProblemId: number, userId: string, userType: string, content: unknown,
 ) {
   const problemId = await resolveProblemId(contestId, contestProblemId)
   if (!problemId) return null

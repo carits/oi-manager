@@ -56,7 +56,7 @@ submissionsRouter.get('/:id', authenticate, async (req, res) => {
 submissionsRouter.post('/:id/blog-snapshots', authenticate, async (req, res) => {
   try {
     if (!/^\d+$/.test(req.params.id)) throw new SubmissionQueryError(422, 'INVALID_SUBMISSION_ID', '无效的提交 ID')
-    const data = await createSubmissionBlogSnapshot(req.user!.userId, Number(req.params.id), req.body)
+    const data = await createSubmissionBlogSnapshot(Number(req.user!.userId), Number(req.params.id), req.body)
     return res.status(201).json({ success: true, data })
   } catch (error) {
     return sendError(res, error, 'submission_blog_snapshot_create_failed', '创建提交快照失败')

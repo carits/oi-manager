@@ -85,7 +85,7 @@ let replicaDispatching = false
 export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecutionSession): Promise<HackTask | null> {
   try {
     return await prisma.$transaction(async tx => {
-      for await (const candidate of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+      for await (const candidate of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
         SELECT candidate.id, candidate.id AS "queueId", candidate."createdAt" AS "queueTime"
         FROM "ProblemHackAttempt" candidate
         WHERE candidate.status = 'queuing'
@@ -134,7 +134,7 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
       if (!await judgeCanReadDataset(tx, judgeId, attempt.problemId, baseSlot.slot, baseSlot.datasetManifestHash)) continue
       const config = replicatedJudgeData() ? await portableProblemConfig(yaml.load(baseSlot.judgeConfig || '{}'), testSetSlotAbsolutePath(attempt.problemId, baseSlot)) : yaml.load(baseSlot.judgeConfig || '{}') as ProblemConfig
       const home = await captureExecutionHome(tx, {
-        problemId: attempt.problemId, judgeId, session, config,
+        problemId: String(attempt.problemId), judgeId, session, config,
         dataset: { slot: baseSlot.slot, manifestHash: baseSlot.datasetManifestHash },
         languages: [attempt.hackLanguage, hackConfig.standardLanguage, hackConfig.validatorLanguage,
           ...[attempt.generatorSource ? attempt.generatorLanguage : null, hackConfig.classifierSource ? hackConfig.classifierLanguage : null].filter((language): language is string => Boolean(language))],
@@ -145,7 +145,7 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
           problemId: attempt.problemId,
           slot: 'EVOLVING',
           ownerType: 'HACK_ATTEMPT',
-          ownerId: attempt.id,
+          ownerId: String(attempt.id),
         })
         await updateHackAttemptMetadata(tx, {
           id: attempt.id,
@@ -170,9 +170,9 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
       return {
         home,
         taskType: 'hack' as const,
-        hackAttemptId: attempt.id,
+        hackAttemptId: String(attempt.id),
         fencingToken,
-        problemId: attempt.problemId,
+        problemId: String(attempt.problemId),
         testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
         ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
         config,
@@ -249,7 +249,7 @@ class JudgeConsumer {
       }
 
       const taskType: 'submission' | 'hack' | 'data_generation' | 'candidate_evaluation' | 'judge_program_verification' | 'quality_evaluation_verification' = task.taskType
-      const taskId = task.taskType === 'hack' ? task.hackAttemptId : task.taskType === 'candidate_evaluation' ? task.runId : task.taskType === 'data_generation' || task.taskType === 'judge_program_verification' || task.taskType === 'quality_evaluation_verification' ? task.jobId : task.submissionId
+      const taskId = String(task.taskType === 'hack' ? task.hackAttemptId : task.taskType === 'candidate_evaluation' ? task.runId : task.taskType === 'data_generation' || task.taskType === 'judge_program_verification' || task.taskType === 'quality_evaluation_verification' ? task.jobId : task.submissionId)
       const taskKey = `${taskType}:${taskId}`
       const dispatchedAt = Date.now()
       const executionTask = {
@@ -320,25 +320,25 @@ class JudgeConsumer {
       if (!claimed) return null
       if (!claimed.testSetSlot) throw new Error('JudgeRun 缺少测试数据槽')
       const slot = await prisma.problemTestSetSlot.findUnique({
-        where: { problemId_slot: { problemId: claimed.problemInternalId, slot: claimed.testSetSlot } },
+        where: { problemId_slot: { problemId: Number(claimed.problemInternalId), slot: claimed.testSetSlot } },
       })
       if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash) {
         throw new Error('JudgeRun 的测试数据槽已失效')
       }
       const rawConfig = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
-      const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(claimed.problemInternalId, slot)) : rawConfig
+      const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)
       return {
         home: claimed.home,
         taskType: 'submission' as const,
         submissionId: String(claimed.submissionId),
-        problemId: claimed.problemInternalId,
+        problemId: String(claimed.problemInternalId),
         code: claimed.code,
         language: claimed.language,
-        judgeRunId: claimed.judgeRunId,
-        judgeAttemptId: claimed.judgeAttemptId,
+        judgeRunId: String(claimed.judgeRunId),
+        judgeAttemptId: String(claimed.judgeAttemptId),
         fencingToken: claimed.fencingToken,
-        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(claimed.problemInternalId, slot),
+        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot),
         ...(replicatedJudgeData() ? { datasetManifestHash: claimed.testSetManifestHash!, datasetSlot: slot.slot } : {}),
         config,
         ioAdapterVersion: io.ioAdapterVersion,
@@ -348,7 +348,7 @@ class JudgeConsumer {
       if (claimed) {
         await retryOwnedJudgeAttempt({
           submissionId: claimed.submissionId,
-          judgeAttemptId: claimed.judgeAttemptId,
+          judgeAttemptId: Number(claimed.judgeAttemptId),
           judgeId: this.judgeId,
           home: claimed.home, session: this.executionSession,
           reason: `Task construction failed: ${e.message}`,
@@ -406,14 +406,14 @@ class JudgeConsumer {
         if (task.taskType === 'submission') {
           await retryOwnedJudgeAttempt({
             submissionId: parseInt(task.id),
-            judgeAttemptId: task.judgeAttemptId,
+            judgeAttemptId: Number(task.judgeAttemptId),
             judgeId: this.judgeId,
             home: task.home, session: this.executionSession,
             reason: 'Judge connection closed before result persistence',
           })
         } else {
           if (task.taskType === 'data_generation') await prisma.problemDataGenerationJob.updateMany({
-            where: { id: task.id, judgeId: this.judgeId, fencingToken: task.fencingToken, status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(this.executionSession) },
+            where: { id: Number(task.id), judgeId: this.judgeId, fencingToken: task.fencingToken, status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(this.executionSession) },
             data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
           })
           else if (task.taskType === 'candidate_evaluation') await recoverCandidateEvaluationRuns(this.judgeId, this.executionSession)
@@ -422,7 +422,7 @@ class JudgeConsumer {
           else await transitionHackAttempts(prisma, {
             from: ['judging', 'finalizing'],
             to: 'queuing',
-            where: { id: task.id, judgeId: this.judgeId, fencingToken: task.fencingToken, ...executionSessionWhere(this.executionSession) },
+            where: { id: Number(task.id), judgeId: this.judgeId, fencingToken: task.fencingToken, ...executionSessionWhere(this.executionSession) },
             data: { judgeId: null, judgeStarted: null, fencingToken: null, leaseExpiresAt: null },
           })
         }
@@ -1026,10 +1026,10 @@ export async function retryJudgePersistence<T>(
 
 export async function persistOwnedSubmissionResult(payload: any, judgeId: string, resultReceivedAt = new Date(), session?: JudgeExecutionSession): Promise<boolean> {
   const submissionId = Number.parseInt(String(payload?.submissionId || ''), 10)
-  const judgeRunId = String(payload?.judgeRunId || '')
-  const judgeAttemptId = String(payload?.judgeAttemptId || '')
+  const judgeRunId = Number(payload?.judgeRunId || 0)
+  const judgeAttemptId = Number(payload?.judgeAttemptId || 0)
   const fencingToken = String(payload?.fencingToken || '')
-  if (!Number.isSafeInteger(submissionId) || !judgeId || !judgeRunId || !judgeAttemptId || !fencingToken) return false
+  if (!Number.isSafeInteger(submissionId) || !judgeId || !Number.isSafeInteger(judgeRunId) || !Number.isSafeInteger(judgeAttemptId) || judgeRunId <= 0 || judgeAttemptId <= 0 || !fencingToken) return false
   const result = normalizeResult(payload.result)
   const submission = await finalizeOwnedJudgeAttempt({
     submissionId,

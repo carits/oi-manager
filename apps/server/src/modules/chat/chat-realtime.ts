@@ -8,7 +8,7 @@ import { chatMetrics } from './chat-metrics'
 type Stream = { response: Response; cursor: bigint; closed: boolean; flushing: boolean; pending: boolean }
 
 class ChatRealtimeHub {
-  private streams = new Map<string, Set<Stream>>()
+  private streams = new Map<number, Set<Stream>>()
   private listener: Client | null = null
   private reconnectTimer: NodeJS.Timeout | null = null
   private heartbeat: NodeJS.Timeout | null = null
@@ -29,7 +29,7 @@ class ChatRealtimeHub {
     listener.on('notification', notification => {
       try {
         const payload = JSON.parse(notification.payload || '{}')
-        if (typeof payload.userId === 'string') void this.flushUser(payload.userId).catch(error => logger.error('chat_event_flush_failed', error as Error, { action: 'chat_sse', metadata: { userId: payload.userId } }))
+        if (typeof payload.userId === 'number') void this.flushUser(payload.userId).catch(error => logger.error('chat_event_flush_failed', error as Error, { action: 'chat_sse', metadata: { userId: payload.userId } }))
       } catch (error) {
         logger.warn('chat_event_notification_invalid', { action: 'chat_sse', metadata: { error: String(error) } })
       }
@@ -66,7 +66,7 @@ class ChatRealtimeHub {
     this.reconnectTimer.unref()
   }
 
-  async add(userId: string, response: Response, cursor: bigint) {
+  async add(userId: number, response: Response, cursor: bigint) {
     const stream: Stream = { response, cursor, closed: false, flushing: false, pending: false }
     const set = this.streams.get(userId) || new Set<Stream>()
     if (set.size >= 8) throw new Error('CHAT_STREAM_LIMIT')
@@ -101,7 +101,7 @@ class ChatRealtimeHub {
     for (const result of results) if (result.status === 'rejected') logger.error('chat_event_catchup_user_failed', result.reason as Error, { action: 'chat_sse' })
   }
 
-  private remove(userId: string, stream: Stream) {
+  private remove(userId: number, stream: Stream) {
     if (stream.closed) return
     stream.closed = true
     const set = this.streams.get(userId)
@@ -110,14 +110,14 @@ class ChatRealtimeHub {
     chatMetrics.connectionClosed()
   }
 
-  private async flushUser(userId: string) {
+  private async flushUser(userId: number) {
     const streams = this.streams.get(userId)
     if (!streams) return
     const results = await Promise.allSettled([...streams].map(stream => this.flush(userId, stream)))
     for (const result of results) if (result.status === 'rejected') logger.error('chat_event_stream_flush_failed', result.reason as Error, { action: 'chat_sse', metadata: { userId } })
   }
 
-  private async flush(userId: string, stream: Stream) {
+  private async flush(userId: number, stream: Stream) {
     if (stream.closed) return
     if (stream.flushing) { stream.pending = true; return }
     stream.flushing = true

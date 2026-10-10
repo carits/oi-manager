@@ -26,25 +26,25 @@ function behaviorOf(item: { result: string | null; score: number | null; subtask
   const signature = JSON.stringify({ result: item.result, score: item.score, subtasks, cases: topLevelCases })
   return { affectedSubtaskIds: [...new Set(affectedSubtaskIds)].sort((a, b) => a - b), signature }
 }
-async function managed(user: JwtPayload, problemId: string) { const problem = await prisma.problem.findUnique({ where: { id: problemId } }); if (!problem || !canModifyProblem(user, problem)) { const error: any = new Error('题目不存在'); error.statusCode = 404; throw error } return problem }
+async function managed(user: JwtPayload, problemId: number) { const problem = await prisma.problem.findUnique({ where: { id: problemId } }); if (!problem || !canModifyProblem(user, problem)) { const error: any = new Error('题目不存在'); error.statusCode = 404; throw error } return problem }
 
-export async function getWrongCorpus(user: JwtPayload, problemId: string) {
+export async function getWrongCorpus(user: JwtPayload, problemId: number) {
   await managed(user, problemId)
   const [revision, clusters, categories] = await Promise.all([
-    prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } }),
-    prisma.wrongBehaviorCluster.findMany({ where: { problemId, status: 'active' }, orderBy: [{ weight: 'desc' }, { frequency: 'desc' }], take: 512, select: { id: true, behaviorHash: true, categoryId: true, weight: true, frequency: true, partition: true, status: true } }),
-    prisma.bugCategory.findMany({ where: { problemId }, orderBy: { name: 'asc' } }),
+    prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' } }),
+    prisma.wrongBehaviorCluster.findMany({ where: { problemId: String(problemId), status: 'active' }, orderBy: [{ weight: 'desc' }, { frequency: 'desc' }], take: 512, select: { id: true, behaviorHash: true, categoryId: true, weight: true, frequency: true, partition: true, status: true } }),
+    prisma.bugCategory.findMany({ where: { problemId: String(problemId) }, orderBy: { name: 'asc' } }),
   ])
   return { revision, clusters, categories }
 }
 
-export async function rebuildWrongCorpus(user: JwtPayload, problemId: string) {
+export async function rebuildWrongCorpus(user: JwtPayload, problemId: number) {
   await managed(user, problemId)
   const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, include: { Subtasks: { select: { subtaskId: true, score: true } } } })
-  const fullSubtaskScores = new Map(stable?.Subtasks.map(subtask => [subtask.subtaskId, subtask.score]) || [])
+  const fullSubtaskScores = new Map<number, number>(stable?.Subtasks.map(subtask => [subtask.subtaskId, subtask.score] as [number, number]) || [])
   const rows = await prisma.submission.findMany({
     where: {
-      problemInternalId: problemId,
+      problemInternalId: String(problemId),
       submitMethod: 'local',
       CurrentJudgeRun: {
         is: {
@@ -100,33 +100,34 @@ export async function rebuildWrongCorpus(user: JwtPayload, problemId: string) {
     const behaviorHash = hash(behavior.signature)
     clustered.set(behaviorHash, [...(clustered.get(behaviorHash) || []), { executionFingerprint, item, affectedSubtaskIds: behavior.affectedSubtaskIds }])
   }
-  const previous = await prisma.wrongCorpusRevision.aggregate({ where: { problemId }, _max: { revisionNumber: true } }), revisionId = crypto.randomUUID(), revisionNumber = (previous._max.revisionNumber || 0) + 1
+  const previous = await prisma.wrongCorpusRevision.aggregate({ where: { problemId: String(problemId) }, _max: { revisionNumber: true } }), revisionId = crypto.randomUUID(), revisionNumber = (previous._max.revisionNumber || 0) + 1
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`wrong-corpus:${problemId}`}, 0)) IS NULL AS locked`
-    await tx.wrongCorpusRevision.updateMany({ where: { problemId, status: 'active' }, data: { status: 'archived' } }); await tx.wrongBehaviorCluster.updateMany({ where: { problemId, status: 'active' }, data: { status: 'archived' } })
+    await tx.wrongCorpusRevision.updateMany({ where: { problemId: String(problemId), status: 'active' }, data: { status: 'archived' } }); await tx.wrongBehaviorCluster.updateMany({ where: { problemId: String(problemId), status: 'active' }, data: { status: 'archived' } })
     for (const [behaviorHash, members] of clustered) {
       const sampleIds: string[] = []
       const affectedSubtaskIds = [...new Set(members.flatMap(member => member.affectedSubtaskIds))].sort((a, b) => a - b)
       for (const { executionFingerprint, item } of members) {
         const sourceSha256 = hash(`${item.language}\0${normalizedSource(item.code)}`)
-        const sample = await tx.wrongSolutionSample.upsert({ where: { problemId_executionFingerprint: { problemId, executionFingerprint } }, update: { result: item.result, score: item.score, status: 'active', inputFilename: item.inputFilename, outputFilename: item.outputFilename, behaviorHash, subtaskIds: JSON.stringify(behaviorOf(item, fullSubtaskScores).affectedSubtaskIds) }, create: { id: crypto.randomUUID(), problemId, source: 'historical_submission', submissionId: item.id, language: item.language, sourceSha256, executionFingerprint, inputFilename: item.inputFilename, outputFilename: item.outputFilename, result: item.result, score: item.score, status: 'active', behaviorHash, subtaskIds: JSON.stringify(behaviorOf(item, fullSubtaskScores).affectedSubtaskIds) } })
+        const sample = await tx.wrongSolutionSample.upsert({ where: { problemId_executionFingerprint: { problemId: String(problemId), executionFingerprint } }, update: { result: item.result, score: item.score, status: 'active', inputFilename: item.inputFilename, outputFilename: item.outputFilename, behaviorHash, subtaskIds: JSON.stringify(behaviorOf(item, fullSubtaskScores).affectedSubtaskIds) }, create: { id: crypto.randomUUID(), problemId: String(problemId), source: 'historical_submission', submissionId: item.id, language: item.language, sourceSha256, executionFingerprint, inputFilename: item.inputFilename, outputFilename: item.outputFilename, result: item.result, score: item.score, status: 'active', behaviorHash, subtaskIds: JSON.stringify(behaviorOf(item, fullSubtaskScores).affectedSubtaskIds) } })
         sampleIds.push(sample.id)
       }
       const partition = parseInt(behaviorHash.slice(0, 2), 16) % 5 === 0 ? 'holdout' : 'evaluation'
-      const cluster = await tx.wrongBehaviorCluster.upsert({ where: { problemId_behaviorHash: { problemId, behaviorHash } }, update: { corpusRevisionId: revisionId, representativeSampleId: sampleIds[0], partition, frequency: members.length, subtaskIds: JSON.stringify(affectedSubtaskIds), status: 'active' }, create: { id: crypto.randomUUID(), problemId, corpusRevisionId: revisionId, representativeSampleId: sampleIds[0], behaviorHash, partition, frequency: members.length, subtaskIds: JSON.stringify(affectedSubtaskIds) } })
+      const cluster = await tx.wrongBehaviorCluster.upsert({ where: { problemId_behaviorHash: { problemId: String(problemId), behaviorHash } }, update: { corpusRevisionId: revisionId, representativeSampleId: sampleIds[0], partition, frequency: members.length, subtaskIds: JSON.stringify(affectedSubtaskIds), status: 'active' }, create: { id: crypto.randomUUID(), problemId: String(problemId), corpusRevisionId: revisionId, representativeSampleId: sampleIds[0], behaviorHash, partition, frequency: members.length, subtaskIds: JSON.stringify(affectedSubtaskIds) } })
       await tx.wrongSolutionSample.updateMany({ where: { id: { in: sampleIds } }, data: { clusterId: cluster.id } })
     }
     const holdoutCount = [...clustered.keys()].filter(behaviorHash => parseInt(behaviorHash.slice(0, 2), 16) % 5 === 0).length
-    await tx.wrongCorpusRevision.create({ data: { id: revisionId, problemId, revisionNumber, status: 'active', sampleCount: selected.length, clusterCount: clustered.size, evaluationCount: clustered.size - holdoutCount, holdoutCount, corpusHash: `ready:${hash(selected.map(([key]) => key).sort().join('\n'))}`, createdBy: user.userId, activatedAt: new Date() } })
+    await tx.wrongCorpusRevision.create({ data: { problemId: String(problemId), revisionNumber, status: 'active', sampleCount: selected.length, clusterCount: clustered.size, evaluationCount: clustered.size - holdoutCount, holdoutCount, corpusHash: `ready:${hash(selected.map(([key]) => key).sort().join('\n'))}`, createdBy: String(user.userId), activatedAt: new Date() } })
   })
-  await refreshAdmittedCandidateStages(problemId)
-  await queueAwaitingCandidateEvaluations(problemId)
+  const persistedRevision = await prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), revisionNumber }, orderBy: { id: 'desc' } })
+  await refreshAdmittedCandidateStages(String(problemId))
+  await queueAwaitingCandidateEvaluations(Number(problemId))
   // Corpus activation re-evaluates the current Stable slot. The quality job
   // binds to the slot graph hash and becomes stale automatically after replacement.
-  let qualityEvaluationJobId: string | null = null
+  let qualityEvaluationJobId: number | null = null
   if (stable) {
     try {
-      const quality = await enqueueQualityEvaluationForSlot({ problemId, slot: 'STABLE', corpusRevisionId: revisionId, createdBy: user.userId })
+      const quality = await enqueueQualityEvaluationForSlot({ problemId, slot: 'STABLE', corpusRevisionId: persistedRevision?.id ?? null, createdBy: user.userId })
       qualityEvaluationJobId = quality.jobId
     } catch (error) {
       console.warn('[quality-evaluation] corpus activation enqueue skipped', { problemId, corpusRevisionId: revisionId, error: (error as Error).message })

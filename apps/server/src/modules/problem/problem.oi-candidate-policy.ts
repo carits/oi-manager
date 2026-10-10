@@ -41,7 +41,7 @@ export function uniqueSubtaskCases(subtask: SlotSubtaskSpec): SlotCaseSpec[] {
   const seen = new Set<string>()
   const result: SlotCaseSpec[] = []
   for (const group of subtask.groups) for (const item of group.cases) {
-    const key = item.testcaseId || `${item.inputObjectId}\0${item.outputObjectId}`
+    const key = item.testcaseId == null ? String(item.inputObjectId) + '\\0' + String(item.outputObjectId) : String(item.testcaseId)
     if (seen.has(key)) continue
     seen.add(key)
     result.push(item)

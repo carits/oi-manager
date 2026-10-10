@@ -31,7 +31,7 @@ function isAcceptedResult(result: string | null | undefined): boolean {
  * @param currentSubmissionId - 当前提交 ID（用于排除当前提交，避免重复计数）
  */
 export async function syncProblemAC(
-  userId: string,
+  userId: number,
   problemInternalId: string,
   currentSubmissionId?: number
 ): Promise<void> {
@@ -61,12 +61,12 @@ export async function syncProblemAC(
     // })
 
     logger.info('Problem AC synced', {
-      userId,
+      userId: String(userId),
       problemId: problemInternalId,
     })
   } catch (error) {
     logger.error('Failed to sync problem AC', {
-      userId,
+      userId: String(userId),
       problemId: problemInternalId,
       error: String(error),
     })
@@ -82,9 +82,9 @@ export async function syncProblemAC(
  * - 每次提交：attemptCount + 1
  */
 export async function syncContestProblemStatus(
-  userId: string,
+  userId: number,
   contestId: number,
-  contestProblemId: string,
+  contestProblemId: number,
   result: string | null,
   score: number | null,
 ): Promise<void> {
@@ -126,16 +126,16 @@ export async function syncContestProblemStatus(
     })
 
     logger.info('Contest problem status synced', {
-      userId,
-      contestId,
+      userId: String(userId),
+      contestId:
       contestProblemId,
       result,
       isAc,
     })
   } catch (error) {
     logger.error('Failed to sync contest problem status', {
-      userId,
-      contestId,
+      userId: String(userId),
+      contestId:
       contestProblemId,
       error: String(error),
     })
@@ -151,18 +151,18 @@ export async function syncContestProblemStatus(
  */
 export async function onSubmissionJudged(submission: {
   id: number
-  userId: string
+  userId: number
   problemId: string
   result: string | null
   score: number | null
   submitScope: string
   canonicalContestId?: number | null
-  canonicalContestProblemId?: string | null
-  trainingSessionId?: string | null
-  trainingSessionProblemId?: string | null
-  assignmentId?: string | null
-  assignmentProblemId?: string | null
-  assignmentRecipientId?: string | null
+  canonicalContestProblemId?: number | null
+  trainingSessionId?: number | null
+  trainingSessionProblemId?: number | null
+  assignmentId?: number | null
+  assignmentProblemId?: number | null
+  assignmentRecipientId?: number | null
 }): Promise<void> {
   const { submitScope } = submission
 

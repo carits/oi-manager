@@ -3,23 +3,23 @@ import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.se
 import { lockRatingParticipantTx } from '../rating/application/contest-rating.service'
 
 export interface QueuedContestSubmissionInput {
-  userId: string
+  userId: number
   contest: {
     id: number
     canonicalContestId: number
     scope: string
     type: string
     format: string
-    organizationId?: string | null
-    Team?: { organizationId: string | null } | null
+    organizationId?: number | null
+    Team?: { organizationId: number | null } | null
   }
   contestProblem: {
-    id: string
+    id: number
     testSetSlot?: 'STABLE' | 'EVOLVING' | null
     testSetGraphHash?: string | null
     testSetFencingToken?: number | null
     testSetJudgeConfigHash?: string | null
-    Problem: { id: string; platform: string; problemId: string }
+    Problem: { id: number; platform: string; problemId: string }
   }
   language: string
   code: string
@@ -53,7 +53,7 @@ export async function createQueuedContestSubmission(input: QueuedContestSubmissi
       code: input.code,
       codeLength: Buffer.byteLength(input.code, 'utf8'),
             submitMethod: input.submitMethod,
-      problemInternalId: input.contestProblem.Problem.id,
+      problemInternalId: String(input.contestProblem.Problem.id),
       submitScope: 'contest',
       testSetSlot: 'STABLE',
       testSetGraphHash: input.contestProblem.testSetGraphHash || null,
@@ -67,8 +67,8 @@ export async function createQueuedContestSubmission(input: QueuedContestSubmissi
       ...(input.createdAt ? { createdAt: input.createdAt, updatedAt: input.createdAt } : {}),
       ...(input.sourceId ? { sourceId: input.sourceId, submitSource: 'demo_scenario' } : {}),
   }, {
-    requestedBy: input.userId,
-    afterSubmissionCreated: (tx, created) => lockRatingParticipantTx(tx, input.contest, input.userId, created.createdAt),
+    requestedBy: String(input.userId),
+    afterSubmissionCreated: (tx, created) => lockRatingParticipantTx(tx, input.contest, String(input.userId), created.createdAt),
   })
   if (input.contestProblem.Problem.platform === 'carits') {
     return prisma.submission.update({ where: { id: submission.id }, data: { ojRemoteId: submission.id.toString() } })

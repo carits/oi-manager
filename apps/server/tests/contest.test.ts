@@ -260,7 +260,7 @@ describe('比赛类型区分测试', () => {
       })
 
     expect(created.status).toBe(200)
-    const contestId = created.body.data.id as string
+    const contestId = created.body.data.id as number
 
     const started = await createOrganizationRequest(ownerToken, schoolData.school.organizationId!)
       .post(`/api/contests/${contestId}/start`)
@@ -302,7 +302,7 @@ describe('比赛类型区分测试', () => {
       })
 
     expect(created.status).toBe(200)
-    const contestId = created.body.data.id as string
+    const contestId = created.body.data.id as number
     const renamedEndTime = new Date(Date.now() + 86400000 * 3)
     const updated = await createOrganizationRequest(ownerToken, schoolData.school.organizationId!)
       .put(`/api/contests/${contestId}`)
@@ -339,7 +339,7 @@ describe('比赛类型区分测试', () => {
       })
 
     expect(created.status).toBe(200)
-    const contestId = created.body.data.id as string
+    const contestId = created.body.data.id as number
     const aggregateBefore = await prisma.contest.findUniqueOrThrow({
       where: { id: contestId },
     })
@@ -362,7 +362,7 @@ describe('比赛类型区分测试', () => {
         endTime: new Date(Date.now() + 86400000 * 2).toISOString(),
       })
     expect(created.status).toBe(200)
-    const contestId = created.body.data.id as string
+    const contestId = created.body.data.id as number
     const [problemA, problemB] = await Promise.all([
       createTestProblem({ ownerId: ownerUser.user.id, title: '命令题 A' }),
       createTestProblem({ ownerId: ownerUser.user.id, title: '命令题 B' }),
@@ -377,25 +377,22 @@ describe('比赛类型区分测试', () => {
       })),
     })
 
-    const legacyContestPublicId = (await prisma.contest.findUniqueOrThrow({
-      where: { id: contestId },
-      select: { publicId: true },
-    })).publicId
+    const contestPublicId = contestId
 
     const [runtimeA, runtimeB] = await prisma.$transaction(async tx => {
-      const a = await createContestProblemTx(tx, legacyContestPublicId, {
-        id: crypto.randomUUID(), problemId: problemA.id, alias: 'A', points: 40,
+      const a = await createContestProblemTx(tx, contestPublicId, {
+        problemId: problemA.id, alias: 'A', points: 40,
       })
-      const b = await createContestProblemTx(tx, legacyContestPublicId, {
-        id: crypto.randomUUID(), problemId: problemB.id, alias: 'B', points: 60,
+      const b = await createContestProblemTx(tx, contestPublicId, {
+        problemId: problemB.id, alias: 'B', points: 60,
       })
       return [a.problem!, b.problem!]
     })
 
-    await prisma.$transaction(tx => updateContestProblemTx(tx, legacyContestPublicId, runtimeA.id, {
+    await prisma.$transaction(tx => updateContestProblemTx(tx, contestPublicId, runtimeA.id, {
       alias: 'X', points: 50,
     }))
-    await prisma.$transaction(tx => reorderContestProblemsTx(tx, legacyContestPublicId, [
+    await prisma.$transaction(tx => reorderContestProblemsTx(tx, contestPublicId, [
       { id: runtimeB.id, orderIndex: 0 },
       { id: runtimeA.id, orderIndex: 1 },
     ]))
@@ -408,7 +405,7 @@ describe('比赛类型区分测试', () => {
       .toEqual([[runtimeB.id, 0], [runtimeA.id, 1]])
     expect(aggregateProblems[1]).toMatchObject({ points: 50 })
 
-    await prisma.$transaction(tx => deleteContestProblemTx(tx, legacyContestPublicId, runtimeA.id))
+    await prisma.$transaction(tx => deleteContestProblemTx(tx, contestPublicId, runtimeA.id))
     expect(await prisma.contestProblem.findUnique({ where: { id: runtimeA.id } })).toBeNull()
   })
 })

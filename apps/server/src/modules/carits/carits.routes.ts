@@ -26,25 +26,25 @@ function caritsEndpoint(handler: (req: AuthRequest, res: Response) => Promise<un
 }
 
 caritsRouter.get('/me', caritsEndpoint(async (req, res) => {
-  sendContractData(res, CaritsContracts.personalAccount, await getPersonalCaritsAccount(req.user!.userId))
+  sendContractData(res, CaritsContracts.personalAccount, await getPersonalCaritsAccount(Number(req.user!.userId)))
 }))
 
 caritsRouter.get('/me/transactions', caritsEndpoint(async (req, res) => {
-  sendContractData(res, CaritsContracts.personalTransactions, await getPersonalCaritsAccount(req.user!.userId, true))
+  sendContractData(res, CaritsContracts.personalTransactions, await getPersonalCaritsAccount(Number(req.user!.userId), true))
 }))
 
 caritsRouter.get('/organizations/:organizationId', caritsEndpoint(async (req, res) => {
-  if (!hasOrganizationContext(req.user, req.params.organizationId)) {
+  if (!hasOrganizationContext(req.user, Number(req.params.organizationId))) {
     return res.status(403).json({ success: false, message: '当前组织上下文无效' })
   }
-  return sendContractData(res, CaritsContracts.organizationAccount, await getOrganizationCaritsAccount(req.user!.userId, req.params.organizationId))
+  return sendContractData(res, CaritsContracts.organizationAccount, await getOrganizationCaritsAccount(req.user!.userId, Number(req.params.organizationId)))
 }))
 
 caritsRouter.get('/organizations/:organizationId/transactions', caritsEndpoint(async (req, res) => {
-  if (!hasOrganizationContext(req.user, req.params.organizationId)) {
+  if (!hasOrganizationContext(req.user, Number(req.params.organizationId))) {
     return res.status(403).json({ success: false, message: '当前组织上下文无效' })
   }
-  return sendContractData(res, CaritsContracts.organizationTransactions, await getOrganizationCaritsAccount(req.user!.userId, req.params.organizationId, true))
+  return sendContractData(res, CaritsContracts.organizationTransactions, await getOrganizationCaritsAccount(req.user!.userId, Number(req.params.organizationId), true))
 }))
 
 caritsRouter.get('/platform', caritsEndpoint(async (req, res) => {

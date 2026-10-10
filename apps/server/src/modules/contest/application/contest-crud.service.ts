@@ -39,7 +39,7 @@ function parseDate(value: unknown, field: string) {
   return parsed
 }
 
-export async function listTeamContests(params: { teamId: string; user: any; typeFilter?: string }) {
+export async function listTeamContests(params: { teamId: number; user: any; typeFilter?: string }) {
   const team = await teamService.assertTeamScope(params.teamId, params.user)
   const [member, manager] = await Promise.all([
     isTeamMember(params.user.userId, params.teamId),
@@ -73,7 +73,7 @@ export async function listTeamContests(params: { teamId: string; user: any; type
   })))
 }
 
-export async function createTeamContest(params: { teamId: string; user: any; input: any }) {
+export async function createTeamContest(params: { teamId: number; user: any; input: any }) {
   const team = await teamService.assertTeamScope(params.teamId, params.user)
   if (!await isTeamAdmin(params.user.userId, params.teamId)) {
     fail(403, 'CONTEST_MANAGE_DENIED', '只有团队管理员可以创建比赛')
@@ -89,7 +89,7 @@ export async function createTeamContest(params: { teamId: string; user: any; inp
   if (end <= start) fail(400, 'INVALID_TIME_RANGE', '结束时间必须晚于开始时间')
   if (start <= new Date()) fail(400, 'START_TIME_IN_PAST', '开始时间不能早于当前时间')
   const intents = Array.isArray(params.input.participants)
-    ? params.input.participants.map((item: any) => ({ userId: String(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
+    ? params.input.participants.map((item: any) => ({ userId: Number(item.userId), requestedAction: item.requestedAction })) as ContestParticipantIntent[]
     : []
   await validateContestParticipantIntents(params.user.userId, {
     teamId: params.teamId,
@@ -106,7 +106,7 @@ export async function createTeamContest(params: { teamId: string; user: any; inp
       startTime: start,
       endTime: end,
       status: 'upcoming',
-      createdBy: params.user.userId,
+      createdBy: String(params.user.userId),
       problemIdVisible: problemIdVisible ?? false,
       solutionVisible: solutionVisible ?? false,
       includeAdminInRanking: includeAdminInRanking ?? false,
@@ -114,7 +114,7 @@ export async function createTeamContest(params: { teamId: string; user: any; inp
     await materializeContestParticipantIntents(tx, {
       contestId: row.id,
       actorUserId: params.user.userId,
-      organizationId: team.organizationId || null,
+      organizationId: team.organizationId ?? null,
       contestEndAt: row.endTime,
       intents,
     })
@@ -125,7 +125,7 @@ export async function createTeamContest(params: { teamId: string; user: any; inp
   return contest
 }
 
-export async function listPlatformContests(userId: string) {
+export async function listPlatformContests(userId: number) {
   const user = await prisma.user.findFirst({ where: { id: userId, status: 'active' }, select: { id: true } })
   if (!user) fail(403, 'PLATFORM_CONTEST_ACCESS_DENIED', '账号不可用')
   const contests = await listCanonicalPlatformContests()
@@ -174,13 +174,13 @@ export async function createPlatformContest(params: { user: any; input: any }) {
       startTime,
       endTime,
       status: 'upcoming',
-      createdBy: params.user.userId,
+      createdBy: String(params.user.userId),
       problemIdVisible: params.input.problemIdVisible ?? false,
       solutionVisible: params.input.solutionVisible ?? false,
       includeAdminInRanking: params.input.includeAdminInRanking ?? false,
     })
     await tx.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId: params.user.userId,
+      actorUserId: params.user.userId,
       action: 'platform_contest_created', targetType: 'contest', targetId: String(row.id),
       metadata: { format: row.format, startTime: row.startTime, endTime: row.endTime },
     } })
@@ -208,7 +208,7 @@ export async function synchronizeContestStatus(publicId: number, contest: any, n
   return synchronization.status
 }
 
-export async function getContestDetail(id: number, userId: string) {
+export async function getContestDetail(id: number, userId: number) {
   const contest = await findContestForDetail(id)
   if (!contest) fail(404, 'CONTEST_NOT_FOUND', '比赛不存在')
   if (!await canAccessContest(userId, contest)) {
@@ -248,7 +248,7 @@ export async function getContestDetail(id: number, userId: string) {
   }
 }
 
-async function requireManagedContest(id: number, userId: string, deniedMessage: string) {
+async function requireManagedContest(id: number, userId: number, deniedMessage: string) {
   const contest = (await findContestForAccess(id))?.contest
   if (!contest) fail(404, 'CONTEST_NOT_FOUND', '比赛不存在')
   if (!await canManageContest(userId, contest)) {
@@ -257,7 +257,7 @@ async function requireManagedContest(id: number, userId: string, deniedMessage: 
   return contest
 }
 
-export async function updateContest(id: number, userId: string, input: any) {
+export async function updateContest(id: number, userId: number, input: any) {
   const contest = await requireManagedContest(id, userId, '只有管理员可以编辑比赛')
   const now = new Date()
   const isStarted = now >= contest.startTime
@@ -307,7 +307,7 @@ export async function updateContest(id: number, userId: string, input: any) {
   return updated
 }
 
-export async function updateContestEndTime(id: number, userId: string, endTime: unknown) {
+export async function updateContestEndTime(id: number, userId: number, endTime: unknown) {
   if (!endTime) fail(400, 'END_TIME_REQUIRED', '结束时间为必填')
   const contest = await requireManagedContest(id, userId, '只有管理员可以修改结束时间')
   const end = parseDate(endTime, '结束时间')
@@ -329,7 +329,7 @@ export async function updateContestEndTime(id: number, userId: string, endTime: 
   })
 }
 
-export async function startContest(id: number, userId: string) {
+export async function startContest(id: number, userId: number) {
   const contest = await requireManagedContest(id, userId, '只有管理员可以立即开始比赛')
   const now = new Date()
   if (contest.status === 'finished' || now >= contest.endTime) {
@@ -341,7 +341,7 @@ export async function startContest(id: number, userId: string) {
   const started = await prisma.$transaction(async tx => {
     const result = await transitionContestLifecycleTx(tx, {
       publicId: id,
-      actorUserId: userId,
+      actorUserId: String(userId),
       expectedStatus: contest.status,
       targetStatus: 'ongoing',
       startTime: now,
@@ -352,7 +352,7 @@ export async function startContest(id: number, userId: string) {
   return { contest: started, message: '比赛已开始' }
 }
 
-export async function finishContest(id: number, userId: string) {
+export async function finishContest(id: number, userId: number) {
   const contest = await requireManagedContest(id, userId, '只有管理员可以提前结束比赛')
   const now = new Date()
   if (contest.status === 'finished' || now >= contest.endTime) {
@@ -362,7 +362,7 @@ export async function finishContest(id: number, userId: string) {
   const finished = await prisma.$transaction(async tx => {
     const result = await transitionContestLifecycleTx(tx, {
       publicId: id,
-      actorUserId: userId,
+      actorUserId: String(userId),
       expectedStatus: contest.status,
       targetStatus: 'finished',
       endTime: now,
@@ -373,11 +373,11 @@ export async function finishContest(id: number, userId: string) {
   return { contest: finished, message: '比赛已结束' }
 }
 
-export async function deleteContest(id: number, userId: string) {
+export async function deleteContest(id: number, userId: number) {
   const contest = (await findContestForAccess(id))?.contest
   if (!contest) fail(404, 'CONTEST_NOT_FOUND', '比赛不存在')
   const isAdmin = await canManageContest(userId, contest)
-  if (contest.createdBy !== userId && !isAdmin) {
+  if (contest.createdBy !== String(userId) && !isAdmin) {
     fail(403, 'CONTEST_DELETE_DENIED', '只有创建者或管理员可以删除比赛')
   }
   if (contest.finalizedStandingId) {
@@ -395,7 +395,7 @@ export async function deleteContest(id: number, userId: string) {
   logger.info('contest_deleted', { action: 'contests', metadata: { contestId: id } })
 }
 
-export async function createMakeupHomework(id: number, userId: string, input: any) {
+export async function createMakeupHomework(id: number, userId: number, input: any) {
   const contest = await prisma.contest.findUnique({
     where: { id: id },
     include: {
@@ -433,7 +433,7 @@ export async function createMakeupHomework(id: number, userId: string, input: an
       openAt: startTime, dueAt: endTime, closeAt: endTime,
       createdByMembershipId: creatorAuthorization.membershipId, eventSeq: 1,
     } })
-    const seen = new Set<string>()
+    const seen = new Set<number>()
     for (const [index, problem] of contest.ContestProblem.entries()) {
       const canonical = problem.CanonicalProblem
       if (!canonical || seen.has(canonical.id)) continue
@@ -451,7 +451,7 @@ export async function createMakeupHomework(id: number, userId: string, input: an
       } })
     }
     await tx.assignmentEvent.create({ data: {
-      assignmentId: created.id, seq: 1, type: 'assignment.created_from_contest', actorUserId: userId,
+      assignmentId: created.id, seq: 1, type: 'assignment.created_from_contest', actorUserId: String(userId),
       payload: { sourceContestId: contest.id, problemCount: seen.size },
     } })
     return created

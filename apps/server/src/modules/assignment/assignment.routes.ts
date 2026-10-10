@@ -28,6 +28,12 @@ import {
 
 export const assignmentRouter = Router()
 
+function numericParam(value: string | undefined, name: string) {
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new AssignmentError(400, 'INVALID_ID', name + '无效')
+  return parsed
+}
+
 function sendError(error: unknown, res: Response) {
   if (sendContractError(error, res)) return res
   if (error instanceof AssignmentError) {
@@ -41,7 +47,7 @@ assignmentRouter.use('/assignments', authenticate)
 assignmentRouter.get('/assignments', asyncHandler(async (req: AuthRequest, res) => {
   try {
     const organizationId = req.user!.organizationId
-    if (organizationId && req.query.organizationId && String(req.query.organizationId) !== organizationId) {
+    if (organizationId && req.query.organizationId && Number(req.query.organizationId) !== organizationId) {
       return res.status(403).json({ success: false, code: 'ORGANIZATION_CONTEXT_REQUIRED', message: '不能在当前学校上下文查看其他学校的作业' })
     }
     const query = organizationId ? { ...req.query, organizationId } : req.query
@@ -54,7 +60,7 @@ assignmentRouter.post('/assignments', asyncHandler(async (req: AuthRequest, res)
   try {
     const parsed = parseContractBody(AssignmentContracts.create, req.body)
     const organizationId = req.user!.organizationId
-    if (organizationId && parsed.organizationId && parsed.organizationId !== organizationId) {
+    if (organizationId && parsed.organizationId && Number(parsed.organizationId) !== organizationId) {
       return res.status(403).json({ success: false, code: 'ORGANIZATION_CONTEXT_REQUIRED', message: '不能在当前学校上下文为其他学校创建作业' })
     }
     const body = organizationId ? { ...parsed, organizationId } : parsed
@@ -66,54 +72,54 @@ assignmentRouter.post('/assignments', asyncHandler(async (req: AuthRequest, res)
 assignmentRouter.use('/assignments/:id', asyncHandler(async (req: AuthRequest, res, next) => {
   const organizationId = req.user!.organizationId
   if (!organizationId) return next()
-  await assertAssignmentOrganizationContext(req.params.id, organizationId)
+  await assertAssignmentOrganizationContext(numericParam(req.params.id, '作业 ID'), organizationId)
   next()
 }, '校验作业组织上下文失败'))
 
 assignmentRouter.get('/assignments/:id', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await getAssignment(req.user!.userId, req.params.id) }) }
+  try { return res.json({ success: true, data: await getAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID')) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.get('/assignments/:id/workspace', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await getAssignmentWorkspace(req.user!.userId, req.params.id) }) }
+  try { return res.json({ success: true, data: await getAssignmentWorkspace(req.user!.userId, numericParam(req.params.id, '作业 ID')) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.patch('/assignments/:id', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await updateAssignment(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.json({ success: true, data: await updateAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.put('/assignments/:id/problems', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await replaceAssignmentProblems(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.json({ success: true, data: await replaceAssignmentProblems(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.put('/assignments/:id/roster', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await replaceAssignmentRoster(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.json({ success: true, data: await replaceAssignmentRoster(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/validate', asyncHandler(async (req: AuthRequest, res) => {
-  try { return sendContractData(res, AssignmentContracts.validate, await validateAssignmentStructure(req.user!.userId, req.params.id)) }
+  try { return sendContractData(res, AssignmentContracts.validate, await validateAssignmentStructure(req.user!.userId, numericParam(req.params.id, '作业 ID'))) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/publish', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.json({ success: true, data: await publishAssignment(req.user!.userId, req.params.id, Number(req.body?.expectedRevision)) }) }
+  try { return res.json({ success: true, data: await publishAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), Number(req.body?.expectedRevision)) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/submit', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.status(201).json({ success: true, data: await submitAssignmentSolution(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.status(201).json({ success: true, data: await submitAssignmentSolution(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.get('/assignments/:id/progress', asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(AssignmentContracts.progress, req.query)
-    return sendContractData(res, AssignmentContracts.progress, await getAssignmentProgress(req.user!.userId, req.params.id, query))
+    return sendContractData(res, AssignmentContracts.progress, await getAssignmentProgress(req.user!.userId, numericParam(req.params.id, '作业 ID'), query))
   }
   catch (error) { return sendError(error, res) }
 }))
@@ -121,34 +127,34 @@ assignmentRouter.get('/assignments/:id/progress', asyncHandler(async (req: AuthR
 assignmentRouter.post('/assignments/:id/progress/:progressId/manual-completion', asyncHandler(async (req: AuthRequest, res) => {
   try {
     const body = parseContractBody(AssignmentContracts.manualCompletion, req.body)
-    return sendContractData(res, AssignmentContracts.manualCompletion, await setManualAssignmentProblemCompletion(req.user!.userId, req.params.id, req.params.progressId, body))
+    return sendContractData(res, AssignmentContracts.manualCompletion, await setManualAssignmentProblemCompletion(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.params.progressId, body))
   }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/corrections', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.status(201).json({ success: true, data: await createAssignmentCorrection(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.status(201).json({ success: true, data: await createAssignmentCorrection(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/feedback', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.status(201).json({ success: true, data: await createAssignmentFeedback(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.status(201).json({ success: true, data: await createAssignmentFeedback(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/score-adjustments', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.status(201).json({ success: true, data: await adjustAssignmentScore(req.user!.userId, req.params.id, req.body) }) }
+  try { return res.status(201).json({ success: true, data: await adjustAssignmentScore(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/score-adjustments/:adjustmentId/reverse', asyncHandler(async (req: AuthRequest, res) => {
-  try { return res.status(201).json({ success: true, data: await reverseAssignmentScoreAdjustment(req.user!.userId, req.params.id, req.params.adjustmentId, req.body) }) }
+  try { return res.status(201).json({ success: true, data: await reverseAssignmentScoreAdjustment(req.user!.userId, numericParam(req.params.id, '作业 ID'), numericParam(req.params.adjustmentId, '调分记录 ID'), req.body) }) }
   catch (error) { return sendError(error, res) }
 }))
 
 function lifecycle(action: 'close' | 'review' | 'release' | 'archive' | 'cancel') {
   return asyncHandler(async (req: AuthRequest, res) => {
-    try { return res.json({ success: true, data: await transitionAssignment(req.user!.userId, req.params.id, action, Number(req.body?.expectedRevision)) }) }
+    try { return res.json({ success: true, data: await transitionAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), action, Number(req.body?.expectedRevision)) }) }
     catch (error) { return sendError(error, res) }
   })
 }

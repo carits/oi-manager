@@ -104,7 +104,7 @@ export function AuthProvider({
     if (!user) return
     const organizationId = organizationFromPath(pathname)
     const contextMatches = organizationId
-      ? user.organizationId === organizationId && Boolean(user.organizationRole)
+      ? String(user.organizationId) === String(organizationId) && Boolean(user.organizationRole)
       : !user.organizationId
     if (contextMatches) return
 

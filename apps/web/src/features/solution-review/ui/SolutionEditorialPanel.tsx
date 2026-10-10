@@ -178,7 +178,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
     complexityMemory: draft.complexityMemory?.trim() || null, language: draft.language?.trim() || null,
     referenceCode: draft.referenceCode || null, sourceType: draft.sourceType, sourceUrl: draft.sourceUrl?.trim() || null,
     citation: draft.citation?.trim() || null, licenseAccepted: draft.licenseAccepted,
-    organizationId: draft.organizationAttributed ? user?.organizationId : null,
+    organizationId: draft.organizationAttributed && user?.organizationId != null ? String(user.organizationId) : null,
     ...(correctionTarget ? { baseVersionId: correctionTarget.versionId } : {}),
   }), [correctionTarget, draft, user?.organizationId])
 

@@ -302,7 +302,7 @@ export function TrainingStageEditor(props: Props) {
           <div className={styles.stageMemberHeader}>
             <strong>{activeGroup.name}学生</strong>
             <span>{persisted
-              ? `${activeGroup.members.filter(member => persistedMemberIdSet.has(member.userId)).length} 人已安排 · ${activeGroup.members.filter(member => !persistedMemberIdSet.has(member.userId)).length} 人本次新增`
+              ? `${activeGroup.members.filter(member => persistedMemberIdSet.has(String(member.userId))).length} 人已安排 · ${activeGroup.members.filter(member => !persistedMemberIdSet.has(String(member.userId))).length} 人本次新增`
               : `${activeGroup.members.filter(member => member.action !== 'INVITE').length} 人拟加入 · ${activeGroup.members.filter(member => member.action === 'INVITE').length} 人保存后邀请`}</span>
             {!readOnly && <Button type="button" size="sm" variant="ghost" icon={<UserPlus size={15} />} onClick={() => setMemberPanelOpen(value => !value)}>{memberPanelOpen ? '收起管理' : '管理学生'}</Button>}
             {!readOnly && <Button type="button" size="sm" variant="ghost" aria-label={'删除' + activeGroup.name} title={groups.length === 1 ? '至少保留一个分组' : activeGroup.members.length ? '请先移动或移除组内学生' : '删除空组'} disabled={groups.length === 1 || Boolean(activeGroup.members.length)} onClick={deleteActiveGroup}><Trash2 size={16} /></Button>}
@@ -341,9 +341,9 @@ export function TrainingStageEditor(props: Props) {
             <div className={styles.stageManagedMembers}>
               <strong>本组成员</strong>
               {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
-                <Input type="checkbox" aria-label={`选择${member.displayName}`} checked={selectedMemberIds.includes(member.userId)} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, member.userId])] : current.filter(id => id !== member.userId))} />
+                <Input type="checkbox" aria-label={`选择${member.displayName}`} checked={selectedMemberIds.includes(String(member.userId))} onChange={event => setSelectedMemberIds(current => event.target.checked ? [...new Set([...current, String(member.userId)])] : current.filter(id => id !== String(member.userId)))} />
                 <UserAvatar className={styles.stagePersonAvatar} avatar={member.avatar} username={member.username} name={member.displayName} size="sm" decorative />
-                <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : persisted && !persistedMemberIdSet.has(member.userId) ? ' · 本次新增' : ''}</small></span>
+                <span className={styles.stagePersonText}><strong>{member.displayName}</strong><small>@{member.username}{member.action === 'INVITE' ? ' · 保存后邀请' : persisted && !persistedMemberIdSet.has(String(member.userId)) ? ' · 本次新增' : ''}</small></span>
               </label>)}</div> : <p className={styles.muted}>本组还没有学生。</p>}
               {activeGroup.members.length > memberDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setMemberDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多成员（剩余 {activeGroup.members.length - memberDisplayLimit} 人）</Button>}
               {selectedMemberIds.length > 0 && <div className={styles.stageBatchMove}>

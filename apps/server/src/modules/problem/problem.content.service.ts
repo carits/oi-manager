@@ -26,20 +26,20 @@ const managedFileId = (url: string | null | undefined) =>
 
 async function fileName(fileId: string | null) {
   if (!fileId) return null
-  return (await prisma.file.findUnique({ where: { id: fileId }, select: { originalName: true } }))?.originalName || null
+  return (await prisma.file.findUnique({ where: { id: Number(fileId) }, select: { originalName: true } }))?.originalName || null
 }
 
 export async function activityOrganizationId(training: {
-  organizationId: string | null
-  Team?: { organizationId: string | null } | null
+  organizationId: number | null
+  Team?: { organizationId: number | null } | null
 }) {
   return training.organizationId || training.Team?.organizationId || null
 }
 
 export async function listContentOptions(
-  problemId: string,
-  managerUserId: string,
-  organizationId: string | null,
+  problemId: number,
+  managerUserId: number,
+  organizationId: number | null,
 ): Promise<{ statement: ContentOption[]; solution: ContentOption[] }> {
   const problem = await prisma.problem.findUnique({
     where: { id: problemId },
@@ -74,7 +74,7 @@ export async function listContentOptions(
         key: `canonical:${item.id}`,
         kind,
         sourceType: 'canonical',
-        sourceId: item.id,
+        sourceId: String(item.id),
         sourceRevision: null,
         title: kind === 'statement' ? problem.title : null,
         format: item.format,
@@ -129,7 +129,7 @@ export async function listContentOptions(
       key: `user:${item.id}`,
       kind: item.kind as ContentKind,
       sourceType: 'user',
-      sourceId: item.id,
+      sourceId: String(item.id),
       sourceRevision: item.revision,
       title: item.kind === 'statement' ? (item.name || item.title) : item.title,
       format: item.format,
@@ -137,7 +137,7 @@ export async function listContentOptions(
       content: item.content,
       fileId: item.fileId,
       fileName: await fileName(item.fileId),
-      authorUserId: item.userId,
+      authorUserId: String(item.userId),
       authorUsername: item.User.username,
       shareKeys: item.visibility === 'public' ? ['platform'] : [],
     }

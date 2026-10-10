@@ -154,8 +154,8 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const copyToSchool = async (problem: Problem) => {
     if (copyingId) return
-    setCopyingId(problem.id)
-    const result = await copyProblemToSchool(problem.id)
+    setCopyingId(String(problem.id))
+    const result = await copyProblemToSchool(String(problem.id))
     setCopyingId(null)
     if (result.ok) {
       if (result.data.skippedFiles.length > 0) {
@@ -163,7 +163,7 @@ export function ProblemList({ role }: ProblemListProps) {
       } else {
         toast.success('已复制到校内题库，并保存为草稿')
       }
-      router.push(problemManagementHref(pathPrefix, result.data.problem.id))
+      router.push(problemManagementHref(pathPrefix, String(result.data.problem.id)))
       return
     }
     const existingId = (result.error.data as { id?: string } | undefined)?.id

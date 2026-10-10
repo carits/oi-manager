@@ -7,10 +7,10 @@ import {
 import { listContestsForDashboard } from '../../contest/contest-query.facade'
 
 export interface DashboardActor {
-  userId: string
+  userId: number
   membershipType: string
   resourceScope: 'campus' | 'personal'
-  organizationId?: string | null
+  organizationId?: number | null
 }
 
 function formatTraining(training: any, source: 'team' | 'school' | 'platform') {
@@ -37,10 +37,12 @@ async function currentTeamIds(actor: DashboardActor) {
       userType: actor.membershipType,
       status: 'active',
       Team: {
-        scope: actor.resourceScope,
-        ...(actor.resourceScope === 'campus'
-          ? { organizationId: actor.organizationId || '__missing_organization__' }
-          : { organizationId: null }),
+        is: {
+          scope: actor.resourceScope,
+          ...(actor.resourceScope === 'campus'
+            ? { organizationId: actor.organizationId || -1 }
+            : { organizationId: null }),
+        },
       },
     },
     select: { teamId: true },

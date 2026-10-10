@@ -13,7 +13,7 @@ import { resolveContributionOrganization } from '../../contribution/application/
 export class ProblemCandidateError extends Error { constructor(public statusCode: number, public code: string, message: string) { super(message) } }
 function fail(status: number, code: string, message: string): never { throw new ProblemCandidateError(status, code, message) }
 async function problemFor(user: JwtPayload, problemId: string, manager = false) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } }), canManage = Boolean(problem && canModifyProblem(user, problem))
+  const problem = await prisma.problem.findUnique({ where: { id: Number(problemId) } }), canManage = Boolean(problem && canModifyProblem(user, problem))
   if (!problem || (manager ? !canManage : !canManage && (problem.status !== 'published' || !canViewProblem(user, problem)))) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权访问')
   return problem
 }
@@ -21,8 +21,8 @@ async function problemFor(user: JwtPayload, problemId: string, manager = false) 
 export async function contributeCandidateData(user: JwtPayload, problemId: string, body: any) {
   await problemFor(user, problemId); const inputData = String(body?.inputData || '')
   if (!inputData.trim() || Buffer.byteLength(inputData) > EVALUATION_LIMITS.maxCandidateBytes) fail(413, 'CANDIDATE_DATA_TOO_LARGE', '候选数据为空或超过 16 MiB')
-  const contributionOrganizationId = await resolveContributionOrganization(user.userId, body?.contributionOrganizationId)
-  const job = await createDataGenerationJob({ user, problemId, body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'input', cases: [{ name: String(body?.name || 'candidate').slice(0, 80), inputData }] } })
+  const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
+  const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'input', cases: [{ name: String(body?.name || 'candidate').slice(0, 80), inputData }] } })
   return { jobId: job.id, status: job.status }
 }
 export async function contributeCandidateGenerator(user: JwtPayload, problemId: string, body: any) {
@@ -34,11 +34,11 @@ export async function contributeCandidateGenerator(user: JwtPayload, problemId: 
   if (ids.some((id: string) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(id)) || new Set(ids).size !== ids.length) fail(400, 'GENERATOR_MANIFEST_INVALID', 'Generator Profile ID 无效或重复')
   const profiles = manifest.profiles.slice(0, 8).map((item: any) => ({ name: String(item.id).slice(0, 80), profile: String(item.id), params: item?.params && typeof item.params === 'object' && !Array.isArray(item.params) ? item.params : {}, args: [] }))
   const normalizedManifest = { apiVersion: 'oj.generator/v1', protocol: 'oj.generator/v1', language, entry: expectedEntry, parameterSchema: manifest?.parameterSchema && typeof manifest.parameterSchema === 'object' && !Array.isArray(manifest.parameterSchema) ? manifest.parameterSchema : {}, profiles: manifest.profiles.map((item: any) => ({ id: String(item.id), label: String(item.label || item.id).slice(0, 80), params: item?.params && typeof item.params === 'object' && !Array.isArray(item.params) ? item.params : {} })) }
-  const contributionOrganizationId = await resolveContributionOrganization(user.userId, body?.contributionOrganizationId)
-  const job = await createDataGenerationJob({ user, problemId, body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'generator', generatorSource: source, generatorLanguage: language, generatorManifest: normalizedManifest, cases: profiles } })
+  const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
+  const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'generator', generatorSource: source, generatorLanguage: language, generatorManifest: normalizedManifest, cases: profiles } })
   return { jobId: job.id, status: job.status }
 }
-export async function listMyCandidates(user: JwtPayload, problemId: string) { await problemFor(user, problemId); return prisma.testcaseCandidate.findMany({ where: { problemId, createdBy: user.userId }, orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, source: true, targetRole: true, status: true, evaluationStage: true, message: true, createdAt: true, updatedAt: true, promotedGraphHash: true } }) }
+export async function listMyCandidates(user: JwtPayload, problemId: string) { await problemFor(user, problemId); return prisma.testcaseCandidate.findMany({ where: { problemId: Number(problemId), createdBy: String(user.userId) }, orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, source: true, targetRole: true, status: true, evaluationStage: true, message: true, createdAt: true, updatedAt: true, promotedGraphHash: true } }) }
 
 function safeMessage(value: string | null | undefined, manager: boolean) {
   if (!value) return null
@@ -108,13 +108,13 @@ export async function getContributionReadiness(user: JwtPayload, problemId: stri
 export async function listMyContributions(user: JwtPayload, problemId: string) {
   const context = await resolveContributionContext(user, problemId)
   const jobs = await prisma.problemDataGenerationJob.findMany({
-    where: { problemId, contribution: true, ...(context.canManage ? {} : { createdBy: user.userId }) },
+    where: { problemId: Number(problemId), contribution: true, ...(context.canManage ? {} : { createdBy: String(user.userId) }) },
     include: { ContributionOrganization: { select: { name: true } } },
     orderBy: { createdAt: 'desc' },
     take: 50,
   })
   const cases = jobs.length ? await prisma.problemDataGenerationCase.findMany({ where: { jobId: { in: jobs.map(job => job.id) } }, orderBy: [{ jobId: 'asc' }, { orderIndex: 'asc' }] }) : []
-  const casesByJob = new Map<string, typeof cases>()
+  const casesByJob = new Map<number, typeof cases>()
   for (const item of cases) casesByJob.set(item.jobId, [...(casesByJob.get(item.jobId) || []), item])
   const candidateIds = cases.map(item => item.candidateId).filter((id): id is string => Boolean(id))
   const candidates = candidateIds.length ? await prisma.testcaseCandidate.findMany({ where: { id: { in: candidateIds } }, select: { id: true, status: true, evaluationStage: true, message: true, promotedGraphHash: true } }) : []
@@ -125,7 +125,7 @@ export async function listMyContributions(user: JwtPayload, problemId: string) {
 export async function getContribution(user: JwtPayload, problemId: string, jobId: string) {
   const context = await resolveContributionContext(user, problemId)
   const job = await prisma.problemDataGenerationJob.findFirst({
-    where: { id: jobId, problemId, contribution: true, ...(context.canManage ? {} : { createdBy: user.userId }) },
+    where: { id: Number(jobId), problemId: Number(problemId), contribution: true, ...(context.canManage ? {} : { createdBy: String(user.userId) }) },
     include: { ContributionOrganization: { select: { name: true } } },
   })
   if (!job) fail(404, 'CONTRIBUTION_NOT_FOUND', '贡献任务不存在')
@@ -136,34 +136,34 @@ export async function getContribution(user: JwtPayload, problemId: string, jobId
   return serializeContribution({ ...job, cases: cases.map(item => ({ ...item, candidate: item.candidateId ? byId.get(item.candidateId) : null })) }, context.canManage)
 }
 export async function getCandidateDetail(user: JwtPayload, problemId: string, candidateId: string) {
-  const problem = await problemFor(user, problemId), manager = canModifyProblem(user, problem), data = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId, ...(manager ? {} : { createdBy: user.userId }) } })
+  const problem = await problemFor(user, problemId), manager = canModifyProblem(user, problem), data = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId: Number(problemId), ...(manager ? {} : { createdBy: String(user.userId) }) } })
   if (!data) fail(404, 'CANDIDATE_NOT_FOUND', '候选数据不存在')
   return manager ? serializeCandidateForManager(data) : { ...data, killVectorObjectId: undefined, featureFingerprint: undefined, affectedSubtaskIds: undefined, selectionOutcome: undefined, currentValue: undefined, marginalValue: undefined, corpusRevisionId: undefined, semanticFingerprint: undefined }
 }
 export async function cancelCandidate(user: JwtPayload, problemId: string, candidateId: string) {
-  await problemFor(user, problemId); const changed = await prisma.testcaseCandidate.updateMany({ where: { id: candidateId, problemId, createdBy: user.userId, status: { in: ['UPLOADED', 'ADMITTED'] } }, data: { status: 'REJECTED', evaluationStage: 'cancelled', message: '用户取消' } })
+  await problemFor(user, problemId); const changed = await prisma.testcaseCandidate.updateMany({ where: { id: candidateId, problemId: Number(problemId), createdBy: String(user.userId), status: { in: ['UPLOADED', 'ADMITTED'] } }, data: { status: 'REJECTED', evaluationStage: 'cancelled', message: '用户取消' } })
   if (!changed.count) fail(409, 'CANDIDATE_NOT_CANCELLABLE', '候选数据已开始评估或已结束'); return { cancelled: true }
 }
 export async function getCandidatePool(user: JwtPayload, problemId: string) {
   const problem = await problemFor(user, problemId, true)
-  const [policy, candidates, activeCount, hot, subtasks, retirements] = await Promise.all([prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { id: crypto.randomUUID(), problemId, updatedBy: user.userId } }), prisma.testcaseCandidate.findMany({ where: { problemId }, orderBy: [{ status: 'asc' }, { marginalValue: 'desc' }, { createdAt: 'desc' }], take: 500 }), prisma.testcaseCandidate.count({ where: { problemId, status: { in: ACTIVE_CANDIDATE_STATUSES } } }), prisma.testcaseCandidate.aggregate({ where: { problemId, status: { in: ACTIVE_CANDIDATE_STATUSES } }, _sum: { inputSize: true, outputSize: true } }), resolveSubtaskReadiness(problemId), prisma.testcaseMembershipRetirement.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100 })])
+  const [policy, candidates, activeCount, hot, subtasks, retirements] = await Promise.all([prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { problemId, updatedBy: String(user.userId) } }), prisma.testcaseCandidate.findMany({ where: { problemId: Number(problemId) }, orderBy: [{ status: 'asc' }, { marginalValue: 'desc' }, { createdAt: 'desc' }], take: 500 }), prisma.testcaseCandidate.count({ where: { problemId: Number(problemId), status: { in: ACTIVE_CANDIDATE_STATUSES } } }), prisma.testcaseCandidate.aggregate({ where: { problemId: Number(problemId), status: { in: ACTIVE_CANDIDATE_STATUSES } }, _sum: { inputSize: true, outputSize: true } }), resolveSubtaskReadiness(Number(problemId)), prisma.testcaseMembershipRetirement.findMany({ where: { problemId: String(problemId) }, orderBy: { createdAt: 'desc' }, take: 100 })])
   return { policy: { ...policy, maxHotBytes: policy.maxHotBytes.toString() }, activeCount, hotBytes: Number(hot._sum.inputSize || 0) + Number(hot._sum.outputSize || 0), subtasks, candidates: candidates.map(serializeCandidateForManager), retirements }
 }
 export async function updateCandidatePolicy(user: JwtPayload, problemId: string, body: any) {
-  await problemFor(user, problemId, true); const current = await prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { id: crypto.randomUUID(), problemId, updatedBy: user.userId } }), expected = Number(body?.expectedRevision)
+  await problemFor(user, problemId, true); const current = await prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { problemId, updatedBy: String(user.userId) } }), expected = Number(body?.expectedRevision)
   if (!Number.isInteger(expected) || expected !== current.revision) fail(409, 'CANDIDATE_POLICY_STALE', 'Candidate 策略已被其他管理员更新')
   const selectorMode = body?.selectorMode === 'auto' ? 'auto' : 'observe', maxHotCandidates = Math.min(Math.max(Number(body?.maxHotCandidates || current.maxHotCandidates), 100), EVALUATION_LIMITS.maxHotCandidates), topK = Math.min(Math.max(Number(body?.topK || current.topK), 10), EVALUATION_LIMITS.maxTopK)
   if (selectorMode === 'auto') {
-    const subtasks = await resolveSubtaskReadiness(problemId)
+    const subtasks = await resolveSubtaskReadiness(Number(problemId))
     if (subtasks.length && !subtasks.some(item => item.autoSelection)) fail(409, 'WRONG_CORPUS_INSUFFICIENT_FOR_AUTO_SELECTION', '尚无 Subtask 同时具备至少 5 个错误程序和 3 个行为簇，不能启用自动替换')
   }
-  const changed = await prisma.problemCandidatePolicy.updateMany({ where: { id: current.id, revision: expected }, data: { selectorMode, maxHotCandidates, topK, updatedBy: user.userId, revision: { increment: 1 } } })
+  const changed = await prisma.problemCandidatePolicy.updateMany({ where: { id: current.id, revision: expected }, data: { selectorMode, maxHotCandidates, topK, updatedBy: String(user.userId), revision: { increment: 1 } } })
   if (!changed.count) fail(409, 'CANDIDATE_POLICY_STALE', 'Candidate 策略已被其他管理员更新'); return prisma.problemCandidatePolicy.findUniqueOrThrow({ where: { id: current.id } })
 }
 export async function listSelectorRuns(user: JwtPayload, problemId: string) { await problemFor(user, problemId, true); return prisma.canonicalSelectionRun.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100 }) }
 export async function previewSelector(user: JwtPayload, problemId: string) {
   await problemFor(user, problemId, true)
-  const [policy, candidates] = await Promise.all([prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { id: crypto.randomUUID(), problemId, updatedBy: user.userId } }), prisma.testcaseCandidate.findMany({ where: { problemId, targetRole: 'hack_gate', status: { in: ['ELIGIBLE', 'ELIGIBLE_NOT_SELECTED', 'WAITING_REPLACEMENT'] } }, orderBy: [{ marginalValue: 'desc' }, { inputSize: 'asc' }], take: Math.min(25, EVALUATION_LIMITS.maxTopK), select: { id: true, source: true, status: true, marginalValue: true, inputSize: true } })])
+  const [policy, candidates] = await Promise.all([prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { problemId, updatedBy: String(user.userId) } }), prisma.testcaseCandidate.findMany({ where: { problemId: Number(problemId), targetRole: 'hack_gate', status: { in: ['ELIGIBLE', 'ELIGIBLE_NOT_SELECTED', 'WAITING_REPLACEMENT'] } }, orderBy: [{ marginalValue: 'desc' }, { inputSize: 'asc' }], take: Math.min(25, EVALUATION_LIMITS.maxTopK), select: { id: true, source: true, status: true, marginalValue: true, inputSize: true } })])
   const previews = []
   for (const candidate of candidates) previews.push({ ...candidate, ...(await previewCandidateSelection(candidate.id)) })
   return { mode: 'preview', policyRevision: policy.revision, candidates: previews, publishable: previews.some(item => item.reason === 'preview_selected'), note: '逐个 Candidate 相对当前 Evolving 数据进行真实 dry-run；不会修改 Stable 数据。' }
@@ -171,10 +171,10 @@ export async function previewSelector(user: JwtPayload, problemId: string) {
 export async function emergencyPublish(user: JwtPayload, problemId: string, body: any) {
   await problemFor(user, problemId, true)
   const candidateId = String(body?.candidateId || '')
-  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId } })
+  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId: Number(problemId) } })
   if (!candidate) fail(404, 'CANDIDATE_NOT_FOUND', '候选数据不存在')
   if (candidate.targetRole !== 'hack_gate') fail(422, 'CANDIDATE_GROUP_ASSIGNMENT_REQUIRED', 'Official Candidate 必须通过数据与分组工作台选择目标 Group 后发布')
-  return emergencyPublishCandidate({ candidateId, userId: user.userId, reason: String(body?.reason || '') })
+  return emergencyPublishCandidate({ candidateId, userId: String(user.userId), reason: String(body?.reason || '') })
 }
 export async function listFeatureDefinitions(user: JwtPayload, problemId: string) { await problemFor(user, problemId, true); return prisma.problemFeatureDefinition.findMany({ where: { problemId }, orderBy: { orderIndex: 'asc' } }) }
 export async function updateFeatureDefinitions(user: JwtPayload, problemId: string, body: any) {
@@ -185,7 +185,7 @@ export async function updateFeatureDefinitions(user: JwtPayload, problemId: stri
   await prisma.$transaction(async tx => { await tx.problemFeatureDefinition.deleteMany({ where: { problemId } }); if (features.length) await tx.problemFeatureDefinition.createMany({ data: features.map((item: any, orderIndex: number) => ({ id: crypto.randomUUID(), problemId, key: keys[orderIndex], name: String(item?.name || keys[orderIndex]).slice(0, 80), kind: String(item?.kind || 'declarative'), config: item?.config || {}, orderIndex })) }) })
   const result = await listFeatureDefinitions(user, problemId)
   await import('../problem.quality.service').then(({ enqueueLatestQualityAfterEvidenceChange }) =>
-    enqueueLatestQualityAfterEvidenceChange(problemId, user.userId),
+    enqueueLatestQualityAfterEvidenceChange(Number(problemId), user.userId),
   ).catch(error => console.warn('[quality-evaluation] feature change enqueue skipped', { problemId, error: (error as Error).message }))
   return result
 }

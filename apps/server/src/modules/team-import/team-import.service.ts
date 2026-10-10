@@ -28,7 +28,7 @@ export class TeamImportService {
   /**
    * 获取可导入的平台列表（含用户绑定状态）
    */
-  async getAvailablePlatforms(userId: string): Promise<PlatformInfo[]> {
+  async getAvailablePlatforms(userId: number): Promise<PlatformInfo[]> {
     const platforms: ImportPlatform[] = ['vjudge', 'luogu']
     const platformNames: Record<ImportPlatform, string> = {
       vjudge: 'VJudge',
@@ -61,7 +61,7 @@ export class TeamImportService {
   /**
    * 获取用户管理的团队列表
    */
-  async getUserTeams(teacherId: string, organizationId: string) {
+  async getUserTeams(teacherId: number, organizationId: number) {
     const adminMembers = await prisma.teamMember.findMany({
       where: {
         userId: teacherId,
@@ -170,9 +170,10 @@ export class TeamImportService {
     user: any
   }): Promise<{ batchId: string; teamId: string | null; parsedRows: ParsedRow[] }> {
     const parsedRows = this.parseRawInput(params.rawData)
+    const numericOrganizationId = Number(params.organizationId)
     const validRows = parsedRows.filter((r) => r.valid)
 
-    let teamId: string | null = null
+    let teamId: number | null = null
 
     // 如果需要创建团队，调用 teamService.createTeam
     if (params.createTeam === 'yes') {
@@ -187,13 +188,12 @@ export class TeamImportService {
         description: `从${platformNames[params.platform]}导入创建`,
         isPublic: params.visibility !== 'private',
       }, params.user)
-      teamId = team.id as string
+      teamId = Number(team.id)
     }
 
     // 创建批次记录
     const batch = await prisma.teamMemberImportBatch.create({
       data: {
-        id: crypto.randomUUID(),
         teamId: teamId || null,
         organizationId: params.organizationId,
         operatorId: params.operatorId,
@@ -205,13 +205,12 @@ export class TeamImportService {
     })
 
     // 执行匹配
-    const matchResults = await this.matchRows(teamId, params.organizationId, params.platform, validRows)
+    const matchResults = await this.matchRows(teamId, numericOrganizationId, params.platform, validRows)
 
     // 创建导入明细
     const data = parsedRows.map((row, index) => {
       const match = matchResults[index]
       return {
-        id: uuidv4(),
         batchId: batch.id,
         lineNumber: row.lineNumber,
         rawUsername: row.rawUsername,
@@ -229,8 +228,8 @@ export class TeamImportService {
     await prisma.teamMemberImportItem.createMany({ data })
 
     return {
-      batchId: batch.id,
-      teamId,
+      batchId: String(batch.id),
+      teamId: teamId === null ? null : String(teamId),
       parsedRows,
     }
   }
@@ -239,8 +238,8 @@ export class TeamImportService {
    * 执行匹配
    */
   private async matchRows(
-    teamId: string | null,
-    organizationId: string,
+    teamId: number | null,
+    organizationId: number,
     platform: string,
     rows: ParsedRow[]
   ): Promise<MatchResult[]> {
@@ -266,7 +265,7 @@ export class TeamImportService {
 
         if (studentByName) {
           result.matchType = "same_name"
-          result.matchedStudentProfileId = studentByName.id
+          result.matchedStudentProfileId = String(studentByName.id)
           result.matchedStudentName = studentByName.name
           result.suggestedAction = "invite"
           result.canAutoProcess = false
@@ -288,7 +287,8 @@ export class TeamImportService {
   /**
    * 获取预览数据
    */
-  async previewBatch(batchId: string, user: any): Promise<PreviewResponse> {
+  async previewBatch(batchIdRaw: string, user: any): Promise<PreviewResponse> {
+    const batchId = Number(batchIdRaw)
     const batch = await prisma.teamMemberImportBatch.findUnique({
       where: { id: batchId },
       include: {
@@ -301,7 +301,7 @@ export class TeamImportService {
     })
 
     const batchOrganizationId = batch?.organizationId || batch?.Team?.organizationId || null
-    if (!batch || !user?.organizationId || !batchOrganizationId || batchOrganizationId !== user.organizationId) {
+    if (!batch || !user?.organizationId || !batchOrganizationId || Number(batchOrganizationId) !== Number(user.organizationId)) {
       throw new Error('导入批次不存在')
     }
 
@@ -342,8 +342,8 @@ export class TeamImportService {
     })
 
     return {
-      batchId,
-      teamId: batch.teamId || '',
+      batchId: String(batchId),
+      teamId: batch.teamId === null ? '' : String(batch.teamId),
       platform: batch.platform as ImportPlatform,
       totalRows: items.length,
       parsedRows,
@@ -373,14 +373,15 @@ export class TeamImportService {
    */
   async confirmImport(
     params: ConfirmImportRequest,
-    operatorId: string,
+    operatorId: number,
     user: any
   ): Promise<ImportResult> {
+    const batchId = Number(params.batchId)
     const batch = await prisma.teamMemberImportBatch.findUnique({
-      where: { id: params.batchId },
+      where: { id: batchId },
     })
 
-    if (!batch || !user?.organizationId || !batch.organizationId || batch.organizationId !== user.organizationId) {
+    if (!batch || !user?.organizationId || !batch.organizationId || Number(batch.organizationId) !== Number(user.organizationId)) {
       throw new Error('导入批次不存在')
     }
 
@@ -389,12 +390,12 @@ export class TeamImportService {
     }
 
     await prisma.teamMemberImportBatch.update({
-      where: { id: params.batchId },
+      where: { id: batchId },
       data: { status: 'processing' },
     })
 
     const items = await prisma.teamMemberImportItem.findMany({
-      where: { batchId: params.batchId },
+      where: { batchId },
     })
 
     const resultItems: ImportResultItem[] = []
@@ -413,7 +414,7 @@ export class TeamImportService {
     }
     const teamOrganizationId = team.organizationId
 
-    const studentsToAdd: Array<{ id: string; type: 'student' }> = []
+    const studentsToAdd: Array<{ id: number; type: 'student' }> = []
 
     for (const item of items) {
       const userChoice = params.items.find((i) => i.lineNumber === item.lineNumber)
@@ -437,7 +438,7 @@ export class TeamImportService {
       try {
         if (item.matchType === 'same_name' && item.matchedStudentProfileId) {
           // 已有学生，直接加入团队
-          const matchedProfile = await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: item.matchedStudentProfileId }, select: { Membership: { select: { userId: true } } } })
+          const matchedProfile = await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: Number(item.matchedStudentProfileId) }, select: { Membership: { select: { userId: true } } } })
           studentsToAdd.push({ id: matchedProfile.Membership.userId, type: 'student' })
           invitedCount++
 
@@ -451,7 +452,7 @@ export class TeamImportService {
             matchType: 'same_name',
             action: 'invite',
             result: 'success',
-            studentId: matchedProfile.Membership.userId,
+            studentId: String(matchedProfile.Membership.userId),
             studentName: item.matchedStudentName || undefined,
           })
         } else if (item.matchType === 'new_member') {
@@ -480,7 +481,7 @@ export class TeamImportService {
             where: { id: item.id },
             data: {
               matchStatus: 'created',
-              createdStudentProfileId: student.student.id,
+              createdStudentProfileId: String(student.student.id),
               processedAt: new Date(),
             },
           })
@@ -490,7 +491,7 @@ export class TeamImportService {
             matchType: 'new_member',
             action: 'create_and_invite',
             result: 'success',
-            studentId: student.user.id,
+            studentId: String(student.user.id),
             studentName,
           })
         }
@@ -524,7 +525,7 @@ export class TeamImportService {
 
     // 更新批次统计
     await prisma.teamMemberImportBatch.update({
-      where: { id: params.batchId },
+      where: { id: batchId },
       data: {
         successCount: invitedCount,
         skipCount: skippedCount,
@@ -535,7 +536,7 @@ export class TeamImportService {
     })
 
     return {
-      batchId: params.batchId,
+      batchId: String(batchId),
       totalProcessed: items.length,
       invitedCount,
       createdCount,
@@ -549,12 +550,13 @@ export class TeamImportService {
   /**
    * 获取导入结果
    */
-  async getImportResult(batchId: string, user: any): Promise<ImportResult & { batch: any }> {
+  async getImportResult(batchIdRaw: string, user: any): Promise<ImportResult & { batch: any }> {
+    const batchId = Number(batchIdRaw)
     const batch = await prisma.teamMemberImportBatch.findUnique({
       where: { id: batchId },
     })
 
-    if (!batch || !user?.organizationId || !batch.organizationId || batch.organizationId !== user.organizationId) {
+    if (!batch || !user?.organizationId || !batch.organizationId || Number(batch.organizationId) !== Number(user.organizationId)) {
       throw new Error('导入批次不存在')
     }
 
@@ -579,7 +581,7 @@ export class TeamImportService {
     }))
 
     return {
-      batchId,
+      batchId: String(batchId),
       totalProcessed: items.length,
       invitedCount: batch.successCount,
       createdCount: items.filter((i) => i.matchStatus === 'created' && i.createdStudentProfileId).length,
@@ -594,9 +596,10 @@ export class TeamImportService {
   /**
    * 获取团队的导入历史
    */
-  async getImportHistory(teamId: string, user: any) {
+  async getImportHistory(teamIdRaw: string, user: any) {
+    const teamId = Number(teamIdRaw)
     const team = await teamService.assertTeamScope(teamId, user)
-    if (!team.organizationId || !user?.organizationId || team.organizationId !== user.organizationId) {
+    if (!team.organizationId || !user?.organizationId || Number(team.organizationId) !== Number(user.organizationId)) {
       throw new Error('团队不存在')
     }
     return prisma.teamMemberImportBatch.findMany({

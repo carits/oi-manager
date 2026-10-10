@@ -29,6 +29,17 @@ function actor(req: AuthRequest): JoinActor {
   }
 }
 
+function numericParam(value: string, name: string) {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new OrganizationJoinError(400, name + '无效', 'INVALID_NUMERIC_ID')
+  }
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed > 2147483647) {
+    throw new OrganizationJoinError(400, name + '无效', 'INVALID_NUMERIC_ID')
+  }
+  return parsed
+}
+
 function endpoint(handler: (req: AuthRequest, res: Response) => Promise<unknown>) {
   return asyncHandler(async (req: AuthRequest, res: Response) => {
     try { await handler(req, res) }
@@ -55,48 +66,48 @@ organizationJoinRouter.post('/organization-join-applications', authenticate, end
 }))
 organizationJoinRouter.post('/organization-join-applications/:id/cancel', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.cancelJoinApplication, req.body || {})
-  await cancelJoinApplication(actor(req), req.params.id)
+  await cancelJoinApplication(actor(req), numericParam(req.params.id, '申请编号'))
   sendContractData(res, OrganizationContracts.cancelJoinApplication, { cancelled: true })
 }))
 
 organizationJoinRouter.get('/organizations/:organizationId/join-applications', authenticate, endpoint(async (req, res) => {
   const query = parseContractQuery(OrganizationContracts.managedJoinApplications, req.query)
-  sendContractData(res, OrganizationContracts.managedJoinApplications, await listJoinApplications(actor(req), req.params.organizationId, query))
+  sendContractData(res, OrganizationContracts.managedJoinApplications, await listJoinApplications(actor(req), numericParam(req.params.organizationId, '组织编号'), query))
 }))
 organizationJoinRouter.get('/organizations/:organizationId/join-applications/:id', authenticate, endpoint(async (req, res) => {
-  res.json({ success: true, data: await getJoinApplication(actor(req), req.params.organizationId, req.params.id) })
+  res.json({ success: true, data: await getJoinApplication(actor(req), numericParam(req.params.organizationId, '组织编号'), numericParam(req.params.id, '申请编号')) })
 }))
 organizationJoinRouter.post('/organizations/:organizationId/join-applications/:id/approve', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.decideJoinApplication, req.body || {})
-  sendContractData(res, OrganizationContracts.decideJoinApplication, await decideJoinApplication(actor(req), req.params.organizationId, req.params.id, 'approve', body))
+  sendContractData(res, OrganizationContracts.decideJoinApplication, await decideJoinApplication(actor(req), numericParam(req.params.organizationId, '组织编号'), numericParam(req.params.id, '申请编号'), 'approve', body))
 }))
 organizationJoinRouter.post('/organizations/:organizationId/join-applications/:id/reject', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.decideJoinApplication, req.body || {})
-  sendContractData(res, OrganizationContracts.decideJoinApplication, await decideJoinApplication(actor(req), req.params.organizationId, req.params.id, 'reject', body))
+  sendContractData(res, OrganizationContracts.decideJoinApplication, await decideJoinApplication(actor(req), numericParam(req.params.organizationId, '组织编号'), numericParam(req.params.id, '申请编号'), 'reject', body))
 }))
 
 organizationJoinRouter.get('/organizations/:organizationId/invitations', authenticate, endpoint(async (req, res) => {
   const query = parseContractQuery(OrganizationContracts.managedInvitations, req.query)
-  sendContractData(res, OrganizationContracts.managedInvitations, await listOrganizationInvitations(actor(req), req.params.organizationId, query))
+  sendContractData(res, OrganizationContracts.managedInvitations, await listOrganizationInvitations(actor(req), numericParam(req.params.organizationId, '组织编号'), query))
 }))
 organizationJoinRouter.post('/organizations/:organizationId/invitations', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.createManagedInvitation, req.body || {})
-  sendContractData(res, OrganizationContracts.createManagedInvitation, await createOrganizationInvitation(actor(req), req.params.organizationId, body), 201)
+  sendContractData(res, OrganizationContracts.createManagedInvitation, await createOrganizationInvitation(actor(req), numericParam(req.params.organizationId, '组织编号'), body), 201)
 }))
 organizationJoinRouter.post('/organizations/:organizationId/invitations/:id/revoke', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.revokeManagedInvitation, req.body || {})
-  await revokeOrganizationInvitation(actor(req), req.params.organizationId, req.params.id)
+  await revokeOrganizationInvitation(actor(req), numericParam(req.params.organizationId, '组织编号'), numericParam(req.params.id, '邀请编号'))
   sendContractData(res, OrganizationContracts.revokeManagedInvitation, { revoked: true })
 }))
 organizationJoinRouter.post('/organization-invitations/:id/accept', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.respondInvitation, req.body || {})
-  sendContractData(res, OrganizationContracts.respondInvitation, await respondToInvitation(actor(req), req.params.id, 'accept'))
+  sendContractData(res, OrganizationContracts.respondInvitation, await respondToInvitation(actor(req), numericParam(req.params.id, '邀请编号'), 'accept'))
 }))
 organizationJoinRouter.post('/organization-invitations/:id/decline', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.respondInvitation, req.body || {})
-  sendContractData(res, OrganizationContracts.respondInvitation, await respondToInvitation(actor(req), req.params.id, 'decline'))
+  sendContractData(res, OrganizationContracts.respondInvitation, await respondToInvitation(actor(req), numericParam(req.params.id, '邀请编号'), 'decline'))
 }))
 organizationJoinRouter.patch('/organizations/:organizationId/join-policy', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.updateJoinPolicy, req.body || {})
-  sendContractData(res, OrganizationContracts.updateJoinPolicy, await updateJoinPolicy(actor(req), req.params.organizationId, body.joinPolicy))
+  sendContractData(res, OrganizationContracts.updateJoinPolicy, await updateJoinPolicy(actor(req), numericParam(req.params.organizationId, '组织编号'), body.joinPolicy))
 }))

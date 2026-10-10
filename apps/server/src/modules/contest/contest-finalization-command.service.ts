@@ -40,7 +40,7 @@ export async function beginContestFinalizationTx(
 export async function completeContestFinalizationTx(
   tx: Prisma.TransactionClient,
   publicId: number,
-  standingSnapshotId: string,
+  standingSnapshotId: number,
 ) {
   const contest = await lockContestFinalizationTx(tx, publicId, 'rating_finalize_complete')
   if (!contest) return false
@@ -84,7 +84,7 @@ export async function failContestFinalizationTx(
 export async function completeContestRatingRebuildTx(
   tx: Prisma.TransactionClient,
   publicId: number,
-  standingSnapshotId: string,
+  standingSnapshotId: number,
 ) {
   const contest = await lockContestFinalizationTx(tx, publicId, 'rating_rebuild_complete')
   if (!contest) return false

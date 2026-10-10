@@ -70,7 +70,7 @@ export function workspaceHref(workspace: WorkspaceSummary, module: string, searc
 }
 export const moduleHref = workspaceHref
 
-export function notificationTeamHref(workspace: NavigationContext['workspace'], organizationId: string | undefined, notificationValue?: string | null) {
+export function notificationTeamHref(workspace: NavigationContext['workspace'], organizationId: string | number | undefined, notificationValue?: string | null) {
   if (!notificationValue) return null
   if (notificationValue.startsWith('organization:')) { const id = notificationValue.slice('organization:'.length); return id ? `/org/${id}/overview` : null }
   if (!notificationValue.startsWith('team:')) return null
@@ -79,7 +79,7 @@ export function notificationTeamHref(workspace: NavigationContext['workspace'], 
   if (!teamId) return null
   return workspace === 'personal' ? `/personal/teams/${teamId}` : workspace === 'organization' && organizationId ? `/org/${organizationId}/teams/${teamId}` : null
 }
-export function resolveNotificationHref(workspace: NavigationContext['workspace'], organizationId: string | undefined, notificationValue?: string | null) {
+export function resolveNotificationHref(workspace: NavigationContext['workspace'], organizationId: string | number | undefined, notificationValue?: string | null) {
   if (!notificationValue) return null
   if (notificationValue.startsWith('/')) return notificationValue
   return notificationTeamHref(workspace, organizationId, notificationValue)

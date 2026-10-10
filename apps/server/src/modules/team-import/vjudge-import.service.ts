@@ -31,7 +31,7 @@ export class VjudgeImportService {
    * 获取用户的 VJudge 会话
    * 策略：先用旧 Cookie → 不行再重登录
    */
-  private async getSession(userId: string): Promise<VJudgeSession | null> {
+  private async getSession(userId: number): Promise<VJudgeSession | null> {
     const binding = await prisma.userPlatformBinding.findUnique({
       where: {
         userId_platform: {
@@ -60,7 +60,7 @@ export class VjudgeImportService {
    * 获取用户管理的 VJudge 团队列表
    * 策略：先用旧 Cookie → 不行再重登录 → 再不行提示用户重新绑定
    */
-  async getGroups(userId: string) {
+  async getGroups(userId: number) {
     const binding = await prisma.userPlatformBinding.findUnique({
       where: {
         userId_platform: {
@@ -161,7 +161,7 @@ export class VjudgeImportService {
    * 预览 VJudge 团队（只返回原始成员列表，不做匹配）
    */
   async previewGroup(
-    userId: string,
+    userId: number,
     shortName: string,
     options: {
       includeAnnouncement?: boolean
@@ -213,7 +213,7 @@ export class VjudgeImportService {
    * 校验成员冲突（调用通用匹配服务）
    */
   async validateMembers(
-    organizationId: string,
+    organizationId: number,
     members: MemberInput[]
   ) {
     return memberMatchService.checkConflicts(organizationId, members)
@@ -268,9 +268,9 @@ export class VjudgeImportService {
    * 执行导入
    */
   async importMembers(
-    userId: string,
-    teacherId: string,
-    organizationId: string,
+    userId: number,
+    teacherId: number,
+    organizationId: number,
     request: VjudgeImportRequest,
     user: any
   ): Promise<VjudgeImportResult> {
@@ -279,7 +279,7 @@ export class VjudgeImportService {
     let invitedCount = 0
     let skippedCount = 0
     let errorCount = 0
-    let teamId = request.teamId
+    let teamId: number | null = request.teamId ? Number(request.teamId) : null
     let teamName: string | undefined
 
     // 如果需要创建团队
@@ -300,7 +300,6 @@ export class VjudgeImportService {
 
       const newTeam = await prisma.team.create({
         data: {
-          id: request.teamId || request.vjudgeGroupId || `vjudge-${Date.now()}`,
           name: request.teamName || `VJudge导入团队-${Date.now()}`,
           organizationId,
           isPublic: request.visibility === 'public',
@@ -326,15 +325,15 @@ export class VjudgeImportService {
         }
       })
     } else if (request.teamId) {
-      const team = await prisma.team.findUnique({ where: { id: request.teamId } })
+      const team = await prisma.team.findUnique({ where: { id: Number(request.teamId) } })
       if (!team) throw new Error('团队不存在')
       if (team.organizationId !== organizationId) throw new Error('只能导入到本校团队')
       teamName = team.name
     }
 
     // 分离直接添加的学生和需要发送邀请的学生
-    const directAddStudents: Array<{ id: string; type: 'student' }> = []
-    const inviteStudents: Array<{ id: string; type: 'student' }> = []
+    const directAddStudents: Array<{ id: number; type: 'student' }> = []
+    const inviteStudents: Array<{ id: number; type: 'student' }> = []
 
     for (const member of request.members) {
       try {
@@ -350,7 +349,7 @@ export class VjudgeImportService {
 
         if (member.status === 'invite' && member.matchedStudentId) {
           // 向已存在学生发送邀请（pending 状态，不是直接加入）
-          inviteStudents.push({ id: member.matchedStudentId, type: 'student' })
+          inviteStudents.push({ id: Number(member.matchedStudentId), type: 'student' })
           invitedCount++
           details.push({
             username: member.username,
@@ -374,11 +373,11 @@ export class VjudgeImportService {
           const passwordHash = await bcrypt.hash(tempPassword, 10)
 
           const student = await prisma.$transaction(async (tx) => {
-            const newUser = await tx.user.create({ data: { id: uuidv4(), username: systemUsername, passwordHash, role: "user", status: "active" } })
-            const membership = await tx.organizationMembership.create({ data: { id: uuidv4(), organizationId, userId: newUser.id, memberRole: "student", relationType: "enrolled", status: "active", joinedAt: new Date() } })
-            await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: teacherId })
+            const newUser = await tx.user.create({ data: { username: systemUsername, passwordHash, role: "user", status: "active" } })
+            const membership = await tx.organizationMembership.create({ data: { organizationId, userId: newUser.id, memberRole: "student", relationType: "enrolled", status: "active", joinedAt: new Date() } })
+            await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: String(teacherId) })
             const headTeacher = await tx.organizationMembership.findFirst({ where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal"] } }, select: { id: true } })
-            const profile = await tx.organizationStudentProfile.create({ data: { id: uuidv4(), membershipId: membership.id, name: studentName, gender: member.gender || null, enrollmentYear: member.enrollmentYear || null, headTeacherMembershipId: headTeacher?.id || null } })
+            const profile = await tx.organizationStudentProfile.create({ data: { membershipId: membership.id, name: studentName, gender: member.gender || null, enrollmentYear: member.enrollmentYear || null, headTeacherMembershipId: headTeacher?.id || null } })
             return { id: newUser.id, profileId: profile.id }
           })
 
@@ -402,7 +401,7 @@ export class VjudgeImportService {
             username: member.username,
             nickname: member.nickname,
             action: 'created',
-            studentId: student.id,
+            studentId: String(student.id),
             studentName,
             systemUsername,
             tempPassword
@@ -444,7 +443,7 @@ export class VjudgeImportService {
             userType: 'student',
             role: 'member',
             status: 'pending',
-            invitedBy: operatorId,
+            invitedBy: String(operatorId),
             joinedAt: new Date()
           }
         })
@@ -459,7 +458,7 @@ export class VjudgeImportService {
       skippedCount,
       errorCount,
       details,
-      teamId,
+      teamId: teamId === null ? undefined : String(teamId),
       teamName
     }
   }

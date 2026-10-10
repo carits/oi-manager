@@ -31,7 +31,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const [query, setQuery] = useState('')
   const [switchingKey, setSwitchingKey] = useState<string | null>(null)
   const [directoryEnabled, setDirectoryEnabled] = useState(false)
-  const directory = useWorkspaceDirectory(user?.userId, directoryEnabled && !isGlobalAdmin)
+  const directory = useWorkspaceDirectory(user?.userId == null ? undefined : String(user.userId), directoryEnabled && !isGlobalAdmin)
   const workspaces = directory.data?.workspaces || emptyWorkspaces
   const loaded = Boolean(directory.data)
   const loading = directory.isLoading
@@ -144,13 +144,13 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   }
   const select = (workspace: WorkspaceSummary) => {
     if (isCurrentWorkspace(workspace, currentOrganization)) { closeSwitcher(true); return }
-    const targetKey = workspace.organizationId || workspace.type
+    const targetKey = workspace.organizationId == null ? workspace.type : String(workspace.organizationId)
     const href = workspaceHref(workspace, workspaceModule(pathname), searchParams.toString())
     focusTrigger()
     closeSwitcher()
     requestNavigation(href, {
       beforeNavigate: async () => {
-        setSwitchingKey(targetKey)
+        setSwitchingKey(String(targetKey))
         try {
           await prepareWorkspaceTransition(workspace)
           return true

@@ -28,7 +28,7 @@ function fail(statusCode: number, code: string, message: string): never {
   throw new ContestRankingError(statusCode, code, message)
 }
 
-async function excludedManagerIds(contest: any) {
+async function excludedManagerIds(contest: any): Promise<number[]> {
   if (contest.includeAdminInRanking) return []
   if (contest.teamId) {
     const members = await prisma.teamMember.findMany({
@@ -46,7 +46,7 @@ async function excludedManagerIds(contest: any) {
     }),
   ])
   return [...new Set([
-    contest.createdBy,
+    Number(contest.createdBy),
     ...organizationAuthorizations.filter(item => item.capabilities.has('contest.manage')).map(item => item.userId),
     ...platformAdmins.map(user => user.id),
   ])]
@@ -64,14 +64,14 @@ function problemSummaries(problems: any[]) {
 type RankingRatingChange = {
   scope: string
   track: string
-  organizationId: string | null
+  organizationId: number | null
   organizationName: string | null
   ratingBefore: number
   ratingAfter: number
   appliedDelta: number
 }
 
-async function ratingChangesByUser(contestId: number): Promise<Map<string, RankingRatingChange[]>> {
+async function ratingChangesByUser(contestId: number): Promise<Map<number, RankingRatingChange[]>> {
   const batches = await prisma.ratingBatch.findMany({
     where: { contestId, status: 'APPLIED', supersededAt: null },
     select: {
@@ -79,7 +79,7 @@ async function ratingChangesByUser(contestId: number): Promise<Map<string, Ranki
       Changes: { select: { userId: true, ratingBefore: true, ratingAfter: true, appliedDelta: true } },
     },
   })
-  const result = new Map<string, RankingRatingChange[]>()
+  const result = new Map<number, RankingRatingChange[]>()
   for (const batch of batches) {
     for (const change of batch.Changes) {
       const values = result.get(change.userId) || []
@@ -108,7 +108,7 @@ async function appendFinalizedRatingChanges(contest: any, contestId: number | nu
   }
 }
 
-async function buildOiRanking(contest: any, excludedIds: string[]) {
+async function buildOiRanking(contest: any, excludedIds: number[]) {
   const submitScope = contest.type === 'contest' ? 'contest' : 'contest'
   const adminFilter = excludedIds.length > 0
     ? Prisma.sql`AND p."userId" NOT IN (${Prisma.join(excludedIds)})`
@@ -118,7 +118,7 @@ async function buildOiRanking(contest: any, excludedIds: string[]) {
     : Prisma.sql`AND s."contestId" = ${contest.id}`
   const aggregated = contest.format === 'oi'
     ? await prisma.$queryRaw<Array<{
-      userId: string
+      userId: number
       problemId: string
       maxScore: number
       lastSubmitAt: Date
@@ -157,7 +157,7 @@ async function buildOiRanking(contest: any, excludedIds: string[]) {
       WHERE selected_order = 1
     `
     : await prisma.$queryRaw<Array<{
-    userId: string
+    userId: number
     problemId: string
     maxScore: number
     lastSubmitAt: Date
@@ -199,7 +199,7 @@ async function buildOiRanking(contest: any, excludedIds: string[]) {
       ${adminFilter}
     GROUP BY p."userId", p."problemId"
   `
-  const userScores = new Map<string, Map<string, { maxScore: number; lastSubmitAt: Date }>>()
+  const userScores = new Map<number, Map<string, { maxScore: number; lastSubmitAt: Date }>>()
   for (const row of aggregated) {
     if (!userScores.has(row.userId)) userScores.set(row.userId, new Map())
     userScores.get(row.userId)!.set(row.problemId, {
@@ -248,7 +248,7 @@ async function buildOiRanking(contest: any, excludedIds: string[]) {
   }
 }
 
-async function buildIcpcRanking(contest: any, excludedIds: string[]) {
+async function buildIcpcRanking(contest: any, excludedIds: number[]) {
   const submitScope = contest.type === 'contest' ? 'contest' : 'contest'
   const submissions = await prisma.submission.findMany({
     where: {
@@ -272,8 +272,8 @@ async function buildIcpcRanking(contest: any, excludedIds: string[]) {
     acceptedAtMinutes: number | null
     submitted: boolean
   }
-  const userStats = new Map<string, Map<string, ProblemStat>>()
-  const firstAccepted = new Map<string, string>()
+  const userStats = new Map<number, Map<string, ProblemStat>>()
+  const firstAccepted = new Map<string, number>()
   const problemPoints = new Map<string, number>(contest.ContestProblem.map((problem: any): [string, number] => [
     problem.Problem.problemId,
     problem.points ?? 100,
@@ -281,7 +281,7 @@ async function buildIcpcRanking(contest: any, excludedIds: string[]) {
   for (const rawSubmission of submissions) {
     const submission = projectSubmissionJudgeResult(rawSubmission)
     if (!userStats.has(submission.userId)) userStats.set(submission.userId, new Map())
-    const problemStats = userStats.get(submission.userId)!
+      const problemStats = userStats.get(submission.userId)!
     if (!problemStats.has(submission.problemId)) {
       problemStats.set(submission.problemId, {
         solved: false, penalty: 0, attempts: 0, acceptedAtMinutes: null, submitted: false,
@@ -348,10 +348,10 @@ export async function getContestRanking(contestId: number, userId: string) {
   const resolved = await findContestForRanking(contestId)
   if (!resolved) fail(404, 'TRAINING_NOT_FOUND', '训练不存在')
   const contest = resolved.contest
-  if (!await canAccessContest(userId, contest)) fail(403, 'TRAINING_ACCESS_DENIED', '无权限')
-  const notStarted = await requireContestStarted(contest, userId)
+  if (!await canAccessContest(Number(userId), contest)) fail(403, 'TRAINING_ACCESS_DENIED', '无权限')
+  const notStarted = await requireContestStarted(contest, Number(userId))
   if (notStarted) fail(403, 'TRAINING_NOT_STARTED', notStarted)
-  const isAdmin = await canManageContest(userId, contest)
+  const isAdmin = await canManageContest(Number(userId), contest)
   if (contest.type === 'homework' && !isAdmin) {
     fail(403, 'HOMEWORK_RANKING_HIDDEN', '只有管理员可以查看作业排名')
   }

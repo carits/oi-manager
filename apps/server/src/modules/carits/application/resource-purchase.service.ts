@@ -40,13 +40,13 @@ async function withSerializableRetry<T>(operation: () => Promise<T>): Promise<T>
   throw lastError
 }
 
-function walletId(userId: string) { return crypto.createHash('sha256').update(`evaluation-wallet\0${userId}`).digest('hex') }
+function walletId(userId: number) { return crypto.createHash('sha256').update(`evaluation-wallet\0${userId}`).digest('hex') }
 
 export function listEvaluationPackages() {
   return EVALUATION_PACKAGES.map(item => ({ ...item, carits: item.carits.toString(), exchangeRate: 500, policyCode: POLICY_CODE, policyVersion: POLICY_VERSION }))
 }
 
-export async function purchaseEvaluationCredits(input: { userId: string; packageCode: string; idempotencyKey: string }) {
+export async function purchaseEvaluationCredits(input: { userId: number; packageCode: string; idempotencyKey: string }) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey)) throw new ResourcePurchaseError(400, 'IDEMPOTENCY_KEY_REQUIRED', '购买请求需要 UUID 格式的 Idempotency-Key')
   const selected = EVALUATION_PACKAGES.find(item => item.packageCode === input.packageCode)
   if (!selected) throw new ResourcePurchaseError(400, 'RESOURCE_PACKAGE_INVALID', 'Evaluation Credits 套餐不存在')
@@ -69,7 +69,7 @@ export async function purchaseEvaluationCredits(input: { userId: string; package
     const profile = await contributionProfile(input.userId, tx)
     const currentCarits = await tx.caritsAccount.findUnique({ where: { userId: input.userId } })
     if (currentCarits && currentCarits.balance < 0n) throw new ResourcePurchaseError(409, 'CARITS_DEBT_OUTSTANDING', '存在待偿还 Carits币债务，暂不能购买资源')
-    const wallet = await tx.evaluationCreditWallet.upsert({ where: { userId: input.userId }, update: {}, create: { id: walletId(input.userId), userId: input.userId } })
+    const wallet = await tx.evaluationCreditWallet.upsert({ where: { userId: input.userId }, update: {}, create: { userId: input.userId } })
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "EvaluationCreditWallet" WHERE "id" = ${wallet.id} FOR UPDATE`)
     const transaction = await postCaritsTransaction(tx, {
       type: 'evaluation_credit_purchase', idempotencyKey: `resource-purchase:${input.idempotencyKey}`,
@@ -80,19 +80,19 @@ export async function purchaseEvaluationCredits(input: { userId: string; package
         { owner: { ownerType: 'SYSTEM', systemKey: 'RESOURCE_SINK' }, amount: selected.carits, allowNegative: true },
       ],
     })
-    const purchaseId = crypto.randomUUID()
+    const purchaseReferenceId = input.idempotencyKey
     const updated = await tx.evaluationCreditWallet.update({ where: { id: wallet.id }, data: { availableCredits: { increment: selected.credits }, version: { increment: 1 } } })
-    const walletEntry = await tx.evaluationCreditWalletEntry.create({ data: { id: crypto.randomUUID(), walletId: wallet.id, type: 'purchase', amount: selected.credits, balanceAfter: updated.availableCredits, idempotencyKey: `purchase:${input.idempotencyKey}`, referenceType: 'resource_purchase', referenceId: purchaseId, metadata: { levelAtPurchase: profile.level } } })
-    return tx.resourcePurchase.create({ data: { id: purchaseId, userId: input.userId, packageCode: selected.packageCode, caritsAmount: selected.carits, evaluationCredits: selected.credits, policyCode: POLICY_CODE, policyVersion: POLICY_VERSION, status: 'posted', idempotencyKey: input.idempotencyKey, caritsTransactionId: transaction.id, walletEntryId: walletEntry.id } })
+    const walletEntry = await tx.evaluationCreditWalletEntry.create({ data: { walletId: wallet.id, type: 'purchase', amount: selected.credits, balanceAfter: updated.availableCredits, idempotencyKey: `purchase:${input.idempotencyKey}`, referenceType: 'resource_purchase', referenceId: purchaseReferenceId, metadata: { levelAtPurchase: profile.level } } })
+    return tx.resourcePurchase.create({ data: { userId: input.userId, packageCode: selected.packageCode, caritsAmount: selected.carits, evaluationCredits: selected.credits, policyCode: POLICY_CODE, policyVersion: POLICY_VERSION, status: 'posted', idempotencyKey: input.idempotencyKey, caritsTransactionId: transaction.id, walletEntryId: walletEntry.id } })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }))
 }
 
-export async function listEvaluationPurchases(userId: string) {
+export async function listEvaluationPurchases(userId: number) {
   const items = await prisma.resourcePurchase.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 100 })
   return { items: items.map(item => ({ ...item, caritsAmount: item.caritsAmount.toString() })) }
 }
 
-export async function getEvaluationResourceOverview(userId: string) {
+export async function getEvaluationResourceOverview(userId: number) {
   const [credits, purchases] = await Promise.all([getUserEvaluationCreditOverview(userId), listEvaluationPurchases(userId)])
   return { ...credits, packages: listEvaluationPackages(), recentPurchases: purchases.items.slice(0, 10) }
 }

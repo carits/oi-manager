@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint, PaginationMetaSchema, PaginationQuerySchema } from './http'
 
 export const ChatUserSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   username: z.string().min(1),
   avatar: z.string().nullable().optional(),
   discovery: z.enum(['shared', 'exact']).optional(),
@@ -15,7 +15,7 @@ export const ChatPrivacySchema = z.object({
 export type ChatPrivacy = z.infer<typeof ChatPrivacySchema>
 
 export const ChatStickerSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   label: z.string().min(1),
   assetUrl: z.string().min(1),
   posterUrl: z.string().min(1),
@@ -26,7 +26,7 @@ export const ChatStickerSchema = z.object({
 export type ChatSticker = z.infer<typeof ChatStickerSchema>
 
 export const ChatStickerPackSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   key: z.string().min(1),
   name: z.string().min(1),
   version: z.number().int().positive(),
@@ -35,9 +35,9 @@ export const ChatStickerPackSchema = z.object({
 export type ChatStickerPack = z.infer<typeof ChatStickerPackSchema>
 
 export const ChatMessageSchema = z.object({
-  id: z.string().min(1),
-  conversationId: z.string().min(1),
-  senderUserId: z.string().min(1),
+  id: z.number().int().positive(),
+  conversationId: z.number().int().positive(),
+  senderUserId: z.number().int().positive(),
   seq: z.number().int().positive(),
   content: z.string(),
   type: z.enum(['text', 'sticker']),
@@ -58,7 +58,7 @@ export const ChatMessagePageSchema = z.object({
 export type ChatMessagePage = z.infer<typeof ChatMessagePageSchema>
 
 export const ChatConversationSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   other: ChatUserSchema,
   lastMessageSeq: z.number().int().nonnegative(),
   lastMessagePreview: z.string().nullable().optional(),
@@ -86,9 +86,9 @@ export const ChatFriendRequestStatusSchema = z.enum([
   'pending', 'accepted', 'rejected', 'cancelled', 'expired', 'blocked',
 ])
 const ChatFriendRequestBaseSchema = z.object({
-  id: z.string().min(1),
-  requesterId: z.string().min(1),
-  addresseeId: z.string().min(1),
+  id: z.number().int().positive(),
+  requesterId: z.number().int().positive(),
+  addresseeId: z.number().int().positive(),
   message: z.string().nullable().optional(),
   status: ChatFriendRequestStatusSchema,
   createdAt: DateTimeWireSchema,
@@ -103,7 +103,7 @@ export type ChatFriendRequest = z.infer<typeof ChatFriendRequestSchema>
 
 export const ChatBlockSchema = z.object({
   id: z.string().min(1),
-  blockedId: z.string().min(1),
+  blockedId: z.number().int().positive(),
   Blocked: ChatUserSchema,
 })
 export type ChatBlock = z.infer<typeof ChatBlockSchema>
@@ -121,7 +121,7 @@ export type ChatReportStatus = z.infer<typeof ChatReportStatusSchema>
 const ChatReportPartySchema = z.object({ username: z.string().min(1) })
 
 export const ChatReportSummarySchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   reason: z.string().min(1),
   status: ChatReportStatusSchema,
   createdAt: DateTimeWireSchema,
@@ -134,10 +134,10 @@ export type ChatReportSummary = z.infer<typeof ChatReportSummarySchema>
 
 export const ChatReportEvidenceMessageSchema = z.object({
   id: z.string().min(1),
-  senderUserId: z.string().min(1),
+  senderUserId: z.number().int().positive(),
   seq: z.number().int().positive(),
   messageType: z.enum(['text', 'sticker']).optional(),
-  stickerId: z.string().nullable().optional(),
+  stickerId: z.number().int().positive().nullable().optional(),
   content: z.string(),
   createdAt: DateTimeWireSchema,
   Sender: ChatReportPartySchema.optional(),
@@ -158,7 +158,7 @@ const ReleasedChatReportEvidenceSchema = z.object({
 })
 
 export const ChatReportDetailSchema = ChatReportSummarySchema.extend({
-  messageId: z.string().nullable().optional(),
+  messageId: z.number().int().positive().nullable().optional(),
   details: z.string().nullable().optional(),
   evidenceSnapshot: z.union([z.array(ChatReportEvidenceMessageSchema), ReleasedChatReportEvidenceSchema]),
   resolutionNote: z.string().nullable().optional(),
@@ -215,7 +215,7 @@ export const ChatContracts = {
   }),
   createFriendRequest: defineApiEndpoint({
     key: 'chat.friendRequests.create', method: 'POST', scope: 'account', data: ChatFriendRequestBaseSchema,
-    body: z.object({ addresseeId: z.string().min(1), message: z.string().trim().max(500).optional() }),
+    body: z.object({ addresseeId: z.number().int().positive(), message: z.string().trim().max(500).optional() }),
   }),
   listFriendRequests: defineApiEndpoint({
     key: 'chat.friendRequests.list', method: 'GET', scope: 'account', data: z.array(ChatFriendRequestSchema),
@@ -236,7 +236,7 @@ export const ChatContracts = {
     key: 'chat.conversations.listV2', method: 'GET', scope: 'account', data: ChatConversationPageSchema, query: ConversationListQuerySchema,
   }),
   createConversation: defineApiEndpoint({
-    key: 'chat.conversations.create', method: 'POST', scope: 'account', data: z.object({ id: z.string().min(1) }), body: z.object({ userId: z.string().min(1) }),
+    key: 'chat.conversations.create', method: 'POST', scope: 'account', data: z.object({ id: z.string().min(1) }), body: z.object({ userId: z.number().int().positive() }),
   }),
   listMessagesV2: defineApiEndpoint({
     key: 'chat.messages.listV2', method: 'GET', scope: 'account', data: ChatMessagePageSchema, query: MessageListQuerySchema,
@@ -245,7 +245,7 @@ export const ChatContracts = {
     key: 'chat.messages.send', method: 'POST', scope: 'account', data: ChatMessageSchema,
     body: z.discriminatedUnion('type', [
       z.object({ type: z.literal('text'), content: z.string().trim().min(1).max(5000), clientMessageId: z.string().regex(/^[0-9a-f-]{16,64}$/i) }),
-      z.object({ type: z.literal('sticker'), stickerId: z.string().min(1).max(128), clientMessageId: z.string().regex(/^[0-9a-f-]{16,64}$/i) }),
+      z.object({ type: z.literal('sticker'), stickerId: z.number().int().positive(), clientMessageId: z.string().regex(/^[0-9a-f-]{16,64}$/i) }),
     ]),
   }),
   markRead: defineApiEndpoint({
@@ -266,7 +266,7 @@ export const ChatContracts = {
   }),
   createReport: defineApiEndpoint({
     key: 'chat.reports.create', method: 'POST', scope: 'account', data: z.object({ id: z.string().min(1) }),
-    body: z.object({ messageId: z.string().min(1), reason: z.string().trim().min(1).max(100) }),
+    body: z.object({ messageId: z.number().int().positive(), reason: z.string().trim().min(1).max(100) }),
   }),
   listReportsAdmin: defineApiEndpoint({
     key: 'chat.reports.admin.list', method: 'GET', scope: 'platform', data: ChatReportListSchema,

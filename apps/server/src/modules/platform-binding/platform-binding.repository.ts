@@ -17,7 +17,7 @@ export class PlatformBindingRepository {
   /**
    * 获取用户的所有平台绑定
    */
-  async findByUserId(userId: string): Promise<PlatformBindingRecord[]> {
+  async findByUserId(userId: number): Promise<PlatformBindingRecord[]> {
     return prisma.userPlatformBinding.findMany({
       where: { userId }
     })
@@ -27,7 +27,7 @@ export class PlatformBindingRepository {
    * 获取用户的指定平台绑定
    */
   async findByUserAndPlatform(
-    userId: string,
+    userId: number,
     platform: BindingPlatform
   ): Promise<PlatformBindingRecord | null> {
     return prisma.userPlatformBinding.findUnique({
@@ -52,7 +52,7 @@ export class PlatformBindingRepository {
    * 创建绑定记录
    */
   async create(params: {
-    userId: string
+    userId: number
     platform: BindingPlatform
     platformUsername?: string
     platformUid?: string
@@ -83,7 +83,7 @@ export class PlatformBindingRepository {
    * 更新绑定记录
    */
   async update(
-    userId: string,
+    userId: number,
     platform: BindingPlatform,
     params: {
       platformUsername?: string
@@ -111,7 +111,7 @@ export class PlatformBindingRepository {
   /**
    * 删除绑定记录
    */
-  async delete(userId: string, platform: BindingPlatform): Promise<void> {
+  async delete(userId: number, platform: BindingPlatform): Promise<void> {
     await prisma.userPlatformBinding.delete({
       where: {
         userId_platform: { userId, platform }
@@ -122,7 +122,7 @@ export class PlatformBindingRepository {
   /**
    * 重置绑定状态为未绑定
    */
-  async reset(userId: string, platform: BindingPlatform): Promise<PlatformBindingRecord> {
+  async reset(userId: number, platform: BindingPlatform): Promise<PlatformBindingRecord> {
     return prisma.userPlatformBinding.update({
       where: {
         userId_platform: { userId, platform }
@@ -146,7 +146,7 @@ export class PlatformBindingRepository {
    * 创建或更新绑定记录
    */
   async upsert(params: {
-    userId: string
+    userId: number
     platform: BindingPlatform
     platformUsername?: string
     platformUid?: string

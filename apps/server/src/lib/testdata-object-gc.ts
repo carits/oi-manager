@@ -34,7 +34,7 @@ export async function collectOrphanTestdataObjects(options: { olderThanMs?: numb
     })
     if (!removed) continue
     deleted++
-    const problemRoot = path.resolve(TESTDATA_ROOT, candidate.problemId)
+    const problemRoot = path.resolve(TESTDATA_ROOT, String(candidate.problemId))
     const target = path.resolve(problemRoot, candidate.storageKey)
     if (target === problemRoot || !target.startsWith(`${problemRoot}${path.sep}`)) {
       fileErrors++

@@ -55,7 +55,7 @@ export function ContestSolutionPanel({ contest, problems, allSolutions, onEditSo
     solutions={solutions}
     unavailableMessage={unavailableMessage}
     onEdit={contest.isAdmin && onEditSolution ? solution => {
-      const source = sources.get(solution.id)
+      const source = sources.get(String(solution.id))
       if (source) onEditSolution(source.problem, source.solution)
     } : undefined}
   />

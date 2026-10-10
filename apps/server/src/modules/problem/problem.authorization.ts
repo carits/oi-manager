@@ -4,10 +4,10 @@ import { requestHasOrganizationCapability, requestOrganizationCapabilityScope } 
 export type ProblemAccessAction = 'view' | 'use' | 'edit' | 'publish' | 'archive' | 'copy'
 
 export interface ProblemAccessRecord {
-  id: string
+  id: number
   libraryScope: string
-  organizationId: string | null
-  ownerId: string
+  organizationId: number | null
+  ownerId: number
   status: string
   visibility: string
 }
@@ -16,7 +16,7 @@ export const isPlatformManager = (role: string) => role === 'platform_admin' || 
 const isOrganizationContext = (user: JwtPayload) => Boolean(user.organizationId)
 const accountRole = (user: JwtPayload) => user.accountRole
 
-export function problemLibraryKey(scope: ProblemLibraryScope, organizationId?: string | null): string {
+export function problemLibraryKey(scope: ProblemLibraryScope, organizationId?: number | null): string {
   return scope === 'school' ? `organization:${organizationId}` : 'platform'
 }
 

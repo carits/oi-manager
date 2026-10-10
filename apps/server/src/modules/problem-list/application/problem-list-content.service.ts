@@ -15,7 +15,7 @@ function hidden(): never {
   throw new ProblemListApplicationError(404, '资源不存在')
 }
 
-async function requireAccessibleEntry(user: AuthUser, listId: string, entryId: string) {
+async function requireAccessibleEntry(user: AuthUser, listId: number, entryId: string) {
   if (!await getProblemListPermission(listId, user)) hidden()
   const entry = await prisma.problemListEntry.findFirst({
     where: { id: entryId, ProblemListSection: { problemListId: listId } },
@@ -39,7 +39,7 @@ async function requireAccessibleEntry(user: AuthUser, listId: string, entryId: s
   return entry
 }
 
-export async function getProblemListEntryStatement(user: AuthUser, listId: string, entryId: string) {
+export async function getProblemListEntryStatement(user: AuthUser, listId: number, entryId: string) {
   const entry = await requireAccessibleEntry(user, listId, entryId)
   const problem = entry.Problem
   return {
@@ -70,14 +70,14 @@ export async function getProblemListEntryStatement(user: AuthUser, listId: strin
 
 export async function downloadProblemListEntryFile(
   user: AuthUser,
-  listId: string,
+  listId: number,
   entryId: string,
   fileId: string,
 ) {
   const entry = await requireAccessibleEntry(user, listId, entryId)
-  const file = await fileService.getFile(fileId)
+  const file = await fileService.getFile(Number(fileId))
   if (!file || file.status !== 'active' || file.ownerType !== 'problem' ||
-      file.ownerId !== entry.Problem.id || file.category === 'testdata') hidden()
+      file.ownerId !== String(entry.Problem.id) || file.category === 'testdata') hidden()
 
   const allowedIds = new Set<string>()
   const allowUrl = (url: string | null | undefined) => {

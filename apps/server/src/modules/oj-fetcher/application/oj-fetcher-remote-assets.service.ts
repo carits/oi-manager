@@ -130,7 +130,7 @@ function requestHeaders(platform: string, cookies: Record<string, string>) {
 }
 
 export async function downloadAndStoreProblemAsset(params: {
-  problemId: string
+  problemId: number
   url: string
   filename: string
   cookies: Record<string, string>
@@ -156,7 +156,7 @@ export async function downloadAndStoreProblemAsset(params: {
   const isImage = ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext)
   const existingImage = isImage ? await findExistingProblemImage(params.problemId, filename) : null
   const uploaded = await fileService.upload(downloaded.buffer, {
-    category: isImage ? 'image' : 'attachment', ownerType: 'problem', ownerId: params.problemId,
+    category: isImage ? 'image' : 'attachment', ownerType: 'problem', ownerId: String(params.problemId),
     originalName: filename, mimeType: mimeType(ext), isPublic: isImage && params.publicImages !== false,
   })
   try {
@@ -168,7 +168,7 @@ export async function downloadAndStoreProblemAsset(params: {
       params.problemId, filename, downloaded.buffer.length, uploaded.fileUrl,
       `从 ${params.platform} 下载的附件`,
     )
-    if (replaced.oldFileId) await fileService.hardDelete(replaced.oldFileId).catch(() => {})
+    if (replaced.oldFileId) await fileService.hardDelete(Number(replaced.oldFileId)).catch(() => {})
     return { file: uploaded, attachment: replaced.attachment, isImage, filename, size: downloaded.buffer.length }
   } catch (error) {
     await fileService.hardDelete(uploaded.id).catch(() => {})
@@ -186,7 +186,7 @@ export function extractImageLinks(markdown: string) {
 }
 
 export async function processMarkdownImages(
-  problemId: string,
+  problemId: number,
   markdown: string,
   cookies: Record<string, string>,
   platform: string,
@@ -208,7 +208,7 @@ export async function processMarkdownImages(
   return result
 }
 
-export async function downloadManualProblemAsset(user: any, input: { problemId: string; url: string; filename: string }) {
+export async function downloadManualProblemAsset(user: any, input: { problemId: number; url: string; filename: string }) {
   const problem = await requireModifiableProblem(user, input.problemId)
   const cookieString = process.env.LUOGU_COOKIE || ''
   const cookies: Record<string, string> = cookieString ? { __raw: cookieString } : {}

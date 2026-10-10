@@ -114,7 +114,7 @@ export class LuoguSession {
   /**
    * 从数据库绑定数据构建会话
    */
-  static async fromBinding(userId: string): Promise<LuoguSession | null> {
+  static async fromBinding(userId: number): Promise<LuoguSession | null> {
     const binding = await prisma.userPlatformBinding.findUnique({
       where: {
         userId_platform: {

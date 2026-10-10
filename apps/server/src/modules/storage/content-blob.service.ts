@@ -8,7 +8,7 @@ export async function putReferencedBlob(input: { content: Buffer | string; owner
   await getTestdataBlobStore().put(storageKey, content, { ifAbsent: true, contentType: input.contentType })
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`content-blob:${sha256}`}, 0)) IS NULL AS locked`
-    const blob = await tx.blobObject.upsert({ where: { sha256 }, update: { deleteAfter: null, storageTier: 'hot' }, create: { id: crypto.randomUUID(), sha256, size: content.length, storageKey, contentType: input.contentType } })
+    const blob = await tx.blobObject.upsert({ where: { sha256 }, update: { deleteAfter: null, storageTier: 'hot' }, create: { sha256, size: content.length, storageKey, contentType: input.contentType } })
     await tx.blobReference.upsert({ where: { ownerType_ownerId_role: { ownerType: input.ownerType, ownerId: input.ownerId, role: input.role } }, update: { blobId: blob.id }, create: { id: crypto.randomUUID(), blobId: blob.id, ownerType: input.ownerType, ownerId: input.ownerId, role: input.role } })
     return blob
   })

@@ -47,11 +47,11 @@ organizationCreationRouter.get('/me/organization-creation-applications', authent
   sendContractData(res, OrganizationContracts.listMyCreationApplications, await listMyOrganizationApplications(actor(req), query))
 }))
 organizationCreationRouter.get('/me/organization-creation-applications/:id', authenticate, endpoint(async (req, res) => {
-  res.json({ success: true, data: await getMyOrganizationApplication(actor(req), req.params.id) })
+  res.json({ success: true, data: await getMyOrganizationApplication(actor(req), Number(req.params.id)) })
 }))
 organizationCreationRouter.post('/organization-creation-applications/:id/cancel', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.cancelOrganizationApplication, req.body || {})
-  const result = await mutation(req, 'organization-creation:cancel', () => cancelOrganizationApplication(actor(req), req.params.id))
+  const result = await mutation(req, 'organization-creation:cancel', () => cancelOrganizationApplication(actor(req), Number(req.params.id)))
   if (result.replayed) res.setHeader('X-Idempotent-Replay', 'true')
   sendContractData(res, OrganizationContracts.cancelOrganizationApplication, result.value)
 }))
@@ -61,17 +61,17 @@ organizationCreationRouter.get('/platform/organization-creation-applications', a
   sendContractData(res, OrganizationContracts.platformCreationApplications, await listOrganizationApplications(actor(req), query))
 }))
 organizationCreationRouter.get('/platform/organization-creation-applications/:id', authenticate, endpoint(async (req, res) => {
-  sendContractData(res, OrganizationContracts.platformCreationApplication, await getOrganizationApplication(actor(req), req.params.id))
+  sendContractData(res, OrganizationContracts.platformCreationApplication, await getOrganizationApplication(actor(req), Number(req.params.id)))
 }))
 organizationCreationRouter.post('/platform/organization-creation-applications/:id/approve', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.decidePlatformCreationApplication, req.body || {})
-  const result = await mutation(req, 'organization-creation:approve', () => decideOrganizationApplication(actor(req), req.params.id, 'approve', body))
+  const result = await mutation(req, 'organization-creation:approve', () => decideOrganizationApplication(actor(req), Number(req.params.id), 'approve', body))
   if (result.replayed) res.setHeader('X-Idempotent-Replay', 'true')
   sendContractData(res, OrganizationContracts.decidePlatformCreationApplication, result.value)
 }))
 organizationCreationRouter.post('/platform/organization-creation-applications/:id/reject', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.decidePlatformCreationApplication, req.body || {})
-  const result = await mutation(req, 'organization-creation:reject', () => decideOrganizationApplication(actor(req), req.params.id, 'reject', body))
+  const result = await mutation(req, 'organization-creation:reject', () => decideOrganizationApplication(actor(req), Number(req.params.id), 'reject', body))
   if (result.replayed) res.setHeader('X-Idempotent-Replay', 'true')
   sendContractData(res, OrganizationContracts.decidePlatformCreationApplication, result.value)
 }))

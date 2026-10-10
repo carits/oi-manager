@@ -25,7 +25,7 @@ function sendRankingError(error: unknown, res: any) {
 
 contestRankingRouter.get('/contests/:id/ranking', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    const data = await getContestRanking(parseContestId(req.params.id), req.user!.userId)
+    const data = await getContestRanking(parseContestId(req.params.id), String(req.user!.userId))
     return res.json({ success: true, data })
   } catch (error) {
     return sendRankingError(error, res)

@@ -26,10 +26,10 @@ function stageStatus(stage: EvaluationStage) {
   return stage === 'l1' ? 'EVALUATING_L1' as const : stage === 'l2' ? 'EVALUATING_L2' as const : 'EVALUATING_HOLDOUT' as const
 }
 
-async function activeClusters(problemId: string, affected: number[]) {
-  const corpus = await prisma.wrongCorpusRevision.findFirst({ where: { problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' } })
+async function activeClusters(problemId: number, affected: number[]) {
+  const corpus = await prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' } })
   if (!corpus) return { corpus: null, clusters: [] }
-  const all = await prisma.wrongBehaviorCluster.findMany({ where: { problemId, corpusRevisionId: corpus.id, status: 'active' }, orderBy: [{ weight: 'desc' }, { frequency: 'desc' }, { id: 'asc' }] })
+  const all = await prisma.wrongBehaviorCluster.findMany({ where: { problemId: String(problemId), corpusRevisionId: String(corpus.id), status: 'active' }, orderBy: [{ weight: 'desc' }, { frequency: 'desc' }, { id: 'asc' }] })
   return { corpus, clusters: all.filter(cluster => parseSubtaskIds(cluster.subtaskIds).some(id => affected.includes(id))) }
 }
 
@@ -46,27 +46,27 @@ export async function queueCandidateEvaluation(candidateId: string) {
   const runId = crypto.randomUUID()
   const [problem, creator] = await Promise.all([
     prisma.problem.findUnique({ where: { id: candidate.problemId } }),
-    prisma.user.findUnique({ where: { id: candidate.createdBy }, select: { role: true } }),
+    prisma.user.findUnique({ where: { id: Number(candidate.createdBy) }, select: { role: true } }),
   ])
   const organizationManager = problem?.organizationId
-    ? await hasOrganizationCapability(candidate.createdBy, problem.organizationId, 'organization.settings')
+    ? await hasOrganizationCapability(Number(candidate.createdBy), problem.organizationId, 'organization.settings')
     : false
-  const manager = Boolean(problem && (['platform_admin', 'super_admin'].includes(creator?.role || '') || problem.ownerId === candidate.createdBy || organizationManager))
+  const manager = Boolean(problem && (['platform_admin', 'super_admin'].includes(creator?.role || '') || problem.ownerId === Number(candidate.createdBy) || organizationManager))
   const budgetCredits = candidate.source === 'generator' ? EVALUATION_LIMITS.generator.executions : EVALUATION_LIMITS.direct.executions
   const created = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`candidate-evaluation:${candidate.problemId}`}, 0)) IS NULL AS locked`
     const active = await tx.candidateEvaluationRun.count({ where: { candidateId, status: { in: ['reserving', 'queued', 'running'] } } })
     if (active) return false
-    await reserveEvaluationCreditsInTransaction(tx, { userId: candidate.createdBy, manager, taskType: 'candidate_evaluation', taskId: runId, credits: budgetCredits, metadata: { problemId: candidate.problemId, candidateId } })
-    await tx.candidateEvaluationRun.create({ data: { id: runId, candidateId, problemId: candidate.problemId, corpusRevisionId: corpus.id, stage: 'l1', status: 'queued', budgetTaskId: runId, budgetCredits } })
-    await tx.testcaseCandidate.update({ where: { id: candidateId }, data: { status: 'EVALUATING_L1', evaluationStage: 'queued_l1', corpusRevisionId: corpus.id } })
+    await reserveEvaluationCreditsInTransaction(tx, { userId: Number(candidate.createdBy), manager, taskType: 'candidate_evaluation', taskId: runId, credits: budgetCredits, metadata: { problemId: candidate.problemId, candidateId } })
+    await tx.candidateEvaluationRun.create({ data: { id: runId, candidateId, problemId: String(candidate.problemId), corpusRevisionId: String(corpus.id), stage: 'l1', status: 'queued', budgetTaskId: runId, budgetCredits } })
+    await tx.testcaseCandidate.update({ where: { id: candidateId }, data: { status: 'EVALUATING_L1', evaluationStage: 'queued_l1', corpusRevisionId: String(corpus.id) } })
     return true
   })
   if (!created) return { queued: false, reason: 'already_queued', runId: null }
   return { queued: true, runId }
 }
 
-export async function queueAwaitingCandidateEvaluations(problemId: string) {
+export async function queueAwaitingCandidateEvaluations(problemId: number) {
   const candidates = await prisma.testcaseCandidate.findMany({ where: { problemId, status: { in: ['ADMITTED', 'ELIGIBLE', 'WAITING_REPLACEMENT'] }, evaluationStage: { in: ['awaiting_corpus', 'awaiting_evaluator'] } }, orderBy: { createdAt: 'asc' }, take: 100, select: { id: true } })
   let queued = 0
   for (const candidate of candidates) if ((await queueCandidateEvaluation(candidate.id).catch(() => ({ queued: false }))).queued) queued++
@@ -75,7 +75,7 @@ export async function queueAwaitingCandidateEvaluations(problemId: string) {
 
 async function readSampleSource(sample: { sourceObjectId: string | null; submissionId: number | null }) {
   if (sample.sourceObjectId) {
-    const blob = await prisma.blobObject.findUnique({ where: { id: sample.sourceObjectId } })
+    const blob = await prisma.blobObject.findUnique({ where: { id: Number(sample.sourceObjectId) } })
     if (blob) return (await getTestdataBlobStore().get(blob.storageKey)).toString('utf8')
   }
   if (sample.submissionId) return (await prisma.submission.findUnique({ where: { id: sample.submissionId }, select: { code: true } }))?.code || null
@@ -156,9 +156,9 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
     if (!run) continue
     if (replicated) {
       // 与 Writer 使用同一锁，避免 READY 检查与 Reader 获取之间更换槽。
-      await acquireProblemMutationLock(tx, run.problemId)
-      const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: run.problemId, slot: 'EVOLVING' } } })
-      if (!current || current.writerGateClosed || !await judgeCanReadDataset(tx, judgeId, run.problemId, 'EVOLVING', current.datasetManifestHash)) continue
+      await acquireProblemMutationLock(tx, Number(run.problemId))
+      const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: Number(run.problemId), slot: 'EVOLVING' } } })
+      if (!current || current.writerGateClosed || !await judgeCanReadDataset(tx, judgeId, Number(run.problemId), 'EVOLVING', current.datasetManifestHash)) continue
     }
     const candidate = await tx.testcaseCandidate.findUnique({
       where: { id: run.candidateId },
@@ -169,12 +169,12 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
       await settleRunReservation(tx, run, { status: 'candidate_object_missing' }, false)
       continue
     }
-    if (!replicated) await acquireProblemMutationLock(tx, run.problemId)
-    const currentDataset = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: run.problemId, slot: 'EVOLVING' } } })
+    if (!replicated) await acquireProblemMutationLock(tx, Number(run.problemId))
+    const currentDataset = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: Number(run.problemId), slot: 'EVOLVING' } } })
     if (!currentDataset) continue
     const affected = parseSubtaskIds(candidate.affectedSubtaskIds)
     const clusters = await tx.wrongBehaviorCluster.findMany({
-      where: { problemId: run.problemId, corpusRevisionId: run.corpusRevisionId, status: 'active' },
+      where: { problemId: String(run.problemId), corpusRevisionId: run.corpusRevisionId, status: 'active' },
       orderBy: [{ weight: 'desc' }, { frequency: 'desc' }, { id: 'asc' }],
     })
     const selectedClusters = selectStageClusters(
@@ -201,7 +201,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
     for (const subtask of spec.subtasks || []) {
       if (!affected.includes(subtask.id)) continue
       for (const item of uniqueSubtaskCases(subtask)) {
-        const key = item.testcaseId || item.inputObjectId
+        const key = String(item.testcaseId || item.inputObjectId)
         caseMap.set(key, { key, input: item.inputName, output: item.outputName })
       }
     }
@@ -219,7 +219,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
     const allowedSlots = run.stage !== 'holdout' && hasHoldout ? Math.max(0, sampleSlots - 1) : sampleSlots
     const allowedSamples = selectedClusters.slice(0, allowedSlots)
     const allowedIds = new Set(allowedSamples.map(item => item.representativeSampleId))
-    const datasetPath = testSetSlotAbsolutePath(run.problemId, currentDataset)
+    const datasetPath = testSetSlotAbsolutePath(Number(run.problemId), currentDataset)
     const config = yaml.load(currentDataset.judgeConfig || '{}')
     const problemConfig = replicated ? await portableProblemConfig(config, datasetPath) : config
     const taskSamples = []
@@ -237,13 +237,13 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
       })
     }
     const home = await captureExecutionHome(tx, {
-      problemId: run.problemId, judgeId, session, config: problemConfig,
+      problemId: String(run.problemId), judgeId, session, config: problemConfig,
       dataset: { slot: 'EVOLVING', manifestHash: currentDataset.datasetManifestHash },
       languages: taskSamples.map(sample => sample.language),
     })
     if (home === null) continue
     const acquired = await acquireTestSetReaderTx(tx, {
-      problemId: run.problemId,
+      problemId: Number(run.problemId),
       slot: 'EVOLVING',
       ownerType: 'CANDIDATE_EVALUATION',
       ownerId: run.id,
@@ -369,12 +369,12 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
     if (!completed.count) return
     finalized = true
     if (nextStage) {
-      await tx.candidateEvaluationRun.create({ data: { id: crypto.randomUUID(), candidateId: candidate.id, problemId: candidate.problemId, corpusRevisionId: run.corpusRevisionId, stage: nextStage, budgetTaskId: run.budgetTaskId || run.id, budgetCredits: run.budgetCredits } })
-      await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: stageStatus(nextStage), evaluationStage: `queued_${nextStage}`, killVectorObjectId: killBlob.id, selectionOutcome: { ...prior, evaluation: { clusters: compact, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
+      await tx.candidateEvaluationRun.create({ data: { id: crypto.randomUUID(), candidateId: candidate.id, problemId: String(candidate.problemId), corpusRevisionId: run.corpusRevisionId, stage: nextStage, budgetTaskId: run.budgetTaskId || run.id, budgetCredits: run.budgetCredits } })
+      await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: stageStatus(nextStage), evaluationStage: `queued_${nextStage}`, killVectorObjectId: String(killBlob.id), selectionOutcome: { ...prior, evaluation: { clusters: compact, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
       return
     }
     if (!holdoutComplete) {
-      await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: 'ADMITTED', evaluationStage: 'awaiting_evaluation_budget', killVectorObjectId: killBlob.id, message: '本轮硬预算不足以完成 Hidden Holdout，Candidate 不得自动晋升', selectionOutcome: { ...prior, evaluation: { clusters: compact, holdoutComplete: false, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
+      await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status: 'ADMITTED', evaluationStage: 'awaiting_evaluation_budget', killVectorObjectId: String(killBlob.id), message: '本轮硬预算不足以完成 Hidden Holdout，Candidate 不得自动晋升', selectionOutcome: { ...prior, evaluation: { clusters: compact, holdoutComplete: false, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
       await settleRunReservation(tx, run, { status: 'holdout_incomplete' })
       return
     }
@@ -388,7 +388,7 @@ export async function finalizeCandidateEvaluationRun(judgeId: string, payload: a
       return resolveCorpusMode(programs, relevantSamples.length)
     })
     const status = value > 0 ? 'ELIGIBLE' as const : 'ELIGIBLE_NOT_SELECTED' as const
-    await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status, evaluationStage: value > 0 ? (modes.includes('open') ? 'evaluated' : 'observed_limited') : 'no_marginal_value', currentValue: value, marginalValue: value, runtimeCost: Math.min(50, cpu / 1000), killVectorObjectId: killBlob.id, selectionOutcome: { ...prior, evaluation: { clusters: compact, value, modes, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
+    await tx.testcaseCandidate.update({ where: { id: candidate.id }, data: { status, evaluationStage: value > 0 ? (modes.includes('open') ? 'evaluated' : 'observed_limited') : 'no_marginal_value', currentValue: value, marginalValue: value, runtimeCost: Math.min(50, cpu / 1000), killVectorObjectId: String(killBlob.id), selectionOutcome: { ...prior, evaluation: { clusters: compact, value, modes, unstableSampleIds: [...new Set([...(Array.isArray(evaluation.unstableSampleIds) ? evaluation.unstableSampleIds.map(String) : []), ...(Array.isArray(payload?.unstableSampleIds) ? payload.unstableSampleIds.map(String) : [])])] } } as any } })
     await settleRunReservation(tx, run, { status: 'completed' })
   })
   if (!finalized) return { stale: true }

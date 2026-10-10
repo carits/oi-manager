@@ -43,7 +43,7 @@ contestContentRouter.get('/contests/:id/problems/:contestProblemId/my-content', 
   try {
     const data = await getContestMyContent(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
     )
     return sendContractData(res, ProblemContracts.getMyContent, data)
@@ -57,7 +57,7 @@ contestContentRouter.put('/contests/:id/problems/:contestProblemId/content/:kind
     const body = parseContractBody(ContestContracts.updateContentMarkdown, req.body)
     const data = await editContestContentMarkdown({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
       kind: parseContentKind(req.params.kind),
       content: body.content,
@@ -72,7 +72,7 @@ contestContentRouter.post('/contests/:id/problems/:contestProblemId/content/:kin
   try {
     const data = await replaceContestContentPdf({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
       kind: parseContentKind(req.params.kind),
       file: req.file,
@@ -89,7 +89,7 @@ contestContentRouter.get('/contests/:id/problems/:contestProblemId/content-optio
   try {
     const data = await getContestContentOptions(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
     )
     return sendContractData(res, ContestContracts.contentOptions, data)
@@ -102,7 +102,7 @@ contestContentRouter.get('/contests/:id/problems/:contestProblemId/content-optio
   try {
     const data = await previewContestContentOption(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
       req.params.optionKey,
     )
@@ -121,7 +121,7 @@ contestContentRouter.get('/contests/:id/problems/:contestProblemId/content-optio
   try {
     const file = await downloadContestContentOption(
       parseContestId(req.params.id),
-      req.params.contestProblemId,
+      Number(req.params.contestProblemId),
       req.user!.userId,
       req.params.optionKey,
     )
@@ -136,7 +136,7 @@ contestContentRouter.put('/contests/:id/problems/:contestProblemId/content-selec
     const body = parseContractBody(ContestContracts.updateContentSelection, req.body)
     const data = await updateContestContentSelection({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
       statementOptionKey: body.statementOptionKey,
       solutionOptionKey: body.solutionOptionKey,
@@ -151,7 +151,7 @@ contestContentRouter.get('/contests/:id/problems/:contestProblemId/content/:kind
   try {
     const file = await downloadContestContentFile({
       contestId: parseContestId(req.params.id),
-      contestProblemId: req.params.contestProblemId,
+      contestProblemId: Number(req.params.contestProblemId),
       userId: req.user!.userId,
       kind: parseContentKind(req.params.kind),
     })

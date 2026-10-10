@@ -33,29 +33,36 @@ function fail(statusCode: number, message = 'Testdata operation failed', code?: 
 }
 
 async function lockProblem(tx: any, problemId: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${problemId}, 0)) IS NULL AS locked`
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${problemId} AS text), 0)) IS NULL AS locked`
 }
 
 export async function authorizeTestdata(user: AuthUser, problemId: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } })
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
   if (!problem || !canViewProblem(user, problem)) fail(404)
   if (!canModifyProblem(user, problem)) fail(403)
   return problem
 }
 
 export async function listTestdata(problemId: string) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const [files, flatCases, groupedCases, testcases] = await Promise.all([
-    prisma.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } }),
-    prisma.problemTestSetSlotCase.findMany({ where: { problemId }, include: { InputObject: { select: { sha256: true } }, OutputObject: { select: { sha256: true } } } }),
-    prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId }, include: { InputObject: { select: { sha256: true } }, OutputObject: { select: { sha256: true } } } }),
-    prisma.problemTestcase.findMany({ where: { problemId } }),
+    prisma.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } }),
+    prisma.problemTestSetSlotCase.findMany({ where: { problemId: numericProblemId } }),
+    prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId: numericProblemId } }),
+    prisma.problemTestcase.findMany({ where: { problemId: numericProblemId } }),
   ])
+  const objectIds = [...new Set([...flatCases, ...groupedCases].flatMap(item => [item.inputObjectId, item.outputObjectId]))]
+  const objects = await prisma.testdataObject.findMany({ where: { id: { in: objectIds } }, select: { id: true, sha256: true } })
+  const objectSha = new Map(objects.map(item => [item.id, item.sha256]))
   const currentCases = [...flatCases, ...groupedCases]
   return {
     files: naturalSortTestdata(files).map(file => {
       const references = testcases.filter(item => item.inputFileId === file.id || item.outputFileId === file.id)
       const sameName = currentCases.filter(item => item.inputName === file.filename || item.outputName === file.filename)
-      const uses = sameName.filter(item => item.inputName === file.filename ? item.InputObject.sha256 === file.sha256 : item.OutputObject.sha256 === file.sha256)
+      const uses = sameName.filter(item => item.inputName === file.filename ? objectSha.get(item.inputObjectId) === file.sha256 : objectSha.get(item.outputObjectId) === file.sha256)
       return {
         id: file.id, filename: file.filename, size: file.size, md5: file.md5,
         sha256: file.sha256, uploadedAt: file.uploadedAt,
@@ -71,32 +78,36 @@ export async function listTestdata(problemId: string) {
 
 export async function applyTestdataSelection(user: AuthUser, problemId: string, input: { requestId?: string; slot: 'STABLE' | 'EVOLVING'; expectedFencingToken: number; pairs: Array<{ inputFileId: string; outputFileId: string }> }) {
   const problem = await authorizeTestdata(user, problemId)
+  const numericProblemId = Number(problemId)
   if (!problem.judgeConfig) fail(409, '请先应用评测配置，再选择测试点', 'LOCAL_JUDGE_NOT_CONFIGURED')
   const slot = input.slot
-  const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })
+  const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot } } })
   if (!current) fail(409, '请先应用评测配置，再选择测试点', 'TEST_SET_SLOT_REQUIRED')
   if (current.mode !== 'acm') fail(409, 'OI 题请在子任务评分组中安排测试点', 'OI_GROUP_REQUIRED')
   if (current.fencingToken !== input.expectedFencingToken) fail(409, '评测数据已变化，当前选择仍保留，请核对后重新加载', 'TEST_SET_SLOT_STALE')
-  const ids = [...new Set(input.pairs.flatMap(pair => [pair.inputFileId, pair.outputFileId]))]
-  const files = await prisma.testdataFile.findMany({ where: { problemId, id: { in: ids } } })
+  const ids = [...new Set(input.pairs.flatMap(pair => [Number(pair.inputFileId), Number(pair.outputFileId)]))]
+  if (ids.some(id => !Number.isSafeInteger(id))) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
+  const files = await prisma.testdataFile.findMany({ where: { problemId: numericProblemId, id: { in: ids } } })
   if (files.length !== ids.length) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
   const byId = new Map(files.map(file => [file.id, file]))
   const seen = new Set<string>()
   const cases = input.pairs.map(pair => {
-    const source = byId.get(pair.inputFileId)!
-    const answer = byId.get(pair.outputFileId)!
+    const inputFileId = Number(pair.inputFileId)
+    const outputFileId = Number(pair.outputFileId)
+    const source = byId.get(inputFileId)!
+    const answer = byId.get(outputFileId)!
     if (source.id === answer.id || testdataFileRole(source.filename) !== 'input' || testdataFileRole(answer.filename) !== 'output') fail(422, '每个测试点必须包含输入与答案文件', 'INVALID_TESTDATA_PAIR')
-    const key = `${pair.inputFileId}:${pair.outputFileId}`
+    const key = inputFileId + ':' + outputFileId
     if (seen.has(key)) fail(422, '同一测试点不能重复安排', 'DUPLICATE_TESTCASE')
     seen.add(key)
     return { input: source.filename, output: answer.filename }
   })
-  const protectedCases = await prisma.problemTestSetSlotCase.findMany({ where: { problemId, slot, Testcase: { OR: [{ isProtected: true }, { protectedUntil: { gt: new Date() } }] } } })
+  const protectedCases = await prisma.problemTestSetSlotCase.findMany({ where: { problemId: numericProblemId, slot, Testcase: { OR: [{ isProtected: true }, { protectedUntil: { gt: new Date() } }] } } })
   if (protectedCases.some(item => !cases.some(pair => pair.input === item.inputName && pair.output === item.outputName))) fail(409, '当前数据包含受保护测试点，不能从评测中移除', 'TESTDATA_PROTECTED')
   try {
     const config = yaml.load(current.judgeConfig) as Record<string, unknown>
-    const spec = await resolveConfigSpec(problemId, yaml.dump({ ...config, mode: 'acm', cases }))
-    return await replaceTestSetSlot({ problemId, slot, source: 'admin_edit', sourceId: input.requestId, requestedBy: user.userId, expectedFencingToken: input.expectedFencingToken, baseConfigText: current.judgeConfig, spec })
+    const spec = await resolveConfigSpec(numericProblemId, yaml.dump({ ...config, mode: 'acm', cases }))
+    return await replaceTestSetSlot({ problemId: numericProblemId, slot, source: 'admin_edit', sourceId: input.requestId, requestedBy: String(user.userId), expectedFencingToken: input.expectedFencingToken, baseConfigText: current.judgeConfig, spec })
   } catch (error) {
     if (error instanceof TestSetSlotConflict) fail(409, '评测数据已变化，请核对后重新应用', 'TEST_SET_SLOT_STALE')
     throw error
@@ -114,7 +125,9 @@ export async function uploadTestdata(
   try {
     return await prisma.$transaction(async tx => {
       await lockProblem(tx, problemId)
-      const existing = await tx.testdataFile.findMany({ where: { problemId } })
+      const numericProblemId = Number(problemId)
+      if (!Number.isSafeInteger(numericProblemId)) fail(404)
+      const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
       const byName = new Map(existing.map(file => [file.filename.toLowerCase(), file]))
       const conflicts = staged.filter(file => byName.has(file.filename.toLowerCase())).map(file => file.filename)
       if (conflicts.length && !replace) {
@@ -149,7 +162,7 @@ export async function uploadTestdata(
         } else {
           const record = await tx.testdataFile.create({
             data: {
-              id: crypto.randomUUID(), problemId, filename: file.filename,
+              problemId: numericProblemId, filename: file.filename,
               size: file.size, md5: null, sha256: file.sha256,
             },
           })
@@ -159,16 +172,16 @@ export async function uploadTestdata(
         }
       }
       // 唯一同名配对随上传进入测试点池；评分组和正式数据仍由管理者明确应用。
-      const currentFiles = await tx.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } })
+      const currentFiles = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } })
       const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
-      const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
-      let nextOrder = (maxOrder._max.orderIndex ?? -1) + 1
+      const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
+      let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
       for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
         const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
         await tx.problemTestcase.upsert({
-          where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
+          where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
           update: {},
-          create: { id: crypto.randomUUID(), problemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
       return uploaded
@@ -187,16 +200,19 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
   try {
     return await prisma.$transaction(async tx => {
       await lockProblem(tx, problemId)
-      const file = await tx.testdataFile.findUnique({ where: { id: fileId } })
-      if (!file || file.problemId !== problemId) fail(404)
+      const numericProblemId = Number(problemId)
+      const numericFileId = Number(fileId)
+      if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(numericFileId)) fail(404)
+      const file = await tx.testdataFile.findUnique({ where: { id: numericFileId } })
+      if (!file || file.problemId !== numericProblemId) fail(404)
       const references = await tx.problemTestcase.findMany({
-        where: { problemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] },
+        where: { problemId: numericProblemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] },
         include: { GroupLinks: { include: { Group: { include: { Subtask: true } } } } },
       })
       const protectedItems = references.filter(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date()))
       if (protectedItems.length) fail(409, '测试点仍在保护期内，不能删除其文件', 'TESTDATA_PROTECTED')
-      const slotReferences = await tx.problemTestSetSlotCase.count({ where: { problemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
-      const groupedReferences = await tx.problemTestSetSlotGroupCase.count({ where: { problemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
+      const slotReferences = await tx.problemTestSetSlotCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
+      const groupedReferences = await tx.problemTestSetSlotGroupCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
       if (slotReferences || groupedReferences) fail(409, '文件仍被当前评测数据使用，请先应用移除该测试点的数据安排', 'TESTDATA_IN_USE')
       const used = references.filter(reference => reference.GroupLinks.length > 0)
       if (used.length) {
@@ -225,25 +241,31 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
 }
 
 export async function detectTestdataPairs(problemId: string) {
-  const files = await prisma.testdataFile.findMany({ where: { problemId }, orderBy: { filename: 'asc' } })
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  const files = await prisma.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } })
   const filenames = files.map(file => file.filename)
   const pairs = autoDetectTestdataPairs(filenames)
   return { pairs, unmatched: unmatchedTestdataFiles(filenames, pairs) }
 }
 
 export async function getTestdataExport(problemId: string) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const files = naturalSortTestdata(await prisma.testdataFile.findMany({
-    where: { problemId }, orderBy: { filename: 'asc' },
+    where: { problemId: numericProblemId }, orderBy: { filename: 'asc' },
   }))
   return { files, pairs: autoDetectTestdataPairs(files.map(file => file.filename)) }
 }
 
 export async function resolveTestdataDownload(problemId: string, selector: { fileId?: string; filename?: string }) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const file = selector.fileId
-    ? await prisma.testdataFile.findUnique({ where: { id: selector.fileId } })
+    ? await prisma.testdataFile.findUnique({ where: { id: Number(selector.fileId) } })
     : await prisma.testdataFile.findUnique({
-        where: { problemId_filename: { problemId, filename: selector.filename! } },
+        where: { problemId_filename: { problemId: numericProblemId, filename: selector.filename! } },
       })
-  if (!file || file.problemId !== problemId || !testdataFileExists(problemId, file.filename)) fail(404)
+  if (!file || file.problemId !== numericProblemId || !testdataFileExists(problemId, file.filename)) fail(404)
   return file
 }

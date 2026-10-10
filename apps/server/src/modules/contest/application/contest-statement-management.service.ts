@@ -26,7 +26,7 @@ async function loadContest(contestId: number) {
   return contest ? { view: access.contest, contest } : null
 }
 
-function livePublicOption(option: ContentOption, managerId: string) {
+function livePublicOption(option: ContentOption, managerId: number) {
   const author = option.authorUsername || 'System'
   const name = option.sourceType === 'canonical'
     ? option.language === 'zh' ? '官方中文' : option.language === 'en' ? 'Official English' : '官方题面'
@@ -37,18 +37,18 @@ function livePublicOption(option: ContentOption, managerId: string) {
   return {
     key: option.key, groupKey, name, title: option.title, authorUsername: author,
     language: option.language, format: option.format,
-    visibility: option.sourceType === 'canonical' ? 'public' : option.authorUserId === managerId ? 'mine' : 'public',
+    visibility: option.sourceType === 'canonical' ? 'public' : option.authorUserId === String(managerId) ? 'mine' : 'public',
     sourceType: option.sourceType, sourceContentId: option.sourceId, unavailable: false,
   }
 }
 
-async function optionsForProblem(problemId: string, managerId: string, organizationId: string | null) {
+async function optionsForProblem(problemId: number, managerId: number, organizationId: number | null) {
   const options = await listContentOptions(problemId, managerId, organizationId)
   const raw = options.statement.filter(item => item.sourceType !== 'none')
   return { raw, public: raw.map(item => livePublicOption(item, managerId)) }
 }
 
-async function requireManagedContest(contestId: number, userId: string) {
+async function requireManagedContest(contestId: number, userId: number) {
   const loaded = await loadContest(contestId)
   if (!loaded) fail(404, 'CONTEST_NOT_FOUND', '比赛不存在')
   if (!await canManageContest(userId, loaded.view)) fail(403, 'CONTEST_STATEMENT_MANAGE_DENIED', '无权管理比赛题面')
@@ -67,7 +67,7 @@ function currentKey(problem: any, options: ContentOption[]) {
   return null
 }
 
-export async function getContestStatementManagement(contestId: number, userId: string) {
+export async function getContestStatementManagement(contestId: number, userId: number) {
   const loaded = await requireManagedContest(contestId, userId)
   const organizationId = await activityOrganizationId(loaded.view)
   const problems = []
@@ -86,18 +86,18 @@ export async function getContestStatementManagement(contestId: number, userId: s
 
 type StatementSelection = { contestProblemId?: unknown; visibleOptionKeys?: unknown; defaultOptionKey?: unknown }
 
-async function replaceStatementPdf(contestId: number, contestProblemId: string, option: ContentOption, selectedBy: string) {
+async function replaceStatementPdf(contestId: number, contestProblemId: number, option: ContentOption, selectedBy: string) {
   if (!option.fileId) fail(400, 'STATEMENT_OPTION_UNAVAILABLE', '所选 PDF 题面不存在')
-  const source = await fileService.download(option.fileId)
+  const source = await fileService.download(Number(option.fileId))
   const copied = await fileService.upload(source.buffer, {
-    category: 'pdf', ownerType: 'contest', ownerId: contestProblemId,
+    category: 'pdf', ownerType: 'contest', ownerId: String(contestProblemId),
     originalName: source.originalName, mimeType: source.mimeType, isPublic: false,
   })
   const old = await prisma.contestResource.findMany({ where: { contestProblemId, fileType: 'statement' } })
   await prisma.$transaction(async tx => {
     await tx.contestResource.deleteMany({ where: { contestProblemId, fileType: 'statement' } })
     await tx.contestResource.create({ data: {
-      id: copied.id, contestId, contestProblemId, fileName: copied.originalName,
+      id: Number(copied.id), contestId, contestProblemId, fileName: copied.originalName,
       fileType: 'statement', fileFormat: 'pdf', fileUrl: `/api/files/${copied.id}/download`,
       visibleRoles: 'all', uploadedBy: selectedBy,
     } })
@@ -107,11 +107,11 @@ async function replaceStatementPdf(contestId: number, contestProblemId: string, 
   })
   await Promise.all(old.map(item => {
     const id = managedFileId(item.fileUrl)
-    return id ? fileService.softDelete(id).catch(() => undefined) : Promise.resolve()
+    return id ? fileService.softDelete(Number(id)).catch(() => undefined) : Promise.resolve()
   }))
 }
 
-export async function saveContestStatementManagement(input: { contestId: number; userId: string; selections: unknown }) {
+export async function saveContestStatementManagement(input: { contestId: number; userId: number; selections: unknown }) {
   const loaded = await requireManagedContest(input.contestId, input.userId)
   const selections: StatementSelection[] = Array.isArray(input.selections) ? input.selections : []
   if (selections.length !== loaded.contest.ContestProblem.length) fail(400, 'STATEMENT_SELECTION_INCOMPLETE', '必须提交比赛中全部题目的题面选择')
@@ -119,7 +119,7 @@ export async function saveContestStatementManagement(input: { contestId: number;
   const changed = []
   for (const problem of loaded.contest.ContestProblem) {
     if (!problem.canonicalProblemId) fail(422, 'CANONICAL_PROBLEM_REQUIRED', '比赛题目缺少规范题目身份')
-    const selection = selections.find(item => String(item.contestProblemId || '') === problem.id)
+    const selection = selections.find(item => Number(item.contestProblemId) === problem.id)
     if (!selection) fail(400, 'STATEMENT_SELECTION_INCOMPLETE', '必须提交比赛中全部题目的题面选择')
     const defaultKey = String(selection.defaultOptionKey || '')
     const visibleKeys = Array.isArray(selection.visibleOptionKeys) ? selection.visibleOptionKeys.map(String) : []
@@ -127,7 +127,7 @@ export async function saveContestStatementManagement(input: { contestId: number;
     const options = await listContentOptions(problem.canonicalProblemId, input.userId, organizationId)
     const selected = options.statement.find(option => option.key === defaultKey && option.sourceType !== 'none')
     if (!selected) fail(400, 'STATEMENT_OPTION_UNAVAILABLE', '题面版本不存在或不可用')
-    if (selected.format === 'pdf') await replaceStatementPdf(loaded.contest.id, problem.id, selected, input.userId)
+    if (selected.format === 'pdf') await replaceStatementPdf(loaded.contest.id, problem.id, selected, String(input.userId))
     else {
       const old = await prisma.contestResource.findMany({ where: { contestProblemId: problem.id, fileType: 'statement' } })
       await prisma.$transaction(async tx => {
@@ -138,7 +138,7 @@ export async function saveContestStatementManagement(input: { contestId: number;
       })
       await Promise.all(old.map(item => {
         const id = managedFileId(item.fileUrl)
-        return id ? fileService.softDelete(id).catch(() => undefined) : Promise.resolve()
+        return id ? fileService.softDelete(Number(id)).catch(() => undefined) : Promise.resolve()
       }))
     }
     changed.push({ contestProblemId: problem.id })
@@ -146,7 +146,7 @@ export async function saveContestStatementManagement(input: { contestId: number;
   return { changedCount: changed.length, changed }
 }
 
-async function requireAccessibleProblem(contestId: number, contestProblemId: string, userId: string, hideUnauthorized = false) {
+async function requireAccessibleProblem(contestId: number, contestProblemId: number, userId: number, hideUnauthorized = false) {
   const loaded = await loadContest(contestId)
   const problem = loaded?.contest.ContestProblem.find(item => item.id === contestProblemId)
   if (!loaded || !problem) fail(404, 'CONTEST_PROBLEM_NOT_FOUND', hideUnauthorized ? '文件不存在' : '比赛题目不存在')
@@ -156,7 +156,7 @@ async function requireAccessibleProblem(contestId: number, contestProblemId: str
   return { loaded, problem }
 }
 
-export async function getContestStatements(contestId: number, contestProblemId: string, userId: string) {
+export async function getContestStatements(contestId: number, contestProblemId: number, userId: number) {
   const { loaded, problem } = await requireAccessibleProblem(contestId, contestProblemId, userId)
   const isManager = await canManageContest(userId, loaded.view)
   const resource = problem.ContestResource.find(item => item.fileType === 'statement')
@@ -172,10 +172,10 @@ export async function getContestStatements(contestId: number, contestProblemId: 
   }
 }
 
-export async function downloadContestStatementFile(input: { contestId: number; contestProblemId: string; userId: string }) {
+export async function downloadContestStatementFile(input: { contestId: number; contestProblemId: number; userId: number }) {
   const { problem } = await requireAccessibleProblem(input.contestId, input.contestProblemId, input.userId, true)
   const resource = problem.ContestResource.find(item => item.fileType === 'statement')
   const fileId = managedFileId(resource?.fileUrl)
   if (!fileId) fail(404, 'STATEMENT_PDF_NOT_FOUND', 'PDF 不存在')
-  return fileService.download(fileId)
+  return fileService.download(Number(fileId))
 }

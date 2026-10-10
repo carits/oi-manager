@@ -10,13 +10,13 @@ import { findManageableProblem } from './application/problem-route.service'
 export const problemTestSetSlotRouter = Router()
 
 problemTestSetSlotRouter.get('/:id/local-judge-readiness', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   sendContractData(res, ProblemContracts.localJudgeReadiness, await getLocalJudgeReadiness(problem.id))
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-slots', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   sendContractData(res, ProblemContracts.listTestSetSlots, {
     slots: await getTestSetSlotState(problem.id),
@@ -24,16 +24,16 @@ problemTestSetSlotRouter.get('/:id/test-set-slots', authenticate, asyncHandler(a
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-writers', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   try {
     const query = parseContractQuery(ProblemContracts.getTestSetWriterByRequest, req.query)
-    sendContractData(res, ProblemContracts.getTestSetWriterByRequest, await getTestSetWriterByRequest(problem.id, query.requestId, req.user!.userId))
+    sendContractData(res, ProblemContracts.getTestSetWriterByRequest, await getTestSetWriterByRequest(problem.id, query.requestId, String(req.user!.userId)))
   } catch (error) { if (sendContractError(error, res)) return; throw error }
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-writers/:writerId', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   const writer = await getTestSetWriterSummary(problem.id, req.params.writerId)
   if (!writer) return res.status(404).json({ success: false, message: '数据更新任务不存在' })
@@ -41,13 +41,13 @@ problemTestSetSlotRouter.get('/:id/test-set-writers/:writerId', authenticate, as
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-promotion-jobs', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   sendContractData(res, ProblemContracts.listTestSetPromotionJobs, { jobs: await listTestSetPromotionJobs(problem.id) })
 }))
 
 problemTestSetSlotRouter.get('/:id/test-set-promotion-jobs/:jobId', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   const [job] = await listTestSetPromotionJobs(problem.id, req.params.jobId)
   if (!job) return res.status(404).json({ success: false, message: '数据更新任务不存在' })
@@ -55,19 +55,19 @@ problemTestSetSlotRouter.get('/:id/test-set-promotion-jobs/:jobId', authenticate
 }))
 
 problemTestSetSlotRouter.post('/:id/test-set-promotion-jobs', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   const { requestId } = parseContractBody(ProblemContracts.captureTestSetPromotion, req.body)
-  const captured = await captureEvolvingForPromotion({ problemId: problem.id, requestedBy: req.user!.userId, requestId })
+  const captured = await captureEvolvingForPromotion({ problemId: problem.id, requestedBy: String(req.user!.userId), requestId })
   sendContractData(res, ProblemContracts.captureTestSetPromotion, { jobId: captured.jobId, graphHash: captured.graphHash, fencingToken: captured.fencingToken }, 201)
 }))
 
 problemTestSetSlotRouter.post('/:id/test-set-promotion-jobs/:jobId/complete', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   try {
     const { qualitySnapshotId } = parseContractBody(ProblemContracts.completeTestSetPromotion, req.body)
-    const writer = await promoteCapturedEvolvingFromQuality({ problemId: problem.id, jobId: req.params.jobId, qualitySnapshotId, requestedBy: req.user!.userId })
+    const writer = await promoteCapturedEvolvingFromQuality({ problemId: problem.id, jobId: req.params.jobId, qualitySnapshotId, requestedBy: String(req.user!.userId) })
     sendContractData(res, ProblemContracts.completeTestSetPromotion, writer)
   } catch (error: any) {
     if (sendContractError(error, res)) return
@@ -77,12 +77,12 @@ problemTestSetSlotRouter.post('/:id/test-set-promotion-jobs/:jobId/complete', au
 }))
 
 problemTestSetSlotRouter.post('/:id/judge-mode-transition', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   try {
     const { targetMode, slot, expectedFencingToken, requestId } = parseContractBody(ProblemContracts.transitionJudgeMode, req.body)
     const writer = await transitionJudgeMode({
-      problemId: problem.id, targetMode, slot, expectedFencingToken, requestId, updatedBy: req.user!.userId,
+      problemId: problem.id, targetMode, slot, expectedFencingToken, requestId, updatedBy: String(req.user!.userId),
     })
     sendContractData(res, ProblemContracts.transitionJudgeMode, writer)
   } catch (error: any) {

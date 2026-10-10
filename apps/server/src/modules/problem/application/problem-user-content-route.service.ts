@@ -32,7 +32,7 @@ export function parseUserContentKind(value: string): ContentKind {
   return value
 }
 
-async function requireVisibleProblem(user: JwtPayload, problemId: string) {
+async function requireVisibleProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canViewProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
@@ -40,7 +40,7 @@ async function requireVisibleProblem(user: JwtPayload, problemId: string) {
   return problem
 }
 
-export async function getMyProblemContent(user: JwtPayload, problemId: string) {
+export async function getMyProblemContent(user: JwtPayload, problemId: number) {
   const problem = await requireVisibleProblem(user, problemId)
   const contents = await prisma.userProblemContent.findMany({
     where: { problemId: problem.id, userId: user.userId, deletedAt: null },
@@ -64,7 +64,7 @@ export async function getMyProblemContent(user: JwtPayload, problemId: string) {
   }
 }
 
-export async function getProblemContentOptions(user: JwtPayload, problemId: string) {
+export async function getProblemContentOptions(user: JwtPayload, problemId: number) {
   const problem = await requireVisibleProblem(user, problemId)
   const options = await listContentOptions(
     problem.id,
@@ -79,7 +79,7 @@ export async function getProblemContentOptions(user: JwtPayload, problemId: stri
 
 export async function saveProblemMarkdownContent(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   kind: ContentKind
   title?: string | null
   language?: string | null
@@ -112,7 +112,6 @@ export async function saveProblemMarkdownContent(input: {
       })
     : await prisma.userProblemContent.create({
         data: {
-          id: crypto.randomUUID(),
           problemId: problem.id,
           userId: input.user.userId,
           kind: input.kind,
@@ -123,13 +122,13 @@ export async function saveProblemMarkdownContent(input: {
           revision: 1,
         },
       })
-  if (existing?.fileId) await fileService.softDelete(existing.fileId).catch(() => undefined)
+  if (existing?.fileId) await fileService.softDelete(Number(existing.fileId)).catch(() => undefined)
   return { id: saved.id, revision: saved.revision }
 }
 
 export async function saveProblemPdfContent(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   kind: ContentKind
   title?: unknown
   language?: unknown
@@ -148,7 +147,7 @@ export async function saveProblemPdfContent(input: {
   const uploaded = await fileService.uploadFromMulter(input.file, {
     category: 'pdf',
     ownerType: 'user',
-    ownerId: input.user.userId,
+    ownerId: String(input.user.userId),
     isPublic: false,
   })
   try {
@@ -162,13 +161,12 @@ export async function saveProblemPdfContent(input: {
             format: 'pdf',
             language: typeof input.language === 'string' ? input.language : null,
             content: null,
-            fileId: uploaded.id,
+            fileId: String(uploaded.id),
             revision: { increment: 1 },
           },
         })
       : await prisma.userProblemContent.create({
           data: {
-            id: crypto.randomUUID(),
             problemId: problem.id,
             userId: input.user.userId,
             kind: input.kind,
@@ -177,12 +175,12 @@ export async function saveProblemPdfContent(input: {
               : null,
             format: 'pdf',
             language: typeof input.language === 'string' ? input.language : null,
-            fileId: uploaded.id,
+            fileId: String(uploaded.id),
             revision: 1,
           },
         })
-    if (existing?.fileId && existing.fileId !== uploaded.id) {
-      await fileService.softDelete(existing.fileId).catch(() => undefined)
+    if (existing?.fileId && existing.fileId !== String(uploaded.id)) {
+      await fileService.softDelete(Number(existing.fileId)).catch(() => undefined)
     }
     return {
       id: saved.id,
@@ -197,7 +195,7 @@ export async function saveProblemPdfContent(input: {
 
 export async function updateProblemContentVisibility(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   kind: ContentKind
   shareKeys: unknown
 }) {
@@ -225,7 +223,7 @@ export async function updateProblemContentVisibility(input: {
 
 export async function deleteMyProblemContent(input: {
   user: JwtPayload
-  problemId: string
+  problemId: number
   kind: ContentKind
 }) {
   const problem = await requireVisibleProblem(input.user, input.problemId)
@@ -242,5 +240,5 @@ export async function deleteMyProblemContent(input: {
     where: { id: content.id },
     data: { deletedAt: new Date() },
   })
-  if (content.fileId) await fileService.softDelete(content.fileId).catch(() => undefined)
+  if (content.fileId) await fileService.softDelete(Number(content.fileId)).catch(() => undefined)
 }

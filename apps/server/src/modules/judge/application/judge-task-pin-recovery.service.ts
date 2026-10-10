@@ -36,13 +36,13 @@ export async function recordDatasetExecutionClaim(tx: Prisma.TransactionClient, 
   if (!claim.problemId || !['STABLE', 'EVOLVING'].includes(claim.slot) || !/^[a-f0-9]{64}$/.test(claim.manifestHash))
     throw new Error('DATASET_CLAIM_INVALID')
   const id = datasetClaimAuditId(binding)
-  const existing = await tx.platformAuditLog.findUnique({ where: { id } })
+  const existing = await tx.platformAuditLog.findFirst({ where: { action, targetType: 'JudgeExecutionClaim', targetId: id } })
   if (existing) {
     if (existing.action !== action || !sameClaim(existing.metadata, claim)) throw new Error('DATASET_CLAIM_CONFLICT')
     return
   }
   await tx.platformAuditLog.create({ data: {
-    id, action, targetType: 'JudgeExecutionClaim', targetId: binding.taskId,
+    action, targetType: 'JudgeExecutionClaim', targetId: id,
     metadata: { ...claim, binding } as unknown as Prisma.InputJsonObject,
   } })
 }
@@ -51,34 +51,34 @@ export async function recordDatasetExecutionClaim(tx: Prisma.TransactionClient, 
 export async function originalDatasetClaimEnded(tx: Prisma.TransactionClient, pin: JudgeDatasetTaskPin): Promise<boolean> {
   if (!pin.ownerStopped || !pin.binding || !pin.sandboxGenerationId || !pin.pinDigest) return false
   const binding = pin.binding
-  const audit = await tx.platformAuditLog.findUnique({ where: { id: datasetClaimAuditId(binding) } })
+  const audit = await tx.platformAuditLog.findFirst({ where: { action, targetType: 'JudgeExecutionClaim', targetId: datasetClaimAuditId(binding) } })
   if (!audit || audit.action !== action || !sameClaim(audit.metadata, { ...pin, binding })) return false
   // 活跃 Reader 即使租约过期也不能解除；保守等待这道题的读操作全部对账。
-  if (await tx.problemTestSetReader.count({ where: { problemId: pin.problemId, status: 'ACTIVE' } })) return false
+  if (await tx.problemTestSetReader.count({ where: { problemId: Number(pin.problemId), status: 'ACTIVE' } })) return false
   if (binding.taskType === 'submission') {
-    const attempt = await tx.judgeAttempt.findUnique({ where: { id: binding.judgeAttemptId! },
+    const attempt = await tx.judgeAttempt.findUnique({ where: { id: Number(binding.judgeAttemptId!) },
       include: { JudgeRun: { include: { Submission: { select: { id: true, problemInternalId: true } } } } } })
     return Boolean(attempt && ['SUCCEEDED', 'USER_ERROR', 'INFRA_ERROR', 'CANCELLED'].includes(attempt.state)
       && attempt.fencingToken === binding.fencingToken && sameHome(attempt.homeIdentity, binding.home)
       && attempt.JudgeRun.Submission.id.toString() === binding.taskId
-      && attempt.JudgeRun.Submission.problemInternalId === pin.problemId
+      && attempt.JudgeRun.Submission.problemInternalId === String(pin.problemId)
       && attempt.JudgeRun.testSetSlot === pin.slot && attempt.JudgeRun.testSetManifestHash === pin.manifestHash)
   }
   if (binding.taskType === 'hack') {
-    const task = await tx.problemHackAttempt.findUnique({ where: { id: binding.taskId } })
+    const task = await tx.problemHackAttempt.findUnique({ where: { id: Number(binding.taskId) } })
     return Boolean(task && ['accepted', 'rejected', 'system_error', 'stale'].includes(task.status)
-      && task.problemId === pin.problemId && task.baseSlot === pin.slot
+      && task.problemId === Number(pin.problemId) && task.baseSlot === pin.slot
       && (task.fencingToken === null || task.fencingToken === binding.fencingToken)
       && sameHome(task.homeIdentity, binding.home))
   }
   if (binding.taskType === 'candidate_evaluation') {
     const task = await tx.candidateEvaluationRun.findUnique({ where: { id: binding.taskId } })
     return Boolean(task && ['succeeded', 'failed', 'cancelled'].includes(task.status) && task.finishedAt
-      && task.problemId === pin.problemId && (task.fencingToken === null || task.fencingToken === binding.fencingToken)
+      && task.problemId === String(pin.problemId) && (task.fencingToken === null || task.fencingToken === binding.fencingToken)
       && sameHome(task.homeIdentity, binding.home))
   }
-  const task = await tx.qualityEvaluationJob.findUnique({ where: { id: binding.taskId } })
-  return Boolean(task && task.verificationStatus === 'complete' && task.problemId === pin.problemId
+  const task = await tx.qualityEvaluationJob.findUnique({ where: { id: Number(binding.taskId) } })
+  return Boolean(task && task.verificationStatus === 'complete' && task.problemId === Number(pin.problemId)
     && task.slot === pin.slot && (task.verificationFencingToken === null || task.verificationFencingToken === binding.fencingToken)
     && sameHome(task.verificationHomeIdentity, binding.home))
 }

@@ -5,10 +5,10 @@ import { getUserDisplayName } from '../team/team.utils'
 import type { MemberType, TeamScope } from '../team/team.types'
 
 type NotificationInput = {
-  userId: string
+  userId: number
   scope?: TeamScope
   contextType?: 'account' | 'organization'
-  organizationId?: string | null
+  organizationId?: number | null
   type: string
   title: string
   body: string
@@ -26,11 +26,11 @@ function notificationContext(input: NotificationInput) {
     scope: contextType === 'organization' ? 'campus' as const : 'personal' as const,
     contextType,
     contextKey: contextType === 'organization' && organizationId ? `organization:${organizationId}` : 'account',
-    organizationId,
+    organizationId: organizationId === null ? null : String(organizationId),
   }
 }
 
-function teamHref(teamId: string) {
+function teamHref(teamId: number) {
   return `team:${teamId}`
 }
 
@@ -48,7 +48,7 @@ export const notificationService = {
     })
   },
 
-  async createTeamInvitation(input: { recipientId: string; scope: TeamScope; invitationId: string; teamId: string; teamName: string; inviterId: string; inviterType: MemberType; organizationId?: string }) {
+  async createTeamInvitation(input: { recipientId: number; scope: TeamScope; invitationId: string; teamId: number; teamName: string; inviterId: number; inviterType: MemberType; organizationId?: number }) {
     const inviterName = await getUserDisplayName(input.inviterId, input.inviterType, input.scope, input.organizationId)
     return this.create({
       userId: input.recipientId,
@@ -58,12 +58,12 @@ export const notificationService = {
       body: `${inviterName} 邀请你加入「${input.teamName}」`,
       href: teamHref(input.teamId),
       sourceType: 'team_invitation',
-      sourceId: input.invitationId,
+      sourceId: String(input.invitationId),
       organizationId: input.organizationId,
     })
   },
 
-  async createTeamJoinRequest(input: { recipientIds: string[]; scope: TeamScope; requestId: string; teamId: string; teamName: string; applicantId: string; applicantType: MemberType; organizationId?: string }) {
+  async createTeamJoinRequest(input: { recipientIds: number[]; scope: TeamScope; requestId: string; teamId: number; teamName: string; applicantId: number; applicantType: MemberType; organizationId?: number }) {
     const applicantName = await getUserDisplayName(input.applicantId, input.applicantType, input.scope, input.organizationId)
     await Promise.all(input.recipientIds.map(userId => this.create({
       userId,
@@ -73,12 +73,12 @@ export const notificationService = {
       body: `${applicantName} 申请加入「${input.teamName}」`,
       href: teamHref(input.teamId),
       sourceType: 'team_join_request',
-      sourceId: input.requestId,
+      sourceId: String(input.requestId),
       organizationId: input.organizationId,
     })))
   },
 
-  async createJoinDecision(input: { recipientId: string; scope: TeamScope; requestId: string; teamId: string; teamName: string; approved: boolean; organizationId?: string }) {
+  async createJoinDecision(input: { recipientId: number; scope: TeamScope; requestId: string; teamId: number; teamName: string; approved: boolean; organizationId?: number }) {
     return this.create({
       userId: input.recipientId,
       scope: input.scope,
@@ -87,12 +87,12 @@ export const notificationService = {
       body: input.approved ? `你已加入「${input.teamName}」` : `「${input.teamName}」未通过你的加入申请`,
       href: teamHref(input.teamId),
       sourceType: 'team_join_decision',
-      sourceId: input.requestId,
+      sourceId: String(input.requestId),
       organizationId: input.organizationId,
     })
   },
 
-  async createInvitationResponse(input: { recipientId: string; scope: TeamScope; invitationId: string; teamId: string; teamName: string; memberId: string; memberType: MemberType; accepted: boolean; organizationId?: string }) {
+  async createInvitationResponse(input: { recipientId: number; scope: TeamScope; invitationId: string; teamId: number; teamName: string; memberId: number; memberType: MemberType; accepted: boolean; organizationId?: number }) {
     const memberName = await getUserDisplayName(input.memberId, input.memberType, input.scope, input.organizationId)
     return this.create({
       userId: input.recipientId,
@@ -102,12 +102,12 @@ export const notificationService = {
       body: input.accepted ? `${memberName} 已加入「${input.teamName}」` : `${memberName} 拒绝加入「${input.teamName}」`,
       href: teamHref(input.teamId),
       sourceType: 'team_invitation_response',
-      sourceId: input.invitationId,
+      sourceId: String(input.invitationId),
       organizationId: input.organizationId,
     })
   },
 
-  async markSourceRead(userId: string, scope: TeamScope, sourceType: string, sourceId: string) {
+  async markSourceRead(userId: number, scope: TeamScope, sourceType: string, sourceId: string) {
     return prisma.userNotification.updateMany({ where: { userId, scope, sourceType, sourceId, readAt: null }, data: { readAt: new Date() } })
   },
 

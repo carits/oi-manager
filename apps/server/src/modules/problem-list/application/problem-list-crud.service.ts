@@ -1,10 +1,8 @@
-import crypto from 'crypto'
 import { getMembershipType, getResourceScope, isPersonalContext, isPersonalContextForTeams } from '../../../middleware/auth'
 import { paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
 import {
   checkProblemListOptimisticLock,
-  generateProblemListId,
   getProblemListPermission,
 } from './problem-list-access.service'
 
@@ -41,10 +39,10 @@ export async function listProblemLists(
   const where: any = {
     scope,
     ...(scope === 'campus'
-      ? { organizationId: user.organizationId || '__missing_organization__' }
+      ? { organizationId: user.organizationId || -1 }
       : { organizationId: null }),
   }
-  const teamId = typeof query.teamId === 'string' && query.teamId ? query.teamId : null
+  const teamId = typeof query.teamId === 'string' && query.teamId ? Number(query.teamId) : null
   if (teamId) {
     const team = await prisma.team.findUnique({ where: { id: teamId }, select: { scope: true, organizationId: true } })
     const member = await prisma.teamMember.findFirst({ where: { teamId, userId, status: 'active' }, select: { id: true } })
@@ -56,21 +54,21 @@ export async function listProblemLists(
     where.TeamProblemList = { some: { teamId } }
   }
 
-  if (!teamId && tab === 'mine') where.ownerId = userId
+  if (!teamId && tab === 'mine') where.ownerId = String(userId)
   else if (tab === 'shared') {
-    where.ownerId = { not: userId }
-    where.NOT = { ownerId: userId }
+    where.ownerId = { not: String(userId) }
+    where.NOT = { ownerId: String(userId) }
   }
   if (keyword) where.title = { contains: keyword }
   if (!teamId && tab !== 'mine') {
     const shared = await prisma.problemListShare.findMany({
-      where: { targetType: memberType, targetId: userId || '__none__' },
+      where: { targetType: memberType, targetId: userId ? String(userId) : '__none__' },
       select: { problemListId: true },
     })
     const ids = shared.map(item => item.problemListId)
     if (tab === 'shared') where.id = { in: ids }
     else {
-      where.OR = [{ ownerId: userId }, { id: { in: ids } }]
+      where.OR = [{ ownerId: String(userId) }, { id: { in: ids } }]
       delete where.ownerId
       delete where.NOT
     }
@@ -98,12 +96,12 @@ export async function listProblemLists(
       select: { id: true, problemListId: true },
     }),
     prisma.problemListShare.findMany({
-      where: { problemListId: { in: listIds }, targetType: memberType, targetId: userId || '__none__' },
+      where: { problemListId: { in: listIds }, targetType: memberType, targetId: userId ? String(userId) : '__none__' },
       select: { problemListId: true, permission: true },
     }),
   ])
   const sectionToList = new Map(sections.map(section => [section.id, section.problemListId]))
-  const totals = new Map<string, number>()
+  const totals = new Map<number, number>()
   for (const count of entryCounts) {
     const listId = sectionToList.get(count.sectionId)
     if (listId) totals.set(listId, (totals.get(listId) || 0) + count._count)
@@ -112,7 +110,7 @@ export async function listProblemLists(
   const enriched = lists.map(list => ({
     ...list,
     _count: { Entries: totals.get(list.id) || 0 },
-    _permission: list.ownerId === userId ? 'admin' : (shareMap.get(list.id) || 'view'),
+    _permission: list.ownerId === String(userId) ? 'admin' : (shareMap.get(list.id) || 'view'),
   }))
   return { lists: enriched, ...paginatedResponse(enriched, total, page, pageSize) }
 }
@@ -128,15 +126,14 @@ export async function createProblemList(user: AuthUser, body: any) {
   if (scope === 'campus' && !organizationId) fail(403, '当前校园上下文不可用')
   return prisma.problemList.create({
     data: {
-      id: await generateProblemListId(),
       title,
       description: typeof body.description === 'string' ? body.description.trim() || null : null,
       organizationId,
       scope,
-      ownerId: user.userId,
+      ownerId: String(user.userId),
       ownerType: getMembershipType(user),
       visibility: body.visibility || 'private',
-      ProblemListSection: { create: { id: crypto.randomUUID(), title: '默认章节', sortOrder: 0 } },
+      ProblemListSection: { create: { title: '默认章节', sortOrder: 0 } },
     },
     include: { ProblemListSection: true },
   })
@@ -151,7 +148,7 @@ function sanitizeEntry(entry: any) {
   return { ...rest, problemId: undefined, Problem: entry.Problem ? sanitizeProblem(entry.Problem) : undefined }
 }
 
-export async function getProblemListDetail(user: AuthUser, id: string) {
+export async function getProblemListDetail(user: AuthUser, id: number) {
   const list = await prisma.problemList.findUnique({
     where: { id },
     include: {
@@ -176,7 +173,7 @@ export async function getProblemListDetail(user: AuthUser, id: string) {
   if (!permission) fail(403, '无权限查看')
   const studentView = getMembershipType(user) === 'student' && !isPersonalContext(user)
   const shares = studentView ? [] : await Promise.all(list.ProblemListShare.map(async share => {
-    const target = await prisma.user.findUnique({ where: { id: share.targetId }, select: { username: true, avatar: true } })
+    const target = await prisma.user.findUnique({ where: { id: Number(share.targetId) }, select: { username: true, avatar: true } })
     return {
       ...share,
       targetName: target?.username || share.targetId,
@@ -195,7 +192,7 @@ export async function getProblemListDetail(user: AuthUser, id: string) {
   return { ...visibleList, Shares: shares, _permission: permission }
 }
 
-export async function updateProblemList(user: AuthUser, id: string, body: any) {
+export async function updateProblemList(user: AuthUser, id: number, body: any) {
   if (getMembershipType(user) === 'student' && !isPersonalContextForTeams(user)) {
     fail(403, '校园模式下学生不能编辑题单')
   }
@@ -215,7 +212,7 @@ export async function updateProblemList(user: AuthUser, id: string, body: any) {
   return prisma.problemList.update({ where: { id }, data })
 }
 
-export async function deleteProblemList(user: AuthUser, id: string) {
+export async function deleteProblemList(user: AuthUser, id: number) {
   if (getMembershipType(user) === 'student' && !isPersonalContextForTeams(user)) {
     fail(403, '校园模式下学生不能删除题单')
   }
@@ -223,7 +220,7 @@ export async function deleteProblemList(user: AuthUser, id: string) {
   if (!list) fail(404, '题单不存在')
   const permission = await getProblemListPermission(id, user)
   if (!permission) fail(404, '题单不存在')
-  if (permission !== 'admin' || list.ownerId !== user.userId) fail(403, '无权限删除')
+  if (permission !== 'admin' || list.ownerId !== String(user.userId)) fail(403, '无权限删除')
   const [schoolLink, teamLink] = await Promise.all([
     prisma.schoolProblemList.findFirst({ where: { problemListId: id }, select: { id: true } }),
     prisma.teamProblemList.findFirst({ where: { problemListId: id }, select: { id: true } }),

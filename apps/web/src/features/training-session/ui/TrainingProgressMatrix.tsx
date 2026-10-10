@@ -70,14 +70,14 @@ export function TrainingProgressMatrix({
   sessionId: string
   ranking: Ranking
   manager: boolean
-  currentUserId?: string
+  currentUserId?: string | number
   onOpenCell: (entry: Entry, problem: Problem) => void
   onSelectProblem: (problem: Problem) => void
   onSearch: (keyword: string) => void
   onPageChange: (page: number) => void
 }) {
-  const [selectedStudentId, setSelectedStudentId] = useState('')
-  const [selectedProblemId, setSelectedProblemId] = useState('')
+  const [selectedStudentId, setSelectedStudentId] = useState<string | number>('')
+  const [selectedProblemId, setSelectedProblemId] = useState<string | number>('')
   const [query, setQuery] = useState('')
   const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
   const [nonSubmitterError, setNonSubmitterError] = useState('')
@@ -106,7 +106,7 @@ export function TrainingProgressMatrix({
   }))
 
   useEffect(() => {
-    const problem = problemById.get(selectedProblemId)
+    const problem = problemById.get(String(selectedProblemId))
     if (!problem || !manager) {
       setNonSubmitters(undefined)
       setNonSubmitterError('')
@@ -128,8 +128,8 @@ export function TrainingProgressMatrix({
     return () => { current = false }
   }, [manager, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
 
-  const selectedStudent = entryById.get(selectedStudentId)
-  const selectedProblem = problemById.get(selectedProblemId)
+  const selectedStudent = entryById.get(String(selectedStudentId))
+  const selectedProblem = problemById.get(String(selectedProblemId))
 
   return <>
     <div className={styles.rankToolbar}>
@@ -156,8 +156,8 @@ export function TrainingProgressMatrix({
       onOpenUser={row => setSelectedStudentId(row.id)}
       onOpenProblem={problem => setSelectedProblemId(problem.id)}
       onOpenCell={(row, problem) => {
-        const entry = entryById.get(row.id)
-        const sourceProblem = problemById.get(problem.id)
+        const entry = entryById.get(String(row.id))
+        const sourceProblem = problemById.get(String(problem.id))
         if (entry && sourceProblem) onOpenCell(entry, sourceProblem)
       }}
     />

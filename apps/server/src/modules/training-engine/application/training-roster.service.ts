@@ -2,15 +2,15 @@ import { prisma } from '../../../prisma'
 import { TrainingEngineError } from '../training-engine.errors'
 import { hasOrganizationCapability, hasTeamCapability } from '../../authorization/capabilities'
 
-export type TrainingScope = { organizationId: string | null; teamId: string | null }
+export type TrainingScope = { organizationId: number | null; teamId: number | null }
 export type TrainingJoinAction = 'DIRECT' | 'INVITE' | 'EXISTING'
 
 const MAX_TRAINING_GROUP_MEMBERS = 5000
 const MAX_TRAINING_SEARCH_RESULTS = 100
 
-export async function assertTrainingScopeManagement(userId: string, input: { organizationId?: string | null; teamId?: string | null }) {
-  const organizationId = input.organizationId ? String(input.organizationId) : null
-  const teamId = input.teamId ? String(input.teamId) : null
+export async function assertTrainingScopeManagement(userId: number, input: { organizationId?: number | null; teamId?: number | null }) {
+  const organizationId = input.organizationId || null
+  const teamId = input.teamId || null
   if (Boolean(organizationId) === Boolean(teamId)) {
     throw new TrainingEngineError(422, 'TRAINING_SCOPE_REQUIRED', '必须且只能选择一个校园或个人团队')
   }
@@ -23,7 +23,7 @@ export async function assertTrainingScopeManagement(userId: string, input: { org
   return { organizationId, teamId }
 }
 
-async function organizationStudents(organizationId: string, userIds?: string[]) {
+async function organizationStudents(organizationId: number, userIds?: number[]) {
   return prisma.organizationMembership.findMany({
     where: {
       organizationId,
@@ -39,7 +39,7 @@ async function organizationStudents(organizationId: string, userIds?: string[]) 
   })
 }
 
-async function directlyManagedStudentIds(userId: string, organizationId: string, teamIds: string[]) {
+async function directlyManagedStudentIds(userId: number, organizationId: number, teamIds: number[]) {
   if (await hasOrganizationCapability(userId, organizationId, 'organization.settings')) {
     return new Set((await organizationStudents(organizationId)).map(item => item.userId))
   }
@@ -51,9 +51,9 @@ async function directlyManagedStudentIds(userId: string, organizationId: string,
     },
     select: { id: true },
   })
-  const managed: string[] = []
+  const managed: number[] = []
   for (const team of teams) if (await hasTeamCapability(userId, team.id, 'contest.manage')) managed.push(team.id)
-  if (!managed.length) return new Set<string>()
+  if (!managed.length) return new Set<number>()
   return new Set((await prisma.teamMember.findMany({
     where: { teamId: { in: managed }, status: 'active', userType: 'student' },
     select: { userId: true },
@@ -61,14 +61,14 @@ async function directlyManagedStudentIds(userId: string, organizationId: string,
 }
 
 export async function listTrainingParticipantCandidates(
-  userId: string,
-  input: { organizationId?: string | null; teamId?: string | null; teamIds?: string[]; query?: string; selectedUserIds?: string[] },
-  existingSessionId?: string,
+  userId: number,
+  input: { organizationId?: number | null; teamId?: number | null; teamIds?: number[]; query?: string; selectedUserIds?: number[] },
+  existingSessionId?: number,
 ) {
   const scope = await assertTrainingScopeManagement(userId, input)
   const selectedTeamIds = [...new Set([...(input.teamIds || []), ...(scope.teamId ? [scope.teamId] : [])])]
   const query = String(input.query || '').trim().toLowerCase()
-  const selected = [...new Set((input.selectedUserIds || []).map(String))]
+  const selected = [...new Set(input.selectedUserIds || [])]
   const organizationId = scope.organizationId || (scope.teamId
     ? (await prisma.team.findUnique({ where: { id: scope.teamId }, select: { organizationId: true } }))?.organizationId || null
     : null)
@@ -115,7 +115,7 @@ export async function listTrainingParticipantCandidates(
     }),
   ])
   const existingIds = new Set(existing.map(item => item.userId))
-  const teamNames = new Map<string, string[]>()
+  const teamNames = new Map<number, string[]>()
   for (const membership of teamMemberships) teamNames.set(membership.userId, [...(teamNames.get(membership.userId) || []), membership.Team.name])
 
   let candidates = memberships
@@ -150,9 +150,9 @@ export async function listTrainingParticipantCandidates(
 }
 
 export async function validateTrainingStageMembers(
-  userId: string,
-  session: { id?: string; organizationId: string | null; teamId: string | null },
-  members: Array<{ userId: string; requestedAction: TrainingJoinAction }>,
+  userId: number,
+  session: { id?: number; organizationId: number | null; teamId: number | null },
+  members: Array<{ userId: number; requestedAction: TrainingJoinAction }>,
 ) {
   const uniqueIds = [...new Set(members.map(item => item.userId))]
   if (uniqueIds.length !== members.length) throw new TrainingEngineError(422, 'TRAINING_MEMBER_DUPLICATED', '同一学生不能出现在多个分组')

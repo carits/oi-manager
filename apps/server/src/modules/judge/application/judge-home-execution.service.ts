@@ -43,11 +43,11 @@ export function executionHomeJson(home: JudgeHomeTaskReference | undefined) {
 }
 
 // 每页有界但不截断整个队列；固定本轮时间上界，避免持续入队使扫描无法结束。
-export async function* executionQueueCandidates<T extends { queueId: string; queueTime: Date }>(
+export async function* executionQueueCandidates<T extends { queueId: string | number; queueTime: Date }>(
   tx: Database, query: Prisma.Sql, order: { time: Prisma.Sql; id: Prisma.Sql; lock: Prisma.Sql },
 ) {
   const upper = new Date()
-  let cursor: { queueId: string; queueTime: Date } | undefined
+  let cursor: { queueId: string | number; queueTime: Date } | undefined
   for (;;) {
     const after = cursor ? Prisma.sql`AND (${order.time}, ${order.id}) > (${cursor.queueTime}, ${cursor.queueId})` : Prisma.empty
     const page: T[] = await tx.$queryRaw(Prisma.sql`
@@ -124,7 +124,7 @@ export async function captureExecutionHome(tx: Database, input: {
   // 节点行锁串行准入六类既有任务；注册换会话也必须取得此行锁。
   await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} FOR UPDATE`
   const [home, node] = await Promise.all([
-    tx.problemJudgeHome.findUnique({ where: { problemId: input.problemId } }),
+    tx.problemJudgeHome.findUnique({ where: { problemId: Number(input.problemId) } }),
     tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } }),
   ])
   if (!home || !node || home.judgeId !== input.judgeId || !node.budgetApprovedAt
@@ -134,7 +134,7 @@ export async function captureExecutionHome(tx: Database, input: {
   if (input.dataset) {
     const replica = input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
       where: { judgeId_problemId_slot_manifestHash: {
-        judgeId: input.judgeId, problemId: input.problemId, slot: input.dataset.slot, manifestHash: input.dataset.manifestHash,
+        judgeId: input.judgeId, problemId: Number(input.problemId), slot: input.dataset.slot, manifestHash: input.dataset.manifestHash,
       } },
     }) : null
     if (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
@@ -157,7 +157,7 @@ export async function captureExecutionHome(tx: Database, input: {
   const profile = currentExecutionProfile(node)
   if (!profile) return null
   const configText = input.configText !== undefined ? input.configText : (await tx.problemTestSetSlot.findUnique({
-    where: { problemId_slot: { problemId: input.problemId, slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
+    where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
   }))?.judgeConfig
   if (input.config === undefined && configText == null) return null
   try {
@@ -191,7 +191,7 @@ export async function executionResultOwned(tx: Database, input: {
   await tx.$queryRaw`SELECT "judgeId" FROM "JudgeNode" WHERE "judgeId" = ${input.judgeId} FOR SHARE`
   const [node, home] = await Promise.all([
     tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } }),
-    tx.problemJudgeHome.findUnique({ where: { problemId: input.problemId } }),
+    tx.problemJudgeHome.findUnique({ where: { problemId: Number(input.problemId) } }),
   ])
   return Boolean(home && node?.enabled && node.connected && home.judgeId === stored.homeJudgeId
     && home.homeEpoch.toString() === stored.homeEpoch && node.connectionId === stored.connectionId
@@ -206,7 +206,7 @@ export function executionSessionWhere(session?: JudgeExecutionSession) {
       { homeIdentity: { path: ['connectionId'], equals: session.connectionId } },
       { homeIdentity: { path: ['processBootId'], equals: session.processBootId } },
     ],
-  } : { id: { in: [] as string[] } }
+  } : { id: { in: [] as never[] } }
 }
 export function verificationSessionWhere(session?: JudgeExecutionSession) {
   if (singleHomeMode() !== 'strict') return {}
@@ -215,5 +215,5 @@ export function verificationSessionWhere(session?: JudgeExecutionSession) {
       { verificationHomeIdentity: { path: ['connectionId'], equals: session.connectionId } },
       { verificationHomeIdentity: { path: ['processBootId'], equals: session.processBootId } },
     ],
-  } : { id: { in: [] as string[] } }
+  } : { id: { in: [] as never[] } }
 }

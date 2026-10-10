@@ -14,7 +14,7 @@ import { setProblemTestcaseProtection } from './problem.test-graph.service'
 export const problemTestGraphRouter = Router()
 
 problemTestGraphRouter.get('/:id/test-graph', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   let query
   try { query = parseContractQuery(ProblemContracts.getTestGraph, req.query) }
@@ -23,7 +23,7 @@ problemTestGraphRouter.get('/:id/test-graph', authenticate, asyncHandler(async (
 }))
 
 problemTestGraphRouter.post('/:id/test-graph/testcases', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   let body
   try {
@@ -42,7 +42,7 @@ problemTestGraphRouter.post('/:id/test-graph/testcases', authenticate, asyncHand
 }))
 
 problemTestGraphRouter.patch('/:id/test-graph/testcases/:testcaseId/protection', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   let body
   try {
@@ -51,13 +51,13 @@ problemTestGraphRouter.patch('/:id/test-graph/testcases/:testcaseId/protection',
     if (sendContractError(error, res)) return
     throw error
   }
-  const result = await setProblemTestcaseProtection({ problemId: problem.id, testcaseId: req.params.testcaseId, ...body, userId: req.user!.userId })
+  const result = await setProblemTestcaseProtection({ problemId: problem.id, testcaseId: Number(req.params.testcaseId), ...body, userId: req.user!.userId })
   if (!result.ok) return res.status(result.code === 'TESTCASE_NOT_FOUND' ? 404 : 422).json({ success: false, code: result.code, message: result.issues.join('；') })
   sendContractData(res, ProblemContracts.setTestcaseProtection, result.testcase)
 }))
 
 problemTestGraphRouter.put('/:id/test-graph', authenticate, asyncHandler(async (req, res) => {
-  const problem = await findManageableProblem(req.user!, req.params.id)
+  const problem = await findManageableProblem(req.user!, Number(req.params.id))
   if (!problem) return res.status(404).json({ success: false, message: '题目不存在' })
   let body
   try {
@@ -66,7 +66,7 @@ problemTestGraphRouter.put('/:id/test-graph', authenticate, asyncHandler(async (
     if (sendContractError(error, res)) return
     throw error
   }
-  const result = await saveProblemTestGraph(problem.id, body, req.user!.userId)
+  const result = await saveProblemTestGraph(problem.id, body, String(req.user!.userId))
   if (!result.ok) {
     return res.status(result.code === 'TEST_GRAPH_STALE' ? 409 : 422).json({
       success: false, code: result.code, message: result.issues?.join('；'), data: result,

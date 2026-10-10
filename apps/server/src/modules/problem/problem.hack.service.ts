@@ -25,7 +25,7 @@ const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'test
 export function serializeHackAttempt(attempt: any, includePrivate: boolean) {
   const data: Record<string, any> = {
     id: attempt.id,
-    problemId: attempt.problemId,
+    problemId: String(attempt.problemId),
     userId: attempt.userId,
     username: attempt.User?.username,
     contributionOrganizationId: attempt.contributionOrganizationId ?? null,
@@ -267,24 +267,24 @@ export async function finalizeHackResult(
 ): Promise<void> {
   if (!owner.judgeId || !payload.fencingToken) return
   const claimed = await prisma.$transaction(async tx => {
-    const attempt = await tx.problemHackAttempt.findUnique({ where: { id: payload.hackAttemptId } })
+    const attempt = await tx.problemHackAttempt.findUnique({ where: { id: Number(payload.hackAttemptId) } })
     if (!attempt || attempt.judgeId !== owner.judgeId || attempt.fencingToken !== payload.fencingToken || !await executionResultOwned(tx, {
-      problemId: attempt.problemId, judgeId: owner.judgeId || '',
+      problemId: String(attempt.problemId), judgeId: owner.judgeId || '',
       storedHome: attempt.homeIdentity, executionDeadlineAt: attempt.executionDeadlineAt, executionLeaseUntil: attempt.leaseExpiresAt, resultHome: payload.home, session: owner.session,
     })) return { count: 0 }
     return transitionHackAttempt(tx, {
-      id: payload.hackAttemptId, from: 'judging', to: 'finalizing', judgeId: owner.judgeId, fencingToken: payload.fencingToken,
+      id: Number(payload.hackAttemptId), from: 'judging', to: 'finalizing', judgeId: owner.judgeId, fencingToken: payload.fencingToken,
       data: { leaseExpiresAt: new Date(Date.now() + 15 * 60_000) },
     })
   })
   if (claimed.count !== 1) return
-  const attempt = await prisma.problemHackAttempt.findUnique({ where: { id: payload.hackAttemptId } })
+  const attempt = await prisma.problemHackAttempt.findUnique({ where: { id: Number(payload.hackAttemptId) } })
   if (!attempt || attempt.status !== 'finalizing') return
 
   const assertOwned = async (tx: Prisma.TransactionClient) => {
     const current = await tx.problemHackAttempt.findFirst({ where: { id: attempt.id, status: 'finalizing', judgeId: owner.judgeId, fencingToken: payload.fencingToken } })
     if (!current || !await executionResultOwned(tx, {
-      problemId: attempt.problemId, judgeId: owner.judgeId || '',
+      problemId: String(attempt.problemId), judgeId: owner.judgeId || '',
       storedHome: current.homeIdentity, resultHome: payload.home, session: owner.session,
     })) throw new Error('JUDGE_TASK_SESSION_STALE')
   }
@@ -394,7 +394,7 @@ export async function finalizeHackResult(
       beforeCreate: assertOwned,
       problemId: current.problemId,
       hackAttemptId: current.id,
-      createdBy: current.userId,
+      createdBy: String(current.userId),
       contributionOrganizationId: current.contributionOrganizationId,
       baseSlot: 'EVOLVING',
       baseGraphHash: evolving.graphHash,

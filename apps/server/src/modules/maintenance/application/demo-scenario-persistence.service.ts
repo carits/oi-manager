@@ -6,7 +6,7 @@ export function findDemoUsers(usernames: string[]) {
   return prisma.user.findMany({ where: { username: { in: usernames } }, select: { id: true, username: true } })
 }
 
-export function findDemoTrainings(teamId: string, titlePrefix: string) {
+export function findDemoTrainings(teamId: number, titlePrefix: string) {
   return listContestsForMaintenance({ teamId, titlePrefix, scope: 'campus' })
 }
 

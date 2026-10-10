@@ -154,7 +154,7 @@ export function TrainingSubmissionPanel({
       showUser={Boolean(data?.capabilities.canViewOtherUsers)}
       showScore={Boolean(data?.capabilities.canViewScore)}
       showPerformance={Boolean(data?.capabilities.canViewPerformance)}
-      onOpen={onOpen}
+      onOpen={id => onOpen(Number(id))}
       page={data?.page || page}
       pageCount={data?.pageCount || 0}
       onPageChange={setPage}

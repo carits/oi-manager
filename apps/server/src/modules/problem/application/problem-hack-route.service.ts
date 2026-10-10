@@ -38,7 +38,7 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
 }
 
 async function requireManageableProblem(user: JwtPayload, problemId: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } })
+  const problem = await prisma.problem.findUnique({ where: { id: Number(problemId) } })
   if (!problem || !canModifyProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
@@ -89,9 +89,9 @@ export async function saveProblemHackConfig(input: {
     classifier: typeof input.body?.classifierProgramVersionId === 'string' ? input.body.classifierProgramVersionId : null,
   }
   for (const [kind, versionId] of Object.entries(programVersionIds)) if (versionId) {
-    const version = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: versionId, problemId: problem.id } })
+    const version = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(versionId), problemId: String(problem.id) } })
     const program = version ? await prisma.problemJudgeProgram.findFirst({ where: { id: version.programId, problemId: problem.id, kind } }) : null
-    if (!version || !program || version.lifecycleStatus !== 'active' || program.currentVersionId !== version.id) fail(400, 'HACK_PROGRAM_VERSION_INVALID', `${kind} 程序版本尚未激活或无效`)
+    if (!version || !program || version.lifecycleStatus !== 'active' || program.currentVersionId !== String(version.id)) fail(400, 'HACK_PROGRAM_VERSION_INVALID', `${kind} 程序版本尚未激活或无效`)
     if (kind === 'standard') { standardSource = version.source; standardLanguage = version.language }
     if (kind === 'validator') { validatorSource = version.source; validatorLanguage = version.language }
     if (kind === 'classifier') { classifierSource = version.source; classifierLanguage = version.language }
@@ -108,7 +108,7 @@ export async function saveProblemHackConfig(input: {
 
   let evolving
   try {
-    const slots = await ensureInitialTestSetSlots(problem.id, input.user.userId)
+    const slots = await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
     evolving = slots.find(item => item.slot === 'EVOLVING') || slots.find(item => item.slot === 'STABLE')
   } catch (error) {
     fail(
@@ -167,8 +167,8 @@ export async function saveProblemHackConfig(input: {
         )
       }
       for (const [kind, versionId] of Object.entries(programVersionIds)) if (versionId) {
-        const version = await tx.problemJudgeProgramVersion.findFirst({ where: { id: versionId, problemId: problem.id, lifecycleStatus: 'active', compileStatus: 'passed' } })
-        const program = version ? await tx.problemJudgeProgram.findFirst({ where: { id: version.programId, problemId: problem.id, kind, status: 'active', currentVersionId: versionId } }) : null
+        const version = await tx.problemJudgeProgramVersion.findFirst({ where: { id: Number(versionId), problemId: String(problem.id), lifecycleStatus: 'active', compileStatus: 'passed' } })
+        const program = version ? await tx.problemJudgeProgram.findFirst({ where: { id: version.programId, problemId: problem.id, kind, status: 'active', currentVersionId: String(versionId) } }) : null
         if (!version || !program) fail(409, 'HACK_PROGRAM_VERSION_STALE', '评测程序已变化，当前修改仍保留，请核对后重新应用')
       }
       if (evolving) {
@@ -185,7 +185,7 @@ export async function saveProblemHackConfig(input: {
         standardLanguage,
         validatorLanguage,
         classifierLanguage,
-        updatedBy: input.user.userId,
+        updatedBy: String(input.user.userId),
         standardProgramVersionId: programVersionIds.standard,
         validatorProgramVersionId: programVersionIds.validator,
         classifierProgramVersionId: programVersionIds.classifier,
@@ -213,7 +213,7 @@ export async function saveProblemHackConfig(input: {
       }
       return tx.problemHackConfig.findUniqueOrThrow({ where: { id: current.id } })
     })
-    if (enabled) await ensureInitialTestSetSlots(problem.id, input.user.userId)
+    if (enabled) await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
     return { config, message: enabled ? 'Hack 已启用' : 'Hack 配置已保存' }
   } catch (error: any) {
     if (error instanceof ProblemHackRouteError) throw error
@@ -226,7 +226,7 @@ export async function saveProblemHackConfig(input: {
 
 async function loadSubmittableProblem(user: JwtPayload, problemId: string) {
   let problem = await prisma.problem.findUnique({
-    where: { id: problemId },
+    where: { id: Number(problemId) },
     include: { TestSetSlots: true },
   })
   if (!problem || problem.status !== 'published' || !canViewProblem(user, problem)) {
@@ -234,7 +234,7 @@ async function loadSubmittableProblem(user: JwtPayload, problemId: string) {
   }
   if (!problem.TestSetSlots.some(item => item.slot === 'EVOLVING')) {
     try {
-      await ensureInitialTestSetSlots(problem.id, user.userId)
+      await ensureInitialTestSetSlots(problem.id, String(user.userId))
     } catch (error) {
       fail(409, 'EVOLVING_TEST_SET_REQUIRED', error instanceof Error ? error.message : '题目尚无 Evolving 测试数据')
     }
@@ -266,7 +266,7 @@ export async function createProblemHackAttempt(input: {
   if (!readiness.standardProgram) fail(409, 'STD_NOT_ACTIVE', '当前题目未配置已激活的标准程序 STD')
   if (!readiness.validatorProgram) fail(409, 'VALIDATOR_NOT_ACTIVE', '当前题目未配置已激活的 Validator')
   if (readiness.mode === 'oi' && !readiness.classifierProgram) fail(409, 'CLASSIFIER_NOT_ACTIVE', 'OI / IOI Hack 需要已激活的 Classifier')
-  if (hackConfig.standardProgramVersionId !== readiness.standardProgram.version.id || hackConfig.validatorProgramVersionId !== readiness.validatorProgram.version.id || (readiness.mode === 'oi' && hackConfig.classifierProgramVersionId !== readiness.classifierProgram?.version.id)) {
+  if (hackConfig.standardProgramVersionId !== String(readiness.standardProgram.version.id) || hackConfig.validatorProgramVersionId !== String(readiness.validatorProgram.version.id) || (readiness.mode === 'oi' && hackConfig.classifierProgramVersionId !== String(readiness.classifierProgram?.version.id))) {
     fail(409, 'HACK_ASSET_SELECTION_REQUIRED', 'Hack 配置尚未固定到当前激活的评测程序版本，请由管理员重新保存 Hack 设置')
   }
 
@@ -320,14 +320,6 @@ export async function createProblemHackAttempt(input: {
     throw error
   }
 
-  const attemptId = input.body?.requestId || crypto.randomUUID()
-  const original = await prisma.problemHackAttempt.findUnique({ where: { id: attemptId } })
-  const matchesOriginal = (attempt: NonNullable<typeof original>) => attempt.problemId === problem.id && attempt.userId === input.user.userId && attempt.inputMode === inputMode && attempt.inputData === (inputMode === 'data' ? inputData : null) && attempt.generatorSource === (inputMode === 'generator' ? generatorSource : null) && attempt.generatorLanguage === (inputMode === 'generator' ? generatorLanguage : null) && attempt.hackSource === hackSource && attempt.hackLanguage === hackLanguage && attempt.inputFilename === submissionIo.inputFilename && attempt.outputFilename === submissionIo.outputFilename && attempt.contributionOrganizationId === (input.body?.contributionOrganizationId || null)
-  if (original) {
-    if (original.problemId !== problem.id || original.userId !== input.user.userId) fail(404, 'HACK_ATTEMPT_NOT_FOUND', 'Hack 记录不存在')
-    if (!matchesOriginal(original)) fail(409, 'HACK_REQUEST_CONFLICT', '原请求已使用其他输入，请先核对原记录')
-    return serializeHackAttempt(original, true)
-  }
 
   const active = await prisma.problemHackAttempt.findFirst({
     where: {
@@ -341,12 +333,12 @@ export async function createProblemHackAttempt(input: {
     fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
   }
 
-  const contributionOrganizationId = await resolveContributionOrganization(input.user.userId, input.body?.contributionOrganizationId)
+  const resolvedContributionOrganizationId = await resolveContributionOrganization(Number(input.user.userId), input.body?.contributionOrganizationId)
+  const contributionOrganizationId = resolvedContributionOrganizationId == null ? null : Number(resolvedContributionOrganizationId)
 
   try {
     const attempt = await prisma.problemHackAttempt.create({
       data: {
-        id: attemptId,
         problemId: problem.id,
         userId: input.user.userId,
         contributionOrganizationId,
@@ -371,8 +363,6 @@ export async function createProblemHackAttempt(input: {
     return serializeHackAttempt(attempt, true)
   } catch (error: any) {
     if (error?.code === 'P2002') {
-      const raced = await prisma.problemHackAttempt.findUnique({ where: { id: attemptId } })
-      if (raced && matchesOriginal(raced)) return serializeHackAttempt(raced, true)
       fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
     }
     throw error
@@ -380,7 +370,7 @@ export async function createProblemHackAttempt(input: {
 }
 
 async function requireVisibleProblem(user: JwtPayload, problemId: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } })
+  const problem = await prisma.problem.findUnique({ where: { id: Number(problemId) } })
   if (!problem || !canViewProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
@@ -438,7 +428,7 @@ export async function getProblemHackAttempt(
   const problem = await requireVisibleProblem(user, problemId)
   const manager = canModifyProblem(user, problem)
   const attempt = await prisma.problemHackAttempt.findFirst({
-    where: { id: hackId, problemId: problem.id },
+    where: { id: Number(hackId), problemId: problem.id },
     include: hackAttemptInclude,
   })
   if (!attempt || (!manager && attempt.userId !== user.userId)) {
@@ -453,14 +443,14 @@ export async function retryProblemHackAttempt(
   hackId: string,
 ) {
   const problem = await prisma.problem.findUnique({
-    where: { id: problemId },
+    where: { id: Number(problemId) },
     include: { TestSetSlots: { where: { slot: 'EVOLVING' } } },
   })
   if (!problem || !canModifyProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   const [attempt, config] = await Promise.all([
-    prisma.problemHackAttempt.findFirst({ where: { id: hackId, problemId: problem.id } }),
+    prisma.problemHackAttempt.findFirst({ where: { id: Number(hackId), problemId: problem.id } }),
     prisma.problemHackConfig.findUnique({ where: { problemId: problem.id } }),
   ])
   if (!attempt || attempt.status !== 'system_error' || !config?.enabled) {

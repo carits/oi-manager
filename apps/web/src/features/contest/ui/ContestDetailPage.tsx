@@ -515,7 +515,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
               {(data) => (
                 <ContestRankTable
                   rankingData={data}
-                  currentUserId={user?.userId}
+                  currentUserId={user?.userId == null ? undefined : String(user.userId)}
                   canViewOtherSubmissions={contest.isAdmin}
                   onOpenSubmissions={setRankingSubmissionContext}
                 />

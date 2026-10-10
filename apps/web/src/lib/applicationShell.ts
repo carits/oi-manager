@@ -8,14 +8,14 @@ export function organizationFromPath(pathname: string): string | undefined {
   try { return decodeURIComponent(segment) } catch { return undefined }
 }
 /** Ignore access failures from requests that belong to a workspace the user has already left. */
-export function organizationUnavailableAffectsPath(pathname: string, requestOrganizationId?: string): boolean {
+export function organizationUnavailableAffectsPath(pathname: string, requestOrganizationId?: string | number): boolean {
   const activeOrganizationId = organizationFromPath(pathname)
   return Boolean(activeOrganizationId && (!requestOrganizationId || requestOrganizationId === activeOrganizationId))
 }
-export function accountContextMatches(pathname: string, user: { organizationId?: string | null; organizationRole?: string | null } | null | undefined): boolean {
+export function accountContextMatches(pathname: string, user: { organizationId?: string | number | null; organizationRole?: string | null } | null | undefined): boolean {
   if (!user) return false
   const organizationId = organizationFromPath(pathname)
-  return organizationId ? user.organizationId === organizationId && Boolean(user.organizationRole) : !user.organizationId && !user.organizationRole
+  return organizationId ? String(user.organizationId) === organizationId && Boolean(user.organizationRole) : !user.organizationId && !user.organizationRole
 }
 export type PageLayout = 'default' | 'reading' | 'form' | 'workbench'
 /** The shell, not individual feature components, owns authenticated page widths. */

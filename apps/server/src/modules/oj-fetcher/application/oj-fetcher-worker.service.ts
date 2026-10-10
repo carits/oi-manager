@@ -63,7 +63,7 @@ export async function processOjFetchQueue(platform: string) {
       }
       const hasAttachments = Boolean(problemData.attachments?.length)
       await completeOjFetchJob(
-        job.id, persisted.problemId, hasAttachments,
+        job.id, String(persisted.problemId), hasAttachments,
         hasAttachments ? (attachmentFailed ? 'failed' : 'success') : null,
         attachmentFailed ? '部分附件下载失败' : null,
       )

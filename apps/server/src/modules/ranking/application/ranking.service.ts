@@ -54,7 +54,7 @@ export async function getPersonalSolvedRanking(queryParams: any) {
         select: { userId: true, problemInternalId: true, oj: true, problemId: true },
       })
     : []
-  const solvedByUser = new Map<string, Set<string>>()
+  const solvedByUser = new Map<number, Set<string>>()
   for (const row of submissions) {
     const solved = solvedByUser.get(row.userId) || new Set<string>()
     solved.add(row.problemInternalId || `${row.oj}:${row.problemId}`)
@@ -70,7 +70,7 @@ export async function getPersonalSolvedRanking(queryParams: any) {
   return { items: ranked.slice(start, start + pageSize), page, pageSize, total: ranked.length, totalPages: Math.ceil(ranked.length / pageSize) }
 }
 
-export async function getOrganizationRanking(organizationId: string, metric: string, queryParams: any) {
+export async function getOrganizationRanking(organizationId: number, metric: string, queryParams: any) {
   if (!['rating', 'solved'].includes(metric)) throw new RankingApplicationError(404, '排名指标不存在')
   const organization = await prisma.organization.findUnique({
     where: { id: organizationId },
@@ -115,7 +115,7 @@ export async function getOrganizationRanking(organizationId: string, metric: str
       },
       select: { userId: true, problemInternalId: true, oj: true, problemId: true },
     })
-    const solved = new Map<string, Set<string>>()
+    const solved = new Map<number, Set<string>>()
     for (const item of accepted) {
       const set = solved.get(item.userId) || new Set<string>()
       set.add(item.problemInternalId || `${item.oj}:${item.problemId}`)

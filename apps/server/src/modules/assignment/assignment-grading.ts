@@ -5,14 +5,14 @@ export type OptionalScoringPolicy = 'NONE' | 'BONUS' | 'BEST_N'
 export type ChallengeScoringPolicy = 'NONE' | 'EXTRA_CREDIT'
 
 export interface AssignmentGradeProblem {
-  id: string
+  id: number
   category: AssignmentCategory
   maxScore: number
   weight: number
 }
 
 export interface AssignmentGradeProgress {
-  assignmentProblemId: string
+  assignmentProblemId: number
   finalScore: number | null
 }
 
@@ -35,7 +35,7 @@ export interface AssignmentGradeResult {
     challenge: number
   }
   evidence: Array<{
-    assignmentProblemId: string
+    assignmentProblemId: number
     category: AssignmentCategory
     score: number
     maxScore: number
@@ -111,7 +111,7 @@ export function calculateAssignmentGrade(
   const required = weightedComponent(evidence.filter(item => item.category === 'REQUIRED'), policy.baseScoreMax)
   const optionalItems = evidence.filter(item => item.category === 'OPTIONAL')
   const selectedOptional = policy.optionalScoringPolicy === 'BEST_N'
-    ? [...optionalItems].sort((left, right) => right.ratio - left.ratio || right.weight - left.weight || left.assignmentProblemId.localeCompare(right.assignmentProblemId)).slice(0, Math.max(1, policy.optionalBestCount || 1))
+    ? [...optionalItems].sort((left, right) => right.ratio - left.ratio || right.weight - left.weight || left.assignmentProblemId - right.assignmentProblemId).slice(0, Math.max(1, policy.optionalBestCount || 1))
     : optionalItems
   const optional = policy.optionalScoringPolicy === 'NONE' ? 0 : weightedComponent(selectedOptional, policy.optionalBonusMax)
   const challenge = policy.challengeScoringPolicy === 'EXTRA_CREDIT'

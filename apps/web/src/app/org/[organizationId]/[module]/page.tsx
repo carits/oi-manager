@@ -31,8 +31,8 @@ export default function OrgPage() {
   const { module, organizationId } = useParams<{ module: string; organizationId: string }>()
   const router = useRouter()
   const { user, status } = useAuth()
-  const contextMatches = user?.organizationId === organizationId && Boolean(user.organizationRole)
-  const workspaceRole = contextMatches ? user.organizationRole : null
+  const contextMatches = String(user?.organizationId) === String(organizationId) && Boolean(user?.organizationRole)
+  const workspaceRole = contextMatches ? user?.organizationRole || null : null
   const student = workspaceRole === 'student'
   const studentModuleAllowed = !student || studentModules.has(module)
 

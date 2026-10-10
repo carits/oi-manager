@@ -35,7 +35,7 @@ export async function withHomeCapacityTransaction<T>(run: (tx: Database) => Prom
     }
   }
 }
-async function problemLock(tx: Database, problemId: string) {
+async function problemLock(tx: Database, problemId: string | number) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_NAMESPACE}::integer, hashtext(${'problem:' + problemId}))`
 }
 async function nodeLock(tx: Database, judgeId: string) {
@@ -120,7 +120,7 @@ export async function planSingleHomeDataset(input: {
     await problemLock(tx, target.problemId)
     const approval = input.importApproval
     if (approval) {
-      const actor = await tx.user.findUnique({ where: { id: input.assignedBy }, select: { role: true, status: true } })
+      const actor = await tx.user.findUnique({ where: { id: Number(input.assignedBy) }, select: { role: true, status: true } })
       if (!actor || actor.status !== 'active' || !['platform_admin', 'super_admin'].includes(actor.role))
         throw new Error('JUDGE_NODE_MANAGEMENT_FORBIDDEN')
       if (!approval.reason.trim() || approval.reason.trim().length > 500
@@ -130,7 +130,7 @@ export async function planSingleHomeDataset(input: {
       if (!node || node.connectionId !== approval.connectionId || node.processBootId !== approval.processBootId
         || node.expectedDataVolumeId !== approval.dataVolumeId || !nodeCapacityEligible(node, now, false))
         throw new Error('HOME_IMPORT_INVENTORY_REQUIRED')
-      const slots = await tx.problemTestSetSlot.findMany({ where: { problemId: target.problemId } })
+      const slots = await tx.problemTestSetSlot.findMany({ where: { problemId: Number(target.problemId) } })
       const hashes = slots.map(slot => slot.datasetManifestHash).sort()
       if (!hashes.length || hashes.some(hash => !hash)
         || JSON.stringify(hashes) !== JSON.stringify([...approval.manifestHashes].sort())
@@ -139,17 +139,17 @@ export async function planSingleHomeDataset(input: {
           && slot.datasetManifestHash === manifest.manifestHash && slot.graphHash === manifest.graphHash
           && slot.judgeConfigHash === manifest.judgeConfigHash)))
         throw new Error('HOME_IMPORT_SOURCE_CHANGED')
-      if (await tx.problemTestSetWriter.count({ where: { problemId: target.problemId,
+      if (await tx.problemTestSetWriter.count({ where: { problemId: Number(target.problemId),
         status: { notIn: ['SUCCEEDED', 'CANCELLED', 'FAILED'] } } }))
         throw new Error('HOME_IMPORT_WRITER_ACTIVE')
       if (await tx.problemTestSetReplica.count({ where: { judgeId: approval.judgeId,
-        problemId: { not: target.problemId }, reservationState: { in: ['HELD', 'SETTLING'] } } }))
+        problemId: { not: Number(target.problemId) }, reservationState: { in: ['HELD', 'SETTLING'] } } }))
         throw new Error('HOME_IMPORT_PREVIOUS_SYNC_PENDING')
     }
-    const home = await tx.problemJudgeHome.findUnique({ where: { problemId: target.problemId } })
+    const home = await tx.problemJudgeHome.findUnique({ where: { problemId: Number(target.problemId) } })
     if (approval && home && home.judgeId !== approval.judgeId) throw new Error('HOME_IMPORT_WRONG_HOME')
     const existing = home ? await tx.problemTestSetReplica.findUnique({
-      where: { judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: target.problemId, slot: target.slot, manifestHash: target.manifestHash } },
+      where: { judgeId_problemId_slot_manifestHash: { judgeId: home.judgeId, problemId: Number(target.problemId), slot: target.slot, manifestHash: target.manifestHash } },
     }) : null
     if (existing) {
       // 同清单重复请求和 Writer 扫描保持身份、占用与已结算回执不变。
@@ -170,7 +170,7 @@ export async function planSingleHomeDataset(input: {
       if (availableWindow(selected).existingProblemBytes < peakBytes) return { kind: 'blocked' as const, reason: 'NO_PLACEMENT_CAPACITY' as const }
     } else {
       // 已存在旧放置必须先由只读库存审计和受控导入核对，绝不默认认领。
-      if (await tx.problemTestSetReplica.count({ where: { problemId: target.problemId } })) {
+      if (await tx.problemTestSetReplica.count({ where: { problemId: Number(target.problemId) } })) {
         return { kind: 'blocked' as const, reason: 'HOME_INVENTORY_IMPORT_REQUIRED' as const }
       }
       peakBytes = wholePeak.peakBytes
@@ -191,12 +191,12 @@ export async function planSingleHomeDataset(input: {
     const currentNode = await tx.judgeNode.findUniqueOrThrow({ where: { judgeId: selected.judgeId } })
     if (!currentNode.connectionId || !currentNode.processBootId || !currentNode.expectedDataVolumeId) throw new Error('CAPACITY_SESSION_STALE')
     const assigned = home ?? await tx.problemJudgeHome.create({ data: {
-      problemId: target.problemId, judgeId: selected.judgeId, homeEpoch: 1n,
+      problemId: Number(target.problemId), judgeId: selected.judgeId, homeEpoch: 1n,
       assignedBy: input.assignedBy, reason: 'CAPACITY_WEIGHTED_WHOLE_PROBLEM', policyVersion: HOME_POLICY_VERSION,
     } })
     if (approval && !home) await tx.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId: input.assignedBy, action: 'JUDGE_HOME_BOOTSTRAP',
-      targetType: 'Problem', targetId: target.problemId, metadata: {
+      actorUserId: Number(input.assignedBy), action: 'JUDGE_HOME_BOOTSTRAP',
+      targetType: 'Problem', targetId: String(target.problemId), metadata: {
         reason: approval.reason.trim(), confirmed: true, judgeId: assigned.judgeId,
         connectionId: approval.connectionId, processBootId: approval.processBootId,
         dataVolumeId: approval.dataVolumeId, inventoryVerifiedAt: approval.verifiedAt,
@@ -273,7 +273,7 @@ export async function approveHomeCapacityPolicy(input: {
     || !Number.isInteger(input.effectiveJudgeSlots) || input.effectiveJudgeSlots < 1 || input.effectiveJudgeSlots > 4096) throw new Error('CAPACITY_POLICY_INVALID')
   ;[input.datasetBudgetBytes, input.physicalReserveBytes, input.runtimeScratchReserveBytes].forEach(value => capacityInteger(String(value)))
   return withHomeCapacityTransaction(async tx => {
-    const actor = await tx.user.findUnique({ where: { id: input.approvedBy }, select: { role: true, status: true } })
+    const actor = await tx.user.findUnique({ where: { id: Number(input.approvedBy) }, select: { role: true, status: true } })
     if (!actor || !['platform_admin', 'super_admin'].includes(actor.role) || actor.status !== 'active') throw new Error('CAPACITY_POLICY_FORBIDDEN')
     await nodeLock(tx, input.judgeId)
     const node = await tx.judgeNode.findUniqueOrThrow({ where: { judgeId: input.judgeId } })
@@ -286,7 +286,7 @@ export async function approveHomeCapacityPolicy(input: {
       acceptNewProblems: input.acceptNewProblems, budgetApprovedAt: now, budgetApprovedBy: input.approvedBy,
     } })
     await tx.platformAuditLog.create({ data: {
-      id: crypto.randomUUID(), actorUserId: input.approvedBy, action: 'JUDGE_CAPACITY_POLICY_APPROVED',
+      actorUserId: Number(input.approvedBy), action: 'JUDGE_CAPACITY_POLICY_APPROVED',
       targetType: 'JudgeNode', targetId: input.judgeId, metadata: {
         previous: {
           budgetBytes: node.datasetBudgetBytes?.toString() ?? null, slots: node.effectiveJudgeSlots,
@@ -323,7 +323,7 @@ export async function increaseHomeCapacityReservation(reservationToken: string, 
     await nodeLock(tx, row.judgeId)
     const node = await tx.judgeNode.findUniqueOrThrow({ where: { judgeId: row.judgeId } })
     if (!node.connectionId || !node.processBootId || !node.expectedDataVolumeId || !quoteMatches(quote, {
-      problemId: row.problemId, manifestHash: row.manifestHash, homeEpoch: row.homeEpoch,
+      problemId: String(row.problemId), manifestHash: row.manifestHash, homeEpoch: row.homeEpoch,
       connectionId: node.connectionId, processBootId: node.processBootId, dataVolumeId: node.expectedDataVolumeId,
       reportSeq: node.capacityReportSeq, now,
     })) throw new Error('CAPACITY_QUOTE_STALE')

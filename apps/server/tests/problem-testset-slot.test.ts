@@ -33,11 +33,12 @@ import {
 
 const root = path.join(process.cwd(), 'testdata')
 const createdDirectories: string[] = []
+let fixtureProblemId = 1200000
 
 async function fixture(dataContributionEnabled = true) {
   const owner = await createTestUser({ accountRole: 'platform_admin' })
-  const problemId = crypto.randomUUID()
-  const directory = path.join(root, problemId)
+  const problemId = ++fixtureProblemId
+  const directory = path.join(root, String(problemId))
   createdDirectories.push(directory)
   await fs.promises.mkdir(directory, { recursive: true })
   await Promise.all([
@@ -55,7 +56,7 @@ async function fixture(dataContributionEnabled = true) {
   for (const filename of ['1.in', '1.out', '1.ans']) {
     const content = await fs.promises.readFile(path.join(directory, filename))
     await prisma.testdataFile.create({ data: {
-      id: crypto.randomUUID(), problemId, filename, size: content.length,
+      problemId, filename, size: content.length,
       md5: crypto.createHash('md5').update(content).digest('hex'), sha256: crypto.createHash('sha256').update(content).digest('hex'),
     } })
   }
@@ -129,7 +130,7 @@ describe('Stable/Evolving current TestSet slots', () => {
     const complete = await client.post(`/api/problems/${second.problem.id}/test-set-promotion-jobs/${capture.jobId}/complete`).send({ qualitySnapshotId: crypto.randomUUID() })
     expect(complete.status).toBe(404)
     expect(complete.body.code).toBe('PROMOTION_NOT_FOUND')
-    expect((await prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: capture.jobId } })).status).toBe('captured')
+    expect((await prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: Number(capture.jobId) } })).status).toBe('captured')
     const writer = await prisma.problemTestSetWriter.findFirstOrThrow({ where: { problemId: first.problem.id } })
     expect((await client.get(`/api/problems/${second.problem.id}/test-set-writers/${writer.id}`)).status).toBe(404)
     expect((await client.get(`/api/problems/${first.problem.id}/test-set-writers/${writer.id}`)).status).toBe(200)
@@ -140,7 +141,7 @@ describe('Stable/Evolving current TestSet slots', () => {
     const capture = await captureEvolvingForPromotion({ problemId: problem.id, requestedBy: owner.user.id })
     const evolving = await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
     const configHash = crypto.createHash('sha256').update(evolving.judgeConfig).digest('hex')
-    const corpus = await prisma.wrongCorpusRevision.create({ data: { id: crypto.randomUUID(), problemId: problem.id, revisionNumber: 1, status: 'active' } })
+    const corpus = await prisma.wrongCorpusRevision.create({ data: { problemId: String(problem.id), revisionNumber: 1, status: 'active' } })
     const programs = { standardVersionId: null, standardSourceSha256: null, validatorVersionId: null, validatorSourceSha256: null, classifierVersionId: null, classifierSourceSha256: null }
     const before = await prisma.problemTestSetWriter.count({ where: { problemId: problem.id, sourceType: 'promotion' } })
     const bytes = await fs.promises.readFile(path.join(testSetSlotAbsolutePath(problem.id, evolving), 'checker.cpp'))
@@ -150,17 +151,17 @@ describe('Stable/Evolving current TestSet slots', () => {
     for (const mismatch of ['fence', 'config', 'program', 'graph', 'verification', 'checker', 'valid']) {
       const inputHash = crypto.randomUUID()
       const evaluation = await prisma.qualityEvaluationJob.create({ data: {
-        id: crypto.randomUUID(), problemId: problem.id, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
+        problemId: problem.id, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
         qualityRuleVersion: 'test', ruleConfig: {}, inputHash, featureSchemaHash: 'test', solutionProfileSchemaHash: 'test', checkerHash,
         judgeConfigHash: mismatch === 'config' ? 'different-config' : configHash, status: 'SUCCEEDED', verificationStatus: mismatch === 'verification' ? 'pending' : 'complete', verificationReport: { outcome: 'passed' }, createdBy: owner.user.id,
-        inputSnapshot: { problemId: problem.id, promotionJobId: capture.jobId, testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken + (mismatch === 'fence' ? 1 : 0), judgeConfigHash: configHash }, programs: { ...programs, ...(mismatch === 'program' ? { standardVersionId: 'another-version' } : {}) }, ...(mismatch === 'checker' ? {} : { checker: { kind: 'testlib', hash: checkerHash, asset } }) },
+        inputSnapshot: { problemId: problem.id, promotionJobId: Number(capture.jobId), testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken + (mismatch === 'fence' ? 1 : 0), judgeConfigHash: configHash }, programs: { ...programs, ...(mismatch === 'program' ? { standardVersionId: 'another-version' } : {}) }, ...(mismatch === 'checker' ? {} : { checker: { kind: 'testlib', hash: checkerHash, asset } }) },
       } })
       const certificate = await prisma.testSetQualitySnapshot.create({ data: {
-        id: crypto.randomUUID(), problemId: problem.id, slot: 'EVOLVING', graphHash: mismatch === 'graph' ? 'another-graph' : capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'test', inputHash,
+        problemId: problem.id, slot: 'EVOLVING', graphHash: mismatch === 'graph' ? 'another-graph' : capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'test', inputHash,
         correctnessScore: 100, discriminationScore: 100, coverageScore: 100, diversityScore: 100, subtaskQualityScore: 100, stabilityScore: 100, overallScore: 100, confidenceScore: 100, confidenceLevel: 'HIGH', maturityLevel: 'VALIDATED', qualityStatus: 'READY',
         evidence: { gates: { validatorReady: true, standardReady: true, checkerReady: true, acceptedReplayPassed: true } },
       } })
-      const args = { problemId: problem.id, jobId: capture.jobId, qualitySnapshotId: certificate.id, requestedBy: owner.user.id }
+      const args = { problemId: problem.id, jobId: capture.jobId, qualitySnapshotId: String(certificate.id), requestedBy: owner.user.id }
       if (mismatch === 'valid') {
         const writer = await promoteCapturedEvolvingFromQuality(args)
         expect(writer.status).toBe('DRAINING')
@@ -168,7 +169,7 @@ describe('Stable/Evolving current TestSet slots', () => {
         expect(await prisma.problemTestSetWriter.count({ where: { problemId: problem.id, sourceType: 'promotion' } })).toBe(before + 1)
       } else {
         await expect(promoteCapturedEvolvingFromQuality(args)).rejects.toThrow()
-        expect((await prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: capture.jobId } })).status).toBe('captured')
+        expect((await prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: Number(capture.jobId) } })).status).toBe('captured')
         expect(await prisma.problemTestSetWriter.count({ where: { problemId: problem.id, sourceType: 'promotion' } })).toBe(before)
       }
     }
@@ -238,7 +239,7 @@ describe('Stable/Evolving current TestSet slots', () => {
     const slot = await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
     const reader = await acquireTestSetReader({ problemId: problem.id, slot: 'STABLE', ownerType: 'CONTEST_PROBLEM', ownerId: crypto.randomUUID() })
     const writer = await replaceTestSetSlot({ problemId: problem.id, slot: 'STABLE', source: 'admin_edit', sourceId: crypto.randomUUID(), baseConfigText: config, spec: (await loadTestSetSlotSpec(problem.id, 'STABLE'))!, expectedFencingToken: slot.fencingToken })
-    await prisma.problemTestSetWriter.update({ where: { id: writer.id }, data: { status: 'APPLYING', startedAt: new Date(Date.now() - 5 * 60_000) } })
+    await prisma.problemTestSetWriter.update({ where: { id: writer.id }, data: { status: 'APPLYING', startedAt: new Date(Date.now() - 5 * 60_000), applyOperationId: crypto.randomUUID(), applyLeaseExpiresAt: new Date(Date.now() - 1_000) } })
     expect(await recoverInterruptedTestSetWriters()).toEqual({ scanned: 1, recovered: 1, failed: 0 })
     expect((await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })).writerGateClosed).toBe(true)
     await releaseTestSetReader(reader.reader.id)
@@ -263,7 +264,7 @@ describe('Stable/Evolving current TestSet slots', () => {
     await reconcilePromotionWriters()
     const [stable, job] = await Promise.all([
       prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } }),
-      prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: captured.jobId } }),
+      prisma.problemTestSetPromotionJob.findUniqueOrThrow({ where: { id: Number(captured.jobId) } }),
     ])
     expect(stable.graphHash).toBe(captured.graphHash)
     expect(stable.graphHash).not.toBe(laterEvolving.graphHash)
@@ -277,7 +278,6 @@ describe('Stable/Evolving current TestSet slots', () => {
     })
     const contest = await prisma.contest.create({
       data: {
-        id: crypto.randomUUID(),
         title: 'Stable barrier fixture',
         contestDate: new Date(),
         status: 'finished',
@@ -285,7 +285,6 @@ describe('Stable/Evolving current TestSet slots', () => {
     })
     const contestProblem = await prisma.contestProblem.create({
       data: {
-        id: crypto.randomUUID(),
         contestId: contest.id,
         canonicalProblemId: problem.id,
         testSetSlot: 'STABLE',

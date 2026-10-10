@@ -1,10 +1,11 @@
 import { beforeAll, afterAll, afterEach } from 'vitest'
 import { prisma } from '../src/prisma'
 
-const PLATFORM_ORGANIZATION_ID = 'platform-organization-00000000'
-const PLATFORM_SCHOOL_ID = 'platform-school-00000000'
-const PLATFORM_PRINCIPAL_USER_ID = 'platform-principal-user-placeholder'
-const PLATFORM_MEMBERSHIP_ID = 'platform-principal-membership-placeholder'
+const PLATFORM_ORGANIZATION_ID = 1
+const PLATFORM_SCHOOL_ID = 1
+const PLATFORM_PRINCIPAL_USER_ID = 1
+const PLATFORM_MEMBERSHIP_ID = 1
+const PLATFORM_PRINCIPAL_USERNAME = '__platform_principal_' + String(process.pid)
 let cleanupTableList = ''
 
 async function ensureMigrationTriggers() {
@@ -158,7 +159,7 @@ async function ensurePlatformFixture() {
     where: { id: PLATFORM_PRINCIPAL_USER_ID },
     create: {
       id: PLATFORM_PRINCIPAL_USER_ID,
-      username: 'platform_principal_placeholder',
+      username: PLATFORM_PRINCIPAL_USERNAME,
       passwordHash: 'placeholder',
       role: 'teacher',
       status: 'active',
@@ -183,7 +184,6 @@ async function ensurePlatformFixture() {
     create: {
       id: PLATFORM_SCHOOL_ID,
       name: '平台学校',
-      organizationId: PLATFORM_ORGANIZATION_ID,
       currentPrincipalMembershipId: PLATFORM_MEMBERSHIP_ID,
       status: 'active',
       directoryStatus: 'hidden',
@@ -192,7 +192,7 @@ async function ensurePlatformFixture() {
   })
   await prisma.organizationTeacherProfile.upsert({
     where: { membershipId: PLATFORM_MEMBERSHIP_ID },
-    create: { id: 'platform-principal-profile-placeholder', membershipId: PLATFORM_MEMBERSHIP_ID, name: '平台负责人', status: 'active' },
+    create: { id: '__platform_profile_' + String(process.pid), membershipId: PLATFORM_MEMBERSHIP_ID, name: '平台负责人', status: 'active' },
     update: { status: 'active' },
   })
 }

@@ -19,8 +19,8 @@ const ACTIVE = ['queued', 'running', 'finalizing']
 export class DataGenerationError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
 function fail(statusCode: number, code: string, message: string, data?: unknown): never { throw new DataGenerationError(statusCode, code, message, data) }
 
-async function loadVersion(problemId: string, versionId: string, expectedKind: string) {
-  const version = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: versionId, problemId, compileStatus: 'passed', lifecycleStatus: 'active' } })
+async function loadVersion(problemId: number, versionId: string, expectedKind: string) {
+  const version = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(versionId), problemId: String(problemId), compileStatus: 'passed', lifecycleStatus: 'active' } })
   if (!version) fail(409, 'PROGRAM_VERSION_NOT_ACTIVE', '正式数据任务只能使用已完成预检并显式激活的评测程序版本')
   const program = await prisma.problemJudgeProgram.findFirst({ where: { id: version.programId, problemId, kind: expectedKind, status: 'active' } })
   if (!program) fail(400, 'PROGRAM_KIND_INVALID', `需要 ${expectedKind} 程序版本`)
@@ -71,10 +71,10 @@ function normalizeGeneratorV1Cases(cases: GenerationCaseInput[], protocolConfig:
   })
 }
 
-export async function createDataGenerationJob(input: { user: JwtPayload; problemId: string; body: any }) {
+export async function createDataGenerationJob(input: { user: JwtPayload; problemId: number; body: any }) {
   const contribution = input.body?.contribution === true
-  const readiness = contribution ? await requireContributionReady(input.user, input.problemId) : null
-  const problem = readiness?.problem || await requireProgramProblem(input.user, input.problemId)
+  const readiness = contribution ? await requireContributionReady(input.user, String(input.problemId)) : null
+  const problem = readiness?.problem || await requireProgramProblem(input.user, String(input.problemId))
   const manager = canModifyProblem(input.user, problem)
   const sourceMode = input.body?.sourceMode === 'input' ? 'input' : 'generator'
   let cases = normalizeCases({ ...input.body, sourceMode, contribution })
@@ -90,27 +90,27 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   if (sourceMode === 'generator' && ephemeralGenerator) cases = normalizeGeneratorV1Cases(cases, ephemeralGenerator.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol === 'oj.generator/v1') cases = normalizeGeneratorV1Cases(cases, generator.version.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol !== 'oj.generator/v1' && cases.some(item => item.profile || item.params)) fail(422, 'GENERATOR_PROTOCOL_MISMATCH', '历史 Generator 只能使用旧参数协议；请新建 Generator V1')
-  await ensureInitialTestSetSlots(problem.id, input.user.userId)
+  await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
   let evolving = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
   if (!evolving && !contribution) {
     const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
     const spec = await loadTestSetSlotSpec(problem.id, 'STABLE')
     if (stable && spec) {
-      const initial = await replaceTestSetSlot({ problemId: problem.id, slot: 'EVOLVING', source: 'initial', requestedBy: input.user.userId, baseConfigText: stable.judgeConfig, spec, expectedFencingToken: 0 })
+      const initial = await replaceTestSetSlot({ problemId: problem.id, slot: 'EVOLVING', source: 'initial', requestedBy: String(input.user.userId), baseConfigText: stable.judgeConfig, spec, expectedFencingToken: 0 })
       if (initial.status !== 'SUCCEEDED') fail(409, 'EVOLVING_INITIALIZATION_PENDING', '演进数据正在准备，请核对更新状态后创建任务')
       evolving = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
     }
   }
   if (!evolving) fail(409, 'EVOLVING_TEST_SET_REQUIRED', '请先应用评测配置，再生成测试数据')
-  const jobId = input.body?.requestId || crypto.randomUUID()
+  const requestedJobId = Number.isInteger(Number(input.body?.requestId)) ? Number(input.body.requestId) : null
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ ...input.body, requestId: undefined })).digest('hex')
   const reservedCredits = contribution ? (sourceMode === 'generator' ? 4_000 : 400) : 0
   const config: any = { requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id || null }
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-generation:${problem.id}`}, 0)) IS NULL AS locked`
-    const original = await tx.problemDataGenerationJob.findUnique({ where: { id: jobId } })
+    const original = requestedJobId ? await tx.problemDataGenerationJob.findUnique({ where: { id: requestedJobId } }) : null
     if (original) {
-      if (original.problemId !== problem.id || original.createdBy !== input.user.userId) fail(404, 'GENERATION_JOB_NOT_FOUND', '生成任务不存在')
+      if (original.problemId !== problem.id || original.createdBy !== String(input.user.userId)) fail(404, 'GENERATION_JOB_NOT_FOUND', '生成任务不存在')
       if ((original.config as any)?.requestHash !== requestHash) fail(409, 'GENERATION_REQUEST_CONFLICT', '原请求已使用其他参数，请先核对原任务')
       return generationJobView(original)
     }
@@ -119,40 +119,40 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
     })
     if (activeCount > 0) fail(409, 'GENERATION_JOB_ACTIVE', '该题已有数据生成任务正在执行')
     if (contribution) {
-      const userActive = await tx.problemDataGenerationJob.count({ where: { createdBy: input.user.userId, contribution: true, status: { in: ACTIVE } } })
+      const userActive = await tx.problemDataGenerationJob.count({ where: { createdBy: String(input.user.userId), contribution: true, status: { in: ACTIVE } } })
       if (userActive > 0) fail(409, 'CONTRIBUTION_TASK_ACTIVE', '每位用户同时只能执行一个 Candidate 贡献任务')
     }
-    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager, taskType: 'candidate_generation', taskId: jobId, credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
+    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager, taskType: 'candidate_generation', taskId: requestedJobId ? String(requestedJobId) : 'pending', credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
     const job = await tx.problemDataGenerationJob.create({ data: {
-      id: jobId, problemId: problem.id, createdBy: input.user.userId, baseTestSetGraphHash: evolving.graphHash,
-      baseTestSetFencingToken: evolving.fencingToken, expectedEvolvingFence: evolving.fencingToken, generatorVersionId: generator?.version.id || null,
-      standardVersionId: standard.version.id, validatorVersionId: validator.version.id, config,
-      contribution, contributionOrganizationId: contribution ? input.body?.contributionOrganizationId || null : null,
+      problemId: problem.id, createdBy: String(input.user.userId), baseTestSetGraphHash: evolving.graphHash,
+      baseTestSetFencingToken: evolving.fencingToken, expectedEvolvingFence: evolving.fencingToken, generatorVersionId: generator?.version.id == null ? null : String(generator.version.id),
+      standardVersionId: String(standard.version.id), validatorVersionId: String(validator.version.id), config,
+      contribution, contributionOrganizationId: contribution ? (input.body?.contributionOrganizationId ? Number(input.body.contributionOrganizationId) : null) : null,
       targetRole: manager && input.body?.targetRole === 'official' ? 'official' : 'hack_gate', reservedCredits,
     } })
-    await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId, problemId: problem.id, orderIndex, name: item.name, args: item.args, seed: item.seed })) })
+    await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId: job.id, problemId: String(problem.id), orderIndex, name: item.name, args: item.args, seed: item.seed })) })
     return generationJobView(job)
   })
 }
 
-function generationJobView(job: { id: string; status: string; expectedEvolvingFence: number | null; promotedGraphHash: string | null; createdAt: Date; config: unknown }) {
-  return { id: job.id, status: job.status, expectedEvolvingFencingToken: job.expectedEvolvingFence, promotedGraphHash: job.promotedGraphHash, createdAt: job.createdAt }
+function generationJobView(job: { id: number; status: string; expectedEvolvingFence: number | null; promotedGraphHash: string | null; createdAt: Date; config: unknown }) {
+  return { id: String(job.id), status: job.status, expectedEvolvingFencingToken: job.expectedEvolvingFence, promotedGraphHash: job.promotedGraphHash, createdAt: job.createdAt }
 }
 
-export async function listDataGenerationJobs(user: JwtPayload, problemId: string) {
-  await requireProgramProblem(user, problemId)
+export async function listDataGenerationJobs(user: JwtPayload, problemId: number) {
+  await requireProgramProblem(user, String(problemId))
   const jobs = await prisma.problemDataGenerationJob.findMany({ where: { problemId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 })
   return jobs.map(generationJobView)
 }
 
-export async function getDataGenerationJob(user: JwtPayload, problemId: string, jobId: string) {
-  await requireProgramProblem(user, problemId)
-  const job = await prisma.problemDataGenerationJob.findFirst({ where: { id: jobId, problemId } })
+export async function getDataGenerationJob(user: JwtPayload, problemId: number, jobId: string) {
+  await requireProgramProblem(user, String(problemId))
+  const job = await prisma.problemDataGenerationJob.findFirst({ where: { id: Number(jobId), problemId } })
   if (!job) fail(404, 'GENERATION_JOB_NOT_FOUND', '数据生成任务不存在')
-  const cases = await prisma.problemDataGenerationCase.findMany({ where: { jobId }, orderBy: { orderIndex: 'asc' } })
+  const cases = await prisma.problemDataGenerationCase.findMany({ where: { jobId: job.id }, orderBy: { orderIndex: 'asc' } })
   const config = job.config as any
   const adoption = config?.adoption
-  const writer = typeof adoption?.writerId === 'string' ? await prisma.problemTestSetWriter.findFirst({ where: { id: adoption.writerId, problemId, sourceId: job.id } }) : null
+  const writer = typeof adoption?.writerId === 'string' ? await prisma.problemTestSetWriter.findFirst({ where: { id: adoption.writerId, problemId, sourceId: String(job.id) } }) : null
   const failedCases = cases.filter(item => ['failed', 'rejected'].includes(item.status))
   return { ...generationJobView(job), cases,
     adoption: writer ? { operationId: writer.id, status: writer.status, selectedCaseIds: Array.isArray(adoption.caseIds) ? adoption.caseIds : [] } : null,
@@ -160,14 +160,14 @@ export async function getDataGenerationJob(user: JwtPayload, problemId: string, 
   }
 }
 
-export async function cancelDataGenerationJob(user: JwtPayload, problemId: string, jobId: string) {
-  await requireProgramProblem(user, problemId)
+export async function cancelDataGenerationJob(user: JwtPayload, problemId: number, jobId: string) {
+  await requireProgramProblem(user, String(problemId))
   return prisma.$transaction(async tx => {
-    const job = await tx.problemDataGenerationJob.findFirst({ where: { id: jobId, problemId } })
+    const job = await tx.problemDataGenerationJob.findFirst({ where: { id: Number(jobId), problemId } })
     if (!job || job.status !== 'queued') fail(409, 'GENERATION_JOB_NOT_CANCELLABLE', '任务已开始或已经结束')
-    const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: jobId, problemId, status: 'queued' }, data: { status: 'cancelled', finishedAt: new Date() } })
+    const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: Number(jobId), problemId, status: 'queued' }, data: { status: 'cancelled', finishedAt: new Date() } })
     if (!changed.count) fail(409, 'GENERATION_JOB_NOT_CANCELLABLE', '任务已开始或已经结束')
-    if (job.reservedCredits) await releaseEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: job.id, reserved: job.reservedCredits, reason: '用户取消排队任务' })
+    if (job.reservedCredits) await releaseEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: String(job.id), reserved: job.reservedCredits, reason: '用户取消排队任务' })
     return { cancelled: true }
   })
 }
@@ -178,7 +178,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     const contributionRunning = await tx.problemDataGenerationJob.count({ where: { contribution: true, status: { in: ['running', 'finalizing'] } } })
     const evaluationRunning = await tx.candidateEvaluationRun.count({ where: { status: 'running' } })
     if (contributionRunning >= 1 || evaluationRunning >= 1) return null
-    for await (const row of executionQueueCandidates<{ id: string; queueId: string; queueTime: Date }>(tx, Prisma.sql`
+    for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemDataGenerationJob" job WHERE job.status = 'queued'
       ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session })}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
@@ -187,10 +187,10 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       ? (job.config as any).classifierVersionId
       : null
     const [generator, standard, validator, classifier, cases, candidateHashes, slotObjects, problem] = await Promise.all([
-      job.generatorVersionId ? tx.problemJudgeProgramVersion.findUnique({ where: { id: job.generatorVersionId }, include: { Program: true } }) : null,
-      tx.problemJudgeProgramVersion.findUnique({ where: { id: job.standardVersionId }, include: { Program: true } }),
-      tx.problemJudgeProgramVersion.findUnique({ where: { id: job.validatorVersionId }, include: { Program: true } }),
-      classifierVersionId ? tx.problemJudgeProgramVersion.findUnique({ where: { id: classifierVersionId }, include: { Program: true } }) : null,
+      job.generatorVersionId ? tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(job.generatorVersionId) }, include: { Program: true } }) : null,
+      tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(job.standardVersionId) }, include: { Program: true } }),
+      tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(job.validatorVersionId) }, include: { Program: true } }),
+      classifierVersionId ? tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(classifierVersionId) }, include: { Program: true } }) : null,
       tx.problemDataGenerationCase.findMany({ where: { jobId: job.id }, orderBy: { orderIndex: 'asc' } }),
       tx.testcaseCandidate.findMany({ where: { problemId: job.problemId }, select: { inputSha256: true } }),
       tx.testdataObject.findMany({
@@ -208,12 +208,12 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     const config = job.config as any
     const isExecutable = (version: typeof standard, kind: string) => Boolean(
       version
-      && version.problemId === job.problemId
+      && version.problemId === String(job.problemId)
       && version.compileStatus === 'passed'
       && version.lifecycleStatus === 'active'
       && version.Program.kind === kind
       && version.Program.status === 'active'
-      && version.Program.currentVersionId === version.id,
+      && version.Program.currentVersionId === String(version.id),
     )
     const assetsValid = isExecutable(standard, 'standard')
       && isExecutable(validator, 'validator')
@@ -232,7 +232,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       if (job.reservedCredits) {
         await releaseEvaluationCreditsInTransaction(tx, {
           taskType: 'candidate_generation',
-          taskId: job.id,
+          taskId: String(job.id),
           reserved: job.reservedCredits,
           reason: '固定的评测程序版本已停用',
         })
@@ -244,7 +244,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       ? { language: generator.language, source: generator.source, protocol: generator.protocol || 'legacy-args-v1' }
       : null)
     const home = await captureExecutionHome(tx, {
-      problemId: job.problemId, judgeId, session,
+      problemId: String(job.problemId), judgeId, session,
       languages: [standard!.language, validator!.language, ...[generatorConfig?.language, classifier?.language].filter((language): language is string => Boolean(language))],
     })
     if (home === null) continue
@@ -252,7 +252,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       problemId: job.problemId,
       slot: 'EVOLVING',
       ownerType: 'DATA_GENERATION',
-      ownerId: job.id,
+      ownerId: String(job.id),
     })
     const fencingToken = crypto.randomUUID()
     const leaseExpiresAt = new Date(Date.now() + Number(process.env.DATA_GENERATION_LEASE_MS || 60 * 60_000))
@@ -307,9 +307,9 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
 
 export async function finalizeDataGenerationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   const job = await prisma.$transaction(async tx => {
-    const job = await tx.problemDataGenerationJob.findFirst({ where: { id: String(payload?.jobId || ''), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
+    const job = await tx.problemDataGenerationJob.findFirst({ where: { id: Number(payload?.jobId || 0), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
     if (!job || !await executionResultOwned(tx, {
-      problemId: job.problemId, judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
+      problemId: String(job.problemId), judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return null
     const claimed = await tx.problemDataGenerationJob.updateMany({
       where: { id: job.id, status: 'running', judgeId, fencingToken: job.fencingToken },
@@ -320,7 +320,7 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
   if (!job) return { stale: true }
   const assertOwned = async (tx: Prisma.TransactionClient) => {
     const current = await tx.problemDataGenerationJob.findFirst({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken } })
-    if (!current || !await executionResultOwned(tx, { problemId: job.problemId, judgeId, storedHome: current.homeIdentity, resultHome: payload?.home, session })) {
+    if (!current || !await executionResultOwned(tx, { problemId: String(job.problemId), judgeId, storedHome: current.homeIdentity, resultHome: payload?.home, session })) {
       throw new Error('JUDGE_TASK_SESSION_STALE')
     }
   }
@@ -344,7 +344,7 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
       if (job.contribution) {
         const mode = (job.config as any)?.mode === 'oi' ? 'oi' : 'acm'
         const affectedSubtaskIds = Array.isArray(result.affectedSubtaskIds) ? result.affectedSubtaskIds.map(Number).filter(Number.isInteger) : []
-        const subtaskReadiness = mode === 'oi' ? await resolveSubtaskReadiness(job.problemId, 'EVOLVING') : []
+        const subtaskReadiness = mode === 'oi' ? await resolveSubtaskReadiness(Number(job.problemId), 'EVOLVING') : []
         const eligibleSubtask = mode !== 'oi' || subtaskReadiness.some(item => affectedSubtaskIds.includes(item.subtaskId) && item.contributionMode !== 'closed')
         const bootstrapReady = mode === 'oi' && job.targetRole === 'official' && subtaskReadiness.some(item => affectedSubtaskIds.includes(item.subtaskId) && item.bootstrapAvailable)
         const evaluationStage = mode === 'oi' && (!result.classificationStatus || result.classificationStatus !== 'classified' || !affectedSubtaskIds.length)
@@ -362,7 +362,7 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
       await prisma.$transaction(async tx => {
         await assertOwned(tx)
         return tx.problemDataGenerationCase.update({ where: { id: current.id }, data: {
-        status: duplicateCandidate ? 'duplicate' : 'validated', inputObjectId: inputObject.id, outputObjectId: outputObject.id,
+        status: duplicateCandidate ? 'duplicate' : 'validated', inputObjectId: String(inputObject.id), outputObjectId: String(outputObject.id),
         inputSha256: inputObject.sha256, outputSha256: outputObject.sha256, inputSize: input.length, outputSize: output.length,
         inputPreview: input.toString('utf8').slice(0, 8192), outputPreview: output.toString('utf8').slice(0, 8192),
         generatorTimeMs: result.generatorTimeMs, validatorTimeMs: result.validatorTimeMs, standardTimeMs: result.standardTimeMs,
@@ -376,7 +376,7 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
       await assertOwned(tx)
       const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken }, data: { status: 'completed', judgeId: null, testSetReaderId: null, leaseExpiresAt: null, finishedAt: new Date() } })
       if (!changed.count) throw new Error('数据生成任务终态已变化')
-      if (job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: job.id, reserved: job.reservedCredits, actual, metadata: { status: 'completed' } })
+      if (job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: String(job.id), reserved: job.reservedCredits, actual, metadata: { status: 'completed' } })
     })
     if (job.testSetReaderId) await releaseTestSetReader(job.testSetReaderId).catch(() => undefined)
     for (const candidateId of candidatesToEvaluate) await queueCandidateEvaluation(candidateId).catch(() => undefined)
@@ -386,7 +386,7 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
     await prisma.$transaction(async tx => {
       await assertOwned(tx)
       const changed = await tx.problemDataGenerationJob.updateMany({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken }, data: { status: 'failed', errorCode: 'GENERATION_PERSIST_FAILED', errorMessage: String((error as Error).message).slice(0, 4000), judgeId: null, testSetReaderId: null, leaseExpiresAt: null, finishedAt: new Date() } })
-      if (changed.count && job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: job.id, reserved: job.reservedCredits, actual: Math.min(job.reservedCredits, 1), metadata: { status: 'failed' } })
+      if (changed.count && job.reservedCredits) await settleEvaluationCreditsInTransaction(tx, { taskType: 'candidate_generation', taskId: String(job.id), reserved: job.reservedCredits, actual: Math.min(job.reservedCredits, 1), metadata: { status: 'failed' } })
     })
     if (job.testSetReaderId) await releaseTestSetReader(job.testSetReaderId).catch(() => undefined)
     throw error
@@ -404,7 +404,7 @@ export async function reconcileDataGenerationWriters(limit = 100) {
     const adoption = (job.config as any)?.adoption
     if (typeof adoption?.writerId !== 'string' || !Array.isArray(adoption.caseIds) || !adoption.caseIds.length) continue
     const writer = await prisma.problemTestSetWriter.findFirst({
-      where: { id: adoption.writerId, problemId: job.problemId, slot: 'EVOLVING', sourceId: job.id },
+      where: { id: adoption.writerId, problemId: job.problemId, slot: 'EVOLVING', sourceId: String(job.id) },
     })
     if (!writer) continue
     if (writer.status === 'SUCCEEDED') {
@@ -442,10 +442,10 @@ export async function promoteDataGenerationJob(input: {
   assignments?: Array<{ caseId: string; subtaskId: number; groupKey: string }>
   overrideReason?: string
 }) {
-  const problem = await requireProgramProblem(input.user, input.problemId)
-  await ensureInitialTestSetSlots(problem.id, input.user.userId)
+  const problem = await requireProgramProblem(input.user, String(input.problemId))
+  await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
   const [job, evolving] = await Promise.all([
-    prisma.problemDataGenerationJob.findFirst({ where: { id: input.jobId, problemId: problem.id, status: 'completed' } }),
+    prisma.problemDataGenerationJob.findFirst({ where: { id: Number(input.jobId), problemId: problem.id, status: 'completed' } }),
     prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } }),
   ])
   if (!job) fail(409, 'GENERATION_JOB_NOT_READY', '数据生成任务尚未完成或已经发布')
@@ -483,15 +483,15 @@ export async function promoteDataGenerationJob(input: {
 
   const objects = await prisma.testdataObject.findMany({
     where: {
-      id: { in: selected.flatMap(item => [item.inputObjectId!, item.outputObjectId!]) },
+      id: { in: selected.flatMap(item => [Number(item.inputObjectId), Number(item.outputObjectId)]) },
       problemId: problem.id,
     },
   })
   const byId = new Map(objects.map(item => [item.id, item]))
   const candidateCases: Array<SlotCaseSpec & { caseId: string }> = selected.map(item => {
-    const stem = `generated_${job.id.slice(0, 8)}_${String(item.orderIndex + 1).padStart(3, '0')}`
-    const inputObject = byId.get(item.inputObjectId!)
-    const outputObject = byId.get(item.outputObjectId!)
+    const stem = 'generated_' + String(job.id).slice(0, 8) + '_' + String(item.orderIndex + 1).padStart(3, '0')
+    const inputObject = byId.get(Number(item.inputObjectId))
+    const outputObject = byId.get(Number(item.outputObjectId))
     if (!inputObject || !outputObject) fail(409, 'GENERATION_OBJECT_MISSING', '生成数据对象不完整')
     return {
       caseId: item.id,
@@ -525,7 +525,7 @@ export async function promoteDataGenerationJob(input: {
     }
     const limitIssues = validateOiFormalLimits(spec)
     if (limitIssues.length) fail(409, limitIssues[0].code, limitIssues[0].message, { issues: limitIssues })
-    const readiness = await resolveSubtaskReadiness(problem.id, 'EVOLVING')
+    const readiness = await resolveSubtaskReadiness(Number(problem.id), 'EVOLVING')
     const assignedSubtasks = [...new Set(assignments.map(item => Number(item.subtaskId)).filter(Number.isInteger))]
     const overrideReason = String(input.overrideReason || '').trim()
     for (const subtaskId of assignedSubtasks) {
@@ -545,8 +545,8 @@ export async function promoteDataGenerationJob(input: {
       problemId: problem.id,
       slot: 'EVOLVING',
       source: 'admin_edit',
-      sourceId: job.id,
-      requestedBy: input.user.userId,
+      sourceId: String(job.id),
+      requestedBy: String(input.user.userId),
       baseConfigText: evolving.judgeConfig,
       spec,
       expectedFencingToken: input.expectedEvolvingFencingToken,
@@ -569,11 +569,10 @@ export async function promoteDataGenerationJob(input: {
         if (String(input.overrideReason || '').trim()) {
           await tx.platformAuditLog.create({
             data: {
-              id: crypto.randomUUID(),
               actorUserId: input.user.userId,
               action: 'candidate_force_promoted',
               targetType: 'problem',
-              targetId: problem.id,
+              targetId: String(problem.id),
               metadata: {
                 reason: String(input.overrideReason).trim().slice(0, 1000),
                 slot: 'EVOLVING',

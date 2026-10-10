@@ -42,7 +42,7 @@ export class TeamService {
     return isPersonalContextForTeams(user) ? 'personal' : 'campus'
   }
 
-  private teamMatchesUserContext(team: { scope: string; organizationId?: string | null }, user: JwtPayload) {
+  private teamMatchesUserContext(team: { scope: string; organizationId?: number | null }, user: JwtPayload) {
     const scope = this.getScopeForUser(user)
     if (team.scope !== scope) return false
     if (scope === 'campus') {
@@ -51,7 +51,7 @@ export class TeamService {
     return team.organizationId == null
   }
 
-  async assertTeamScope(teamId: string, user: JwtPayload) {
+  async assertTeamScope(teamId: number, user: JwtPayload) {
     const team = await this.repo.findById(teamId)
     if (!team) {
       throw new Error('TEAM_NOT_FOUND')
@@ -65,7 +65,7 @@ export class TeamService {
   /**
    * 检查用户在团队中的角色
    */
-  async getMemberRole(teamId: string, user: JwtPayload): Promise<MemberRoleCheck> {
+  async getMemberRole(teamId: number, user: JwtPayload): Promise<MemberRoleCheck> {
     const userId = user.userId
     const userType = getMembershipType(user)
 
@@ -90,7 +90,7 @@ export class TeamService {
   /**
    * 检查用户是否是团队管理员（所有者或管理员）
    */
-  async isTeamAdmin(teamId: string, user: JwtPayload): Promise<TeamAdminCheck> {
+  async isTeamAdmin(teamId: number, user: JwtPayload): Promise<TeamAdminCheck> {
     const { role } = await this.getMemberRole(teamId, user)
     return {
       isOwner: role === 'owner',
@@ -101,7 +101,7 @@ export class TeamService {
   /**
    * 验证是否是团队成员
    */
-  async assertTeamMember(teamId: string, user: JwtPayload): Promise<{ memberId: string } | never> {
+  async assertTeamMember(teamId: number, user: JwtPayload): Promise<{ memberId: string } | never> {
     const { role, memberId } = await this.getMemberRole(teamId, user)
     if (!role) {
       throw new Error('NOT_MEMBER')
@@ -112,7 +112,7 @@ export class TeamService {
   /**
    * 验证是否是团队管理员
    */
-  async assertTeamAdmin(teamId: string, user: JwtPayload): Promise<void> {
+  async assertTeamAdmin(teamId: number, user: JwtPayload): Promise<void> {
     const { isAdmin } = await this.isTeamAdmin(teamId, user)
     if (!isAdmin) {
       throw new Error('NOT_ADMIN')
@@ -122,7 +122,7 @@ export class TeamService {
   /**
    * 验证是否是团队所有者
    */
-  async assertTeamOwner(teamId: string, user: JwtPayload): Promise<void> {
+  async assertTeamOwner(teamId: number, user: JwtPayload): Promise<void> {
     const { isOwner } = await this.isTeamAdmin(teamId, user)
     if (!isOwner) {
       throw new Error('NOT_OWNER')
@@ -134,7 +134,7 @@ export class TeamService {
   /**
    * 获取学校团队列表
    */
-  async getOrganizationTeams(organizationId: string, user: JwtPayload) {
+  async getOrganizationTeams(organizationId: number, user: JwtPayload) {
     if (this.getScopeForUser(user) !== 'campus' || !user.organizationId || user.organizationId !== organizationId) {
       throw new Error('TEAM_SCOPE_MISMATCH')
     }
@@ -144,7 +144,7 @@ export class TeamService {
     const ownerInfos = teams.map(team => {
       const owner = team.TeamMember[0]
       return owner ? { teamId: team.id, id: owner.userId, userType: owner.userType } : null
-    }).filter(Boolean) as Array<{ teamId: string; id: string; userType: string }>
+    }).filter(Boolean) as Array<{ teamId: number; id: number; userType: string }>
 
     const ownerDetails = await getMemberDetailsBatch(
       ownerInfos.map(owner => ({ userId: owner.id, userType: owner.userType as MemberType })),
@@ -160,7 +160,7 @@ export class TeamService {
 
       return {
         ...team,
-        owner: { id: owner?.userId || '', name: ownerName }
+        owner: { id: owner?.userId || 0, name: ownerName }
       }
     })
 
@@ -193,7 +193,7 @@ export class TeamService {
   /**
    * 获取学生的团队列表
    */
-  async getStudentTeams(studentId: string, user: JwtPayload) {
+  async getStudentTeams(studentId: number, user: JwtPayload) {
     const scope = this.getScopeForUser(user)
     const membershipType = getMembershipType(user)
     const memberRecords = await this.repo.findMembersByUser(studentId, membershipType, undefined, scope, scope === 'campus' ? user.organizationId : undefined)
@@ -206,7 +206,7 @@ export class TeamService {
     const teamMap = new Map(scopedTeams.map(t => [t!.id, t!]))
 
     // 批量加载所有者信息
-    const ownerInfos: Array<{ teamId: string; userId: string; userType: string }> = []
+    const ownerInfos: Array<{ teamId: number; userId: number; userType: string }> = []
     for (const team of scopedTeams) {
       const owner = team!.TeamMember.find(m => m.role === 'owner')
       if (owner) {
@@ -214,7 +214,7 @@ export class TeamService {
       }
     }
 
-    const ownerNameMap = new Map<string, string>()
+    const ownerNameMap = new Map<number, string>()
     await Promise.all(scopedTeams.map(async team => {
       const owner = team!.TeamMember.find(member => member.role === 'owner')
       if (!owner) return
@@ -236,7 +236,7 @@ export class TeamService {
 
       const teamWithInfo = {
         ...team,
-        owner: { id: owner?.userId || '', name: ownerName },
+        owner: { id: owner?.userId || 0, name: ownerName },
         memberRole: record.role,
         joinedAt: record.joinedAt
       }
@@ -274,7 +274,7 @@ export class TeamService {
    * 获取团队列表（教师用）
    */
   async getTeamList(params: {
-    organizationId?: string
+    organizationId?: number
     page: number
     pageSize: number
     skip: number
@@ -298,14 +298,14 @@ export class TeamService {
 
     // 构建过滤条件
     if (view === 'mine') {
-      if (!userId || userId === 'undefined' || userId === 'null') {
+      if (!userId || userId < 1) {
         return paginatedResponse([], 0, page, pageSize)
       }
 
       const myTeamIds = await this.repo.findUserTeamIds(userId, userType, 'active', scope, scope === 'campus' ? user.organizationId : undefined)
       where.id = { in: myTeamIds }
     } else if (view === 'managed') {
-      if (!userId || userId === 'undefined' || userId === 'null') return paginatedResponse([], 0, page, pageSize)
+      if (!userId || userId < 1) return paginatedResponse([], 0, page, pageSize)
       where.TeamMember = { some: { userId, userType, status: 'active', role: { in: ['owner', 'admin'] } } }
     } else if (scope === 'campus' && organizationId && !view) {
       // 学校团队页面：显示该学校的所有团队
@@ -313,7 +313,7 @@ export class TeamService {
       // 全部团队：只显示公有，且排除自己已加入的
       where.isPublic = true
 
-      if (userId && userId !== 'undefined' && userId !== 'null') {
+      if (userId && userId > 0) {
         const myTeamIds = await this.repo.findUserTeamIds(userId, userType, 'active', scope, scope === 'campus' ? user.organizationId : undefined)
         if (myTeamIds.length > 0) {
           where.id = { notIn: myTeamIds }
@@ -331,9 +331,9 @@ export class TeamService {
     const ownerInfos = allTeams.map(team => {
       const owner = team.TeamMember.find(m => m.role === 'owner')
       return owner ? { teamId: team.id, userId: owner.userId, userType: owner.userType } : null
-    }).filter(Boolean) as Array<{ teamId: string; userId: string; userType: string }>
+    }).filter(Boolean) as Array<{ teamId: number; userId: number; userType: string }>
 
-    const ownerNameMap = new Map<string, string>()
+    const ownerNameMap = new Map<number, string>()
     await Promise.all(allTeams.map(async team => {
       const owner = team.TeamMember.find(member => member.role === 'owner')
       if (!owner) return
@@ -353,7 +353,7 @@ export class TeamService {
 
       return {
         ...team,
-        owner: { id: owner?.userId || '', name: ownerName },
+        owner: { id: owner?.userId || 0, name: ownerName },
         _count: {
           members: team.TeamMember.length,
           admins: adminsCount,
@@ -373,7 +373,7 @@ export class TeamService {
   /**
    * 获取团队详情
    */
-  async getTeamDetail(teamId: string, user: JwtPayload) {
+  async getTeamDetail(teamId: number, user: JwtPayload) {
     const team = await this.assertTeamScope(teamId, user)
     const scope = team.scope as TeamScope
 
@@ -471,7 +471,7 @@ export class TeamService {
   /**
    * 更新团队基本信息
    */
-  async updateTeam(teamId: string, dto: UpdateTeamDTO, user: JwtPayload) {
+  async updateTeam(teamId: number, dto: UpdateTeamDTO, user: JwtPayload) {
     const team = await this.assertTeamScope(teamId, user)
     const { isOwner, isAdmin } = await this.isTeamAdmin(teamId, user)
     if (!isAdmin) {
@@ -498,13 +498,13 @@ export class TeamService {
       ? formatMemberForScope(ownerDetails, team.scope as TeamScope).name
       : '未知'
 
-    return transformTeamForFrontend({ ...updatedTeam, owner: { id: ownerMember?.userId || '', name: ownerName } })
+    return transformTeamForFrontend({ ...updatedTeam, owner: { id: ownerMember?.userId || 0, name: ownerName } })
   }
 
   /**
    * 更新团队公告
    */
-  async updateAnnouncement(teamId: string, announcement: string, user: JwtPayload) {
+  async updateAnnouncement(teamId: number, announcement: string, user: JwtPayload) {
     await this.assertTeamAdmin(teamId, user)
     return this.repo.update(teamId, { announcement })
   }
@@ -512,7 +512,7 @@ export class TeamService {
   /**
    * 删除团队
    */
-  async deleteTeam(teamId: string, user: JwtPayload) {
+  async deleteTeam(teamId: number, user: JwtPayload) {
     await this.assertTeamOwner(teamId, user)
 
     // 检查是否有其他成员
@@ -527,16 +527,16 @@ export class TeamService {
     const callerId = user.userId
     const callerType = getMembershipType(user)
     await this.repo.logOperation({
-      teamId,
-      operatorId: callerId,
+      teamId: String(teamId),
+      operatorId: String(callerId),
       operatorType: callerType as MemberType,
       action: 'team_delete'
     })
 
     logger.audit('team_delete', {
-      userId: user.userId,
+      userId: String(user.userId),
       action: 'team_delete',
-      target: teamId
+      target: String(teamId)
     })
   }
 
@@ -545,7 +545,7 @@ export class TeamService {
   /**
    * 邀请成员
    */
-  async inviteMembers(teamId: string, dto: InviteMembersDTO, user: JwtPayload) {
+  async inviteMembers(teamId: number, dto: InviteMembersDTO, user: JwtPayload) {
     await this.assertTeamAdmin(teamId, user)
 
     const team = await this.assertTeamScope(teamId, user)
@@ -559,7 +559,7 @@ export class TeamService {
       alreadyMember: []
     }
 
-    const targetMembers: Array<{ id: string; type: MemberType }> = []
+    const targetMembers: Array<{ id: number; type: MemberType }> = []
 
     // 处理统一的 members 参数
     if (dto.members && Array.isArray(dto.members)) {
@@ -599,7 +599,7 @@ export class TeamService {
             select: { memberRole: true }
           }) : null
           if (!membership || !['student', 'teacher', 'school_principal'].includes(membership.memberRole)) {
-            result.notSameSchool.push(trimmedUsername)
+            result.notFound.push(trimmedUsername)
             continue
           }
           targetMembers.push({ id: foundUser.id, type: membership.memberRole === 'student' ? 'student' : 'teacher' })
@@ -636,7 +636,7 @@ export class TeamService {
         userType: memberType,
         role: dto.role === 'admin' ? 'admin' : 'member',
         status: 'pending',
-        invitedBy
+        invitedBy: String(invitedBy)
       })
       await notificationService.createTeamInvitation({
         recipientId: memberId,
@@ -656,8 +656,8 @@ export class TeamService {
       const callerId = user.userId
       const callerType = getMembershipType(user)
       await this.repo.logOperation({
-        teamId,
-        operatorId: callerId,
+        teamId: String(teamId),
+        operatorId: String(callerId),
         operatorType: callerType as MemberType,
         action: 'invite_send',
         metadata: { invitedCount: result.invited.length, role: dto.role }
@@ -672,19 +672,19 @@ export class TeamService {
    * 用于团队导入等场景，支持批量操作
    */
   async addMembersDirectly(
-    teamId: string,
-    members: Array<{ id: string; type: MemberType }>,
+    teamId: number,
+    members: Array<{ id: number; type: MemberType }>,
     role: MemberRole = 'member',
     user: JwtPayload
-  ): Promise<{ added: string[]; alreadyMember: string[]; notSameSchool: string[] }> {
+  ): Promise<{ added: number[]; alreadyMember: number[]; notSameSchool: number[] }> {
     await this.assertTeamAdmin(teamId, user)
 
     const team = await this.assertTeamScope(teamId, user)
 
     const result = {
-      added: [] as string[],
-      alreadyMember: [] as string[],
-      notSameSchool: [] as string[]
+      added: [] as number[],
+      alreadyMember: [] as number[],
+      notSameSchool: [] as number[]
     }
 
     const existingMembers = await this.repo.findMembersByTeam(teamId)
@@ -702,8 +702,8 @@ export class TeamService {
 
     // 收集要创建的成员
     const membersToCreate: Array<{
-      teamId: string
-      userId: string
+      teamId: number
+      userId: number
       userType: MemberType
       role: MemberRole
       status: MemberStatus
@@ -739,7 +739,7 @@ export class TeamService {
         userType: memberType,
         role,
         status: 'active',
-        invitedBy: user.userId
+        invitedBy: String(user.userId)
       })
       result.added.push(memberId)
     }
@@ -754,8 +754,8 @@ export class TeamService {
       const callerId = user.userId
       const callerType = getMembershipType(user)
       await this.repo.logOperation({
-        teamId,
-        operatorId: callerId,
+        teamId: String(teamId),
+        operatorId: String(callerId),
         operatorType: callerType as MemberType,
         action: 'member_add',
         metadata: { addedCount: result.added.length, role, directAdd: true }
@@ -768,7 +768,7 @@ export class TeamService {
   /**
    * 移除成员
    */
-  async removeMember(teamId: string, memberId: string, memberType: MemberType | undefined, user: JwtPayload) {
+  async removeMember(teamId: number, memberId: string | number, memberType: MemberType | undefined, user: JwtPayload) {
     await this.assertTeamAdmin(teamId, user)
 
     let whereClause: Record<string, unknown>
@@ -794,11 +794,11 @@ export class TeamService {
     const callerId = user.userId
     const callerType = getMembershipType(user)
     await this.repo.logOperation({
-      teamId,
-      operatorId: callerId,
+      teamId: String(teamId),
+      operatorId: String(callerId),
       operatorType: callerType as MemberType,
       action: 'member_remove',
-      targetId: memberId,
+      targetId: String(memberId),
       targetType: memberType
     })
   }
@@ -808,7 +808,7 @@ export class TeamService {
   /**
    * 转移团队所有权
    */
-  async transferTeam(teamId: string, dto: TransferTeamDTO, user: JwtPayload) {
+  async transferTeam(teamId: number, dto: TransferTeamDTO, user: JwtPayload) {
     const callerId = user.userId
     const callerType = getMembershipType(user)
     await this.assertTeamScope(teamId, user)
@@ -892,11 +892,11 @@ export class TeamService {
       await tx.teamOperationLog.create({
         data: {
           id: crypto.randomUUID(),
-          teamId,
-          operatorId: callerId,
+          teamId: String(teamId),
+          operatorId: String(callerId),
           operatorType: callerType,
           action: 'ownership_transfer',
-          targetId: dto.newOwnerId,
+          targetId: String(dto.newOwnerId),
           targetType: dto.newOwnerType,
           oldValue: JSON.stringify({ oldOwnerId: callerId, oldOwnerType: callerType }),
           newValue: JSON.stringify({ newOwnerId: dto.newOwnerId, newOwnerType: dto.newOwnerType })
@@ -905,9 +905,9 @@ export class TeamService {
     })
 
     logger.audit('team_ownership_transfer', {
-      userId: user.userId,
+      userId: String(user.userId),
       action: 'ownership_transfer',
-      target: teamId,
+      target: String(teamId),
       metadata: { oldOwnerId: callerId, oldOwnerType: callerType, newOwnerId: dto.newOwnerId, newOwnerType: dto.newOwnerType }
     })
   }
@@ -917,7 +917,7 @@ export class TeamService {
   /**
    * 申请加入团队
    */
-  async joinRequest(teamId: string, dto: JoinRequestDTO, user: JwtPayload) {
+  async joinRequest(teamId: number, dto: JoinRequestDTO, user: JwtPayload) {
     const userId = user.userId
     const userType = getMembershipType(user)
 
@@ -971,7 +971,7 @@ export class TeamService {
   /**
    * 退出团队
    */
-  async leaveTeam(teamId: string, user: JwtPayload) {
+  async leaveTeam(teamId: number, user: JwtPayload) {
     const userId = user.userId
     const userType = getMembershipType(user)
 

@@ -24,7 +24,7 @@ function isGlobalAdmin(user: JwtPayload) {
   return user.accountRole === 'super_admin' || user.accountRole === 'platform_admin'
 }
 
-async function requireManageableProblem(user: JwtPayload, problemId: string) {
+async function requireManageableProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canModifyProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
@@ -37,28 +37,29 @@ function requireAiProvider() {
 }
 
 async function runMeteredAi<T extends { metadata: { model: string; usage?: { promptTokens: number; completionTokens: number; totalTokens: number }; cached?: boolean } }>(input: {
-  user: JwtPayload; problemId: string; statementId?: string; action: string; estimatedTokens: number; execute: () => Promise<T>
+  user: JwtPayload; problemId: number; statementId?: string; action: string; estimatedTokens: number; execute: () => Promise<T>
 }) {
-  const requestId = crypto.randomUUID()
   const reserved = Math.max(4096, Math.min(100_000, Math.ceil(input.estimatedTokens)))
-  await prisma.aiGenerationRequest.create({ data: {
-    id: requestId, userId: input.user.userId, problemId: input.problemId, statementId: input.statementId,
+  const createdRequest = await prisma.aiGenerationRequest.create({ data: {
+    userId: String(input.user.userId), problemId: String(input.problemId), statementId: input.statementId,
     action: input.action, model: process.env.DEEPSEEK_MODEL || 'deepseek-chat', status: 'pending_reservation',
-    reservedTokens: reserved, promptHash: crypto.createHash('sha256').update(`${input.action}:${input.problemId}:${input.statementId || ''}`).digest('hex'),
+    reservedTokens: reserved, promptHash: crypto.createHash('sha256').update(input.action + ':' + input.problemId + ':' + (input.statementId || '')).digest('hex'),
   } })
-  try { await reserveAiTokens({ requestId, userId: input.user.userId, amount: reserved, problemId: input.problemId, action: input.action }) }
+  const requestDbId = createdRequest.id
+  const requestId = String(requestDbId)
+  try { await reserveAiTokens({ requestId, userId: String(input.user.userId), amount: reserved, problemId: String(input.problemId), action: input.action }) }
   catch (error) {
-    await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'failed', errorMessage: error instanceof Error ? error.message : 'Token 预占失败', finishedAt: new Date() } })
+    await prisma.aiGenerationRequest.update({ where: { id: requestDbId }, data: { status: 'failed', errorMessage: error instanceof Error ? error.message : 'Token 预占失败', finishedAt: new Date() } })
     throw error
   }
-  await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'running', startedAt: new Date() } })
+  await prisma.aiGenerationRequest.update({ where: { id: requestDbId }, data: { status: 'running', startedAt: new Date() } })
   let finalized = false
   try {
     const result = await input.execute()
     const actual = result.metadata.cached ? 0 : result.metadata.usage?.totalTokens ?? reserved
-    await settleAiTokens({ requestId, userId: input.user.userId, reserved, actual })
+    await settleAiTokens({ requestId, userId: String(input.user.userId), reserved, actual })
     finalized = true
-    await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: {
+    await prisma.aiGenerationRequest.update({ where: { id: requestDbId }, data: {
       status: 'completed', promptTokens: result.metadata.usage?.promptTokens,
       completionTokens: result.metadata.usage?.completionTokens, totalTokens: result.metadata.usage?.totalTokens,
       finishedAt: new Date(), response: { cached: Boolean(result.metadata.cached) },
@@ -66,14 +67,14 @@ async function runMeteredAi<T extends { metadata: { model: string; usage?: { pro
     return { result, requestId, actual }
   } catch (error) {
     if (!finalized) {
-      await releaseAiTokens({ requestId, userId: input.user.userId, reserved, reason: 'DeepSeek 请求未返回可计费用量' }).catch(() => undefined)
+      await releaseAiTokens({ requestId, userId: String(input.user.userId), reserved, reason: 'DeepSeek 请求未返回可计费用量' }).catch(() => undefined)
     }
-    await prisma.aiGenerationRequest.update({ where: { id: requestId }, data: { status: 'failed', errorMessage: error instanceof Error ? error.message : 'AI 请求失败', finishedAt: new Date() } }).catch(() => undefined)
+    await prisma.aiGenerationRequest.update({ where: { id: requestDbId }, data: { status: 'failed', errorMessage: error instanceof Error ? error.message : 'AI 请求失败', finishedAt: new Date() } }).catch(() => undefined)
     throw error
   }
 }
 
-async function loadTranslationSource(problemId: string, statementId?: string) {
+async function loadTranslationSource(problemId: number, statementId?: string) {
   if (statementId) {
     const statement = await prisma.problemStatement.findFirst({
       where: { id: statementId, problemId },
@@ -91,7 +92,7 @@ async function loadTranslationSource(problemId: string, statementId?: string) {
   return statement
 }
 
-async function assertTranslationAvailable(problemId: string, targetLang: string) {
+async function assertTranslationAvailable(problemId: number, targetLang: string) {
   const existing = await prisma.problemStatement.findFirst({
     where: { problemId, type: 'statement', format: 'markdown', language: targetLang },
     select: { id: true },
@@ -111,7 +112,9 @@ export async function translateProblemStatement(input: {
   targetLang?: unknown
   statementId?: unknown
 }) {
-  await requireManageableProblem(input.user, input.problemId)
+  const problemId = Number(input.problemId)
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) fail(422, 'PROBLEM_ID_INVALID', '题目标识无效')
+  await requireManageableProblem(input.user, problemId)
   requireAiProvider()
   const targetLang = typeof input.targetLang === 'string' && input.targetLang.trim()
     ? input.targetLang.trim()
@@ -123,14 +126,14 @@ export async function translateProblemStatement(input: {
     ? input.statementId
     : undefined
   const admin = isGlobalAdmin(input.user)
-  if (!admin) await assertTranslationAvailable(input.problemId, targetLang)
-  const source = await loadTranslationSource(input.problemId, statementId)
+  if (!admin) await assertTranslationAvailable(problemId, targetLang)
+  const source = await loadTranslationSource(problemId, statementId)
   const content = source.content || ''
   if (!content.trim()) fail(400, 'STATEMENT_CONTENT_EMPTY', '题面内容为空')
   const sourceLang = source.language || 'zh'
 
   const { translateDocument } = await import('../../../lib/ai-translate')
-  const metered = await runMeteredAi({ user: input.user, problemId: input.problemId, statementId: source.id, action: 'translate', estimatedTokens: Math.ceil(content.length / 2) + 8192, execute: () => translateDocument({ text: content, sourceLang: sourceLang as any, targetLang: targetLang as any, temperature: 0.1 }) })
+  const metered = await runMeteredAi({ user: input.user, problemId, statementId: source.id, action: 'translate', estimatedTokens: Math.ceil(content.length / 2) + 8192, execute: () => translateDocument({ text: content, sourceLang: sourceLang as any, targetLang: targetLang as any, temperature: 0.1 }) })
   const result = metered.result
 
   const newStatement = await prisma.$transaction(async tx => {
@@ -138,7 +141,7 @@ export async function translateProblemStatement(input: {
     if (!admin) {
       const existing = await tx.problemStatement.findFirst({
         where: {
-          problemId: input.problemId,
+          problemId,
           type: 'statement',
           format: 'markdown',
           language: targetLang,
@@ -156,7 +159,7 @@ export async function translateProblemStatement(input: {
     const created = await tx.problemStatement.create({
       data: {
         id: crypto.randomUUID(),
-        problemId: input.problemId,
+        problemId,
         type: 'statement',
         format: 'markdown',
         language: targetLang,
@@ -166,9 +169,8 @@ export async function translateProblemStatement(input: {
     })
     await tx.aiUsageLog.create({
       data: {
-        id: crypto.randomUUID(),
-        userId: input.user.userId,
-        problemId: input.problemId,
+        userId: String(input.user.userId),
+        problemId: String(problemId),
         action: 'translate',
         sourceLang,
         targetLang,
@@ -193,7 +195,7 @@ export async function translateProblemStatement(input: {
   }
 }
 
-async function loadFormattingSource(problemId: string, statementId?: string) {
+async function loadFormattingSource(problemId: number, statementId?: string) {
   const statement = statementId
     ? await prisma.problemStatement.findFirst({
         where: { id: statementId, problemId, format: 'markdown' },
@@ -210,10 +212,10 @@ async function loadFormattingSource(problemId: string, statementId?: string) {
   return statement
 }
 
-async function assertFormatAvailable(problemId: string, statementId: string) {
+async function assertFormatAvailable(problemId: number, statementId: string) {
   const log = await prisma.aiUsageLog.findFirst({
     where: {
-      problemId,
+      problemId: String(problemId),
       action: 'format',
       status: 'success',
       statementId,
@@ -228,24 +230,26 @@ export async function formatProblemStatement(input: {
   problemId: string
   statementId?: unknown
 }) {
-  await requireManageableProblem(input.user, input.problemId)
+  const problemId = Number(input.problemId)
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) fail(422, 'PROBLEM_ID_INVALID', '题目标识无效')
+  await requireManageableProblem(input.user, problemId)
   requireAiProvider()
   const requestedStatementId = typeof input.statementId === 'string' && input.statementId
     ? input.statementId
     : undefined
-  const source = await loadFormattingSource(input.problemId, requestedStatementId)
+  const source = await loadFormattingSource(problemId, requestedStatementId)
   const admin = isGlobalAdmin(input.user)
-  if (!admin) await assertFormatAvailable(input.problemId, source.id)
+  if (!admin) await assertFormatAvailable(problemId, source.id)
 
   const { formatDocument } = await import('../../../lib/ai-translate')
-  const metered = await runMeteredAi({ user: input.user, problemId: input.problemId, statementId: source.id, action: 'format', estimatedTokens: Math.ceil(source.content!.length / 2) + 8192, execute: () => formatDocument(source.content!) })
+  const metered = await runMeteredAi({ user: input.user, problemId, statementId: source.id, action: 'format', estimatedTokens: Math.ceil(source.content!.length / 2) + 8192, execute: () => formatDocument(source.content!) })
   const result = metered.result
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-format:${input.problemId}:${source.id}`}, 0)) IS NULL AS locked`
     if (!admin) {
       const log = await tx.aiUsageLog.findFirst({
         where: {
-          problemId: input.problemId,
+          problemId: String(problemId),
           action: 'format',
           status: 'success',
           statementId: source.id,
@@ -262,9 +266,8 @@ export async function formatProblemStatement(input: {
     })
     await tx.aiUsageLog.create({
       data: {
-        id: crypto.randomUUID(),
-        userId: input.user.userId,
-        problemId: input.problemId,
+        userId: String(input.user.userId),
+        problemId: String(problemId),
         action: 'format',
         model: result.metadata.model,
         tokensUsed: metered.actual,
@@ -281,14 +284,16 @@ export async function formatProblemStatement(input: {
 }
 
 export async function getProblemAiUsage(user: JwtPayload, problemId: string) {
-  await requireManageableProblem(user, problemId)
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || numericProblemId <= 0) fail(422, 'PROBLEM_ID_INVALID', '题目标识无效')
+  await requireManageableProblem(user, numericProblemId)
   const [statements, formatLogs] = await Promise.all([
     prisma.problemStatement.findMany({
-      where: { problemId, type: 'statement', format: 'markdown' },
+      where: { problemId: numericProblemId, type: 'statement', format: 'markdown' },
       select: { id: true, language: true, content: true, createdAt: true },
     }),
     prisma.aiUsageLog.findMany({
-      where: { problemId, action: 'format', status: 'success' },
+      where: { problemId: String(numericProblemId), action: 'format', status: 'success' },
       select: { statementId: true },
     }),
   ])

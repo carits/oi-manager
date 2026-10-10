@@ -3,7 +3,7 @@ import type { WorkspaceSummary } from '@oi-manager/contracts'
 import { filterWorkspaces, isCurrentWorkspace, workspaceSubtitle, workspaceTitle } from './workspacePresentation'
 
 const personal = { type: 'personal', availableModules: ['overview'] } as WorkspaceSummary
-const organization = { type: 'organization', organizationId: 'org-a', organizationName: 'Example School', relationLabel: 'teacher', availableModules: ['overview'] } as WorkspaceSummary
+const organization = { type: 'organization', organizationId: 1, organizationName: 'Example School', organizationType: 'school', organizationMembershipId: 1, memberRole: 'teacher', relationType: 'employee', relationLabel: 'teacher', availableModules: ['overview'] } as WorkspaceSummary
 
 describe('workspace directory presentation', () => {
   it('uses the same titles and subtitles for a menu and the standalone chooser', () => {

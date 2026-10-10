@@ -206,13 +206,13 @@ export default function PlatformAdminUsersPage() {
                             查看
                           </a>
                           <Button variant="ghost"
-                            onClick={() => handleResetPassword(user.id, user.username)}
+                            onClick={() => handleResetPassword(String(user.id), user.username)}
                             className={unifiedStyles.u20}
                           >
                             重置密码
                           </Button>
                           <Button variant="text"
-                            onClick={() => handleToggleStatus(user.id, user.status, user.username)}
+                            onClick={() => handleToggleStatus(String(user.id), user.status, user.username)}
                             className={user.status === 'active' ? unifiedStyles.toggleDanger : unifiedStyles.toggleSuccess}
                           >
                             {user.status === 'active' ? '禁用' : '启用'}

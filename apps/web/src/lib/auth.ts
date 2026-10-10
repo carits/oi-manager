@@ -1,7 +1,7 @@
 // Browser authentication remains HttpOnly-cookie-only. These helpers store display preferences only.
 export type SidebarPreference = 'open' | 'closed'
 
-export function sidebarNavigationCookieName(userId: string): string {
+export function sidebarNavigationCookieName(userId: string | number): string {
   return `oi_sidebar_${encodeURIComponent(userId)}`
 }
 
@@ -9,13 +9,13 @@ export function parseSidebarNavigationPreference(value?: string | null): Sidebar
   return value === 'open' || value === 'closed' ? value : null
 }
 
-export function sidebarNavigationCookie(userId: string, open: boolean, secure: boolean): string {
+export function sidebarNavigationCookie(userId: string | number, open: boolean, secure: boolean): string {
   return `${sidebarNavigationCookieName(userId)}=${open ? 'open' : 'closed'}; Path=/; Max-Age=31536000; SameSite=Lax${secure ? '; Secure' : ''}`
 }
 
 // A user/device has one preference across personal and school workspaces.
 // The optional legacy arguments keep callers source-compatible; they no longer scope the preference.
-export function getSidebarNavigationPreference(userId: string, _role?: string, _context?: string): SidebarPreference | null {
+export function getSidebarNavigationPreference(userId: string | number, _role?: string, _context?: string | number): SidebarPreference | null {
   if (typeof document === 'undefined') return null
   const prefix = `${sidebarNavigationCookieName(userId)}=`
   try {
@@ -26,12 +26,12 @@ export function getSidebarNavigationPreference(userId: string, _role?: string, _
   }
 }
 
-export function getSidebarNavigationOpen(userId: string, role?: string, context?: string): boolean {
+export function getSidebarNavigationOpen(userId: string | number, role?: string, context?: string): boolean {
   return getSidebarNavigationPreference(userId, role, context) !== 'closed'
 }
 
 export function migrateLegacySidebarNavigationPreference(
-  userId: string,
+  userId: string | number,
   roles: Array<string | null | undefined>,
   contexts: Array<string | null | undefined>,
 ): SidebarPreference | null {
@@ -52,7 +52,7 @@ export function migrateLegacySidebarNavigationPreference(
   return migrated
 }
 
-export function setSidebarNavigationOpen(userId: string, _role: string, _context: string, open: boolean): void {
+export function setSidebarNavigationOpen(userId: string | number, _role: string, _context: string | number, open: boolean): void {
   if (typeof document === 'undefined') return
   try {
     document.cookie = sidebarNavigationCookie(userId, open, window.location.protocol === 'https:')

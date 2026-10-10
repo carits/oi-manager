@@ -14,7 +14,7 @@ import styles from './IdentityChooser.module.css'
 
 export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; unavailableReason?: string }) {
   const isGlobalAdmin = isGlobalAdministrator(user.accountRole)
-  const directory = useWorkspaceDirectory(user.userId, !isGlobalAdmin)
+  const directory = useWorkspaceDirectory(String(user.userId), !isGlobalAdmin)
   const workspaces = directory.data?.workspaces
   const [entering, setEntering] = useState<string | null>(null)
   const entered = useRef(false)
@@ -33,7 +33,7 @@ export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; u
   const enter = (workspace: WorkspaceSummary) => {
     if (entered.current) return
     entered.current = true
-    setEntering(workspace.organizationId || workspace.type)
+    setEntering(workspace.organizationId == null ? workspace.type : String(workspace.organizationId))
     window.location.assign(workspaceHref(workspace, 'overview'))
   }
   return <main className={styles.page}>

@@ -15,7 +15,7 @@ function percentile(values: number[], p: number) {
 }
 
 class TrainingMetrics {
-  private activeSessionIds = new Set<string>()
+  private activeSessionIds = new Set<number>()
   private stageTransitionTotal = 0
   private commandTotal = 0
   private commandFailureTotal = 0
@@ -24,7 +24,7 @@ class TrainingMetrics {
   private groupMoveTotal = 0
   private permissionLatency: LatencyWindow = { count: 0, totalMs: 0, maxMs: 0, samples: [] }
 
-  observeSession(sessionId: string, status: string) {
+  observeSession(sessionId: number, status: string) {
     if (['RUNNING', 'PAUSED'].includes(status)) this.activeSessionIds.add(sessionId)
     else this.activeSessionIds.delete(sessionId)
   }

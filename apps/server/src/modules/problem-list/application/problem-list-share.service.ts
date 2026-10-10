@@ -8,21 +8,21 @@ type AuthUser = NonNullable<Express.Request['user']>
 
 function fail(statusCode: number, message: string): never { throw new ProblemListApplicationError(statusCode, message) }
 
-async function ownedList(user: AuthUser, id: string) {
+async function ownedList(user: AuthUser, id: number) {
   const list = await prisma.problemList.findUnique({ where: { id } })
   const scope = getResourceScope(user)
   if (!list || list.scope !== scope) fail(404, '题单不存在')
   if (scope === 'campus' && (!user.organizationId || list.organizationId !== user.organizationId)) fail(404, '题单不存在')
   if (scope === 'personal' && list.organizationId !== null) fail(404, '题单不存在')
-  if (list.ownerId !== user.userId) fail(403, '只有创建者可以管理分享')
+  if (list.ownerId !== String(user.userId)) fail(403, '只有创建者可以管理分享')
   return list
 }
 
-export async function listProblemListShares(user: AuthUser, id: string) {
+export async function listProblemListShares(user: AuthUser, id: number) {
   if (await getProblemListPermission(id, user) !== 'admin') fail(403, '无权限管理分享')
   const shares = await prisma.problemListShare.findMany({ where: { problemListId: id }, orderBy: { createdAt: 'asc' } })
   return Promise.all(shares.map(async share => {
-    const target = await prisma.user.findUnique({ where: { id: share.targetId }, select: { username: true, avatar: true } })
+    const target = await prisma.user.findUnique({ where: { id: Number(share.targetId) }, select: { username: true, avatar: true } })
     return {
       ...share,
       targetName: target?.username || share.targetId,
@@ -32,7 +32,7 @@ export async function listProblemListShares(user: AuthUser, id: string) {
   }))
 }
 
-export async function listProblemListShareCandidates(user: AuthUser, id: string, query: any) {
+export async function listProblemListShareCandidates(user: AuthUser, id: number, query: any) {
   const list = await ownedList(user, id)
   const personal = isPersonalContext(user)
   const requestedType = typeof query.type === 'string' ? query.type : 'teacher'
@@ -47,7 +47,7 @@ export async function listProblemListShareCandidates(user: AuthUser, id: string,
   if (personal) {
     const users = await prisma.user.findMany({
       where: {
-        id: { notIn: [...excluded] }, status: 'active', PersonalProfile: { isNot: null },
+        id: { notIn: [...excluded].map(Number) }, status: 'active', PersonalProfile: { isNot: null },
         ...(keyword ? { username: { contains: keyword, mode: 'insensitive' as const } } : {}),
       },
       select: { id: true, username: true, avatar: true }, orderBy: { username: 'asc' }, take: 20,
@@ -61,7 +61,7 @@ export async function listProblemListShareCandidates(user: AuthUser, id: string,
     organizationId: list.organizationId,
     status: 'active',
     memberRole: type === 'teacher' ? { in: ['teacher', 'school_principal'] } : 'student',
-    userId: { notIn: [...excluded] },
+    userId: { notIn: [...excluded].map(Number) },
   }
   if (keyword) {
     where.OR = [
@@ -90,7 +90,7 @@ export async function listProblemListShareCandidates(user: AuthUser, id: string,
   }))
 }
 
-export async function upsertProblemListShare(user: AuthUser, id: string, body: any) {
+export async function upsertProblemListShare(user: AuthUser, id: number, body: any) {
   if (getMembershipType(user) === 'student' && !isPersonalContextForTeams(user)) {
     fail(403, '校园模式下学生不能管理题单分享')
   }
@@ -110,7 +110,7 @@ export async function upsertProblemListShare(user: AuthUser, id: string, body: a
   } else {
     const member = await prisma.organizationMembership.findFirst({
       where: {
-        organizationId: list.organizationId!, userId: targetId, status: 'active',
+        organizationId: list.organizationId!, userId: Number(targetId), status: 'active',
         memberRole: targetType === 'teacher' ? { in: ['teacher', 'school_principal'] } : 'student',
       },
       select: { id: true },
@@ -119,12 +119,12 @@ export async function upsertProblemListShare(user: AuthUser, id: string, body: a
   }
   return prisma.problemListShare.upsert({
     where: { problemListId_targetType_targetId: { problemListId: id, targetType, targetId } },
-    create: { id: crypto.randomUUID(), problemListId: id, targetType, targetId, permission, sharedBy: user.userId },
-    update: { permission, sharedBy: user.userId },
+    create: { id: crypto.randomUUID(), problemListId: id, targetType, targetId, permission, sharedBy: String(user.userId) },
+    update: { permission, sharedBy: String(user.userId) },
   })
 }
 
-export async function deleteProblemListShare(user: AuthUser, id: string, shareId: string) {
+export async function deleteProblemListShare(user: AuthUser, id: number, shareId: string) {
   await ownedList(user, id)
   const share = await prisma.problemListShare.findFirst({ where: { id: shareId, problemListId: id }, select: { id: true } })
   if (!share) fail(404, '分享记录不存在')

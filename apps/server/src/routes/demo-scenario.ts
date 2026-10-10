@@ -100,7 +100,7 @@ function allowed(req: AuthRequest, res: any) {
 }
 async function resources() {
   const users = await findDemoUsers(USERNAMES)
-  const trainings = await findDemoTrainings(TEAM_ID, PREFIX)
+  const trainings = await findDemoTrainings(Number(TEAM_ID), PREFIX)
   if (users.length !== 5 || trainings.length !== 9) throw new Error('赛时演示 V2 资源不完整，请先运行 API 创建脚本')
   return { users: USERNAMES.map(name => users.find(user => user.username === name)!), trainings }
 }
@@ -145,7 +145,7 @@ demoScenarioRouter.post('/v2/events', authenticate, asyncHandler(async (req: Aut
 
 async function v3Resources() {
   const users = await findDemoUsers(V3_USERNAMES)
-  const trainings = await findDemoTrainings(V3_TEAM_ID, V3_PREFIX)
+  const trainings = await findDemoTrainings(Number(V3_TEAM_ID), V3_PREFIX)
   if (users.length !== 8 || trainings.length !== 3) throw new Error('赛时演示 V3 资源不完整，请先运行 API 创建脚本')
   return { users: V3_USERNAMES.map(name => users.find(user => user.username === name)!), trainings }
 }

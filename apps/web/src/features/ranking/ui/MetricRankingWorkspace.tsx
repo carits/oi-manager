@@ -154,7 +154,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
         onRetry={() => void fetchRankings()}
         emptyText={query || grade ? '没有符合筛选条件的排名数据' : isContribution ? '暂无贡献记录' : `暂无${valueLabel}排名数据`}
         caption={`${scope === 'campus' ? '校内' : '个人'}${valueLabel}排行榜`}
-        isCurrentRow={row => row.userId === currentUserId || row.id === currentUserId}
+        isCurrentRow={row => String(row.userId) === String(currentUserId) || String(row.id) === String(currentUserId)}
         columns={[
           {
             key: 'rank',
@@ -187,7 +187,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
                   name={scope === 'campus' ? row.name : undefined}
                   username={row.username}
                   showUsername={scope === 'campus'}
-                  currentSuffix={row.userId === currentUserId || row.id === currentUserId ? '（我）' : ''}
+                  currentSuffix={String(row.userId) === String(currentUserId) || String(row.id) === String(currentUserId) ? '（我）' : ''}
                 />
               </span>
             )

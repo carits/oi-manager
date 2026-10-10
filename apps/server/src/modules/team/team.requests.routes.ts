@@ -24,7 +24,7 @@ teamRequestsRouter.post('/:id/join-request', authenticate, asyncHandler(async (r
   const { message } = parseContractBody(TeamContracts.joinRequest, req.body)
   const user = (req as any).user!
 
-  const result = await teamService.joinRequest(id, { message }, user)
+  const result = await teamService.joinRequest(Number(id), { message }, user)
   sendContractData(res, TeamContracts.joinRequest, result)
 }))
 
@@ -34,11 +34,11 @@ teamRequestsRouter.get('/:id/join-requests', authenticate, asyncHandler(async (r
   const { id } = req.params
   const user = (req as any).user!
 
-  const { isAdmin } = await teamService.isTeamAdmin(id, user)
+  const { isAdmin } = await teamService.isTeamAdmin(Number(id), user)
   if (!isAdmin) {
     return res.status(403).json({ success: false, message: '无权查看' })
   }
-  const team = await teamService.assertTeamScope(id, user)
+  const team = await teamService.assertTeamScope(Number(id), user)
 
   // 查询所有待处理的申请（TeamMember status=pending, invitedBy=null）
   const pendingMembers = await listPendingJoinMembers(id)

@@ -1,11 +1,11 @@
 import { prisma } from '../../prisma'
 import { hasOrganizationCapability, hasTeamCapability, resolveOrganizationAuthorization } from '../authorization/capabilities'
 
-export function isTeamAdmin(userId: string, teamId: string): Promise<boolean> {
+export function isTeamAdmin(userId: number, teamId: number): Promise<boolean> {
   return hasTeamCapability(userId, teamId, 'contest.manage')
 }
 
-export async function isTeamMember(userId: string, teamId: string): Promise<boolean> {
+export async function isTeamMember(userId: number, teamId: number): Promise<boolean> {
   const [user, team, membership] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
     prisma.team.findUnique({ where: { id: teamId }, select: { scope: true } }),
@@ -15,11 +15,11 @@ export async function isTeamMember(userId: string, teamId: string): Promise<bool
   return Boolean(membership)
 }
 
-export function isOrganizationContestAdmin(userId: string, organizationId: string, createdBy?: string): Promise<boolean> {
+export function isOrganizationContestAdmin(userId: number, organizationId: number, createdBy?: number): Promise<boolean> {
   return hasOrganizationCapability(userId, organizationId, 'contest.manage', { resourceCreatedByUserId: createdBy })
 }
 
-export async function isOrganizationMember(userId: string, organizationId: string): Promise<boolean> {
+export async function isOrganizationMember(userId: number, organizationId: number): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
   if (!user) return false
   if (['super_admin', 'platform_admin'].includes(user.role)) return true
