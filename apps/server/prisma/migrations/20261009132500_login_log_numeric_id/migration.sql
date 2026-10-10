@@ -1,5 +1,12 @@
 BEGIN;
 
+-- 生产首次进入数字 ID 迁移时，先为现有登录审计记录生成稳定映射。
+-- 映射按旧文本 ID 排序，重复执行不会覆盖已有结果。
+INSERT INTO "ResourceIdMigrationMap" ("modelName", "oldId", "newId")
+SELECT 'LoginLog', "id", ROW_NUMBER() OVER (ORDER BY "id")
+FROM "LoginLog"
+ON CONFLICT ("modelName", "oldId") DO NOTHING;
+
 DO $check$
 BEGIN
   IF (SELECT COUNT(*) FROM "LoginLog") <> (
