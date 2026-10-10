@@ -42,7 +42,7 @@ export const ContributionSummarySchema = z.object({
 export type ContributionSummary = z.infer<typeof ContributionSummarySchema>
 
 export const ContributionRankingRowSchema = z.object({
-  id: z.string(), userId: z.string(), username: z.string(), avatar: z.string().nullable(), contributionScore: z.number().int().nonnegative(),
+  id: z.number().int().positive(), userId: z.number().int().positive(), username: z.string(), avatar: z.string().nullable(), contributionScore: z.number().int().nonnegative(),
 })
 
 const EventPageSchema = paginatedDataSchema(ContributionEventSchema)

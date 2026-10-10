@@ -173,7 +173,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
             render: row => (
               <span className={styles.identity}>
                 <UserIdentityLink
-                  id={scope === 'campus' ? row.userId || row.id : row.id}
+                  id={String(scope === 'campus' ? row.userId || row.id : row.id)}
                   userType={scope === 'campus' ? 'student' : 'user'}
                   name={scope === 'campus' ? row.name : undefined}
                   username={row.username}
@@ -182,7 +182,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
                   size={32}
                 />
                 <UserIdentityLink
-                  id={scope === 'campus' ? row.userId || row.id : row.id}
+                  id={String(scope === 'campus' ? row.userId || row.id : row.id)}
                   userType={scope === 'campus' ? 'student' : 'user'}
                   name={scope === 'campus' ? row.name : undefined}
                   username={row.username}
