@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 7 |
-| Referenced environment keys | 515 |
+| Referenced environment keys | 526 |
 
 ## HTTP 适配器归属
 
@@ -448,6 +448,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSIGNMENT_TEST_SCHEMA`
 - `ASSIGNMENT_TEST_SCOPE`
 - `AUDIT_DIR`
+- `BACKEND_URL`
 - `BACKGROUND_WORKER_LOCK_NAME`
 - `BACKUP_DIR`
 - `BACKUP_FILE`
@@ -572,6 +573,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FIXTURE_PID`
 - `FRONTEND_URL`
 - `GITHUB_BASE_SHA`
+- `GITHUB_EVENT_NAME`
+- `GITHUB_REF`
+- `GITHUB_REPOSITORY`
+- `GITHUB_RUN_ATTEMPT`
+- `GITHUB_RUN_ID`
+- `GITHUB_SHA`
 - `GITHUB_STEP_SUMMARY`
 - `GO_JUDGE_NAME`
 - `GREEN_PID`
@@ -582,6 +589,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `HOME`
 - `HOOK`
 - `HOST_LABEL`
+- `I`
 - `INCIDENT_ASSET_DIR`
 - `INCIDENT_BACKUP_DIR`
 - `INCIDENT_CAPTURE_COMMAND`
@@ -723,6 +731,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `NETWORK_AUDIT_INPUT_FILE`
 - `NETWORK_EXPOSURE_CHECK`
 - `NETWORK_PUBLIC_PORTS`
+- `NEXT_PUBLIC_API_URL`
 - `NGINX_DIR`
 - `NODE_ENV`
 - `OI_API_BASE`
@@ -739,6 +748,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPERATIONS_REMOVE_CRON`
 - `OPERATIONS_SERVICE_GROUP`
 - `OPERATIONS_SERVICE_USER`
+- `OPS_BACKGROUND_STATE_ROOT`
+- `OPS_RUNTIME_INSTANCE`
 - `OTHER_KEY`
 - `OUTPUT`
 - `PASSWORD_OPERATION_MAX`
