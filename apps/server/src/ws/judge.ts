@@ -354,7 +354,7 @@ class JudgeConsumer {
           reason: `Task construction failed: ${e.message}`,
         }).catch(() => undefined)
       }
-      logger.error('fetch_task_error', e, {
+      logger.error('fetch_task_error', new Error(e instanceof Error ? e.name + ': ' + e.message : JSON.stringify(e)), {
         action: 'judge_consumer',
         metadata: { judgeId: this.judgeId }
       })
@@ -648,7 +648,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
   replicaTimer = setInterval(() => {
     if (replicaDispatching) return
     replicaDispatching = true
-    void dispatchReplicaPlans().catch(error => logger.error('judge_replica_dispatch_failed', { action: 'judge_replica', metadata: { message: error instanceof Error ? error.message : 'replica dispatch failed' } })).finally(() => { replicaDispatching = false })
+    void dispatchReplicaPlans().catch(error => logger.error('judge_replica_dispatch_failed', error instanceof Error ? error : new Error(String(error)), { action: 'judge_replica', metadata: {} })).finally(() => { replicaDispatching = false })
   }, 30_000)
   replicaTimer.unref()
   logger.info('judge_ws_started', {
@@ -915,7 +915,7 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
     judge.consumer = consumer
     consumer.consuming = true
     void consumer.consume().catch(error => {
-      logger.error('judge_consumer_failed', error, { metadata: { judgeId } })
+      logger.error('judge_consumer_failed', new Error(error instanceof Error ? error.name + ': ' + error.message : JSON.stringify(error)), { metadata: { judgeId } })
       ws.close(1011, 'Judge consumer unavailable')
     })
   }

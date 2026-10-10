@@ -1,11 +1,20 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-11
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
 # 当前状态
+
+## 2026-10-11 全库资源 ID 数字化迁移完成
+
+- 已在维护窗口完成全库资源主键及关联字段数字化迁移；本次审计实际覆盖 110 个候选模型、410 个数字化字段和 386 个受影响外键。ResourceIdMigrationMap 保留 388,943 条旧 UUID 到新数字 ID 的永久审计映射。
+- 隔离库迁移演练、结构校验、关系完整性校验、Prisma Client 生成和 Server/Web 构建均通过；生产数据库迁移已标记完成，prisma migrate status 为 up to date。迁移前备份保留为 oi_manager_numeric_backup_20261011。
+- 题库、个人概览、组织、提交、训练、作业、博客、Rating、Carits、聊天和通知核心接口认证扫描均返回 200；本轮核心 GET/POST 探针没有 5xx，未发现 Prisma 类型转换或外键错误。
+- Judge 运行时已统一将历史数据集清单中的旧 Problem UUID 通过 ResourceIdMigrationMap 在内存中解析为数字 ID，未改写清单文件或复制测试数据；执行队列、候选评估和副本派发在重启后的观察周期内无类型错误。
+- 当前线上 Server、API Router、Worker、Executor、Judge 和 Web 均为 active。旧 UUID 不再作为新的业务资源 ID 使用，外部平台题号、远程提交编号和业务自然键保持字符串。
+
 
 ## 2026-10-08 V3 正式结构迁移完成（应用尚未切换）
 

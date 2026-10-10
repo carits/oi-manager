@@ -216,7 +216,13 @@ export async function readDatasetManifest(manifestHash: string) {
   const root = path.join(process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata'), '.dataset-manifests')
   const manifest = JSON.parse(await fs.readFile(path.join(root, manifestHash + '.json'), 'utf8')) as JudgeDatasetManifest
   if (manifest.manifestHash !== manifestHash || !await verifyJudgeDatasetManifest(manifest)) throw new Error('DATASET_MANIFEST_INVALID')
-  return manifest
+  if (/^[0-9]+$/.test(manifest.problemId)) return manifest
+  const mapping = await prisma.resourceIdMigrationMap.findUnique({
+    where: { modelName_oldId: { modelName: 'Problem', oldId: manifest.problemId } },
+    select: { newId: true },
+  })
+  if (!mapping) throw new Error('DATASET_PROBLEM_ID_MAPPING_MISSING')
+  return { ...manifest, problemId: mapping.newId.toString() }
 }
 
 export async function reconcileReplicaInventory(judgeId: string, connectionId: string, payload: unknown) {
