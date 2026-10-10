@@ -366,15 +366,15 @@ export function PlatformProblemManagementPage() {
                     </TableCell>
                     {showPlatform && <TableCell className={unifiedStyles.u9}>{source}</TableCell>}
                     <TableCell>{problem.status === 'published' ? '已发布' : problem.status === 'draft' ? '草稿' : problem.status === 'archived' ? '已归档' : '状态待确认'}</TableCell>
-                    <TableCell><Button variant="ghost" onClick={() => router.push(problemManagementHref('/platform-admin', problem.id, { section: 'publish', focus: 'checks' }))}>{problem.judgeReadiness === 'ready' ? '已就绪' : problem.judgeReadiness === 'pending' ? '等待数据更新' : problem.judgeReadiness === 'not_ready' ? '条件未齐全' : problem.judgeConfigurationPresent ? '检查就绪情况' : '尚未配置'}</Button></TableCell>
+                    <TableCell><Button variant="ghost" onClick={() => router.push(problemManagementHref('/platform-admin', String(problem.id), { section: 'publish', focus: 'checks' }))}>{problem.judgeReadiness === 'ready' ? '已就绪' : problem.judgeReadiness === 'pending' ? '等待数据更新' : problem.judgeReadiness === 'not_ready' ? '条件未齐全' : problem.judgeConfigurationPresent ? '检查就绪情况' : '尚未配置'}</Button></TableCell>
                     <TableCell className={unifiedStyles.u7}>
                       <div className={unifiedStyles.u10}>
                         <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${problem.id}`)}>查看</Button>
-                        <Button variant="secondary" size="sm" onClick={() => router.push(problemManagementHref('/platform-admin', problem.id, { returnTo: '/platform-admin/problems?tab=public' }))}>编辑</Button>
+                        <Button variant="secondary" size="sm" onClick={() => router.push(problemManagementHref('/platform-admin', String(problem.id), { returnTo: '/platform-admin/problems?tab=public' }))}>编辑</Button>
                         {showRefetch && problem.ojBindings && (
                           <Button variant="primary" size="sm" onClick={() => handleRefetchProblem(problem)}>重新拉取</Button>
                         )}
-                        <Button variant="danger" size="sm" onClick={() => handleDeleteProblem(problem.id)}>归档</Button>
+                        <Button variant="danger" size="sm" onClick={() => handleDeleteProblem(String(problem.id))}>归档</Button>
                       </div>
                     </TableCell>
                   </TableRow>
