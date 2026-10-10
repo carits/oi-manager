@@ -112,11 +112,11 @@ export default function PersonalOrganizationsPage() {
     setSubmitting(true)
     const response = form.requestedRole === 'student'
       ? await createOrganizationJoinApplication({
-        organizationId: selected.id, requestedRole: 'student', requestedRelationType: form.requestedRelationType as 'enrolled' | 'preselected',
+        organizationId: String(selected.id), requestedRole: 'student', requestedRelationType: form.requestedRelationType as 'enrolled' | 'preselected',
         realName: form.realName, message: form.message, profileData: { enrollmentYear: Number(form.enrollmentYear) || null },
       })
       : await createOrganizationJoinApplication({
-        organizationId: selected.id, requestedRole: 'teacher', requestedRelationType: form.requestedRelationType as 'employee' | 'external_coach',
+        organizationId: String(selected.id), requestedRole: 'teacher', requestedRelationType: form.requestedRelationType as 'employee' | 'external_coach',
         realName: form.realName, message: form.message, profileData: { title: form.title },
       })
     setSubmitting(false)

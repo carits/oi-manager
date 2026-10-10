@@ -356,7 +356,7 @@ class JudgeConsumer {
       }
       logger.error('fetch_task_error', {
         action: 'judge_consumer',
-        metadata: { judgeId: this.judgeId, error: e.message }
+        metadata: { judgeId: this.judgeId, error: e instanceof Error ? e.stack ?? e.message : JSON.stringify(e) }
       })
       return null
     }
@@ -915,7 +915,7 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
     judge.consumer = consumer
     consumer.consuming = true
     void consumer.consume().catch(error => {
-      logger.error('judge_consumer_failed', { metadata: { judgeId, error: String(error) } })
+      logger.error('judge_consumer_failed', { metadata: { judgeId, error: error instanceof Error ? error.stack ?? error.message : JSON.stringify(error) } })
       ws.close(1011, 'Judge consumer unavailable')
     })
   }

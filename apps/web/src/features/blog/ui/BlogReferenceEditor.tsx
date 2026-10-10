@@ -15,7 +15,7 @@ import {
 } from '../model/blog-contract'
 import styles from './BlogWorkspace.module.css'
 
-type ProblemOption = { id: string; problemId: string; title: string; platform: string }
+type ProblemOption = { id: number; problemId: string; title: string; platform: string }
 
 function ProblemReferencePicker({ reference, update }: { reference: BlogDraftReference; update: (patch: Partial<BlogDraftReference>) => void }) {
   const [problems, setProblems] = useState<ProblemOption[]>([])
@@ -23,10 +23,13 @@ function ProblemReferencePicker({ reference, update }: { reference: BlogDraftRef
     void Promise.all([
       listProblems({ library: 'platform', page: 1, pageSize: 100 }),
       listProblems({ library: 'school', page: 1, pageSize: 100 }).catch(() => ({ data: [] as ProblemOption[] })),
-    ]).then(results => setProblems(Array.from(new Map(results.flatMap(result => result.data).map(item => [item.id, item])).values())))
+    ]).then(results => {
+      const items = results.flatMap(result => result.data as unknown as ProblemOption[])
+      setProblems(Array.from(new Map(items.map(item => [item.id, item])).values()))
+    })
   }, [])
   return <>
-    <FormField label="题目" required><Select value={reference.problemId || ''} onChange={event => update({ problemId: event.target.value })}><option value="">搜索结果中选择题目</option>{problems.map(problem => <option value={problem.id} key={problem.id}>{ojPlatformDisplayName(problem.platform)} · {problem.problemId} · {problem.title}</option>)}</Select></FormField>
+    <FormField label="题目" required><Select value={reference.problemId || ''} onChange={event => update({ problemId: event.target.value })}><option value="">搜索结果中选择题目</option>{problems.map(problem => <option value={String(problem.id)} key={problem.id}>{ojPlatformDisplayName(problem.platform)} · {problem.problemId} · {problem.title}</option>)}</Select></FormField>
   </>
 }
 
