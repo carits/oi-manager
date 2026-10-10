@@ -354,9 +354,9 @@ class JudgeConsumer {
           reason: `Task construction failed: ${e.message}`,
         }).catch(() => undefined)
       }
-      logger.error('fetch_task_error', {
+      logger.error('fetch_task_error', e, {
         action: 'judge_consumer',
-        metadata: { judgeId: this.judgeId, error: e instanceof Error ? e.stack ?? e.message : JSON.stringify(e) }
+        metadata: { judgeId: this.judgeId }
       })
       return null
     }
@@ -915,7 +915,7 @@ async function handleStart(ws: WebSocket, payload: { concurrency?: number; judge
     judge.consumer = consumer
     consumer.consuming = true
     void consumer.consume().catch(error => {
-      logger.error('judge_consumer_failed', { metadata: { judgeId, error: error instanceof Error ? error.stack ?? error.message : JSON.stringify(error) } })
+      logger.error('judge_consumer_failed', error, { metadata: { judgeId } })
       ws.close(1011, 'Judge consumer unavailable')
     })
   }

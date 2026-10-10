@@ -92,7 +92,7 @@ export function executionHomePredicate(input: {
   return Prisma.sql`
     AND EXISTS (
       SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
-      WHERE home."problemId" = ${input.problem} AND home."judgeId" = ${input.judgeId}
+      WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
         AND node.connected AND node.enabled AND NOT node.draining
         AND node."connectionId" = ${session.connectionId} AND node."processBootId" = ${session.processBootId}
         AND node."reportedConnectionId" = node."connectionId"
