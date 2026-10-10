@@ -111,14 +111,14 @@ export const ContestRatingContracts = {
 } as const
 
 export const RatingLeaderboardRowSchema = z.object({
-  id: z.string(), userId: z.string(), username: z.string(), avatar: z.string().nullable().optional(),
+  id: z.number().int().positive(), userId: z.number().int().positive(), username: z.string(), avatar: z.string().nullable().optional(),
   rating: z.number(), rank: z.number().int().positive().nullable(),
 })
 
 export const RatingLeaderboardSchema = paginatedDataSchema(RatingLeaderboardRowSchema).extend({
   track: RankingTrackSchema,
   scope: z.enum(['GLOBAL', 'ORGANIZATION']),
-  organizationId: z.string().nullable().optional(),
+  organizationId: z.number().int().positive().nullable().optional(),
 })
 
 const LeaderboardQuerySchema = PaginationQuerySchema.extend({

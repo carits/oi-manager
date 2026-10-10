@@ -11,8 +11,8 @@ export const RankingQuerySchema = PaginationQuerySchema.extend({
 })
 
 export const RankingRowSchema = z.object({
-  id: z.string(),
-  userId: z.string().optional(),
+  id: z.number().int().positive(),
+  userId: z.number().int().positive().optional(),
   name: z.string().optional(),
   username: z.string(),
   avatar: z.string().nullable().optional(),
