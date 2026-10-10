@@ -12,7 +12,7 @@ export const OrganizationRelationshipSchema = z.object({
 }).passthrough()
 
 export const OrganizationDirectoryItemSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
   type: z.literal('school').optional(),
