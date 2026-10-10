@@ -63,7 +63,7 @@ export function TeamHeader({
 
     setUploadingAvatar(true)
     try {
-      const result = await uploadTeamAvatar(team.id, file)
+      const result = await uploadTeamAvatar(String(team.id), file)
       if (result.ok) {
         onAvatarUpdate?.(result.data.avatar)
       } else {

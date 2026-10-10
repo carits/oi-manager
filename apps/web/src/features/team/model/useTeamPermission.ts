@@ -45,17 +45,17 @@ export interface TeamPermission {
  */
 export interface TeamForPermission {
   owner?: {
-    id: string
+    id: string | number
     type?: string  // 'teacher' | 'student' but from API can be string
   } | null
   ownerType?: string  // 兼容旧格式 'teacher' | 'student'
   admins?: Array<{
-    id: string
+    id: string | number | number
     adminType?: string
     type?: string
   }>
-  teachers?: Array<{ id: string }>
-  students?: Array<{ id: string }>
+  teachers?: Array<{ id: string | number }>
+  students?: Array<{ id: string | number }>
 }
 
 /**
@@ -92,20 +92,20 @@ export function useTeamPermission(
 
     // 检查是否是所有者
     const ownerType = team.owner?.type || team.ownerType
-    const isOwner = ownerType === userType && team.owner?.id === userId
+    const isOwner = ownerType === userType && String(team.owner?.id) === String(userId)
 
     // 检查是否是管理员
     const isAdminMember = team.admins?.some(a =>
-      a.id === userId && (a.adminType === userType || a.type === userType)
+      String(a.id) === String(userId) && (a.adminType === userType || a.type === userType)
     ) || false
     const isAdmin = isOwner || isAdminMember
 
     // 检查是否是普通成员
     let isRegularMember = false
     if (userType === 'teacher') {
-      isRegularMember = team.teachers?.some(t => t.id === userId) || false
+      isRegularMember = team.teachers?.some(t => String(t.id) === String(userId)) || false
     } else {
-      isRegularMember = team.students?.some(s => s.id === userId) || false
+      isRegularMember = team.students?.some(s => String(s.id) === String(userId)) || false
     }
     const isMember = isAdmin || isRegularMember
 

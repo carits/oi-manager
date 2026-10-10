@@ -31,13 +31,13 @@ export default function PersonalTeamsPage() {
   }, sessionKey)
 
   const teams: TeamItem[] = (resource.data?.data || []).map((team: Team) => ({
-    id: team.id,
+    id: String(team.id),
     name: team.name,
     avatar: team.avatar,
     description: team.description,
     isPublic: team.isPublic,
     school: null,
-    owner: team.owner,
+    owner: team.owner ? { ...team.owner, id: String(team.owner.id) } : null,
     _count: team._count,
   }))
 

@@ -88,11 +88,11 @@ export function TeamMemberList({
 }: TeamMemberListProps) {
   const canRemove = permission.canRemove
   const canTransfer = permission.canTransfer
-  const ownerId = team.owner?.id
+  const ownerId = team.owner?.id == null ? undefined : String(team.owner.id)
   const canSetAdmin = permission.isOwner
 
   const owner: MemberView | null = team.owner ? {
-    id: team.owner.id,
+    id: String(team.owner.id),
     name: team.owner.name || '未知',
     username: team.owner.username,
     avatar: team.owner.avatar,
@@ -102,7 +102,7 @@ export function TeamMemberList({
   const admins: MemberView[] = (team.admins || [])
     .filter(admin => admin.id !== ownerId)
     .map(admin => ({
-      id: admin.id,
+      id: String(admin.id),
       name: admin.name,
       username: admin.username,
       avatar: admin.avatar,
@@ -116,7 +116,7 @@ export function TeamMemberList({
     const isOwner = teacher.id === ownerId && (team.owner?.type === 'teacher' || team.ownerType === 'teacher')
     if (!isAdmin && !isOwner) {
       members.push({
-        id: teacher.id,
+        id: String(teacher.id),
         name: teacher.name,
         username: teacher.username,
         avatar: teacher.avatar,
@@ -131,7 +131,7 @@ export function TeamMemberList({
     const isOwner = student.id === ownerId && (team.owner?.type === 'student' || team.ownerType === 'student')
     if (!isAdmin && !isOwner) {
       members.push({
-        id: student.id,
+        id: String(student.id),
         name: student.name,
         username: student.username,
         avatar: student.avatar,
