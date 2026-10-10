@@ -192,7 +192,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
           SELECT 1 FROM "ProblemTestSetReplica" replica
           JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
           WHERE replica."judgeId" = ${judgeId}
-            AND replica."problemId" = submission."problemInternalId"
+            AND replica."problemId" = submission."problemInternalId"::integer
             AND replica.slot = run."testSetSlot"
             AND replica."manifestHash" = run."testSetManifestHash"
             AND replica.status = 'READY' AND replica."heartbeatAt" >= ${replicaFreshAfter()}

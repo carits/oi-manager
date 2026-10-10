@@ -1,14 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-11
 source_of_truth: Git history
 ---
 
-## 2026-10-09 全库数字 ID 迁移候选（开发中，未部署）
+## 2026-10-11 全库资源 ID 数字化迁移完成并上线
 
-- 在隔离库演练以原 `Contest.publicId` 作为数字主键，保留比赛、提交与 Rating 历史，不重新评测；Server、Web 和共享 Contract 的比赛身份已按数字 ID 调整。
-- 旧比赛字符串地址改为鉴权后 410，非法数字为 400；候选尚未执行正式迁移，也未合并或部署。其他资源 ID、Judge 数据目录与协议仍待整体验收和一次性切换。
+- 完成一次性全库资源 ID 迁移，实际审计覆盖 110 个候选模型、410 个数字化字段和 386 个外键，ResourceIdMigrationMap 保留 388,943 条永久审计映射；不删除、不重建任何业务数据。
+- 隔离库完整演练、迁移后结构与关系校验、Prisma Client 生成、Server/Web 构建和生产迁移状态检查通过；生产备份为 oi_manager_numeric_backup_20261011。
+- 修复 Problem、Organization、Blog 引用及 Judge/质量评估 SQL 中的 UUID/Int 混用。历史数据集清单保持原文件和哈希，仅在 Judge 运行时通过映射解析为数字 Problem ID。
+- 题库、个人概览、提交、训练、作业、博客、Rating、Carits、聊天和通知核心接口扫描无 5xx；Server、API Router、Worker、Executor、Judge、Web 重启后均正常运行。
 
 ## 2026-10-09 Ops 准确发布与运行身份候选
 

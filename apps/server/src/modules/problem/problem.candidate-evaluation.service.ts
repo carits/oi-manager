@@ -137,7 +137,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
           ON replica."problemId" = slot."problemId" AND replica.slot = slot.slot
           AND replica."manifestHash" = slot."datasetManifestHash"
         JOIN "JudgeNode" node ON node."judgeId" = replica."judgeId"
-        WHERE slot."problemId" = run."problemId" AND slot.slot = 'EVOLVING'
+        WHERE slot."problemId" = run."problemId"::integer AND slot.slot = 'EVOLVING'
           AND slot."writerGateClosed" = false
           AND replica."judgeId" = ${judgeId} AND replica.status = 'READY'
           AND replica."heartbeatAt" >= ${replicaFreshAfter()}
@@ -149,7 +149,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
       SELECT run.id, run.id AS "queueId", run."createdAt" AS "queueTime" FROM "CandidateEvaluationRun" run WHERE run.status = 'queued'
       ${executionHomePredicate({ problem: Prisma.sql`run."problemId"`, judgeId, session,
         slot: Prisma.sql`'EVOLVING'::"ProblemTestSetSlotKind"`,
-        manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = run."problemId" AND slot.slot = 'EVOLVING')` })}
+        manifest: Prisma.sql`(SELECT slot."datasetManifestHash" FROM "ProblemTestSetSlot" slot WHERE slot."problemId" = run."problemId"::integer AND slot.slot = 'EVOLVING')` })}
       ${locality}
     `, { time: Prisma.sql`run."createdAt"`, id: Prisma.sql`run.id`, lock: Prisma.sql`run` })) {
     const run = await tx.candidateEvaluationRun.findUnique({ where: { id: row.id } })
