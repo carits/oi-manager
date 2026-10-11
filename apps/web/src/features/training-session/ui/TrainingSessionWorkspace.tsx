@@ -14,6 +14,7 @@ import { FormDialog, ConfirmDialog, DetailDialog } from '@/components/ui/Dialogs
 import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { createClientUUID } from '@/lib/uuid'
 import { resourceHref } from '@/features/workspace/model/workspaceRouting'
 import { SubmissionCodeEditor, SubmissionDetailModal, SubmissionIoFields, type SubmissionIoValue } from '@/features/submission'
 import { useAuth } from '@/features/auth'
@@ -202,7 +203,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [stageNotice, setStageNotice] = useState('')
   const [stageAttempted, setStageAttempted] = useState(false)
   const [stageReadOnly, setStageReadOnly] = useState(false)
-  const stageRequestKey = useRef(crypto.randomUUID())
+  const stageRequestKey = useRef(createClientUUID())
   const stageLoadVersion = useRef(0)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
@@ -591,7 +592,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups))
       setStageBaseRevision(editorBaseRevision)
       setStagePersistedMemberIds(stage ? memberUserIds : [])
-      stageRequestKey.current = crypto.randomUUID()
+      stageRequestKey.current = createClientUUID()
       setStageOpen(true)
     } catch (error) {
       toast.error(publicErrorMessage(error, '阶段设置加载失败'))
