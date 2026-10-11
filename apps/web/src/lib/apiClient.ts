@@ -232,15 +232,25 @@ export class ApiClient {
       : timeoutController.signal
 
     try {
-      const res = await fetch(url, {
+      const requestInit: RequestInit = {
         ...fetchOptions,
+        // JSON 接口不使用浏览器条件缓存，避免 Next 代理的 304 空响应被当成失败。
+        cache: fetchOptions.cache ?? 'no-store',
         signal: combinedSignal,
         headers,
         credentials: fetchOptions.credentials || 'include',
         body: isFormData
           ? (body as FormData)
-          : body ? JSON.stringify(body) : undefined
-      })
+          : body ? JSON.stringify(body) : undefined,
+      }
+      let res = await fetch(url, requestInit)
+      if (res.status === 304 && (!fetchOptions.method || fetchOptions.method === 'GET' || fetchOptions.method === 'HEAD')) {
+        // 兼容已经带有旧条件缓存头的页面：重新取完整 JSON，不把空 304 暴露给业务层。
+        const retryHeaders = { ...headers }
+        delete retryHeaders['If-None-Match']
+        delete retryHeaders['If-Modified-Since']
+        res = await fetch(url, { ...requestInit, cache: 'no-store', headers: retryHeaders })
+      }
 
       clearTimeout(timeoutId)
       const parsed = await parseApiResponse<T>(res)

@@ -242,6 +242,20 @@ describe('parseApiResponse', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('retries a cached 304 response as a complete JSON response', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 304, headers: { ETag: 'W/\"cached\"' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { value: 2 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }))
+
+    await expect(apiClient.query('/api/cached')).resolves.toEqual({ value: 2 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const retryOptions = fetchMock.mock.calls[1][1] as RequestInit
+    expect(retryOptions.cache).toBe('no-store')
+  })
+
   it('aborts a read when its total deadline expires', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) =>
       new Promise((_resolve, reject) => {

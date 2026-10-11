@@ -15,6 +15,8 @@ function createNextConfig(phase) {
       process.env.NEXT_DIST_DIR ||
       (phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next'),
     compress: true,
+    // API 通过 rewrite 代理且带认证上下文，不生成可导致 304 空响应的 ETag。
+    generateEtags: false,
     poweredByHeader: false,
     reactStrictMode: false,
     transpilePackages: ['shared', '@oi-manager/contracts', '@oi-manager/shared'],

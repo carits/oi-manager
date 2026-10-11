@@ -70,6 +70,9 @@ export interface ApplicationOptions {
 export function createApplication(options: ApplicationOptions = {}) {
   const app = express()
 
+  // API 数据随认证上下文和实时评测状态变化，不允许浏览器把 304 空响应当成接口失败。
+  // 静态资源仍由各自的静态路由显式控制缓存。
+  app.disable('etag')
   app.set('trust proxy', 'loopback')
   app.use(helmet({
     contentSecurityPolicy: false,
