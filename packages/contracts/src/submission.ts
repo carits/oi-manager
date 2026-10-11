@@ -28,7 +28,7 @@ const OutputIoSchema = z.union([
 ])
 
 export const SubmissionDetailSchema = z.object({
-  id: z.number().int().positive(), userId: z.string().optional(), username: z.string(),
+  id: z.number().int().positive(), userId: z.number().int().positive().optional(), username: z.string(),
   submitterName: z.string().optional(), submitterAvatar: z.string().nullable().optional(),
   oj: z.string().optional(), problemId: z.string().optional(), problemTitle: z.string().nullable().optional(),
   problemSourceHidden: z.boolean().optional(), problemIdentityHidden: z.boolean().optional(),

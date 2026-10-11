@@ -37,7 +37,7 @@ import {
 describe('feature slice contracts', () => {
   it('validates submission detail data at the feature boundary', () => {
     const detail = {
-      id: 3824, username: 'student', result: 'accepted', timeUsed: 4, memoryUsed: 624,
+      id: 3824, userId: 319, username: 'student', result: 'accepted', timeUsed: 4, memoryUsed: 624,
       codeLength: 20, language: 'cpp17', code: 'int main(){}', submitMethod: 'local',
       ojRemoteId: null, submittedAt: '2026-09-16T00:00:00.000Z', errorMessage: null,
     }

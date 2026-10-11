@@ -119,7 +119,13 @@ export async function listContestsForDashboard(input: {
       ? [{ organizationId: input.organizationId, teamId: null, scope: 'campus' }]
       : []),
     ...(input.resourceScope === 'personal'
-      ? [{ teamId: null, organizationId: null, scope: 'platform' }]
+      ? [
+          // 公开比赛的历史数据使用 scope=public 保存；它们仍通过
+          // canAccessContest 进行最终成员/权限校验，不能因为新规范使用
+          // scope=platform 就从个人比赛列表中消失。
+          { teamId: null, organizationId: null, scope: 'platform' },
+          { scope: 'public' },
+        ]
       : []),
   ]
   const contests = await prisma.contest.findMany({
