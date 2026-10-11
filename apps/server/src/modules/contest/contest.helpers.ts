@@ -163,9 +163,10 @@ export type ContestAccessMode = 'team' | 'organization' | 'platform' | null
 
 /** 判断比赛的访问模式（基于 teamId/organizationId） */
 export function getContestAccessMode(contest: { teamId: number | null; organizationId: number | null; scope?: string }): ContestAccessMode {
+  // 历史公开比赛使用 scope=public；它与新模型的 platform 作用域语义一致。
+  if (contest.scope === 'platform' || contest.scope === 'public') return 'platform'
   if (contest.teamId) return 'team'
   if (contest.organizationId) return 'organization'
-  if (contest.scope === 'platform') return 'platform'
   return null
 }
 

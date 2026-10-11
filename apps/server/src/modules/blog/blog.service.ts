@@ -290,7 +290,7 @@ async function resolveReference(db: Db, user: JwtPayload, input: DraftReferenceI
     }
     const contest = snapshot.Contest
     let accessMode: BlogVisibility = BlogVisibility.PRIVATE
-    if (contest.scope === 'platform') accessMode = BlogVisibility.PUBLIC
+    if (contest.scope === 'platform' || contest.scope === 'public') accessMode = BlogVisibility.PUBLIC
     else if (contest.organizationId && await activeOrganizationMember(db, user.userId, contest.organizationId)) accessMode = BlogVisibility.ORGANIZATION
     else if (contest.teamId) {
       const member = await db.teamMember.findFirst({ where: { teamId: contest.teamId, userId: user.userId, status: 'active' }, select: { id: true } })

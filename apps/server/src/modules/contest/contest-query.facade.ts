@@ -18,7 +18,12 @@ export async function findContestForRating(publicId: number) {
 
 export async function listPlatformContests() {
   const contests = await prisma.contest.findMany({
-    where: { scope: 'platform', teamId: null, organizationId: null },
+    where: {
+      OR: [
+        { scope: 'platform', teamId: null, organizationId: null },
+        { scope: 'public' },
+      ],
+    },
     include: contestInclude,
   })
   return contests.map(toContestView)

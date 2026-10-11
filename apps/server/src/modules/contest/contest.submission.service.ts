@@ -36,7 +36,7 @@ export async function createQueuedContestSubmission(input: QueuedContestSubmissi
   // Platform contests are account-level participation. Keep their submissions
   // visible in the personal account history while the Contest itself retains
   // the explicit `platform` ownership scope.
-  const workspaceScope = input.contest.scope === 'platform' ? 'personal' : input.contest.scope
+  const workspaceScope = input.contest.scope === 'platform' || input.contest.scope === 'public' ? 'personal' : input.contest.scope
   const canonicalContestIdentity = {
     canonicalContestId: input.contest.canonicalContestId,
     canonicalContestProblemId: input.contestProblem.id,

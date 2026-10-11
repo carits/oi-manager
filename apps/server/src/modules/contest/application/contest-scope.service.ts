@@ -5,7 +5,7 @@ export async function contestMatchesWorkspaceScope(contestId: number, user: any)
   const contest = (await findContestForAccess(contestId))?.contest || null
   if (!contest) return false
   if (isAdmin(getAccountRole(user)!)) return true
-  if (contest.scope === 'platform') return true
+  if (contest.scope === 'platform' || contest.scope === 'public') return true
 
   const resourceScope = getResourceScope(user)
   if (contest.scope !== resourceScope) return false

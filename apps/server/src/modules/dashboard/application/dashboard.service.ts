@@ -84,7 +84,7 @@ export async function listMyContests(actor: DashboardActor) {
   })
   return sortContestListForDisplay(contests.map(training => formatTraining(
     training,
-    training.teamId ? 'team' : training.scope === 'platform' ? 'platform' : 'school',
+    training.teamId && training.scope !== 'public' ? 'team' : training.scope === 'platform' || training.scope === 'public' ? 'platform' : 'school',
   )))
 }
 
