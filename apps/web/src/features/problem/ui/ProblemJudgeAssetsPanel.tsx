@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiValidatorRequest, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemWrongCorpus } from '@oi-manager/contracts'
@@ -241,7 +242,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const transitionVersion = async (program: Program, version: Version) => {
     if (programActionLock.current || programAction) return
     const mode = version.lifecycleStatus === 'draft' ? 'compile' : 'preflight'
-    const original = { programId: program.id, versionId: version.id, mode, requestId: crypto.randomUUID() } as const
+    const original = { programId: program.id, versionId: version.id, mode, requestId: createRequestId() } as const
     programActionLock.current = true; setProgramActionMessage('')
     try {
       const result = mode === 'compile'
@@ -340,7 +341,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   }
 
   const generateValidator = async (parentRequestId?: string) => {
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     await performAi({ requestId, dsl: false, saving: false },
       () => parentRequestId ? repairAiValidator(problemId, parentRequestId, requestId) : generateAiValidator(problemId, { statementId, requestId }),
       result => showAiResult(result, false))
@@ -352,7 +353,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       result => { setAiRequest(current => current && { ...current, programVersionId: result.id }); setAiMessage('AI 输入检查程序已保存为新版本，尚未启用') })
   }
   const generateValidatorDsl = async () => {
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     await performAi({ requestId, dsl: true, saving: false },
       () => generateAiValidatorSpec(problemId, { statementId, requestId }),
       result => showAiResult(result, true))
@@ -477,7 +478,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     const cases = generationCases(generationRows, sourceMode, selectedGenerator?.protocol, selectedGenerator?.protocolConfig)
     if (!cases.length || cases.some(item => !item.name || ('inputData' in item && !item.inputData?.trim()))) return toast.error('请填写每个测试点的名称和输入数据')
     const submittedFingerprint = generationFingerprint
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     unknownJobKind.current = 'generation'
     generationLock.current = true
     setSaving(true)
@@ -505,7 +506,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   }
   const retryFailed = async () => {
     if (!selectedJob?.retry || saving || generationLock.current || unknownJobId) return
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     unknownJobKind.current = 'generation'
     generationLock.current = true; setSaving(true)
     try {

@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
@@ -88,7 +89,7 @@ export function ProblemFormalDataPanel({ problemId, active }: { problemId: strin
   }
 
   const capture = () => {
-    const id = crypto.randomUUID()
+    const id = createRequestId()
     void run(async () => {
       const response = await captureProblemPromotion(problemId, id)
       if (!response.ok) throw response.error

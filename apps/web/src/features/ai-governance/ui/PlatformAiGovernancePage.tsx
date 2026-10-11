@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useCallback, useEffect, useState } from 'react'
 import type { AiTokenUsage, EvaluationBudgetOverview } from '@oi-manager/contracts'
@@ -68,7 +69,7 @@ export function PlatformAiGovernancePage() {
       const result = await adjustAiTokenPool({
         amount: parsedAmount,
         reason: reason.trim(),
-        idempotencyKey: `admin:${Date.now()}:${crypto.randomUUID()}`,
+        idempotencyKey: `admin:${Date.now()}:${createRequestId()}`,
       })
       if (!result.ok) {
         toast.error(result.error.userMessage || 'Token 调整失败')

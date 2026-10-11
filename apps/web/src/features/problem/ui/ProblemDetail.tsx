@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
@@ -313,7 +314,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
     setSubmitLoading(true)
     try {
-      submitKeyRef.current ||= crypto.randomUUID()
+      submitKeyRef.current ||= createRequestId()
       const result = await submitProblem({
         problemId: problem.problemId,
         oj: problem.platform,

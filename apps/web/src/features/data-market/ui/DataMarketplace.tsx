@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useState } from 'react'
@@ -81,7 +82,7 @@ export function DataMarketplace() {
   }, [toast])
   useEffect(() => { void load() }, [load])
 
-  const buy = async () => { if (!buying) return; setBusy(true); const result = await purchaseDataProduct(buying.id, buildDataPurchasePayload(license, organizationId, contestId), crypto.randomUUID()); setBusy(false); if (!result.ok) return toast.error(result.error.userMessage); toast.success('购买成功，评测数据授权已生成'); setBuying(null); await load() }
+  const buy = async () => { if (!buying) return; setBusy(true); const result = await purchaseDataProduct(buying.id, buildDataPurchasePayload(license, organizationId, contestId), createRequestId()); setBusy(false); if (!result.ok) return toast.error(result.error.userMessage); toast.success('购买成功，评测数据授权已生成'); setBuying(null); await load() }
   const createProduct = async () => { if (!publish.problemId || !publish.slot || !publish.qualitySnapshotId) return toast.warning('请选择有可用质量证书的评测数据'); setBusy(true); const result = await createDataProductRequest(publish.problemId, { slot: publish.slot, qualitySnapshotId: publish.qualitySnapshotId, updatePolicy: publish.updatePolicy as 'SNAPSHOT' | 'UPDATE_90D' | 'LIFETIME_UPDATES', allowedLicenses: ['PERSONAL', 'ORGANIZATION', 'CONTEST'], includes: { testdata: true, checker: true } }); setBusy(false); if (!result.ok) return toast.error(result.error.userMessage); toast.success('商品已按质量证书自动定级定价'); setPublishOpen(false); await load() }
   const loadIncidents = async (id = incidentProblemId) => { if (!id) return toast.warning('请先选择题目'); setBusy(true); try { setIncidents(await listQualityIncidents(id)) } catch (error) { toast.error(publicErrorMessage(error, '读取事故失败')) } finally { setBusy(false) } }
   const createIncident = async () => { if (!incident.slot) return toast.warning('请先选择评测数据'); setBusy(true); const result = await createQualityIncidentRequest({ problemId: incidentProblemId, ...incident, severity: incident.severity as 'INFO' | 'MINOR' | 'MAJOR' | 'CRITICAL', evidence: { reportedFrom: 'data-market-web' } }); setBusy(false); if (!result.ok) return toast.error(result.error.userMessage); toast.success('质量事故已登记'); setIncidentOpen(false); setIncidentProblemId(result.data.problemId); await loadIncidents(result.data.problemId); await load() }

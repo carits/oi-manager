@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react'
 import { Download, Trash2 } from 'lucide-react'
@@ -101,7 +102,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
     const selectedPairs = snapshot.map(key => JSON.parse(key) as [string, string])
     const resolved = selectedPairs.map(([input, output]) => ({ inputFileId: byName.get(input)?.id, outputFileId: byName.get(output)?.id }))
     if (resolved.some(pair => !pair.inputFileId || !pair.outputFileId)) { toast.error('部分测试文件已不存在，当前选择已保留，请核对文件'); return }
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     saveRequestId.current = requestId
     submittedSelection.current = snapshot
     setApplying(true)

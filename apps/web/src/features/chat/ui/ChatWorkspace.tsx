@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -366,7 +367,7 @@ export default function ChatWorkspace() {
     const content = conversationId ? drafts[conversationId]?.trim() : ''
     if (!conversationId || !content || sendingRef.current) return
     const pending = pendingSendRef.current[conversationId]
-    const clientMessageId = pending?.content === content ? pending.clientMessageId : crypto.randomUUID()
+    const clientMessageId = pending?.content === content ? pending.clientMessageId : createRequestId()
     pendingSendRef.current[conversationId] = { content, clientMessageId }
     sendingRef.current = true
     setBusy(true)
@@ -391,7 +392,7 @@ export default function ChatWorkspace() {
     const conversationId = selectedId
     if (!conversationId || sendingRef.current) return false
     const pending = pendingStickerRef.current[conversationId]
-    const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : crypto.randomUUID()
+    const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : createRequestId()
     pendingStickerRef.current[conversationId] = { stickerId: String(sticker.id), clientMessageId }
     sendingRef.current = true
     setSendingStickerId(Number(sticker.id))

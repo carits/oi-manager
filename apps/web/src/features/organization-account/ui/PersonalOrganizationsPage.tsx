@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useEffect, useState } from 'react'
 import { Building2, Search } from 'lucide-react'
@@ -89,14 +90,14 @@ export default function PersonalOrganizationsPage() {
     setCreationSubmitting(true)
     const response = await createOrganizationApplication({
       organizationType: 'school', ...creationForm, schoolType, region,
-    }, crypto.randomUUID())
+    }, createRequestId())
     setCreationSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')
     setCreationResult(response.data)
     await loadCreationApplications()
   }
   const cancelCreation = async (id: string) => {
-    const response = await cancelOrganizationApplication(id, crypto.randomUUID())
+    const response = await cancelOrganizationApplication(id, createRequestId())
     if (!response.ok) return toast.error(response.error.userMessage || '撤销失败')
     toast.success('已撤销创建申请')
     await loadCreationApplications()

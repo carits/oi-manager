@@ -1,4 +1,5 @@
 "use client";
+import { createRequestId } from '@/lib/requestId'
 import { publicErrorMessage } from '@/lib/humanErrors'
 
 import { useCallback, useEffect, useState } from "react";
@@ -46,7 +47,7 @@ export function WalletPage({
     [loading, setLoading] = useState(true),
     [purchaseOpen, setPurchaseOpen] = useState(false),
     [packageCode, setPackageCode] = useState("EVAL_5K"),
-    [purchaseRequestKey, setPurchaseRequestKey] = useState(() => crypto.randomUUID()),
+    [purchaseRequestKey, setPurchaseRequestKey] = useState(() => createRequestId()),
     [buying, setBuying] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,7 +111,7 @@ export function WalletPage({
       if (!response.ok) return toast.error(response.error.userMessage);
       toast.success("评测额度已到账");
       setPurchaseOpen(false);
-      setPurchaseRequestKey(crypto.randomUUID());
+      setPurchaseRequestKey(createRequestId());
       await load();
     } finally {
       setBuying(false);
@@ -300,7 +301,7 @@ export function WalletPage({
             value={packageCode}
             onChange={(event) => {
               setPackageCode(event.target.value);
-              setPurchaseRequestKey(crypto.randomUUID());
+              setPurchaseRequestKey(createRequestId());
             }}
           >
             {evaluation?.packages.map((item) => (

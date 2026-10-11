@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play, Plus } from 'lucide-react'
@@ -56,7 +57,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const groupsRef = useRef(groups)
   groupsRef.current = groups
   const baselineRef = useRef(trainingStageDraftFingerprint('第 1 阶段', 60, groups))
-  const idempotencyKeyRef = useRef(crypto.randomUUID())
+  const idempotencyKeyRef = useRef(createRequestId())
   const scopeRequestVersionRef = useRef(0)
   const fixedTeamLoadedRef = useRef('')
   const isOpenRef = useRef(isOpen)
@@ -107,7 +108,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setSubmitting(undefined)
     setAttempted(false)
     baselineRef.current = trainingStageDraftFingerprint('第 1 阶段', 60, nextGroups)
-    idempotencyKeyRef.current = crypto.randomUUID()
+    idempotencyKeyRef.current = createRequestId()
   }
 
   const close = () => {

@@ -1,3 +1,4 @@
+import { createRequestId } from '@/lib/requestId'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import apiClient from '@/lib/apiClient'
@@ -43,7 +44,7 @@ export function useContestActions(
     }
     setSubmitting(true)
     try {
-      submitKeyRef.current ||= crypto.randomUUID()
+      submitKeyRef.current ||= createRequestId()
       const result = await apiClient.mutate<{ submissionId?: number }>(
         `/api/contests/${contestId}/submit`,
         'POST',

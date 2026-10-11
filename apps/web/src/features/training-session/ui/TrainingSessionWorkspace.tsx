@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -202,7 +203,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [stageNotice, setStageNotice] = useState('')
   const [stageAttempted, setStageAttempted] = useState(false)
   const [stageReadOnly, setStageReadOnly] = useState(false)
-  const stageRequestKey = useRef(crypto.randomUUID())
+  const stageRequestKey = useRef(createRequestId())
   const stageLoadVersion = useRef(0)
   const [deleteStageId, setDeleteStageId] = useState('')
   const [endStageId, setEndStageId] = useState('')
@@ -591,7 +592,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups))
       setStageBaseRevision(editorBaseRevision)
       setStagePersistedMemberIds(stage ? memberUserIds : [])
-      stageRequestKey.current = crypto.randomUUID()
+      stageRequestKey.current = createRequestId()
       setStageOpen(true)
     } catch (error) {
       toast.error(publicErrorMessage(error, '阶段设置加载失败'))

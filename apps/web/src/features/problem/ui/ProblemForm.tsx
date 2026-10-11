@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
@@ -114,7 +115,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     const draftRequestId = searchParams.get('draftRequestId')
     if (!draftRequestId) {
       const params = new URLSearchParams(searchParams.toString())
-      params.set('draftRequestId', crypto.randomUUID())
+      params.set('draftRequestId', createRequestId())
       router.replace(`${pathPrefix}/problems/new?${params}`)
       return
     }

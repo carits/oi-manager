@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -52,7 +53,7 @@ export default function AdminSchoolsPage() {
   useEffect(() => { const id=params.get('applicationId'); if (!id || tab !== 'applications') return; void getPlatformOrganizationCreationApplication(id).then(openReview).catch(()=>toast.error('申请详情加载失败')) },[params,tab,toast])
   const openReview = (item:Application) => { setSelected(item); setDecision(item.decisionMessage || ''); setNote(item.internalReviewNote || ''); if (params.get('applicationId') !== item.id) setUrl({applicationId:item.id}) }
   const closeReview = () => { setSelected(null); setUrl({applicationId:null}) }
-  const review = async (action:'approve'|'reject') => { if (!selected) return; if (action === 'reject' && !decision.trim()) return toast.error('请填写申请人可见的拒绝说明'); setReviewing(true); const response=await decidePlatformOrganizationCreationApplication(selected.id,action,{decisionMessage:decision,internalReviewNote:note},crypto.randomUUID()); setReviewing(false); if(!response.ok)return toast.error(response.error.userMessage||'审核失败'); toast.success(action==='approve'?'已同意并创建学校':'已拒绝申请'); closeReview(); await loadApplications() }
+  const review = async (action:'approve'|'reject') => { if (!selected) return; if (action === 'reject' && !decision.trim()) return toast.error('请填写申请人可见的拒绝说明'); setReviewing(true); const response=await decidePlatformOrganizationCreationApplication(selected.id,action,{decisionMessage:decision,internalReviewNote:note},createRequestId()); setReviewing(false); if(!response.ok)return toast.error(response.error.userMessage||'审核失败'); toast.success(action==='approve'?'已同意并创建学校':'已拒绝申请'); closeReview(); await loadApplications() }
   const openDirectoryChange=(school:School,target:School['directoryStatus'])=>{setDirectorySchool(school);setDirectoryTarget(target);setDirectoryReason('')}
   const saveDirectoryChange=async()=>{if(!directorySchool||!directoryReason.trim())return toast.error('请填写状态变更原因');setDirectorySaving(true);const response=await updatePlatformSchoolDirectoryStatus(directorySchool.id,{status:directoryTarget,reason:directoryReason,expectedUpdatedAt:directorySchool.updatedAt,confirmLegacy:directoryTarget==='legacy'});setDirectorySaving(false);if(!response.ok)return toast.error(response.error.userMessage||'状态更新失败');toast.success(`已更新为${directoryLabels[directoryTarget]}`);setDirectorySchool(null);await reloadSchools()}
   const total = tab === 'schools' ? schoolTotal : applicationTotal; const totalPages=Math.ceil(total/pageSize)

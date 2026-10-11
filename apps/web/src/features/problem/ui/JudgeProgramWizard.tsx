@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, RotateCcw, Upload } from 'lucide-react'
@@ -230,7 +231,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   const queueCheck = async (targetProgram: Program, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
     let pending: PendingProgramAction | null = null
     try {
-      const requestId = crypto.randomUUID()
+      const requestId = createRequestId()
       pending = { action: 'verification', programId: targetProgram.id, versionId: targetVersionId, mode: checkMode, requestId }
       const result = checkMode === 'compile'
         ? await compileJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, pending.requestId)
@@ -244,7 +245,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   }
   const createVersion = async () => {
     if (busy || draftLock.current || pendingAction) return
-    const submitted = fingerprint, requestId = crypto.randomUUID()
+    const submitted = fingerprint, requestId = createRequestId()
     let pending: PendingProgramAction = { action: method === 'dsl' ? 'spec' : 'version', id: requestId, fingerprint: submitted }
     draftLock.current = true; setBusy(true); setActionMessage('')
     try {

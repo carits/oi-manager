@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -257,7 +258,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const save = async () => {
     if (!graph || saveLock.current || poolLock.current || pendingPool || uploadAttempt || issues.length || conflict || operation?.status === 'queued' || operation?.status === 'unknown') return
     const submitted = cloneSubtasks(subtasks)
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     saveRequestId.current = requestId
     pendingDraft.current = submitted
     saveLock.current = true; setSaving(true)

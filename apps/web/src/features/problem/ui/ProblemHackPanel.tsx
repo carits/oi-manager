@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -167,7 +168,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
   const contribute = async () => {
     if (submitLock.current || unknownSubmission || checkingReadiness || !readiness?.canContribute) return
     if (!candidate.trim()) return toast.error('请填写候选输入或数据生成器源码')
-    const requestId = crypto.randomUUID(), submitted = candidate, key = inputKey
+    const requestId = createRequestId(), submitted = candidate, key = inputKey
     submitLock.current = true; setSubmitting(true)
     try {
       const attribution = contributionOrganizationId ? { contributionOrganizationId } : {}
@@ -184,7 +185,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
   const submit = async () => {
     if (submitLock.current || unknownSubmission || checkingReadiness || !readiness?.canHack) return
     if (!candidate.trim() || !hackSource.trim()) return toast.error('请完整填写候选输入和被 Hack 程序')
-    const requestId = crypto.randomUUID(), submitted = candidate, source = hackSource, key = inputKey
+    const requestId = createRequestId(), submitted = candidate, source = hackSource, key = inputKey
     submitLock.current = true; setSubmitting(true)
     try {
       const result = await createProblemHackAttempt(problemId, { requestId, inputMode: choice === 'data' ? 'data' : 'generator', inputData: choice === 'data' ? submitted : undefined, generatorSource: choice === 'data' ? undefined : submitted, generatorLanguage: choice === 'data' ? undefined : choice, hackSource: source, hackLanguage, inputFilename: hackIo.inputFilename || null, outputFilename: hackIo.outputFilename || null, contributionOrganizationId: contributionOrganizationId || null })

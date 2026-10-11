@@ -1,4 +1,5 @@
 'use client'
+import { createRequestId } from '@/lib/requestId'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
@@ -420,7 +421,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
     const submittedFingerprint = JSON.stringify(buildConfig(subtasksOverride))
     const base = { ...baseRef.current }
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     saveRequestId.current = requestId
     baselineFingerprintRef.current = submittedFingerprint
     try {
@@ -500,7 +501,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       }
       if (initialConfigRef.current && initialConfigRef.current !== JSON.stringify(configForYaml)) { toast.error('请先应用或明确放弃当前配置修改，再切换已生效赛制'); return }
       if (baseRef.current?.fencingToken !== targetSlot.fencingToken) { setModeOutcome({ status: 'rejected', message: '配置已被其他页面更新，当前输入保留；请核对后重新读取' }); return }
-      modeRequest.current = { id: crypto.randomUUID(), target: targetMode, fence: targetSlot.fencingToken, fingerprint: configFingerprintRef.current }
+      modeRequest.current = { id: createRequestId(), target: targetMode, fence: targetSlot.fencingToken, fingerprint: configFingerprintRef.current }
       writing = true
       const result = await transitionProblemJudgeMode(problemId, { requestId: modeRequest.current.id, targetMode, slot: 'STABLE', expectedFencingToken: baseRef.current.fencingToken! })
       setPendingJudgeMode(null)
