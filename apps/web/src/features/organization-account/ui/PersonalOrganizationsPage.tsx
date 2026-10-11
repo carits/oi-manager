@@ -125,14 +125,14 @@ export default function PersonalOrganizationsPage() {
     setSelected(null)
     await Promise.all([loadMine(), search()])
   }
-  const respond = async (id: string, action: 'accept' | 'decline') => {
+  const respond = async (id: string | number, action: 'accept' | 'decline') => {
     const response = await respondOrganizationInvitation(id, action)
     if (!response.ok) return toast.error(response.error.userMessage || '邀请处理失败')
     toast.success(action === 'accept' ? '已加入学校' : '已拒绝邀请')
     if (action === 'accept' && response.data.organizationId) return window.location.assign(`/org/${response.data.organizationId}/overview`)
     await loadMine()
   }
-  const cancel = async (id: string) => {
+  const cancel = async (id: string | number) => {
     const response = await cancelOrganizationJoinApplication(id)
     if (!response.ok) return toast.error(response.error.userMessage || '撤销失败')
     await loadMine()
