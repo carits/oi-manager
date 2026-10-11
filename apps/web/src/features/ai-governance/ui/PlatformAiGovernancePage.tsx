@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
-import { createClientUUID } from '@/lib/uuid'
 import { useToast } from '@/components/ui/Toast'
 import { adjustAiTokenPool, getAiTokenUsage, getEvaluationBudget } from '../api/aiGovernanceApi'
 import styles from '../AiGovernance.module.css'
@@ -69,7 +68,7 @@ export function PlatformAiGovernancePage() {
       const result = await adjustAiTokenPool({
         amount: parsedAmount,
         reason: reason.trim(),
-        idempotencyKey: `admin:${Date.now()}:${createClientUUID()}`,
+        idempotencyKey: `admin:${Date.now()}:${crypto.randomUUID()}`,
       })
       if (!result.ok) {
         toast.error(result.error.userMessage || 'Token 调整失败')

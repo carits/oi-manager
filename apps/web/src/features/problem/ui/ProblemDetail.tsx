@@ -28,7 +28,6 @@ import {
   listProblemSubmissions,
   translateProblemStatement,
 } from '../api/problemDetailApi'
-import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
@@ -314,7 +313,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
     setSubmitLoading(true)
     try {
-      submitKeyRef.current ||= createClientUUID()
+      submitKeyRef.current ||= crypto.randomUUID()
       const result = await submitProblem({
         problemId: problem.problemId,
         oj: problem.platform,

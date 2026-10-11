@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/Button";
 import { FormDialog } from "@/components/ui/Dialogs";
 import { Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
-import { createClientUUID } from "@/lib/uuid";
 import type { CaritsAccount, EvaluationCreditOverview } from "@oi-manager/contracts";
 import { getOrganizationCaritsTransactions, getPersonalCaritsTransactions } from "@/features/carits";
 import { getEvaluationCreditOverview, purchaseEvaluationCreditPackage } from "@/features/evaluation-credits";
@@ -47,7 +46,7 @@ export function WalletPage({
     [loading, setLoading] = useState(true),
     [purchaseOpen, setPurchaseOpen] = useState(false),
     [packageCode, setPackageCode] = useState("EVAL_5K"),
-    [purchaseRequestKey, setPurchaseRequestKey] = useState(() => createClientUUID()),
+    [purchaseRequestKey, setPurchaseRequestKey] = useState(() => crypto.randomUUID()),
     [buying, setBuying] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,7 +110,7 @@ export function WalletPage({
       if (!response.ok) return toast.error(response.error.userMessage);
       toast.success("评测额度已到账");
       setPurchaseOpen(false);
-      setPurchaseRequestKey(createClientUUID());
+      setPurchaseRequestKey(crypto.randomUUID());
       await load();
     } finally {
       setBuying(false);
@@ -301,7 +300,7 @@ export function WalletPage({
             value={packageCode}
             onChange={(event) => {
               setPackageCode(event.target.value);
-              setPurchaseRequestKey(createClientUUID());
+              setPurchaseRequestKey(crypto.randomUUID());
             }}
           >
             {evaluation?.packages.map((item) => (

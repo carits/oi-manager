@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import apiClient from '@/lib/apiClient'
-import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
 import { useToast } from '@/components/ui/Toast'
 import type { ContestInfo, ContestProblem, Attachment } from '../model/types'
@@ -44,7 +43,7 @@ export function useContestActions(
     }
     setSubmitting(true)
     try {
-      submitKeyRef.current ||= createClientUUID()
+      submitKeyRef.current ||= crypto.randomUUID()
       const result = await apiClient.mutate<{ submissionId?: number }>(
         `/api/contests/${contestId}/submit`,
         'POST',

@@ -38,7 +38,7 @@ describe('chat event client', () => {
     expect(page).toContain('afterSeq })')
     expect(page).toContain('useState<Record<string, string>>({})')
     expect(page).toContain('event.nativeEvent.isComposing')
-    expect(page).toContain('const clientMessageId = pending?.content === content ? pending.clientMessageId : createClientUUID()')
+    expect(page).toContain('const clientMessageId = pending?.content === content ? pending.clientMessageId : crypto.randomUUID()')
     expect(page).toContain('sendChatTextMessage(conversationId, content, clientMessageId)')
     expect(page).not.toContain('clientMessageId: crypto.randomUUID()')
     expect(page).toContain('finally {')

@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { Building2, Search } from 'lucide-react'
 import type { MyOrganizations, OrganizationCreationApplication, OrganizationDirectoryItem, OrganizationRelation } from '@oi-manager/contracts'
-import { createClientUUID } from '@/lib/uuid'
 import { Button } from '@/components/ui/Button'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
@@ -90,14 +89,14 @@ export default function PersonalOrganizationsPage() {
     setCreationSubmitting(true)
     const response = await createOrganizationApplication({
       organizationType: 'school', ...creationForm, schoolType, region,
-    }, createClientUUID())
+    }, crypto.randomUUID())
     setCreationSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')
     setCreationResult(response.data)
     await loadCreationApplications()
   }
   const cancelCreation = async (id: string) => {
-    const response = await cancelOrganizationApplication(id, createClientUUID())
+    const response = await cancelOrganizationApplication(id, crypto.randomUUID())
     if (!response.ok) return toast.error(response.error.userMessage || '撤销失败')
     toast.success('已撤销创建申请')
     await loadCreationApplications()

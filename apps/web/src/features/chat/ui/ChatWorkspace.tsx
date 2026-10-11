@@ -13,7 +13,6 @@ import type {
   ChatStickerPack,
   ChatUser,
 } from '@oi-manager/contracts'
-import { createClientUUID } from '@/lib/uuid'
 import { copyText } from '@/lib/clipboard'
 import { useAuth } from '@/features/auth'
 import { useChat } from '../model/ChatProvider'
@@ -367,7 +366,7 @@ export default function ChatWorkspace() {
     const content = conversationId ? drafts[conversationId]?.trim() : ''
     if (!conversationId || !content || sendingRef.current) return
     const pending = pendingSendRef.current[conversationId]
-    const clientMessageId = pending?.content === content ? pending.clientMessageId : createClientUUID()
+    const clientMessageId = pending?.content === content ? pending.clientMessageId : crypto.randomUUID()
     pendingSendRef.current[conversationId] = { content, clientMessageId }
     sendingRef.current = true
     setBusy(true)
@@ -392,7 +391,7 @@ export default function ChatWorkspace() {
     const conversationId = selectedId
     if (!conversationId || sendingRef.current) return false
     const pending = pendingStickerRef.current[conversationId]
-    const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : createClientUUID()
+    const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : crypto.randomUUID()
     pendingStickerRef.current[conversationId] = { stickerId: String(sticker.id), clientMessageId }
     sendingRef.current = true
     setSendingStickerId(Number(sticker.id))
