@@ -5,7 +5,7 @@ const NullableTextSchema = z.string().nullable()
 
 export const OrganizationJoinPolicySchema = z.enum(['invite_only', 'approval', 'closed'])
 export const OrganizationRelationshipSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),
   status: z.string().min(1),
   memberRole: z.string().optional(),
@@ -32,12 +32,12 @@ export const OrganizationDirectoryPageSchema = z.object({
 })
 
 const OrganizationRelationSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   status: z.string().min(1),
   memberRole: z.string().optional(),
   requestedRole: z.string().optional(),
   createdAt: DateTimeWireSchema,
-  Organization: z.object({ id: z.string().min(1), name: z.string().min(1) }).passthrough(),
+  Organization: z.object({ id: z.number().int().positive(), name: z.string().min(1) }).passthrough(),
 }).passthrough()
 export type OrganizationRelation = z.infer<typeof OrganizationRelationSchema>
 
