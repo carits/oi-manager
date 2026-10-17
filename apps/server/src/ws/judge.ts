@@ -14,7 +14,8 @@ import { prisma } from '../prisma'
 import { Prisma } from '@prisma/client'
 import crypto from 'node:crypto'
 import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress } from '../modules/judge/application/judge-task-lease.service'
-import { JUDGE_TASK_PROGRESS_CAPABILITY, type JudgeTaskProgress } from '@carits/oi-manager-judge-protocol'
+import { JUDGE_TASK_PROGRESS_CAPABILITY, JUDGE_RESULT_PERSISTED_ACK_CAPABILITY, isJudgeResultPersistedAck,
+  type JudgeTaskProgress, type JudgeExecutionTaskType, type JudgeResultPersistedAck } from '@carits/oi-manager-judge-protocol'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
@@ -29,6 +30,7 @@ import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../modules/judge/domain/submission-io'
 import { getHeartbeatAction } from './judge-protocol'
 import { isCompatibleJudgeRegistration, JUDGE_PROTOCOL_RANGE, type RegisterMessage, type JudgeRequest, type HackJudgeRequest, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
+import type { OpsJudgeFacts, OpsJudgeRequest } from '@oi-manager/contracts'
 import { finalizeHackResult } from '../modules/problem/problem.hack.service'
 import {
   transitionHackAttempt,
@@ -62,6 +64,7 @@ interface JudgeConnection {
   capabilities: string[]
   replicaConnectionId: string | null
   processBootId: string | null
+  releaseId: string | null
   consumer: JudgeConsumer | null
 }
 
@@ -78,6 +81,51 @@ let wss: WebSocketServer | null = null
 let acceptingJudgeTasks = true
 let replicaTimer: ReturnType<typeof setInterval> | null = null
 let replicaDispatching = false
+const judgeClaims = new Map<string, number>()
+const judgeResultWrites = new Map<string, number>()
+
+function changeCount(counts: Map<string, number>, judgeId: string, delta: number) {
+  const next = (counts.get(judgeId) ?? 0) + delta
+  if (next < 0) throw new Error('JUDGE_OPS_COUNTER_UNDERFLOW')
+  if (next === 0) counts.delete(judgeId)
+  else counts.set(judgeId, next)
+}
+
+function sendPersistedResultAck(ws: WebSocket, connection: JudgeConnection,
+  taskType: JudgeExecutionTaskType, taskId: string, payload: any) {
+  if (!connection.capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY)) return
+  if (judges.get(ws) !== connection || ws.readyState !== WebSocket.OPEN
+    || !connection.processBootId || !connection.replicaConnectionId
+    || !taskId || typeof payload?.fencingToken !== 'string' || !payload.fencingToken) return
+  const ack: JudgeResultPersistedAck = {
+    taskType, taskId, fencingToken: payload.fencingToken,
+    ...(typeof payload.judgeAttemptId === 'string' ? { judgeAttemptId: payload.judgeAttemptId } : {}),
+    ...(payload.home ? { home: payload.home } : {}),
+    connectionId: connection.replicaConnectionId, processBootId: connection.processBootId,
+  }
+  if (!isJudgeResultPersistedAck(ack)) return
+  ws.send(JSON.stringify({ type: 'result_persisted_ack', payload: ack }))
+}
+
+/** Ops 只读事实。排空协议未建立前明确标为 unsupported，绝不把空的本地 Map 当成已排空。 */
+export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJudgeFacts> {
+  if (request.action !== 'judge.status') throw new Error('JUDGE_CONTROL_UNSUPPORTED')
+  const connection = [...judges.values()].find(candidate => candidate.judgeId === request.judgeId)
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
+    select: { enabled: true, connected: true, draining: true, connectionId: true } })
+  const connected = Boolean(connection && connection.ws.readyState === WebSocket.OPEN
+    && node?.enabled && node.connected && node.connectionId === connection.replicaConnectionId)
+  return {
+    judgeId: request.judgeId, generation: null, supported: false,
+    accepting: Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming),
+    claiming: judgeClaims.get(request.judgeId) ?? 0,
+    pendingWrites: judgeResultWrites.get(request.judgeId) ?? 0,
+    processing: connection?.consumer?.processing.size ?? 0,
+    connected, stoppedReceivingConfirmed: false, drained: false,
+    releaseId: connected ? connection?.releaseId ?? null : null,
+    remainingSlots: 0, observedAt: new Date().toISOString(),
+  }
+}
 
 /**
  * JudgeConsumer 类：轮询 JudgeAttempt，分发任务到评测机
@@ -242,7 +290,10 @@ class JudgeConsumer {
       }
 
       // 从 Submission 表取任务（原子：查询 + 更新状态）
-      const task = await this.fetchNextTask()
+      changeCount(judgeClaims, this.judgeId, 1)
+      let task: DispatchTask | null
+      try { task = await this.fetchNextTask() }
+      finally { changeCount(judgeClaims, this.judgeId, -1) }
       if (!task) {
         await new Promise(resolve => setTimeout(resolve, 1000))
         continue
@@ -610,6 +661,18 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
           const pending = storageMessages.then(() => handleMessage(ws, msg))
           storageMessages = pending.catch(() => {})
           await pending
+        } else if (['result', 'hack_result', 'data_generation_result', 'candidate_evaluation_result',
+          'judge_program_verification_result', 'quality_evaluation_verification_result'].includes(msg.type)) {
+          const connection = judges.get(ws)
+          if (!connection) { await handleMessage(ws, msg); return }
+          changeCount(judgeResultWrites, connection.judgeId, 1)
+          try { await handleMessage(ws, msg) }
+          catch (error) {
+            logger.error('judge_result_persistence_failed', error instanceof Error ? error : new Error(String(error)),
+              { action: 'judge_ws', metadata: { judgeId: connection.judgeId, resultType: msg.type } })
+            ws.close(1011, 'result persistence unavailable')
+          }
+          finally { changeCount(judgeResultWrites, connection.judgeId, -1) }
         } else await handleMessage(ws, msg)
       } catch (e: any) {
         logger.error('judge_ws_parse_error', {
@@ -820,34 +883,43 @@ async function handleMessage(ws: WebSocket, msg: any) {
 async function handleDataGenerationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeDataGenerationJob(connection.judgeId, payload, executionSessionFor(connection)) }
-  finally { connection.consumer?.handleResult('data_generation', String(payload?.jobId || ''), payload) }
+  const outcome = await finalizeDataGenerationJob(connection.judgeId, payload, executionSessionFor(connection))
+  if (outcome.stale) { ws.close(1011, 'data generation ownership unavailable'); return }
+  connection.consumer?.handleResult('data_generation', String(payload?.jobId || ''), payload)
+  sendPersistedResultAck(ws, connection, 'data_generation', String(payload?.jobId || ''), payload)
 }
 
 async function handleCandidateEvaluationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeCandidateEvaluationRun(connection.judgeId, payload, executionSessionFor(connection)) }
+  let outcome: Awaited<ReturnType<typeof finalizeCandidateEvaluationRun>>
+  try { outcome = await finalizeCandidateEvaluationRun(connection.judgeId, payload, executionSessionFor(connection)) }
   catch (error: any) {
     logger.error('candidate_evaluation_finalize_error', { action: 'judge_consumer', metadata: { runId: payload?.runId, error: error.message } })
     ws.close(1011, 'candidate evaluation persistence unavailable')
     return
   }
+  if (outcome.stale) { ws.close(1011, 'candidate evaluation ownership unavailable'); return }
   connection.consumer?.handleResult('candidate_evaluation', String(payload?.runId || ''), payload)
+  sendPersistedResultAck(ws, connection, 'candidate_evaluation', String(payload?.runId || ''), payload)
 }
 
 async function handleJudgeProgramVerificationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeJudgeProgramVerificationJob(connection.judgeId, payload, executionSessionFor(connection)) }
-  finally { connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || ''), payload) }
+  const outcome = await finalizeJudgeProgramVerificationJob(connection.judgeId, payload, executionSessionFor(connection))
+  if (outcome.stale) { ws.close(1011, 'program verification ownership unavailable'); return }
+  connection.consumer?.handleResult('judge_program_verification', String(payload?.jobId || ''), payload)
+  sendPersistedResultAck(ws, connection, 'judge_program_verification', String(payload?.jobId || ''), payload)
 }
 
 async function handleQualityEvaluationVerificationResult(ws: WebSocket, payload: any) {
   const connection = judges.get(ws)
   if (!connection) return
-  try { await finalizeQualityVerificationJob(connection.judgeId, payload, executionSessionFor(connection)) }
-  finally { connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || ''), payload) }
+  const persisted = await finalizeQualityVerificationJob(connection.judgeId, payload, executionSessionFor(connection))
+  if (!persisted) { ws.close(1011, 'quality verification ownership unavailable'); return }
+  connection.consumer?.handleResult('quality_evaluation_verification', String(payload?.jobId || ''), payload)
+  sendPersistedResultAck(ws, connection, 'quality_evaluation_verification', String(payload?.jobId || ''), payload)
 }
 
 /**
@@ -875,6 +947,7 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
     capabilities,
     replicaConnectionId,
     processBootId: payload.processBootId ?? null,
+    releaseId: payload.releaseId ?? null,
     consumer: null
   })
 
@@ -888,7 +961,9 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   // 发送确认
   ws.send(JSON.stringify({
     type: 'registered',
-    payload: { judgeId, connectionId: replicaConnectionId, processBootId: payload.processBootId ?? null }
+    payload: { judgeId, connectionId: replicaConnectionId, processBootId: payload.processBootId ?? null,
+      capabilities: payload.processBootId && capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY)
+        ? [JUDGE_RESULT_PERSISTED_ACK_CAPABILITY] : [] }
   }))
 }
 
@@ -979,13 +1054,16 @@ async function handleResult(ws: WebSocket, payload: any) {
       () => persistOwnedSubmissionResult(payload, connection.judgeId, resultReceivedAt, executionSessionFor(connection)),
       { taskType: 'submission', taskId: String(submissionId) },
     )
-    connection.consumer?.handleResult('submission', String(submissionId), payload)
     if (!claimed) {
       logger.warn('judge_ws_stale_result_ignored', {
         action: 'judge_ws', metadata: { submissionId, judgeId: connection.judgeId },
       })
+      ws.close(1011, 'submission ownership unavailable')
       return
     }
+
+    connection.consumer?.handleResult('submission', String(submissionId), payload)
+    sendPersistedResultAck(ws, connection, 'submission', String(submissionId), payload)
 
     logger.info('judge_ws_db_updated', { action: 'judge_ws', metadata: { submissionId } })
 
@@ -1087,7 +1165,15 @@ async function handleHackResult(ws: WebSocket, payload: any) {
       () => finalizeHackResult(payload, { judgeId: connection?.judgeId, session: executionSessionFor(connection) }),
       { taskType: 'hack', taskId: hackAttemptId },
     )
+    const stored = await prisma.problemHackAttempt.findUnique({ where: { id: Number(hackAttemptId) },
+      select: { status: true, fencingToken: true } })
+    if (!stored || stored.fencingToken !== payload?.fencingToken
+      || !['accepted', 'rejected', 'stale', 'system_error'].includes(stored.status)) {
+      ws.close(1011, 'hack result persistence unconfirmed')
+      return
+    }
     connection?.consumer?.handleResult('hack', hackAttemptId, payload)
+    if (connection) sendPersistedResultAck(ws, connection, 'hack', hackAttemptId, payload)
   } catch (error: any) {
     logger.error('judge_ws_hack_finalize_error', {
       action: 'judge_ws',

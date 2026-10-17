@@ -5,12 +5,14 @@ import { browserManager } from './lib/browser/manager'
 import logger from './lib/logger'
 import { metrics } from './lib/metrics'
 import { prisma } from './prisma'
-import { drainJudgeWebSocket, initJudgeWebSocket } from './ws/judge'
+import { drainJudgeWebSocket, getJudgeOpsFacts, initJudgeWebSocket } from './ws/judge'
+import { startOpsJudgeControlSocket } from './modules/judge/application/ops-judge-control-socket'
 import { setApiRuntimeState } from './modules/system/api-runtime-identity'
 
 let shutdownPromise: Promise<void> | null = null
 
 export function startServerRuntime(app: Application): Server {
+  const opsSocket = startOpsJudgeControlSocket(getJudgeOpsFacts)
   const port = Number.parseInt(process.env.PORT || '3002', 10)
   const host = process.env.API_HOST || '127.0.0.1'
   const httpServer = app.listen(port, host, () => {
@@ -43,6 +45,7 @@ export function startServerRuntime(app: Application): Server {
       await drainJudgeWebSocket(Number.parseInt(process.env.API_DRAIN_TIMEOUT_MS || '30000', 10)).catch(error => {
         logger.error('judge_drain_failed', error, { action: 'server_shutdown' })
       })
+      if (opsSocket) await new Promise<void>(resolve => opsSocket.close(() => resolve()))
       await browserManager.close()
       await new Promise<void>(resolve => httpServer.close(() => resolve()))
       setApiRuntimeState('drained')

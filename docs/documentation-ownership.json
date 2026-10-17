@@ -137,6 +137,7 @@
         "apps/server/src/modules/file/**",
         "apps/web/src/features/submission/**",
         "packages/contracts/src/submission.ts",
+        "packages/contracts/src/ops-maintenance.ts",
         "packages/judge-protocol/**",
         "apps/server/src/ws/judge.ts",
         "apps/server/src/ws/judge-protocol.ts"
