@@ -21,14 +21,16 @@ app.use('/api/platform', chatStickerAdminRouter)
 const auth = (token: string) => ({ Cookie: `oi_session=${token}` })
 let alice: any, bob: any, outsider: any, admin: any
 let aliceToken = '', bobToken = '', outsiderToken = '', adminToken = ''
+let nextFixtureUserId = 100_000
 
 async function user(username: string, role = 'user') {
-  const created = await prisma.user.create({ data: { id: crypto.randomUUID(), username: `${username}-${crypto.randomUUID()}`, passwordHash: 'test', role } })
+  const created = await prisma.user.create({ data: { id: nextFixtureUserId++, username: `${username}-${crypto.randomUUID()}`, passwordHash: 'test', role } })
   await prisma.personalProfile.create({ data: { userId: created.id } })
   return created
 }
 
 beforeEach(async () => {
+  nextFixtureUserId = 100_000
   alice = await user('chat-alice'); bob = await user('chat-bob'); outsider = await user('chat-outsider'); admin = await user('chat-admin', 'platform_admin')
   aliceToken = generateTestToken({ userId: alice.id, username: alice.username, workspaceMode: 'personal', accountRole: 'user' })
   bobToken = generateTestToken({ userId: bob.id, username: bob.username, workspaceMode: 'personal', accountRole: 'user' })
@@ -115,7 +117,7 @@ describe('account direct chat', () => {
     const [conversation, members, events] = await Promise.all([
       prisma.directConversation.findUniqueOrThrow({ where: { id: conversationId } }),
       prisma.directConversationMember.findMany({ where: { conversationId }, orderBy: { userId: 'asc' } }),
-      prisma.chatUserEvent.findMany({ where: { conversationId, messageId: sent.body.data.id }, orderBy: { userId: 'asc' } }),
+      prisma.chatUserEvent.findMany({ where: { conversationId: String(conversationId), messageId: String(sent.body.data.id) }, orderBy: { userId: 'asc' } }),
     ])
     expect(conversation).toMatchObject({ lastMessageSeq: 1, lastMessagePreview: 'atomic-state' })
     expect(conversation.lastMessageAt).not.toBeNull()
@@ -170,7 +172,7 @@ describe('account direct chat', () => {
     await request(app).delete(`/api/chat/friends/${bob.id}`).set(auth(aliceToken))
     expect((await request(app).post(`/api/chat/conversations/${conversationId}/messages`).set(auth(aliceToken)).send({ clientMessageId: crypto.randomUUID(), content: 'must-not-commit' })).status).toBe(403)
     expect(await prisma.directMessage.count({ where: { conversationId } })).toBe(0)
-    expect(await prisma.chatUserEvent.count({ where: { conversationId, eventType: 'message_created' } })).toBe(0)
+    expect(await prisma.chatUserEvent.count({ where: { conversationId: String(conversationId), eventType: 'message_created' } })).toBe(0)
     const current = await prisma.directConversation.findUniqueOrThrow({ where: { id: conversationId } })
     expect(current).toMatchObject({ lastMessageSeq: 0, lastMessagePreview: null, lastMessageAt: null })
     expect((await prisma.directConversationMember.findMany({ where: { conversationId } })).every(member => member.unreadCount === 0)).toBe(true)
@@ -205,7 +207,7 @@ describe('account direct chat', () => {
   it('returns the latest message page and supports before/after sequence pagination', async () => {
     await befriend()
     const conversation = await request(app).post('/api/chat/conversations').set(auth(aliceToken)).send({ userId: bob.id })
-    await prisma.directMessage.createMany({ data: Array.from({ length: 150 }, (_, index) => ({ id: crypto.randomUUID(), conversationId: conversation.body.data.id, senderUserId: alice.id, clientMessageId: crypto.randomUUID(), seq: index + 1, content: `message-${index + 1}` })) })
+    await prisma.directMessage.createMany({ data: Array.from({ length: 150 }, (_, index) => ({ conversationId: conversation.body.data.id, senderUserId: alice.id, clientMessageId: crypto.randomUUID(), seq: index + 1, content: `message-${index + 1}` })) })
     await prisma.directConversation.update({ where: { id: conversation.body.data.id }, data: { lastMessageSeq: 150, lastMessagePreview: 'message-150', lastMessageAt: new Date(), lastActivityAt: new Date() } })
 
     const latest = await request(app).get(`/api/chat/conversations/${conversation.body.data.id}/messages?pagination=v2&pageSize=50`).set(auth(bobToken))
@@ -255,7 +257,7 @@ describe('account direct chat', () => {
     const conversation = await request(app).post('/api/chat/conversations').set(auth(aliceToken)).send({ userId: bob.id })
     const clientMessageId = crypto.randomUUID()
     const first = await request(app).post(`/api/chat/conversations/${conversation.body.data.id}/messages`).set(auth(aliceToken)).send({ clientMessageId, content: 'retry-safe' })
-    await prisma.directMessage.createMany({ data: Array.from({ length: 20 }, (_, index) => ({ id: crypto.randomUUID(), conversationId: conversation.body.data.id, senderUserId: alice.id, clientMessageId: crypto.randomUUID(), seq: index + 2, content: `limit-${index}` })) })
+    await prisma.directMessage.createMany({ data: Array.from({ length: 20 }, (_, index) => ({ conversationId: conversation.body.data.id, senderUserId: alice.id, clientMessageId: crypto.randomUUID(), seq: index + 2, content: `limit-${index}` })) })
     const duplicate = await request(app).post(`/api/chat/conversations/${conversation.body.data.id}/messages`).set(auth(aliceToken)).send({ clientMessageId, content: 'retry-safe' })
     expect(duplicate.body.data.id).toBe(first.body.data.id)
     expect((await request(app).post(`/api/chat/conversations/${conversation.body.data.id}/messages`).set(auth(aliceToken)).send({ clientMessageId, content: 'different' })).status).toBe(409)
@@ -277,11 +279,17 @@ describe('account direct chat', () => {
   })
 
   it('advances maintenance beyond the first 500 members', async () => {
-    const peers = Array.from({ length: 700 }, (_, index) => ({ id: `maintenance-user-${String(index).padStart(4, '0')}`, username: `maintenance-${crypto.randomUUID()}`, passwordHash: 'test', role: 'user' }))
+    const peers = Array.from({ length: 700 }, () => ({ id: nextFixtureUserId++, username: `maintenance-${crypto.randomUUID()}`, passwordHash: 'test', role: 'user' }))
     await prisma.user.createMany({ data: peers })
-    const conversations = peers.map((peer, index) => ({ id: `maintenance-conversation-${String(index).padStart(4, '0')}`, userLowId: alice.id < peer.id ? alice.id : peer.id, userHighId: alice.id < peer.id ? peer.id : alice.id }))
+    const conversations = peers.map(peer => {
+      return { userLowId: Math.min(alice.id, peer.id), userHighId: Math.max(alice.id, peer.id) }
+    })
     await prisma.directConversation.createMany({ data: conversations })
-    await prisma.directConversationMember.createMany({ data: conversations.map((conversation, index) => ({ id: `maintenance-member-${String(index).padStart(4, '0')}`, conversationId: conversation.id, userId: alice.id, unreadCount: index === 650 ? 7 : 0 })) })
+    const createdConversations = await prisma.directConversation.findMany({ where: { OR: [{ userLowId: alice.id }, { userHighId: alice.id }] }, select: { id: true, userLowId: true, userHighId: true } })
+    const conversationIds = new Map(createdConversations.map(conversation => [`${conversation.userLowId}:${conversation.userHighId}`, conversation.id]))
+    await prisma.directConversationMember.createMany({ data: conversations.map((conversation, index) => ({
+      id: `maintenance-member-${String(index).padStart(4, '0')}`, conversationId: conversationIds.get(`${conversation.userLowId}:${conversation.userHighId}`)!, userId: alice.id, unreadCount: index === 650 ? 7 : 0,
+    })) })
     await runChatMaintenance()
     expect((await prisma.directConversationMember.findUnique({ where: { id: 'maintenance-member-0650' } }))?.unreadCount).toBe(7)
     await runChatMaintenance()
@@ -305,7 +313,7 @@ describe('account direct chat', () => {
     ])
     expect([200, 409]).toContain(accepted.status)
     expect(blocked.status).toBe(200)
-    const [userLowId, userHighId] = [alice.id, bob.id].sort()
+    const [userLowId, userHighId] = [alice.id, bob.id].sort((left, right) => left - right)
     expect((await prisma.friendship.findUnique({ where: { userLowId_userHighId: { userLowId, userHighId } } }))?.status).not.toBe('active')
     expect(await prisma.friendRequest.count({ where: { status: 'pending', OR: [{ requesterId: alice.id, addresseeId: bob.id }, { requesterId: bob.id, addresseeId: alice.id }] } })).toBe(0)
     expect(await prisma.userBlock.count({ where: { blockerId: alice.id, blockedId: bob.id } })).toBe(1)
@@ -319,13 +327,13 @@ describe('account direct chat', () => {
   })
 
   it('allows shared active schools to search but excludes legacy schools', async () => {
-    const organizationId = crypto.randomUUID()
-    await prisma.organization.create({ data: { id: organizationId, name: '聊天共享学校', type: 'school' } })
-    await prisma.school.create({ data: { id: crypto.randomUUID(), name: `聊天共享学校-${crypto.randomUUID()}`, organizationId, directoryStatus: 'verified' } })
-    for (const member of [alice, bob]) await prisma.organizationMembership.create({ data: { id: crypto.randomUUID(), organizationId, userId: member.id, memberRole: 'student', relationType: 'enrolled', status: 'active' } })
+    const organization = await prisma.organization.create({ data: { id: 100_000, name: '聊天共享学校', type: 'school' } })
+    const organizationId = organization.id
+    await prisma.school.create({ data: { id: organizationId, name: `聊天共享学校-${crypto.randomUUID()}`, directoryStatus: 'verified' } })
+    for (const [index, member] of [alice, bob].entries()) await prisma.organizationMembership.create({ data: { id: 100_000 + index, organizationId, userId: member.id, memberRole: 'student', relationType: 'enrolled', status: 'active' } })
     const partial = bob.username.slice(0, 8)
     expect((await request(app).get(`/api/chat/users/search?q=${encodeURIComponent(partial)}`).set(auth(aliceToken))).body.data[0].id).toBe(bob.id)
-    await prisma.school.update({ where: { organizationId }, data: { directoryStatus: 'legacy' } })
+    await prisma.school.update({ where: { id: organizationId }, data: { directoryStatus: 'legacy' } })
     expect((await request(app).get(`/api/chat/users/search?q=${encodeURIComponent(partial)}`).set(auth(aliceToken))).body.data).toHaveLength(0)
   })
 
@@ -343,12 +351,12 @@ describe('account direct chat', () => {
     expect(list.body.data.pagination).toMatchObject({ page: 1, pageSize: 20 })
     expect((await request(app).get(`/api/platform/chat-reports/${report.body.data.id}`).set(auth(adminToken))).status).toBe(422)
     expect((await request(app).get(`/api/platform/chat-reports/${report.body.data.id}?reason=审核`).set(auth(adminToken))).status).toBe(200)
-    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_report_evidence_viewed', targetId: report.body.data.id } })).toBe(1)
+    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_report_evidence_viewed', targetId: String(report.body.data.id) } })).toBe(1)
     expect((await request(app).post(`/api/platform/chat-reports/${report.body.data.id}/resolve`).set(auth(adminToken)).send({ note: '' })).status).toBe(422)
     expect((await request(app).post(`/api/platform/chat-reports/${report.body.data.id}/resolve`).set(auth(adminToken)).send({ note: '处理完成' })).status).toBe(200)
     expect((await request(app).post(`/api/platform/chat-reports/${report.body.data.id}/resolve`).set(auth(adminToken)).send({ note: '重复请求' })).status).toBe(200)
-    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_report_resolved', targetId: report.body.data.id } })).toBe(1)
-    expect((await request(app).post(`/api/platform/chat-reports/${crypto.randomUUID()}/resolve`).set(auth(adminToken)).send({ note: '不存在' })).status).toBe(404)
+    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_report_resolved', targetId: String(report.body.data.id) } })).toBe(1)
+    expect((await request(app).post('/api/platform/chat-reports/2147483647/resolve').set(auth(adminToken)).send({ note: '不存在' })).status).toBe(404)
     await prisma.chatReport.update({ where: { id: report.body.data.id }, data: { evidenceHoldUntil: new Date(Date.now() - 1_000) } })
     await runChatMaintenance()
     const released = await prisma.chatReport.findUnique({ where: { id: report.body.data.id } })

@@ -159,7 +159,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/chat/blocks/:userId` | 拉黑用户并解除好友关系 |
 | `DELETE` | `/api/chat/blocks/:userId` | 解除本人发起的拉黑 |
 | `GET` | `/api/chat/conversations` | 按 active/archived 与 opaque cursor 分页查询本人会话；旧数组响应暂时兼容 |
-| `POST` | `/api/chat/conversations` | 为现有好友创建或恢复唯一会话 |
+| `POST` | `/api/chat/conversations` | 为现有好友创建或恢复唯一会话；响应中的会话 `id` 为数字资源 ID |
 | `GET` | `/api/chat/conversations/:id/messages` | 读取最新消息页，或通过 beforeSeq/afterSeq 分页；V2 返回页元数据 |
 | `POST` | `/api/chat/conversations/:id/messages` | 幂等发送文字或平台表情消息并重新校验双方账号、联系人、拉黑和表情发布状态 |
 | `GET` | `/api/chat/sticker-packs` | 查询当前已发布表情包；没有表情时返回空数组 |
@@ -171,7 +171,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/chat/conversations/:id/clear` | 仅为本人清空当前历史视图 |
 | `GET` | `/api/chat/unread` | 查询私信未读和待处理好友申请数 |
 | `GET` | `/api/chat/events` | 账号级持久事件 SSE；支持 `Last-Event-ID` 补偿 |
-| `POST` | `/api/chat/reports` | 举报对方消息并固化有限上下文证据 |
+| `POST` | `/api/chat/reports` | 举报对方消息并固化有限上下文证据；响应中的举报 `id` 为数字资源 ID |
 | `GET` | `/api/platform/chat-reports` | 管理员查询私信举报摘要 |
 | `GET` | `/api/platform/chat-reports/:id` | 填写原因并审计读取举报证据 |
 | `POST` | `/api/platform/chat-reports/:id/resolve` | 确认处理举报 |
