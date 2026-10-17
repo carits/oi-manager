@@ -1,11 +1,4 @@
-.surface { min-width: 0; display: grid; gap: 12px; }
-.scroll { min-width: 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
-.table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
-.table th { height: 44px; background: var(--bg-muted); text-align: left; color: var(--text-secondary); font-weight: 500; }
-.table td { height: 56px; }
-.table th, .table td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.table tbody tr:last-child td { border-bottom: 0; }
-.table tbody tr:hover { background: var(--bg-hover); }
+.surface { min-width: 0; display: grid; gap: var(--space-3); }
 .ordinal, .status { font-variant-numeric: tabular-nums; }
 .status[data-tone='success'] { color: var(--success-text); }
 .status[data-tone='warning'] { color: var(--warning-text); }
@@ -13,4 +6,3 @@
 .status[data-tone='pending'] { color: var(--info-text); }
 .title { display: block; width: 100%; min-width: 0; text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source { display: block; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { text-align: center; color: var(--text-secondary); }

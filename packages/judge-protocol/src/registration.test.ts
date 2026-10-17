@@ -4,6 +4,11 @@ import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_RANGE, JUDGE_PROTOCOL_VERSION, isCom
 const registration = { judgeId: 'test-judge', judgeVersion: '1.0.0', protocolVersion: JUDGE_PROTOCOL_VERSION, capabilities: [...JUDGE_CAPABILITIES], languages: ['cpp17'] }
 describe('独立 Judge 注册契约', () => {
   it('接受完整的当前协议节点', () => expect(isCompatibleJudgeRegistration(registration)).toBe(true))
+  it('仅接受规范的启动制品身份，旧节点可省略', () => {
+    expect(isCompatibleJudgeRegistration({ ...registration, releaseId: 'a'.repeat(64) })).toBe(true)
+    for (const releaseId of ['', 'A'.repeat(64), 'a'.repeat(63), 42])
+      expect(isCompatibleJudgeRegistration({ ...registration, releaseId })).toBe(false)
+  })
   it('拒绝缺失版本、过旧及超前协议', () => {
     for (const protocolVersion of [undefined, 0, 4, '1', 1.5]) {
       expect(isCompatibleJudgeRegistration({ ...registration, protocolVersion })).toBe(false)

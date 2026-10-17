@@ -66,7 +66,16 @@ user_extra_files/judge_extra_files 是安全逻辑名到内容的快照，不是
 
 发布：在主仓库手动运行专用协议发布 workflow，或推送与包版本一致的 `judge-protocol-v<版本>` 标签。普通业务提交不触发发布；已发布版本不能覆盖。私有 GitHub Packages 安装需要具有 read:packages 的凭据；凭据仅由环境传入，不提交 npm token。
 
+## 3.0.6 Ops 启动身份与结果回执
+
+注册消息可携带 `releaseId`（64 位小写 SHA-256），由 Judge 启动时冻结的制品身份提供。
+缺失或不合法的身份不能被 Main 或 Ops 猜测为当前版本。该字段不构成排空确认；
+协商 `result_persisted_ack_v1` 后，Main 可以对六类结果返回 `result_persisted_ack`，
+回执绑定原任务、attempt、fence、Home、连接与进程启动身份，且仅在业务数据库写入完成后发送。
+停止领取和服务端未终态任务对账仍须单独实现和验证。
+
 ## 3.0.5 原任务占用精确恢复
+
 
 库存 pin 可携带原 taskType/taskId/attempt/fence/Home、sandboxGenerationId 和 pinDigest，三份证据必须同时存在。
 快照 releasedTaskPins 绑定该 pin、原领取事实和当前 Home 会话；解析器裁剪路径、PID 及额外字段，
