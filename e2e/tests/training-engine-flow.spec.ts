@@ -4,7 +4,7 @@ import { loadFixtureIds } from '../fixtures/data'
 import { assertAccessibleState } from '../support/page-audit'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 const organizationHeaders = { 'X-OI-Organization-ID': organizationId }
 
 type Format = 'OI' | 'IOI' | 'ACM'
@@ -19,7 +19,7 @@ async function workspace(request: APIRequestContext, sessionId: string) {
   return apiData(await request.get(`/api/training-sessions/${sessionId}`))
 }
 
-function group(name: string, format: Format, userIds: string[], problemIds: string[]) {
+function group(name: string, format: Format, userIds: number[], problemIds: number[]) {
   return {
     clientKey: name.toLowerCase().replaceAll(' ', '-'),
     name,

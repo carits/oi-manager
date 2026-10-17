@@ -5,7 +5,7 @@ import { loadFixtureIds } from '../fixtures/data'
 import { assertPageHealth, waitForPageReady, watchPage } from '../support/page-audit'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
+const organizationBase = `/org/${ids.school}`
 
 function teamRows(body: any) {
   return body?.data?.data || []
@@ -15,7 +15,7 @@ test.describe('workspace isolation API isolation @smoke', () => {
   test('campus and personal team resources stay isolated', async ({ request }) => {
     const campus = await loginAs(request, 'campusStudent')
     const personal = await loginAs(request, 'personalStudent')
-    const campusHeaders = { ...sessionCookie(campus), 'X-OI-Organization-ID': `org_${ids.school}` }
+    const campusHeaders = { ...sessionCookie(campus), 'X-OI-Organization-ID': `${ids.school}` }
 
     const campusMine = await request.get('/api/teams?view=mine&pageSize=100', {
       headers: campusHeaders,
@@ -68,7 +68,7 @@ test.describe('workspace isolation API isolation @smoke', () => {
   test('campus and personal rankings expose separate identity contracts', async ({ request }) => {
     const campus = await loginAs(request, 'campusStudent')
     const personal = await loginAs(request, 'personalStudent')
-    const campusHeaders = { ...sessionCookie(campus), 'X-OI-Organization-ID': `org_${ids.school}` }
+    const campusHeaders = { ...sessionCookie(campus), 'X-OI-Organization-ID': `${ids.school}` }
 
     for (const endpoint of ['rating', 'solved']) {
       const response = await request.get(`/api/rankings/personal/${endpoint}?pageSize=100`, {
@@ -84,10 +84,10 @@ test.describe('workspace isolation API isolation @smoke', () => {
       })).status()).toBe(403)
     }
 
-    expect((await request.get(`/api/rankings/organizations/org_${ids.school}/rating`, {
+    expect((await request.get(`/api/rankings/organizations/${ids.school}/rating`, {
       headers: campusHeaders,
     })).status()).toBe(200)
-    expect((await request.get(`/api/rankings/organizations/org_${ids.school}/rating`, {
+    expect((await request.get(`/api/rankings/organizations/${ids.school}/rating`, {
       headers: sessionCookie(personal),
     })).status()).toBe(403)
   })

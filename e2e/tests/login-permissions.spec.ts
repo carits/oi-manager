@@ -3,8 +3,8 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
-const secondaryOrganizationBase = '/org/org_school-secondary'
+const organizationBase = `/org/${ids.school}`
+const secondaryOrganizationBase = `/org/${ids.secondarySchool}`
 
 test.describe('login and permission boundaries @smoke @compact', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -32,7 +32,7 @@ test.describe('login and permission boundaries @smoke @compact', () => {
 
   test('anonymous protected route redirects to unified login', async ({ page }) => {
     await page.goto(`${organizationBase}/teams`)
-    await expect(page).toHaveURL(/\/login\?next=%2Forg%2Forg_school-default%2Fteams/)
+    await expect(page).toHaveURL(/\/login\?next=%2Forg%2F[0-9]+%2Fteams/)
   })
 })
 
@@ -84,19 +84,19 @@ test.describe('authenticated permission matrix @smoke', () => {
 
     await page.goto(`${organizationBase}/overview`)
     await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/overview$`))
-    await expect.poll(async () => page.evaluate(async () => {
-      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': 'org_school-default' } })
+    await expect.poll(async () => page.evaluate(async (organizationId) => {
+      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': String(organizationId) } })
       const payload = await response.json()
       return payload.data?.organizationId
-    })).toBe('org_school-default')
+    }, ids.school)).toBe(ids.school)
 
     await page.goto(`${secondaryOrganizationBase}/overview`)
     await expect(page).toHaveURL(new RegExp(`${secondaryOrganizationBase.replaceAll('/', '\\/')}\/overview$`))
-    await expect.poll(async () => page.evaluate(async () => {
-      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': 'org_school-secondary' } })
+    await expect.poll(async () => page.evaluate(async (organizationId) => {
+      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': String(organizationId) } })
       const payload = await response.json()
       return payload.data?.organizationId
-    })).toBe('org_school-secondary')
+    }, ids.secondarySchool)).toBe(ids.secondarySchool)
 
     await page.goto('/personal')
     await expect(page).toHaveURL(/\/personal$/)

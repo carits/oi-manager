@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { accounts, type AuthRole } from '../fixtures/auth'
 import { assertAccessibleState, assertPageHealth, waitForPageReady, watchPage } from '../support/page-audit'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 const roles: Array<{ account: AuthRole; home: string; navigation: string }> = [
   { account: 'principal', home: `${organizationBase}/overview`, navigation: '学校负责人主导航' },
   { account: 'teacher', home: `${organizationBase}/overview`, navigation: '教师主导航' },

@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { accounts, type AuthRole } from '../fixtures/auth'
 import { assertPageHealth, waitForPageReady, watchPage } from '../support/page-audit'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 const entries: Array<{ role: AuthRole; roots: string[] }> = [
   { role: 'principal', roots: ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'problems', 'problem-lists', 'rankings'].map(module => `${organizationBase}/${module}`) },
   { role: 'teacher', roots: ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'problems', 'problem-lists', 'rankings'].map(module => `${organizationBase}/${module}`) },

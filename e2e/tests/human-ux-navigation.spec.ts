@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 
 test.describe('Human UX navigation foundation @smoke @compact', () => {
   test('desktop opens the grouped navigation and fully hides it after collapse', async ({ browser }) => {

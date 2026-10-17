@@ -3,7 +3,7 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 const markdown = '# 阅读一致性\n\n正文 **加粗**、*强调*、`code`。\n\n## 样例\n\n| 输入 | 输出 |\n| --- | --- |\n| 1 2 | 3 |\n\n```cpp\nint main() { return 0; }\n```\n\n> 样例解释\n\n- 第一项\n- 第二项\n\n$a+b=c$\n\n![示例图片](/logo.png)'
 
 async function renderedDocument(page: Page, testId = 'activity-problem-reader') {

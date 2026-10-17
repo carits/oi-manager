@@ -5,7 +5,7 @@ import { installExternalMocks } from '../fixtures/external-mocks'
 import { assertPageHealth, assertVisibleControlsFit, waitForPageReady, watchPage } from '../support/page-audit'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
+const organizationBase = `/org/${ids.school}`
 
 type RouteCase = {
   role: AuthRole

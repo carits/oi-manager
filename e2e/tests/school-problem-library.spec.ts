@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 
 test.describe('school problem library permissions @smoke', () => {
   test('teacher can use the school and platform library tabs', async ({ browser }) => {

@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { accounts, type AuthRole } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 const switchableRoles: Array<{ account: AuthRole; expectedRole: string }> = [
   { account: 'principal', expectedRole: 'school_principal' },
   { account: 'teacher', expectedRole: 'teacher' },
@@ -47,7 +50,7 @@ test.describe('all-role workspace switching @smoke', () => {
       const workSession = (await login.json()).data
       expect(workSession.accountRole).toBe('user')
       const workMe = await request.get('/api/auth/me', {
-        headers: { 'X-OI-Organization-ID': 'org_school-default' },
+        headers: { 'X-OI-Organization-ID': String(ids.school) },
       })
       expect(workMe.status()).toBe(200)
       expect((await workMe.json()).data.organizationRole).toBe(entry.expectedRole)
@@ -147,7 +150,7 @@ test.describe('administrator workspace isolation @smoke', () => {
 })
 
 test.describe('unified sidebar navigation @smoke', () => {
-  test('is expanded by default on desktop, keeps a usable rail, and remembers a manual choice', async ({ browser }) => {
+  test('is expanded by default on desktop, fully collapses, and remembers a manual choice', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     const page = await context.newPage()
     await page.goto(`${organizationBase}/overview`)
@@ -164,10 +167,11 @@ test.describe('unified sidebar navigation @smoke', () => {
     await page.reload()
     await expect(page.getByRole('navigation', { name: '教师主导航' })).toBeVisible()
     await page.getByRole('button', { name: '收起导航' }).first().click()
-    await expect(page.getByRole('navigation', { name: '教师主导航' })).toBeVisible()
-    await expect(page.locator('[data-navigation-mode="compact"]')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '教师主导航' })).toBeHidden()
+    await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
+    await expect(page.getByRole('button', { name: '显示导航' })).toBeVisible()
     await page.reload()
-    await expect(page.locator('[data-navigation-mode="compact"]')).toBeVisible()
+    await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
     await context.close()
   })
 })

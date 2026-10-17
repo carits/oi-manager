@@ -3,7 +3,7 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 
 for (const width of [1440, 390]) {
   test(`比赛列表、矩阵、来源与历史导航 ${width}px`, async ({ browser }, testInfo) => {

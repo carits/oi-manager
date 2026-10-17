@@ -1,7 +1,10 @@
 import { expect, test, type Route } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const school = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const school = `/org/${ids.school}`
 const listRoute = /\/api\/training-sessions(?:\?|$)/
 
 test.describe('UI shell unification behavioral acceptance @smoke @compact', () => {

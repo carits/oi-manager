@@ -2,8 +2,11 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { accounts, type AuthRole } from '../fixtures/auth'
 import { loginAs } from '../fixtures/api'
 import { waitForPageReady } from '../support/page-audit'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 
 async function createPublicPost(request: APIRequestContext) {
   await loginAs(request, 'personalStudent')

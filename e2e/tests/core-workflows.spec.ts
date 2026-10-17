@@ -5,15 +5,15 @@ import { loadFixtureIds } from '../fixtures/data'
 import { installExternalMocks } from '../fixtures/external-mocks'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
-const organizationHeaders = { 'X-OI-Organization-ID': `org_${ids.school}` }
+const organizationBase = `/org/${ids.school}`
+const organizationHeaders = { 'X-OI-Organization-ID': `${ids.school}` }
 
 test.describe('core role workflows @smoke', () => {
   test('super admin can inspect a school and its member tabs', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.superAdmin.storageState })
     const page = await context.newPage()
 
-    await page.goto(`/admin/schools/org_${ids.school}`)
+    await page.goto(`/admin/schools/${ids.school}`)
     await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
     await expect(page.getByText('E2E School')).toBeVisible()
     await page.getByRole('button', { name: /教师/ }).click()
@@ -346,7 +346,7 @@ test.describe('published work and ranking contracts', () => {
     })
     expect(publishAssignment.status()).toBe(200)
 
-    const listResponse = await request.get(`/api/assignments?organizationId=org_${ids.school}&pageSize=100`, {
+    const listResponse = await request.get(`/api/assignments?organizationId=${ids.school}&pageSize=100`, {
       headers: { ...sessionCookie(student), ...organizationHeaders },
     })
     expect(listResponse.status()).toBe(200)

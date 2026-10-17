@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 
 test.describe('problem library source partition @smoke @compact', () => {
   test('personal and teacher platform libraries separate Carits from other sources', async ({ browser }) => {

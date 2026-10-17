@@ -4,7 +4,7 @@ import { loadFixtureIds } from '../fixtures/data'
 import { installExternalMocks } from '../fixtures/external-mocks'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
+const organizationBase = `/org/${ids.school}`
 
 async function capture(
   browser: Browser,

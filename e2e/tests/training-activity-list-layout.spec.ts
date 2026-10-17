@@ -3,7 +3,7 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 const headers = { 'X-OI-Organization-ID': organizationId }
 async function data(response: Awaited<ReturnType<APIRequestContext['get']>>) {
   const body = await response.json()
