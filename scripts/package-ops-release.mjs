@@ -5,7 +5,6 @@ import {createReadStream} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {copyHoistedDependencies,copyPackageGraph} from './lib/ops-package-dependencies.mjs'
-import {reviewedMigrationBytes} from './lib/ops-migration-bytes.mjs'
 import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries,maximumRuntimeFileBytes} from './lib/ops-runtime-path-policy.mjs'
 
 const root=process.cwd(),commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
@@ -28,9 +27,11 @@ async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
 }
 const manifestComponents=[]
 const migrationReview=JSON.parse(await readFile('deploy/ops-release-policy.json','utf8'))
-const byteReview=migrationReview.migrationByteNormalization
-if(byteReview?.id!=='20261009123000_judge_execution_profile'||byteReview.lineEnding!=='CRLF'||byteReview.sourceSha256!=='9599b7e0bfbbf17a8a7734ca26bd277e9abad9a867fc06276aca01765f6c9971'||byteReview.packagedSha256!=='d22e4966a766e65c95c9d43a2cf775db6e44bfdbfe6973a4f457791fbd6fbbc3')throw new Error('生产已应用迁移字节审查未绑定准确版本与摘要')
-const migrationBytes=async id=>reviewedMigrationBytes(id,await readFile(join('apps/server/prisma/migrations',id,'migration.sql')),byteReview)
+if(migrationReview.migrationByteNormalization!==undefined
+  ||migrationReview.compatibility?.schemaMin!=='20261011050000_numeric_resource_id_cutover'
+  ||migrationReview.compatibility?.schemaMax!=='20261011050000_numeric_resource_id_cutover'
+  ||migrationReview.migrations?.length!==0)throw new Error('仅接受已隔离验证的全新库准确 Schema；仓库迁移字节不得二次转换')
+const migrationBytes=async id=>readFile(join('apps/server/prisma/migrations',id,'migration.sql'))
 const protocol=createRequire(resolve('packages/judge-protocol/package.json'))('./dist/index.js')
 if(migrationReview.compatibility.protocol!==protocol.JUDGE_PROTOCOL_VERSION)throw new Error('制品审查协议与实际构建协议不符')
 const schemaChecksums={}
@@ -79,7 +80,6 @@ for(const name of ['api','web','scheduler','executor']){
     await cp('scripts/api-router.mjs',join(appRoot,'scripts','api-router.mjs'))
     await cp('apps/server/prisma/schema.prisma',join(appRoot,'database','schema.prisma'))
     await cp('apps/server/prisma/migrations',join(appRoot,'database','migrations'),{recursive:true})
-    await writeFile(join(appRoot,'database','migrations',byteReview.id,'migration.sql'),await migrationBytes(byteReview.id))
     // 迁移 CLI 和引擎来自冻结锁的可信 CI，目标机不联网安装或执行 npm 钩子。
     await copyPackageGraph('prisma',resolve('apps/server'),join(appRoot,'database','prisma-tool','node_modules'),root)
     await mkdir(join(appRoot,'database','migration-baselines'),{recursive:true})
