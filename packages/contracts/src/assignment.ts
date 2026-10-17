@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint, FieldIssueSchema, PaginationMetaSchema, PaginationQuerySchema } from './http'
 
 export const AssignmentProblemContractSchema = z.looseObject({
-  id: z.string(),
+  id: z.coerce.number().int().positive(),
   orderIndex: z.number(),
   category: z.string(),
   maxScore: z.number(),
@@ -10,7 +10,7 @@ export const AssignmentProblemContractSchema = z.looseObject({
   weight: z.number(),
   completionPolicy: z.string(),
   problem: z.looseObject({
-    id: z.string(),
+    id: z.coerce.number().int().positive(),
     platform: z.string(),
     problemId: z.string(),
     title: z.string(),
@@ -19,7 +19,7 @@ export const AssignmentProblemContractSchema = z.looseObject({
 
 export const AssignmentProgressCellSchema = z.looseObject({
   id: z.string().nullable().optional(),
-  assignmentProblemId: z.string(),
+  assignmentProblemId: z.coerce.number().int().positive(),
   learningStatus: z.string(),
   timelinessStatus: z.string(),
   correctionStatus: z.string(),
@@ -35,13 +35,13 @@ export const AssignmentProgressCellSchema = z.looseObject({
   manualCompletionVersion: z.number().int().min(0).default(0),
   manualCompletedAt: DateTimeWireSchema.nullable().optional(),
   manualCompletionReason: z.string().nullable().optional(),
-  manualCompletedBy: z.looseObject({ id: z.string(), username: z.string() }).nullable().optional(),
+  manualCompletedBy: z.looseObject({ id: z.coerce.number().int().positive(), username: z.string() }).nullable().optional(),
   states: z.array(z.string()).optional(),
 })
 
 export const AssignmentProgressRecipientSchema = z.looseObject({
-  id: z.string(),
-  user: z.looseObject({ id: z.string(), username: z.string() }),
+  id: z.coerce.number().int().positive(),
+  user: z.looseObject({ id: z.coerce.number().int().positive(), username: z.string() }),
   score: z.number(),
   rawScore: z.number(),
   adjustment: z.number(),

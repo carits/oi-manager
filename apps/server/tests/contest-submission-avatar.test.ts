@@ -50,7 +50,7 @@ describe('比赛提交账号头像', () => {
 
   it('返回契约保留真实头像和无头像状态', () => {
     const row = {
-      id: 1, userId: 'u1', userName: 'Alice', username: 'alice',
+      id: 1, userId: 2, userName: 'Alice', username: 'alice',
       problemAlias: 'A', problemOrderIndex: 0, contestProblemId: null,
       language: 'cpp', result: 'Accepted', score: 100, timeUsed: 1,
       memoryUsed: 1024, codeLength: 20, ojRemoteId: null,

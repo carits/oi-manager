@@ -45,7 +45,7 @@ interface Statement {
 }
 
 interface Problem {
-  id: string
+  id: number
   problemId: string
   platform: string
   title: string

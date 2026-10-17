@@ -98,21 +98,21 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, AuthContracts.me, {
-      userId: 'user-1', username: 'teacher1', accountRole: 'user',
-      organizationId: 'organization-1', organizationRole: 'teacher', workspaceMode: 'work',
+      userId: 1, username: "teacher1", accountRole: 'user',
+      organizationId: 2, organizationRole: 'teacher', workspaceMode: 'work',
     })
     expect(json).toHaveBeenCalledWith(expect.objectContaining({
       success: true,
-      data: expect.objectContaining({ accountRole: 'user', organizationRole: 'teacher', organizationId: 'organization-1' }),
+      data: expect.objectContaining({ accountRole: 'user', organizationRole: 'teacher', organizationId: 2 }),
     }))
 
     const avatarResponse = responseStub()
     sendContractData(avatarResponse.response, AuthContracts.uploadAvatar, {
-      avatar: '/api/files/avatar-1/public', fileId: 'avatar-1', internalPath: '/private/path',
+      avatar: '/api/files/avatar-1/public', fileId: 4, internalPath: '/private/path',
     })
     expect(avatarResponse.json).toHaveBeenCalledWith({
       success: true,
-      data: { avatar: '/api/files/avatar-1/public', fileId: 'avatar-1' },
+      data: { avatar: '/api/files/avatar-1/public', fileId: 4 },
     })
   })
 
@@ -124,13 +124,13 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, IdentityContracts.publicProfile, {
-      id: 'user-1', profileId: 'profile-1', name: '张同学', username: 'student1',
+      id: 1, profileId: "profile-1", name: '张同学', username: 'student1',
       avatar: null, bio: null, userType: 'student',
-      school: { id: 'organization-1', name: '测试学校' },
+      school: { id: 2, name: '测试学校' },
     })
     expect(json).toHaveBeenCalledWith(expect.objectContaining({
       success: true,
-      data: expect.objectContaining({ userType: 'student', school: { id: 'organization-1', name: '测试学校' } }),
+      data: expect.objectContaining({ userType: 'student', school: { id: 2, name: '测试学校' } }),
     }))
   })
 
@@ -157,9 +157,9 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, TeamContracts.detail, {
-      id: 'team-1', name: '顺序训练队', avatar: null, description: null,
+      id: 1, name: "顺序训练队", avatar: null, description: null,
       scope: 'campus', isPublic: true, createdAt: new Date('2026-09-15T00:00:00Z'),
-      school: { id: 'school-1', name: '测试学校' }, owner: null,
+      school: { id: 2, name: '测试学校' }, owner: null,
       admins: [], teachers: [], students: [], pendingRequests: [],
     })
     expect(json).toHaveBeenCalledWith(expect.objectContaining({
@@ -288,7 +288,7 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, RatingLeaderboardContracts.global, {
-      items: [{ id: 'user-1', userId: 'user-1', username: 'alice', avatar: null, rating: 1600, rank: 4 }],
+      items: [{ id: 1, userId: 1, username: 'alice', avatar: null, rating: 1600, rank: 4 }],
       page: 1, pageSize: 20, total: 1, totalPages: 1, track: 'OI', scope: 'GLOBAL', organizationId: null,
     })
     expect(json).toHaveBeenCalledWith(expect.objectContaining({
@@ -356,7 +356,8 @@ describe('shared API contract adapter', () => {
     expect(parseContractBody(TrainingContracts.focusCommand, {
       type: 'FOCUS_PROBLEM',
       expectedRevision: 3,
-      targetType: 'GROUP',
+      targetType: "GROUP",
+      stageId: "stage-1",
       targetId: 'group-1',
       payload: { sessionProblemId: 'session-problem-1' },
     })).toMatchObject({ type: 'FOCUS_PROBLEM', targetType: 'GROUP' })
@@ -445,7 +446,7 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, ProblemContracts.getEditorDetail, {
-      id: 'problem-1',
+      id: 1,
       updatedAt: new Date('2026-09-28T00:00:00Z'),
       readiness: { stable: false, published: false },
       problemId: '1041',
@@ -460,7 +461,7 @@ describe('shared API contract adapter', () => {
       visibility: 'public',
       status: 'draft',
       libraryScope: 'platform',
-      ownerId: 'teacher-1',
+      ownerId: 2,
       ownerType: 'user',
       ownerName: 'teacher',
       allowedLanguages: null,
@@ -715,7 +716,7 @@ describe('shared API contract adapter', () => {
     const problemResponse = responseStub()
     sendContractData(problemResponse.response, ProblemContracts.listAdmin, {
       data: [{
-        id: 'problem-1', problemId: '1041', platform: 'carits', title: '整数求和',
+        id: 1, problemId: '1041', platform: 'carits', title: '整数求和',
         difficulty: null, status: 'published', ojBindings: null, ownerName: 'teacher1',
         createdAt: new Date('2026-09-16T00:00:00Z'),
       }],
@@ -746,7 +747,7 @@ describe('shared API contract adapter', () => {
 
     const attachments = responseStub()
     sendContractData(attachments.response, ProblemContracts.listAttachments, [{
-      id: 'attachment-1', problemId: 'problem-1', fileName: 'data.zip', fileSize: 1024,
+      id: 1, problemId: 1, fileName: 'data.zip', fileSize: 1024,
       fileUrl: '/api/files/file-1/download', description: null, uploadedAt: new Date('2026-09-17T00:00:00Z'),
       storageInternalPath: 'must-not-leak',
     }])
@@ -1025,7 +1026,7 @@ describe('shared API contract adapter', () => {
     const { response, json } = responseStub()
     sendContractData(response, ChatContracts.listMessagesV2, {
       items: [{
-        id: 'message-1', conversationId: 'conversation-1', senderUserId: 'user-1',
+        id: 1, conversationId: 2, senderUserId: 3,
         seq: 1, content: '你好', type: 'text', createdAt: new Date('2026-09-15T00:00:00Z'),
       }],
       page: { hasMoreBefore: false, hasMoreAfter: false, oldestSeq: 1, newestSeq: 1 },
@@ -1049,8 +1050,8 @@ describe('shared API contract adapter', () => {
     const { response, json } = responseStub()
     sendContractData(response, OrganizationContracts.mine, {
       memberships: [{
-        id: 'membership-1', status: 'active', memberRole: 'student', createdAt: new Date('2026-09-15T00:00:00Z'),
-        Organization: { id: 'organization-1', name: '第一中学', ignoredInternalField: true },
+        id: 1, status: "active", memberRole: 'student', createdAt: new Date('2026-09-15T00:00:00Z'),
+        Organization: { id: 2, name: '第一中学', ignoredInternalField: true },
       }],
       applications: [], invitations: [],
     })
@@ -1148,7 +1149,7 @@ describe('shared API contract adapter', () => {
 
     const managedUser = responseStub()
     sendContractData(managedUser.response, IdentityContracts.managedUser, {
-      id: 'user-1', username: 'teacher1', name: '教师甲', accountRole: 'user', status: 'active',
+      id: 1, username: "teacher1", name: "教师甲", accountRole: 'user', status: 'active',
       createdAt: new Date('2026-09-15T00:00:00Z'), passwordHash: 'must-not-leak', sessionVersion: 7,
     })
     expect(managedUser.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -1180,8 +1181,8 @@ describe('shared API contract adapter', () => {
     sendContractData(response, WorkspaceContracts.list, {
       workspaces: [
         {
-          type: 'organization', organizationId: 'organization-1', organizationName: '第一中学',
-          organizationType: 'school', organizationMembershipId: 'membership-1', memberRole: 'teacher',
+          type: 'organization', organizationId: 2, organizationName: '第一中学',
+          organizationType: 'school', organizationMembershipId: 3, memberRole: 'teacher',
           relationType: 'employee', relationLabel: '本校教师', shortName: null,
           availableModules: ['overview', 'teams'],
         },

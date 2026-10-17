@@ -98,18 +98,18 @@ describe('feature slice contracts', () => {
   it('accepts the assignment matrix projection returned by the application service', () => {
     expect(AssignmentProgressDataSchema.safeParse({
       problems: [{
-        id: 'assignment-problem-1',
+        id: 1,
         orderIndex: 0,
         category: 'REQUIRED',
         maxScore: 100,
         targetScore: 100,
         weight: 100,
         completionPolicy: 'MANUAL',
-        problem: { id: 'problem-1', platform: 'carits', problemId: '1041', title: '整数求和' },
+        problem: { id: 1, platform: 'carits', problemId: '1041', title: '整数求和' },
       }],
       recipients: [{
-        id: 'recipient-1',
-        user: { id: 'user-1', username: 'student' },
+        id: 1,
+        user: { id: 1, username: 'student' },
         score: 0,
         rawScore: 0,
         adjustment: 0,
@@ -119,7 +119,7 @@ describe('feature slice contracts', () => {
         progress: [],
         cells: [{
           id: null,
-          assignmentProblemId: 'assignment-problem-1',
+          assignmentProblemId: 1,
           learningStatus: 'NOT_STARTED',
           timelinessStatus: 'ON_TIME',
           correctionStatus: 'NONE',
@@ -356,9 +356,9 @@ describe('feature slice contracts', () => {
   it('shares account chat messages and validates send payloads at runtime', () => {
     const page = ChatMessagePageSchema.parse({
       items: [{
-        id: 'message-1',
-        conversationId: 'conversation-1',
-        senderUserId: 'user-1',
+        id: 1,
+        conversationId: 1,
+        senderUserId: 1,
         seq: 1,
         content: '你好',
         type: 'text',
@@ -377,12 +377,12 @@ describe('feature slice contracts', () => {
 
   it('shares organization directory and personal application contracts', () => {
     expect(OrganizationDirectoryPageSchema.safeParse({
-      items: [{ id: 'organization-1', name: '第一中学', type: 'school', joinPolicy: 'approval', relationship: null }],
+      items: [{ id: 1, name: '第一中学', type: 'school', joinPolicy: 'approval', relationship: null }],
       total: 1, page: 1, pageSize: 20,
     }).success).toBe(true)
     expect(MyOrganizationsSchema.safeParse({ memberships: [], applications: [], invitations: [] }).success).toBe(true)
     expect(OrganizationContracts.createJoinApplication.body.safeParse({
-      organizationId: 'organization-1', requestedRole: 'student', requestedRelationType: 'enrolled', realName: '学生甲',
+      organizationId: '1', requestedRole: 'student', requestedRelationType: 'enrolled', realName: '学生甲',
     }).success).toBe(true)
     expect(OrganizationContracts.createOrganizationApplication.body.safeParse({
       organizationType: 'school', name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
@@ -407,8 +407,8 @@ describe('feature slice contracts', () => {
     expect(WorkspaceListSchema.safeParse({ workspaces: [
       { type: 'personal', availableModules: ['overview'] },
       {
-        type: 'organization', organizationId: 'organization-1', organizationName: '第一中学',
-        organizationType: 'school', organizationMembershipId: 'membership-1', memberRole: 'student',
+        type: 'organization', organizationId: 1, organizationName: '第一中学',
+        organizationType: 'school', organizationMembershipId: 1, memberRole: 'student',
         relationType: 'enrolled', relationLabel: '本校学生', availableModules: ['overview'],
       },
     ] }).success).toBe(true)

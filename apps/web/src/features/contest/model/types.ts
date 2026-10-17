@@ -85,7 +85,7 @@ export interface ProblemDetail {
 
 export interface SubmissionRow {
   id: number
-  userId: string
+  userId: number
   userName: string
   username: string
   avatar?: string | null
@@ -95,7 +95,7 @@ export interface SubmissionRow {
   problemIdentityHidden?: boolean
   problemAlias?: string
   problemOrderIndex?: number
-  contestProblemId?: string | null
+  contestProblemId?: number | null
   oj?: string
   language: string
   result: string | null

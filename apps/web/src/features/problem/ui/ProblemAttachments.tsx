@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/FormControls'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 
-type Attachment = { id: string; fileName: string; fileSize: number }
+type Attachment = { id: number; fileName: string; fileSize: number }
 type RemoteAttachment = { filename: string; downloadLink: string }
 
 type Props = {
@@ -16,7 +16,7 @@ type Props = {
   uploading: boolean
   downloadingFilename: string | null
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
-  onDelete: (id: string) => void
+  onDelete: (id: number) => void
   onDownloadRemote: (attachment: RemoteAttachment) => void
 }
 

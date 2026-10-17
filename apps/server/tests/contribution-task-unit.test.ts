@@ -14,15 +14,15 @@ vi.mock('../src/prisma', () => ({ prisma: {
 import { getMyContributionTask, listMyContributionTasks } from '../src/modules/contribution/application/contribution-task.service'
 
 const date = new Date('2026-10-07T00:00:00Z')
-function job(problem = { id: 'problem', title: '公开题', platform: 'carits', problemId: '1000', status: 'published', visibility: 'public', libraryScope: 'platform' }) {
-  return { id: 'job', createdAt: date, finishedAt: null, status: 'queued', Problem: problem, ContributionOrganization: null,
-    Cases: [{ name: '边界数据', status: 'pending', failureStage: null, candidateId: 'candidate' }] }
+function job(problem = { id: 20, title: '公开题', platform: 'carits', problemId: '1000', status: 'published', visibility: 'public', libraryScope: 'platform' }) {
+  return { id: 10, createdAt: date, finishedAt: null, status: 'queued', Problem: problem, ContributionOrganization: null,
+    Cases: [{ name: '边界数据', status: 'pending', failureStage: null, candidateId: String(1) }] }
 }
-function candidate() { return { id: 'candidate', problemId: 'problem', status: 'ADMITTED', promotedAt: null, inputObjectId: 'input', outputObjectId: 'output' } }
-async function list() { return listMyContributionTasks('owner', { page: 1, pageSize: 10 }) }
+function candidate() { return { id: String(1), problemId: 20, status: 'ADMITTED', promotedAt: null, inputObjectId: 'input', outputObjectId: 'output' } }
+async function list() { return listMyContributionTasks(String(1), { page: 1, pageSize: 10 }) }
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.query.mockImplementation((sql: TemplateStringsArray) => Promise.resolve(sql.join('').includes('COUNT(*)') ? [{ total: 1n }] : [{ id: 'job', kind: 'generation', createdAt: date }]))
+  mocks.query.mockImplementation((sql: TemplateStringsArray) => Promise.resolve(sql.join('').includes('COUNT(*)') ? [{ total: 1n }] : [{ id: 10, kind: 'generation', createdAt: date }]))
   mocks.generation.mockResolvedValue([job()]); mocks.hacks.mockResolvedValue([])
   mocks.candidates.mockResolvedValue([]); mocks.events.mockResolvedValue([])
   mocks.flat.mockResolvedValue([]); mocks.grouped.mockResolvedValue([])
@@ -33,8 +33,8 @@ describe('个人贡献源任务与处理事实', () => {
     const result = await list()
     expect(result.items).toHaveLength(1)
     expect(result.items[0]).toMatchObject({ technicalStatus: 'queued', recognition: [], rewards: [] })
-    expect(mocks.generation).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['job'] }, createdBy: 'owner', contribution: true } }))
-    expect(mocks.hacks).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [] }, userId: 'owner' } }))
+    expect(mocks.generation).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [10] }, createdBy: String(1), contribution: true } }))
+    expect(mocks.hacks).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [] }, userId: 1 } }))
   })
   it.each(['draft', 'archived'])('隐藏 %s 题目的标题、内部编号与链接', async status => {
     const hidden = job(); hidden.Problem.status = status
@@ -47,32 +47,32 @@ describe('个人贡献源任务与处理事实', () => {
     expect((await list()).items[0].problem).toBeNull()
   })
   it('分页之前即按本人和可选题目过滤两类源任务', async () => {
-    await listMyContributionTasks('owner', { page: 2, pageSize: 10, problemId: 'problem' })
+    await listMyContributionTasks(String(1), { page: 2, pageSize: 10, problemId: 20 })
     const [sql, ...parameters] = mocks.query.mock.calls[0]
     expect(sql.join('')).toContain('"createdBy" = ')
     expect(sql.join('')).toContain('"userId" = ')
     expect(sql.join('')).toContain('LIMIT ')
-    expect(parameters).toEqual(['owner', 'problem', 'problem', 'owner', 'problem', 'problem', 10, 10])
+    expect(parameters).toEqual([String(1), 20, 20, String(1), 20, 20, 10, 10])
   })
   it('正式数据使用事实必须同题且同时匹配输入和答案', async () => {
     mocks.candidates.mockResolvedValue([candidate()])
-    mocks.flat.mockResolvedValue([{ problemId: 'other', slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'output' },
-      { problemId: 'problem', slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'different-output' }])
+    mocks.flat.mockResolvedValue([{ problemId: 21, slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'output' },
+      { problemId: 20, slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'different-output' }])
     expect((await list()).items[0].data[0].usage).toBe('not_adopted')
-    mocks.grouped.mockResolvedValue([{ problemId: 'problem', slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'output' }])
+    mocks.grouped.mockResolvedValue([{ problemId: 20, slot: 'STABLE', inputObjectId: 'input', outputObjectId: 'output' }])
     expect((await list()).items[0].data[0].usage).toBe('formal')
   })
   it('待采用、历史退出与贡献认可不等价于奖励到账', async () => {
     mocks.candidates.mockResolvedValue([{ ...candidate(), promotedAt: date }])
-    mocks.events.mockResolvedValue([{ sourceId: 'candidate', status: 'accepted', score: 5, revokedAt: null, RewardDelivery: null }])
+    mocks.events.mockResolvedValue([{ sourceId: String(1), status: 'accepted', score: 5, revokedAt: null, RewardDelivery: null }])
     expect((await list()).items[0]).toMatchObject({ data: [{ usage: 'retired' }], recognition: [{ score: 5 }], rewards: [{ status: 'not_created', amount: null }] })
-    mocks.flat.mockResolvedValue([{ problemId: 'problem', slot: 'EVOLVING', inputObjectId: 'input', outputObjectId: 'output' }])
+    mocks.flat.mockResolvedValue([{ problemId: 20, slot: 'EVOLVING', inputObjectId: 'input', outputObjectId: 'output' }])
     expect((await list()).items[0].data[0].usage).toBe('evolving')
   })
   it.each(['generation', 'hack'] as const)('不能读取其他人的 %s 原任务详情', async kind => {
-    expect(await getMyContributionTask('owner', kind, 'other-job')).toBeNull()
+    expect(await getMyContributionTask(String(1), kind, '11')).toBeNull()
     expect(mocks.generation).not.toHaveBeenCalled()
     const read = kind === 'generation' ? mocks.generationDetail : mocks.hackDetail
-    expect(read.mock.calls[0][0].where).toMatchObject(kind === 'generation' ? { id: 'other-job', createdBy: 'owner', contribution: true } : { id: 'other-job', userId: 'owner' })
+    expect(read.mock.calls[0][0].where).toMatchObject(kind === 'generation' ? { id: 11, createdBy: String(1), contribution: true } : { id: 11, userId: 1 })
   })
 })

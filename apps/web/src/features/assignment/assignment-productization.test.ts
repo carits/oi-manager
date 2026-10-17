@@ -27,7 +27,7 @@ describe('assignment productization contract', () => {
   })
 
   it('submits the displayed correction target and narrows filtered matrix columns', () => {
-    expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => problem.id === cell.assignmentProblemId)?.targetScore || 0)')
+    expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)')
     expect(workspace).toContain('requiredScore: correctionRequiredScore')
     expect(workspace).toContain('const matrixProblems = problemFilter')
     expect(workspace).toContain('...matrixProblems.map(problem =>')

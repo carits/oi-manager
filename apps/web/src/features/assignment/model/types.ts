@@ -9,8 +9,8 @@ export interface AssignmentStatementSnapshot {
 }
 
 export interface AssignmentProblem {
-  id: string
-  problemId: string
+  id: number | string
+  problemId: number | string
   orderIndex: number
   category: 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'
   required: boolean
@@ -21,7 +21,7 @@ export interface AssignmentProblem {
   completionPolicy: 'AC' | 'TARGET_SCORE' | 'ATTEMPT' | 'MANUAL'
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
-  Problem: { id: string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
+  Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
 }
 
 export interface AssignmentRecipient {

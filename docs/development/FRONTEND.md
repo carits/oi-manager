@@ -53,6 +53,9 @@ Cookie 缺失时读取可确认的旧键，写入按账号统一的新 Cookie �
 这个分层源自账号身份与组织身份拆分后的 SSR 回归：全局账号角色始终可能只是 `user`，组织角色必须由
 URL organizationId 与显式 `X-OI-Organization-ID` 在服务端实时解析。不能通过让组织页面接受全局 `user`
 来绕过授权，也不能把目录条目里的展示角色当成服务端访问凭据。
+资源 ID 在 JSON 响应中按运行时契约保留数字类型；URL、路径参数和部分请求体中的 ID 可以是规范十进制字符串。
+工作区当前项判断须统一两侧表示，再比较身份，不能直接用 `number === string`。
+前端契约测试使用真实数字资源 ID；只有明确声明为文本身份的领域对象继续使用字符串。
 
 账号级 UI 能力集中在 `lib/capabilities.ts`。全局管理员工作区、个人/校园工作区、全量评测记录、
 组织管理和平台密钥入口只能通过 `hasAccountCapability()` / `isGlobalAdministrator()` 判断，业务组件

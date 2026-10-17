@@ -56,6 +56,28 @@ function sendError(error: unknown, res: Response) {
   }
   throw error
 }
+
+// Prisma 数字化迁移后，训练服务的领域对象使用数字主键，而历史契约仍
+// 对外约定字符串 ID。统一在响应边界转换，避免把数据库类型泄露到 Web。
+export function normalizeTrainingResponse(value: unknown, parentKey = '', contractKey = ''): unknown {
+  if (Array.isArray(value)) return value.map(item => normalizeTrainingResponse(item, parentKey, contractKey))
+  if (value instanceof Date) return value
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    const submissionId = key === 'id' && (
+      parentKey === 'recentSubmissions' || parentKey === 'submissions' ||
+      parentKey === 'latestSubmission' || (parentKey === '' && contractKey === 'training.submit')
+    )
+    const numericId = submissionId || key === 'countedSubmissionId' || key === 'latestSubmissionId'
+    if (!numericId && (key === 'id' || key.endsWith('Id')) && typeof item === 'number') return [key, String(item)]
+    if (key.endsWith('Ids') && Array.isArray(item)) return [key, item.map(entry => typeof entry === 'number' ? String(entry) : entry)]
+    return [key, normalizeTrainingResponse(item, key, contractKey)]
+  }))
+}
+
+function sendTrainingData(res: Response, contract: Parameters<typeof sendContractData>[1], value: unknown, status = 200) {
+  return sendContractData(res, contract, normalizeTrainingResponse(value, '', contract.key), status)
+}
 function isGlobalTrainingAdmin(user: NonNullable<AuthRequest['user']>) {
   return user.accountRole === 'platform_admin' || user.accountRole === 'super_admin'
 }
@@ -113,26 +135,26 @@ trainingEngineRouter.get('/training-sessions', authenticate, asyncHandler(async 
     const query = normalizeScope(parseContractQuery(TrainingContracts.listSessions, req.query))
     await assertTrainingScopeContextForUser(req.user!, query)
     const activeOrganizationId = isGlobalTrainingAdmin(req.user!) ? undefined : req.user!.organizationId || null
-    sendContractData(res, TrainingContracts.listSessions, await listTrainingSessions(req.user!.userId, query, activeOrganizationId))
+    sendTrainingData(res, TrainingContracts.listSessions, await listTrainingSessions(req.user!.userId, query, activeOrganizationId))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-sessions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const body = normalizeCreateBody(parseContractBody(TrainingContracts.createSession, req.body))
     await assertTrainingScopeContextForUser(req.user!, body)
-    sendContractData(res, TrainingContracts.createSession, await createTrainingSession(req.user!.userId, body), 201)
+    sendTrainingData(res, TrainingContracts.createSession, await createTrainingSession(req.user!.userId, body), 201)
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-sessions/participant-candidates', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const body = normalizeScope(parseContractBody(TrainingContracts.listParticipantCandidates, req.body))
     await assertTrainingScopeContextForUser(req.user!, body)
-    sendContractData(res, TrainingContracts.listParticipantCandidates, await listTrainingParticipantCandidates(req.user!.userId, body))
+    sendTrainingData(res, TrainingContracts.listParticipantCandidates, await listTrainingParticipantCandidates(req.user!.userId, body))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-invitations/:id/actions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.actOnInvitation, await actOnTrainingInvitation(req.user!.userId, req.params.id, parseContractBody(TrainingContracts.actOnInvitation, req.body)))
+    sendTrainingData(res, TrainingContracts.actOnInvitation, await actOnTrainingInvitation(req.user!.userId, req.params.id, parseContractBody(TrainingContracts.actOnInvitation, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 
@@ -151,19 +173,19 @@ trainingEngineRouter.get('/training-sessions/:id', authenticate, asyncHandler(as
   try {
     const workspace = await getTrainingWorkspace(req.user!.userId, sessionParam(req))
     trainingMetrics.observeSession(sessionParam(req), workspace.session.state)
-    sendContractData(res, TrainingContracts.getWorkspace, workspace)
+    sendTrainingData(res, TrainingContracts.getWorkspace, workspace)
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/group-content', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getGroupContent, req.query)
-    sendContractData(res, TrainingContracts.getGroupContent, await getTrainingGroupContent(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getGroupContent, await getTrainingGroupContent(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/problem-content', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getProblemContent, req.query)
-    sendContractData(res, TrainingContracts.getProblemContent, await getTrainingProblemContent(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getProblemContent, await getTrainingProblemContent(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/problem-files/:fileId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
@@ -179,24 +201,24 @@ trainingEngineRouter.get('/training-sessions/:id/problem-files/:fileId', authent
 
 trainingEngineRouter.post('/training-sessions/:id/stages', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.createStage, await createTrainingStage(req.user!.userId, sessionParam(req), normalizeCreateBody(parseContractBody(TrainingContracts.createStage, req.body))), 201)
+    sendTrainingData(res, TrainingContracts.createStage, await createTrainingStage(req.user!.userId, sessionParam(req), normalizeCreateBody(parseContractBody(TrainingContracts.createStage, req.body))), 201)
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.put('/training-sessions/:id/stages/:stageId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.updateStage, await updateTrainingStage(req.user!.userId, sessionParam(req), stageParam(req), normalizeCreateBody(parseContractBody(TrainingContracts.updateStage, req.body))))
+    sendTrainingData(res, TrainingContracts.updateStage, await updateTrainingStage(req.user!.userId, sessionParam(req), stageParam(req), normalizeCreateBody(parseContractBody(TrainingContracts.updateStage, req.body))))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.delete('/training-sessions/:id/stages/:stageId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.deleteStage, await deleteTrainingStage(req.user!.userId, sessionParam(req), stageParam(req), parseContractBody(TrainingContracts.deleteStage, req.body)))
+    sendTrainingData(res, TrainingContracts.deleteStage, await deleteTrainingStage(req.user!.userId, sessionParam(req), stageParam(req), parseContractBody(TrainingContracts.deleteStage, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-sessions/:id/stages/:stageId/commands', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const result = await executeTrainingStageCommand(req.user!.userId, sessionParam(req), stageParam(req), parseContractBody(TrainingContracts.stageCommand, req.body))
     trainingMetrics.recordCommand(true)
-    sendContractData(res, TrainingContracts.stageCommand, result)
+    sendTrainingData(res, TrainingContracts.stageCommand, result)
   } catch (error) {
     trainingMetrics.recordCommand(false)
     return sendError(error, res)
@@ -204,34 +226,34 @@ trainingEngineRouter.post('/training-sessions/:id/stages/:stageId/commands', aut
 }))
 trainingEngineRouter.post('/training-sessions/:id/focus-commands', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.focusCommand, await executeTrainingFocusCommand(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.focusCommand, req.body)))
+    sendTrainingData(res, TrainingContracts.focusCommand, await executeTrainingFocusCommand(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.focusCommand, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 
 trainingEngineRouter.put('/training-sessions/:id/drafts/:sessionProblemId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.saveDraft, await saveTrainingDraft(req.user!.userId, sessionParam(req), sessionProblemParam(req), parseContractBody(TrainingContracts.saveDraft, req.body)))
+    sendTrainingData(res, TrainingContracts.saveDraft, await saveTrainingDraft(req.user!.userId, sessionParam(req), sessionProblemParam(req), parseContractBody(TrainingContracts.saveDraft, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/drafts/:sessionProblemId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.getDraft, await getTrainingDraft(req.user!.userId, sessionParam(req), sessionProblemParam(req)))
+    sendTrainingData(res, TrainingContracts.getDraft, await getTrainingDraft(req.user!.userId, sessionParam(req), sessionProblemParam(req)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-sessions/:id/heartbeat', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.heartbeat, await recordHeartbeat(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.heartbeat, req.body)))
+    sendTrainingData(res, TrainingContracts.heartbeat, await recordHeartbeat(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.heartbeat, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.post('/training-sessions/:id/submit', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    sendContractData(res, TrainingContracts.submit, await submitTrainingSolution(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.submit, req.body)), 201)
+    sendTrainingData(res, TrainingContracts.submit, await submitTrainingSolution(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.submit, req.body)), 201)
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/submissions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getSubmissions, req.query)
-    sendContractData(res, TrainingContracts.getSubmissions, await getTrainingSubmissions(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getSubmissions, await getTrainingSubmissions(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/submissions/:submissionId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
@@ -256,26 +278,26 @@ trainingEngineRouter.get('/training-sessions/:id/submissions/:submissionId', aut
 trainingEngineRouter.get('/training-sessions/:id/problem-submissions', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getProblemSubmissions, req.query)
-    sendContractData(res, TrainingContracts.getProblemSubmissions, await getTrainingProblemSubmissions(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getProblemSubmissions, await getTrainingProblemSubmissions(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/problem-non-submitters', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getProblemNonSubmitters, req.query)
-    sendContractData(res, TrainingContracts.getProblemNonSubmitters, await getTrainingProblemNonSubmitters(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getProblemNonSubmitters, await getTrainingProblemNonSubmitters(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 
 trainingEngineRouter.get('/training-sessions/:id/coach-dashboard', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-  try { sendContractData(res, TrainingContracts.getCoachDashboard, await getCoachDashboard(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
+  try { sendTrainingData(res, TrainingContracts.getCoachDashboard, await getCoachDashboard(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/report', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-  try { sendContractData(res, TrainingContracts.getReport, await getTrainingReport(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
+  try { sendTrainingData(res, TrainingContracts.getReport, await getTrainingReport(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/peer-progress', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     const query = parseContractQuery(TrainingContracts.getPeerProgress, req.query)
-    sendContractData(res, TrainingContracts.getPeerProgress, await getTrainingPeerProgress(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
+    sendTrainingData(res, TrainingContracts.getPeerProgress, await getTrainingPeerProgress(req.user!.userId, sessionParam(req), normalizeStageQuery(query)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/events', authenticate, asyncHandler(async (req: AuthRequest, res) => {

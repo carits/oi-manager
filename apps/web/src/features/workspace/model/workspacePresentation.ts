@@ -9,7 +9,7 @@ export function workspaceSubtitle(workspace: WorkspaceSummary, username: string)
 }
 export function isCurrentWorkspace(workspace: WorkspaceSummary, organizationId: string | number | undefined): boolean {
   return workspace.type === 'organization'
-    ? Boolean(organizationId && workspace.organizationId === organizationId)
+    ? Boolean(organizationId && String(workspace.organizationId) === String(organizationId))
     : workspace.type === 'personal' && !organizationId
 }
 export function filterWorkspaces(workspaces: WorkspaceSummary[], query: string, username: string): WorkspaceSummary[] {

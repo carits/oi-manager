@@ -47,7 +47,7 @@ export const ProblemEditorMutationSchema = z.object(ProblemEditorMutationShape).
 export const ProblemEditorDetailSchema = z.object({
   updatedAt: DateTimeWireSchema,
   readiness: z.object({ stable: z.boolean(), published: z.boolean() }),
-  id: z.string(),
+  id: z.coerce.number().int().positive(),
   problemId: z.string(),
   title: z.string(),
   platform: z.string(),
@@ -60,7 +60,7 @@ export const ProblemEditorDetailSchema = z.object({
   visibility: z.string(),
   status: z.enum(["draft", "published", "archived"]),
   libraryScope: z.enum(["platform", "school"]),
-  ownerId: z.string(),
+  ownerId: z.coerce.number().int().positive(),
   ownerType: z.string(),
   ownerName: z.string(),
   allowedLanguages: z.string().nullable(),
@@ -101,8 +101,8 @@ export const ProblemSchoolCopyResultSchema = z.object({
 });
 
 export const ProblemAttachmentSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
+  id: z.coerce.number().int().positive(),
+  problemId: z.coerce.number().int().positive(),
   fileName: z.string(),
   fileSize: z.number().int().nonnegative(),
   fileUrl: z.string(),

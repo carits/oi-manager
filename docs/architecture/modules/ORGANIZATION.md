@@ -12,6 +12,8 @@ source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/organ
 `User` 是平台账号，全局身份只应使用 `user | platform_admin | super_admin`。学生、教师和学校负责人是某个组织内的
 `OrganizationMembership.memberRole`，不得通过改写账号全局角色授予。一个账号可以同时加入或负责多个学校。
 
+组织目录与“我的组织”响应中的关系记录、组织 ID 使用数字资源 ID。浏览器将其作为不透明标识处理，拼接路由时显式转为字符串；不再要求数字主键符合旧 UUID 字符串契约。
+
 组织上下文由 URL `/org/:organizationId/*` 和 `X-OI-Organization-ID` 显式选择。服务端必须重新查询当前账号在该组织的
 有效 Membership；不从 JWT 旧 `schoolId/teacherId/studentId` 或“最早加入的学校”推断。
 

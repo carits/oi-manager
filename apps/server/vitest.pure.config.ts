@@ -14,6 +14,8 @@ export default defineConfig({
       'tests/user-numeric-id.test.ts',
       'tests/authorization-boundary.test.ts',
       'tests/api-contract-layer.test.ts',
+      'tests/resource-id-response-contracts.test.ts',
+      'tests/contest-submission-avatar.test.ts',
       'tests/problem-judge-readiness-unit.test.ts',
       'tests/problem-ai-recovery-unit.test.ts',
       'tests/contribution-task-unit.test.ts',

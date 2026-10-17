@@ -27,14 +27,14 @@ export const ContestMakeupHomeworkSchema = z.object({
 
 export const ContestSubmissionListItemSchema = z.object({
   id: z.number().int().positive(),
-  userId: z.string(),
+  userId: z.number().int().positive(),
   userName: z.string(),
   username: z.string(),
   avatar: z.string().nullable(),
   problemSourceHidden: z.boolean().optional(),
   problemAlias: z.string(),
   problemOrderIndex: z.number().int(),
-  contestProblemId: z.string().nullable(),
+  contestProblemId: z.number().int().positive().nullable(),
   oj: z.string().optional(),
   language: z.string(),
   result: z.string().nullable(),
@@ -125,8 +125,8 @@ export const ContestStatementManagementSchema = z.object({
 })
 
 export const ContestTestSetUpdatePreviewSchema = z.object({
-  contestProblemId: z.string(),
-  problemId: z.string(),
+  contestProblemId: z.number().int().positive(),
+  problemId: z.number().int().positive(),
   problemTitle: z.string(),
   currentGraphHash: z.string().nullable(),
   currentFencingToken: z.number().int().nonnegative().nullable(),

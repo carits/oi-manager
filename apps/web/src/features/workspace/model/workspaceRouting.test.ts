@@ -11,7 +11,7 @@ describe('组织路由能力', () => {
     expect(resourceHref('submission', organization, 9)).toBe('/org/1/submissions/9')
     expect(listHref('homework', organization)).toBe('/org/1/homeworks')
     expect(listHref('training', organization)).toBe('/org/1/training-sessions')
-    expect(notificationTeamHref('organization', 'org_1', 'team:team_1')).toBe('/org/1/teams/team_1')
+    expect(notificationTeamHref('organization', '1', 'team:team_1')).toBe('/org/1/teams/team_1')
   })
 
   it('缺少组织上下文时拒绝生成资源地址', () => {
@@ -27,8 +27,8 @@ describe('组织路由能力', () => {
     expect(listHref('training', personal)).toBe('/personal/training-sessions')
     expect(notificationTeamHref('personal', undefined, 'team:team_1')).toBe('/personal/teams/team_1')
     expect(notificationTeamHref('platform', undefined, 'team:team_1')).toBeNull()
-    expect(resolveNotificationHref('organization', 'org_1', '/account/notifications')).toBe('/account/notifications')
-    expect(resolveNotificationHref('organization', 'org_1', 'team:team_1')).toBe('/org/1/teams/team_1')
+    expect(resolveNotificationHref('organization', '1', '/account/notifications')).toBe('/account/notifications')
+    expect(resolveNotificationHref('organization', '1', 'team:team_1')).toBe('/org/1/teams/team_1')
   })
 
   it('切换工作区时保留合法模块和管理子视图', () => {

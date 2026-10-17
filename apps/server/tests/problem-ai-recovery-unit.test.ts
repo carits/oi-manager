@@ -24,10 +24,10 @@ vi.mock('../src/modules/problem/problem.validator-spec.service', () => ({
 import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, saveAiValidator } from '../src/modules/problem/application/problem-ai-validator.service'
 
 const user = { userId: 'owner', accountRole: 'platform_admin' } as any
-const requestId = '6ff90d51-188b-49ac-80df-217e4c098324'
+const requestId = 9001
 
 describe('AI 原请求恢复与额度幂等（全部依赖模拟，不连接数据库）', () => {
-  let records: Map<string, any>
+  let records: Map<number, any>
   beforeEach(() => {
     vi.resetAllMocks(); records = new Map()
     mocks.reserve.mockResolvedValue(undefined); mocks.settle.mockResolvedValue(undefined); mocks.release.mockResolvedValue(undefined); mocks.compile.mockResolvedValue(undefined)

@@ -20,9 +20,9 @@ describe('workspace directory presentation', () => {
     expect(filterWorkspaces([personal, organization], 'missing', 'alice')).toEqual([])
   })
   it('recognizes the current workspace without treating a catalog role as an authorization decision', () => {
-    expect(isCurrentWorkspace(organization, 'org-a')).toBe(true)
-    expect(isCurrentWorkspace(organization, 'org-b')).toBe(false)
-    expect(isCurrentWorkspace(personal, 'org-a')).toBe(false)
+    expect(isCurrentWorkspace(organization, '1')).toBe(true)
+    expect(isCurrentWorkspace(organization, '2')).toBe(false)
+    expect(isCurrentWorkspace(personal, '1')).toBe(false)
     expect(isCurrentWorkspace(personal, undefined)).toBe(true)
   })
 })

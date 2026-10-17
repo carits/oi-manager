@@ -89,7 +89,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const [attachments, setAttachments] = useState<ProblemAttachment[]>([])
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
-  const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: string | null }>({ isOpen: false, attachmentId: null })
+  const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: number | null }>({ isOpen: false, attachmentId: null })
   const [judgeVisited, setJudgeVisited] = useState(initialLocation.section !== 'content')
   const pathPrefix = currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal')
   const editorContext = `${sessionKey}:${pathPrefix}:${problemId || 'new'}`
@@ -453,14 +453,14 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
   }
 
-  const handleAttachmentDelete = (attachmentId: string) => setDeleteAttachmentConfirm({ isOpen: true, attachmentId })
+  const handleAttachmentDelete = (attachmentId: number) => setDeleteAttachmentConfirm({ isOpen: true, attachmentId })
   const confirmDeleteAttachment = async () => {
     const attachmentId = deleteAttachmentConfirm.attachmentId
     if (!attachmentId || !problemId) return
     const context = editorContext
     setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })
     try {
-      await deleteProblemAttachment(problemId, attachmentId)
+      await deleteProblemAttachment(problemId, String(attachmentId))
       if (contextRef.current === context) void fetchAttachments()
     } catch (error) {
       if (contextRef.current === context) toast.error(requestErrorMessage(error, '删除失败'))

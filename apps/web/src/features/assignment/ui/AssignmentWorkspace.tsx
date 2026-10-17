@@ -52,8 +52,8 @@ function assignmentValidationMessage(code: string) {
 type ProgressItem = ContractProgressCell
 type ProgressRecipient = ContractProgressRecipient
 type ProgressPayload = ContractProgressData
-interface AssignmentCorrectionItem { id: string; assignmentProblemId: string; status: string; reason?: string | null; requiredScore?: number | null; dueAt?: string | null; createdAt: string }
-interface AssignmentFeedbackItem { id: string; assignmentProblemId?: string | null; content: string; createdAt: string }
+interface AssignmentCorrectionItem { id: string; assignmentProblemId: number; status: string; reason?: string | null; requiredScore?: number | null; dueAt?: string | null; createdAt: string }
+interface AssignmentFeedbackItem { id: string; assignmentProblemId?: number | null; content: string; createdAt: string }
 interface AssignmentGradeSnapshotItem { id: string; type: string; revision: number; totalScore: number; maxScore: number; createdAt: string }
 interface AssignmentWorkspacePayload {
   canManage: boolean
@@ -205,16 +205,16 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     const { problem } = reference
     if (!problem.stableData) return null
     return {
-      id: `draft-${problem.id}`, problemId: problem.id, orderIndex: 0,
+      id: `draft-${problem.id}`, problemId: Number(problem.id), orderIndex: 0,
       category: 'REQUIRED', required: true, maxScore: 100, judgeMaxScore: 100, targetScore: 100, weight: 100,
       completionPolicy: problem.stableData.mode === 'acm' ? 'AC' : 'TARGET_SCORE',
       titleSnapshot: problem.title, statementsSnapshot: [],
-      Problem: { id: problem.id, platform: problem.platform, problemId: problem.problemId, title: problem.title, difficulty: problem.difficulty, allowedLanguages: null },
+      Problem: { id: Number(problem.id), platform: problem.platform, problemId: problem.problemId, title: problem.title, difficulty: problem.difficulty, allowedLanguages: null },
     }
   }
 
   const replaceProblems = (references: SelectedProblemReference[]) => {
-    const currentByCanonicalId = new Map(problemDraft.map(item => [item.problemId, item]))
+    const currentByCanonicalId = new Map(problemDraft.map(item => [String(item.problemId), item]))
     const rejected: Array<{ id: string; message: string }> = []
     const next = references.flatMap(reference => {
       const existing = currentByCanonicalId.get(reference.problem.id)
@@ -297,7 +297,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
         <ProblemListEditor
           references={problemDraft.map(item => ({
             problem: {
-              id: item.Problem.id,
+              id: String(item.Problem.id),
               platform: item.Problem.platform,
               problemId: item.Problem.problemId,
               title: item.Problem.title,
@@ -309,7 +309,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
           aliasLabel={null}
           onBlockingChange={setProblemEditorBlocked}
           renderTrailing={(reference) => {
-            const item = problemDraft.find(problem => problem.problemId === reference.problem.id)
+            const item = problemDraft.find(problem => String(problem.problemId) === reference.problem.id)
             if (!item) return null
             return <div className={styles.problemInlineControls}>
               <Select aria-label={`${item.Problem.title} 类别`} value={item.category} onChange={event => setProblemDraft(current => current.map(row => row.id === item.id ? { ...row, category: event.target.value as AssignmentProblem['category'], required: event.target.value === 'REQUIRED' } : row))}><option value="REQUIRED">必做</option><option value="OPTIONAL">选做</option><option value="CHALLENGE">挑战</option></Select>
@@ -370,18 +370,18 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     toast.success(`提交 #${result.data.id} 已进入评测队列`)
     onSubmitted()
   }
-  const progressByProblem = new Map(workspace.progress.map(item => [item.assignmentProblemId, item]))
-  const problemById = new Map(assignment.Problems.map(item => [item.id, item]))
+  const progressByProblem = new Map(workspace.progress.map(item => [String(item.assignmentProblemId), item]))
+  const problemById = new Map(assignment.Problems.map(item => [String(item.id), item]))
   const latestGrade = workspace.gradeSnapshots[0]
   const now = Date.now()
   const pendingCorrections = workspace.corrections.filter(item => ['NEEDS_CORRECTION', 'CORRECTING'].includes(item.status) && (!item.dueAt || new Date(item.dueAt).getTime() >= now))
   const correctionProblemIds = new Set(pendingCorrections.map(item => item.assignmentProblemId))
   const normalSubmissionOpen = assignment.status === 'OPEN' || (assignment.status === 'OVERDUE' && assignment.latePolicy !== 'DISALLOW')
   const correctionSubmissionOpen = !['RELEASED', 'ARCHIVED', 'CANCELLED'].includes(assignment.status)
-  const canSubmitProblem = (assignmentProblemId: string) => normalSubmissionOpen || (correctionSubmissionOpen && correctionProblemIds.has(assignmentProblemId))
+  const canSubmitProblem = (assignmentProblemId: number | string) => normalSubmissionOpen || (correctionSubmissionOpen && correctionProblemIds.has(Number(assignmentProblemId)))
   const requiredProblems = assignment.Problems.filter(item => item.category === 'REQUIRED')
-  const incompleteRequired = requiredProblems.filter(item => progressByProblem.get(item.id)?.learningStatus !== 'COMPLETED')
-  const nextProblem = problemById.get(pendingCorrections[0]?.assignmentProblemId || '') || incompleteRequired[0]
+  const incompleteRequired = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus !== 'COMPLETED')
+  const nextProblem = problemById.get(String(pendingCorrections[0]?.assignmentProblemId || '')) || incompleteRequired[0]
   const selectedCanSubmit = selected ? canSubmitProblem(selected.id) : false
   const selectedStatement = selected?.statementsSnapshot.find(statement => statement.format === 'markdown' && statement.language?.toLowerCase().startsWith('zh'))
     || selected?.statementsSnapshot.find(statement => statement.format === 'markdown')
@@ -393,10 +393,10 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     {latestGrade && <Section title="已发布成绩" description={`发布于 ${formatAssignmentTime(latestGrade.createdAt)}`}><div className={styles.gradeSummary}><strong>{latestGrade.totalScore}</strong><span>/ {latestGrade.maxScore} 分</span></div></Section>}
     <Section title="题目" description={normalSubmissionOpen ? '先阅读题面，再在同一工作台提交代码。系统会自动记录最好成绩。' : pendingCorrections.length ? '常规提交已关闭，目前仅可提交待订正题目；所有题面仍可查看。' : assignment.status === 'SCHEDULED' ? '作业尚未开放提交，题面仍可查看。' : '当前作业已经停止接收提交，题面仍可查看。'}>
       <div className={styles.problemCards}>{assignment.Problems.map((item, index) => {
-        const progress = progressByProblem.get(item.id)
+        const progress = progressByProblem.get(String(item.id))
         const canSubmit = canSubmitProblem(item.id)
         const actionLabel = canSubmit
-          ? correctionProblemIds.has(item.id) && !normalSubmissionOpen ? '查看并提交订正' : '查看并提交'
+          ? correctionProblemIds.has(Number(item.id)) && !normalSubmissionOpen ? '查看并提交订正' : '查看并提交'
           : '查看题目'
         return <div className={styles.problemCard} key={item.id}>
           <span className={styles.problemOrder}>{index + 1}</span>
@@ -406,8 +406,8 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       })}</div>
     </Section>
     {(workspace.corrections.length > 0 || workspace.feedback.length > 0) && <Section title="订正与教师反馈" description="只显示与你本人有关的批改事实。"><div className={styles.reviewFeed}>
-      {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(item.assignmentProblemId)?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
-      {workspace.feedback.map(item => <div className={styles.reviewItem} key={item.id}><strong>教师反馈{item.assignmentProblemId ? ` · ${problemById.get(item.assignmentProblemId)?.Problem.problemId || '题目'}` : ''}</strong><span>{formatAssignmentTime(item.createdAt)}</span><p>{item.content}</p></div>)}
+      {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
+      {workspace.feedback.map(item => <div className={styles.reviewItem} key={item.id}><strong>教师反馈{item.assignmentProblemId ? ` · ${problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}` : ''}</strong><span>{formatAssignmentTime(item.createdAt)}</span><p>{item.content}</p></div>)}
     </div></Section>}
     <FormDialog
       isOpen={Boolean(selected)}
@@ -433,7 +433,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
               : <p className={styles.muted}>该作业发布时没有可展示的题面正文，请联系教师补充。</p>}
         </section>
         {selectedCanSubmit ? <>
-          <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(selected?.id || '') && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>
+          <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected?.id || 0)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>
           <FormField label="语言"><Select value={language} onChange={event => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(event.target.value) }}><option value="cpp17">C++17</option><option value="c11">C11</option><option value="python3">Python3</option></Select></FormField>
           <FormField label="源码" required><SubmissionCodeEditor value={code} onChange={setCode} language={language} draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected?.id || 'none'}`} /></FormField>
           <div className={styles.settingsGrid}><FormField label="输入文件名" hint="留空表示标准输入"><Input value={inputFilename} onChange={event => setInputFilename(event.target.value)} placeholder="例如 travel.in" /></FormField><FormField label="输出文件名" hint="留空表示标准输出"><Input value={outputFilename} onChange={event => setOutputFilename(event.target.value)} placeholder="例如 travel.out" /></FormField></div>
@@ -500,8 +500,8 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
   const openCell = (recipient: ProgressRecipient, cell: ProgressItem) => {
     setReviewing(recipient)
     setReviewingCell(cell)
-    setReviewProblemId(cell.assignmentProblemId)
-    setCorrectionRequiredScore(assignment.Problems.find(problem => problem.id === cell.assignmentProblemId)?.targetScore || 0)
+    setReviewProblemId(String(cell.assignmentProblemId))
+    setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)
   }
   const closeCell = () => { setReviewing(null); setReviewingCell(null); setReviewContent(''); setManualReason('') }
   const saveManual = async () => {
@@ -529,15 +529,15 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
     return '已提交'
   }
   const matrixProblems = problemFilter
-    ? assignment.Problems.filter(problem => problem.id === problemFilter)
+    ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
     <Section title="作业控制" description="在这里推进作业状态；所有操作都会保留记录。" actions={nextAction ? <Button loading={transitioning} onClick={() => void transition(nextAction.action)}>{nextAction.label}</Button> : undefined}><p className={styles.muted}>当前状态：{assignmentStatusMeta[assignment.status].label}。题目和学生名单已经固定。</p></Section>
     <Section title="批改矩阵" description="按学生和题目直接定位未开始、低于目标、迟交、待订正与待人工确认。">
       <div className={styles.matrixToolbar}><Input aria-label="搜索用户名" placeholder="搜索用户名" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /><Select aria-label="筛选题目" value={problemFilter} onChange={event => { setProblemFilter(event.target.value); setPage(1) }}><option value="">全部题目</option>{assignment.Problems.map(problem => <option key={problem.id} value={problem.id}>{problem.Problem.problemId}</option>)}</Select><Select aria-label="筛选进度状态" value={stateFilter} onChange={event => { setStateFilter(event.target.value); setPage(1) }}>{stateOptions.map(([value, label]) => <option key={value} value={value}>{label}{value && displayed?.statusCounts?.[value] !== undefined ? `（${displayed.statusCounts[value]}）` : ''}</option>)}</Select></div>
-      <div className={styles.matrixScroll}><Table data={displayed?.recipients || []} rowKey={recipient => recipient.id} caption="学生题目批改矩阵" columns={[
+      <div className={styles.matrixScroll}><Table data={displayed?.recipients || []} rowKey={recipient => String(recipient.id)} caption="学生题目批改矩阵" columns={[
         { key: 'user.username', label: '学生', width: '160px', className: styles.matrixSticky, render: recipient => <strong>{recipient.user.username}</strong> },
-        ...matrixProblems.map(problem => ({ key: problem.id, label: `${problem.Problem.problemId} · ${problem.targetScore}/${problem.maxScore}`, render: (recipient: ProgressRecipient) => { const cell: ProgressItem = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === problem.id) || { assignmentProblemId: problem.id, learningStatus: 'NOT_STARTED', timelinessStatus: 'ON_TIME', correctionStatus: 'NONE', attemptCount: 0, manualCompletionVersion: 0, states: [] }; return <Button variant="ghost" className={styles.matrixCell} onClick={() => openCell(recipient, cell)}><strong>{statusText(cell, problem)}</strong><span>{cell.timelinessStatus === 'LATE' ? '迟交' : ''}{['NEEDS_CORRECTION', 'CORRECTING'].includes(cell.correctionStatus) ? ' · 待订正' : cell.correctionStatus === 'CORRECTED' ? ' · 已订正' : ''}{cell.states?.includes('MANUAL_PENDING') ? ' · 待确认' : ''}</span></Button> } })),
+        ...matrixProblems.map(problem => ({ key: String(problem.id), label: `${problem.Problem.problemId} · ${problem.targetScore}/${problem.maxScore}`, render: (recipient: ProgressRecipient) => { const cell: ProgressItem = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === Number(problem.id)) || { assignmentProblemId: Number(problem.id), learningStatus: 'NOT_STARTED', timelinessStatus: 'ON_TIME', correctionStatus: 'NONE', attemptCount: 0, manualCompletionVersion: 0, states: [] }; return <Button variant="ghost" className={styles.matrixCell} onClick={() => openCell(recipient, cell)}><strong>{statusText(cell, problem)}</strong><span>{cell.timelinessStatus === 'LATE' ? '迟交' : ''}{['NEEDS_CORRECTION', 'CORRECTING'].includes(cell.correctionStatus) ? ' · 待订正' : cell.correctionStatus === 'CORRECTED' ? ' · 已订正' : ''}{cell.states?.includes('MANUAL_PENDING') ? ' · 待确认' : ''}</span></Button> } })),
         { key: 'score', label: '汇总', render: recipient => <><strong>{recipient.score} 分</strong><small>{recipient.completedProblems}/{assignment.Problems.length} 完成 · {recipient.lateProblems} 迟交 · {recipient.correctionProblems} 待订正</small></> },
       ]} /></div>
       {!displayed?.recipients.length && <p className={styles.muted}>当前筛选下没有学生进度。</p>}
@@ -546,13 +546,13 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
     <DetailDialog isOpen={Boolean(reviewing && reviewingCell)} onClose={closeCell} title={reviewing && reviewingCell ? `批改 · ${reviewing.user.username} · ${assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)?.Problem.problemId || '题目'}` : '批改详情'} description="提交、成绩、订正和人工完成均来自服务端评测事实。" size="lg" footer={<><Button variant="secondary" onClick={closeCell}>关闭</Button><Button onClick={() => { setReviewKind('feedback'); setReviewContent('') }}>添加批改动作</Button></>}>
       {reviewingCell && <div className={styles.cellDetail}><div><span>主状态</span><strong>{statusText(reviewingCell, assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)!)}</strong></div><div><span>提交次数</span><strong>{reviewingCell.attemptCount || 0}</strong></div><div><span>最好成绩</span><strong>{reviewingCell.bestScore ?? '—'}</strong></div><div><span>最终成绩</span><strong>{reviewingCell.finalScore ?? '—'}</strong></div><div><span>时间状态</span><strong>{reviewingCell.timelinessStatus === 'LATE' ? '迟交' : '按时'}</strong></div><div><span>订正状态</span><strong>{correctionLabel[reviewingCell.correctionStatus] || '订正状态待确认'}</strong></div></div>}
       {reviewingCell && assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)?.completionPolicy === 'MANUAL' && <div className={styles.manualAction}>{reviewingCell.attemptCount ? <Button variant={reviewingCell.manualCompletedAt ? 'danger' : 'primary'} onClick={() => setManualOpen(true)}>{reviewingCell.manualCompletedAt ? '撤销确认' : '确认完成'}</Button> : <span className={styles.muted}>等待学生首次提交后，才可人工确认完成。</span>}{reviewingCell.manualCompletedAt && <span>由 {reviewingCell.manualCompletedBy?.username || '教师'} 确认{reviewingCell.manualCompletionReason ? `：${reviewingCell.manualCompletionReason}` : ''}</span>}</div>}
-      <div className={styles.reviewActions}><Tabs label="批改动作" value={reviewKind} onChange={value => setReviewKind(value)} items={[{ value: 'feedback', label: '反馈' }, { value: 'correction', label: '布置订正' }, { value: 'adjustment', label: '人工调分' }]} /><FormField label={reviewKind === 'feedback' ? '反馈内容' : '原因'} required><Textarea rows={4} value={reviewContent} onChange={event => setReviewContent(event.target.value)} /></FormField>{reviewKind === 'correction' && <FormField label="订正达标分"><Input type="number" min={0} max={assignment.Problems.find(problem => problem.id === reviewProblemId)?.maxScore || 0} value={correctionRequiredScore} onChange={event => setCorrectionRequiredScore(Number(event.target.value))} /></FormField>}{reviewKind === 'adjustment' && <FormField label="调分值"><Input type="number" min={-1000} max={1000} value={delta} onChange={event => setDelta(Number(event.target.value))} /></FormField>}<Button loading={savingReview} disabled={!reviewContent.trim() || (reviewKind === 'adjustment' && delta === 0)} onClick={() => void submitReview()}>保存批改动作</Button></div>
+      <div className={styles.reviewActions}><Tabs label="批改动作" value={reviewKind} onChange={value => setReviewKind(value)} items={[{ value: 'feedback', label: '反馈' }, { value: 'correction', label: '布置订正' }, { value: 'adjustment', label: '人工调分' }]} /><FormField label={reviewKind === 'feedback' ? '反馈内容' : '原因'} required><Textarea rows={4} value={reviewContent} onChange={event => setReviewContent(event.target.value)} /></FormField>{reviewKind === 'correction' && <FormField label="订正达标分"><Input type="number" min={0} max={assignment.Problems.find(problem => Number(problem.id) === Number(reviewProblemId))?.maxScore || 0} value={correctionRequiredScore} onChange={event => setCorrectionRequiredScore(Number(event.target.value))} /></FormField>}{reviewKind === 'adjustment' && <FormField label="调分值"><Input type="number" min={-1000} max={1000} value={delta} onChange={event => setDelta(Number(event.target.value))} /></FormField>}<Button loading={savingReview} disabled={!reviewContent.trim() || (reviewKind === 'adjustment' && delta === 0)} onClick={() => void submitReview()}>保存批改动作</Button></div>
     </DetailDialog>
     <FormDialog isOpen={manualOpen} onClose={() => setManualOpen(false)} onSubmit={() => void saveManual()} title={reviewingCell?.manualCompletedAt ? '撤销人工完成确认' : '确认学生已完成'} description="请填写原因。系统会保留本次操作记录；若他人刚刚修改过，页面会提示重新加载。" submitText={reviewingCell?.manualCompletedAt ? '确认撤销' : '确认完成'} danger={Boolean(reviewingCell?.manualCompletedAt)} loading={manualSaving} dirty={Boolean(manualReason)} submitDisabled={!manualReason.trim()}>
       <FormField label="操作原因" required><Textarea rows={4} value={manualReason} onChange={event => setManualReason(event.target.value)} /></FormField>
     </FormDialog>
     <FormDialog isOpen={Boolean(reviewing && !reviewingCell)} onClose={() => setReviewing(null)} onSubmit={() => void submitReview()} title={reviewing ? `批改 · ${reviewing.user.username}` : '批改'} description="反馈、订正和调分都会保留操作记录。" submitText="确认保存" loading={savingReview} dirty={Boolean(reviewContent || delta)} submitDisabled={!reviewContent.trim() || (reviewKind === 'correction' && !reviewProblemId) || (reviewKind === 'adjustment' && delta === 0)} size="md">
-      <div className={styles.stack}><Tabs label="批改动作" value={reviewKind} onChange={value => setReviewKind(value)} items={[{ value: 'feedback', label: '反馈' }, { value: 'correction', label: '布置订正' }, { value: 'adjustment', label: '人工调分' }]} /><FormField label={reviewKind === 'correction' ? '题目' : '关联题目（可选）'} required={reviewKind === 'correction'}><Select value={reviewProblemId} onChange={event => { const value = event.target.value; setReviewProblemId(value); if (reviewKind === 'correction') setCorrectionRequiredScore(assignment.Problems.find(problem => problem.id === value)?.targetScore || 0) }}><option value="">{reviewKind === 'correction' ? '请选择题目' : '整份作业'}</option>{assignment.Problems.map(problem => <option value={problem.id} key={problem.id}>{problem.Problem.problemId} · {problem.Problem.title}</option>)}</Select></FormField>{reviewKind === 'correction' && reviewProblemId && <FormField label="订正达标分" required hint="只有订正提交达到该分数，任务才会标记为已订正"><Input type="number" min={0} max={assignment.Problems.find(problem => problem.id === reviewProblemId)?.maxScore || 0} value={correctionRequiredScore} onChange={event => setCorrectionRequiredScore(Number(event.target.value))} /></FormField>}{reviewKind === 'adjustment' && <FormField label="调分值" required hint="负数表示扣分，冲正由独立流水完成"><Input type="number" min={-1000} max={1000} value={delta} onChange={event => setDelta(Number(event.target.value))} /></FormField>}<FormField label={reviewKind === 'feedback' ? '反馈内容' : '原因'} required><Textarea rows={5} value={reviewContent} onChange={event => setReviewContent(event.target.value)} /></FormField></div>
+      <div className={styles.stack}><Tabs label="批改动作" value={reviewKind} onChange={value => setReviewKind(value)} items={[{ value: 'feedback', label: '反馈' }, { value: 'correction', label: '布置订正' }, { value: 'adjustment', label: '人工调分' }]} /><FormField label={reviewKind === 'correction' ? '题目' : '关联题目（可选）'} required={reviewKind === 'correction'}><Select value={reviewProblemId} onChange={event => { const value = event.target.value; setReviewProblemId(value); if (reviewKind === 'correction') setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === Number(value))?.targetScore || 0) }}><option value="">{reviewKind === 'correction' ? '请选择题目' : '整份作业'}</option>{assignment.Problems.map(problem => <option value={problem.id} key={problem.id}>{problem.Problem.problemId} · {problem.Problem.title}</option>)}</Select></FormField>{reviewKind === 'correction' && reviewProblemId && <FormField label="订正达标分" required hint="只有订正提交达到该分数，任务才会标记为已订正"><Input type="number" min={0} max={assignment.Problems.find(problem => Number(problem.id) === Number(reviewProblemId))?.maxScore || 0} value={correctionRequiredScore} onChange={event => setCorrectionRequiredScore(Number(event.target.value))} /></FormField>}{reviewKind === 'adjustment' && <FormField label="调分值" required hint="负数表示扣分，冲正由独立流水完成"><Input type="number" min={-1000} max={1000} value={delta} onChange={event => setDelta(Number(event.target.value))} /></FormField>}<FormField label={reviewKind === 'feedback' ? '反馈内容' : '原因'} required><Textarea rows={5} value={reviewContent} onChange={event => setReviewContent(event.target.value)} /></FormField></div>
     </FormDialog>
   </div>
 }

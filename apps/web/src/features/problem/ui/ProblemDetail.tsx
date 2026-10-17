@@ -57,7 +57,7 @@ interface PlatformLanguage {
 }
 
 interface Problem {
-  id: string
+  id: number
   problemId: string
   platform: string
   title: string
@@ -67,7 +67,7 @@ interface Problem {
   status: string
   visibility: string
   libraryScope: 'platform' | 'school'
-  ownerId: string
+  ownerId: number
   ownerType: string
   ownerName: string
   ojBindings: string | null
@@ -94,8 +94,8 @@ interface OjBinding {
 }
 
 interface Attachment {
-  id: string
-  problemId: string
+  id: number
+  problemId: number
   fileName: string
   fileSize: number
   fileUrl: string

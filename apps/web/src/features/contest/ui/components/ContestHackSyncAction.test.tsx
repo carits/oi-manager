@@ -17,7 +17,7 @@ vi.mock('@/components/ui/Toast', () => ({
 }))
 
 const preview: ContestTestSetUpdatePreview = {
-  contestProblemId: 'contest-problem', problemId: 'problem', problemTitle: '题目',
+  contestProblemId: 12, problemId: 34, problemTitle: '题目',
   currentGraphHash: 'old', currentFencingToken: 1,
   stableGraphHash: 'new', stableFencingToken: 2,
   pending: true, frozen: false, frozenReason: null, submissionCount: 0,

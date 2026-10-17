@@ -158,12 +158,13 @@ function participationDto(input: {
   organizations: Array<{ id: string; name: string; shortName: string | null }>
   selectedOrganization?: { id: string; name: string; shortName: string | null } | null
 }) {
-  const fixedId = fixedOrganizationId(input.training)
+  const rawFixedId = fixedOrganizationId(input.training); const fixedId = rawFixedId == null ? null : String(rawFixedId)
   const scope = input.training.RatingConfig?.scope || 'NONE'
   const inferredSingleId = !fixedId && scope === 'BOTH' && input.organizations.length === 1
     ? input.organizations[0].id
     : null
-  const selectedOrganizationId = fixedId || input.participant?.organizationIdSnapshot || inferredSingleId || null
+  const participantOrganizationId = input.participant?.organizationIdSnapshot == null ? null : String(input.participant.organizationIdSnapshot)
+  const selectedOrganizationId = fixedId || participantOrganizationId || inferredSingleId || null
   const locked = Boolean(input.participant?.ratingLockedAt || input.participant?.firstSubmissionAt || input.participant?.ratingStatus === 'RATING_LOCKED')
   return {
     scope,
