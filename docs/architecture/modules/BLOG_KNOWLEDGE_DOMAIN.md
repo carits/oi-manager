@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, testing, operations
-last_verified: 2026-09-11
+last_verified: 2026-10-17
 source_of_truth: apps/server/src/modules/blog, apps/server/prisma/schema.prisma, apps/web/src/components/blog
 ---
 
@@ -10,6 +10,10 @@ source_of_truth: apps/server/src/modules/blog, apps/server/prisma/schema.prisma,
 ## 领域边界
 
 Blog 是题目、题解、比赛和 Rating 事实之上的知识叙事层，不是正式题解、评测事实或经济奖励来源。
+
+站内一对一聊天属于独立的账号级通信领域，不以 Blog 作为消息事实源。全库资源 ID 数字化后，会话、消息、表情和举报的业务 ID 在 JSON 响应中为数字；好友关系、拉黑记录以及持久事件中的文本关联键仍按各自数据库类型保持字符串。响应契约必须与持久化类型一致，不能把已写入成功的数字资源 ID 判为非法并返回 500。
+
+聊天举报证据的固化快照沿用消息和表情的数字 ID，管理员读取证据需保留查看原因与平台审计；证据展示不能通过 Blog 的公共阅读权限绕过聊天会话权限。
 
 ```text
 BlogPost → mutable BlogPostDraft
