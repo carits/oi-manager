@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-11
+last_verified: 2026-10-17
 source_of_truth: Git history
 ---
 
@@ -9,6 +9,7 @@ source_of_truth: Git history
 
 - 按 Prisma 数字化后的实际资源类型修正比赛、组织、团队、题单、题解、贡献、经济账户与评测程序响应契约，并同步调整前端使用处；保留真实字符串业务键。
 - 增加数字资源 ID 的契约回归测试，修复贡献审计题目关联比较。
+- 修复提交 `292a504` 合入主分支并发布：API 切至 3303，Web 构建编号为 `Og06qtGO_NwONNc9sJmw8`；正式只读接口扫描及候选/正式双账号消息探针通过，完整业务角色与写接口回归仍需另行验收。
 
 ## 2026-10-17 资源 ID 响应契约修复
 
