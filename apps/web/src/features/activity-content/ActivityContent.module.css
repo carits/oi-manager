@@ -526,7 +526,7 @@
   min-width: var(--submission-min-width);
   table-layout: fixed;
   border-collapse: collapse;
-  background: #fff;
+  background: var(--bg-card);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -537,10 +537,10 @@
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.submissionTable th { height: 44px; background: #f7f7f7; font-weight: 500; color: var(--text-secondary); }
+.submissionTable th { height: 44px; background: var(--bg-muted); font-weight: 500; color: var(--text-secondary); }
 .submissionTable td { height: 56px; }
 .submissionTable tbody tr:last-child td { border-bottom: 0; }
-.submissionTable tbody tr:hover { background: #fafafa; }
+.submissionTable tbody tr:hover { background: var(--bg-hover); }
 .submissionTable td button { padding: 0; min-height: 28px; font-size: 14px; }
 .submissionTable .problemIdentity strong,
 .submissionTable .problemIdentity small,
