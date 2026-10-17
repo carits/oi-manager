@@ -85,5 +85,11 @@ pnpm db:install-paths:verify
 默认值/非空、约束、索引、Enum、函数、触发器、序列、视图和 RLS；签名 SHA-256 和逐字节内容必须一致，
 不一致时失败并输出最多 200 行结构差异。
 
+当前冻结 Epoch 是 `20261008_judge_dataset_v2`。2026-10-18 隔离空库安装发现其中的
+`OrganizationContributionAttribution_contributionId_key` 是独立唯一索引，而后续正式迁移
+`20261009131000_contribution_attribution_shared_key` 按同名约束删除。安装脚本仅在该 Epoch 且该后续迁移存在时，
+于初装事务中把索引挂到同名约束；不修改冻结 Snapshot 或历史 migration。修复后独立空库完成 96 条 Baseline
+记录和 16 条后续迁移，最终版本 `20261011050000_numeric_resource_id_cutover`。发行 CI 必须重跑这条空库路径。
+
 不要对生产 `oi_manager` 运行 bootstrap。即使误运行，非空检查也必须在任何 DDL 前拒绝；该保护不能替代
 操作前核对 `DATABASE_URL`、数据库备份和变更审批。

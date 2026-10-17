@@ -64,6 +64,12 @@ jobs:
       - run: pnpm --filter @oi-manager/contracts build && pnpm --filter @oi-manager/shared build
       - run: pnpm --filter @carits/oi-manager-judge-protocol build
       - run: pnpm build
+      - name: Verify current schema from an isolated empty database
+        run: |
+          PGPASSWORD=isolated-ci-only createdb -h 127.0.0.1 -U oi oi_manager_ops_bootstrap
+          DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap:check
+          DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap
+          test "$(PGPASSWORD=isolated-ci-only psql -h 127.0.0.1 -U oi -d oi_manager_ops_bootstrap -tAc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY finished_at DESC, migration_name DESC LIMIT 1')" = '20261011050000_numeric_resource_id_cutover'
       - name: 只初始化 CI 隔离测试 schema
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - run: pnpm --filter @carits/oi-manager-judge-protocol test
