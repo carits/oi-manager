@@ -62,7 +62,11 @@ type ConfirmAction = 'clear' | 'archive' | 'remove' | 'block' | null
 
 const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => [...new Map([...current, ...incoming].map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq)
 const eventConversationId = (data: string): number | undefined => {
-  try { const parsed = JSON.parse(data); return typeof parsed?.conversationId === 'number' ? parsed.conversationId : undefined }
+  try {
+    const value = JSON.parse(data)?.conversationId
+    const id = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)) ? Number(value) : NaN
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined
+  }
   catch { return undefined }
 }
 
