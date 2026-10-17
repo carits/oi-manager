@@ -1213,7 +1213,7 @@ export async function listTestSetPromotionJobs(problemId:number, jobId?: string)
   })
   if (!jobs.length) return []
   const [evaluations, writers] = await Promise.all([
-    prisma.qualityEvaluationJob.findMany({ where: { problemId, OR: jobs.map(job => ({ inputSnapshot: { path: ['promotionJobId'], equals: job.id } })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, inputSnapshot: true, Snapshot: { select: { id: true } } } }),
+    prisma.qualityEvaluationJob.findMany({ where: { problemId, OR: jobs.map(job => ({ inputSnapshot: { path: ['promotionJobId'], equals: String(job.id) } })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, inputSnapshot: true, Snapshot: { select: { id: true } } } }),
     prisma.problemTestSetWriter.findMany({ where: { problemId, sourceType: 'promotion', sourceId: { in: jobs.map(job => String(job.id)) } }, orderBy: { requestedAt: 'desc' }, select: { id: true, sourceId: true, status: true } }),
   ])
   return Promise.all(jobs.map(async job => {
@@ -1226,9 +1226,9 @@ export async function listTestSetPromotionJobs(problemId:number, jobId?: string)
         capturedCaseCount = new Set(cases.map(item => item.inputObjectId + '\0' + item.outputObjectId)).size
       }
     } catch { /* 捕获不存在或不可读时不使用当前数据冒充历史事实。 */ }
-    const evaluation = evaluations.find(item => (item.inputSnapshot as any)?.promotionJobId === job.id)
+    const evaluation = evaluations.find(item => (item.inputSnapshot as any)?.promotionJobId === String(job.id))
     const writer = writers.find(item => item.sourceId === String(job.id))
-    return { ...job, capturedMode, capturedCaseCount, qualityJobId: evaluation?.id || null, qualitySnapshotId: evaluation?.Snapshot?.id || null, writerId: writer?.id || null, writerStatus: writer?.status || null }
+    return { ...job, id: String(job.id), capturedMode, capturedCaseCount, qualityJobId: evaluation ? String(evaluation.id) : null, qualitySnapshotId: evaluation?.Snapshot ? String(evaluation.Snapshot.id) : null, writerId: writer?.id || null, writerStatus: writer?.status || null }
   }))
 }
 
