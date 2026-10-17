@@ -112,8 +112,8 @@ test.describe('authenticated permission matrix @smoke', () => {
     await context.close()
   })
 
-  test('teacher with contest management capability returns from statement selection', async ({ browser }) => {
-    const context = await browser.newContext({ storageState: accounts.teacher.storageState })
+  test('principal with contest management capability returns from statement selection', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: accounts.principal.storageState })
     const page = await context.newPage()
     await page.goto(`${organizationBase}/contests/${ids.contest}/statements`)
     await expect(page.getByRole('heading', { name: '题面选择' })).toBeVisible()
