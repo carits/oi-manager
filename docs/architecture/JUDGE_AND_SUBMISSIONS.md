@@ -474,6 +474,13 @@ Subtask 达到 10 点时执行 11 选 10，并保护手工点、新增 7 天点�
 
 ## 独立 Judge 仓库
 
+协议包 3.0.6 的注册可选 `releaseId` 仅代表 Judge 同 PID 启动时加载的受信制品身份；
+身份未知时省略，Main/Ops 不得从可变版本指针推断。协商 `result_persisted_ack_v1` 后，
+Main 只对原任务、attempt、fence、Home 和连接身份匹配且业务数据库写入成功的结果发送
+`result_persisted_ack`。单个结果回执不证明整台节点已排空；停止领取、跨 API 进程及服务端
+未终态任务对账仍需独立完成。
+
+
 Judge 执行代码、运行测试、checker-includes、go-judge Dockerfile 和节点安装归属 [carits/oi-manager-judge](https://github.com/carits/oi-manager-judge)。主仓库不再包含 apps/judge；Web、Server、Prisma、Scheduler/Executor、WS Server、任务租约和测试数据事实继续由本仓库维护，不再额外拆分。
 
 唯一协议源码为 packages/judge-protocol，发布为 @carits/oi-manager-judge-protocol。业务 Shared 仅重新导出该包的程序协议；独立 Judge 不依赖 Shared、Contracts、Prisma 或组织模型。主工作树 workspace 解析必须指向本树协议产物；独立 Judge 使用精确发布版本与锁文件，不能读取另一工作树的 Shared。

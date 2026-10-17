@@ -1,4 +1,10 @@
 ---
+
+## 2026-10-17 独立 Judge Ops 协议 3.0.6
+
+- 增加可选的可信启动制品 `releaseId` 注册字段，以及六类结果统一的落库回执类型和身份校验。
+- 该协议定义不单独启用生产排空或升级；两端实现、未终态对账与隔离验收仍分别核对。
+
 status: current
 audience: development, operations
 last_verified: 2026-10-17
