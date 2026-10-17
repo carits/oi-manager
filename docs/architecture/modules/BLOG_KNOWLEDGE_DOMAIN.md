@@ -68,6 +68,8 @@ Markdown URL 不是事实索引。发布时 `BlogPublishService` 解析草稿中
 
 ## Web 与当前范围
 
+聊天会话、消息、表情包和举报的数据库主键已是数字。创建会话与举报的 API 返回数字 ID；举报证据中的消息与表情 ID、审核结果中的举报 ID 也遵循这一契约。好友关系和拉黑记录保留独立的字符串身份。
+
 `/blog` 和 `/blog/[id]` 是脱离工作区外壳的公共发现与分享入口：匿名用户只看到 PUBLIC，登录用户同时看到 PLATFORM。站内阅读使用 `/personal/knowledge[/id]`、`/org/:organizationId/knowledge[/id]`、`/admin/knowledge[/id]` 或 `/platform-admin/knowledge[/id]`，复用同一发现/详情组件但保留原工作区的 AppShell、身份、消息、通知与返回路径。`/personal/blogs` 提供本人列表，`/personal/blogs/new` 和 `/personal/blogs/[id]` 共用 Markdown 编辑/阅读/版本历史工作台，`/personal/blogs/series` 管理系列元数据和文章顺序。全局管理员不显示“我的文章”，只进入各自管理工作台。题目详情的“相关博客”页签使用 `BlogReference` 反向索引。
 
 全站只有根布局创建 `AuthProvider`，根布局用服务器 Session 初始化身份；受保护的 `RoleLayout` 只负责鉴权和工作区外壳，禁止再创建第二份客户端身份状态。导航上下文由账号角色和 URL 共同解析：全局管理员优先固定为平台上下文，普通账号再按 `/org` 或个人路径区分。`/account/*` 不得把全局管理员误判为个人工作区；Logo、知识入口和固定引用必须使用同一个导航上下文。组织上下文失效时统一返回 `/identity?organizationUnavailable=1` 重新选择有效身份。
