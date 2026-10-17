@@ -133,7 +133,7 @@ export const ChatReportSummarySchema = z.object({
 export type ChatReportSummary = z.infer<typeof ChatReportSummarySchema>
 
 export const ChatReportEvidenceMessageSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   senderUserId: z.number().int().positive(),
   seq: z.number().int().positive(),
   messageType: z.enum(['text', 'sticker']).optional(),
@@ -142,7 +142,7 @@ export const ChatReportEvidenceMessageSchema = z.object({
   createdAt: DateTimeWireSchema,
   Sender: ChatReportPartySchema.optional(),
   Sticker: z.object({
-    id: z.string().min(1),
+    id: z.number().int().positive(),
     label: z.string().min(1),
     sha256: z.string().optional(),
     Pack: z.object({ key: z.string(), version: z.number().int().positive() }).optional(),
@@ -172,7 +172,7 @@ export const ChatReportListSchema = z.object({
 export type ChatReportList = z.infer<typeof ChatReportListSchema>
 
 export const ChatReportReviewResultSchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   status: ChatReportStatusSchema,
   reviewedAt: DateTimeWireSchema.nullable().optional(),
   resolutionNote: z.string().nullable().optional(),
@@ -236,7 +236,7 @@ export const ChatContracts = {
     key: 'chat.conversations.listV2', method: 'GET', scope: 'account', data: ChatConversationPageSchema, query: ConversationListQuerySchema,
   }),
   createConversation: defineApiEndpoint({
-    key: 'chat.conversations.create', method: 'POST', scope: 'account', data: z.object({ id: z.string().min(1) }), body: z.object({ userId: z.number().int().positive() }),
+    key: 'chat.conversations.create', method: 'POST', scope: 'account', data: z.object({ id: z.number().int().positive() }), body: z.object({ userId: z.number().int().positive() }),
   }),
   listMessagesV2: defineApiEndpoint({
     key: 'chat.messages.listV2', method: 'GET', scope: 'account', data: ChatMessagePageSchema, query: MessageListQuerySchema,
@@ -265,7 +265,7 @@ export const ChatContracts = {
     key: 'chat.unread.get', method: 'GET', scope: 'account', data: ChatUnreadSchema,
   }),
   createReport: defineApiEndpoint({
-    key: 'chat.reports.create', method: 'POST', scope: 'account', data: z.object({ id: z.string().min(1) }),
+    key: 'chat.reports.create', method: 'POST', scope: 'account', data: z.object({ id: z.number().int().positive() }),
     body: z.object({ messageId: z.number().int().positive(), reason: z.string().trim().min(1).max(100) }),
   }),
   listReportsAdmin: defineApiEndpoint({
