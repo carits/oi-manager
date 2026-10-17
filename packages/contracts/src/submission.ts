@@ -28,7 +28,7 @@ const OutputIoSchema = z.union([
 ])
 
 export const SubmissionDetailSchema = z.object({
-  id: z.number().int().positive(), userId: z.string().optional(), username: z.string(),
+  id: z.number().int().positive(), userId: z.number().int().positive().optional(), username: z.string(),
   submitterName: z.string().optional(), submitterAvatar: z.string().nullable().optional(),
   oj: z.string().optional(), problemId: z.string().optional(), problemTitle: z.string().nullable().optional(),
   problemSourceHidden: z.boolean().optional(), problemIdentityHidden: z.boolean().optional(),
@@ -42,8 +42,8 @@ export const SubmissionDetailSchema = z.object({
   ojRemoteId: z.string().nullable(), hideRemoteId: z.boolean().optional(),
   ojAccountUsername: z.string().nullable().optional(), submittedAt: DateTimeWireSchema,
   errorMessage: z.string().nullable(), judgeMode: z.enum(['acm', 'oi']).optional(),
-  activity: z.object({ kind: z.enum(['contest', 'training']), id: z.string() }).nullable().optional(),
-  trainingId: z.union([z.number().int(), z.string()]).nullable().optional(), trainingProblemId: z.string().nullable().optional(),
+  activity: z.object({ kind: z.enum(['contest', 'training']), id: z.number().int().positive() }).nullable().optional(),
+  trainingId: z.union([z.number().int(), z.string()]).nullable().optional(), trainingProblemId: z.number().int().positive().nullable().optional(),
   problemAlias: z.string().nullable().optional(), problemOrderIndex: z.number().int().nullable().optional(),
   contestFormat: z.string().nullable().optional(),
   io: z.object({ input: InputIoSchema, output: OutputIoSchema }).optional(),

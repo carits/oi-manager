@@ -7,6 +7,8 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 
 ## 题目级双赛制评测
 
+提交详情的资源身份字段与数据库保持一致：`userId`、`trainingProblemId` 和 `activity.id` 均为数字资源 ID。比赛与训练详情共用这一响应契约；平台原始题号等自然编号仍为字符串。响应不符合契约时应修正生产者或契约，不在页面层吞掉接口错误。
+
 题目评测配置通过 YAML 的 `mode` 字段选择赛制：`acm` 为通过制，`oi` 为分数制。未设置该字段时，含有子任务的历史配置按 OI 解释，其余按 ACM 解释。
 
 ACM 模式按测试点串行执行；首个非 Accepted 结果后，尚未开始的测试点返回 `Skipped`，题目总分为全通过 100 分，否则 0 分。编译失败不产生测试点，System Error 终止整题。

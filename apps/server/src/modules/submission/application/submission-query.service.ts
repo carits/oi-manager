@@ -464,7 +464,7 @@ export async function getSubmissionDetail(
     judgeMode: judgePresentation.mode,
     judgeConfig: problemJudgeConfig ? { mode: judgePresentation.mode } : undefined,
     activity: access.training
-      ? { kind: 'contest' as const, id: String(access.training.id) }
+      ? { kind: 'contest' as const, id: access.training.id }
       : access.trainingSession
         ? { kind: 'training' as const, id: access.trainingSession.id }
         : null,
