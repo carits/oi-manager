@@ -15,7 +15,8 @@ export function startOpsJudgeControlSocket(handle: (request: OpsJudgeRequest) =>
   // 不删除现存 socket：进程重启后的所有权必须由安装流程先核对。
   if (fs.existsSync(location)) throw new Error('OPS_JUDGE_SOCKET_EXISTS')
 
-  const server = createServer(socket => {
+  // Ops 客户端写完请求即 half-close；保留服务端写侧直到异步状态查询结束。
+  const server = createServer({ allowHalfOpen: true }, socket => {
     socket.setTimeout(5_000, () => socket.destroy())
     let buffer = Buffer.alloc(0)
     let handled = false

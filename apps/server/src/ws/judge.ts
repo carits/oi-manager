@@ -80,6 +80,15 @@ let wss: WebSocketServer | null = null
 let acceptingJudgeTasks = true
 let replicaTimer: ReturnType<typeof setInterval> | null = null
 let replicaDispatching = false
+const judgeClaims = new Map<string, number>()
+const judgeResultWrites = new Map<string, number>()
+
+function changeCount(counts: Map<string, number>, judgeId: string, delta: number) {
+  const next = (counts.get(judgeId) ?? 0) + delta
+  if (next < 0) throw new Error('JUDGE_OPS_COUNTER_UNDERFLOW')
+  if (next === 0) counts.delete(judgeId)
+  else counts.set(judgeId, next)
+}
 
 /** Ops 只读事实。排空协议未建立前明确标为 unsupported，绝不把空的本地 Map 当成已排空。 */
 export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJudgeFacts> {
@@ -92,7 +101,9 @@ export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJud
   return {
     judgeId: request.judgeId, generation: null, supported: false,
     accepting: Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming),
-    claiming: 0, pendingWrites: 0, processing: connection?.consumer?.processing.size ?? 0,
+    claiming: judgeClaims.get(request.judgeId) ?? 0,
+    pendingWrites: judgeResultWrites.get(request.judgeId) ?? 0,
+    processing: connection?.consumer?.processing.size ?? 0,
     connected, stoppedReceivingConfirmed: false, drained: false,
     releaseId: connected ? connection?.releaseId ?? null : null,
     remainingSlots: 0, observedAt: new Date().toISOString(),
@@ -262,7 +273,10 @@ class JudgeConsumer {
       }
 
       // 从 Submission 表取任务（原子：查询 + 更新状态）
-      const task = await this.fetchNextTask()
+      changeCount(judgeClaims, this.judgeId, 1)
+      let task: DispatchTask | null
+      try { task = await this.fetchNextTask() }
+      finally { changeCount(judgeClaims, this.judgeId, -1) }
       if (!task) {
         await new Promise(resolve => setTimeout(resolve, 1000))
         continue
@@ -630,6 +644,13 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
           const pending = storageMessages.then(() => handleMessage(ws, msg))
           storageMessages = pending.catch(() => {})
           await pending
+        } else if (['result', 'hack_result', 'data_generation_result', 'candidate_evaluation_result',
+          'judge_program_verification_result', 'quality_evaluation_verification_result'].includes(msg.type)) {
+          const connection = judges.get(ws)
+          if (!connection) { await handleMessage(ws, msg); return }
+          changeCount(judgeResultWrites, connection.judgeId, 1)
+          try { await handleMessage(ws, msg) }
+          finally { changeCount(judgeResultWrites, connection.judgeId, -1) }
         } else await handleMessage(ws, msg)
       } catch (e: any) {
         logger.error('judge_ws_parse_error', {
