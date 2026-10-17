@@ -29,6 +29,7 @@ import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../modules/judge/domain/submission-io'
 import { getHeartbeatAction } from './judge-protocol'
 import { isCompatibleJudgeRegistration, JUDGE_PROTOCOL_RANGE, type RegisterMessage, type JudgeRequest, type HackJudgeRequest, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
+import type { OpsJudgeFacts, OpsJudgeRequest } from '@oi-manager/contracts'
 import { finalizeHackResult } from '../modules/problem/problem.hack.service'
 import {
   transitionHackAttempt,
@@ -62,6 +63,7 @@ interface JudgeConnection {
   capabilities: string[]
   replicaConnectionId: string | null
   processBootId: string | null
+  releaseId: string | null
   consumer: JudgeConsumer | null
 }
 
@@ -78,6 +80,24 @@ let wss: WebSocketServer | null = null
 let acceptingJudgeTasks = true
 let replicaTimer: ReturnType<typeof setInterval> | null = null
 let replicaDispatching = false
+
+/** Ops 只读事实。排空协议未建立前明确标为 unsupported，绝不把空的本地 Map 当成已排空。 */
+export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJudgeFacts> {
+  if (request.action !== 'judge.status') throw new Error('JUDGE_CONTROL_UNSUPPORTED')
+  const connection = [...judges.values()].find(candidate => candidate.judgeId === request.judgeId)
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
+    select: { enabled: true, connected: true, draining: true, connectionId: true } })
+  const connected = Boolean(connection && connection.ws.readyState === WebSocket.OPEN
+    && node?.enabled && node.connected && node.connectionId === connection.replicaConnectionId)
+  return {
+    judgeId: request.judgeId, generation: null, supported: false,
+    accepting: Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming),
+    claiming: 0, pendingWrites: 0, processing: connection?.consumer?.processing.size ?? 0,
+    connected, stoppedReceivingConfirmed: false, drained: false,
+    releaseId: connected ? connection?.releaseId ?? null : null,
+    remainingSlots: 0, observedAt: new Date().toISOString(),
+  }
+}
 
 /**
  * JudgeConsumer 类：轮询 JudgeAttempt，分发任务到评测机
@@ -875,6 +895,7 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
     capabilities,
     replicaConnectionId,
     processBootId: payload.processBootId ?? null,
+    releaseId: payload.releaseId ?? null,
     consumer: null
   })
 
