@@ -412,11 +412,38 @@ export interface JudgeTaskProgressAck {
   accepted: boolean
 }
 export const JUDGE_TASK_PROGRESS_CAPABILITY = 'task_progress_v1'
+export const JUDGE_RESULT_PERSISTED_ACK_CAPABILITY = 'result_persisted_ack_v1'
+
+/** Main 确认原领取的结果已写入业务数据库后，向同一认证连接发送。 */
+export interface JudgeResultPersistedAck extends Omit<JudgeTaskProgress, 'sequence'> {
+  connectionId: string
+  processBootId: string
+}
+
+const RESULT_TASK_TYPES: readonly JudgeExecutionTaskType[] = [
+  'submission', 'hack', 'data_generation', 'candidate_evaluation',
+  'judge_program_verification', 'quality_evaluation_verification',
+]
+const nonempty = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128
+export function isJudgeResultPersistedAck(value: unknown): value is JudgeResultPersistedAck {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const item = value as Record<string, unknown>
+  if (!RESULT_TASK_TYPES.includes(item.taskType as JudgeExecutionTaskType)
+    || !nonempty(item.taskId) || !nonempty(item.fencingToken)
+    || !nonempty(item.connectionId) || !nonempty(item.processBootId)
+    || (item.judgeAttemptId !== undefined && !nonempty(item.judgeAttemptId))
+    || (item.taskType === 'submission' && !nonempty(item.judgeAttemptId))) return false
+  if (item.home === undefined) return true
+  if (!item.home || typeof item.home !== 'object' || Array.isArray(item.home)) return false
+  const home = item.home as Record<string, unknown>
+  return ['homeJudgeId', 'homeEpoch', 'connectionId', 'processBootId', 'dataVolumeId']
+    .every(key => nonempty(home[key]))
+}
 
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'task_progress' | 'task_progress_ack' | 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'task_progress' | 'task_progress_ack' | 'result_persisted_ack' | 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
   payload: any
 }
 
@@ -425,6 +452,8 @@ export interface RegisterMessage {
   payload: {
     judgeId: string
     judgeVersion: string
+    /** 启动时读取的受信运行制品身份，不能从可变 current 指针推断。 */
+    releaseId?: string
     processBootId?: string
     protocolVersion: number
     capabilities: string[]

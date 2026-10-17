@@ -35,6 +35,7 @@ export function isCompatibleJudgeRegistration(value: unknown): value is Register
   const payload = value as Record<string, unknown>
   return typeof payload.judgeId === 'string' && payload.judgeId.trim().length > 0
     && typeof payload.judgeVersion === 'string' && /^\d+\.\d+\.\d+(?:[-+].+)?$/.test(payload.judgeVersion)
+    && (payload.releaseId === undefined || typeof payload.releaseId === 'string' && /^[a-f0-9]{64}$/.test(payload.releaseId))
     && typeof payload.protocolVersion === 'number' && Number.isInteger(payload.protocolVersion)
     && payload.protocolVersion >= JUDGE_PROTOCOL_RANGE.minimum
     && payload.protocolVersion <= JUDGE_PROTOCOL_RANGE.maximum
