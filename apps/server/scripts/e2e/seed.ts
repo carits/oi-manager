@@ -223,7 +223,7 @@ async function main() {
           teamId: ids.team,
           userId: ids.principal,
           userType: 'teacher',
-          role: 'admin',
+          role: 'owner',
           invitedBy: String(ids.principal),
         },
         {
