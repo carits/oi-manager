@@ -24,8 +24,8 @@ function group(name: string, format: Format, userIds: number[], problemIds: numb
     clientKey: name.toLowerCase().replaceAll(' ', '-'),
     name,
     format,
-    members: userIds.map(userId => ({ userId, requestedAction: 'DIRECT' as const })),
-    problems: problemIds.map((problemId, index) => ({ problemId, alias: index === 0 ? '热身' : null })),
+    members: userIds.map(userId => ({ userId: String(userId), requestedAction: 'DIRECT' as const })),
+    problems: problemIds.map((problemId, index) => ({ problemId: String(problemId), alias: index === 0 ? '热身' : null })),
   }
 }
 
@@ -60,7 +60,7 @@ test.describe('Training stage container @smoke', () => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions/participant-candidates') candidateRequestCount++
     })
     await page.goto(`/org/${organizationId}/training-sessions`)
-    await page.getByRole('button', { name: '布置训练' }).click()
+    await page.locator('header').getByRole('button', { name: '布置训练' }).click()
     const dialog = page.getByRole('dialog', { name: '创建训练' })
     await assertAccessibleState(page)
     await expect(dialog.getByText('训练模板')).toHaveCount(0)
@@ -107,7 +107,7 @@ test.describe('Training stage container @smoke', () => {
       stage: {
         name: '第 1 阶段',
         durationSeconds: 3600,
-        groups: [expect.objectContaining({ name: '第 1 组', format: 'OI', members: expect.arrayContaining([expect.objectContaining({ userId: ids.users.campusStudent })]) })],
+        groups: [expect.objectContaining({ name: '第 1 组', format: 'OI', members: expect.arrayContaining([expect.objectContaining({ userId: String(ids.users.campusStudent) })]) })],
       },
     })
     expect(body.stage.groups).toHaveLength(1)
@@ -349,7 +349,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: '第二阶段',
           durationSeconds: 1800,
-          groups: [{ ...group('第 1 组', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }] }],
+          groups: [{ ...group('第 1 组', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }] }],
         },
         startImmediately: false,
         idempotencyKey: crypto.randomUUID(),
@@ -398,7 +398,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: 7200,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
@@ -411,7 +411,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: stage.timeLimitSeconds,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'ACM', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'ACM', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
@@ -424,7 +424,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: stage.timeLimitSeconds,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
@@ -499,8 +499,8 @@ test.describe('Training stage container @smoke', () => {
             clientKey: 'group-1',
             name: stage.Groups[0].name,
             format: stage.Groups[0].format,
-            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
-            problems: [{ problemId: ids.problem, alias: '热身' }],
+            members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }],
+            problems: [{ problemId: String(ids.problem), alias: '热身' }],
           }],
         },
         startImmediately: false,
@@ -531,7 +531,7 @@ test.describe('Training stage container @smoke', () => {
           durationSeconds: 1800,
           groups: [{
             ...group('第 1 组', 'IOI', [ids.users.campusStudent], [ids.secondProblem]),
-            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
+            members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }],
           }],
         },
         startImmediately: false,

@@ -608,25 +608,25 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           <div className={unifiedStyles.u11}>
             <Button variant="ghost"
               onClick={() => handleTabChange('statement')}
-              className={unifiedStyles.tabButton} aria-selected={activeTab === 'statement'}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'statement' ? 'page' : undefined}
             >
               题目
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('solution')}
-              className={unifiedStyles.tabButton} aria-selected={activeTab === 'solution'}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'solution' ? 'page' : undefined}
             >
               题解
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('records')}
-              className={unifiedStyles.tabButton} aria-selected={activeTab === 'records'}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'records' ? 'page' : undefined}
             >
               提交记录
             </Button>
             <ActionMenu
               label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-selected={['knowledge', 'attachments', 'hack'].includes(activeTab)}>更多</Button>}
+              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
               items={[
                 { key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } },
                 { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },

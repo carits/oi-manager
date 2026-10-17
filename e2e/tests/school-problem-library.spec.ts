@@ -49,7 +49,7 @@ test.describe('school problem library permissions @smoke', () => {
     await page.goto(`${organizationBase}/overview`)
     await expect(page.getByRole('link', { name: '题库', exact: true })).toHaveCount(0)
     await page.goto(`${organizationBase}/problems`)
-    await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/overview$`))
+    await expect(page.getByRole('heading', { name: '无法访问该页面' })).toBeVisible()
 
     await context.close()
   })
@@ -59,7 +59,7 @@ test.describe('school problem library permissions @smoke', () => {
     const page = await context.newPage()
 
     await page.goto(`${organizationBase}/problems?library=school`)
-    await expect(page).toHaveURL(/\/platform-admin$/)
+    await expect(page.getByRole('heading', { name: '无法打开这所学校' })).toBeVisible()
     await page.goto('/platform-admin/problems')
     await expect(page.getByRole('heading', { name: '题库管理' })).toBeVisible()
     await expect(page.getByRole('tab', { name: '校内题库' })).toHaveCount(0)
