@@ -286,3 +286,5 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 按当前拆分基线 11d3ae9c 建立 codex/ops-split-runtime-contracts；原旧 monorepo 工作树与未提交内容保留，不直接复制旧 Judge 目录。新增运行身份接口/契约的归属登记在 platform_system，唯一主文档为 SYSTEM_OVERVIEW，部署准备仅链接和记录操作边界。新增 Server pure 用例及 Web 入口用例没有依赖正式数据库。
 
 用户要求先写完再统一测试，本批不运行 architecture:progress、类型检查、构建、测试或其它门禁。生成的 architecture-progress.json 原样保留，不手工改数字；统一验证阶段生成当前库存并执行 docs:impact-check、docs:check、架构/语言与相关运行测试后才能宣称可提交、合并或发布。原历史部署与测试不覆盖本批源码。
+Documentation CI 必须在运行 `docs:check` 前按锁文件安装工作区依赖；该检查会读取 Web 的 TypeScript 包，
+仅安装 pnpm 本身不能替代依赖安装。
