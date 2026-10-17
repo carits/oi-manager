@@ -35,6 +35,19 @@ export function captureProcessIdentity(
 ): CapturedProcessIdentity {
   if (!Number.isInteger(instance) || instance < 0 || instance > 15 || component !== 'executor' && instance !== 0)
     throw new Error('运行实例编号无效')
+  const startupIdentity = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for('oi-manager.runtime-identity')] as
+    | { component?: string; supported?: boolean; releaseId?: string; commit?: string }
+    | undefined
+  const startupComponent = component === 'scheduler' ? 'worker' : component
+  if (startupIdentity?.supported === true && startupIdentity.component === startupComponent) {
+    const release = Object.freeze(LoadedReleaseIdentitySchema.parse({
+      schemaVersion: 1, component, releaseId: startupIdentity.releaseId, commit: startupIdentity.commit,
+    }))
+    return Object.freeze({
+      component, instance, release, identityStatus: 'loaded' as const,
+      processBootId: randomUUID(), ...kernelProcessIdentity(), pid: process.pid, startedAt: new Date().toISOString(),
+    })
+  }
   let release: Readonly<LoadedReleaseIdentity> | null = null
   let identityStatus: CapturedProcessIdentity['identityStatus'] = 'missing'
   let fd: number | null = null
