@@ -52,7 +52,8 @@ describe('个人贡献源任务与处理事实', () => {
     expect(sql.join('')).toContain('"createdBy" = ')
     expect(sql.join('')).toContain('"userId" = ')
     expect(sql.join('')).toContain('LIMIT ')
-    expect(parameters).toEqual([String(1), 20, 20, String(1), 20, 20, 10, 10])
+    expect(parameters).toEqual([String(1), 20, 20, 1, 20, 20, 10, 10])
+    expect(mocks.query.mock.calls[1].slice(1)).toEqual([String(1), 20, 20, 1, 20, 20])
   })
   it('正式数据使用事实必须同题且同时匹配输入和答案', async () => {
     mocks.candidates.mockResolvedValue([candidate()])

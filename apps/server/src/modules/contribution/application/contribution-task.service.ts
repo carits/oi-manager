@@ -6,17 +6,18 @@ const problemFields = { id: true, title: true, platform: true, problemId: true, 
 
 export async function listMyContributionTasks(userId: string, pagination: { page: number; pageSize: number; problemId?: string }, selectedKeys?: TaskKey[]) {
   const skip = (pagination.page - 1) * pagination.pageSize
+  const numericUserId = Number(userId)
   const problemId = pagination.problemId ? Number(pagination.problemId) : null
   // 先对源任务分页，再关联处理事实；尚未生成贡献事件的任务也保留。
   const [keys, totals] = await Promise.all([
     selectedKeys ? Promise.resolve(selectedKeys) : prisma.$queryRaw<TaskKey[]>`SELECT id, kind, "createdAt" FROM (
       SELECT id, 'generation' AS kind, "createdAt" FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
       UNION ALL
-      SELECT id, 'hack' AS kind, "createdAt" FROM "ProblemHackAttempt" WHERE "userId" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
+      SELECT id, 'hack' AS kind, "createdAt" FROM "ProblemHackAttempt" WHERE "userId" = ${numericUserId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
     ) AS tasks ORDER BY "createdAt" DESC, kind ASC, id DESC LIMIT ${pagination.pageSize} OFFSET ${skip}`,
     selectedKeys ? Promise.resolve([{ total: BigInt(selectedKeys.length) }]) : prisma.$queryRaw<Array<{ total: bigint }>>`SELECT (
       (SELECT COUNT(*) FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})) +
-      (SELECT COUNT(*) FROM "ProblemHackAttempt" WHERE "userId" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}))
+      (SELECT COUNT(*) FROM "ProblemHackAttempt" WHERE "userId" = ${numericUserId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}))
     ) AS total`,
   ])
   const generationIds = keys.filter(key => key.kind === 'generation').map(key => Number(key.id))

@@ -4,7 +4,8 @@ type ContextRoleUser = {
 }
 
 export function validOrganizationContextId(value: string): string | undefined {
-  return /^[A-Za-z0-9_-]{1,160}$/.test(value) ? value : undefined
+  if (!/^[1-9][0-9]*$/.test(value)) return undefined
+  return Number(value) <= 2147483647 ? value : undefined
 }
 
 export function organizationIdFromRequestPath(requestedPath: string): string | undefined {

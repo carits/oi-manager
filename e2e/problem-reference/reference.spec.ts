@@ -158,7 +158,7 @@ test('unpublished problems keep the row editable without exposing title or inter
   await page.goto('/personal/training-sessions')
   await beginAdd(page)
   await number(page).fill('draft')
-  await expect(editor(page)).toContainText('尚未发布')
+  await expect(editor(page)).toContainText('该题暂不可用')
   await expect(editor(page).getByRole('link')).toHaveCount(0)
   await expect(editor(page)).not.toContainText('题目 carits draft')
   await expect(page.getByTestId('blocked')).toHaveText('true')
@@ -175,7 +175,7 @@ test('business failure keeps the resolved row and can be retried by editing alia
   await page.getByLabel('接收模式').selectOption('error')
   await beginAdd(page)
   await number(page).fill('A')
-  await expect(editor(page).getByRole('alert')).toContainText('业务暂时不可用')
+  await expect(editor(page).getByRole('alert')).toContainText('题目列表更新失败')
   await expect(selected(page)).toHaveCount(0)
 
   await page.getByLabel('接收模式').selectOption('all')
