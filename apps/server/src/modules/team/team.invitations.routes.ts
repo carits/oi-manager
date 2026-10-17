@@ -124,7 +124,7 @@ teamInvitationsRouter.get('/admin-invitations', authenticate, asyncHandler(async
   const scope = teamService.getScopeForUser(user)
   const requestedOrganizationId = typeof req.query.organizationId === 'string' && req.query.organizationId ? req.query.organizationId : undefined
   const organizationId = scope === 'campus' ? user.organizationId : undefined
-  if (requestedOrganizationId && requestedOrganizationId !== organizationId) {
+  if (requestedOrganizationId && requestedOrganizationId !== String(organizationId)) {
     return res.status(403).json({ success: false, message: '无权查看其他学校的团队邀请' })
   }
 

@@ -17,6 +17,7 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 
 - 个人比赛使用账号上下文；校园比赛必须携带 URL 中的组织 ID，并重新校验有效成员关系。
 - 私有比赛使用明确参与关系或活动邀请，当前团队或校园成员身份不能自动开放既有比赛。
+- 参与关系的 `ContestParticipant.userId` 仍为文本列；账号 ID 在传入该字段的 Prisma 查询前须转为字符串。
 - 管理权限、参赛权限、题目内容权限、提交可见性与排名可见性分别判断，不通过前端隐藏代替后端授权。
 - 普通参赛者永远不能读取管理字段、其他组织资料或仅管理者可见的远程提交标识。
 

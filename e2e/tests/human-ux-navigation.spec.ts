@@ -7,7 +7,7 @@ const ids = loadFixtureIds()
 const organizationBase = `/org/${ids.school}`
 
 test.describe('Human UX navigation foundation @smoke @compact', () => {
-  test('desktop opens the grouped navigation and fully hides it after collapse', async ({ browser }) => {
+  test('desktop opens the grouped navigation and keeps compact navigation after collapse', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     await context.addInitScript(() => {
       for (const key of Object.keys(localStorage)) if (key.startsWith('sidebarNavigation:')) localStorage.removeItem(key)
@@ -22,12 +22,13 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await expect(navigation.getByRole('link', { name: '评测记录' })).toBeVisible()
     await page.getByRole('button', { name: '收起导航' }).first().click()
     await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
-    await expect(navigation).toBeHidden()
-    await expect(page.getByRole('button', { name: '显示导航' })).toBeVisible()
-    await expect(page.locator('header img[alt="Carits"]')).toBeVisible()
+    await expect(navigation).toBeVisible()
+    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(page.getByRole('button', { name: '展开导航' })).toBeVisible()
+    await expect(page.locator('header img[alt="Carits 平台"]')).toBeVisible()
     await page.reload()
     await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
-    await expect(navigation).toBeHidden()
+    await expect(navigation).toBeVisible()
     await context.close()
   })
 
@@ -60,7 +61,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
         expect(box?.width).toBe(232)
         await expect(page.locator('#app-sidebar').getByRole('button', { name: '关闭导航' })).toBeFocused()
         await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
-        const drawerLogos = await page.locator('img[alt="Carits"]').evaluateAll(images => images.filter(image => {
+        const drawerLogos = await page.locator('img[alt="Carits 平台"]').evaluateAll(images => images.filter(image => {
           const style = getComputedStyle(image)
           const rect = image.getBoundingClientRect()
           return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0
@@ -70,7 +71,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
         await expect(shell).toHaveAttribute('data-navigation-mode', 'closed')
         await expect(page.getByRole('button', { name: '显示导航' })).toBeFocused()
       }
-      const visibleLogos = await page.locator('img[alt="Carits"]').evaluateAll(images => images.filter(image => {
+      const visibleLogos = await page.locator('img[alt="Carits 平台"]').evaluateAll(images => images.filter(image => {
         const style = getComputedStyle(image)
         const rect = image.getBoundingClientRect()
         return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0
@@ -108,14 +109,11 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     const shell = page.locator('[data-navigation-mode]')
     await expect(shell).toHaveAttribute('data-navigation-mode', 'expanded')
     await shell.evaluate(element => { element.setAttribute('data-test-instance', 'original-shell') })
-    const trigger = page.getByRole('button', { name: /切换工作区，当前/ })
-    const original = await trigger.boundingBox()
     await page.getByRole('button', { name: '收起导航', exact: true }).click()
     await expect(shell).toHaveAttribute('data-navigation-mode', 'collapsed')
-    const collapsed = await trigger.boundingBox()
-    expect(Math.abs((original?.x || 0) - (collapsed?.x || 0))).toBeLessThanOrEqual(1)
-    expect(Math.abs((original?.y || 0) - (collapsed?.y || 0))).toBeLessThanOrEqual(1)
-    await page.getByRole('button', { name: '显示导航', exact: true }).click()
+    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(page.locator('[data-app-header] a[aria-label="返回首页"]')).toBeVisible()
+    await page.getByRole('button', { name: '展开导航', exact: true }).click()
     const navigation = page.getByRole('navigation', { name: '教师主导航' })
     await navigation.getByRole('link', { name: '训练', exact: true }).click()
     await expect(page).toHaveURL(`${organizationBase}/training-sessions`)
@@ -136,8 +134,8 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     const serverPage = await serverOnly.newPage()
     await serverPage.goto(`${organizationBase}/overview`)
     await expect(serverPage.locator('[data-desktop-sidebar]')).toHaveAttribute('data-desktop-sidebar', 'collapsed')
-    await expect(serverPage.locator('#app-sidebar')).toBeHidden()
-    await expect(serverPage.locator('[data-app-header] img[alt="Carits"]')).toBeVisible()
+    await expect(serverPage.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(serverPage.locator('[data-app-header] img[alt="Carits 平台"]')).toBeVisible()
     await serverOnly.close()
     await context.close()
   })
@@ -162,8 +160,8 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await expect(studentPage.getByText('查看老师安排的训练并继续练习。')).toBeVisible()
     await expect(studentPage.getByRole('button', { name: '布置训练' })).toHaveCount(0)
     await expect(studentPage.getByRole('tab', { name: /进行中/ })).toBeVisible()
-    await expect(studentPage.getByRole('tab', { name: /待开始/ })).toBeVisible()
-    await expect(studentPage.getByRole('tab', { name: /已完成/ })).toBeVisible()
+    await expect(studentPage.getByRole('tab', { name: /已暂停/ })).toBeVisible()
+    await expect(studentPage.getByRole('tab', { name: /等待阶段/ })).toBeVisible()
     await expect(studentPage.getByText('教练带练模式')).toHaveCount(0)
     await studentContext.close()
     const teacherContext = await browser.newContext({ storageState: accounts.teacher.storageState })
@@ -171,7 +169,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await teacherPage.goto(`${organizationBase}/training-sessions`)
     await expect(teacherPage.getByText('管理和布置学生训练。')).toBeVisible()
     await expect(teacherPage.locator('header').getByRole('button', { name: '布置训练' })).toBeVisible()
-    await expect(teacherPage.getByRole('tab', { name: /草稿/ })).toBeVisible()
+    await expect(teacherPage.getByRole('tab', { name: /等待阶段/ })).toBeVisible()
     await expect(teacherPage.getByLabel('搜索训练')).toBeVisible()
     await teacherContext.close()
   })
@@ -193,11 +191,11 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await expect(createDialog.getByRole('button', { name: '添加一道题目' })).toBeVisible()
     // The current product uses canonical platform + problem code, not the retired library picker.
     await createDialog.getByRole('button', { name: '添加一道题目' }).click()
-    await createDialog.getByLabel('题目平台').selectOption('carits')
-    await createDialog.getByLabel('题号', { exact: true }).fill('E2E-1000')
-    await createDialog.getByLabel('别名').fill('A Plus B')
-    await createDialog.getByRole('button', { name: '完成', exact: true }).click()
-    await expect(createDialog.locator('[aria-label="已选比赛题目"]')).toContainText('E2E A Plus B')
+    await createDialog.getByLabel('第 1 题平台').selectOption('carits')
+    await createDialog.getByLabel('第 1 题题号').fill('E2E-1000')
+    await createDialog.getByLabel('第 1 题别名').fill('A Plus B')
+    await createDialog.getByLabel('第 1 题题号').press('Enter')
+    await expect(createDialog.locator('[data-testid="problem-list-editor"]')).toContainText('E2E A Plus B')
     await expect(createDialog.getByText('题目来源显示')).toBeVisible()
     await expect(createDialog.getByText('题解显示')).toBeVisible()
     await expect(createDialog.getByRole('button', { name: '创建比赛' })).toBeVisible()
