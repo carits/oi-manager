@@ -480,14 +480,26 @@ async function synchronizeClassification(db: Db, userId: number, postId: number,
   for (const seriesId of changedSeries) await db.blogSeries.update({ where: { id: seriesId }, data: { revision: { increment: 1 } } })
 }
 
+function draftReferenceDto(reference: any) {
+  const result = { ...reference }
+  for (const field of ['problemId', 'solutionVersionId', 'standingSnapshotId', 'ratingChangeId', 'submissionSnapshotId']) {
+    if (result[field] != null) result[field] = String(result[field])
+  }
+  return result
+}
+
 function draftDto(post: any) {
   return post.Draft ? {
     revision: post.Draft.revision,
     title: post.Draft.title,
     summary: post.Draft.summary,
     contentMarkdown: post.Draft.contentMarkdown,
-    references: post.Draft.references,
-    classification: post.Draft.classification,
+    references: Array.isArray(post.Draft.references) ? post.Draft.references.map(draftReferenceDto) : [],
+    classification: {
+      seriesId: post.Draft.classification?.seriesId == null ? null : String(post.Draft.classification.seriesId),
+      tagIds: (post.Draft.classification?.tagIds || []).map(String),
+      authorTags: post.Draft.classification?.authorTags || [],
+    },
     baseVersionId: post.Draft.baseVersionId == null ? null : String(post.Draft.baseVersionId),
     updatedAt: post.Draft.updatedAt,
   } : null
@@ -651,7 +663,7 @@ export async function updateBlogDraft(user: JwtPayload, postId: number, body: an
       references: references as unknown as Prisma.InputJsonValue,
       classification: classification as unknown as Prisma.InputJsonValue,
     } })
-    return { revision: updated.revision, title: updated.title, summary: updated.summary, contentMarkdown: updated.contentMarkdown, references: updated.references, classification: updated.classification, baseVersionId: updated.baseVersionId, updatedAt: updated.updatedAt }
+    return draftDto({ Draft: updated })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 

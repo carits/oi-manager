@@ -27,10 +27,10 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
   })
 
   const client = (user: typeof author) => createAuthenticatedRequest(app, generateTokenFromUser(user.user))
-  const organizationClient = (user: typeof author, organizationId: string) => createAuthenticatedRequest(
+  const organizationClient = (user: typeof author, organizationId: number) => createAuthenticatedRequest(
     app,
     generateTokenFromUser(user.user),
-    { organizationId },
+    { organizationId: String(organizationId) },
   )
 
   async function createProblemBlog(extra: Record<string, unknown> = {}) {
@@ -42,7 +42,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       contentMarkdown: '# Idea\n\nUse $O(n)$ time.\n\n```cpp\nint main() {}\n```',
       references: [{
         type: 'PROBLEM',
-        problemId: problem.id,
+        problemId: String(problem.id),
         relationType: 'PRIMARY_SUBJECT',
         displayMode: 'CARD',
         positionKey: 'primary-problem',
@@ -75,7 +75,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     expect(published.body.data.currentVersion.version).toBe(1)
     expect(published.body.data.currentVersion.references[0]).toMatchObject({
       type: 'PROBLEM',
-      referenceId: problem.id,
+      referenceId: String(problem.id),
       referenceVersionId: null,
       accessMode: 'PUBLIC',
     })
@@ -121,10 +121,10 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
 
     const created = await client(author).post('/api/blogs').send({
       slug: `school-${crypto.randomUUID().slice(0, 8)}`,
-      organizationId: organizationId,
+      organizationId: String(organizationId),
       title: 'School-only knowledge',
       contentMarkdown: 'This material belongs to the active school.',
-      references: [{ type: 'PROBLEM', problemId: schoolProblem.id, relationType: 'PRIMARY_SUBJECT' }],
+      references: [{ type: 'PROBLEM', problemId: String(schoolProblem.id), relationType: 'PRIMARY_SUBJECT' }],
     })
     const postId = created.body.data.id
     const schoolAuthor = organizationClient(author, organizationId)
@@ -156,7 +156,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
 
     const organizationId = author.organization!.organizationId
     const member = await createTestUser({ organization: { role: 'student', organizationId: organizationId } })
-    const organizationPost = await createProblemBlog({ slug: `organization-history-${crypto.randomUUID().slice(0, 8)}`, organizationId: organizationId })
+    const organizationPost = await createProblemBlog({ slug: `organization-history-${crypto.randomUUID().slice(0, 8)}`, organizationId: String(organizationId) })
     const organizationPostId = organizationPost.body.data.id
     const organizationPublish = await client(author).post(`/api/blogs/${organizationPostId}/publish`).send({ expectedDraftRevision: 1, visibility: 'ORGANIZATION' })
     const organizationVersionId = organizationPublish.body.data.currentVersion.id
@@ -168,13 +168,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
   })
 
   it('pins solution, standing, and Rating facts without copying private source records', async () => {
-    const solutionId = crypto.randomUUID()
-    const contributionId = crypto.randomUUID()
-    const contributionRevisionId = crypto.randomUUID()
-    const verificationId = crypto.randomUUID()
-    const solutionVersionId = crypto.randomUUID()
-    await prisma.solutionContribution.create({ data: {
-      id: contributionId,
+    const contribution = await prisma.solutionContribution.create({ data: {
       problemId: problem.id,
       authorUserId: author.user.id,
       type: 'EXPLANATION',
@@ -190,8 +184,8 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       currentRevision: 1,
       publishedAt: new Date(),
     } })
-    await prisma.solutionContributionRevision.create({ data: {
-      id: contributionRevisionId,
+    const contributionId = contribution.id
+    const contributionRevision = await prisma.solutionContributionRevision.create({ data: {
       contributionId,
       revision: 1,
       title: 'Published explanation',
@@ -205,28 +199,24 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       targetTestSetGraphHash: graphHash,
       contentHash: 'solution-content-v1',
     } })
-    await prisma.solutionVerification.create({ data: {
-      id: verificationId,
+    const contributionRevisionId = contributionRevision.id
+    const verification = await prisma.solutionVerification.create({ data: {
       contributionRevisionId,
       verifiedTestSetSlot: 'STABLE',
       verifiedTestSetGraphHash: graphHash,
       status: 'SKIPPED',
       completedAt: new Date(),
     } })
-    await prisma.problemSolution.create({ data: {
-      id: solutionId,
+    const verificationId = verification.id
+    const solution = await prisma.problemSolution.create({ data: {
       problemId: problem.id,
       type: 'EXPLANATION',
       authorUserId: author.user.id,
       title: 'Published explanation',
       visibilityPolicy: 'PUBLIC',
     } })
-    const managerContributionId = crypto.randomUUID()
-    const managerContributionRevisionId = crypto.randomUUID()
-    const managerVerificationId = crypto.randomUUID()
-    const managerVersionId = crypto.randomUUID()
-    await prisma.solutionContribution.create({ data: {
-      id: managerContributionId,
+    const solutionId = solution.id
+    const managerContribution = await prisma.solutionContribution.create({ data: {
       problemId: problem.id,
       authorUserId: author.user.id,
       type: 'EXPLANATION',
@@ -240,8 +230,8 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       statementSnapshotHash: 'manager-statement-v1',
       status: 'PUBLISHED',
     } })
-    await prisma.solutionContributionRevision.create({ data: {
-      id: managerContributionRevisionId,
+    const managerContributionId = managerContribution.id
+    const managerContributionRevision = await prisma.solutionContributionRevision.create({ data: {
       contributionId: managerContributionId,
       revision: 1,
       title: 'Private historical explanation',
@@ -255,16 +245,16 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       targetTestSetGraphHash: graphHash,
       contentHash: 'manager-solution-content-v1',
     } })
-    await prisma.solutionVerification.create({ data: {
-      id: managerVerificationId,
+    const managerContributionRevisionId = managerContributionRevision.id
+    const managerVerification = await prisma.solutionVerification.create({ data: {
       contributionRevisionId: managerContributionRevisionId,
       verifiedTestSetSlot: 'STABLE',
       verifiedTestSetGraphHash: graphHash,
       status: 'SKIPPED',
       completedAt: new Date(),
     } })
-    await prisma.problemSolutionVersion.create({ data: {
-      id: managerVersionId,
+    const managerVerificationId = managerVerification.id
+    const managerVersion = await prisma.problemSolutionVersion.create({ data: {
       solutionId,
       version: 1,
       title: 'Private historical explanation',
@@ -282,8 +272,8 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       publishedByUserId: author.user.id,
       status: 'SUPERSEDED',
     } })
-    await prisma.problemSolutionVersion.create({ data: {
-      id: solutionVersionId,
+    const managerVersionId = managerVersion.id
+    const solutionVersion = await prisma.problemSolutionVersion.create({ data: {
       solutionId,
       version: 2,
       title: 'Published explanation',
@@ -300,13 +290,14 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       visibilityPolicy: 'PUBLIC',
       publishedByUserId: author.user.id,
     } })
+    const solutionVersionId = solutionVersion.id
     await prisma.problemSolution.update({ where: { id: solutionId }, data: { currentVersionId: solutionVersionId } })
 
     const leakedReference = await client(reader).post('/api/blogs').send({
       slug: `forbidden-solution-${crypto.randomUUID().slice(0, 8)}`,
       title: 'Must not reference hidden historical solution',
       contentMarkdown: 'The current solution is public, but this fixed version is not.',
-      references: [{ type: 'SOLUTION_VERSION', solutionVersionId: managerVersionId }],
+      references: [{ type: 'SOLUTION_VERSION', solutionVersionId: String(managerVersionId) }],
     })
     expect(leakedReference.status).toBe(201)
     expect((await client(reader).post(`/api/blogs/${leakedReference.body.data.id}/publish`).send({ expectedDraftRevision: 1, visibility: 'PRIVATE' })).body.code).toBe('BLOG_REFERENCE_NOT_FOUND')
@@ -314,7 +305,6 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     const contestStartAt = new Date(Date.now() - 3_600_000)
     const contestEndAt = new Date(Date.now() - 1_800_000)
     const contest = await prisma.contest.create({ data: {
-      id: crypto.randomUUID(),
       title: 'Platform final contest',
       description: 'Finalized contest for a review.',
       contestDate: contestStartAt,
@@ -322,21 +312,19 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       startAt: contestStartAt,
       endAt: contestEndAt,
       status: 'finished',
-      createdBy: author.user.id,
+      createdBy: String(author.user.id),
       type: 'judged',
       scope: 'platform',
       finalizationStatus: 'FINALIZED',
     } })
-    const standingId = crypto.randomUUID()
-    await prisma.contestStandingSnapshot.create({ data: {
-      id: standingId,
+    const standing = await prisma.contestStandingSnapshot.create({ data: {
       contestId: contest.id,
       revision: 1,
       scoringMode: 'IOI',
       rulesHash: 'standing-rules-v1',
       status: 'FINALIZED',
       inputHash: 'standing-input-v1',
-      createdBy: author.user.id,
+      createdBy: String(author.user.id),
       finalizedAt: new Date(),
       Entries: { create: {
         id: crypto.randomUUID(),
@@ -346,14 +334,13 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
         totalScore: 90,
       } },
     } })
+    const standingId = standing.id
     await prisma.contest.update({ where: { id: contest.id }, data: { finalizedStandingId: standingId } })
     const pool = await prisma.ratingPool.create({ data: {
-      id: crypto.randomUUID(),
       scopeType: 'GLOBAL',
       track: 'IOI',
     } })
     const account = await prisma.ratingAccount.create({ data: {
-      id: crypto.randomUUID(),
       poolId: pool.id,
       userId: author.user.id,
       rating: 1520,
@@ -361,7 +348,6 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       ratedContestCount: 1,
     } })
     const batch = await prisma.ratingBatch.create({ data: {
-      id: crypto.randomUUID(),
       contestId: contest.id,
       poolId: pool.id,
       standingSnapshotId: standingId,
@@ -374,7 +360,6 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       appliedAt: new Date(),
     } })
     const ratingChange = await prisma.ratingChange.create({ data: {
-      id: crypto.randomUUID(),
       batchId: batch.id,
       accountId: account.id,
       userId: author.user.id,
@@ -394,9 +379,9 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       title: 'Contest facts are pinned',
       contentMarkdown: 'The cards below are fixed facts, not copied prose.',
       references: [
-        { type: 'SOLUTION_VERSION', solutionVersionId, relationType: 'SOLUTION' },
-        { type: 'CONTEST_STANDING', standingSnapshotId: standingId, relationType: 'RESULT' },
-        { type: 'RATING_CHANGE', ratingChangeId: ratingChange.id, relationType: 'RESULT' },
+        { type: 'SOLUTION_VERSION', solutionVersionId: String(solutionVersionId), relationType: 'SOLUTION' },
+        { type: 'CONTEST_STANDING', standingSnapshotId: String(standingId), relationType: 'RESULT' },
+        { type: 'RATING_CHANGE', ratingChangeId: String(ratingChange.id), relationType: 'RESULT' },
       ],
     })
     const postId = created.body.data.id
@@ -408,7 +393,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     expect(snapshots[2]).toMatchObject({ ratingBefore: 1500, appliedDelta: 20, ratingAfter: 1520 })
     expect(JSON.stringify(snapshots)).not.toContain(author.user.username)
 
-    const byContest = await client(reader).get(`/api/contests/${contest.publicId}/blogs`)
+    const byContest = await client(reader).get(`/api/contests/${contest.id}/blogs`)
     const bySolution = await client(reader).get(`/api/solutions/${solutionId}/related-blogs`)
     expect(byContest.body.data.items.map((item: any) => item.id)).toContain(postId)
     expect(bySolution.body.data.items.map((item: any) => item.id)).toContain(postId)
@@ -493,7 +478,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
 
     const availableTags = await client(author).get('/api/blog-tags')
     const graphTag = availableTags.body.data.items.find((tag: any) => tag.name === 'Graph')
-    expect(graphTag).toMatchObject({ kind: 'SYSTEM', id: systemTag.body.data.id })
+    expect(graphTag).toMatchObject({ kind: 'SYSTEM', id: String(systemTag.body.data.id) })
     const tagged = await client(reader).get(`/api/blog-tags/${graphTag.id}/blogs`)
     expect(tagged.body.data.items.map((item: any) => item.id)).toEqual(expect.arrayContaining([firstId, secondId]))
 
@@ -613,7 +598,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       userId: author.user.id,
       oj: problem.platform,
       problemId: problem.problemId,
-      problemInternalId: problem.id,
+      problemInternalId: String(problem.id),
       language: 'cpp17',
       code: 'int main() { return 0; }',
       codeLength: 24,
@@ -624,10 +609,8 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       inputFilename: 'answer.in',
       outputFilename: 'answer.out',
     } })
-    const runId = crypto.randomUUID()
-    await prisma.judgeRun.create({
+    const run = await prisma.judgeRun.create({
       data: {
-        id: runId,
         submissionId: submission.id,
         runNumber: 1,
         runType: 'NORMAL',
@@ -642,7 +625,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     })
     await prisma.submission.update({
       where: { id: submission.id },
-      data: { currentJudgeRunId: runId },
+      data: { currentJudgeRunId: run.id },
     })
     const snapshot = await client(author).post(`/api/submissions/${submission.id}/blog-snapshots`).send({
       visibility: 'PLATFORM',
@@ -651,7 +634,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     expect(snapshot.status).toBe(201)
     expect(snapshot.body.data).not.toHaveProperty('code')
     await expect(prisma.blogSubmissionSnapshot.update({
-      where: { id: snapshot.body.data.id },
+      where: { id: Number(snapshot.body.data.id) },
       data: { result: 'wrong_answer' },
     })).rejects.toThrow(/immutable/i)
 
@@ -659,7 +642,7 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
       slug: `snapshot-${crypto.randomUUID().slice(0, 8)}`,
       title: 'Submission snapshot article',
       contentMarkdown: 'This article references a deliberately sanitized result.',
-      references: [{ type: 'SUBMISSION_SNAPSHOT', submissionSnapshotId: snapshot.body.data.id, relationType: 'RESULT' }],
+      references: [{ type: 'SUBMISSION_SNAPSHOT', submissionSnapshotId: String(snapshot.body.data.id), relationType: 'RESULT' }],
     })
     expect(created.status).toBe(201)
     const published = await client(author).post(`/api/blogs/${created.body.data.id}/publish`).send({ expectedDraftRevision: 1, visibility: 'PLATFORM' })
