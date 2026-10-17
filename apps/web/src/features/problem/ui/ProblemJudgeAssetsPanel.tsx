@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AiValidatorRequest, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemWrongCorpus } from '@oi-manager/contracts'
+import type { AiValidatorRequest, JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemWrongCorpus } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/apiClient'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
@@ -30,6 +30,7 @@ import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCan
 
 type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string }
 type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[] }
+const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
 type AiUsage = { markdownStatements: Array<{ id: string; language?: string; maxReservedTokens: number }> }
 type AssetsTab = 'programs' | 'import' | 'generate' | 'candidates' | 'pool' | 'corpus' | 'quality' | 'slots'
@@ -184,7 +185,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         .catch(() => ({ data: null, error: 'AI 使用信息加载失败' })) : Promise.resolve({ data: null, error: null })
 
       const programRequest = needPrograms ? listJudgePrograms(problemId)
-        .then(data => ({ data: data as Program[], error: null as string | null }))
+        .then(data => ({ data: data.map(toProgramView), error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序加载失败' })) : Promise.resolve({ data: null, error: null })
       const jobRequest = needJobs ? listDataGenerationJobs(problemId)
         .then(data => ({ data, error: null as string | null }))
@@ -253,7 +254,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         setProgramActionMessage(rejected ? result.error.userMessage || '检查任务未创建' : '检查请求结果待确认，请读取原检查；不会重新排队')
         return
       }
-      setProgramAction(original); setProgramActionMessage('检查任务已进入队列，尚未证明程序可用')
+      setProgramAction({ ...original, requestId: String(result.data.id) }); setProgramActionMessage('检查任务已进入队列，尚未证明程序可用')
     } catch { setProgramAction(original); setProgramActionMessage('检查请求结果待确认，请读取原检查；不会重新排队') }
     finally { programActionLock.current = false }
   }
@@ -282,13 +283,13 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         if (programAction.mode === 'activation') {
           const current = await listJudgePrograms(problemId)
           if (!live) return
-          setPrograms(current as Program[])
-          if (current.find(item => item.id === programAction.programId)?.currentVersionId === programAction.versionId) {
+          setPrograms(current.map(toProgramView))
+          if (current.find(item => String(item.id) === programAction.programId)?.currentVersionId === programAction.versionId) {
             setProgramAction(null); setProgramActionMessage('当前已启用所选程序版本')
           } else setProgramActionMessage('尚未确认所选版本已启用，请稍后读取；不会重复写入')
           return
         }
-        const original = (await getJudgeProgramVerification(problemId, programAction.programId, programAction.versionId, programAction.requestId)).find(item => item.id === programAction.requestId)
+        const original = (await getJudgeProgramVerification(problemId, programAction.programId, programAction.versionId, /^[0-9]+$/.test(programAction.requestId) ? programAction.requestId : undefined)).find(item => String(item.id) === programAction.requestId)
         if (!live) return
         failures = 0
         if (original && !['queued', 'running'].includes(original.status)) {
@@ -349,7 +350,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     if (!aiRequest) return
     await performAi({ requestId: aiRequest.id, dsl: false, saving: true },
       () => saveAiValidator(problemId, aiRequest.id, { name: 'AI 输入检查程序' }),
-      result => { setAiRequest(current => current && { ...current, programVersionId: result.id }); setAiMessage('AI 输入检查程序已保存为新版本，尚未启用') })
+      result => { setAiRequest(current => current && { ...current, programVersionId: String(result.id) }); setAiMessage('AI 输入检查程序已保存为新版本，尚未启用') })
   }
   const generateValidatorDsl = async () => {
     const requestId = crypto.randomUUID()
@@ -361,7 +362,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     if (!aiRequest) return
     await performAi({ requestId: aiRequest.id, dsl: true, saving: true },
       () => saveAiValidatorSpec(problemId, aiRequest.id),
-      result => { setAiRequest(current => current && { ...current, programVersionId: result.id }); setAiMessage('输入检查规则已保存，尚未启用；可继续审阅规则与验证样例') })
+      result => { setAiRequest(current => current && { ...current, programVersionId: String(result.id) }); setAiMessage('输入检查规则已保存，尚未启用；可继续审阅规则与验证样例') })
   }
   const readAiResult = async () => {
     const original = pendingAi

@@ -12,7 +12,7 @@ export const EvaluationCreditPackageSchema = z.object({
 export type EvaluationCreditPackage = z.infer<typeof EvaluationCreditPackageSchema>
 
 export const EvaluationCreditPurchaseSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   packageCode: z.string(),
   caritsAmount: z.string().regex(/^\d+$/),
   evaluationCredits: z.number().int().positive(),

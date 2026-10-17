@@ -198,9 +198,10 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
   }
   const retry = async (id: string) => { const result = await retryProblemHackAttempt(problemId, id); if (!result.ok) return toast.error(result.error.userMessage); toast.success('已重新加入队列'); await load() }
   const toggleDetails = async (attempt: Attempt) => {
-    if (expandedAttemptId === attempt.id) return setExpandedAttemptId(null)
-    setExpandedAttemptId(attempt.id); if (attemptDetails[attempt.id]) return; setLoadingDetailId(attempt.id)
-    try { const detail = await getProblemHackAttempt(problemId, attempt.id); setAttemptDetails(current => ({ ...current, [attempt.id]: detail })) } catch (error) { toast.error(publicErrorMessage(error, 'Hack 详情加载失败')) } finally { setLoadingDetailId(current => current === attempt.id ? null : current) }
+    const attemptId = String(attempt.id)
+    if (expandedAttemptId === attemptId) return setExpandedAttemptId(null)
+    setExpandedAttemptId(attemptId); if (attemptDetails[attemptId]) return; setLoadingDetailId(attemptId)
+    try { const detail = await getProblemHackAttempt(problemId, attemptId); setAttemptDetails(current => ({ ...current, [attemptId]: detail })) } catch (error) { toast.error(publicErrorMessage(error, 'Hack 详情加载失败')) } finally { setLoadingDetailId(current => current === attemptId ? null : current) }
   }
   const icon = (status: AssetStatus | 'good' | 'bad') => status === 'active' || status === 'good' ? <CheckCircle2 size={17} /> : status === 'failed' || status === 'none' || status === 'bad' ? <XCircle size={17} /> : <Circle size={17} />
   const tone = (status: AssetStatus | 'good' | 'bad') => status === 'active' || status === 'good' ? styles.ok : status === 'failed' || status === 'none' || status === 'bad' ? styles.bad : styles.pending
@@ -267,6 +268,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
           <TableBody>{attempts.map(item => {
             const detail = attemptDetails[item.id]
             const comparison = mode === 'oi' && item.baselineScore != null ? `${item.baselineScore} → ${item.candidateScore ?? '—'}${item.scoreDelta ? `（-${item.scoreDelta}）` : ''}${item.affectedSubtaskIds?.length ? ` · S${item.affectedSubtaskIds.join(', S')}` : ''}` : item.baselineResult ? `${judgeResultLabel(item.baselineResult)} → ${judgeResultLabel(item.candidateResult)}` : '—'
+            const itemId = String(item.id)
             const canonical = hackCanonicalPresentation({ technicalStatus: item.status, canonicalStatus: item.canonicalStatus, candidateStatus: item.testcaseCandidateStatus, promotedGraphHash: item.promotedGraphHash })
             return <Fragment key={item.id}>
               <TableRow>
@@ -275,13 +277,13 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
                 <TableCell>{item.contributionOrganizationName || '个人贡献'}</TableCell>
                 <TableCell>{item.inputMode === 'data' ? '直接数据' : getLanguageLabel(item.generatorLanguage)}</TableCell>
                 <TableCell>{getLanguageLabel(item.hackLanguage)}</TableCell>
-                <TableCell><div className={styles.actions}><Button variant="ghost" className={styles.retry} disabled={loadingDetailId === item.id} onClick={() => toggleDetails(item)}>{loadingDetailId === item.id ? '读取中…' : expandedAttemptId === item.id ? '收起程序' : '查看程序'}</Button>{canManage && item.status === 'system_error' && <Button variant="ghost" className={styles.retry} onClick={() => retry(item.id)}>重新执行</Button>}</div></TableCell>
+                <TableCell><div className={styles.actions}><Button variant="ghost" className={styles.retry} disabled={loadingDetailId === itemId} onClick={() => toggleDetails(item)}>{loadingDetailId === itemId ? '读取中…' : expandedAttemptId === itemId ? '收起程序' : '查看程序'}</Button>{canManage && item.status === 'system_error' && <Button variant="ghost" className={styles.retry} onClick={() => retry(itemId)}>重新执行</Button>}</div></TableCell>
                 <TableCell>{comparison}</TableCell>
                 <TableCell><div className={styles.lifecycle}><span className={`${styles.status} ${item.status === 'accepted' ? styles.accepted : item.status === 'rejected' ? styles.rejected : item.status === 'system_error' || item.status === 'stale' ? styles.error : ''}`}>{STATUS[item.status] || `状态待确认`}</span><small className={lifecycleClass(canonical.tone)}>{canonical.label}</small>{item.baseGraphHash && <small>判定基于当前评测数据</small>}</div></TableCell>
                 <TableCell>{item.failureStage ? FAILURE_STAGE[item.failureStage] || '处理阶段待确认' : '—'}</TableCell>
                 <TableCell>{item.message ? '处理未完成，请重试。' : '—'}</TableCell>
               </TableRow>
-              {expandedAttemptId === item.id && <TableRow><TableCell colSpan={canManage ? 10 : 9} className={styles.detailCell}>{detail ? <div className={styles.detailGrid}><section><strong>{detail.inputMode === 'data' ? '候选输入' : `${detail.generatorLanguage} 生成器`}</strong><div className={styles.programIo}>贡献归属：{detail.contributionOrganizationName || '个人贡献'}</div><pre>{detail.inputMode === 'data' ? detail.inputData : detail.generatorSource}</pre></section><section><strong>被 Hack 程序（{getLanguageLabel(detail.hackLanguage)}）</strong><div className={styles.programIo}>输入：{detail.inputFilename || '标准输入'} · 输出：{detail.outputFilename || '标准输出'}</div><pre>{detail.hackSource}</pre></section></div> : <div className={styles.detailLoading}><span className={[('resource-skeleton-line'), collisionStyles.u1].filter(Boolean).join(' ')} aria-label="Hack 详情正在准备" /></div>}</TableCell></TableRow>}
+              {expandedAttemptId === itemId && <TableRow><TableCell colSpan={canManage ? 10 : 9} className={styles.detailCell}>{detail ? <div className={styles.detailGrid}><section><strong>{detail.inputMode === 'data' ? '候选输入' : `${detail.generatorLanguage} 生成器`}</strong><div className={styles.programIo}>贡献归属：{detail.contributionOrganizationName || '个人贡献'}</div><pre>{detail.inputMode === 'data' ? detail.inputData : detail.generatorSource}</pre></section><section><strong>被 Hack 程序（{getLanguageLabel(detail.hackLanguage)}）</strong><div className={styles.programIo}>输入：{detail.inputFilename || '标准输入'} · 输出：{detail.outputFilename || '标准输出'}</div><pre>{detail.hackSource}</pre></section></div> : <div className={styles.detailLoading}><span className={[('resource-skeleton-line'), collisionStyles.u1].filter(Boolean).join(' ')} aria-label="Hack 详情正在准备" /></div>}</TableCell></TableRow>}
             </Fragment>
           })}</TableBody>
         </TableRoot>

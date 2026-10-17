@@ -137,7 +137,7 @@ export default function StudentsManagementContent() {
       try {
         if (!organizationId) return
         const result = await getOrganizationTeacherOptions(organizationId)
-        setTeachers(result.data)
+        setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
       } catch (error) {
         console.error('Failed to fetch teachers:', error)
       }
@@ -176,7 +176,7 @@ export default function StudentsManagementContent() {
 
     try {
       if (!organizationId) throw new Error('当前学校上下文无效')
-      await updateOrganizationStudent(organizationId, transferringStudent.id, {
+      await updateOrganizationStudent(organizationId, String(transferringStudent.id), {
         name: transferringStudent.name,
         gender: transferringStudent.gender,
         enrollmentYear: transferringStudent.enrollmentYear,
@@ -274,9 +274,9 @@ export default function StudentsManagementContent() {
                 编辑
               </Button>
               <ActionMenu>
-                <ActionMenuItem onClick={() => toggleAccountStatus(student.id, student.status || student.user?.status || 'active')}>{togglingId === student.id ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '启用账号' : '禁用账号'}</ActionMenuItem>
-                {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId || '') }}>转移主教练</ActionMenuItem>}
-                <ActionMenuItem danger onClick={() => deleteItem(student.id, '确定要删除该学生吗？')}>删除学生</ActionMenuItem>
+                <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '启用账号' : '禁用账号'}</ActionMenuItem>
+                {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId ? String(student.headTeacherMembershipId) : '') }}>转移主教练</ActionMenuItem>}
+                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要删除该学生吗？')}>删除学生</ActionMenuItem>
               </ActionMenu>
             </>
           )}
@@ -363,11 +363,11 @@ function StudentFormModal({
           enrollmentYear: values.enrollmentYear ? parseInt(values.enrollmentYear) : null,
           username: values.username,
           password: values.password || undefined,
-          headTeacherMembershipId: student?.headTeacherMembershipId || undefined
+          headTeacherMembershipId: student?.headTeacherMembershipId ? String(student.headTeacherMembershipId) : undefined
         }
 
         if (!organizationId) throw new Error('当前学校上下文无效')
-        if (student) await updateOrganizationStudent(organizationId, student.id, body)
+        if (student) await updateOrganizationStudent(organizationId, String(student.id), body)
         else await createOrganizationStudent(organizationId, { ...body, username: values.username, password: values.password })
         onSuccess()
       } catch {

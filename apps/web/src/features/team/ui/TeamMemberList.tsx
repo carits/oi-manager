@@ -100,7 +100,7 @@ export function TeamMemberList({
   } : null
 
   const admins: MemberView[] = (team.admins || [])
-    .filter(admin => admin.id !== ownerId)
+    .filter(admin => String(admin.id) !== ownerId)
     .map(admin => ({
       id: String(admin.id),
       name: admin.name,
@@ -113,7 +113,7 @@ export function TeamMemberList({
 
   team.teachers?.forEach(teacher => {
     const isAdmin = team.admins?.some(a => a.id === teacher.id && (a.adminType === 'teacher' || a.type === 'teacher'))
-    const isOwner = teacher.id === ownerId && (team.owner?.type === 'teacher' || team.ownerType === 'teacher')
+    const isOwner = String(teacher.id) === ownerId && (team.owner?.type === 'teacher' || team.ownerType === 'teacher')
     if (!isAdmin && !isOwner) {
       members.push({
         id: String(teacher.id),
@@ -128,7 +128,7 @@ export function TeamMemberList({
 
   team.students?.forEach(student => {
     const isAdmin = team.admins?.some(a => a.id === student.id && (a.adminType === 'student' || a.type === 'student'))
-    const isOwner = student.id === ownerId && (team.owner?.type === 'student' || team.ownerType === 'student')
+    const isOwner = String(student.id) === ownerId && (team.owner?.type === 'student' || team.ownerType === 'student')
     if (!isAdmin && !isOwner) {
       members.push({
         id: String(student.id),

@@ -66,7 +66,7 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
     }
   }
 
-  const alreadyAddedIds = new Set(items.map(i => i.problemListId))
+  const alreadyAddedIds = new Set(items.map(i => String(i.problemListId)))
 
   const handleAdd = async (problemListId: string) => {
     setAdding(true)
@@ -179,7 +179,7 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
           ) : (
             <div className={unifiedStyles.u15}>
               {myLists.map(list => {
-                const alreadyAdded = alreadyAddedIds.has(list.id)
+                const alreadyAdded = alreadyAddedIds.has(String(list.id))
                 return (
                   <div key={list.id} className={`${unifiedStyles.problemListOption} ${alreadyAdded ? unifiedStyles.alreadyAdded : ''}`}>
                     <div>
@@ -192,7 +192,7 @@ export default function TeamProblemListsTab({ teamId, basePath, canManage, isOwn
                       <span className={unifiedStyles.u18}>已添加</span>
                     ) : (
                       <Button
-                        onClick={() => handleAdd(list.id)}
+                        onClick={() => handleAdd(String(list.id))}
                         disabled={adding}
                       >
                         {adding ? '添加中...' : '添加'}

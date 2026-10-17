@@ -20,7 +20,7 @@ export default function OrganizationCampusPage() {
     setLoading(true)
     try {
       const result = await getOrganizationCampus(organizationId)
-      setSchool(result as CampusSchool)
+      setSchool({ ...result, id: String(result.id) } as CampusSchool)
     } finally {
       setLoading(false)
     }

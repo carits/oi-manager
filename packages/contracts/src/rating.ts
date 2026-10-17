@@ -132,10 +132,10 @@ export const RatingLeaderboardContracts = {
 } as const
 
 export const RatingAccountSchema = z.object({
-  id: z.string(), poolId: z.string(), rating: z.number(), peakRating: z.number(),
+  id: z.number().int().positive(), poolId: z.number().int().positive(), rating: z.number(), peakRating: z.number(),
   ratedContestCount: z.number().int().nonnegative(), provisional: z.boolean(),
   lastRatedAt: DateTimeWireSchema.nullable().optional(), track: RankingTrackSchema,
-  scope: z.enum(['GLOBAL', 'ORGANIZATION']), organizationId: z.string().nullable().optional(),
+  scope: z.enum(['GLOBAL', 'ORGANIZATION']), organizationId: z.number().int().positive().nullable().optional(),
   organizationName: z.string().nullable().optional(),
 })
 
@@ -144,7 +144,7 @@ export const RatingAccountsSchema = z.object({
 })
 
 export const RatingHistoryItemSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   contest: z.object({ id: z.number().int().positive(), canonicalId: z.number().int().positive(), title: z.string(), endTime: DateTimeWireSchema }),
   rank: z.number().int().positive(), fieldSize: z.number().int().positive(),
   ratingBefore: z.number(), appliedDelta: z.number(), ratingAfter: z.number(),

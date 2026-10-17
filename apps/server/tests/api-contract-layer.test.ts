@@ -193,7 +193,7 @@ describe('shared API contract adapter', () => {
 
     const accountResponse = responseStub()
     sendContractData(accountResponse.response, CaritsContracts.personalTransactions, {
-      currency: 'Carits币', accountStatus: 'active', accountId: 'account-1',
+      currency: 'Carits币', accountStatus: 'active', accountId: 1,
       balance: '20', availableBalance: '20', debtBalance: '0',
       createdAt: new Date('2026-09-15T00:00:00Z'), updatedAt: new Date('2026-09-15T00:00:00Z'),
       items: [{ id: 'entry-1', type: 'contribution_reward', source: 'contribution_event', referenceId: null, amount: '20', balanceAfter: '20', createdAt: new Date('2026-09-15T00:00:00Z') }],
@@ -227,7 +227,7 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, AiGovernanceContracts.adjustTokenPool, {
-      id: 'ledger-1', type: 'adjust', amount: 5000n,
+      id: 1, type: 'adjust', amount: 5000n,
       availableAfter: 9000n, reservedAfter: 100n, consumedAfter: 200n,
       reason: '补充平台测试额度', createdAt: new Date('2026-09-16T00:00:00Z'),
     })
@@ -248,7 +248,7 @@ describe('shared API contract adapter', () => {
     const { response, json } = responseStub()
     sendContractData(response, ContributionContracts.audit, {
       items: [{
-        id: 'contribution-1', type: 'candidate_promoted', sourceType: 'candidate', sourceId: 'candidate-1',
+        id: 1, type: 'candidate_promoted', sourceType: 'candidate', sourceId: 'candidate-1',
         score: 100, status: 'accepted', createdAt: new Date('2026-09-15T00:00:00Z'),
         evidence: { problemId: 'problem-1', candidateId: 'candidate-1', promotedRevisionId: 'revision-2' },
         Actor: { username: 'contributor' },
@@ -623,7 +623,7 @@ describe('shared API contract adapter', () => {
     const listResponse = responseStub()
     sendContractData(listResponse.response, ProblemListContracts.list, {
       lists: [{
-        id: 'list-1', title: '基础题单', description: null, ownerId: 'user-1',
+        id: 1, title: '基础题单', description: null, ownerId: 'user-1',
         createdAt: new Date('2026-09-18T00:00:00Z'), updatedAt: new Date('2026-09-18T01:00:00Z'),
         _count: { Entries: 3 }, _permission: 'admin', organizationId: 'must-not-leak',
       }],
@@ -878,8 +878,8 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, ProblemContracts.getJudgeProgramVerification, [{
-      id: 'job-1', problemId: 'problem-1', programId: 'program-1', versionId: 'version-1',
-      fixtureSetId: 'fixtures-1', mode: 'compile', status: 'completed', judgeId: null,
+      id: 1, problemId: 40, programId: 2, versionId: 3,
+      fixtureSetId: 4, mode: 'compile', status: 'completed', judgeId: null,
       fencingToken: null, leaseExpiresAt: null, attemptCount: 1, report: { warnings: [] },
       errorCode: null, errorMessage: null, createdBy: 'user-1', startedAt: new Date('2026-09-16T00:00:00Z'),
       finishedAt: new Date('2026-09-16T00:00:01Z'), createdAt: new Date('2026-09-16T00:00:00Z'),
@@ -1116,32 +1116,32 @@ describe('shared API contract adapter', () => {
 
     const platformSchool = responseStub()
     sendContractData(platformSchool.response, OrganizationContracts.platformSchool, {
-      id: 'organization-1', schoolId: 'school-1', organizationId: 'organization-1', name: '第一中学',
+      id: 1, schoolId: 2, organizationId: 1, name: '第一中学',
       shortName: null, region: '湖南省/长沙市', schoolType: '高中', schoolNature: '公办', educationSystem: '6-3-3',
       contactPerson: null, contactPhone: null, contactEmail: null, status: 'active', directoryStatus: 'verified',
       updatedAt: new Date('2026-09-15T00:00:00Z'), createdAt: new Date('2026-09-14T00:00:00Z'),
       principal: null, _count: { students: 0 }, internalDatabaseField: 'removed',
     })
     expect(platformSchool.json).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ id: 'organization-1', updatedAt: '2026-09-15T00:00:00.000Z' }),
+      data: expect.objectContaining({ id: 1, updatedAt: '2026-09-15T00:00:00.000Z' }),
     }))
 
     const campus = responseStub()
     sendContractData(campus.response, OrganizationContracts.campusSummary, {
-      id: 'school-1', name: '第一中学', shortName: null, description: null, announcement: '校园公告', region: null,
+      id: 2, name: '第一中学', shortName: null, description: null, announcement: '校园公告', region: null,
       schoolType: null, schoolNature: null, educationSystem: null, educationSystemDetail: null,
       contactPerson: null, contactPhone: null, contactEmail: null, contactMasked: false,
       status: 'active', joinPolicy: 'invite_only', principal: { name: '负责人', title: null },
       internalDatabaseField: 'removed',
     })
     expect(campus.json).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ id: 'school-1', announcement: '校园公告' }),
+      data: expect.objectContaining({ id: 2, announcement: '校园公告' }),
     }))
 
     const managed = responseStub()
     sendContractData(managed.response, OrganizationContracts.managedJoinApplications, {
       items: [{
-        id: 'application-1', realName: '学生甲', requestedRole: 'student', requestedRelationType: 'enrolled',
+        id: 3, realName: '学生甲', requestedRole: 'student', requestedRelationType: 'enrolled',
         status: 'pending', createdAt: new Date('2026-09-15T00:00:00Z'), User: { username: 'student1' },
         internalDatabaseField: 'removed',
       }],
@@ -1251,7 +1251,7 @@ describe('shared API contract adapter', () => {
     const list = responseStub()
     sendContractData(list.response, ProblemContracts.listHackAttempts, {
       attempts: [{
-        id: 'hack-1', problemId: 'problem-1', userId: 'user-1',
+        id: 1, problemId: '40', userId: 319,
         contributionOrganizationId: null, contributionOrganizationName: null,
         status: 'accepted', inputMode: 'data', hackLanguage: 'cpp17',
         affectedSubtaskIds: [1], createdAt: new Date('2026-09-16T00:00:00Z'),
@@ -1297,7 +1297,7 @@ describe('shared API contract adapter', () => {
 
     const { response, json } = responseStub()
     sendContractData(response, SolutionReviewContracts.recordReview, {
-      id: 'review-1',
+      id: 1,
       reviewType: 'CONTENT',
       decision: 'APPROVE',
       comment: '已核验',

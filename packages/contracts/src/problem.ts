@@ -230,11 +230,11 @@ export const ProblemContributionJobResultSchema = z.object({
 });
 
 export const ProblemHackAttemptSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   problemId: z.string(),
-  userId: z.string(),
+  userId: z.number().int().positive(),
   username: z.string().optional(),
-  contributionOrganizationId: z.string().nullable(),
+  contributionOrganizationId: z.number().int().positive().nullable(),
   contributionOrganizationName: z.string().nullable(),
   status: z.string(),
   inputMode: z.string(),
@@ -875,8 +875,8 @@ export const JudgeProgramCatalogSchema = z.object({
 
 export const JudgeProgramDraftSchema = z.object({
   id: z.string(),
-  problemId: z.string(),
-  programId: z.string().nullable(),
+  problemId: z.number().int().positive(),
+  programId: z.number().int().positive().nullable(),
   userId: z.string(),
   kind: JudgeProgramKindSchema,
   name: z.string(),
@@ -893,8 +893,8 @@ export const JudgeProgramDraftSchema = z.object({
 });
 
 export const JudgeProgramVersionSchema = z.object({
-  id: z.string(),
-  programId: z.string(),
+  id: z.number().int().positive(),
+  programId: z.number().int().positive(),
   problemId: z.string(),
   versionNumber: z.number().int().positive(),
   language: z.string(),
@@ -912,7 +912,7 @@ export const JudgeProgramVersionSchema = z.object({
   runtimeMetadata: z.unknown().nullable(),
   protocolConfig: z.unknown().nullable(),
   preflightReport: z.unknown().nullable(),
-  fixtureSetId: z.string().nullable(),
+  fixtureSetId: z.number().int().positive().nullable(),
   verifiedAt: DateTimeWireSchema.nullable(),
   activatedAt: DateTimeWireSchema.nullable(),
   createdBy: z.string(),
@@ -920,8 +920,8 @@ export const JudgeProgramVersionSchema = z.object({
 });
 
 export const JudgeProgramSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
   kind: JudgeProgramKindSchema,
   name: z.string(),
   language: z.string(),
@@ -934,9 +934,9 @@ export const JudgeProgramSchema = z.object({
 });
 
 export const JudgeProgramFixtureSetSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
-  programId: z.string(),
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  programId: z.number().int().positive(),
   revision: z.number().int().positive(),
   fixtures: z.array(JudgeProgramFixtureSchema),
   fixtureHash: z.string(),
@@ -958,11 +958,11 @@ export const JudgeProgramVerificationReportSchema = z.object({
 }).passthrough();
 
 export const JudgeProgramVerificationSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
-  programId: z.string(),
-  versionId: z.string(),
-  fixtureSetId: z.string(),
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  programId: z.number().int().positive(),
+  versionId: z.number().int().positive(),
+  fixtureSetId: z.number().int().positive(),
   mode: z.enum(["compile", "preflight"]),
   status: z.string(),
   judgeId: z.string().nullable(),
@@ -980,9 +980,9 @@ export const JudgeProgramVerificationSchema = z.object({
 });
 
 export const JudgeProgramAuditLogSchema = z.object({
-  id: z.string(),
-  programId: z.string(),
-  versionId: z.string().nullable(),
+  id: z.number().int().positive(),
+  programId: z.number().int().positive(),
+  versionId: z.number().int().positive().nullable(),
   actorUserId: z.string(),
   action: z.string(),
   metadata: z.unknown().nullable(),

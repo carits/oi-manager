@@ -1,11 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-11
+last_verified: 2026-10-17
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
 # 当前状态
+
+## 2026-10-17 数字资源 ID 响应契约全局排查（待发布）
+
+- 以线上 `API_CONTRACT_RESPONSE_INVALID` 日志和当前 Prisma 模型为起点，逐项核对共享响应契约与服务端实际序列化。已修正比赛、组织、团队、题单、题解审核、贡献、Carits、额度、AI 治理及评测程序等接口中的数字 ID 错配；外部平台题号、草稿、模板、候选任务等真实字符串身份保持不变。
+- 前端相应视图同步使用正确类型，URL 参数在请求边界转成文本；评测程序工作台保留程序列表的明确视图映射。贡献审核的题目证据关联改用数字 ID 比较，避免合法记录被显示为无题目。
+- 定向 Server 契约测试、Web 数字 ID 测试及 Server/Contracts/Web 类型检查已通过；生产构建与线上验证以本次发布记录为准，未发布前不能声称线上故障已消除。
 
 ## 2026-10-11 全库资源 ID 数字化迁移完成
 

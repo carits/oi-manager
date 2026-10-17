@@ -46,7 +46,7 @@ export function StudentPicker({ organizationId, teams, selectedIds, onChange }: 
         const response = await getOrganizationStudentOptions(organizationId, {
           page, pageSize: 20, q: q.trim() || undefined, grade: grade || undefined, teamId: teamId || undefined,
         })
-        setStudents(response.data)
+        setStudents(response.data.map(item => ({ ...item, userId: String(item.userId) })))
         setTotal(response.total)
         setTotalPages(Math.max(1, response.totalPages))
         setGrades(response.filters?.grades || [])

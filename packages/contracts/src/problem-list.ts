@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DateTimeWireSchema, PaginationQuerySchema, defineApiEndpoint } from './http'
 
 export const ProblemListSummarySchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   title: z.string(),
   description: z.string().nullable(),
   ownerId: z.string(),
@@ -32,7 +32,7 @@ export const ProblemListCreateInputSchema = z.object({
   visibility: z.enum(['private', 'shared']).optional(),
 })
 
-export const ProblemListCreatedSchema = z.object({ id: z.string() }).passthrough()
+export const ProblemListCreatedSchema = z.object({ id: z.number().int().positive() }).passthrough()
 
 export const ProblemListContracts = {
   list: defineApiEndpoint({

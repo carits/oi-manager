@@ -107,7 +107,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
   const [reviewComment, setReviewComment] = useState('')
   const [publishing, setPublishing] = useState<Contribution | null>(null)
   const [visibilityPolicy, setVisibilityPolicy] = useState('PUBLIC')
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<number | null>(null)
   const [comparison, setComparison] = useState<SimilarityComparison | null>(null)
   const [comparisonOpen, setComparisonOpen] = useState(false)
   const [comparisonLoading, setComparisonLoading] = useState(false)
@@ -123,7 +123,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
     else toast.error(publicErrorMessage(published.reason, '读取题解失败'))
     if (mine.status === 'fulfilled') setContributions(mine.value)
     else toast.error(publicErrorMessage(mine.reason, '读取我的投稿失败'))
-    if (pending.status === 'fulfilled') setQueue(pending.value.filter(item => item.problemId === problemId))
+    if (pending.status === 'fulfilled') setQueue(pending.value.filter(item => String(item.problemId) === problemId))
     else toast.error(publicErrorMessage(pending.reason, '读取审核队列失败'))
     setLoading(false)
   // Toast actions close over a stable provider callback. Keeping them out of
@@ -136,7 +136,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
   const openSolution = async (item: Solution) => {
     setBusyId(item.id)
     try {
-      const result = await getProblemSolution(item.id)
+      const result = await getProblemSolution(String(item.id))
       setSelectedSolution(result)
       setSelectedVersion(result.CurrentVersion)
     } catch (reason) {
@@ -166,7 +166,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
 
   const openCorrection = () => {
     if (!selectedSolution || !selectedVersion) return
-    setEditing(null); setCorrectionTarget({ solutionId: selectedSolution.id, versionId: selectedVersion.id })
+    setEditing(null); setCorrectionTarget({ solutionId: String(selectedSolution.id), versionId: String(selectedVersion.id) })
     setDraft({ ...EMPTY_DRAFT, type: 'CORRECTION', title: `纠正：${selectedVersion.title}`, sourceType: 'ORIGINAL', organizationAttributed: Boolean(user?.organizationId) })
     setEditorOpen(true)
   }
@@ -187,7 +187,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
     if (message) return toast.warning(message)
     setSaving(true)
     const result = editing
-      ? await updateSolutionContribution(editing.id, payload)
+      ? await updateSolutionContribution(String(editing.id), payload)
       : correctionTarget
         ? await createSolutionCorrection(correctionTarget.solutionId, { ...payload, type: 'CORRECTION' })
         : await createSolutionContribution(problemId, payload)
@@ -200,10 +200,10 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
   const runContributionAction = async (item: Contribution, action: 'submit' | 'resubmit' | 'verification/refresh') => {
     setBusyId(item.id)
     const result = action === 'submit'
-      ? await submitSolutionContribution(item.id)
+      ? await submitSolutionContribution(String(item.id))
       : action === 'resubmit'
-        ? await resubmitSolutionContribution(item.id)
-        : await refreshSolutionContributionVerification(item.id)
+        ? await resubmitSolutionContribution(String(item.id))
+        : await refreshSolutionContributionVerification(String(item.id))
     setBusyId(null)
     if (!result.ok) return toast.error(result.error.userMessage || '操作失败')
     toast.success(action === 'verification/refresh' ? '验证状态已刷新' : '投稿已送审，当前版本已冻结')
@@ -213,7 +213,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
   const openReview = async (item: Contribution) => {
     setBusyId(item.id)
     try {
-      const result = await getSolutionContribution(item.id)
+      const result = await getSolutionContribution(String(item.id))
       setReviewing({ ...result, Author: item.Author })
       setReviewOpen(true)
     } catch (reason) {
@@ -229,10 +229,10 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
     setBusyId(reviewing.id)
     const body = { reviewType: reviewType as 'TECHNICAL' | 'CONTENT' | 'COPYRIGHT', comment: reviewComment.trim() }
     const result = reviewAction === 'approve'
-      ? await recordSolutionReview(reviewing.id, { ...body, decision: 'APPROVE', comment: body.comment || null })
+      ? await recordSolutionReview(String(reviewing.id), { ...body, decision: 'APPROVE', comment: body.comment || null })
       : reviewAction === 'request-revision'
-        ? await requestSolutionRevision(reviewing.id, body)
-        : await rejectSolutionContribution(reviewing.id, body)
+        ? await requestSolutionRevision(String(reviewing.id), body)
+        : await rejectSolutionContribution(String(reviewing.id), body)
     setBusyId(null)
     if (!result.ok) return toast.error(result.error.userMessage || '审核操作失败')
     toast.success(reviewAction === 'approve' ? '审核已通过，可继续采纳' : reviewAction === 'reject' ? '投稿已拒绝' : '已要求作者修改')
@@ -241,7 +241,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
 
   const accept = async (item: Contribution) => {
     setBusyId(item.id)
-    const result = await acceptSolutionContribution(item.id)
+    const result = await acceptSolutionContribution(String(item.id))
     setBusyId(null)
     if (!result.ok) return toast.error(result.error.userMessage || '采纳失败')
     toast.success('投稿已采纳，发布前仍不会对读者可见'); setReviewOpen(false); await load()
@@ -249,7 +249,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
 
   const retrySimilarity = async (item: Contribution) => {
     setBusyId(item.id)
-    const result = await retrySolutionSimilarity(item.id)
+    const result = await retrySolutionSimilarity(String(item.id))
     setBusyId(null)
     if (!result.ok) return toast.error(result.error.userMessage || '相似度检查重试失败')
     toast.success('相似度检查已重新排队')
@@ -260,7 +260,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
     setComparisonLoading(true)
     let result: SimilarityComparison
     try {
-      result = await getSimilarityComparison(item.id)
+      result = await getSimilarityComparison(String(item.id))
     } catch (reason) {
       setComparisonLoading(false)
       return toast.error(publicErrorMessage(reason, '读取相似片段失败'))
@@ -272,7 +272,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
   const publish = async () => {
     if (!publishing) return
     setBusyId(publishing.id)
-    const result = await publishSolutionContribution(publishing.id, {
+    const result = await publishSolutionContribution(String(publishing.id), {
       visibilityPolicy: visibilityPolicy as 'PUBLIC' | 'AFTER_AC' | 'MANAGER_ONLY',
     })
     setBusyId(null)
@@ -287,7 +287,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
       <div className={styles.header}><div><h3>版本化题解</h3><p>已发布内容可阅读；每次纠错发布都会保留当时发布的历史版本。</p></div><Button icon={<Plus size={16} />} onClick={openNew}>贡献题解</Button></div>
       {loading ? <div className={styles.empty}>正在读取题解…</div> : solutions.length === 0 ? <div className={styles.empty}><p>暂无已发布的版本化题解，你可以成为第一位贡献者。</p></div> : <div className={styles.grid}>{solutions.map(item => <Button variant="ghost" className={styles.card} data-selected={selectedSolution?.id === item.id} key={item.id} onClick={() => void openSolution(item)} disabled={busyId === item.id}><div className={styles.badges}><span className={styles.badge}>{SOLUTION_TYPE_LABELS[item.type]}</span>{item.primary && <span className={styles.badge} data-tone="success">主解</span>}{item.recommended && <span className={styles.badge}>推荐</span>}</div><h4>{item.title}</h4><p className={styles.meta}>作者：{item.Author?.username || '匿名贡献者'} · V{item.CurrentVersion.version} · {item.visibilityPolicy === 'PUBLIC' ? '公开' : item.visibilityPolicy === 'AFTER_AC' ? 'AC 后可见' : '仅管理员'}</p></Button>)}</div>}
       {selectedSolution && currentVersion && <div className={styles.reader}>
-        <div className={styles.readerHead}><div><div className={styles.badges}><span className={styles.badge} data-tone="success">只读版本 V{currentVersion.version}</span><span className={styles.badge}>{currentVersion.sourceType === 'ORIGINAL' ? '原创' : '含引用/授权来源'}</span></div><h3>{currentVersion.title}</h3></div><div className={styles.actions}>{(selectedSolution.Versions?.length || 0) > 1 && <Select aria-label="历史版本" className={styles.versionPicker} value={currentVersion.id} onChange={event => setSelectedVersion(selectedSolution.Versions?.find(version => version.id === event.target.value) || selectedSolution.CurrentVersion)}>{selectedSolution.Versions?.map(version => <option key={version.id} value={version.id}>V{version.version} · {version.status === 'PUBLISHED' ? '当前发布版' : '历史版本'}</option>)}</Select>}<Button variant="outline" icon={<FileClock size={16} />} onClick={openCorrection}>报告纠错</Button></div></div>
+        <div className={styles.readerHead}><div><div className={styles.badges}><span className={styles.badge} data-tone="success">只读版本 V{currentVersion.version}</span><span className={styles.badge}>{currentVersion.sourceType === 'ORIGINAL' ? '原创' : '含引用/授权来源'}</span></div><h3>{currentVersion.title}</h3></div><div className={styles.actions}>{(selectedSolution.Versions?.length || 0) > 1 && <Select aria-label="历史版本" className={styles.versionPicker} value={String(currentVersion.id)} onChange={event => setSelectedVersion(selectedSolution.Versions?.find(version => String(version.id) === event.target.value) || selectedSolution.CurrentVersion)}>{selectedSolution.Versions?.map(version => <option key={version.id} value={version.id}>V{version.version} · {version.status === 'PUBLISHED' ? '当前发布版' : '历史版本'}</option>)}</Select>}<Button variant="outline" icon={<FileClock size={16} />} onClick={openCorrection}>报告纠错</Button></div></div>
         <div className={styles.facts}>{currentVersion.complexityTime && <span>时间：{currentVersion.complexityTime}</span>}{currentVersion.complexityMemory && <span>空间：{currentVersion.complexityMemory}</span>}{currentVersion.language && <span>语言：{getLanguageLabel(currentVersion.language)}</span>}{tags(currentVersion.algorithmTags).map(tag => <span key={tag}>#{tag}</span>)}</div>
         <MarkdownRenderer content={currentVersion.contentMarkdown} />
         {currentVersion.referenceCode && <pre className={styles.code}><code>{currentVersion.referenceCode}</code></pre>}

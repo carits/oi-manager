@@ -7,7 +7,7 @@ export const TeamMemberRoleSchema = z.enum(['owner', 'admin', 'member'])
 export const TeamScopeSchema = z.enum(['campus', 'personal'])
 
 export const TeamIdentitySchema = z.object({
-  id: z.string().min(1),
+  id: z.number().int().positive(),
   name: z.string(),
   username: z.string().optional(),
   avatar: z.string().nullable().optional(),
@@ -62,7 +62,7 @@ export type TeamDetail = z.infer<typeof TeamDetailSchema>
 
 export const TeamInvitationSchema = z.object({
   id: z.string().min(1),
-  teamId: z.string().min(1),
+  teamId: z.number().int().positive(),
   teamName: z.string(),
   teamAvatar: z.string().nullable().optional(),
   schoolName: z.string(),
@@ -107,19 +107,19 @@ const TeamActionSchema = z.object({ message: z.string().optional() }).passthroug
 const EmptyBodySchema = z.object({})
 
 export const TeamProblemListItemSchema = z.object({
-  id: z.string(), problemListId: z.string(), addedBy: z.string(), addedByName: z.string(), addedByRole: z.string(),
+  id: z.string(), problemListId: z.number().int().positive(), addedBy: z.string(), addedByName: z.string(), addedByRole: z.string(),
   sortOrder: z.number().int(), createdAt: DateTimeWireSchema,
   problemList: z.object({
-    id: z.string(), title: z.string(), description: z.string().nullable(), ownerId: z.string(), ownerName: z.string(),
+    id: z.number().int().positive(), title: z.string(), description: z.string().nullable(), ownerId: z.string(), ownerName: z.string(),
     ownerType: z.string(), sectionCount: z.number().int().nonnegative(), entryCount: z.number().int().nonnegative(),
   }),
 })
 export type TeamProblemListItem = z.infer<typeof TeamProblemListItemSchema>
 
-const TeamProblemListLinkSchema = z.object({
+export const TeamProblemListLinkSchema = z.object({
   id: z.string(),
-  teamId: z.string(),
-  problemListId: z.string(),
+  teamId: z.number().int().positive(),
+  problemListId: z.number().int().positive(),
 }).passthrough()
 
 export const TeamContracts = {

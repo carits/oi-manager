@@ -41,7 +41,7 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
       if (!live) return
       const replacing = !initialized.current
       if (replacing) { setConfig(current); baseline.current = fingerprint(current); initialized.current = true }
-      setVersions(catalog.flatMap(program => program.versions.filter(version => version.id === program.currentVersionId && version.lifecycleStatus === 'active').map(version => ({ id: version.id, kind: program.kind, label: `${program.name} · 第 ${version.versionNumber} 版` }))))
+      setVersions(catalog.flatMap(program => program.versions.filter(version => String(version.id) === program.currentVersionId && version.lifecycleStatus === 'active').map(version => ({ id: String(version.id), kind: program.kind, label: `${program.name} · 第 ${version.versionNumber} 版` }))))
       setError(!replacing && configRef.current && current.revision !== configRef.current.revision ? '反例设置已发生变化，当前输入保留；请核对后重新读取再应用。' : '')
     }).catch(() => { if (live) setError('反例设置或程序版本读取失败，不能应用。请重试。') }).finally(() => { if (live) setLoading(false) })
     return () => { live = false }

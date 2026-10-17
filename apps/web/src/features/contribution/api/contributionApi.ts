@@ -27,19 +27,19 @@ export const listMyContributionEvents = (query: EndpointQuery<typeof Contributio
 export const listContributionAudit = (query: EndpointQuery<typeof ContributionContracts.audit>) =>
   apiClient.queryContract(ContributionContracts.audit, `/api/platform/contributions${queryString(query)}`, { accountScoped: true })
 
-export const getContributionAuditRecord = (id: string) =>
+export const getContributionAuditRecord = (id: number) =>
   apiClient.queryContract(ContributionContracts.auditDetail, `/api/platform/contributions/${encodeURIComponent(id)}`, { accountScoped: true })
-export const getContributionEvidence = (id: string, kind: 'candidate' | 'evolving') =>
+export const getContributionEvidence = (id: number, kind: 'candidate' | 'evolving') =>
   apiClient.queryContract(ContributionContracts.evidence, `/api/platform/contributions/${encodeURIComponent(id)}/evidence?kind=${kind}`, { accountScoped: true })
 
-export const acceptContribution = (id: string) =>
+export const acceptContribution = (id: number) =>
   apiClient.mutateContract(ContributionContracts.accept, `/api/platform/contributions/${encodeURIComponent(id)}/accept`, {}, { accountScoped: true })
 
-export const rejectContribution = (id: string, body: EndpointBody<typeof ContributionContracts.reject>) =>
+export const rejectContribution = (id: number, body: EndpointBody<typeof ContributionContracts.reject>) =>
   apiClient.mutateContract(ContributionContracts.reject, `/api/platform/contributions/${encodeURIComponent(id)}/reject`, body, { accountScoped: true })
 
-export const revokeContribution = (id: string, body: EndpointBody<typeof ContributionContracts.revoke>) =>
+export const revokeContribution = (id: number, body: EndpointBody<typeof ContributionContracts.revoke>) =>
   apiClient.mutateContract(ContributionContracts.revoke, `/api/platform/contributions/${encodeURIComponent(id)}/revoke`, body, { accountScoped: true })
 
-export const retryContributionReward = (id: string) =>
+export const retryContributionReward = (id: number) =>
   apiClient.mutateContract(ContributionContracts.retryReward, `/api/platform/contributions/${encodeURIComponent(id)}/retry-reward`, {}, { accountScoped: true })

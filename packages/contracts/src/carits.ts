@@ -16,7 +16,7 @@ export const CaritsLedgerEntrySchema = z.object({
 export const CaritsAccountSchema = z.object({
   currency: z.string(),
   accountStatus: z.enum(['active', 'empty']),
-  accountId: z.string().optional(),
+  accountId: z.number().int().positive().optional(),
   balance: CaritsAmountSchema,
   availableBalance: z.string().regex(/^\d+$/),
   debtBalance: z.string().regex(/^\d+$/),
@@ -36,11 +36,11 @@ const PlatformCaritsSchema = z.object({
     purchaseCount: z.number().int().nonnegative(),
   }),
   items: z.array(z.object({
-    id: z.string(), ownerType: z.string(), ownerLabel: z.string(),
+    id: z.number().int().positive(), ownerType: z.string(), ownerLabel: z.string(),
     balance: CaritsAmountSchema, status: z.string(), createdAt: DateTimeWireSchema,
   })),
   transactions: z.array(z.object({
-    id: z.string(), type: z.string(), referenceType: z.string().nullable().optional(),
+    id: z.number().int().positive(), type: z.string(), referenceType: z.string().nullable().optional(),
     referenceId: z.string().nullable().optional(), postedAt: DateTimeWireSchema.nullable().optional(),
     entries: z.array(z.object({ amount: CaritsAmountSchema, ownerType: z.string(), ownerLabel: z.string() })),
   })),

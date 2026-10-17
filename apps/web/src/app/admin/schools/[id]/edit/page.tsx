@@ -70,7 +70,7 @@ export default function EditSchoolPage() {
       })
       if (result.ok) {
         setPrincipal(result.data.teacher)
-        setSelectedTeacherId(result.data.teacher.id)
+        setSelectedTeacherId(String(result.data.teacher.id))
         setShowPrincipalForm(false)
         setPrincipalData({ username: '', password: '', teacherName: '', teacherTitle: '', email: '', phone: '' })
         // 重新获取教师列表
@@ -128,7 +128,7 @@ export default function EditSchoolPage() {
             contactEmail: schoolData.contactEmail || ''
           })
           setPrincipal(schoolData.principal || null)
-          setSelectedTeacherId(schoolData.principal?.id || '')
+          setSelectedTeacherId(schoolData.principal ? String(schoolData.principal.id) : '')
 
           // 解析区域信息
           if (schoolData.region) {
@@ -166,7 +166,7 @@ export default function EditSchoolPage() {
       }
 
       // 如果选择了负责人且与当前不同，更新负责人
-      if (selectedTeacherId && selectedTeacherId !== principal?.id) {
+      if (selectedTeacherId && selectedTeacherId !== String(principal?.id ?? '')) {
         const principalResult = await transferPlatformSchoolPrincipal(schoolId, selectedTeacherId)
         if (!principalResult.ok) {
           toast.error(principalResult.error.userMessage || '负责人更新失败')
@@ -177,7 +177,7 @@ export default function EditSchoolPage() {
         // 更新本地状态
         if (principalResult.data.principal) {
           setPrincipal(principalResult.data.principal)
-          setSelectedTeacherId(principalResult.data.principal.id)
+          setSelectedTeacherId(String(principalResult.data.principal.id))
         }
       }
 

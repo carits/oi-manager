@@ -49,8 +49,8 @@ export default function PersonalTeamsPage() {
         listMyTeamInvitations('all'),
         listMyTeamInvitations('admin'),
       ])
-      const members = memberResult.map(item => ({ ...item, schoolName: '', type: 'member' as const }))
-      const admins = adminResult.map(item => ({ ...item, schoolName: '', type: 'admin' as const }))
+      const members = memberResult.map(item => ({ ...item, teamId: String(item.teamId), schoolName: '', type: 'member' as const }))
+      const admins = adminResult.map(item => ({ ...item, teamId: String(item.teamId), schoolName: '', type: 'admin' as const }))
       setInvitations([...admins, ...members])
     } finally {
       setLoadingInvitations(false)

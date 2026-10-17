@@ -47,7 +47,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     setSaving(false)
     if (!result.ok) return toast.error(result.error.userMessage)
     toast.success('作业已创建，请继续选择题目和学生')
-    onCreated(result.data)
+    onCreated({ id: String(result.data.id) })
   }
 
   return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="创建作业" description="先填写作业名称和截止时间，随后选择题目和学生。" submitText="创建并继续" loading={saving} dirty={Boolean(title || description)} submitDisabled={!title.trim()} size="lg">

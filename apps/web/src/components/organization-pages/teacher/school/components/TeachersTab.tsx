@@ -85,7 +85,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     try {
       if (!organizationId) throw new Error('当前学校上下文无效')
       const result = await getOrganizationTeacherOptions(organizationId, { ...pagination, ...filters })
-      setTeachers(result.data)
+      setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
       setTotal(result.total)
     } catch (error) {
       console.error('Failed to fetch teachers:', error)

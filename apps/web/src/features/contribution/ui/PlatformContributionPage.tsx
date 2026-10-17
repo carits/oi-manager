@@ -115,7 +115,7 @@ function PlatformContributionPageContent() {
     [loadError, setLoadError] = useState("");
   const requestSequence = useRef(0), decisionLock = useRef(false), evidenceSequence = useRef(0);
   useEffect(() => () => { evidenceSequence.current += 1; }, []);
-  const [unknownDecision, setUnknownDecision] = useState<{ id: string; action: ReviewAction; rewardUpdatedAt: string } | null>(null);
+  const [unknownDecision, setUnknownDecision] = useState<{ id: number; action: ReviewAction; rewardUpdatedAt: string } | null>(null);
   const [decisionMessage, setDecisionMessage] = useState("");
   const load = useCallback(async () => {
     const sequence = ++requestSequence.current;

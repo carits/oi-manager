@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint } from './http'
 
 export const ContestSubmissionUserSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   username: z.string(),
   displayName: z.string().optional(),
 })
@@ -14,14 +14,14 @@ export const ContestMakeupHomeworkInputSchema = z.object({
   endTime: DateTimeWireSchema.optional(),
 })
 export const ContestMakeupHomeworkSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   title: z.string(),
   type: z.literal('assignment'),
   sourceContestId: z.number().int().positive(),
   startTime: DateTimeWireSchema,
   endTime: DateTimeWireSchema,
-  teamId: z.string().nullable(),
-  organizationId: z.string(),
+  teamId: z.number().int().positive().nullable(),
+  organizationId: z.number().int().positive(),
   problemCount: z.number().int().nonnegative(),
 })
 
@@ -115,7 +115,7 @@ export const ContestStatementOptionSchema = z.object({
 export const ContestStatementManagementSchema = z.object({
   contest: z.object({ id: z.number().int().positive(), title: z.string(), type: z.literal('contest') }),
   problems: z.array(z.object({
-    contestProblemId: z.string(),
+    contestProblemId: z.number().int().positive(),
     alias: z.string().nullable(),
     orderIndex: z.number().int().nonnegative(),
     title: z.string(),
@@ -205,7 +205,7 @@ export const ContestContracts = {
     key: 'contest.content.markdown.update', method: 'PUT', scope: 'context',
     body: z.object({ content: z.string() }),
     data: z.object({
-      id: z.string(), kind: z.enum(['statement', 'solution']), format: z.literal('markdown'), content: z.string(),
+      id: z.number().int().positive(), kind: z.enum(['statement', 'solution']), format: z.literal('markdown'), content: z.string(),
     }),
   }),
   statementManagement: defineApiEndpoint({
@@ -221,7 +221,7 @@ export const ContestContracts = {
     })) }),
     data: z.object({
       changedCount: z.number().int().nonnegative(),
-      changed: z.array(z.object({ contestProblemId: z.string() })),
+      changed: z.array(z.object({ contestProblemId: z.number().int().positive() })),
     }),
   }),
   testSetUpdatePreview: defineApiEndpoint({

@@ -67,8 +67,8 @@ export default function TeamsPage() {
           listMyTeamInvitations('admin'),
           listMyTeamInvitations('member')
         ])
-        const adminInvitations = adminResult.map(invitation => ({ ...invitation, type: 'admin' as const }))
-        const memberInvitations = memberResult.map(invitation => ({ ...invitation, type: 'member' as const }))
+        const adminInvitations = adminResult.map(invitation => ({ ...invitation, teamId: String(invitation.teamId), type: 'admin' as const }))
+        const memberInvitations = memberResult.map(invitation => ({ ...invitation, teamId: String(invitation.teamId), type: 'member' as const }))
         setInvitations([...adminInvitations, ...memberInvitations])
       } catch (error) {
         console.error('Failed to fetch invitations:', error)

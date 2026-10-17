@@ -81,7 +81,7 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
     setSaving(true)
     const response = await saveContestStatementManagement(contestId, {
       selections: data.problems.map(problem => ({
-        contestProblemId: problem.contestProblemId,
+        contestProblemId: String(problem.contestProblemId),
         visibleOptionKeys: selection[problem.contestProblemId].keys,
         defaultOptionKey: selection[problem.contestProblemId].defaultKey,
       })),
@@ -110,8 +110,8 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
               const included = state?.keys.includes(option.key)
               const isDefault = state?.defaultKey === option.key
               return <TableCell key={problem.contestProblemId} className={`${unifiedStyles.matrixCell} ${isDefault ? unifiedStyles.defaultCell : included ? unifiedStyles.includedCell : ''}`}>
-                <Button variant="ghost" aria-label={`${problem.alias || problem.orderIndex + 1} ${row.label.name} ${included ? '取消提供' : '提供'}`} onClick={() => toggle(problem.contestProblemId, option.key)} className={`${unifiedStyles.matrixToggle} ${included ? unifiedStyles.matrixToggleIncluded : ''}`} disabled={isDefault}>{isDefault ? '★' : included ? '✓' : ''}</Button>
-                {!isDefault && <Button variant="ghost" aria-label={`设为 ${problem.alias || problem.orderIndex + 1} 默认题面`} onClick={() => makeDefault(problem.contestProblemId, option.key)} className={unifiedStyles.u11}>☆</Button>}
+                <Button variant="ghost" aria-label={`${problem.alias || problem.orderIndex + 1} ${row.label.name} ${included ? '取消提供' : '提供'}`} onClick={() => toggle(String(problem.contestProblemId), option.key)} className={`${unifiedStyles.matrixToggle} ${included ? unifiedStyles.matrixToggleIncluded : ''}`} disabled={isDefault}>{isDefault ? '★' : included ? '✓' : ''}</Button>
+                {!isDefault && <Button variant="ghost" aria-label={`设为 ${problem.alias || problem.orderIndex + 1} 默认题面`} onClick={() => makeDefault(String(problem.contestProblemId), option.key)} className={unifiedStyles.u11}>☆</Button>}
               </TableCell>
             })}
           </TableRow>)}</TableBody>

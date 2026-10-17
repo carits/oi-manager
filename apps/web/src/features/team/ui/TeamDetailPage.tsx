@@ -240,17 +240,17 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
   const handleTransferOwnership = useCallback((memberId: string, memberName: string, userType: UserType) => {
     const candidates: TransferTarget[] = [
       ...(team?.admins || []).map(a => ({
-        id: a.id,
+        id: String(a.id),
         name: a.name,
         memberType: (a.adminType || a.type) as UserType
       })),
       ...(team?.teachers || []).map(t => ({
-        id: t.id,
+        id: String(t.id),
         name: t.name,
         memberType: 'teacher' as const
       })),
       ...(team?.students || []).map(s => ({
-        id: s.id,
+        id: String(s.id),
         name: s.name,
         memberType: (s.type || (team?.scope === 'personal' ? 'user' : 'student')) as UserType
       }))
@@ -327,7 +327,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
       message: r.message,
       createdAt: r.createdAt,
       user: {
-        id: user?.id || '',
+        id: user?.id == null ? '' : String(user.id),
         name: user?.name || '未知',
         username: user?.username,
         avatar: user?.avatar,

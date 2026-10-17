@@ -150,17 +150,17 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
       } else if (pending.action === 'version' || pending.action === 'materialize') {
         const versionId = pending.action === 'materialize' ? (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)?.programVersionId : pending.id
         const programs = await listJudgePrograms(problemId)
-        const original = programs.flatMap(item => item.versions.map(version => ({ program: item, version }))).find(item => item.version.id === versionId)
+        const original = programs.flatMap(item => item.versions.map(version => ({ program: item, version }))).find(item => String(item.version.id) === versionId)
         if (!original) { setActionMessage('原程序版本尚未找到，请稍后再次读取；不会重复创建'); return }
-        setProgram(original.program); setVersionId(original.version.id); versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
+        setProgram(original.program); setVersionId(String(original.version.id)); versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
         const checks = await getJudgeProgramVerification(problemId, original.program.id, original.version.id)
         setVerification(checks.find(item => item.mode === 'preflight') || checks.find(item => item.mode === 'compile') || null)
       } else if (pending.action === 'verification') {
-        const original = (await getJudgeProgramVerification(problemId, pending.programId, pending.versionId, pending.requestId)).find(item => item.id === pending.requestId && item.mode === pending.mode)
+        const original = (await getJudgeProgramVerification(problemId, pending.programId, pending.versionId, pending.requestId)).find(item => String(item.id) === pending.requestId && item.mode === pending.mode)
         if (!original) { setActionMessage('原检查任务尚未找到，请稍后再次读取；不会重新排队'); return }
         setVerification(original)
       } else if (pending.action === 'activation') {
-        const original = (await listJudgePrograms(problemId)).find(item => item.id === pending.programId)
+        const original = (await listJudgePrograms(problemId)).find(item => String(item.id) === pending.programId)
         if (!original || original.currentVersionId !== pending.versionId) { setActionMessage('尚未确认该版本已激活，请继续核对原程序；不会重复执行'); return }
         setProgram(original)
       }
@@ -231,7 +231,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
     let pending: PendingProgramAction | null = null
     try {
       const requestId = crypto.randomUUID()
-      pending = { action: 'verification', programId: targetProgram.id, versionId: targetVersionId, mode: checkMode, requestId }
+      pending = { action: 'verification', programId: String(targetProgram.id), versionId: targetVersionId, mode: checkMode, requestId }
       const result = checkMode === 'compile'
         ? await compileJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, pending.requestId)
         : await preflightJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, { fixtures, requestId: pending.requestId })
@@ -275,8 +275,8 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
         }
       }
       versionFingerprint.current = submitted; baseline.current = submitted
-      setProgram(created.program); setVersionId(created.version.id); setVerification(null)
-      await queueCheck(created.program, created.version.id, 'compile')
+      setProgram(created.program); setVersionId(String(created.version.id)); setVerification(null)
+      await queueCheck(created.program, String(created.version.id), 'compile')
     } catch { setPendingAction(pending); setActionMessage('程序操作结果待确认，当前输入仍保留；请读取原操作') }
     finally { draftLock.current = false; setBusy(false) }
   }
@@ -288,7 +288,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   }
   const activate = async () => {
     if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
-    const pending: PendingProgramAction = { action: 'activation', programId: program.id, versionId }
+    const pending: PendingProgramAction = { action: 'activation', programId: String(program.id), versionId }
     draftLock.current = true; setBusy(true)
     try {
       const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: versionId })

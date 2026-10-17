@@ -107,7 +107,7 @@ export const AssignmentContracts = {
     method: 'POST',
     scope: 'organization',
     body: CreateAssignmentBodySchema,
-    data: z.looseObject({ id: z.string().min(1) }),
+    data: z.looseObject({ id: z.number().int().positive() }),
   }),
   progress: defineApiEndpoint({
     key: 'assignment.progress',

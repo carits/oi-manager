@@ -13,7 +13,7 @@ export const ContributionRewardDeliverySchema = z.object({
 }).passthrough()
 
 export const ContributionEventSchema = z.object({
-  id: z.string(), type: z.string(), sourceType: z.string(), sourceId: z.string().optional(),
+  id: z.number().int().positive(), type: z.string(), sourceType: z.string(), sourceId: z.string().optional(),
   score: z.number().int().nonnegative(), status: z.string(),
   occurredAt: DateTimeWireSchema.optional(), createdAt: DateTimeWireSchema.optional(),
   displayAt: DateTimeWireSchema.optional(), acceptedAt: NullableDateSchema.optional(),
@@ -30,7 +30,7 @@ export const ContributionEventSchema = z.object({
   }).passthrough().nullable().optional(),
   Actor: z.object({ username: z.string() }).optional(),
   Attribution: z.object({
-    organizationId: z.string(), Organization: z.object({ name: z.string() }).nullable().optional(),
+    organizationId: z.number().int().positive(), Organization: z.object({ name: z.string() }).nullable().optional(),
   }).nullable().optional(),
   RewardDelivery: ContributionRewardDeliverySchema.nullable().optional(),
 }).passthrough()
@@ -50,7 +50,7 @@ const RankingQuerySchema = PaginationQuerySchema.extend({ q: z.string().trim().m
 const RankingSchema = paginatedDataSchema(ContributionRankingRowSchema)
 const OrganizationEventsSchema = z.object({ items: z.array(ContributionEventSchema) })
 export const AuditContributionEventSchema = ContributionEventSchema.extend({
-  problem: z.object({ id: z.string(), title: z.string(), platform: z.string(), problemId: z.string() }).nullable().optional(),
+  problem: z.object({ id: z.number().int().positive(), title: z.string(), platform: z.string(), problemId: z.string() }).nullable().optional(),
   reviewReason: z.enum(['manual_promotion', 'reward_failed', 'reward_deferred', 'reward_missing', 'none']).optional(),
   createdAt: DateTimeWireSchema,
   Actor: z.object({ username: z.string() }),

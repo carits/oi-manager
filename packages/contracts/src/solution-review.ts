@@ -39,7 +39,7 @@ const NullableTextSchema = z.string().nullable()
 const OptionalNullableTextSchema = NullableTextSchema.optional()
 
 export const SolutionVerificationSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   status: SolutionVerificationStatusSchema,
   compilePassed: z.boolean().nullable().optional(),
   officialVerdict: OptionalNullableTextSchema,
@@ -74,7 +74,7 @@ export const SolutionSimilarityJobSchema = z.object({
 })
 
 export const SolutionContributionRevisionSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   revision: z.number().int().min(1),
   title: z.string(),
   summary: OptionalNullableTextSchema,
@@ -95,7 +95,7 @@ export const SolutionContributionRevisionSchema = z.object({
 })
 
 export const SolutionReviewRecordSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   reviewType: SolutionReviewTypeSchema,
   decision: SolutionReviewDecisionSchema,
   comment: OptionalNullableTextSchema,
@@ -104,9 +104,9 @@ export const SolutionReviewRecordSchema = z.object({
 })
 
 export const SolutionContributionSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
-  organizationId: z.string().nullable().optional(),
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  organizationId: z.number().int().positive().nullable().optional(),
   type: SolutionTypeSchema,
   title: z.string(),
   summary: OptionalNullableTextSchema,
@@ -125,7 +125,7 @@ export const SolutionContributionSchema = z.object({
   updatedAt: DateTimeWireSchema,
   Author: z.object({ username: z.string() }).nullable().optional(),
   Problem: z.object({
-    id: z.string(),
+    id: z.number().int().positive(),
     problemId: z.string(),
     title: z.string(),
   }).optional(),
@@ -134,8 +134,8 @@ export const SolutionContributionSchema = z.object({
 })
 
 export const ProblemSolutionVersionSchema = z.object({
-  id: z.string(),
-  solutionId: z.string().optional(),
+  id: z.number().int().positive(),
+  solutionId: z.number().int().positive().optional(),
   version: z.number().int().min(1),
   title: z.string(),
   contentMarkdown: z.string(),
@@ -154,8 +154,8 @@ export const ProblemSolutionVersionSchema = z.object({
 })
 
 export const ProblemSolutionSchema = z.object({
-  id: z.string(),
-  problemId: z.string(),
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
   type: SolutionTypeSchema,
   title: z.string(),
   visibilityPolicy: SolutionVisibilityPolicySchema,
@@ -221,10 +221,10 @@ export const SimilarityExcerptSchema = z.object({
 export const SimilarityComparisonSchema = z.object({
   source: z.object({
     type: z.string(),
-    id: z.string(),
+    id: z.number().int().positive(),
     title: z.string(),
     version: z.number(),
-    author: z.object({ id: z.string(), username: z.string() }).nullable().optional(),
+    author: z.object({ id: z.number().int().positive(), username: z.string() }).nullable().optional(),
   }).nullable(),
   riskLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']),
   textSimilarityBasisPoints: z.number().int().min(0).max(10_000),

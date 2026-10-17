@@ -101,7 +101,7 @@ export function TeamInviteListModal({ isOpen, onClose, teamId }: TeamInviteListM
         ) : pendingInvites.length > 0 ? (
           <div className={styles.inviteList}>
             {pendingInvites.map(invite => {
-              const user = invite.user || { id: '', name: '未知用户', username: '' }
+              const user = invite.user || { id: '', name: '未知用户', username: '', avatar: null }
               const inviteeType = invite.type
               return (
                 <div key={invite.id} className={styles.inviteRow}>

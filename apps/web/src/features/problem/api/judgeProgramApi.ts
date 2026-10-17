@@ -2,10 +2,10 @@ import { ProblemContracts, type EndpointBody } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
 
 const problemPath = (problemId: string) => `/api/problems/${encodeURIComponent(problemId)}`
-const programPath = (problemId: string, programId: string) =>
-  `${problemPath(problemId)}/judge-programs/${encodeURIComponent(programId)}`
-const versionPath = (problemId: string, programId: string, versionId: string) =>
-  `${programPath(problemId, programId)}/versions/${encodeURIComponent(versionId)}`
+const programPath = (problemId: string, programId: number | string) =>
+  `${problemPath(problemId)}/judge-programs/${encodeURIComponent(String(programId))}`
+const versionPath = (problemId: string, programId: number | string, versionId: number | string) =>
+  `${programPath(problemId, programId)}/versions/${encodeURIComponent(String(versionId))}`
 
 export const listJudgeProgramDrafts = (problemId: string) =>
   apiClient.queryContract(
@@ -62,7 +62,7 @@ export const createJudgeProgram = (
 
 export const createJudgeProgramVersion = (
   problemId: string,
-  programId: string,
+  programId: number | string,
   body: EndpointBody<typeof ProblemContracts.createJudgeProgramVersion>,
 ) => apiClient.mutateContract(
   ProblemContracts.createJudgeProgramVersion,
@@ -72,7 +72,7 @@ export const createJudgeProgramVersion = (
 
 export const createJudgeProgramFixtureSet = (
   problemId: string,
-  programId: string,
+  programId: number | string,
   body: EndpointBody<typeof ProblemContracts.createJudgeProgramFixtureSet>,
 ) => apiClient.mutateContract(
   ProblemContracts.createJudgeProgramFixtureSet,
@@ -80,7 +80,7 @@ export const createJudgeProgramFixtureSet = (
   body,
 )
 
-export const listJudgeProgramFixtureSets = (problemId: string, programId: string) =>
+export const listJudgeProgramFixtureSets = (problemId: string, programId: number | string) =>
   apiClient.queryContract(
     ProblemContracts.listJudgeProgramFixtureSets,
     `${programPath(problemId, programId)}/fixture-sets`,
@@ -88,8 +88,8 @@ export const listJudgeProgramFixtureSets = (problemId: string, programId: string
 
 export const compileJudgeProgramVersion = (
   problemId: string,
-  programId: string,
-  versionId: string,
+  programId: number | string,
+  versionId: number | string,
   requestId?: string,
 ) => apiClient.mutateContract(
   ProblemContracts.compileJudgeProgramVersion,
@@ -99,8 +99,8 @@ export const compileJudgeProgramVersion = (
 
 export const preflightJudgeProgramVersion = (
   problemId: string,
-  programId: string,
-  versionId: string,
+  programId: number | string,
+  versionId: number | string,
   body: EndpointBody<typeof ProblemContracts.preflightJudgeProgramVersion>,
 ) => apiClient.mutateContract(
   ProblemContracts.preflightJudgeProgramVersion,
@@ -110,17 +110,17 @@ export const preflightJudgeProgramVersion = (
 
 export const getJudgeProgramVerification = (
   problemId: string,
-  programId: string,
-  versionId: string,
-  requestId?: string,
+  programId: number | string,
+  versionId: number | string,
+  requestId?: number | string,
 ) => apiClient.queryContract(
   ProblemContracts.getJudgeProgramVerification,
-  `${versionPath(problemId, programId, versionId)}/verification${requestId ? `?requestId=${encodeURIComponent(requestId)}` : ''}`,
+  `${versionPath(problemId, programId, versionId)}/verification${requestId ? `?requestId=${encodeURIComponent(String(requestId))}` : ''}`,
 )
 
 export const updateJudgeProgram = (
   problemId: string,
-  programId: string,
+  programId: number | string,
   body: EndpointBody<typeof ProblemContracts.updateJudgeProgram>,
 ) => apiClient.mutateContract(
   ProblemContracts.updateJudgeProgram,

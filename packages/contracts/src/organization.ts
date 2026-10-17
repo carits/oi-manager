@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './http'
 
 const NullableTextSchema = z.string().nullable()
+const NumericIdSchema = z.number().int().positive()
 
 export const OrganizationJoinPolicySchema = z.enum(['invite_only', 'approval', 'closed'])
 export const OrganizationRelationshipSchema = z.object({
@@ -42,9 +43,9 @@ const OrganizationRelationSchema = z.object({
 export type OrganizationRelation = z.infer<typeof OrganizationRelationSchema>
 
 const JoinApplicationActionSchema = z.object({
-  id: z.string().min(1),
-  organizationId: z.string().min(1),
-  userId: z.string().min(1),
+  id: NumericIdSchema,
+  organizationId: NumericIdSchema,
+  userId: NumericIdSchema,
   requestedRole: z.enum(['student', 'teacher']),
   requestedRelationType: z.enum(['enrolled', 'preselected', 'employee', 'external_coach']),
   realName: z.string().min(1),
@@ -61,7 +62,7 @@ export type MyOrganizations = z.infer<typeof MyOrganizationsSchema>
 
 export const OrganizationCreationApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
 export const OrganizationCreationApplicationSchema = z.object({
-  id: z.string().min(1),
+  id: NumericIdSchema,
   organizationType: z.literal('school'),
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
@@ -79,7 +80,7 @@ export const OrganizationCreationApplicationSchema = z.object({
   status: OrganizationCreationApplicationStatusSchema,
   reviewedAt: DateTimeWireSchema.nullable().optional(),
   decisionMessage: z.string().nullable().optional(),
-  createdOrganizationId: z.string().nullable().optional(),
+  createdOrganizationId: NumericIdSchema.nullable().optional(),
   createdAt: DateTimeWireSchema,
   updatedAt: DateTimeWireSchema,
 })
@@ -95,7 +96,7 @@ export const OrganizationCreationApplicationPageSchema = z.object({
 
 const PlatformDirectoryStatusSchema = z.enum(['pending', 'verified', 'hidden', 'legacy'])
 const PlatformSchoolPrincipalSchema = z.object({
-  id: z.string().min(1), name: z.string().min(1), title: NullableTextSchema.optional(),
+  id: NumericIdSchema, name: z.string().min(1), title: NullableTextSchema.optional(),
   email: NullableTextSchema.optional(), user: z.object({ username: z.string() }).nullable().optional(),
 })
 const PlatformSchoolReferenceSummarySchema = z.object({
@@ -105,7 +106,7 @@ const PlatformSchoolReferenceSummarySchema = z.object({
   JoinApplications: z.number().int().nonnegative(), Invitations: z.number().int().nonnegative(),
 })
 export const PlatformSchoolSchema = z.object({
-  id: z.string().min(1), schoolId: z.string().min(1), organizationId: z.string().min(1),
+  id: NumericIdSchema, schoolId: NumericIdSchema, organizationId: NumericIdSchema,
   name: z.string().min(1), shortName: NullableTextSchema.optional(), region: NullableTextSchema,
   schoolType: NullableTextSchema, schoolNature: NullableTextSchema.optional(), educationSystem: NullableTextSchema,
   contactPerson: NullableTextSchema, contactPhone: NullableTextSchema, contactEmail: NullableTextSchema,
@@ -116,14 +117,14 @@ export const PlatformSchoolSchema = z.object({
 export type PlatformSchool = z.infer<typeof PlatformSchoolSchema>
 
 const PlatformSchoolStudentSchema = z.object({
-  id: z.string().min(1), name: z.string(), enrollmentYear: z.number().int().nullable(), rating: z.number(),
+  id: NumericIdSchema, name: z.string(), enrollmentYear: z.number().int().nullable(), rating: z.number(),
   user: z.object({ username: z.string() }), headTeacher: z.object({ name: z.string() }).nullable(),
 })
 export type PlatformSchoolStudent = z.infer<typeof PlatformSchoolStudentSchema>
 
 const PlatformSchoolTeacherSchema = z.object({
-  id: z.string().min(1), name: z.string(), title: NullableTextSchema, email: NullableTextSchema, phone: NullableTextSchema,
-  user: z.object({ id: z.string().min(1), username: z.string(), organizationRole: z.string(), status: z.string() }),
+  id: NumericIdSchema, name: z.string(), title: NullableTextSchema, email: NullableTextSchema, phone: NullableTextSchema,
+  user: z.object({ id: NumericIdSchema, username: z.string(), organizationRole: z.string(), status: z.string() }),
 })
 export type PlatformSchoolTeacher = z.infer<typeof PlatformSchoolTeacherSchema>
 
@@ -160,7 +161,7 @@ const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
 })
 
 export const OrganizationManagedJoinApplicationSchema = z.object({
-  id: z.string().min(1),
+  id: NumericIdSchema,
   realName: z.string(),
   requestedRole: z.enum(['student', 'teacher']),
   requestedRelationType: z.string(),
@@ -175,7 +176,7 @@ export const OrganizationManagedJoinApplicationSchema = z.object({
 export type OrganizationManagedJoinApplication = z.infer<typeof OrganizationManagedJoinApplicationSchema>
 
 export const OrganizationManagedInvitationSchema = z.object({
-  id: z.string().min(1),
+  id: NumericIdSchema,
   memberRole: z.enum(['student', 'teacher']),
   relationType: z.string(),
   status: z.string(),
@@ -191,7 +192,7 @@ const ManagedPageSchema = <T extends z.ZodTypeAny>(item: T) => z.object({
 })
 
 export const OrganizationCampusSummarySchema = z.object({
-  id: z.string().min(1), name: z.string().min(1), shortName: NullableTextSchema,
+  id: NumericIdSchema, name: z.string().min(1), shortName: NullableTextSchema,
   description: NullableTextSchema, announcement: NullableTextSchema, region: NullableTextSchema,
   schoolType: NullableTextSchema, schoolNature: NullableTextSchema, educationSystem: NullableTextSchema,
   educationSystemDetail: z.object({
@@ -216,10 +217,10 @@ const CampusUpdateBodySchema = z.object({
 })
 
 export const OrganizationTeacherSchema = z.object({
-  id: z.string().min(1), membershipId: z.string().min(1), userId: z.string().min(1), name: z.string().min(1),
+  id: z.string().min(1), membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
   title: NullableTextSchema, email: NullableTextSchema, phone: NullableTextSchema,
   status: z.string(), memberRole: z.string(),
-  user: z.object({ id: z.string().min(1), username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
+  user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
 
 export const OrganizationTeacherOptionPageSchema = z.object({
@@ -241,11 +242,11 @@ const CreateTeacherBodySchema = TeacherProfileBodySchema.extend({
 const MemberStatusBodySchema = z.object({ status: z.enum(['active', 'disabled']) })
 
 export const OrganizationStudentSchema = z.object({
-  id: z.string().min(1), membershipId: z.string().min(1), userId: z.string().min(1), name: z.string().min(1),
+  id: NumericIdSchema, membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
   gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(),
-  headTeacherMembershipId: z.string().nullable(),
-  headTeacher: z.object({ id: z.string().min(1), name: z.string() }).nullable(),
-  user: z.object({ id: z.string().min(1), username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
+  headTeacherMembershipId: NumericIdSchema.nullable(),
+  headTeacher: z.object({ id: NumericIdSchema, name: z.string() }).nullable(),
+  user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
 
 export const OrganizationStudentOptionPageSchema = z.object({
@@ -310,7 +311,7 @@ export const OrganizationContracts = {
   }),
   createPlatformSchool: defineApiEndpoint({
     key: 'organization.platform.school.create', method: 'POST', scope: 'account', body: PlatformSchoolCreateBodySchema,
-    data: z.object({ organizationId: z.string().min(1) }),
+    data: z.object({ organizationId: NumericIdSchema }),
   }),
   updatePlatformSchool: defineApiEndpoint({
     key: 'organization.platform.school.update', method: 'PUT', scope: 'account', body: PlatformSchoolProfileBodySchema,
@@ -380,7 +381,7 @@ export const OrganizationContracts = {
   }),
   respondInvitation: defineApiEndpoint({
     key: 'organization.invitation.respond', method: 'POST', scope: 'account',
-    data: z.object({ status: z.enum(['accepted', 'declined']), membershipId: z.string().optional(), organizationId: z.string().optional() }),
+    data: z.object({ status: z.enum(['accepted', 'declined']), membershipId: NumericIdSchema.optional(), organizationId: NumericIdSchema.optional() }),
     body: z.object({}),
   }),
   listMyCreationApplications: defineApiEndpoint({
@@ -402,7 +403,7 @@ export const OrganizationContracts = {
   }),
   decideJoinApplication: defineApiEndpoint({
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
-    data: z.object({ status: z.enum(['approved', 'rejected']), membershipId: z.string().optional() }),
+    data: z.object({ status: z.enum(['approved', 'rejected']), membershipId: NumericIdSchema.optional() }),
     body: JoinDecisionBodySchema,
   }),
   managedInvitations: defineApiEndpoint({
@@ -441,7 +442,7 @@ export const OrganizationContracts = {
   createTeacher: defineApiEndpoint({
     key: 'organization.teacher.create', method: 'POST', scope: 'organization',
     body: CreateTeacherBodySchema,
-    data: z.object({ id: z.string().min(1), membershipId: z.string().min(1), userId: z.string().min(1) }),
+    data: z.object({ id: z.string().min(1), membershipId: NumericIdSchema, userId: NumericIdSchema }),
   }),
   updateTeacher: defineApiEndpoint({
     key: 'organization.teacher.update', method: 'PUT', scope: 'organization',
@@ -458,7 +459,7 @@ export const OrganizationContracts = {
   transferPrincipal: defineApiEndpoint({
     key: 'organization.principal.transfer', method: 'POST', scope: 'organization',
     body: z.object({ newPrincipalMembershipId: z.string().min(1) }),
-    data: z.object({ principalMembershipId: z.string().min(1) }),
+    data: z.object({ principalMembershipId: NumericIdSchema }),
   }),
   studentOptions: defineApiEndpoint({
     key: 'organization.student.options', method: 'GET', scope: 'organization', data: OrganizationStudentOptionPageSchema,
@@ -470,7 +471,7 @@ export const OrganizationContracts = {
   createStudent: defineApiEndpoint({
     key: 'organization.student.create', method: 'POST', scope: 'organization',
     body: CreateStudentBodySchema,
-    data: z.object({ id: z.string().min(1), membershipId: z.string().min(1), userId: z.string().min(1) }),
+    data: z.object({ id: NumericIdSchema, membershipId: NumericIdSchema, userId: NumericIdSchema }),
   }),
   updateStudent: defineApiEndpoint({
     key: 'organization.student.update', method: 'PUT', scope: 'organization',

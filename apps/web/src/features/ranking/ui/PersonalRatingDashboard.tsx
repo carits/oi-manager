@@ -61,7 +61,7 @@ export function PersonalRatingDashboard() {
     const controller = new AbortController()
     setHistoryLoading(true)
     setHistoryError(null)
-    void getMyRatingHistory(String(user.userId), { page: 1, pageSize: 100, scope: active.scope, track: active.track, organizationId: active.organizationId || undefined }, controller.signal)
+    void getMyRatingHistory(String(user.userId), { page: 1, pageSize: 100, scope: active.scope, track: active.track, organizationId: active.organizationId == null ? undefined : String(active.organizationId) }, controller.signal)
       .then(data => setHistory(data.items))
       .catch(error => { if (!controller.signal.aborted) setHistoryError(publicErrorMessage(error, 'Rating 历史加载失败')) })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false) })

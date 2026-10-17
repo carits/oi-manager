@@ -69,9 +69,9 @@ export function TeamInviteModal({ isOpen, onClose, teamId, onSuccess }: TeamInvi
     try {
       setLoadingMembers(true)
       const result = await listAvailableTeamMembers(teamId, keyword)
-      const teachers = result.teachers.map(member => ({ ...member, memberType: 'teacher' as const }))
-      const students = result.students.map(member => ({ ...member, memberType: 'student' as const }))
-      const users = (result.users || []).map(member => ({ ...member, memberType: 'user' as const }))
+      const teachers = result.teachers.map(member => ({ ...member, id: String(member.id), memberType: 'teacher' as const }))
+      const students = result.students.map(member => ({ ...member, id: String(member.id), memberType: 'student' as const }))
+      const users = (result.users || []).map(member => ({ ...member, id: String(member.id), memberType: 'user' as const }))
       setAvailableMembers([...users, ...teachers, ...students])
     } catch (error) {
       console.error('Failed to fetch available members:', error)

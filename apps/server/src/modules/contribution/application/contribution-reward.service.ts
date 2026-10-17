@@ -266,7 +266,7 @@ export async function listContributionAudit(
   const problems = await prisma.problem.findMany({ where: { id: { in: problemIds }, libraryScope: 'platform', libraryKey: 'platform' }, select: { id: true, title: true, platform: true, problemId: true } })
   return {
     items: items.map(item => ({
-      problem: problems.find(problem => problem.id === (item.evidence as Record<string, unknown> | null)?.problemId) || null,
+      problem: problems.find(problem => problem.id === Number((item.evidence as Record<string, unknown> | null)?.problemId)) || null,
       reviewReason: item.status === 'pending' ? 'manual_promotion' as const : item.RewardDelivery?.status === 'failed' ? 'reward_failed' as const : item.RewardDelivery?.status === 'deferred_budget' ? 'reward_deferred' as const : item.status === 'accepted' && !item.RewardDelivery ? 'reward_missing' as const : 'none' as const,
       ...item,
       RewardDelivery: item.RewardDelivery

@@ -7,7 +7,7 @@ const IntegerWireSchema = z.union([
 ])
 
 export const AiTokenPoolSchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   availableTokens: IntegerWireSchema,
   reservedTokens: IntegerWireSchema,
   consumedTokens: IntegerWireSchema,
@@ -18,7 +18,7 @@ export const AiTokenPoolSchema = z.object({
 })
 
 export const AiTokenLedgerEntrySchema = z.object({
-  id: z.string(),
+  id: z.number().int().positive(),
   type: z.string(),
   amount: IntegerWireSchema,
   availableAfter: IntegerWireSchema,
@@ -36,7 +36,7 @@ export const AiTokenUsageSchema = z.object({
 })
 
 const EvaluationAccountSchema = z.object({
-  id: z.string().optional(),
+  id: z.number().int().positive().optional(),
   subjectId: z.string().optional(),
   limitCredits: z.number().int().nonnegative(),
   availableCredits: z.number().int().nonnegative(),
@@ -47,7 +47,7 @@ const EvaluationAccountSchema = z.object({
 export const EvaluationBudgetOverviewSchema = z.object({
   periodStart: DateTimeWireSchema,
   platform: EvaluationAccountSchema,
-  users: z.array(EvaluationAccountSchema.extend({ id: z.string(), subjectId: z.string(), username: z.string() })),
+  users: z.array(EvaluationAccountSchema.extend({ id: z.number().int().positive(), subjectId: z.string(), username: z.string() })),
   candidates: z.array(z.object({
     status: z.string(),
     count: z.number().int().nonnegative(),

@@ -139,7 +139,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     setRejudgeUsersLoading(true)
     try {
       const data = await listContestSubmissionUsers(contestId)
-      setRejudgeUsers(data.users)
+      setRejudgeUsers(data.users.map(user => ({ ...user, id: String(user.id) })))
     } catch (error) {
       toast.error(publicErrorMessage(error, '重判用户列表加载失败'))
     } finally {
