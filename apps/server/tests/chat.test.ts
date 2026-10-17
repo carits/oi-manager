@@ -116,7 +116,7 @@ describe('account direct chat', () => {
     const [conversation, members, events] = await Promise.all([
       prisma.directConversation.findUniqueOrThrow({ where: { id: conversationId } }),
       prisma.directConversationMember.findMany({ where: { conversationId }, orderBy: { userId: 'asc' } }),
-      prisma.chatUserEvent.findMany({ where: { conversationId, messageId: sent.body.data.id }, orderBy: { userId: 'asc' } }),
+      prisma.chatUserEvent.findMany({ where: { conversationId: String(conversationId), messageId: String(sent.body.data.id) }, orderBy: { userId: 'asc' } }),
     ])
     expect(conversation).toMatchObject({ lastMessageSeq: 1, lastMessagePreview: 'atomic-state' })
     expect(conversation.lastMessageAt).not.toBeNull()
@@ -143,7 +143,7 @@ describe('account direct chat', () => {
       await chatRealtimeHub.refreshAll()
       const event = new TextDecoder().decode((await reader.read()).value)
       expect(event).toContain('event: message_created')
-      expect(event).toContain(sent.body.data.id)
+      expect(event).toContain(String(sent.body.data.id))
     } finally {
       controller.abort()
       await new Promise<void>(resolve => server.close(() => resolve()))
@@ -171,7 +171,7 @@ describe('account direct chat', () => {
     await request(app).delete(`/api/chat/friends/${bob.id}`).set(auth(aliceToken))
     expect((await request(app).post(`/api/chat/conversations/${conversationId}/messages`).set(auth(aliceToken)).send({ clientMessageId: crypto.randomUUID(), content: 'must-not-commit' })).status).toBe(403)
     expect(await prisma.directMessage.count({ where: { conversationId } })).toBe(0)
-    expect(await prisma.chatUserEvent.count({ where: { conversationId, eventType: 'message_created' } })).toBe(0)
+    expect(await prisma.chatUserEvent.count({ where: { conversationId: String(conversationId), eventType: 'message_created' } })).toBe(0)
     const current = await prisma.directConversation.findUniqueOrThrow({ where: { id: conversationId } })
     expect(current).toMatchObject({ lastMessageSeq: 0, lastMessagePreview: null, lastMessageAt: null })
     expect((await prisma.directConversationMember.findMany({ where: { conversationId } })).every(member => member.unreadCount === 0)).toBe(true)
