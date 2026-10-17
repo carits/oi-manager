@@ -59,7 +59,7 @@ test.describe('school problem library permissions @smoke', () => {
     const page = await context.newPage()
 
     await page.goto(`${organizationBase}/problems?library=school`)
-    await expect(page.getByRole('heading', { name: '无法打开这所学校' })).toBeVisible()
+    await expect(page).toHaveURL(/\/platform-admin$/)
     await page.goto('/platform-admin/problems')
     await expect(page.getByRole('heading', { name: '题库管理' })).toBeVisible()
     await expect(page.getByRole('tab', { name: '校内题库' })).toHaveCount(0)
