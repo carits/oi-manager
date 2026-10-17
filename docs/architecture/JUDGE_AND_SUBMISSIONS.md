@@ -485,6 +485,11 @@ Ops 的 Main 只读状态通过可选的 `OPS_JUDGE_CONTROL_SOCKET` 私有 Unix 
 `claiming`、`pendingWrites` 和 `processing` 是当前 API 进程实测值，不冒充跨进程或数据库未终态总数；
 Ops 不能根据空队列、WebSocket 关闭或本地处理数为零启动 Judge 升级。
 
+协商 `result_persisted_ack_v1` 后，Main 仅在六类结果所属原领取完成数据库终态或受控重排写入后，
+向同一认证连接回 `result_persisted_ack`，绑定任务类型、ID、attempt、fence、Home、连接与启动身份。
+过期结果、所有权丢失或写库异常不发确认；写库异常关闭连接触发既有租约恢复。
+该回执证明单个结果的持久化，不证明服务端所有未终态任务归零，仍不能单独宣布排空。
+
 Judge 执行代码、运行测试、checker-includes、go-judge Dockerfile 和节点安装归属 [carits/oi-manager-judge](https://github.com/carits/oi-manager-judge)。主仓库不再包含 apps/judge；Web、Server、Prisma、Scheduler/Executor、WS Server、任务租约和测试数据事实继续由本仓库维护，不再额外拆分。
 
 唯一协议源码为 packages/judge-protocol，发布为 @carits/oi-manager-judge-protocol。业务 Shared 仅重新导出该包的程序协议；独立 Judge 不依赖 Shared、Contracts、Prisma 或组织模型。主工作树 workspace 解析必须指向本树协议产物；独立 Judge 使用精确发布版本与锁文件，不能读取另一工作树的 Shared。

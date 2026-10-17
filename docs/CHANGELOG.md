@@ -14,6 +14,7 @@ source_of_truth: Git history
 - 增加 Main 每个 API 槽可选的私有 Unix socket `judge.status`，只返回当前认证连接与数据库连接身份一致的状态；不接受任意命令或路径。
 - 协议包 3.0.6 增加 Judge 启动制品 `releaseId` 的可选注册字段，以及六类结果统一的落库回执类型和身份校验；旧节点版本显示未知。
 - 当前排空未完成，接口明确返回 `supported=false`、`drained=false`，不开放生产 Judge 自动升级。
+- 六类结果增加按原领取身份绑定的数据库写入后回执；Main 本机状态仍不覆盖跨 API 进程与数据库未终态对账，继续关闭自动升级。
 
 ## 2026-10-17 独立 Judge Ops 协议 3.0.6
 
