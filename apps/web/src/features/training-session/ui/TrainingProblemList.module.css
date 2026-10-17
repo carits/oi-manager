@@ -1,11 +1,11 @@
 .surface { min-width: 0; display: grid; gap: 12px; }
-.scroll { min-width: 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.scroll { min-width: 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
 .table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
-.table th { height: 44px; background: #f7f7f7; text-align: left; color: var(--text-secondary); font-weight: 500; }
+.table th { height: 44px; background: var(--bg-muted); text-align: left; color: var(--text-secondary); font-weight: 500; }
 .table td { height: 56px; }
 .table th, .table td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .table tbody tr:last-child td { border-bottom: 0; }
-.table tbody tr:hover { background: #fafafa; }
+.table tbody tr:hover { background: var(--bg-hover); }
 .ordinal, .status { font-variant-numeric: tabular-nums; }
 .status[data-tone='success'] { color: var(--success-text); }
 .status[data-tone='warning'] { color: var(--warning-text); }

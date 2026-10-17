@@ -10,6 +10,9 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 ## 协作规则入口
 
 根目录 `AGENTS.md` 是唯一仓库协作入口；本文件承接执行方法，领域细节由文档归属表指向唯一主文档。
+文档 CI 在运行 `docs:check` 前执行 `pnpm install --frozen-lockfile`。架构契约审计会从 Web 工作区
+解析 TypeScript，不能在未安装工作区依赖的 GitHub Runner 上运行；依赖缺失是环境错误，不得通过
+关闭架构门禁处理。
 第一方目录规则只能通过适用范围内的 `AGENTS.md` 补充，不再维护第二份工具专属规则文件。
 
 ## 运行身份脚本归属

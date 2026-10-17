@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Repository instruction regression
         run: node --test scripts/lib/repository-instructions.test.mjs
       - name: Documentation impact gate

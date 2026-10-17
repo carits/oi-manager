@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
+import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from '@/components/ui/TablePrimitives'
 import { activityProblemLabel } from '@/features/activity-content'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { publicErrorMessage } from '@/lib/humanErrors'
@@ -45,10 +46,10 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
   return <div className={styles.surface}>
     {progressError && <LoadError compact message={progressError} onRetry={onRetryProgress} />}
     <div className={styles.scroll}>
-      <table className={styles.table} aria-label="训练题目列表">
+      <TableRoot className={styles.table} aria-label="训练题目列表">
         <colgroup><col width={160} /><col width={64} /><col width={160} /><col /></colgroup>
-        <thead><tr><th scope="col">状态</th><th scope="col">序号</th><th scope="col">来源</th><th scope="col">标题</th></tr></thead>
-        <tbody>{content.items.length ? content.items.map(problem => {
+        <TableHead><TableRow><TableHeaderCell scope="col">状态</TableHeaderCell><TableHeaderCell scope="col">序号</TableHeaderCell><TableHeaderCell scope="col">来源</TableHeaderCell><TableHeaderCell scope="col">标题</TableHeaderCell></TableRow></TableHead>
+        <TableBody>{content.items.length ? content.items.map(problem => {
           const aggregate = progress?.problems.find(item => item.sessionProblemId === problem.sessionProblemId)
           const cell = progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId)
           const available = Boolean(!progressError && progress && (manager ? aggregate : progress.viewerCells !== null && Boolean(cell)))
@@ -56,18 +57,18 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
             ? { label: `${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
             : progress ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
           const title = problem.alias || problem.title
-          return <tr key={problem.sessionProblemId}>
-            <td><span className={styles.status} data-tone={available ? status.tone : 'neutral'} title={manager ? '已完成人数 / 已确认人数' : undefined}>
+          return <TableRow key={problem.sessionProblemId}>
+            <TableCell><span className={styles.status} data-tone={available ? status.tone : 'neutral'} title={manager ? '已完成人数 / 已确认人数' : undefined}>
               {available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'}
-            </span></td>
-            <td className={styles.ordinal}>{activityProblemLabel(problem.orderIndex)}</td>
-            <td><span className={styles.source} title={`${ojPlatformDisplayName(problem.source.platform)} ${problem.source.problemId}`}>
+            </span></TableCell>
+            <TableCell className={styles.ordinal}>{activityProblemLabel(problem.orderIndex)}</TableCell>
+            <TableCell><span className={styles.source} title={`${ojPlatformDisplayName(problem.source.platform)} ${problem.source.problemId}`}>
               {problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} {problem.source.problemId}
-            </span></td>
-            <td><Button className={styles.title} variant="ghost" title={title} onClick={() => onSelect(String(problem.sessionProblemId))}>{title}</Button></td>
-          </tr>
-        }) : <tr><td colSpan={4} className={styles.empty}>当前分组没有题目。</td></tr>}</tbody>
-      </table>
+            </span></TableCell>
+            <TableCell><Button className={styles.title} variant="ghost" title={title} onClick={() => onSelect(String(problem.sessionProblemId))}>{title}</Button></TableCell>
+          </TableRow>
+        }) : <TableRow><TableCell colSpan={4} className={styles.empty}>当前分组没有题目。</TableCell></TableRow>}</TableBody>
+      </TableRoot>
     </div>
   </div>
 }

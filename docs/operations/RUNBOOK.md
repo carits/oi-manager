@@ -70,9 +70,10 @@ journalctl -u oi-manager-operations@monitor.service -n 50 --no-pager
 
 ### GitHub 主机外可用性工作流
 
-`.github/workflows/external-uptime.yml` 提供每五分钟一次的主机外 HTTPS 探针，并为故障/恢复创建去重后的
-GitHub Issue。默认目标是 `https://www.carits.top`；仓库变量 `OI_MANAGER_PUBLIC_ORIGIN` 可在迁移域名时显式覆盖。
-探针使用正常证书校验，因此证书过期、域名错误、HTTP/API 不可用都会失败。
+`.github/workflows/external-uptime.yml` 每五分钟从 GitHub Runner 检查当前 OI Manager 公网入口，
+并为故障/恢复创建去重后的 GitHub Issue。当前默认目标为 `http://120.48.150.34`；
+`https://www.carits.top` 已服务其他系统，不能用于本项目探针。仓库变量
+`OI_MANAGER_PUBLIC_ORIGIN` 如已配置，优先于默认值，必须与当前部署入口一致。当前 HTTP 探针
 
 启用或复核工作流：
 
