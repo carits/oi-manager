@@ -62,6 +62,18 @@ pnpm db:bootstrap:check
 pnpm db:bootstrap
 ```
 
+生产空库在上述命令成功后，使用本机受限配置中的随机密码创建唯一初始超级管理员；不要运行包含演示账号的 `prisma:seed`：
+
+```bash
+OI_EXPECTED_DATABASE=oi_manager_new \
+OI_INITIAL_ADMIN_USERNAME=admin \
+OI_INITIAL_ADMIN_PASSWORD="<从受限配置读取，不写入命令历史>" \
+DATABASE_URL="<已核对的目标空库 URL>" \
+pnpm --filter server exec tsx scripts/bootstrap-initial-admin.ts --apply
+```
+
+此命令要求目标库 `User` 表为空，校验实际连接的数据库名，并以事务锁防止并发创建；成功后再次执行会拒绝。部署脚本应从权限为 `0600` 的本机配置注入密码，不应将密码打印到日志。发行 CI 在隔离空库验证创建与重复执行拒绝。
+
 创建后续 Epoch 不是普通 migration 的替代品。只有在当前 Schema 已与最新生产备份升级路径完成完整结构签名
 对账后，才能显式执行：
 
