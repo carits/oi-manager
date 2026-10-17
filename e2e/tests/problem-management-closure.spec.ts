@@ -56,9 +56,9 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   // 已激活程序是隔离环境的输入条件；本例不伪造 Judge 处理结果。
   await prisma.problem.update({ where: { id: problemId }, data: { status: 'published', dataContributionEnabled: true } })
   for (const kind of ['standard', 'validator']) {
-    const program = await prisma.problemJudgeProgram.create({ data: { problemId, kind, name: kind, language: 'cpp17', createdBy: manager.userId } })
+    const program = await prisma.problemJudgeProgram.create({ data: { problemId, kind, name: kind, language: 'cpp17', createdBy: String(manager.userId) } })
     const source = 'int main(){return 0;}'
-    const version = await prisma.problemJudgeProgramVersion.create({ data: { programId: program.id, problemId: String(problemId), versionNumber: 1, language: 'cpp17', source, sourceSha256: crypto.createHash('sha256').update(source).digest('hex'), compileStatus: 'passed', lifecycleStatus: 'active', protocol: kind === 'standard' ? 'oj.standard/v1' : 'oj.validator/v1', activatedAt: new Date(), createdBy: manager.userId } })
+    const version = await prisma.problemJudgeProgramVersion.create({ data: { programId: program.id, problemId: String(problemId), versionNumber: 1, language: 'cpp17', source, sourceSha256: crypto.createHash('sha256').update(source).digest('hex'), compileStatus: 'passed', lifecycleStatus: 'active', protocol: kind === 'standard' ? 'oj.standard/v1' : 'oj.validator/v1', activatedAt: new Date(), createdBy: String(manager.userId) } })
     await prisma.problemJudgeProgram.update({ where: { id: program.id }, data: { currentVersionId: String(version.id) } })
   }
   await ensureInitialTestSetSlots(problemId, manager.userId)
