@@ -106,6 +106,7 @@ export async function listContestsForDashboard(input: {
 }) {
   const scopes: Prisma.ContestWhereInput[] = [
     {
+      scope: input.resourceScope,
       ContestParticipant: {
         some: {
           userId: String(input.userId),

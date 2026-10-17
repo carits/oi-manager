@@ -191,4 +191,5 @@ export async function listAllManagedTrainingTeams(organizationId?: string) {
   const failed = remaining.find(result => !result.success)
   if (failed) throw new Error(failed.message || '部分团队加载失败')
   return [first, ...remaining].flatMap(result => normalizeManagedTeams(result.data))
+    .map(team => ({ ...team, id: String(team.id) }))
 }

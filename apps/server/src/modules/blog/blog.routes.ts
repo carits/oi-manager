@@ -132,7 +132,7 @@ blogRouter.post('/blogs/:id/publish', authenticate, endpoint(req => publishBlogP
 blogRouter.post('/blogs/:id/archive', authenticate, endpoint(async req => {
   parseContractBody(BlogManagementContracts.archive, req.body)
   const post = await archiveBlogPost(req.user, numericParam(req.params.id, 'id'))
-  return { id: post.id, status: 'ARCHIVED' as const }
+  return { id: String(post.id), status: 'ARCHIVED' as const }
 }, 200, BlogManagementContracts.archive))
 blogRouter.get('/blogs/:id/versions', authenticate, endpoint(req => listBlogVersions(req.user, numericParam(req.params.id, 'id')), 200, BlogManagementContracts.versions))
 blogRouter.get('/blogs/:id/versions/:versionId', authenticate, endpoint(req => getBlogVersion(req.user, numericParam(req.params.id, 'id'), numericParam(req.params.versionId, 'versionId')), 200, BlogManagementContracts.versionDetail))
@@ -142,7 +142,7 @@ blogRouter.get('/blogs/:id/comments', authenticate, endpoint(req => listBlogComm
 blogRouter.get('/blogs/:id/comments/:commentId/replies', authenticate, endpoint(req => listBlogCommentReplies(req.user, numericParam(req.params.id, 'id'), numericParam(req.params.commentId, 'commentId'), parseContractQuery(BlogCommunityContracts.replies, req.query)), 200, BlogCommunityContracts.replies))
 blogRouter.post('/blogs/:id/comments', authenticate, endpoint(async req => {
   const comment = await createBlogComment(req.user, numericParam(req.params.id, 'id'), parseContractBody(BlogCommunityContracts.createComment, req.body))
-  return { id: comment.id }
+  return { id: String(comment.id) }
 }, 201, BlogCommunityContracts.createComment))
 blogRouter.delete('/blogs/:id/comments/:commentId', authenticate, endpoint(req => {
   parseContractBody(BlogCommunityContracts.removeComment, req.body)
@@ -166,7 +166,7 @@ blogRouter.delete('/blogs/:id/bookmark', authenticate, endpoint(req => {
 }, 200, BlogCommunityContracts.removeBookmark))
 blogRouter.post('/blogs/:id/reports', authenticate, endpoint(async req => {
   const report = await reportBlogContent(req.user, numericParam(req.params.id, 'id'), parseContractBody(BlogCommunityContracts.report, req.body))
-  return { id: report.id, status: report.status }
+  return { id: String(report.id), status: report.status }
 }, 201, BlogCommunityContracts.report))
 blogRouter.put('/platform/blogs/:id/featured', authenticate, endpoint(req => setBlogFeatured(req.user, numericParam(req.params.id, 'id'), parseContractBody(BlogModerationContracts.setFeatured, req.body)), 200, BlogModerationContracts.setFeatured))
 blogRouter.get('/platform/blog-reports', authenticate, endpoint(req => listBlogReports(req.user, parseContractQuery(BlogModerationContracts.listReports, req.query)), 200, BlogModerationContracts.listReports))

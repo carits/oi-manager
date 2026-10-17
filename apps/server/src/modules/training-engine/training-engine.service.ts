@@ -1,5 +1,6 @@
 import type { Prisma, TrainingEngineTargetType, TrainingStageFormat } from '@prisma/client'
 import { prisma } from '../../prisma'
+import { organizationCapabilityScope, resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
 import { normalizeSubmissionIo } from '../judge/domain/submission-io'
@@ -554,8 +555,9 @@ export async function listTrainingSessions(userId: number, query: any, activeOrg
   const scopedOrganizationId = organizationId || activeOrganizationId || null
   const user = await globalRole(userId)
   const globalManager = Boolean(user?.status === 'active' && ['super_admin', 'platform_admin'].includes(user.role))
+  const authorization = scopedOrganizationId ? await resolveOrganizationAuthorization(userId, scopedOrganizationId) : null
   const scopeManager = globalManager
-    || (scopedOrganizationId ? await isOrganizationContestAdmin(userId, scopedOrganizationId) : false)
+    || (authorization ? organizationCapabilityScope(authorization, 'contest.manage') === 'all' : false)
     || (teamId ? await isTeamAdmin(userId, teamId) : false)
   const scopeWhere: Prisma.TrainingSessionWhereInput = organizationId
     ? { organizationId }

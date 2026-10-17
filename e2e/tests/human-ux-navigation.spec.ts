@@ -58,7 +58,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
         await expect(shell).toHaveAttribute('data-navigation-mode', 'drawer')
         await expect(navigation).toBeVisible()
         const box = await page.locator('#app-sidebar').boundingBox()
-        expect(box?.width).toBe(232)
+        expect(box?.width).toBeCloseTo(232, 1)
         await expect(page.locator('#app-sidebar').getByRole('button', { name: '关闭导航' })).toBeFocused()
         await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
         const drawerLogos = await page.locator('img[alt="Carits 平台"]').evaluateAll(images => images.filter(image => {

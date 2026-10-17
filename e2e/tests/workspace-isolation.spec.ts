@@ -76,8 +76,8 @@ test.describe('workspace isolation API isolation @smoke', () => {
       })
       expect(response.status()).toBe(200)
       const body = await response.json()
-      expect(body.data.length).toBeGreaterThan(0)
-      expect(body.data.every((row: any) => row.username && !('name' in row) && !('schoolId' in row))).toBe(true)
+      expect(body.data.items.length).toBeGreaterThan(0)
+      expect(body.data.items.every((row: any) => row.username && !('name' in row) && !('schoolId' in row))).toBe(true)
 
       expect((await request.get(`/api/rankings/personal/${endpoint}`, {
         headers: campusHeaders,
@@ -133,6 +133,7 @@ test.describe('personal workspace pages @smoke', () => {
     await page.goto('/personal/rankings')
     await expect(page.getByRole('heading', { name: '个人排行榜' })).toBeVisible()
     await expect(page.getByRole('cell', { name: new RegExp(accounts.personalStudent.username) })).toBeVisible()
+    await page.getByRole('button', { name: '做题量' }).click()
     await expect(page.locator('main')).not.toContainText('E2E Personal Student')
   })
 

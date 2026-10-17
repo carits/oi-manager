@@ -186,7 +186,7 @@ test.describe('core role workflows @smoke', () => {
     await desktopPage.goto(`${organizationBase}/contests/${ids.contest}?tab=submissions`)
     const desktopFilters = desktopPage.getByRole('search', { name: '比赛评测记录筛选' })
     await expect(desktopFilters).toBeVisible()
-    await desktopFilters.getByRole('button', { name: '展开筛选' }).click()
+    await expect(desktopFilters.getByRole('button', { name: '展开筛选' })).toBeHidden()
     await expect(desktopFilters.getByLabel('题目')).toBeVisible()
     await expect(desktopFilters.getByLabel('用户名')).toBeVisible()
     await expect(desktopFilters.getByLabel('评测结果')).toBeVisible()

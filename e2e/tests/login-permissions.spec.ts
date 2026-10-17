@@ -107,8 +107,8 @@ test.describe('authenticated permission matrix @smoke', () => {
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     const page = await context.newPage()
     await page.goto('/org/not-a-real-organization/overview')
-    await expect(page.getByRole('heading', { name: '无法打开这所学校' })).toBeVisible()
-    await expect(page.getByText('当前账号没有该校园的有效成员关系。')).toBeVisible()
+    await expect(page).toHaveURL(/\/identity\?organizationUnavailable=1/)
+    await expect(page.getByText('原学校身份已不可用')).toBeVisible()
     await context.close()
   })
 

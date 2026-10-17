@@ -137,7 +137,7 @@ test.describe('Training stage container @smoke', () => {
     const session = await createSession(coach.request, 'E2E 分组独立配置', [basicGroup, advancedGroup])
     const groupNames = new Map(session.session.currentRound.Groups.map((item: any) => [item.id, item.name]))
     expect(session.session.currentRound.Assignments
-      .filter((item: any) => item.SessionProblem.Problem.id === ids.problem)
+      .filter((item: any) => String(item.SessionProblem.Problem.id) === String(ids.problem))
       .map((item: any) => [groupNames.get(item.groupId), item.alias])
       .sort()).toEqual([['基础组', '基础热身'], ['提高组', '提高热身']])
 
@@ -145,8 +145,8 @@ test.describe('Training stage container @smoke', () => {
       workspace(firstStudent.request, session.session.id),
       workspace(secondStudent.request, session.session.id),
     ])
-    expect(firstWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.problem])
-    expect(secondWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.problem, ids.secondProblem])
+    expect(firstWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem)])
+    expect(secondWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem), String(ids.secondProblem)])
     expect(firstWorkspace.session.currentRound.Groups[0].format).toBe('OI')
     expect(secondWorkspace.session.currentRound.Groups[0].format).toBe('IOI')
     expect(firstWorkspace.session.currentRound.Groups).toHaveLength(1)
@@ -246,8 +246,8 @@ test.describe('Training stage container @smoke', () => {
     ])
     const stage = session.session.currentRound
     const basicGroup = stage.Groups.find((item: any) => item.name === '基础组')
-    const uniqueProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.secondProblem)
-    const sharedProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.problem)
+    const uniqueProblem = session.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.secondProblem))
+    const sharedProblem = session.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem))
     expect(basicGroup && uniqueProblem && sharedProblem).toBeTruthy()
 
     const studentPage = await firstStudent.newPage()
@@ -360,7 +360,7 @@ test.describe('Training stage container @smoke', () => {
 
     let studentWorkspace = await workspace(student.request, current.session.id)
     expect(studentWorkspace.session.Rounds.map((stage: any) => stage.name)).toEqual(['第一阶段'])
-    expect(studentWorkspace.session.Problems.map((item: any) => item.Problem.id)).toEqual([ids.problem])
+    expect(studentWorkspace.session.Problems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem)])
 
     current = await apiData(await coach.request.post(`/api/training-sessions/${current.session.id}/stages/${firstStageId}/commands`, {
       data: {
@@ -371,8 +371,8 @@ test.describe('Training stage container @smoke', () => {
     }))
     studentWorkspace = await workspace(student.request, current.session.id)
     expect(studentWorkspace.session.Rounds.map((stage: any) => stage.name)).toEqual(['第一阶段', '第二阶段'])
-    expect(studentWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.secondProblem])
-    expect(studentWorkspace.permissions[studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.problem).id].canEdit).toBe(false)
+    expect(studentWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.secondProblem)])
+    expect(studentWorkspace.permissions[studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem)).id].canEdit).toBe(false)
 
     const page = await student.newPage()
     await page.goto(`/org/${organizationId}/training-sessions/${current.session.id}`)
@@ -430,8 +430,8 @@ test.describe('Training stage container @smoke', () => {
       },
     }))
     const studentWorkspace = await workspace(student.request, current.session.id)
-    const oldProblem = studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.problem)
-    const newProblem = studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.secondProblem)
+    const oldProblem = studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem))
+    const newProblem = studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.secondProblem))
     expect(oldProblem).toBeTruthy()
     expect(studentWorkspace.permissions[oldProblem.id]).toMatchObject({ canView: true, canEdit: false, canSubmit: false })
     expect(studentWorkspace.permissions[newProblem.id]).toMatchObject({ canView: true, canEdit: true, canSubmit: true })
@@ -446,7 +446,7 @@ test.describe('Training stage container @smoke', () => {
       const stage = created.session.currentRound
       const ranking = await apiData(await coach.request.get(`/api/training-sessions/${created.session.id}/peer-progress?stageId=${stage.id}&groupId=${stage.Groups[0].id}`))
       expect(ranking.format).toBe(format)
-      expect(ranking.entries.map((entry: any) => entry.user.id)).toEqual([ids.users.campusStudent])
+      expect(ranking.entries.map((entry: any) => entry.user.id)).toEqual([String(ids.users.campusStudent)])
     }
     await coach.close()
   })
@@ -548,7 +548,7 @@ test.describe('Training stage container @smoke', () => {
     }))
     const dashboard = await apiData(await coach.request.get(`/api/training-sessions/${current.session.id}/coach-dashboard`))
     expect(dashboard.summary.total).toBe(1)
-    expect(dashboard.participants.map((item: any) => item.user.id)).toEqual([ids.users.campusStudent])
+    expect(dashboard.participants.map((item: any) => item.user.id)).toEqual([String(ids.users.campusStudent)])
     expect(dashboard.participants[0].total).toBe(1)
     await coach.close()
   })

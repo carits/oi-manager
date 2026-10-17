@@ -160,8 +160,8 @@ test.describe('unified sidebar navigation @smoke', () => {
     await expect(page.locator('[data-navigation-mode="expanded"]')).toBeVisible()
     await expect(page.getByRole('button', { name: '打开账号菜单' })).toBeVisible()
 
-    await page.getByRole('link', { name: '成员与权限', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/management$`))
+    await page.getByRole('link', { name: '学校管理', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/management\\?tab=applications$`))
     await expect(navigation).toBeVisible()
 
     await page.reload()

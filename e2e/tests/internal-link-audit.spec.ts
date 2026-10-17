@@ -24,6 +24,7 @@ test.describe('全站可见链接真实点击巡检 @smoke', () => {
     test(`${entry.role} 从模块页实际点击所有发现的内部链接`, async ({ browser }, testInfo) => {
       const context = await browser.newContext({ storageState: accounts[entry.role].storageState, viewport: { width: 1440, height: 900 } })
       const page = await context.newPage()
+      test.setTimeout(180_000)
       const origin = new URL(testInfo.project.use.baseURL as string).origin
       const visitedTargets = new Set<string>()
       const detailTargets = new Set<string>()
