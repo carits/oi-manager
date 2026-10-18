@@ -17,7 +17,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Prisma 枚举 | 71 |
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
-| systemd 单元 | 7 |
+| systemd 单元 | 8 |
 | Referenced environment keys | 527 |
 
 ## HTTP 适配器归属
@@ -380,6 +380,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `oi-manager-api-router.service`
 - `oi-manager-executor@.service`
 - `oi-manager-operations@.service`
+- `oi-manager-ops-runtime-snapshot.service`
 - `oi-manager-server.service`
 - `oi-manager-server@.service`
 - `oi-manager-web.service`
