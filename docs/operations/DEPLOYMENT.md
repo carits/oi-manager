@@ -216,6 +216,12 @@ Web 的服务 cwd 必须是该次制品的 apps/web，启动钩子读取经 real
 
 先完成剩余协作源码，再统一执行当前工作树依赖、定向用例、构建、文档影响/架构/API/浏览器门禁及 Linux 受限身份故障场景。源码分支 codex/ops-split-runtime-contracts 基于 11d3ae9c，所有本批命令未执行，不列为部署证据；不修改现有同机部署记录或 STATUS。
 
+## API 逐路由只读快照（2026-10-18）
+
+API 发布包启动时自动列举真实注册路由，仅在配置 `METRICS_SNAPSHOT_PATH` 的节点写入对应 `api-3302|3303-route-catalog.json` 与已结束窗口 `api-3302|3303-route-window.json`。这是应用私有目录；Agent 不直接读取。主机把本提交的 `scripts/ops-merge-api-route-snapshots.py` 安装到 `/usr/local/libexec/oi-manager/`，并把 `deploy/oi-manager-ops-api-routes.service`、`.timer` 安装到 `/etc/systemd/system/`，均设为 root 所有、0644；`systemctl daemon-reload` 后启用 timer。定时器只向 `/var/lib/oi-manager-node/telemetry/api-catalog.json` 和 `api-routes.json` 输出白名单快照。安装或恢复时逐项核对固定路径、属主、权限、活动 API 槽、目录摘要及已完成五分钟窗口；首次窗口之前显示缺项。不能以路由目录存在替代逐路由请求统计。
+
+撤销时停止并禁用 timer，移除上述三个固定安装文件和两份 Agent 白名单输出，执行 `systemctl daemon-reload`。不需要停止主 API，也不因此启用 Ops 生产写权限。细节与失效行为见[Ops API 路由快照](../ops-api-route-snapshots.md)。
+
 ## Ops 准确制品 CI
 
 Actions artifact 上传失败时，`release-package` 的同一次打包 job 可在仓库启用 Release immutability 后，将相同清单和组件归档组成有界 ZIP，发布到绑定准确 commit/run/attempt 的 GitHub Release。发布后核对 immutable 状态、tag 指向、资产 SHA-256；接收方还须独立核对三个固定 job、Release attestation、ZIP 与 manifest/组件。Release asset ID 与 Actions artifact ID 是不同来源，不能混用。发布/回读失败时整个 job 失败，不能交付生产。该回退以实际 CI 和接收端独立验收为准。
