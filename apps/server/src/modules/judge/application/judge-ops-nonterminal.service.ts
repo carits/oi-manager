@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 
 /** All six durable execution lanes. A local consumer map is never a substitute for this query. */
-export async function judgeServerNonterminal(database: PrismaClient, judgeId: string) {
+export async function judgeServerNonterminal(database: PrismaClient | Prisma.TransactionClient, judgeId: string) {
   const rows = await database.$queryRaw<Array<{
     submission: bigint; hack: bigint; data_generation: bigint; candidate_evaluation: bigint;
     judge_program_verification: bigint; quality_evaluation_verification: bigint;

@@ -34,7 +34,10 @@ export const OpsJudgeFactsSchema = z.strictObject({
   const total = Object.values(facts.serverNonterminalByType).reduce((sum, count) => sum + count, 0)
   if (total !== facts.serverNonterminal)
     context.addIssue({ code: 'custom', message: 'Judge 服务端未终态总数与分类不一致' })
+  if (facts.stoppedReceivingConfirmed && (!facts.supported || !facts.connected || !facts.generation || facts.accepting))
+    context.addIssue({ code: 'custom', message: 'Judge 停止接单确认缺少代次或连接' })
   if (facts.drained && (!facts.supported || !facts.connected || !facts.generation
+    || !facts.releaseId
     || !facts.stoppedReceivingConfirmed || facts.accepting || facts.claiming !== 0
     || facts.pendingWrites !== 0 || facts.processing !== 0 || facts.serverNonterminal !== 0
     || !facts.localProbe || !facts.connectionId || !facts.processBootId
