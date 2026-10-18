@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect completed API route windows for Ops
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+Unit=oi-manager-ops-api-routes.service
+
+[Install]
+WantedBy=timers.target

@@ -33,8 +33,10 @@ if (!serverIndex.includes('createApplication()') || !serverIndex.includes('start
 if (/\bapp\.(?:use|get|post|put|patch|delete|listen)\s*\(/.test(serverIndex)) {
   violations.push('Server bootstrap defines HTTP routes or sockets outside the runtime composition root')
 }
-if (!applicationRoot.includes("app.use('/api', healthRouter)")
-  || !applicationRoot.includes("app.use('/api/chat', chatRouter)")
+const hasProductionMount = (prefix, router) => applicationRoot.includes(`app.use('${prefix}', ${router})`)
+  || applicationRoot.includes(`routeRegistry.mount(app, '${prefix}', ${router})`)
+if (!hasProductionMount('/api', 'healthRouter')
+  || !hasProductionMount('/api/chat', 'chatRouter')
   || !applicationRoot.includes("import { meRouter } from './routes/me'")) {
   violations.push('Application composition root is missing required production routes')
 }

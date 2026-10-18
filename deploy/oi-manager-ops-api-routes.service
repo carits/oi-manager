@@ -1,0 +1,19 @@
+[Unit]
+Description=Copy bounded API route metrics into the local Ops Agent allowlist
+After=oi-manager-server@3302.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/oi-manager/ops-merge-api-route-snapshots.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/oi-manager-runtime/metrics
+ReadWritePaths=/var/lib/oi-manager-node/telemetry
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_READ_SEARCH
+MemoryMax=64M
+CPUQuota=10%
+TasksMax=16
