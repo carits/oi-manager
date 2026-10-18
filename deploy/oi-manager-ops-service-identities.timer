@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh bounded Main process release identities for Ops
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=15s
+AccuracySec=1s
+Unit=oi-manager-ops-service-identities.service
+
+[Install]
+WantedBy=timers.target
