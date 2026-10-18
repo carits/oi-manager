@@ -23,7 +23,7 @@ export async function contributeCandidateData(user: JwtPayload, problemId: strin
   if (!inputData.trim() || Buffer.byteLength(inputData) > EVALUATION_LIMITS.maxCandidateBytes) fail(413, 'CANDIDATE_DATA_TOO_LARGE', '候选数据为空或超过 16 MiB')
   const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
   const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'input', cases: [{ name: String(body?.name || 'candidate').slice(0, 80), inputData }] } })
-  return { jobId: job.id, status: job.status }
+  return { jobId: String(job.id), status: job.status }
 }
 export async function contributeCandidateGenerator(user: JwtPayload, problemId: string, body: any) {
   await problemFor(user, problemId); const source = String(body?.source || ''), language = body?.language === 'python3' ? 'python3' : 'cpp17', manifest = body?.manifest
@@ -36,7 +36,7 @@ export async function contributeCandidateGenerator(user: JwtPayload, problemId: 
   const normalizedManifest = { apiVersion: 'oj.generator/v1', protocol: 'oj.generator/v1', language, entry: expectedEntry, parameterSchema: manifest?.parameterSchema && typeof manifest.parameterSchema === 'object' && !Array.isArray(manifest.parameterSchema) ? manifest.parameterSchema : {}, profiles: manifest.profiles.map((item: any) => ({ id: String(item.id), label: String(item.label || item.id).slice(0, 80), params: item?.params && typeof item.params === 'object' && !Array.isArray(item.params) ? item.params : {} })) }
   const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
   const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'generator', generatorSource: source, generatorLanguage: language, generatorManifest: normalizedManifest, cases: profiles } })
-  return { jobId: job.id, status: job.status }
+  return { jobId: String(job.id), status: job.status }
 }
 export async function listMyCandidates(user: JwtPayload, problemId: string) { await problemFor(user, problemId); return prisma.testcaseCandidate.findMany({ where: { problemId: Number(problemId), createdBy: String(user.userId) }, orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, source: true, targetRole: true, status: true, evaluationStage: true, message: true, createdAt: true, updatedAt: true, promotedGraphHash: true } }) }
 
@@ -77,10 +77,10 @@ function publicContributionStage(job: any, item?: any) {
 
 function serializeContribution(job: any, manager: boolean) {
   return {
-    jobId: job.id,
+    jobId: String(job.id),
     status: job.status,
     sourceMode: job.config?.sourceMode || 'input',
-    contributionOrganizationId: job.contributionOrganizationId || null,
+    contributionOrganizationId: job.contributionOrganizationId == null ? null : String(job.contributionOrganizationId),
     contributionOrganizationName: job.ContributionOrganization?.name || null,
     stage: publicContributionStage(job),
     createdAt: job.createdAt,

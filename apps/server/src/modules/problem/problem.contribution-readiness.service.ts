@@ -57,7 +57,7 @@ export async function resolveActiveProgramVersion(problemId: number, kind: Asset
 }
 
 async function assetStatus(problemId: number, kind: AssetKind, active: Awaited<ReturnType<typeof resolveActiveProgramVersion>>) {
-  if (active) return { status: 'active' as const, versionId: active.version.id }
+  if (active) return { status: 'active' as const, versionId: String(active.version.id) }
   const versions = await prisma.problemJudgeProgramVersion.findMany({
     where: { problemId: String(problemId), ...(kind ? { programId: { in: (await prisma.problemJudgeProgram.findMany({ where: { problemId, kind }, select: { id: true } })).map(item => item.id) } } : {}) },
     orderBy: { createdAt: 'desc' },
