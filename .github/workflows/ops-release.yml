@@ -31,6 +31,7 @@ jobs:
       - run: pnpm --filter @carits/oi-manager-judge-protocol build
       - run: pnpm --filter server exec prisma generate
       - run: node --test scripts/lib/ops-package-dependencies.test.mjs scripts/lib/ops-package-verification.test.mjs scripts/lib/ops-migration-bytes.test.mjs
+      - run: python3 -m unittest discover -s scripts/tests -p test_ops_main_service_identities.py
       - run: pnpm docs:impact-check
   release-tests:
     name: release-tests

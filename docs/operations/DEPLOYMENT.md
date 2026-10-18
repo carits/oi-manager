@@ -218,6 +218,8 @@ Web 的服务 cwd 必须是该次制品的 apps/web，启动钩子读取经 real
 
 ## API 逐路由只读快照（2026-10-18）
 
+Main 上 Router、Scheduler、Executor 的低权限 Agent 读不到跨用户的 `/proc/<pid>/cwd`，因此它们的已加载版本由固定主机采集器证明，安装与权限见[Main 非 API 进程运行身份事实](../ops-main-service-identities.md)。Agent 尚未消费该协议前，这三个服务必须显示版本未知；采集器存在也不能直接等同 Ops 联调完成。
+
 API 发布包启动时自动列举真实注册路由，仅在配置 `METRICS_SNAPSHOT_PATH` 的节点写入对应 `api-3302|3303-route-catalog.json` 与已结束窗口 `api-3302|3303-route-window.json`。这是应用私有目录；Agent 不直接读取。主机把本提交的 `scripts/ops-merge-api-route-snapshots.py` 安装到 `/usr/local/libexec/oi-manager/`，并把 `deploy/oi-manager-ops-api-routes.service`、`.timer` 安装到 `/etc/systemd/system/`，均设为 root 所有、0644；`systemctl daemon-reload` 后启用 timer。定时器只向 `/var/lib/oi-manager-node/telemetry/api-catalog.json` 和 `api-routes.json` 输出白名单快照。安装或恢复时逐项核对固定路径、属主、权限、活动 API 槽、目录摘要及已完成五分钟窗口；首次窗口之前显示缺项。不能以路由目录存在替代逐路由请求统计。
 
 撤销时停止并禁用 timer，移除上述三个固定安装文件和两份 Agent 白名单输出，执行 `systemctl daemon-reload`。不需要停止主 API，也不因此启用 Ops 生产写权限。细节与失效行为见[Ops API 路由快照](../ops-api-route-snapshots.md)。
