@@ -1,8 +1,8 @@
-import {createHash,createPrivateKey,createPublicKey,sign} from 'node:crypto'
-import {readFile,writeFile,stat,lstat,realpath} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {writeFile,stat,chmod} from 'node:fs/promises'
 import {createReadStream} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {isAbsolute,resolve,join} from 'node:path'
+import {join} from 'node:path'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 async function fileSha(path) {
@@ -28,30 +28,11 @@ export function sourceIdentity(repository) {
   return {branch,commit,sourceBranchHead,sourceTreeDigest:sha(tree)}
 }
 
-function signingBytes(payload) {
-  // The order is the exact OfflineReleasePayload order in the Ops contract.
-  return Buffer.from(JSON.stringify({schemaVersion:payload.schemaVersion,source:payload.source,
-    repository:payload.repository,branch:payload.branch,commit:payload.commit,
-    sourceBranchHead:payload.sourceBranchHead,sourceTreeDigest:payload.sourceTreeDigest,
-    buildInputsDigest:payload.buildInputsDigest,manifestSha256:payload.manifestSha256,
-    zipSha256:payload.zipSha256,zipBytes:payload.zipBytes,platform:{os:payload.platform.os,
-      arch:payload.platform.arch,libc:payload.platform.libc,nodeVersion:payload.platform.nodeVersion},
-    builtAt:payload.builtAt,signingKeyId:payload.signingKeyId}), 'utf8')
-}
-
-export async function finalizeOfflineRelease(output, manifest) {
-  const keyPath = process.env.OPS_OFFLINE_SIGNING_KEY_FILE
-  if (!keyPath || !isAbsolute(keyPath))
-    throw new Error('OFFLINE_SIGNING_KEY_PATH_INVALID')
-  const keyRealPath = await realpath(keyPath)
-  if (keyRealPath !== resolve(keyPath) || keyRealPath.startsWith(resolve('.') + '/'))
-    throw new Error('OFFLINE_SIGNING_KEY_PATH_INVALID')
-  const keyStat = await lstat(keyPath)
-  if (!keyStat.isFile() || keyStat.uid !== process.getuid() || (keyStat.mode & 0o077) !== 0)
-    throw new Error('OFFLINE_SIGNING_KEY_PERMISSION_INVALID')
-  const key = createPrivateKey(await readFile(keyPath))
-  if (key.asymmetricKeyType !== 'ed25519') throw new Error('OFFLINE_SIGNING_KEY_INVALID')
-  const signingKeyId = sha(createPublicKey(key).export({type:'spki',format:'der'}))
+export async function finalizeUnsignedOfflineRelease(output, manifest, buildInputs) {
+  const buildInputsBytes = Buffer.from(JSON.stringify(buildInputs), 'utf8')
+  if (!buildInputsBytes.length || buildInputsBytes.length > 4096 || sha(buildInputsBytes) !== manifest.buildInputsDigest)
+    throw new Error('OFFLINE_BUILD_INPUTS_INVALID')
+  await writeFile(join(output, 'build-inputs.json'), buildInputsBytes, {flag:'wx',mode:0o400})
   const manifestPath = join(output, 'manifest.json')
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
   if (manifestBytes.length > 65536) throw new Error('OFFLINE_MANIFEST_TOO_LARGE')
@@ -62,12 +43,12 @@ export async function finalizeOfflineRelease(output, manifest) {
   execFileSync('python3', ['-c', python, output, ...componentPaths], {stdio:'pipe'})
   const zipBytes = (await stat(zipPath)).size
   if (zipBytes > 256 * 1024 * 1024) throw new Error(`OFFLINE_ZIP_TOO_LARGE:${zipBytes}`)
-  const payload = {schemaVersion:1,source:'offline-signed-release',repository:manifest.repository,
+  const candidate = {schemaVersion:1,repository:manifest.repository,
     branch:manifest.branch,commit:manifest.commit,sourceBranchHead:manifest.sourceBranchHead,
     sourceTreeDigest:manifest.sourceTreeDigest,
     buildInputsDigest:manifest.buildInputsDigest,manifestSha256:sha(manifestBytes),
-    zipSha256:await fileSha(zipPath),zipBytes,platform:manifest.platform,builtAt:manifest.builtAt,signingKeyId}
-  const proof = {payload,signatureAlgorithm:'ed25519',signature:sign(null,signingBytes(payload),key).toString('base64')}
-  await writeFile(join(output, 'proof.json'), JSON.stringify(proof, null, 2) + '\n', {flag:'wx',mode:0o600})
-  return {zipSha256:payload.zipSha256,zipBytes,signingKeyId}
+    zipSha256:await fileSha(zipPath),zipBytes,platform:manifest.platform,builtAt:manifest.builtAt}
+  await chmod(zipPath,0o400)
+  await writeFile(join(output, 'candidate.json'), JSON.stringify(candidate,null,2)+'\n', {flag:'wx',mode:0o400})
+  return candidate
 }

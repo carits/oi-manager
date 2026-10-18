@@ -6,10 +6,10 @@ import {execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {copyHoistedDependencies,copyPackageGraph} from './lib/ops-package-dependencies.mjs'
 import {hasForbiddenRuntimePath,isSafeRuntimePath,maximumRuntimeEntries,maximumRuntimeFileBytes} from './lib/ops-runtime-path-policy.mjs'
-import {sourceIdentity,finalizeOfflineRelease} from './lib/ops-offline-release.mjs'
+import {sourceIdentity,finalizeUnsignedOfflineRelease} from './lib/ops-offline-release.mjs'
 
 const root=process.cwd(),{branch,commit,sourceBranchHead,sourceTreeDigest}=sourceIdentity('carits/oi-manager')
-const output=resolve('.ops-offline-release'),components=join(output,'components');await mkdir(output);await mkdir(components)
+const output=resolve('.ops-offline-release'),components=join(output,'components');await mkdir(output,{mode:0o700});await mkdir(components)
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 async function fileSha(file){const h=createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex')}
 async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
@@ -110,7 +110,7 @@ if(!/^\d+[.]\d+$/.test(glibcRuntime??''))throw new Error('glibc 版本证据缺�
 const packageManagerVersion=execFileSync('pnpm',['--version'],{encoding:'utf8'}).trim()
 if(packageManagerVersion!=='10.33.0')throw new Error('构建包管理器版本不符')
 const buildInputs={APP_ENV:process.env.APP_ENV,CSP_MODE:process.env.CSP_MODE,NEXT_PUBLIC_API_URL:process.env.NEXT_PUBLIC_API_URL??'',BACKEND_URL:process.env.BACKEND_URL??'http://127.0.0.1:3002',runtimeNodeVersion:process.versions.node,packageManagerVersion,glibcRuntime,protocol:protocol.JUDGE_PROTOCOL_VERSION,lockDigest:await fileSha('pnpm-lock.yaml')}
-if(buildInputs.APP_ENV!=='production'||buildInputs.NEXT_PUBLIC_API_URL!=='')throw new Error('制品必须使用明确生产构建与同源 API')
+if(buildInputs.APP_ENV!=='production'||buildInputs.CSP_MODE!=='enforce'||buildInputs.NEXT_PUBLIC_API_URL!=='')throw new Error('制品必须使用明确生产构建与同源 API')
 const manifest={schemaVersion:1,source:'offline-signed-release',repository:'carits/oi-manager',branch,commit,sourceBranchHead,sourceTreeDigest,platform:{os:'linux',arch:'x64',libc:'glibc',nodeVersion:'24.21.0'},builtAt:new Date().toISOString(),compatibility:migrationReview.compatibility,buildInputsDigest:sha(JSON.stringify(buildInputs)),components:manifestComponents,migrations:migrationReview.migrations}
-const result=await finalizeOfflineRelease(output,manifest)
-console.log(JSON.stringify({repository:manifest.repository,commit,sourceTreeDigest,...result,productionEligible:false}))
+const result=await finalizeUnsignedOfflineRelease(output,manifest,buildInputs)
+console.log(JSON.stringify({candidate:result,signaturePresent:false,productionEligible:false}))
