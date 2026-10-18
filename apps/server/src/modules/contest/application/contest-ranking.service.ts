@@ -28,7 +28,7 @@ function fail(statusCode: number, code: string, message: string): never {
   throw new ContestRankingError(statusCode, code, message)
 }
 
-async function excludedManagerIds(contest: any): Promise<number[]> {
+export async function excludedManagerIds(contest: any): Promise<number[]> {
   if (contest.includeAdminInRanking) return []
   if (contest.teamId) {
     const members = await prisma.teamMember.findMany({
@@ -38,15 +38,24 @@ async function excludedManagerIds(contest: any): Promise<number[]> {
     return members.map(member => member.userId)
   }
   if (!contest.organizationId) return []
-  const [organizationAuthorizations, platformAdmins] = await Promise.all([
+  const createdBy = contest.createdBy == null ? '' : String(contest.createdBy)
+  const numericCreatorId = /^[1-9]\d*$/.test(createdBy) ? Number(createdBy) : null
+  const [organizationAuthorizations, platformAdmins, creatorMapping] = await Promise.all([
     resolveOrganizationAuthorizationsForOrganization(contest.organizationId),
     prisma.user.findMany({
       where: { role: { in: ['super_admin', 'platform_admin'] } },
       select: { id: true },
     }),
+    createdBy && numericCreatorId === null
+      ? prisma.resourceIdMigrationMap.findUnique({
+        where: { modelName_oldId: { modelName: 'User', oldId: createdBy } },
+        select: { newId: true },
+      })
+      : Promise.resolve(null),
   ])
+  const creatorId = numericCreatorId ?? (creatorMapping ? Number(creatorMapping.newId) : null)
   return [...new Set([
-    Number(contest.createdBy),
+    ...(creatorId !== null && Number.isSafeInteger(creatorId) && creatorId > 0 ? [creatorId] : []),
     ...organizationAuthorizations.filter(item => item.capabilities.has('contest.manage')).map(item => item.userId),
     ...platformAdmins.map(user => user.id),
   ])]
