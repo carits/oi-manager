@@ -1,9 +1,13 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-17
+last_verified: 2026-10-19
 source_of_truth: Git history
 ---
+
+## 2026-10-19 比赛榜单与非 Rating 页面修复
+
+- 修复旧比赛创建者 UUID 误入数字管理员排除列表、导致整张榜单为空；不计 Rating 的比赛不再显示 Rating 说明和学校归属，管理员仍可生成最终榜单。
 
 ## 2026-10-18 聊天数字 ID 契约与隔离测试修复
 

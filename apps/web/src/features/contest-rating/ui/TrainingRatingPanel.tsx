@@ -118,16 +118,24 @@ export function TrainingRatingPanel({ trainingId, training, onChanged }: {
   const ended = training.status === 'finished' || training.runtimeStatus === 'finished'
   const actionButton = training.isAdmin && ended && status !== 'FINALIZED'
     ? status === 'HELD'
-      ? <Button size="sm" loading={action === 'rebuild'} onClick={() => void execute('rebuild')}>重放最终榜单与 Rating</Button>
-      : <Button size="sm" loading={action === 'finalize'} onClick={() => void execute('finalize')}>生成最终榜单并结算</Button>
+      ? <Button size="sm" loading={action === 'rebuild'} onClick={() => void execute('rebuild')}>{enabled ? '重放最终榜单与 Rating' : '重放最终榜单'}</Button>
+      : <Button size="sm" loading={action === 'finalize'} onClick={() => void execute('finalize')}>{enabled ? '生成最终榜单并结算' : '生成最终榜单'}</Button>
     : undefined
+
+  if (!enabled) {
+    if (!training.isAdmin || !ended || status === 'FINALIZED') return null
+    return (
+      <div className={styles.standingOnly}>
+        {actionButton}
+        {error && <div className={styles.error} role="alert">{error}<Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div>}
+      </div>
+    )
+  }
 
   return (
     <Section
       title="比赛 Rating"
-      description={enabled
-        ? `${ratingDescription}；影响强度：标准比赛的 ${Math.round(configuredWeight * 100)}%`
-        : '本场比赛不计 Rating；普通实时排名仍正常显示。'}
+      description={`${ratingDescription}；影响强度：标准比赛的 ${Math.round(configuredWeight * 100)}%`}
       actions={actionButton}
     >
       <div className={styles.summary}>

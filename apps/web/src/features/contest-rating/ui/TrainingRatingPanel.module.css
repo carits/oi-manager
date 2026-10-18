@@ -1,3 +1,4 @@
+.standingOnly { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
 .summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); color: var(--text-secondary); font-size: var(--text-sm); }
 .warning { margin: var(--space-3) 0 0; padding: var(--space-3); color: var(--warning-text); background: var(--warning-light); border: 1px solid var(--warning-border); border-radius: var(--radius-sm); }
 .participation { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, 320px) auto; align-items: end; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
