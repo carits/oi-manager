@@ -1,6 +1,12 @@
+import crypto from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { PrismaClient } from '@prisma/client'
-import { describe, expect, it } from 'vitest'
+import { WebSocket } from 'ws'
+import { describe, expect, it, vi } from 'vitest'
+import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_VERSION } from '@carits/oi-manager-judge-protocol'
 import { requestOpsJudgeDrain, resumeOpsJudge } from '../src/modules/judge/application/judge-ops-control.service'
+import { drainJudgeWebSocket, getJudgeOpsFacts, initJudgeWebSocket } from '../src/ws/judge'
 
 const db = new PrismaClient()
 const expectedDatabase = process.env.OPS_JUDGE_INTEGRATION_DATABASE_NAME
@@ -75,5 +81,84 @@ describe.skipIf(!isolated)('Judge Ops 持久接单门（隔离 PostgreSQL）', (
       draining: false, drainGeneration: null,
     })
     expect(await db.platformAuditLog.count({ where: { action: 'JUDGE_NODE_OPS_DRAIN', targetId: judgeId } })).toBe(0)
+  })
+
+  it('认证会话的实时探针确认排空，错误 nonce 和旧代次不能伪造恢复', async () => {
+    const { judgeId, peerId, request } = await fixture()
+    const token = crypto.randomBytes(32).toString('hex')
+    const bootId = crypto.randomUUID()
+    const releaseId = 'b'.repeat(64)
+    await db.judgeNode.update({ where: { judgeId }, data: { connected: false, connectionId: null } })
+    vi.stubEnv('JUDGE_HOME_MODE', 'strict')
+    vi.stubEnv('JUDGE_DATA_MODE', 'replicated')
+    vi.stubEnv('JUDGE_NODE_TOKENS_JSON', JSON.stringify({ [judgeId]: token }))
+    vi.stubEnv('SKIP_JUDGE_RECOVERY', 'true')
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(() => ({
+      unref() { return this },
+    }) as unknown as NodeJS.Timeout)
+    const server = createServer()
+    let socket: WebSocket | undefined
+    try {
+      initJudgeWebSocket(server)
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const address = server.address()
+      if (!address || typeof address === 'string') throw new Error('TEST_SOCKET_ADDRESS_INVALID')
+      socket = new WebSocket(`ws://127.0.0.1:${address.port}/ws/judge`)
+      const registered = new Promise<string>((resolve, reject) => {
+        socket!.on('error', reject)
+        socket!.on('message', data => {
+          const message = JSON.parse(data.toString()) as { type: string; payload?: Record<string, unknown> }
+          if (message.type === 'auth_success') socket!.send(JSON.stringify({ type: 'register', payload: {
+            judgeId, judgeVersion: '1.0.0', protocolVersion: JUDGE_PROTOCOL_VERSION,
+            processBootId: bootId, releaseId, languages: ['cpp17'], capabilities: [
+              ...JUDGE_CAPABILITIES, 'dataset_replication_v1', 'single_home_capacity_v1',
+              'task_progress_v1', 'result_persisted_ack_v1', 'ops_probe_v1',
+            ],
+          } }))
+          if (message.type === 'registered') resolve(String(message.payload?.connectionId))
+          if (message.type === 'error') reject(new Error(String(message.payload?.message)))
+          if (message.type === 'ops_status_request') {
+            const payload = message.payload!
+            socket!.send(JSON.stringify({ type: 'ops_status_response', payload: {
+              ...payload, nonce: crypto.randomUUID(), observedAt: new Date().toISOString(),
+              executing: 0, awaitingAck: 0, unknownSinceBoot: false, serverAckSupported: true,
+            } }))
+            socket!.send(JSON.stringify({ type: 'ops_status_response', payload: {
+              ...payload, observedAt: new Date().toISOString(), executing: 0, awaitingAck: 0,
+              unknownSinceBoot: false, serverAckSupported: true,
+            } }))
+          }
+        })
+      })
+      await once(socket, 'open')
+      socket.send(JSON.stringify({ type: 'auth', payload: { judgeId, token } }))
+      const connectionId = await registered
+      await db.judgeNode.update({ where: { judgeId }, data: {
+        reportedConnectionId: connectionId, reportedProcessBootId: bootId,
+        reportedDataVolumeId: (await db.judgeNode.findUniqueOrThrow({ where: { judgeId } })).expectedDataVolumeId,
+        reportedDataMount: '/data/judge', capacityReportSeq: 1n, capacityReportedAt: new Date(),
+        reportedTotalBytes: 100n * 1024n ** 3n, reportedAvailableBytes: 80n * 1024n ** 3n,
+        reportedDatasetUsedBytes: 10n * 1024n ** 3n, reportedAvailableInodes: 10000n,
+        capacityWritable: true, capacityHealthy: true, executionProfile: {},
+      } })
+      const status = await getJudgeOpsFacts({ action: 'judge.status', judgeId, allowedPeerJudgeIds: [peerId] })
+      expect(status).toMatchObject({ supported: true, connected: true, drained: false, releaseId })
+      const drained = await getJudgeOpsFacts(request)
+      expect(drained).toMatchObject({ supported: true, drained: true, stoppedReceivingConfirmed: true,
+        serverNonterminal: 0, connectionId, processBootId: bootId, releaseId })
+      await expect(getJudgeOpsFacts({ action: 'judge.resume', judgeId, allowedPeerJudgeIds: [],
+        generation: crypto.randomUUID(), expectedReleaseId: releaseId }))
+        .rejects.toThrow('JUDGE_RESUME_PROOF_INCOMPLETE')
+      const resumed = await getJudgeOpsFacts({ action: 'judge.resume', judgeId, allowedPeerJudgeIds: [],
+        generation: drained.generation!, expectedReleaseId: releaseId })
+      expect(resumed).toMatchObject({ supported: true, drained: false, generation: null })
+    } finally {
+      socket?.terminate()
+      await drainJudgeWebSocket(0)
+      if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()))
+      vi.restoreAllMocks()
+      vi.unstubAllEnvs()
+    }
   })
 })
