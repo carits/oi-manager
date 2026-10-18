@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { ApiError } from '@/lib/apiClient'
+import { createClientUUID } from '@/lib/uuid'
 import { captureProblemPromotion, completeProblemPromotion, getProblemTestSetSlots, getProblemPromotion, listProblemPromotions } from '../api/problemTestGraphApi'
 import { getProblemQualityEvaluation, requestProblemQualityEvaluation } from '../api/problemQualityApi'
 import styles from './ProblemJudgeAssetsPanel.module.css'
@@ -88,7 +89,7 @@ export function ProblemFormalDataPanel({ problemId, active }: { problemId: strin
   }
 
   const capture = () => {
-    const id = crypto.randomUUID()
+    const id = createClientUUID()
     void run(async () => {
       const response = await captureProblemPromotion(problemId, id)
       if (!response.ok) throw response.error

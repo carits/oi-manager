@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { createClientUUID } from '@/lib/uuid'
 
 import { useAuth } from '@/features/auth'
 import { normalizeOjPlatformKey } from '@/lib/oj-platforms'
@@ -114,7 +115,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     const draftRequestId = searchParams.get('draftRequestId')
     if (!draftRequestId) {
       const params = new URLSearchParams(searchParams.toString())
-      params.set('draftRequestId', crypto.randomUUID())
+      params.set('draftRequestId', createClientUUID())
       router.replace(`${pathPrefix}/problems/new?${params}`)
       return
     }

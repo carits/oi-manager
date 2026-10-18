@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { createClientUUID } from '@/lib/uuid'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '@/lib/apiClient'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
@@ -340,7 +341,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
     if (referencesLoading || referenceError) return toast.error('请先成功读取可用提交')
     const invalid = profileSubtasks.some(item => { const scores = profileSubtaskScores[item.id]; return scores?.enabled && (!scores.min.trim() || !scores.max.trim() || !Number.isFinite(Number(scores.min)) || !Number.isFinite(Number(scores.max)) || Number(scores.min) < 0 || Number(scores.max) > item.score || Number(scores.min) > Number(scores.max)) })
     if (invalid) return toast.error('请检查子任务预期分数区间，不得为空或超出该子任务满分')
-    const original = { kind: 'profile', key: `profile-${crypto.randomUUID()}` } as const
+    const original = { kind: 'profile', key: `profile-${createClientUUID()}` } as const
     writeLock.current = true; setBusy(true)
     try {
       const result = await createProblemSolutionProfile(problemId, {

@@ -9,6 +9,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import type { JudgeProgram as Program, JudgeProgramDraft as Draft, JudgeProgramVerification as Verification, JudgeProgramVersion } from '@oi-manager/contracts'
 import { useToast } from '@/components/ui/Toast'
 import { ApiError } from '@/lib/apiClient'
+import { createClientUUID } from '@/lib/uuid'
 import styles from './JudgeProgramWizard.module.css'
 import type { GeneratorProtocolConfig as ProtocolConfig, JudgeProgramFixture as Fixture, JudgeProgramKind as Kind, ParameterRule, ProgramCatalog, ProgramTemplate } from '../model/judgeProgramTemplateTypes'
 import { getJudgeProgramTemplate } from '../api/judgeProgramTemplateApi'
@@ -230,7 +231,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   const queueCheck = async (targetProgram: Program, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
     let pending: PendingProgramAction | null = null
     try {
-      const requestId = crypto.randomUUID()
+      const requestId = createClientUUID()
       pending = { action: 'verification', programId: String(targetProgram.id), versionId: targetVersionId, mode: checkMode, requestId }
       const result = checkMode === 'compile'
         ? await compileJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, pending.requestId)
@@ -244,7 +245,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   }
   const createVersion = async () => {
     if (busy || draftLock.current || pendingAction) return
-    const submitted = fingerprint, requestId = crypto.randomUUID()
+    const submitted = fingerprint, requestId = createClientUUID()
     let pending: PendingProgramAction = { action: method === 'dsl' ? 'spec' : 'version', id: requestId, fingerprint: submitted }
     draftLock.current = true; setBusy(true); setActionMessage('')
     try {

@@ -4,10 +4,11 @@ import { JudgeProgramProtocolConfigSchema } from '@oi-manager/contracts'
 import { Plus, Trash2 } from 'lucide-react'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
+import { createClientUUID } from '@/lib/uuid'
 import styles from './ProblemJudgeAssetsPanel.module.css'
 
 export type GenerationInputRow = { key: string; name: string; seed: string; args: string; inputData: string; profile: string; params: Record<string, string | number | boolean> }
-export function newGenerationInput(index: number): GenerationInputRow { return { key: crypto.randomUUID(), name: `case-${index}`, seed: '', args: '', inputData: '', profile: '', params: {} } }
+export function newGenerationInput(index: number): GenerationInputRow { return { key: createClientUUID(), name: `case-${index}`, seed: '', args: '', inputData: '', profile: '', params: {} } }
 
 export function DataGenerationInputs({ mode, protocol, protocolConfig, rows, onChange }: { mode: 'input' | 'generator'; protocol?: string; protocolConfig?: unknown; rows: GenerationInputRow[]; onChange: (rows: GenerationInputRow[]) => void }) {
   const parsed = JudgeProgramProtocolConfigSchema.safeParse(protocolConfig)

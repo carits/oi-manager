@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/FormControls'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { useToast } from '@/components/ui/Toast'
+import { createClientUUID } from '@/lib/uuid'
 import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from '@/components/ui/TablePrimitives'
 import { formatJudgeAssetSize, type TestCasePair, type TestdataFile } from '../model/judgeSettingsTypes'
 import { applyProblemTestdataSelection } from '../api/problemFilesApi'
@@ -101,7 +102,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
     const selectedPairs = snapshot.map(key => JSON.parse(key) as [string, string])
     const resolved = selectedPairs.map(([input, output]) => ({ inputFileId: byName.get(input)?.id, outputFileId: byName.get(output)?.id }))
     if (resolved.some(pair => !pair.inputFileId || !pair.outputFileId)) { toast.error('部分测试文件已不存在，当前选择已保留，请核对文件'); return }
-    const requestId = crypto.randomUUID()
+    const requestId = createClientUUID()
     saveRequestId.current = requestId
     submittedSelection.current = snapshot
     setApplying(true)

@@ -73,6 +73,8 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 
 ## 编辑与实时刷新
 
+训练创建弹窗及阶段工作台的请求键使用浏览器兼容的 `createClientUUID()`；公网 HTTP 环境不依赖 `crypto.randomUUID()`，避免在列表渲染时使整页失败。
+
 - 训练状态轮询和 SSE 只刷新课堂状态，不重新初始化当前题目的代码草稿。草稿只在稳定的 `sessionId + sessionProblemId` 改变时载入；用户已经输入后，迟到的服务器草稿不得覆盖本地内容。
 - 题目切换必须按 `sessionProblemId` 隔离编辑器实例、内存草稿和本地缓存。聚焦临时切题后回到原题时恢复未保存代码，不把两个题目的草稿互相覆盖。
 - 阶段编辑器在打开时固定 `statusRevision` 作为编辑基准。后台刷新可以更新运行页，但保存必须继续提交该基准；发现其他页面已经修改时保留当前输入并要求重新核对。

@@ -56,6 +56,8 @@ URL organizationId 与显式 `X-OI-Organization-ID` 在服务端实时解析。�
 资源 ID 在 JSON 响应中按运行时契约保留数字类型；URL、路径参数和部分请求体中的 ID 可以是规范十进制字符串。
 工作区当前项判断须统一两侧表示，再比较身份，不能直接用 `number === string`。
 前端契约测试使用真实数字资源 ID；只有明确声明为文本身份的领域对象继续使用字符串。
+公网 HTTP 页面不保证提供 `crypto.randomUUID()`。浏览器业务代码生成请求键和本地临时 ID 时统一使用
+`createClientUUID()`，由其优先使用 Web Crypto 并在受限环境降级；服务端中间件不属于该约束。
 
 账号级 UI 能力集中在 `lib/capabilities.ts`。全局管理员工作区、个人/校园工作区、全量评测记录、
 组织管理和平台密钥入口只能通过 `hasAccountCapability()` / `isGlobalAdministrator()` 判断，业务组件
