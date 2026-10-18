@@ -1,9 +1,14 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-17
+last_verified: 2026-10-18
 source_of_truth: Git history
 ---
+
+## 2026-10-18 Ops 数据库只读查询视图
+
+- 增加六个固定 `ops_monitor` 查询视图，只向专用只读角色授予白名单列读取权限；提交生命周期、基础设施失败、Writer、贡献及迁移状态不再要求 Ops 读取业务原表。
+- 生产库已完成 Judge 排空第 113 条迁移并安装上述视图；Ops readctl 模板联调仍需单独核验。
 
 ## 2026-10-18 聊天数字 ID 契约与隔离测试修复
 

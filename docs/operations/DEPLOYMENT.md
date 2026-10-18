@@ -247,10 +247,26 @@ Judge Ops v2 新代码要求数据库至少完成 `20261018060000_judge_drain_ge
 并固定两份迁移 SQL 的原始 SHA-256。`deploy/ops-migration-baselines/` 内同名文件是
 迁移前 112 条版本对应的纯结构快照，仅供 Ops 在私有库验证，不进入生产迁移执行。
 实际 PostgreSQL 14 隔离库中，低权限角色执行快照、写入 112 条已完成记录后，
-Prisma 仅应用第 113 条迁移；既有排空行回填和新约束均验证通过。现有生产库仍为
-112 条迁移，须在保留备份和核对兼容范围后单独执行升级，不能把隔离结果写成生产已升级。
+Prisma 仅应用第 113 条迁移；既有排空行回填和新约束均验证通过。生产库已在
+`pair-20261018T060541Z` 成对备份及隔离恢复验证后升至 113 条。生产历史
+`20261011050000_numeric_resource_id_cutover` 记录使用 CRLF 校验和，与仓库 LF
+原始字节不同；未改写历史记录，后续自动迁移资格须显式识别或保持阻断。
 
 制品打包使用 pnpm 10 的专用锁文件 deploy，显式启用 `inject-workspace-packages` 与
 `--frozen-lockfile`，逐项比较源码构建依赖与打包依赖版本。原 `--legacy` 路径会重新解析
 版本范围；在隔离构建中，锁定的 Express 4.22.2 被解析为 4.22.3，故该候选包未安装。
 修正后同一隔离构建的 29 项生产直接依赖版本与冻结安装一致，运行身份可从候选包加载。
+
+## Ops 固定数据库只读查询视图（2026-10-18）
+
+`deploy/ops-monitor-query-views.sql` 在既有 `ops_monitor` Schema 中定义六个
+`security_barrier` 视图，分别服务于提交生命周期、基础设施失败、题目数据 Writer、
+贡献汇总、Schema 身份和迁移记录。脚本只授予 `oi_ops_readonly` 对这些白名单列的
+`SELECT`，不授予业务原表权限。Ops `db.template` 还负责固定模板、参数化、超时、
+行数和响应体上限；直接授予视图权限不等于开放任意 SQL 给 Agent。
+
+安装顺序：先核对 SQL 的准确 SHA-256 和数据库身份，在隔离恢复库运行并以只读角色
+逐个验证六个视图及原表拒绝；生产安装前确认成对备份和当前迁移数，再以 PostgreSQL
+管理身份执行脚本，使用 `oi-manager-read` 逐项调用新模板回读。当前 SQL 已在隔离库
+通过，并在生产 `oi_manager_new` 安装；六视图可查、原 `Submission` 表 SELECT=false。
+Ops 模板包和 Main readctl 的真实联调仍需独立完成，不能把视图可查称为六模板可用。
