@@ -28,9 +28,11 @@ async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
 const manifestComponents=[]
 const migrationReview=JSON.parse(await readFile('deploy/ops-release-policy.json','utf8'))
 if(migrationReview.migrationByteNormalization!==undefined
-  ||migrationReview.compatibility?.schemaMin!=='20261011050000_numeric_resource_id_cutover'
-  ||migrationReview.compatibility?.schemaMax!=='20261011050000_numeric_resource_id_cutover'
-  ||migrationReview.migrations?.length!==0)throw new Error('仅接受已隔离验证的全新库准确 Schema；仓库迁移字节不得二次转换')
+  ||migrationReview.compatibility?.schemaMin!=='20261018060000_judge_drain_generation'
+  ||migrationReview.compatibility?.schemaMax!=='20261018060000_judge_drain_generation'
+  ||migrationReview.migrations?.length!==1
+  ||migrationReview.migrations[0]?.id!=='20261018060000_judge_drain_generation')
+  throw new Error('仅接受已审查的 Judge 排空迁移与准确 Schema；仓库迁移字节不得二次转换')
 const migrationBytes=async id=>readFile(join('apps/server/prisma/migrations',id,'migration.sql'))
 const protocol=createRequire(resolve('packages/judge-protocol/package.json'))('./dist/index.js')
 if(migrationReview.compatibility.protocol!==protocol.JUDGE_PROTOCOL_VERSION)throw new Error('制品审查协议与实际构建协议不符')

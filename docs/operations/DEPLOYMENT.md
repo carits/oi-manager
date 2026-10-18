@@ -239,3 +239,13 @@ manifest 绑定 repository、commit、workflowPath、runId、runAttempt、平台
 本批新增7个依赖闭包与6个归档场景源码，共13项未执行；未运行本工作树依赖、构建、CI、测试或发布。统一阶段执行这些用例及实际 frozen install/build、当前协议和原生引擎、归档解包/真实启动、docs:impact-check/docs:check/架构/语言门禁，再取得 GitHub run/attempt/artifact 的真实证据。生成库存仍待统一阶段维护，不手工改统计数字。
 
 CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘要进入 buildInputsDigest；宿主更新使输入许可变化，缺版本证据阻断。只取 Node 运行报告的指定 glibc 字段，不保存报告或环境；宿主标签不替代真实目标 Native 兼容验收。
+
+## Judge 排空迁移发布增量（2026-10-18）
+
+Judge Ops v2 新代码要求数据库至少完成 `20261018060000_judge_drain_generation`。
+发布审查清单因此声明该迁移及其紧前版本 `20261011050000_numeric_resource_id_cutover`，
+并固定两份迁移 SQL 的原始 SHA-256。`deploy/ops-migration-baselines/` 内同名文件是
+迁移前 112 条版本对应的纯结构快照，仅供 Ops 在私有库验证，不进入生产迁移执行。
+实际 PostgreSQL 14 隔离库中，低权限角色执行快照、写入 112 条已完成记录后，
+Prisma 仅应用第 113 条迁移；既有排空行回填和新约束均验证通过。现有生产库仍为
+112 条迁移，须在保留备份和核对兼容范围后单独执行升级，不能把隔离结果写成生产已升级。

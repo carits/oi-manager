@@ -1,10 +1,24 @@
 {
   "compatibility": {
     "protocol": 3,
-    "schemaMin": "20261011050000_numeric_resource_id_cutover",
-    "schemaMax": "20261011050000_numeric_resource_id_cutover",
+    "schemaMin": "20261018060000_judge_drain_generation",
+    "schemaMax": "20261018060000_judge_drain_generation",
     "previousCodeCompatible": false,
     "frontendPreviousApiCompatible": false
   },
-  "migrations": []
+  "migrations": [
+    {
+      "id": "20261018060000_judge_drain_generation",
+      "sha256": "d33874ccddaaf4a50c82dca90cc86d9375025d7722f308803974141a77cf8082",
+      "reviewed": true,
+      "backwardCompatible": false,
+      "baselineVersion": "20261011050000_numeric_resource_id_cutover",
+      "baselineChecksum": "fd248de3d9a7ace46b1a9ec7da7879ca3044f98a43c12c68e17a8a7a033dd474",
+      "baselineSqlDigest": "29370e2d23dc7cf29ddac47a69a9993998e1994178c4551dc5ba32bf6e1ecb3e",
+      "affectedObjects": ["JudgeNode"],
+      "lockRisk": "medium",
+      "dataVolumeRisk": "JudgeNode 表短暂加锁并为既有排空行回填 UUID；隔离库已验证 112→113 条迁移及约束。",
+      "requiresMaintenanceWindow": true
+    }
+  ]
 }
