@@ -3698,6 +3698,8 @@ model JudgeNode {
   allowEvolving              Boolean                 @default(true)
   contestEligible            Boolean                 @default(false)
   draining                   Boolean                 @default(false)
+  drainGeneration            String?                 @db.Uuid
+  drainRequestedAt           DateTime?
   connected                  Boolean                 @default(false)
   connectionId               String?
   runtimeVersion             String?

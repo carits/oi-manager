@@ -171,7 +171,7 @@ flowchart LR
 ### Dataset placement
 
 - `ProblemTestSetSlot.datasetManifestHash/datasetObjectCount/datasetTotalBytes` 描述当前槽的 canonical 数据集；旧模式允许为空，不从目录名推断身份。`ProblemTestSetWriter` 保存目标 `datasetManifestHash/datasetManifest`，增加 `REPLICATING` 阶段，旧槽在复制期间仍可读。
-- `JudgeNode` 持久化 judgeId、启停、Stable/Evolving 授权、contestEligible、draining、连接身份、运行/协议版本、能力与 lastSeenAt；连接与授权均需在调度时复核。
+- `JudgeNode` 持久化 judgeId、启停、Stable/Evolving 授权、contestEligible、draining、连接身份、运行/协议版本、能力与 lastSeenAt；连接与授权均需在调度时复核。`draining=true` 时同时保存 UUID `drainGeneration` 与 `drainRequestedAt`，恢复接单则同时清空；迁移会为已有暂停节点补代次，数据库 CHECK 约束禁止不一致状态。
 - 现有 `ProblemTestSetReplica` 是 placement 记录，唯一键 `(judgeId, problemId, slot, manifestHash)`，记录 writerId、graphHash、预期/已校验对象数、字节进度、错误与心跳。状态为 PLANNED/SYNCING/VERIFYING/READY/STALE/FAILED/CORRUPTED/CANCELLED；READY 必须连同节点和报告新鲜度检查，不是永恒可读标志。
 - 默认只规划一个选定目标；副本表不是全节点复制要求，也不是业务历史版本表。比赛默认每题一可用 READY。Manifest 与 CAS 可暂存待写入或 promotion 捕获内容，不增加第三个业务槽。
 - Quality 的 immutable `inputSnapshot.testSet` 可保存 `datasetManifestHash` 与便携程序配置；promotion 按原捕获图、fence、配置和 manifest 验证，不猜当前槽。旧快照不改写、不补猜 hash，也不因新增字段改变 legacy 幂等指纹。

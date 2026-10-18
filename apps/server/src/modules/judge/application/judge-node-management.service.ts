@@ -55,6 +55,7 @@ function configuration(input: CapacityConfiguration) {
 function policy(node: JudgeNode) {
   return {
     enabled: node.enabled, acceptNewProblems: node.acceptNewProblems, draining: node.draining, contestEligible: node.contestEligible,
+    drainGeneration: node.drainGeneration, drainRequestedAt: node.drainRequestedAt?.toISOString() ?? null,
     dataVolumeId: node.expectedDataVolumeId, dataMount: node.expectedDataMount,
     datasetBudgetBytes: node.datasetBudgetBytes?.toString() ?? null,
     physicalReserveBytes: node.physicalReserveBytes?.toString() ?? null,
@@ -134,7 +135,10 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
     else if (input.action === 'PAUSE_NEW_HOMES') updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: { acceptNewProblems: false } })
     else if (input.action === 'DRAIN') {
       // 只请求停止新领取；不声称 active task/sandbox 已排空，也不关闭 WS 或重置结果身份。
-      updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: { draining: true, acceptNewProblems: false } })
+      updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: {
+        draining: true, acceptNewProblems: false,
+        drainGeneration: node.drainGeneration ?? crypto.randomUUID(), drainRequestedAt: node.drainRequestedAt ?? now,
+      } })
     } else {
       const reserved = await tx.problemTestSetReplica.aggregate({ where: { judgeId: node.judgeId,
         reservationState: { in: ['HELD', 'SETTLING'] } }, _sum: { reservedBytes: true } })
@@ -166,7 +170,7 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
           throw new Error(resume ? 'JUDGE_NODE_EXECUTION_NOT_APPROVED_OR_AVAILABLE' : 'JUDGE_NODE_CAPACITY_NOT_APPROVED_OR_AVAILABLE')
         // 恢复现有题执行不意味着重新开放新 Home；预算收缩不驱逐现有数据和任务。
         updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId },
-          data: resume ? { draining: false } : { enabled: true, acceptNewProblems: true } })
+          data: resume ? { draining: false, drainGeneration: null, drainRequestedAt: null } : { enabled: true, acceptNewProblems: true } })
       }
     }
     const approved = policy(updated)

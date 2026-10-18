@@ -70,7 +70,7 @@ jobs:
           PGPASSWORD=isolated-ci-only createdb -h 127.0.0.1 -U oi oi_manager_ops_bootstrap
           DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap:check
           DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap
-          test "$(PGPASSWORD=isolated-ci-only psql -h 127.0.0.1 -U oi -d oi_manager_ops_bootstrap -tAc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY finished_at DESC, migration_name DESC LIMIT 1')" = '20261011050000_numeric_resource_id_cutover'
+          test "$(PGPASSWORD=isolated-ci-only psql -h 127.0.0.1 -U oi -d oi_manager_ops_bootstrap -tAc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY finished_at DESC, migration_name DESC LIMIT 1')" = '20261018060000_judge_drain_generation'
       - name: Verify initial admin is one-time on the isolated database
         env:
           DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public
@@ -88,6 +88,13 @@ jobs:
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - run: pnpm --filter @carits/oi-manager-judge-protocol test
       - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts tests/ops-judge-contract.test.ts tests/ops-api-routes.test.ts
+      - name: Verify durable Judge drain against isolated PostgreSQL
+        run: |
+          PGPASSWORD=isolated-ci-only createdb -h 127.0.0.1 -U oi oi_manager_ops_drain_integration_20261018
+          DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_drain_integration_20261018?schema=public' pnpm db:bootstrap
+          OPS_JUDGE_INTEGRATION_DATABASE_NAME=oi_manager_ops_drain_integration_20261018 \
+          TEST_DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_drain_integration_20261018?schema=public' \
+          pnpm --filter server exec vitest run tests/ops-judge-control.integration.test.ts
       - run: pnpm --filter web exec vitest run src/app/ops-version/runtime-identity.test.ts
   release-package:
     name: release-package

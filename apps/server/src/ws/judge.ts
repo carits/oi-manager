@@ -50,6 +50,8 @@ import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
 import { acquireProblemMutationLock, acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { judgeServerNonterminal } from '../modules/judge/application/judge-ops-nonterminal.service'
+import { requestOpsJudgeDrain, resumeOpsJudge } from '../modules/judge/application/judge-ops-control.service'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -83,6 +85,55 @@ let replicaTimer: ReturnType<typeof setInterval> | null = null
 let replicaDispatching = false
 const judgeClaims = new Map<string, number>()
 const judgeResultWrites = new Map<string, number>()
+const OPS_PROBE_CAPABILITY = 'ops_probe_v1'
+type LocalProbe = NonNullable<OpsJudgeFacts['localProbe']>
+const pendingOpsProbes = new Map<string, { connection: JudgeConnection; generation: string;
+  resolve: (probe: LocalProbe | null) => void; timer: ReturnType<typeof setTimeout> }>()
+
+function probeJudge(connection: JudgeConnection, generation: string, reconcileServerZero: boolean): Promise<LocalProbe | null> {
+  if (!connection.capabilities.includes(OPS_PROBE_CAPABILITY) || connection.ws.readyState !== WebSocket.OPEN
+    || !connection.replicaConnectionId || !connection.processBootId) return Promise.resolve(null)
+  const nonce = crypto.randomUUID()
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      pendingOpsProbes.delete(nonce)
+      resolve(null)
+    }, 2_000)
+    pendingOpsProbes.set(nonce, { connection, generation, resolve, timer })
+    try {
+      connection.ws.send(JSON.stringify({ type: 'ops_status_request', payload: {
+        schemaVersion: 1, nonce, generation, connectionId: connection.replicaConnectionId,
+        processBootId: connection.processBootId, reconcileServerZero,
+      } }))
+    } catch {
+      clearTimeout(timer)
+      pendingOpsProbes.delete(nonce)
+      resolve(null)
+    }
+  })
+}
+
+function acceptOpsProbe(ws: WebSocket, value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const payload = value as Record<string, unknown>
+  if (payload.schemaVersion !== 1 || typeof payload.nonce !== 'string') return
+  const pending = pendingOpsProbes.get(payload.nonce)
+  if (!pending || pending.connection.ws !== ws || judges.get(ws) !== pending.connection
+    || payload.generation !== pending.generation
+    || payload.connectionId !== pending.connection.replicaConnectionId
+    || payload.processBootId !== pending.connection.processBootId
+    || typeof payload.observedAt !== 'string' || !Number.isFinite(Date.parse(payload.observedAt))
+    || Math.abs(Date.now() - Date.parse(payload.observedAt)) > 5_000
+    || !Number.isSafeInteger(payload.executing) || Number(payload.executing) < 0
+    || !Number.isSafeInteger(payload.awaitingAck) || Number(payload.awaitingAck) < 0
+    || typeof payload.unknownSinceBoot !== 'boolean' || typeof payload.serverAckSupported !== 'boolean') return
+  clearTimeout(pending.timer)
+  pendingOpsProbes.delete(payload.nonce)
+  pending.resolve({ connectionId: payload.connectionId as string, processBootId: payload.processBootId as string,
+    observedAt: payload.observedAt, executing: payload.executing as number,
+    awaitingAck: payload.awaitingAck as number, unknownSinceBoot: payload.unknownSinceBoot,
+    serverAckSupported: payload.serverAckSupported })
+}
 
 function changeCount(counts: Map<string, number>, judgeId: string, delta: number) {
   const next = (counts.get(judgeId) ?? 0) + delta
@@ -107,23 +158,88 @@ function sendPersistedResultAck(ws: WebSocket, connection: JudgeConnection,
   ws.send(JSON.stringify({ type: 'result_persisted_ack', payload: ack }))
 }
 
-/** Ops 只读事实。排空协议未建立前明确标为 unsupported，绝不把空的本地 Map 当成已排空。 */
+/** Ops 只读事实。六类未终态来自数据库，当前认证会话的 probe 才能证明本机已停。 */
 export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJudgeFacts> {
-  if (request.action !== 'judge.status') throw new Error('JUDGE_CONTROL_UNSUPPORTED')
+  if (request.action === 'judge.drain') {
+    const before = await getJudgeOpsFacts({ action: 'judge.status', judgeId: request.judgeId,
+      allowedPeerJudgeIds: request.allowedPeerJudgeIds })
+    if (!before.supported || !before.connected || !before.connectionId || !before.processBootId)
+      throw new Error('JUDGE_DRAIN_PROTOCOL_UNAVAILABLE')
+    await requestOpsJudgeDrain(request, { connectionId: before.connectionId, processBootId: before.processBootId })
+    return getJudgeOpsFacts({ action: 'judge.status', judgeId: request.judgeId,
+      allowedPeerJudgeIds: request.allowedPeerJudgeIds })
+  }
+  if (request.action === 'judge.resume') {
+    const before = await getJudgeOpsFacts({ action: 'judge.status', judgeId: request.judgeId,
+      allowedPeerJudgeIds: request.allowedPeerJudgeIds })
+    if (!before.drained || before.generation !== request.generation
+      || before.releaseId !== request.expectedReleaseId || !before.connectionId || !before.processBootId)
+      throw new Error('JUDGE_RESUME_PROOF_INCOMPLETE')
+    await resumeOpsJudge(request, { connectionId: before.connectionId, processBootId: before.processBootId })
+    return getJudgeOpsFacts({ action: 'judge.status', judgeId: request.judgeId,
+      allowedPeerJudgeIds: request.allowedPeerJudgeIds })
+  }
   const connection = [...judges.values()].find(candidate => candidate.judgeId === request.judgeId)
-  const node = await prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
-    select: { enabled: true, connected: true, draining: true, connectionId: true } })
+  const [node, nonterminal] = await Promise.all([
+    prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
+      select: { enabled: true, connected: true, draining: true, drainGeneration: true, connectionId: true,
+        effectiveJudgeSlots: true } }),
+    judgeServerNonterminal(prisma, request.judgeId),
+  ])
   const connected = Boolean(connection && connection.ws.readyState === WebSocket.OPEN
     && node?.enabled && node.connected && node.connectionId === connection.replicaConnectionId)
+  const claiming = judgeClaims.get(request.judgeId) ?? 0
+  const pendingWrites = judgeResultWrites.get(request.judgeId) ?? 0
+  const processing = connection?.consumer?.processing.size ?? 0
+  const accepting = Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming)
+  const stoppedReceivingConfirmed = Boolean(connected && node?.draining && node.drainGeneration
+    && singleHomeMode() === 'strict' && !accepting && claiming === 0)
+  const probe = stoppedReceivingConfirmed && connection && node?.drainGeneration
+    ? await probeJudge(connection, node.drainGeneration,
+      nonterminal.total === 0 && pendingWrites === 0 && processing === 0)
+    : null
+  // A socket round trip can overlap an administrator resume or a reconnect. Re-read
+  // the durable gate and all six lanes before making the final drained assertion.
+  const [latestNode, latestNonterminal] = probe ? await Promise.all([
+    prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
+      select: { enabled: true, connected: true, draining: true, drainGeneration: true, connectionId: true,
+        effectiveJudgeSlots: true } }),
+    judgeServerNonterminal(prisma, request.judgeId),
+  ]) : [node, nonterminal]
+  const currentConnection = Boolean(connected && connection && judges.get(connection.ws) === connection
+    && connection.ws.readyState === WebSocket.OPEN && latestNode?.enabled && latestNode.connected
+    && latestNode.connectionId === connection.replicaConnectionId)
+  const finalClaiming = judgeClaims.get(request.judgeId) ?? 0
+  const finalPendingWrites = judgeResultWrites.get(request.judgeId) ?? 0
+  const finalProcessing = connection?.consumer?.processing.size ?? 0
+  const finalAccepting = Boolean(currentConnection && acceptingJudgeTasks && !latestNode?.draining
+    && connection?.consumer?.consuming)
+  const protocolSupported = Boolean(currentConnection && connection?.processBootId
+    && singleHomeMode() === 'strict' && connection?.releaseId
+    && connection.capabilities.includes(OPS_PROBE_CAPABILITY)
+    && connection.capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY))
+  const finalStopped = Boolean(protocolSupported && stoppedReceivingConfirmed && latestNode?.draining
+    && latestNode.drainGeneration === node?.drainGeneration && !finalAccepting && finalClaiming === 0)
+  const localProbe = finalStopped ? probe : null
+  const localReady = Boolean(localProbe && localProbe.connectionId === connection?.replicaConnectionId
+    && localProbe.processBootId === connection?.processBootId
+    && localProbe.executing === 0 && localProbe.awaitingAck === 0
+    && !localProbe.unknownSinceBoot && localProbe.serverAckSupported)
+  const drained = Boolean(finalStopped && localReady && latestNonterminal.total === 0
+    && finalPendingWrites === 0 && finalProcessing === 0 && connection?.releaseId)
   return {
-    judgeId: request.judgeId, generation: null, supported: false,
-    accepting: Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming),
-    claiming: judgeClaims.get(request.judgeId) ?? 0,
-    pendingWrites: judgeResultWrites.get(request.judgeId) ?? 0,
-    processing: connection?.consumer?.processing.size ?? 0,
-    connected, stoppedReceivingConfirmed: false, drained: false,
-    releaseId: connected ? connection?.releaseId ?? null : null,
-    remainingSlots: 0, observedAt: new Date().toISOString(),
+    schemaVersion: 2, judgeId: request.judgeId, generation: latestNode?.drainGeneration ?? null,
+    supported: protocolSupported,
+    accepting: finalAccepting, claiming: finalClaiming, pendingWrites: finalPendingWrites,
+    processing: finalProcessing, serverNonterminal: latestNonterminal.total,
+    serverNonterminalByType: latestNonterminal.byType, localProbe,
+    connected: currentConnection,
+    connectionId: currentConnection ? connection?.replicaConnectionId ?? null : null,
+    processBootId: currentConnection ? connection?.processBootId ?? null : null,
+    stoppedReceivingConfirmed: finalStopped, drained,
+    releaseId: currentConnection ? connection?.releaseId ?? null : null,
+    remainingSlots: currentConnection ? Math.max(0, (latestNode?.effectiveJudgeSlots ?? 0) - latestNonterminal.total) : 0,
+    observedAt: new Date().toISOString(),
   }
 }
 
@@ -842,6 +958,9 @@ async function handleMessage(ws: WebSocket, msg: any) {
     case 'config':
       await handleConfig(ws, msg.payload)
       break
+    case 'ops_status_response':
+      acceptOpsProbe(ws, msg.payload)
+      break
     case 'result':
       await handleResult(ws, msg.payload)
       break
@@ -962,8 +1081,9 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   ws.send(JSON.stringify({
     type: 'registered',
     payload: { judgeId, connectionId: replicaConnectionId, processBootId: payload.processBootId ?? null,
-      capabilities: payload.processBootId && capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY)
-        ? [JUDGE_RESULT_PERSISTED_ACK_CAPABILITY] : [] }
+      capabilities: payload.processBootId
+        ? [JUDGE_RESULT_PERSISTED_ACK_CAPABILITY, OPS_PROBE_CAPABILITY]
+          .filter(capability => capabilities.includes(capability)) : [] }
   }))
 }
 

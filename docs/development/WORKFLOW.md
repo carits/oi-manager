@@ -299,3 +299,7 @@ Documentation CI 必须在运行 `docs:check` 前按锁文件安装工作区依�
 仅安装 pnpm 本身不能替代依赖安装。
 Ops 与 Judge 的本机维护契约归属 `judge_submission`，详见 `docs/architecture/JUDGE_AND_SUBMISSIONS.md`；
 新增契约文件须同步更新 `docs/documentation-ownership.json` 并运行文档影响检查。
+
+Judge Ops 排空契约增加数据库迁移时，准确制品工作流必须在独立空库核对最新迁移，
+并在另一独立数据库运行持久排空事务测试；TypeScript 编译或契约解析不能代替这两项。
+发布清单和迁移前结构快照的归属见[部署说明](../operations/DEPLOYMENT.md#judge-排空迁移发布增量2026-10-18)。
