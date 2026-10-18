@@ -1,3 +1,10 @@
+---
+status: current
+audience: operations, development
+last_verified: 2026-10-18
+source_of_truth: scripts/ops-collect-main-service-identities.py, deploy/oi-manager-ops-service-identities.service
+---
+
 # Main 非 API 进程运行身份事实
 
 Ops Agent 的低权限账号不能读取 Router、Scheduler、Executor 的 `/proc/<pid>/cwd`。仅凭可变槽位指针或 `installed.json`，无法证明活跃进程已经加载该版本。主机上的固定采集器 `scripts/ops-collect-main-service-identities.py` 由 root 的 systemd oneshot 调用，接受零参数，不执行远程命令或 SQL。
