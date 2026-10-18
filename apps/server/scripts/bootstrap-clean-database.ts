@@ -149,6 +149,14 @@ async function main() {
     if (!migrations.length) throw new Error('No migration files found')
     const baseline = resolveBaseline(migrations)
     if (!baseline.snapshotSql.includes('CREATE TABLE')) throw new Error('Database baseline snapshot is unexpectedly empty')
+    // 该 Epoch 将唯一键保存成了独立索引，后续正式 migration 则按约束删除它。
+    // 只在全新空库的冻结 Epoch 与对应后续 migration 同时存在时补齐这一元数据；不改历史 SQL。
+    const attributionConstraintAlignment = baseline.manifest.epoch === '20261008_judge_dataset_v2'
+      && baseline.futureMigrations.some(migration => migration.name === '20261009131000_contribution_attribution_shared_key')
+      ? `ALTER TABLE "OrganizationContributionAttribution"
+           ADD CONSTRAINT "OrganizationContributionAttribution_contributionId_key"
+           UNIQUE USING INDEX "OrganizationContributionAttribution_contributionId_key";`
+      : ''
 
     if (!apply) {
       console.log(JSON.stringify({
@@ -194,6 +202,7 @@ END
 $bootstrap$;
 
 ${baseline.snapshotSql}
+${attributionConstraintAlignment}
 
 CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
   "id" VARCHAR(36) PRIMARY KEY NOT NULL,

@@ -479,7 +479,16 @@ Subtask 达到 10 点时执行 11 选 10，并保护手工点、新增 7 天点�
 Main 只对原任务、attempt、fence、Home 和连接身份匹配且业务数据库写入成功的结果发送
 `result_persisted_ack`。单个结果回执不证明整台节点已排空；停止领取、跨 API 进程及服务端
 未终态任务对账仍需独立完成。
+Ops 的 Main 只读状态通过可选的 `OPS_JUDGE_CONTROL_SOCKET` 私有 Unix socket 回报，不暴露公网 HTTP。
+`judge.status` 以当前 API 槽实际认证的连接、数据库中的连接身份和 Judge 启动时登记的 `releaseId` 为依据。
+旧节点可继续注册，但版本事实保持未知。排空协议尚未完整接通时，状态明确为 `supported=false`、`drained=false`；
+`claiming`、`pendingWrites` 和 `processing` 是当前 API 进程实测值，不冒充跨进程或数据库未终态总数；
+Ops 不能根据空队列、WebSocket 关闭或本地处理数为零启动 Judge 升级。
 
+协商 `result_persisted_ack_v1` 后，Main 仅在六类结果所属原领取完成数据库终态或受控重排写入后，
+向同一认证连接回 `result_persisted_ack`，绑定任务类型、ID、attempt、fence、Home、连接与启动身份。
+过期结果、所有权丢失或写库异常不发确认；写库异常关闭连接触发既有租约恢复。
+该回执证明单个结果的持久化，不证明服务端所有未终态任务归零，仍不能单独宣布排空。
 
 Judge 执行代码、运行测试、checker-includes、go-judge Dockerfile 和节点安装归属 [carits/oi-manager-judge](https://github.com/carits/oi-manager-judge)。主仓库不再包含 apps/judge；Web、Server、Prisma、Scheduler/Executor、WS Server、任务租约和测试数据事实继续由本仓库维护，不再额外拆分。
 

@@ -36,7 +36,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 Actions artifact 上传失败时，同一 `release-package` job 才可在已启用不可变发布的仓库中，将已验证的准确包发布为 GitHub Release 资产；此 job 独有 `contents:write`，回退失败仍使整个 job 失败。Release 资产使用独立来源证明和 ID，不复用 Actions artifact 身份。
 
-Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；文档归属已登记。release-contracts/tests/package 是准确制品的三个固定门禁，不能用其它 workflow 的绿勾或跳过的 job 替代。它们只生成制品，不调用生产 SSH 或业务初始化。当前分支尚未运行这些命令；具体包布局、依赖、范围和待验收边界见 [部署文档](../operations/DEPLOYMENT.md#ops-准确制品-ci源码新增尚未运行)。用户指定源码完成后统一测试，本批继续遵守。
+Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；文档归属已登记。release-contracts/tests/package 是准确制品的三个固定门禁，不能用其它 workflow 的绿勾或跳过的 job 替代。release-tests 还须在独立空库执行冻结 Baseline 与后续迁移，核对最终版本 `20261011050000_numeric_resource_id_cutover`；失败时不得生成可用生产制品。这些 job 只在 CI 中生成制品，不调用生产 SSH 或业务初始化。具体包布局、依赖和前置条件见 [部署文档](../operations/DEPLOYMENT.md#ops-准确制品-ci源码新增尚未运行)。
 
 | 命令 | 用途 |
 |------|------|
@@ -291,3 +291,5 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 用户要求先写完再统一测试，本批不运行 architecture:progress、类型检查、构建、测试或其它门禁。生成的 architecture-progress.json 原样保留，不手工改数字；统一验证阶段生成当前库存并执行 docs:impact-check、docs:check、架构/语言与相关运行测试后才能宣称可提交、合并或发布。原历史部署与测试不覆盖本批源码。
 Documentation CI 必须在运行 `docs:check` 前按锁文件安装工作区依赖；该检查会读取 Web 的 TypeScript 包，
 仅安装 pnpm 本身不能替代依赖安装。
+Ops 与 Judge 的本机维护契约归属 `judge_submission`，详见 `docs/architecture/JUDGE_AND_SUBMISSIONS.md`；
+新增契约文件须同步更新 `docs/documentation-ownership.json` 并运行文档影响检查。

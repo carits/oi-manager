@@ -64,10 +64,29 @@ jobs:
       - run: pnpm --filter @oi-manager/contracts build && pnpm --filter @oi-manager/shared build
       - run: pnpm --filter @carits/oi-manager-judge-protocol build
       - run: pnpm build
+      - name: Verify current schema from an isolated empty database
+        run: |
+          PGPASSWORD=isolated-ci-only createdb -h 127.0.0.1 -U oi oi_manager_ops_bootstrap
+          DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap:check
+          DATABASE_URL='postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public' pnpm db:bootstrap
+          test "$(PGPASSWORD=isolated-ci-only psql -h 127.0.0.1 -U oi -d oi_manager_ops_bootstrap -tAc 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY finished_at DESC, migration_name DESC LIMIT 1')" = '20261011050000_numeric_resource_id_cutover'
+      - name: Verify initial admin is one-time on the isolated database
+        env:
+          DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ops_bootstrap?schema=public
+          OI_EXPECTED_DATABASE: oi_manager_ops_bootstrap
+          OI_INITIAL_ADMIN_USERNAME: admin
+          OI_INITIAL_ADMIN_PASSWORD: ci-isolated-admin-password-never-for-production
+        run: |
+          pnpm --filter server exec tsx scripts/bootstrap-initial-admin.ts --apply
+          test "$(PGPASSWORD=isolated-ci-only psql -h 127.0.0.1 -U oi -d oi_manager_ops_bootstrap -tAc "SELECT count(*) FROM \"User\" WHERE username='admin' AND role='super_admin'")" = '1'
+          if pnpm --filter server exec tsx scripts/bootstrap-initial-admin.ts --apply; then
+            echo 'Initial admin replay unexpectedly succeeded' >&2
+            exit 1
+          fi
       - name: 只初始化 CI 隔离测试 schema
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - run: pnpm --filter @carits/oi-manager-judge-protocol test
-      - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts
+      - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts tests/ops-judge-contract.test.ts
       - run: pnpm --filter web exec vitest run src/app/ops-version/runtime-identity.test.ts
   release-package:
     name: release-package
