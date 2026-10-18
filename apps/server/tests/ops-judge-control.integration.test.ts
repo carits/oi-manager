@@ -147,6 +147,17 @@ describe.skipIf(!isolated)('Judge Ops 持久接单门（隔离 PostgreSQL）', (
       const drained = await getJudgeOpsFacts(request)
       expect(drained).toMatchObject({ supported: true, drained: true, stoppedReceivingConfirmed: true,
         serverNonterminal: 0, connectionId, processBootId: bootId, releaseId })
+      const pendingRunId = crypto.randomUUID()
+      await db.candidateEvaluationRun.create({ data: { id: pendingRunId, candidateId: pendingRunId,
+        problemId: pendingRunId, stage: 'evaluate', status: 'running', judgeId } })
+      const waitingWriteback = await getJudgeOpsFacts({ action: 'judge.status', judgeId,
+        allowedPeerJudgeIds: [peerId] })
+      expect(waitingWriteback).toMatchObject({ drained: false, serverNonterminal: 1,
+        serverNonterminalByType: { candidate_evaluation: 1 } })
+      await expect(getJudgeOpsFacts({ action: 'judge.resume', judgeId, allowedPeerJudgeIds: [],
+        generation: drained.generation!, expectedReleaseId: releaseId }))
+        .rejects.toThrow('JUDGE_RESUME_PROOF_INCOMPLETE')
+      await db.candidateEvaluationRun.update({ where: { id: pendingRunId }, data: { status: 'completed' } })
       await expect(getJudgeOpsFacts({ action: 'judge.resume', judgeId, allowedPeerJudgeIds: [],
         generation: crypto.randomUUID(), expectedReleaseId: releaseId }))
         .rejects.toThrow('JUDGE_RESUME_PROOF_INCOMPLETE')
