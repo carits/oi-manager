@@ -741,9 +741,9 @@ export async function getBlogPost(user: JwtPayload, postId: number) {
   return postDto(post, post.authorUserId === user.userId)
 }
 
-export async function getPublicBlogPost(user: JwtPayload | undefined, postId: number) {
+export async function getPublicBlogPost(user: JwtPayload | undefined, postId: string) {
   const post = await prisma.blogPost.findFirst({
-    where: { id: postId },
+    where: /^\d+$/.test(postId) ? { id: Number(postId) } : { slug: postId },
     include: postInclude,
   })
   if (!post || !await canReadPost(user, post, true)) fail(404, 'BLOG_NOT_FOUND', '博客不存在')

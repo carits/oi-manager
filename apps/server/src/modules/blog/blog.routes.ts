@@ -104,7 +104,7 @@ blogRouter.get('/blog-discovery', optionalAuthenticate, publicEndpoint(async req
 }))
 blogRouter.get('/blog-discovery/:id', optionalAuthenticate, asyncHandler(async (req: AuthRequest, res: Response) => {
   try {
-    return sendContractData(res, BlogDiscoveryContracts.detail, await getPublicBlogPost(req.user, numericParam(req.params.id, 'id')))
+    return sendContractData(res, BlogDiscoveryContracts.detail, await getPublicBlogPost(req.user, req.params.id))
   } catch (error) {
     if (sendContractError(error, res)) return
     if (error instanceof BlogDomainError) {

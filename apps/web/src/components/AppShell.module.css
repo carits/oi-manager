@@ -1,4 +1,4 @@
-.shell { --expanded-sidebar-width: min(var(--shell-sidebar-width), calc(100vw - var(--space-6))); --collapsed-sidebar-width: 64px; --active-sidebar-width: var(--expanded-sidebar-width); min-height: 100vh; overflow-x: clip; background: var(--bg-page); }
+.shell { --expanded-sidebar-width: min(var(--shell-sidebar-width), calc(100vw - var(--space-6))); --collapsed-sidebar-width: 0px; --active-sidebar-width: var(--expanded-sidebar-width); min-height: 100vh; overflow-x: clip; background: var(--bg-page); }
 .header { position: sticky; top: 0; z-index: 100; height: var(--shell-header-height); background: var(--bg-card); border-bottom: 1px solid var(--border); }
 .headerInner { width: 100%; height: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: 0 var(--space-6); margin: 0 auto; }
 .headerStart, .headerEnd { display: flex; align-items: center; min-width: 0; }
@@ -87,6 +87,7 @@
 @media (min-width: 1100px) {
   .shell[data-desktop-sidebar='collapsed'] { --active-sidebar-width: var(--collapsed-sidebar-width); }
   .sidebar { visibility: visible; pointer-events: auto; box-shadow: none; transform: translateX(0); }
+  .shell[data-desktop-sidebar='collapsed'] .sidebar { visibility: hidden; pointer-events: none; border: 0; }
   .sidebarHeader { display: none; }
   .main { margin-left: var(--active-sidebar-width); }
   .shell[data-navigation-motion='true'] .sidebar { transition: width var(--transition); }

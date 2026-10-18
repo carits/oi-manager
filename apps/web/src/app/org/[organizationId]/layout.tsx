@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { redirect } from 'next/navigation'
 import { RoleLayout } from '@/components/RoleLayout'
 import { validOrganizationContextId } from '@/lib/serverRequestContext'
 
@@ -11,6 +12,7 @@ export default async function OrgLayout({
 }) {
   const { organizationId } = await params
   const validatedOrganizationId = validOrganizationContextId(organizationId)
+  if (!validatedOrganizationId) redirect('/identity?organizationUnavailable=1')
   return (
     <RoleLayout
       allowedRoles={['student', 'teacher', 'school_principal']}

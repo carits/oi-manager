@@ -19,6 +19,15 @@ function isInternalTarget(href: string, origin: string) {
   return target.origin === origin && !target.pathname.startsWith('/api/') && !/\.(csv|xlsx|zip|pdf)$/i.test(target.pathname)
 }
 
+async function openAuditSource(page: import('@playwright/test').Page, source: string) {
+  try {
+    await page.goto(source, { waitUntil: 'domcontentloaded' })
+  } catch (error) {
+    if (!String(error).includes('NS_BINDING_ABORTED')) throw error
+    await page.goto(source, { waitUntil: 'domcontentloaded' })
+  }
+}
+
 test.describe('全站可见链接真实点击巡检 @smoke', () => {
   for (const entry of entries) {
     test(`${entry.role} 从模块页实际点击所有发现的内部链接`, async ({ browser }, testInfo) => {
@@ -33,7 +42,7 @@ test.describe('全站可见链接真实点击巡检 @smoke', () => {
       const inspectLinks = async (source: string, followDetailLinks: boolean) => {
         const sourceAudit = watchPage(page)
         await test.step(`${entry.role} 打开 ${source}`, async () => {
-          await page.goto(source)
+          await openAuditSource(page, source)
           await waitForPageReady(page)
           await assertPageHealth(page, sourceAudit, { checkAccessibility: false })
         })
@@ -52,7 +61,7 @@ test.describe('全站可见链接真实点击巡检 @smoke', () => {
           visitedTargets.add(destination)
 
           await test.step(`${source} 点击 ${link.label || link.href}`, async () => {
-            await page.goto(source)
+            await openAuditSource(page, source)
             await waitForPageReady(page)
             const clickAudit = watchPage(page)
             const anchor = page.locator(`a[href="${link.href}"]:visible`).first()

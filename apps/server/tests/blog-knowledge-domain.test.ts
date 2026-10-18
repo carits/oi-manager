@@ -84,6 +84,9 @@ describe('V1 Blog / Knowledge Publishing Domain', () => {
     const publicRead = await client(reader).get(`/api/blogs/${postId}`)
     expect(publicRead.status).toBe(200)
     expect(publicRead.body.data.draft).toBeUndefined()
+    const discoveryBySlug = await request(app).get(`/api/blog-discovery/${created.body.data.slug}`)
+    expect(discoveryBySlug.status).toBe(200)
+    expect(discoveryBySlug.body.data.id).toBe(postId)
 
     const related = await client(reader).get(`/api/problems/${problem.id}/blogs`)
     expect(related.status).toBe(200)

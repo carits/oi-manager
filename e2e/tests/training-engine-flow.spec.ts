@@ -94,6 +94,7 @@ test.describe('Training stage container @smoke', () => {
     const resolved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/problem-selection/resolve')
     await editor.getByRole('textbox', { name: '第 1 题题号', exact: true }).fill('E2E-1000')
     await expect((await resolved).ok()).toBe(true)
+    await expect(editor.getByText('carits · E2E-1000')).toBeVisible()
 
     const createRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions')
     await dialog.getByRole('button', { name: '保存并开始' }).click()

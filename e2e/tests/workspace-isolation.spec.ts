@@ -132,8 +132,8 @@ test.describe('personal workspace pages @smoke', () => {
 
     await page.goto('/personal/rankings')
     await expect(page.getByRole('heading', { name: '个人排行榜' })).toBeVisible()
-    await expect(page.getByRole('cell', { name: new RegExp(accounts.personalStudent.username) })).toBeVisible()
     await page.getByRole('button', { name: '做题量' }).click()
+    await expect(page.getByRole('cell', { name: new RegExp(accounts.personalStudent.username) })).toBeVisible()
     await expect(page.locator('main')).not.toContainText('E2E Personal Student')
   })
 

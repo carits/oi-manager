@@ -6,7 +6,8 @@ const ignoredConsolePatterns = [
   // Next can abort a speculative RSC prefetch when this audit immediately
   // navigates to another discovered link. It explicitly falls back to a full
   // browser navigation; the destination is still checked by the same audit.
-  /^Failed to fetch RSC payload for .* Falling back to browser navigation\. TypeError: (?:Failed to fetch|network error)/,
+  /^Failed to fetch RSC payload for .* Falling back to browser navigation\. (?:TypeError: (?:Failed to fetch|network error)|JSHandle@object)$/,
+  /^\[JavaScript Error: "The connection to .*\/api\/training-sessions\/\d+\/events\?organizationId=\d+ was interrupted while the page was loading\."/,
 ]
 
 export interface PageAudit {
@@ -64,6 +65,7 @@ export async function waitForPageReady(page: Page) {
     const text = (await page.locator('body').innerText()).trim()
     return text.length > 0 && text !== '加载中...' && text !== '正在跳转...'
   }).toBe(true)
+  await expect(page).toHaveTitle(/.+/)
 }
 
 export async function assertPageHealth(

@@ -144,9 +144,9 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const navigationLabel = `${isPersonal ? '个人' : roleName}主导航`
   const navigationOpen = isPersistentSidebar === false ? drawerOpen : desktopSidebarExpanded
   const navigationMode = isPersistentSidebar === null ? 'pending' : isPersistentSidebar ? (desktopSidebarExpanded ? 'expanded' : 'collapsed') : (drawerOpen ? 'drawer' : 'closed')
-  const sidebarHidden = isPersistentSidebar === false ? !drawerOpen : false
-  const compactWorkspaceSwitcher = isPersistentSidebar !== false && !desktopSidebarExpanded
-  const navigationToggleLabel = isPersistentSidebar === false ? (drawerOpen ? '关闭导航' : '显示导航') : (desktopSidebarExpanded ? '收起导航' : '展开导航')
+  const sidebarHidden = isPersistentSidebar === false ? !drawerOpen : !desktopSidebarExpanded
+  const compactWorkspaceSwitcher = false
+  const navigationToggleLabel = isPersistentSidebar === false ? (drawerOpen ? '关闭导航' : '显示导航') : (desktopSidebarExpanded ? '收起导航' : '显示导航')
   const setNavigationOpen = (open: boolean) => {
     setNavigationMotion(true)
     if (window.matchMedia('(min-width: 1100px)').matches) {

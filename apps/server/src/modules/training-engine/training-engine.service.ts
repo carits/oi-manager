@@ -1156,13 +1156,15 @@ export async function executeTrainingStageCommand(userId: number, sessionId: num
 export async function executeTrainingFocusCommand(userId: number, sessionId: number, body: any) {
   const session = await assertManage(userId, sessionId)
   const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
-  if (!stage || stage.id !== body.stageId || !['RUNNING', 'PAUSED'].includes(stage.lifecycle)) {
+  const stageId = Number(body.stageId)
+  const targetGroupId = body.targetId == null ? null : Number(body.targetId)
+  if (!stage || stage.id !== stageId || !['RUNNING', 'PAUSED'].includes(stage.lifecycle)) {
     throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_ACTIVE', '只能操作当前运行中或暂停中的阶段')
   }
   const activeGroups = stage.Groups.filter(item => item.status === 'active')
   const targetGroups = body.targetType === 'ALL'
     ? activeGroups
-    : activeGroups.filter(item => item.id === body.targetId)
+    : activeGroups.filter(item => item.id === targetGroupId)
   if (!targetGroups.length) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '目标分组不存在')
   const sessionProblemId = body.sessionProblemId ? Number(body.sessionProblemId) : null
   if (body.type === 'FOCUS_PROBLEM') {
@@ -1171,7 +1173,7 @@ export async function executeTrainingFocusCommand(userId: number, sessionId: num
       activeGroups.map(group => group.id),
       stage.Assignments,
       body.targetType,
-      body.targetId,
+      targetGroupId,
     )
     if (!allowedProblemIds.includes(sessionProblemId)) {
       throw new TrainingEngineError(422, 'TRAINING_FOCUS_PROBLEM_NOT_SHARED', body.targetType === 'ALL'
