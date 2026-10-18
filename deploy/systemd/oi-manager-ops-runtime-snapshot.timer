@@ -1,0 +1,12 @@
+[Unit]
+Description=Export OI Manager runtime metrics every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Persistent=true
+Unit=oi-manager-ops-runtime-snapshot.service
+
+[Install]
+WantedBy=timers.target

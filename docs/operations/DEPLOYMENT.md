@@ -26,6 +26,14 @@ systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。�
 
 正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
 
+## 浏览器故障接入监控平台
+
+React 路由和应用外壳错误边界调用现有 `/api/telemetry/client-errors`，服务端只记录脱敏指纹、路由和构建标识，不记录原始堆栈。活动 API 的五分钟指标窗口包含 `client_telemetry` 事件。
+
+本机 `oi-manager-ops-runtime-snapshot.timer` 每分钟将活动 API 槽的指标转换为运维平台采集器支持的 `runtime.json`；`errorCount` 包含 API 5xx 与浏览器错误数量。读取活动槽时以 Router 指针及对应 systemd 工作目录为准，不把候选槽误报为正式服务。快照位于 `/var/lib/oi-manager-node/ops-snapshots`，只含聚合数值；数据过期时标记 `stale`，不伪报健康。采集器的 `snapshotRoot` 指向该目录后，通过现有受限本机隧道向运维平台上报，不配置邮件或其他外部收件通道。
+
+安装时先以 `ecs-user` 创建快照目录，再安装 `deploy/systemd/oi-manager-ops-runtime-snapshot.{service,timer}` 并启用 Timer；采集器配置变更前保留原文件，设置 `snapshotRoot` 后重启 `oi-manager-agent.service`。每次切换发布根目录时同步更新导出 Service 的脚本路径。验收必须检查快照 `source=runtime`、采集器没有拒收日志，并从运维平台读回该节点的 runtime 来源；仅 HTTP 202 或本地日志不能证明平台已收到。平台侧告警规则与通知渠道由运维平台配置，本导出器不直接发送告警。
+
 ## 服务拓扑
 
 ```text
