@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { validOrganizationContextId } from '@/lib/serverRequestContext'
 import {
   buildContentSecurityPolicy,
   contentSecurityPolicyHeader,
@@ -35,6 +36,13 @@ function applyResponseSecurity(
 
 export function middleware(request: NextRequest) {
   const security = createRequestSecurity(request)
+  const organizationId = request.nextUrl.pathname.match(/^\/org\/([^/]+)(?:\/|$)/)?.[1]
+  if (organizationId && !validOrganizationContextId(organizationId)) {
+    return applyResponseSecurity(
+      NextResponse.redirect(new URL('/identity?organizationUnavailable=1', request.url)),
+      security,
+    )
+  }
   const legacy = request.nextUrl.pathname.match(/^\/(teacher|student)(?:\/|$)/)
   if (legacy) {
     return applyResponseSecurity(

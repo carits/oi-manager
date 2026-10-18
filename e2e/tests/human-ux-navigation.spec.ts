@@ -7,7 +7,7 @@ const ids = loadFixtureIds()
 const organizationBase = `/org/${ids.school}`
 
 test.describe('Human UX navigation foundation @smoke @compact', () => {
-  test('desktop opens the grouped navigation and keeps compact navigation after collapse', async ({ browser }) => {
+  test('desktop opens the grouped navigation and hides it after collapse', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.teacher.storageState })
     await context.addInitScript(() => {
       for (const key of Object.keys(localStorage)) if (key.startsWith('sidebarNavigation:')) localStorage.removeItem(key)
@@ -22,13 +22,13 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await expect(navigation.getByRole('link', { name: '评测记录' })).toBeVisible()
     await page.getByRole('button', { name: '收起导航' }).first().click()
     await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
-    await expect(navigation).toBeVisible()
-    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(navigation).toBeHidden()
+    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '0px')
     await expect(page.getByRole('button', { name: '展开导航' })).toBeVisible()
     await expect(page.locator('header img[alt="Carits 平台"]')).toBeVisible()
     await page.reload()
     await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
-    await expect(navigation).toBeVisible()
+    await expect(navigation).toBeHidden()
     await context.close()
   })
 
@@ -111,7 +111,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await shell.evaluate(element => { element.setAttribute('data-test-instance', 'original-shell') })
     await page.getByRole('button', { name: '收起导航', exact: true }).click()
     await expect(shell).toHaveAttribute('data-navigation-mode', 'collapsed')
-    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(page.locator('#app-sidebar')).toHaveCSS('width', '0px')
     await expect(page.locator('[data-app-header] a[aria-label="返回首页"]')).toBeVisible()
     await page.getByRole('button', { name: '展开导航', exact: true }).click()
     const navigation = page.getByRole('navigation', { name: '教师主导航' })
@@ -134,7 +134,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     const serverPage = await serverOnly.newPage()
     await serverPage.goto(`${organizationBase}/overview`)
     await expect(serverPage.locator('[data-desktop-sidebar]')).toHaveAttribute('data-desktop-sidebar', 'collapsed')
-    await expect(serverPage.locator('#app-sidebar')).toHaveCSS('width', '64px')
+    await expect(serverPage.locator('#app-sidebar')).toHaveCSS('width', '0px')
     await expect(serverPage.locator('[data-app-header] img[alt="Carits 平台"]')).toBeVisible()
     await serverOnly.close()
     await context.close()

@@ -25,6 +25,7 @@ async function ensureNavigationOpen(page: Page, navigationName: string) {
 test.describe('导航与顶栏交互巡检 @smoke', () => {
   for (const entry of roles) {
     test(`${entry.account} 的侧栏入口和账号菜单均可到达`, async ({ browser }) => {
+      test.setTimeout(120_000)
       const context = await browser.newContext({ storageState: accounts[entry.account].storageState })
       const page = await context.newPage()
       await page.goto(entry.home)

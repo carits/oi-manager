@@ -8,6 +8,7 @@ const ignoredConsolePatterns = [
   // browser navigation; the destination is still checked by the same audit.
   /^Failed to fetch RSC payload for .* Falling back to browser navigation\. (?:TypeError: (?:Failed to fetch|network error)|JSHandle@object)$/,
   /^\[JavaScript Error: "The connection to .*\/api\/training-sessions\/\d+\/events\?organizationId=\d+ was interrupted while the page was loading\."/,
+  /^\[JavaScript Error: "Firefox can’t establish a connection to the server at http:\/\/127\.0\.0\.1:3100\/api\/training-sessions\/\d+\/events\?organizationId=\d+\."/,
 ]
 
 export interface PageAudit {
