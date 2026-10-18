@@ -1,5 +1,7 @@
 'use client'
+import { useEffect } from 'react'
 import { Button } from '@/components/ui/Button'
+import { reportClientError } from '@/features/telemetry'
 import unifiedStyles from './global-error.unified.module.css'
 
 export default function GlobalError({
@@ -9,6 +11,19 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  useEffect(() => {
+    console.error('Application shell failed', error)
+    void reportClientError({
+      type: 'error',
+      message: 'Application shell failed',
+      stack: error.stack?.slice(0, 8000),
+      route: window.location.pathname.slice(0, 500),
+      source: 'react_global_boundary',
+    }).catch(() => {
+      // 应用外壳异常时，上报失败也不能再次触发错误边界。
+    })
+  }, [error])
+
   return (
     <html lang="zh-CN">
       <body>
