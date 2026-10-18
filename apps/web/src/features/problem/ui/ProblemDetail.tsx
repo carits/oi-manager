@@ -9,6 +9,7 @@ import collisionStyles from './ProblemDetail.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemDetail.unified.module.css'
 import { Button } from '@/components/ui/Button'
+import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -189,7 +190,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [statementRefreshKey, setStatementRefreshKey] = useState(0)
   const selectedStatementId = officialStatementAiId(visibleStatement, problem?.statements || [])
   const [selectedSolutionId, setSelectedSolutionId] = useState<string | null>(null)
-  const [hasVisitedAttachments, setHasVisitedAttachments] = useState(false)
   const [showTranslateModal, setShowTranslateModal] = useState(false)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -552,6 +552,19 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
       return localLanguages
     }
   })()
+  const canViewContributions = Boolean(problem.hack && (problem.permissions.canSubmit || canModify()))
+  const contentTabs: TabItem<TabType>[] = [
+    { value: 'statement', label: '题目' },
+    { value: 'records', label: '提交记录' },
+    { value: 'solution', label: '题解' },
+    { value: 'attachments', label: '附件', count: attachments.length || undefined },
+    { value: 'knowledge', label: '相关知识文章' },
+    ...(canViewContributions ? [{
+      value: 'hack' as const,
+      label: problem.hack?.enabled ? '贡献数据与 Hack' : '贡献数据',
+      count: problem.hack?.acceptedCount || undefined,
+    }] : []),
+  ]
 
   return (
     <div className={unifiedStyles.u2}>
@@ -603,46 +616,22 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           )}
         </div>
 
-        {/* Tab 切换 */}
+        {/* 内容标签与题面操作 */}
         <div className={unifiedStyles.u17}>
           <div className={unifiedStyles.u11}>
-            <Button variant="ghost"
-              onClick={() => handleTabChange('statement')}
-              className={unifiedStyles.tabButton} aria-current={activeTab === 'statement' ? 'page' : undefined}
-            >
-              题目
-            </Button>
-            <Button variant="ghost"
-              onClick={() => handleTabChange('solution')}
-              className={unifiedStyles.tabButton} aria-current={activeTab === 'solution' ? 'page' : undefined}
-            >
-              题解
-            </Button>
-            <Button variant="ghost"
-              onClick={() => handleTabChange('records')}
-              className={unifiedStyles.tabButton} aria-current={activeTab === 'records' ? 'page' : undefined}
-            >
-              提交记录
-            </Button>
-            <ActionMenu
-              label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
-              items={[
-                { key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } },
-                { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
-                { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
-                ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `贡献数据与 Hack${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '贡献数据', onSelect: () => handleTabChange('hack') }] : []),
-              ]}
-            />
+            <Tabs items={contentTabs} value={activeTab} onChange={handleTabChange} label="题目内容" />
           </div>
-
-          {/* 思路记录按钮 */}
-          <Button variant="ghost"
-            onClick={() => router.push(`${pathPrefix}/problems/${problemId}/note`)}
-            className={unifiedStyles.u19}
-          >
-            写思路
-          </Button>
+          <div className={unifiedStyles.tabActions}>
+            {activeTab === 'statement' && (
+              <Button variant="ghost" onClick={() => setStatementManagerOpen(true)}>管理题面</Button>
+            )}
+            <Button variant="ghost"
+              onClick={() => router.push(`${pathPrefix}/problems/${problemId}/note`)}
+              className={unifiedStyles.u19}
+            >
+              写思路
+            </Button>
+          </div>
         </div>
 
         {/* 内容区域 + AI侧边栏 */}

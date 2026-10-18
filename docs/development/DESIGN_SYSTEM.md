@@ -1,11 +1,18 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-03
+last_verified: 2026-10-19
 source_of_truth: apps/web/src/styles/globals.css and UI components
 ---
 
 # 设计系统
+
+## 2026-10-19 题目内容标签
+
+题目详情的高频内容直接使用共享标签组件：题目、提交记录、题解、附件、相关知识文章，
+以及有权限时的贡献数据与 Hack。内容标签不得藏进“更多”菜单；管理题面、写思路等动作
+与内容分区分开。标签保留当前工作区 URL 和可分享的查询参数；窄屏允许标签横向滚动，
+不压缩为只有图标的导航。
 
 ## 2026-10-03 用户语言与诊断边界
 

@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-17
+last_verified: 2026-10-19
 source_of_truth: apps/web/src
 ---
 
@@ -124,7 +124,9 @@ Feature Slice。路由和跨域组件只能从 `@/features/<feature>` 根入口�
 普通题目、比赛与训练共享 `ProblemReadingSurface`：仅在两个以上可访问题面时显示
 140×32px 的左对齐选择器，零或单版本直接阅读；已有权限允许的“编辑题面”与选择器同处工具栏。
 所有场景不保留常驻版本侧栏。普通题目的题面管理按需打开，规则见
-[题目领域文档](../architecture/modules/PROBLEMS_AND_OJ.md)。比赛、训练只展示其 API 允许的活动版本，
+[题目领域文档](../architecture/modules/PROBLEMS_AND_OJ.md)。题目详情直接展示题目、提交记录、题解、
+附件和相关文章等内容标签；贡献数据与 Hack 只在有权限时展示。标签使用共享组件并保留 URL 查询状态，
+管理题面和写思路仍是独立操作，不进入内容标签。比赛、训练只展示其 API 允许的活动版本，
 不因此读取个人或公开题面列表；比赛专用正文、训练冻结快照和文件鉴权保持不变。
 
 比赛、训练和作业的基础编辑弹窗只管理活动元数据、题目顺序、别名和分值。活动页面不提供
