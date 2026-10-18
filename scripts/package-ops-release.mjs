@@ -26,6 +26,15 @@ async function inventory(dir,prefix='',budget={entries:0,bytes:0}){
   return rows.sort((a,b)=>a.path.localeCompare(b.path,'en'))
 }
 const manifestComponents=[]
+async function assertFrozenDependencies(app,deployment){
+  const source=JSON.parse(await readFile(join('apps',app,'package.json'),'utf8'))
+  for(const name of Object.keys(source.dependencies??{})){
+    const location=join('node_modules',name,'package.json')
+    const built=JSON.parse(await readFile(join('apps',app,location),'utf8'))
+    const packaged=JSON.parse(await readFile(join(deployment,location),'utf8'))
+    if(built.version!==packaged.version)throw new Error(`部署依赖偏离冻结安装: ${app}/${name}`)
+  }
+}
 const migrationReview=JSON.parse(await readFile('deploy/ops-release-policy.json','utf8'))
 if(migrationReview.migrationByteNormalization!==undefined
   ||migrationReview.compatibility?.schemaMin!=='20261018060000_judge_drain_generation'
@@ -53,7 +62,8 @@ const bootstrapSql=execFileSync('pnpm',['--filter','server','exec','prisma','mig
 // Judge 已独立发布；主仓库只产出四个主服务组件，API 双槽分别安装同一准确包。
 for(const name of ['api','web','scheduler','executor']){
   const app=name==='web'?'web':'server',pkg=app
-  const deployment=join(output,`deploy-${name}`);execFileSync('pnpm',['--filter',pkg,'deploy','--legacy','--prod','--config.node-linker=hoisted',deployment],{stdio:'inherit'})
+  const deployment=join(output,`deploy-${name}`);execFileSync('pnpm',['--filter',pkg,'deploy','--prod','--frozen-lockfile','--config.inject-workspace-packages=true','--config.node-linker=hoisted',deployment],{stdio:'inherit'})
+  await assertFrozenDependencies(app,deployment)
   const stage=join(output,`runtime-${name}`),appRoot=join(stage,'apps',app);await mkdir(appRoot,{recursive:true})
   await copyHoistedDependencies(join(deployment,'node_modules'),join(appRoot,'node_modules'),deployment)
   await cp(join(deployment,'package.json'),join(appRoot,'package.json'))
