@@ -50,6 +50,7 @@ import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
 import { acquireProblemMutationLock, acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { judgeServerNonterminal } from '../modules/judge/application/judge-ops-nonterminal.service'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -107,23 +108,31 @@ function sendPersistedResultAck(ws: WebSocket, connection: JudgeConnection,
   ws.send(JSON.stringify({ type: 'result_persisted_ack', payload: ack }))
 }
 
-/** Ops 只读事实。排空协议未建立前明确标为 unsupported，绝不把空的本地 Map 当成已排空。 */
+/** Ops 只读事实。六类未终态从业务数据库读取；本机握手未接入前保持 unsupported。 */
 export async function getJudgeOpsFacts(request: OpsJudgeRequest): Promise<OpsJudgeFacts> {
   if (request.action !== 'judge.status') throw new Error('JUDGE_CONTROL_UNSUPPORTED')
   const connection = [...judges.values()].find(candidate => candidate.judgeId === request.judgeId)
-  const node = await prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
-    select: { enabled: true, connected: true, draining: true, connectionId: true } })
+  const [node, nonterminal] = await Promise.all([
+    prisma.judgeNode.findUnique({ where: { judgeId: request.judgeId },
+      select: { enabled: true, connected: true, draining: true, drainGeneration: true, connectionId: true,
+        effectiveJudgeSlots: true } }),
+    judgeServerNonterminal(prisma, request.judgeId),
+  ])
   const connected = Boolean(connection && connection.ws.readyState === WebSocket.OPEN
     && node?.enabled && node.connected && node.connectionId === connection.replicaConnectionId)
   return {
-    judgeId: request.judgeId, generation: null, supported: false,
+    schemaVersion: 2, judgeId: request.judgeId, generation: node?.drainGeneration ?? null, supported: false,
     accepting: Boolean(connected && acceptingJudgeTasks && !node?.draining && connection?.consumer?.consuming),
     claiming: judgeClaims.get(request.judgeId) ?? 0,
     pendingWrites: judgeResultWrites.get(request.judgeId) ?? 0,
     processing: connection?.consumer?.processing.size ?? 0,
-    connected, stoppedReceivingConfirmed: false, drained: false,
+    serverNonterminal: nonterminal.total, serverNonterminalByType: nonterminal.byType, localProbe: null,
+    connected, connectionId: connected ? connection?.replicaConnectionId ?? null : null,
+    processBootId: connected ? connection?.processBootId ?? null : null,
+    stoppedReceivingConfirmed: false, drained: false,
     releaseId: connected ? connection?.releaseId ?? null : null,
-    remainingSlots: 0, observedAt: new Date().toISOString(),
+    remainingSlots: connected ? Math.max(0, (node?.effectiveJudgeSlots ?? 0) - nonterminal.total) : 0,
+    observedAt: new Date().toISOString(),
   }
 }
 

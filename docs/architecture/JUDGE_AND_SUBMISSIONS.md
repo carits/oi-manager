@@ -481,7 +481,7 @@ Main 只对原任务、attempt、fence、Home 和连接身份匹配且业务数�
 未终态任务对账仍需独立完成。
 Ops 的 Main 只读状态通过可选的 `OPS_JUDGE_CONTROL_SOCKET` 私有 Unix socket 回报，不暴露公网 HTTP。
 `judge.status` 以当前 API 槽实际认证的连接、数据库中的连接身份和 Judge 启动时登记的 `releaseId` 为依据。
-旧节点可继续注册，但版本事实保持未知。排空协议尚未完整接通时，状态明确为 `supported=false`、`drained=false`；
+旧节点可继续注册，但版本事实保持未知。排空协议尚未完整接通时，状态明确为 `supported=false`、`drained=false`；v2 持久代次、六类未终态统计与未知本机 probe 的具体约束见 [Judge 排空事实 v2](../operations/JUDGE_DRAIN_V2.md)。
 `claiming`、`pendingWrites` 和 `processing` 是当前 API 进程实测值，不冒充跨进程或数据库未终态总数；
 Ops 不能根据空队列、WebSocket 关闭或本地处理数为零启动 Judge 升级。
 
