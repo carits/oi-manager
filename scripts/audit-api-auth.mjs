@@ -86,7 +86,7 @@ const routeFiles = walk(serverRoot).filter(file => {
 // integration tests so moving bootstrap code cannot silently weaken the audit.
 const applicationSource = fs.readFileSync(path.join(serverRoot, 'app.ts'), 'utf8')
 const protectedMounts = new Set(
-  [...applicationSource.matchAll(/app\.use\(\s*(['"])[^'"]+\1\s*,\s*authenticate\s*,\s*([A-Za-z][A-Za-z0-9_]*)/g)]
+  [...applicationSource.matchAll(/(?:app\.use\(\s*|routeRegistry\.mount\(\s*app\s*,\s*)(['"])[^'"]+\1\s*,\s*authenticate\s*,\s*([A-Za-z][A-Za-z0-9_]*)/g)]
     .map(match => match[2]),
 )
 

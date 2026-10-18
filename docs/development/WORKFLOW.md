@@ -37,6 +37,8 @@ Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；
 
 2026-10-18 起 release-tests 的 Server 定向集包含 `tests/ops-api-routes.test.ts`，核对注册路由模板、动态参数不进入快照，以及完整五分钟窗口的状态和延迟桶。逐路由生产快照仍需按[部署文档](../operations/DEPLOYMENT.md#api-逐路由只读快照2026-10-18)单独安装本机定时器，并从 Ops 中心回读；CI 通过不代表 timer 已在主机启用。
 
+应用组合根通过 `routeRegistry.mount(app, ...)` 保留原 `app.use` 的中间件顺序；`audit-api-auth.mjs` 与 `audit-domain-boundaries.mjs` 同时识别这两个固定挂载形式。更换挂载形式时必须先证明 595 条路由的鉴权分类没有变化，再运行完整文档及架构门禁；静态审计不识别新形式时不能把受保护路由当作真实公开接口加入政策白名单。
+
 | 命令 | 用途 |
 |------|------|
 | `pnpm dev` | 构建 Contracts/Shared、生成 Prisma Client、检查 `3001/3002`，启动主工作区内部 HMR 与 Server，不启动独立 Judge |
