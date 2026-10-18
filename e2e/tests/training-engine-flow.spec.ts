@@ -98,7 +98,10 @@ test.describe('Training stage container @smoke', () => {
     await expect(dialog.getByText('1 道不同题目')).toBeVisible()
     await expect(dialog.getByText('请完成当前组中尚未解析的题目。')).toHaveCount(0)
 
-    const createRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions')
+    const createRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions').catch(async error => {
+      const alerts = await page.getByRole('alert').allInnerTexts()
+      throw new Error(error.message + '; 页面提示：' + alerts.join('；') + '; 表单：' + (await dialog.innerText()).slice(-800))
+    })
     await dialog.getByRole('button', { name: '保存并开始' }).click()
     const body = (await createRequest).postDataJSON()
     expect(body).not.toHaveProperty('sessionType')
@@ -331,6 +334,7 @@ test.describe('Training stage container @smoke', () => {
         sessionProblemId: null,
       },
     }))
+    await studentPage.getByRole('button', { name: 'A - 热身' }).click()
     await expect(studentPage.getByRole('heading', { name: '热身' })).toBeVisible()
     await studentPage.getByRole('button', { name: '提交代码' }).click()
     const restoredEditor = studentPage.getByRole('dialog', { name: '提交 · 热身' }).getByRole('textbox', { name: '提交源码' })

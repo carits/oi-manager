@@ -54,14 +54,15 @@ describe('human navigation productization', () => {
     expect(platformAdminNav.items.find(item => item.label === '知识广场')?.href).toBe('/platform-admin/knowledge')
     expect(superAdminNav.items.find(item => item.label === '知识广场')?.href).toBe('/admin/knowledge')
   })
-  it('keeps a usable compact desktop rail and a full mobile drawer', () => {
+  it('fully hides the collapsed desktop sidebar and keeps the mobile drawer', () => {
     const shell = fs.readFileSync(new URL('../components/AppShell.tsx', import.meta.url), 'utf8')
     const styles = fs.readFileSync(new URL('../components/AppShell.module.css', import.meta.url), 'utf8')
     expect(shell).toContain("matchMedia('(min-width: 1100px)')")
     expect(shell).toContain("'expanded' : 'collapsed'")
     expect(shell).toContain("'drawer' : 'closed'")
     expect(shell).toContain('compactWorkspaceSwitcher')
-    expect(styles).toContain('--collapsed-sidebar-width: 64px')
+    expect(styles).toContain('--collapsed-sidebar-width: 0px')
+    expect(styles).toContain(".shell[data-desktop-sidebar='collapsed'] .sidebar { visibility: hidden; pointer-events: none; border: 0; padding: 0; }")
     expect(styles).not.toContain('.sidebar:not(.sidebarOpen)')
     expect(styles).toContain('@media (min-width: 1100px)')
     const switcherStyles = fs.readFileSync(new URL('../features/workspace/ui/WorkspaceSwitcher.module.css', import.meta.url), 'utf8')

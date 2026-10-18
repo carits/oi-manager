@@ -63,6 +63,10 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   }
   await ensureInitialTestSetSlots(problemId, manager.userId)
   const owner = await loginAs(request, 'personalStudent')
+  const readinessResponse = await request.get('/api/problems/' + problemId + '/contribution-readiness', { headers: sessionCookie(owner) })
+  expect(readinessResponse.status(), await readinessResponse.text()).toBe(200)
+  const readiness = (await readinessResponse.json()).data
+  expect(readiness.canContribute, JSON.stringify(readiness.blockers)).toBe(true)
   const priorFixtures = await prisma.problem.findMany({ where: { title: { startsWith: '收尾验收 acm ' }, ownerId: manager.userId }, select: { id: true } })
   await prisma.problemDataGenerationJob.updateMany({ where: { createdBy: String(owner.userId), problemId: { in: priorFixtures.map(item => item.id) }, status: { in: ['queued', 'running', 'finalizing'] } }, data: { status: 'cancelled', finishedAt: new Date() } })
   const outsider = await loginAs(request, 'campusStudent')
