@@ -17,7 +17,7 @@ import subprocess
 
 
 RELEASES = Path('/opt/oi-manager/releases')
-OUTPUT = Path('/var/lib/oi-manager-node/telemetry/main-service-identities.json')
+OUTPUT = Path('/var/lib/oi-manager-node/verified/main-service-identities.json')
 SERVICES = (
     ('router', 'oi-manager-api-router.service', 'api'),
     ('scheduler', 'oi-manager-worker.service', 'scheduler'),
@@ -101,11 +101,14 @@ def one_service(name, unit, expected_component):
 def main():
     assert os.geteuid() == 0
     parent = OUTPUT.parent
+    base = parent.parent.lstat()
+    assert stat.S_ISDIR(base.st_mode) and not parent.parent.is_symlink()
+    assert base.st_uid == 0 and base.st_mode & 0o022 == 0
     info = parent.lstat()
     assert stat.S_ISDIR(info.st_mode) and not parent.is_symlink()
-    assert info.st_uid == pwd.getpwnam('oi-manager-read').pw_uid
+    assert info.st_uid == 0
     assert info.st_gid == grp.getgrnam('oi-manager-telemetry').gr_gid
-    assert info.st_mode & 0o022 == 0
+    assert info.st_mode & 0o777 == 0o750
     services = [one_service(*spec) for spec in SERVICES]
     payload = {'schemaVersion': 1, 'generatedAt': utc_now(), 'quality':
                'available' if all(item['state'] == 'loaded' for item in services) else 'partial',
@@ -115,7 +118,7 @@ def main():
     temp = parent / f'.main-service-identities.{os.getpid()}.tmp'
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
     try:
-        os.fchown(fd, info.st_uid, info.st_gid)
+        os.fchown(fd, 0, info.st_gid)
         os.write(fd, content)
         os.fsync(fd)
     finally:
