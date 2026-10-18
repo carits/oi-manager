@@ -15,6 +15,7 @@ import grp
 import stat
 import subprocess
 import time
+import urllib.request
 
 RAW = Path('/var/lib/oi-manager-runtime/metrics')
 OUTPUT = Path('/var/lib/oi-manager-node/telemetry')
@@ -58,6 +59,25 @@ def active(port):
     return result.returncode == 0
 
 
+def runtime_process(port):
+    unit = f'oi-manager-server@{port}.service'
+    pid = int(subprocess.check_output(['systemctl', 'show', unit,
+                                       '-p', 'MainPID', '--value'], text=True, timeout=3).strip())
+    assert pid > 0
+    with urllib.request.urlopen(f'http://127.0.0.1:{port}/api/readiness', timeout=3) as response:
+        assert response.status == 200
+        content = response.read(16_385)
+        assert len(content) <= 16_384
+        body = json.loads(content)
+    assert body['status'] == 'ready'
+    identity = body['runtime']
+    assert identity['identityStatus'] == 'loaded' and identity['state'] == 'running'
+    assert identity['pid'] == pid
+    assert int(subprocess.check_output(['systemctl', 'show', unit,
+                                        '-p', 'MainPID', '--value'], text=True, timeout=3).strip()) == pid
+    return identity
+
+
 def read_slot(port):
     catalog = safe_read(RAW / f'api-{port}-route-catalog.json')
     assert len(catalog['routes']) <= 1024
@@ -73,7 +93,11 @@ def read_slot(port):
     assert window['data']['registryDigest'] == catalog['registryDigest']
     assert window['data']['windowComplete'] is True
     assert len(window['data']['instances']) == 1
-    assert window['data']['instances'][0]['slot'] == SLOTS[port]
+    instance = window['data']['instances'][0]
+    assert instance['slot'] == SLOTS[port]
+    identity = runtime_process(port)
+    assert instance['bootId'] == identity['processBootId']
+    assert instance['releaseId'] == identity['releaseId']
     start = datetime.datetime.fromisoformat(window['windowStart'].replace('Z', '+00:00'))
     end = datetime.datetime.fromisoformat(window['windowEnd'].replace('Z', '+00:00'))
     assert (end - start).total_seconds() == 300
