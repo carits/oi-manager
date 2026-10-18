@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 
 test.describe('school problem library permissions @smoke', () => {
   test('teacher can use the school and platform library tabs', async ({ browser }) => {
@@ -46,7 +49,7 @@ test.describe('school problem library permissions @smoke', () => {
     await page.goto(`${organizationBase}/overview`)
     await expect(page.getByRole('link', { name: '题库', exact: true })).toHaveCount(0)
     await page.goto(`${organizationBase}/problems`)
-    await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/overview$`))
+    await expect(page.getByRole('heading', { name: '无法访问该页面' })).toBeVisible()
 
     await context.close()
   })

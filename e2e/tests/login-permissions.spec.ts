@@ -3,8 +3,8 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
-const secondaryOrganizationBase = '/org/org_school-secondary'
+const organizationBase = `/org/${ids.school}`
+const secondaryOrganizationBase = `/org/${ids.secondarySchool}`
 
 test.describe('login and permission boundaries @smoke @compact', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -32,7 +32,7 @@ test.describe('login and permission boundaries @smoke @compact', () => {
 
   test('anonymous protected route redirects to unified login', async ({ page }) => {
     await page.goto(`${organizationBase}/teams`)
-    await expect(page).toHaveURL(/\/login\?next=%2Forg%2Forg_school-default%2Fteams/)
+    await expect(page).toHaveURL(/\/login\?next=%2Forg%2F[0-9]+%2Fteams/)
   })
 })
 
@@ -84,19 +84,19 @@ test.describe('authenticated permission matrix @smoke', () => {
 
     await page.goto(`${organizationBase}/overview`)
     await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/overview$`))
-    await expect.poll(async () => page.evaluate(async () => {
-      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': 'org_school-default' } })
+    await expect.poll(async () => page.evaluate(async (organizationId) => {
+      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': String(organizationId) } })
       const payload = await response.json()
       return payload.data?.organizationId
-    })).toBe('org_school-default')
+    }, ids.school)).toBe(ids.school)
 
     await page.goto(`${secondaryOrganizationBase}/overview`)
     await expect(page).toHaveURL(new RegExp(`${secondaryOrganizationBase.replaceAll('/', '\\/')}\/overview$`))
-    await expect.poll(async () => page.evaluate(async () => {
-      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': 'org_school-secondary' } })
+    await expect.poll(async () => page.evaluate(async (organizationId) => {
+      const response = await fetch('/api/auth/me', { headers: { 'X-OI-Organization-ID': String(organizationId) } })
       const payload = await response.json()
       return payload.data?.organizationId
-    })).toBe('org_school-secondary')
+    }, ids.secondarySchool)).toBe(ids.secondarySchool)
 
     await page.goto('/personal')
     await expect(page).toHaveURL(/\/personal$/)
@@ -108,14 +108,16 @@ test.describe('authenticated permission matrix @smoke', () => {
     const page = await context.newPage()
     await page.goto('/org/not-a-real-organization/overview')
     await expect(page).toHaveURL(/\/identity\?organizationUnavailable=1/)
-    await expect(page.getByText('选择工作区')).toBeVisible()
+    await expect(page.getByText('原学校身份已不可用')).toBeVisible()
     await context.close()
   })
 
-  test('teacher with contest management capability returns from statement selection', async ({ browser }) => {
-    const context = await browser.newContext({ storageState: accounts.teacher.storageState })
+  test('principal with contest management capability returns from statement selection', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: accounts.principal.storageState })
     const page = await context.newPage()
     await page.goto(`${organizationBase}/contests/${ids.contest}/statements`)
+    await expect(page.getByRole('heading', { name: '题面选择' })).toBeVisible()
+    await page.getByRole('button', { name: '返回活动' }).click()
     await expect(page).toHaveURL(new RegExp(`${organizationBase.replaceAll('/', '\\/')}\/contests\/${ids.contest}$`))
     await expect(page.getByRole('heading', { name: 'E2E Finished Contest' })).toBeVisible()
     await expect(page.getByText('无权管理活动题面')).toHaveCount(0)

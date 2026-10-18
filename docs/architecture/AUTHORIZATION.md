@@ -52,6 +52,7 @@ Session 只持久化 `userId/sessionVersion/accountRole/username/workspaceMode`�
 `organizationId` 是 `Organization.id`，用于请求头 `X-OI-Organization-ID` 和成员关系查询；
 `School.id` 仅属于学校资料模型，不参与认证、授权或组织上下文。
 数据库与账号/组织响应使用数字资源 ID；URL 路由参数和请求头仍是文本传输。
+组织路由参数必须是有效的正整数资源 ID；旧文字标识或超出数据库整数范围的值不得传入认证服务。
 Web 判断当前组织时比较规范化后的 ID，不以 JavaScript 的数字/字符串类型差异否定有效成员关系。
 
 Web 的浏览器请求与 Next.js SSR 必须遵守相同的显式上下文规则。访问

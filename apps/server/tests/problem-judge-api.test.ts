@@ -106,6 +106,11 @@ describe('problem Judge configuration boundary', () => {
       const graph = await client.get(`/api/problems/${problem.id}/test-graph?slot=STABLE`)
       expect(graph.status, JSON.stringify(graph.body)).toBe(200)
       expect(graph.body.data.subtasks).toHaveLength(1)
+      expect(typeof graph.body.data.subtasks[0].dbId).toBe('string')
+      expect(typeof graph.body.data.subtasks[0].groups[0].id).toBe('string')
+      expect(typeof graph.body.data.subtasks[0].groups[0].cases[0].testcaseId).toBe('string')
+      expect(typeof graph.body.data.files[0].id).toBe('string')
+      expect(typeof graph.body.data.testcases[0].id).toBe('string')
       expect(graph.body.data.subtasks[0].groups.some((group: { kind: string; cases: unknown[] }) => group.kind === 'official' && group.cases.length === 3)).toBe(true)
     }
   })

@@ -7,10 +7,12 @@ import {
 
 describe('server request organization context', () => {
   it('extracts only valid organization ids from organization routes', () => {
-    expect(organizationIdFromRequestPath('/org/school-1/overview?tab=members')).toBe('school-1')
+    expect(organizationIdFromRequestPath('/org/42/overview?tab=members')).toBe('42')
     expect(organizationIdFromRequestPath('/personal')).toBeUndefined()
     expect(organizationIdFromRequestPath('/org/%0d%0aevil/overview')).toBeUndefined()
-    expect(validOrganizationContextId('school_A-1')).toBe('school_A-1')
+    expect(validOrganizationContextId('42')).toBe('42')
+    expect(validOrganizationContextId('school_A-1')).toBeUndefined()
+    expect(validOrganizationContextId('2147483648')).toBeUndefined()
     expect(validOrganizationContextId('school/A')).toBeUndefined()
   })
 

@@ -119,34 +119,34 @@ export function routeOwner(pattern: RoutePattern): RouteOwner {
 export function resolveRoute(pattern: RoutePattern, ids: FixtureIds): string {
 
   if (pattern === '/org/[organizationId]/[module]') {
-    return `/org/org_${ids.school}/overview`
+    return `/org/${ids.school}/overview`
   }
   if (pattern === '/org/[organizationId]/[module]/[...segments]') {
-    return `/org/org_${ids.school}/problems/${ids.problem}`
+    return `/org/${ids.school}/problems/${ids.problem}`
   }
 
   let route: string = pattern
-  if (route.includes('/admin/schools/[id]')) route = route.replace('[id]', `org_${ids.school}`)
-  else if (route.includes('/admin/users/[id]')) route = route.replace('[id]', ids.users.platformAdmin)
-  else if (route.includes('/personal/teams/[id]')) route = route.replace('[id]', ids.personalTeam)
-  else if (route.includes('/personal/problems/[id]')) route = route.replace('[id]', ids.personalProblem)
-  else if (route.includes('/personal/problem-lists/[id]')) route = route.replace('[id]', ids.personalProblemList)
-  else if (route.includes('/personal/submissions/[id]')) route = route.replace('[id]', ids.personalSubmission)
-  else if (route.includes('/personal/contests/[id]')) route = route.replace('[id]', ids.personalContest)
-  else if (route.includes('/admin/contests/[id]')) route = route.replace('[id]', ids.personalContest)
-  else if (route.includes('/platform-admin/contests/[id]')) route = route.replace('[id]', ids.personalContest)
+  if (route.includes('/admin/schools/[id]')) route = route.replace('[id]', `${ids.school}`)
+  else if (route.includes('/admin/users/[id]')) route = route.replace('[id]', String(ids.users.platformAdmin))
+  else if (route.includes('/personal/teams/[id]')) route = route.replace('[id]', String(ids.personalTeam))
+  else if (route.includes('/personal/problems/[id]')) route = route.replace('[id]', String(ids.personalProblem))
+  else if (route.includes('/personal/problem-lists/[id]')) route = route.replace('[id]', String(ids.personalProblemList))
+  else if (route.includes('/personal/submissions/[id]')) route = route.replace('[id]', String(ids.personalSubmission))
+  else if (route.includes('/personal/contests/[id]')) route = route.replace('[id]', String(ids.personalContest))
+  else if (route.includes('/admin/contests/[id]')) route = route.replace('[id]', String(ids.personalContest))
+  else if (route.includes('/platform-admin/contests/[id]')) route = route.replace('[id]', String(ids.personalContest))
   else if (route.includes('/personal/blogs/[id]') || route.includes('/blog/[id]') || route.includes('/knowledge/[id]')) route = route.replace('[id]', 'missing-blog')
-  else if (route.includes('/personal/training-sessions/[id]')) route = route.replace('[id]', ids.trainingSession)
-  else if (route.includes('/platform-admin/problems/[id]')) route = route.replace('[id]', ids.problem)
-  else if (route.includes('/platform-admin/submissions/[id]')) route = route.replace('[id]', ids.submission)
-  else if (route.includes('/admin/submissions/[id]')) route = route.replace('[id]', ids.submission)
-  else if (route.includes('/profile/student/[id]')) route = route.replace('[id]', ids.users.campusStudent)
-  else if (route.includes('/profile/teacher/[id]')) route = route.replace('[id]', ids.users.principal)
-  else if (route.includes('/profile/user/[id]')) route = route.replace('[id]', ids.users.personalStudent)
+  else if (route.includes('/personal/training-sessions/[id]')) route = route.replace('[id]', String(ids.trainingSession))
+  else if (route.includes('/platform-admin/problems/[id]')) route = route.replace('[id]', String(ids.problem))
+  else if (route.includes('/platform-admin/submissions/[id]')) route = route.replace('[id]', String(ids.submission))
+  else if (route.includes('/admin/submissions/[id]')) route = route.replace('[id]', String(ids.submission))
+  else if (route.includes('/profile/student/[id]')) route = route.replace('[id]', String(ids.users.campusStudent))
+  else if (route.includes('/profile/teacher/[id]')) route = route.replace('[id]', String(ids.users.principal))
+  else if (route.includes('/profile/user/[id]')) route = route.replace('[id]', String(ids.users.personalStudent))
 
   return route
-    .replace('[cid]', ids.personalContest)
-    .replace('[tid]', ids.personalContest)
+    .replace('[cid]', String(ids.personalContest))
+    .replace('[tid]', String(ids.personalContest))
 }
 
 export const compactPatterns = new Set<RoutePattern>(routePatterns)

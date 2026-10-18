@@ -23,16 +23,16 @@ function normalizeTrainingIds(value: unknown, key?: string): unknown {
   return Object.fromEntries(Object.entries(value).map(([entryKey, entryValue]) => [entryKey, normalizeTrainingIds(entryValue, entryKey)]))
 }
 export const createTrainingSession = (body: unknown) =>
-  apiClient.mutateContract(TrainingContracts.createSession, '/api/training-sessions', normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.createSession>)
+  apiClient.mutateContract(TrainingContracts.createSession, '/api/training-sessions', body as EndpointBody<typeof TrainingContracts.createSession>)
 
 export const listTrainingParticipantCandidates = (body: EndpointBody<typeof TrainingContracts.listParticipantCandidates>) =>
   apiClient.mutateContract(TrainingContracts.listParticipantCandidates, '/api/training-sessions/participant-candidates', body)
 
 export const createTrainingStage = (sessionId: string | number, body: unknown) =>
-  apiClient.mutateContract(TrainingContracts.createStage, `${sessionPath(sessionId)}/stages`, normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.createStage>)
+  apiClient.mutateContract(TrainingContracts.createStage, `${sessionPath(sessionId)}/stages`, body as EndpointBody<typeof TrainingContracts.createStage>)
 
 export const updateTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
-  apiClient.mutateContract(TrainingContracts.updateStage, stagePath(sessionId, stageId), normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.updateStage>)
+  apiClient.mutateContract(TrainingContracts.updateStage, stagePath(sessionId, stageId), body as EndpointBody<typeof TrainingContracts.updateStage>)
 
 export const deleteTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
   apiClient.mutateContract(TrainingContracts.deleteStage, stagePath(sessionId, stageId), normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.deleteStage>)
@@ -191,4 +191,5 @@ export async function listAllManagedTrainingTeams(organizationId?: string) {
   const failed = remaining.find(result => !result.success)
   if (failed) throw new Error(failed.message || '部分团队加载失败')
   return [first, ...remaining].flatMap(result => normalizeManagedTeams(result.data))
+    .map(team => ({ ...team, id: String(team.id) }))
 }

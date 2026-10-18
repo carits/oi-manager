@@ -571,8 +571,8 @@
 .submissionFilterActions .submissionExpand { display: none; }
 @media (max-width: 640px) {
   .submissionFilters { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .submissionFilters > label { width: 100%; }
-  .submissionFilterActions { grid-column: 2; grid-row: 1; }
+  .submissionFilters > label { grid-column: 1 / -1; width: 100%; }
+  .submissionFilterActions { grid-column: 1 / -1; justify-content: flex-end; }
   .submissionFilterActions .submissionExpand { display: inline-flex; }
   .submissionAdvanced { display: none; grid-column: 1 / -1; }
   .submissionAdvanced[data-expanded='true'] { display: grid; grid-template-columns: minmax(0, 1fr); }

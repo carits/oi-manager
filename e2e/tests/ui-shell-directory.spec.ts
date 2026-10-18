@@ -1,7 +1,10 @@
 import { expect, test, type Route } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 const directoryRoute = /\/api\/workspaces(?:\?|$)/
 
 test.describe('Shared workspace directory @smoke @compact', () => {

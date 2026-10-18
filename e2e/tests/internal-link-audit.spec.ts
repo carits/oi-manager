@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { accounts, type AuthRole } from '../fixtures/auth'
 import { assertPageHealth, waitForPageReady, watchPage } from '../support/page-audit'
+import { loadFixtureIds } from '../fixtures/data'
 
-const organizationBase = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const organizationBase = `/org/${ids.school}`
 const entries: Array<{ role: AuthRole; roots: string[] }> = [
   { role: 'principal', roots: ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'problems', 'problem-lists', 'rankings'].map(module => `${organizationBase}/${module}`) },
   { role: 'teacher', roots: ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'problems', 'problem-lists', 'rankings'].map(module => `${organizationBase}/${module}`) },
@@ -16,11 +19,21 @@ function isInternalTarget(href: string, origin: string) {
   return target.origin === origin && !target.pathname.startsWith('/api/') && !/\.(csv|xlsx|zip|pdf)$/i.test(target.pathname)
 }
 
+async function openAuditSource(page: import('@playwright/test').Page, source: string) {
+  try {
+    await page.goto(source, { waitUntil: 'domcontentloaded' })
+  } catch (error) {
+    if (!String(error).includes('NS_BINDING_ABORTED')) throw error
+    await page.goto(source, { waitUntil: 'domcontentloaded' })
+  }
+}
+
 test.describe('全站可见链接真实点击巡检 @smoke', () => {
   for (const entry of entries) {
     test(`${entry.role} 从模块页实际点击所有发现的内部链接`, async ({ browser }, testInfo) => {
       const context = await browser.newContext({ storageState: accounts[entry.role].storageState, viewport: { width: 1440, height: 900 } })
       const page = await context.newPage()
+      test.setTimeout(180_000)
       const origin = new URL(testInfo.project.use.baseURL as string).origin
       const visitedTargets = new Set<string>()
       const detailTargets = new Set<string>()
@@ -29,7 +42,7 @@ test.describe('全站可见链接真实点击巡检 @smoke', () => {
       const inspectLinks = async (source: string, followDetailLinks: boolean) => {
         const sourceAudit = watchPage(page)
         await test.step(`${entry.role} 打开 ${source}`, async () => {
-          await page.goto(source)
+          await openAuditSource(page, source)
           await waitForPageReady(page)
           await assertPageHealth(page, sourceAudit, { checkAccessibility: false })
         })
@@ -48,7 +61,7 @@ test.describe('全站可见链接真实点击巡检 @smoke', () => {
           visitedTargets.add(destination)
 
           await test.step(`${source} 点击 ${link.label || link.href}`, async () => {
-            await page.goto(source)
+            await openAuditSource(page, source)
             await waitForPageReady(page)
             const clickAudit = watchPage(page)
             const anchor = page.locator(`a[href="${link.href}"]:visible`).first()

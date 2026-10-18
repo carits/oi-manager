@@ -50,7 +50,7 @@ export async function listTeamContests(params: { teamId: number; user: any; type
   const allowedContestIds = manager ? new Set(contests.map(contest => contest.id)) : new Set((await prisma.contestParticipant.findMany({
     where: {
       contestId: { in: contests.map(contest => contest.id) },
-      userId: params.user.userId,
+      userId: String(params.user.userId),
       accessStatus: 'active',
       accessRevokedAt: null,
     },

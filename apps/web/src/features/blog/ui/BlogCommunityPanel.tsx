@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { ApiError } from '@/lib/apiClient'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bookmark, Flag, Heart, MessageCircle, ThumbsUp, Trash2 } from 'lucide-react'
@@ -59,7 +60,7 @@ export function BlogCommunityPanel({ postId, publicRead = false }: { postId: str
       setLoadState('ready')
     } catch (loadFailure) {
       setLoadState('error')
-      setLoadFailure({ userMessage: publicErrorMessage(loadFailure, '社区互动暂时无法加载') })
+      setLoadFailure({ userMessage: publicErrorMessage(loadFailure, '社区互动暂时无法加载'), requestId: loadFailure instanceof ApiError ? loadFailure.requestId : undefined })
     }
   }, [postId, publicRead])
 

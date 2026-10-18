@@ -643,7 +643,10 @@ export async function requestQualityEvaluation(user: JwtPayload, problemId: numb
   await manageableProblem(user, problemId)
   const request = asObject(body)
   const slot = request.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
-  return enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId: typeof request.corpusRevisionId === 'number' ? request.corpusRevisionId : null, promotionJobId: typeof request.promotionJobId === 'string' ? request.promotionJobId : undefined })
+  const corpusRevisionId = request.corpusRevisionId == null ? null : Number(request.corpusRevisionId)
+  if (corpusRevisionId !== null && (!Number.isSafeInteger(corpusRevisionId) || corpusRevisionId <= 0)) fail(422, 'QUALITY_CORPUS_REVISION_INVALID', '评估语料版本无效')
+  const result = await enqueueQualityEvaluationForSlot({ problemId, slot, createdBy: user.userId, corpusRevisionId, promotionJobId: typeof request.promotionJobId === 'string' ? request.promotionJobId : undefined })
+  return { ...result, jobId: String(result.jobId), ...(result.snapshotId == null ? {} : { snapshotId: String(result.snapshotId) }) }
 }
 
 export async function enqueueLatestQualityAfterEvidenceChange(problemId: number, createdBy: number) {
@@ -750,7 +753,7 @@ async function parseSolutionProfileDefinition(user: JwtPayload, problemId: numbe
 function solutionProfileDto(profile: any) {
   const run = profile.Submission?.CurrentJudgeRun?.status === 'FINALIZED' ? profile.Submission.CurrentJudgeRun : null
   return {
-    id: profile.id,
+    id: String(profile.id),
     key: profile.key,
     name: profile.name,
     expectedClass: profile.expectedClass,
@@ -1275,7 +1278,7 @@ export async function processQualityEvaluationJobs(limit = 2) {
 function publicSnapshot(snapshot: any) {
   if (!snapshot) return null
   return {
-    id: snapshot.id,
+    id: String(snapshot.id),
     problemId: snapshot.problemId,
     slot: snapshot.slot,
     graphHash: snapshot.graphHash,
@@ -1304,7 +1307,7 @@ function publicSnapshot(snapshot: any) {
 function publicProblemQualityAssessment(assessment: any) {
   if (!assessment) return null
   return {
-    id: assessment.id,
+    id: String(assessment.id),
     problemId: assessment.problemId,
     ruleVersion: assessment.ruleVersion,
     status: assessment.status,
@@ -1420,13 +1423,13 @@ export async function getProblemQuality(user: JwtPayload, problemId: number) {
   ])
   const stale = await staleness(snapshot)
   const assessmentStale = await problemAssessmentStaleness(problemId, assessment)
-  const qualityHistory = manager ? await Promise.all(historyRows.map(async item => ({ ...item, ...await staleness(item) }))) : []
+  const qualityHistory = manager ? await Promise.all(historyRows.map(async item => ({ ...item, id: String(item.id), ...await staleness(item) }))) : []
   return {
     permissions: { canManage: manager, canExpertReview: isPlatformManager(user.accountRole) },
     stableTestSet: stableSlot,
-    testSetQuality: snapshot ? { ...(manager ? snapshot : publicSnapshot(snapshot)), isStale: stale.isStale, ...(manager ? { reasons: stale.reasons } : {}) } : null,
-    problemQuality: assessment ? { ...(manager ? assessment : publicProblemQualityAssessment(assessment)), isStale: assessmentStale.isStale, ...(manager ? { staleReasons: assessmentStale.reasons } : {}) } : null,
-    ...(manager ? { jobs, qualityHistory, solutionProfiles: profileRows.map(solutionProfileDto) } : {}),
+    testSetQuality: snapshot ? { ...(manager ? { ...snapshot, id: String(snapshot.id) } : publicSnapshot(snapshot)), isStale: stale.isStale, ...(manager ? { reasons: stale.reasons } : {}) } : null,
+    problemQuality: assessment ? { ...(manager ? { ...assessment, id: String(assessment.id) } : publicProblemQualityAssessment(assessment)), isStale: assessmentStale.isStale, ...(manager ? { staleReasons: assessmentStale.reasons } : {}) } : null,
+    ...(manager ? { jobs: jobs.map(item => ({ ...item, id: String(item.id), corpusRevisionId: String(item.corpusRevisionId) })), qualityHistory, solutionProfiles: profileRows.map(solutionProfileDto) } : {}),
   }
 }
 
@@ -1438,12 +1441,14 @@ export async function getSlotQuality(user: JwtPayload, problemId: number, slot: 
   if (!snapshot) return null
   const manager = canModifyProblem(user, problem)
   const stale = await staleness(snapshot)
-  return { ...(manager ? snapshot : publicSnapshot(snapshot)), isStale: stale.isStale, ...(manager ? { reasons: stale.reasons } : {}) }
+  return { ...(manager ? { ...snapshot, id: String(snapshot.id) } : publicSnapshot(snapshot)), isStale: stale.isStale, ...(manager ? { reasons: stale.reasons } : {}) }
 }
 
 export async function listQualityJobs(user: JwtPayload, problemId: number) {
   await manageableProblem(user, problemId)
-  return prisma.qualityEvaluationJob.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100, include: { Snapshot: true } })
+  const jobs = await prisma.qualityEvaluationJob.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' }, take: 100, include: { Snapshot: true } })
+  return jobs.map(job => ({ ...job, id: String(job.id), corpusRevisionId: String(job.corpusRevisionId),
+    Snapshot: job.Snapshot ? { ...job.Snapshot, id: String(job.Snapshot.id) } : null }))
 }
 
 export async function getQualityJob(user: JwtPayload, problemId: number, jobId: number) {
@@ -1451,7 +1456,7 @@ export async function getQualityJob(user: JwtPayload, problemId: number, jobId: 
   const job = await prisma.qualityEvaluationJob.findFirst({ where: { id: jobId, problemId }, include: { Snapshot: true } })
   if (!job) fail(404, 'QUALITY_EVALUATION_JOB_NOT_FOUND', '质量评估任务不存在')
   const input = parseQualityInput(job.inputSnapshot)
-  return { id: job.id, slot: job.slot, graphHash: job.graphHash, corpusRevisionId: job.corpusRevisionId, qualityRuleVersion: job.qualityRuleVersion, status: job.status, attempts: job.attempts, errorCode: job.errorCode, queuedAt: job.queuedAt, startedAt: job.startedAt, finishedAt: job.finishedAt, snapshot: job.Snapshot, inputSnapshot: job.inputSnapshot, promotionJobId: input.promotionJobId || null }
+  return { id: String(job.id), slot: job.slot, graphHash: job.graphHash, corpusRevisionId: String(job.corpusRevisionId), qualityRuleVersion: job.qualityRuleVersion, status: job.status, attempts: job.attempts, errorCode: job.errorCode, queuedAt: job.queuedAt, startedAt: job.startedAt, finishedAt: job.finishedAt, snapshot: job.Snapshot ? { ...job.Snapshot, id: String(job.Snapshot.id) } : null, inputSnapshot: job.inputSnapshot, promotionJobId: input.promotionJobId || null }
 }
 
 function textContains(content: string, patterns: RegExp[]) { return patterns.some(pattern => pattern.test(content)) }

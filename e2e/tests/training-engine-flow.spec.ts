@@ -4,7 +4,7 @@ import { loadFixtureIds } from '../fixtures/data'
 import { assertAccessibleState } from '../support/page-audit'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 const organizationHeaders = { 'X-OI-Organization-ID': organizationId }
 
 type Format = 'OI' | 'IOI' | 'ACM'
@@ -19,13 +19,13 @@ async function workspace(request: APIRequestContext, sessionId: string) {
   return apiData(await request.get(`/api/training-sessions/${sessionId}`))
 }
 
-function group(name: string, format: Format, userIds: string[], problemIds: string[]) {
+function group(name: string, format: Format, userIds: number[], problemIds: number[]) {
   return {
     clientKey: name.toLowerCase().replaceAll(' ', '-'),
     name,
     format,
-    members: userIds.map(userId => ({ userId, requestedAction: 'DIRECT' as const })),
-    problems: problemIds.map((problemId, index) => ({ problemId, alias: index === 0 ? '热身' : null })),
+    members: userIds.map(userId => ({ userId: String(userId), requestedAction: 'DIRECT' as const })),
+    problems: problemIds.map((problemId, index) => ({ problemId: String(problemId), alias: index === 0 ? '热身' : null })),
   }
 }
 
@@ -60,7 +60,7 @@ test.describe('Training stage container @smoke', () => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions/participant-candidates') candidateRequestCount++
     })
     await page.goto(`/org/${organizationId}/training-sessions`)
-    await page.getByRole('button', { name: '布置训练' }).click()
+    await page.locator('header').getByRole('button', { name: '布置训练' }).click()
     const dialog = page.getByRole('dialog', { name: '创建训练' })
     await assertAccessibleState(page)
     await expect(dialog.getByText('训练模板')).toHaveCount(0)
@@ -94,8 +94,14 @@ test.describe('Training stage container @smoke', () => {
     const resolved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/problem-selection/resolve')
     await editor.getByRole('textbox', { name: '第 1 题题号', exact: true }).fill('E2E-1000')
     await expect((await resolved).ok()).toBe(true)
+    await expect(editor.getByText('carits · E2E-1000')).toBeVisible()
+    await expect(dialog.getByText('1 道不同题目')).toBeVisible()
+    await expect(dialog.getByText('请完成当前组中尚未解析的题目。')).toHaveCount(0)
 
-    const createRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions')
+    const createRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/training-sessions').catch(async error => {
+      const alerts = await page.getByRole('alert').allInnerTexts()
+      throw new Error(error.message + '; 页面提示：' + alerts.join('；') + '; 表单：' + (await dialog.innerText()).slice(-800))
+    })
     await dialog.getByRole('button', { name: '保存并开始' }).click()
     const body = (await createRequest).postDataJSON()
     expect(body).not.toHaveProperty('sessionType')
@@ -107,7 +113,7 @@ test.describe('Training stage container @smoke', () => {
       stage: {
         name: '第 1 阶段',
         durationSeconds: 3600,
-        groups: [expect.objectContaining({ name: '第 1 组', format: 'OI', members: expect.arrayContaining([expect.objectContaining({ userId: ids.users.campusStudent })]) })],
+        groups: [expect.objectContaining({ name: '第 1 组', format: 'OI', members: expect.arrayContaining([expect.objectContaining({ userId: String(ids.users.campusStudent) })]) })],
       },
     })
     expect(body.stage.groups).toHaveLength(1)
@@ -137,7 +143,7 @@ test.describe('Training stage container @smoke', () => {
     const session = await createSession(coach.request, 'E2E 分组独立配置', [basicGroup, advancedGroup])
     const groupNames = new Map(session.session.currentRound.Groups.map((item: any) => [item.id, item.name]))
     expect(session.session.currentRound.Assignments
-      .filter((item: any) => item.SessionProblem.Problem.id === ids.problem)
+      .filter((item: any) => String(item.SessionProblem.Problem.id) === String(ids.problem))
       .map((item: any) => [groupNames.get(item.groupId), item.alias])
       .sort()).toEqual([['基础组', '基础热身'], ['提高组', '提高热身']])
 
@@ -145,8 +151,8 @@ test.describe('Training stage container @smoke', () => {
       workspace(firstStudent.request, session.session.id),
       workspace(secondStudent.request, session.session.id),
     ])
-    expect(firstWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.problem])
-    expect(secondWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.problem, ids.secondProblem])
+    expect(firstWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem)])
+    expect(secondWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem), String(ids.secondProblem)])
     expect(firstWorkspace.session.currentRound.Groups[0].format).toBe('OI')
     expect(secondWorkspace.session.currentRound.Groups[0].format).toBe('IOI')
     expect(firstWorkspace.session.currentRound.Groups).toHaveLength(1)
@@ -246,8 +252,8 @@ test.describe('Training stage container @smoke', () => {
     ])
     const stage = session.session.currentRound
     const basicGroup = stage.Groups.find((item: any) => item.name === '基础组')
-    const uniqueProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.secondProblem)
-    const sharedProblem = session.session.Problems.find((item: any) => item.Problem.id === ids.problem)
+    const uniqueProblem = session.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.secondProblem))
+    const sharedProblem = session.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem))
     expect(basicGroup && uniqueProblem && sharedProblem).toBeTruthy()
 
     const studentPage = await firstStudent.newPage()
@@ -328,6 +334,7 @@ test.describe('Training stage container @smoke', () => {
         sessionProblemId: null,
       },
     }))
+    await studentPage.getByRole('button', { name: 'A - 热身' }).click()
     await expect(studentPage.getByRole('heading', { name: '热身' })).toBeVisible()
     await studentPage.getByRole('button', { name: '提交代码' }).click()
     const restoredEditor = studentPage.getByRole('dialog', { name: '提交 · 热身' }).getByRole('textbox', { name: '提交源码' })
@@ -349,7 +356,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: '第二阶段',
           durationSeconds: 1800,
-          groups: [{ ...group('第 1 组', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }] }],
+          groups: [{ ...group('第 1 组', 'ACM', [ids.users.campusStudent], [ids.secondProblem]), members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }] }],
         },
         startImmediately: false,
         idempotencyKey: crypto.randomUUID(),
@@ -360,7 +367,7 @@ test.describe('Training stage container @smoke', () => {
 
     let studentWorkspace = await workspace(student.request, current.session.id)
     expect(studentWorkspace.session.Rounds.map((stage: any) => stage.name)).toEqual(['第一阶段'])
-    expect(studentWorkspace.session.Problems.map((item: any) => item.Problem.id)).toEqual([ids.problem])
+    expect(studentWorkspace.session.Problems.map((item: any) => item.Problem.id)).toEqual([String(ids.problem)])
 
     current = await apiData(await coach.request.post(`/api/training-sessions/${current.session.id}/stages/${firstStageId}/commands`, {
       data: {
@@ -371,8 +378,8 @@ test.describe('Training stage container @smoke', () => {
     }))
     studentWorkspace = await workspace(student.request, current.session.id)
     expect(studentWorkspace.session.Rounds.map((stage: any) => stage.name)).toEqual(['第一阶段', '第二阶段'])
-    expect(studentWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([ids.secondProblem])
-    expect(studentWorkspace.permissions[studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.problem).id].canEdit).toBe(false)
+    expect(studentWorkspace.effectiveProblems.map((item: any) => item.Problem.id)).toEqual([String(ids.secondProblem)])
+    expect(studentWorkspace.permissions[studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem)).id].canEdit).toBe(false)
 
     const page = await student.newPage()
     await page.goto(`/org/${organizationId}/training-sessions/${current.session.id}`)
@@ -398,7 +405,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: 7200,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
@@ -411,7 +418,7 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: stage.timeLimitSeconds,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'ACM', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'ACM', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
@@ -424,14 +431,14 @@ test.describe('Training stage container @smoke', () => {
         stage: {
           name: stage.name,
           durationSeconds: stage.timeLimitSeconds,
-          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }], problems: [{ problemId: ids.secondProblem }] }],
+          groups: [{ id: activeGroup.id, clientKey: 'all', name: activeGroup.name, format: 'OI', members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }], problems: [{ problemId: String(ids.secondProblem) }] }],
         },
         idempotencyKey: crypto.randomUUID(),
       },
     }))
     const studentWorkspace = await workspace(student.request, current.session.id)
-    const oldProblem = studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.problem)
-    const newProblem = studentWorkspace.session.Problems.find((item: any) => item.Problem.id === ids.secondProblem)
+    const oldProblem = studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.problem))
+    const newProblem = studentWorkspace.session.Problems.find((item: any) => String(item.Problem.id) === String(ids.secondProblem))
     expect(oldProblem).toBeTruthy()
     expect(studentWorkspace.permissions[oldProblem.id]).toMatchObject({ canView: true, canEdit: false, canSubmit: false })
     expect(studentWorkspace.permissions[newProblem.id]).toMatchObject({ canView: true, canEdit: true, canSubmit: true })
@@ -446,7 +453,7 @@ test.describe('Training stage container @smoke', () => {
       const stage = created.session.currentRound
       const ranking = await apiData(await coach.request.get(`/api/training-sessions/${created.session.id}/peer-progress?stageId=${stage.id}&groupId=${stage.Groups[0].id}`))
       expect(ranking.format).toBe(format)
-      expect(ranking.entries.map((entry: any) => entry.user.id)).toEqual([ids.users.campusStudent])
+      expect(ranking.entries.map((entry: any) => entry.user.id)).toEqual([String(ids.users.campusStudent)])
     }
     await coach.close()
   })
@@ -499,8 +506,8 @@ test.describe('Training stage container @smoke', () => {
             clientKey: 'group-1',
             name: stage.Groups[0].name,
             format: stage.Groups[0].format,
-            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
-            problems: [{ problemId: ids.problem, alias: '热身' }],
+            members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }],
+            problems: [{ problemId: String(ids.problem), alias: '热身' }],
           }],
         },
         startImmediately: false,
@@ -531,7 +538,7 @@ test.describe('Training stage container @smoke', () => {
           durationSeconds: 1800,
           groups: [{
             ...group('第 1 组', 'IOI', [ids.users.campusStudent], [ids.secondProblem]),
-            members: [{ userId: ids.users.campusStudent, requestedAction: 'EXISTING' }],
+            members: [{ userId: String(ids.users.campusStudent), requestedAction: 'EXISTING' }],
           }],
         },
         startImmediately: false,
@@ -548,7 +555,7 @@ test.describe('Training stage container @smoke', () => {
     }))
     const dashboard = await apiData(await coach.request.get(`/api/training-sessions/${current.session.id}/coach-dashboard`))
     expect(dashboard.summary.total).toBe(1)
-    expect(dashboard.participants.map((item: any) => item.user.id)).toEqual([ids.users.campusStudent])
+    expect(dashboard.participants.map((item: any) => item.user.id)).toEqual([String(ids.users.campusStudent)])
     expect(dashboard.participants[0].total).toBe(1)
     await coach.close()
   })

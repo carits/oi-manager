@@ -6,7 +6,7 @@ import { Empty } from './Empty'
 import { LoadError } from './LoadError'
 
 export function SkeletonRegion({ rows = 4, label = '内容正在准备' }: { rows?: number; label?: string }) {
-  return <div className="resource-skeleton" aria-label={label} aria-busy="true">{Array.from({ length: rows }, (_, index) =>
+  return <div className="resource-skeleton" role="status" aria-label={label} aria-busy="true">{Array.from({ length: rows }, (_, index) =>
     <div key={index} className="resource-skeleton-line" style={{ width: index === rows - 1 ? '62%' : '100%' }} />,
   )}</div>
 }

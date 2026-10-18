@@ -3,31 +3,32 @@ import path from 'node:path'
 
 export interface FixtureIds {
   users: {
-    superAdmin: string
-    platformAdmin: string
-    principal: string
-    teacher: string
-    campusStudent: string
-    personalStudent: string
-    chatSender: string
-    chatReceiver: string
-    chatOutsider: string
+    superAdmin: number
+    platformAdmin: number
+    principal: number
+    teacher: number
+    campusStudent: number
+    personalStudent: number
+    chatSender: number
+    chatReceiver: number
+    chatOutsider: number
   }
-  school: string
-  team: string
-  personalTeam: string
-  problem: string
-  secondProblem: string
-  thirdProblem: string
-  personalProblem: string
-  problemList: string
-  personalProblemList: string
-  homework: string
-  contest: string
-  personalContest: string
+  school: number
+  secondarySchool: number
+  team: number
+  personalTeam: number
+  problem: number
+  secondProblem: number
+  thirdProblem: number
+  personalProblem: number
+  problemList: number
+  personalProblemList: number
+  homework: number
+  contest: number
+  personalContest: number
   submission: string
   personalSubmission: string
-  trainingSession: string
+  trainingSession: number
 }
 
 export function loadFixtureIds(): FixtureIds {

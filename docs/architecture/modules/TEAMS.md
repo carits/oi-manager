@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-08-01
+last_verified: 2026-10-17
 source_of_truth: apps/server/src/modules/team, apps/server/src/modules/team-import
 ---
 
@@ -37,6 +37,8 @@ stateDiagram-v2
 所有列表、详情和写操作都由服务端从 JWT 的 `workspaceMode` 推导作用域，客户端参数不能
 跨作用域读取或修改团队。创建者成为 owner，转让成功后原 owner 降级，任何时刻只允许
 一个有效 owner。
+
+列表与详情对历史上暂缺有效 owner 的异常团队返回空所有者，不伪造用户 ID；管理操作仍按有效成员关系校验。隔离测试种子须创建真实 owner，避免把数据错误误判为接口契约故障。
 
 个人团队的 organizationId 必须为空，成员和加入申请关联 User；校园团队必须有组织，成员类型仍为 teacher | student。组织团队的读写还必须匹配当前 X-OI-Organization-ID 与有效 Membership/Capability。跨作用域详情返回 `404` 或既有兼容端点的 `403`，不得
 通过平台管理员或超级管理员岗位绕过个人团队成员规则。

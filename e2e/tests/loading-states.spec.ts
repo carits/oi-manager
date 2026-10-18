@@ -3,7 +3,7 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
+const organizationBase = `/org/${ids.school}`
 
 test.describe('loading, empty, error and retry states @compact', () => {
   test.use({ storageState: accounts.principal.storageState })

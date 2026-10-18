@@ -64,7 +64,7 @@ export async function listTestdata(problemId: string) {
       const sameName = currentCases.filter(item => item.inputName === file.filename || item.outputName === file.filename)
       const uses = sameName.filter(item => item.inputName === file.filename ? objectSha.get(item.inputObjectId) === file.sha256 : objectSha.get(item.outputObjectId) === file.sha256)
       return {
-        id: file.id, filename: file.filename, size: file.size, md5: file.md5,
+        id: String(file.id), filename: file.filename, size: file.size, md5: file.md5,
         sha256: file.sha256, uploadedAt: file.uploadedAt,
         usedIn: [...new Set(uses.map(item => item.slot))],
         hasPreviousVersionInUse: sameName.length > uses.length,

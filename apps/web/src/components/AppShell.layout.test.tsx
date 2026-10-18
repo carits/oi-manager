@@ -26,7 +26,7 @@ describe('AppShell server first frame', () => {
     expect(html).toContain('data-navigation-motion="false"')
     // CSS handles the actual viewport before JavaScript can run.
     expect(html).toContain('data-navigation-mode="pending"')
-    expect(html).not.toMatch(/<aside[^>]*aria-hidden="true"/)
+    expect(html).toMatch(new RegExp(`<aside[^>]*aria-hidden="${expanded ? 'false' : 'true'}"`))
   })
   it('keeps one brand in the header and makes workspace switching the first sidebar control', () => {
     const html = renderToString(<AppShell><p>Content</p></AppShell>)
@@ -41,10 +41,10 @@ describe('AppShell server first frame', () => {
     expect(header.indexOf('data-chat-trigger')).toBeLessThan(header.indexOf('data-notification-trigger'))
     expect(html).toContain('data-app-content="true"')
   })
-  it('keeps the workspace control available when the desktop sidebar preference is collapsed', () => {
+  it('hides the sidebar workspace control when the desktop preference is collapsed', () => {
     const html = renderToString(<AppShell initialSidebarExpanded={false}><p>Content</p></AppShell>)
     expect(html).toContain('data-desktop-sidebar="collapsed"')
     expect(html).toContain('data-workspace-trigger="true"')
-    expect(html).toContain('data-compact="true"')
+    expect(html).toMatch(/<aside[^>]*aria-hidden="true"/)
   })
 })

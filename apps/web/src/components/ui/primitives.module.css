@@ -497,7 +497,7 @@ textarea.formControl {
   font-size: var(--text-xs);
 }
 
-.formHint { color: var(--text-muted); }
+.formHint { color: var(--text-secondary); }
 .formError { color: var(--error-text); }
 
 .selectControl { appearance: auto; }

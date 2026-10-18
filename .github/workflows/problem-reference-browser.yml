@@ -40,7 +40,8 @@ jobs:
       - run: pnpm --filter @oi-manager/shared build
       - run: pnpm exec playwright install --with-deps chromium firefox
       - run: pnpm exec playwright test --config=e2e/problem-reference/playwright.config.ts
-      - if: always()
+      - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: problem-reference-browser

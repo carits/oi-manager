@@ -160,7 +160,7 @@ export class TeamService {
 
       return {
         ...team,
-        owner: { id: owner?.userId || 0, name: ownerName }
+        owner: owner ? { id: owner.userId, name: ownerName } : null
       }
     })
 
@@ -236,7 +236,7 @@ export class TeamService {
 
       const teamWithInfo = {
         ...team,
-        owner: { id: owner?.userId || 0, name: ownerName },
+        owner: owner ? { id: owner.userId, name: ownerName } : null,
         memberRole: record.role,
         joinedAt: record.joinedAt
       }
@@ -353,7 +353,7 @@ export class TeamService {
 
       return {
         ...team,
-        owner: { id: owner?.userId || 0, name: ownerName },
+        owner: owner ? { id: owner.userId, name: ownerName } : null,
         _count: {
           members: team.TeamMember.length,
           admins: adminsCount,
@@ -498,7 +498,7 @@ export class TeamService {
       ? formatMemberForScope(ownerDetails, team.scope as TeamScope).name
       : '未知'
 
-    return transformTeamForFrontend({ ...updatedTeam, owner: { id: ownerMember?.userId || 0, name: ownerName } })
+    return transformTeamForFrontend({ ...updatedTeam, owner: ownerMember ? { id: ownerMember.userId, name: ownerName } : null })
   }
 
   /**

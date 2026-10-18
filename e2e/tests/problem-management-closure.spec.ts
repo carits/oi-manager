@@ -12,7 +12,7 @@ async function configuredProblem(request: APIRequestContext, mode: 'acm' | 'oi')
   const headers = sessionCookie(manager)
   const created = await request.post('/api/problems', { headers, data: { platform: 'carits', title: `收尾验收 ${mode} ${crypto.randomUUID()}`, status: 'draft', statements: [], solutions: [] } })
   expect(created.status(), await created.text()).toBe(201)
-  const problemId = (await created.json()).data.id as string
+  const problemId = Number((await created.json()).data.id)
   for (const name of ['1.in', '1.out']) {
     const uploaded = await request.post(`/api/problems/${problemId}/testdata`, { headers, multipart: { files: { name, mimeType: 'text/plain', buffer: Buffer.from('1\n') } } })
     expect(uploaded.status(), await uploaded.text()).toBe(200)
@@ -56,15 +56,19 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   // 已激活程序是隔离环境的输入条件；本例不伪造 Judge 处理结果。
   await prisma.problem.update({ where: { id: problemId }, data: { status: 'published', dataContributionEnabled: true } })
   for (const kind of ['standard', 'validator']) {
-    const programId = crypto.randomUUID(), versionId = crypto.randomUUID()
-    await prisma.problemJudgeProgram.create({ data: { id: programId, problemId, kind, name: kind, language: 'cpp17', currentVersionId: versionId, createdBy: manager.userId } })
+    const program = await prisma.problemJudgeProgram.create({ data: { problemId, kind, name: kind, language: 'cpp17', status: 'active', createdBy: String(manager.userId) } })
     const source = 'int main(){return 0;}'
-    await prisma.problemJudgeProgramVersion.create({ data: { id: versionId, programId, problemId, versionNumber: 1, language: 'cpp17', source, sourceSha256: crypto.createHash('sha256').update(source).digest('hex'), compileStatus: 'passed', lifecycleStatus: 'active', protocol: kind === 'standard' ? 'oj.standard/v1' : 'oj.validator/v1', activatedAt: new Date(), createdBy: manager.userId } })
+    const version = await prisma.problemJudgeProgramVersion.create({ data: { programId: program.id, problemId: String(problemId), versionNumber: 1, language: 'cpp17', source, sourceSha256: crypto.createHash('sha256').update(source).digest('hex'), compileStatus: 'passed', lifecycleStatus: 'active', protocol: kind === 'standard' ? 'oj.standard/v1' : 'oj.validator/v1', activatedAt: new Date(), createdBy: String(manager.userId) } })
+    await prisma.problemJudgeProgram.update({ where: { id: program.id }, data: { currentVersionId: String(version.id) } })
   }
   await ensureInitialTestSetSlots(problemId, manager.userId)
   const owner = await loginAs(request, 'personalStudent')
+  const readinessResponse = await request.get('/api/problems/' + problemId + '/contribution-readiness', { headers: sessionCookie(owner) })
+  expect(readinessResponse.status(), await readinessResponse.text()).toBe(200)
+  const readiness = (await readinessResponse.json()).data
+  expect(readiness.canContribute, JSON.stringify(readiness.blockers)).toBe(true)
   const priorFixtures = await prisma.problem.findMany({ where: { title: { startsWith: '收尾验收 acm ' }, ownerId: manager.userId }, select: { id: true } })
-  await prisma.problemDataGenerationJob.updateMany({ where: { createdBy: owner.userId, problemId: { in: priorFixtures.map(item => item.id) }, status: { in: ['queued', 'running', 'finalizing'] } }, data: { status: 'cancelled', finishedAt: new Date() } })
+  await prisma.problemDataGenerationJob.updateMany({ where: { createdBy: String(owner.userId), problemId: { in: priorFixtures.map(item => item.id) }, status: { in: ['queued', 'running', 'finalizing'] } }, data: { status: 'cancelled', finishedAt: new Date() } })
   const outsider = await loginAs(request, 'campusStudent')
   const context = await browser.newContext({ storageState: accounts.personalStudent.storageState })
   const page = await context.newPage()
@@ -78,7 +82,15 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   await page.getByRole('button', { name: '贡献候选数据', exact: true }).click()
   const response = await result
   expect(response.status(), await response.text()).toBe(202)
-  const jobId = (await response.json()).data.jobId as string
+  const jobId = Number((await response.json()).data.jobId)
+  const taskList = await request.get(`/api/problems/${problemId}/contributions/mine`, { headers: sessionCookie(owner) })
+  expect(taskList.status(), await taskList.text()).toBe(200)
+  expect((await taskList.json()).data).toEqual(expect.arrayContaining([expect.objectContaining({ jobId: String(jobId) })]))
+  const taskDetail = await request.get(`/api/problems/${problemId}/contributions/${jobId}`, { headers: sessionCookie(owner) })
+  expect(taskDetail.status(), await taskDetail.text()).toBe(200)
+  expect((await taskDetail.json()).data.jobId).toBe(String(jobId))
+  const foreignTask = await request.get(`/api/problems/${problemId}/contributions/${jobId}`, { headers: sessionCookie(outsider) })
+  expect(foreignTask.status()).toBe(404)
   expect(jobId).toBeTruthy()
   await expect(input).toHaveValue('')
   const own = await request.get(`/api/contributions/me/tasks/generation/${jobId}`, { headers: sessionCookie(owner) })
@@ -89,7 +101,7 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   expect(await foreign.text()).not.toContain('7 9')
   await page.goto('/personal/contributions')
   await expect(page.getByRole('button', { name: /^查看任务 D-/ }).first()).toBeVisible()
-  const reference = 'D-' + jobId.replace(/[^a-zA-Z0-9]/g, '').slice(-12).toUpperCase()
+  const reference = 'D-' + String(jobId).slice(-12).toUpperCase()
   await page.getByRole('button', { name: `查看任务 ${reference}`, exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('尚未产生贡献事件')
@@ -98,7 +110,7 @@ test('普通用户实际提交数据并查询本人原任务，其他账号不�
   await expect(dialog.locator('pre')).toContainText('7 9')
   await page.reload()
   await expect(page.getByRole('button', { name: `查看任务 ${reference}`, exact: true })).toBeVisible()
-  expect(await prisma.problemDataGenerationJob.count({ where: { id: jobId, createdBy: owner.userId } })).toBe(1)
+  expect(await prisma.problemDataGenerationJob.count({ where: { id: jobId, createdBy: String(owner.userId) } })).toBe(1)
   await page.screenshot({ path: testInfo.outputPath('contribution-original-task.png'), fullPage: true })
   await prisma.problemDataGenerationJob.update({ where: { id: jobId }, data: { status: 'cancelled', finishedAt: new Date() } })
   expect(errors).toEqual([])
@@ -124,18 +136,18 @@ test('正式更新真实捕获和写入屏障，释放后原任务生效且不�
   await expect(panel.getByRole('button', { name: '更新正式数据', exact: true })).toBeDisabled()
   const captured = await loadPromotionCapture(problemId, capture.jobId)
   // 质量证据为固定的隔离测试夹具，只验证消费者与真实 Writer，不代替 Judge 质量检查验收。
-  const corpus = await prisma.wrongCorpusRevision.create({ data: { id: crypto.randomUUID(), problemId, revisionNumber: 1, status: 'active' } })
+  const corpus = await prisma.wrongCorpusRevision.create({ data: { problemId: String(problemId), revisionNumber: 1, status: 'active' } })
   const configHash = crypto.createHash('sha256').update(captured.judgeConfig).digest('hex')
   const checkerHash = hashQualityEvidence({ kind: 'default', config: null, asset: null })
   const inputHash = crypto.randomUUID()
   const evaluation = await prisma.qualityEvaluationJob.create({ data: {
-    id: crypto.randomUUID(), problemId, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
+    problemId, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
     qualityRuleVersion: 'e2e-fixed-evidence', ruleConfig: {}, inputHash, featureSchemaHash: 'test', solutionProfileSchemaHash: 'test', checkerHash,
-    judgeConfigHash: configHash, status: 'SUCCEEDED', verificationStatus: 'complete', verificationReport: { outcome: 'passed' }, createdBy: manager.userId,
+    judgeConfigHash: configHash, status: 'SUCCEEDED', verificationStatus: 'complete', verificationReport: { outcome: 'passed' }, createdBy: Number(manager.userId),
     inputSnapshot: { problemId, promotionJobId: capture.jobId, testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken, judgeConfigHash: configHash }, programs: captured.programs, checker: { kind: 'default', hash: checkerHash, asset: null } },
   } })
   await prisma.testSetQualitySnapshot.create({ data: {
-    id: crypto.randomUUID(), problemId, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'e2e-fixed-evidence', inputHash,
+    problemId, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'e2e-fixed-evidence', inputHash,
     correctnessScore: 100, discriminationScore: 100, coverageScore: 100, diversityScore: 100, subtaskQualityScore: 100, stabilityScore: 100, overallScore: 100, confidenceScore: 100, confidenceLevel: 'HIGH', maturityLevel: 'VALIDATED', qualityStatus: 'READY',
     evidence: { gates: { validatorReady: true, standardReady: true, checkerReady: true, acceptedReplayPassed: true } },
   } })

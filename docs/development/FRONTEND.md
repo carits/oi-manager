@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-07
+last_verified: 2026-10-17
 source_of_truth: apps/web/src
 ---
 
@@ -67,6 +67,8 @@ URL organizationId 与显式 `X-OI-Organization-ID` 在服务端实时解析。�
 页面边距，新增和已迁移页面使用 `PageFrame`。
 训练详情等全宽工作区通过显式 layout variant 获得空间，不在业务组件内部重新创建整页
 Header、背景和最大宽度。
+
+业务表格应复用统一表格组件以保持键盘、窄屏和语义一致；表面与行悬停颜色使用设计令牌，不在单个 Feature 样式中硬编码白色或灰色。
 
 ## 管理编辑与浏览器历史保护（待整体验收）
 

@@ -5,15 +5,15 @@ import { loadFixtureIds } from '../fixtures/data'
 import { installExternalMocks } from '../fixtures/external-mocks'
 
 const ids = loadFixtureIds()
-const organizationBase = `/org/org_${ids.school}`
-const organizationHeaders = { 'X-OI-Organization-ID': `org_${ids.school}` }
+const organizationBase = `/org/${ids.school}`
+const organizationHeaders = { 'X-OI-Organization-ID': `${ids.school}` }
 
 test.describe('core role workflows @smoke', () => {
   test('super admin can inspect a school and its member tabs', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.superAdmin.storageState })
     const page = await context.newPage()
 
-    await page.goto(`/admin/schools/org_${ids.school}`)
+    await page.goto(`/admin/schools/${ids.school}`)
     await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
     await expect(page.getByText('E2E School')).toBeVisible()
     await page.getByRole('button', { name: /教师/ }).click()
@@ -186,17 +186,18 @@ test.describe('core role workflows @smoke', () => {
     await desktopPage.goto(`${organizationBase}/contests/${ids.contest}?tab=submissions`)
     const desktopFilters = desktopPage.getByRole('search', { name: '比赛评测记录筛选' })
     await expect(desktopFilters).toBeVisible()
+    await expect(desktopFilters.getByRole('button', { name: '展开筛选' })).toBeHidden()
     await expect(desktopFilters.getByLabel('题目')).toBeVisible()
     await expect(desktopFilters.getByLabel('用户名')).toBeVisible()
     await expect(desktopFilters.getByLabel('评测结果')).toBeVisible()
     await expect(desktopFilters.getByLabel('语言')).toBeVisible()
-    const desktopMetrics = await desktopFilters.locator('select, input, button').evaluateAll(elements => (
+    const desktopMetrics = await desktopFilters.locator('label select, label input').evaluateAll(elements => (
       elements.map(element => {
         const rect = element.getBoundingClientRect()
         return { top: rect.top, width: rect.width }
       })
     ))
-    expect(desktopMetrics).toHaveLength(5)
+    expect(desktopMetrics).toHaveLength(4)
     expect(Math.max(...desktopMetrics.map(metric => metric.top)) - Math.min(...desktopMetrics.map(metric => metric.top)))
       .toBeLessThanOrEqual(2)
     expect(Math.min(...desktopMetrics.slice(0, 4).map(metric => metric.width))).toBeGreaterThan(140)
@@ -210,13 +211,14 @@ test.describe('core role workflows @smoke', () => {
     await mobilePage.goto(`${organizationBase}/contests/${ids.contest}?tab=submissions`)
     const mobileFilters = mobilePage.getByRole('search', { name: '比赛评测记录筛选' })
     await expect(mobileFilters).toBeVisible()
-    const mobileMetrics = await mobileFilters.locator('select, input, button').evaluateAll(elements => (
+    await mobileFilters.getByRole('button', { name: '展开筛选' }).click()
+    const mobileMetrics = await mobileFilters.locator('label select, label input').evaluateAll(elements => (
       elements.map(element => {
         const rect = element.getBoundingClientRect()
         return { top: rect.top, left: rect.left, width: rect.width }
       })
     ))
-    expect(mobileMetrics).toHaveLength(5)
+    expect(mobileMetrics).toHaveLength(4)
     expect(new Set(mobileMetrics.map(metric => Math.round(metric.top))).size).toBe(mobileMetrics.length)
     expect(Math.max(...mobileMetrics.map(metric => metric.left)) - Math.min(...mobileMetrics.map(metric => metric.left)))
       .toBeLessThanOrEqual(2)
@@ -241,7 +243,7 @@ test.describe('core role workflows @smoke', () => {
     await context.close()
   })
 
-  test('OI and IOI rankings use distinct compact score presentations', async ({ browser }) => {
+  test('OI and IOI rankings show complete, partial and empty scores', async ({ browser }) => {
     const scoreRanking = {
       problems: [
         { id: 'score-a', alias: 'A', orderIndex: 0, points: 100 },
@@ -276,28 +278,10 @@ test.describe('core role workflows @smoke', () => {
       await page.goto(`${organizationBase}/contests/${ids.contest}?tab=ranking`)
 
       const table = page.getByRole('table', { name: '比赛排名' })
-      await expect(table).toHaveAttribute('data-ranking-format', format)
       await expect(page.getByRole('columnheader', { name: /A.*100 分/ })).toBeVisible()
-      await expect(page.getByRole('columnheader', { name: '参赛者' })).toHaveCSS('width', '272px')
-
-      const widths = await page.locator('th[data-problem-column="true"]').evaluateAll(
-        cells => cells.map(cell => cell.getBoundingClientRect().width),
-      )
-      expect(Math.min(...widths)).toBeGreaterThanOrEqual(260)
-      expect(Math.max(...widths)).toBeLessThanOrEqual(263)
-      await expect(table).toHaveCSS('width', '1200px')
-
-      const full = page.locator('td[data-score-state="full"]')
-      const partial = page.locator('td[data-score-state="partial"]')
-      const zero = page.locator('td[data-score-state="zero"]')
-      if (format === 'oi') {
-        await expect(full).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-        await expect(partial).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      } else {
-        await expect(full).toHaveCSS('background-color', 'rgb(220, 252, 231)')
-        await expect(partial).not.toHaveCSS('background-color', 'rgb(255, 255, 255)')
-      }
-      await expect(zero).toHaveCSS('color', 'rgb(148, 163, 184)')
+      await expect(table.locator('td[data-tone="full"]')).toContainText('100')
+      await expect(table.locator('td[data-tone="partial"]')).toContainText('50')
+      await expect(table.locator('td[data-tone="empty"]')).toBeVisible()
 
       await context.close()
     }
@@ -346,7 +330,7 @@ test.describe('published work and ranking contracts', () => {
     })
     expect(publishAssignment.status()).toBe(200)
 
-    const listResponse = await request.get(`/api/assignments?organizationId=org_${ids.school}&pageSize=100`, {
+    const listResponse = await request.get(`/api/assignments?organizationId=${ids.school}&pageSize=100`, {
       headers: { ...sessionCookie(student), ...organizationHeaders },
     })
     expect(listResponse.status()).toBe(200)

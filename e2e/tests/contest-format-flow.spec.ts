@@ -6,10 +6,10 @@ import { loadRuntimeSecrets } from '../fixtures/runtime'
 
 const ids = loadFixtureIds()
 const { judgeToken } = loadRuntimeSecrets()
-const organizationBase = `/org/org_${ids.school}`
+const organizationBase = `/org/${ids.school}`
 
 function workHeaders(session: AuthSession) {
-  return { ...sessionCookie(session), 'X-OI-Organization-ID': `org_${ids.school}` }
+  return { ...sessionCookie(session), 'X-OI-Organization-ID': `${ids.school}` }
 }
 
 

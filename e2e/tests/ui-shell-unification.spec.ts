@@ -1,7 +1,10 @@
 import { expect, test, type Route } from '@playwright/test'
 import { accounts } from '../fixtures/auth'
+import { loadFixtureIds } from '../fixtures/data'
 
-const school = '/org/org_school-default'
+const ids = loadFixtureIds()
+
+const school = `/org/${ids.school}`
 const listRoute = /\/api\/training-sessions(?:\?|$)/
 
 test.describe('UI shell unification behavioral acceptance @smoke @compact', () => {
@@ -54,18 +57,18 @@ test.describe('UI shell unification behavioral acceptance @smoke @compact', () =
   test('students can search and restore training filters without seeing manager actions', async ({ browser }) => {
     const context = await browser.newContext({ storageState: accounts.campusStudent.storageState })
     const page = await context.newPage()
-    await page.goto(`${school}/training-sessions?status=completed&q=复习`)
+    await page.goto(`${school}/training-sessions?status=IDLE&q=复习`)
     const search = page.getByRole('searchbox', { name: '搜索训练' })
     await expect(search).toHaveValue('复习')
-    await expect(page.getByRole('tab', { name: /已完成/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: /等待阶段/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: '布置训练' })).toHaveCount(0)
     await page.getByRole('tab', { name: /进行中/ }).click()
-    await expect(page).not.toHaveURL(/status=completed/)
+    await expect(page).not.toHaveURL(/status=IDLE/)
     await page.goBack()
-    await expect(page.getByRole('tab', { name: /已完成/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: /等待阶段/ })).toHaveAttribute('aria-selected', 'true')
     await page.reload()
     await expect(search).toHaveValue('复习')
-    await expect(page.getByRole('tab', { name: /已完成/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: /等待阶段/ })).toHaveAttribute('aria-selected', 'true')
     await context.close()
   })
 
@@ -75,12 +78,12 @@ test.describe('UI shell unification behavioral acceptance @smoke @compact', () =
     const fail = (route: Route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: '训练读取验收错误' }) })
     await page.route(listRoute, fail)
     await page.goto(`${school}/training-sessions`)
-    await expect(page.getByText('训练读取验收错误', { exact: true })).toBeVisible()
+    await expect(page.getByRole('alert').getByRole('heading', { name: '暂时无法显示内容' })).toBeVisible()
     await expect(page.getByText('目前老师还没有给你安排需要完成的训练。')).toHaveCount(0)
     await expect(page.locator('[data-app-header]')).toBeVisible()
     await page.unroute(listRoute, fail)
     await page.getByRole('button', { name: /重试|重新加载/ }).click()
-    await expect(page.getByText('训练读取验收错误', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('alert').getByRole('heading', { name: '暂时无法显示内容' })).toHaveCount(0)
     await expect(page.getByRole('searchbox', { name: '搜索训练' })).toBeVisible()
     await context.close()
   })
@@ -98,7 +101,7 @@ test.describe('UI shell unification behavioral acceptance @smoke @compact', () =
       const response = await route.fetch()
       const body = await response.json()
       expect(response.ok()).toBe(true)
-      const active = new URL(route.request().url()).searchParams.get('statusGroup') === 'active'
+      const active = new URL(route.request().url()).searchParams.get('state') === 'RUNNING'
       if (active) { oldStarted(); await releasePromise }
       await route.fulfill({ response, json: { ...body, data: { ...body.data, items: [], pagination: { ...body.data.pagination, page: 1, pageSize: 20, total: active ? 81 : 47, totalPages: active ? 5 : 3 } } } })
       if (active) oldFinished()
@@ -106,13 +109,13 @@ test.describe('UI shell unification behavioral acceptance @smoke @compact', () =
     try {
       await page.goto(`${school}/training-sessions`)
       await oldStartedPromise
-      await page.getByRole('tab', { name: /已结束/ }).click()
+      await page.getByRole('tab', { name: /等待阶段/ }).click()
       await expect(page.getByText('共 47 个', { exact: true })).toBeVisible()
       releaseOld()
       await oldFinishedPromise
       await expect(page.getByText('共 47 个', { exact: true })).toBeVisible()
       await expect(page.getByText('共 81 个', { exact: true })).toHaveCount(0)
-      await expect(page.getByRole('tab', { name: /已结束/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tab', { name: /等待阶段/ })).toHaveAttribute('aria-selected', 'true')
     } finally { releaseOld(); await context.close() }
   })
 

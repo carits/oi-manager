@@ -3,7 +3,7 @@ import { accounts } from '../fixtures/auth'
 import { loadFixtureIds } from '../fixtures/data'
 
 const ids = loadFixtureIds()
-const organizationId = `org_${ids.school}`
+const organizationId = `${ids.school}`
 const organizationBase = `/org/${organizationId}`
 
 test.describe('training setup problem list editor @smoke @compact', () => {
@@ -37,7 +37,7 @@ test.describe('training setup problem list editor @smoke @compact', () => {
     expect(response.ok()).toBe(true)
     const resolved = (await response.json()).data.items[0]
     expect(resolved.status).toBe('resolved')
-    expect(resolved.problem.id).toBe(ids.problem)
+    expect(resolved.problem.id).toBe(String(ids.problem))
 
     await expect(editor.getByRole('link', { name: problem.title, exact: true })).toBeVisible()
     await expect(editor.getByRole('textbox', { name: '第 1 题别名', exact: true })).toHaveValue('A')

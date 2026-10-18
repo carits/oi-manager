@@ -480,17 +480,42 @@ async function synchronizeClassification(db: Db, userId: number, postId: number,
   for (const seriesId of changedSeries) await db.blogSeries.update({ where: { id: seriesId }, data: { revision: { increment: 1 } } })
 }
 
+function draftReferenceDto(reference: any) {
+  const result = { ...reference }
+  for (const field of ['problemId', 'solutionVersionId', 'standingSnapshotId', 'ratingChangeId', 'submissionSnapshotId']) {
+    if (result[field] != null) result[field] = String(result[field])
+  }
+  return result
+}
+
 function draftDto(post: any) {
   return post.Draft ? {
     revision: post.Draft.revision,
     title: post.Draft.title,
     summary: post.Draft.summary,
     contentMarkdown: post.Draft.contentMarkdown,
-    references: post.Draft.references,
-    classification: post.Draft.classification,
-    baseVersionId: post.Draft.baseVersionId,
+    references: Array.isArray(post.Draft.references) ? post.Draft.references.map(draftReferenceDto) : [],
+    classification: {
+      seriesId: post.Draft.classification?.seriesId == null ? null : String(post.Draft.classification.seriesId),
+      tagIds: (post.Draft.classification?.tagIds || []).map(String),
+      authorTags: post.Draft.classification?.authorTags || [],
+    },
+    baseVersionId: post.Draft.baseVersionId == null ? null : String(post.Draft.baseVersionId),
     updatedAt: post.Draft.updatedAt,
   } : null
+}
+
+function classificationDto(value: any) {
+  if (!value) return value
+  return {
+    ...value,
+    tags: Array.isArray(value.tags) ? value.tags.map((tag: any) => ({ ...tag, id: String(tag.id) })) : [],
+    series: value.series ? {
+      ...value.series,
+      id: String(value.series.id),
+      organizationId: value.series.organizationId == null ? null : String(value.series.organizationId),
+    } : null,
+  }
 }
 
 function referenceStatus(reference: any) {
@@ -502,7 +527,7 @@ function referenceStatus(reference: any) {
 
 function referenceDto(reference: any) {
   return {
-    id: reference.id,
+    id: String(reference.id),
     ordinal: reference.ordinal,
     type: reference.referenceType,
     relationType: reference.relationType,
@@ -547,17 +572,17 @@ async function canReadVersion(user: JwtPayload | undefined, post: { authorUserId
 function postDto(post: any, includeDraft: boolean) {
   const version = post.CurrentVersion
   return {
-    id: post.id,
+    id: String(post.id),
     slug: post.slug,
     type: post.type,
     status: post.status,
     visibility: post.visibility,
-    organizationId: post.organizationId,
-    author: post.Author,
+    organizationId: post.organizationId == null ? null : String(post.organizationId),
+    author: { ...post.Author, id: String(post.Author.id) },
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
     currentVersion: version ? {
-      id: version.id,
+      id: String(version.id),
       version: version.version,
       status: version.status,
       title: version.title,
@@ -566,7 +591,7 @@ function postDto(post: any, includeDraft: boolean) {
       contentHash: version.contentHash,
       publishedAt: version.publishedAt,
       visibility: version.visibility,
-      classification: version.classificationSnapshot,
+      classification: classificationDto(version.classificationSnapshot),
       references: version.References.map(referenceDto),
     } : null,
     ...(includeDraft ? { draft: draftDto(post) } : {}),
@@ -638,7 +663,7 @@ export async function updateBlogDraft(user: JwtPayload, postId: number, body: an
       references: references as unknown as Prisma.InputJsonValue,
       classification: classification as unknown as Prisma.InputJsonValue,
     } })
-    return { revision: updated.revision, title: updated.title, summary: updated.summary, contentMarkdown: updated.contentMarkdown, references: updated.references, classification: updated.classification, baseVersionId: updated.baseVersionId, updatedAt: updated.updatedAt }
+    return draftDto({ Draft: updated })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
@@ -716,9 +741,9 @@ export async function getBlogPost(user: JwtPayload, postId: number) {
   return postDto(post, post.authorUserId === user.userId)
 }
 
-export async function getPublicBlogPost(user: JwtPayload | undefined, postId: number) {
+export async function getPublicBlogPost(user: JwtPayload | undefined, postId: string) {
   const post = await prisma.blogPost.findFirst({
-    where: { id: postId },
+    where: /^\d+$/.test(postId) ? { id: Number(postId) } : { slug: postId },
     include: postInclude,
   })
   if (!post || !await canReadPost(user, post, true)) fail(404, 'BLOG_NOT_FOUND', '博客不存在')
@@ -736,9 +761,9 @@ export async function getPublicBlogPost(user: JwtPayload | undefined, postId: nu
   }
   const index = readable.findIndex(entry => entry.post.id === post.id)
   if (index < 0) return dto
-  const navigationItem = (entry?: { post: any }) => entry?.post.CurrentVersion ? ({ id: entry.post.id, slug: entry.post.slug, title: entry.post.CurrentVersion.title }) : undefined
+  const navigationItem = (entry?: { post: any }) => entry?.post.CurrentVersion ? ({ id: String(entry.post.id), slug: entry.post.slug, title: entry.post.CurrentVersion.title }) : undefined
   return { ...dto, seriesNavigation: {
-    seriesId: series.id,
+    seriesId: String(series.id),
     title: series.title,
     index: index + 1,
     total: readable.length,
@@ -802,7 +827,7 @@ export async function getBlogCommunity(user: JwtPayload, postId: number) {
   ])
   return {
     reactions: Object.fromEntries(BLOG_REACTIONS.map(type => [type, groups.find(item => item.type === type)?._count._all || 0])),
-    myReactions: mine.map(item => item.type), bookmarked: Boolean(bookmark), commentCount, featured,
+    myReactions: mine.map(item => item.type), bookmarked: Boolean(bookmark), commentCount, featured: featured ? { ...featured, id: String(featured.id) } : null,
   }
 }
 
@@ -820,7 +845,7 @@ export async function getPublicBlogCommunity(user: JwtPayload | undefined, postI
     myReactions: mine.map(item => item.type),
     bookmarked: Boolean(bookmark),
     commentCount,
-    featured,
+    featured: featured ? { ...featured, id: String(featured.id) } : null,
     authenticated: Boolean(user),
   }
 }
@@ -841,7 +866,7 @@ export async function listBlogComments(user: JwtPayload | undefined, postId: num
     prisma.blogComment.count({ where }),
   ])
   const dto = (item: any) => ({
-    id: item.id, parentId: item.parentId, author: item.Author,
+    id: String(item.id), parentId: item.parentId == null ? null : String(item.parentId), author: { ...item.Author, id: String(item.Author.id) },
     content: item.status === 'visible' ? item.content : '该评论已由作者删除',
     status: item.status, editedAt: item.editedAt, createdAt: item.createdAt,
     canDelete: Boolean(user && item.authorUserId === user.userId),
@@ -854,7 +879,8 @@ export async function listBlogCommentReplies(user: JwtPayload | undefined, postI
   const parent = await prisma.blogComment.findFirst({ where: { id: commentId, postId, parentId: null }, select: { id: true } })
   if (!parent) fail(404, 'BLOG_COMMENT_NOT_FOUND', '评论不存在')
   const pageSize = Math.min(50, Math.max(1, Number(query?.pageSize) || 20))
-  const cursor = typeof query?.cursor === 'string' && query.cursor ? query.cursor : null
+  const cursor = typeof query?.cursor === 'string' && query.cursor ? Number(query.cursor) : null
+  if (cursor !== null && (!Number.isSafeInteger(cursor) || cursor <= 0)) fail(422, 'BLOG_COMMENT_CURSOR_INVALID', '回复游标无效')
   if (cursor) {
     const cursorReply = await prisma.blogComment.findFirst({ where: { id: cursor, postId, parentId: commentId }, select: { id: true } })
     if (!cursorReply) fail(422, 'BLOG_COMMENT_CURSOR_INVALID', '回复游标无效')
@@ -868,9 +894,9 @@ export async function listBlogCommentReplies(user: JwtPayload | undefined, postI
   })
   const hasMore = rows.length > pageSize
   const items = rows.slice(0, pageSize).map(item => ({
-    id: item.id,
-    parentId: item.parentId,
-    author: item.Author,
+    id: String(item.id),
+    parentId: item.parentId == null ? null : String(item.parentId),
+    author: { ...item.Author, id: String(item.Author.id) },
     content: item.status === 'visible' ? item.content : '该评论已由作者删除',
     status: item.status,
     editedAt: item.editedAt,
@@ -900,9 +926,9 @@ export async function removeBlogComment(user: JwtPayload, postId: number, commen
   await readablePublishedPost(user, postId)
   const comment = await prisma.blogComment.findFirst({ where: { id: commentId, postId } })
   if (!comment || comment.authorUserId !== user.userId) fail(404, 'BLOG_COMMENT_NOT_FOUND', '评论不存在')
-  if (comment.status === 'removed') return { id: comment.id, status: comment.status }
+  if (comment.status === 'removed') return { id: String(comment.id), status: comment.status }
   const updated = await prisma.blogComment.update({ where: { id: commentId }, data: { status: 'removed', content: '' } })
-  return { id: updated.id, status: updated.status }
+  return { id: String(updated.id), status: updated.status }
 }
 
 export async function setBlogReaction(user: JwtPayload, postId: number, type: unknown, active: boolean) {
@@ -944,6 +970,19 @@ function requireBlogModerator(user: JwtPayload) {
   if (!['platform_admin', 'super_admin'].includes(user.accountRole)) fail(403, 'BLOG_MODERATION_FORBIDDEN', '只有平台管理员可以执行博客治理')
 }
 
+function blogReportDto(report: any) {
+  return {
+    ...report,
+    id: String(report.id),
+    postId: String(report.postId),
+    commentId: report.commentId == null ? null : String(report.commentId),
+    Reporter: { ...report.Reporter, id: String(report.Reporter.id) },
+    Post: { ...report.Post, id: String(report.Post.id), Author: { ...report.Post.Author, id: String(report.Post.Author.id) },
+      ...(report.Post.Features ? { Features: report.Post.Features.map((feature: any) => ({ ...feature, id: String(feature.id) })) } : {}) },
+    ...(report.Comment ? { Comment: { ...report.Comment, id: String(report.Comment.id) } } : {}),
+  }
+}
+
 export async function listBlogReports(user: JwtPayload, query: any) {
   requireBlogModerator(user)
   const { page, pageSize, skip } = parsePagination(query, { defaultPageSize: 20, maxPageSize: 100 })
@@ -957,7 +996,7 @@ export async function listBlogReports(user: JwtPayload, query: any) {
     } }),
     prisma.blogReport.count({ where }),
   ])
-  return paginatedResponse(items, total, page, pageSize)
+  return paginatedResponse(items.map(blogReportDto), total, page, pageSize)
 }
 
 export async function getBlogReport(user: JwtPayload, reportId: number, query: any) {
@@ -983,7 +1022,7 @@ export async function getBlogReport(user: JwtPayload, reportId: number, query: a
       actorUserId: user.userId, action: 'blog_report_evidence_viewed',
       targetType: 'blog_report', targetId: String(reportId), metadata: { accessReason, postId: report.postId, commentId: report.commentId },
     } })
-    return report
+    return blogReportDto(report)
   })
 }
 
@@ -1006,7 +1045,7 @@ export async function moderateBlogReport(user: JwtPayload, reportId: number, bod
     if (action === 'remove_post') await tx.blogPost.update({ where: { id: report.postId }, data: { status: 'REMOVED' } })
     const updated = await tx.blogReport.update({ where: { id: reportId }, data: { status: decision, reviewedByUserId: user.userId, reviewedAt: new Date(), resolutionNote } })
     await tx.platformAuditLog.create({ data: { actorUserId: user.userId, action: `blog_report_${decision}`, targetType: 'blog_report', targetId: String(reportId), metadata: { action, postId: report.postId, commentId: report.commentId } } })
-    return updated
+    return { ...updated, id: String(updated.id) }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
@@ -1067,7 +1106,7 @@ export async function listBlogVersions(user: JwtPayload, postId: number) {
   for (const version of versions) {
     if (await canReadVersion(user, post, version, false)) {
       const { organizationIdSnapshot: _privateOrganizationId, classificationSnapshot, ...item } = version
-      visible.push({ ...item, classification: classificationSnapshot })
+      visible.push({ ...item, id: String(item.id), sourceVersionId: item.sourceVersionId == null ? null : String(item.sourceVersionId), classification: classificationDto(classificationSnapshot) })
     }
   }
   if (post.authorUserId !== user.userId && visible.length === 0 && !await canReadPost(user, post, true)) fail(404, 'BLOG_NOT_FOUND', '博客不存在')
@@ -1083,16 +1122,16 @@ export async function getBlogVersion(user: JwtPayload, postId: number, versionId
   })
   if (!version || !await canReadVersion(user, post, version, true)) fail(404, 'BLOG_VERSION_NOT_FOUND', '博客版本不存在')
   return {
-    id: version.id,
+    id: String(version.id),
     version: version.version,
     title: version.title,
     summary: version.summary,
     contentMarkdown: version.contentMarkdown,
     contentHash: version.contentHash,
-    sourceVersionId: version.sourceVersionId,
+    sourceVersionId: version.sourceVersionId == null ? null : String(version.sourceVersionId),
     status: version.status,
     visibility: version.visibility,
-    classification: version.classificationSnapshot,
+    classification: classificationDto(version.classificationSnapshot),
     publishedAt: version.publishedAt,
     references: version.References.map(referenceDto),
     renderingContract: SAFE_RENDERING_CONTRACT,
@@ -1174,15 +1213,15 @@ export async function listUserBlogs(user: JwtPayload, authorUserId: number, quer
 
 function seriesDto(series: any, entries?: any[]) {
   return {
-    id: series.id,
+    id: String(series.id),
     title: series.title,
     description: series.description,
     visibility: series.visibility,
-    organizationId: series.organizationId,
+    organizationId: series.organizationId == null ? null : String(series.organizationId),
     revision: series.revision,
     archivedAt: series.archivedAt,
     updatedAt: series.updatedAt,
-    owner: series.Owner,
+    owner: { ...series.Owner, id: String(series.Owner.id) },
     entryCount: series._count?.Entries ?? entries?.length ?? 0,
     ...(entries ? { entries } : {}),
   }
@@ -1317,7 +1356,7 @@ export async function listBlogTags(user: JwtPayload, query: any) {
     take: 100,
     select: { id: true, kind: true, name: true },
   })
-  return { items: tags, maxPerPost: MAX_TAGS }
+  return { items: tags.map(tag => ({ ...tag, id: String(tag.id) })), maxPerPost: MAX_TAGS }
 }
 
 export async function createBlogTag(user: JwtPayload, body: any, system = false) {

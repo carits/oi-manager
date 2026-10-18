@@ -19,11 +19,11 @@ const selectedRole = process.env.API_MATRIX_ROLE as AuthRole | undefined
 const roles = selectedRole && allRoles.includes(selectedRole) ? [selectedRole] : allRoles
 
 function genericGetId(routePath: string, fixture: FixtureIds): string {
-  if (routePath.startsWith('/api/contests/')) return fixture.contest
+  if (routePath.startsWith('/api/contests/')) return String(fixture.contest)
   if (routePath.startsWith('/api/submissions/')) return fixture.submission
-  if (routePath.startsWith('/api/problems/')) return fixture.problem
-  if (routePath.startsWith('/api/teams/')) return fixture.team
-  if (routePath.startsWith('/api/problem-lists/')) return fixture.problemList
+  if (routePath.startsWith('/api/problems/')) return String(fixture.problem)
+  if (routePath.startsWith('/api/teams/')) return String(fixture.team)
+  if (routePath.startsWith('/api/problem-lists/')) return String(fixture.problemList)
   return 'audit-missing-id'
 }
 
@@ -31,12 +31,12 @@ function concretePath(endpoint: Endpoint): string {
   const useReadableFixture = endpoint.method === 'GET'
   return endpoint.path
     .replace(/:([A-Za-z][A-Za-z0-9_]*)/g, (_full, name: string) => {
-      if (name === 'organizationId') return `org_${ids.school}`
+      if (name === 'organizationId') return `${ids.school}`
       if (!useReadableFixture) return `audit-missing-${name}`
-      if (name === 'teamId') return ids.team
-      if (name === 'trainingId') return ids.contest
+      if (name === 'teamId') return String(ids.team)
+      if (name === 'trainingId') return String(ids.contest)
       if (name === 'submissionId') return ids.submission
-      if (name === 'problemId') return ids.problem
+      if (name === 'problemId') return String(ids.problem)
       if (name === 'id') return genericGetId(endpoint.path, ids)
       return `audit-missing-${name}`
     })
@@ -51,7 +51,7 @@ test.describe('authenticated API robustness matrix', () => {
         baseURL: 'http://127.0.0.1:3100',
         storageState: accounts[role].storageState,
         extraHTTPHeaders: organizationRole
-          ? { 'x-oi-organization-id': `org_${ids.school}` }
+          ? { 'x-oi-organization-id': `${ids.school}` }
           : undefined,
       })
       const failures: string[] = []

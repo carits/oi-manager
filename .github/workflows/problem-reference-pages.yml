@@ -54,7 +54,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:ui:prepare
       - run: pnpm exec playwright test e2e/tests/problem-reference-integration.spec.ts --project=chromium-desktop --project=chromium-compact
-      - if: always()
+      - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: problem-reference-real-training

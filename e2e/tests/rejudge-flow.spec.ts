@@ -18,7 +18,7 @@ if (new URL(databaseUrl).searchParams.get('schema') !== 'e2e') {
 const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } })
 const organizationHeaders = (cookie: string) => ({
   Cookie: cookie,
-  'X-OI-Organization-ID': `org_${ids.school}`,
+  'X-OI-Organization-ID': `${ids.school}`,
 })
 
 test.afterAll(async () => prisma.$disconnect())

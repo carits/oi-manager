@@ -1,13 +1,15 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-07
+last_verified: 2026-10-17
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
 # 训练容器与阶段执行模型
 
 训练是长期保存题目身份、参与资格、草稿、提交和历史访问的容器；阶段才是一次课堂执行单位。训练本身没有赛制、总时长、结束或归档动作。
+
+阶段题目列表使用全站统一的表格语义与组件：桌面保留结构化列，窄屏由同一表格容器处理横向内容，不单独使用原生表格重建交互。
 
 资源 ID 数字化后，训练领域对象的数据库主键为数字；当前对外训练契约仍以字符串表示训练、阶段及关联资源 ID。路由在响应契约边界统一转换数字 ID，日期值保持原始日期类型供序列化处理，避免训练列表和工作台因类型不一致返回错误。
 

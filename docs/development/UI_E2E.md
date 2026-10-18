@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-05
+last_verified: 2026-10-18
 source_of_truth: playwright.config.ts and e2e directory
 ---
 
@@ -149,7 +149,7 @@ pnpm exec playwright test e2e/tests/internal-link-audit.spec.ts --project=chromi
 活动内 Markdown 编辑、不可变 revision、陈旧快照 `409 CONTENT_SNAPSHOT_STALE` 和已移除创建接口的 404。
 页面检查还要求官方语言/格式共享行使用“官方中文/官方题面”等通用标签，不能借用第一道题标题误导其他列。
 
-PR 运行冒烟；`main` 推送和每日定时任务运行 Chromium 全量与紧凑视口。真实连通性
+PR 冒烟在安装浏览器前先执行 Web 单测，失败即停止长时间的浏览器流程；`main` 推送和每日定时任务运行 Chromium 全量与紧凑视口。真实连通性
 只在手动 workflow 中使用 Secrets，且不保存可能含凭据的 trace。
 
 ## 训练阶段容器 E2E

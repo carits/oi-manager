@@ -24,8 +24,8 @@ describe('testdata application service', () => {
 
   afterEach(() => {
     for (const problemId of createdProblemIds.splice(0)) {
-      fs.rmSync(path.join(TESTDATA_DIR, problemId), { recursive: true, force: true })
-      fs.rmSync(path.join(TESTDATA_DIR, '.staging', problemId), { recursive: true, force: true })
+      fs.rmSync(path.join(TESTDATA_DIR, String(problemId)), { recursive: true, force: true })
+      fs.rmSync(path.join(TESTDATA_DIR, '.staging', String(problemId)), { recursive: true, force: true })
     }
   })
 
@@ -51,6 +51,7 @@ describe('testdata application service', () => {
       .set('Cookie', `oi_session=${token}`)
     expect(listed.status).toBe(200)
     expect(listed.body.data.pairs).toEqual([{ input: '1.in', output: '1.out' }])
+    expect(listed.body.data.files.every((file: { id: unknown }) => typeof file.id === 'string')).toBe(true)
 
     const input = listed.body.data.files.find((file: { filename: string }) => file.filename === '1.in')
     const downloaded = await request(app)
@@ -97,6 +98,6 @@ describe('testdata application service', () => {
       .get(`/api/problems/${problem.id}/testdata/files/${fileId}/download`)
       .set('Cookie', `oi_session=${token}`)
     expect(downloaded.status).toBe(404)
-    expect(fs.existsSync(path.join(TESTDATA_DIR, problem.id, 'unused.in'))).toBe(false)
+    expect(fs.existsSync(path.join(TESTDATA_DIR, String(problem.id), 'unused.in'))).toBe(false)
   })
 })
