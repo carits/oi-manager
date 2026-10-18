@@ -1,3 +1,10 @@
+---
+status: current
+audience: operations, development
+last_verified: 2026-10-18
+source_of_truth: apps/server/src/modules/telemetry/ops-api-routes.ts, scripts/ops-merge-api-route-snapshots.py, deploy/oi-manager-ops-api-routes.service
+---
+
 # Ops API 路由只读快照
 
 主 API 在进程启动时遍历实际注册的 Express Router，生成方法与模板目录。请求结束时仅通过 Express 选中的 `req.route` 对象查目录，按状态码和固定延迟桶计数；请求 URL、参数、查询串、用户和正文都不进入 Ops 路由快照。现有通用指标和访问日志仍按原用途运行，不作为此接口的数据源。
