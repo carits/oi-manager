@@ -31,6 +31,7 @@ interface ContestSubmissionPanelProps {
   resetFilters: () => void
   onViewSubmission: (id: number) => void
   onLanguageClick: (id: number) => void
+  onOpenProblem: (id: string) => void
   loading?: boolean
   error?: string | null
   onRetry?: () => void
@@ -62,6 +63,7 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
     resetFilters,
     onViewSubmission,
     onLanguageClick,
+    onOpenProblem,
     loading,
     error,
     onRetry,
@@ -76,6 +78,7 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
   }
   const rows: ActivitySubmissionRow[] = submissions.map(submission => ({
     id: submission.id,
+    problemId: submission.contestProblemId,
     problemLabel: submission.problemOrderIndex == null ? null : activityProblemLabel(submission.problemOrderIndex),
     user: contest.isAdmin ? {
       id: submission.userId,
@@ -142,6 +145,7 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
           showCodeLength
           onOpen={id => onViewSubmission(Number(id))}
           onOpenLanguage={id => onLanguageClick(Number(id))}
+          onOpenProblem={id => onOpenProblem(String(id))}
           page={submissionsPage}
           pageCount={pageCount}
           onPageChange={setSubmissionsPage}

@@ -183,14 +183,15 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     const tab = searchParams.get('tab') as ActivityContentTab | null
     const problemId = searchParams.get('problem')
     setActiveTab(tab && validTabs.includes(tab) ? tab : problemId ? 'problems' : 'problemList')
-    const target = problems.find(problem => problem.id === problemId)?.id || problems[0]?.id || null
+    const target = problems.find(problem => String(problem.id) === problemId)?.id || problems[0]?.id || null
     setSelectedProblemId(target)
   }, [contest, loading, problems, searchParams, setSelectedProblemId])
 
   const selectProblem = (problemId: string) => {
-    if (!problems.some(problem => problem.id === problemId)) return
-    setSelectedProblemId(problemId)
-    navigateContent('problems', problemId)
+    const problem = problems.find(item => String(item.id) === problemId)
+    if (!problem) return
+    setSelectedProblemId(problem.id)
+    navigateContent('problems', String(problem.id))
   }
 
   const canViewRanking = contest ? contest.type !== 'homework' || contest.isAdmin : !pathname.includes('/homeworks/')
@@ -466,6 +467,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             resetFilters={sub.resetFilters}
             onViewSubmission={(id) => sub.setDetailSubmissionId(id)}
             onLanguageClick={(id) => sub.setDetailSubmissionId(id)}
+            onOpenProblem={selectProblem}
             loading={sub.loading}
             error={sub.error}
             onRetry={() => { void sub.retry() }}

@@ -11,6 +11,7 @@ describe('共享活动评测表实际渲染', () => {
       expect(html).toContain('submissionTable')
       expect(html).toContain(`colSpan="${submissionColumns(options).length}"`)
       expect(html.match(/<th scope="col"/g)?.length).toBe(submissionColumns(options).length)
+      for (const column of submissionColumns(options)) expect(html).toContain(`<col width="${column.width}"/>`)
       expect(html).toContain('submissionEmpty')
       expect(html).not.toContain('OJ')
     }
@@ -28,6 +29,14 @@ describe('共享活动评测表实际渲染', () => {
     expect(html).toContain('submissionAvatar')
     expect(html).toContain('userText')
     expect(html).toContain('2026-10-07 01:02:03')
+  })
+  it('比赛题号可在当前活动中打开对应题目', () => {
+    const html = renderToStaticMarkup(<ActivitySubmissionTable rows={[{
+      id: 3816, problemId: 154, problemLabel: 'D', resultLabel: 'Wrong Answer',
+      languageLabel: 'C++', createdAt: '2026-08-18T07:56:37Z',
+    }]} onOpen={() => undefined} onOpenProblem={() => undefined} page={1} pageCount={1} onPageChange={() => undefined} />)
+    expect(html).toContain('aria-label="查看题目 D"')
+    expect(html).toContain('>D</button>')
   })
   it('renders the supplied account avatar instead of a generated initial', () => {
     const html = renderToStaticMarkup(<ActivitySubmissionTable rows={[{

@@ -16,6 +16,7 @@ import styles from './ActivityContent.module.css'
 
 export type ActivitySubmissionRow = {
   id: string | number
+  problemId?: string | number | null
   problemLabel?: string | null
   problemTitle?: string | null
   stageLabel?: string | null
@@ -43,6 +44,7 @@ export function ActivitySubmissionTable({
   showPerformance = true,
   showCodeLength = false,
   onOpen,
+  onOpenProblem,
   onOpenLanguage,
   page,
   pageCount,
@@ -58,6 +60,7 @@ export function ActivitySubmissionTable({
   showPerformance?: boolean
   showCodeLength?: boolean
   onOpen: (id: string | number) => void
+  onOpenProblem?: (id: string | number) => void
   onOpenLanguage?: (id: string | number) => void
   page: number
   pageCount: number
@@ -70,13 +73,18 @@ export function ActivitySubmissionTable({
     {filters}
     <div className={styles.submissionScroll}>
       <TableRoot className={`${styles.submissionTable} ${loading ? styles.loading : ''} `} style={tableStyle} aria-label="活动评测记录" aria-busy={loading}>
-        <colgroup>{columns.map(column => <col key={column.key} width={column.key === 'problem' ? undefined : column.width} />)}</colgroup>
+        <colgroup>{columns.map(column => <col key={column.key} width={column.width} />)}</colgroup>
         <TableHead><TableRow>{columns.map(column => <TableHeaderCell key={column.key} scope="col">{column.label}</TableHeaderCell>)}</TableRow></TableHead>
         <TableBody>
           {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => <TableRow key={row.id}>
             <TableCell><Button variant="ghost" onClick={() => onOpen(row.id)} disabled={row.canViewDetail === false}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
-              <span className={styles.problemIdentity}><strong title={[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ')}>{[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ') || '-'}</strong>{row.stageLabel && <small title={row.stageLabel}>{row.stageLabel}</small>}</span>
+              <span className={styles.problemIdentity}>
+                {onOpenProblem && row.problemId != null
+                  ? <Button variant="ghost" className={styles.problemLink} title={[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ')} aria-label={`查看题目 ${row.problemLabel || row.problemTitle || ''}`} onClick={() => onOpenProblem(row.problemId!)}>{[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ') || '-'}</Button>
+                  : <strong title={[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ')}>{[row.problemLabel, row.problemTitle].filter(Boolean).join(' - ') || '-'}</strong>}
+                {row.stageLabel && <small title={row.stageLabel}>{row.stageLabel}</small>}
+              </span>
             </TableCell>}
             {showUser && <TableCell>{row.user && <span className={styles.userIdentity}>
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
