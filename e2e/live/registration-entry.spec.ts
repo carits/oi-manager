@@ -24,7 +24,7 @@ test('登录下方显示同级注册入口，学校入口仍进入学校注册',
       await page.keyboard.press('Enter')
       await expect(page).toHaveURL(/\/register$/)
       await expect(page.getByRole('heading', { name: '创建平台账号', exact: true })).toBeVisible()
-      await expect(page.getByLabel('用户名', { exact: true })).toBeVisible()
+      await expect(page.getByRole('textbox', { name: '用户名', exact: true })).toBeVisible()
       await expect(page.getByLabel('个人邀请码', { exact: true })).toHaveCount(0)
       await expect(page.getByAltText('图形验证码，请输入图片中的字符')).toBeVisible()
       await expect(page.getByRole('button', { name: '注册', exact: true })).toBeEnabled()
