@@ -56,7 +56,7 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, onChange,
   return <fieldset className={styles.fields}>
     <legend>学校品牌</legend>
     <p>选择图片后可调整位置、缩放并预览；确认后上传。头像用正方形，横向 LOGO 可裁切或完整留白。</p>
-    <p>支持 JPG、PNG、静态 WebP；原图不超过 20 MB、边长 128～4096 像素。处理后的图片不超过 4 MB。</p>
+    <p>支持 JPG、PNG、静态 WebP；原图不超过 20 MB。头像边长至少 128 像素；横向 LOGO 宽度至少 128、高度至少 64 像素。处理后的图片不超过 4 MB。</p>
     <div className={styles.grid}>
       <label className={styles.field}>
         <strong>{avatarUrl ? '更换头像' : '上传头像'}</strong>
@@ -70,7 +70,7 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, onChange,
       </label>
       <label className={styles.field}>
         <strong>{logoUrl ? '更换横向 LOGO' : '上传横向 LOGO'}</strong>
-        <span>用于学校专属入口和导航；输出为 1600×400。</span>
+        <span>用于学校专属入口和导航；可选标准 4:1、超宽 6:1 或按原图比例，最长 8:1。</span>
         {(previews.logo || logoUrl) && <img className={styles.logo} src={previews.logo || logoUrl || ''} alt="横向 LOGO 预览" />}
         <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
           void choose('logo', event.currentTarget.files?.[0])

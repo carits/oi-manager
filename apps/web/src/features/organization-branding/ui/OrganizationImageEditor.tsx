@@ -9,14 +9,14 @@ import { uploadOrganizationBrandingDraft } from '../api/organizationBrandingApi'
 import styles from './OrganizationBrandingFields.module.css'
 
 type Kind = 'avatar' | 'logo'
-const outputSize = { avatar: { width: 512, height: 512 }, logo: { width: 1600, height: 400 } }
 const uploadLimit = 4 * 1024 * 1024
 
-async function renderImage(sourceUrl: string, kind: Kind, mode: 'crop' | 'contain', area: Area | null): Promise<Blob> {
+async function renderImage(sourceUrl: string, kind: Kind, mode: 'crop' | 'contain', area: Area | null, logoAspect: number): Promise<Blob> {
   const image = new Image()
   image.src = sourceUrl
   try { await image.decode() } catch { throw new Error('图片无法解码，请更换图片') }
-  const { width, height } = outputSize[kind]
+  const width = kind === 'avatar' ? 512 : 1600
+  const height = kind === 'avatar' ? 512 : Math.round(width / logoAspect)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -47,6 +47,8 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded }: {
 }) {
   const [sourceUrl] = useState(() => URL.createObjectURL(file))
   const [mode, setMode] = useState<'crop' | 'contain'>('crop')
+  const [sourceRatio, setSourceRatio] = useState(4)
+  const [logoAspectMode, setLogoAspectMode] = useState<'standard' | 'wide' | 'original'>('standard')
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
   const [area, setArea] = useState<Area | null>(null)
@@ -61,20 +63,28 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded }: {
     image.src = sourceUrl
     void image.decode().then(() => {
       if (!active) return
-      if (image.naturalWidth < 128 || image.naturalHeight < 128 ||
+      if (image.naturalWidth < 128 || image.naturalHeight < (kind === 'avatar' ? 128 : 64) ||
         image.naturalWidth > 4096 || image.naturalHeight > 4096) {
-        setError('原图边长需在 128～4096 像素之间')
-      } else setValid(true)
+        setError(kind === 'avatar' ? '头像原图边长需在 128～4096 像素之间' : '横向 LOGO 原图宽度至少 128 像素、高度至少 64 像素，且均不超过 4096 像素')
+      } else {
+        if (kind === 'logo') {
+          const ratio = image.naturalWidth / image.naturalHeight
+          setSourceRatio(ratio)
+          if (ratio > 4) setLogoAspectMode('original')
+        }
+        setValid(true)
+      }
     }).catch(() => { if (active) setError('图片无法解码，请选择 JPG、PNG 或静态 WebP') })
     return () => { active = false; URL.revokeObjectURL(sourceUrl) }
-  }, [sourceUrl])
+  }, [kind, sourceUrl])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
+  const logoAspect = logoAspectMode === 'standard' ? 4 : logoAspectMode === 'wide' ? 6 : Math.min(8, Math.max(1.8, sourceRatio))
   const reset = () => { setCrop({ x: 0, y: 0 }); setZoom(1); setArea(null); setError('') }
   const makePreview = async () => {
     setBusy(true); setError('')
     try {
-      const blob = await renderImage(sourceUrl, kind, mode, area)
+      const blob = await renderImage(sourceUrl, kind, mode, area, logoAspect)
       setPreviewBlob(blob)
       setPreviewUrl(URL.createObjectURL(blob))
     } catch (cause) { setError(cause instanceof Error ? cause.message : '图片处理失败，请重试') }
@@ -107,9 +117,14 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded }: {
           <Button type="button" variant={mode === 'crop' ? 'primary' : 'secondary'} onClick={() => { setMode('crop'); reset() }}>拖动裁切</Button>
           <Button type="button" variant={mode === 'contain' ? 'primary' : 'secondary'} onClick={() => setMode('contain')}>完整保留并留白</Button>
         </div>}
+        {kind === 'logo' && <div className={styles.mode} role="group" aria-label="横向 LOGO 比例">
+          <Button type="button" variant={logoAspectMode === 'standard' ? 'primary' : 'secondary'} onClick={() => { setLogoAspectMode('standard'); reset() }}>标准 4:1</Button>
+          <Button type="button" variant={logoAspectMode === 'wide' ? 'primary' : 'secondary'} onClick={() => { setLogoAspectMode('wide'); reset() }}>超宽 6:1</Button>
+          <Button type="button" variant={logoAspectMode === 'original' ? 'primary' : 'secondary'} onClick={() => { setLogoAspectMode('original'); reset() }}>按原图比例</Button>
+        </div>}
         {mode === 'crop' ? <>
           <div className={styles.cropViewport} data-kind={kind}>
-            <Cropper image={sourceUrl} crop={crop} zoom={zoom} aspect={kind === 'avatar' ? 1 : 4}
+            <Cropper image={sourceUrl} crop={crop} zoom={zoom} aspect={kind === 'avatar' ? 1 : logoAspect}
               onCropChange={setCrop} onZoomChange={setZoom} onCropAreaChange={(_percent, pixels) => setArea(pixels)}
               cropperProps={{ tabIndex: 0, 'aria-label': '裁切区域，可使用方向键移动图片' }} />
           </div>
@@ -119,7 +134,7 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded }: {
           </label>
           <Button type="button" variant="secondary" onClick={reset}>重置位置和缩放</Button>
         </> : <div className={styles.containViewport}><img src={sourceUrl} alt="完整保留的图片预览" /></div>}
-        <p>头像输出为 512×512；横向 LOGO 输出为 1600×400。留白背景为白色。</p>
+        <p>{kind === 'avatar' ? '头像输出为 512×512。' : `横向 LOGO 输出为 1600×${Math.round(1600 / logoAspect)}；原图比例约 ${sourceRatio.toFixed(1)}:1（最多 8:1），留白背景为白色。`}</p>
       </> : <>
         <div className={styles.resultPreview} data-kind={kind}><img src={previewUrl} alt="上传前的最终图片预览" /></div>
         <p>确认后上传此图。学校品牌仍需点击页面上的“保存品牌”才会正式生效。</p>
