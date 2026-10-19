@@ -16,7 +16,7 @@
 .containViewport, .resultPreview { display: grid; place-items: center; width: 100%; min-height: 220px; max-height: 42vh; padding: var(--space-3); overflow: hidden; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .containViewport img, .resultPreview img { display: block; max-width: 100%; max-height: min(36vh, 350px); object-fit: contain; }
 .resultPreview[data-kind="avatar"] img { width: min(100%, 260px); aspect-ratio: 1; }
-.resultPreview[data-kind="logo"] img { width: min(100%, 640px); aspect-ratio: 4; }
+.resultPreview[data-kind="logo"] img { width: min(100%, 640px); height: auto; }
 .zoomLabel { display: flex; align-items: center; gap: var(--space-3); }
 .zoomLabel input { flex: 1; min-width: 0; }
 @media (max-width: 600px) {
