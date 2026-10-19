@@ -7,6 +7,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-19 学校根路径入口已发布
+
+- 学校当前地址直接使用 `http://120.48.150.34/{学校地址名}`，注册页位于其 `/register`；旧 `/s/` 路径与修改前的地址均不保留、不重定向。正式库已删除旧别名表，当前品牌标识与成员、注册及邀请码数据保持不变。
+- `main` 实现提交 `438b3c3`；版本化迁移 `20261019223000_organization_root_share_url` 已执行，Prisma 显示 116 条迁移全部应用。迁移前备份 `/data/backups/oi-manager/pre-root-slug-20261019/oi_manager_20261019_230015.dump` 已恢复校验；恢复库升级与空库安装结构签名一致，用户、题目、提交和学校品牌数量未变化。
+- API 已提升到 3303；Web 构建 `N2M0zrfhKcq3YstF5M0dS` 已在 3000 运行。公网 `/csyz`、`/csyz/register` 返回 200，旧 `/s/csyz` 返回 404；候选及正式双账号消息探针均通过。本次未执行线上真实学校注册写入探针。
+
 ## 2026-10-19 组织注册、学校品牌与专属入口已发布
 
 - 个人与学校共用平台账号注册；学校入口根据一次性邀请码或审核策略建立成员关系，账号角色不变。新增验证码、恢复码和数据库共享限流；品牌仅要求组织头像与横向 LOGO，不新增横幅。
@@ -60,7 +66,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 | 项目 | 当前状态 |
 |---|---|
-| 正式入口 | `https://www.carits.top`，HTTP 自动跳转 HTTPS |
+| 正式入口 | `http://120.48.150.34`；学校入口为网站根路径 `/{学校地址名}` |
 | Web | systemd 管理的 Next.js 构建，回环端口 `3000` |
 | API | 稳定 Router `3002`，蓝绿实例 `3302/3303` |
 | 后台与评测 | Scheduler、Executor、Judge 与 go-judge 按运行手册管理 |
