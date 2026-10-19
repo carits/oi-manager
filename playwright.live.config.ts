@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './e2e/live',
-  testIgnore: process.env.CHAT_PROBE_ENABLED === 'true' ? [] : /chat-probe\.spec\.ts/,
+  testIgnore: process.env.CHAT_PROBE_ENABLED === 'true' ? [] : /(?:chat-probe|app-shell-scroll)\.spec\.ts/,
   timeout: 90_000,
   workers: 1,
   retries: 0,

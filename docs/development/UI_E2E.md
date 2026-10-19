@@ -93,6 +93,7 @@ AppShell 响应式门禁在 `human-ux-navigation.spec.ts` 覆盖 `1440×900`、`
 `1024×768`、`800×900` 和 `390×844`。测试必须证明不存在 compact rail，桌面收起偏好可恢复、
 窄屏抽屉不持久化，且 Logo 唯一、焦点恢复、背景滚动锁定和水平溢出检查均通过。
 补充固定顶栏入口坐标、组织内 Shell DOM 连续性以及禁用 JavaScript 时的 Cookie 首屏用例。
+`e2e/live/app-shell-scroll.spec.ts` 使用专用探针账号，在 1440、800 和 390 像素宽度下真实滚动长页面，验证顶栏仍位于视口顶部、正文预留空间、桌面收起及窄屏抽屉可操作；仅在浏览器内增加页面高度，不写业务数据。
 Cookie 首屏用例先通过真实按钮保存偏好，再将 storageState 交给无 JavaScript 的独立 Context；
 不能只等待 hydration 后的最终截图就宣称没有闪烁。账号菜单不再包含重复的工作区或业务入口。
 旧 localStorage 迁移用例必须证明：只有缺失新 Cookie 时才导入；成功后旧键被删除；已存在 Cookie、非法旧值或
