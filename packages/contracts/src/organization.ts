@@ -332,7 +332,12 @@ export const OrganizationContracts = {
   }),
   brandingUpdate: defineApiEndpoint({
     key: 'organization.branding.update', method: 'PATCH', scope: 'organization',
-    body: z.object({ avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema, expectedVersion: z.number().int().positive() }),
+    body: z.object({
+      avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(),
+      expectedVersion: z.number().int().positive(),
+    }).strict().refine(value => value.avatarFileId !== undefined || value.logoFileId !== undefined, {
+      message: '请至少选择一张要更换的图片',
+    }),
     data: OrganizationBrandingSchema,
   }),
   platformSchools: defineApiEndpoint({

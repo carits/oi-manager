@@ -136,4 +136,48 @@ describe('organization creation applications', () => {
     expect(response.status).toBe(409)
     expect(response.body.code).toBe('ORGANIZATION_NAME_CONFLICT')
   })
+  it('可单独更换学校头像或横向 LOGO，旧版本不能覆盖新品牌', async () => {
+    const submitted = await request(app).post('/api/organization-creation-applications')
+      .set(auth(applicantToken)).send(await payload(applicantId))
+    expect(submitted.status).toBe(201)
+    const approved = await request(app)
+      .post(`/api/platform/organization-creation-applications/${submitted.body.data.id}/approve`)
+      .set(auth(superAdminToken)).send({})
+    expect(approved.status).toBe(200)
+    const organizationId = (await prisma.organizationCreationApplication.findUniqueOrThrow({
+      where: { id: submitted.body.data.id },
+    })).createdOrganizationId!
+    const before = await prisma.organizationBranding.findUniqueOrThrow({ where: { organizationId } })
+    const upload = async (kind: 'avatar' | 'logo') => {
+      const image = await sharp({ create: {
+        width: kind === 'avatar' ? 512 : 1600, height: kind === 'avatar' ? 512 : 400,
+        channels: 3, background: '#2f6fff',
+      } }).webp().toBuffer()
+      return request(app).post(`/api/organization-branding/drafts/${kind}`)
+        .set(auth(applicantToken)).attach('file', image, `${kind}.webp`)
+    }
+    const avatar = await upload('avatar')
+    expect(avatar.status).toBe(201)
+    const changedAvatar = await request(app).patch(`/api/organizations/${organizationId}/branding`)
+      .set(auth(applicantToken)).send({ avatarFileId: avatar.body.data.id, expectedVersion: before.version })
+    expect(changedAvatar.status).toBe(200)
+    expect(changedAvatar.body.data.logoUrl).toBe(before.logoFileId ? `/api/files/${before.logoFileId}/public` : null)
+    const afterAvatar = await prisma.organizationBranding.findUniqueOrThrow({ where: { organizationId } })
+    expect(afterAvatar.logoFileId).toBe(before.logoFileId)
+    expect(afterAvatar.avatarFileId).toBe(avatar.body.data.id)
+    const stale = await request(app).patch(`/api/organizations/${organizationId}/branding`)
+      .set(auth(applicantToken)).send({ logoFileId: before.logoFileId, expectedVersion: before.version })
+    expect(stale.status).toBe(409)
+    const logo = await upload('logo')
+    expect(logo.status).toBe(201)
+    const changedLogo = await request(app).patch(`/api/organizations/${organizationId}/branding`)
+      .set(auth(applicantToken)).send({ logoFileId: logo.body.data.id, expectedVersion: afterAvatar.version })
+    expect(changedLogo.status).toBe(200)
+    const afterLogo = await prisma.organizationBranding.findUniqueOrThrow({ where: { organizationId } })
+    expect(afterLogo.avatarFileId).toBe(avatar.body.data.id)
+    expect(afterLogo.logoFileId).toBe(logo.body.data.id)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: avatar.body.data.id } })).status).toBe('active')
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: before.avatarFileId! } })).status).toBe('deleted')
+  })
+
 })
