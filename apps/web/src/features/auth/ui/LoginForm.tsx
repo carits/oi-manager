@@ -6,7 +6,7 @@ import type { OrganizationEntry } from '@oi-manager/contracts'
 import { loadCurrentAccount } from '../api/authApi'
 import { redeemRegistrationInvitation } from '@/features/organization-account'
 import { CaptchaField, type CaptchaAnswer } from './CaptchaField'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Input } from '@/components/ui/FormControls'
 import { AlertCircle, LogIn } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '../model/AuthProvider'
@@ -15,6 +15,7 @@ import { FormField } from '@/components/ui/FormField'
 import { ENV } from '@/config/env'
 import { getRoleHome } from '@/lib/roleAccess'
 import { isGlobalAdministrator } from '@/lib/capabilities'
+import buttonStyles from '@/components/ui/primitives.module.css'
 import styles from './LoginForm.module.css'
 
 export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; organizationEntry?: OrganizationEntry }) {
@@ -104,14 +105,18 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'approval' ? '可在个人空间申请加入学校。' : organizationEntry.joinPolicy === 'invite_only' ? '该学校仅接受邀请，请联系学校管理员。' : '该学校目前不开放加入。'} <Link href="/personal/organizations">查看我的学校</Link></p>}
             <Button type="submit" size="lg" fullWidth loading={loading} icon={<LogIn size={18} aria-hidden="true" />}>登录</Button>
           </form>
+          <Link className={`${buttonStyles.button} ${buttonStyles.buttonOutline}`} data-size="lg" data-full-width="true"
+            href={organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) + '/register' : '/register'}>
+            {organizationEntry ? '注册并加入学校' : '注册账号'}
+          </Link>
           {isAuthenticated && organizationEntry && <div className={styles.joinPanel}>
             <p>当前账号尚未加入该学校。持有个人邀请码时，可直接核销，无需重新注册。</p>
             <Input aria-label="个人邀请码" autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} />
             <Button type="button" loading={redeeming} disabled={!invitationCode.trim()} onClick={() => void redeem()}>使用邀请码加入</Button>
           </div>}
-          <p className={styles.subtitle}>{organizationEntry
-            ? <><Link href={'/' + encodeURIComponent(organizationEntry.slug) + '/register'}>注册并加入学校</Link> · <Link href="/recover">忘记密码</Link></>
-            : <><Link href="/register">注册平台账号</Link> · <Link href="/recover">忘记密码</Link></>}</p>
+          <p className={styles.subtitle}>
+            <Link href="/recover">忘记密码</Link>
+          </p>
           {ENV.IS_DEV && <p className={styles.devHint}>开发环境演示账号密码为 123456</p>}
         </div>
       </section>

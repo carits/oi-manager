@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-18
+last_verified: 2026-10-20
 source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorization capabilities, role layouts
 ---
 
@@ -18,6 +18,8 @@ source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorizat
 学校专属登录页在横向 LOGO 可用时只展示图片和登录表单，不再重复显示学校名称或入校说明；没有 LOGO 或加载失败时保留校名及说明。页面始终保留可访问的学校登录标题。
 
 学校专属入口 `/{学校地址名}`（默认 `/school-{organizationId}`）复用同一个账号登录 API 和 Cookie。地址修改后旧链接立即失效，不保留别名或重定向。未登录访问 `/org/{organizationId}` 时，服务端按组织 ID 查当前学校入口。入口地址不是授权凭证；登录后重新读取当前账号在目标学校的有效成员关系，未加入者显示明确提示并保持在品牌登录页。组织页面会话失效时回到该学校入口，不按已保存工作区或账号全局角色推断权限。品牌图片可公开读取，但草稿图片仅上传账号可读取；品牌管理需要学校设置能力或全局平台管理权限。
+
+平台登录页在“登录”按钮正下方显示同宽的“注册账号”入口，直接进入 `/register`；普通平台注册无需学校邀请码。学校专属页同一位置显示“注册并加入学校”，继续使用对应学校注册规则，不改变邀请码、审核、验证码和账号权限边界。
 
 ## 登录令牌
 
