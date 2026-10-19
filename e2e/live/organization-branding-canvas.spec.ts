@@ -54,7 +54,7 @@ test('学校创建复用品牌调整：自由比例、边界上传、失败重�
         page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/organization-branding/drafts/logo')),
         editor.getByRole('button', { name: '确认上传' }).click(),
       ])
-      expect(uploaded.status()).toBe(200)
+      expect(uploaded.status()).toBe(201)
       await expect(editor).toBeHidden()
       await expect(creation.getByText('已准备：branding-canvas-probe.png，点击“提交申请”后生效')).toBeVisible()
       const logo = creation.getByAltText('横向 LOGO 预览')
