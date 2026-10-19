@@ -19,7 +19,7 @@ test('一本通平台可见、可筛选，并通过认证接口获取公开题�
       const page = await context.newPage()
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
-      await page.goto('/personal/problems?sourceGroup=external')
+      await page.goto('/personal/problems?source=external')
       const select = page.getByRole('combobox', { name: '来源平台' })
       await expect(select.locator('option[value="ybt"]')).toHaveText('信奥一本通')
       const [response] = await Promise.all([
