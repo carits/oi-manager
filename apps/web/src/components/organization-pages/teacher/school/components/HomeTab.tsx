@@ -16,6 +16,7 @@ export interface CampusSchool {
   id: string
   name: string
   shortName: string | null
+  avatarUrl?: string | null
   description: string | null
   announcement: string | null
   region: string | null
@@ -47,6 +48,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
   const [editingAnnouncement, setEditingAnnouncement] = useState(false)
   const [announcement, setAnnouncement] = useState(school.announcement || '')
   const [saving, setSaving] = useState(false)
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
 
   const saveAnnouncement = async () => {
     setSaving(true)
@@ -64,12 +66,17 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
   }
 
   const schoolType = [school.schoolNature, school.schoolType].filter(Boolean).join(' · ')
+  const hasAvatar = Boolean(school.avatarUrl && school.avatarUrl !== failedAvatarUrl)
 
   return (
     <div className={styles.page}>
       <section className={styles.hero}>
         <div className={styles.identity}>
-          <div className={styles.badge}>{(school.shortName || school.name).trim().slice(0, 1)}</div>
+          <div className={styles.badge} data-image={hasAvatar}>
+            {hasAvatar
+              ? <img className={styles.avatar} src={school.avatarUrl || undefined} alt="" onError={() => setFailedAvatarUrl(school.avatarUrl ?? null)} />
+              : (school.shortName || school.name).trim().slice(0, 1)}
+          </div>
           <div className={styles.schoolHeading}>
             <div className={styles.titleLine}>
               <h1 className={styles.title}>{school.name}</h1>
