@@ -1,16 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-17
+last_verified: 2026-10-19
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
 # 当前状态
 
-## 2026-10-19 组织注册与账号安全候选
+## 2026-10-19 组织注册、学校品牌与专属入口已发布
 
-- 开发分支增加个人与学校统一注册、一次性邀请码、验证码、恢复码和数据库共享限流；学校继续使用同一平台账号和实时成员授权。
-- 新增四张模型与版本化迁移。隔离库的注册、创建审批、超管直接创建、品牌上传及权限定向测试通过；真实浏览器完成个人注册→恢复码重置→重新登录、双学校→个人工作区切换及 390px 学校入口验证，页面无未处理异常。Contracts/Server/Web 类型检查、Server/Web 生产构建、文档与 UI 门禁通过。正式数据库尚未执行迁移，Web/API 尚未部署；学校品牌只要求头像和横向 LOGO，不新增横幅。
+- 个人与学校共用平台账号注册；学校入口根据一次性邀请码或审核策略建立成员关系，账号角色不变。新增验证码、恢复码和数据库共享限流；品牌仅要求组织头像与横向 LOGO，不新增横幅。
+- 两条迁移 `20261019090000_organization_branding`、`20261019110000_organization_registration_auth` 已在正式库执行；Prisma 确认 114 条迁移全部应用。执行前的数据库备份已验证可恢复，隔离库升级与全新安装结构签名一致。
+- 隔离环境通过注册、审批、品牌上传及权限测试；真实浏览器完成个人注册、恢复码重置、双学校切换和窄屏入口验证。正式发布使用 `main` 提交 `c0f0e01`：API 蓝绿切换至 3302，Web 构建 `8UjgjmVrOlgmeiQZREJK3` 提升至 3000，Worker/Executor 同步切换。公网学校入口、注册页和公开学校接口返回 200；正式 Web 的双账号消息发送、接收、已读与回复探针通过。线上尚未执行新的学校注册写入探针，不将只读检查等同于全链路生产验收。
 
 
 ## 2026-10-17 数字资源 ID 响应契约全局排查与发布
