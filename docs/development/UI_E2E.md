@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-18
+last_verified: 2026-10-19
 source_of_truth: playwright.config.ts and e2e directory
 ---
 

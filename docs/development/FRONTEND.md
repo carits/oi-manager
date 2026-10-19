@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-17
+last_verified: 2026-10-19
 source_of_truth: apps/web/src
 ---
 
