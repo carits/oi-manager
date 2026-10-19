@@ -8,9 +8,9 @@ export type PublicOrganizationEntryResult =
   | { state: 'missing' }
   | { state: 'unavailable' }
 
-export async function readPublicOrganizationEntry(slug: string): Promise<PublicOrganizationEntryResult> {
+async function readOrganizationEntry(url: string): Promise<PublicOrganizationEntryResult> {
   try {
-    const response = await fetch(ENV.BACKEND_URL + '/api/public/organization-entries/' + encodeURIComponent(slug), {
+    const response = await fetch(url, {
       cache: 'no-store',
       signal: AbortSignal.timeout(3000),
     })
@@ -22,4 +22,12 @@ export async function readPublicOrganizationEntry(slug: string): Promise<PublicO
   } catch {
     return { state: 'unavailable' }
   }
+}
+
+export function readPublicOrganizationEntry(slug: string): Promise<PublicOrganizationEntryResult> {
+  return readOrganizationEntry(ENV.BACKEND_URL + '/api/public/organization-entries/' + encodeURIComponent(slug))
+}
+
+export function readPublicOrganizationEntryById(organizationId: string): Promise<PublicOrganizationEntryResult> {
+  return readOrganizationEntry(ENV.BACKEND_URL + '/api/public/organization-entries/by-organization/' + encodeURIComponent(organizationId))
 }

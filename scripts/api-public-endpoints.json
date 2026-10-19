@@ -6,6 +6,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/public/organization-entries/by-organization/:organizationId",
+    "rationale": "Anonymous organization navigation only receives the same public school branding as the slug endpoint; inactive or hidden entries return 404."
+  },
+  {
+    "method": "GET",
     "path": "/api/files/:id/public",
     "rationale": "Only serves active File records explicitly marked isPublic; private and missing IDs both return 404."
   },

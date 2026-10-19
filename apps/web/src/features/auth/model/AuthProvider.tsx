@@ -74,8 +74,8 @@ export function AuthProvider({
       setStatus('anonymous')
       const target = `${window.location.pathname}${window.location.search}`
       const organizationId = organizationFromPath(window.location.pathname)
-      const entry = organizationId
-        ? '/s/' + encodeURIComponent(user.organizationEntrySlug || 'school-' + organizationId)
+      const entry = organizationId && user.organizationEntrySlug
+        ? '/' + encodeURIComponent(user.organizationEntrySlug)
         : '/login'
       window.location.assign(entry + '?next=' + encodeURIComponent(target))
     }

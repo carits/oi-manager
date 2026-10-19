@@ -29,7 +29,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   const [next, setNext] = useState('/personal')
   const [acknowledged, setAcknowledged] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
-  const loginHref = organizationEntry ? '/s/' + encodeURIComponent(organizationEntry.slug) : '/login'
+  const loginHref = organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) : '/login'
   const closed = organizationEntry?.joinPolicy === 'closed'
 
   const submit = async (event: React.FormEvent) => {

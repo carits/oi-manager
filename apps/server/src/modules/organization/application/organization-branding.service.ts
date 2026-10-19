@@ -21,6 +21,13 @@ const invalid = (message: string): never => {
 
 export const brandingFileUrl = (id: number | null | undefined) => id ? `/api/files/${id}/public` : null
 
+// 根路径由学校分享地址直接占用，不能与平台一级页面及已停用入口冲突。
+const reservedEntrySlugs = new Set([
+  'account', 'admin', 'api', 'blog', 'identity', 'login', 'ops-version', 'org',
+  'personal', 'platform-admin', 'profile', 'recover', 'register', 's',
+  'student', 'super-admin', 'teacher',
+])
+
 export async function uploadBrandingDraft(userId: number, kind: BrandingImageKind, file: Express.Multer.File) {
   try {
     if (file.size > 4 * 1024 * 1024) invalid('图片不能超过 4 MB')
@@ -94,20 +101,12 @@ export async function attachNewOrganizationBranding(
 }
 
 export async function findOrganizationBrandingBySlug(slug: string) {
-  const current = await prisma.organizationBranding.findUnique({
-    where: { slug }, include: { Organization: { include: { School: true } } },
-  })
-  if (current) return current
-  const alias = await prisma.organizationBrandingSlugAlias.findUnique({ where: { slug } })
-  if (!alias) return null
   return prisma.organizationBranding.findUnique({
-    where: { organizationId: alias.organizationId },
-    include: { Organization: { include: { School: true } } },
+    where: { slug }, include: { Organization: { include: { School: true } } },
   })
 }
 
-export async function getOrganizationBrandingBySlug(slug: string) {
-  const branding = await findOrganizationBrandingBySlug(slug)
+function publicOrganizationEntry(branding: Awaited<ReturnType<typeof findOrganizationBrandingBySlug>>) {
   if (!branding?.entryEnabled || branding.Organization.status !== 'active' ||
     branding.Organization.type !== 'school' || branding.Organization.School?.status !== 'active' ||
     branding.Organization.School.directoryStatus === 'legacy') {
@@ -118,6 +117,17 @@ export async function getOrganizationBrandingBySlug(slug: string) {
     avatarUrl: brandingFileUrl(branding.avatarFileId), logoUrl: brandingFileUrl(branding.logoFileId),
     joinPolicy: branding.Organization.joinPolicy, version: branding.version,
   }
+}
+
+export async function getOrganizationBrandingBySlug(slug: string) {
+  return publicOrganizationEntry(await findOrganizationBrandingBySlug(slug))
+}
+
+export async function getOrganizationBrandingByOrganizationId(organizationId: number) {
+  const branding = await prisma.organizationBranding.findUnique({
+    where: { organizationId }, include: { Organization: { include: { School: true } } },
+  })
+  return publicOrganizationEntry(branding)
 }
 
 export async function getOrganizationBrandingContext(organizationId?: number | null) {
@@ -162,6 +172,7 @@ export async function updateOrganizationBranding(input: {
   if (!newIds.length && input.slug === undefined) invalid('请修改分享地址或选择要更换的图片')
   if (input.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) invalid('分享地址只能使用小写英文字母、数字和连字符')
   if (input.slug !== undefined && (input.slug.length < 3 || input.slug.length > 48)) invalid('分享地址长度须为 3～48 个字符')
+  if (input.slug !== undefined && reservedEntrySlugs.has(input.slug)) invalid('这个地址属于平台页面，请换一个')
   return prisma.$transaction(async tx => {
     const current = await tx.organizationBranding.findUnique({ where: { organizationId: input.organizationId } })
     if (!current) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
@@ -170,18 +181,11 @@ export async function updateOrganizationBranding(input: {
       if (/^school-\d+$/.test(input.slug) && input.slug !== `school-${input.organizationId}`) {
         invalid('其他学校的默认地址不能使用')
       }
-      // 分享地址跨当前地址和历史别名两张表保持全局唯一。
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(7142, 1)`
       const occupied = await tx.organizationBranding.findUnique({ where: { slug: input.slug } })
-      const alias = await tx.organizationBrandingSlugAlias.findUnique({ where: { slug: input.slug } })
-      if ((occupied && occupied.organizationId !== input.organizationId) ||
-        (alias && alias.organizationId !== input.organizationId)) {
+      if (occupied && occupied.organizationId !== input.organizationId) {
         throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_SLUG_TAKEN', '这个分享地址已被使用，请换一个')
       }
-      if (alias) await tx.organizationBrandingSlugAlias.delete({ where: { slug: input.slug } })
-      await tx.organizationBrandingSlugAlias.create({
-        data: { slug: current.slug, organizationId: input.organizationId },
-      })
     }
     if (newIds.length) await assertBrandingDraftFiles(tx, input.actorUserId, newIds)
     const result = await tx.organizationBranding.updateMany({

@@ -7,7 +7,7 @@ import { authenticate, type AuthRequest } from '../../middleware/auth'
 import { genericFileUpload, cleanupGenericTemporaryFile } from '../file/infrastructure/file-upload'
 import { resolveOrganizationAuthorization } from '../authorization/capabilities'
 import {
-  getOrganizationBranding, getOrganizationBrandingBySlug, OrganizationBrandingError,
+  getOrganizationBranding, getOrganizationBrandingByOrganizationId, getOrganizationBrandingBySlug, OrganizationBrandingError,
   readBrandingDraft, updateOrganizationBranding, uploadBrandingDraft,
 } from '../organization/application/organization-branding.service'
 import {
@@ -86,6 +86,14 @@ organizationCreationRouter.post('/platform/organization-creation-applications/:i
 
 organizationCreationRouter.get('/public/organization-entries/:slug', endpoint(async (req, res) => {
   sendContractData(res, OrganizationContracts.publicEntry, await getOrganizationBrandingBySlug(req.params.slug))
+}))
+
+organizationCreationRouter.get('/public/organization-entries/by-organization/:organizationId', endpoint(async (req, res) => {
+  const organizationId = Number(req.params.organizationId)
+  if (!Number.isSafeInteger(organizationId) || organizationId <= 0) {
+    throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '学校入口不存在')
+  }
+  sendContractData(res, OrganizationContracts.publicEntry, await getOrganizationBrandingByOrganizationId(organizationId))
 }))
 
 organizationCreationRouter.post('/organization-branding/drafts/:kind', authenticate, genericFileUpload.single('file'), endpoint(async (req, res) => {

@@ -2774,7 +2774,6 @@ model Organization {
 model OrganizationBranding {
   organizationId Int          @id
   slug           String       @unique
-  Aliases        OrganizationBrandingSlugAlias[]
   avatarFileId   Int?
   logoFileId     Int?
   entryEnabled   Boolean      @default(true)
@@ -2787,15 +2786,6 @@ model OrganizationBranding {
 
   @@index([avatarFileId])
   @@index([logoFileId])
-}
-
-model OrganizationBrandingSlugAlias {
-  slug           String               @id
-  organizationId Int
-  createdAt      DateTime             @default(now())
-  Branding       OrganizationBranding @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
-
-  @@index([organizationId])
 }
 
 model OrganizationMembership {

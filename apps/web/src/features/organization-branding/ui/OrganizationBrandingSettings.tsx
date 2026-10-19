@@ -16,6 +16,7 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
   const [avatarFileId, setAvatarFileId] = useState<number | null>(null)
   const [logoFileId, setLogoFileId] = useState<number | null>(null)
   const [slugDraft, setSlugDraft] = useState('')
+  const [shareOrigin, setShareOrigin] = useState('')
   const [slugError, setSlugError] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -25,6 +26,7 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
     catch { setError('学校品牌加载失败，请重试') }
   }
   useEffect(() => { void load() }, [organizationId])
+  useEffect(() => { setShareOrigin(window.location.origin) }, [])
   const save = async () => {
     if (!branding || (!avatarFileId && !logoFileId)) return toast.error('请先选择要更换的图片')
     setSaving(true)
@@ -54,7 +56,7 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
       if (!result.ok) return toast.error(result.error.userMessage || '分享地址更新失败，请刷新后重试')
       setBranding(result.data)
       setSlugDraft(result.data.slug)
-      toast.success('分享地址已更新，旧地址仍可使用')
+      toast.success('分享地址已更新，旧链接已失效')
     } finally { setSaving(false) }
   }
   if (error) return <div role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>重新加载</Button></div>
@@ -62,12 +64,12 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
   return <section>
     <h2>学校品牌与专属入口</h2>
     <div className={styles.slugEditor}>
-      <p className={styles.slugLink}>当前分享地址：<Link href={'/s/' + branding.slug}>/s/{branding.slug}</Link></p>
+      <p className={styles.slugLink}>当前分享地址：<Link href={'/' + branding.slug}>{shareOrigin}/{branding.slug}</Link></p>
       <label htmlFor="school-share-slug">修改分享地址后缀</label>
       <Input id="school-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
         aria-describedby="school-share-slug-help" aria-invalid={Boolean(slugError)}
         onChange={event => { setSlugDraft(event.target.value.toLowerCase()); setSlugError('') }} />
-      <p id="school-share-slug-help">地址以 /s/ 开头；可使用小写英文字母、数字和连字符。修改后旧链接仍可访问。</p>
+      <p id="school-share-slug-help">地址直接位于网站根路径；可使用小写英文字母、数字和连字符。修改后旧链接立即失效。</p>
       {slugError && <p role="alert">{slugError}</p>}
       <div><Button variant="secondary" onClick={() => void saveSlug()} loading={saving}
         disabled={slugDraft.trim() === branding.slug || !slugDraft.trim()}>保存分享地址</Button></div>

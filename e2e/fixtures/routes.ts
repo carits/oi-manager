@@ -39,8 +39,8 @@ export const routePatterns = [
   '/login',
   '/recover',
   '/register',
-  '/s/[slug]',
-  '/s/[slug]/register',
+  '/[slug]',
+  '/[slug]/register',
   '/org/[organizationId]/[module]',
   '/org/[organizationId]/[module]/[...segments]',
   '/personal',
@@ -107,7 +107,7 @@ export const routePatterns = [
 export type RoutePattern = typeof routePatterns[number]
 
 export function routeOwner(pattern: RoutePattern): RouteOwner {
-  if (pattern === '/' || pattern === '/login' || pattern === '/blog' || pattern === '/blog/[id]' || pattern === '/recover' || pattern === '/register' || pattern === '/s/[slug]' || pattern === '/s/[slug]/register') return 'public'
+  if (pattern === '/' || pattern === '/login' || pattern === '/blog' || pattern === '/blog/[id]' || pattern === '/recover' || pattern === '/register' || pattern === '/[slug]' || pattern === '/[slug]/register') return 'public'
   if (pattern === '/profile/student/[id]') return 'campusStudent'
   if (pattern === '/profile/teacher/[id]') return 'principal'
   if (pattern === '/profile/user/[id]') return 'personalStudent'
@@ -122,7 +122,7 @@ export function routeOwner(pattern: RoutePattern): RouteOwner {
 
 export function resolveRoute(pattern: RoutePattern, ids: FixtureIds): string {
 
-  if (pattern === '/s/[slug]' || pattern === '/s/[slug]/register') return pattern.replace('[slug]', 'school-' + ids.school)
+  if (pattern === '/[slug]' || pattern === '/[slug]/register') return pattern.replace('[slug]', 'school-' + ids.school)
   if (pattern === '/org/[organizationId]/[module]') {
     return `/org/${ids.school}/overview`
   }

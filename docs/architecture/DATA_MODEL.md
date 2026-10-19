@@ -11,7 +11,7 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 ## 组织品牌与文件引用
 
-`OrganizationBranding` 以 `organizationId` 作为一对一主键，保存当前专属入口标识、头像/横向 LOGO 的 `File` 引用、启用状态和并发版本。`OrganizationBrandingSlugAlias` 以旧标识为主键，外键指向同一品牌；分享地址修改后旧标识继续解析，当前标识和历史别名均不得被其他学校占用。历史组织由新增迁移建立空素材记录，页面按学校名称回退；新建学校必须在创建事务中把两个属于操作者的私有草稿文件绑定给组织。`OrganizationCreationApplication` 保存申请图片引用以跨越审核周期；拒绝或撤销后文件标记删除。品牌文件与申请文件均用外键避免意外失联，禁止以图片地址作为数据身份。
+`OrganizationBranding` 以 `organizationId` 作为一对一主键，保存当前专属入口标识、头像/横向 LOGO 的 `File` 引用、启用状态和并发版本。分享地址只保存当前标识；修改后旧地址立即失效，也不保留别名记录。根路径保留词及其他学校当前标识不可占用。历史组织由新增迁移建立空素材记录，页面按学校名称回退；新建学校必须在创建事务中把两个属于操作者的私有草稿文件绑定给组织。`OrganizationCreationApplication` 保存申请图片引用以跨越审核周期；拒绝或撤销后文件标记删除。品牌文件与申请文件均用外键避免意外失联，禁止以图片地址作为数据身份。
 
 ## 组织注册与账号安全
 

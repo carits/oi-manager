@@ -110,7 +110,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             <Button type="button" loading={redeeming} disabled={!invitationCode.trim()} onClick={() => void redeem()}>使用邀请码加入</Button>
           </div>}
           <p className={styles.subtitle}>{organizationEntry
-            ? <><Link href={'/s/' + encodeURIComponent(organizationEntry.slug) + '/register'}>注册并加入学校</Link> · <Link href="/recover">忘记密码</Link></>
+            ? <><Link href={'/' + encodeURIComponent(organizationEntry.slug) + '/register'}>注册并加入学校</Link> · <Link href="/recover">忘记密码</Link></>
             : <><Link href="/register">注册平台账号</Link> · <Link href="/recover">忘记密码</Link></>}</p>
           {ENV.IS_DEV && <p className={styles.devHint}>开发环境演示账号密码为 123456</p>}
         </div>
