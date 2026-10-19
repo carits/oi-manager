@@ -238,7 +238,7 @@ export default function NewSchoolPage() {
               </div>
 
               <div className={unifiedStyles.u3}>
-                <OrganizationBrandingFields avatarFileId={formData.avatarFileId} logoFileId={formData.logoFileId} onChange={(kind, fileId) => setFormData(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
+                <OrganizationBrandingFields saveActionLabel="创建学校" avatarFileId={formData.avatarFileId} logoFileId={formData.logoFileId} onChange={(kind, fileId) => setFormData(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
                 {errors.branding && <p role="alert" className={unifiedStyles.u12}>{errors.branding}</p>}
               </div>
 

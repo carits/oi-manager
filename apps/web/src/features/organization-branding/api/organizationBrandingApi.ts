@@ -1,4 +1,5 @@
 import { OrganizationContracts, type EndpointBody } from '@oi-manager/contracts'
+import { brandingImageError } from '../model/organizationImage'
 import { accountClient, organizationClient } from '@/lib/apiClient'
 
 export const organizationBrandingDraftUrl = (fileId: number) => '/api/organization-branding/drafts/' + fileId
@@ -16,10 +17,10 @@ export async function uploadOrganizationBrandingDraft(kind: 'avatar' | 'logo', f
     ])
     const reason = response.code === 'ORGANIZATION_BRANDING_INVALID' && response.debugMessage && safeReasons.has(response.debugMessage)
       ? response.debugMessage : response.message || '图片上传失败，请重试'
-    throw new Error(reason)
+    throw brandingImageError(reason)
   }
   const parsed = OrganizationContracts.brandingUpload.data.safeParse(response.data)
-  if (!parsed.success) throw new Error('图片上传响应无效')
+  if (!parsed.success) throw brandingImageError('图片上传响应无效，请重试')
   return parsed.data
 }
 

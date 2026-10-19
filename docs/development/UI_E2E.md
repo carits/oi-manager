@@ -97,6 +97,7 @@ AppShell 响应式门禁在 `human-ux-navigation.spec.ts` 覆盖 `1440×900`、`
 Cookie 首屏用例先通过真实按钮保存偏好，再将 storageState 交给无 JavaScript 的独立 Context；
 不能只等待 hydration 后的最终截图就宣称没有闪烁。账号菜单不再包含重复的工作区或业务入口。
 旧 localStorage 迁移用例必须证明：只有缺失新 Cookie 时才导入；成功后旧键被删除；已存在 Cookie、非法旧值或
+`e2e/live/organization-branding-canvas.spec.ts` 使用专用探针账号，在桌面与手机创建申请弹窗中验证头像裁切、LOGO 原图留白、自定义比例、边界尺寸、预览返回及上传失败重试。只上传短期品牌草稿，不提交创建申请、不创建学校；检查文件名、当前流程提示、图片解码和页面无横向溢出。
 其他账号的旧键不会覆盖当前偏好。窄屏打开抽屉不得写入桌面 Cookie。
 
 ## 2026-09-28 发布证据
