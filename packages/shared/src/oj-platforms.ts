@@ -31,7 +31,7 @@ const platforms = [
   ['yukicoder', 'yukicoder'], ['vnoj', 'VNOJ'], ['tlx', 'TLX'], ['bzoj', 'BZOJ'],
   ['kilonova', 'Kilonova'], ['szkopul', 'Szkopuł'], ['csacademy', 'CSAcademy'],
   ['nowcoder', '牛客'], ['krsu', 'KRSU'], ['codefun', '代码源OJ'], ['dmoj', 'DMOJ'],
-  ['vijos', 'Vijos'], ['other', '其他'],
+  ['vijos', 'Vijos'], ['ybt', '信奥一本通'], ['other', '其他'],
 ] as const
 
 export type OjPlatformKey = (typeof platforms)[number][0]
@@ -40,7 +40,7 @@ const fetchable = new Set<string>([
   'luogu', 'codeforces', 'atcoder', 'gym', 'qoj', 'hdu', 'poj', 'ural', 'usaco', 'tlx',
   'libreoj', 'yosupo', '51nod', 'csacademy', 'kattis', 'yukicoder', 'vnoj', 'kilonova',
   'ojuz', 'aizu', 'openj_bailian', 'openj_noi', 'openj_poj', 'uoj', 'universaloj', 'csg',
-  'nowcoder', 'szkopul', 'darkbzoj', 'dmoj', 'cses', 'spoj', 'baekjoon', 'vijos', 'eolymp',
+  'nowcoder', 'szkopul', 'darkbzoj', 'dmoj', 'cses', 'spoj', 'baekjoon', 'vijos', 'eolymp', 'ybt',
 ])
 
 const aliases: Record<string, readonly string[]> = {
@@ -48,6 +48,7 @@ const aliases: Record<string, readonly string[]> = {
   uoj: ['universal-oj'],
   libreoj: ['loj'],
   csg: ['csgoj'],
+  ybt: ['一本通', '信息学奥赛一本通'],
 }
 
 export const OJ_PLATFORM_REGISTRY: readonly OjPlatformDefinition[] = platforms.map(([key, displayName]) => ({
@@ -104,6 +105,7 @@ export function getOjProblemUrl(identifier: string, rawProblemId: string): strin
   if (!platform || !problemId || platform === 'carits' || platform === 'other') return null
   const indexed = problemId.match(/^(\d+)([A-Za-z]\d*)$/)
   switch (platform) {
+    case 'ybt': return /^[1-9]\d{0,8}$/.test(rawProblemId.trim()) ? `https://ybt.ssoier.cn/problem_show.php?pid=${problemId}` : null
     case 'luogu': return `https://www.luogu.com.cn/problem/${problemId}`
     case 'codeforces': return indexed ? `https://codeforces.com/problemset/problem/${indexed[1]}/${indexed[2]}` : `https://codeforces.com/problemset/problem/${problemId}`
     case 'atcoder': { const split = problemId.lastIndexOf('_'); const contest = split >= 0 ? problemId.slice(0, split) : problemId; return `https://atcoder.jp/contests/${contest}/tasks/${problemId}?lang=en` }

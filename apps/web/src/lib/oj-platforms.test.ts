@@ -30,6 +30,16 @@ describe('canonical OJ platform registry', () => {
     expect(getOjProblemUrl('unknown', '1')).toBeNull()
   })
 
+  it('统一显示信奥一本通并生成精确题号链接', () => {
+    expect(normalizeOjPlatformKey('信奥一本通')).toBe('ybt')
+    expect(normalizeOjPlatformKey('一本通')).toBe('ybt')
+    expect(getOjPlatformLabel('ybt')).toBe('信奥一本通')
+    expect(FETCHABLE_PLATFORMS.map(item => item.value)).toContain('ybt')
+    expect(getOjProblemUrl('ybt', '1000')).toBe('https://ybt.ssoier.cn/problem_show.php?pid=1000')
+    expect(getOjProblemUrl('ybt', '1000&pid=2')).toBeNull()
+    expect(getOjProblemUrl('luogu', 'P1001')).toBe('https://www.luogu.com.cn/problem/P1001')
+  })
+
   it('does not expose an unknown platform key', () => {
     expect(ojPlatformDisplayName('FUTURE_INTERNAL_VALUE')).toBe('其他平台')
   })

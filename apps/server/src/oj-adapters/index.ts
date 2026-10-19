@@ -42,6 +42,7 @@ import { SpojAdapter } from './spoj'
 import { BaekjoonAdapter } from './baekjoon'
 import { VijosAdapter } from './vijos'
 import { EolympAdapter } from './eolymp'
+import { YbtAdapter } from './ybt'
 
 // 导出类型
 export * from './types'
@@ -81,6 +82,7 @@ export { SpojAdapter } from './spoj'
 export { BaekjoonAdapter } from './baekjoon'
 export { VijosAdapter } from './vijos'
 export { EolympAdapter } from './eolymp'
+export { YbtAdapter } from './ybt'
 
 /**
  * 已注册的适配器列表
@@ -122,6 +124,7 @@ const adapters = new Map<OjPlatform, OjAdapter>([
   ['baekjoon', new BaekjoonAdapter() as OjAdapter],
   ['vijos', new VijosAdapter() as OjAdapter],
   ['eolymp', new EolympAdapter() as OjAdapter],
+  ['ybt', new YbtAdapter()],
 ])
 
 /**

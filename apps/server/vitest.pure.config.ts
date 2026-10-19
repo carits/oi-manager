@@ -22,6 +22,8 @@ export default defineConfig({
       'tests/runtime-identity-unit.test.ts',
       'tests/health-runtime-identity-unit.test.ts',
       'tests/cron-drain-unit.test.ts',
+      'tests/ybt-adapter.test.ts',
+      'tests/oj-adapters-registry.test.ts',
     ],
   },
 })
