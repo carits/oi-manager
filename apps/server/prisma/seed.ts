@@ -2,8 +2,8 @@ import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
-const ORGANIZATION_ID = 'org_school-default'
-const SCHOOL_ID = 'school-default'
+let ORGANIZATION_ID: number
+let SCHOOL_ID: number
 const PASSWORD = '123456'
 
 const contestData = [
@@ -15,40 +15,48 @@ const contestData = [
   { id: 'contest-6', title: '2024省选模拟赛', date: '2024-04-01', type: 'official', countRating: true },
 ]
 
-function userId(username: string) {
-  return `seed-user-${username}`
-}
+const userIds = new Map<string, number>()
 
-function membershipId(username: string) {
-  return `seed-membership-${username}`
+function userId(username: string): number {
+  const id = userIds.get(username)
+  if (id === undefined) throw new Error(`尚未创建种子用户：${username}`)
+  return id
 }
 
 async function upsertUser(username: string, role: string, passwordHash: string, extra: { phone?: string; email?: string } = {}) {
-  return prisma.user.upsert({
+  const user = await prisma.user.upsert({
     where: { username },
     update: { role, status: 'active' },
     create: {
-      id: userId(username), username, passwordHash, role, status: 'active',
+      username, passwordHash, role, status: 'active',
       phone: extra.phone, email: extra.email,
     },
   })
+  userIds.set(username, user.id)
+  return user
 }
 
 async function upsertMembership(username: string, role: 'school_principal' | 'teacher' | 'student') {
-  return prisma.organizationMembership.upsert({
+  const membership = await prisma.organizationMembership.upsert({
     where: { organizationId_userId: { organizationId: ORGANIZATION_ID, userId: userId(username) } },
-    update: { memberRole: role, relationType: role === 'student' ? 'student' : 'employee', status: 'active' },
+    update: { memberRole: role, relationType: role === 'student' ? 'enrolled' : 'employee', status: 'active' },
     create: {
-      id: membershipId(username), organizationId: ORGANIZATION_ID, userId: userId(username),
-      memberRole: role, relationType: role === 'student' ? 'student' : 'employee',
+      organizationId: ORGANIZATION_ID, userId: userId(username),
+      memberRole: role, relationType: role === 'student' ? 'enrolled' : 'employee',
       status: 'active', joinedAt: new Date(),
     },
   })
+  await prisma.organizationMembershipRole.upsert({
+    where: { membershipId_roleKey: { membershipId: membership.id, roleKey: role } },
+    update: {},
+    create: { membershipId: membership.id, roleKey: role, source: 'seed' },
+  })
+  return membership
 }
 
 async function upsertTeacher(username: string, name: string, title: string, passwordHash: string, role: 'school_principal' | 'teacher' = 'teacher') {
   const index = Number(username.replace(/\D/g, '')) || 1
-  await upsertUser(username, role, passwordHash, {
+  await upsertUser(username, 'user', passwordHash, {
     phone: `1390000000${index - 1}`,
     email: `${username}@example.com`,
   })
@@ -69,9 +77,9 @@ async function upsertStudent(
   name: string,
   index: number,
   passwordHash: string,
-  headTeacherMembershipId: string,
+  headTeacherMembershipId: number,
 ) {
-  await upsertUser(username, 'student', passwordHash, {
+  await upsertUser(username, 'user', passwordHash, {
     phone: `138${String(index).padStart(8, '0')}`,
     email: `${username}@example.com`,
   })
@@ -80,7 +88,7 @@ async function upsertStudent(
     where: { membershipId: membership.id },
     update: { name, headTeacherMembershipId, status: 'active' },
     create: {
-      id: `seed-student-profile-${username}`, membershipId: membership.id, name,
+      membershipId: membership.id, name,
       gender: index % 3 === 0 ? '女' : '男', enrollmentYear: 2025 - (index % 6),
       targetContest: 'NOIP', rating: 1180 + (index * 17) % 80,
       headTeacherMembershipId, status: 'active',
@@ -89,13 +97,14 @@ async function upsertStudent(
   return { userId: userId(username), membership, profile, username, name }
 }
 
-async function upsertTeamMember(teamId: string, memberUserId: string, userType: string, role: string, status = 'active', invitedBy?: string) {
+async function upsertTeamMember(teamId: number, memberUserId: number, userType: string, role: string, status = 'active', invitedBy?: number) {
   return prisma.teamMember.upsert({
     where: { teamId_userId_userType: { teamId, userId: memberUserId, userType } },
     update: { role, status },
     create: {
       id: `seed-team-member-${teamId}-${memberUserId}`, teamId, userId: memberUserId,
-      userType, role, status, joinedAt: status === 'active' ? new Date() : undefined, invitedBy,
+      userType, role, status, joinedAt: status === 'active' ? new Date() : undefined,
+      invitedBy: invitedBy === undefined ? undefined : String(invitedBy),
     },
   })
 }
@@ -104,16 +113,24 @@ async function main() {
   console.log('Seeding current organization model...')
   const passwordHash = await bcrypt.hash(PASSWORD, 10)
 
-  await prisma.organization.upsert({
-    where: { id: ORGANIZATION_ID },
-    update: { name: '第一中学', type: 'school', status: 'active' },
-    create: { id: ORGANIZATION_ID, name: '第一中学', type: 'school', status: 'active' },
+  const existingOrganization = await prisma.organization.findFirst({
+    where: { name: '第一中学', type: 'school' },
   })
+  const organization = existingOrganization
+    ? await prisma.organization.update({
+        where: { id: existingOrganization.id },
+        data: { status: 'active', joinPolicy: 'invite_only' },
+      })
+    : await prisma.organization.create({
+        data: { name: '第一中学', type: 'school', status: 'active', joinPolicy: 'invite_only' },
+      })
+  ORGANIZATION_ID = organization.id
+  SCHOOL_ID = organization.id
   await prisma.school.upsert({
     where: { id: SCHOOL_ID },
-    update: { name: '第一中学', organizationId: ORGANIZATION_ID, status: 'active', directoryStatus: 'verified' },
+    update: { name: '第一中学', nameKey: '第一中学', status: 'active', directoryStatus: 'verified' },
     create: {
-      id: SCHOOL_ID, name: '第一中学', organizationId: ORGANIZATION_ID, status: 'active', directoryStatus: 'verified',
+      id: SCHOOL_ID, name: '第一中学', nameKey: '第一中学', status: 'active', directoryStatus: 'verified',
       announcement: '# 欢迎来到第一中学\n\n这是一所信息学竞赛重点学校。',
     },
   })
@@ -126,20 +143,18 @@ async function main() {
   const teacher3 = await upsertTeacher('teacher3', '王老师', '教练', passwordHash)
   await prisma.school.update({ where: { id: SCHOOL_ID }, data: { currentPrincipalMembershipId: principal.id } })
 
-  const teams = await Promise.all([
-    prisma.team.upsert({
-      where: { id: 'team-advanced' }, update: { organizationId: ORGANIZATION_ID, scope: 'campus' },
-      create: { id: 'team-advanced', name: '提高班', description: '信息学竞赛提高班', organizationId: ORGANIZATION_ID, scope: 'campus', isPublic: true },
-    }),
-    prisma.team.upsert({
-      where: { id: 'team-basic' }, update: { organizationId: ORGANIZATION_ID, scope: 'campus' },
-      create: { id: 'team-basic', name: '基础班', description: '信息学竞赛基础班', organizationId: ORGANIZATION_ID, scope: 'campus', isPublic: true },
-    }),
-    prisma.team.upsert({
-      where: { id: 'team-contest' }, update: { organizationId: ORGANIZATION_ID, scope: 'campus' },
-      create: { id: 'team-contest', name: '竞赛队', description: '信息学竞赛主力队', organizationId: ORGANIZATION_ID, scope: 'campus', isPublic: false },
-    }),
-  ])
+  async function upsertTeam(name: string, description: string, isPublic: boolean) {
+    const existing = await prisma.team.findFirst({ where: { name, organizationId: ORGANIZATION_ID } })
+    const data = { name, description, organizationId: ORGANIZATION_ID, scope: 'campus', isPublic }
+    return existing
+      ? prisma.team.update({ where: { id: existing.id }, data })
+      : prisma.team.create({ data })
+  }
+  const teams = [
+    await upsertTeam('提高班', '信息学竞赛提高班', true),
+    await upsertTeam('基础班', '信息学竞赛基础班', true),
+    await upsertTeam('竞赛队', '信息学竞赛主力队', false),
+  ]
 
   await upsertTeamMember(teams[0].id, userId('teacher1'), 'teacher', 'owner')
   await upsertTeamMember(teams[1].id, userId('teacher2'), 'teacher', 'owner')
@@ -170,10 +185,12 @@ async function main() {
   await upsertStudent('personal_student1', '个人模式同学', 101, passwordHash, principal.id)
 
   for (const [contestIndex, item] of contestData.entries()) {
-    const contest = await prisma.contest.upsert({
-      where: { id: item.id }, update: {},
-      create: {
-        id: item.id, title: item.title, description: item.title, contestDate: new Date(item.date),
+    const existingContest = await prisma.contest.findFirst({
+      where: { title: item.title, teamId: teams[0].id },
+    })
+    const contest = existingContest ?? await prisma.contest.create({
+      data: {
+        title: item.title, description: item.title, contestDate: new Date(item.date),
         status: 'finished', type: item.type, countRating: item.countRating, scope: 'public', teamId: teams[0].id,
       },
     })
@@ -196,14 +213,19 @@ async function main() {
   }
 
   for (const student of students.slice(0, 5)) {
-    await prisma.milestone.upsert({
-      where: { id: `milestone-${student.membership.id}` }, update: {},
-      create: {
-        id: `milestone-${student.membership.id}`, studentMembershipId: student.membership.id,
-        teacherMembershipId: principal.id, studentNameSnapshot: student.name, teacherNameSnapshot: '张老师',
-        title: '入班', description: '正式加入信息学竞赛提高班', milestoneDate: new Date('2024-01-01'), type: 'entry',
-      },
+    const existingMilestone = await prisma.milestone.findFirst({
+      where: { studentMembershipId: student.membership.id, title: '入班' },
     })
+    if (!existingMilestone) {
+      await prisma.milestone.create({
+        data: {
+          studentMembershipId: student.membership.id,
+          teacherMembershipId: principal.id, studentNameSnapshot: student.name, teacherNameSnapshot: '张老师',
+          title: '入班', description: '正式加入信息学竞赛提高班',
+          milestoneDate: new Date('2024-01-01'), type: 'entry',
+        },
+      })
+    }
   }
 
   const users = await prisma.user.findMany({ select: { id: true } })
