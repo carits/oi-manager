@@ -105,9 +105,9 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'approval' ? '可在个人空间申请加入学校。' : organizationEntry.joinPolicy === 'invite_only' ? '该学校仅接受邀请，请联系学校管理员。' : '该学校目前不开放加入。'} <Link href="/personal/organizations">查看我的学校</Link></p>}
             <Button type="submit" size="lg" fullWidth loading={loading} icon={<LogIn size={18} aria-hidden="true" />}>登录</Button>
           </form>
-          <Link className={`${buttonStyles.button} ${buttonStyles.buttonOutline}`} data-size="lg" data-full-width="true"
+          <Link className={`${buttonStyles.button} ${buttonStyles.buttonPrimary}`} data-size="lg" data-full-width="true"
             href={organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) + '/register' : '/register'}>
-            {organizationEntry ? '注册并加入学校' : '注册账号'}
+            注册
           </Link>
           {isAuthenticated && organizationEntry && <div className={styles.joinPanel}>
             <p>当前账号尚未加入该学校。持有个人邀请码时，可直接核销，无需重新注册。</p>
