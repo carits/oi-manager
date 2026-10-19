@@ -13,6 +13,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { Empty } from '@/components/ui/Empty'
 import { useToast } from '@/components/ui/Toast'
 import { RegionSelector } from '@/components/business/RegionSelector'
+import { OrganizationBrandingFields } from '@/features/organization-branding'
 import {
   cancelOrganizationApplication, cancelOrganizationJoinApplication,
   createOrganizationApplication, createOrganizationJoinApplication,
@@ -28,12 +29,14 @@ type CreationForm = {
   educationSystem: '6-3-3' | '5-4-3'
   province: string; city: string; district: string; applicantRealName: string; applicantTitle: string
   contactPerson: string; contactPhone: string; contactEmail: string; description: string; evidenceNote: string
+  avatarFileId: number | null; logoFileId: number | null
 }
 
 const emptyCreationForm: CreationForm = {
   name: '', shortName: '', schoolType: '', schoolNature: '', educationSystem: '6-3-3',
   province: '', city: '', district: '', applicantRealName: '', applicantTitle: '',
   contactPerson: '', contactPhone: '', contactEmail: '', description: '', evidenceNote: '',
+  avatarFileId: null, logoFileId: null,
 }
 
 const relationLabel = (item: OrganizationRelation) => item.memberRole === 'teacher' ? '教师' : item.memberRole === 'school_principal' ? '学校负责人' : item.requestedRole === 'teacher' ? '申请教师' : '学生'
@@ -87,9 +90,11 @@ export default function PersonalOrganizationsPage() {
     if (!creationForm.name.trim() || !schoolType || !creationForm.district || !creationForm.applicantRealName.trim() || creationForm.description.trim().length < 20) {
       return toast.error('请完整填写必填信息，申请说明不少于 20 字')
     }
+    if (!creationForm.avatarFileId || !creationForm.logoFileId) return toast.error('请上传组织头像和横向 LOGO')
     setCreationSubmitting(true)
     const response = await createOrganizationApplication({
       organizationType: 'school', ...creationForm, schoolType, region,
+      avatarFileId: creationForm.avatarFileId, logoFileId: creationForm.logoFileId,
     }, createClientUUID())
     setCreationSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')
@@ -179,6 +184,7 @@ export default function PersonalOrganizationsPage() {
     </FormDialog>
     <FormDialog isOpen={creationOpen} onClose={() => setCreationOpen(false)} onSubmit={creationResult ? undefined : () => void submitCreation()} title="申请创建学校" description="审核通过后，你将成为该学校的负责人。" size="lg" submitText="提交申请" loading={creationSubmitting} dirty={!creationResult && JSON.stringify(creationForm) !== JSON.stringify(emptyCreationForm)} footer={creationResult ? <Button onClick={() => setCreationOpen(false)}>完成</Button> : undefined}>
       {creationResult ? <div className={styles.resultState}><span className={styles.success}>已提交</span><h3>{creationResult.name}</h3><p>申请已保存，超级管理员审核后会通过站内消息通知你。</p></div> : <div className={styles.form}>
+        <OrganizationBrandingFields avatarFileId={creationForm.avatarFileId} logoFileId={creationForm.logoFileId} onChange={(kind, fileId) => setCreationForm(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
         <label>学校正式全称 *<Input value={creationForm.name} onChange={event => setCreationForm(current => ({ ...current, name: event.target.value }))} maxLength={100} /></label>
         <label>学校简称<Input value={creationForm.shortName} onChange={event => setCreationForm(current => ({ ...current, shortName: event.target.value }))} maxLength={30} /></label>
         <label>学校类型 *<Select value={creationForm.schoolType} onChange={event => setCreationForm(current => ({ ...current, schoolType: event.target.value as CreationForm['schoolType'] }))}><option value="">请选择</option>{['小学','初中','高中','小学+初中','初中+高中','小学+初中+高中'].map(value => <option key={value} value={value}>{value}</option>)}</Select></label>

@@ -1,5 +1,25 @@
 [
   {
+    "key": "organization.branding.upload",
+    "kind": "multipart",
+    "method": "POST",
+    "route": "/api/organization-branding/drafts/:kind",
+    "featureApi": "apps/web/src/features/organization-branding/api/organizationBrandingApi.ts",
+    "featureSymbol": "uploadOrganizationBrandingDraft",
+    "serverBoundary": "apps/server/src/modules/organization-creation/organization-creation.routes.ts",
+    "serverSymbol": "uploadBrandingDraft"
+  },
+  {
+    "key": "organization.branding.draft",
+    "kind": "binary",
+    "method": "GET",
+    "route": "/api/organization-branding/drafts/:fileId",
+    "featureApi": "apps/web/src/features/organization-branding/api/organizationBrandingApi.ts",
+    "featureSymbol": "organizationBrandingDraftUrl",
+    "serverBoundary": "apps/server/src/modules/organization-creation/organization-creation.routes.ts",
+    "serverSymbol": "readBrandingDraft"
+  },
+  {
     "key": "problem.statement-pdf.upload",
     "kind": "multipart",
     "method": "POST",

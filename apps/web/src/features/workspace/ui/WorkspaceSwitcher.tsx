@@ -21,6 +21,13 @@ import { accountContextMatches } from '@/lib/applicationShell'
 
 const emptyWorkspaces: WorkspaceSummary[] = []
 
+function OrganizationAvatar({ url, name }: { url?: string | null; name: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  return url && url !== failedUrl
+    ? <img className={styles.organizationAvatar} src={url} alt="" onError={() => setFailedUrl(url)} />
+    : <School size={17} aria-label={name} />
+}
+
 export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const { user, prepareWorkspaceTransition } = useAuth()
   const toast = useToast()
@@ -169,7 +176,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   return <div className={styles.root} ref={rootRef} data-compact={compact || undefined}>
     <Button variant="ghost" className={styles.trigger} type="button" data-workspace-trigger onClick={() => { if (open) closeSwitcher(); else void openSwitcher() }} onKeyDown={handleTriggerKeyDown}
       aria-expanded={open} aria-controls={popoverId} aria-label={`切换工作区，当前${title}${subtitle ? `，${subtitle}` : ''}`} title={compact ? `${title}${subtitle ? ` · ${subtitle}` : ''}` : undefined}>
-      <span className={styles.badge}>{currentOrganization ? <School size={17} /> : <UserRound size={17} />}</span>
+      <span className={styles.badge}>{currentOrganization ? <OrganizationAvatar url={contextReady ? user?.organizationAvatarUrl : null} name={title} /> : <UserRound size={17} />}</span>
       <span className={styles.currentText}><strong>{title}</strong><small>{subtitle}</small></span><ChevronDown size={16} />
     </Button>
     {open && typeof document !== 'undefined' && createPortal(<section ref={popoverRef} id={popoverId} className={styles.menu} data-sidebar-portal="workspace" role="region" aria-labelledby={titleId} tabIndex={-1} onKeyDown={handlePopoverKeyDown}>
@@ -179,7 +186,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
         {loading && <p className={styles.empty} role="status">正在加载工作区列表…</p>}
         {loadError && <div className={styles.empty} role="alert"><p>工作区列表加载失败，当前身份不会改变。{loadError}</p><Button size="sm" variant="outline" type="button" onClick={() => void directory.retry()}>重新加载</Button></div>}
         {!loading && loaded && visible.map(item => { const itemKey = item.organizationId || item.type; return <Button variant="ghost" key={itemKey} className={styles.item} type="button" data-workspace-option="true" onClick={() => select(item)} disabled={switchingKey !== null} aria-busy={switchingKey === itemKey}>
-          <span className={styles.itemBadge}>{item.type === 'platform' ? <ShieldCheck size={17} /> : item.type === 'personal' ? <UserRound size={17} /> : <School size={17} />}</span>
+          <span className={styles.itemBadge}>{item.type === 'platform' ? <ShieldCheck size={17} /> : item.type === 'personal' ? <UserRound size={17} /> : <OrganizationAvatar url={item.avatarUrl} name={item.organizationName} />}</span>
           <span><strong>{workspaceTitle(item)}</strong><small>{workspaceSubtitle(item, username)}</small></span>
           {isCurrentWorkspace(item, currentOrganization) && <Check className={styles.check} size={17} />}
         </Button> })}

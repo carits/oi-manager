@@ -38,6 +38,8 @@
   border-radius: 8px;
 }
 
+.organizationAvatar { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+
 .currentText {
   min-width: 0;
   display: grid;

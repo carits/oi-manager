@@ -9,6 +9,8 @@ import { collectOrphanContentBlobs, releaseBlobReferences } from '../modules/sto
 import { prisma } from '../prisma'
 import { runChatMaintenance } from '../modules/chat/application/chat-maintenance.service'
 import { expireStagedStickerImports } from '../modules/chat/application/chat-sticker.service'
+import { cleanupAuthSecurityRecords } from '../modules/auth/auth-security.service'
+import { cleanupOrganizationBrandingDrafts } from '../modules/organization/application/organization-branding.service'
 import { maybeAutoSelectCandidate, reconcileSelectedCandidateWriters } from '../modules/problem/problem.candidate-selector.service'
 import { reconcileDataGenerationWriters } from '../modules/problem/problem.data-generation.service'
 import { expireTestSetReaders, processTestSetWriters, reconcilePromotionWriters, recoverInterruptedTestSetWriters } from '../modules/problem/problem.testset-slot.service'
@@ -48,7 +50,12 @@ export function startCronTasks() {
       logger.info('testdata_object_gc_done', { action: 'testdata_object_gc', metadata: result })
       const lifecycle = await expireCandidateData()
       const blobs = await collectOrphanContentBlobs()
-      logger.info('candidate_blob_gc_done', { action: 'candidate_blob_gc', metadata: { ...lifecycle, ...blobs } })
+      const branding = await cleanupOrganizationBrandingDrafts()
+      await cleanupAuthSecurityRecords()
+      const expiredRegistrationInvitations = await prisma.organizationRegistrationInvitation.updateMany({
+        where: { status: 'pending', expiresAt: { lte: new Date() } }, data: { status: 'expired' },
+      })
+      logger.info('candidate_blob_gc_done', { action: 'candidate_blob_gc', metadata: { ...lifecycle, ...blobs, branding, expiredRegistrationInvitations: expiredRegistrationInvitations.count } })
     } catch (error) {
       logger.error('testdata_object_gc_error', { action: 'testdata_object_gc', metadata: { error: (error as Error).message } })
     }

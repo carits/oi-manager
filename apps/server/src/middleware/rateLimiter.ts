@@ -25,7 +25,7 @@ export function getRateLimitKey(req: Request): string {
   if (token) {
     try {
       const payload = jwt.verify(token, getJwtSecret())
-      if (typeof payload !== 'string' && typeof payload.userId === 'string' && payload.userId) {
+      if (typeof payload !== 'string' && typeof payload.userId === 'number' && Number.isSafeInteger(payload.userId) && payload.userId > 0) {
         return `user:${payload.userId}`
       }
     } catch {

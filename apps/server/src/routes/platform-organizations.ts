@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express'
 import { OrganizationContracts } from '@oi-manager/contracts'
+import { OrganizationBrandingError } from '../modules/organization/application/organization-branding.service'
 import { asyncHandler } from '../lib/asyncHandler'
 import { authenticate, authorize, type AuthRequest } from '../middleware/auth'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../lib/api-contract'
@@ -29,7 +30,7 @@ function endpoint(label: string, handler: (req: AuthRequest, res: Response) => P
       await handler(req, res)
     } catch (error) {
       if (sendContractError(error, res)) return
-      if (error instanceof PlatformOrganizationError) {
+      if (error instanceof PlatformOrganizationError || error instanceof OrganizationBrandingError) {
         return res.status(error.statusCode).json({
           success: false,
           ...(error.code ? { code: error.code } : {}),

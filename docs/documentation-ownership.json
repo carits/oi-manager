@@ -97,6 +97,7 @@
         "apps/server/src/modules/organization-creation/**",
         "apps/server/src/modules/organization-join/**",
         "apps/web/src/features/organization-account/**",
+        "apps/web/src/features/organization-branding/**",
         "apps/web/src/features/platform-organization/**",
         "packages/contracts/src/organization.ts"
       ],

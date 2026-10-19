@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express'
+import { AuthSecurityError, clientNetwork, enforceAuthRate } from '../auth/auth-security.service'
 import { OrganizationContracts } from '@oi-manager/contracts'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
@@ -19,6 +20,11 @@ import {
   revokeOrganizationInvitation,
   updateJoinPolicy,
 } from './organization-join.service'
+
+import {
+  createRegistrationInvitations, listRegistrationInvitations, redeemRegistrationInvitation,
+  revokeRegistrationInvitation, OrganizationRegistrationError,
+} from './organization-registration.service'
 
 export const organizationJoinRouter = Router()
 
@@ -45,6 +51,8 @@ function endpoint(handler: (req: AuthRequest, res: Response) => Promise<unknown>
     try { await handler(req, res) }
     catch (cause) {
       if (sendContractError(cause, res)) return
+      if (cause instanceof AuthSecurityError) return res.status(cause.statusCode).json({ success: false, code: cause.code, message: cause.message })
+      if (cause instanceof OrganizationRegistrationError) return res.status(cause.statusCode).json({ success: false, code: cause.code, message: cause.message })
       if (cause instanceof OrganizationJoinError) return res.status(cause.statusCode).json({ success: false, code: cause.code, message: cause.message })
       throw cause
     }
@@ -107,6 +115,31 @@ organizationJoinRouter.post('/organization-invitations/:id/decline', authenticat
   parseContractBody(OrganizationContracts.respondInvitation, req.body || {})
   sendContractData(res, OrganizationContracts.respondInvitation, await respondToInvitation(actor(req), numericParam(req.params.id, '邀请编号'), 'decline'))
 }))
+organizationJoinRouter.post('/organizations/:organizationId/registration-invitations', authenticate, endpoint(async (req, res) => {
+  const body = parseContractBody(OrganizationContracts.createRegistrationInvitations, req.body || {})
+  const organizationId = numericParam(req.params.organizationId, '组织编号')
+  sendContractData(res, OrganizationContracts.createRegistrationInvitations,
+    await createRegistrationInvitations(actor(req), organizationId, body), 201)
+}))
+organizationJoinRouter.get('/organizations/:organizationId/registration-invitations', authenticate, endpoint(async (req, res) => {
+  const organizationId = numericParam(req.params.organizationId, '组织编号')
+  sendContractData(res, OrganizationContracts.listRegistrationInvitations,
+    await listRegistrationInvitations(actor(req), organizationId))
+}))
+organizationJoinRouter.post('/organizations/:organizationId/registration-invitations/:id/revoke', authenticate, endpoint(async (req, res) => {
+  parseContractBody(OrganizationContracts.revokeRegistrationInvitation, req.body || {})
+  const organizationId = numericParam(req.params.organizationId, '组织编号')
+  sendContractData(res, OrganizationContracts.revokeRegistrationInvitation,
+    await revokeRegistrationInvitation(actor(req), organizationId, numericParam(req.params.id, '邀请码编号')))
+}))
+organizationJoinRouter.post('/organization-entries/:slug/redeem-invitation', authenticate, endpoint(async (req, res) => {
+  const body = parseContractBody(OrganizationContracts.redeemRegistrationInvitation, req.body || {})
+  await enforceAuthRate('invitation-redeem-account', String(req.user!.userId), 30, 60 * 60_000)
+  await enforceAuthRate('invitation-redeem-network', clientNetwork(req), 200, 60 * 60_000)
+  sendContractData(res, OrganizationContracts.redeemRegistrationInvitation,
+    await redeemRegistrationInvitation(actor(req), req.params.slug, body.invitationCode))
+}))
+
 organizationJoinRouter.patch('/organizations/:organizationId/join-policy', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(OrganizationContracts.updateJoinPolicy, req.body || {})
   sendContractData(res, OrganizationContracts.updateJoinPolicy, await updateJoinPolicy(actor(req), numericParam(req.params.organizationId, '组织编号'), body.joinPolicy))

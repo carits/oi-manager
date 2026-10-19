@@ -1,0 +1,238 @@
+import crypto from 'crypto'
+import bcrypt from 'bcryptjs'
+import type { Prisma } from '@prisma/client'
+import type { z } from 'zod'
+import { RegisterRequestSchema } from '@oi-manager/contracts'
+import { prisma } from '../../prisma'
+import { getJwtSecret } from '../../lib/jwtSecret'
+import { createRecoveryCodes } from '../auth/auth-security.service'
+import { activateMembership, type JoinActor } from './organization-join.service'
+import { resolveOrganizationAuthorization } from '../authorization/capabilities'
+
+type RegistrationInput = z.infer<typeof RegisterRequestSchema>
+type OrganizationContext = Extract<RegistrationInput['context'], { kind: 'organization' }>
+
+export class OrganizationRegistrationError extends Error {
+  constructor(public statusCode: number, public code: string, message: string) { super(message) }
+}
+
+function reject(status: number, code: string, message: string): never {
+  throw new OrganizationRegistrationError(status, code, message)
+}
+function hashCode(value: string): string {
+  return crypto.createHmac('sha256', getJwtSecret()).update('organization-registration:' + value.trim().toUpperCase()).digest('hex')
+}
+async function availableSchool(tx: Prisma.TransactionClient, organizationId: number) {
+  const organization = await tx.organization.findFirst({
+    where: { id: organizationId, type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: { not: 'legacy' } } } },
+  })
+  if (!organization) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '学校入口不可用')
+  return organization
+}
+
+export async function registrationSchool(slug: string) {
+  const branding = await prisma.organizationBranding.findUnique({
+    where: { slug }, include: { Organization: { include: { School: true } } },
+  })
+  if (!branding?.entryEnabled || branding.Organization.type !== 'school' ||
+    branding.Organization.status !== 'active' || branding.Organization.School?.status !== 'active' ||
+    branding.Organization.School.directoryStatus === 'legacy') {
+    reject(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '学校入口不存在')
+  }
+  return branding.Organization
+}
+
+async function consumeInvitation(
+  tx: Prisma.TransactionClient, organizationId: number, userId: number, invitationCode: string, username: string,
+) {
+  const tokenHash = hashCode(invitationCode)
+  await tx.$queryRaw`SELECT id FROM "OrganizationRegistrationInvitation" WHERE "tokenHash" = ${tokenHash} FOR UPDATE`
+  const invitation = await tx.organizationRegistrationInvitation.findUnique({ where: { tokenHash } })
+  if (!invitation || invitation.organizationId !== organizationId || invitation.status !== 'pending' || invitation.expiresAt <= new Date()) {
+    reject(409, 'REGISTRATION_INVITATION_INVALID', '邀请码无效或已失效')
+  }
+  const organization = await availableSchool(tx, organizationId)
+  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '学校暂不接受新成员')
+  if (invitation.headTeacherMembershipId) {
+    const teacher = await tx.organizationMembership.findFirst({ where: {
+      id: invitation.headTeacherMembershipId, organizationId, status: 'active',
+    } })
+    if (!teacher) reject(409, 'REGISTRATION_INVITATION_INVALID', '邀请码指定的教师已不可用')
+  }
+  const membership = await activateMembership(tx, {
+    organizationId, userId, role: invitation.memberRole, relationType: invitation.relationType,
+    realName: invitation.realName || username, profile: {},
+    headTeacherMembershipId: invitation.headTeacherMembershipId,
+  })
+  const redeemed = await tx.organizationRegistrationInvitation.updateMany({
+    where: { id: invitation.id, status: 'pending', redeemedByUserId: null, expiresAt: { gt: new Date() } },
+    data: { status: 'redeemed', redeemedByUserId: userId, redeemedAt: new Date() },
+  })
+  if (redeemed.count !== 1) reject(409, 'REGISTRATION_INVITATION_ALREADY_USED', '邀请码已被使用')
+  await tx.organizationJoinApplication.updateMany({
+    where: { organizationId, userId, status: 'pending' }, data: { status: 'cancelled' },
+  })
+  await tx.organizationInvitation.updateMany({
+    where: { organizationId, userId, status: 'pending' }, data: { status: 'revoked', respondedAt: new Date() },
+  })
+  await tx.organizationAuditLog.create({ data: {
+    organizationId, actorUserId: String(userId), actorMembershipId: String(membership.id),
+    action: 'registration_invitation_redeemed', targetUserId: String(userId),
+    sourceType: 'registration_invitation', sourceId: String(invitation.id),
+  } })
+  return membership
+}
+
+export async function registerAccount(input: RegistrationInput) {
+  const passwordHash = await bcrypt.hash(input.password, 12)
+  const organization = input.context.kind === 'organization'
+    ? await registrationSchool(input.context.slug) : null
+  try {
+    return await prisma.$transaction(async tx => {
+      const user = await tx.user.create({ data: { username: input.username, passwordHash, role: 'user' } })
+      await tx.personalProfile.create({ data: { userId: user.id } })
+      const recoveryCodes = await createRecoveryCodes(tx, user.id)
+      let next = '/personal'
+      if (organization && input.context.kind === 'organization') {
+        const context: OrganizationContext = input.context
+        const active = await availableSchool(tx, organization.id)
+        if (context.join.mode === 'invite') {
+          await consumeInvitation(tx, organization.id, user.id, context.join.invitationCode, user.username)
+          next = '/org/' + organization.id + '/overview'
+        } else {
+          if (active.joinPolicy !== 'approval') reject(409, 'ORGANIZATION_JOIN_CLOSED', '该学校目前不开放申请加入')
+          await tx.organizationJoinApplication.create({ data: {
+            organizationId: organization.id, userId: user.id, requestedRole: context.join.requestedRole,
+            requestedRelationType: context.join.requestedRole === 'teacher' ? 'employee' : 'enrolled',
+            realName: context.join.realName, message: context.join.message || null, status: 'pending',
+          } })
+          next = '/personal/organizations'
+        }
+      }
+      await tx.platformAuditLog.create({ data: {
+        actorUserId: user.id, action: 'account_self_registered',
+        targetType: 'user', targetId: String(user.id),
+        metadata: { context: input.context.kind, organizationId: organization?.id || null },
+      } })
+      return { user, recoveryCodes, next }
+    }, { isolationLevel: 'Serializable' })
+  } catch (cause: any) {
+    if ((cause?.code === 'P2034' || (cause?.code === 'P2010' && cause?.meta?.code === '40001'))) reject(409, 'REGISTRATION_INVITATION_ALREADY_USED', '邀请码正在被处理，请刷新后重试')
+    if (cause?.code === 'P2002' && String(cause?.meta?.target || '').includes('username')) {
+      reject(409, 'USERNAME_TAKEN', '用户名已存在')
+    }
+    throw cause
+  }
+}
+
+export async function redeemRegistrationInvitation(actor: JoinActor, slug: string, code: string) {
+  if (actor.accountRole !== 'user') reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '平台管理员不能使用学校邀请码')
+  const organization = await registrationSchool(slug)
+  const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { username: true, status: true } })
+  if (!user || user.status !== 'active') reject(403, 'ACCOUNT_NOT_AVAILABLE', '当前账号不可用')
+  try {
+    return await prisma.$transaction(async tx => {
+      const membership = await consumeInvitation(tx, organization.id, actor.userId, code, user.username)
+      return { organizationId: organization.id, membershipId: membership.id }
+    }, { isolationLevel: 'Serializable' })
+  } catch (cause: any) {
+    if ((cause?.code === 'P2034' || (cause?.code === 'P2010' && cause?.meta?.code === '40001'))) reject(409, 'REGISTRATION_INVITATION_ALREADY_USED', '邀请码正在被处理，请刷新后重试')
+    throw cause
+  }
+}
+
+async function inviteManager(actor: JoinActor, organizationId: number, role: 'student' | 'teacher') {
+  if (actor.organizationId !== organizationId || !actor.organizationMembershipId) {
+    reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '请切换至对应学校工作区')
+  }
+  const authorization = await resolveOrganizationAuthorization(actor.userId, organizationId)
+  if (!authorization || authorization.membershipId !== actor.organizationMembershipId) {
+    reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '没有成员邀请权限')
+  }
+  const capability = role === 'teacher' ? 'membership.manage.teachers' : 'membership.manage.students'
+  if (!authorization.capabilities.has(capability)) reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '没有该身份的邀请权限')
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId }, include: { School: true },
+  })
+  if (!organization || organization.type !== 'school' || organization.status !== 'active' ||
+    organization.School?.status !== 'active' || organization.School.directoryStatus === 'legacy') {
+    reject(404, 'ORGANIZATION_NOT_AVAILABLE', '学校不可用')
+  }
+  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '学校已关闭加入')
+  return authorization
+}
+
+export async function createRegistrationInvitations(
+  actor: JoinActor, organizationId: number, body: { memberRole: 'student' | 'teacher'; count: number; realName?: string },
+) {
+  const manager = await inviteManager(actor, organizationId, body.memberRole)
+  const count = Math.min(30, body.count)
+  return prisma.$transaction(async tx => {
+    const created = []
+    for (let i = 0; i < count; i++) {
+      const code = 'CARITS-' + crypto.randomBytes(18).toString('base64url').toUpperCase()
+      const row = await tx.organizationRegistrationInvitation.create({ data: {
+        organizationId, tokenHash: hashCode(code), memberRole: body.memberRole,
+        relationType: body.memberRole === 'teacher' ? 'employee' : 'enrolled',
+        realName: body.realName || null, createdByUserId: actor.userId,
+        createdByMembershipId: manager.membershipId,
+        headTeacherMembershipId: body.memberRole === 'student' && !manager.capabilities.has('membership.manage.teachers')
+          ? manager.membershipId : null,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
+      } })
+      created.push({ id: row.id, code, expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
+    }
+    await tx.organizationAuditLog.create({ data: {
+      organizationId, actorUserId: String(actor.userId), actorMembershipId: String(manager.membershipId),
+      action: 'registration_invitations_created', metadata: { count: created.length, memberRole: body.memberRole },
+    } })
+    return { invitations: created }
+  }, { isolationLevel: 'Serializable' })
+}
+
+export async function listRegistrationInvitations(actor: JoinActor, organizationId: number) {
+  const manager = await inviteManager(actor, organizationId, 'student')
+  await prisma.organizationRegistrationInvitation.updateMany({
+    where: { organizationId, status: 'pending', expiresAt: { lte: new Date() } },
+    data: { status: 'expired' },
+  })
+  const rows = await prisma.organizationRegistrationInvitation.findMany({
+    where: {
+      organizationId,
+      ...(manager.capabilities.has('membership.manage.teachers') ? {} : {
+        createdByMembershipId: manager.membershipId, memberRole: 'student',
+      }),
+    },
+    orderBy: { createdAt: 'desc' }, take: 100,
+    select: { id: true, memberRole: true, status: true, expiresAt: true, redeemedAt: true, createdAt: true },
+  })
+  return { invitations: rows.map(row => ({
+    ...row, expiresAt: row.expiresAt.toISOString(), redeemedAt: row.redeemedAt?.toISOString() || null,
+    createdAt: row.createdAt.toISOString(),
+  })) }
+}
+
+export async function revokeRegistrationInvitation(actor: JoinActor, organizationId: number, id: number) {
+  const manager = await inviteManager(actor, organizationId, 'student')
+  const result = await prisma.$transaction(async tx => {
+    const row = await tx.organizationRegistrationInvitation.findFirst({ where: { id, organizationId } })
+    if (!row || (!manager.capabilities.has('membership.manage.teachers') &&
+      (row.createdByMembershipId !== manager.membershipId || row.memberRole !== 'student'))) {
+      reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '无权撤销该邀请码')
+    }
+    if (row.status !== 'pending' || row.expiresAt <= new Date()) {
+      reject(409, 'REGISTRATION_INVITATION_ALREADY_PROCESSED', '邀请码已被使用、撤销或过期')
+    }
+    const changed = await tx.organizationRegistrationInvitation.updateMany({
+      where: { id, organizationId, status: 'pending', expiresAt: { gt: new Date() } },
+      data: { status: 'revoked', revokedAt: new Date() },
+    })
+    if (changed.count !== 1) reject(409, 'REGISTRATION_INVITATION_ALREADY_PROCESSED', '邀请码已被处理')
+    await tx.organizationAuditLog.create({ data: {
+      organizationId, actorUserId: String(actor.userId), actorMembershipId: String(manager.membershipId),
+      action: 'registration_invitation_revoked', sourceType: 'registration_invitation', sourceId: String(id),
+    } })
+    return { revoked: true as const }
+  }, { isolationLevel: 'Serializable' })
+  return result
+}

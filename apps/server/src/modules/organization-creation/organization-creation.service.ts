@@ -2,8 +2,11 @@ import crypto from 'crypto'
 import { Prisma } from '@prisma/client'
 import { paginatedResponse } from '../../lib/pagination'
 import { prisma } from '../../prisma'
+import { fileService } from '../../lib/storage'
+import logger from '../../lib/logger'
 import { notificationService } from '../notification/notification.service'
 import { createSchoolOrganizationCore, findLegacySchoolNameConflict, normalizeSchoolName, SchoolNameConflictError } from '../organization/application/school-creation.service'
+import { assertBrandingDrafts } from '../organization/application/organization-branding.service'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const SCHOOL_TYPES = new Set(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中'])
@@ -27,6 +30,11 @@ function validateInput(body: Record<string, unknown>) {
   const lengthLimits: Array<[string, number]> = [['name', 100], ['shortName', 30], ['schoolType', 30], ['schoolNature', 20], ['region', 120], ['educationSystem', 20], ['applicantRealName', 80], ['applicantTitle', 80], ['contactPerson', 80], ['contactPhone', 30], ['contactEmail', 160], ['description', 2000], ['evidenceNote', 2000]]
   for (const [field, limit] of lengthLimits) if (typeof body[field] === 'string' && body[field].trim().length > limit) fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', `${field} 超过 ${limit} 字符限制`)
   if (body.organizationType && body.organizationType !== 'school') fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', '第一版仅支持申请创建学校')
+  const avatarFileId = Number(body.avatarFileId)
+  const logoFileId = Number(body.logoFileId)
+  if (!Number.isSafeInteger(avatarFileId) || !Number.isSafeInteger(logoFileId) || avatarFileId <= 0 || logoFileId <= 0) {
+    fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', '请上传组织头像和横向 LOGO')
+  }
   const name = text(body.name, 100)
   const shortName = text(body.shortName, 30) || null
   const schoolType = text(body.schoolType, 30)
@@ -51,13 +59,14 @@ function validateInput(body: Record<string, unknown>) {
   return {
     organizationType: 'school', name, nameKey: normalizeSchoolName(name), shortName, schoolType, schoolNature,
     region, educationSystem, applicantRealName, applicantTitle, contactPerson, contactPhone, contactEmail,
-    description, evidenceData: evidenceNote ? { note: evidenceNote } : Prisma.JsonNull,
+    avatarFileId, logoFileId, description, evidenceData: evidenceNote ? { note: evidenceNote } : Prisma.JsonNull,
   }
 }
 
 function publicSelection() {
   return {
     id: true, organizationType: true, name: true, shortName: true, region: true, schoolType: true,
+    avatarFileId: true, logoFileId: true,
     schoolNature: true, educationSystem: true, applicantRealName: true, applicantTitle: true,
     contactPerson: true, contactPhone: true, contactEmail: true, description: true, evidenceData: true,
     status: true, reviewedAt: true, decisionMessage: true, createdOrganizationId: true, createdAt: true, updatedAt: true,
@@ -92,6 +101,7 @@ export async function createOrganizationApplication(actor: CreationActor, body: 
       if (await tx.organizationCreationApplication.findFirst({ where: { applicantUserId: actor.userId, nameKey: input.nameKey, status: 'rejected', reviewedAt: { gte: since } }, select: { id: true } })) {
         fail(429, 'ORGANIZATION_CREATION_NAME_COOLDOWN', '该学校名称被拒绝后 24 小时内不能重复申请')
       }
+      await assertBrandingDrafts(tx, actor.userId, input.avatarFileId, input.logoFileId)
       const application = await tx.organizationCreationApplication.create({ data: { applicantUserId: actor.userId, ...input }, select: publicSelection() })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_submitted', application.id, { nameKey: input.nameKey })
       const reviewers = await tx.user.findMany({ where: { role: 'super_admin', status: 'active' }, select: { id: true } })
@@ -129,15 +139,18 @@ export async function getMyOrganizationApplication(actor: CreationActor, id: num
 
 export async function cancelOrganizationApplication(actor: CreationActor, id: number) {
   if (!ORGANIZATION_CREATION_ACCOUNT_ROLES.has(actor.accountRole)) fail(403, 'ORGANIZATION_CREATION_APPLICATION_FORBIDDEN', '无权撤销个人组织创建申请')
-  return prisma.$transaction(async tx => {
+  const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "OrganizationCreationApplication" WHERE id = ${id} FOR UPDATE`
     const current = await tx.organizationCreationApplication.findFirst({ where: { id, applicantUserId: actor.userId } })
     if (!current) throw new OrganizationCreationError(404, 'ORGANIZATION_CREATION_APPLICATION_NOT_FOUND', '创建申请不存在')
     if (current.status !== 'pending') fail(409, 'ORGANIZATION_CREATION_APPLICATION_ALREADY_PROCESSED', '该创建申请已经处理')
     const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'cancelled' }, select: publicSelection() })
+    await retireApplicationDrafts(tx, current)
     await writePlatformAudit(tx, actor.userId, 'organization_creation_application_cancelled', id)
     return updated
   }, { isolationLevel: 'Serializable' })
+  await recycleApplicationDraftFiles(updated)
+  return updated
 }
 
 function requireSuperAdmin(actor: CreationActor) {
@@ -175,13 +188,14 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
   const decisionMessage = text(body.decisionMessage, 1000) || null
   const internalReviewNote = text(body.internalReviewNote, 2000) || null
   try {
-    return await prisma.$transaction(async tx => {
+    const result = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "OrganizationCreationApplication" WHERE id = ${id} FOR UPDATE`
       const current = await tx.organizationCreationApplication.findUnique({ where: { id }, include: { Applicant: { select: { status: true, role: true, username: true } } } })
       if (!current) throw new OrganizationCreationError(404, 'ORGANIZATION_CREATION_APPLICATION_NOT_FOUND', '创建申请不存在')
       if (current.status !== 'pending') fail(409, 'ORGANIZATION_CREATION_APPLICATION_ALREADY_PROCESSED', '该创建申请已经处理')
       if (decision === 'reject') {
         const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'rejected', reviewedByUserId: actor.userId, reviewedAt: new Date(), decisionMessage, internalReviewNote } })
+        await retireApplicationDrafts(tx, current)
         await writePlatformAudit(tx, actor.userId, 'organization_creation_application_rejected', id, { applicantUserId: current.applicantUserId })
         await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_rejected', title: '组织创建申请未通过', body: decisionMessage ? `「${current.name}」未通过：${decisionMessage}` : `「${current.name}」的创建申请未通过`, href: '/personal/organizations', sourceType: 'organization_creation_application', sourceId: String(id) }, tx)
         return updated
@@ -192,6 +206,7 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
         schoolNature: current.schoolNature, educationSystem: current.educationSystem,
         contactPerson: current.contactPerson, contactPhone: current.contactPhone, contactEmail: current.contactEmail,
         description: current.description, principalName: current.applicantRealName, principalTitle: current.applicantTitle,
+        brandingOwnerUserId: current.applicantUserId, avatarFileId: current.avatarFileId || 0, logoFileId: current.logoFileId || 0,
       }, { type: 'existing', userId: current.applicantUserId })
       const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'approved', reviewedByUserId: actor.userId, reviewedAt: new Date(), decisionMessage, internalReviewNote, createdOrganizationId: created.organizationId } })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_approved', id, { organizationId: created.organizationId, applicantUserId: current.applicantUserId })
@@ -199,11 +214,34 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
       await notificationService.create({ userId: current.applicantUserId, contextType: 'account', type: 'organization_creation_application_approved', title: '组织创建申请已通过', body: `「${current.name}」已创建，你已成为学校负责人`, href: `/org/${created.organizationId}/overview`, sourceType: 'organization_creation_application', sourceId: String(id) }, tx)
       return updated
     }, { isolationLevel: 'Serializable' })
+    if (result.status === 'rejected') await recycleApplicationDraftFiles(result)
+    return result
   } catch (error) {
     if (error instanceof SchoolNameConflictError) fail(409, 'ORGANIZATION_NAME_CONFLICT', error.message)
     if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || (error.code === 'P2010' && String(error.meta?.code) === '40001'))) {
       fail(409, 'ORGANIZATION_CREATION_APPLICATION_ALREADY_PROCESSED', '该创建申请已被其他审核操作处理')
     }
     throw error
+  }
+}
+
+
+async function retireApplicationDrafts(
+  tx: Prisma.TransactionClient,
+  application: { applicantUserId: number; avatarFileId: number | null; logoFileId: number | null },
+) {
+  const ids = [application.avatarFileId, application.logoFileId].filter((id): id is number => id !== null)
+  if (!ids.length) return
+  await tx.file.updateMany({
+    where: { id: { in: ids }, ownerType: 'organization_branding_draft', ownerId: String(application.applicantUserId), status: 'active' },
+    data: { status: 'deleted', deletedAt: new Date() },
+  })
+}
+
+async function recycleApplicationDraftFiles(application: { avatarFileId: number | null; logoFileId: number | null }) {
+  const ids = [application.avatarFileId, application.logoFileId].filter((id): id is number => id !== null)
+  const results = await Promise.allSettled(ids.map(id => fileService.softDelete(id)))
+  if (results.some(result => result.status === 'rejected')) {
+    logger.warn('organization_branding_draft_cleanup_failed', { action: 'organization_branding_cleanup', metadata: { fileIds: ids } })
   }
 }

@@ -1,6 +1,11 @@
 [
   {
     "method": "GET",
+    "path": "/api/public/organization-entries/:slug",
+    "rationale": "Public school branding contains only name, public image URLs and join policy; it does not reveal membership or private profile data."
+  },
+  {
+    "method": "GET",
     "path": "/api/files/:id/public",
     "rationale": "Only serves active File records explicitly marked isPublic; private and missing IDs both return 404."
   },
@@ -48,6 +53,16 @@
     "method": "GET",
     "path": "/api/platform-bindings/:platform/config-schema",
     "rationale": "Returns non-secret form metadata for a supported platform; user credentials and binding state remain authenticated."
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/captcha",
+    "rationale": "Issues a short-lived challenge bound to an anonymous HttpOnly browser context; the answer is never returned and creation is rate-limited in shared storage."
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/recovery",
+    "rationale": "Consumes a one-time recovery code with a CAPTCHA and shared account/network rate limits; no private account data is returned."
   },
   {
     "method": "POST",

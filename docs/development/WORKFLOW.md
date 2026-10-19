@@ -15,6 +15,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 关闭架构门禁处理。
 第一方目录规则只能通过适用范围内的 `AGENTS.md` 补充，不再维护第二份工具专属规则文件。
 
+组织品牌 Feature 的文档归属已登记到 `docs/documentation-ownership.json`，唯一领域主文档是 `docs/architecture/modules/ORGANIZATION.md`。新增入口或素材字段时，同时核对认证上下文、文件生命周期、API 契约和变更记录，不能只修改页面品牌图。
+
 ## 运行身份脚本归属
 
 清单生成、可信清单安装、同 PID launcher 和定向测试归部署领域，已登记 documentation-ownership。修改时同步部署手册并执行 `node --test scripts/lib/runtime-identity.test.mjs`。Judge 同格式脚本在独立仓库验证。生产身份只读取启动时核验的实际制品，不能把磁盘 HEAD 或后来生成的文件当成运行身份。

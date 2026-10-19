@@ -8,6 +8,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { RegionSelector } from '@/components/business/RegionSelector'
 import { useToast } from '@/components/ui/Toast'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
+import { OrganizationBrandingSettings } from '@/features/organization-branding'
 
 import { createPlatformSchoolPrincipal, getPlatformSchool, getPlatformSchoolTeachers, transferPlatformSchoolPrincipal, updatePlatformSchool, type PlatformSchool as School, type PlatformSchoolTeacher as Teacher } from '@/features/platform-organization'
 
@@ -53,6 +54,10 @@ export default function EditSchoolPage() {
       setPrincipalError(usernameError)
       return
     }
+    if (principalData.password.length < 8 || principalData.password === principalData.username) {
+      setPrincipalError('请设置至少 8 位且不同于账号的初始密码')
+      return
+    }
     if (!principalData.teacherName) {
       setPrincipalError('请输入负责人姓名')
       return
@@ -62,7 +67,7 @@ export default function EditSchoolPage() {
     try {
       const result = await createPlatformSchoolPrincipal(schoolId, {
         username: principalData.username,
-        password: principalData.password || principalData.username,
+        password: principalData.password,
         teacherName: principalData.teacherName,
         teacherTitle: principalData.teacherTitle,
         email: principalData.email,
@@ -369,13 +374,13 @@ export default function EditSchoolPage() {
                         />
                       </div>
                       <div>
-                        <label className={unifiedStyles.u18}>登录密码</label>
+                        <label className={unifiedStyles.u18}>登录密码 *</label>
                         <Input
                           aria-label="负责人登录密码"
-                          type="text"
+                          type="password"
                           value={principalData.password}
                           onChange={(e) => setPrincipalData({ ...principalData, password: e.target.value })}
-                          placeholder="默认等于账号"
+                          placeholder="至少 8 位，不能与账号相同"
                           className={unifiedStyles.u19}
                         />
                       </div>
@@ -467,6 +472,7 @@ export default function EditSchoolPage() {
                 </Button>
               </div>
             </form>
+            {Number.isSafeInteger(Number(schoolId)) && <OrganizationBrandingSettings organizationId={Number(schoolId)} />}
           </div>
         </main>
       </div>

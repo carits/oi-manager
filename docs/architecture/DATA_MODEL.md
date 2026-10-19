@@ -9,6 +9,14 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 当前数据库为 PostgreSQL，Prisma Schema 是模型和关系的唯一事实源。模型数量由架构门禁自动统计，不在手写文档中固定；完整逐模型清单见[自动生成的架构清单](generated/ARCHITECTURE_INVENTORY.md)。新增或删除模型后必须重新生成清单，并同步本页与[数据库参考](../reference/DATABASE_SCHEMA.md)中的领域说明。
 
+## 组织品牌与文件引用
+
+`OrganizationBranding` 以 `organizationId` 作为一对一主键，保存固定专属入口标识、头像/横向 LOGO 的 `File` 引用、启用状态和并发版本。历史组织由新增迁移建立空素材记录，页面按学校名称回退；新建学校必须在创建事务中把两个属于操作者的私有草稿文件绑定给组织。`OrganizationCreationApplication` 保存申请图片引用以跨越审核周期；拒绝或撤销后文件标记删除。品牌文件与申请文件均用外键避免意外失联，禁止以图片地址作为数据身份。
+
+## 组织注册与账号安全
+
+OrganizationRegistrationInvitation 独立于站内 OrganizationInvitation：记录哈希邀请码、签发身份、授权角色及核销状态，不作为正式成员身份。AuthCaptchaChallenge 保存一次性挑战摘要，AuthRateBucket 聚合跨实例限流，AccountRecoveryCode 保存一次性恢复码摘要。平台审计不得写入验证码、密码或恢复码原文。四张表已有版本化开发迁移，正式环境尚未执行。
+
 ## 领域聚合
 
 | 领域 | 聚合根与关键事实 |

@@ -25,7 +25,7 @@ export async function RoleLayout({ children, allowedRoles, homePath, contentClas
   const pathname = requestedPath.split('?')[0]
   const session = await getServerSession(organizationId)
 
-  if (session.state === 'anonymous') redirect(`/login?next=${encodeURIComponent(requestedPath)}`)
+  if (session.state === 'anonymous') redirect(organizationId ? `/s/school-${organizationId}?next=${encodeURIComponent(requestedPath)}` : `/login?next=${encodeURIComponent(requestedPath)}`)
   if (session.state === 'unavailable') return <SessionUnavailable message={session.message} requestId={session.requestId} />
   if (session.state === 'context_denied') redirect(`/identity?organizationUnavailable=1&reason=${encodeURIComponent(session.code)}`)
   if (requiredContext === 'organization' && (!organizationId || String(session.user.organizationId) !== String(organizationId) || !session.user.organizationRole)) redirect('/identity?organizationUnavailable=1')

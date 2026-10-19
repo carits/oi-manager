@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import type { Prisma } from '@prisma/client'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
+import { attachNewOrganizationBranding } from './organization-branding.service'
 
 const SCHOOL_CREATION_LOCK = 7832357088731n
 
@@ -28,6 +29,9 @@ export type SchoolCreationInput = {
   description?: string | null
   principalName: string
   principalTitle?: string | null
+  brandingOwnerUserId: number
+  avatarFileId: number
+  logoFileId: number
 }
 
 type ExistingPrincipal = { type: 'existing'; userId: number }
@@ -59,6 +63,7 @@ export async function createSchoolOrganizationCore(
   const organization = await tx.organization.create({
     data: { name: input.name.trim(), type: 'school', status: 'active', joinPolicy: 'invite_only', description: input.description || null },
   })
+  await attachNewOrganizationBranding(tx, organization.id, input.brandingOwnerUserId, input.avatarFileId, input.logoFileId)
   const userId = principal.type === 'new'
     ? (await tx.user.create({ data: { username: principal.username, passwordHash: principal.passwordHash, role: 'user' } })).id
     : principal.userId

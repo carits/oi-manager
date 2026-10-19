@@ -22,6 +22,14 @@ export const decideOrganizationJoinApplication = (organizationId: string, applic
 export const getOrganizationInvitations = (organizationId: string) => apiClient.queryContract(OrganizationContracts.managedInvitations, `/api/organizations/${encoded(organizationId)}/invitations?page=1&pageSize=50`)
 export const createOrganizationInvitation = (organizationId: string, body: InvitationBody) => apiClient.mutateContract(OrganizationContracts.createManagedInvitation, `/api/organizations/${encoded(organizationId)}/invitations`, body)
 export const revokeOrganizationInvitation = (organizationId: string, invitationId: string) => apiClient.mutateContract(OrganizationContracts.revokeManagedInvitation, `/api/organizations/${encoded(organizationId)}/invitations/${encoded(invitationId)}/revoke`, {})
+export const createRegistrationInvitations = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.createRegistrationInvitations>) =>
+  apiClient.mutateContract(OrganizationContracts.createRegistrationInvitations, `/api/organizations/${encoded(organizationId)}/registration-invitations`, body)
+export const listRegistrationInvitations = (organizationId: string) =>
+  apiClient.queryContract(OrganizationContracts.listRegistrationInvitations, `/api/organizations/${encoded(organizationId)}/registration-invitations`)
+export const revokeRegistrationInvitation = (organizationId: string, invitationId: number) =>
+  apiClient.mutateContract(OrganizationContracts.revokeRegistrationInvitation, `/api/organizations/${encoded(organizationId)}/registration-invitations/${encoded(invitationId)}/revoke`, {})
+export const redeemRegistrationInvitation = (slug: string, invitationCode: string) =>
+  accountClient.mutateContract(OrganizationContracts.redeemRegistrationInvitation, `/api/organization-entries/${encoded(slug)}/redeem-invitation`, { invitationCode })
 export const getOrganizationCampus = (organizationId: string) => apiClient.queryContract(OrganizationContracts.campusSummary, `/api/organizations/${encoded(organizationId)}/members/campus`)
 export const updateOrganizationCampus = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.updateCampus>) => apiClient.mutateContract(OrganizationContracts.updateCampus, `/api/organizations/${encoded(organizationId)}/members/campus`, body)
 export const updateOrganizationCampusAnnouncement = (organizationId: string, announcement: string) => apiClient.mutateContract(OrganizationContracts.updateCampusAnnouncement, `/api/organizations/${encoded(organizationId)}/members/campus/announcement`, { announcement })

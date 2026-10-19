@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { RegionSelector } from '@/components/business/RegionSelector'
 import { useToast } from '@/components/ui/Toast'
 import { createPlatformSchool } from '@/features/platform-organization'
+import { OrganizationBrandingFields } from '@/features/organization-branding'
 
 export default function NewSchoolPage() {
   const router = useRouter()
@@ -30,7 +31,9 @@ export default function NewSchoolPage() {
     username: '',
     password: '',
     teacherName: '',
-    teacherTitle: ''
+    teacherTitle: '',
+    avatarFileId: null as number | null,
+    logoFileId: null as number | null,
   })
 
   // 验证账号格式（字母、数字、下划线）
@@ -103,6 +106,8 @@ export default function NewSchoolPage() {
       if (emailError) newErrors.contactEmail = emailError
     }
 
+    if (!formData.avatarFileId || !formData.logoFileId) newErrors.branding = '请上传组织头像和横向 LOGO'
+    if (formData.password.length < 8 || formData.password === formData.username) newErrors.password = '初始密码至少 8 位，且不能与账号相同'
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors)
       return
@@ -117,7 +122,8 @@ export default function NewSchoolPage() {
       const result = await createPlatformSchool({
         ...formData,
         region: region || null,
-        password: formData.password || formData.username
+        password: formData.password,
+        avatarFileId: formData.avatarFileId!, logoFileId: formData.logoFileId!
       })
       if (result.ok) {
         router.push('/admin/schools')
@@ -231,6 +237,11 @@ export default function NewSchoolPage() {
                 </div>
               </div>
 
+              <div className={unifiedStyles.u3}>
+                <OrganizationBrandingFields avatarFileId={formData.avatarFileId} logoFileId={formData.logoFileId} onChange={(kind, fileId) => setFormData(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
+                {errors.branding && <p role="alert" className={unifiedStyles.u12}>{errors.branding}</p>}
+              </div>
+
               {/* 联系方式 */}
               <div className={unifiedStyles.u3}>
                 <h3 className={unifiedStyles.u7}>联系方式</h3>
@@ -298,15 +309,18 @@ export default function NewSchoolPage() {
                   </div>
 
                   <div>
-                    <label className={unifiedStyles.u10}>密码</label>
+                    <label className={unifiedStyles.u10}>初始密码 *</label>
                     <Input
                       aria-label="负责人密码"
-                      type="text"
+                      type="password"
                       value={formData.password}
                       onChange={(e) => updateField('password', e.target.value)}
-                      placeholder="默认与账号相同"
+                      placeholder="至少 8 位，不能与账号相同"
+                      minLength={8}
+                      required
                       className={unifiedStyles.u11}
                     />
+                    {errors.password && <p role="alert" className={unifiedStyles.u12}>{errors.password}</p>}
                   </div>
 
                   <div>

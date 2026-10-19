@@ -14,10 +14,11 @@ import StudentsManagementContent from '@/components/management/StudentsManagemen
 import TeachersManagementContent from '@/components/management/TeachersManagementContent'
 import { WalletPage } from '@/features/account-wallet'
 import { getOrganizationInvitations, getOrganizationJoinApplications, JoinApplicationsManagement, OrganizationInvitationsManagement, OrganizationJoinSettings } from '@/features/organization-account'
+import { OrganizationBrandingSettings } from '@/features/organization-branding'
 import styles from './SchoolManagement.module.css'
 
-type Tab = 'students' | 'teachers' | 'applications' | 'invitations' | 'settings' | 'wallet'
-const validTabs = new Set<string>(['students', 'teachers', 'applications', 'invitations', 'settings', 'wallet'])
+type Tab = 'students' | 'teachers' | 'applications' | 'invitations' | 'settings' | 'branding' | 'wallet'
+const validTabs = new Set<string>(['students', 'teachers', 'applications', 'invitations', 'settings', 'branding', 'wallet'])
 
 export default function CampusManagementPage() {
   const { user } = useAuth()
@@ -29,7 +30,7 @@ export default function CampusManagementPage() {
   const role = user?.organizationRole
   const requestedTab = searchParams.get('tab') || 'students'
   const activeTab = requestedTab as Tab
-  const deniedTab = (activeTab === 'teachers' || activeTab === 'settings') && !isPrincipal
+  const deniedTab = (activeTab === 'teachers' || activeTab === 'settings' || activeTab === 'branding') && !isPrincipal
   const [pending, setPending] = useState({ applications: 0, invitations: 0 })
   const [countError, setCountError] = useState('')
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -66,7 +67,7 @@ export default function CampusManagementPage() {
     ...(isPrincipal ? [{ value: 'teachers', label: '教师与权限' }] : []),
     { value: 'applications', label: '加入申请', count: pending.applications },
     { value: 'invitations', label: '成员邀请', count: pending.invitations },
-    ...(isPrincipal ? [{ value: 'settings', label: '加入设置' }] : []),
+    ...(isPrincipal ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: '学校品牌' }] : []),
     { value: 'wallet', label: '学校资产' },
   ]
   return <PageFrame>
@@ -78,6 +79,7 @@ export default function CampusManagementPage() {
       {activeTab === 'applications' && <JoinApplicationsManagement organizationId={organizationId} isPrincipal={isPrincipal} initialApplicationId={searchParams.get('applicationId')} onOpenSettings={() => setTab('settings')} />}
       {activeTab === 'invitations' && <OrganizationInvitationsManagement organizationId={organizationId} isPrincipal={isPrincipal} />}
       {activeTab === 'settings' && isPrincipal && <OrganizationJoinSettings organizationId={organizationId} />}
+      {activeTab === 'branding' && isPrincipal && <OrganizationBrandingSettings organizationId={Number(organizationId)} />}
       {activeTab === 'wallet' && <WalletPage embedded scope="organization" organizationId={organizationId} />}
     </div>
   </PageFrame>

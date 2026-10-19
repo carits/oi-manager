@@ -9,15 +9,19 @@ source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorizat
 
 ## 登录入口
 
-登录 API 只有一个入口。`POST /api/auth/login` 仅接收用户名、密码和规范的 `workspaceMode`；旧 `role`、`mode`、`studentMode` 等字段会被严格拒绝。普通账号的校园岗位只从当前组织的有效成员关系解析，平台管理员与超级管理员使用独立的全局 `accountRole`。
+登录、注册与恢复均使用统一平台账号。`POST /api/auth/login` 仅接收用户名、密码和规范的 `workspaceMode`；旧 `role`、`mode`、`studentMode` 等字段会被严格拒绝。普通账号的校园岗位只从当前组织的有效成员关系解析，平台管理员与超级管理员使用独立的全局 `accountRole`。
 
 登录失败保护使用“规范化用户名五分钟失败桶 + 高阈值 IP 一分钟失败洪泛桶”；机房共享网络中的成功登录不会占用失败额度。注册保留较高的共享 IP 上限，已登录密码操作按 `userId` 分桶。API 反向代理只信任 loopback，客户端不能伪造转发 IP。
+
+统一注册支持个人入口和学校品牌入口。学校邀请码直接建立对应学校成员关系；审核制注册只建立账号和待审加入申请。注册后只展示一次八枚恢复码，服务端仅存摘要；恢复码与验证码共同核销后重设密码并撤销旧会话。验证码有效期两分钟、三次错误后失效、绑定浏览器上下文和用途；无障碍算式与图片验证码遵循相同限流。
+
+学校专属入口 `/s/school-{organizationId}` 复用同一个账号登录 API 和 Cookie。入口地址不是授权凭证；登录后重新读取当前账号在目标学校的有效成员关系，未加入者显示明确提示并保持在品牌登录页。组织页面会话失效时回到该学校入口，不按已保存工作区或账号全局角色推断权限。品牌图片可公开读取，但草稿图片仅上传账号可读取；品牌管理需要学校设置能力或全局平台管理权限。
 
 ## 登录令牌
 
 ```ts
 interface SessionJwtPayload {
-  userId: string
+  userId: number
   sessionVersion?: number
   accountRole: 'user' | 'super_admin' | 'platform_admin'
   username: string
@@ -27,8 +31,8 @@ interface SessionJwtPayload {
 interface JwtPayload extends SessionJwtPayload {
   organizationRole?: 'student' | 'teacher' | 'school_principal'
   organizationCapabilities?: string[]
-  organizationId?: string
-  organizationMembershipId?: string
+  organizationId?: number
+  organizationMembershipId?: number
 }
 ```
 

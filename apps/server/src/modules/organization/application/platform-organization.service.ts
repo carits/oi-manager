@@ -98,12 +98,15 @@ function optionalText(body: any, key: string) {
   return body[key] === undefined ? undefined : typeof body[key] === 'string' ? body[key].trim() || null : null
 }
 
-export async function createPlatformOrganization(body: any, actorUserId?: number) {
+export async function createPlatformOrganization(body: any, actorUserId: number) {
   const name = trimmed(body, 'name')
   const username = trimmed(body, 'username')
   const teacherName = trimmed(body, 'teacherName')
-  const password = typeof body.password === 'string' && body.password ? body.password : username
-  if (!name || !username || !teacherName || !password) badRequest('请填写学校名称、负责人账号和姓名')
+  const password = typeof body.password === 'string' ? body.password : ''
+  const avatarFileId = Number(body.avatarFileId)
+  const logoFileId = Number(body.logoFileId)
+  if (!name || !username || !teacherName || password.length < 8 || password === username) badRequest('请填写学校、负责人信息和至少 8 位且不同于用户名的初始密码')
+  if (!Number.isSafeInteger(avatarFileId) || !Number.isSafeInteger(logoFileId) || avatarFileId <= 0 || logoFileId <= 0) badRequest('请上传组织头像和横向 LOGO')
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) conflict('用户名已存在')
 
   const passwordHash = await bcrypt.hash(password, 10)
@@ -116,6 +119,7 @@ export async function createPlatformOrganization(body: any, actorUserId?: number
         contactPerson: trimmed(body, 'contactPerson') || null, contactPhone: trimmed(body, 'contactPhone') || null,
         contactEmail: trimmed(body, 'contactEmail') || null, principalName: teacherName,
         principalTitle: trimmed(body, 'teacherTitle') || null,
+        brandingOwnerUserId: actorUserId, avatarFileId, logoFileId,
       }, { type: 'new', username, passwordHash })
       await tx.platformAuditLog.create({ data: {
         actorUserId: actorUserId || null, action: 'organization_created_directly', targetType: 'organization',
@@ -133,8 +137,8 @@ export async function createPlatformOrganizationPrincipal(organizationId: string
   const school = await findSchool(organizationId)
   const username = trimmed(body, 'username')
   const name = trimmed(body, 'teacherName')
-  const password = typeof body.password === 'string' && body.password ? body.password : username
-  if (!username || !name || !password) badRequest('请填写负责人账号、姓名和密码')
+  const password = typeof body.password === 'string' ? body.password : ''
+  if (!username || !name || password.length < 8 || password === username) badRequest('请填写负责人账号、姓名和至少 8 位且不同于用户名的密码')
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) conflict('用户名已存在')
 
   return prisma.$transaction(async tx => {

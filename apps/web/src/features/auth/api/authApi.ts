@@ -1,13 +1,15 @@
 import {
   AuthContracts,
   type ProfileUpdate,
+  type EndpointBody,
 } from '@oi-manager/contracts'
 import { accountClient, ApiError, organizationClient, type ApiClientOptions } from '@/lib/apiClient'
 
-export async function loginAccount(username: string, password: string) {
+export async function loginAccount(username: string, password: string, captcha?: { challengeId: string; answer: string }) {
   const result = await accountClient.mutateContract(AuthContracts.login, '/api/auth/login', {
     username,
     password,
+    ...(captcha ? { captcha } : {}),
   })
   if (!result.ok && result.error.status === 401) {
     return {
@@ -23,6 +25,18 @@ export async function loginAccount(username: string, password: string) {
     }
   }
   return result
+}
+
+export function requestCaptcha(input: EndpointBody<typeof AuthContracts.captcha>) {
+  return accountClient.mutateContract(AuthContracts.captcha, '/api/auth/captcha', input)
+}
+
+export function registerAccount(input: EndpointBody<typeof AuthContracts.register>) {
+  return accountClient.mutateContract(AuthContracts.register, '/api/auth/register', input)
+}
+
+export function recoverAccount(input: EndpointBody<typeof AuthContracts.recovery>) {
+  return accountClient.mutateContract(AuthContracts.recovery, '/api/auth/recovery', input)
 }
 
 export function loadCurrentAccount(

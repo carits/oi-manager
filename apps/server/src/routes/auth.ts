@@ -4,23 +4,26 @@ import type { JwtPayload, SessionJwtPayload } from '@oi-manager/shared'
 import {
   AuthContracts,
   LoginRequestSchema,
+  CaptchaRequestSchema,
+  RecoveryRequestSchema,
   LoginResponseDataSchema,
+  RegisterResponseDataSchema,
   PasswordChangeSchema,
   ProfileUpdateSchema,
   RegisterRequestSchema,
 } from '@oi-manager/contracts'
 import { authenticate } from '../middleware/auth'
+import { getOrganizationBrandingContext } from '../modules/organization/application/organization-branding.service'
 import { validateUsername, validatePassword, validatePhone, validateEmail } from '../utils/validation'
 import { getJwtSecret } from '../lib/jwtSecret'
 import { clearSessionCookie, setSessionCookie } from '../lib/sessionCookie'
-import { loginAccountLimiter, loginIpLimiter, registerLimiter, passwordLimiter } from '../middleware/rateLimiter'
+import { loginAccountLimiter, loginIpLimiter, passwordLimiter } from '../middleware/rateLimiter'
 import logger from '../lib/logger'
 import { updateRequestContext } from '../middleware/requestLogger'
 import {
   changeAccountPassword,
   loadCurrentAccount,
   loginAccount,
-  registerPersonalAccount,
   revokeOtherAccountSessions,
   resolveWorkspaceSwitch,
   updateAccountProfile,
@@ -32,6 +35,8 @@ import {
   cleanupAvatarTemporaryFile,
 } from '../modules/auth/auth-avatar-upload'
 import { sendContractData, sendContractError } from '../lib/api-contract'
+import { AuthSecurityError, authBucketCount, clientNetwork, consumeCaptcha, enforceAuthRate, incrementAuthBucket, issueCaptcha, recoverAccountPassword } from '../modules/auth/auth-security.service'
+import { OrganizationRegistrationError, registerAccount, registrationSchool } from '../modules/organization-join/organization-registration.service'
 
 export const authRouter = Router()
 
@@ -56,6 +61,25 @@ function issueToken(res: Response, payload: SessionJwtPayload) {
   return token
 }
 
+authRouter.post('/captcha', async (req, res) => {
+  try {
+    const input = CaptchaRequestSchema.parse(req.body || {})
+    await enforceAuthRate('captcha-network', clientNetwork(req), 100, 10 * 60_000)
+    const organizationId = input.slug ? (await registrationSchool(input.slug)).id : null
+    res.setHeader('Cache-Control', 'no-store')
+    sendContractData(res, AuthContracts.captcha, await issueCaptcha(req, res, {
+      purpose: input.purpose, organizationId, accessible: input.accessible,
+    }))
+  } catch (error) {
+    if (sendContractError(error, res)) return
+    if (error instanceof AuthSecurityError || error instanceof OrganizationRegistrationError) {
+      return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    }
+    logger.error('captcha_error', error)
+    res.status(503).json({ success: false, code: 'AUTH_SERVICE_UNAVAILABLE', message: '验证服务暂时不可用' })
+  }
+})
+
 authRouter.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) => {
   try {
     const rawInput = req.body && typeof req.body === 'object' ? req.body : {}
@@ -68,13 +92,22 @@ authRouter.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) 
       return res.status(400).json({ success: false, message: '用户名或密码格式无效' })
     }
     const { username, password } = input.data
+    await enforceAuthRate('login-network', clientNetwork(req), 300, 60_000)
+    const normalizedUsername = username.normalize('NFKC').trim().toLowerCase()
+    const failedCount = await authBucketCount('login-failed', normalizedUsername, 5 * 60_000)
+    if (failedCount >= 10) return res.status(429).json({ success: false, code: 'LOGIN_ACCOUNT_RATE_LIMITED', message: '该账号登录失败次数过多，请稍后再试' })
+    if (failedCount >= 3) {
+      if (!input.data.captcha) return res.status(403).json({ success: false, code: 'CAPTCHA_REQUIRED', message: '请完成验证码后重试' })
+      await consumeCaptcha(req, { ...input.data.captcha, purpose: 'login' })
+    }
     const requestedMode: WorkspaceMode = input.data.workspaceMode || 'work'
     const result = await loginAccount({
       username, password, workspaceMode: requestedMode,
       ipAddress: clientIp(req), userAgent: req.headers['user-agent'] || 'unknown',
     })
     if (!result.ok) {
-      logger.security('login_failed', { action: 'login', target: username, metadata: { ip: clientIp(req) } })
+      await incrementAuthBucket('login-failed', normalizedUsername, 5 * 60_000)
+      logger.security('login_failed' , { action: 'login', target: username, metadata: { ip: clientIp(req) } })
       return res.status(401).json({ success: false, message: result.message })
     }
     issueToken(res, {
@@ -100,33 +133,69 @@ authRouter.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) 
     sendContractData(res, AuthContracts.login, responseData)
   } catch (error) {
     if (sendContractError(error, res)) return
-    logger.error('login_error', error)
+    if (error instanceof AuthSecurityError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    logger.error('login_error' , error)
     res.status(500).json({ success: false, message: '服务器错误' })
   }
 })
 
-authRouter.post('/register', registerLimiter, async (req, res) => {
+authRouter.post('/register', async (req, res) => {
   try {
     const input = RegisterRequestSchema.safeParse(req.body || {})
-    if (!input.success) return res.status(400).json({ success: false, message: '注册信息格式无效' })
-    const { username, password } = input.data
+    if (!input.success) return res.status(422).json({ success: false, code: 'REGISTER_INPUT_INVALID', message: '请填写完整注册信息和验证码' })
+    const { username, password, captcha, context } = input.data
     const usernameCheck = validateUsername(username)
-    if (!usernameCheck.valid) return res.status(400).json({ success: false, message: usernameCheck.message })
+    if (!usernameCheck.valid) return res.status(422).json({ success: false, message: usernameCheck.message })
     const passwordCheck = validatePassword(password)
-    if (!passwordCheck.valid) return res.status(400).json({ success: false, message: passwordCheck.message })
-    const user = await registerPersonalAccount(username, password)
-    if (!user) return res.status(400).json({ success: false, message: '用户名已存在' })
+    if (!passwordCheck.valid) return res.status(422).json({ success: false, message: passwordCheck.message })
+    await enforceAuthRate('register-network', clientNetwork(req), 100, 60 * 60_000)
+    await enforceAuthRate('register-username', username.normalize('NFKC').toLowerCase(), 10, 60 * 60_000)
+    const organizationId = context.kind === 'organization' ? (await registrationSchool(context.slug)).id : null
+    if (context.kind === 'organization' && context.join.mode === 'invite') {
+      await enforceAuthRate('invitation-register-code', context.join.invitationCode.trim().toUpperCase(), 10, 60 * 60_000)
+    }
+    await consumeCaptcha(req, { ...captcha, purpose: 'register', organizationId })
+    const result = await registerAccount(input.data)
     issueToken(res, {
-      userId: user.id, sessionVersion: user.sessionVersion, accountRole: 'user', username: user.username, workspaceMode: 'personal',
+      userId: result.user.id, sessionVersion: result.user.sessionVersion,
+      accountRole: 'user', username: result.user.username, workspaceMode: 'personal',
     })
-    sendContractData(res, AuthContracts.register, LoginResponseDataSchema.parse({
-      userId: user.id, accountRole: 'user', username: user.username,
-      workspaceMode: 'personal', next: '/personal', avatar: user.avatar,
+    res.setHeader('Cache-Control', 'no-store')
+    sendContractData(res, AuthContracts.register, RegisterResponseDataSchema.parse({
+      userId: result.user.id, accountRole: 'user', username: result.user.username,
+      workspaceMode: 'personal', next: result.next, avatar: result.user.avatar,
+      recoveryCodes: result.recoveryCodes,
     }))
   } catch (error) {
     if (sendContractError(error, res)) return
+    if (error instanceof AuthSecurityError || error instanceof OrganizationRegistrationError) {
+      return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    }
     logger.error('register_error', error)
-    res.status(500).json({ success: false, message: '服务器错误' })
+    res.status(503).json({ success: false, code: 'AUTH_SERVICE_UNAVAILABLE', message: '注册服务暂时不可用' })
+  }
+})
+
+authRouter.post('/recovery', async (req, res) => {
+  try {
+    const input = RecoveryRequestSchema.safeParse(req.body || {})
+    if (!input.success) return res.status(422).json({ success: false, code: 'RECOVERY_INPUT_INVALID', message: '请填写账号、恢复码、新密码及验证码' })
+    const check = validatePassword(input.data.newPassword)
+    if (!check.valid) return res.status(422).json({ success: false, message: check.message })
+    await enforceAuthRate('recovery-network', clientNetwork(req), 60, 60 * 60_000)
+    await enforceAuthRate('recovery-account', input.data.username.normalize('NFKC').toLowerCase(), 10, 60 * 60_000)
+    await consumeCaptcha(req, { ...input.data.captcha, purpose: 'recovery' })
+    const changed = await recoverAccountPassword(
+      input.data.username, input.data.recoveryCode, input.data.newPassword,
+    )
+    if (!changed) return res.status(403).json({ success: false, code: 'RECOVERY_CODE_INVALID', message: '账号或恢复码无效' })
+    res.setHeader('Cache-Control', 'no-store')
+    sendContractData(res, AuthContracts.recovery, {})
+  } catch (error) {
+    if (sendContractError(error, res)) return
+    if (error instanceof AuthSecurityError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    logger.error('recovery_error', error)
+    res.status(503).json({ success: false, code: 'AUTH_SERVICE_UNAVAILABLE', message: '恢复服务暂时不可用' })
   }
 })
 
@@ -137,6 +206,7 @@ authRouter.get('/me', authenticate, async (req, res) => {
     if (result.status === 'missing') return res.status(404).json({ success: false, message: '用户不存在' })
     if (result.status === 'disabled') return res.status(401).json({ success: false, message: '该账号已被禁用' })
     const { user, membership } = result
+    const branding = await getOrganizationBrandingContext(result.organizationId)
     sendContractData(res, AuthContracts.me, {
         userId: user.id,
         username: user.username,
@@ -147,6 +217,9 @@ authRouter.get('/me', authenticate, async (req, res) => {
         bio: user.bio,
         organizationId: result.organizationId || undefined,
         organizationName: result.organizationName || undefined,
+        organizationAvatarUrl: branding.organizationAvatarUrl,
+        organizationLogoUrl: branding.organizationLogoUrl,
+        organizationEntrySlug: branding.organizationEntrySlug,
         organizationMembershipId: membership?.id,
         organizationRole: result.organizationRole || undefined,
         workspaceMode: result.isGlobalAdmin ? 'work' : (payload.workspaceMode === 'personal' ? 'personal' : 'work'),

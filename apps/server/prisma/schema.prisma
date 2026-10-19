@@ -1001,6 +1001,11 @@ model File {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @default(now())
 
+  BrandingAvatar OrganizationBranding[] @relation("OrganizationBrandingAvatar")
+  BrandingLogo   OrganizationBranding[] @relation("OrganizationBrandingLogo")
+  CreationApplicationAvatar OrganizationCreationApplication[] @relation("CreationApplicationAvatar")
+  CreationApplicationLogo   OrganizationCreationApplication[] @relation("CreationApplicationLogo")
+
   @@index([category])
   @@index([md5Hash])
   @@index([ownerType, ownerId])
@@ -2730,10 +2735,13 @@ model Organization {
   createdAt                DateTime                              @default(now())
   updatedAt                DateTime                              @updatedAt
   School                   School?
+  Branding                 OrganizationBranding?
   Membership               OrganizationMembership[]
   JoinApplications         OrganizationJoinApplication[]
   CreationApplications     OrganizationCreationApplication[]
   Invitations              OrganizationInvitation[]
+  RegistrationInvitations  OrganizationRegistrationInvitation[]
+  CaptchaChallenges        AuthCaptchaChallenge[]
   AuditLogs                OrganizationAuditLog[]
   CaritsAccount            CaritsAccount?                        @relation("CaritsAccountOrganization")
   CaritsTransactions       CaritsTransaction[]                   @relation("CaritsTransactionOrganization")
@@ -2763,6 +2771,23 @@ model Organization {
   @@index([type, status])
 }
 
+model OrganizationBranding {
+  organizationId Int          @id
+  slug           String       @unique
+  avatarFileId   Int?
+  logoFileId     Int?
+  entryEnabled   Boolean      @default(true)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  Organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  AvatarFile     File?        @relation("OrganizationBrandingAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
+  LogoFile       File?        @relation("OrganizationBrandingLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+
+  @@index([avatarFileId])
+  @@index([logoFileId])
+}
+
 model OrganizationMembership {
   id                       Int                                @id @default(autoincrement())
   organizationId           Int
@@ -2784,6 +2809,8 @@ model OrganizationMembership {
   ReviewedJoinApplications OrganizationJoinApplication[]      @relation("JoinApplicationReviewerMembership")
   SentInvitations          OrganizationInvitation[]           @relation("InvitationSenderMembership")
   AssignedInvitations      OrganizationInvitation[]           @relation("InvitationHeadTeacherMembership")
+  RegistrationInvitations OrganizationRegistrationInvitation[] @relation("RegistrationInviteCreatorMembership")
+  RegistrationHeadTeacherInvitations OrganizationRegistrationInvitation[] @relation("RegistrationInviteHeadTeacherMembership")
   CreatedAssignments       Assignment[]                       @relation("AssignmentCreatorMembership")
   AssignmentRecipients     AssignmentRecipient[]
   RoleAssignments          OrganizationMembershipRole[]
@@ -2876,6 +2903,69 @@ model OrganizationInvitation {
   @@index([expiresAt, status])
 }
 
+model OrganizationRegistrationInvitation {
+  id                      Int                     @id @default(autoincrement())
+  organizationId          Int
+  tokenHash               String                  @unique
+  memberRole              String
+  relationType            String
+  realName                String?
+  createdByUserId         Int
+  createdByMembershipId   Int
+  headTeacherMembershipId Int?
+  status                  String                  @default("pending")
+  expiresAt               DateTime
+  redeemedByUserId        Int?
+  redeemedAt              DateTime?
+  revokedAt               DateTime?
+  createdAt               DateTime                @default(now())
+  Organization            Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  CreatedByUser           User                    @relation("RegistrationInviteCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  CreatedByMembership     OrganizationMembership  @relation("RegistrationInviteCreatorMembership", fields: [createdByMembershipId], references: [id], onDelete: Restrict)
+  HeadTeacherMembership   OrganizationMembership? @relation("RegistrationInviteHeadTeacherMembership", fields: [headTeacherMembershipId], references: [id], onDelete: Restrict)
+  RedeemedByUser          User?                   @relation("RegistrationInviteRedeemer", fields: [redeemedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status, expiresAt])
+  @@index([redeemedByUserId])
+}
+
+model AuthCaptchaChallenge {
+  id             String        @id @default(uuid())
+  purpose        String
+  organizationId Int?
+  answerHash     String
+  contextHash    String
+  failCount      Int           @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  Organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model AccountRecoveryCode {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  User      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+}
+
+model AuthRateBucket {
+  action      String
+  keyHash     String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@id([action, keyHash, windowStart])
+  @@index([windowStart])
+}
+
 model OrganizationAuditLog {
   id                Int          @id @default(autoincrement())
   organizationId    Int
@@ -2909,6 +2999,8 @@ model OrganizationCreationApplication {
   contactPhone          String?
   contactEmail          String?
   applicantRealName     String
+  avatarFileId          Int?
+  logoFileId            Int?
   applicantTitle        String?
   description           String        @db.Text
   evidenceData          Json?
@@ -2923,10 +3015,14 @@ model OrganizationCreationApplication {
   Applicant             User          @relation("OrganizationCreationApplicant", fields: [applicantUserId], references: [id], onDelete: Restrict)
   ReviewedBy            User?         @relation("OrganizationCreationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
   CreatedOrganization   Organization? @relation(fields: [createdOrganizationId], references: [id], onDelete: SetNull)
+  AvatarFile            File?         @relation("CreationApplicationAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
+  LogoFile              File?         @relation("CreationApplicationLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
 
   @@index([applicantUserId, status, createdAt])
   @@index([status, createdAt])
   @@index([nameKey, status])
+  @@index([avatarFileId])
+  @@index([logoFileId])
 }
 
 model PlatformAuditLog {
@@ -4680,6 +4776,9 @@ model User {
   PlatformAuditLogs                        PlatformAuditLog[]
   OrganizationInvitations                  OrganizationInvitation[]          @relation("OrganizationInvitee")
   SentOrganizationInvitations              OrganizationInvitation[]          @relation("OrganizationInviter")
+  RegistrationInvitationsCreated OrganizationRegistrationInvitation[] @relation("RegistrationInviteCreator")
+  RegistrationInvitationsRedeemed OrganizationRegistrationInvitation[] @relation("RegistrationInviteRedeemer")
+  AccountRecoveryCodes AccountRecoveryCode[]
   CaritsAccount                            CaritsAccount?                    @relation("CaritsAccountUser")
   CaritsTransactions                       CaritsTransaction[]               @relation("CaritsTransactionOperator")
   ContributionEvents                       ContributionEvent[]               @relation("ContributionActor")

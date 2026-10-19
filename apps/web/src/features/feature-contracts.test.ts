@@ -387,7 +387,31 @@ describe('feature slice contracts', () => {
     expect(OrganizationContracts.createOrganizationApplication.body.safeParse({
       organizationType: 'school', name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
       educationSystem: '6-3-3', applicantRealName: '教师甲', description: '申请创建学校用于开展信息学竞赛教学和训练管理。',
+      avatarFileId: 101, logoFileId: 102,
     }).success).toBe(true)
+    expect(OrganizationContracts.createOrganizationApplication.body.safeParse({
+      organizationType: 'school', name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
+      educationSystem: '6-3-3', applicantRealName: '教师甲', description: '申请创建学校用于开展信息学竞赛教学和训练管理。',
+    }).success).toBe(false)
+  })
+
+  it('requires distinct branding assets for new schools and validates the branded entry', () => {
+    expect(OrganizationContracts.createPlatformSchool.body.safeParse({
+      name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
+      username: 'principal1', password: 'secure-password', teacherName: '教师甲',
+      avatarFileId: 101, logoFileId: 102,
+    }).success).toBe(true)
+    expect(OrganizationContracts.createPlatformSchool.body.safeParse({
+      name: '第一中学', username: 'principal1', password: 'secure-password', teacherName: '教师甲',
+    }).success).toBe(false)
+    expect(OrganizationContracts.publicEntry.data.safeParse({
+      organizationId: 42, slug: 'school-42', avatarUrl: '/api/files/101/public',
+      logoUrl: '/api/files/102/public', version: 1, name: '第一中学', joinPolicy: 'invite_only',
+    }).success).toBe(true)
+    expect(OrganizationContracts.publicEntry.data.safeParse({
+      organizationId: '42', slug: 'school-42', avatarUrl: null,
+      logoUrl: null, version: 1, name: '第一中学', joinPolicy: 'invite_only',
+    }).success).toBe(false)
   })
 
   it('shares notification pagination, actions and ISO dates', () => {

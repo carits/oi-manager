@@ -48,6 +48,10 @@ flowchart LR
 - API 提升先启动候选 slot、执行 readiness，再原子切换 Router；旧 API drain 后以 WebSocket 1012 让 Judge 重连。
 - 正式域名 `carits.top` 与 `www.carits.top` 使用 Let's Encrypt TLS；HTTP 返回 308，证书由 certbot timer 自动续期并在成功后校验、reload Nginx。
 
+## 学校品牌草稿维护
+
+学校品牌上传经图片解码和 WebP 规范化，先以私有 File 草稿保存。每日维护任务回收超过 48 小时且未被待审核创建申请引用的草稿，以及更新、拒绝或撤销后已标记删除的素材；待审核图片不能提前清理。文件删除失败由维护日志记录并在下次运行重试。品牌数据归属和权限规则见 [组织与学校领域](modules/ORGANIZATION.md)。
+
 ## 共享 API 契约
 
 `packages/contracts` 统一导出业务请求、响应及纯数据规则；测试数据唯一配对规则由题目领域维护，前后端使用同一实现，不属于新的基础设施服务。开发分支新增题目写任务、本人贡献任务和原请求查询契约，仍落在既有 Problem、Contribution 与 Judge 边界中；不新增 Schema、队列或运行拓扑。具体状态与权限以各领域归属文档为准，当前部署未改变。

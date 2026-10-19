@@ -1,0 +1,220 @@
+import fs from 'fs/promises'
+import path from 'path'
+import sharp from 'sharp'
+import { Prisma } from '@prisma/client'
+import { prisma } from '../../../prisma'
+import { fileService } from '../../../lib/storage'
+import { cleanupGenericTemporaryFile } from '../../file/infrastructure/file-upload'
+
+export type BrandingImageKind = 'avatar' | 'logo'
+
+export class OrganizationBrandingError extends Error {
+  constructor(public readonly statusCode: number, public readonly code: string, message: string) {
+    super(message)
+    this.name = 'OrganizationBrandingError'
+  }
+}
+
+const invalid = (message: string): never => {
+  throw new OrganizationBrandingError(422, 'ORGANIZATION_BRANDING_INVALID', message)
+}
+
+export const brandingFileUrl = (id: number | null | undefined) => id ? `/api/files/${id}/public` : null
+
+export async function uploadBrandingDraft(userId: number, kind: BrandingImageKind, file: Express.Multer.File) {
+  try {
+    if (file.size > 4 * 1024 * 1024) invalid('图片不能超过 4 MB')
+    const expectedMime: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+    const source = await fs.readFile(file.path)
+    const metadata = await sharp(source, { limitInputPixels: 4096 * 4096 }).metadata()
+    const mime = expectedMime[metadata.format || '']
+    if (!mime || file.mimetype !== mime || (metadata.pages || 1) !== 1) invalid('请上传 JPG、PNG 或静态 WebP 图片')
+    const extension = path.extname(file.originalname).toLowerCase()
+    if (!({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' } as Record<string, string>)[extension] ||
+      ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' } as Record<string, string>)[extension] !== mime) {
+      invalid('图片扩展名与内容不一致')
+    }
+    const width = metadata.width || 0
+    const height = metadata.height || 0
+    if (width < 128 || height < 128 || width > 4096 || height > 4096) invalid('图片尺寸须在 128～4096 像素之间')
+    const ratio = width / height
+    if (kind === 'avatar' && (ratio < 0.8 || ratio > 1.25)) invalid('组织头像请使用接近正方形的图片')
+    if (kind === 'logo' && (ratio < 1.8 || ratio > 8)) invalid('横向 LOGO 的宽高比须为 1.8～8')
+    const normalized = await sharp(source, { limitInputPixels: 4096 * 4096 })
+      .rotate().resize({ width: kind === 'avatar' ? 512 : 1600, height: kind === 'avatar' ? 512 : 512, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82, effort: 4 }).toBuffer()
+    if (normalized.length > 2 * 1024 * 1024) invalid('图片处理后超过 2 MB，请压缩后重试')
+    const result = await fileService.upload(normalized, {
+      category: 'image', ownerType: 'organization_branding_draft', ownerId: String(userId),
+      originalName: `organization-${kind}.webp`, mimeType: 'image/webp', isPublic: false,
+    })
+    return { id: result.id, kind, previewUrl: `/api/organization-branding/drafts/${result.id}` }
+  } catch (error) {
+    if (error instanceof OrganizationBrandingError) throw error
+    if (error instanceof Error && /Input file|unsupported image|extract|pixel limit/.test(error.message)) {
+      invalid('图片无法解码或尺寸超出限制')
+    }
+    throw error
+  } finally {
+    cleanupGenericTemporaryFile(file)
+  }
+}
+
+export async function assertBrandingDrafts(tx: Prisma.TransactionClient, userId: number, avatarFileId: number, logoFileId: number) {
+  if (!Number.isSafeInteger(avatarFileId) || !Number.isSafeInteger(logoFileId) || avatarFileId <= 0 || logoFileId <= 0 || avatarFileId === logoFileId) {
+    invalid('必须分别上传组织头像和横向 LOGO')
+  }
+  await tx.$queryRaw`SELECT id FROM "File" WHERE id IN (${avatarFileId}, ${logoFileId}) ORDER BY id FOR UPDATE`
+  const files = await tx.file.findMany({ where: { id: { in: [avatarFileId, logoFileId] } } })
+  if (files.length !== 2 || files.some(file =>
+    file.ownerType !== 'organization_branding_draft' || file.ownerId !== String(userId) ||
+    file.status !== 'active' || file.category !== 'image' || file.mimeType !== 'image/webp' || file.isPublic
+  )) invalid('图片草稿不存在、已使用或不属于当前账号')
+}
+
+export async function attachNewOrganizationBranding(
+  tx: Prisma.TransactionClient, organizationId: number, ownerUserId: number, avatarFileId: number, logoFileId: number,
+) {
+  await assertBrandingDrafts(tx, ownerUserId, avatarFileId, logoFileId)
+  const branding = await tx.organizationBranding.create({
+    data: { organizationId, slug: `school-${organizationId}`, avatarFileId, logoFileId },
+  })
+  const changed = await tx.file.updateMany({
+    where: { id: { in: [avatarFileId, logoFileId] }, ownerType: 'organization_branding_draft', ownerId: String(ownerUserId), status: 'active', isPublic: false },
+    data: { ownerType: 'organization', ownerId: String(organizationId), accessLevel: 'public', isPublic: true },
+  })
+  if (changed.count !== 2) invalid('图片草稿已被其他操作使用')
+  return branding
+}
+
+export async function getOrganizationBrandingBySlug(slug: string) {
+  const branding = await prisma.organizationBranding.findUnique({
+    where: { slug }, include: { Organization: { include: { School: true } } },
+  })
+  if (!branding?.entryEnabled || branding.Organization.status !== 'active' ||
+    branding.Organization.type !== 'school' || branding.Organization.School?.status !== 'active' ||
+    branding.Organization.School.directoryStatus === 'legacy') {
+    throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
+  }
+  return {
+    organizationId: branding.organizationId, slug: branding.slug, name: branding.Organization.name,
+    avatarUrl: brandingFileUrl(branding.avatarFileId), logoUrl: brandingFileUrl(branding.logoFileId),
+    joinPolicy: branding.Organization.joinPolicy, version: branding.version,
+  }
+}
+
+export async function getOrganizationBrandingContext(organizationId?: number | null) {
+  if (!organizationId) return { organizationAvatarUrl: null, organizationLogoUrl: null, organizationEntrySlug: null }
+  const branding = await prisma.organizationBranding.findUnique({
+    where: { organizationId }, select: { avatarFileId: true, logoFileId: true, slug: true },
+  })
+  return {
+    organizationAvatarUrl: brandingFileUrl(branding?.avatarFileId),
+    organizationLogoUrl: brandingFileUrl(branding?.logoFileId),
+    organizationEntrySlug: branding?.slug || null,
+  }
+}
+
+export async function getOrganizationBranding(organizationId: number) {
+  const branding = await prisma.organizationBranding.findUnique({ where: { organizationId } })
+  if (!branding) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
+  return {
+    organizationId, slug: branding.slug, avatarUrl: brandingFileUrl(branding.avatarFileId),
+    logoUrl: brandingFileUrl(branding.logoFileId), version: branding.version,
+  }
+}
+
+export async function readBrandingDraft(userId: number, fileId: number) {
+  const file = await prisma.file.findFirst({
+    where: { id: fileId, ownerType: 'organization_branding_draft', ownerId: String(userId), status: 'active', mimeType: 'image/webp' },
+  })
+  if (!file) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_DRAFT_NOT_FOUND', '图片草稿不存在')
+  return fileService.download(file.id)
+}
+
+
+export async function updateOrganizationBranding(input: {
+  organizationId: number
+  actorUserId: number
+  avatarFileId: number
+  logoFileId: number
+  expectedVersion: number
+}) {
+  return prisma.$transaction(async tx => {
+    const current = await tx.organizationBranding.findUnique({ where: { organizationId: input.organizationId } })
+    if (!current) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
+    if (current.version !== input.expectedVersion) throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌已更新，请刷新后重试')
+    await assertBrandingDrafts(tx, input.actorUserId, input.avatarFileId, input.logoFileId)
+    const result = await tx.organizationBranding.updateMany({
+      where: { organizationId: input.organizationId, version: input.expectedVersion },
+      data: { avatarFileId: input.avatarFileId, logoFileId: input.logoFileId, version: { increment: 1 } },
+    })
+    if (result.count !== 1) throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌已更新，请刷新后重试')
+    const changed = await tx.file.updateMany({
+      where: {
+        id: { in: [input.avatarFileId, input.logoFileId] }, ownerType: 'organization_branding_draft',
+        ownerId: String(input.actorUserId), status: 'active', isPublic: false,
+      },
+      data: { ownerType: 'organization', ownerId: String(input.organizationId), accessLevel: 'public', isPublic: true },
+    })
+    if (changed.count !== 2) invalid('图片草稿已被使用')
+    const previousIds = [current.avatarFileId, current.logoFileId].filter((id): id is number => id !== null)
+    if (previousIds.length) await tx.file.updateMany({
+      where: { id: { in: previousIds }, ownerType: 'organization', ownerId: String(input.organizationId) },
+      data: { isPublic: false, accessLevel: 'private', status: 'deleted', deletedAt: new Date() },
+    })
+    await tx.organizationAuditLog.create({
+      data: {
+        organizationId: input.organizationId, actorUserId: String(input.actorUserId),
+        action: 'organization_branding_updated', metadata: { fromVersion: current.version, toVersion: current.version + 1 },
+      },
+    })
+    await tx.platformAuditLog.create({
+      data: {
+        actorUserId: input.actorUserId, action: 'organization_branding_updated',
+        targetType: 'organization', targetId: String(input.organizationId),
+        metadata: { fromVersion: current.version, toVersion: current.version + 1 },
+      },
+    })
+    return {
+      organizationId: input.organizationId, slug: current.slug,
+      avatarUrl: brandingFileUrl(input.avatarFileId), logoUrl: brandingFileUrl(input.logoFileId),
+      version: current.version + 1,
+    }
+  }, { isolationLevel: 'Serializable' })
+}
+
+
+/** 回收已废弃和超过两天未提交的品牌草稿；待审核申请中的图片始终保留。 */
+export async function cleanupOrganizationBrandingDrafts(limit = 100) {
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000)
+  const candidates = await prisma.file.findMany({
+    where: {
+      OR: [
+        { ownerType: 'organization_branding_draft', status: 'active', createdAt: { lt: cutoff } },
+        { ownerType: { in: ['organization_branding_draft', 'organization'] }, status: 'deleted' },
+      ],
+    },
+    select: { id: true, status: true }, orderBy: { createdAt: 'asc' }, take: limit,
+  })
+  let recycled = 0
+  for (const file of candidates) {
+    const allowed = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "File" WHERE id = ${file.id} FOR UPDATE`
+      const current = await tx.file.findUnique({ where: { id: file.id } })
+      if (!current || current.status !== 'active') return current?.status === 'deleted'
+      if (current.ownerType !== 'organization_branding_draft' || current.createdAt >= cutoff) return false
+      const pending = await tx.organizationCreationApplication.findFirst({
+        where: { status: 'pending', OR: [{ avatarFileId: file.id }, { logoFileId: file.id }] },
+        select: { id: true },
+      })
+      if (pending) return false
+      await tx.file.update({ where: { id: file.id }, data: { status: 'deleted', deletedAt: new Date() } })
+      return true
+    })
+    if (!allowed) continue
+    await fileService.softDelete(file.id)
+    recycled++
+  }
+  return { scanned: candidates.length, recycled }
+}

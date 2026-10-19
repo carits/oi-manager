@@ -41,6 +41,12 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const navigationContext = resolveNavigationContext(pathname, user)
   const organizationId = navigationContext.organizationId
   const contextKind = navigationContext.workspace
+  const organizationContext = contextKind === 'organization' && Boolean(organizationId)
+  const brandReady = organizationContext && String(user?.organizationId) === String(organizationId)
+  const brandUrl = brandReady ? user?.organizationLogoUrl || null : null
+  const brandName = brandReady ? user?.organizationName || '当前学校' : '正在确认学校'
+  const [failedBrandUrl, setFailedBrandUrl] = useState<string | null>(null)
+  const showOrganizationLogo = Boolean(brandUrl && brandUrl !== failedBrandUrl)
 
   useEffect(() => {
     if (!user) return
@@ -189,7 +195,13 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       <div className={styles.headerInner}>
         <div className={styles.headerStart}>
           <Button id="app-navigation-toggle" variant="ghost" type="button" className={styles.navigationToggle} onClick={() => setNavigationOpen(!(window.matchMedia('(min-width: 1100px)').matches ? desktopSidebarExpanded : drawerOpen))} aria-controls="app-sidebar" aria-expanded={isPersistentSidebar === null ? undefined : navigationOpen} aria-label={navigationToggleLabel} title={navigationToggleLabel}><Menu size={21} aria-hidden="true" /></Button>
-          <Link className={styles.brandLink} href={navigationHome(navigationContext)} aria-label="返回首页"><img className={styles.logo} src="/logo.png" alt="Carits 平台" /></Link>
+          <Link className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
+            {organizationContext
+              ? showOrganizationLogo
+                ? <img className={styles.organizationLogo} src={brandUrl!} alt={brandName} onError={() => setFailedBrandUrl(brandUrl)} />
+                : <span className={styles.organizationBrandName}>{brandName}</span>
+              : <img className={styles.logo} src="/logo.png" alt="Carits 平台" />}
+          </Link>
         </div>
         <div className={styles.headerEnd}><ChatButton /><NotificationBell /></div>
       </div>

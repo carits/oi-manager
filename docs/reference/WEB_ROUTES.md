@@ -53,6 +53,10 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/blog/[id]` | 按 PUBLIC/PLATFORM 可见范围 | 公开知识文章阅读页 |
 | `/identity` | 见页面权限布局 | 当前页面 |
 | `/login` | 见页面权限布局 | 当前页面 |
+| `/s/[slug]` | 公开；进入校园需有效成员关系 | 学校名称与横向 LOGO 专属登录入口 |
+| `/s/[slug]/register` | 公开；加入由学校策略或邀请码决定 | 学校品牌注册及待审或正式加入 |
+| `/register` | 公开 | 个人账号注册与恢复码一次展示 |
+| `/recover` | 公开 | 恢复码与验证码重设账号密码 |
 | `/org/[organizationId]/[module]` | 见页面权限布局 | 当前页面 |
 | `/org/[organizationId]/[module]/[...segments]` | 见页面权限布局 | 当前页面 |
 | `/personal` | 见页面权限布局 | 当前页面 |

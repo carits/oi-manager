@@ -16,13 +16,13 @@ Runtime Schema；AI 输入检查生成/修复可携带关联编号，原请求�
 或页面私有响应类型作为事实源。Training 结构保存成功响应固定为重新读取后的 Design DTO，而非内部 Session 记录。
 
 `pnpm api:auth-audit` 会把本清单中的全部端点与 Express 路由声明、路由挂载认证和
-`scripts/api-public-endpoints.json` 对照。当前 586 个端点中 572 个必须认证，14 个允许匿名访问；
+`scripts/api-public-endpoints.json` 对照。当前 606 个端点中 589 个必须认证，17 个允许匿名访问；
 任何新增匿名端点都必须登记最小公开理由，否则 `pnpm docs:check` 失败。该门禁只证明认证边界，
 本人、同组织、跨组织及各管理员的资源级授权继续由权限矩阵测试证明。
 
 列表上下文与通知一致性约定：团队关联的比赛、训练和题单统一使用 `teamId` 查询参数，并由服务端重新校验当前用户的团队关系；教师读取团队管理邀请时必须同时提供当前 `organizationId`，避免跨学校聚合。通知列表使用真实游标分页，读取接口返回权威 `unreadCount`；客户端不得通过本地减一推断未读数，超过首批 50 条时必须继续分页。
-`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 586 个无会话请求：572 个受保护端点必须返回
-401，14 个公开端点必须返回非鉴权、非 5xx 响应。参数统一替换为不存在的审计 ID，写请求使用空对象，
+`pnpm api:anonymous-audit` 会向运行中的 API 实际发送 606 个无会话请求：589 个受保护端点必须返回
+401，17 个公开端点必须返回非鉴权、非 5xx 响应。参数统一替换为不存在的审计 ID，写请求使用空对象，
 用于验证认证中间件必须先于业务写入执行。
 
 程序创建、版本创建、输入规则创建、编译与运行规则检查支持请求编号；检查读取的 `requestId` 查询参数仅筛选同题同程序版本的原任务。草稿初次保存使用原编辑版本 `0`，后续使用读取到的原版本，不因后台刷新自动重置。
@@ -636,6 +636,32 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/blog-tags` | 在本人命名空间创建或复用 NFKC 规范化唯一标签 |
 | `POST` | `/api/platform/blog-tags` | 超管或平台管理员创建或复用受控系统标签 |
 | `GET` | `/api/blog-tags/:tagId/blogs` | 通过标签反向查询当前读者可见的已发布博客 |
+
+## 学校品牌与专属入口（候选实现）
+
+| 方法 | 路径 | 权限与行为 |
+|---|---|---|
+| `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校名称、品牌与加入策略；隔离或停用学校返回 404 |
+| `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像或横向 LOGO，multipart 文件仅保留规范化 WebP 草稿 |
+| `GET` | `/api/organization-branding/drafts/:fileId` | 上传账号读取尚未提交的私有预览 |
+| `GET` | `/api/organizations/:organizationId/branding` | 学校设置能力或平台管理者读取品牌和并发版本 |
+| `PATCH` | `/api/organizations/:organizationId/branding` | 提交两张已上传图片及 `expectedVersion`；冲突返回 409 |
+
+创建学校申请和超管直接创建学校的请求均新增必填 `avatarFileId`、`logoFileId`；文件必须属于请求账号的有效草稿。历史学校不强制补图。两条创建路径均在原创建事务内绑定素材，不接受客户端 URL。此段描述待迁移与部署的候选接口，不能据此断言线上已生效。
+
+## 组织注册与学校邀请码（候选）
+
+| 方法 | 路径 | 行为 |
+|---|---|---|
+| `POST` | `/api/auth/captcha` | 获取登录、注册或恢复用途的两分钟验证码 |
+| `POST` | `/api/auth/register` | 验证码必填；个人或学校邀请、审核制注册；恢复码只在响应展示 |
+| `POST` | `/api/auth/recovery` | 恢复码和验证码一次核销，重设密码并撤销旧会话 |
+| `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发个人邀请码 |
+| `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者查看状态；教师仅见本人签发的学生码 |
+| `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
+| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应学校邀请码 |
+
+学校入口标识仅用于解析学校，不能当作授权凭据。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
 
 ## 训练阶段容器 API
 

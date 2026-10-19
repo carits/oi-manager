@@ -181,7 +181,7 @@ export async function getJoinApplication(actor: JoinActor, organizationId: numbe
   return application
 }
 
-async function activateMembership(tx: Prisma.TransactionClient, input: { organizationId: number; userId: number; role: string; relationType: string; realName: string; profile: Record<string, unknown>; headTeacherMembershipId?: number | null }) {
+export async function activateMembership(tx: Prisma.TransactionClient, input: { organizationId: number; userId: number; role: string; relationType: string; realName: string; profile: Record<string, unknown>; headTeacherMembershipId?: number | null }) {
   const existing = await tx.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId: input.organizationId, userId: input.userId } } })
   if (existing?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是学校成员')
   if (existing?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '该成员已停用，请先在成员管理中启用')

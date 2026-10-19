@@ -26,6 +26,7 @@ export type AuthUser = CurrentAccount
 interface LoginResult {
   success: boolean
   message?: string
+  code?: string
 }
 
 type AuthStatus = 'authenticated' | 'anonymous' | 'degraded'
@@ -34,7 +35,7 @@ interface AuthContextType {
   user: AuthUser | null
   status: AuthStatus
   loading: boolean
-  login: (username: string, password: string) => Promise<LoginResult>
+  login: (username: string, password: string, captcha?: { challengeId: string; answer: string }) => Promise<LoginResult>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
   prepareWorkspaceTransition: (workspace: WorkspaceSummary) => Promise<void>
@@ -72,7 +73,11 @@ export function AuthProvider({
       setUser(null)
       setStatus('anonymous')
       const target = `${window.location.pathname}${window.location.search}`
-      window.location.assign(`/login?next=${encodeURIComponent(target)}`)
+      const organizationId = organizationFromPath(window.location.pathname)
+      const entry = organizationId
+        ? '/s/' + encodeURIComponent(user.organizationEntrySlug || 'school-' + organizationId)
+        : '/login'
+      window.location.assign(entry + '?next=' + encodeURIComponent(target))
     }
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized)
     return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized)
@@ -123,11 +128,12 @@ export function AuthProvider({
   const login = async (
     username: string,
     password: string,
+    captcha?: { challengeId: string; answer: string },
   ): Promise<LoginResult> => {
-    const result = await loginAccount(username, password)
+    const result = await loginAccount(username, password, captcha)
 
     if (!result.ok) {
-      return { success: false, message: result.error.userMessage }
+      return { success: false, message: result.error.userMessage, code: result.error.code }
     }
 
     const nextUser = result.data

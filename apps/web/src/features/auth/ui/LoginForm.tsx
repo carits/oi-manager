@@ -1,6 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import type { OrganizationEntry } from '@oi-manager/contracts'
+import { loadCurrentAccount } from '../api/authApi'
+import { redeemRegistrationInvitation } from '@/features/organization-account'
+import { CaptchaField, type CaptchaAnswer } from './CaptchaField'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { AlertCircle, LogIn } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -12,39 +17,78 @@ import { getRoleHome } from '@/lib/roleAccess'
 import { isGlobalAdministrator } from '@/lib/capabilities'
 import styles from './LoginForm.module.css'
 
-export function LoginForm({ nextPath }: { nextPath?: string }) {
+export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; organizationEntry?: OrganizationEntry }) {
   const router = useRouter()
   const { login, isAuthenticated, user } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [logoFailed, setLogoFailed] = useState(false)
+  const [captchaRequired, setCaptchaRequired] = useState(false)
+  const [captcha, setCaptcha] = useState<CaptchaAnswer | null>(null)
+  const [captchaVersion, setCaptchaVersion] = useState(0)
+  const [invitationCode, setInvitationCode] = useState('')
+  const [redeeming, setRedeeming] = useState(false)
 
   useEffect(() => {
-    if (isAuthenticated && user) {
+    if (!isAuthenticated || !user) return
+    if (!organizationEntry) {
       const isGlobalAdmin = isGlobalAdministrator(user.accountRole)
       router.replace(nextPath || (isGlobalAdmin ? getRoleHome(user.accountRole, 'organization') : '/identity'))
+      return
     }
-  }, [isAuthenticated, nextPath, router, user])
+    let cancelled = false
+    void loadCurrentAccount(organizationEntry.organizationId, { suppressOrganizationUnavailableEvent: true })
+      .then(account => {
+        if (cancelled) return
+        if (account.organizationId !== organizationEntry.organizationId || !account.organizationRole) {
+          setError('当前账号不是该学校的有效成员')
+          return
+        }
+        router.replace(`/org/${organizationEntry.organizationId}/overview`)
+      })
+      .catch(() => { if (!cancelled) setError('当前账号尚不能进入该学校，请检查成员身份或处理邀请') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [isAuthenticated, nextPath, organizationEntry?.organizationId, router, user?.userId])
 
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault()
     if (loading) return
+    if (captchaRequired && !captcha) { setError('请完成验证码'); return }
     setLoading(true)
     setError('')
-    const result = await login(username.trim(), password)
+    const result = await login(username.trim(), password, captcha || undefined)
     if (!result.success) {
-      setError('登录失败，请检查用户名和密码')
+      if (result.code === 'CAPTCHA_REQUIRED') setCaptchaRequired(true)
+      if (result.code === 'CAPTCHA_INVALID') { setCaptchaRequired(true); setCaptchaVersion(value => value + 1) }
+      setError(result.code === 'CAPTCHA_REQUIRED' ? '请完成验证码后重试' : result.message || '登录失败，请检查用户名和密码')
       setLoading(false)
     }
+  }
+
+  const redeem = async () => {
+    if (!organizationEntry || !invitationCode.trim()) return
+    setRedeeming(true); setError('')
+    try {
+      const result = await redeemRegistrationInvitation(organizationEntry.slug, invitationCode.trim())
+      if (!result.ok) { setError(result.error.userMessage || '邀请码无效或已失效'); return }
+      window.location.assign(`/org/${result.data.organizationId}/overview`)
+    } catch { setError('邀请码暂时无法核销，请稍后重试') }
+    finally { setRedeeming(false) }
   }
 
   return (
     <main className={styles.page}>
       <section className={styles.panel} aria-labelledby="login-title">
-        <div className={styles.brand}><img className={styles.logo} src="/logo.png" alt="Carits 平台" /></div>
+        <div className={styles.brand}>{organizationEntry
+          ? organizationEntry.logoUrl && !logoFailed
+            ? <img className={styles.logo} src={organizationEntry.logoUrl} alt={organizationEntry.name} onError={() => setLogoFailed(true)} />
+            : <strong className={styles.organizationName}>{organizationEntry.name}</strong>
+          : <img className={styles.logo} src="/logo.png" alt="Carits 平台" />}</div>
         <div className={styles.content}>
-          <div className={styles.heading}><h1 className={styles.title} id="login-title">登录</h1><p className={styles.subtitle}>使用账号登录后选择身份</p></div>
+          <div className={styles.heading}><h1 className={styles.title} id="login-title">{organizationEntry ? organizationEntry.name : '登录'}</h1><p className={styles.subtitle}>{organizationEntry ? '登录后直接进入这所学校' : '使用账号登录后选择身份'}</p></div>
           <form className={styles.form} onSubmit={handleLogin}>
             <FormField label="用户名" required>
               <Input name="username" type="text" autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} required autoFocus />
@@ -52,9 +96,19 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
             <FormField label="密码" required>
               <Input name="password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required />
             </FormField>
+            {captchaRequired && <CaptchaField key={captchaVersion} purpose="login" onChange={setCaptcha} />}
             {error && <p className={styles.error} role="alert"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
+            {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'approval' ? '可在个人空间申请加入学校。' : organizationEntry.joinPolicy === 'invite_only' ? '该学校仅接受邀请，请联系学校管理员。' : '该学校目前不开放加入。'} <Link href="/personal/organizations">查看我的学校</Link></p>}
             <Button type="submit" size="lg" fullWidth loading={loading} icon={<LogIn size={18} aria-hidden="true" />}>登录</Button>
           </form>
+          {isAuthenticated && organizationEntry && <div className={styles.joinPanel}>
+            <p>当前账号尚未加入该学校。持有个人邀请码时，可直接核销，无需重新注册。</p>
+            <Input aria-label="个人邀请码" autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} />
+            <Button type="button" loading={redeeming} disabled={!invitationCode.trim()} onClick={() => void redeem()}>使用邀请码加入</Button>
+          </div>}
+          <p className={styles.subtitle}>{organizationEntry
+            ? <><Link href={'/s/' + encodeURIComponent(organizationEntry.slug) + '/register'}>注册并加入学校</Link> · <Link href="/recover">忘记密码</Link></>
+            : <><Link href="/register">注册平台账号</Link> · <Link href="/recover">忘记密码</Link></>}</p>
           {ENV.IS_DEV && <p className={styles.devHint}>开发环境演示账号密码为 123456</p>}
         </div>
       </section>

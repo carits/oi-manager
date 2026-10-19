@@ -1,6 +1,7 @@
 import { prisma } from '../../../prisma'
 import { createOrganizationInvitation, respondToInvitation } from '../../organization-join/organization-join.service'
 import { organizationRoleFromRoleKeys } from '../../authorization/capabilities'
+import { brandingFileUrl } from '../../organization/application/organization-branding.service'
 import type { WorkspaceSummary } from '@oi-manager/contracts'
 
 const principalModules = ['overview', 'campus', 'management', 'teams', 'homeworks', 'contests', 'training-sessions', 'problems', 'problem-lists', 'rankings', 'submissions', 'knowledge']
@@ -52,7 +53,7 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
       { School: { is: { directoryStatus: { not: 'legacy' } } } },
     ] } },
     include: {
-      Organization: { include: { School: { select: { id: true, shortName: true } } } },
+      Organization: { include: { School: { select: { id: true, shortName: true } }, Branding: true } },
       RoleAssignments: { select: { roleKey: true } },
     },
     orderBy: { joinedAt: 'asc' },
@@ -67,6 +68,9 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
     organizationName: row.Organization.name,
     organizationType: row.Organization.type,
     shortName: row.Organization.School?.shortName || null,
+    avatarUrl: brandingFileUrl(row.Organization.Branding?.avatarFileId),
+    logoUrl: brandingFileUrl(row.Organization.Branding?.logoFileId),
+    entrySlug: row.Organization.Branding?.slug || null,
     memberRole: organizationRole,
     relationType: row.relationType,
     relationLabel: relationLabel(organizationRole, row.relationType),

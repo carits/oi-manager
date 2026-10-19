@@ -61,6 +61,21 @@ export const MyOrganizationsSchema = z.object({
 export type MyOrganizations = z.infer<typeof MyOrganizationsSchema>
 
 export const OrganizationCreationApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
+export const OrganizationBrandingSchema = z.object({
+  organizationId: NumericIdSchema,
+  slug: z.string().min(1),
+  avatarUrl: z.string().nullable(),
+  logoUrl: z.string().nullable(),
+  version: z.number().int().positive(),
+})
+export type OrganizationBranding = z.infer<typeof OrganizationBrandingSchema>
+
+export const OrganizationEntrySchema = OrganizationBrandingSchema.extend({
+  name: z.string().min(1),
+  joinPolicy: OrganizationJoinPolicySchema,
+})
+export type OrganizationEntry = z.infer<typeof OrganizationEntrySchema>
+
 export const OrganizationCreationApplicationSchema = z.object({
   id: NumericIdSchema,
   organizationType: z.literal('school'),
@@ -71,6 +86,8 @@ export const OrganizationCreationApplicationSchema = z.object({
   schoolNature: z.string().nullable().optional(),
   educationSystem: z.string().min(1),
   applicantRealName: z.string().min(1),
+  avatarFileId: NumericIdSchema.nullable().optional(),
+  logoFileId: NumericIdSchema.nullable().optional(),
   applicantTitle: z.string().nullable().optional(),
   contactPerson: z.string().nullable().optional(),
   contactPhone: z.string().nullable().optional(),
@@ -149,13 +166,14 @@ const PlatformSchoolProfileBodySchema = z.object({
 })
 
 const PlatformPrincipalBodySchema = z.object({
-  username: z.string().trim().min(3).max(80), password: z.string().min(1).max(200),
+  username: z.string().trim().min(3).max(80), password: z.string().min(8).max(200),
   teacherName: z.string().trim().min(1).max(80), teacherTitle: z.string().max(80).optional(),
   email: z.string().max(160).optional(), phone: z.string().max(30).optional(),
 })
 
 const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
-  username: z.string().trim().min(3).max(80), password: z.string().min(1).max(200),
+  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
+  username: z.string().trim().min(3).max(80), password: z.string().min(8).max(200),
   teacherName: z.string().trim().min(1).max(80), teacherTitle: z.string().max(80).optional(),
   schoolType: z.string().optional(), educationSystem: z.string().default('6-3-3'),
 })
@@ -298,9 +316,25 @@ const CreationBodySchema = z.object({
   contactEmail: z.string().trim().max(160).optional(),
   description: z.string().trim().min(20).max(2000),
   evidenceNote: z.string().trim().max(2000).optional(),
+  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
 })
 
 export const OrganizationContracts = {
+  brandingUpload: defineApiEndpoint({
+    key: 'organization.branding.upload', method: 'POST', scope: 'account',
+    data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo']), previewUrl: z.string() }),
+  }),
+  publicEntry: defineApiEndpoint({
+    key: 'organization.branding.entry', method: 'GET', scope: 'public', data: OrganizationEntrySchema,
+  }),
+  brandingGet: defineApiEndpoint({
+    key: 'organization.branding.get', method: 'GET', scope: 'organization', data: OrganizationBrandingSchema,
+  }),
+  brandingUpdate: defineApiEndpoint({
+    key: 'organization.branding.update', method: 'PATCH', scope: 'organization',
+    body: z.object({ avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema, expectedVersion: z.number().int().positive() }),
+    data: OrganizationBrandingSchema,
+  }),
   platformSchools: defineApiEndpoint({
     key: 'organization.platform.schools.list', method: 'GET', scope: 'account',
     query: PaginationQuerySchema.extend({ directoryStatus: PlatformDirectoryStatusSchema.optional(), q: z.string().trim().max(100).optional() }),
@@ -405,6 +439,34 @@ export const OrganizationContracts = {
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
     data: z.object({ status: z.enum(['approved', 'rejected']), membershipId: NumericIdSchema.optional() }),
     body: JoinDecisionBodySchema,
+  }),
+  createRegistrationInvitations: defineApiEndpoint({
+    key: 'organization.registration_invitation.create', method: 'POST', scope: 'organization',
+    body: z.object({
+      memberRole: z.enum(['student', 'teacher']), count: z.number().int().min(1).max(30),
+      realName: z.string().trim().min(1).max(80).optional(),
+    }).strict(),
+    data: z.object({ invitations: z.array(z.object({
+      id: NumericIdSchema, code: z.string().min(20), expiresAt: z.string().datetime(),
+      memberRole: z.enum(['student', 'teacher']),
+    })) }),
+  }),
+  listRegistrationInvitations: defineApiEndpoint({
+    key: 'organization.registration_invitation.list', method: 'GET', scope: 'organization',
+    data: z.object({ invitations: z.array(z.object({
+      id: NumericIdSchema, memberRole: z.enum(['student', 'teacher']),
+      status: z.string(), expiresAt: z.string().datetime(), redeemedAt: z.string().datetime().nullable(),
+      createdAt: z.string().datetime(),
+    })) }),
+  }),
+  revokeRegistrationInvitation: defineApiEndpoint({
+    key: 'organization.registration_invitation.revoke', method: 'POST', scope: 'organization',
+    body: z.object({}).strict(), data: z.object({ revoked: z.literal(true) }),
+  }),
+  redeemRegistrationInvitation: defineApiEndpoint({
+    key: 'organization.registration_invitation.redeem', method: 'POST', scope: 'account',
+    body: z.object({ invitationCode: z.string().min(8).max(128) }).strict(),
+    data: z.object({ organizationId: NumericIdSchema, membershipId: NumericIdSchema }),
   }),
   managedInvitations: defineApiEndpoint({
     key: 'organization.invitation.manage.list', method: 'GET', scope: 'organization',

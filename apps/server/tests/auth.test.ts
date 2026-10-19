@@ -172,73 +172,73 @@ describe('Authentication Module', () => {
   })
 
   describe('POST /api/auth/register', () => {
-    it('should register a new student successfully', async () => {
-      const uniqueUsername = `reg_${Math.random().toString(36).slice(2, 8)}`
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: uniqueUsername,
-          password: 'password123'
-        })
+    async function syncUserSequence() {
+      // 测试夹具显式指定数字 ID，注册流程依赖数据库分配 ID。
+      await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"User"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "User"))`)
+    }
 
+    async function captcha(agent: ReturnType<typeof request.agent>) {
+      const response = await agent.post('/api/auth/captcha').send({ purpose: 'register', accessible: true })
+      expect(response.status).toBe(200)
+      const match = response.body.data.accessiblePrompt.match(/(\d+) \+ (\d+)/)
+      return { challengeId: response.body.data.challengeId, answer: String(Number(match[1]) + Number(match[2])) }
+    }
+
+    it('should register a personal account with a one-use captcha', async () => {
+      const agent = request.agent(app)
+      const uniqueUsername = `reg_${Math.random().toString(36).slice(2, 8)}`
+      const challenge = await captcha(agent)
+      await syncUserSequence()
+      const res = await agent.post('/api/auth/register').send({
+        username: uniqueUsername, password: 'password123',
+        context: { kind: 'personal' }, captcha: challenge,
+      })
       expect(res.status).toBe(200)
       expect(res.body.success).toBe(true)
       expect(res.body.data.userId).toBeDefined()
       expect(res.body.data.token).toBeUndefined()
+      expect(res.body.data.recoveryCodes).toHaveLength(8)
     })
 
     it('should reject retired registration identity fields', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'newteacher',
-          password: 'password123',
-          role: 'teacher'
-        })
-
-      expect(res.status).toBe(400)
+      const agent = request.agent(app)
+      const res = await agent.post('/api/auth/register').send({
+        username: 'newteacher', password: 'password123', role: 'teacher',
+        context: { kind: 'personal' }, captcha: await captcha(agent),
+      })
+      expect(res.status).toBe(422)
       expect(res.body.success).toBe(false)
-      expect(res.body.message).toContain('格式无效')
     })
 
     it('should reject duplicate username', async () => {
       const { user } = await createTestUser({ organization: { role: 'student' } })
-
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: user.username,
-          password: 'password123'
-        })
-
-      expect(res.status).toBe(400)
-      expect(res.body.success).toBe(false)
-      expect(res.body.message).toContain('已存在')
+      const agent = request.agent(app)
+      const challenge = await captcha(agent)
+      await syncUserSequence()
+      const res = await agent.post('/api/auth/register').send({
+        username: user.username, password: 'password123',
+        context: { kind: 'personal' }, captcha: challenge,
+      })
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe('USERNAME_TAKEN')
     })
 
     it('should reject invalid username', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'ab', // Too short
-          password: 'password123'
-        })
-
-      expect(res.status).toBe(400)
-      expect(res.body.success).toBe(false)
+      const agent = request.agent(app)
+      const res = await agent.post('/api/auth/register').send({
+        username: 'ab', password: 'password123',
+        context: { kind: 'personal' }, captcha: await captcha(agent),
+      })
+      expect(res.status).toBe(422)
     })
 
     it('should reject invalid password', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'validusername',
-          password: '123', // Too short
-          name: 'Test'
-        })
-
-      expect(res.status).toBe(400)
-      expect(res.body.success).toBe(false)
+      const agent = request.agent(app)
+      const res = await agent.post('/api/auth/register').send({
+        username: 'validusername', password: '123',
+        context: { kind: 'personal' }, captcha: await captcha(agent),
+      })
+      expect(res.status).toBe(422)
     })
   })
 
@@ -358,9 +358,11 @@ describe('Authentication Module', () => {
       const created = await createTestUser({ organization: { role: 'teacher', organizationId: schoolA.school.organizationId! } })
       await prisma.user.update({ where: { id: created.user.id }, data: { role: 'user' } })
       const organizationB = await prisma.organization.findFirstOrThrow({ where: { School: { id: schoolB.school.id } } })
+      await prisma.$executeRawUnsafe(
+        `SELECT setval(pg_get_serial_sequence('"OrganizationMembership"', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM "OrganizationMembership"), 1), true)`,
+      )
       await prisma.organizationMembership.create({
         data: {
-          id: crypto.randomUUID(),
           organizationId: organizationB.id,
           userId: created.user.id,
           memberRole: 'student',
@@ -368,7 +370,7 @@ describe('Authentication Module', () => {
           status: 'active',
           joinedAt: new Date(),
           RoleAssignments: {
-            create: { id: crypto.randomUUID(), roleKey: 'student', source: 'test_fixture' },
+            create: { roleKey: 'student', source: 'test_fixture' },
           },
         },
       })
