@@ -30,6 +30,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
   const [captchaVersion, setCaptchaVersion] = useState(0)
   const [invitationCode, setInvitationCode] = useState('')
   const [redeeming, setRedeeming] = useState(false)
+  const hasOrganizationLogo = Boolean(organizationEntry?.logoUrl && !logoFailed)
 
   useEffect(() => {
     if (!isAuthenticated || !user) return
@@ -83,12 +84,14 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
     <main className={styles.page}>
       <section className={styles.panel} aria-labelledby="login-title">
         <div className={styles.brand}>{organizationEntry
-          ? organizationEntry.logoUrl && !logoFailed
-            ? <img className={styles.logo} src={organizationEntry.logoUrl} alt={organizationEntry.name} onError={() => setLogoFailed(true)} />
+          ? hasOrganizationLogo
+            ? <img className={styles.logo} src={organizationEntry.logoUrl || undefined} alt={organizationEntry.name} onError={() => setLogoFailed(true)} />
             : <strong className={styles.organizationName}>{organizationEntry.name}</strong>
           : <img className={styles.logo} src="/logo.png" alt="Carits 平台" />}</div>
         <div className={styles.content}>
-          <div className={styles.heading}><h1 className={styles.title} id="login-title">{organizationEntry ? organizationEntry.name : '登录'}</h1><p className={styles.subtitle}>{organizationEntry ? '登录后直接进入这所学校' : '使用账号登录后选择身份'}</p></div>
+          {hasOrganizationLogo
+            ? <h1 className={styles.visuallyHidden} id="login-title">{organizationEntry!.name}登录</h1>
+            : <div className={styles.heading}><h1 className={styles.title} id="login-title">{organizationEntry ? organizationEntry.name : '登录'}</h1><p className={styles.subtitle}>{organizationEntry ? '登录后直接进入这所学校' : '使用账号登录后选择身份'}</p></div>}
           <form className={styles.form} onSubmit={handleLogin}>
             <FormField label="用户名" required>
               <Input name="username" type="text" autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} required autoFocus />
