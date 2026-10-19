@@ -95,7 +95,8 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OrganizationInvitation` | 学校向现有账号发送的独立邀请与响应状态 |
 | `OrganizationAuditLog` | 加入策略、申请审批、邀请和成员恢复的持久化审计 |
 | `OrganizationCreationApplication` | 普通账号申请创建学校，保存标准化名称、负责人资料、待审核品牌文件与内外分离的审核说明 |
-| `OrganizationBranding` | 学校一对一品牌资料，保存专属入口、头像、横向 LOGO 与并发版本 |
+| `OrganizationBranding` | 学校一对一品牌资料，保存当前专属入口、头像、横向 LOGO 与并发版本 |
+| `OrganizationBrandingSlugAlias` | 旧分享地址别名；主键为旧标识，外键指向学校品牌，确保旧链接仍可解析 |
 | `OrganizationRegistrationInvitation` | 学校个人一次性邀请码摘要、签发身份、授权角色和核销状态 |
 | `AuthCaptchaChallenge` | 两分钟有效、浏览器上下文绑定、单次核销的验证码摘要 |
 | `AuthRateBucket` | 跨实例共享的登录、注册、恢复与邀请码限流计数 |

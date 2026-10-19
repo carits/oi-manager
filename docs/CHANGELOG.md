@@ -4,6 +4,10 @@ audience: development, operations
 last_verified: 2026-10-19
 source_of_truth: Git history
 ---
+## 2026-10-19 学校分享地址支持修改
+
+- 学校负责人可在品牌设置修改专属入口后缀；旧地址保留跳转，注册与邀请码链路继续有效。修改执行全局占用校验、版本比较和组织审计。
+
 
 ## 2026-10-19 学校登录页品牌文案去重
 

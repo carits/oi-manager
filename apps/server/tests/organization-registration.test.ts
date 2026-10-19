@@ -82,6 +82,58 @@ describe('组织接入与统一注册', () => {
     expect(await prisma.user.count({ where: { username: 'new_student_two' } })).toBe(0)
   })
 
+  it('负责人可修改分享地址，旧地址在登录、注册和邀请码链路继续有效', async () => {
+    const { token } = await school()
+    const headers = { Cookie: 'oi_session=' + token, 'X-OI-Organization-ID': String(schoolId) }
+    await prisma.organization.create({ data: { id: 43, name: '其他学校', type: 'school', status: 'active' } })
+    await prisma.organizationBranding.create({ data: { organizationId: 43, slug: 'taken-school-link' } })
+    await prisma.organizationBrandingSlugAlias.create({ data: { organizationId: 43, slug: 'retired-school-link' } })
+    for (const occupied of ['taken-school-link', 'retired-school-link']) {
+      const conflict = await request(app).patch('/api/organizations/42/branding').set(headers)
+        .send({ slug: occupied, expectedVersion: 1 })
+      expect(conflict.status).toBe(409)
+    }
+    const first = await request(app).patch('/api/organizations/42/branding').set(headers)
+      .send({ slug: 'first-high-school', expectedVersion: 1 })
+    expect((await request(app).patch('/api/organizations/42/branding')
+      .send({ slug: 'forbidden-link', expectedVersion: 1 })).status).toBe(401)
+    expect(first.status).toBe(200)
+    expect(first.body.data).toMatchObject({ slug: 'first-high-school', version: 2 })
+    expect((await prisma.organizationBrandingSlugAlias.findUnique({ where: { slug } }))?.organizationId).toBe(schoolId)
+    const oldEntry = await request(app).get('/api/public/organization-entries/' + slug)
+    expect(oldEntry.status).toBe(200)
+    expect(oldEntry.body.data.slug).toBe('first-high-school')
+    const agent = request.agent(app)
+    expect((await accessibleCaptcha(agent, 'register', slug)).challengeId).toBeTruthy()
+
+    const invitation = await request(app).post('/api/organizations/42/registration-invitations')
+      .set(headers).send({ memberRole: 'student', count: 1 })
+    expect(invitation.status).toBe(201)
+    const invited = await prisma.user.create({ data: { username: 'old_link_invited', passwordHash: 'unused', role: 'user' } })
+    const invitedToken = generateTestToken({ userId: invited.id, username: invited.username, accountRole: 'user' })
+    const redeemed = await request(app).post('/api/organization-entries/' + slug + '/redeem-invitation')
+      .set('Cookie', 'oi_session=' + invitedToken)
+      .send({ invitationCode: invitation.body.data.invitations[0].code })
+    expect(redeemed.status).toBe(200)
+
+    const second = await request(app).patch('/api/organizations/42/branding').set(headers)
+      .send({ slug: 'another-school-link', expectedVersion: 2 })
+    expect(second.status).toBe(200)
+    expect((await request(app).get('/api/public/organization-entries/first-high-school')).body.data.slug)
+      .toBe('another-school-link')
+    const stale = await request(app).patch('/api/organizations/42/branding').set(headers)
+      .send({ slug: 'stale-school-link', expectedVersion: 2 })
+    expect(stale.status).toBe(409)
+    expect((await request(app).patch('/api/organizations/42/branding').set(headers)
+      .send({ slug: 'school-999', expectedVersion: 3 })).status).toBe(422)
+
+    const restored = await request(app).patch('/api/organizations/42/branding').set(headers)
+      .send({ slug, expectedVersion: 3 })
+    expect(restored.status).toBe(200)
+    expect((await request(app).get('/api/public/organization-entries/another-school-link')).body.data.slug).toBe(slug)
+    expect(await prisma.organizationBrandingSlugAlias.findUnique({ where: { slug } })).toBeNull()
+  })
+
   it('验证码错误三次后拒绝正确答案，图片答案不出现在响应中', async () => {
     const agent = request.agent(app)
     const captcha = await accessibleCaptcha(agent, 'register')

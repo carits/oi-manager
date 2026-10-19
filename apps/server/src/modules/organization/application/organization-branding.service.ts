@@ -93,10 +93,21 @@ export async function attachNewOrganizationBranding(
   return branding
 }
 
-export async function getOrganizationBrandingBySlug(slug: string) {
-  const branding = await prisma.organizationBranding.findUnique({
+export async function findOrganizationBrandingBySlug(slug: string) {
+  const current = await prisma.organizationBranding.findUnique({
     where: { slug }, include: { Organization: { include: { School: true } } },
   })
+  if (current) return current
+  const alias = await prisma.organizationBrandingSlugAlias.findUnique({ where: { slug } })
+  if (!alias) return null
+  return prisma.organizationBranding.findUnique({
+    where: { organizationId: alias.organizationId },
+    include: { Organization: { include: { School: true } } },
+  })
+}
+
+export async function getOrganizationBrandingBySlug(slug: string) {
+  const branding = await findOrganizationBrandingBySlug(slug)
   if (!branding?.entryEnabled || branding.Organization.status !== 'active' ||
     branding.Organization.type !== 'school' || branding.Organization.School?.status !== 'active' ||
     branding.Organization.School.directoryStatus === 'legacy') {
@@ -142,34 +153,57 @@ export async function readBrandingDraft(userId: number, fileId: number) {
 export async function updateOrganizationBranding(input: {
   organizationId: number
   actorUserId: number
+  slug?: string
   avatarFileId?: number
   logoFileId?: number
   expectedVersion: number
 }) {
   const newIds = [input.avatarFileId, input.logoFileId].filter((id): id is number => id !== undefined)
-  if (!newIds.length) invalid('请至少选择一张要更换的图片')
+  if (!newIds.length && input.slug === undefined) invalid('请修改分享地址或选择要更换的图片')
+  if (input.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) invalid('分享地址只能使用小写英文字母、数字和连字符')
+  if (input.slug !== undefined && (input.slug.length < 3 || input.slug.length > 48)) invalid('分享地址长度须为 3～48 个字符')
   return prisma.$transaction(async tx => {
     const current = await tx.organizationBranding.findUnique({ where: { organizationId: input.organizationId } })
     if (!current) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
     if (current.version !== input.expectedVersion) throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌已更新，请刷新后重试')
-    await assertBrandingDraftFiles(tx, input.actorUserId, newIds)
+    if (input.slug && input.slug !== current.slug) {
+      if (/^school-\d+$/.test(input.slug) && input.slug !== `school-${input.organizationId}`) {
+        invalid('其他学校的默认地址不能使用')
+      }
+      // 分享地址跨当前地址和历史别名两张表保持全局唯一。
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(7142, 1)`
+      const occupied = await tx.organizationBranding.findUnique({ where: { slug: input.slug } })
+      const alias = await tx.organizationBrandingSlugAlias.findUnique({ where: { slug: input.slug } })
+      if ((occupied && occupied.organizationId !== input.organizationId) ||
+        (alias && alias.organizationId !== input.organizationId)) {
+        throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_SLUG_TAKEN', '这个分享地址已被使用，请换一个')
+      }
+      if (alias) await tx.organizationBrandingSlugAlias.delete({ where: { slug: input.slug } })
+      await tx.organizationBrandingSlugAlias.create({
+        data: { slug: current.slug, organizationId: input.organizationId },
+      })
+    }
+    if (newIds.length) await assertBrandingDraftFiles(tx, input.actorUserId, newIds)
     const result = await tx.organizationBranding.updateMany({
       where: { organizationId: input.organizationId, version: input.expectedVersion },
       data: {
+        ...(input.slug === undefined ? {} : { slug: input.slug }),
         ...(input.avatarFileId === undefined ? {} : { avatarFileId: input.avatarFileId }),
         ...(input.logoFileId === undefined ? {} : { logoFileId: input.logoFileId }),
         version: { increment: 1 },
       },
     })
     if (result.count !== 1) throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌已更新，请刷新后重试')
-    const changed = await tx.file.updateMany({
-      where: {
-        id: { in: newIds }, ownerType: 'organization_branding_draft',
-        ownerId: String(input.actorUserId), status: 'active', isPublic: false,
-      },
-      data: { ownerType: 'organization', ownerId: String(input.organizationId), accessLevel: 'public', isPublic: true },
-    })
-    if (changed.count !== newIds.length) invalid('图片草稿已被使用')
+    if (newIds.length) {
+      const changed = await tx.file.updateMany({
+        where: {
+          id: { in: newIds }, ownerType: 'organization_branding_draft',
+          ownerId: String(input.actorUserId), status: 'active', isPublic: false,
+        },
+        data: { ownerType: 'organization', ownerId: String(input.organizationId), accessLevel: 'public', isPublic: true },
+      })
+      if (changed.count !== newIds.length) invalid('图片草稿已被使用')
+    }
     const previousIds = [
       input.avatarFileId === undefined ? null : current.avatarFileId,
       input.logoFileId === undefined ? null : current.logoFileId,
@@ -181,23 +215,28 @@ export async function updateOrganizationBranding(input: {
     await tx.organizationAuditLog.create({
       data: {
         organizationId: input.organizationId, actorUserId: String(input.actorUserId),
-        action: 'organization_branding_updated', metadata: { fromVersion: current.version, toVersion: current.version + 1 },
+        action: 'organization_branding_updated', metadata: { fromVersion: current.version, toVersion: current.version + 1, ...(input.slug && input.slug !== current.slug ? { fromSlug: current.slug, toSlug: input.slug } : {}) },
       },
     })
     await tx.platformAuditLog.create({
       data: {
         actorUserId: input.actorUserId, action: 'organization_branding_updated',
         targetType: 'organization', targetId: String(input.organizationId),
-        metadata: { fromVersion: current.version, toVersion: current.version + 1 },
+        metadata: { fromVersion: current.version, toVersion: current.version + 1, ...(input.slug && input.slug !== current.slug ? { fromSlug: current.slug, toSlug: input.slug } : {}) },
       },
     })
     return {
-      organizationId: input.organizationId, slug: current.slug,
+      organizationId: input.organizationId, slug: input.slug ?? current.slug,
       avatarUrl: brandingFileUrl(input.avatarFileId ?? current.avatarFileId),
       logoUrl: brandingFileUrl(input.logoFileId ?? current.logoFileId),
       version: current.version + 1,
     }
-  }, { isolationLevel: 'Serializable' })
+  }, { isolationLevel: 'Serializable' }).catch(error => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || error.code === 'P2002')) {
+      throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '学校品牌或分享地址刚被更新，请刷新后重试')
+    }
+    throw error
+  })
 }
 
 

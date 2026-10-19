@@ -637,17 +637,17 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/platform/blog-tags` | 超管或平台管理员创建或复用受控系统标签 |
 | `GET` | `/api/blog-tags/:tagId/blogs` | 通过标签反向查询当前读者可见的已发布博客 |
 
-## 学校品牌与专属入口（候选实现）
+## 学校品牌与专属入口
 
 | 方法 | 路径 | 权限与行为 |
 |---|---|---|
-| `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校名称、品牌与加入策略；隔离或停用学校返回 404 |
+| `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校名称、品牌与加入策略；旧地址返回当前 `slug`，隔离或停用学校返回 404 |
 | `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像或横向 LOGO，multipart 文件仅保留规范化 WebP 草稿 |
 | `GET` | `/api/organization-branding/drafts/:fileId` | 上传账号读取尚未提交的私有预览 |
 | `GET` | `/api/organizations/:organizationId/branding` | 学校设置能力或平台管理者读取品牌和并发版本 |
-| `PATCH` | `/api/organizations/:organizationId/branding` | 提交两张已上传图片及 `expectedVersion`；冲突返回 409 |
+| `PATCH` | `/api/organizations/:organizationId/branding` | 提交 `slug`、`avatarFileId`、`logoFileId` 中至少一项及 `expectedVersion`；版本或分享地址冲突返回 409 |
 
-创建学校申请和超管直接创建学校的请求均新增必填 `avatarFileId`、`logoFileId`；文件必须属于请求账号的有效草稿。历史学校不强制补图。两条创建路径均在原创建事务内绑定素材，不接受客户端 URL。此段描述待迁移与部署的候选接口，不能据此断言线上已生效。
+创建学校申请和超管直接创建学校的请求均新增必填 `avatarFileId`、`logoFileId`；文件必须属于请求账号的有效草稿。历史学校不强制补图。两条创建路径均在原创建事务内绑定素材，不接受客户端 URL。修改分享地址后，旧地址永久作为别名保留；登录、注册与邀请码流程均解析到同一学校。
 
 ## 组织注册与学校邀请码（候选）
 

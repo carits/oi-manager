@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Input } from '@/components/ui/FormControls'
 import type { OrganizationBranding } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { getOrganizationBranding, updateOrganizationBranding } from '../api/organizationBrandingApi'
+import styles from './OrganizationBrandingSettings.module.css'
 import { OrganizationBrandingFields } from './OrganizationBrandingFields'
 
 export function OrganizationBrandingSettings({ organizationId }: { organizationId: number }) {
@@ -13,11 +15,13 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
   const [branding, setBranding] = useState<OrganizationBranding | null>(null)
   const [avatarFileId, setAvatarFileId] = useState<number | null>(null)
   const [logoFileId, setLogoFileId] = useState<number | null>(null)
+  const [slugDraft, setSlugDraft] = useState('')
+  const [slugError, setSlugError] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const load = async () => {
     setError('')
-    try { setBranding(await getOrganizationBranding(organizationId)) }
+    try { const next = await getOrganizationBranding(organizationId); setBranding(next); setSlugDraft(next.slug) }
     catch { setError('学校品牌加载失败，请重试') }
   }
   useEffect(() => { void load() }, [organizationId])
@@ -35,11 +39,39 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
     setLogoFileId(null)
     toast.success('学校品牌已更新')
   }
+
+  const saveSlug = async () => {
+    if (!branding) return
+    const slug = slugDraft.trim().toLowerCase()
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3 || slug.length > 48) {
+      setSlugError('请输入 3～48 位小写英文字母、数字或连字符；不能以连字符开头或结尾')
+      return
+    }
+    setSlugError('')
+    setSaving(true)
+    try {
+      const result = await updateOrganizationBranding(organizationId, { slug, expectedVersion: branding.version })
+      if (!result.ok) return toast.error(result.error.userMessage || '分享地址更新失败，请刷新后重试')
+      setBranding(result.data)
+      setSlugDraft(result.data.slug)
+      toast.success('分享地址已更新，旧地址仍可使用')
+    } finally { setSaving(false) }
+  }
   if (error) return <div role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>重新加载</Button></div>
   if (!branding) return <p role="status">正在加载学校品牌…</p>
   return <section>
     <h2>学校品牌与专属入口</h2>
-    <p>分享地址：<Link href={'/s/' + branding.slug}>/s/{branding.slug}</Link></p>
+    <div className={styles.slugEditor}>
+      <p className={styles.slugLink}>当前分享地址：<Link href={'/s/' + branding.slug}>/s/{branding.slug}</Link></p>
+      <label htmlFor="school-share-slug">修改分享地址后缀</label>
+      <Input id="school-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
+        aria-describedby="school-share-slug-help" aria-invalid={Boolean(slugError)}
+        onChange={event => { setSlugDraft(event.target.value.toLowerCase()); setSlugError('') }} />
+      <p id="school-share-slug-help">地址以 /s/ 开头；可使用小写英文字母、数字和连字符。修改后旧链接仍可访问。</p>
+      {slugError && <p role="alert">{slugError}</p>}
+      <div><Button variant="secondary" onClick={() => void saveSlug()} loading={saving}
+        disabled={slugDraft.trim() === branding.slug || !slugDraft.trim()}>保存分享地址</Button></div>
+    </div>
     <OrganizationBrandingFields
       avatarFileId={avatarFileId} logoFileId={logoFileId}
       avatarUrl={branding.avatarUrl} logoUrl={branding.logoUrl}

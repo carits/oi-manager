@@ -1,0 +1,14 @@
+.slugEditor {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 32rem;
+  margin-block: 1rem 1.5rem;
+}
+
+.slugLink {
+  overflow-wrap: anywhere;
+}
+
+.slugEditor p {
+  margin: 0;
+}

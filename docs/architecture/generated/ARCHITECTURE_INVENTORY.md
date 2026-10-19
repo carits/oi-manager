@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 203 |
+| Prisma 模型 | 204 |
 | Prisma 枚举 | 71 |
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
@@ -189,6 +189,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `Organization`
 - `OrganizationAuditLog`
 - `OrganizationBranding`
+- `OrganizationBrandingSlugAlias`
 - `OrganizationContributionAttribution`
 - `OrganizationCreationApplication`
 - `OrganizationInvitation`

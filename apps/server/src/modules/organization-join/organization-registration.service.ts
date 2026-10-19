@@ -8,6 +8,7 @@ import { getJwtSecret } from '../../lib/jwtSecret'
 import { createRecoveryCodes } from '../auth/auth-security.service'
 import { activateMembership, type JoinActor } from './organization-join.service'
 import { resolveOrganizationAuthorization } from '../authorization/capabilities'
+import { findOrganizationBrandingBySlug } from '../organization/application/organization-branding.service'
 
 type RegistrationInput = z.infer<typeof RegisterRequestSchema>
 type OrganizationContext = Extract<RegistrationInput['context'], { kind: 'organization' }>
@@ -31,9 +32,7 @@ async function availableSchool(tx: Prisma.TransactionClient, organizationId: num
 }
 
 export async function registrationSchool(slug: string) {
-  const branding = await prisma.organizationBranding.findUnique({
-    where: { slug }, include: { Organization: { include: { School: true } } },
-  })
+  const branding = await findOrganizationBrandingBySlug(slug)
   if (!branding?.entryEnabled || branding.Organization.type !== 'school' ||
     branding.Organization.status !== 'active' || branding.Organization.School?.status !== 'active' ||
     branding.Organization.School.directoryStatus === 'legacy') {

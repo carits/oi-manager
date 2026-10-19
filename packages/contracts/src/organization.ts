@@ -333,10 +333,11 @@ export const OrganizationContracts = {
   brandingUpdate: defineApiEndpoint({
     key: 'organization.branding.update', method: 'PATCH', scope: 'organization',
     body: z.object({
+      slug: z.string().trim().min(3).max(48).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
       avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(),
       expectedVersion: z.number().int().positive(),
-    }).strict().refine(value => value.avatarFileId !== undefined || value.logoFileId !== undefined, {
-      message: '请至少选择一张要更换的图片',
+    }).strict().refine(value => value.slug !== undefined || value.avatarFileId !== undefined || value.logoFileId !== undefined, {
+      message: '请修改分享地址或选择要更换的图片',
     }),
     data: OrganizationBrandingSchema,
   }),
