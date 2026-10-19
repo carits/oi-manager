@@ -22,10 +22,11 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
   }
   useEffect(() => { void load() }, [organizationId])
   const save = async () => {
-    if (!branding || !avatarFileId || !logoFileId) return toast.error('请分别上传新的组织头像和横向 LOGO')
+    if (!branding || (!avatarFileId && !logoFileId)) return toast.error('请先选择要更换的图片')
     setSaving(true)
     const result = await updateOrganizationBranding(organizationId, {
-      avatarFileId, logoFileId, expectedVersion: branding.version,
+      ...(avatarFileId ? { avatarFileId } : {}), ...(logoFileId ? { logoFileId } : {}),
+      expectedVersion: branding.version,
     })
     setSaving(false)
     if (!result.ok) return toast.error(result.error.userMessage || '学校品牌更新失败，请刷新后重试')
@@ -44,6 +45,6 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
       avatarUrl={branding.avatarUrl} logoUrl={branding.logoUrl}
       onChange={(kind, id) => kind === 'avatar' ? setAvatarFileId(id) : setLogoFileId(id)}
     />
-    <Button onClick={() => void save()} loading={saving} disabled={!avatarFileId || !logoFileId}>保存品牌</Button>
+    <Button onClick={() => void save()} loading={saving} disabled={!avatarFileId && !logoFileId}>保存品牌</Button>
   </section>
 }

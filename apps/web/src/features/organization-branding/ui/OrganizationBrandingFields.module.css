@@ -9,3 +9,17 @@
 .logo { width: min(100%, 240px); height: 72px; object-fit: contain; }
 .fields .error { color: var(--error-text); }
 @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+.editor { display: grid; gap: var(--space-3); min-width: 0; }
+.editor p { margin: 0; color: var(--text-secondary); }
+.mode { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cropViewport { position: relative; width: 100%; height: clamp(220px, 42vh, 380px); overflow: hidden; background: var(--surface-muted, #eef2f7); border-radius: var(--radius-md); }
+.containViewport, .resultPreview { display: grid; place-items: center; width: 100%; min-height: 220px; max-height: 42vh; padding: var(--space-3); overflow: hidden; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.containViewport img, .resultPreview img { display: block; max-width: 100%; max-height: min(36vh, 350px); object-fit: contain; }
+.resultPreview[data-kind="avatar"] img { width: min(100%, 260px); aspect-ratio: 1; }
+.resultPreview[data-kind="logo"] img { width: min(100%, 640px); aspect-ratio: 4; }
+.zoomLabel { display: flex; align-items: center; gap: var(--space-3); }
+.zoomLabel input { flex: 1; min-width: 0; }
+@media (max-width: 600px) {
+  .cropViewport { height: min(42vh, 300px); }
+  .mode > button { flex: 1; }
+}
