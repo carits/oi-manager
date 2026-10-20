@@ -41,6 +41,6 @@ describe('canonical OJ platform registry', () => {
   })
 
   it('does not expose an unknown platform key', () => {
-    expect(ojPlatformDisplayName('FUTURE_INTERNAL_VALUE')).toBe('其他平台')
+    expect(ojPlatformDisplayName('FUTURE_INTERNAL_VALUE')).toBe('平台未标注')
   })
 })
