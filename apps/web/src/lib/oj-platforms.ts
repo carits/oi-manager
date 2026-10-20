@@ -42,8 +42,8 @@ export const PLATFORM_COOKIE_FIELDS: Record<string, Array<{
 }
 
 export function ojPlatformDisplayName(platform: string | null | undefined): string {
-  if (!platform) return '其他平台'
-  return OJ_PLATFORM_LABEL_MAP[platform] || '其他平台'
+  if (!platform) return '平台未标注'
+  return OJ_PLATFORM_LABEL_MAP[platform] || '平台未标注'
 }
 
 export function isFetchablePlatform(platform: string): boolean {
