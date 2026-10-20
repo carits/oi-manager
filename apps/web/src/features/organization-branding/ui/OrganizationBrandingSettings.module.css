@@ -12,3 +12,15 @@
 .slugEditor p {
   margin: 0;
 }
+
+.shareActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.shareActions p {
+  min-width: 0;
+}

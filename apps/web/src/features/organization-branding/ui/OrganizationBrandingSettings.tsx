@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { Input } from '@/components/ui/FormControls'
 import type { OrganizationBranding } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
+import { DetailDialog } from '@/components/ui/Dialogs'
+import { copyText } from '@/lib/clipboard'
+import { organizationShareUrl } from '../model/organizationShare'
 import { useToast } from '@/components/ui/Toast'
 import { getOrganizationBranding, updateOrganizationBranding, type OrganizationBrandingScope } from '../api/organizationBrandingApi'
 import styles from './OrganizationBrandingSettings.module.css'
@@ -16,7 +19,7 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
   const [avatarFileId, setAvatarFileId] = useState<number | null>(null)
   const [logoFileId, setLogoFileId] = useState<number | null>(null)
   const [slugDraft, setSlugDraft] = useState('')
-  const [shareOrigin, setShareOrigin] = useState('')
+  const [shareUrl, setShareUrl] = useState('')
   const [slugError, setSlugError] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -26,7 +29,16 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
     catch { setError('学校品牌加载失败，请重试') }
   }
   useEffect(() => { void load() }, [organizationId, scope])
-  useEffect(() => { setShareOrigin(window.location.origin) }, [])
+  useEffect(() => { setShareUrl('') }, [organizationId, scope, branding?.slug])
+  const share = () => {
+    if (!branding) return
+    try { setShareUrl(organizationShareUrl(window.location.origin, branding.slug)) }
+    catch { toast.error('分享链接生成失败，请重新打开当前页面后重试') }
+  }
+  const copyShare = async () => {
+    try { await copyText(shareUrl); toast.success('分享链接已复制') }
+    catch { toast.error('未能自动复制，请选中链接后手动复制') }
+  }
   const save = async () => {
     if (!branding || (!avatarFileId && !logoFileId)) return toast.error('请先选择要更换的图片')
     setSaving(true)
@@ -64,7 +76,10 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
   return <section>
     <h2>学校品牌与专属入口</h2>
     <div className={styles.slugEditor}>
-      <p className={styles.slugLink}>当前分享地址：<Link href={'/' + branding.slug}>{shareOrigin}/{branding.slug}</Link></p>
+      <div className={styles.shareActions}>
+        <p className={styles.slugLink}>学校入口：<Link href={'/' + branding.slug}>/{branding.slug}</Link></p>
+        <Button variant="secondary" onClick={share} disabled={saving}>分享</Button>
+      </div>
       <label htmlFor="school-share-slug">修改分享地址后缀</label>
       <Input id="school-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
         aria-describedby="school-share-slug-help" aria-invalid={Boolean(slugError)}
@@ -74,6 +89,12 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
       <div><Button variant="secondary" onClick={() => void saveSlug()} loading={saving}
         disabled={slugDraft.trim() === branding.slug || !slugDraft.trim()}>保存分享地址</Button></div>
     </div>
+    <DetailDialog isOpen={Boolean(shareUrl)} onClose={() => setShareUrl('')} title="分享学校入口" size="md"
+      description="按当前访问地址生成链接；更换域名后，重新点击分享即可。"
+      footer={<><Button variant="secondary" onClick={() => setShareUrl('')}>关闭</Button><Button onClick={() => void copyShare()}>复制链接</Button></>}>
+      <label htmlFor="school-entry-share-link">分享链接</label>
+      <Input id="school-entry-share-link" value={shareUrl} readOnly onFocus={event => event.currentTarget.select()} />
+    </DetailDialog>
     <OrganizationBrandingFields
       avatarFileId={avatarFileId} logoFileId={logoFileId}
       avatarUrl={branding.avatarUrl} logoUrl={branding.logoUrl}
