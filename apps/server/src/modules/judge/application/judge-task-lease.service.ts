@@ -50,7 +50,9 @@ export function executionWallBudget(task: Record<string, any>) {
 function where(task: ExecutionTask, judgeId: string) {
   const lane = lanes[task.taskType]
   const id = task.taskType === 'submission' ? task.judgeAttemptId : task.taskId
-  return Prisma.sql`t.id = ${id || ''} AND t.${column(lane.state)}::text = ${lane.active}
+  const numericId = id && /^[1-9][0-9]*$/.test(String(id)) ? Number(id) : null
+  if (!numericId || !Number.isSafeInteger(numericId)) return Prisma.sql`AND false`
+  return Prisma.sql`t.id = ${numericId} AND t.${column(lane.state)}::text = ${lane.active}
     AND t.${column(lane.judge)} = ${judgeId} AND t.${column(lane.fence)} = ${task.fencingToken}`
 }
 async function row(tx: Prisma.TransactionClient, task: ExecutionTask, judgeId: string) {
