@@ -451,6 +451,21 @@ export const OrganizationContracts = {
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
     data: z.object({ status: z.enum(['approved', 'rejected']), membershipId: NumericIdSchema.optional() }),
     body: JoinDecisionBodySchema,
+  }),\n  batchApproveJoinApplications: defineApiEndpoint({
+    key: 'organization.join.manage.batchApprove', method: 'POST', scope: 'organization',
+    data: z.object({
+      approved: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+      results: z.array(z.object({
+        id: NumericIdSchema,
+        status: z.enum(['approved', 'failed']),
+        code: z.string().optional(),
+        message: z.string().optional(),
+      })),
+    }),
+    body: z.object({
+      applicationIds: z.array(NumericIdSchema).min(1).max(50),
+    }).strict(),
   }),
   createRegistrationInvitations: defineApiEndpoint({
     key: 'organization.registration_invitation.create', method: 'POST', scope: 'organization',
