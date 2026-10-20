@@ -53,6 +53,33 @@ describe('organization join workflow', () => {
     expect(membership.status).toBe('active')
     expect(membership.StudentProfile?.headTeacherMembershipId).toBe(teacherMembershipId)
     expect(membership.RoleAssignments.map(item => item.roleKey)).toEqual(['student'])
+    expect((await prisma.organizationJoinApplication.findUniqueOrThrow({ where: { id: created.body.data.id } })).status).toBe('approved')
+
+    const duplicate = await request(app)
+      .post(`/api/organizations/${organizationId}/join-applications/${created.body.data.id}/approve`)
+      .set(auth(principalToken))
+      .set('X-OI-Organization-ID', organizationId)
+      .send({})
+    expect(duplicate.status).toBe(409)
+    expect(duplicate.body.code).toBe('JOIN_APPLICATION_ALREADY_PROCESSED')
+  })
+
+  it('serializes concurrent approvals for one student application', async () => {
+    const created = await request(app)
+      .post('/api/organization-join-applications')
+      .set(auth(applicantToken))
+      .send({ organizationId, requestedRole: 'student', requestedRelationType: 'enrolled', realName: '并发申请学生' })
+    expect(created.status).toBe(201)
+
+    const approve = () => request(app)
+      .post(`/api/organizations/${organizationId}/join-applications/${created.body.data.id}/approve`)
+      .set(auth(principalToken))
+      .set('X-OI-Organization-ID', organizationId)
+      .send({ profile: { name: '并发申请学生' } })
+
+    const [first, second] = await Promise.all([approve(), approve()])
+    expect([first.status, second.status].sort()).toEqual([200, 409])
+    expect((await prisma.organizationMembership.findMany({ where: { organizationId, userId: applicantId } })).length).toBe(1)
   })
 
   it('does not allow a teacher to approve a teacher application', async () => {

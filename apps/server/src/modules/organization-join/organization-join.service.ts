@@ -207,7 +207,7 @@ export async function activateMembership(tx: Prisma.TransactionClient, input: { 
 export async function decideJoinApplication(actor: JoinActor, organizationId: number, id: number, decision: 'approve' | 'reject', body: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   return prisma.$transaction(async tx => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text), 0))`
     const application = await tx.organizationJoinApplication.findFirst({ where: { id, organizationId } })
     if (!application) error(404, 'JOIN_APPLICATION_NOT_FOUND', '申请不存在')
     if (application.status !== 'pending') error(409, 'JOIN_APPLICATION_ALREADY_PROCESSED', '该申请已经被处理')
@@ -307,7 +307,7 @@ export async function respondToInvitation(actor: JoinActor, id: number, decision
   return prisma.$transaction(async tx => {
     const invitation = await tx.organizationInvitation.findFirst({ where: { id, userId: actor.userId } })
     if (!invitation) error(404, 'ORGANIZATION_INVITATION_NOT_FOUND', '邀请不存在')
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${invitation.organizationId}))`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${invitation.organizationId} AS text), 0))`
     const current = await tx.organizationInvitation.findUniqueOrThrow({ where: { id } })
     const available = await tx.school.findFirst({ where: { id: current.organizationId, directoryStatus: { not: 'legacy' } }, select: { id: true } })
     if (!available) error(404, 'ORGANIZATION_NOT_AVAILABLE', '该组织不可用')
