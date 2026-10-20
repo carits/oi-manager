@@ -462,7 +462,7 @@ export default function EditSchoolPage() {
           </Button>
         </div>
       </form>
-      {Number.isSafeInteger(Number(schoolId)) && <Section><OrganizationBrandingSettings organizationId={Number(schoolId)} /></Section>}
+      {Number.isSafeInteger(Number(schoolId)) && <Section><OrganizationBrandingSettings organizationId={Number(schoolId)} scope="platform" /></Section>}
     </PageFrame>
   )
 }

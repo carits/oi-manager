@@ -1,6 +1,6 @@
 import { OrganizationContracts, type EndpointBody } from '@oi-manager/contracts'
 import { brandingImageError } from '../model/organizationImage'
-import { accountClient, organizationClient } from '@/lib/apiClient'
+import { accountClient, organizationClient, platformClient } from '@/lib/apiClient'
 
 export const organizationBrandingDraftUrl = (fileId: number) => '/api/organization-branding/drafts/' + fileId
 
@@ -24,13 +24,18 @@ export async function uploadOrganizationBrandingDraft(kind: 'avatar' | 'logo', f
   return parsed.data
 }
 
-export const getOrganizationBranding = (organizationId: number) =>
-  organizationClient(String(organizationId)).queryContract(
+export type OrganizationBrandingScope = 'organization' | 'platform'
+
+const brandingClient = (organizationId: number, scope: OrganizationBrandingScope) =>
+  scope === 'platform' ? platformClient : organizationClient(String(organizationId))
+
+export const getOrganizationBranding = (organizationId: number, scope: OrganizationBrandingScope = 'organization') =>
+  brandingClient(organizationId, scope).queryContract(
     OrganizationContracts.brandingGet, '/api/organizations/' + organizationId + '/branding',
   )
 
 export const updateOrganizationBranding = (
-  organizationId: number, body: EndpointBody<typeof OrganizationContracts.brandingUpdate>,
-) => organizationClient(String(organizationId)).mutateContract(
+  organizationId: number, body: EndpointBody<typeof OrganizationContracts.brandingUpdate>, scope: OrganizationBrandingScope = 'organization',
+) => brandingClient(organizationId, scope).mutateContract(
   OrganizationContracts.brandingUpdate, '/api/organizations/' + organizationId + '/branding', body,
 )

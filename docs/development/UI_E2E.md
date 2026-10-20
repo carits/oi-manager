@@ -182,3 +182,5 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 ```
 
 浏览器部分显式启用，普通单测不依赖 Chromium。可用 `SCHOOL_FORM_TEST_FONT` 指定仅用于验收的中文字体文件，`SCHOOL_FORM_SCREENSHOT_DIR` 保存截图；字体与图片不提交仓库、不影响线上字体。该夹具使用真实页面组件与样式，但不运行服务端授权或保存请求，不能代替管理员已登录的端到端测试。
+
+已认证学校表单验收使用 `e2e/live/school-form-responsive.spec.ts`，管理员凭据由进程环境安全传入，不提交源码、不启用认证 trace。覆盖两页七种宽度、真实品牌读取、平台请求不携带校园 Header、草稿保留、取消图片时确认放弃，以及返回列表；不点击保存、不创建学校或上传图片。

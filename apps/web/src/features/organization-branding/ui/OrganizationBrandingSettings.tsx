@@ -6,11 +6,11 @@ import { Input } from '@/components/ui/FormControls'
 import type { OrganizationBranding } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
-import { getOrganizationBranding, updateOrganizationBranding } from '../api/organizationBrandingApi'
+import { getOrganizationBranding, updateOrganizationBranding, type OrganizationBrandingScope } from '../api/organizationBrandingApi'
 import styles from './OrganizationBrandingSettings.module.css'
 import { OrganizationBrandingFields } from './OrganizationBrandingFields'
 
-export function OrganizationBrandingSettings({ organizationId }: { organizationId: number }) {
+export function OrganizationBrandingSettings({ organizationId, scope = 'organization' }: { organizationId: number; scope?: OrganizationBrandingScope }) {
   const toast = useToast()
   const [branding, setBranding] = useState<OrganizationBranding | null>(null)
   const [avatarFileId, setAvatarFileId] = useState<number | null>(null)
@@ -22,10 +22,10 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
   const [saving, setSaving] = useState(false)
   const load = async () => {
     setError('')
-    try { const next = await getOrganizationBranding(organizationId); setBranding(next); setSlugDraft(next.slug) }
+    try { const next = await getOrganizationBranding(organizationId, scope); setBranding(next); setSlugDraft(next.slug) }
     catch { setError('学校品牌加载失败，请重试') }
   }
-  useEffect(() => { void load() }, [organizationId])
+  useEffect(() => { void load() }, [organizationId, scope])
   useEffect(() => { setShareOrigin(window.location.origin) }, [])
   const save = async () => {
     if (!branding || (!avatarFileId && !logoFileId)) return toast.error('请先选择要更换的图片')
@@ -33,7 +33,7 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
     const result = await updateOrganizationBranding(organizationId, {
       ...(avatarFileId ? { avatarFileId } : {}), ...(logoFileId ? { logoFileId } : {}),
       expectedVersion: branding.version,
-    })
+    }, scope)
     setSaving(false)
     if (!result.ok) return toast.error(result.error.userMessage || '学校品牌更新失败，请刷新后重试')
     setBranding(result.data)
@@ -52,7 +52,7 @@ export function OrganizationBrandingSettings({ organizationId }: { organizationI
     setSlugError('')
     setSaving(true)
     try {
-      const result = await updateOrganizationBranding(organizationId, { slug, expectedVersion: branding.version })
+      const result = await updateOrganizationBranding(organizationId, { slug, expectedVersion: branding.version }, scope)
       if (!result.ok) return toast.error(result.error.userMessage || '分享地址更新失败，请刷新后重试')
       setBranding(result.data)
       setSlugDraft(result.data.slug)
