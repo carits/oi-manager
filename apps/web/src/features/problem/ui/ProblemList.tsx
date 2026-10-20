@@ -226,7 +226,30 @@ export function ProblemList({ role }: ProblemListProps) {
         emptyText="暂无题目"
         emptyDescription={library === 'school'
           ? '新建题目，或从平台题库复制一份到本校。'
-          : '当前筛选条件下没有平台题目。'}] : []),
+          : '当前筛选条件下没有平台题目。'}
+        rowKey={problem => problem.id}
+        onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}`)}
+        actions={isTeacherWorkspace
+          ? problem => library === 'platform'
+            ? problem.permissions.canCopyToSchool
+              ? <Button size="sm" variant="secondary" icon={<Copy size={15} />} loading={copyingId === problem.id} onClick={() => void copyProblemToSchool(problem)}>复制到校内</Button>
+              : null
+            : <>
+                <Button size="sm" variant="secondary" icon={<Eye size={15} />} onClick={() => router.push(`${pathPrefix}/problems/${problem.id}`)}>查看</Button>
+                {problem.permissions.canEdit && (
+                  <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
+                )}
+              </>
+          : undefined}
+        columns={[
+          ...(library === 'school' || library === 'platform' ? [{
+            key: 'platform',
+            label: library === 'school' ? '来源' : '来源平台',
+            width: '140px',
+            render: (problem: Problem) => library === 'platform'
+              ? ojPlatformDisplayName(problem.platform)
+              : (problem.platforms || [problem.platform]).filter(Boolean).map(value => ojPlatformDisplayName(value)).join(', ') || '-',
+          }] : []),
           { key: 'problemId', label: '题号', width: '130px', render: problem => <span className={styles.titleLink}>{problem.problemId}</span> },
           { key: 'title', label: '标题' },
           ...(library === 'school' ? [
