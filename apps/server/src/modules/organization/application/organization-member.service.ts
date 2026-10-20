@@ -9,6 +9,7 @@ import { materializeContestParticipantIntents, notifyContestInvitees, validateCo
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import type { OrganizationCapability } from '../../authorization/capabilities'
 import type { Prisma } from '@prisma/client'
+import { findLegacySchoolNameConflict, lockSchoolCreation, normalizeSchoolName } from './school-creation.service'
 
 export class OrganizationMemberError extends Error {
   constructor(public readonly statusCode: number, message: string, public readonly code?: string) {
@@ -94,12 +95,23 @@ export async function updateCampus(actor: OrganizationActor, body: any) {
   if (!name) badRequest('请填写校园名称')
   const text = (key: string) => body[key] === undefined ? undefined : typeof body[key] === 'string' ? body[key].trim() || null : null
   const educationSystem = ['6-3-3', '5-4-3', '6-3', '5-4', 'custom'].includes(body.educationSystem) ? body.educationSystem : undefined
-  await prisma.school.update({ where: { id: school.id }, data: {
-    name, shortName: text('shortName'), description: text('description'), region: text('region'),
-    schoolType: text('schoolType'), schoolNature: text('schoolNature'), contactPerson: text('contactPerson'),
-    contactPhone: text('contactPhone'), contactEmail: text('contactEmail'), educationSystem,
-    educationSystemDetail: body.educationSystem === 'custom' ? body.educationSystemDetail : educationSystem ? null : undefined,
-  } })
+  await prisma.$transaction(async tx => {
+    await lockSchoolCreation(tx)
+    const nameKey = school.directoryStatus === 'legacy' ? null : normalizeSchoolName(name)
+    if (nameKey) {
+      const duplicate = await tx.school.findFirst({
+        where: { nameKey, id: { not: school.id }, directoryStatus: { not: 'legacy' } }, select: { id: true },
+      }) || await findLegacySchoolNameConflict(tx, nameKey, school.id)
+      if (duplicate) throw new OrganizationMemberError(409, '已存在同名学校，请使用完整正式名称', 'SCHOOL_NAME_CONFLICT')
+    }
+    await tx.school.update({ where: { id: school.id }, data: {
+      name, nameKey, shortName: text('shortName'), description: text('description'), region: text('region'),
+      schoolType: text('schoolType'), schoolNature: text('schoolNature'), contactPerson: text('contactPerson'),
+      contactPhone: text('contactPhone'), contactEmail: text('contactEmail'), educationSystem,
+      educationSystemDetail: body.educationSystem === 'custom' ? body.educationSystemDetail : educationSystem ? null : undefined,
+    } })
+    await tx.organization.update({ where: { id: school.id }, data: { name } })
+  }, { isolationLevel: 'Serializable' })
 }
 
 export async function updateCampusAnnouncement(actor: OrganizationActor, announcement: unknown) {

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import unifiedStyles from './TeachersManagementContent.unified.module.css'
 import { useParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
-import apiClient from '@/lib/apiClient'
 import TeachersTab from '@/components/organization-pages/teacher/school/components/TeachersTab'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -44,10 +43,5 @@ export default function TeachersManagementContent() {
     )
   }
 
-  return (
-    <div className={styles.page}>
-      <PageHeader title="教师" description="管理本校教师账号与身份" />
-      <TeachersTab school={school} isPrincipal={isPrincipal} showActions={true} organizationId={organizationId} />
-    </div>
-  )
+  return <TeachersTab school={school} isPrincipal={isPrincipal} showActions={true} organizationId={organizationId} />
 }

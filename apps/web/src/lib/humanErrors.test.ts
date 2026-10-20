@@ -7,6 +7,10 @@ describe('human error presentation', () => {
     expect(humanErrorMessage('VALIDATOR_NOT_ACTIVE')).toContain('输入检查程序')
   })
 
+  it('学校重名提示使用固定业务文案，不透传服务端原文', () => {
+    expect(humanErrorMessage('SCHOOL_NAME_CONFLICT', 'Prisma raw failure', 409)).toBe('已存在同名学校，请使用完整正式名称')
+  })
+
   it('does not expose stack traces or ORM errors', () => {
     expect(humanErrorMessage(undefined, 'Prisma Unique constraint failed', 500)).toBe('服务暂时不可用，请稍后重试。')
   })

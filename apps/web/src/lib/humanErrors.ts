@@ -1,6 +1,7 @@
 const ERROR_MESSAGES: Record<string, string> = {
   FORBIDDEN: '你没有权限完成这项操作。',
   UNAUTHORIZED: '登录已失效，请重新登录。',
+  SCHOOL_NAME_CONFLICT: '已存在同名学校，请使用完整正式名称',
   NOT_FOUND: '要查找的内容不存在，或已不再可见。',
   TRAINING_SESSION_STALE: '训练已被其他管理员修改，请刷新后再保存。',
   PROBLEM_STALE: '题目已被其他管理员修改，当前草稿已保留，请核对后再保存。',

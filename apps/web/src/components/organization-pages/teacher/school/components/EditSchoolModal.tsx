@@ -79,7 +79,7 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
       try {
         const region = [province, city, district].filter(Boolean).join('/')
         if (!organizationId) throw new Error('当前学校暂时无法保存资料，请刷新后重试')
-        await updateOrganizationCampus(organizationId, {
+        const result = await updateOrganizationCampus(organizationId, {
           name: values.name,
           shortName: values.shortName || null,
           description: values.description || null,
@@ -92,6 +92,10 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
           contactPhone: values.contactPhone || null,
           contactEmail: values.contactEmail || null
         })
+        if (!result.ok) {
+          toast.error(result.error.userMessage || '学校资料保存失败，请重试')
+          return
+        }
         onSuccess()
         onClose()
       } catch (error) {

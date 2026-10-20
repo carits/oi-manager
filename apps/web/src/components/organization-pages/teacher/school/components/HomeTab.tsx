@@ -2,7 +2,7 @@
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useState } from 'react'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Textarea } from '@/components/ui/FormControls'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Bell, Edit3, UsersRound } from 'lucide-react'
@@ -80,7 +80,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
           <div className={styles.schoolHeading}>
             <div className={styles.titleLine}>
               <h1 className={styles.title}>{school.name}</h1>
-              {school.shortName && <span className={styles.shortName}>{school.shortName}</span>}
+              {school.shortName && school.shortName !== school.name && <span className={styles.shortName}>简称：{school.shortName}</span>}
             </div>
             <div className={styles.meta}>
               <span>{school.region?.replaceAll('/', ' · ') || '地区待设置'}</span>
@@ -94,7 +94,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
       </section>
 
       <div className={styles.content}>
-        <main className={styles.mainColumn}>
+        <div className={styles.mainColumn}>
           <section className={styles.section}>
             <div className={styles.sectionHeader}><h2>学校简介</h2></div>
             {school.description
@@ -122,7 +122,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
               <p className={styles.empty}>暂无公告</p>
             )}
           </section>
-        </main>
+        </div>
 
         <aside className={styles.sideColumn}>
           <section className={styles.section}>

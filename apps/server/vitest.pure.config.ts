@@ -24,6 +24,7 @@ export default defineConfig({
       'tests/cron-drain-unit.test.ts',
       'tests/ybt-adapter.test.ts',
       'tests/oj-adapters-registry.test.ts',
+      'tests/organization-campus-name-unit.test.ts',
     ],
   },
 })

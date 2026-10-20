@@ -7,6 +7,7 @@ import { Table } from '@/components/ui/Table'
 import { Button } from '@/components/ui/Button'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { FormField } from '@/components/ui/FormField'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useToast } from '@/components/ui/Toast'
@@ -188,12 +189,12 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   }
 
   return (
-    <div className={managementListStyles.page}>
-      {showActions && isPrincipal && <div className={unifiedStyles.u1}><Button onClick={() => addModal.open()}>添加教师</Button></div>}
-      <ManagementToolbar total={total} noun="教师">
-        <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索教师" />
-        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">学校负责人</option><option value="teacher">教师</option></Select>
-        <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
+    <div className={managementListStyles.list}>
+      {showHeader && <PageHeader title="教师" description="管理本校教师账号与身份" />}
+      <ManagementToolbar total={total} noun="教师" actions={showActions && isPrincipal ? <Button onClick={() => addModal.open()}>添加教师</Button> : undefined}>
+        <FormField label="姓名或用户名"><Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索教师" /></FormField>
+        <FormField label="身份"><Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">全部身份</option><option value="school_principal">学校负责人</option><option value="teacher">教师</option></Select></FormField>
+        <FormField label="状态"><Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">全部状态</option><option value="active">正常</option><option value="disabled">已禁用</option></Select></FormField>
       </ManagementToolbar>
 
       <Table
