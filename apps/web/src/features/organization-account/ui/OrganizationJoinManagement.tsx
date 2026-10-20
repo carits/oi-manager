@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import {
+  batchApproveOrganizationJoinApplications,
   createOrganizationInvitation,
   decideOrganizationJoinApplication,
   getOrganizationCampus,
@@ -80,6 +81,21 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
       toast.error(errorMessage(error, '一键审批失败'))
     } finally { setSaving(false) }
   }
+  const approveAll = async () => {
+    const pendingItems = items.filter(item => item.status === 'pending')
+    if (!pendingItems.length || saving) return
+    if (!window.confirm(`确认通过当前全部 ${pendingItems.length} 条待处理申请吗？通过后将立即创建学校成员关系。`)) return
+    setSaving(true)
+    try {
+      const result = await batchApproveOrganizationJoinApplications(organizationId, pendingItems.map(item => Number(item.id)))
+      if (result.failed) toast.error(`已通过 ${result.approved} 条，另有 ${result.failed} 条未通过，请单独审核`)
+      else toast.success(`已通过全部 ${result.approved} 条申请`)
+      await load()
+    } catch (error) {
+      toast.error(errorMessage(error, '一键审批失败'))
+    } finally { setSaving(false) }
+  }
+
   const decide = async (decision: 'approve' | 'reject') => {
     if (!selected) return
     setSaving(true)
@@ -97,7 +113,8 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
     { key: 'status', label: '状态', render: item => membershipStatusLabel(item.status) },
   ]
   const emptyText = joinPolicy === 'closed' ? '当前已关闭申请与普通成员邀请' : joinPolicy === 'invite_only' ? '当前仅限邀请，不接收用户主动申请' : '加入策略暂时无法读取'
-  return <div className={styles.root}>{listError && <div className={styles.summary} role="alert"><span>{listError}，没有将读取失败显示成“暂无申请”。</span><Button variant="secondary" size="sm" onClick={() => void load()}>重试申请列表</Button></div>}{policyError && <div className={styles.summary} role="alert"><span>{policyError}</span><Button variant="secondary" size="sm" onClick={() => void loadPolicy()}>重试加入设置</Button></div>}{teacherError && <div className={styles.summary} role="alert"><span>{teacherError}，审核学生时暂不能指定负责教师。</span><Button variant="secondary" size="sm" onClick={() => void loadTeachers()}>重试教师列表</Button></div>}{isPrincipal && joinPolicy && <div className={styles.summary}><span>{emptyText}</span>{onOpenSettings && <Button variant="secondary" size="sm" onClick={onOpenSettings}>调整加入设置</Button>}</div>}{(!listError || items.length > 0) && <DataTable data={items} columns={columns} loading={loading} emptyText={emptyText} actions={item => item.status === 'pending' ? <div className={styles.dialogActions}><Button size="sm" onClick={() => void quickApprove(item)} disabled={saving}>一键通过</Button><Button variant="secondary" size="sm" onClick={() => open(item)} disabled={saving}>审核</Button></div> : <Button variant="secondary" size="sm" onClick={() => open(item)}>查看</Button>} />}
+  const pendingCount = items.filter(item => item.status === 'pending').length
+  return <div className={styles.root}>{listError && <div className={styles.summary} role="alert"><span>{listError}，没有将读取失败显示成“暂无申请”。</span><Button variant="secondary" size="sm" onClick={() => void load()}>重试申请列表</Button></div>}{policyError && <div className={styles.summary} role="alert"><span>{policyError}</span><Button variant="secondary" size="sm" onClick={() => void loadPolicy()}>重试加入设置</Button></div>}{teacherError && <div className={styles.summary} role="alert"><span>{teacherError}，审核学生时暂不能指定负责教师。</span><Button variant="secondary" size="sm" onClick={() => void loadTeachers()}>重试教师列表</Button></div>}{isPrincipal && joinPolicy && <div className={styles.summary}><span>{emptyText}</span><span className={styles.dialogActions}>{onOpenSettings && <Button variant="secondary" size="sm" onClick={onOpenSettings}>调整加入设置</Button>}{pendingCount > 0 && <Button size="sm" onClick={() => void approveAll()} disabled={saving || loading}>一键通过全部（{pendingCount}）</Button>}</span></div>}{(!listError || items.length > 0) && <DataTable data={items} columns={columns} loading={loading} emptyText={emptyText} actions={item => item.status === 'pending' ? <div className={styles.dialogActions}><Button size="sm" onClick={() => void quickApprove(item)} disabled={saving}>快速通过</Button><Button variant="secondary" size="sm" onClick={() => open(item)} disabled={saving}>审核</Button></div> : <Button variant="secondary" size="sm" onClick={() => open(item)}>查看</Button>} />}
     <FormDialog isOpen={Boolean(selected)} onClose={() => setSelected(null)} title="加入申请" description={selected ? `${selected.realName}（${selected.User.username}）` : ''} size="md" loading={saving} footer={<div className={styles.dialogActions}><Button variant="secondary" disabled={saving} onClick={() => setSelected(null)}>取消</Button>{selected?.status === 'pending' && <><Button variant="danger" disabled={saving} onClick={() => void decide('reject')}>拒绝</Button><Button disabled={saving} onClick={() => void decide('approve')}>同意加入</Button></>}</div>}>
       {selected && <div className={styles.form}><div className={styles.summary}><span>申请身份：{selected.requestedRole === 'teacher' ? '教师' : '学生'}</span><span>申请说明：{selected.message || '无'}</span></div><label>真实姓名<Input value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))} /></label><label>成员类型<Select value={form.relationType} onChange={event => setForm(current => ({ ...current, relationType: event.target.value }))}>{selected.requestedRole === 'student' ? <><option value="enrolled">本校学生</option><option value="preselected">预选学生</option></> : <><option value="employee">本校教师</option><option value="external_coach">外聘教练</option></>}</Select></label>{selected.requestedRole === 'student' ? <><label>入学年份<Input inputMode="numeric" value={form.enrollmentYear} onChange={event => setForm(current => ({ ...current, enrollmentYear: event.target.value }))} /></label>{isPrincipal && <label>负责教师<Select value={form.headTeacherMembershipId} onChange={event => setForm(current => ({ ...current, headTeacherMembershipId: event.target.value }))}><option value="">暂不指定</option>{teachers.map(item => <option value={item.membershipId} key={item.membershipId}>{item.name}</option>)}</Select></label>}</> : <label>学科 / 职务<Input value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} /></label>}<label>申请人可见说明<Textarea rows={3} value={form.decisionMessage} onChange={event => setForm(current => ({ ...current, decisionMessage: event.target.value }))} /></label><label>内部审核备注<Textarea rows={3} value={form.internalReviewNote} onChange={event => setForm(current => ({ ...current, internalReviewNote: event.target.value }))} /></label></div>}
     </FormDialog>

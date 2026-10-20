@@ -178,12 +178,18 @@ const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
   schoolType: z.string().optional(), educationSystem: z.string().default('6-3-3'),
 })
 
+const JoinApplicationProfileDataSchema = z.preprocess(
+  value => value && typeof value === 'object' && !Array.isArray(value) ? value : null,
+  z.record(z.string(), z.unknown()).nullable(),
+)
+
 export const OrganizationManagedJoinApplicationSchema = z.object({
-  id: NumericIdSchema,
+  // 历史申请中的 JSON 资料可能为空或是旧格式；解析时归一化为空对象，不能让整页列表因一条脏记录失败。
+  id: z.coerce.number().int().positive(),
   realName: z.string(),
   requestedRole: z.enum(['student', 'teacher']),
   requestedRelationType: z.string(),
-  profileData: z.record(z.string(), z.unknown()).nullable().optional(),
+  profileData: JoinApplicationProfileDataSchema.optional(),
   message: z.string().nullable().optional(),
   status: z.string(),
   createdAt: DateTimeWireSchema,
@@ -445,6 +451,22 @@ export const OrganizationContracts = {
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
     data: z.object({ status: z.enum(['approved', 'rejected']), membershipId: NumericIdSchema.optional() }),
     body: JoinDecisionBodySchema,
+  }),
+  batchApproveJoinApplications: defineApiEndpoint({
+    key: 'organization.join.manage.batchApprove', method: 'POST', scope: 'organization',
+    data: z.object({
+      approved: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+      results: z.array(z.object({
+        id: NumericIdSchema,
+        status: z.enum(['approved', 'failed']),
+        code: z.string().optional(),
+        message: z.string().optional(),
+      })),
+    }),
+    body: z.object({
+      applicationIds: z.array(NumericIdSchema).min(1).max(50),
+    }).strict(),
   }),
   createRegistrationInvitations: defineApiEndpoint({
     key: 'organization.registration_invitation.create', method: 'POST', scope: 'organization',

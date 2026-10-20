@@ -176,6 +176,29 @@ export async function activateMembership(tx: Prisma.TransactionClient, input: { 
   return membership
 }
 
+export async function batchApproveJoinApplications(actor: JoinActor, organizationId: number, ids: number[]) {
+  await managerMembership(actor, organizationId)
+  const uniqueIds = [...new Set(ids)]
+  const results: Array<{ id: number; status: 'approved' | 'failed'; code?: string; message?: string }> = []
+  for (const id of uniqueIds) {
+    try {
+      await decideJoinApplication(actor, organizationId, id, 'approve', {})
+      results.push({ id, status: 'approved' })
+    } catch (cause) {
+      if (cause instanceof OrganizationJoinError) {
+        results.push({ id, status: 'failed', code: cause.code, message: cause.message })
+      } else {
+        throw cause
+      }
+    }
+  }
+  return {
+    approved: results.filter(item => item.status === 'approved').length,
+    failed: results.filter(item => item.status === 'failed').length,
+    results,
+  }
+}
+
 export async function decideJoinApplication(actor: JoinActor, organizationId: number, id: number, decision: 'approve' | 'reject', body: Record<string, unknown>) {
   const manager = await managerMembership(actor, organizationId)
   return prisma.$transaction(async tx => {

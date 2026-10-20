@@ -5,6 +5,7 @@ import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import { authenticate, type AuthRequest } from '../../middleware/auth'
 import {
+  batchApproveJoinApplications,
   cancelJoinApplication,
   createJoinApplication,
   createOrganizationInvitation,
@@ -82,6 +83,12 @@ organizationJoinRouter.get('/organizations/:organizationId/join-applications', a
   const query = parseContractQuery(OrganizationContracts.managedJoinApplications, req.query)
   sendContractData(res, OrganizationContracts.managedJoinApplications, await listJoinApplications(actor(req), numericParam(req.params.organizationId, '组织编号'), query))
 }))
+organizationJoinRouter.post('/organizations/:organizationId/join-applications/batch-approve', authenticate, endpoint(async (req, res) => {
+  const body = parseContractBody(OrganizationContracts.batchApproveJoinApplications, req.body || {})
+  sendContractData(res, OrganizationContracts.batchApproveJoinApplications,
+    await batchApproveJoinApplications(actor(req), numericParam(req.params.organizationId, '组织编号'), body.applicationIds))
+}))
+
 organizationJoinRouter.get('/organizations/:organizationId/join-applications/:id', authenticate, endpoint(async (req, res) => {
   res.json({ success: true, data: await getJoinApplication(actor(req), numericParam(req.params.organizationId, '组织编号'), numericParam(req.params.id, '申请编号')) })
 }))
