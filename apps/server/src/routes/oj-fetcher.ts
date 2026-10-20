@@ -16,6 +16,7 @@ import {
   createOjFetchJobs,
   deleteOjFetchJob,
   getOjPlatformConfig,
+  getOjFetcherSettings,
   listOjFetchJobs,
   OjFetcherAdminError,
   retryOjFetchJob,
@@ -53,6 +54,10 @@ function adminEndpoint(handler: (req: Request, res: Response) => Promise<unknown
 ojFetcherRouter.get('/platforms', (_req, res) => {
   res.json({ success: true, data: getSupportedPlatforms() })
 })
+
+ojFetcherRouter.get('/settings', ...adminOnly, adminEndpoint(async (_req, res) => {
+  return sendContractData(res, OjFetcherContracts.getSettings, getOjFetcherSettings())
+}))
 
 ojFetcherRouter.get('/platforms/:platform/config', ...superAdminOnly, adminEndpoint(async (req, res) => {
   return sendContractData(res, OjFetcherContracts.getPlatformConfig, await getOjPlatformConfig(req.params.platform))

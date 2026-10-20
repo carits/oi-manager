@@ -29,6 +29,9 @@ export const getOjPlatformConfig = (platform: string) =>
     `/api/oj-fetcher/platforms/${encodeURIComponent(platform)}/config`,
   )
 
+export const getOjFetcherSettings = () =>
+  apiClient.queryContract(OjFetcherContracts.getSettings, '/api/oj-fetcher/settings')
+
 export const updateOjPlatformConfig = (
   platform: string,
   cookies: Record<string, string>,

@@ -20,6 +20,7 @@ import {
   createOjFetchBatch,
   deleteOjFetchJob,
   getOjPlatformConfig,
+  getOjFetcherSettings,
   listOjFetchJobs,
   listPlatformManagedProblems,
   retryOjFetchJob,
@@ -80,6 +81,7 @@ export function PlatformProblemManagementPage() {
   const [problemIdsInput, setProblemIdsInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [fetchPlatform, setFetchPlatform] = useState('luogu')
+  const [maxBatchProblemIds, setMaxBatchProblemIds] = useState(200)
 
   // 公共题库
   const [publicProblems, setPublicProblems] = useState<Problem[]>([])
@@ -198,6 +200,10 @@ export function PlatformProblemManagementPage() {
   const handleSubmit = async () => {
     const ids = problemIdsInput.split(/[\n,\s]+/).map(s => s.trim()).filter(Boolean)
     if (ids.length === 0) { toast.warning('请输入题号'); return }
+    if (ids.length > maxBatchProblemIds) {
+      toast.warning('单次最多拉取 ' + maxBatchProblemIds + ' 道题，请分批提交')
+      return
+    }
     try {
       setSubmitting(true)
       const result = await createOjFetchBatch(fetchPlatform, ids)
@@ -271,6 +277,13 @@ export function PlatformProblemManagementPage() {
   }
 
   // ==================== Effects ====================
+
+  useEffect(() => {
+    if (activeTab !== 'fetch') return
+    void getOjFetcherSettings().then(settings => {
+      setMaxBatchProblemIds(settings.maxBatchProblemIds)
+    }).catch(() => undefined)
+  }, [activeTab])
 
   useEffect(() => {
     if (activeTab === 'fetch' && canManageCredentials) fetchConfig()
@@ -459,6 +472,7 @@ export function PlatformProblemManagementPage() {
               {/* 批量拉取 */}
               <div className={PLATFORM_COOKIE_FIELDS[fetchPlatform] && canManageCredentials ? unifiedStyles.batchFetchSeparated : undefined}>
                 <h3 className={unifiedStyles.u25}>批量拉取</h3>
+                <p className={unifiedStyles.u21}>单次最多拉取 {maxBatchProblemIds} 道题；上限可通过服务器配置项 OJ_FETCH_MAX_BATCH_PROBLEM_IDS 调整（允许范围 1～1000）。</p>
                 <Textarea value={problemIdsInput} onChange={(e) => setProblemIdsInput(e.target.value)}
                   placeholder="输入题号，每行一个或逗号分隔，例如：&#10;P1001&#10;P1002&#10;B2001"
                   className={unifiedStyles.u26} />

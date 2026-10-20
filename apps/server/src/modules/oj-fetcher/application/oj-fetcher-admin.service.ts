@@ -3,8 +3,21 @@ import { isKnownPlatform } from '../../../oj-adapters'
 import { parsePagination, paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
 
-const MAX_BATCH_PROBLEM_IDS = 200
+const DEFAULT_MAX_BATCH_PROBLEM_IDS = 200
+const ABSOLUTE_MAX_BATCH_PROBLEM_IDS = 1000
 const MAX_COOKIE_CONFIG_BYTES = 64 * 1024
+
+function getMaxBatchProblemIds() {
+  const configured = Number(process.env.OJ_FETCH_MAX_BATCH_PROBLEM_IDS)
+  if (!Number.isInteger(configured) || configured < 1 || configured > ABSOLUTE_MAX_BATCH_PROBLEM_IDS) {
+    return DEFAULT_MAX_BATCH_PROBLEM_IDS
+  }
+  return configured
+}
+
+export function getOjFetcherSettings() {
+  return { maxBatchProblemIds: getMaxBatchProblemIds() }
+}
 
 export class OjFetcherAdminError extends Error {
   constructor(public readonly statusCode: number, message: string) { super(message) }
@@ -71,8 +84,9 @@ export async function listOjFetchJobs(query: any) {
 export async function createOjFetchJobs(platform: unknown, problemIds: unknown) {
   if (typeof platform !== 'string' || !Array.isArray(problemIds) || !problemIds.length) fail(400, '缺少必要参数')
   requirePlatform(platform)
-  if (problemIds.length > MAX_BATCH_PROBLEM_IDS || problemIds.some(id => typeof id !== 'string')) {
-    fail(400, `题目数量不能超过 ${MAX_BATCH_PROBLEM_IDS}，且题号必须是字符串`)
+  const maxBatchProblemIds = getMaxBatchProblemIds()
+  if (problemIds.length > maxBatchProblemIds || problemIds.some(id => typeof id !== 'string')) {
+    fail(400, `题目数量不能超过 ${maxBatchProblemIds}，且题号必须是字符串`)
   }
   const uniqueIds = [...new Set((problemIds as string[]).map(id => id.trim()).filter(Boolean))]
   const existing = await prisma.ojFetchJob.findMany({

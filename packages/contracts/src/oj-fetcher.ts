@@ -46,6 +46,10 @@ export const OjPlatformConfigInputSchema = z.object({
   cookies: z.record(z.string(), z.string()),
 })
 
+export const OjFetcherSettingsSchema = z.object({
+  maxBatchProblemIds: z.number().int().positive(),
+})
+
 export const OjFetchBatchInputSchema = z.object({
   platform: z.string().min(1),
   // Cardinality and element business validation remain in the service so the
@@ -106,6 +110,12 @@ export const OjFetcherContracts = {
     method: 'GET',
     scope: 'platform',
     data: OjPlatformConfigSchema,
+  }),
+  getSettings: defineApiEndpoint({
+    key: 'oj-fetcher.settings.get',
+    method: 'GET',
+    scope: 'platform',
+    data: OjFetcherSettingsSchema,
   }),
   updatePlatformConfig: defineApiEndpoint({
     key: 'oj-fetcher.platform-config.update',
