@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import unifiedStyles from './page.unified.module.css'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Input, Select } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
+import { PageFrame } from '@/components/ui/PageFrame'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Section } from '@/components/ui/Section'
 import { useParams, useRouter } from 'next/navigation'
 import { RegionSelector } from '@/components/business/RegionSelector'
 import { useToast } from '@/components/ui/Toast'
@@ -204,278 +207,262 @@ export default function EditSchoolPage() {
   }
 
   return (
-    <>
-      <div className={unifiedStyles.u1}>
-        <main className={unifiedStyles.u2}>
-          <div className={unifiedStyles.u3}>
-            <Button variant="ghost"
-              onClick={() => router.push('/admin/schools')}
-              className={unifiedStyles.u4}
-            >
-              ← 返回学校列表
-            </Button>
+    <PageFrame className={unifiedStyles.page}>
+      <PageHeader title="编辑学校" breadcrumbs={[{ label: '学校管理', href: '/admin/schools' }, { label: '编辑学校' }]} />
+      <form onSubmit={handleSubmit} className={unifiedStyles.formGrid}>
+        {/* 学校信息 */}
+        <Section title="学校信息">
+
+
+          <div className={unifiedStyles.u8}>
+            <div>
+              <label className={unifiedStyles.u9}>学校名称 *</label>
+              <Input
+                aria-label="学校名称"
+                type="text"
+                value={formData.name}
+                onChange={(e) => updateField('name', e.target.value)}
+                required
+                className={unifiedStyles.u10}
+              />
+            </div>
+
+            <div className={unifiedStyles.u11}>
+              <div>
+                <label className={unifiedStyles.u9}>学校类型</label>
+                <Select aria-label="学校类型"
+                  value={formData.schoolType}
+                  onChange={(e) => updateField('schoolType', e.target.value)}
+                  className={unifiedStyles.u10}
+                >
+                  <option value="">请选择</option>
+                  <option value="小学">小学</option>
+                  <option value="初中">初中</option>
+                  <option value="高中">高中</option>
+                  <option value="小学+初中">小学+初中</option>
+                  <option value="初中+高中">初中+高中</option>
+                  <option value="小学+初中+高中">小学+初中+高中</option>
+                </Select>
+              </div>
+
+              <div>
+                <label className={unifiedStyles.u9}>学制</label>
+                <Select aria-label="学制"
+                  value={formData.educationSystem}
+                  onChange={(e) => updateField('educationSystem', e.target.value)}
+                  className={unifiedStyles.u10}
+                >
+                  <option value="6-3-3">6-3-3（小6初3高3）</option>
+                  <option value="5-4-3">5-4-3（小5初4高3）</option>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <label className={unifiedStyles.u9}>所属区域</label>
+              <RegionSelector
+                province={selectedProvince}
+                city={selectedCity}
+                district={selectedDistrict}
+                onProvinceChange={setSelectedProvince}
+                onCityChange={setSelectedCity}
+                onDistrictChange={setSelectedDistrict}
+              />
+            </div>
+          </div>
+        </Section>
+
+        {/* 联系方式 */}
+        <Section title="联系方式">
+
+
+          <div className={unifiedStyles.u11}>
+            <div>
+              <label className={unifiedStyles.u9}>联系人</label>
+              <Input
+                aria-label="联系人"
+                type="text"
+                value={formData.contactPerson}
+                onChange={(e) => updateField('contactPerson', e.target.value)}
+                className={unifiedStyles.u10}
+              />
+            </div>
+
+            <div>
+              <label className={unifiedStyles.u9}>联系电话</label>
+              <Input
+                aria-label="联系电话"
+                type="text"
+                value={formData.contactPhone}
+                onChange={(e) => updateField('contactPhone', e.target.value)}
+                className={unifiedStyles.u10}
+              />
+            </div>
+
+            <div className={unifiedStyles.u12}>
+              <label className={unifiedStyles.u9}>联系邮箱</label>
+              <Input
+                aria-label="联系邮箱"
+                type="email"
+                value={formData.contactEmail}
+                onChange={(e) => updateField('contactEmail', e.target.value)}
+                className={unifiedStyles.u10}
+              />
+            </div>
+          </div>
+        </Section>
+
+        {/* 负责人信息 */}
+        <Section title="学校负责人 *">
+          <div className={unifiedStyles.u13}>
+
+            {!showPrincipalForm && (
+              <Button variant="ghost"
+                type="button"
+                onClick={() => setShowPrincipalForm(true)}
+                className={unifiedStyles.u15}
+              >
+                + 创建新负责人账号
+              </Button>
+            )}
           </div>
 
-          <div className={unifiedStyles.u5}>
-            <h2 className={unifiedStyles.u6}>编辑学校</h2>
-
-            <form onSubmit={handleSubmit}>
-              {/* 学校信息 */}
-              <div className={unifiedStyles.u3}>
-                <h3 className={unifiedStyles.u7}>学校信息</h3>
-
-                <div className={unifiedStyles.u8}>
-                  <div>
-                    <label className={unifiedStyles.u9}>学校名称 *</label>
-                    <Input
-                      aria-label="学校名称"
-                      type="text"
-                      value={formData.name}
-                      onChange={(e) => updateField('name', e.target.value)}
-                      required
-                      className={unifiedStyles.u10}
-                    />
-                  </div>
-
-                  <div className={unifiedStyles.u11}>
-                    <div>
-                      <label className={unifiedStyles.u9}>学校类型</label>
-                      <Select aria-label="学校类型"
-                        value={formData.schoolType}
-                        onChange={(e) => updateField('schoolType', e.target.value)}
-                        className={unifiedStyles.u10}
-                      >
-                        <option value="">请选择</option>
-                        <option value="小学">小学</option>
-                        <option value="初中">初中</option>
-                        <option value="高中">高中</option>
-                        <option value="小学+初中">小学+初中</option>
-                        <option value="初中+高中">初中+高中</option>
-                        <option value="小学+初中+高中">小学+初中+高中</option>
-                      </Select>
-                    </div>
-
-                    <div>
-                      <label className={unifiedStyles.u9}>学制</label>
-                      <Select aria-label="学制"
-                        value={formData.educationSystem}
-                        onChange={(e) => updateField('educationSystem', e.target.value)}
-                        className={unifiedStyles.u10}
-                      >
-                        <option value="6-3-3">6-3-3（小6初3高3）</option>
-                        <option value="5-4-3">5-4-3（小5初4高3）</option>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={unifiedStyles.u9}>所属区域</label>
-                    <RegionSelector
-                      province={selectedProvince}
-                      city={selectedCity}
-                      district={selectedDistrict}
-                      onProvinceChange={setSelectedProvince}
-                      onCityChange={setSelectedCity}
-                      onDistrictChange={setSelectedDistrict}
-                    />
-                  </div>
+          {showPrincipalForm ? (
+            <div className={unifiedStyles.u16}>
+              <div className={unifiedStyles.u17}>
+                <div>
+                  <label className={unifiedStyles.u18}>负责人姓名 *</label>
+                  <Input
+                    aria-label="负责人姓名"
+                    type="text"
+                    value={principalData.teacherName}
+                    onChange={(e) => setPrincipalData({ ...principalData, teacherName: e.target.value })}
+                    placeholder="例如：张老师"
+                    className={unifiedStyles.u19}
+                  />
+                </div>
+                <div>
+                  <label className={unifiedStyles.u18}>职务/职称</label>
+                  <Input
+                    aria-label="负责人职务"
+                    type="text"
+                    value={principalData.teacherTitle}
+                    onChange={(e) => setPrincipalData({ ...principalData, teacherTitle: e.target.value })}
+                    placeholder="例如：校长"
+                    className={unifiedStyles.u19}
+                  />
+                </div>
+                <div>
+                  <label className={unifiedStyles.u18}>登录账号 *</label>
+                  <Input
+                    aria-label="负责人登录账号"
+                    type="text"
+                    value={principalData.username}
+                    onChange={(e) => setPrincipalData({ ...principalData, username: e.target.value })}
+                    placeholder="字母、数字、下划线"
+                    className={unifiedStyles.u19}
+                  />
+                </div>
+                <div>
+                  <label className={unifiedStyles.u18}>登录密码 *</label>
+                  <Input
+                    aria-label="负责人登录密码"
+                    type="password"
+                    value={principalData.password}
+                    onChange={(e) => setPrincipalData({ ...principalData, password: e.target.value })}
+                    placeholder="至少 8 位，不能与账号相同"
+                    className={unifiedStyles.u19}
+                  />
+                </div>
+                <div>
+                  <label className={unifiedStyles.u18}>邮箱</label>
+                  <Input
+                    aria-label="负责人邮箱"
+                    type="email"
+                    value={principalData.email}
+                    onChange={(e) => setPrincipalData({ ...principalData, email: e.target.value })}
+                    placeholder="可选"
+                    className={unifiedStyles.u19}
+                  />
+                </div>
+                <div>
+                  <label className={unifiedStyles.u18}>手机</label>
+                  <Input
+                    aria-label="负责人手机"
+                    type="text"
+                    value={principalData.phone}
+                    onChange={(e) => setPrincipalData({ ...principalData, phone: e.target.value })}
+                    placeholder="可选"
+                    className={unifiedStyles.u19}
+                  />
                 </div>
               </div>
-
-              {/* 联系方式 */}
-              <div className={unifiedStyles.u3}>
-                <h3 className={unifiedStyles.u7}>联系方式</h3>
-
-                <div className={unifiedStyles.u11}>
-                  <div>
-                    <label className={unifiedStyles.u9}>联系人</label>
-                    <Input
-                      aria-label="联系人"
-                      type="text"
-                      value={formData.contactPerson}
-                      onChange={(e) => updateField('contactPerson', e.target.value)}
-                      className={unifiedStyles.u10}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={unifiedStyles.u9}>联系电话</label>
-                    <Input
-                      aria-label="联系电话"
-                      type="text"
-                      value={formData.contactPhone}
-                      onChange={(e) => updateField('contactPhone', e.target.value)}
-                      className={unifiedStyles.u10}
-                    />
-                  </div>
-
-                  <div className={unifiedStyles.u12}>
-                    <label className={unifiedStyles.u9}>联系邮箱</label>
-                    <Input
-                      aria-label="联系邮箱"
-                      type="email"
-                      value={formData.contactEmail}
-                      onChange={(e) => updateField('contactEmail', e.target.value)}
-                      className={unifiedStyles.u10}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 负责人信息 */}
-              <div className={unifiedStyles.u3}>
-                <div className={unifiedStyles.u13}>
-                  <h3 className={unifiedStyles.u14}>学校负责人 *</h3>
-                  {!showPrincipalForm && (
-                    <Button variant="ghost"
-                      type="button"
-                      onClick={() => setShowPrincipalForm(true)}
-                      className={unifiedStyles.u15}
-                    >
-                      + 创建新负责人账号
-                    </Button>
-                  )}
-                </div>
-
-                {showPrincipalForm ? (
-                  <div className={unifiedStyles.u16}>
-                    <div className={unifiedStyles.u17}>
-                      <div>
-                        <label className={unifiedStyles.u18}>负责人姓名 *</label>
-                        <Input
-                          aria-label="负责人姓名"
-                          type="text"
-                          value={principalData.teacherName}
-                          onChange={(e) => setPrincipalData({ ...principalData, teacherName: e.target.value })}
-                          placeholder="例如：张老师"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                      <div>
-                        <label className={unifiedStyles.u18}>职务/职称</label>
-                        <Input
-                          aria-label="负责人职务"
-                          type="text"
-                          value={principalData.teacherTitle}
-                          onChange={(e) => setPrincipalData({ ...principalData, teacherTitle: e.target.value })}
-                          placeholder="例如：校长"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                      <div>
-                        <label className={unifiedStyles.u18}>登录账号 *</label>
-                        <Input
-                          aria-label="负责人登录账号"
-                          type="text"
-                          value={principalData.username}
-                          onChange={(e) => setPrincipalData({ ...principalData, username: e.target.value })}
-                          placeholder="字母、数字、下划线"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                      <div>
-                        <label className={unifiedStyles.u18}>登录密码 *</label>
-                        <Input
-                          aria-label="负责人登录密码"
-                          type="password"
-                          value={principalData.password}
-                          onChange={(e) => setPrincipalData({ ...principalData, password: e.target.value })}
-                          placeholder="至少 8 位，不能与账号相同"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                      <div>
-                        <label className={unifiedStyles.u18}>邮箱</label>
-                        <Input
-                          aria-label="负责人邮箱"
-                          type="email"
-                          value={principalData.email}
-                          onChange={(e) => setPrincipalData({ ...principalData, email: e.target.value })}
-                          placeholder="可选"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                      <div>
-                        <label className={unifiedStyles.u18}>手机</label>
-                        <Input
-                          aria-label="负责人手机"
-                          type="text"
-                          value={principalData.phone}
-                          onChange={(e) => setPrincipalData({ ...principalData, phone: e.target.value })}
-                          placeholder="可选"
-                          className={unifiedStyles.u19}
-                        />
-                      </div>
-                    </div>
-                    {principalError && (
-                      <p className={unifiedStyles.u20}>{principalError}</p>
-                    )}
-                    <div className={unifiedStyles.u21}>
-                      <Button variant="ghost"
-                        type="button"
-                        onClick={handleCreatePrincipal}
-                        disabled={principalSaving}
-                        className={unifiedStyles.u22}
-                      >
-                        {principalSaving ? '创建中...' : '确认创建'}
-                      </Button>
-                      <Button variant="ghost"
-                        type="button"
-                        onClick={() => { setShowPrincipalForm(false); setPrincipalError(''); }}
-                        className={unifiedStyles.u23}
-                      >
-                        取消
-                      </Button>
-                    </div>
-                    <p className={unifiedStyles.u24}>保存后将自动为该老师分配“负责人”角色，并绑定至本校</p>
-                  </div>
-                ) : (
-                  <div className={unifiedStyles.u25}>
-                    <label className={unifiedStyles.u26}>
-                      {principal ? `校长 (${principal.title || '校长'})` : '选择负责人'}
-                    </label>
-                    <Select aria-label="选择负责人"
-                      value={selectedTeacherId}
-                      onChange={(e) => setSelectedTeacherId(e.target.value)}
-                      className={unifiedStyles.u27}
-                    >
-                      <option value="">请选择负责人</option>
-                      {teachers.map((teacher) => (
-                        <option key={teacher.id} value={teacher.id}>
-                          {teacher.user?.username || '-'} - {teacher.name}
-                        </option>
-                      ))}
-                    </Select>
-                    {principal && (
-                      <p className={unifiedStyles.u28}>
-                        账号：{principal.user?.username || '-'}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className={unifiedStyles.u29}>
+              {principalError && (
+                <p className={unifiedStyles.u20}>{principalError}</p>
+              )}
+              <div className={unifiedStyles.u21}>
                 <Button variant="ghost"
-                  type="submit"
-                  disabled={saving}
-                  className={unifiedStyles.u30}
+                  type="button"
+                  onClick={handleCreatePrincipal}
+                  disabled={principalSaving}
+                  className={unifiedStyles.u22}
                 >
-                  {saving ? '保存中...' : '保存'}
+                  {principalSaving ? '创建中...' : '确认创建'}
                 </Button>
                 <Button variant="ghost"
                   type="button"
-                  onClick={() => router.push('/admin/schools')}
-                  className={unifiedStyles.u31}
+                  onClick={() => { setShowPrincipalForm(false); setPrincipalError(''); }}
+                  className={unifiedStyles.u23}
                 >
                   取消
                 </Button>
               </div>
-            </form>
-            {Number.isSafeInteger(Number(schoolId)) && <OrganizationBrandingSettings organizationId={Number(schoolId)} />}
-          </div>
-        </main>
-      </div>
-    </>
+              <p className={unifiedStyles.u24}>保存后将自动为该老师分配“负责人”角色，并绑定至本校</p>
+            </div>
+          ) : (
+            <div className={unifiedStyles.u25}>
+              <label className={unifiedStyles.u26}>
+                {principal ? `校长 (${principal.title || '校长'})` : '选择负责人'}
+              </label>
+              <Select aria-label="选择负责人"
+                value={selectedTeacherId}
+                onChange={(e) => setSelectedTeacherId(e.target.value)}
+                className={unifiedStyles.u27}
+              >
+                <option value="">请选择负责人</option>
+                {teachers.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>
+                    {teacher.user?.username || '-'} - {teacher.name}
+                  </option>
+                ))}
+              </Select>
+              {principal && (
+                <p className={unifiedStyles.u28}>
+                  账号：{principal.user?.username || '-'}
+                </p>
+              )}
+            </div>
+          )}
+        </Section>
+
+        <div className={unifiedStyles.u29}>
+          <Button variant="primary"
+            type="submit"
+            disabled={saving}
+
+          >
+            {saving ? '保存中...' : '保存'}
+          </Button>
+          <Button variant="ghost"
+            type="button"
+            onClick={() => router.push('/admin/schools')}
+
+          >
+            取消
+          </Button>
+        </div>
+      </form>
+      {Number.isSafeInteger(Number(schoolId)) && <Section><OrganizationBrandingSettings organizationId={Number(schoolId)} /></Section>}
+    </PageFrame>
   )
 }

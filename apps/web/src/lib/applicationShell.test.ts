@@ -23,6 +23,13 @@ describe('persistent application shell route contract', () => {
     expect(organizationUnavailableAffectsPath('/org/b/overview')).toBe(true)
     expect(organizationUnavailableAffectsPath('/personal', 'b')).toBe(false)
   })
+  it.each(['/admin/schools/new', '/admin/schools/42/edit', '/admin/schools/42/edit?from=list'])('学校多分区表单不进入窄列：%s', path => {
+    expect(pageLayoutForPath(path)).toBe('default')
+  })
+  it('短表单继续保持阅读宽度，不全局扩大所有创建页', () => {
+    expect(pageLayoutForPath('/personal/problem-lists/new')).toBe('form')
+    expect(pageLayoutForPath('/personal/teams/new')).toBe('form')
+  })
   it('resolves layout synchronously and does not mistake creation for a resource identifier', () => {
     expect(pageLayoutForPath('/org/a/training-sessions/b/design')).toBe('workbench')
     expect(pageLayoutForPath('/account/security')).toBe('form')

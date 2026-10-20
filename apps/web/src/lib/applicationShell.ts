@@ -21,6 +21,8 @@ export type PageLayout = 'default' | 'reading' | 'form' | 'workbench'
 /** The shell, not individual feature components, owns authenticated page widths. */
 export function pageLayoutForPath(pathname: string): PageLayout {
   const path = pathname.split('?')[0]
+  // 多分区学校表单使用应用标准宽度，不套用短表单的窄列。
+  if (/^\/admin\/schools\/(?:new|[^/]+\/edit)$/.test(path)) return 'default'
   if (/\/(?:new|create|edit)$/.test(path) || /^\/account\/(?:profile|security|platform-bindings)$/.test(path)) return 'form'
   if (/\/(?:training-sessions|submissions|problems)\/[^/]+(?:\/design)?$/.test(path)) return 'workbench'
   if (/\/(?:knowledge|blogs)\/[^/]+$/.test(path)) return 'reading'
