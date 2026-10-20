@@ -31,7 +31,7 @@ const platforms = [
   ['yukicoder', 'yukicoder'], ['vnoj', 'VNOJ'], ['tlx', 'TLX'], ['bzoj', 'BZOJ'],
   ['kilonova', 'Kilonova'], ['szkopul', 'Szkopuł'], ['csacademy', 'CSAcademy'],
   ['nowcoder', '牛客'], ['krsu', 'KRSU'], ['codefun', '代码源OJ'], ['dmoj', 'DMOJ'],
-  ['vijos', 'Vijos'], ['ybt', '信奥一本通'], ['other', '其他'],
+  ['vijos', 'Vijos'], ['ybt', '信奥一本通'],
 ] as const
 
 export type OjPlatformKey = (typeof platforms)[number][0]

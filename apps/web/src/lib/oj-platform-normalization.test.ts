@@ -26,7 +26,7 @@ describe('OJ names at the data boundary', () => {
   })
 
   it('rejects unregistered guesses without a default platform', () => {
-    for (const input of ['CF', '洛', '牛', '', '  ', 'unknown-platform']) {
+    for (const input of ['CF', '洛', '牛', '其他', 'other', '', '  ', 'unknown-platform']) {
       expect(normalizeOjPlatformKey(input)).toBeNull()
     }
     expect(getOjPlatform(null)).toBeUndefined()

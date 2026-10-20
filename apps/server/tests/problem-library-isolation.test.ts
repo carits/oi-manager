@@ -346,16 +346,16 @@ describe('学校私有题库隔离', () => {
     expect(schoolHistory.body.data.submissions.map((item: any) => item.id)).not.toContain(ambiguousLegacySubmission.id)
   })
 
-  it('平台题库按 Carits 与其他来源在数据库查询层分组', async () => {
+  it('平台题库统一展示所有已注册平台，并支持按具体平台筛选', async () => {
     const client = createAuthenticatedRequest(app, platformAdminToken)
     const carits = await client.post('/api/problems').send({
-      title: 'Carits 分组题',
+      title: 'Carits 统一题库题',
       platform: 'carits',
       status: 'published',
       statements: [{ format: 'markdown', language: 'zh', content: 'Carits 题面', isVisible: true }],
     })
     const codeforces = await client.post('/api/problems').send({
-      title: 'Codeforces 分组题',
+      title: 'Codeforces 统一题库题',
       status: 'published',
       platform: 'codeforces',
       problemId: 'GROUP-1000A',
@@ -363,7 +363,7 @@ describe('学校私有题库隔离', () => {
       statements: [{ format: 'markdown', language: 'zh', content: 'Codeforces 题面', isVisible: true }],
     })
     const luogu = await client.post('/api/problems').send({
-      title: '洛谷分组题',
+      title: '洛谷统一题库题',
       status: 'published',
       platform: 'luogu',
       problemId: 'GROUP-P1000',
@@ -375,39 +375,21 @@ describe('学校私有题库隔离', () => {
     expect(luogu.status).toBe(201)
 
     const viewer = createAuthenticatedRequest(app, tokenFor(ownerA, 'personal'))
-    const legacy = await viewer.get('/api/problems?library=platform&pageSize=100')
-    const caritsGroup = await viewer.get('/api/problems?library=platform&sourceGroup=carits&pageSize=100')
-    const externalGroup = await viewer.get('/api/problems?library=platform&sourceGroup=external&pageSize=100')
-    const luoguOnly = await viewer.get('/api/problems?library=platform&sourceGroup=external&platform=luogu&pageSize=100')
-    const externalSearch = await viewer.get('/api/problems?library=platform&sourceGroup=external&keyword=Codeforces&pageSize=100')
+    const allPlatforms = await viewer.get('/api/problems?library=platform&pageSize=100')
+    const caritsOnly = await viewer.get('/api/problems?library=platform&platform=carits&pageSize=100')
+    const luoguOnly = await viewer.get('/api/problems?library=platform&platform=luogu&pageSize=100')
+    const codeforcesSearch = await viewer.get('/api/problems?library=platform&keyword=Codeforces&pageSize=100')
 
     const idsOf = (response: { body: { data: { data: Array<{ id: string }> } } }) => response.body.data.data.map(item => item.id)
-    expect(idsOf(legacy)).toEqual(expect.arrayContaining([carits.body.data.id, codeforces.body.data.id, luogu.body.data.id]))
-    expect(idsOf(caritsGroup)).toContain(carits.body.data.id)
-    expect(idsOf(caritsGroup)).not.toContain(codeforces.body.data.id)
-    expect(idsOf(caritsGroup)).not.toContain(luogu.body.data.id)
-    expect(idsOf(externalGroup)).toEqual(expect.arrayContaining([codeforces.body.data.id, luogu.body.data.id]))
-    expect(idsOf(externalGroup)).not.toContain(carits.body.data.id)
+    expect(idsOf(allPlatforms)).toEqual(expect.arrayContaining([carits.body.data.id, codeforces.body.data.id, luogu.body.data.id]))
+    expect(idsOf(caritsOnly)).toContain(carits.body.data.id)
+    expect(idsOf(caritsOnly)).not.toContain(codeforces.body.data.id)
+    expect(idsOf(caritsOnly)).not.toContain(luogu.body.data.id)
     expect(idsOf(luoguOnly)).toContain(luogu.body.data.id)
     expect(idsOf(luoguOnly)).not.toContain(codeforces.body.data.id)
-    expect(idsOf(externalSearch)).toContain(codeforces.body.data.id)
-    expect(idsOf(externalSearch)).not.toContain(luogu.body.data.id)
-    expect(caritsGroup.body.data.total).toBe(caritsGroup.body.data.data.length)
-    expect(externalGroup.body.data.total).toBe(externalGroup.body.data.data.length)
-
-    for (const url of [
-      '/api/problems?library=platform&sourceGroup=unknown',
-      '/api/problems?library=platform&sourceGroup=carits&platform=luogu',
-      '/api/problems?library=platform&sourceGroup=external&platform=carits',
-    ]) {
-      const response = await viewer.get(url)
-      expect(response.status).toBe(400)
-      expect(response.body.code).toBe('INVALID_PROBLEM_SOURCE_GROUP')
-    }
-    const schoolGroup = await schoolARequest(ownerAToken)
-      .get('/api/problems?library=school&sourceGroup=carits')
-    expect(schoolGroup.status).toBe(400)
-    expect(schoolGroup.body.code).toBe('INVALID_PROBLEM_SOURCE_GROUP')
+    expect(idsOf(codeforcesSearch)).toContain(codeforces.body.data.id)
+    expect(codeforcesSearch.body.data.data.some((item: { id: string }) => item.id === luogu.body.data.id)).toBe(false)
+    expect(allPlatforms.body.data.total).toBeGreaterThanOrEqual(3)
   })
 
   it('附件、文件元数据、测试数据与 AI 操作沿用同一学校边界', async () => {
