@@ -457,21 +457,21 @@ describe('Team Operations', () => {
       const ownerA = await createTestUser({ organization: { role: 'teacher', organizationId: schoolA.organizationId! } })
       const ownerB = await createTestUser({ organization: { role: 'teacher', organizationId: schoolB.organizationId! } })
 
-      const membershipBId = crypto.randomUUID()
-      await prisma.organizationMembership.create({
+      const maxMembership = await prisma.organizationMembership.aggregate({ _max: { id: true } })
+      const membershipB = await prisma.organizationMembership.create({
         data: {
-          id: membershipBId,
+          id: (maxMembership._max.id ?? 0) + 1,
           organizationId: schoolB.organizationId!,
           userId: teacher.user.id,
           memberRole: 'teacher',
           relationType: 'employee',
           status: 'active',
           joinedAt: new Date(),
-          RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+          RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         },
       })
       await prisma.organizationTeacherProfile.create({
-        data: { id: crypto.randomUUID(), membershipId: membershipBId, name: '跨校教师', status: 'active' },
+        data: { id: crypto.randomUUID(), membershipId: membershipB.id, name: '跨校教师', status: 'active' },
       })
 
       const teamA = await createTestTeam({ organizationId: schoolA.organizationId!, ownerId: ownerA.user.id, ownerType: 'teacher', name: '学校A团队' })
@@ -492,7 +492,7 @@ describe('Team Operations', () => {
           userType: 'teacher',
           role: 'admin',
           status: 'pending',
-          invitedBy: ownerB.user.id,
+          invitedBy: String(ownerB.user.id),
           joinedAt: new Date(),
         },
       })

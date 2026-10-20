@@ -1348,7 +1348,7 @@ export async function promoteCapturedEvolvingFromQuality(params:{problemId:numbe
   const evaluation = snapshot.EvaluationJob
   const input = evaluation.inputSnapshot as any
   if (evaluation.problemId !== job.problemId || evaluation.status !== 'SUCCEEDED' || evaluation.verificationStatus !== 'complete' || (evaluation.verificationReport as any)?.outcome !== 'passed'
-    || input?.problemId !== job.problemId || input?.promotionJobId !== String(job.id) || input?.testSet?.slot !== 'EVOLVING'
+    || Number(input?.problemId) !== Number(job.problemId) || String(input?.promotionJobId) !== String(job.id) || input?.testSet?.slot !== 'EVOLVING'
     || input?.testSet?.graphHash !== job.evolvingGraphHash || input?.testSet?.fencingToken !== job.evolvingFencingToken
     || evaluation.judgeConfigHash !== sha256(captured.judgeConfig) || input?.testSet?.judgeConfigHash !== evaluation.judgeConfigHash
     || !captured.programs || Object.entries(captured.programs).some(([key,value]) => (input?.programs?.[key] ?? null) !== value)) {

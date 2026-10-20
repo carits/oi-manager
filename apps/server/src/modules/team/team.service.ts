@@ -457,7 +457,7 @@ export class TeamService {
       })
       if (existingTeams >= maxTeams) throw new Error('TEAM_LIMIT_EXCEEDED')
       const newTeam = await tx.team.create({
-        data: { id: dto.id, name: dto.name, description: dto.description, organizationId, scope, isPublic: dto.isPublic ?? true },
+        data: { name: dto.name, description: dto.description, organizationId, scope, isPublic: dto.isPublic ?? true },
         include: { Organization: { select: { id: true, name: true } } }
       })
       await tx.teamMember.create({
@@ -891,7 +891,6 @@ export class TeamService {
       // 记录审计日志
       await tx.teamOperationLog.create({
         data: {
-          id: crypto.randomUUID(),
           teamId: String(teamId),
           operatorId: String(callerId),
           operatorType: callerType,

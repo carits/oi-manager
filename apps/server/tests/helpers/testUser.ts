@@ -84,6 +84,8 @@ export async function createTestUser(options: CreateTestUserOptions = {}): Promi
     })
 
     const membershipId = membership.id
+    // Prisma 自增序列在测试清理时会重置，而本夹具使用稳定的数字 ID；同步序列，避免后续真实邀请/加入流程生成重复 ID。
+    await prisma.$executeRawUnsafe(`SELECT setval('"OrganizationMembership_id_seq"', COALESCE((SELECT MAX(id) FROM "OrganizationMembership"), 1), true)`)
     let teacherProfileId: string | undefined
     let studentProfileId: string | undefined
     if (organization.role === 'student') {

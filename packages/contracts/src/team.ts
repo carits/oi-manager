@@ -173,7 +173,7 @@ export const TeamContracts = {
   }),
   transfer: defineApiEndpoint({
     key: 'team.transfer', method: 'POST', scope: 'context', data: TeamActionSchema,
-    body: z.object({ newOwnerId: z.string().min(1), newOwnerType: TeamMemberTypeSchema }),
+    body: z.object({ newOwnerId: z.coerce.string().min(1), newOwnerType: TeamMemberTypeSchema }),
   }),
   leave: defineApiEndpoint({ key: 'team.leave', method: 'POST', scope: 'context', data: TeamActionSchema, body: EmptyBodySchema }),
   delete: defineApiEndpoint({ key: 'team.delete', method: 'DELETE', scope: 'context', data: TeamActionSchema }),
@@ -190,15 +190,15 @@ export const TeamContracts = {
   }),
   inviteMembers: defineApiEndpoint({
     key: 'team.members.invite', method: 'POST', scope: 'context',
-    data: z.object({ invited: z.array(z.string()), notFound: z.array(z.string()), notSameSchool: z.array(z.string()), alreadyMember: z.array(z.string()) }),
+    data: z.object({ invited: z.array(z.coerce.string()), notFound: z.array(z.coerce.string()), notSameSchool: z.array(z.coerce.string()), alreadyMember: z.array(z.coerce.string()) }),
     body: z.object({
-      members: z.array(z.object({ userId: z.string().min(1), userType: TeamMemberTypeSchema, role: TeamMemberRoleSchema.optional() })).max(50).optional(),
+      members: z.array(z.object({ userId: z.coerce.string().min(1), userType: TeamMemberTypeSchema, role: TeamMemberRoleSchema.optional() })).max(50).optional(),
       usernames: z.array(z.string().min(1)).max(50).optional(),
       role: TeamMemberRoleSchema.optional(),
     }).refine(value => Boolean(value.members?.length || value.usernames?.length), '必须提供 members 或 usernames'),
   }),
   removeMember: defineApiEndpoint({ key: 'team.members.remove', method: 'DELETE', scope: 'context', data: TeamActionSchema, query: z.object({ memberType: TeamMemberTypeSchema.optional() }) }),
-  setAdmin: defineApiEndpoint({ key: 'team.members.set-admin', method: 'POST', scope: 'context', data: TeamActionSchema, body: z.object({ memberId: z.string().min(1), memberType: TeamMemberTypeSchema.optional() }) }),
+  setAdmin: defineApiEndpoint({ key: 'team.members.set-admin', method: 'POST', scope: 'context', data: TeamActionSchema, body: z.object({ memberId: z.coerce.string().min(1), memberType: TeamMemberTypeSchema.optional() }) }),
   pendingInvites: defineApiEndpoint({ key: 'team.invites.pending', method: 'GET', scope: 'context', data: z.array(TeamPendingInviteSchema) }),
   cancelInvite: defineApiEndpoint({ key: 'team.invites.cancel', method: 'DELETE', scope: 'context', data: TeamActionSchema }),
   invitations: defineApiEndpoint({ key: 'team.invitations.mine', method: 'GET', scope: 'context', data: z.array(TeamInvitationSchema) }),
