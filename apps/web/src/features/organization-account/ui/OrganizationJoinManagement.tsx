@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import {
+  batchApproveOrganizationJoinApplications,
   createOrganizationInvitation,
   decideOrganizationJoinApplication,
   getOrganizationCampus,
@@ -85,28 +86,13 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
     if (!pendingItems.length || saving) return
     if (!window.confirm(`确认通过当前全部 ${pendingItems.length} 条待处理申请吗？通过后将立即创建学校成员关系。`)) return
     setSaving(true)
-    let approved = 0
-    let failed = 0
     try {
-      for (const item of pendingItems) {
-        try {
-          await decideOrganizationJoinApplication(organizationId, String(item.id), 'approve', {
-            relationType: item.requestedRelationType,
-            headTeacherMembershipId: null,
-            profile: item.requestedRole === 'student'
-              ? { name: item.realName, enrollmentYear: Number(item.profileData?.enrollmentYear) || null }
-              : { name: item.realName, title: String(item.profileData?.title || '') },
-            decisionMessage: '',
-            internalReviewNote: '',
-          })
-          approved += 1
-        } catch {
-          failed += 1
-        }
-      }
-      if (approved) toast.success(`已通过 ${approved} 条申请${failed ? `，另有 ${failed} 条未通过，请单独审核` : ''}`)
-      else toast.error('没有申请被通过，请检查失败原因')
+      const result = await batchApproveOrganizationJoinApplications(organizationId, pendingItems.map(item => Number(item.id)))
+      if (result.failed) toast.error(`已通过 ${result.approved} 条，另有 ${result.failed} 条未通过，请单独审核`)
+      else toast.success(`已通过全部 ${result.approved} 条申请`)
       await load()
+    } catch (error) {
+      toast.error(errorMessage(error, '一键审批失败'))
     } finally { setSaving(false) }
   }
 
