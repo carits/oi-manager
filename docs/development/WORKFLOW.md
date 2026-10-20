@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-08
+last_verified: 2026-10-20
 source_of_truth: AGENTS.md, package.json and workspace package manifests
 ---
 
@@ -16,6 +16,10 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 第一方目录规则只能通过适用范围内的 `AGENTS.md` 补充，不再维护第二份工具专属规则文件。
 
 组织品牌 Feature 的文档归属已登记到 `docs/documentation-ownership.json`，唯一领域主文档是 `docs/architecture/modules/ORGANIZATION.md`。新增入口或素材字段时，同时核对认证上下文、文件生命周期、API 契约和变更记录，不能只修改页面品牌图。
+
+## 域名部署工具归属
+
+域名编排、证书渲染、续期及其定向测试归部署领域，唯一主文档为 [DEPLOYMENT](../operations/DEPLOYMENT.md#每台服务器的域名自动配置)。修改后执行 `pnpm domain:test`、`pnpm tls:verify` 和受影响脚本语法检查；若改变 Web 构建或提升流程，再验证候选构建。模拟命令通过不等于真实服务器证书、续期或部署通过，禁止把开发机检查记录写成公网发布证据。
 
 ## 运行身份脚本归属
 

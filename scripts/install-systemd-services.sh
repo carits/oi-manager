@@ -1,17 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager-response-refactor}"
+ROOT_DIR="${OI_MANAGER_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+ROOT_DIR="$(realpath -e "$ROOT_DIR")"
+[[ "$ROOT_DIR" =~ ^/(data|opt|srv)/[A-Za-z0-9/_-]+$ ]] || { echo "部署目录必须位于 /data、/opt 或 /srv 的独立项目目录" >&2; exit 1; }
+export OI_MANAGER_ROOT="$ROOT_DIR"
 UNIT_DIR="$ROOT_DIR/deploy/systemd"
+DOMAIN="${OI_MANAGER_DOMAIN:-}"
+while (($#)); do
+  case "$1" in
+    --domain) DOMAIN="${2:?请提供域名}"; shift 2 ;;
+    *) echo "未知参数：$1" >&2; exit 2 ;;
+  esac
+done
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root (for example: sudo $0)." >&2
   exit 1
 fi
 
+# 在修改任何服务前校验域名，避免无效参数留下半安装状态。
+if [[ -n "$DOMAIN" ]]; then
+  DOMAIN="$(node --input-type=module -e 'const { normalizeDomain } = await import(process.argv[1]); console.log(normalizeDomain(process.argv[2]))' "$ROOT_DIR/scripts/configure-domain.mjs" "$DOMAIN")"
+fi
+
+UNIT_TMP="$(mktemp)"
+trap 'rm -f "$UNIT_TMP"' EXIT
 for unit in oi-manager-server.service oi-manager-server@.service oi-manager-api-router.service oi-manager-worker.service oi-manager-executor@.service oi-manager-web.service; do
   test -f "$UNIT_DIR/$unit" || { echo "Missing unit: $UNIT_DIR/$unit" >&2; exit 1; }
-  install -o root -g root -m 0644 "$UNIT_DIR/$unit" "/etc/systemd/system/$unit"
+  sed "s|/data/oi-manager-response-refactor|$ROOT_DIR|g" "$UNIT_DIR/$unit" > "$UNIT_TMP"
+  install -o root -g root -m 0644 "$UNIT_TMP" "/etc/systemd/system/$unit"
 done
 
 systemctl daemon-reload
@@ -50,6 +68,12 @@ fi
 systemctl disable --now oi-manager-server.service 2>/dev/null || true
 systemctl restart oi-manager-web.service
 bash "$ROOT_DIR/scripts/install-operation-timers.sh"
+
+if [[ -n "$DOMAIN" ]]; then
+  node "$ROOT_DIR/scripts/configure-domain.mjs" --domain "$DOMAIN"
+elif [[ -f /etc/oi-manager/domain.json ]]; then
+  node "$ROOT_DIR/scripts/configure-domain.mjs"
+fi
 
 echo "Installed OI Manager systemd services; active API slot: ${ACTIVE}."
 systemctl --no-pager --full status oi-manager-api-router.service "oi-manager-server@${ACTIVE}.service" oi-manager-worker.service oi-manager-executor@1.service oi-manager-web.service

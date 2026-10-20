@@ -1,9 +1,15 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-08
+last_verified: 2026-10-20
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
+
+## 域名部署定向验证
+
+`pnpm domain:test` 在独立临时目录中模拟 DNS、Certbot、systemd 和公网响应，不触碰系统配置或业务数据库。覆盖首次配置、幂等复用、错误运行目录、配置冲突、失效 DNS、续期/申请/探针失败及配置回退。`pnpm tls:verify` 生成隔离自签名证书，以真实 OpenSSL 和 Nginx 验证主机名、密钥、短期 HSTS 与配置语法，不监听公网端口，也不申请真实证书。
+
+变更部署脚本后执行 `bash -n`；变更 Web 构建配置后串行运行候选生产构建。真实服务器验收另按[部署手册](../operations/DEPLOYMENT.md#每台服务器的域名自动配置)执行，不得用模拟成功代替真实证书机构续期演练或登录闭环。
 
 ## Server 数据库隔离
 

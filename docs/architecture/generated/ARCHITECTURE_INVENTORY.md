@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 527 |
+| Referenced environment keys | 532 |
 
 ## HTTP 适配器归属
 
@@ -595,6 +595,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `HOME`
 - `HOOK`
 - `HOST_LABEL`
+- `HSTS_MAX_AGE`
 - `I`
 - `INCIDENT_ASSET_DIR`
 - `INCIDENT_BACKUP_DIR`
@@ -669,6 +670,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `MESSAGE`
 - `METRICS_CHECK`
 - `METRICS_SNAPSHOT_PATH`
+- `MIN_VALID_SECONDS`
 - `MODE`
 - `MONITOR_ALERT_ALLOW_HTTP`
 - `MONITOR_ALERT_CAPTURE_FILE`
@@ -744,6 +746,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_CANDIDATE_LIMITS`
 - `OI_DATA_ROOT`
 - `OI_DEPENDENCY_WAIT_SECONDS`
+- `OI_MANAGER_DOMAIN`
 - `OI_MANAGER_ROOT`
 - `OI_ORG`
 - `OI_SOURCE_ROOT`
@@ -793,6 +796,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `REMOTE_ARCHIVE_DB_CONTAINER`
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
+- `RENEWAL_TIMER`
 - `REPORT_DIR`
 - `REQUESTS`
 - `REQUIRED_NODE_ENV`
@@ -906,6 +910,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TRUSTED`
 - `UNIT`
 - `UNIT_DIR`
+- `UNIT_TMP`
 - `UPLOADS_DIR`
 - `UPLOAD_COMMAND`
 - `USE_SYSTEMD`

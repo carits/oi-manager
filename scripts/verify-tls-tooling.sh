@@ -50,4 +50,14 @@ if "$ROOT_DIR/scripts/render-tls-config.sh" \
   exit 1
 fi
 
-echo "TLS tooling verification passed"
+grep -q 'max-age=300' "$SITE"
+if grep -q 'includeSubDomains' "$SITE"; then echo "首次配置不应开启全部子域 HSTS" >&2; exit 1; fi
+for invalid_domain in other.example.com child.tls-test.example.com; do
+  if "$ROOT_DIR/scripts/render-tls-config.sh" --domain "$invalid_domain" --certificate "$CERT" --private-key "$KEY" --output "$TMP_DIR/wrong-domain.conf" >/dev/null 2>&1; then
+    echo "不匹配的证书主机名被接受" >&2; exit 1
+  fi
+done
+if "$ROOT_DIR/scripts/render-tls-config.sh" --domain "$DOMAIN" --certificate "$CERT" --private-key "$KEY" --hsts-max-age '300;bad' --output "$TMP_DIR/invalid-age.conf" >/dev/null 2>&1; then
+  echo "非法 HSTS 参数被接受" >&2; exit 1
+fi
+echo "TLS 工具校验通过：配置语法、证书主机名、密钥及安全默认值"

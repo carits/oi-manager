@@ -20,8 +20,13 @@ set -eu
 HOOK
 chown root:root "${HOOK}"
 chmod 0755 "${HOOK}"
-systemctl enable --now certbot.timer
-systemctl is-enabled --quiet certbot.timer
-systemctl is-active --quiet certbot.timer
+RENEWAL_TIMER=""
+for candidate in certbot.timer certbot-renew.timer; do
+  if systemctl cat "$candidate" >/dev/null 2>&1; then RENEWAL_TIMER="$candidate"; break; fi
+done
+[[ -n "$RENEWAL_TIMER" ]] || { echo "未发现发行版证书续期定时器" >&2; exit 1; }
+systemctl enable --now "$RENEWAL_TIMER"
+systemctl is-enabled --quiet "$RENEWAL_TIMER"
+systemctl is-active --quiet "$RENEWAL_TIMER"
 echo "证书续期定时器已启用，部署钩子已安装：${HOOK}"
 certbot certificates

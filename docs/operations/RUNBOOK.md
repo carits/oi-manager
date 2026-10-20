@@ -1,12 +1,18 @@
 ---
 status: current
 audience: operations, development
-last_verified: 2026-10-01
+last_verified: 2026-10-20
 source_of_truth: scripts, deploy/systemd/*.service, docker-compose.yml, runtime health endpoints, economy-loop migration and scheduler services
 
 ---
 
 > 本手册面向当前开发/生产运维。TestSet 已取消历史 Revision：每道题最多有 Stable 与 Evolving 两个当前数据槽；文中“槽”均指当前数据，不代表可恢复的历史版本。
+
+## 域名入口核验
+
+首次及重复部署的域名、证书、续期、安全 Cookie 和配置回退，统一按[部署手册](DEPLOYMENT.md#每台服务器的域名自动配置)执行。外部配置只需 DNS，但必须已有服务器授权与开放的 80/443 入口。不要在业务代码中硬编码公开 IP，也不要从其他服务器复制证书或成功状态。
+
+在实际部署目录执行 `sudo node scripts/configure-domain.mjs --verify`。失败时先核对 DNS、服务运行目录和 Nginx 实际生效站点；域名跳 IP、证书不匹配或无 Secure Cookie 均不算通过。工具报告回退不完整时，按其备份清单恢复配置并重新验证，不操作业务数据库。
 
 ## 自动数据库备份
 

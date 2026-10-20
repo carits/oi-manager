@@ -3,6 +3,8 @@ set -Eeuo pipefail
 umask 077
 
 ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager-response-refactor}"
+ROOT_DIR="$(realpath -e "$ROOT_DIR")"
+[[ "$ROOT_DIR" =~ ^/(data|opt|srv)/[A-Za-z0-9/_-]+$ ]] || { echo "运维任务目录必须是独立项目目录" >&2; exit 2; }
 UNIT_DIR="$ROOT_DIR/deploy/systemd"
 SERVICE_USER="${OPERATIONS_SERVICE_USER:-ecs-user}"
 SERVICE_GROUP="${OPERATIONS_SERVICE_GROUP:-ecs-user}"
@@ -68,10 +70,15 @@ if [[ "$ENABLE_LOG_ARCHIVE" == 1 ]]; then
   enabled_timers+=(oi-manager-log-archive.timer)
 fi
 
+# 运维任务必须使用本次部署目录，不能继续运行旧目录的备份或监控脚本。
+UNIT_TMP="$(mktemp)"
+trap 'rm -f "$UNIT_TMP"' EXIT
 installed_units=()
 for unit in "${required_units[@]}"; do
   target="/etc/systemd/system/$unit"
-  install -o root -g root -m 0644 "$UNIT_DIR/$unit" "$target"
+  sed -e "s|/data/oi-manager-response-refactor|$ROOT_DIR|g" \
+    -e "/^\\[Service\\]$/a Environment=OI_MANAGER_ROOT=$ROOT_DIR" "$UNIT_DIR/$unit" > "$UNIT_TMP"
+  install -o root -g root -m 0644 "$UNIT_TMP" "$target"
   installed_units+=("$target")
 done
 systemd-analyze verify "${installed_units[@]}"

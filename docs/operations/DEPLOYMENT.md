@@ -1,11 +1,75 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-10-08
+last_verified: 2026-10-20
 source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
 # 部署与回滚
+
+## 每台服务器的域名自动配置
+
+### 背景与边界
+
+域名、证书和公开地址属于每台服务器的部署配置，不应写死在业务代码或构建产物中。学校分享链接沿用浏览器当前来源；反向代理必须保留域名和协议，否则会出现“用域名访问却跳回 IP”的问题。只在一台机器上修改域名不能修正另一台机器的入口。
+
+外部只需将域名的 A 记录及实际使用的 AAAA 记录指向部署服务器；不需要 DNS API 密钥或手工签发证书。前提是该服务器可从公网访问 80/443、允许出站访问证书服务，且部署者已有 root 权限。云安全组、DNS 所有权和服务器 SSH 授权不能由仓库脚本绕过；未开放的端口仍需所有者放行。
+
+本入口在现有应用部署之上配置域名，不负责创建数据库、Judge 节点或用户。应用依赖、构建、服务账号 `ecs-user` 和正常的单机 API/Web 服务需先具备；不支持通配符域名、CDN 代理验证或同机多个独立 OI Manager 实例。
+
+### 首次配置与后续发布
+
+在实际部署仓库目录内执行：
+
+```bash
+# 已安装的服务：先做只读检查，再配置域名
+node scripts/configure-domain.mjs --domain carits.space --check
+sudo node scripts/configure-domain.mjs --domain carits.space
+
+# 与现有 systemd 安装流程一起执行时，仅首次提供域名
+sudo bash scripts/install-systemd-services.sh --domain carits.space
+
+# 后续安装复用本机配置；部署目录须保持一致
+sudo bash scripts/install-systemd-services.sh
+sudo node scripts/configure-domain.mjs --verify
+```
+
+更换域名时先将新域名解析到同一服务器，再执行 `sudo node scripts/configure-domain.mjs --domain 新域名`。工具重新验证新域名、申请证书并替换公开来源，成功后后续部署沿用新域名；失败则恢复原域名配置。不创建旧域名别名或跳转，不删除旧证书，也不改学校或其他业务数据。切换期间可能短暂重载入口与应用，需安排维护窗口；原域名证书可在确认不再使用后另行处理。
+
+两种首次入口任选其一，不必重复安装。可用 `--email 运维邮箱` 登记证书通知邮箱；省略时接受证书机构条款但不登记邮箱。域名会正规化后保存到本机，不写回 Git。安装器按当前项目路径生成应用和运维单元，域名配置器在写入前核对 Web、API Router、活动 API 的运行目录与活动槽。
+
+缺少活动指针、跨目录服务或属于其他项目的域名状态都会拒绝继续；不得复制 `.run/api-active-upstream` 或手工伪造状态来绕过检查。部署目录变更需要单独核对服务与制品身份，不属于“自动复用域名”的路径。已有其他文件管理同一域名时也会拒绝接管，需先人工确认站点所有权。
+
+`pnpm preview:build` 强制浏览器 API 使用同源相对地址，不把 IP 或域名编进浏览器请求。首次切换前，已包含绝对 API 地址的旧 Web 制品必须重建并按既有流程提升；仅修改运行环境无法改写已编译的浏览器代码。后续 Web 提升在已有本机域名配置时追加公网检查，失败仍进入既有制品回退分支。
+
+### 自动执行的事项
+
+1. 校验域名、所有 DNS 地址及服务目录；检查配置所有权并取得单机排他锁。
+2. 缺少 Nginx 或 Certbot 时仅通过发行版 apt/dnf 安装必要包，不升级系统。
+3. 备份本工具影响的配置；建立 HTTP 验证目录，并对每个 A/AAAA 地址检查随机验证内容。
+4. 使用 Certbot webroot 申请或复用证书，校验证书域名、剩余有效期和密钥匹配；验证配置后安装精确域名站点。
+5. 设置同源 CORS、CSRF 来源、服务端公开地址和 Secure Cookie，通过既有 API 蓝绿入口加载环境，重启相关 Executor 和 Web。
+6. 启用发行版证书续期定时器及 Nginx 重载钩子；首次域名配置执行续期演练。
+7. 使用系统信任链验证公网 HTTPS，检查 HTTP 精确跳转回该域名、登录页、API 健康、认证验证码与安全 Cookie；通过后才记录成功状态。
+
+登录探针验证登录页面和验证码接口，不等于真实账号登录验收。脚本不创建账号，不迁移或修改业务数据库。正常续期由 Certbot 定时器负责，重复配置同域名不临时撤下 HTTPS，安全环境未变化时不重复重启应用。
+
+### 配置、回退与验收证据
+
+| 本机路径 | 用途 |
+|---|---|
+| `/etc/oi-manager/domain.json` | 域名、部署目录与最近验证时间，权限 0600 |
+| `/etc/oi-manager/public-domain.env` | 公开来源、安全 Cookie 和回环后端配置，权限 0600 |
+| `/etc/nginx/conf.d/oi-manager-domain.conf` | 本工具唯一管理的站点 |
+| `/etc/systemd/system/oi-manager-*.service.d/zz-oi-public-domain.conf` | 相关应用单元的环境覆盖；模板单元亦适用 |
+| `/etc/letsencrypt/live/oi-manager-域名/` | Certbot 管理的证书，不进入仓库 |
+| `/var/backups/oi-manager-domain/` | 每次配置备份、权限及原路径清单，目录仅 root 可读 |
+
+HTTP 使用 308，目标固定为本次域名，不使用可能带 IP 的入口 Host。初次 HSTS 只设 300 秒，不启用子域覆盖或预加载；CSP 沿用既有发布策略，不在此入口自动切为强制模式。稳定观察后提升 HSTS 或 CSP 仍需单独安全验收。
+
+申请、续期演练或公网探针失败时恢复本轮配置，并重新加载旧应用环境和 Nginx；错误中提供备份位置及未成功的恢复项。回退范围仅为配置，不自动回滚代码、数据库、已安装软件、证书机构账户或已签发证书。首次开启的系统服务/定时器可能保留；恢复失败时按备份清单核对文件与服务，不能把失败当作已上线。
+
+开发验证使用隔离临时目录及模拟外部命令，另用真实 OpenSSL/Nginx 验证配置语法。这些证据不能替代目标服务器上的真实证书申请、续期演练和账号登录。每台服务器需分别记录验证结果；本机状态文件不代表其他服务器已完成部署。
 
 ## 启动时运行身份
 
@@ -24,7 +88,7 @@ systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。�
 
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。
 
-正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
+HTTPS 与续期状态必须按目标服务器分别验收，不能将历史主机的结果视为当前主机已完成。每台机器的自动配置与安全边界见本页“每台服务器的域名自动配置”；早期切换记录保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
 
 ## 浏览器故障接入监控平台
 
@@ -174,7 +238,7 @@ BASE_URL=http://127.0.0.1:3002 SESSION_TOKEN='<short-lived token>' pnpm judge:wo
 
 ## 当前线上说明
 
-正式入口为 `https://www.carits.top`，HTTP 自动跳转 HTTPS，HSTS 已生效；Secure Cookie 与 CSP 尚未完成。部署完成不能只凭构建成功判断，必须核对候选与正式 BUILD_ID、API readiness、Router 指针、Judge 注册和外部 HTTPS 探针。真实外部告警、异机日志或备份等需要所有者资源的事项，只有取得实际送达或恢复证据后才能标记完成。
+不在通用手册中指定全局固定域名；实际入口以目标服务器的本机域名配置及公网探针为准。部署完成不能只凭构建成功判断，必须核对候选与正式 BUILD_ID、API readiness、Router 指针、Judge 注册和外部 HTTPS 探针。真实外部告警、异机日志或备份等需要所有者资源的事项，只有取得实际送达或恢复证据后才能标记完成。
 
 ## Judge 独立发布
 

@@ -51,6 +51,12 @@ run_chat_probe() {
   )
 }
 
+verify_public_domain() {
+  if [[ "$USE_SYSTEMD" == "true" && -f /etc/oi-manager/domain.json ]]; then
+    node "$ROOT_DIR/scripts/configure-domain.mjs" --verify
+  fi
+}
+
 test -f "$CANDIDATE_DIR/BUILD_ID"
 
 wait_for_preview() {
@@ -115,7 +121,8 @@ mv "$CANDIDATE_DIR" "$CURRENT_DIR"
 
 if ! start_published_preview ||
   ! wait_for_preview http://127.0.0.1:3000/login "$(cat "$CURRENT_DIR/BUILD_ID")" ||
-  ! run_chat_probe http://127.0.0.1:3000 "$(cat "$CURRENT_DIR/BUILD_ID")"; then
+  ! run_chat_probe http://127.0.0.1:3000 "$(cat "$CURRENT_DIR/BUILD_ID")" ||
+  ! verify_public_domain; then
   stop_published_preview || true
   current_path="$(readlink -f "$CURRENT_DIR")"
   expected_current_path="$(readlink -f "$WEB_DIR")/.next-current"
