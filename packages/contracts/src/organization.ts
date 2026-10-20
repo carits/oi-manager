@@ -178,12 +178,18 @@ const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
   schoolType: z.string().optional(), educationSystem: z.string().default('6-3-3'),
 })
 
+const JoinApplicationProfileDataSchema = z.preprocess(
+  value => value && typeof value === 'object' && !Array.isArray(value) ? value : null,
+  z.record(z.string(), z.unknown()).nullable(),
+)
+
 export const OrganizationManagedJoinApplicationSchema = z.object({
-  id: NumericIdSchema,
+  // 历史申请中的 JSON 资料可能为空或是旧格式；解析时归一化为空对象，不能让整页列表因一条脏记录失败。
+  id: z.coerce.number().int().positive(),
   realName: z.string(),
   requestedRole: z.enum(['student', 'teacher']),
   requestedRelationType: z.string(),
-  profileData: z.record(z.string(), z.unknown()).nullable().optional(),
+  profileData: JoinApplicationProfileDataSchema.optional(),
   message: z.string().nullable().optional(),
   status: z.string(),
   createdAt: DateTimeWireSchema,
