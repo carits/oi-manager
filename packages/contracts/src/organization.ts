@@ -4,7 +4,7 @@ import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './
 const NullableTextSchema = z.string().nullable()
 const NumericIdSchema = z.number().int().positive()
 
-export const OrganizationJoinPolicySchema = z.enum(['invite_only', 'approval', 'closed'])
+export const OrganizationJoinPolicySchema = z.enum(['open', 'invite_only', 'closed'])
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),
@@ -453,7 +453,7 @@ export const OrganizationContracts = {
       realName: z.string().trim().min(1).max(80).optional(),
     }).strict(),
     data: z.object({ invitations: z.array(z.object({
-      id: NumericIdSchema, code: z.string().min(20), expiresAt: z.string().datetime(),
+      id: NumericIdSchema, code: z.string().min(20), url: z.string().min(1), expiresAt: z.string().datetime(),
       memberRole: z.enum(['student', 'teacher']),
     })) }),
   }),

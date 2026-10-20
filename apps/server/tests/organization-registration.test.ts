@@ -18,7 +18,7 @@ async function resetSequences() {
   await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"OrganizationMembership"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "OrganizationMembership"))`)
 }
 
-async function school(joinPolicy: 'invite_only' | 'approval' = 'invite_only') {
+async function school(joinPolicy: 'invite_only' | 'open' = 'invite_only') {
   await prisma.organization.create({ data: { id: schoolId, name: '注册测试学校', type: 'school', status: 'active', joinPolicy } })
   await prisma.user.create({ data: { id: principalId, username: 'registration-principal', passwordHash: 'not-used', role: 'user', status: 'active' } })
   await prisma.organizationMembership.create({ data: {
@@ -355,20 +355,20 @@ describe('组织接入与统一注册', () => {
     expect(authenticated.status).toBe(200)
   })
 
-  it('审核制注册只创建待审核申请，恢复码可一次性重设密码', async () => {
-    await school('approval')
+  it('开放注册直接创建学校成员，恢复码可一次性重设密码', async () => {
+    await school('open')
     const agent = request.agent(app)
     const captcha = await accessibleCaptcha(agent, 'register', slug)
     const registered = await agent.post('/api/auth/register').send({
       username: 'school_applicant', password: 'password123', captcha,
       context: { kind: 'organization', slug, join: {
-        mode: 'approval', realName: '申请学员', requestedRole: 'student',
+        mode: 'open', realName: '注册学员', requestedRole: 'student',
       } },
     })
     expect(registered.status).toBe(200)
     const userId = registered.body.data.userId
-    expect(await prisma.organizationMembership.count({ where: { organizationId: schoolId, userId } })).toBe(0)
-    expect(await prisma.organizationJoinApplication.count({ where: { organizationId: schoolId, userId, status: 'pending' } })).toBe(1)
+    expect(await prisma.organizationMembership.count({ where: { organizationId: schoolId, userId, status: 'active' } })).toBe(1)
+    expect(await prisma.organizationJoinApplication.count({ where: { organizationId: schoolId, userId } })).toBe(0)
 
     const recovery = await accessibleCaptcha(agent, 'recovery')
     const changed = await agent.post('/api/auth/recovery').send({

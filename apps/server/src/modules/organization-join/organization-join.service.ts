@@ -28,6 +28,7 @@ function error(status: number, code: string, message: string): never {
 const text = (value: unknown, max = 500) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 const profileData = (value: unknown): Prisma.InputJsonValue | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonValue : undefined
 const isGlobal = (role: string) => role === 'super_admin' || role === 'platform_admin'
+const normalizedJoinPolicy = (value: string) => value === 'approval' ? 'open' : value
 const relationForRole = (role: string, value: unknown) => {
   const requested = text(value, 32)
   if (role === 'student') return requested === 'preselected' ? 'preselected' : 'enrolled'
@@ -91,7 +92,7 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
   return { items: items.map(item => ({
     id: item.id, name: item.name, shortName: item.School?.shortName || null, type: item.type,
     region: item.School?.region || null, schoolType: item.School?.schoolType || null,
-    schoolNature: item.School?.schoolNature || null, joinPolicy: item.joinPolicy,
+    schoolNature: item.School?.schoolNature || null, joinPolicy: normalizedJoinPolicy(item.joinPolicy) as 'open' | 'invite_only' | 'closed',
     relationship: item.Membership[0] ? { type: 'membership', ...item.Membership[0] }
       : item.JoinApplications[0] ? { type: 'application', ...item.JoinApplications[0] }
       : item.Invitations[0] ? { type: 'invitation', ...item.Invitations[0] }
@@ -113,40 +114,11 @@ export async function listMyOrganizations(actor: JoinActor) {
 export async function createJoinApplication(actor: JoinActor, body: Record<string, unknown>) {
   requirePersonalActor(actor)
   const organizationId = Number(body.organizationId)
-  const requestedRole = text(body.requestedRole, 20)
   const realName = text(body.realName, 80)
-  if (!Number.isInteger(organizationId) || organizationId < 1 || !realName) error(422, 'JOIN_APPLICATION_INVALID', 'select school and name')
-  const requestedRelationType = relationForRole(requestedRole, body.requestedRelationType ?? body.relationType)
-  const recentCount = await prisma.organizationJoinApplication.count({ where: { userId: actor.userId, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } } })
-  if (recentCount >= 10) error(429, 'JOIN_APPLICATION_RATE_LIMITED', '今日申请次数已达上限')
-  const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: 'verified' } } } })
+  if (!Number.isInteger(organizationId) || organizationId < 1 || !realName) error(422, 'JOIN_APPLICATION_INVALID', '请选择学校并填写真实姓名')
+  const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: 'verified' } } }, select: { id: true } })
   if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '学校不存在')
-  if (organization.joinPolicy !== 'approval') error(409, 'ORGANIZATION_JOIN_CLOSED', organization.joinPolicy === 'invite_only' ? '该学校仅支持邀请加入' : '该学校暂不接受加入申请')
-  const membership = await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: actor.userId } } })
-  if (membership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '你已经是该学校成员')
-  if (membership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '你在该学校的成员身份已停用，请联系学校负责人')
-  const invitation = await prisma.organizationInvitation.findFirst({ where: { organizationId, userId: actor.userId, status: 'pending' } })
-  if (invitation) error(409, 'ORGANIZATION_INVITATION_PENDING', '该学校已邀请你加入，请先处理邀请')
-  const existing = await prisma.organizationJoinApplication.findFirst({ where: { organizationId, userId: actor.userId, status: 'pending' } })
-  if (existing) error(409, 'JOIN_APPLICATION_EXISTS', '你已有一条等待审核的申请')
-  const recipientCapability = requestedRole === 'teacher' ? 'membership.manage.teachers' : 'membership.manage.students'
-  const recipients = (await resolveOrganizationAuthorizationsForOrganization(organizationId))
-    .filter(item => item.capabilities.has(recipientCapability))
-  return prisma.$transaction(async tx => {
-    const application = await tx.organizationJoinApplication.create({ data: {
-      organizationId, userId: actor.userId, requestedRole, requestedRelationType,
-      realName, profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
-    } })
-    for (const recipient of recipients) await notificationService.create({
-      userId: recipient.userId, contextType: 'organization', organizationId,
-      type: 'organization_join_application_received', title: '收到加入申请',
-      body: `${realName} 申请以${requestedRole === 'teacher' ? '教师' : '学生'}身份加入「${organization.name}」`,
-      href: `/org/${organizationId}/management?tab=applications&applicationId=${application.id}`,
-      sourceType: 'organization_join_application', sourceId: String(application.id),
-    }, tx)
-    await audit(tx, { organizationId, actor, action: 'join_application_submitted', targetUserId: actor.userId, sourceType: 'join_application', sourceId: application.id })
-    return application
-  })
+  error(409, 'ORGANIZATION_JOIN_APPLICATION_DISABLED', '当前已取消主动申请，请使用开放注册或一次性邀请')
 }
 
 export async function cancelJoinApplication(actor: JoinActor, id: number) {
@@ -336,7 +308,7 @@ export async function respondToInvitation(actor: JoinActor, id: number, decision
 
 export async function updateJoinPolicy(actor: JoinActor, organizationId: number, value: unknown) {
   const policy = text(value, 32)
-  if (!['invite_only', 'approval', 'closed'].includes(policy)) error(422, 'ORGANIZATION_JOIN_POLICY_INVALID', '加入策略无效')
+  if (!['open', 'invite_only', 'closed'].includes(policy)) error(422, 'ORGANIZATION_JOIN_POLICY_INVALID', '加入策略无效')
   if (actor.accountRole !== 'super_admin') {
     const manager = await managerMembership(actor, organizationId)
     const authorization = await resolveOrganizationAuthorization(actor.userId, organizationId)

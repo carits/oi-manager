@@ -1070,8 +1070,8 @@ describe('shared API contract adapter', () => {
     expect(() => parseContractBody(OrganizationContracts.createManagedInvitation, {
       username: '', memberRole: 'teacher', relationType: 'employee', message: '',
     })).toThrowError(ApiContractError)
-    expect(parseContractBody(OrganizationContracts.updateJoinPolicy, { joinPolicy: 'approval' }))
-      .toEqual({ joinPolicy: 'approval' })
+    expect(parseContractBody(OrganizationContracts.updateJoinPolicy, { joinPolicy: 'open' }))
+      .toEqual({ joinPolicy: 'open' })
     expect(parseContractBody(OrganizationContracts.updateCampus, {
       name: '第一中学', educationSystem: '6-3-3', educationSystemDetail: { primaryYears: 6, middleYears: 3, highYears: 3 },
     })).toEqual({

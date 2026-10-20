@@ -148,7 +148,7 @@ export default function PersonalOrganizationsPage() {
     return <article className={styles.card} key={item.id}>
       <span className={styles.icon}><Building2 size={20} /></span>
       <div className={styles.cardBody}><strong>{item.name}</strong><span>{[item.region?.replaceAll('/', ' · '), item.schoolNature, item.schoolType].filter(Boolean).join(' · ') || '学校资料待完善'}</span></div>
-      {!relation && item.joinPolicy === 'approval' && <Button onClick={() => openApplication(item)}>申请加入</Button>}
+      {!relation && item.joinPolicy === 'open' && <span className={styles.success}>开放注册</span>}
       {!relation && item.joinPolicy === 'invite_only' && <span className={styles.muted}>仅限邀请</span>}
       {!relation && item.joinPolicy === 'closed' && <span className={styles.muted}>暂不开放</span>}
       {relation?.type === 'membership' && <span className={styles.success}>已加入</span>}

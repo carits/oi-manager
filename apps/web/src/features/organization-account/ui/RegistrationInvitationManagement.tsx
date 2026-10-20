@@ -16,7 +16,7 @@ type Row = {
   redeemedAt: string | null
   createdAt: string
 }
-type Generated = { id: number; code: string; expiresAt: string; memberRole: 'student' | 'teacher' }
+type Generated = { id: number; code: string; url: string; expiresAt: string; memberRole: 'student' | 'teacher' }
 const statusLabel: Record<string, string> = {
   pending: '待使用', redeemed: '已使用', expired: '已过期', revoked: '已撤销',
 }
@@ -84,7 +84,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
           <><Button variant="secondary" onClick={() => setOpen(false)}>取消</Button><Button loading={saving} onClick={() => void create()}>生成</Button></>}
       </div>}>
       {generated ? <div><p>请现在保存；关闭后无法再次查看明文。</p><ul>{generated.map(item =>
-        <li key={item.id}><code>{item.code}</code>（{item.memberRole === 'teacher' ? '教师' : '学生'}，到期：{new Date(item.expiresAt).toLocaleString('zh-CN')}）</li>)}</ul></div> :
+        <li key={item.id}><div><strong>{item.memberRole === 'teacher' ? '教师' : '学生'}</strong>（到期：{new Date(item.expiresAt).toLocaleString('zh-CN')}）</div><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a><small>邀请码：<code>{item.code}</code></small></li>)}</ul></div> :
         <div className={styles.form}>
           {isPrincipal && <label>授权身份<Select value={memberRole} onChange={event => setMemberRole(event.target.value as 'student' | 'teacher')}><option value="student">学生</option><option value="teacher">教师</option></Select></label>}
           <label>生成数量（最多 30）<Input type="number" min={1} max={30} value={count} onChange={event => setCount(Number(event.target.value))} /></label>

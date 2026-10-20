@@ -115,7 +115,7 @@ function publicOrganizationEntry(branding: Awaited<ReturnType<typeof findOrganiz
   return {
     organizationId: branding.organizationId, slug: branding.slug, name: branding.Organization.name,
     avatarUrl: brandingFileUrl(branding.avatarFileId), logoUrl: brandingFileUrl(branding.logoFileId),
-    joinPolicy: branding.Organization.joinPolicy, version: branding.version,
+    joinPolicy: (branding.Organization.joinPolicy === 'approval' ? 'open' : branding.Organization.joinPolicy) as 'open' | 'invite_only' | 'closed', version: branding.version,
   }
 }
 

@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import type { OrganizationEntry } from '@oi-manager/contracts'
-import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Checkbox, Input, Select } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { useAuth } from '../model/AuthProvider'
@@ -13,10 +14,11 @@ import styles from './AuthEntry.module.css'
 
 export function RegisterForm({ organizationEntry }: { organizationEntry?: OrganizationEntry }) {
   const { isAuthenticated } = useAuth()
+  const searchParams = useSearchParams()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [joinMode, setJoinMode] = useState<'invite' | 'approval'>('invite')
+  const [joinMode] = useState<'invite' | 'open'>(organizationEntry?.joinPolicy === 'open' ? 'open' : 'invite')
   const [invitationCode, setInvitationCode] = useState('')
   const [realName, setRealName] = useState('')
   const [requestedRole, setRequestedRole] = useState<'student' | 'teacher'>('student')
@@ -29,6 +31,10 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   const [next, setNext] = useState('/personal')
   const [acknowledged, setAcknowledged] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
+  useEffect(() => {
+    const invite = searchParams.get('invite')
+    if (invite) setInvitationCode(invite)
+  }, [searchParams])
   const loginHref = organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) : '/login'
   const closed = organizationEntry?.joinPolicy === 'closed'
 
@@ -43,9 +49,9 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
       const context = organizationEntry
         ? {
             kind: 'organization' as const, slug: organizationEntry.slug,
-            join: joinMode === 'invite'
-              ? { mode: 'invite' as const, invitationCode: invitationCode.trim() }
-              : { mode: 'approval' as const, realName: realName.trim(), requestedRole, message: message.trim() },
+            join: joinMode === 'open'
+              ? { mode: 'open' as const, realName: realName.trim(), requestedRole, message: message.trim() }
+              : { mode: 'invite' as const, invitationCode: invitationCode.trim() },
           }
         : { kind: 'personal' as const }
       const result = await registerAccount({ username: username.trim(), password, captcha, context })
@@ -82,18 +88,17 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
         <p>该学校目前不开放新成员加入。</p>
         <Link href={loginHref}>返回学校登录</Link>
       </> : <>
-        <p className={styles.muted}>全平台只需一个账号；学校身份由有效邀请码或学校审核决定。</p>
+        <p className={styles.muted}>全平台只需一个账号；学校身份由开放注册或一次性邀请链接确定。</p>
         <form className={styles.form} onSubmit={event => void submit(event)}>
           <FormField label="用户名" hint="3～20 位英文字母、数字或下划线" required><Input autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" value={username} onChange={event => setUsername(event.target.value)} /></FormField>
           <FormField label="密码" required><Input type="password" autoComplete="new-password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} /></FormField>
           <FormField label="确认密码" required><Input type="password" autoComplete="new-password" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></FormField>
           {organizationEntry && <>
-            {organizationEntry.joinPolicy === 'approval' && <FormField label="加入方式"><Select value={joinMode} onChange={event => setJoinMode(event.target.value as 'invite' | 'approval')}><option value="invite">使用个人邀请码</option><option value="approval">申请加入，等待审核</option></Select></FormField>}
-            {joinMode === 'invite' ? <FormField label="个人邀请码" required><Input required autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} /></FormField> : <>
+            {joinMode === 'open' ? <>
+              <p className={styles.muted}>当前学校开放注册，完成注册后会立即加入学校。</p>
               <FormField label="真实姓名" required><Input required value={realName} onChange={event => setRealName(event.target.value)} /></FormField>
-              <FormField label="申请身份"><Select value={requestedRole} onChange={event => setRequestedRole(event.target.value as 'student' | 'teacher')}><option value="student">学生</option><option value="teacher">教师</option></Select></FormField>
-              <FormField label="申请说明"><Textarea rows={3} maxLength={500} value={message} onChange={event => setMessage(event.target.value)} /></FormField>
-            </>}
+              <FormField label="加入身份"><Select value={requestedRole} onChange={event => setRequestedRole(event.target.value as 'student' | 'teacher')}><option value="student">学生</option><option value="teacher">教师</option></Select></FormField>
+            </> : <FormField label="一次性邀请链接中的邀请码" required><Input required autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} /></FormField>}
           </>}
           <CaptchaField key={captchaVersion} purpose="register" slug={organizationEntry?.slug} onChange={setCaptcha} />
           {error && <p className={styles.error} role="alert">{error}</p>}

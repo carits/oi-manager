@@ -20,6 +20,8 @@ export class OrganizationRegistrationError extends Error {
 function reject(status: number, code: string, message: string): never {
   throw new OrganizationRegistrationError(status, code, message)
 }
+
+const normalizedJoinPolicy = (value: string) => value === 'approval' ? 'open' : value
 function hashCode(value: string): string {
   return crypto.createHmac('sha256', getJwtSecret()).update('organization-registration:' + value.trim().toUpperCase()).digest('hex')
 }
@@ -99,13 +101,13 @@ export async function registerAccount(input: RegistrationInput) {
           await consumeInvitation(tx, organization.id, user.id, context.join.invitationCode, user.username)
           next = '/org/' + organization.id + '/overview'
         } else {
-          if (active.joinPolicy !== 'approval') reject(409, 'ORGANIZATION_JOIN_CLOSED', '该学校目前不开放申请加入')
-          await tx.organizationJoinApplication.create({ data: {
-            organizationId: organization.id, userId: user.id, requestedRole: context.join.requestedRole,
-            requestedRelationType: context.join.requestedRole === 'teacher' ? 'employee' : 'enrolled',
-            realName: context.join.realName, message: context.join.message || null, status: 'pending',
-          } })
-          next = '/personal/organizations'
+          if (normalizedJoinPolicy(active.joinPolicy) !== 'open') reject(409, 'ORGANIZATION_JOIN_CLOSED', '该学校目前不开放直接注册')
+          await activateMembership(tx, {
+            organizationId: organization.id, userId: user.id, role: context.join.requestedRole,
+            relationType: context.join.requestedRole === 'teacher' ? 'employee' : 'enrolled',
+            realName: context.join.realName, profile: {}, headTeacherMembershipId: null,
+          })
+          next = '/org/' + organization.id + '/overview'
         }
       }
       await tx.platformAuditLog.create({ data: {
@@ -166,6 +168,8 @@ export async function createRegistrationInvitations(
 ) {
   const manager = await inviteManager(actor, organizationId, body.memberRole)
   const count = Math.min(30, body.count)
+  const branding = await prisma.organizationBranding.findUnique({ where: { organizationId }, select: { slug: true } })
+  if (!branding) reject(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '学校注册入口未配置')
   return prisma.$transaction(async tx => {
     const created = []
     for (let i = 0; i < count; i++) {
@@ -179,7 +183,7 @@ export async function createRegistrationInvitations(
           ? manager.membershipId : null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
       } })
-      created.push({ id: row.id, code, expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
+      created.push({ id: row.id, code, url: '/' + branding.slug + '/register?invite=' + encodeURIComponent(code), expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
     }
     await tx.organizationAuditLog.create({ data: {
       organizationId, actorUserId: String(actor.userId), actorMembershipId: String(manager.membershipId),

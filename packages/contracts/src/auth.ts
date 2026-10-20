@@ -91,7 +91,7 @@ export const RegisterRequestSchema = z.object({
       slug: z.string().min(1).max(100),
       join: z.discriminatedUnion('mode', [
         z.object({ mode: z.literal('invite'), invitationCode: z.string().min(8).max(128) }).strict(),
-        z.object({ mode: z.literal('approval'), realName: z.string().trim().min(1).max(80),
+        z.object({ mode: z.literal('open'), realName: z.string().trim().min(1).max(80),
           requestedRole: z.enum(['student', 'teacher']), message: z.string().max(500).optional() }).strict(),
       ]),
     }).strict(),

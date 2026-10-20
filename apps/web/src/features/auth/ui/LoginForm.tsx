@@ -102,7 +102,7 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
             </FormField>
             {captchaRequired && <CaptchaField key={captchaVersion} purpose="login" onChange={setCaptcha} />}
             {error && <p className={styles.error} role="alert"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
-            {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'approval' ? '可在个人空间申请加入学校。' : organizationEntry.joinPolicy === 'invite_only' ? '该学校仅接受邀请，请联系学校管理员。' : '该学校目前不开放加入。'} <Link href="/personal/organizations">查看我的学校</Link></p>}
+            {error && organizationEntry && <p className={styles.subtitle}>{organizationEntry.joinPolicy === 'open' ? '该学校开放注册，可直接注册加入。' : organizationEntry.joinPolicy === 'invite_only' ? '该学校仅接受邀请，请联系学校管理员。' : '该学校目前不开放加入。'} <Link href="/personal/organizations">查看我的学校</Link></p>}
             <Button type="submit" size="lg" fullWidth loading={loading} icon={<LogIn size={18} aria-hidden="true" />}>登录</Button>
           </form>
           <Link className={`${buttonStyles.button} ${buttonStyles.buttonPrimary}`} data-size="lg" data-full-width="true"
