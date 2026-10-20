@@ -327,6 +327,7 @@ describe('human UX productization contract', () => {
   it('keeps organization joining honest on deep links and read failures', () => {
     const source = read('../features/organization-account/ui/OrganizationJoinManagement.tsx')
     expect(source).toContain('selectApplication(linkedApplication)')
+    expect(read('../features/organization-account/api/organizationAccountApi.ts')).toContain('join-applications?status=pending&page=1&pageSize=50')
     expect(source).toContain('没有将读取失败显示成“暂无申请”')
     expect(source).toContain('没有将读取失败显示成“暂无邀请”')
     expect(source).toContain('当前策略未知，未使用默认值代替')
