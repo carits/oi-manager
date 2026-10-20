@@ -1,11 +1,18 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-19
+last_verified: 2026-10-20
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
 # 当前状态
+
+## 2026-10-20 学校管理响应式表单已发布
+
+- 创建、编辑学校复用标准内容区和分区，取消固定窄列；按实际内容宽度切换双栏/单栏，短表单规则保持不变。管理员编辑学校的品牌请求使用显式平台身份，校园入口继续使用组织身份及原有服务端权限校验。
+- 实现 `e28c786`、`b6ce076` 已合并 `main`；Web 构建 `gEev59OCXAeH8XyZZD4hD` 发布至 3000，启动身份提交为 `b6ce076`、受支持且与实际 PID 一致。API、Worker、Executor 和数据库未变更，旧 Web 制品与配置保留用于回退。
+- 34 项定向测试、类型检查、生产构建、界面/路由及文档门禁通过；候选和公网使用管理员在 2560、1920、1440、1280、1100、800、390 宽度检查两页，均无页面/控件横向溢出，草稿保留、品牌真实读取和图片调整取消正常，页面脚本异常及接口 5xx 均为零。验收未创建、保存学校或上传品牌文件；两次专用账号消息发送、接收、已读和回复闭环通过。
+- 验收范围不等于全量 Web 套件通过；原有 `AppShell.layout.test.tsx` 有一项组织品牌图片替代文本的旧断言失败，该组件和测试本轮未修改。
 
 ## 2026-10-20 信奥一本通平台已发布
 
