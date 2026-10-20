@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager-response-refactor}"
+if [[ -n "${OI_MANAGER_ROOT:-}" ]]; then
+  ROOT_DIR="$OI_MANAGER_ROOT"
+elif [[ -d /data/oi-manager-response-refactor ]]; then
+  ROOT_DIR=/data/oi-manager-response-refactor
+else
+  ROOT_DIR=/data/oi-manager
+fi
 UNIT_DIR="$ROOT_DIR/deploy/systemd"
 
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -13,6 +19,9 @@ for unit in oi-manager-server.service oi-manager-server@.service oi-manager-api-
   test -f "$UNIT_DIR/$unit" || { echo "Missing unit: $UNIT_DIR/$unit" >&2; exit 1; }
   install -o root -g root -m 0644 "$UNIT_DIR/$unit" "/etc/systemd/system/$unit"
 done
+
+install -o root -g root -m 0755 "$ROOT_DIR/scripts/prepare-writable-storage.sh" /usr/local/sbin/oi-manager-prepare-writable-storage
+/usr/local/sbin/oi-manager-prepare-writable-storage
 
 systemctl daemon-reload
 systemctl enable oi-manager-api-router.service oi-manager-worker.service oi-manager-executor@1.service oi-manager-web.service
