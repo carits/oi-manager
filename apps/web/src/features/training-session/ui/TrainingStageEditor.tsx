@@ -81,7 +81,6 @@ export function TrainingStageEditor(props: Props) {
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([])
   const [moveDestinationKey, setMoveDestinationKey] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([])
   const [candidates, setCandidates] = useState<TrainingSetupParticipant[]>([])
   const [loadingCandidates, setLoadingCandidates] = useState(false)
   const [loadingTeamIds, setLoadingTeamIds] = useState<string[]>([])
@@ -125,8 +124,7 @@ export function TrainingStageEditor(props: Props) {
       void listTrainingParticipantCandidates({
         sessionId: candidateScope.sessionId,
         organizationId: candidateScope.organizationId,
-        teamId: candidateScope.organizationId ? undefined : candidateScope.fixedTeamId || selectedTeamIds[0],
-        teamIds: candidateScope.organizationId && selectedTeamIds.length ? selectedTeamIds : undefined,
+        teamId: candidateScope.organizationId ? undefined : candidateScope.fixedTeamId,
         query: query.trim(),
       }).then(response => {
         if (!mounted.current || searchRequestVersion.current !== version) return
@@ -141,7 +139,7 @@ export function TrainingStageEditor(props: Props) {
       })
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [candidateScope.fixedTeamId, candidateScope.organizationId, candidateScope.sessionId, candidateScopeReady, memberPanelOpen, query, readOnly, selectedTeamIds, toast])
+  }, [candidateScope.fixedTeamId, candidateScope.organizationId, candidateScope.sessionId, candidateScopeReady, memberPanelOpen, query, readOnly, toast])
 
   const activeGroup = groups.find(group => group.clientKey === activeGroupKey) || groups[0]
   const assignedGroupByUser = useMemo(
@@ -321,21 +319,16 @@ export function TrainingStageEditor(props: Props) {
             {teams.length > 0 && <div className={styles.trainingAudienceBlock}>
               <strong>按团队添加学生</strong>
               <div className={styles.trainingAudienceList}>{teams.map(team => {
-                const filtered = selectedTeamIds.includes(team.id)
                 const loading = loadingTeamIds.includes(team.id)
-                const toggleFilter = () => setSelectedTeamIds(current => filtered
-                  ? current.filter(id => id !== team.id)
-                  : candidateScope.organizationId ? [...new Set([...current, team.id])] : [team.id])
                 return <div className={styles.trainingTeamRow} key={team.id}>
-                  <Button type="button" variant="text" className={styles.trainingAudienceRow} disabled={loading} onClick={() => void addTeamToCurrentGroup(team)}>
+                  <Button type="button" variant="text" className={styles.trainingAudienceRow} disabled={loading} onClick={() => void addTeamToCurrentGroup(team)} aria-label={`将${team.name}的学生加入${activeGroup.name}`}>
                     <UserAvatar className={styles.stagePersonAvatar} avatar={team.avatar} name={team.name} size="sm" decorative />
                     <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
                     <span>{loading ? '正在加入…' : `加入${activeGroup.name}`}</span>
                   </Button>
-                  <Button type="button" size="sm" variant={filtered ? 'primary' : 'ghost'} aria-pressed={filtered} onClick={toggleFilter}>{filtered ? '已筛选' : '筛选'}</Button>
                 </div>
               })}</div>
-              <p className={styles.muted}>点击团队卡片会把团队成员加入当前组；“筛选”只限制下方学生搜索范围。</p>
+              <p className={styles.muted}>点击团队卡片会把团队成员加入当前组；下方搜索可继续补充单个学生。</p>
             </div>}
 
             <div className={styles.stageManagedMembers}>
