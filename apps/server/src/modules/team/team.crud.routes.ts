@@ -68,7 +68,7 @@ teamCrudRouter.get('/organization/:organizationId', authenticate, asyncHandler(a
     return res.status(403).json({ success: false, message: '个人模式不能访问校园团队' })
   }
 
-  if (user.organizationId !== organizationId) {
+  if (Number(user.organizationId) !== Number(organizationId)) {
     return res.status(403).json({ success: false, message: '您没有权限查看该校园的团队列表' })
   }
 
