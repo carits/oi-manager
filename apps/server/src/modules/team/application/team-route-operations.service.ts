@@ -45,9 +45,9 @@ export async function processInvitation(input: {
     if (result.count === 0) throw new Error('ALREADY_PROCESSED')
     await tx.teamOperationLog.create({
       data: {
-        teamId: input.teamId, operatorId: input.userId,
+        teamId: String(input.teamId), operatorId: String(input.userId),
         operatorType: input.operatorType, action: input.accepted ? 'invite_accept' : 'invite_reject',
-        targetId: input.userId, targetType: input.userType,
+        targetId: String(input.userId), targetType: input.userType,
       },
     })
   })
@@ -59,8 +59,8 @@ export async function removeMemberWithLog(teamId: string, member: any, userId: s
     if (!deleted.count) throw new Error('MEMBER_NOT_FOUND')
     await tx.teamOperationLog.create({
       data: {
-        teamId, operatorId: userId, operatorType,
-        action: 'member_remove', targetId: member.userId, targetType: member.userType,
+        teamId: String(teamId), operatorId: String(userId), operatorType,
+        action: 'member_remove', targetId: String(member.userId), targetType: member.userType,
         oldValue: member.role, newValue: 'removed',
       },
     })
@@ -87,8 +87,8 @@ export async function changeMemberRoleWithLog(input: {
     if (!changed.count) throw new Error('MEMBER_CHANGED')
     await tx.teamOperationLog.create({
       data: {
-        teamId: input.teamId, operatorId: input.operatorId,
-        operatorType: input.operatorType, action: 'role_change', targetId: input.member.userId,
+        teamId: String(input.teamId), operatorId: String(input.operatorId),
+        operatorType: input.operatorType, action: 'role_change', targetId: String(input.member.userId),
         targetType: input.member.userType, oldValue: input.member.role, newValue: input.role,
       },
     })
@@ -128,9 +128,9 @@ export async function decideJoinRequest(input: {
     if (!changed.count) throw new Error('ALREADY_PROCESSED')
     await tx.teamOperationLog.create({
       data: {
-        teamId: String(input.member.teamId), operatorId: input.operatorId,
+        teamId: String(input.member.teamId), operatorId: String(input.operatorId),
         operatorType: input.operatorType, action: input.accepted ? 'join_approve' : 'join_reject',
-        targetId: input.member.userId, targetType: input.member.userType,
+        targetId: String(input.member.userId), targetType: input.member.userType,
       },
     })
   })
