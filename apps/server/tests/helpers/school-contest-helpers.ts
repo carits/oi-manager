@@ -116,7 +116,7 @@ export async function createTestSubmission(options: {
       submitMethod: 'local',
       workspaceScope: contest.scope,
       organizationId: contest.organizationId,
-      problemInternalId: contestProblem.canonicalProblemId,
+      problemInternalId: contestProblem.canonicalProblemId == null ? null : String(contestProblem.canonicalProblemId),
       isGlobalVisible: false,
       createdAt: options.createdAt ?? new Date(),
     },

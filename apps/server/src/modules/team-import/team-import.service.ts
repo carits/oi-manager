@@ -603,7 +603,7 @@ export class TeamImportService {
       throw new Error('团队不存在')
     }
     return prisma.teamMemberImportBatch.findMany({
-      where: { teamId, organizationId: user.organizationId },
+      where: { teamId, organizationId: String(user.organizationId) },
       orderBy: { createdAt: 'desc' },
       take: 10,
     })

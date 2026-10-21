@@ -27,7 +27,7 @@ export function classifyClientError(error: any): ClientErrorResponse | null {
   if (domainCode?.endsWith('_NOT_FOUND')) {
     return { status: 404, message: '请求的资源不存在', code: domainCode }
   }
-  if (domainCode && ['NOT_ADMIN', 'NOT_OWNER', 'PERMISSION_DENIED', 'FORBIDDEN'].includes(domainCode)) {
+  if (domainCode && ['NOT_ADMIN', 'NOT_OWNER', 'PERMISSION_DENIED', 'FORBIDDEN', 'TEAM_SCOPE_MISMATCH'].includes(domainCode)) {
     return { status: 403, message: '权限不足', code: domainCode }
   }
   if (message.includes('不存在')) return { status: 404, message }
