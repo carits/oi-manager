@@ -18,6 +18,7 @@ import {
   getCampus,
   listOrganizationActivities,
   listOrganizationStudents,
+  getOrganizationLearnerDetail,
   listOrganizationTeachers,
   listLearnerCoachAssignments,
   assignLearnerCoach,
@@ -99,6 +100,10 @@ organizationMemberRouter.get('/students', authenticate, endpoint('获取学生�
   const query = parseContractQuery(OrganizationContracts.studentOptions, req.query)
   const { page, pageSize } = parsePagination(query)
   sendContractData(res, OrganizationContracts.studentOptions, await listOrganizationStudents(context, query, page, pageSize))
+}))
+
+organizationMemberRouter.get('/students/:profileId/detail', authenticate, endpoint('获取学生档案失败', 'membership.view.students', async (req, res, context) => {
+  sendContractData(res, OrganizationContracts.learnerDetail, await getOrganizationLearnerDetail(context, req.params.profileId))
 }))
 
 organizationMemberRouter.get('/teachers', authenticate, endpoint('获取教师列表失败', 'membership.view.teachers', async (req, res, context) => {

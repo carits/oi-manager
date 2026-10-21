@@ -450,6 +450,27 @@ export async function confirmOrganizationLearnerImport(actor: OrganizationActor,
   return { created, skipped, conflicts, needsInvitation }
 }
 
+export async function getOrganizationLearnerDetail(actor: OrganizationActor, profileId: string) {
+  const access = await studentAccess(actor, profileId, true)
+  const profile = await prisma.organizationStudentProfile.findUnique({
+    where: { id: access.id },
+    include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true }, }, Organization: { select: { type: true } } } } },
+  })
+  if (!profile) notFound('学生档案不存在')
+  const assignmentPage = await listLearnerCoachAssignments(actor, profile.membershipId)
+  let tags: string[] = []
+  if (profile.tags) {
+    try { const parsed = JSON.parse(profile.tags); if (Array.isArray(parsed)) tags = parsed.filter((item): item is string => typeof item === 'string') } catch { tags = [] }
+  }
+  return {
+    id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
+    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.status,
+    headTeacherMembershipId: profile.headTeacherMembershipId, coachAssignmentVersion: profile.coachAssignmentVersion,
+    headTeacher: null, user: profile.Membership.User, organizationType: profile.Membership.Organization.type,
+    targetContest: profile.targetContest, tags, notes: profile.notes, assignments: assignmentPage.items,
+  }
+}
+
 export async function listOrganizationTeachers(actor: OrganizationActor, query: any, page: number, pageSize: number) {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
   const status = ['active', 'disabled', 'archived'].includes(query.status) ? query.status : undefined

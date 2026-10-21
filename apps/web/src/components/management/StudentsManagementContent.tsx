@@ -23,6 +23,7 @@ import {
   restoreOrganizationStudent,
   createOrganizationStudent,
   getOrganizationStudentOptions,
+  getOrganizationLearnerDetail,
   getOrganizationTeacherOptions,
   getLearnerCoachAssignments,
   assignLearnerCoach,
@@ -62,6 +63,7 @@ export default function StudentsManagementContent() {
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [transferringStudent, setTransferringStudent] = useState<Student | null>(null)
   const [coachesStudent, setCoachesStudent] = useState<Student | null>(null)
+  const [detailStudent, setDetailStudent] = useState<Student | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
@@ -312,6 +314,10 @@ export default function StudentsManagementContent() {
           <StudentImportModal organizationId={organizationId} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); refetch() }} />
         )}
 
+        {detailStudent && organizationId && (
+          <StudentDetailModal organizationId={organizationId} student={detailStudent} onClose={() => setDetailStudent(null)} />
+        )}
+
         {coachesStudent && organizationId && (
           <CoachAssignmentModal
             organizationId={organizationId}
@@ -399,6 +405,24 @@ function StudentImportModal({ organizationId, onClose, onSaved }: { organization
     {preview && <div style={{ marginTop: 12 }}><strong>预览结果</strong><ul>{preview.items.map(item => <li key={item.rowKey}>{item.username}：{item.status === 'ready' ? '可加入' : item.status === 'already_member' ? '已是成员' : item.status === 'needs_invitation' ? '需要邀请' : '存在冲突'}{item.message ? `（${item.message}）` : ''}</li>)}</ul></div>}
     {result && <p role="status">本次创建 {result.created.length} 人，跳过 {result.skipped.length} 人，冲突 {result.conflicts.length} 人，需要邀请 {result.needsInvitation.length} 人。</p>}
     <div style={{ display: 'flex', gap: 8, marginTop: 16 }}><Button type="button" onClick={() => void doPreview()} disabled={busy}>{busy ? '处理中…' : '预览匹配'}</Button>{preview && <Button type="button" onClick={() => void doConfirm()} disabled={busy}>确认导入</Button>}<Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+  </FormDialog>
+}
+
+function StudentDetailModal({ organizationId, student, onClose }: { organizationId: string; student: Student; onClose: () => void }) {
+  const toast = useToast()
+  const [detail, setDetail] = useState<Awaited<ReturnType<typeof getOrganizationLearnerDetail>> | null>(null)
+  useEffect(() => { void getOrganizationLearnerDetail(organizationId, String(student.id)).then(setDetail).catch(() => toast.error('加载学生档案失败')) }, [organizationId, student.id, toast])
+  return <FormDialog isOpen={true} onClose={onClose} title={`学生档案：${student.name}`} size="md">
+    {!detail && <p role="status">正在加载档案…</p>}
+    {detail && <div style={{ display: 'grid', gap: 10 }}>
+      <p><strong>账号：</strong>{detail.user.username}</p>
+      <p><strong>组织类型：</strong>{detail.organizationType}</p>
+      <p><strong>性别：</strong>{detail.gender || '未填写'}　<strong>入学年份：</strong>{detail.enrollmentYear || '未填写'}</p>
+      <p><strong>目标方向：</strong>{detail.targetContest || '未填写'}</p>
+      <p><strong>标签：</strong>{detail.tags.length ? detail.tags.join('、') : '未设置'}</p>
+      <p><strong>备注：</strong>{detail.notes || '未填写'}</p>
+      <div><strong>教练归属</strong>{detail.assignments.length ? <ul>{detail.assignments.map(item => <li key={item.id}>{item.coach?.name || '未知教练'}（{item.assignmentType === 'primary' ? '主教练' : '协作教练'}，{item.status === 'active' ? '有效' : '已结束'}）</li>)}</ul> : <p>暂无教练归属</p>}</div>
+    </div>}
   </FormDialog>
 }
 

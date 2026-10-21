@@ -288,6 +288,10 @@ export const OrganizationLearnerCoachAssignmentSchema = z.object({
   learner: z.object({ id: NumericIdSchema, name: z.string().min(1) }).optional(),
 })
 export type OrganizationLearnerCoachAssignment = z.infer<typeof OrganizationLearnerCoachAssignmentSchema>
+const OrganizationLearnerDetailSchema = OrganizationStudentSchema.extend({
+  organizationType: z.string().min(1), targetContest: NullableTextSchema, tags: z.array(z.string()), notes: NullableTextSchema,
+  assignments: z.array(OrganizationLearnerCoachAssignmentSchema),
+})
 const OrganizationLearnerCoachAssignmentPageSchema = z.object({
   items: z.array(OrganizationLearnerCoachAssignmentSchema),
   learnerMembershipId: NumericIdSchema,
@@ -612,6 +616,9 @@ export const OrganizationContracts = {
       q: z.string().trim().max(100).optional(), grade: z.string().max(40).optional(),
       teamId: z.string().optional(), status: z.string().optional(), headTeacherMembershipId: z.string().optional(),
     }),
+  }),
+  learnerDetail: defineApiEndpoint({
+    key: 'organization.student.detail', method: 'GET', scope: 'organization', data: OrganizationLearnerDetailSchema,
   }),
   createStudent: defineApiEndpoint({
     key: 'organization.student.create', method: 'POST', scope: 'organization',
