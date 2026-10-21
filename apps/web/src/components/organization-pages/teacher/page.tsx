@@ -5,6 +5,7 @@ import { ArrowRight, ClipboardList, GraduationCap, Trophy, Users, UsersRound, Al
 import { useAuth } from '@/features/auth'
 import { usePathname } from 'next/navigation'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { useResource } from '@/hooks/useResource'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -56,10 +57,11 @@ export default function TeacherPage() {
   )
   const data = inboxResource.data
   const principal = user?.organizationRole === 'school_principal'
+  const terms = getOrganizationTerms(user?.organizationType)
 
   return (
     <PageFrame>
-      <PageHeader title={principal ? '学校工作概览' : '教学工作概览'} description={'你好，' + (user?.username || '老师') + '。从待处理事项开始今天的工作。'} />
+      <PageHeader title={principal ? terms.organization + '工作概览' : '教学工作概览'} description={'你好，' + (user?.username || '老师') + '。从待处理事项开始今天的工作。'} />
       <AsyncRegion state={inboxResource.state} onRetry={inboxResource.retry} emptyText="当前没有可展示的组织工作台数据" skeletonRows={5}>
         {() => data ? <>
           <section className={styles.section}>
@@ -92,7 +94,7 @@ export default function TeacherPage() {
                 <Link className={styles.actionLink} href={prefix + '/training-sessions'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>课堂分阶段训练</span><span className={styles.actionHint}>按阶段、分组和现场推进组织课堂训练</span></span><ArrowRight size={16} /></Link>
                 <Link className={styles.actionLink} href={prefix + '/contests'}><span className={styles.actionIcon}><Trophy size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>定时竞赛</span><span className={styles.actionHint}>安排固定起止时间、榜单和规则</span></span><ArrowRight size={16} /></Link>
                 <Link className={styles.actionLink} href={prefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>团队</span><span className={styles.actionHint}>管理成员、邀请和训练</span></span><ArrowRight size={16} /></Link>
-                {principal && <Link className={styles.actionLink} href={prefix + '/management?tab=teachers'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>教师</span><span className={styles.actionHint}>学校教师与权限</span></span><ArrowRight size={16} /></Link>}
+                {principal && <Link className={styles.actionLink} href={prefix + '/management?tab=teachers'}><span className={styles.actionIcon}><GraduationCap size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>{terms.coach}</span><span className={styles.actionHint}>{terms.organization}{terms.coach}与权限</span></span><ArrowRight size={16} /></Link>}
               </div>
             </section>
           </div>

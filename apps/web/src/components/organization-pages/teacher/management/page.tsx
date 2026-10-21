@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { useEffect, useState } from 'react'
 import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
@@ -22,6 +23,7 @@ const validTabs = new Set<string>(['students', 'teachers', 'applications', 'invi
 
 export default function CampusManagementPage() {
   const { user } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { organizationId = '' } = useParams<{ organizationId?: string }>()
@@ -69,12 +71,12 @@ export default function CampusManagementPage() {
     ...(isManager ? [{ value: 'teachers', label: '教师与权限' }] : []),
     { value: 'applications', label: '加入申请', count: pending.applications },
     { value: 'invitations', label: '成员邀请', count: pending.invitations },
-    ...(isManager ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: isOrganizationAdmin ? '组织品牌' : '学校品牌' }] : []),
-    { value: 'wallet', label: '学校资产' },
+    ...(isManager ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: terms.organization + '品牌' }] : []),
+    { value: 'wallet', label: terms.organization + '资产' },
   ]
   return <PageFrame>
-    <PageHeader title={isOrganizationAdmin ? '组织管理' : '学校管理'} description={isOrganizationAdmin ? '管理成员、加入方式、组织品牌和资产；学生管理保留在左侧独立入口。' : '管理教师、加入方式和学校资产；学生管理保留在左侧独立入口。'} />
-    <Tabs label="学校管理分区" value={activeTab} onChange={setTab} items={items} />
+    <PageHeader title={terms.organizationManagement} description={'管理成员、加入方式、' + terms.organization + '品牌和资产；' + terms.learner + '管理保留在左侧独立入口。'} />
+    <Tabs label={terms.organizationManagement + "分区"} value={activeTab} onChange={setTab} items={items} />
     {countError && <LoadError compact message={`待处理数量可能不是最新：${countError}`} onRetry={() => setRefreshVersion(value => value + 1)} />}
     <div className={styles.content}>
       {activeTab === 'teachers' && isManager && <TeachersManagementContent />}
