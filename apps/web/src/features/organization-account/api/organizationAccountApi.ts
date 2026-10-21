@@ -17,10 +17,20 @@ export const cancelOrganizationJoinApplication = (id: string | number) => accoun
 export const respondOrganizationInvitation = (id: string | number, action: 'accept' | 'decline') => accountClient.mutateContract(OrganizationContracts.respondInvitation, `/api/organization-invitations/${encoded(id)}/${action}`, {})
 export const createOrganizationApplication = (body: EndpointBody<typeof OrganizationContracts.createOrganizationApplication>, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.createOrganizationApplication, '/api/organization-creation-applications', body, { headers: { 'Idempotency-Key': idempotencyKey } })
 export const cancelOrganizationApplication = (id: string, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.cancelOrganizationApplication, `/api/organization-creation-applications/${encoded(id)}/cancel`, {}, { headers: { 'Idempotency-Key': idempotencyKey } })
-export const getOrganizationJoinApplications = (organizationId: string) => apiClient.queryContract(OrganizationContracts.managedJoinApplications, `/api/organizations/${encoded(organizationId)}/join-applications?status=pending&page=1&pageSize=50`)
-export const decideOrganizationJoinApplication = (organizationId: string, applicationId: string, decision: 'approve' | 'reject', body: JoinDecisionBody) => apiClient.mutateContract(OrganizationContracts.decideJoinApplication, `/api/organizations/${encoded(organizationId)}/join-applications/${encoded(applicationId)}/${decision}`, body)
-export const getOrganizationInvitations = (organizationId: string) => apiClient.queryContract(OrganizationContracts.managedInvitations, `/api/organizations/${encoded(organizationId)}/invitations?page=1&pageSize=50`)
-export const createOrganizationInvitation = (organizationId: string, body: InvitationBody) => apiClient.mutateContract(OrganizationContracts.createManagedInvitation, `/api/organizations/${encoded(organizationId)}/invitations`, body)
+export const getOrganizationJoinApplications = (organizationId: string, query: { page?: number; pageSize?: number; status?: string; role?: string; q?: string } = {}) => {
+  const params = new URLSearchParams({ status: query.status || 'pending', page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
+  if (query.role) params.set('role', query.role)
+  if (query.q) params.set('q', query.q)
+  return apiClient.queryContract(OrganizationContracts.managedJoinApplications, '/api/organizations/' + encoded(organizationId) + '/join-applications?' + params.toString())
+}
+export const decideOrganizationJoinApplication = (organizationId: string, applicationId: string, decision: 'approve' | 'reject', body: JoinDecisionBody) => apiClient.mutateContract(OrganizationContracts.decideJoinApplication, '/api/organizations/' + encoded(organizationId) + '/join-applications/' + encoded(applicationId) + '/' + (decision === 'approve' ? 'approve' : 'reject'), body)
+export const createOrganizationInvitation = (organizationId: string, body: InvitationBody) =>
+  apiClient.mutateContract(OrganizationContracts.createManagedInvitation, '/api/organizations/' + encoded(organizationId) + '/invitations', body)
+export const getOrganizationInvitations = (organizationId: string, query: { page?: number; pageSize?: number; status?: string } = {}) => {
+  const params = new URLSearchParams({ page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
+  if (query.status) params.set('status', query.status)
+  return apiClient.queryContract(OrganizationContracts.managedInvitations, '/api/organizations/' + encoded(organizationId) + '/invitations?' + params.toString())
+}
 export const revokeOrganizationInvitation = (organizationId: string, invitationId: string) => apiClient.mutateContract(OrganizationContracts.revokeManagedInvitation, `/api/organizations/${encoded(organizationId)}/invitations/${encoded(invitationId)}/revoke`, {})
 export const createRegistrationInvitations = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.createRegistrationInvitations>) =>
   apiClient.mutateContract(OrganizationContracts.createRegistrationInvitations, `/api/organizations/${encoded(organizationId)}/registration-invitations`, body)
