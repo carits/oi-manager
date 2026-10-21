@@ -78,6 +78,22 @@ export const personalNav: NavConfig = { role: 'user', items: [
 ] }
 export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, organization_admin: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
 
+function localizeOrganizationNav(config: NavConfig, organizationType?: OrganizationType | string | null): NavConfig {
+  const terms = getOrganizationTerms(organizationType)
+  if (terms.organization === '学校') return config
+  return {
+    ...config,
+    items: config.items.map(item => ({
+      ...item,
+      label: item.label === '学校信息' ? terms.organizationInfo
+        : item.label === '学校管理' ? terms.organizationManagement
+          : item.label === '学生' ? terms.learner
+            : item.label,
+      group: item.group === '学校' ? terms.organization : item.group === '学生与团队' ? terms.learnerGroup : item.group,
+    })),
+  }
+}
+
 export function getNavConfig(role: NavigationRole | string, context?: string, organizationType?: OrganizationType | string | null): NavConfig {
   const validRole = role as NavigationRole
   if (validRole === 'super_admin') return superAdminNav
@@ -85,11 +101,9 @@ export function getNavConfig(role: NavigationRole | string, context?: string, or
   if (context === 'personal') return { ...personalNav, role: validRole }
   if (validRole === 'school_principal' || validRole === 'organization_admin' || validRole === 'teacher') {
     const base = validRole === 'school_principal' || validRole === 'organization_admin' ? schoolManagerNav : teacherNav
-    const terms = getOrganizationTerms(organizationType)
-    if (terms.organization === '学校') return base
-    return { ...base, items: base.items.map(item => ({ ...item, label: item.label === '学校信息' ? terms.organizationInfo : item.label === '学校管理' ? terms.organizationManagement : item.label === '学生' ? terms.learner : item.label === '学生与团队' ? terms.learnerGroup : item.label })) }
+    return localizeOrganizationNav(base, organizationType)
   }
-  if (validRole === 'student') return studentNav
+  if (validRole === 'student') return localizeOrganizationNav(studentNav, organizationType)
   return { role: validRole, items: [] }
 }
 
