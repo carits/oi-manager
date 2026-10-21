@@ -26,7 +26,7 @@ import {
 
 export interface SubmissionQueryContext {
   userId: number
-  organizationRole?: 'student' | 'teacher' | 'school_principal' | null
+  organizationRole?: 'student' | 'teacher' | 'school_principal' | 'organization_admin' | null
   workspaceScope: string
   organizationId?: number | null
   isGlobalAdmin: boolean
@@ -72,7 +72,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
 
   if (!context.isGlobalAdmin && (context.isPersonal || context.organizationRole === 'student')) {
     where.userId = context.userId
-  } else if (!context.isGlobalAdmin && (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal')) {
+  } else if (!context.isGlobalAdmin && (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal' || context.organizationRole === 'organization_admin')) {
     if (!context.organizationId) {
       return { submissions: [], page, totalPages: 0, total: 0, scope: context.workspaceScope }
     }
@@ -158,7 +158,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
           ? 'user'
           : organizationRole === 'student'
             ? 'student'
-            : organizationRole === 'teacher' || organizationRole === 'school_principal'
+            : organizationRole === 'teacher' || organizationRole === 'school_principal' || organizationRole === 'organization_admin'
               ? 'teacher'
               : 'user',
         username: submission.User.username,
@@ -275,7 +275,7 @@ async function requireVisibleSubmission(
       if (submission.userId !== context.userId) throw notFound()
     } else if (context.organizationRole === 'student' && submission.userId !== context.userId) {
       throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看该提交记录')
-    } else if (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal') {
+    } else if (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal' || context.organizationRole === 'organization_admin') {
       if (!context.organizationId) throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看该提交记录')
       const membership = await prisma.organizationMembership.findFirst({
         where: { organizationId: context.organizationId, userId: submission.userId, status: 'active' },
@@ -322,7 +322,7 @@ export async function getSubmissionDetail(
     if (
       problem?.libraryScope === 'school'
       && !context.isGlobalAdmin
-      && (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal')
+      && (context.organizationRole === 'teacher' || context.organizationRole === 'school_principal' || context.organizationRole === 'organization_admin')
       && problem.organizationId !== context.organizationId
     ) throw notFound()
     problemTitle = problem?.title || null

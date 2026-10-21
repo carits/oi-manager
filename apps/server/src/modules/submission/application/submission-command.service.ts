@@ -18,7 +18,7 @@ import { normalizeSubmissionIo, SubmissionIoError } from '../../judge/domain/sub
 
 export interface SubmissionCommandContext {
   userId: number
-  organizationRole?: 'student' | 'teacher' | 'school_principal' | null
+  organizationRole?: 'student' | 'teacher' | 'school_principal' | 'organization_admin' | null
   workspaceScope: string
   organizationId?: number | null
   isGlobalAdmin: boolean

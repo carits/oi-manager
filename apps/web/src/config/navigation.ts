@@ -75,7 +75,7 @@ export const personalNav: NavConfig = { role: 'user', items: [
   { label: '数据市场', href: '/personal/data-market', group: '资源' },
   { label: '钱包', href: '/account/wallet', scope: 'global', group: '资源' },
 ] }
-export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
+export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, organization_admin: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
 
 export function getNavConfig(role: NavigationRole | string, context?: string): NavConfig {
   const validRole = role as NavigationRole
@@ -107,5 +107,5 @@ export function getActiveNavItem(href: string, role: NavigationRole | string, co
   }
   return best?.label || ''
 }
-export const roleLabels: Record<NavigationRole, string> = { super_admin: '超管', platform_admin: '平台管理员', school_principal: '学校负责人', teacher: '教师', student: '学生', user: '用户' }
-export const roleNames: Record<NavigationRole, string> = { super_admin: '超级管理员', platform_admin: '平台管理员', school_principal: '学校负责人', teacher: '教师', student: '学生', user: '普通用户' }
+export const roleLabels: Record<NavigationRole, string> = { super_admin: '超管', platform_admin: '平台管理员', school_principal: '学校负责人', organization_admin: '组织负责人', teacher: '教师', student: '学生', user: '用户' }
+export const roleNames: Record<NavigationRole, string> = { super_admin: '超级管理员', platform_admin: '平台管理员', school_principal: '学校负责人', organization_admin: '组织负责人', teacher: '教师', student: '学生', user: '普通用户' }

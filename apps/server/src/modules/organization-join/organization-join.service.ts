@@ -72,17 +72,25 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
   const page = Math.max(1, Number(query.page) || 1)
   const pageSize = Math.min(50, Math.max(1, Number(query.pageSize) || 20))
   const q = text(query.q, 100)
-  const where: Prisma.OrganizationWhereInput = {
-    type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: 'verified' } },
-    ...(q ? { OR: [
-      { name: { contains: q, mode: 'insensitive' } },
-      { School: { is: { shortName: { contains: q, mode: 'insensitive' } } } },
-      { School: { is: { region: { contains: q, mode: 'insensitive' } } } },
-    ] } : {}),
-  }
+  const visibility: Prisma.OrganizationWhereInput[] = [
+    { type: 'school', School: { is: { status: 'active', directoryStatus: 'verified' } } },
+    { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: 'verified' } } },
+    { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: 'verified' } } },
+  ]
+  const search: Prisma.OrganizationWhereInput[] = [
+    { name: { contains: q, mode: 'insensitive' } },
+    { School: { is: { shortName: { contains: q, mode: 'insensitive' } } } },
+    { School: { is: { region: { contains: q, mode: 'insensitive' } } } },
+    { InstitutionProfile: { is: { shortName: { contains: q, mode: 'insensitive' } } } },
+    { InstitutionProfile: { is: { region: { contains: q, mode: 'insensitive' } } } },
+    { CoachStudioProfile: { is: { shortName: { contains: q, mode: 'insensitive' } } } },
+  ]
+  const where: Prisma.OrganizationWhereInput = { status: 'active', AND: [{ OR: visibility }, ...(q ? [{ OR: search }] : [])] }
   const [items, total] = await Promise.all([
     prisma.organization.findMany({ where, include: {
       School: { select: { shortName: true, region: true, schoolType: true, schoolNature: true } },
+      InstitutionProfile: { select: { shortName: true, region: true } },
+      CoachStudioProfile: { select: { shortName: true, focus: true } },
       Membership: { where: { userId: actor.userId }, select: { id: true, status: true, memberRole: true, relationType: true }, take: 1 },
       JoinApplications: { where: { userId: actor.userId, status: 'pending' }, select: { id: true, status: true }, take: 1 },
       Invitations: { where: { userId: actor.userId, status: 'pending' }, select: { id: true, status: true, expiresAt: true }, take: 1 },
@@ -90,9 +98,12 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
     prisma.organization.count({ where }),
   ])
   return { items: items.map(item => ({
-    id: item.id, name: item.name, shortName: item.School?.shortName || null, type: item.type,
-    region: item.School?.region || null, schoolType: item.School?.schoolType || null,
-    schoolNature: item.School?.schoolNature || null, joinPolicy: normalizedJoinPolicy(item.joinPolicy) as 'open' | 'invite_only' | 'closed',
+    id: item.id, name: item.name,
+    shortName: item.School?.shortName || item.InstitutionProfile?.shortName || item.CoachStudioProfile?.shortName || null,
+    type: item.type as 'school' | 'training_institution' | 'coach_studio',
+    region: item.School?.region || item.InstitutionProfile?.region || null,
+    schoolType: item.School?.schoolType || null, schoolNature: item.School?.schoolNature || null,
+    joinPolicy: normalizedJoinPolicy(item.joinPolicy) as 'open' | 'approval' | 'invite_only' | 'closed',
     relationship: item.Membership[0] ? { type: 'membership', ...item.Membership[0] }
       : item.JoinApplications[0] ? { type: 'application', ...item.JoinApplications[0] }
       : item.Invitations[0] ? { type: 'invitation', ...item.Invitations[0] }
@@ -104,9 +115,9 @@ export async function listMyOrganizations(actor: JoinActor) {
   requirePersonalActor(actor)
   await expireInvitations()
   const [memberships, applications, invitations] = await Promise.all([
-    prisma.organizationMembership.findMany({ where: { userId: actor.userId, status: { in: ['active', 'disabled', 'archived'] }, Organization: { School: { is: { directoryStatus: { not: 'legacy' } } } } }, include: { Organization: { include: { School: true } } }, orderBy: { updatedAt: 'desc' } }),
-    prisma.organizationJoinApplication.findMany({ where: { userId: actor.userId, Organization: { School: { is: { directoryStatus: { not: 'legacy' } } } } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    prisma.organizationInvitation.findMany({ where: { userId: actor.userId, Organization: { School: { is: { directoryStatus: { not: 'legacy' } } } } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.organizationMembership.findMany({ where: { userId: actor.userId, status: { in: ['active', 'disabled', 'archived'] }, Organization: { OR: [{ type: { not: 'school' } }, { School: { is: { directoryStatus: { not: 'legacy' } } } }] } }, include: { Organization: { include: { School: true } } }, orderBy: { updatedAt: 'desc' } }),
+    prisma.organizationJoinApplication.findMany({ where: { userId: actor.userId, Organization: { OR: [{ type: { not: 'school' } }, { School: { is: { directoryStatus: { not: 'legacy' } } } }] } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.organizationInvitation.findMany({ where: { userId: actor.userId, Organization: { OR: [{ type: { not: 'school' } }, { School: { is: { directoryStatus: { not: 'legacy' } } } }] } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
   ])
   return { memberships, applications, invitations }
 }
@@ -117,13 +128,17 @@ export async function createJoinApplication(actor: JoinActor, body: Record<strin
   const requestedRole = text(body.requestedRole, 20)
   const realName = text(body.realName, 80)
   if (!Number.isInteger(organizationId) || organizationId < 1 || !realName || !['student', 'teacher'].includes(requestedRole)) {
-    error(422, 'JOIN_APPLICATION_INVALID', '请选择学校、申请身份并填写真实姓名')
+    error(422, 'JOIN_APPLICATION_INVALID', '请选择组织、申请身份并填写真实姓名')
   }
   const organization = await prisma.organization.findFirst({
-    where: { id: organizationId, type: 'school', status: 'active', joinPolicy: 'approval', School: { is: { status: 'active', directoryStatus: 'verified' } } },
+    where: { id: organizationId, status: 'active', joinPolicy: 'approval', OR: [
+      { type: 'school', School: { is: { status: 'active', directoryStatus: 'verified' } } },
+      { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: 'verified' } } },
+      { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: 'verified' } } },
+    ] },
     select: { id: true, name: true },
   })
-  if (!organization) error(409, 'ORGANIZATION_JOIN_APPLICATION_CLOSED', '该学校当前不接收主动申请，请使用开放注册或一次性邀请')
+  if (!organization) error(409, 'ORGANIZATION_JOIN_APPLICATION_CLOSED', '该组织当前不接收主动申请，请使用开放注册或一次性邀请')
   const relationType = relationForRole(requestedRole, body.requestedRelationType)
   const existingMembership = await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: actor.userId } }, select: { status: true } })
   if (existingMembership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '你已经是该学校成员')

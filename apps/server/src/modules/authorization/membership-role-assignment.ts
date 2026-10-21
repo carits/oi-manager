@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 
-export const ORGANIZATION_BASE_ROLE_KEYS = ['student', 'teacher', 'school_principal'] as const
+export const ORGANIZATION_BASE_ROLE_KEYS = ['student', 'teacher', 'school_principal', 'organization_admin'] as const
 export type OrganizationBaseRoleKey = typeof ORGANIZATION_BASE_ROLE_KEYS[number]
 
 function assertBaseRole(roleKey: string): asserts roleKey is OrganizationBaseRoleKey {

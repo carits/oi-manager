@@ -28,6 +28,19 @@ Account Identity
         └─ PersonalProfile
 ```
 
+## 通用组织类型基础（PR-01，2026-10-21）
+
+本批先完成通用组织的领域边界和数据承载，不把非学校组织伪装成学校：
+
+- `school` 继续使用 `School` 扩展资料和学校目录治理。
+- `training_institution` 使用 `OrganizationInstitutionProfile`，平台核验后可进入公开目录。
+- `coach_studio` 使用 `OrganizationCoachStudioProfile`，默认隐藏，必须显式发布。
+- 组织负责人使用独立的 `organization_admin` 组织岗位，能力模板与学校负责人同等受 Capability 控制；全局账号仍保持 `user`。
+- `OrganizationCreationApplication` 的学校字段只对学校类型必填，其他类型通过通用描述和扩展资料提交；批准时按类型创建对应扩展资料。
+- 迁移文件 `20261021150000_generic_organization_profiles` 只在受控迁移窗口执行，本分支没有对远端数据库直接执行迁移。
+
+本批不改变现有学校页面的信息架构；通用组织的专属工作台和教练多关系界面作为后续 PR，在上述数据边界上继续实现。
+
 ## V3 收口进度（PR-00，2026-10-21）
 
 本阶段先收紧组织接入和成员管理的安全边界，后续通用组织类型、教练工作台和学员中心仍按 V3 后续 PR 实施：
@@ -42,13 +55,13 @@ Account Identity
 
 ## 核心模型
 
-- `Organization`：组织聚合根；首版自助申请只支持 `type=school`。
+- `Organization`：组织聚合根；`Organization.type` 只允许 `school`、`training_institution`、`coach_studio`；学校使用 `School`，培训机构使用 `OrganizationInstitutionProfile`，教练工作室使用 `OrganizationCoachStudioProfile`。
 - `School`：学校资料、规范化 `nameKey`、业务状态和目录状态。
 - `OrganizationMembership`：正式或历史成员关系，目标状态为 `active | disabled | archived`。
 - `OrganizationMembershipRole` / `OrganizationMembershipCapability`：规范化岗位分配和显式能力授予。
 - `OrganizationJoinApplication`：用户主动申请加入，与 Membership 分离。
 - `OrganizationInvitation`：学校主动邀请，与申请独立。
-- `OrganizationCreationApplication`：申请创建新学校，不复用加入申请。
+- `OrganizationCreationApplication`：申请创建新组织，不复用加入申请；学校专属字段仅在 `type=school` 时填写，其他类型使用通用描述与扩展资料。
 - `OrganizationAuditLog` / `PlatformAuditLog`：分别记录组织内和平台级敏感操作。
 
 ## 目录治理
@@ -67,7 +80,7 @@ Account Identity
 ## 加入、邀请与创建
 
 `joinPolicy` 为 `invite_only | approval | closed`。只有 `approval` 接受主动申请；`closed` 同时阻止新申请和普通邀请。
-现有和新建学校默认 `invite_only`。
+现有和新建组织默认 `invite_only`；培训机构可在平台核验后进入目录，教练工作室默认隐藏，需显式发布。
 
 审批、接受邀请和创建学校必须在 Serializable 事务和 advisory lock 内完成：锁定业务记录、校验 pending/名称/成员状态、
 创建或恢复 Membership/Profile、更新状态、写审计和通知，任一步失败整体回滚。并发重复操作返回 409。
@@ -75,7 +88,7 @@ Account Identity
 教师只能邀请或审批最终归属自己的学生；负责人管理全校学生与教师。`disabled` Membership 不能通过申请自行恢复；
 `archived` 恢复时复用原 Membership ID 以保留历史关系。
 
-超管批准学校创建申请和直接创建共用 `createSchoolOrganizationCore()`。创建事务同时产生 Organization、`verified` School、
+超管批准组织创建申请和直接创建共用 `createSchoolOrganizationCore()`。创建事务同时产生 Organization、`verified` School、
 `school_principal/employee` Membership、TeacherProfile、负责人指针和审计；不改写现有账号的全局角色。
 
 ## 学校品牌与专属入口

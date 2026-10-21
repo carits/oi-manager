@@ -2735,6 +2735,8 @@ model Organization {
   createdAt                DateTime                              @default(now())
   updatedAt                DateTime                              @updatedAt
   School                   School?
+  InstitutionProfile       OrganizationInstitutionProfile?
+  CoachStudioProfile       OrganizationCoachStudioProfile?
   Branding                 OrganizationBranding?
   Membership               OrganizationMembership[]
   JoinApplications         OrganizationJoinApplication[]
@@ -2769,6 +2771,37 @@ model Organization {
   DataEntitlements         DataEntitlement[]
 
   @@index([type, status])
+}
+
+model OrganizationInstitutionProfile {
+  organizationId      Int          @id
+  shortName           String?
+  region              String?
+  educationFocus      String?
+  contactPerson       String?
+  contactPhone        String?
+  contactEmail        String?
+  directoryStatus     String       @default("pending")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  Organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([directoryStatus])
+}
+
+model OrganizationCoachStudioProfile {
+  organizationId      Int          @id
+  shortName           String?
+  focus               String?
+  contactPerson       String?
+  contactPhone        String?
+  contactEmail        String?
+  directoryStatus     String       @default("hidden")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  Organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([directoryStatus])
 }
 
 model OrganizationBranding {
@@ -2991,8 +3024,8 @@ model OrganizationCreationApplication {
   name                  String
   nameKey               String
   shortName             String?
-  region                String
-  schoolType            String
+  region                String?
+  schoolType            String?
   schoolNature          String?
   educationSystem       String?
   contactPerson         String?

@@ -1317,3 +1317,19 @@ describe('shared API contract adapter', () => {
   })
 
 })
+
+
+describe('通用组织类型契约', () => {
+  it('只接受三种固定组织类型并拒绝 other', () => {
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'school', name: '示例学校', schoolType: '初中', schoolNature: '公办', region: '湖南省/长沙市/岳麓区', educationSystem: '6-3-3',
+      applicantRealName: '负责人', description: '这是一个用于验证学校组织创建契约的说明文字。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(true)
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'training_institution', name: '示例培训机构', applicantRealName: '负责人', description: '这是一个用于阶段训练和教练协作的组织创建说明。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(true)
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'other', name: '非法组织', applicantRealName: '负责人', description: '这是一个不应通过固定枚举的组织创建请求。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(false)
+  })
+})

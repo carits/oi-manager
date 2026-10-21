@@ -4,6 +4,9 @@ import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './
 const NullableTextSchema = z.string().nullable()
 const NumericIdSchema = z.number().int().positive()
 
+export const OrganizationTypeSchema = z.enum(['school', 'training_institution', 'coach_studio'])
+export type OrganizationType = z.infer<typeof OrganizationTypeSchema>
+
 export const OrganizationJoinPolicySchema = z.enum(['open', 'approval', 'invite_only', 'closed'])
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
@@ -16,7 +19,7 @@ export const OrganizationDirectoryItemSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
-  type: z.literal('school').optional(),
+  type: OrganizationTypeSchema,
   region: z.string().nullable().optional(),
   schoolType: z.string().nullable().optional(),
   schoolNature: z.string().nullable().optional(),
@@ -78,13 +81,13 @@ export type OrganizationEntry = z.infer<typeof OrganizationEntrySchema>
 
 export const OrganizationCreationApplicationSchema = z.object({
   id: NumericIdSchema,
-  organizationType: z.literal('school'),
+  organizationType: OrganizationTypeSchema,
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
-  region: z.string().min(1),
-  schoolType: z.string().min(1),
+  region: z.string().nullable().optional(),
+  schoolType: z.string().nullable().optional(),
   schoolNature: z.string().nullable().optional(),
-  educationSystem: z.string().min(1),
+  educationSystem: z.string().nullable().optional(),
   applicantRealName: z.string().min(1),
   avatarFileId: NumericIdSchema.nullable().optional(),
   logoFileId: NumericIdSchema.nullable().optional(),
@@ -301,13 +304,15 @@ const InvitationBodySchema = z.object({
 })
 
 const CreationBodySchema = z.object({
-  organizationType: z.literal('school').default('school'),
+  organizationType: OrganizationTypeSchema.default('school'),
   name: z.string().trim().min(2).max(100),
   shortName: z.string().trim().max(30).optional(),
-  schoolType: z.enum(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中']),
+  schoolType: z.enum(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中']).optional(),
   schoolNature: z.enum(['公办', '民办', '其他']).or(z.literal('')).optional(),
-  region: z.string().trim().min(5).max(120),
-  educationSystem: z.enum(['6-3-3', '5-4-3']),
+  region: z.string().trim().min(5).max(120).optional(),
+  educationSystem: z.enum(['6-3-3', '5-4-3']).optional(),
+  educationFocus: z.string().trim().max(120).optional(),
+  focus: z.string().trim().max(120).optional(),
   applicantRealName: z.string().trim().min(2).max(80),
   applicantTitle: z.string().trim().max(80).optional(),
   contactPerson: z.string().trim().max(80).optional(),
