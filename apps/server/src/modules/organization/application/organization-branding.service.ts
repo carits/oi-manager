@@ -191,6 +191,8 @@ export async function updateOrganizationBranding(input: {
   return prisma.$transaction(async tx => {
     const current = await tx.organizationBranding.findUnique({ where: { organizationId: input.organizationId } })
     if (!current) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
+    const organization = await tx.organization.findUnique({ where: { id: input.organizationId }, select: { type: true } })
+    if (!organization) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织不存在')
     if (current.version !== input.expectedVersion) throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌已更新，请刷新后重试')
     if (input.slug && input.slug !== current.slug) {
       if (/^school-\d+$/.test(input.slug) && input.slug !== `school-${input.organizationId}`) {
@@ -247,7 +249,9 @@ export async function updateOrganizationBranding(input: {
       },
     })
     return {
-      organizationId: input.organizationId, slug: input.slug ?? current.slug,
+      organizationId: input.organizationId,
+      organizationType: organization.type as 'school' | 'training_institution' | 'coach_studio',
+      slug: input.slug ?? current.slug,
       avatarUrl: brandingFileUrl(input.avatarFileId ?? current.avatarFileId),
       logoUrl: brandingFileUrl(input.logoFileId ?? current.logoFileId),
       bannerUrl: brandingFileUrl(input.bannerFileId ?? current.bannerFileId),

@@ -146,17 +146,26 @@ export async function createJoinApplication(actor: JoinActor, body: Record<strin
   if (existingMembership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '你的学校成员关系已停用，请联系学校管理员')
   const managers = await resolveOrganizationAuthorizationsForOrganization(organizationId)
   const recipients = managers.filter(item => item.capabilities.has('membership.manage.students') || item.capabilities.has('membership.manage.teachers'))
-  const created = await prisma.$transaction(async tx => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text), 0))`
-    const pending = await tx.organizationJoinApplication.findFirst({ where: { organizationId, userId: actor.userId, status: 'pending' }, select: { id: true } })
-    if (pending) error(409, 'JOIN_APPLICATION_PENDING', '你已有一条待审核申请')
-    const application = await tx.organizationJoinApplication.create({ data: {
-      organizationId, userId: actor.userId, requestedRole, requestedRelationType: relationType,
-      realName, profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
-    } })
-    await audit(tx, { organizationId, actor, action: 'join_application_created', targetUserId: actor.userId, sourceType: 'join_application', sourceId: application.id })
-    return application
-  }, { isolationLevel: 'Serializable' })
+  let created: Awaited<ReturnType<typeof prisma.organizationJoinApplication.create>>
+  try {
+    created = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text), 0))`
+      const pending = await tx.organizationJoinApplication.findFirst({ where: { organizationId, userId: actor.userId, status: 'pending' }, select: { id: true } })
+      if (pending) error(409, 'JOIN_APPLICATION_PENDING', '你已有一条待审核申请')
+      const application = await tx.organizationJoinApplication.create({ data: {
+        organizationId, userId: actor.userId, requestedRole, requestedRelationType: relationType,
+        realName, profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
+      } })
+      await audit(tx, { organizationId, actor, action: 'join_application_created', targetUserId: actor.userId, sourceType: 'join_application', sourceId: application.id })
+      return application
+    }, { isolationLevel: 'Serializable' })
+  } catch (cause) {
+    const databaseError = cause as { code?: string; meta?: { code?: string } }
+    if (databaseError.code === 'P2034' || (databaseError.code === 'P2010' && databaseError.meta?.code === '40001')) {
+      error(409, 'JOIN_APPLICATION_PENDING', '你已有一条待审核申请')
+    }
+    throw cause
+  }
   await Promise.all(recipients.map(manager => notificationService.create({
     userId: manager.userId, contextType: 'organization', organizationId,
     type: 'organization_join_application_received', title: '收到组织加入申请',
