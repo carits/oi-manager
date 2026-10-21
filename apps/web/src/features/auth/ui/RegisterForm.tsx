@@ -10,6 +10,7 @@ import { FormField } from '@/components/ui/FormField'
 import { useAuth } from '../model/AuthProvider'
 import { registerAccount } from '../api/authApi'
 import { CaptchaField, type CaptchaAnswer } from './CaptchaField'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import styles from './AuthEntry.module.css'
 
 export function RegisterForm({ organizationEntry }: { organizationEntry?: OrganizationEntry }) {
@@ -36,6 +37,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   }, [searchParams])
   const loginHref = organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) : '/login'
   const closed = organizationEntry?.joinPolicy === 'closed'
+  const organizationLabel = getOrganizationTerms(organizationEntry?.organizationType).organization
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -76,27 +78,27 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
       ? organizationEntry.logoUrl && !logoFailed ? <img src={organizationEntry.logoUrl} alt={organizationEntry.name} onError={() => setLogoFailed(true)} /> : <strong>{organizationEntry.name}</strong>
       : <img src="/logo.png" alt="Carits 平台" />}</div>
     <div className={styles.body}>
-      <h1 className={styles.heading}>{recoveryCodes ? '请保存账号恢复码' : organizationEntry ? '注册并加入' + (organizationEntry.organizationType === 'school' ? '学校' : '组织') : '创建平台账号'}</h1>
+      <h1 className={styles.heading}>{recoveryCodes ? '请保存账号恢复码' : organizationEntry ? '注册并加入' + organizationLabel : '创建平台账号'}</h1>
       {recoveryCodes ? <>
         <p>以下 8 枚恢复码仅在此时显示，每枚只能使用一次。请离线保存；遗失密码且无恢复码时需由平台人工核验。</p>
         <ul className={styles.codes}>{recoveryCodes.map(code => <li key={code}>{code}</li>)}</ul>
         <Checkbox label="我已安全保存恢复码" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
         <Button disabled={!acknowledged} onClick={() => window.location.assign(next)}>继续</Button>
       </> : isAuthenticated ? <>
-        <p>你已经登录平台账号，无需重新注册。请使用现有账号处理学校邀请码。</p>
-        <Link href={loginHref}>返回学校入口</Link>
+        <p>你已经登录平台账号，无需重新注册。请使用现有账号处理组织邀请码。</p>
+        <Link href={loginHref}>返回{organizationLabel}入口</Link>
       </> : closed ? <>
-        <p>该学校目前不开放新成员加入。</p>
-        <Link href={loginHref}>返回学校登录</Link>
+        <p>该{organizationLabel}目前不开放新成员加入。</p>
+        <Link href={loginHref}>返回组织登录</Link>
       </> : <>
-        <p className={styles.muted}>全平台只需一个账号；学校身份由开放注册或一次性邀请链接确定。</p>
+        <p className={styles.muted}>全平台只需一个账号；组织身份由开放注册或一次性邀请链接确定。</p>
         <form className={styles.form} onSubmit={event => void submit(event)}>
           <FormField label="用户名" hint="3～20 位英文字母、数字或下划线" required><Input autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" value={username} onChange={event => setUsername(event.target.value)} /></FormField>
           <FormField label="密码" required><Input type="password" autoComplete="new-password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} /></FormField>
           <FormField label="确认密码" required><Input type="password" autoComplete="new-password" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></FormField>
           {organizationEntry && <>
             {joinMode === 'open' || joinMode === 'approval' ? <>
-              <p className={styles.muted}>{joinMode === 'open' ? '当前组织开放注册，完成注册后会立即加入。' : '当前组织需要审核，提交注册后会创建加入申请，审核通过后即可进入组织。'}</p>
+              <p className={styles.muted}>{joinMode === 'open' ? '当前' + organizationLabel + '开放注册，完成注册后会立即加入。' : '当前' + organizationLabel + '需要审核，提交注册后会创建加入申请，审核通过后即可进入' + organizationLabel + '。'}</p>
               <FormField label="真实姓名" required><Input required value={realName} onChange={event => setRealName(event.target.value)} /></FormField>
             </> : <FormField label="一次性邀请链接中的邀请码" required><Input required autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} /></FormField>}
           </>}
