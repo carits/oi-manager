@@ -26,6 +26,7 @@ export interface CurrentAccountContext {
     memberRole?: string
     organizationRole?: string | null
     organizationName?: string
+    organizationType?: string
     profile?: {
       id: number
       name: string
@@ -190,6 +191,7 @@ export async function loadCurrentAccount(
     organizationRole,
     organizationId,
     organizationName: contextOrganization?.organizationName,
+    organizationType: contextOrganization?.organizationType,
     profile,
     isGlobalAdmin,
   }

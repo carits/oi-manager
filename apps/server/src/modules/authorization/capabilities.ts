@@ -85,6 +85,7 @@ export interface OrganizationAuthorization {
   organizationRole?: string | null
   organizationId?: number
   organizationName?: string
+  organizationType?: string
   profile?: {
     id: number | string
     name: string
@@ -138,7 +139,7 @@ function authorizationFromMembership(accountRole: string, membership: {
   organizationRole?: string | null
   RoleAssignments: Array<{ roleKey: string }>
   CapabilityGrants: Array<{ capabilityKey: string }>
-  Organization?: { name: string } | null
+  Organization?: { name: string; type?: string } | null
   StudentProfile?: { id: number; name: string; avatar: string | null; rating: number | null; enrollmentYear: number | null } | null
   TeacherProfile?: { id: string; name: string; avatar: string | null; title: string | null } | null
 }): OrganizationAuthorization {
@@ -165,6 +166,7 @@ function authorizationFromMembership(accountRole: string, membership: {
     organizationRole,
     organizationId: membership.organizationId,
     organizationName: membership.Organization?.name,
+    organizationType: membership.Organization?.type,
     profile,
   }
 }
@@ -189,7 +191,7 @@ export async function resolveOrganizationAuthorization(
         CapabilityGrants: { select: { capabilityKey: true } },
         StudentProfile: { select: { id: true, name: true, avatar: true, rating: true, enrollmentYear: true } },
         TeacherProfile: { select: { id: true, name: true, avatar: true, title: true } },
-        Organization: { select: { name: true, status: true, School: { select: { directoryStatus: true } } } },
+        Organization: { select: { name: true, type: true, status: true, School: { select: { directoryStatus: true } } } },
       },
     }),
   ])

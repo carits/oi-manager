@@ -44,7 +44,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const organizationContext = contextKind === 'organization' && Boolean(organizationId)
   const brandReady = organizationContext && String(user?.organizationId) === String(organizationId)
   const brandUrl = brandReady ? user?.organizationLogoUrl || null : null
-  const brandName = brandReady ? user?.organizationName || '当前学校' : '正在确认学校'
+  const brandName = brandReady ? user?.organizationName || '当前组织' : '正在确认组织'
   const [failedBrandUrl, setFailedBrandUrl] = useState<string | null>(null)
   const showOrganizationLogo = Boolean(brandUrl && brandUrl !== failedBrandUrl)
 

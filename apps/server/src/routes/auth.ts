@@ -217,6 +217,7 @@ authRouter.get('/me', authenticate, async (req, res) => {
         bio: user.bio,
         organizationId: result.organizationId || undefined,
         organizationName: result.organizationName || undefined,
+        organizationType: result.organizationType as 'school' | 'training_institution' | 'coach_studio' | undefined,
         organizationAvatarUrl: branding.organizationAvatarUrl,
         organizationLogoUrl: branding.organizationLogoUrl,
         organizationEntrySlug: branding.organizationEntrySlug,

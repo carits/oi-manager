@@ -15,8 +15,8 @@ export function PrimaryNavigation({ label, onNavigate }: { label: string; onNavi
   const { user } = useAuth()
   const context = resolveNavigationContext(pathname, user)
   const role = context.workspace === 'organization' ? context.organizationRole || '' : context.accountRole
-  const config = getNavConfig(role, context.workspace)
-  const active = getActiveNavItem(`${pathname}?${params.toString()}`, role, context.workspace)
+  const config = getNavConfig(role, context.workspace, user?.organizationType)
+  const active = getActiveNavItem(`${pathname}?${params.toString()}`, role, context.workspace, user?.organizationType)
   const groups: Array<{ label: string | undefined; items: NavItem[] }> = []
   for (const item of config.items) {
     const previous = groups.at(-1)

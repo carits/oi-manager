@@ -1,4 +1,5 @@
-import type { AccountRole, OrganizationMembershipRole } from '@oi-manager/contracts'
+import type { AccountRole, OrganizationMembershipRole, OrganizationType } from '@oi-manager/contracts'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 export type NavigationRole = AccountRole | OrganizationMembershipRole
 export interface NavItem { label: string; href: string; icon?: string; scope?: 'workspace' | 'global'; group?: string }
 export interface NavConfig { role: NavigationRole; items: NavItem[] }
@@ -77,20 +78,24 @@ export const personalNav: NavConfig = { role: 'user', items: [
 ] }
 export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, organization_admin: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
 
-export function getNavConfig(role: NavigationRole | string, context?: string): NavConfig {
+export function getNavConfig(role: NavigationRole | string, context?: string, organizationType?: OrganizationType | string | null): NavConfig {
   const validRole = role as NavigationRole
   if (validRole === 'super_admin') return superAdminNav
   if (validRole === 'platform_admin') return platformAdminNav
   if (context === 'personal') return { ...personalNav, role: validRole }
-  if (validRole === 'school_principal') return schoolManagerNav
-  if (validRole === 'teacher') return teacherNav
+  if (validRole === 'school_principal' || validRole === 'organization_admin' || validRole === 'teacher') {
+    const base = validRole === 'school_principal' || validRole === 'organization_admin' ? schoolManagerNav : teacherNav
+    const terms = getOrganizationTerms(organizationType)
+    if (terms.organization === '学校') return base
+    return { ...base, items: base.items.map(item => ({ ...item, label: item.label === '学校信息' ? terms.organizationInfo : item.label === '学校管理' ? terms.organizationManagement : item.label === '学生' ? terms.learner : item.label === '学生与团队' ? terms.learnerGroup : item.label })) }
+  }
   if (validRole === 'student') return studentNav
   return { role: validRole, items: [] }
 }
 
 /** One query-aware match function for the shell and navigation tests. */
-export function getActiveNavItem(href: string, role: NavigationRole | string, context?: string): string {
-  const config = getNavConfig(role, context)
+export function getActiveNavItem(href: string, role: NavigationRole | string, context?: string, organizationType?: OrganizationType | string | null): string {
+  const config = getNavConfig(role, context, organizationType)
   const [path, query = ''] = href.split('#')[0].split('?')
   const organizationModule = context !== 'personal' ? path.match(/^\/org\/[^/]+\/([^/]+)/)?.[1] : null
   if (organizationModule === 'management') {

@@ -4,6 +4,7 @@ import {
   OrganizationMembershipRoleSchema,
 } from './identity'
 import { defineApiEndpoint } from './http'
+import { OrganizationTypeSchema } from './organization'
 
 const InternalIdSchema = z.number().int().positive().max(2147483647)
 
@@ -36,6 +37,7 @@ export const CurrentAccountSchema = z.object({
   bio: z.string().nullable().optional(),
   organizationId: InternalIdSchema.optional(),
   organizationName: z.string().min(1).optional(),
+  organizationType: OrganizationTypeSchema.optional(),
   organizationAvatarUrl: z.string().nullable().optional(),
   organizationLogoUrl: z.string().nullable().optional(),
   organizationEntrySlug: z.string().nullable().optional(),
