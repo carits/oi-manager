@@ -57,4 +57,4 @@ for host in "${hosts[@]}"; do
     "test -f '$target/.slot-manifest.json' && sudo find '$target' -type f | wc -l"
 done
 
-echo "sync complete: problem=$problem_id slot=$slot hosts=$judge_hosts
+echo "sync complete: problem=$problem_id slot=$slot hosts=$judge_hosts"
