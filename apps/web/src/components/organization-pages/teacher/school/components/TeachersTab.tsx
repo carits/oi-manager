@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useAuth } from '@/features/auth'
 import unifiedStyles from './TeachersTab.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Table } from '@/components/ui/Table'
@@ -17,6 +18,9 @@ import {
   createOrganizationTeacher,
   getOrganizationTeacherOptions,
   transferOrganizationPrincipal,
+  getPendingOrganizationPrincipalTransfers,
+  acceptOrganizationPrincipalTransfer,
+  declineOrganizationPrincipalTransfer,
   updateOrganizationTeacher,
   updateOrganizationTeacherStatus,
 } from '@/features/organization-account'
@@ -54,6 +58,7 @@ interface TeachersTabProps {
 
 export default function TeachersTab({ school, isPrincipal, showHeader = false, showActions = true, organizationId }: TeachersTabProps) {
   const toast = useToast()
+  const { user } = useAuth()
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
@@ -65,6 +70,8 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const transferModal = useModal()
   const [selectedNewPrincipal, setSelectedNewPrincipal] = useState('')
   const [transferring, setTransferring] = useState(false)
+  const [pendingTransfers, setPendingTransfers] = useState<Array<{ id: number; oldPrincipalName: string | null; newPrincipalName: string; createdAt: string }>>([])
+  const [pendingTransferAction, setPendingTransferAction] = useState<number | null>(null)
   const [filters, setFilters] = useState({ q: '', role: '', status: '' })
 
   // ConfirmModal 状态
@@ -79,6 +86,15 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   useEffect(() => {
     fetchTeachers()
   }, [organizationId, pagination.page, pagination.pageSize, filters])
+
+  useEffect(() => {
+    if (!organizationId || !user?.organizationMembershipId) return
+    let active = true
+    void getPendingOrganizationPrincipalTransfers(organizationId)
+      .then(result => { if (active) setPendingTransfers(result.items) })
+      .catch(() => { if (active) setPendingTransfers([]) })
+    return () => { active = false }
+  }, [organizationId, user?.organizationMembershipId])
 
   const fetchTeachers = async () => {
     setLoading(true)
@@ -139,6 +155,35 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     })
   }
 
+  const handleAcceptPrincipalTransfer = async (transferId: number) => {
+    if (!organizationId || pendingTransferAction !== null) return
+    setPendingTransferAction(transferId)
+    try {
+      await acceptOrganizationPrincipalTransfer(organizationId, transferId)
+      toast.success('你已接受负责人交接，组织权限已更新')
+      setPendingTransfers(current => current.filter(item => item.id !== transferId))
+      window.location.reload()
+    } catch {
+      toast.error('负责人交接已失效，请刷新后重试')
+    } finally {
+      setPendingTransferAction(null)
+    }
+  }
+
+  const handleDeclinePrincipalTransfer = async (transferId: number) => {
+    if (!organizationId || pendingTransferAction !== null) return
+    setPendingTransferAction(transferId)
+    try {
+      await declineOrganizationPrincipalTransfer(organizationId, transferId)
+      toast.success('已拒绝负责人交接')
+      setPendingTransfers(current => current.filter(item => item.id !== transferId))
+    } catch {
+      toast.error('负责人交接已失效，请刷新后重试')
+    } finally {
+      setPendingTransferAction(null)
+    }
+  }
+
   const handleTransferPrincipal = async () => {
     if (!selectedNewPrincipal) {
       toast.warning('请选择新的学校负责人')
@@ -155,7 +200,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
         try {
           if (!organizationId) throw new Error('当前学校上下文无效')
           await transferOrganizationPrincipal(organizationId, selectedNewPrincipal)
-          toast.success('转移成功')
+          toast.success('交接提议已发出，等待对方确认')
           transferModal.close()
           setConfirmState(prev => ({ ...prev, isOpen: false }))
           window.location.reload()
@@ -189,6 +234,14 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
 
   return (
     <div className={managementListStyles.page}>
+      {pendingTransfers.map(item => <div key={item.id} className={unifiedStyles.u2} role="status">
+        <strong>负责人交接待确认</strong>
+        <p>{item.oldPrincipalName || '现负责人'}已邀请你接任学校负责人（提议于 {new Date(item.createdAt).toLocaleString('zh-CN')}）。接受后，你将获得学校负责人权限。</p>
+        <div className={unifiedStyles.u4}>
+          <Button loading={pendingTransferAction === item.id} onClick={() => void handleAcceptPrincipalTransfer(item.id)}>接受交接</Button>
+          <Button variant="secondary" disabled={pendingTransferAction !== null} onClick={() => void handleDeclinePrincipalTransfer(item.id)}>拒绝</Button>
+        </div>
+      </div>)}
       {showActions && isPrincipal && <div className={unifiedStyles.u1}>
         <Button onClick={() => addModal.open()}>添加教师</Button>
         {transferableTeachers.length > 0 && <Button variant="secondary" onClick={() => { setSelectedNewPrincipal(''); transferModal.open() }}>移交学校负责人</Button>}

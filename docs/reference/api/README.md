@@ -674,7 +674,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
 | `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织邀请码 |
 
-学校入口标识仅用于解析学校，不能当作授权凭据。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
+学校入口标识仅用于解析学校，不能当作授权凭据。 负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
 
 ## 训练阶段容器 API
 

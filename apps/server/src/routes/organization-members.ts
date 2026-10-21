@@ -30,6 +30,9 @@ import {
   setOrganizationStudentStatus,
   setOrganizationTeacherStatus,
   transferOrganizationPrincipal,
+  listPendingOrganizationPrincipalTransfers,
+  acceptOrganizationPrincipalTransfer,
+  declineOrganizationPrincipalTransfer,
   updateCampus,
   updateCampusAnnouncement,
   updateOrganizationStudent,
@@ -170,6 +173,20 @@ organizationMemberRouter.post('/students/:profileId/restore', authenticate, endp
 organizationMemberRouter.post('/principal-transfer', authenticate, endpoint('转移学校负责人失败', 'membership.manage.teachers', async (req, res, context) => {
   const body = parseContractBody(OrganizationContracts.transferPrincipal, req.body)
   sendContractData(res, OrganizationContracts.transferPrincipal, await transferOrganizationPrincipal(context, body.newPrincipalMembershipId))
+}))
+
+organizationMemberRouter.get('/principal-transfer/pending', authenticate, endpoint('读取负责人交接失败', 'organization.view', async (_req, res, context) => {
+  sendContractData(res, OrganizationContracts.pendingPrincipalTransfers, await listPendingOrganizationPrincipalTransfers(context))
+}))
+
+organizationMemberRouter.post('/principal-transfer/:transferId/accept', authenticate, endpoint('接受负责人交接失败', 'organization.view', async (req, res, context) => {
+  parseContractBody(OrganizationContracts.acceptPrincipalTransfer, req.body || {})
+  sendContractData(res, OrganizationContracts.acceptPrincipalTransfer, await acceptOrganizationPrincipalTransfer(context, req.params.transferId))
+}))
+
+organizationMemberRouter.post('/principal-transfer/:transferId/decline', authenticate, endpoint('拒绝负责人交接失败', 'organization.view', async (req, res, context) => {
+  parseContractBody(OrganizationContracts.declinePrincipalTransfer, req.body || {})
+  sendContractData(res, OrganizationContracts.declinePrincipalTransfer, await declineOrganizationPrincipalTransfer(context, req.params.transferId))
 }))
 
 organizationMemberRouter.post('/teachers', authenticate, endpoint('创建教师失败', 'membership.manage.teachers', async (req, res, context) => {

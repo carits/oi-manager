@@ -387,6 +387,16 @@ const CreationBodySchema = z.object({
   avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
 })
 
+const PrincipalTransferItemSchema = z.object({
+  id: NumericIdSchema,
+  oldPrincipalMembershipId: NumericIdSchema.nullable(),
+  newPrincipalMembershipId: NumericIdSchema,
+  oldPrincipalName: z.string().nullable(),
+  newPrincipalName: z.string(),
+  status: z.enum(['pending', 'accepted', 'declined', 'expired']),
+  createdAt: DateTimeWireSchema,
+})
+
 export const OrganizationContracts = {
   brandingUpload: defineApiEndpoint({
     key: 'organization.branding.upload', method: 'POST', scope: 'account',
@@ -594,8 +604,22 @@ export const OrganizationContracts = {
   }),
   transferPrincipal: defineApiEndpoint({
     key: 'organization.principal.transfer', method: 'POST', scope: 'organization',
-    body: z.object({ newPrincipalMembershipId: z.string().min(1) }),
-    data: z.object({ principalMembershipId: NumericIdSchema }),
+    body: z.object({ newPrincipalMembershipId: z.string().min(1) }).strict(),
+    data: z.object({ transferId: NumericIdSchema, status: z.literal('pending') }),
+  }),
+  pendingPrincipalTransfers: defineApiEndpoint({
+    key: 'organization.principal.transfer.pending', method: 'GET', scope: 'organization',
+    data: z.object({ items: z.array(PrincipalTransferItemSchema) }),
+  }),
+  acceptPrincipalTransfer: defineApiEndpoint({
+    key: 'organization.principal.transfer.accept', method: 'POST', scope: 'organization',
+    body: z.object({}).strict(),
+    data: z.object({ principalMembershipId: NumericIdSchema, status: z.literal('accepted') }),
+  }),
+  declinePrincipalTransfer: defineApiEndpoint({
+    key: 'organization.principal.transfer.decline', method: 'POST', scope: 'organization',
+    body: z.object({}).strict(),
+    data: z.object({ declined: z.literal(true) }),
   }),
   learnerCoachAssignments: defineApiEndpoint({
     key: 'organization.learner.coach.assignments', method: 'GET', scope: 'organization', data: OrganizationLearnerCoachAssignmentPageSchema,

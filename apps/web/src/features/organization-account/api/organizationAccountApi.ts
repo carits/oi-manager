@@ -45,6 +45,13 @@ export const updateOrganizationTeacher = (organizationId: string, profileId: str
 export const updateOrganizationTeacherStatus = (organizationId: string, profileId: string, status: 'active' | 'disabled') => apiClient.mutateContract(OrganizationContracts.updateTeacherStatus, `/api/organizations/${encoded(organizationId)}/members/teachers/${encoded(profileId)}/status`, { status })
 export const archiveOrganizationTeacher = (organizationId: string, profileId: string) => apiClient.mutateContract(OrganizationContracts.archiveTeacher, `/api/organizations/${encoded(organizationId)}/members/teachers/${encoded(profileId)}`, undefined)
 export const transferOrganizationPrincipal = (organizationId: string, newPrincipalMembershipId: string) => apiClient.mutateContract(OrganizationContracts.transferPrincipal, `/api/organizations/${encoded(organizationId)}/members/principal-transfer`, { newPrincipalMembershipId })
+export const getPendingOrganizationPrincipalTransfers = (organizationId: string) =>
+  apiClient.queryContract(OrganizationContracts.pendingPrincipalTransfers, '/api/organizations/' + encoded(organizationId) + '/members/principal-transfer/pending')
+export const acceptOrganizationPrincipalTransfer = (organizationId: string, transferId: number) =>
+  apiClient.mutateContract(OrganizationContracts.acceptPrincipalTransfer, '/api/organizations/' + encoded(organizationId) + '/members/principal-transfer/' + encoded(transferId) + '/accept', {})
+export const declineOrganizationPrincipalTransfer = (organizationId: string, transferId: number) =>
+  apiClient.mutateContract(OrganizationContracts.declinePrincipalTransfer, '/api/organizations/' + encoded(organizationId) + '/members/principal-transfer/' + encoded(transferId) + '/decline', {})
+
 export const getLearnerCoachAssignments = (organizationId: string, learnerMembershipId: string | number) =>
   apiClient.queryContract(OrganizationContracts.learnerCoachAssignments, `/api/organizations/${encoded(organizationId)}/members/learners/${encoded(learnerMembershipId)}/coaches?learnerMembershipId=${encoded(learnerMembershipId)}`)
 export const assignLearnerCoach = (organizationId: string, learnerMembershipId: string | number, body: EndpointBody<typeof OrganizationContracts.assignLearnerCoach>) =>
