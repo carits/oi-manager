@@ -21,6 +21,7 @@ import {
   respondOrganizationInvitation, searchOrganizations,
 } from '../api/organizationAccountApi'
 import styles from './PersonalOrganizationsPage.module.css'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 
 type CreationForm = {
   organizationType: OrganizationType
@@ -64,6 +65,7 @@ export default function PersonalOrganizationsPage() {
   const [creationOpen, setCreationOpen] = useState(false)
   const [creationResult, setCreationResult] = useState<OrganizationCreationApplication | null>(null)
   const [creationForm, setCreationForm] = useState(emptyCreationForm)
+  const selectedTerms = getOrganizationTerms(selected?.type)
   const [creationSubmitting, setCreationSubmitting] = useState(false)
 
   const loadMine = async () => {
@@ -173,7 +175,7 @@ export default function PersonalOrganizationsPage() {
     <PageHeader title="我的组织" description="查看已加入的组织、处理邀请或申请加入新组织。">
       <Button onClick={openCreation}>+ 申请创建组织</Button>
     </PageHeader>
-    <SegmentedControl label="学校页面" value={tab} onChange={setTab} items={[{ value: 'mine', label: '我的组织' }, { value: 'search', label: '查找组织' }]} />
+    <SegmentedControl label="组织页面" value={tab} onChange={setTab} items={[{ value: 'mine', label: '我的组织' }, { value: 'search', label: '查找组织' }]} />
     {tab === 'mine' ? <div className={styles.sections}>
       {mineError && <div className={styles.emptyAction} role="alert"><Empty title="我的组织加载失败" description="当前没有把请求失败显示成空列表，你可以重新加载。" /><Button variant="secondary" onClick={() => void loadMine()}>重新加载</Button></div>}
       {creationError && <div className={styles.emptyAction} role="alert"><Empty title="创建申请加载失败" /><Button variant="secondary" onClick={() => void loadCreationApplications()}>重新加载申请</Button></div>}
@@ -187,9 +189,9 @@ export default function PersonalOrganizationsPage() {
     </section>}
     <FormDialog isOpen={Boolean(selected)} onClose={() => setSelected(null)} onSubmit={() => void submit()} title="申请加入" description={selected?.name} size="md" submitText="提交申请" loading={submitting} dirty={Boolean(form.realName || form.message)}>
       <div className={styles.form}>
-        <label>申请身份<Select value={form.requestedRole} onChange={event => { const requestedRole = event.target.value as 'student' | 'teacher'; setForm(current => ({ ...current, requestedRole, requestedRelationType: requestedRole === 'teacher' ? 'employee' : 'enrolled' })) }}><option value="student">学生</option><option value="teacher">教师</option></Select></label>
+        <label>申请身份<Select value={form.requestedRole} onChange={event => { const requestedRole = event.target.value as 'student' | 'teacher'; setForm(current => ({ ...current, requestedRole, requestedRelationType: requestedRole === 'teacher' ? 'employee' : 'enrolled' })) }}><option value="student">{selectedTerms.learner}</option><option value="teacher">{selectedTerms.coach}</option></Select></label>
         <label>真实姓名<Input value={form.realName} onChange={event => setForm(current => ({ ...current, realName: event.target.value }))} maxLength={80} /></label>
-        <label>申请类型<Select value={form.requestedRelationType} onChange={event => setForm(current => ({ ...current, requestedRelationType: event.target.value as typeof current.requestedRelationType }))}>{form.requestedRole === 'student' ? <><option value="enrolled">本校学生</option><option value="preselected">预选学生</option></> : <><option value="employee">本校教师</option><option value="external_coach">外聘教练</option></>}</Select></label>
+        <label>申请类型<Select value={form.requestedRelationType} onChange={event => setForm(current => ({ ...current, requestedRelationType: event.target.value as typeof current.requestedRelationType }))}>{form.requestedRole === 'student' ? <><option value="enrolled">{selectedTerms.organization}{selectedTerms.learner}</option><option value="preselected">预选{selectedTerms.learner}</option></> : <><option value="employee">{selectedTerms.organization}{selectedTerms.coach}</option><option value="external_coach">外聘{selectedTerms.coach}</option></>}</Select></label>
         {form.requestedRole === 'student' ? <label>入学年份<Input inputMode="numeric" value={form.enrollmentYear} onChange={event => setForm(current => ({ ...current, enrollmentYear: event.target.value }))} /></label> : <label>学科 / 职务<Input value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} /></label>}
         <label>申请说明<Textarea value={form.message} onChange={event => setForm(current => ({ ...current, message: event.target.value }))} maxLength={1000} rows={5} /></label>
       </div>
