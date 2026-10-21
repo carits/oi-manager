@@ -31,6 +31,7 @@ export const revokeRegistrationInvitation = (organizationId: string, invitationI
 export const redeemRegistrationInvitation = (slug: string, invitationCode: string) =>
   accountClient.mutateContract(OrganizationContracts.redeemRegistrationInvitation, `/api/organization-entries/${encoded(slug)}/redeem-invitation`, { invitationCode })
 export const getOrganizationCampus = (organizationId: string) => apiClient.queryContract(OrganizationContracts.campusSummary, `/api/organizations/${encoded(organizationId)}/members/campus`)
+export const getOrganizationInbox = (organizationId: string) => apiClient.queryContract(OrganizationContracts.organizationInbox, '/api/organizations/' + encoded(organizationId) + '/members/inbox')
 export const updateOrganizationCampus = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.updateCampus>) => apiClient.mutateContract(OrganizationContracts.updateCampus, `/api/organizations/${encoded(organizationId)}/members/campus`, body)
 export const updateOrganizationCampusAnnouncement = (organizationId: string, announcement: string) => apiClient.mutateContract(OrganizationContracts.updateCampusAnnouncement, `/api/organizations/${encoded(organizationId)}/members/campus/announcement`, { announcement })
 export const getOrganizationTeacherOptions = (organizationId: string, query: { page?: number; pageSize?: number; q?: string; status?: string; role?: string } = {}) => {

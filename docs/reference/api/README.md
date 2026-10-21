@@ -709,3 +709,6 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |
 
 | `GET` | `/api/oj-fetcher/settings` | 读取 OJ 抓取配置（需平台管理权限） |
+
+
+组织工作台通过组织范围的 Inbox 接口返回待办任务、真实计数和操作深链，前端不应把截断列表当作总量。负责人交接使用提议、接受、拒绝接口。

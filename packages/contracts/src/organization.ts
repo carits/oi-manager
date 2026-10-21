@@ -397,6 +397,29 @@ const PrincipalTransferItemSchema = z.object({
   createdAt: DateTimeWireSchema,
 })
 
+const OrganizationInboxTaskSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['join_application', 'unassigned_learner', 'assignment', 'training', 'contest']),
+  title: z.string().min(1),
+  href: z.string().startsWith('/'),
+  status: z.string().min(1),
+  actionLabel: z.string().min(1),
+  detail: z.string().min(1),
+  dueAt: DateTimeWireSchema.nullable(),
+})
+const OrganizationInboxSchema = z.object({
+  pendingJoinCount: z.number().int().nonnegative(),
+  unassignedLearnerCount: z.number().int().nonnegative(),
+  pendingTeamRequestCount: z.number().int().nonnegative(),
+  pendingInvitationCount: z.number().int().nonnegative(),
+  teamCount: z.number().int().nonnegative(),
+  teamMemberCount: z.number().int().nonnegative(),
+  teams: z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), description: z.string().nullable(), memberCount: z.number().int().nonnegative(),
+  })),
+  tasks: z.array(OrganizationInboxTaskSchema),
+})
+
 export const OrganizationContracts = {
   brandingUpload: defineApiEndpoint({
     key: 'organization.branding.upload', method: 'POST', scope: 'account',
@@ -572,6 +595,9 @@ export const OrganizationContracts = {
   }),
   campusSummary: defineApiEndpoint({
     key: 'organization.campus.summary', method: 'GET', scope: 'organization', data: OrganizationCampusSummarySchema,
+  }),
+  organizationInbox: defineApiEndpoint({
+    key: 'organization.inbox', method: 'GET', scope: 'organization', data: OrganizationInboxSchema,
   }),
   updateCampus: defineApiEndpoint({
     key: 'organization.campus.update', method: 'PUT', scope: 'organization',

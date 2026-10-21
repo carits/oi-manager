@@ -38,6 +38,7 @@ import {
   updateOrganizationStudent,
   updateOrganizationTeacher,
 } from '../modules/organization/application/organization-member.service'
+import { getOrganizationInbox } from '../modules/dashboard/application/organization-inbox.service'
 
 export const organizationMemberRouter = Router({ mergeParams: true })
 
@@ -74,6 +75,10 @@ function endpoint(label: string, capability: OrganizationCapability, handler: (r
 
 organizationMemberRouter.get('/campus', authenticate, endpoint('查看校园资料', 'organization.view', async (_req, res, context) => {
   sendContractData(res, OrganizationContracts.campusSummary, await getCampus(context))
+}))
+
+organizationMemberRouter.get('/inbox', authenticate, endpoint('读取组织工作台失败', 'organization.view', async (_req, res, context) => {
+  sendContractData(res, OrganizationContracts.organizationInbox, await getOrganizationInbox(context))
 }))
 
 organizationMemberRouter.put('/campus', authenticate, endpoint('编辑校园资料', 'organization.settings', async (req, res, context) => {

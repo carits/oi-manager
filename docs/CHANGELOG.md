@@ -1,4 +1,5 @@
 ---
+- 组织 V3：负责人交接改为提议后由被交接者接受或拒绝；教练工作台改用服务端组织 Inbox 汇总待办、计数和深链。
 status: reference
 audience: development, operations
 last_verified: 2026-10-22
