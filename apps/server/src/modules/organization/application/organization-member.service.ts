@@ -214,12 +214,31 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
-  const [profiles, unfilteredTotal] = await Promise.all([prisma.organizationStudentProfile.findMany({
-    where: profileWhere,
+  const educationDetail = normalizeEducationSystemDetail(school.educationSystemDetail)
+  // 年级是由入学年份、当前学年和组织教育设置确定的派生值。
+  // 先计算该年级可能对应的入学年份，再交给数据库筛选，避免把整所组织的档案拉回 Node 后再分页。
+  const gradeEnrollmentYears = grade && grade !== '未设置'
+    ? Array.from({ length: Math.max(0, new Date().getFullYear() + 2 - 1900) }, (_, index) => 1900 + index)
+      .filter(year => calculateGrade({
+        enrollmentYear: year,
+        educationSystem: school.educationSystem,
+        educationSystemDetail: educationDetail,
+        schoolType: school.schoolType,
+      }) === grade)
+    : null
+  const gradeWhere: Prisma.OrganizationStudentProfileWhereInput = grade
+    ? grade === '未设置'
+      ? { enrollmentYear: null }
+      : { enrollmentYear: { in: gradeEnrollmentYears || [] } }
+    : {}
+  const filteredProfileWhere = { ...profileWhere, ...gradeWhere }
+  const [profiles, total] = await Promise.all([prisma.organizationStudentProfile.findMany({
+    where: filteredProfileWhere,
     orderBy: [{ enrollmentYear: 'desc' }, { name: 'asc' }],
-    ...(!grade ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
+    skip: (page - 1) * pageSize,
+    take: pageSize,
     include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true } } } } },
-  }), grade ? Promise.resolve(0) : prisma.organizationStudentProfile.count({ where: profileWhere })])
+  }), prisma.organizationStudentProfile.count({ where: filteredProfileWhere })])
   const teacherIds = [...new Set(profiles.map(item => item.headTeacherMembershipId).filter((id): id is number => id !== null))]
   const teachers = teacherIds.length ? await prisma.organizationTeacherProfile.findMany({ where: { membershipId: { in: teacherIds } }, select: { membershipId: true, name: true } }) : []
   const names = new Map(teachers.map(item => [item.membershipId, item.name]))
@@ -231,11 +250,8 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     headTeacher: profile.headTeacherMembershipId ? { id: profile.headTeacherMembershipId, name: names.get(profile.headTeacherMembershipId) || '-' } : null,
     user: profile.Membership.User,
   }))
-  const educationDetail = normalizeEducationSystemDetail(school.educationSystemDetail)
-  const filtered = grade ? rows.filter(profile => calculateGrade({ enrollmentYear: profile.enrollmentYear, educationSystem: school.educationSystem, educationSystemDetail: educationDetail, schoolType: school.schoolType }) === grade) : rows
-  const start = (page - 1) * pageSize
   return {
-    ...paginatedResponse(grade ? filtered.slice(start, start + pageSize) : filtered, grade ? filtered.length : unfilteredTotal, page, pageSize),
+    ...paginatedResponse(rows, total, page, pageSize),
     filters: { grades: getAllGrades(school.schoolType, school.educationSystem, educationDetail).filter(Boolean) },
   }
 }
