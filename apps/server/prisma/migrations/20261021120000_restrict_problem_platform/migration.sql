@@ -1,5 +1,8 @@
 -- 题目主平台必须来自平台注册表；未知值（包括 other）直接阻止迁移。
-DO $$
+-- 兼容历史上仅大小写不同的信奥一本通平台值，不改变题目身份或题号。
+UPDATE "Problem" SET "platform" = 'ybt' WHERE "platform" = 'YBT';
+
+DO $
 DECLARE
   invalid_count bigint;
 BEGIN
