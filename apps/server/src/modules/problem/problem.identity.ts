@@ -36,6 +36,7 @@ export function normalizeProblemOjBindings(input: unknown) {
 const identitySelect = {
   id: true, platform: true, problemId: true, title: true, difficulty: true,
   libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true,
+  judgeConfig: true,
 } as const satisfies Prisma.ProblemSelect
 export type PrimaryProblemRecord = Prisma.ProblemGetPayload<{ select: typeof identitySelect }>
 export type PrimaryProblemMatch =
@@ -53,14 +54,16 @@ export async function findPrimaryProblemIdentities(
   if (unique.size) {
     const rows = await client.problem.findMany({
       where: { AND: [
-        { OR: [...unique.values()] },
+        { problemId: { in: [...new Set([...unique.values()].map(identity => identity.problemId))] } },
         { OR: [{ libraryScope: 'platform' }, ...(user.organizationId ? [{ libraryScope: 'school', organizationId: user.organizationId }] : [])] },
       ] },
       select: identitySelect,
     })
     for (const row of rows) {
       if (!canViewProblem(user, row) && !canUseProblem(user, row)) continue
-      const key = primaryIdentityKey(row)
+      const normalizedPlatform = normalizeOjPlatformKey(row.platform)
+      if (!normalizedPlatform || typeof row.problemId !== 'string') continue
+      const key = primaryIdentityKey({ platform: normalizedPlatform, problemId: row.problemId })
       const group = matches.get(key) || []
       group.push(row)
       matches.set(key, group)
@@ -68,9 +71,15 @@ export async function findPrimaryProblemIdentities(
   }
   return new Map([...unique.keys()].map(key => {
     const group = matches.get(key) || []
+    const usable = group.filter(row => canUseProblem(user, row))
+    // 历史数据可能同时存在大小写不同的平台记录。配置完整的唯一记录优先；
+    // 仍有多个可用记录时必须显式报告冲突，避免把旧空配置当成正式题目。
+    const configured = usable.filter(row => typeof row.judgeConfig === 'string' && row.judgeConfig.trim().length > 0)
+    const selected = configured.length === 1 ? configured : usable
     const result: PrimaryProblemMatch = !group.length ? { kind: 'not_found' }
-      : group.length > 1 ? { kind: 'identity_conflict' }
-      : { kind: 'found', problem: group[0], usable: canUseProblem(user, group[0]) }
+      : selected.length > 1 ? { kind: 'identity_conflict' }
+      : selected.length === 1 ? { kind: 'found', problem: selected[0], usable: true }
+      : { kind: 'found', problem: group[0], usable: false }
     return [key, result]
   }))
 }
@@ -101,7 +110,7 @@ export async function canChangePrimaryIdentity(client: Prisma.TransactionClient,
       ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
       TrainingSessionProblem: true, CopiedProblems: true, BlogReferences: true,
     } } } }),
-    client.submission.count({ where: { problemInternalId: String(problem.id) } }),
+    client.submission.count({ where: { problemInternalId: problem.id } }),
   ])
   return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
 }
