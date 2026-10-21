@@ -327,7 +327,11 @@ export async function respondToInvitation(actor: JoinActor, id: number, decision
     if (!invitation) error(404, 'ORGANIZATION_INVITATION_NOT_FOUND', '邀请不存在')
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${invitation.organizationId} AS text), 0))`
     const current = await tx.organizationInvitation.findUniqueOrThrow({ where: { id } })
-    const available = await tx.school.findFirst({ where: { id: current.organizationId, directoryStatus: { not: 'legacy' } }, select: { id: true } })
+    const available = await tx.organization.findFirst({ where: { id: current.organizationId, status: 'active', OR: [
+      { type: 'school', School: { is: { status: 'active', directoryStatus: { not: 'legacy' } } } },
+      { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+      { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+    ] }, select: { id: true } })
     if (!available) error(404, 'ORGANIZATION_NOT_AVAILABLE', '该组织不可用')
     if (current.status !== 'pending') error(409, 'ORGANIZATION_INVITATION_ALREADY_PROCESSED', '该邀请已经被处理')
     if (current.expiresAt && current.expiresAt <= new Date()) {
@@ -362,8 +366,12 @@ export async function updateJoinPolicy(actor: JoinActor, organizationId: number,
       error(403, 'ORGANIZATION_JOIN_POLICY_FORBIDDEN', '当前身份无权修改加入策略')
     }
   }
-  const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } } })
-  if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '学校不存在')
+  const organization = await prisma.organization.findFirst({ where: { id: organizationId, status: 'active', OR: [
+    { type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } },
+    { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+    { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+  ] } })
+  if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '组织不存在')
   await prisma.$transaction([
     prisma.organization.update({ where: { id: organizationId }, data: { joinPolicy: policy } }),
     prisma.organizationAuditLog.create({ data: { organizationId, actorUserId: String(actor.userId), actorMembershipId: actor.organizationMembershipId ? String(actor.organizationMembershipId) : null, action: 'join_policy_updated', metadata: { policy } } }),

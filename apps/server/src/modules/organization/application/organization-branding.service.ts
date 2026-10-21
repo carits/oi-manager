@@ -102,7 +102,9 @@ export async function attachNewOrganizationBranding(
 
 export async function findOrganizationBrandingBySlug(slug: string) {
   return prisma.organizationBranding.findUnique({
-    where: { slug }, include: { Organization: { include: { School: true } } },
+    where: { slug }, include: { Organization: { include: {
+      School: true, InstitutionProfile: true, CoachStudioProfile: true,
+    } } },
   })
 }
 
@@ -125,7 +127,9 @@ export async function getOrganizationBrandingBySlug(slug: string) {
 
 export async function getOrganizationBrandingByOrganizationId(organizationId: number) {
   const branding = await prisma.organizationBranding.findUnique({
-    where: { organizationId }, include: { Organization: { include: { School: true } } },
+    where: { organizationId }, include: { Organization: { include: {
+      School: true, InstitutionProfile: true, CoachStudioProfile: true,
+    } } },
   })
   return publicOrganizationEntry(branding)
 }
@@ -145,8 +149,10 @@ export async function getOrganizationBrandingContext(organizationId?: number | n
 export async function getOrganizationBranding(organizationId: number) {
   const branding = await prisma.organizationBranding.findUnique({ where: { organizationId } })
   if (!branding) throw new OrganizationBrandingError(404, 'ORGANIZATION_BRANDING_NOT_FOUND', '组织品牌不存在')
+  const organization = await prisma.organization.findUnique({ where: { id: organizationId }, select: { type: true } })
   return {
-    organizationId, slug: branding.slug, avatarUrl: brandingFileUrl(branding.avatarFileId),
+    organizationId, organizationType: (organization?.type || 'school') as 'school' | 'training_institution' | 'coach_studio',
+    slug: branding.slug, avatarUrl: brandingFileUrl(branding.avatarFileId),
     logoUrl: brandingFileUrl(branding.logoFileId), version: branding.version,
   }
 }

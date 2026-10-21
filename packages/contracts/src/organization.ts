@@ -68,6 +68,7 @@ export type MyOrganizations = z.infer<typeof MyOrganizationsSchema>
 export const OrganizationCreationApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
 export const OrganizationBrandingSchema = z.object({
   organizationId: NumericIdSchema,
+  organizationType: OrganizationTypeSchema,
   slug: z.string().min(1),
   avatarUrl: z.string().nullable(),
   logoUrl: z.string().nullable(),

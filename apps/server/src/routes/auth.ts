@@ -36,7 +36,7 @@ import {
 } from '../modules/auth/auth-avatar-upload'
 import { sendContractData, sendContractError } from '../lib/api-contract'
 import { AuthSecurityError, authBucketCount, clientNetwork, consumeCaptcha, enforceAuthRate, incrementAuthBucket, issueCaptcha, recoverAccountPassword } from '../modules/auth/auth-security.service'
-import { OrganizationRegistrationError, registerAccount, registrationSchool } from '../modules/organization-join/organization-registration.service'
+import { OrganizationRegistrationError, registerAccount, registrationOrganization } from '../modules/organization-join/organization-registration.service'
 
 export const authRouter = Router()
 
@@ -65,7 +65,7 @@ authRouter.post('/captcha', async (req, res) => {
   try {
     const input = CaptchaRequestSchema.parse(req.body || {})
     await enforceAuthRate('captcha-network', clientNetwork(req), 100, 10 * 60_000)
-    const organizationId = input.slug ? (await registrationSchool(input.slug)).id : null
+    const organizationId = input.slug ? (await registrationOrganization(input.slug)).id : null
     res.setHeader('Cache-Control', 'no-store')
     sendContractData(res, AuthContracts.captcha, await issueCaptcha(req, res, {
       purpose: input.purpose, organizationId, accessible: input.accessible,
@@ -150,7 +150,7 @@ authRouter.post('/register', async (req, res) => {
     if (!passwordCheck.valid) return res.status(422).json({ success: false, message: passwordCheck.message })
     await enforceAuthRate('register-network', clientNetwork(req), 100, 60 * 60_000)
     await enforceAuthRate('register-username', username.normalize('NFKC').toLowerCase(), 10, 60 * 60_000)
-    const organizationId = context.kind === 'organization' ? (await registrationSchool(context.slug)).id : null
+    const organizationId = context.kind === 'organization' ? (await registrationOrganization(context.slug)).id : null
     if (context.kind === 'organization' && context.join.mode === 'invite') {
       await enforceAuthRate('invitation-register-code', context.join.invitationCode.trim().toUpperCase(), 10, 60 * 60_000)
     }

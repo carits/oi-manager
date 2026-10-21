@@ -18,7 +18,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [joinMode] = useState<'invite' | 'open'>(organizationEntry?.joinPolicy === 'open' ? 'open' : 'invite')
+  const [joinMode] = useState<'invite' | 'open' | 'approval'>(organizationEntry?.joinPolicy === 'open' ? 'open' : organizationEntry?.joinPolicy === 'approval' ? 'approval' : 'invite')
   const [invitationCode, setInvitationCode] = useState('')
   const [realName, setRealName] = useState('')
   const [message, setMessage] = useState('')
@@ -50,7 +50,9 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
             kind: 'organization' as const, slug: organizationEntry.slug,
             join: joinMode === 'open'
               ? { mode: 'open' as const, realName: realName.trim(), requestedRole: 'student' as const, message: message.trim() }
-              : { mode: 'invite' as const, invitationCode: invitationCode.trim() },
+              : joinMode === 'approval'
+                ? { mode: 'approval' as const, realName: realName.trim(), requestedRole: 'student' as const, message: message.trim() }
+                : { mode: 'invite' as const, invitationCode: invitationCode.trim() },
           }
         : { kind: 'personal' as const }
       const result = await registerAccount({ username: username.trim(), password, captcha, context })
@@ -74,7 +76,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
       ? organizationEntry.logoUrl && !logoFailed ? <img src={organizationEntry.logoUrl} alt={organizationEntry.name} onError={() => setLogoFailed(true)} /> : <strong>{organizationEntry.name}</strong>
       : <img src="/logo.png" alt="Carits 平台" />}</div>
     <div className={styles.body}>
-      <h1 className={styles.heading}>{recoveryCodes ? '请保存账号恢复码' : organizationEntry ? '注册并加入学校' : '创建平台账号'}</h1>
+      <h1 className={styles.heading}>{recoveryCodes ? '请保存账号恢复码' : organizationEntry ? '注册并加入' + (organizationEntry.organizationType === 'school' ? '学校' : '组织') : '创建平台账号'}</h1>
       {recoveryCodes ? <>
         <p>以下 8 枚恢复码仅在此时显示，每枚只能使用一次。请离线保存；遗失密码且无恢复码时需由平台人工核验。</p>
         <ul className={styles.codes}>{recoveryCodes.map(code => <li key={code}>{code}</li>)}</ul>
@@ -93,8 +95,8 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
           <FormField label="密码" required><Input type="password" autoComplete="new-password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} /></FormField>
           <FormField label="确认密码" required><Input type="password" autoComplete="new-password" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></FormField>
           {organizationEntry && <>
-            {joinMode === 'open' ? <>
-              <p className={styles.muted}>当前学校开放注册，完成注册后会立即加入学校。</p>
+            {joinMode === 'open' || joinMode === 'approval' ? <>
+              <p className={styles.muted}>{joinMode === 'open' ? '当前组织开放注册，完成注册后会立即加入。' : '当前组织需要审核，提交注册后会创建加入申请，审核通过后即可进入组织。'}</p>
               <FormField label="真实姓名" required><Input required value={realName} onChange={event => setRealName(event.target.value)} /></FormField>
             </> : <FormField label="一次性邀请链接中的邀请码" required><Input required autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} /></FormField>}
           </>}
