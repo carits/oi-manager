@@ -1,11 +1,18 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-20
+last_verified: 2026-10-22
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
 # 当前状态
+
+## 2026-10-22 组织 V3 学员—教练归属切片完成（未执行数据库迁移）
+
+- 新增 `OrganizationLearnerCoachAssignment` 与 `OrganizationStudentProfile.coachAssignmentVersion`，支持一个学员一个主教练及多个协作教练；写入使用组织—学员事务锁、版本校验、结束原因和审计记录。
+- 新增组织成员契约和接口：查询、添加、结束学员教练归属；学生管理页新增“管理教练归属”入口，沿用现有 Capability 和组织上下文。
+- Prisma schema、迁移文件、Contracts、Server、Web 构建通过；Web 构建仅有既有 Hook/图片优化警告。契约测试已加入边界用例，但测试初始化依赖本机 PostgreSQL，当前凭据无效导致套件在 beforeAll 之前退出，未把该结果计为通过。
+- 本轮只提交组织 V3 文件；并行的一本通平台改动、提交引用修复和 OJ 抓取改动未暂存、未提交。迁移文件尚未在任何数据库执行，未部署生产。
 
 ## 2026-10-20 学校管理响应式表单已发布
 
