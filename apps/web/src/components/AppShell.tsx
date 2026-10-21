@@ -16,6 +16,7 @@ import { useNavigationGuard } from './navigation/UnsavedChangesProvider'
 import { PrimaryNavigation } from './navigation/PrimaryNavigation'
 import { UserAvatar } from './user/UserAvatar'
 import { navigationHome, resolveNavigationContext } from '@/lib/navigationContext'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { accountContextMatches, pageLayoutForPath } from '@/lib/applicationShell'
 import styles from './AppShell.module.css'
 import layoutStyles from './AppShellLayout.module.css'
@@ -141,7 +142,13 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
 
   if (!user) return <SessionUnavailable message="当前会话不可用，请重新登录" />
   const role = (navigationContext.workspace === 'organization' ? navigationContext.organizationRole || navigationContext.accountRole : navigationContext.accountRole) as NavigationRole
-  const roleName = roleNames[role] || user.accountRole
+  const organizationTerms = getOrganizationTerms(user.organizationType)
+  const roleName = contextKind === 'organization'
+    ? role === 'school_principal' ? (organizationTerms.organization === '学校' ? roleNames[role] : '负责人')
+      : role === 'teacher' ? organizationTerms.coach
+        : role === 'student' ? organizationTerms.learner
+          : roleNames[role] || user.accountRole
+    : roleNames[role] || user.accountRole
   const isPersonal = contextKind === 'personal'
   const contextReady = accountContextMatches(pathname, user)
   const profile = user.profile as { name?: string } | undefined
