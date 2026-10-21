@@ -7,7 +7,7 @@ source_of_truth: Prisma schema, organization-join, organization-creation and sch
 
 # 组织申请、邀请与成员关系
 
-组织加入流程统一面向 `school`、`training_institution`、`coach_studio` 三种固定类型；学校资料仍由 `School` 扩展表承载，培训机构和教练工作室分别使用独立扩展资料。普通账号的全局角色是 `user`；学生、教师和学校负责人均由当前有效 `OrganizationMembership.memberRole` 决定。组织上下文继续由 URL 与 `X-OI-Organization-ID` 解析。
+组织公开入口由统一品牌查询返回固定 organizationType，注册页按组织类型显示学校或组织；公开入口不再把培训机构、教练工作室伪装成学校。组织加入流程统一面向 `school`、`training_institution`、`coach_studio` 三种固定类型；学校资料仍由 `School` 扩展表承载，培训机构和教练工作室分别使用独立扩展资料。普通账号的全局角色是 `user`；学生、教师和学校负责人均由当前有效 `OrganizationMembership.memberRole` 决定。组织上下文继续由 URL 与 `X-OI-Organization-ID` 解析。
 
 ## 当前实现状态（2026-10-21）
 

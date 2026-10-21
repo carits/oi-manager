@@ -466,16 +466,16 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/auth/switch-workspace` | 见对应路由实现 |
 | `POST` | `/api/files/upload` | 见对应路由实现 |
 | `POST` | `/api/notifications/read-all` | 见对应路由实现 |
-| `POST` | `/api/organization-join-applications` | 提交加入学校申请 |
+| `POST` | `/api/organization-join-applications` | 提交加入组织申请 |
 | `POST` | `/api/organization-join-applications/:id/cancel` | 撤销本人待审核申请 |
 | `POST` | `/api/organization-creation-applications` | 普通账号申请创建学校 |
 | `POST` | `/api/organization-creation-applications/:id/cancel` | 撤销本人待审核学校创建申请 |
 | `POST` | `/api/organizations/:organizationId/join-applications/:id/approve` | 审批通过加入申请 |
 | `POST` | `/api/organizations/:organizationId/join-applications/:id/reject` | 拒绝加入申请 |
-| `POST` | `/api/organizations/:organizationId/invitations` | 邀请现有账号加入学校 |
+| `POST` | `/api/organizations/:organizationId/invitations` | 邀请现有账号加入组织 |
 | `POST` | `/api/organizations/:organizationId/invitations/:id/revoke` | 撤回待处理邀请 |
-| `POST` | `/api/organization-invitations/:id/accept` | 接受本人学校邀请 |
-| `POST` | `/api/organization-invitations/:id/decline` | 拒绝本人学校邀请 |
+| `POST` | `/api/organization-invitations/:id/accept` | 接受本人组织邀请 |
+| `POST` | `/api/organization-invitations/:id/decline` | 拒绝本人组织邀请 |
 | `POST` | `/api/platform/organization-creation-applications/:id/approve` | 超管批准申请并原子创建学校 |
 | `POST` | `/api/platform/organization-creation-applications/:id/reject` | 超管拒绝学校创建申请 |
 | `POST` | `/api/oj-accounts` | 见对应路由实现 |
@@ -667,12 +667,12 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | 方法 | 路径 | 行为 |
 |---|---|---|
 | `POST` | `/api/auth/captcha` | 获取登录、注册或恢复用途的两分钟验证码 |
-| `POST` | `/api/auth/register` | 验证码必填；个人或学校邀请、审核制注册；恢复码只在响应展示 |
+| `POST` | `/api/auth/register` | 验证码必填；个人或组织邀请、审核制注册；恢复码只在响应展示 |
 | `POST` | `/api/auth/recovery` | 恢复码和验证码一次核销，重设密码并撤销旧会话 |
 | `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发个人邀请码 |
 | `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者查看状态；教师仅见本人签发的学生码 |
 | `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
-| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应学校邀请码 |
+| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织邀请码 |
 
 学校入口标识仅用于解析学校，不能当作授权凭据。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
 
