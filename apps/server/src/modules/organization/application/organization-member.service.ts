@@ -206,7 +206,7 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     if (!team) badRequest('筛选团队不存在或不属于当前学校')
   }
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: 'active', ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: { in: ['active', 'disabled'] }, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
     ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
@@ -254,9 +254,10 @@ async function validateTeacher(organizationId: string, membershipId?: string | n
   if (!teacher) badRequest('指定的主教练不存在')
 }
 
-async function studentAccess(actor: OrganizationActor, profileId: string) {
+async function studentAccess(actor: OrganizationActor, profileId: string, allowInactive = false) {
   const profile = await prisma.organizationStudentProfile.findUnique({ where: { id: numericId(profileId, '学生') }, include: { Membership: true } })
-  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || profile.Membership.status !== 'active') notFound('学生档案不存在')
+  const allowedMembershipStatus = allowInactive ? ['active', 'disabled'] : ['active']
+  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || !allowedMembershipStatus.includes(profile.Membership.status)) notFound('学生档案不存在')
   if (!canManageAllStudents(actor) && profile.headTeacherMembershipId !== numericId(actor.organizationMembershipId, '成员')) forbidden('无权管理该学生')
   return profile
 }
@@ -283,13 +284,7 @@ export async function updateOrganizationStudent(actor: OrganizationActor, profil
   const profile = await studentAccess(actor, profileId)
   const requestedTeacher = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? body.headTeacherMembershipId : undefined
   if (requestedTeacher !== undefined) await validateTeacher(actor.organizationId, requestedTeacher)
-  if (typeof body.password === 'string' && body.password && body.password.length < 6) badRequest('密码至少 6 位')
-  await prisma.$transaction(async tx => {
-    if (typeof body.password === 'string' && body.password) await tx.user.update({
-      where: { id: profile.Membership.userId },
-      data: { passwordHash: await bcrypt.hash(body.password, 10), sessionVersion: { increment: 1 } },
-    })
-    await tx.organizationStudentProfile.update({ where: { id: profile.id }, data: {
+  await prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: {
       name: typeof body.name === 'string' ? body.name.trim() || profile.name : undefined,
       gender: body.gender === undefined ? undefined : body.gender || null,
       enrollmentYear: body.enrollmentYear === undefined ? undefined : body.enrollmentYear ? Number(body.enrollmentYear) : null,
@@ -297,13 +292,15 @@ export async function updateOrganizationStudent(actor: OrganizationActor, profil
       headTeacherMembershipId: requestedTeacher, tags: body.tags === undefined ? undefined : body.tags ? JSON.stringify(body.tags) : null,
       notes: body.notes === undefined ? undefined : body.notes || null, avatar: body.avatar === undefined ? undefined : body.avatar || null,
     } })
-  })
 }
 
 export async function setOrganizationStudentStatus(actor: OrganizationActor, profileId: string, status: unknown) {
   if (!['active', 'disabled'].includes(String(status))) badRequest('状态参数无效')
-  const profile = await studentAccess(actor, profileId)
-  await prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: String(status) } })
+  const profile = await studentAccess(actor, profileId, true)
+  await prisma.$transaction([
+    prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } }),
+    prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: String(status) } }),
+  ])
 }
 
 export async function archiveOrganizationStudent(actor: OrganizationActor, profileId: string) {
@@ -348,34 +345,31 @@ export async function createOrganizationTeacher(actor: OrganizationActor, body: 
   })
 }
 
-async function teacherProfile(actor: OrganizationActor, profileId: string) {
+async function teacherProfile(actor: OrganizationActor, profileId: string, allowInactive = false) {
   const profile = await prisma.organizationTeacherProfile.findUnique({ where: { id: profileId }, include: { Membership: true } })
-  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || profile.Membership.status !== 'active') notFound('教师档案不存在')
+  const allowedMembershipStatus = allowInactive ? ['active', 'disabled'] : ['active']
+  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || !allowedMembershipStatus.includes(profile.Membership.status)) notFound('教师档案不存在')
   return profile
 }
 
 export async function updateOrganizationTeacher(actor: OrganizationActor, profileId: string, body: any) {
   const profile = await teacherProfile(actor, profileId)
-  if (typeof body.password === 'string' && body.password && body.password.length < 6) badRequest('密码至少 6 位')
-  await prisma.$transaction(async tx => {
-    if (typeof body.password === 'string' && body.password) await tx.user.update({
-      where: { id: profile.Membership.userId },
-      data: { passwordHash: await bcrypt.hash(body.password, 10), sessionVersion: { increment: 1 } },
-    })
-    await tx.organizationTeacherProfile.update({ where: { id: profile.id }, data: {
+  await prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: {
       name: typeof body.name === 'string' ? body.name.trim() || profile.name : undefined,
       email: body.email === undefined ? undefined : body.email || null, phone: body.phone === undefined ? undefined : body.phone || null,
       title: body.title === undefined ? undefined : body.title || null, avatar: body.avatar === undefined ? undefined : body.avatar || null,
       bio: body.bio === undefined ? undefined : body.bio || null,
     } })
-  })
 }
 
 export async function setOrganizationTeacherStatus(actor: OrganizationActor, profileId: string, status: unknown) {
   if (!['active', 'disabled'].includes(String(status))) badRequest('状态参数无效')
-  const profile = await teacherProfile(actor, profileId)
+  const profile = await teacherProfile(actor, profileId, true)
   if (profile.Membership.id === numericId(actor.organizationMembershipId, '成员')) badRequest('不能修改自己的状态')
-  await prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: { status: String(status) } })
+  await prisma.$transaction([
+    prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } }),
+    prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: { status: String(status) } }),
+  ])
 }
 
 export async function archiveOrganizationTeacher(actor: OrganizationActor, profileId: string) {

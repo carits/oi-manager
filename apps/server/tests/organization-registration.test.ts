@@ -142,6 +142,18 @@ describe('组织接入与统一注册', () => {
     expect((await request(app).get('/api/public/organization-entries/' + slug)).body.data.slug).toBe(slug)
   })
 
+  it('公开注册即使伪造教师身份也只能以学生身份加入', async () => {
+    await school('open')
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const response = await agent.post('/api/auth/register').send({
+      username: 'forged_teacher_registration', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'open', realName: '伪造教师', requestedRole: 'teacher', message: '' } },
+    })
+    expect(response.status).toBe(422)
+    expect(await prisma.user.count({ where: { username: 'forged_teacher_registration' } })).toBe(0)
+  })
+
   it('验证码错误三次后拒绝正确答案，图片答案不出现在响应中', async () => {
     const agent = request.agent(app)
     const captcha = await accessibleCaptcha(agent, 'register')

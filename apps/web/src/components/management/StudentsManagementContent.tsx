@@ -91,12 +91,12 @@ export default function StudentsManagementContent() {
       await refetch()
       return true
     } catch {
-      toast.error('删除失败')
+      toast.error('移出组织失败')
       return false
     }
   }
 
-  // 禁用/启用账号
+  // 禁用/恢复成员
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const toggleAccountStatus = async (studentId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'disabled' ? 'active' : 'disabled'
@@ -196,9 +196,6 @@ export default function StudentsManagementContent() {
       <div className={managementListStyles.page}>
         <PageHeader title="学生" description="管理本校学生信息">
           <div className={unifiedStyles.u1}>
-            <Button variant="secondary" onClick={() => router.push(`/org/${organizationId}/management?tab=students`)}>
-              导入学生
-            </Button>
             <Button onClick={() => modal.open()}>添加学生</Button>
           </div>
         </PageHeader>
@@ -274,9 +271,9 @@ export default function StudentsManagementContent() {
                 编辑
               </Button>
               <ActionMenu>
-                <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '启用账号' : '禁用账号'}</ActionMenuItem>
+                <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '恢复成员' : '禁用成员'}</ActionMenuItem>
                 {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId ? String(student.headTeacherMembershipId) : '') }}>转移主教练</ActionMenuItem>}
-                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要删除该学生吗？')}>删除学生</ActionMenuItem>
+                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要将该学生移出组织吗？')}>移出组织</ActionMenuItem>
               </ActionMenu>
             </>
           )}

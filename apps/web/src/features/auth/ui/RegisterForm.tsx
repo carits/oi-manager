@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import type { OrganizationEntry } from '@oi-manager/contracts'
-import { Checkbox, Input, Select } from '@/components/ui/FormControls'
+import { Checkbox, Input } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { useAuth } from '../model/AuthProvider'
@@ -21,7 +21,6 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   const [joinMode] = useState<'invite' | 'open'>(organizationEntry?.joinPolicy === 'open' ? 'open' : 'invite')
   const [invitationCode, setInvitationCode] = useState('')
   const [realName, setRealName] = useState('')
-  const [requestedRole, setRequestedRole] = useState<'student' | 'teacher'>('student')
   const [message, setMessage] = useState('')
   const [captcha, setCaptcha] = useState<CaptchaAnswer | null>(null)
   const [captchaVersion, setCaptchaVersion] = useState(0)
@@ -50,7 +49,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
         ? {
             kind: 'organization' as const, slug: organizationEntry.slug,
             join: joinMode === 'open'
-              ? { mode: 'open' as const, realName: realName.trim(), requestedRole, message: message.trim() }
+              ? { mode: 'open' as const, realName: realName.trim(), requestedRole: 'student' as const, message: message.trim() }
               : { mode: 'invite' as const, invitationCode: invitationCode.trim() },
           }
         : { kind: 'personal' as const }
@@ -97,7 +96,6 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
             {joinMode === 'open' ? <>
               <p className={styles.muted}>当前学校开放注册，完成注册后会立即加入学校。</p>
               <FormField label="真实姓名" required><Input required value={realName} onChange={event => setRealName(event.target.value)} /></FormField>
-              <FormField label="加入身份"><Select value={requestedRole} onChange={event => setRequestedRole(event.target.value as 'student' | 'teacher')}><option value="student">学生</option><option value="teacher">教师</option></Select></FormField>
             </> : <FormField label="一次性邀请链接中的邀请码" required><Input required autoComplete="off" value={invitationCode} onChange={event => setInvitationCode(event.target.value)} /></FormField>}
           </>}
           <CaptchaField key={captchaVersion} purpose="register" slug={organizationEntry?.slug} onChange={setCaptcha} />

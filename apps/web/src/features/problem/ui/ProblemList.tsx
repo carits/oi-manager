@@ -232,7 +232,7 @@ export function ProblemList({ role }: ProblemListProps) {
         actions={isTeacherWorkspace
           ? problem => library === 'platform'
             ? problem.permissions.canCopyToSchool
-              ? <Button size="sm" variant="secondary" icon={<Copy size={15} />} loading={copyingId === problem.id} onClick={() => void copyProblemToSchool(problem)}>复制到校内</Button>
+              ? <Button size="sm" variant="secondary" icon={<Copy size={15} />} loading={copyingId === problem.id} onClick={() => void copyToSchool(problem)}>复制到校内</Button>
               : null
             : <>
                 <Button size="sm" variant="secondary" icon={<Eye size={15} />} onClick={() => router.push(`${pathPrefix}/problems/${problem.id}`)}>查看</Button>

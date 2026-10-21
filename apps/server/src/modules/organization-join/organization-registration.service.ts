@@ -101,10 +101,15 @@ export async function registerAccount(input: RegistrationInput) {
           await consumeInvitation(tx, organization.id, user.id, context.join.invitationCode, user.username)
           next = '/org/' + organization.id + '/overview'
         } else {
+          // 公开注册只能创建普通学生/学员成员；教练、教师和管理员身份
+          // 必须通过已授权的组织邀请或后续审批授予，不能由请求体自选。
+          if (context.join.requestedRole !== 'student') {
+            reject(403, 'ORGANIZATION_STAFF_REGISTRATION_FORBIDDEN', '公开注册只能以学生身份加入，教练或教师请使用组织邀请')
+          }
           if (normalizedJoinPolicy(active.joinPolicy) !== 'open') reject(409, 'ORGANIZATION_JOIN_CLOSED', '该学校目前不开放直接注册')
           await activateMembership(tx, {
-            organizationId: organization.id, userId: user.id, role: context.join.requestedRole,
-            relationType: context.join.requestedRole === 'teacher' ? 'employee' : 'enrolled',
+            organizationId: organization.id, userId: user.id, role: 'student',
+            relationType: 'enrolled',
             realName: context.join.realName, profile: {}, headTeacherMembershipId: null,
           })
           next = '/org/' + organization.id + '/overview'

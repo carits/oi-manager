@@ -250,8 +250,7 @@ export const OrganizationTeacherOptionPageSchema = z.object({
 const TeacherProfileBodySchema = z.object({
   name: z.string().trim().min(1).max(80), title: NullableTextSchema.optional(), email: NullableTextSchema.optional(),
   phone: NullableTextSchema.optional(), avatar: NullableTextSchema.optional(), bio: NullableTextSchema.optional(),
-  password: z.string().min(6).max(200).optional(),
-})
+}).strict()
 
 const CreateTeacherBodySchema = TeacherProfileBodySchema.extend({
   username: z.string().trim().min(1).max(80), password: z.string().min(6).max(200),
@@ -277,10 +276,10 @@ export const OrganizationStudentOptionPageSchema = z.object({
 const StudentProfileBodySchema = z.object({
   name: z.string().trim().min(1).max(80), gender: NullableTextSchema.optional(),
   enrollmentYear: z.number().int().min(1900).max(2200).nullable().optional(),
-  password: z.string().min(6).max(200).optional(), headTeacherMembershipId: z.string().min(1).optional(),
+  headTeacherMembershipId: z.string().min(1).optional(),
   targetContest: NullableTextSchema.optional(), tags: z.array(z.string()).nullable().optional(), notes: NullableTextSchema.optional(),
   avatar: NullableTextSchema.optional(),
-})
+}).strict()
 
 const CreateStudentBodySchema = StudentProfileBodySchema.extend({
   username: z.string().trim().min(1).max(80), password: z.string().min(6).max(200),

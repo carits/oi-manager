@@ -1090,6 +1090,9 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.updateTeacherStatus, { status: 'disabled' }))
       .toEqual({ status: 'disabled' })
+    expect(() => parseContractBody(OrganizationContracts.updateTeacher, {
+      name: '教师乙', password: 'should-not-be-accepted',
+    })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.transferPrincipal, { newPrincipalMembershipId: 'membership-2' }))
       .toEqual({ newPrincipalMembershipId: 'membership-2' })
     expect(parseContractBody(OrganizationContracts.createStudent, {
@@ -1100,6 +1103,9 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.updateStudentStatus, { status: 'active' }))
       .toEqual({ status: 'active' })
+    expect(() => parseContractBody(OrganizationContracts.updateStudent, {
+      name: '学生乙', password: 'should-not-be-accepted',
+    })).toThrowError(ApiContractError)
 
     expect(parseContractQuery(OrganizationContracts.platformSchools, {
       page: '2', pageSize: '50', directoryStatus: 'legacy', q: ' School 1 ',

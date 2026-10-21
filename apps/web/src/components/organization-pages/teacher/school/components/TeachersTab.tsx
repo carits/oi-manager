@@ -97,17 +97,17 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const handleDelete = async (id: string) => {
     setConfirmState({
       isOpen: true,
-      title: '删除教师',
-      message: '确定要删除该教师吗？',
+      title: '移出组织',
+      message: '确定要将该教师移出组织吗？',
       danger: true,
       onConfirm: async () => {
         try {
           if (!organizationId) throw new Error('当前学校上下文无效')
           await archiveOrganizationTeacher(organizationId, id)
-          toast.success('删除成功')
+          toast.success('已移出组织')
           fetchTeachers()
         } catch {
-          toast.error('删除失败')
+          toast.error('移出组织失败')
         } finally {
           setConfirmState(prev => ({ ...prev, isOpen: false }))
         }
@@ -227,7 +227,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
                   <Button variant="text" onClick={() => addModal.open(teacher)}>
                     编辑
                   </Button>
- {teacher.memberRole !== 'school_principal' && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用账号' : '启用账号'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>删除教师</ActionMenuItem></ActionMenu>}
+ {teacher.memberRole !== 'school_principal' && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem></ActionMenu>}
                 </>
               )
             : undefined
