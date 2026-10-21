@@ -223,6 +223,7 @@ authRouter.get('/me', authenticate, async (req, res) => {
         organizationEntrySlug: branding.organizationEntrySlug,
         organizationMembershipId: membership?.id,
         organizationRole: result.organizationRole || undefined,
+        organizationCapabilities: result.organizationCapabilities,
         workspaceMode: result.isGlobalAdmin ? 'work' : (payload.workspaceMode === 'personal' ? 'personal' : 'work'),
         profile: result.profile,
     })

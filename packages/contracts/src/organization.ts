@@ -245,7 +245,7 @@ const CampusUpdateBodySchema = z.object({
 export const OrganizationTeacherSchema = z.object({
   id: z.string().min(1), membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
   title: NullableTextSchema, email: NullableTextSchema, phone: NullableTextSchema,
-  status: z.string(), memberRole: z.string(),
+  status: z.string(), profileStatus: z.string(), membershipStatus: z.string(), memberRole: z.string(),
   user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
 
@@ -268,7 +268,7 @@ const MemberStatusBodySchema = z.object({ status: z.enum(['active', 'disabled'])
 
 export const OrganizationStudentSchema = z.object({
   id: NumericIdSchema, membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
-  gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(),
+  gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(), profileStatus: z.string(), membershipStatus: z.string(),
   headTeacherMembershipId: NumericIdSchema.nullable(),
   coachAssignmentVersion: z.number().int().nonnegative(),
   headTeacher: z.object({ id: NumericIdSchema, name: z.string() }).nullable(),

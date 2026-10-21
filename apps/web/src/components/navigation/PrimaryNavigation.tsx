@@ -16,9 +16,13 @@ export function PrimaryNavigation({ label, onNavigate }: { label: string; onNavi
   const context = resolveNavigationContext(pathname, user)
   const role = context.workspace === 'organization' ? context.organizationRole || '' : context.accountRole
   const config = getNavConfig(role, context.workspace, user?.organizationType)
+  const capabilities = user?.organizationCapabilities
+  const visibleItems = context.workspace === 'organization' && capabilities
+    ? config.items.filter(item => !item.capability || capabilities.includes(item.capability))
+    : config.items
   const active = getActiveNavItem(`${pathname}?${params.toString()}`, role, context.workspace, user?.organizationType)
   const groups: Array<{ label: string | undefined; items: NavItem[] }> = []
-  for (const item of config.items) {
+  for (const item of visibleItems) {
     const previous = groups.at(-1)
     if (previous && previous.label === item.group) previous.items.push(item)
     else groups.push({ label: item.group, items: [item] })

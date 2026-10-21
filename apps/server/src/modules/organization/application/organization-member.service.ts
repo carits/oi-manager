@@ -210,8 +210,8 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     ? {}
     : { LearnerCoachAssignmentsAsLearner: { some: { coachMembershipId: actorMembershipId, status: 'active' } } }
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status ? status : { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
-    ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status || { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    ...(status === 'archived' ? { status: 'archived' } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
   const educationDetail = normalizeEducationSystemDetail(school.educationSystemDetail)
@@ -244,7 +244,8 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
   const names = new Map(teachers.map(item => [item.membershipId, item.name]))
   const rows = profiles.map(profile => ({
     id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
-    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.status,
+    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.Membership.status,
+    profileStatus: profile.status, membershipStatus: profile.Membership.status,
     headTeacherMembershipId: profile.headTeacherMembershipId,
     coachAssignmentVersion: profile.coachAssignmentVersion,
     headTeacher: profile.headTeacherMembershipId ? { id: profile.headTeacherMembershipId, name: names.get(profile.headTeacherMembershipId) || '-' } : null,
@@ -480,7 +481,8 @@ export async function getOrganizationLearnerDetail(actor: OrganizationActor, pro
   }
   return {
     id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
-    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.status,
+    gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.Membership.status,
+    profileStatus: profile.status, membershipStatus: profile.Membership.status,
     headTeacherMembershipId: profile.headTeacherMembershipId, coachAssignmentVersion: profile.coachAssignmentVersion,
     headTeacher: null, user: profile.Membership.User, organizationType: profile.Membership.Organization.type,
     targetContest: profile.targetContest, tags, notes: profile.notes, assignments: assignmentPage.items,
@@ -492,10 +494,10 @@ export async function listOrganizationTeachers(actor: OrganizationActor, query: 
   const status = ['active', 'disabled', 'archived'].includes(query.status) ? query.status : undefined
   const role = ['school_principal', 'teacher'].includes(query.role) ? query.role : undefined
   const profiles = await prisma.organizationTeacherProfile.findMany({
-    where: { Membership: { organizationId: numericId(actor.organizationId, '组织'), status: 'active', ...(role ? { memberRole: role } : {}), ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' } } }, { TeacherProfile: { name: { contains: q, mode: 'insensitive' } } }] } : {}) }, ...(status ? { status } : {}) },
+    where: { Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status || 'active', ...(role ? { memberRole: role } : {}), ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' } } }, { TeacherProfile: { name: { contains: q, mode: 'insensitive' } } }] } : {}) }, ...(status === 'archived' ? { status: 'archived' } : {}) },
     orderBy: { name: 'asc' }, include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true } } } } },
   })
-  const rows = profiles.map(profile => ({ id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name, title: profile.title, email: profile.email, phone: profile.phone, status: profile.status, memberRole: profile.Membership.memberRole, user: profile.Membership.User }))
+  const rows = profiles.map(profile => ({ id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name, title: profile.title, email: profile.email, phone: profile.phone, status: profile.Membership.status, profileStatus: profile.status, membershipStatus: profile.Membership.status, memberRole: profile.Membership.memberRole, user: profile.Membership.User }))
   const start = (page - 1) * pageSize
   return paginatedResponse(rows.slice(start, start + pageSize), rows.length, page, pageSize)
 }
@@ -559,10 +561,7 @@ export async function updateOrganizationStudent(actor: OrganizationActor, profil
 export async function setOrganizationStudentStatus(actor: OrganizationActor, profileId: string, status: unknown) {
   if (!['active', 'disabled'].includes(String(status))) badRequest('状态参数无效')
   const profile = await studentAccess(actor, profileId, true)
-  await prisma.$transaction([
-    prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } }),
-    prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: String(status) } }),
-  ])
+  await prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } })
 }
 
 export async function archiveOrganizationStudent(actor: OrganizationActor, profileId: string) {
@@ -759,10 +758,7 @@ export async function setOrganizationTeacherStatus(actor: OrganizationActor, pro
   if (!['active', 'disabled'].includes(String(status))) badRequest('状态参数无效')
   const profile = await teacherProfile(actor, profileId, true)
   if (profile.Membership.id === numericId(actor.organizationMembershipId, '成员')) badRequest('不能修改自己的状态')
-  await prisma.$transaction([
-    prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } }),
-    prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: { status: String(status) } }),
-  ])
+  await prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: String(status) } })
 }
 
 export async function archiveOrganizationTeacher(actor: OrganizationActor, profileId: string) {

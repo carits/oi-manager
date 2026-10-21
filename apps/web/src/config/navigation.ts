@@ -1,7 +1,7 @@
 import type { AccountRole, OrganizationMembershipRole, OrganizationType } from '@oi-manager/contracts'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 export type NavigationRole = AccountRole | OrganizationMembershipRole
-export interface NavItem { label: string; href: string; icon?: string; scope?: 'workspace' | 'global'; group?: string }
+export interface NavItem { label: string; href: string; icon?: string; scope?: 'workspace' | 'global'; group?: string; capability?: string }
 export interface NavConfig { role: NavigationRole; items: NavItem[] }
 
 export const superAdminNav: NavConfig = { role: 'super_admin', items: [
@@ -39,11 +39,11 @@ const teachingItems: NavItem[] = [
   { label: '题库', href: 'problems', group: '教学' },
   { label: '题单', href: 'problem-lists', group: '教学' },
   { label: '评测记录', href: 'submissions', group: '教学' },
-  { label: '学生', href: 'management?tab=students', group: '学生与团队' },
+  { label: '学生', href: 'management?tab=students', group: '学生与团队', capability: 'membership.view.students' },
   { label: '团队', href: 'teams', group: '学生与团队' },
   { label: '排名', href: 'rankings', group: '学生与团队' },
-  { label: '学校信息', href: 'campus', group: '学校' },
-  { label: '学校管理', href: 'management?tab=applications', group: '学校' },
+  { label: '学校信息', href: 'campus', group: '学校', capability: 'organization.view' },
+  { label: '学校管理', href: 'management?tab=applications', group: '学校', capability: 'organization.settings' },
   { label: '知识广场', href: 'knowledge', group: '社区' },
 ]
 export const schoolManagerNav: NavConfig = { role: 'school_principal', items: teachingItems }

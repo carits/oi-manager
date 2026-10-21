@@ -43,6 +43,7 @@ export const CurrentAccountSchema = z.object({
   organizationEntrySlug: z.string().nullable().optional(),
   organizationMembershipId: InternalIdSchema.optional(),
   organizationRole: OrganizationMembershipRoleSchema.optional(),
+  organizationCapabilities: z.array(z.string().min(1)).optional(),
   workspaceMode: z.enum(['work', 'personal']).optional(),
   profile: z.unknown().optional(),
 })

@@ -283,6 +283,9 @@ export default function StudentsManagementContent() {
               <Button variant="text" onClick={() => modal.open(student)}>
                 编辑
               </Button>
+              <Button variant="text" onClick={() => setDetailStudent(student)}>
+                查看档案
+              </Button>
               <ActionMenu>
                 {(student.status || student.user?.status) === 'archived'
                   ? <ActionMenuItem onClick={async () => { if (!organizationId) return; try { await restoreOrganizationStudent(organizationId, String(student.id)); toast.success('学员已恢复'); refetch() } catch { toast.error('恢复失败') } }}>恢复归档学员</ActionMenuItem>
