@@ -517,3 +517,7 @@ Judge/Hack/Candidate/Quality 四类数据任务携带 `datasetManifestHash` 与 
 Manifest 仅传测例，不传 checker/interactor/manager。这些程序由 `portableProblemConfig` 从任务选定的物化槽读取安全 basename 文件（单文件上限 1 MiB），转换成 `code + language` 源码快照并删除 `file`；extra_files 沿用已有 content 映射。Promotion 必须读取 capture 的目录，不能引用 current。程序快照检查、编译、节点 testlib 头文件与其他依赖仍是独立前置条件；数据 READY 不能冒充整个题目可执行。
 
 主平台拥有 placement 规划、Reader/Writer、调度、租约与结果持久化；独立 Judge 拥有对象同步、SHA-256 校验、持久 CAS、运行时消费、节点遥测和缓存 GC。监控、运行审计与事故取证的部署职责见部署手册。该能力不修改历史结果，不调用 Judge 自动重评历史提交。
+
+## 组织 V3 关联说明（2026-10-22）
+
+组织创建、成员审批、教练归属和工作台聚合不改动 Judge Runtime、提交结果或测试数据版本语义。提交查询在组织场景仍由活动与成员授权边界过滤，JudgeRun 和历史结果保持原有事实来源；组织 V3 不增加按组织复制的评测链路。

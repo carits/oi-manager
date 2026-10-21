@@ -459,7 +459,7 @@ function TeacherFormModal({
           </FormField>
         )}
         {teacher && (
-          <div style={{ color: '#667085', fontSize: 13 }}>
+          <div className={unifiedStyles.u9}>
             账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
           </div>
         )}

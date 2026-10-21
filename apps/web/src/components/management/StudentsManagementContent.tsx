@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import unifiedStyles from './StudentsManagementContent.unified.module.css'
-import { Input, Select } from '@/components/ui/FormControls'
+import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -406,10 +406,10 @@ function StudentImportModal({ organizationId, onClose, onSaved }: { organization
   }
   return <FormDialog isOpen={true} onClose={onClose} title="批量导入学员" size="lg">
     <p>只匹配已有平台账号，不按姓名合并、不重置密码。不存在的账号请改用邀请流程。</p>
-    <textarea value={text} onChange={event => setText(event.target.value)} rows={8} style={{ width: '100%', resize: 'vertical', padding: 12, border: '1px solid var(--border-color, #d8deea)', borderRadius: 8 }} aria-label="学员导入内容" />
-    {preview && <div style={{ marginTop: 12 }}><strong>预览结果</strong><ul>{preview.items.map(item => <li key={item.rowKey}>{item.username}：{item.status === 'ready' ? '可加入' : item.status === 'already_member' ? '已是成员' : item.status === 'needs_invitation' ? '需要邀请' : '存在冲突'}{item.message ? `（${item.message}）` : ''}</li>)}</ul></div>}
+    <Textarea className={unifiedStyles.u9} value={text} onChange={event => setText(event.target.value)} rows={8} aria-label="学员导入内容" />
+    {preview && <div className={unifiedStyles.u10}><strong>预览结果</strong><ul>{preview.items.map(item => <li key={item.rowKey}>{item.username}：{item.status === 'ready' ? '可加入' : item.status === 'already_member' ? '已是成员' : item.status === 'needs_invitation' ? '需要邀请' : '存在冲突'}{item.message ? `（${item.message}）` : ''}</li>)}</ul></div>}
     {result && <p role="status">本次创建 {result.created.length} 人，跳过 {result.skipped.length} 人，冲突 {result.conflicts.length} 人，需要邀请 {result.needsInvitation.length} 人。</p>}
-    <div style={{ display: 'flex', gap: 8, marginTop: 16 }}><Button type="button" onClick={() => void doPreview()} disabled={busy}>{busy ? '处理中…' : '预览匹配'}</Button>{preview && <Button type="button" onClick={() => void doConfirm()} disabled={busy}>确认导入</Button>}<Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+    <div className={unifiedStyles.u11}><Button type="button" onClick={() => void doPreview()} disabled={busy}>{busy ? '处理中…' : '预览匹配'}</Button>{preview && <Button type="button" onClick={() => void doConfirm()} disabled={busy}>确认导入</Button>}<Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
   </FormDialog>
 }
 
@@ -419,7 +419,7 @@ function StudentDetailModal({ organizationId, student, onClose }: { organization
   useEffect(() => { void getOrganizationLearnerDetail(organizationId, String(student.id)).then(setDetail).catch(() => toast.error('加载学生档案失败')) }, [organizationId, student.id, toast])
   return <FormDialog isOpen={true} onClose={onClose} title={`学生档案：${student.name}`} size="md">
     {!detail && <p role="status">正在加载档案…</p>}
-    {detail && <div style={{ display: 'grid', gap: 10 }}>
+    {detail && <div className={unifiedStyles.u12}>
       <p><strong>账号：</strong>{detail.user.username}</p>
       <p><strong>组织类型：</strong>{detail.organizationType}</p>
       <p><strong>性别：</strong>{detail.gender || '未填写'}　<strong>入学年份：</strong>{detail.enrollmentYear || '未填写'}</p>
@@ -475,14 +475,14 @@ function CoachAssignmentModal({
   }
   return <FormDialog isOpen={true} onClose={onClose} title={`管理教练归属：${student.name}`} size="md">
     {loading ? <p>正在加载…</p> : <>
-      <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
-        {items.length === 0 ? <p>暂无教练归属</p> : items.map(item => <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span>{item.coach?.name || '未知教练'}（{item.assignmentType === 'primary' ? '主教练' : '协作教练'}，{item.status === 'active' ? '当前' : '已结束'}）</span>{item.status === 'active' && <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void end(item)}>结束</Button>}</div>)}
+      <div className={unifiedStyles.u13}>
+        {items.length === 0 ? <p>暂无教练归属</p> : items.map(item => <div key={item.id} className={unifiedStyles.u14}><span>{item.coach?.name || '未知教练'}（{item.assignmentType === 'primary' ? '主教练' : '协作教练'}，{item.status === 'active' ? '当前' : '已结束'}）</span>{item.status === 'active' && <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void end(item)}>结束</Button>}</div>)}
       </div>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
+      <form onSubmit={submit} className={unifiedStyles.u15}>
         <FormField label="添加教练" required><Select value={coachMembershipId} onChange={event => setCoachMembershipId(event.target.value)}><option value="">请选择教练</option>{teachers.map(teacher => <option key={teacher.membershipId} value={teacher.membershipId}>{teacher.name}</option>)}</Select></FormField>
         <FormField label="归属类型"><Select value={assignmentType} onChange={event => setAssignmentType(event.target.value as 'primary' | 'collaborator')}><option value="primary">主教练</option><option value="collaborator">协作教练</option></Select></FormField>
         <FormField label="说明"><Input value={reason} onChange={event => setReason(event.target.value)} placeholder="可选" /></FormField>
-        <div style={{ display: 'flex', gap: 8 }}><Button type="submit" disabled={saving}>{saving ? '保存中…' : '添加归属'}</Button><Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+        <div className={unifiedStyles.u11}><Button type="submit" disabled={saving}>{saving ? '保存中…' : '添加归属'}</Button><Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
       </form>
     </>}
   </FormDialog>
@@ -584,7 +584,7 @@ function StudentFormModal({
           </FormField>
         )}
         {student && (
-          <div style={{ color: '#667085', fontSize: 13 }}>
+          <div className={unifiedStyles.u16}>
             账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
           </div>
         )}
