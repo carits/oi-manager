@@ -205,8 +205,12 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     const team = await prisma.team.findFirst({ where: { id: teamId, organizationId: numericId(actor.organizationId, '组织'), scope: 'campus' }, select: { id: true } })
     if (!team) badRequest('筛选团队不存在或不属于当前学校')
   }
+  const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
+  const coachScope = canManageAllStudents(actor)
+    ? {}
+    : { LearnerCoachAssignmentsAsLearner: { some: { coachMembershipId: actorMembershipId, status: 'active' } } }
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: { in: ['active', 'disabled'] }, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
     ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
@@ -288,6 +292,13 @@ async function loadAssignment(client: Prisma.TransactionClient | typeof prisma, 
 export async function listLearnerCoachAssignments(actor: OrganizationActor, learnerMembershipIdValue: unknown) {
   const learnerMembershipId = typeof learnerMembershipIdValue === 'number' ? learnerMembershipIdValue : numericId(String(learnerMembershipIdValue), '学员成员')
   const learner = await findAssignmentLearner(prisma, actor, learnerMembershipId)
+  if (!canManageAllStudents(actor)) {
+    const linked = await prisma.organizationLearnerCoachAssignment.findFirst({
+      where: { organizationId: numericId(actor.organizationId, '组织'), learnerMembershipId, coachMembershipId: numericId(actor.organizationMembershipId, '成员'), status: 'active' },
+      select: { id: true },
+    })
+    if (!linked) forbidden('当前教练未被分配给该学员')
+  }
   const items = await prisma.organizationLearnerCoachAssignment.findMany({
     where: { organizationId: numericId(actor.organizationId, '组织'), learnerMembershipId },
     orderBy: [{ status: 'asc' }, { assignmentType: 'asc' }, { validFrom: 'desc' }],
