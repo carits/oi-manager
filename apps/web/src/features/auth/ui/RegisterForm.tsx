@@ -31,7 +31,7 @@ export function RegisterForm({ organizationEntry }: { organizationEntry?: Organi
   const [acknowledged, setAcknowledged] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   useEffect(() => {
-    const invite = searchParams.get('invite')
+    const invite = searchParams.get('invite') || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('invite')
     if (invite) setInvitationCode(invite)
   }, [searchParams])
   const loginHref = organizationEntry ? '/' + encodeURIComponent(organizationEntry.slug) : '/login'

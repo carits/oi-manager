@@ -189,7 +189,10 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
 
   return (
     <div className={managementListStyles.page}>
-      {showActions && isPrincipal && <div className={unifiedStyles.u1}><Button onClick={() => addModal.open()}>添加教师</Button></div>}
+      {showActions && isPrincipal && <div className={unifiedStyles.u1}>
+        <Button onClick={() => addModal.open()}>添加教师</Button>
+        {transferableTeachers.length > 0 && <Button variant="secondary" onClick={() => { setSelectedNewPrincipal(''); transferModal.open() }}>移交学校负责人</Button>}
+      </div>}
       <ManagementToolbar total={total} noun="教师">
         <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索教师" />
         <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">学校负责人</option><option value="teacher">教师</option></Select>
@@ -274,7 +277,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
               >
                 <option value="">请选择</option>
                 {transferableTeachers.map((teacher) => (
-                  <option key={teacher.id} value={teacher.id}>
+                  <option key={teacher.membershipId || teacher.id} value={teacher.membershipId || teacher.id}>
                     {teacher.name} ({teacher.user.username})
                   </option>
                 ))}

@@ -213,7 +213,8 @@ export async function createRegistrationInvitations(
           ? manager.membershipId : null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
       } })
-      created.push({ id: row.id, code, url: '/' + branding.slug + '/register?invite=' + encodeURIComponent(code), expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
+      // 邀请码只放在地址片段中，避免进入服务器访问日志、Referer 和代理缓存。
+      created.push({ id: row.id, code, url: '/' + branding.slug + '/register#invite=' + encodeURIComponent(code), expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
     }
     await tx.organizationAuditLog.create({ data: {
       organizationId, actorUserId: String(actor.userId), actorMembershipId: String(manager.membershipId),
