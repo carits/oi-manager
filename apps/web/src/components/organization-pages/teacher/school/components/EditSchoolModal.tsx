@@ -10,6 +10,7 @@ import { FormField } from '@/components/ui/FormField'
 import { useForm } from '@/hooks/form/useForm'
 import { useToast } from '@/components/ui/Toast'
 import { updateOrganizationCampus } from '@/features/organization-account'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { RegionSelector } from '@/components/business/RegionSelector'
 import type { CampusSchool } from './HomeTab'
 
@@ -18,6 +19,7 @@ interface EditSchoolModalProps {
   onClose: () => void
   onSuccess: () => void
   organizationId?: string
+  organizationType?: string | null
 }
 
 const educationOptions = [
@@ -43,8 +45,9 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
   )
 }
 
-export default function EditSchoolModal({ school, onClose, onSuccess, organizationId }: EditSchoolModalProps) {
+export default function EditSchoolModal({ school, onClose, onSuccess, organizationId, organizationType }: EditSchoolModalProps) {
   const toast = useToast()
+  const terms = getOrganizationTerms(organizationType)
   const [submitting, setSubmitting] = useState(false)
   const [province, setProvince] = useState('')
   const [city, setCity] = useState('')
@@ -78,7 +81,7 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
       setSubmitting(true)
       try {
         const region = [province, city, district].filter(Boolean).join('/')
-        if (!organizationId) throw new Error('当前学校暂时无法保存资料，请刷新后重试')
+        if (!organizationId) throw new Error('当前组织暂时无法保存资料，请刷新后重试')
         await updateOrganizationCampus(organizationId, {
           name: values.name,
           shortName: values.shortName || null,
@@ -103,15 +106,15 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
   )
 
   return (
-    <FormDialog isOpen onClose={onClose} title="编辑学校信息" size="lg">
+    <FormDialog isOpen onClose={onClose} title={"编辑" + terms.organization + "信息"} size="lg">
       <form onSubmit={form.handleSubmit} className={unifiedStyles.u3}>
         <FormSection title="基本资料">
-          <FormField label="学校名称" required><Input value={form.values.name} onChange={event => form.handleChange('name', event.target.value)} required /></FormField>
-          <FormField label="学校简称"><Input value={form.values.shortName} onChange={event => form.handleChange('shortName', event.target.value)} /></FormField>
+          <FormField label={terms.organization + "名称"} required><Input value={form.values.name} onChange={event => form.handleChange('name', event.target.value)} required /></FormField>
+          <FormField label={terms.organization + "简称"}><Input value={form.values.shortName} onChange={event => form.handleChange('shortName', event.target.value)} /></FormField>
           <div className={unifiedStyles.formFieldGroup}><span className={unifiedStyles.formFieldLabel}>所在地区</span><RegionSelector province={province} city={city} district={district} onProvinceChange={setProvince} onCityChange={setCity} onDistrictChange={setDistrict} /></div>
-          <FormField label="学校类型"><Select value={form.values.schoolType} onChange={event => form.handleChange('schoolType', event.target.value)}><option value="">请选择</option><option value="小学">小学</option><option value="初中">初中</option><option value="高中">高中</option><option value="小学+初中">小学+初中（九年一贯制）</option><option value="初中+高中">初中+高中（完全中学）</option><option value="小学+初中+高中">小学+初中+高中（十二年一贯制）</option></Select></FormField>
+          <FormField label={terms.organization + "类型"}><Select value={form.values.schoolType} onChange={event => form.handleChange('schoolType', event.target.value)}><option value="">请选择</option><option value="小学">小学</option><option value="初中">初中</option><option value="高中">高中</option><option value="小学+初中">小学+初中（九年一贯制）</option><option value="初中+高中">初中+高中（完全中学）</option><option value="小学+初中+高中">小学+初中+高中（十二年一贯制）</option></Select></FormField>
           <FormField label="办学性质"><Select value={form.values.schoolNature} onChange={event => form.handleChange('schoolNature', event.target.value)}><option value="">请选择</option><option value="公办">公办</option><option value="民办">民办</option><option value="其他">其他</option></Select></FormField>
-          <FormField label="学校简介"><Textarea value={form.values.description} onChange={event => form.handleChange('description', event.target.value)} className={unifiedStyles.descriptionInput} /></FormField>
+          <FormField label={terms.organization + "简介"}><Textarea value={form.values.description} onChange={event => form.handleChange('description', event.target.value)} className={unifiedStyles.descriptionInput} /></FormField>
         </FormSection>
 
         <FormSection title="学制">
