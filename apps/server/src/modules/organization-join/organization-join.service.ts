@@ -89,7 +89,7 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
   const [items, total] = await Promise.all([
     prisma.organization.findMany({ where, include: {
       School: { select: { shortName: true, region: true, schoolType: true, schoolNature: true } },
-      InstitutionProfile: { select: { shortName: true, region: true } },
+      InstitutionProfile: { select: { shortName: true, region: true, educationFocus: true } },
       CoachStudioProfile: { select: { shortName: true, focus: true } },
       Membership: { where: { userId: actor.userId }, select: { id: true, status: true, memberRole: true, relationType: true }, take: 1 },
       JoinApplications: { where: { userId: actor.userId, status: 'pending' }, select: { id: true, status: true }, take: 1 },
@@ -103,6 +103,8 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
     type: item.type as 'school' | 'training_institution' | 'coach_studio',
     region: item.School?.region || item.InstitutionProfile?.region || null,
     schoolType: item.School?.schoolType || null, schoolNature: item.School?.schoolNature || null,
+    educationFocus: item.InstitutionProfile?.educationFocus || null,
+    focus: item.CoachStudioProfile?.focus || null,
     joinPolicy: normalizedJoinPolicy(item.joinPolicy) as 'open' | 'approval' | 'invite_only' | 'closed',
     relationship: item.Membership[0] ? { type: 'membership', ...item.Membership[0] }
       : item.JoinApplications[0] ? { type: 'application', ...item.JoinApplications[0] }

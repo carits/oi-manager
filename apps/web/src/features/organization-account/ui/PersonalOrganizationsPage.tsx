@@ -43,6 +43,8 @@ const emptyCreationForm: CreationForm = {
   avatarFileId: null, logoFileId: null,
 }
 
+const organizationTypeLabel = (type: OrganizationType) => type === 'school' ? '学校' : type === 'training_institution' ? '培训机构' : '教练工作室'
+
 const relationLabel = (item: OrganizationRelation) => item.memberRole === 'teacher' ? '教师' : item.memberRole === 'school_principal' ? '学校负责人' : item.memberRole === 'organization_admin' ? '组织负责人' : item.requestedRole === 'teacher' ? '申请教师' : '学生'
 
 export default function PersonalOrganizationsPage() {
@@ -133,14 +135,14 @@ export default function PersonalOrganizationsPage() {
       })
     setSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')
-    toast.success('申请已提交，学校审核后会通过站内消息通知你')
+    toast.success('申请已提交，组织审核后会通过站内消息通知你')
     setSelected(null)
     await Promise.all([loadMine(), search()])
   }
   const respond = async (id: string | number, action: 'accept' | 'decline') => {
     const response = await respondOrganizationInvitation(id, action)
     if (!response.ok) return toast.error(response.error.userMessage || '邀请处理失败')
-    toast.success(action === 'accept' ? '已加入学校' : '已拒绝邀请')
+    toast.success(action === 'accept' ? '已加入组织' : '已拒绝邀请')
     if (action === 'accept' && response.data.organizationId) return window.location.assign(`/org/${response.data.organizationId}/overview`)
     await loadMine()
   }
@@ -152,9 +154,11 @@ export default function PersonalOrganizationsPage() {
 
   const organizationCard = (item: OrganizationDirectoryItem) => {
     const relation = item.relationship
+    const typeLabel = organizationTypeLabel(item.type)
+    const detail = item.type === 'school' ? [item.region?.replaceAll('/', ' · '), item.schoolNature, item.schoolType].filter(Boolean).join(' · ') : item.type === 'training_institution' ? item.educationFocus || '培训方向待完善' : item.focus || '工作室方向待完善'
     return <article className={styles.card} key={item.id}>
       <span className={styles.icon}><Building2 size={20} /></span>
-      <div className={styles.cardBody}><strong>{item.name}</strong><span>{[item.region?.replaceAll('/', ' · '), item.schoolNature, item.schoolType].filter(Boolean).join(' · ') || '学校资料待完善'}</span></div>
+      <div className={styles.cardBody}><strong>{item.name}</strong><span>{typeLabel} · {detail || `${typeLabel}资料待完善`}</span></div>
       {!relation && item.joinPolicy === 'open' && <span className={styles.success}>开放注册</span>}
       {!relation && item.joinPolicy === 'approval' && <span className={styles.pending}>提交申请</span>}
       {!relation && item.joinPolicy === 'invite_only' && <span className={styles.muted}>仅限邀请</span>}
@@ -166,7 +170,7 @@ export default function PersonalOrganizationsPage() {
   }
 
   return <PageFrame>
-    <PageHeader title="我的组织" description="查看已加入的学校、处理邀请或申请加入新学校。">
+    <PageHeader title="我的组织" description="查看已加入的组织、处理邀请或申请加入新组织。">
       <Button onClick={openCreation}>+ 申请创建组织</Button>
     </PageHeader>
     <SegmentedControl label="学校页面" value={tab} onChange={setTab} items={[{ value: 'mine', label: '我的组织' }, { value: 'search', label: '查找组织' }]} />
@@ -175,7 +179,7 @@ export default function PersonalOrganizationsPage() {
       {creationError && <div className={styles.emptyAction} role="alert"><Empty title="创建申请加载失败" /><Button variant="secondary" onClick={() => void loadCreationApplications()}>重新加载申请</Button></div>}
       {mine.invitations.filter(item => item.status === 'pending').length > 0 && <section><h2>待处理邀请</h2><div className={styles.list}>{mine.invitations.filter(item => item.status === 'pending').map(item => <article className={styles.card} key={item.id}><span className={styles.icon}><Building2 size={20} /></span><div className={styles.cardBody}><strong>{item.Organization.name}</strong><span>邀请你以{relationLabel(item)}身份加入</span></div><div className={styles.actions}><Button variant="secondary" onClick={() => void respond(item.id, 'decline')}>拒绝</Button><Button onClick={() => void respond(item.id, 'accept')}>接受</Button></div></article>)}</div></section>}
       {mine.applications.filter(item => item.status === 'pending').length > 0 && <section><h2>等待审核</h2><div className={styles.list}>{mine.applications.filter(item => item.status === 'pending').map(item => <article className={styles.card} key={item.id}><span className={styles.icon}><Building2 size={20} /></span><div className={styles.cardBody}><strong>{item.Organization.name}</strong><span>{relationLabel(item)} · {new Date(item.createdAt).toLocaleString('zh-CN')}</span></div><span className={styles.pending}>审核中</span><Button variant="secondary" onClick={() => void cancel(item.id)}>撤销申请</Button></article>)}</div></section>}
-      {creationApplications.length > 0 && <section><h2>组织创建申请</h2><div className={styles.list}>{creationApplications.map(item => <article className={styles.card} key={item.id}><span className={styles.icon}><Building2 size={20} /></span><div className={styles.cardBody}><strong>{item.name}</strong><span>{item.region ? item.region.replaceAll('/', ' · ') : '—'} · {new Date(item.createdAt).toLocaleString('zh-CN')}{item.status === 'rejected' && item.decisionMessage ? ` · ${item.decisionMessage}` : ''}</span></div><span className={item.status === 'approved' ? styles.success : styles.pending}>{item.status === 'pending' ? '审核中' : item.status === 'approved' ? '已通过 · 已创建' : item.status === 'rejected' ? '已拒绝' : '已撤销'}</span>{item.status === 'pending' && <Button variant="secondary" onClick={() => void cancelCreation(String(item.id))}>撤销</Button>}{item.status === 'approved' && item.createdOrganizationId && <Button onClick={() => window.location.assign(`/org/${item.createdOrganizationId}/overview`)}>进入学校</Button>}</article>)}</div></section>}
+      {creationApplications.length > 0 && <section><h2>组织创建申请</h2><div className={styles.list}>{creationApplications.map(item => <article className={styles.card} key={item.id}><span className={styles.icon}><Building2 size={20} /></span><div className={styles.cardBody}><strong>{item.name}</strong><span>{item.region ? item.region.replaceAll('/', ' · ') : '—'} · {new Date(item.createdAt).toLocaleString('zh-CN')}{item.status === 'rejected' && item.decisionMessage ? ` · ${item.decisionMessage}` : ''}</span></div><span className={item.status === 'approved' ? styles.success : styles.pending}>{item.status === 'pending' ? '审核中' : item.status === 'approved' ? '已通过 · 已创建' : item.status === 'rejected' ? '已拒绝' : '已撤销'}</span>{item.status === 'pending' && <Button variant="secondary" onClick={() => void cancelCreation(String(item.id))}>撤销</Button>}{item.status === 'approved' && item.createdOrganizationId && <Button onClick={() => window.location.assign(`/org/${item.createdOrganizationId}/overview`)}>进入组织</Button>}</article>)}</div></section>}
       <section><h2>已加入</h2>{mine.memberships.filter(item => item.status === 'active').length ? <div className={styles.list}>{mine.memberships.filter(item => item.status === 'active').map(item => <article className={styles.card} key={item.id}><span className={styles.icon}><Building2 size={20} /></span><div className={styles.cardBody}><strong>{item.Organization.name}</strong><span>{relationLabel(item)}</span></div><Button onClick={() => window.location.assign(`/org/${item.Organization.id}/overview`)}>进入</Button></article>)}</div> : mineError ? null : <Empty title="尚未加入组织" description="你可以查找组织并提交加入申请。" />}</section>
     </div> : <section className={styles.searchSection}>
       <div className={styles.toolbar}><Input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void search() }} placeholder="输入组织名称、简称或地区" aria-label="搜索组织" /><Button icon={<Search size={16} />} onClick={() => void search()}>搜索</Button></div>

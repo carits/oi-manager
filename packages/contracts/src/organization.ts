@@ -23,6 +23,8 @@ export const OrganizationDirectoryItemSchema = z.object({
   region: z.string().nullable().optional(),
   schoolType: z.string().nullable().optional(),
   schoolNature: z.string().nullable().optional(),
+  educationFocus: z.string().nullable().optional(),
+  focus: z.string().nullable().optional(),
   joinPolicy: OrganizationJoinPolicySchema,
   relationship: OrganizationRelationshipSchema.nullable().optional(),
 })
