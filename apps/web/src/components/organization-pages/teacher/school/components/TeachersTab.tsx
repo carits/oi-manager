@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/features/auth'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import unifiedStyles from './TeachersTab.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Table } from '@/components/ui/Table'
@@ -54,11 +55,13 @@ interface TeachersTabProps {
   showHeader?: boolean
   showActions?: boolean
   organizationId?: string
+  organizationType?: string | null
 }
 
-export default function TeachersTab({ school, isPrincipal, showHeader = false, showActions = true, organizationId }: TeachersTabProps) {
+export default function TeachersTab({ school, isPrincipal, showHeader = false, showActions = true, organizationId, organizationType }: TeachersTabProps) {
   const toast = useToast()
   const { user } = useAuth()
+  const terms = getOrganizationTerms(organizationType || user?.organizationType)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
@@ -99,7 +102,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const fetchTeachers = async () => {
     setLoading(true)
     try {
-      if (!organizationId) throw new Error('当前学校上下文无效')
+      if (!organizationId) throw new Error('当前组织上下文无效')
       const result = await getOrganizationTeacherOptions(organizationId, { ...pagination, ...filters })
       setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
       setTotal(result.total)
@@ -118,7 +121,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       danger: true,
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await archiveOrganizationTeacher(organizationId, id)
           toast.success('已移出组织')
           fetchTeachers()
@@ -142,7 +145,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       danger: newStatus === 'disabled',
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await updateOrganizationTeacherStatus(organizationId, teacher.id, newStatus)
           toast.success(`${action}成功`)
           fetchTeachers()
@@ -198,7 +201,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       onConfirm: async () => {
         setTransferring(true)
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await transferOrganizationPrincipal(organizationId, selectedNewPrincipal)
           toast.success('交接提议已发出，等待对方确认')
           transferModal.close()
@@ -406,7 +409,7 @@ function TeacherFormModal({
           body.password = values.password
         }
 
-        if (!organizationId) throw new Error('当前学校上下文无效')
+        if (!organizationId) throw new Error('当前组织上下文无效')
         if (teacher) await updateOrganizationTeacher(organizationId, teacher.id, body)
         else await createOrganizationTeacher(organizationId, body)
         onSuccess()

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import unifiedStyles from './TeachersManagementContent.unified.module.css'
 import { useParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import apiClient from '@/lib/apiClient'
 import TeachersTab from '@/components/organization-pages/teacher/school/components/TeachersTab'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
@@ -17,6 +18,7 @@ interface School {
 
 export default function TeachersManagementContent() {
   const { user } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const { organizationId } = useParams<{ organizationId?: string }>()
   const [school, setSchool] = useState<School | null>(null)
   const [loading, setLoading] = useState(true)
@@ -36,9 +38,9 @@ export default function TeachersManagementContent() {
   if (!school) {
     return (
       <div className={styles.page}>
-        <PageHeader title="教师" description="管理本校教师账号与身份" />
+        <PageHeader title={terms.coach} description={"管理本组织" + terms.coach + "账号与身份"} />
         <div className={unifiedStyles.u1}>
-          <p>未找到学校信息</p>
+          <p>未找到{terms.organization}信息</p>
         </div>
       </div>
     )
@@ -46,8 +48,8 @@ export default function TeachersManagementContent() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="教师" description="管理本校教师账号与身份" />
-      <TeachersTab school={school} isPrincipal={isPrincipal} showActions={true} organizationId={organizationId} />
+      <PageHeader title={terms.coach} description={"管理本组织" + terms.coach + "账号与身份"} />
+      <TeachersTab school={school} isPrincipal={isPrincipal} showActions={true} organizationId={organizationId} organizationType={user?.organizationType} />
     </div>
   )
 }

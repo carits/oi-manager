@@ -35,6 +35,7 @@ import {
 } from '@/features/organization-account'
 import { OrganizationContracts, type EndpointData } from '@oi-manager/contracts'
 import { calculateStudentGrade } from '@/lib/grade'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { Badge } from '@/components/ui/Badge'
 import { ActionMenu, ActionMenuItem, IdentityCell, ManagementToolbar, managementListStyles } from '@/components/management/ManagementList'
 
@@ -58,6 +59,7 @@ export default function StudentsManagementContent() {
   const searchParams = useSearchParams()
   const { organizationId } = useParams<{ organizationId?: string }>()
   const { user, sessionKey } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const toast = useToast()
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
   const [teachers, setTeachers] = useState<Teacher[]>([])
@@ -206,14 +208,14 @@ export default function StudentsManagementContent() {
   return (
     <>
       <div className={managementListStyles.page}>
-        <PageHeader title="学生" description="管理本校学生信息">
+        <PageHeader title={terms.learner} description={"管理本组织" + terms.learner + "信息"}>
           <div className={unifiedStyles.u1}>
             {canManageCoaches && <Button variant="secondary" onClick={() => setImportOpen(true)}>批量导入</Button>}
             <Button onClick={() => modal.open()}>添加学生</Button>
           </div>
         </PageHeader>
 
-        <ManagementToolbar total={total} noun="学生">
+        <ManagementToolbar total={total} noun={terms.learner}>
           <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索学生" />
           <Select className={managementListStyles.select} value={filters.grade} onChange={event => updateFilter('grade', event.target.value)} aria-label="年级筛选"><option value="">年级：全部</option>{gradeOptions.map(grade => <option key={grade} value={grade}>{grade}</option>)}</Select>
           {isPrincipal && <Select className={managementListStyles.select} value={filters.headTeacherMembershipId} onChange={event => updateFilter('headTeacherMembershipId', event.target.value)} aria-label="主教练筛选"><option value="">主教练：全部</option>{teachers.map(teacher => <option key={teacher.id} value={teacher.membershipId}>{teacher.name}</option>)}</Select>}
@@ -225,10 +227,10 @@ export default function StudentsManagementContent() {
         <Table
           data={students}
           loading={resource.isLoading}
-          emptyText="暂无学生数据"
+          emptyText={'暂无' + terms.learner + '数据'}
           columns={[
             {
-              key: 'name', label: '学生', width: '28%',
+              key: 'name', label: terms.learner, width: '28%',
               render: (student) => <IdentityCell name={student.name} username={student.user?.username} avatar={student.user?.avatar} />
             },
             {
