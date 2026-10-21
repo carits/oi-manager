@@ -50,7 +50,7 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const [setupOpen, setSetupOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const busyRef = useRef(false)
-  const canViewTrainingManagement = Boolean(organizationId && (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal'))
+  const canViewTrainingManagement = Boolean(organizationId && (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'))
   const teamsResource = useFeatureResource<Team[]>(`training:managed-teams:${organizationId || 'personal'}`, sessionKey, () => listAllManagedTrainingTeams(organizationId), {
     enabled: !teamId && (!organizationId || canViewTrainingManagement), keepPreviousData: false,
   })

@@ -15,7 +15,7 @@ export default async function OrgLayout({
   if (!validatedOrganizationId) redirect('/identity?organizationUnavailable=1')
   return (
     <RoleLayout
-      allowedRoles={['student', 'teacher', 'school_principal']}
+      allowedRoles={['student', 'teacher', 'school_principal', 'organization_admin']}
       homePath="/identity"
       requiredContext="organization"
       organizationId={validatedOrganizationId}

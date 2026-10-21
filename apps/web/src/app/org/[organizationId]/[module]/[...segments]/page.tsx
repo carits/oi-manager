@@ -32,7 +32,7 @@ export default function OrganizationResourcePage() {
   if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="比赛详情已统一到学校比赛页面。" />
 
   if (module === 'teams' && parts.length === 1) {
-    return <TeamDetailPage userType={userType} basePath={`${prefix}/teams`} requiredRole={['teacher', 'school_principal', 'student']} teamIdOverride={parts[0]} />
+    return <TeamDetailPage userType={userType} basePath={`${prefix}/teams`} requiredRole={['teacher', 'school_principal', 'organization_admin', 'student']} teamIdOverride={parts[0]} />
   }
   if (module === 'teams' && parts.length === 3 && ['trainings', 'homeworks'].includes(parts[1])) {
     return <ContestDetailPage basePath={`${prefix}/teams`} contestIdOverride={parts[2]} />
