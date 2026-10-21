@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { useAuth } from '@/features/auth'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { Input, Select } from '@/components/ui/FormControls'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -25,6 +27,8 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   organizationId: string
   isPrincipal: boolean
 }) {
+  const { user } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const [items, setItems] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -66,14 +70,14 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   }
   const columns: DataTableColumn<Row>[] = [
     { key: 'id', label: '编号', render: item => String(item.id) },
-    { key: 'memberRole', label: '授权身份', render: item => item.memberRole === 'teacher' ? '教师' : '学生' },
+    { key: 'memberRole', label: '授权身份', render: item => item.memberRole === 'teacher' ? terms.coach : terms.learner },
     { key: 'createdAt', label: '生成时间', render: item => new Date(item.createdAt).toLocaleString('zh-CN') },
     { key: 'expiresAt', label: '截止时间', render: item => new Date(item.expiresAt).toLocaleString('zh-CN') },
     { key: 'status', label: '状态', render: item => statusLabel[item.status] || '状态待确认' },
   ]
   return <section className={styles.root} aria-labelledby="registration-invite-title">
     <h3 id="registration-invite-title">个人一次性邀请码</h3>
-    <p>每枚邀请码只能使用一次，有效期 7 天。明文仅在生成时显示，请通过可信线下方式发给对应学员；教师身份请先由学校负责人确认。</p>
+    <p>每枚邀请码只能使用一次，有效期 7 天。明文仅在生成时显示，请通过可信线下方式发给对应学员；负责人身份请先由组织负责人确认。</p>
     {error && <p role="alert">{error}</p>}
     <div className={styles.toolbar}><Button onClick={() => { setGenerated(null); setOpen(true) }}>生成邀请码</Button></div>
     <DataTable data={items} columns={columns} loading={loading} emptyText="尚无个人邀请码" actions={item =>
@@ -84,15 +88,15 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
           <><Button variant="secondary" onClick={() => setOpen(false)}>取消</Button><Button loading={saving} onClick={() => void create()}>生成</Button></>}
       </div>}>
       {generated ? <div><p>请现在保存；关闭后无法再次查看明文。</p><ul>{generated.map(item =>
-        <li key={item.id}><div><strong>{item.memberRole === 'teacher' ? '教师' : '学生'}</strong>（到期：{new Date(item.expiresAt).toLocaleString('zh-CN')}）</div><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a><small>邀请码：<code>{item.code}</code></small></li>)}</ul></div> :
+        <li key={item.id}><div><strong>{item.memberRole === 'teacher' ? terms.coach : terms.learner}</strong>（到期：{new Date(item.expiresAt).toLocaleString('zh-CN')}）</div><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a><small>邀请码：<code>{item.code}</code></small></li>)}</ul></div> :
         <div className={styles.form}>
-          {isPrincipal && <label>授权身份<Select value={memberRole} onChange={event => setMemberRole(event.target.value as 'student' | 'teacher')}><option value="student">学生</option><option value="teacher">教师</option></Select></label>}
+          {isPrincipal && <label>授权身份<Select value={memberRole} onChange={event => setMemberRole(event.target.value as 'student' | 'teacher')}><option value="student">{terms.learner}</option><option value="teacher">{terms.coach}</option></Select></label>}
           <label>生成数量（最多 30）<Input type="number" min={1} max={30} value={count} onChange={event => setCount(Number(event.target.value))} /></label>
           {count === 1 && <label>指定姓名（可选）<Input value={realName} onChange={event => setRealName(event.target.value)} /></label>}
         </div>}
     </FormDialog>
     <FormDialog isOpen={revokeId !== null} onClose={() => setRevokeId(null)} title="撤销邀请码" size="sm"
-      description="撤销后，这枚邀请码不能再用于加入学校。" loading={saving}
+      description="撤销后，这枚邀请码不能再用于加入组织。" loading={saving}
       footer={<div className={styles.dialogActions}><Button variant="secondary" onClick={() => setRevokeId(null)}>取消</Button><Button variant="danger" loading={saving} onClick={() => void revoke()}>确认撤销</Button></div>}>
       <p>请确认已通知尚未使用这枚邀请码的人。</p>
     </FormDialog>
