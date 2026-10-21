@@ -513,13 +513,18 @@ function StudentFormModal({
           name: values.name,
           gender: values.gender || null,
           enrollmentYear: values.enrollmentYear ? parseInt(values.enrollmentYear) : null,
-          username: values.username,
-          password: values.password || undefined,
         }
 
         if (!organizationId) throw new Error('当前学校上下文无效')
-        if (student) await updateOrganizationStudent(organizationId, String(student.id), body)
-        else await createOrganizationStudent(organizationId, { ...body, username: values.username, password: values.password })
+        if (student) {
+          await updateOrganizationStudent(organizationId, String(student.id), body)
+        } else {
+          await createOrganizationStudent(organizationId, {
+            ...body,
+            username: values.username,
+            password: values.password,
+          })
+        }
         onSuccess()
       } catch {
         toast.error('操作失败')
@@ -562,15 +567,22 @@ function StudentFormModal({
           />
         </FormField>
 
-        <FormField label="密码" required={!student}>
-          <Input
-            type="password"
-            value={form.values.password}
-            onChange={(e) => form.handleChange('password', e.target.value)}
-            required={!student}
-            placeholder={student ? '留空则不修改' : ''}
-          />
-        </FormField>
+        {!student && (
+          <FormField label="初始密码" required>
+            <Input
+              type="password"
+              value={form.values.password}
+              onChange={(e) => form.handleChange('password', e.target.value)}
+              required
+              placeholder="仅用于创建账号"
+            />
+          </FormField>
+        )}
+        {student && (
+          <div style={{ color: '#667085', fontSize: 13 }}>
+            账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
+          </div>
+        )}
 
         <FormField label="入学年份">
           <Input
