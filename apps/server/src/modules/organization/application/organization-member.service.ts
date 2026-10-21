@@ -235,6 +235,126 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
   }
 }
 
+function canManageCoachAssignments(actor: OrganizationActor) {
+  return actor.capabilities.has('membership.manage.teachers') || actor.capabilities.has('organization.settings')
+}
+
+function serializeCoachAssignment(assignment: any) {
+  return {
+    id: assignment.id,
+    organizationId: assignment.organizationId,
+    learnerMembershipId: assignment.learnerMembershipId,
+    coachMembershipId: assignment.coachMembershipId,
+    assignmentType: assignment.assignmentType,
+    status: assignment.status,
+    validFrom: assignment.validFrom,
+    validTo: assignment.validTo,
+    assignedByMembershipId: assignment.assignedByMembershipId,
+    reason: assignment.reason,
+    version: assignment.version,
+    coach: assignment.CoachMembership?.TeacherProfile ? {
+      id: assignment.CoachMembership.TeacherProfile.id,
+      name: assignment.CoachMembership.TeacherProfile.name,
+      title: assignment.CoachMembership.TeacherProfile.title,
+    } : undefined,
+    learner: assignment.LearnerMembership?.StudentProfile ? {
+      id: assignment.LearnerMembership.StudentProfile.id,
+      name: assignment.LearnerMembership.StudentProfile.name,
+    } : undefined,
+  }
+}
+
+async function findAssignmentLearner(client: Prisma.TransactionClient | typeof prisma, actor: OrganizationActor, learnerMembershipId: number) {
+  const profile = await client.organizationStudentProfile.findFirst({
+    where: { membershipId: learnerMembershipId, Membership: { organizationId: numericId(actor.organizationId, '组织'), memberRole: 'student', status: { in: ['active', 'disabled'] } } },
+    select: { id: true, membershipId: true, name: true, headTeacherMembershipId: true, coachAssignmentVersion: true },
+  })
+  if (!profile) notFound('学员档案不存在')
+  return profile
+}
+
+async function loadAssignment(client: Prisma.TransactionClient | typeof prisma, actor: OrganizationActor, assignmentId: number) {
+  const assignment = await client.organizationLearnerCoachAssignment.findFirst({
+    where: { id: assignmentId, organizationId: numericId(actor.organizationId, '组织') },
+    include: {
+      LearnerMembership: { include: { StudentProfile: { select: { id: true, name: true } } } },
+      CoachMembership: { include: { TeacherProfile: { select: { id: true, name: true, title: true } } } },
+    },
+  })
+  if (!assignment) notFound('教练归属不存在')
+  return assignment
+}
+
+export async function listLearnerCoachAssignments(actor: OrganizationActor, learnerMembershipIdValue: unknown) {
+  const learnerMembershipId = typeof learnerMembershipIdValue === 'number' ? learnerMembershipIdValue : numericId(String(learnerMembershipIdValue), '学员成员')
+  const learner = await findAssignmentLearner(prisma, actor, learnerMembershipId)
+  const items = await prisma.organizationLearnerCoachAssignment.findMany({
+    where: { organizationId: numericId(actor.organizationId, '组织'), learnerMembershipId },
+    orderBy: [{ status: 'asc' }, { assignmentType: 'asc' }, { validFrom: 'desc' }],
+    include: {
+      LearnerMembership: { include: { StudentProfile: { select: { id: true, name: true } } } },
+      CoachMembership: { include: { TeacherProfile: { select: { id: true, name: true, title: true } } } },
+    },
+  })
+  return { items: items.map(serializeCoachAssignment), learnerMembershipId, assignmentVersion: learner.coachAssignmentVersion }
+}
+
+export async function assignLearnerCoach(actor: OrganizationActor, body: any) {
+  if (!canManageCoachAssignments(actor)) forbidden('当前组织身份无权调整教练归属')
+  const learnerMembershipId = numericId(String(body.learnerMembershipId), '学员成员')
+  const coachMembershipId = numericId(String(body.coachMembershipId), '教练成员')
+  const assignmentType = body.assignmentType === 'collaborator' ? 'collaborator' : body.assignmentType === 'primary' ? 'primary' : null
+  if (!assignmentType) badRequest('教练归属类型无效')
+  const expectedVersion = Number(body.expectedAssignmentVersion)
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) badRequest('教练归属版本无效')
+  const organizationId = numericId(actor.organizationId, '组织')
+  const assignedByMembershipId = numericId(actor.organizationMembershipId, '成员')
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text) || ':' || CAST(${learnerMembershipId} AS text), 0))`
+    const learner = await findAssignmentLearner(tx, actor, learnerMembershipId)
+    if (learner.coachAssignmentVersion !== expectedVersion) throw new OrganizationMemberError(409, '教练归属已被其他管理员修改，请刷新后重试', 'COACH_ASSIGNMENT_VERSION_CONFLICT')
+    const coach = await tx.organizationMembership.findFirst({
+      where: { id: coachMembershipId, organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal', 'organization_admin', 'assistant'] }, TeacherProfile: { is: { status: 'active' } } },
+      select: { id: true },
+    })
+    if (!coach) badRequest('指定教练不存在或当前不可用')
+    const activeSameCoach = await tx.organizationLearnerCoachAssignment.findFirst({ where: { organizationId, learnerMembershipId, coachMembershipId, status: 'active' }, select: { id: true } })
+    if (activeSameCoach) throw new OrganizationMemberError(409, '该教练已经属于当前学员', 'COACH_ASSIGNMENT_EXISTS')
+    if (assignmentType === 'primary') {
+      await tx.organizationLearnerCoachAssignment.updateMany({ where: { organizationId, learnerMembershipId, assignmentType: 'primary', status: 'active' }, data: { status: 'ended', validTo: new Date(), version: { increment: 1 } } })
+    }
+    const created = await tx.organizationLearnerCoachAssignment.create({
+      data: { organizationId, learnerMembershipId, coachMembershipId, assignmentType, status: 'active', assignedByMembershipId, reason: typeof body.reason === 'string' ? body.reason.trim() || null : null },
+      include: { LearnerMembership: { include: { StudentProfile: { select: { id: true, name: true } } } }, CoachMembership: { include: { TeacherProfile: { select: { id: true, name: true, title: true } } } } },
+    })
+    await tx.organizationStudentProfile.update({ where: { id: learner.id }, data: { coachAssignmentVersion: { increment: 1 }, ...(assignmentType === 'primary' ? { headTeacherMembershipId: coachMembershipId } : {}) } })
+    await tx.organizationAuditLog.create({ data: { organizationId, actorUserId: actor.userId, actorMembershipId: actor.organizationMembershipId, action: assignmentType === 'primary' ? 'learner_primary_coach_assigned' : 'learner_collaborator_coach_assigned', targetUserId: String(learnerMembershipId), sourceType: 'learner_coach_assignment', sourceId: String(created.id), metadata: { coachMembershipId, reason: created.reason } } })
+    return serializeCoachAssignment(created)
+  }, { isolationLevel: 'Serializable' })
+}
+
+export async function endLearnerCoachAssignment(actor: OrganizationActor, assignmentIdValue: unknown, body: any, learnerMembershipIdValue?: unknown) {
+  if (!canManageCoachAssignments(actor)) forbidden('当前组织身份无权调整教练归属')
+  const assignmentId = typeof assignmentIdValue === 'number' ? assignmentIdValue : numericId(String(assignmentIdValue), '教练归属')
+  const expectedVersion = Number(body.expectedAssignmentVersion)
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) badRequest('教练归属版本无效')
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  if (!reason) badRequest('结束教练归属必须填写原因')
+  const organizationId = numericId(actor.organizationId, '组织')
+  return prisma.$transaction(async tx => {
+    const current = await loadAssignment(tx, actor, assignmentId)
+    if (learnerMembershipIdValue !== undefined && current.learnerMembershipId !== numericId(String(learnerMembershipIdValue), '学员成员')) badRequest('学员成员与路径不一致')
+    if (current.status !== 'active') throw new OrganizationMemberError(409, '该教练归属已经结束', 'COACH_ASSIGNMENT_ALREADY_ENDED')
+    const learner = await findAssignmentLearner(tx, actor, current.learnerMembershipId)
+    if (learner.coachAssignmentVersion !== expectedVersion) throw new OrganizationMemberError(409, '教练归属已被其他管理员修改，请刷新后重试', 'COACH_ASSIGNMENT_VERSION_CONFLICT')
+    const ended = await tx.organizationLearnerCoachAssignment.update({ where: { id: assignmentId }, data: { status: 'ended', validTo: new Date(), reason, version: { increment: 1 } }, include: { LearnerMembership: { include: { StudentProfile: { select: { id: true, name: true } } } }, CoachMembership: { include: { TeacherProfile: { select: { id: true, name: true, title: true } } } } } })
+    const nextPrimary = current.assignmentType === 'primary' ? null : undefined
+    await tx.organizationStudentProfile.update({ where: { id: learner.id }, data: { coachAssignmentVersion: { increment: 1 }, ...(nextPrimary === null ? { headTeacherMembershipId: null } : {}) } })
+    await tx.organizationAuditLog.create({ data: { organizationId, actorUserId: actor.userId, actorMembershipId: actor.organizationMembershipId, action: 'learner_coach_assignment_ended', targetUserId: String(learner.membershipId), sourceType: 'learner_coach_assignment', sourceId: String(assignmentId), metadata: { reason } } })
+    return serializeCoachAssignment(ended)
+  }, { isolationLevel: 'Serializable' })
+}
+
 export async function listOrganizationTeachers(actor: OrganizationActor, query: any, page: number, pageSize: number) {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
   const status = ['active', 'disabled'].includes(query.status) ? query.status : undefined

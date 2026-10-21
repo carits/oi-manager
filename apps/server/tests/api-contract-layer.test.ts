@@ -94,6 +94,23 @@ describe('shared API contract adapter', () => {
       data: [expect.objectContaining({ publishedAt: '2026-09-16T00:00:00.000Z' })],
     }))
   })
+  it('guards learner coach assignment contracts and versions', () => {
+    expect(parseContractQuery(OrganizationContracts.learnerCoachAssignments, { learnerMembershipId: 42 })).toEqual({ learnerMembershipId: 42 })
+    expect(parseContractBody(OrganizationContracts.assignLearnerCoach, {
+      learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'primary', expectedAssignmentVersion: 0,
+    })).toEqual(expect.objectContaining({ learnerMembershipId: 42, assignmentType: 'primary', expectedAssignmentVersion: 0 }))
+    expect(() => parseContractBody(OrganizationContracts.assignLearnerCoach, {
+      learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'unknown', expectedAssignmentVersion: 0,
+    })).toThrowError(ApiContractError)
+    expect(() => parseContractBody(OrganizationContracts.endLearnerCoach, { expectedAssignmentVersion: 0, reason: '' })).toThrowError(ApiContractError)
+    const { response, json } = responseStub()
+    sendContractData(response, OrganizationContracts.assignLearnerCoach, {
+      id: 1, organizationId: 9, learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'primary', status: 'active',
+      validFrom: new Date('2026-10-22T00:00:00Z'), validTo: null, assignedByMembershipId: 88, reason: null, version: 1,
+      coach: { id: 'teacher-profile-1', name: '教练', title: null }, learner: { id: 123, name: '学员' },
+    })
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: true }))
+  })
   it('guards account authentication requests and context responses', () => {
     expect(parseContractBody(AuthContracts.login, {
       username: 'teacher1', password: '123456',

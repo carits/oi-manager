@@ -2769,6 +2769,7 @@ model Organization {
   SoldDataProducts         DataProduct[]                         @relation("DataProductSellerOrganization")
   DataPurchases            DataPurchase[]
   DataEntitlements         DataEntitlement[]
+  LearnerCoachAssignments  OrganizationLearnerCoachAssignment[]
 
   @@index([type, status])
 }
@@ -2848,6 +2849,9 @@ model OrganizationMembership {
   AssignmentRecipients     AssignmentRecipient[]
   RoleAssignments          OrganizationMembershipRole[]
   CapabilityGrants         OrganizationMembershipCapability[]
+  LearnerCoachAssignmentsAsLearner OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentLearner")
+  LearnerCoachAssignmentsAsCoach  OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentCoach")
+  LearnerCoachAssignmentsAssigned OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentAssigner")
 
   @@unique([organizationId, userId])
   @@index([userId, status])
@@ -3073,6 +3077,30 @@ model PlatformAuditLog {
   @@index([targetType, targetId])
 }
 
+model OrganizationLearnerCoachAssignment {
+  id                     Int                    @id @default(autoincrement())
+  organizationId         Int
+  learnerMembershipId    Int
+  coachMembershipId      Int
+  assignmentType         String                 @default("primary")
+  status                 String                 @default("active")
+  validFrom              DateTime               @default(now())
+  validTo                DateTime?
+  assignedByMembershipId Int
+  reason                 String?                @db.Text
+  version                Int                    @default(1)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  Organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  LearnerMembership      OrganizationMembership @relation("LearnerCoachAssignmentLearner", fields: [learnerMembershipId], references: [id], onDelete: Restrict)
+  CoachMembership        OrganizationMembership @relation("LearnerCoachAssignmentCoach", fields: [coachMembershipId], references: [id], onDelete: Restrict)
+  AssignedByMembership   OrganizationMembership @relation("LearnerCoachAssignmentAssigner", fields: [assignedByMembershipId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, learnerMembershipId, status])
+  @@index([organizationId, coachMembershipId, status])
+  @@index([assignedByMembershipId])
+}
+
 model OrganizationStudentProfile {
   id                      Int                         @id @default(autoincrement())
   membershipId            Int                         @unique
@@ -3081,6 +3109,7 @@ model OrganizationStudentProfile {
   enrollmentYear          Int?
   targetContest           String?
   headTeacherMembershipId Int?
+  coachAssignmentVersion Int @default(0)
   tags                    String?
   notes                   String?
   avatar                  String?

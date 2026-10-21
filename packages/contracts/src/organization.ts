@@ -271,6 +271,39 @@ export const OrganizationStudentSchema = z.object({
   user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
 
+export const OrganizationLearnerCoachAssignmentSchema = z.object({
+  id: NumericIdSchema,
+  organizationId: NumericIdSchema,
+  learnerMembershipId: NumericIdSchema,
+  coachMembershipId: NumericIdSchema,
+  assignmentType: z.enum(['primary', 'collaborator']),
+  status: z.enum(['active', 'ended']),
+  validFrom: DateTimeWireSchema,
+  validTo: DateTimeWireSchema.nullable(),
+  assignedByMembershipId: NumericIdSchema,
+  reason: z.string().nullable(),
+  version: z.number().int().positive(),
+  coach: z.object({ id: z.string().min(1), name: z.string().min(1), title: z.string().nullable().optional() }).optional(),
+  learner: z.object({ id: NumericIdSchema, name: z.string().min(1) }).optional(),
+})
+export type OrganizationLearnerCoachAssignment = z.infer<typeof OrganizationLearnerCoachAssignmentSchema>
+const OrganizationLearnerCoachAssignmentPageSchema = z.object({
+  items: z.array(OrganizationLearnerCoachAssignmentSchema),
+  learnerMembershipId: NumericIdSchema,
+  assignmentVersion: z.number().int().nonnegative(),
+})
+const AssignLearnerCoachBodySchema = z.object({
+  learnerMembershipId: NumericIdSchema,
+  coachMembershipId: NumericIdSchema,
+  assignmentType: z.enum(['primary', 'collaborator']),
+  expectedAssignmentVersion: z.number().int().nonnegative(),
+  reason: z.string().trim().max(2000).optional(),
+})
+const EndLearnerCoachBodySchema = z.object({
+  expectedAssignmentVersion: z.number().int().nonnegative(),
+  reason: z.string().trim().min(1).max(2000),
+})
+
 export const OrganizationStudentOptionPageSchema = z.object({
   data: z.array(OrganizationStudentSchema),
   total: z.number().int().nonnegative(), page: z.number().int().positive(), pageSize: z.number().int().positive(),
@@ -534,6 +567,16 @@ export const OrganizationContracts = {
     key: 'organization.principal.transfer', method: 'POST', scope: 'organization',
     body: z.object({ newPrincipalMembershipId: z.string().min(1) }),
     data: z.object({ principalMembershipId: NumericIdSchema }),
+  }),
+  learnerCoachAssignments: defineApiEndpoint({
+    key: 'organization.learner.coach.assignments', method: 'GET', scope: 'organization', data: OrganizationLearnerCoachAssignmentPageSchema,
+    query: z.object({ learnerMembershipId: NumericIdSchema }),
+  }),
+  assignLearnerCoach: defineApiEndpoint({
+    key: 'organization.learner.coach.assign', method: 'POST', scope: 'organization', body: AssignLearnerCoachBodySchema, data: OrganizationLearnerCoachAssignmentSchema,
+  }),
+  endLearnerCoach: defineApiEndpoint({
+    key: 'organization.learner.coach.end', method: 'DELETE', scope: 'organization', body: EndLearnerCoachBodySchema, data: OrganizationLearnerCoachAssignmentSchema,
   }),
   studentOptions: defineApiEndpoint({
     key: 'organization.student.options', method: 'GET', scope: 'organization', data: OrganizationStudentOptionPageSchema,

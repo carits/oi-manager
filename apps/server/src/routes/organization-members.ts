@@ -18,6 +18,9 @@ import {
   listOrganizationActivities,
   listOrganizationStudents,
   listOrganizationTeachers,
+  listLearnerCoachAssignments,
+  assignLearnerCoach,
+  endLearnerCoachAssignment,
   OrganizationActor,
   OrganizationMemberError,
   setOrganizationStudentStatus,
@@ -99,6 +102,25 @@ organizationMemberRouter.get('/teachers', authenticate, endpoint('获取教师�
   const query = parseContractQuery(OrganizationContracts.teacherOptions, req.query)
   const { page, pageSize } = parsePagination(query)
   sendContractData(res, OrganizationContracts.teacherOptions, await listOrganizationTeachers(context, query, page, pageSize))
+}))
+
+organizationMemberRouter.get('/learners/:membershipId/coaches', authenticate, endpoint('获取学员教练归属失败', 'membership.view.students', async (req, res, context) => {
+  const query = parseContractQuery(OrganizationContracts.learnerCoachAssignments, { learnerMembershipId: Number(req.params.membershipId) })
+  sendContractData(res, OrganizationContracts.learnerCoachAssignments, await listLearnerCoachAssignments(context, query.learnerMembershipId))
+}))
+
+organizationMemberRouter.post('/learners/:membershipId/coaches', authenticate, endpoint('调整学员教练归属失败', 'membership.manage.students', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.assignLearnerCoach, req.body)
+  if (String(body.learnerMembershipId) !== String(req.params.membershipId)) {
+    return res.status(400).json({ success: false, code: 'LEARNER_MEMBERSHIP_MISMATCH', message: '学员成员与路径不一致' })
+  }
+  sendContractData(res.status(201), OrganizationContracts.assignLearnerCoach, await assignLearnerCoach(context, body))
+}))
+
+organizationMemberRouter.delete('/learners/:membershipId/coaches/:assignmentId', authenticate, endpoint('结束学员教练归属失败', 'membership.manage.students', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.endLearnerCoach, req.body)
+  const result = await endLearnerCoachAssignment(context, req.params.assignmentId, body, req.params.membershipId)
+  sendContractData(res, OrganizationContracts.endLearnerCoach, result)
 }))
 
 organizationMemberRouter.post('/students', authenticate, endpoint('创建学生失败', 'membership.manage.students', async (req, res, context) => {
