@@ -261,8 +261,12 @@ export async function createOrganizationInvitation(actor: JoinActor, organizatio
   const manager = await managerMembership(actor, organizationId)
   const memberRole = text(body.memberRole, 20) === 'teacher' ? 'teacher' : 'student'
   if (!manager.managesTeachers && memberRole !== 'student') error(403, 'ORGANIZATION_INVITATION_FORBIDDEN', '当前权限只能邀请学生')
-  const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: 'school', status: 'active', School: { is: { directoryStatus: { not: 'legacy' } } } } })
-  if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '学校不存在')
+  const organization = await prisma.organization.findFirst({ where: { id: organizationId, status: 'active', OR: [
+    { type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } },
+    { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+    { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+  ] } })
+  if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '组织不存在')
   if (organization.joinPolicy === 'closed') error(409, 'ORGANIZATION_JOIN_CLOSED', '该学校已关闭加入和邀请')
   const username = text(body.username, 80)
   const target = await prisma.user.findUnique({ where: { username }, select: { id: true, username: true } })
@@ -350,7 +354,7 @@ export async function respondToInvitation(actor: JoinActor, id: number, decision
     await tx.userNotification.updateMany({ where: { userId: actor.userId, contextKey: 'account', sourceType: 'organization_invitation', sourceId: String(id), readAt: null }, data: { readAt: new Date() } })
     await tx.organizationJoinApplication.updateMany({ where: { organizationId: current.organizationId, userId: actor.userId, status: 'pending' }, data: { status: 'cancelled' } })
     await audit(tx, { organizationId: current.organizationId, actor, action: 'invitation_accepted', targetUserId: actor.userId, sourceType: 'organization_invitation', sourceId: id, metadata: { membershipId: membership.id } })
-    await notificationService.create({ userId: current.invitedByUserId, contextType: 'organization', organizationId: current.organizationId, type: 'organization_invitation_accepted', title: '学校邀请已接受', body: `${user.username} 已接受邀请`, href: `/org/${current.organizationId}/management?tab=invitations`, sourceType: 'organization_invitation_response', sourceId: String(id) }, tx)
+    await notificationService.create({ userId: current.invitedByUserId, contextType: 'organization', organizationId: current.organizationId, type: 'organization_invitation_accepted', title: '组织邀请已接受', body: `${user.username} 已接受邀请`, href: `/org/${current.organizationId}/management?tab=invitations`, sourceType: 'organization_invitation_response', sourceId: String(id) }, tx)
     return { status: 'accepted', membershipId: membership.id, organizationId: current.organizationId }
   }, { isolationLevel: 'Serializable' })
 }
