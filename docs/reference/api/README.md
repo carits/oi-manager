@@ -368,6 +368,9 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/organizations/:organizationId/members/campus` | 见对应路由实现 |
 | `GET` | `/api/organizations/:organizationId/members/students` | 见对应路由实现 |
 | `GET` | `/api/organizations/:organizationId/members/teachers` | 见对应路由实现 |
+| `GET` | `/api/organizations/:organizationId/members/inbox` | 组织工作台统一返回待审核、待分配、待处理任务及真实总数 |
+| `GET` | `/api/organizations/:organizationId/members/principal-transfer/pending` | 当前登录负责人读取待确认的负责人交接提议 |
+
 | `GET` | `/api/platform-bindings` | 见对应路由实现 |
 | `GET` | `/api/platform-bindings/:platform` | 见对应路由实现 |
 | `GET` | `/api/platform-bindings/:platform/config-schema` | 见对应路由实现 |
@@ -487,6 +490,9 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/oj-fetcher/jobs/batch` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/activities/contests` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/principal-transfer` | 见对应路由实现 |
+| `POST` | `/api/organizations/:organizationId/members/principal-transfer/:transferId/accept` | 被交接负责人接受待处理提议后原子切换组织负责人 |
+| `POST` | `/api/organizations/:organizationId/members/principal-transfer/:transferId/decline` | 被交接负责人拒绝待处理提议 |
+
 | `POST` | `/api/organizations/:organizationId/members/students` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/teachers` | 见对应路由实现 |
 | `POST` | `/api/platform-bindings/:platform/bind` | 见对应路由实现 |
