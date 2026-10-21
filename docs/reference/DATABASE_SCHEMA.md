@@ -7,7 +7,7 @@ source_of_truth: apps/server/prisma/schema.prisma
 
 # 数据库模型
 
-校园身份与档案唯一来源为组织成员关系、学生组织档案与教师组织档案。全局账号不再保存校园归属，旧学生、教师和管理员模型已删除。学校资料通过学校资料表关联学校组织。`User.sessionVersion` 是轻量会话撤销代数；密码变化或主动退出其他设备时递增，不建立可变 Session 表。
+组织身份与档案唯一来源为组织成员关系、学生组织档案与教师组织档案。全局账号不再保存组织归属，旧学生、教师和管理员模型已删除。学校资料通过学校资料表关联学校组织；培训机构和教练工作室使用各自扩展资料。`User.sessionVersion` 是轻量会话撤销代数；密码变化或主动退出其他设备时递增，不建立可变 Session 表。
 
 独立作业由 `Assignment`、`AssignmentProblem`、`AssignmentRecipient`、`AssignmentRecipientOverride`、`AssignmentProblemProgress`、`AssignmentCorrection`、`AssignmentFeedback`、`AssignmentScoreAdjustment`、`AssignmentGradeSnapshot` 和 `AssignmentEvent` 组成。作业题目只保存 canonical Problem；每次 `Submission/JudgeRun` 固定作业上下文和当时取得的 Stable 槽身份，旧 `Training(type=homework)` 只作为迁移来源保留。
 

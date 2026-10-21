@@ -660,7 +660,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | 方法 | 路径 | 权限与行为 |
 |---|---|---|
 | `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校当前名称、品牌与加入策略；旧地址、隔离或停用学校返回 404 |
-| `GET` | `/api/public/organization-entries/by-organization/:organizationId` | 匿名进入组织工作区时按数字组织 ID 查询当前学校入口；隔离或停用学校返回 404 |
+| `GET` | `/api/public/organization-entries/by-organization/:organizationId` | 匿名进入组织工作区时按数字组织 ID 查询当前组织入口；隔离或停用组织返回 404 |
 | `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像、横向 LOGO 或横向横幅，multipart 文件仅保留规范化 WebP 草稿 |
 | `GET` | `/api/organization-branding/drafts/:fileId` | 上传账号读取尚未提交的私有预览 |
 | `GET` | `/api/organizations/:organizationId/branding` | 学校设置能力或平台管理者读取品牌和并发版本 |
@@ -680,7 +680,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
 | `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织邀请码 |
 
-学校入口标识仅用于解析学校，不能当作授权凭据。 负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
+组织入口标识仅用于解析组织，不能当作授权凭据。 负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
 
 ## 训练阶段容器 API
 
