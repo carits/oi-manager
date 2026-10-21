@@ -2,7 +2,7 @@
 -- 兼容历史上仅大小写不同的信奥一本通平台值，不改变题目身份或题号。
 UPDATE "Problem" SET "platform" = 'ybt' WHERE "platform" = 'YBT';
 
-DO $
+DO $$
 DECLARE
   invalid_count bigint;
 BEGIN
