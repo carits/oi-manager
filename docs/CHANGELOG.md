@@ -1,3 +1,10 @@
+---
+status: reference
+audience: development, operations
+last_verified: 2026-10-22
+source_of_truth: Git history
+---
+
 ## 2026-10-22
 
 - 组织 V3 新增学员—教练多关系模型和组织成员接口，支持主教练、协作教练、版本并发控制、结束原因与审计。学生管理页增加教练归属管理入口。

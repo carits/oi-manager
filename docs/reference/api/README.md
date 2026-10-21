@@ -5,6 +5,18 @@ last_verified: 2026-10-08
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
+## 组织学员管理接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/organizations/:organizationId/members/students/:profileId/detail` | 按当前组织与教练归属读取学员档案、标签、备注及教练归属历史 |
+| `POST` | `/api/organizations/:organizationId/members/students/import/preview` | 预览已有平台账号的批量导入，逐行返回可加入、已存在、需邀请或冲突 |
+| `POST` | `/api/organizations/:organizationId/members/students/import/confirm` | 在组织事务锁内确认导入；不创建未知账号、不覆盖已有成员 |
+| `POST` | `/api/organizations/:organizationId/members/students/:profileId/restore` | 恢复原学员 Membership 与资料，写入组织审计 |
+| `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 读取学员当前及历史教练归属 |
+| `POST` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 添加主教练或协作教练，使用版本并发控制 |
+| `DELETE` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches/:assignmentId` | 填写原因结束教练归属 |
+
 # HTTP 接口清单
 
 本清单由服务端路由扫描生成。开发分支新增条目先记录真实契约；端点库存与授权由整体门禁核验，以下新增条目不代表已完成真实接口验收。校园业务必须带组织 URL 与有效成员关系；旧学生、教师、学校端点仅作为退役入口，不再承载业务。
@@ -695,3 +707,5 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/training-sessions/:id/problem-non-submitters` | 仅训练管理者按题目分页读取本阶段未提交学生 |
 | `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
 | `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |
+
+| `GET` | `/api/oj-fetcher/settings` | 读取 OJ 抓取配置（需平台管理权限） |

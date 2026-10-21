@@ -86,6 +86,9 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OjAccount` | 以 Prisma schema 为准 |
 | `OjFetchJob` | 以 Prisma schema 为准 |
 | `OjPlatformConfig` | 以 Prisma schema 为准 |
+| `OrganizationCoachStudioProfile` | 教练工作室组织的公开资料与治理状态 |
+| `OrganizationInstitutionProfile` | 培训机构组织的教育与目录资料 |
+| `OrganizationLearnerCoachAssignment` | 学员与主教练/协作教练的当前及历史归属、版本与审计依据 |
 | `Organization` | 以 Prisma schema 为准 |
 | `OrganizationContributionAttribution` | 以 Prisma schema 为准 |
 | `OrganizationMembership` | 以 Prisma schema 为准 |

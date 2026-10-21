@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 203 |
+| Prisma 模型 | 206 |
 | Prisma 枚举 | 71 |
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 527 |
+| Referenced environment keys | 531 |
 
 ## HTTP 适配器归属
 
@@ -189,10 +189,13 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `Organization`
 - `OrganizationAuditLog`
 - `OrganizationBranding`
+- `OrganizationCoachStudioProfile`
 - `OrganizationContributionAttribution`
 - `OrganizationCreationApplication`
+- `OrganizationInstitutionProfile`
 - `OrganizationInvitation`
 - `OrganizationJoinApplication`
+- `OrganizationLearnerCoachAssignment`
 - `OrganizationMembership`
 - `OrganizationMembershipCapability`
 - `OrganizationMembershipRole`
@@ -578,6 +581,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FIXTURE_DB_DOWN`
 - `FIXTURE_PID`
 - `FRONTEND_URL`
+- `GENERIC_CREATION_LOCK`
 - `GITHUB_BASE_SHA`
 - `GITHUB_EVENT_NAME`
 - `GITHUB_REF`
@@ -660,7 +664,6 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `LUOGU_COOKIE`
 - `MAIN`
 - `MANIFEST`
-- `MAX_BATCH_PROBLEM_IDS`
 - `MAX_CASES`
 - `MAX_REFERENCES`
 - `MAX_STICKERS`
@@ -745,8 +748,11 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_DATA_ROOT`
 - `OI_DEPENDENCY_WAIT_SECONDS`
 - `OI_MANAGER_ROOT`
+- `OI_MANAGER_SERVICE_GROUP`
+- `OI_MANAGER_SERVICE_USER`
 - `OI_ORG`
 - `OI_SOURCE_ROOT`
+- `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
 - `OPERATIONAL_STATE_CHECK`
 - `OPERATIONS_ENABLE_LOG_ARCHIVE_TIMER`
 - `OPERATIONS_ENV_FILE`
@@ -868,6 +874,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SOURCE_FILE`
 - `SPOOL_DIR`
 - `SSH_HARDENING_LOGIN_USER`
+- `STAGING_DIR`
 - `STARTED`
 - `STARTED_PID`
 - `STATE_FILE`
