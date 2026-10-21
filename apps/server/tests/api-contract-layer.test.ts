@@ -1331,5 +1331,9 @@ describe('通用组织类型契约', () => {
     expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
       organizationType: 'other', name: '非法组织', applicantRealName: '负责人', description: '这是一个不应通过固定枚举的组织创建请求。', avatarFileId: 1, logoFileId: 2,
     }).success).toBe(false)
+    expect(OrganizationContracts.directory.data?.safeParse({
+      items: [{ id: 1, name: '示例工作室', type: 'coach_studio', region: null, schoolType: null, schoolNature: null, educationFocus: null, focus: '算法竞赛', joinPolicy: 'invite_only', relationship: null }],
+      total: 1, page: 1, pageSize: 20,
+    }).success).toBe(true)
   })
 })
