@@ -27,10 +27,12 @@ export default function CampusManagementPage() {
   const { organizationId = '' } = useParams<{ organizationId?: string }>()
   const { requestNavigation } = useNavigationGuard()
   const isPrincipal = user?.organizationRole === 'school_principal'
+  const isOrganizationAdmin = user?.organizationRole === 'organization_admin'
+  const isManager = Boolean(isPrincipal || isOrganizationAdmin)
   const role = user?.organizationRole
   const requestedTab = searchParams.get('tab') || 'students'
   const activeTab = requestedTab as Tab
-  const deniedTab = (activeTab === 'teachers' || activeTab === 'settings' || activeTab === 'branding') && !isPrincipal
+  const deniedTab = (activeTab === 'teachers' || activeTab === 'settings' || activeTab === 'branding') && !isManager
   const [pending, setPending] = useState({ applications: 0, invitations: 0 })
   const [countError, setCountError] = useState('')
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -56,30 +58,30 @@ export default function CampusManagementPage() {
     requestNavigation(`${pathname}?${next.toString()}`)
   }
 
-  if (!organizationId) return <ContextualRecovery status="error" title="缺少学校上下文" description="请从学校工作区进入管理页面。" />
-  if (role === 'student' || deniedTab) return <ContextualRecovery status="403" title="无权访问该管理内容" description="当前学校成员身份不能访问此内容。" />
-  if (!validTabs.has(requestedTab)) return <ContextualRecovery status="404" title="没有这个管理分区" description="请使用左侧学生或学校管理入口。" />
+  if (!organizationId) return <ContextualRecovery status="error" title="缺少组织上下文" description="请从组织工作区进入管理页面。" />
+  if (role === 'student' || deniedTab) return <ContextualRecovery status="403" title="无权访问该管理内容" description="当前组织成员身份不能访问此内容。" />
+  if (!validTabs.has(requestedTab)) return <ContextualRecovery status="404" title="没有这个管理分区" description="请使用左侧成员或组织管理入口。" />
 
   // The student component owns its heading and actions; do not duplicate them here.
   if (activeTab === 'students') return <PageFrame><StudentsManagementContent /></PageFrame>
 
   const items = [
-    ...(isPrincipal ? [{ value: 'teachers', label: '教师与权限' }] : []),
+    ...(isManager ? [{ value: 'teachers', label: '教师与权限' }] : []),
     { value: 'applications', label: '加入申请', count: pending.applications },
     { value: 'invitations', label: '成员邀请', count: pending.invitations },
-    ...(isPrincipal ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: '学校品牌' }] : []),
+    ...(isManager ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: isOrganizationAdmin ? '组织品牌' : '学校品牌' }] : []),
     { value: 'wallet', label: '学校资产' },
   ]
   return <PageFrame>
-    <PageHeader title="学校管理" description="管理教师、加入方式和学校资产；学生管理保留在左侧独立入口。" />
+    <PageHeader title={isOrganizationAdmin ? '组织管理' : '学校管理'} description={isOrganizationAdmin ? '管理成员、加入方式、组织品牌和资产；学生管理保留在左侧独立入口。' : '管理教师、加入方式和学校资产；学生管理保留在左侧独立入口。'} />
     <Tabs label="学校管理分区" value={activeTab} onChange={setTab} items={items} />
     {countError && <LoadError compact message={`待处理数量可能不是最新：${countError}`} onRetry={() => setRefreshVersion(value => value + 1)} />}
     <div className={styles.content}>
-      {activeTab === 'teachers' && isPrincipal && <TeachersManagementContent />}
-      {activeTab === 'applications' && <JoinApplicationsManagement organizationId={organizationId} isPrincipal={isPrincipal} initialApplicationId={searchParams.get('applicationId')} onOpenSettings={() => setTab('settings')} />}
-      {activeTab === 'invitations' && <OrganizationInvitationsManagement organizationId={organizationId} isPrincipal={isPrincipal} />}
-      {activeTab === 'settings' && isPrincipal && <OrganizationJoinSettings organizationId={organizationId} />}
-      {activeTab === 'branding' && isPrincipal && <OrganizationBrandingSettings organizationId={Number(organizationId)} />}
+      {activeTab === 'teachers' && isManager && <TeachersManagementContent />}
+      {activeTab === 'applications' && <JoinApplicationsManagement organizationId={organizationId} isPrincipal={isManager} initialApplicationId={searchParams.get('applicationId')} onOpenSettings={() => setTab('settings')} />}
+      {activeTab === 'invitations' && <OrganizationInvitationsManagement organizationId={organizationId} isPrincipal={isManager} />}
+      {activeTab === 'settings' && isManager && <OrganizationJoinSettings organizationId={organizationId} />}
+      {activeTab === 'branding' && isManager && <OrganizationBrandingSettings organizationId={Number(organizationId)} />}
       {activeTab === 'wallet' && <WalletPage embedded scope="organization" organizationId={organizationId} />}
     </div>
   </PageFrame>
