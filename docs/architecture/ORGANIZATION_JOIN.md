@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-21
+last_verified: 2026-10-22
 source_of_truth: Prisma schema, organization-join, organization-creation and school-directory governance services, notification application service
 ---
 
