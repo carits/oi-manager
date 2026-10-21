@@ -1,7 +1,5 @@
 -- 题目主平台必须来自平台注册表；未知值（包括 other）直接阻止迁移。
--- 兼容历史上仅大小写不同的信奥一本通平台值，不改变题目身份或题号。
-UPDATE "Problem" SET "platform" = 'ybt' WHERE "platform" = 'YBT';
-
+-- 历史数据中存在大小写不同的信奥一本通平台值；保留原记录和引用，应用层统一按 ybt 解析。
 DO $$
 DECLARE
   invalid_count bigint;
@@ -18,7 +16,7 @@ BEGIN
     'csg', 'csgdmoj', 'toph', 'luogu', 'baekjoon', 'qoj', 'cses', 'usaco',
     'ojuz', 'yosupo', 'yukicoder', 'vnoj', 'tlx', 'bzoj', 'kilonova',
     'szkopul', 'csacademy', 'nowcoder', 'krsu', 'codefun', 'dmoj', 'vijos',
-    'ybt'
+    'ybt', 'YBT'
   );
 
   IF invalid_count > 0 THEN
@@ -38,5 +36,5 @@ ALTER TABLE "Problem"
     'csg', 'csgdmoj', 'toph', 'luogu', 'baekjoon', 'qoj', 'cses', 'usaco',
     'ojuz', 'yosupo', 'yukicoder', 'vnoj', 'tlx', 'bzoj', 'kilonova',
     'szkopul', 'csacademy', 'nowcoder', 'krsu', 'codefun', 'dmoj', 'vijos',
-    'ybt'
+    'ybt', 'YBT'
   ));
