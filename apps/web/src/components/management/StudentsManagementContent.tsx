@@ -181,11 +181,12 @@ export default function StudentsManagementContent() {
 
     try {
       if (!organizationId) throw new Error('当前学校上下文无效')
-      await updateOrganizationStudent(organizationId, String(transferringStudent.id), {
-        name: transferringStudent.name,
-        gender: transferringStudent.gender,
-        enrollmentYear: transferringStudent.enrollmentYear,
-        headTeacherMembershipId: selectedTeacherId
+      await assignLearnerCoach(organizationId, transferringStudent.membershipId, {
+        learnerMembershipId: transferringStudent.membershipId,
+        coachMembershipId: Number(selectedTeacherId),
+        assignmentType: 'primary',
+        expectedAssignmentVersion: transferringStudent.coachAssignmentVersion,
+        reason: '学生管理中转移主教练',
       })
       toast.success('转移成功')
       setTransferringStudent(null)
@@ -433,7 +434,6 @@ function StudentFormModal({
           enrollmentYear: values.enrollmentYear ? parseInt(values.enrollmentYear) : null,
           username: values.username,
           password: values.password || undefined,
-          headTeacherMembershipId: student?.headTeacherMembershipId ? String(student.headTeacherMembershipId) : undefined
         }
 
         if (!organizationId) throw new Error('当前学校上下文无效')

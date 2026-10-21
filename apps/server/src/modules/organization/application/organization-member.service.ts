@@ -227,6 +227,7 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     id: profile.id, membershipId: profile.membershipId, userId: profile.Membership.userId, name: profile.name,
     gender: profile.gender, enrollmentYear: profile.enrollmentYear, rating: profile.rating, status: profile.status,
     headTeacherMembershipId: profile.headTeacherMembershipId,
+    coachAssignmentVersion: profile.coachAssignmentVersion,
     headTeacher: profile.headTeacherMembershipId ? { id: profile.headTeacherMembershipId, name: names.get(profile.headTeacherMembershipId) || '-' } : null,
     user: profile.Membership.User,
   }))

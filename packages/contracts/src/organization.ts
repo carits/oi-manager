@@ -267,6 +267,7 @@ export const OrganizationStudentSchema = z.object({
   id: NumericIdSchema, membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
   gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(),
   headTeacherMembershipId: NumericIdSchema.nullable(),
+  coachAssignmentVersion: z.number().int().nonnegative(),
   headTeacher: z.object({ id: NumericIdSchema, name: z.string() }).nullable(),
   user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
