@@ -22,7 +22,7 @@ let organizationId = '', principalToken = '', teacherToken = '', applicantToken 
 beforeEach(async () => {
   const fixture = await createTestSchoolWithPrincipal('组织加入测试学校')
   organizationId = fixture.school.organizationId!
-  await prisma.organization.update({ where: { id: organizationId }, data: { joinPolicy: 'open' } })
+  await prisma.organization.update({ where: { id: organizationId }, data: { joinPolicy: 'approval' } })
   const principal = await prisma.user.findUniqueOrThrow({ where: { id: fixture.principal.userId } })
   principalToken = generateTestToken({ userId: principal.id, username: principal.username, accountRole: 'user' })
   const teacher = await createTestUser({ organization: { role: 'teacher', organizationId: fixture.school.organizationId! }, username: `join-teacher-${crypto.randomUUID()}` })
@@ -45,28 +45,36 @@ describe('organization join workflow', () => {
 
   it('accepts a student application and makes a teacher the assigned teacher', async () => {
     const response = await request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'student', requestedRelationType: 'enrolled', realName: '申请学生' })
-    expect(response.status).toBe(409)
-    expect(response.body.code).toBe('ORGANIZATION_JOIN_APPLICATION_DISABLED')
+    expect(response.status).toBe(201)
+    const applicationId = response.body.data.id
+    const approved = await request(app).post(`/api/organizations/${organizationId}/join-applications/${applicationId}/approve`)
+      .set(auth(principalToken)).set('X-OI-Organization-ID', organizationId).send({ headTeacherMembershipId: String(teacherMembershipId) })
+    expect(approved.status).toBe(200)
+    const membership = await prisma.organizationMembership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId, userId: applicantId } } })
+    expect(membership.status).toBe('active')
+    expect((await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { membershipId: membership.id } })).headTeacherMembershipId).toBe(Number(teacherMembershipId))
   })
 
-  it('serializes concurrent approvals for one student application', async () => {
+  it('serializes concurrent applications for one student', async () => {
     const responses = await Promise.all([
       request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'student', realName: '并发申请学生' }),
       request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'student', realName: '并发申请学生' }),
     ])
-    expect(responses.map(item => item.status)).toEqual([409, 409])
+    expect(responses.map(item => item.status).sort()).toEqual([201, 409])
   })
 
   it('does not allow a teacher to approve a teacher application', async () => {
     const response = await request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'teacher', requestedRelationType: 'employee', realName: '申请教师' })
-    expect(response.status).toBe(409)
-    expect(response.body.code).toBe('ORGANIZATION_JOIN_APPLICATION_DISABLED')
+    expect(response.status).toBe(201)
+    const approved = await request(app).post(`/api/organizations/${organizationId}/join-applications/${response.body.data.id}/approve`)
+      .set(auth(teacherToken)).set('X-OI-Organization-ID', organizationId).send({})
+    expect(approved.status).toBe(403)
   })
 
   it('does not elevate join permissions when legacy memberRole is spoofed', async () => {
     const response = await request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'teacher', requestedRelationType: 'employee', realName: '申请教师' })
-    expect(response.status).toBe(409)
-    expect(response.body.code).toBe('ORGANIZATION_JOIN_APPLICATION_DISABLED')
+    expect(response.status).toBe(201)
+    expect((await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: applicantId } } }))).toBeNull()
   })
 
   it('delivers invitations as account notifications and activates membership on accept', async () => {
@@ -83,9 +91,11 @@ describe('organization join workflow', () => {
   })
 
   it('keeps disabled membership blocked and prevents duplicate pending applications', async () => {
+    const first = await request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'student', realName: '申请学生' })
+    expect(first.status).toBe(201)
     const response = await request(app).post('/api/organization-join-applications').set(auth(applicantToken)).send({ organizationId: String(organizationId), requestedRole: 'student', realName: '申请学生' })
     expect(response.status).toBe(409)
-    expect(response.body.code).toBe('ORGANIZATION_JOIN_APPLICATION_DISABLED')
+    expect(response.body.code).toBe('JOIN_APPLICATION_PENDING')
   })
 
   it('removes legacy schools from the directory, personal organizations and workspaces', async () => {

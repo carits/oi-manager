@@ -4,7 +4,7 @@ import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './
 const NullableTextSchema = z.string().nullable()
 const NumericIdSchema = z.number().int().positive()
 
-export const OrganizationJoinPolicySchema = z.enum(['open', 'invite_only', 'closed'])
+export const OrganizationJoinPolicySchema = z.enum(['open', 'approval', 'invite_only', 'closed'])
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),

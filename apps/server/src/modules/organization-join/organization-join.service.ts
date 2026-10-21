@@ -28,7 +28,7 @@ function error(status: number, code: string, message: string): never {
 const text = (value: unknown, max = 500) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 const profileData = (value: unknown): Prisma.InputJsonValue | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonValue : undefined
 const isGlobal = (role: string) => role === 'super_admin' || role === 'platform_admin'
-const normalizedJoinPolicy = (value: string) => value === 'approval' ? 'open' : value
+const normalizedJoinPolicy = (value: string) => value
 const relationForRole = (role: string, value: unknown) => {
   const requested = text(value, 32)
   if (role === 'student') return requested === 'preselected' ? 'preselected' : 'enrolled'
@@ -114,11 +114,40 @@ export async function listMyOrganizations(actor: JoinActor) {
 export async function createJoinApplication(actor: JoinActor, body: Record<string, unknown>) {
   requirePersonalActor(actor)
   const organizationId = Number(body.organizationId)
+  const requestedRole = text(body.requestedRole, 20)
   const realName = text(body.realName, 80)
-  if (!Number.isInteger(organizationId) || organizationId < 1 || !realName) error(422, 'JOIN_APPLICATION_INVALID', '请选择学校并填写真实姓名')
-  const organization = await prisma.organization.findFirst({ where: { id: organizationId, type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: 'verified' } } }, select: { id: true } })
-  if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '学校不存在')
-  error(409, 'ORGANIZATION_JOIN_APPLICATION_DISABLED', '当前已取消主动申请，请使用开放注册或一次性邀请')
+  if (!Number.isInteger(organizationId) || organizationId < 1 || !realName || !['student', 'teacher'].includes(requestedRole)) {
+    error(422, 'JOIN_APPLICATION_INVALID', '请选择学校、申请身份并填写真实姓名')
+  }
+  const organization = await prisma.organization.findFirst({
+    where: { id: organizationId, type: 'school', status: 'active', joinPolicy: 'approval', School: { is: { status: 'active', directoryStatus: 'verified' } } },
+    select: { id: true, name: true },
+  })
+  if (!organization) error(409, 'ORGANIZATION_JOIN_APPLICATION_CLOSED', '该学校当前不接收主动申请，请使用开放注册或一次性邀请')
+  const relationType = relationForRole(requestedRole, body.requestedRelationType)
+  const existingMembership = await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: actor.userId } }, select: { status: true } })
+  if (existingMembership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '你已经是该学校成员')
+  if (existingMembership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '你的学校成员关系已停用，请联系学校管理员')
+  const managers = await resolveOrganizationAuthorizationsForOrganization(organizationId)
+  const recipients = managers.filter(item => item.capabilities.has('membership.manage.students') || item.capabilities.has('membership.manage.teachers'))
+  const created = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text), 0))`
+    const pending = await tx.organizationJoinApplication.findFirst({ where: { organizationId, userId: actor.userId, status: 'pending' }, select: { id: true } })
+    if (pending) error(409, 'JOIN_APPLICATION_PENDING', '你已有一条待审核申请')
+    const application = await tx.organizationJoinApplication.create({ data: {
+      organizationId, userId: actor.userId, requestedRole, requestedRelationType: relationType,
+      realName, profileData: profileData(body.profileData), message: text(body.message, 1000) || null,
+    } })
+    await audit(tx, { organizationId, actor, action: 'join_application_created', targetUserId: actor.userId, sourceType: 'join_application', sourceId: application.id })
+    return application
+  }, { isolationLevel: 'Serializable' })
+  await Promise.all(recipients.map(manager => notificationService.create({
+    userId: manager.userId, contextType: 'organization', organizationId,
+    type: 'organization_join_application_received', title: '收到组织加入申请',
+    body: `${realName} 申请以${requestedRole === 'teacher' ? '教师' : '学生'}身份加入「${organization.name}」`,
+    href: `/org/${organizationId}/management?tab=applications`, sourceType: 'organization_join_application', sourceId: String(created.id),
+  })))
+  return created
 }
 
 export async function cancelJoinApplication(actor: JoinActor, id: number) {
@@ -308,7 +337,7 @@ export async function respondToInvitation(actor: JoinActor, id: number, decision
 
 export async function updateJoinPolicy(actor: JoinActor, organizationId: number, value: unknown) {
   const policy = text(value, 32)
-  if (!['open', 'invite_only', 'closed'].includes(policy)) error(422, 'ORGANIZATION_JOIN_POLICY_INVALID', '加入策略无效')
+  if (!['open', 'approval', 'invite_only', 'closed'].includes(policy)) error(422, 'ORGANIZATION_JOIN_POLICY_INVALID', '加入策略无效')
   if (actor.accountRole !== 'super_admin') {
     const manager = await managerMembership(actor, organizationId)
     const authorization = await resolveOrganizationAuthorization(actor.userId, organizationId)
