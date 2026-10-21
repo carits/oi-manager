@@ -196,9 +196,9 @@ export async function createOrganizationContest(actor: OrganizationActor, body: 
 
 export async function listOrganizationStudents(actor: OrganizationActor, query: any, page: number, pageSize: number) {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
-  const status = ['active', 'disabled'].includes(query.status) ? query.status : undefined
+  const status = ['active', 'disabled', 'archived'].includes(query.status) ? query.status : undefined
   const requestedTeacher = typeof query.headTeacherMembershipId === 'string' && query.headTeacherMembershipId ? numericId(query.headTeacherMembershipId, '教师') : undefined
-  const headTeacherMembershipId = canManageAllStudents(actor) ? requestedTeacher : numericId(actor.organizationMembershipId, '成员')
+  const headTeacherMembershipId = canManageAllStudents(actor) ? requestedTeacher : undefined
   const school = await schoolFor(actor.organizationId)
   const teamId = typeof query.teamId === 'string' && query.teamId ? numericId(query.teamId, '团队') : undefined
   if (teamId) {
@@ -210,7 +210,7 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     ? {}
     : { LearnerCoachAssignmentsAsLearner: { some: { coachMembershipId: actorMembershipId, status: 'active' } } }
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status ? status : { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
     ...(status ? { status } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
@@ -367,9 +367,92 @@ export async function endLearnerCoachAssignment(actor: OrganizationActor, assign
   }, { isolationLevel: 'Serializable' })
 }
 
+type LearnerImportRow = {
+  rowKey: string
+  username: string
+  name: string
+  enrollmentYear?: number | null
+  coachMembershipId?: number
+}
+
+function importRows(body: any): LearnerImportRow[] {
+  if (!body || !Array.isArray(body.rows) || body.rows.length < 1 || body.rows.length > 100) badRequest('导入行数必须在 1 到 100 行之间')
+  const seen = new Set<string>()
+  return body.rows.map((row: any, index: number) => {
+    const rowKey = typeof row.rowKey === 'string' && row.rowKey.trim() ? row.rowKey.trim() : `row-${index + 1}`
+    const username = typeof row.username === 'string' ? row.username.trim() : ''
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    if (!username || !name) badRequest(`第 ${index + 1} 行缺少用户名或姓名`)
+    if (seen.has(rowKey)) badRequest(`导入行标识重复：${rowKey}`)
+    seen.add(rowKey)
+    const enrollmentYear = row.enrollmentYear === null || row.enrollmentYear === undefined || row.enrollmentYear === '' ? null : Number(row.enrollmentYear)
+    if (enrollmentYear !== null && (!Number.isInteger(enrollmentYear) || enrollmentYear < 1900 || enrollmentYear > 2200)) badRequest(`第 ${index + 1} 行入学年份无效`)
+    const coachMembershipId = row.coachMembershipId === undefined || row.coachMembershipId === null || row.coachMembershipId === '' ? undefined : numericId(String(row.coachMembershipId), '教练成员')
+    return { rowKey, username, name, enrollmentYear, coachMembershipId }
+  })
+}
+
+export async function previewOrganizationLearnerImport(actor: OrganizationActor, body: any) {
+  if (!canManageAllStudents(actor)) forbidden('当前组织身份无权导入学员')
+  const rows = importRows(body)
+  const usernames = [...new Set(rows.map(row => row.username))]
+  const organizationId = numericId(actor.organizationId, '组织')
+  const users = await prisma.user.findMany({ where: { username: { in: usernames } }, select: { id: true, username: true } })
+  const userByName = new Map(users.map(user => [user.username, user]))
+  const memberships = users.length ? await prisma.organizationMembership.findMany({ where: { organizationId, userId: { in: users.map(user => user.id) } }, select: { id: true, userId: true, memberRole: true, status: true } }) : []
+  const membershipByUser = new Map(memberships.map(item => [item.userId, item]))
+  const items = rows.map(row => {
+    const user = userByName.get(row.username)
+    if (!user) return { rowKey: row.rowKey, username: row.username, name: row.name, status: 'needs_invitation' as const, message: '平台没有该账号，需要先发送邀请' }
+    const membership = membershipByUser.get(user.id)
+    if (!membership) return { rowKey: row.rowKey, username: row.username, name: row.name, status: 'ready' as const, message: '可加入当前组织' }
+    if (membership.memberRole === 'student' && membership.status === 'active') return { rowKey: row.rowKey, username: row.username, name: row.name, status: 'already_member' as const, existingMembershipId: membership.id, message: '已经是当前组织学员' }
+    return { rowKey: row.rowKey, username: row.username, name: row.name, status: 'conflict' as const, existingMembershipId: membership.id, message: '已有不可自动覆盖的组织成员关系' }
+  })
+  return { items, total: items.length }
+}
+
+export async function confirmOrganizationLearnerImport(actor: OrganizationActor, body: any) {
+  if (!canManageAllStudents(actor)) forbidden('当前组织身份无权导入学员')
+  const rows = importRows(body)
+  const organizationId = numericId(actor.organizationId, '组织')
+  const actorUserId = numericId(String(actor.userId), '账号')
+  const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
+  const created: Array<{ rowKey: string; membershipId: number }> = []
+  const skipped: Array<{ rowKey: string; reason: string }> = []
+  const conflicts: Array<{ rowKey: string; reason: string }> = []
+  const needsInvitation: Array<{ rowKey: string; username: string }> = []
+  await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${organizationId} AS text) || ':learner-import', 0))`
+    for (const row of rows) {
+      const user = await tx.user.findUnique({ where: { username: row.username }, select: { id: true, username: true } })
+      if (!user) { needsInvitation.push({ rowKey: row.rowKey, username: row.username }); continue }
+      const existing = await tx.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: user.id } }, select: { id: true, memberRole: true, status: true } })
+      if (existing) {
+        if (existing.memberRole === 'student' && existing.status === 'active') skipped.push({ rowKey: row.rowKey, reason: '已经是当前组织学员' })
+        else conflicts.push({ rowKey: row.rowKey, reason: '已有不可自动覆盖的组织成员关系' })
+        continue
+      }
+      let coachMembershipId: number | null = null
+      if (row.coachMembershipId) {
+        const coach = await tx.organizationMembership.findFirst({ where: { id: row.coachMembershipId, organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal', 'organization_admin'] }, TeacherProfile: { is: { status: 'active' } } }, select: { id: true } })
+        if (!coach) { conflicts.push({ rowKey: row.rowKey, reason: '指定教练不存在或不可用' }); continue }
+        coachMembershipId = coach.id
+      }
+      const membership = await tx.organizationMembership.create({ data: { organizationId, userId: user.id, memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date() } })
+      await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'learner_import', grantedBy: actor.userId })
+      const profile = await tx.organizationStudentProfile.create({ data: { membershipId: membership.id, name: row.name, enrollmentYear: row.enrollmentYear ?? null, headTeacherMembershipId: coachMembershipId } })
+      if (coachMembershipId) await tx.organizationLearnerCoachAssignment.create({ data: { organizationId, learnerMembershipId: membership.id, coachMembershipId, assignmentType: 'primary', status: 'active', assignedByMembershipId: actorMembershipId } })
+      await tx.organizationAuditLog.create({ data: { organizationId, actorUserId: String(actorUserId), actorMembershipId: String(actorMembershipId), action: 'learner_import_created', targetUserId: String(user.id), sourceType: 'learner_import', sourceId: row.rowKey, metadata: { idempotencyKey: body.idempotencyKey, profileId: profile.id } } })
+      created.push({ rowKey: row.rowKey, membershipId: membership.id })
+    }
+  }, { isolationLevel: 'Serializable' })
+  return { created, skipped, conflicts, needsInvitation }
+}
+
 export async function listOrganizationTeachers(actor: OrganizationActor, query: any, page: number, pageSize: number) {
   const q = typeof query.q === 'string' ? query.q.trim() : ''
-  const status = ['active', 'disabled'].includes(query.status) ? query.status : undefined
+  const status = ['active', 'disabled', 'archived'].includes(query.status) ? query.status : undefined
   const role = ['school_principal', 'teacher'].includes(query.role) ? query.role : undefined
   const profiles = await prisma.organizationTeacherProfile.findMany({
     where: { Membership: { organizationId: numericId(actor.organizationId, '组织'), status: 'active', ...(role ? { memberRole: role } : {}), ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' } } }, { TeacherProfile: { name: { contains: q, mode: 'insensitive' } } }] } : {}) }, ...(status ? { status } : {}) },
@@ -387,10 +470,20 @@ async function validateTeacher(organizationId: string, membershipId?: string | n
 }
 
 async function studentAccess(actor: OrganizationActor, profileId: string, allowInactive = false) {
-  const profile = await prisma.organizationStudentProfile.findUnique({ where: { id: numericId(profileId, '学生') }, include: { Membership: true } })
+  const profile = await prisma.organizationStudentProfile.findUnique({
+    where: { id: numericId(profileId, '学生') },
+    include: { Membership: true },
+  })
   const allowedMembershipStatus = allowInactive ? ['active', 'disabled'] : ['active']
   if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织') || !allowedMembershipStatus.includes(profile.Membership.status)) notFound('学生档案不存在')
-  if (!canManageAllStudents(actor) && profile.headTeacherMembershipId !== numericId(actor.organizationMembershipId, '成员')) forbidden('无权管理该学生')
+  if (!canManageAllStudents(actor)) {
+    const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
+    const linked = profile.headTeacherMembershipId === actorMembershipId || Boolean(await prisma.organizationLearnerCoachAssignment.findFirst({
+      where: { organizationId: numericId(actor.organizationId, '组织'), learnerMembershipId: profile.membershipId, coachMembershipId: actorMembershipId, status: 'active' },
+      select: { id: true },
+    }))
+    if (!linked) forbidden('无权管理该学生')
+  }
   return profile
 }
 
@@ -437,10 +530,23 @@ export async function setOrganizationStudentStatus(actor: OrganizationActor, pro
 
 export async function archiveOrganizationStudent(actor: OrganizationActor, profileId: string) {
   const profile = await studentAccess(actor, profileId)
-  await prisma.$transaction([
-    prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: 'archived' } }),
-    prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: 'archived' } }),
-  ])
+  await prisma.$transaction(async tx => {
+    await tx.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: 'archived' } })
+    await tx.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: 'archived' } })
+    await tx.organizationAuditLog.create({ data: { organizationId: numericId(actor.organizationId, '组织'), actorUserId: actor.userId, actorMembershipId: actor.organizationMembershipId, action: 'learner_membership_archived', targetUserId: String(profile.Membership.userId), sourceType: 'organization_student', sourceId: String(profile.id), metadata: { membershipId: profile.membershipId } } })
+  })
+}
+
+export async function restoreOrganizationStudent(actor: OrganizationActor, profileId: string) {
+  if (!canManageAllStudents(actor)) forbidden('当前组织身份无权恢复学员')
+  const profile = await prisma.organizationStudentProfile.findUnique({ where: { id: numericId(profileId, '学生') }, include: { Membership: true } })
+  if (!profile || profile.Membership.organizationId !== numericId(actor.organizationId, '组织')) notFound('学生档案不存在')
+  if (profile.status !== 'archived' || profile.Membership.status !== 'archived') throw new OrganizationMemberError(409, '该学员当前不是已归档状态', 'LEARNER_NOT_ARCHIVED')
+  await prisma.$transaction(async tx => {
+    await tx.organizationStudentProfile.update({ where: { id: profile.id }, data: { status: 'active' } })
+    await tx.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: 'active' } })
+    await tx.organizationAuditLog.create({ data: { organizationId: numericId(actor.organizationId, '组织'), actorUserId: actor.userId, actorMembershipId: actor.organizationMembershipId, action: 'learner_membership_restored', targetUserId: String(profile.Membership.userId), sourceType: 'organization_student', sourceId: String(profile.id), metadata: { membershipId: profile.membershipId } } })
+  })
 }
 
 export async function transferOrganizationPrincipal(actor: OrganizationActor, newPrincipalMembershipId: unknown) {

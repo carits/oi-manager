@@ -305,6 +305,27 @@ const EndLearnerCoachBodySchema = z.object({
   reason: z.string().trim().min(1).max(2000),
 })
 
+const OrganizationLearnerImportRowSchema = z.object({
+  rowKey: z.string().trim().min(1).max(120),
+  username: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
+  enrollmentYear: z.number().int().min(1900).max(2200).nullable().optional(),
+  coachMembershipId: NumericIdSchema.optional(),
+}).strict()
+const OrganizationLearnerImportPreviewItemSchema = z.object({
+  rowKey: z.string(), username: z.string(), name: z.string(),
+  status: z.enum(['ready', 'already_member', 'needs_invitation', 'conflict']),
+  existingMembershipId: NumericIdSchema.nullable().optional(), message: z.string().optional(),
+})
+const OrganizationLearnerImportPreviewSchema = z.object({ items: z.array(OrganizationLearnerImportPreviewItemSchema), total: z.number().int().nonnegative() })
+const OrganizationLearnerImportConfirmSchema = z.object({
+  created: z.array(z.object({ rowKey: z.string(), membershipId: NumericIdSchema })),
+  skipped: z.array(z.object({ rowKey: z.string(), reason: z.string() })),
+  conflicts: z.array(z.object({ rowKey: z.string(), reason: z.string() })),
+  needsInvitation: z.array(z.object({ rowKey: z.string(), username: z.string() })),
+})
+const OrganizationLearnerImportBodySchema = z.object({ rows: z.array(OrganizationLearnerImportRowSchema).min(1).max(100), idempotencyKey: z.string().trim().min(8).max(120) }).strict()
+
 export const OrganizationStudentOptionPageSchema = z.object({
   data: z.array(OrganizationStudentSchema),
   total: z.number().int().nonnegative(), page: z.number().int().positive(), pageSize: z.number().int().positive(),
@@ -579,6 +600,12 @@ export const OrganizationContracts = {
   endLearnerCoach: defineApiEndpoint({
     key: 'organization.learner.coach.end', method: 'DELETE', scope: 'organization', body: EndLearnerCoachBodySchema, data: OrganizationLearnerCoachAssignmentSchema,
   }),
+  learnerImportPreview: defineApiEndpoint({
+    key: 'organization.learner.import.preview', method: 'POST', scope: 'organization', body: OrganizationLearnerImportBodySchema, data: OrganizationLearnerImportPreviewSchema,
+  }),
+  learnerImportConfirm: defineApiEndpoint({
+    key: 'organization.learner.import.confirm', method: 'POST', scope: 'organization', body: OrganizationLearnerImportBodySchema, data: OrganizationLearnerImportConfirmSchema,
+  }),
   studentOptions: defineApiEndpoint({
     key: 'organization.student.options', method: 'GET', scope: 'organization', data: OrganizationStudentOptionPageSchema,
     query: PaginationQuerySchema.extend({
@@ -602,5 +629,9 @@ export const OrganizationContracts = {
   archiveStudent: defineApiEndpoint({
     key: 'organization.student.archive', method: 'DELETE', scope: 'organization',
     data: z.object({ archived: z.literal(true) }),
+  }),
+  restoreStudent: defineApiEndpoint({
+    key: 'organization.student.restore', method: 'POST', scope: 'organization',
+    data: z.object({ restored: z.literal(true) }),
   }),
 } as const

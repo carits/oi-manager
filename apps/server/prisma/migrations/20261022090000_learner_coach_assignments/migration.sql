@@ -29,3 +29,22 @@ CREATE INDEX "OrganizationLearnerCoachAssignment_organizationId_coachMembershipI
 CREATE INDEX "OrganizationLearnerCoachAssignment_assignedByMembershipId_idx" ON "OrganizationLearnerCoachAssignment"("assignedByMembershipId");
 CREATE UNIQUE INDEX "OrganizationLearnerCoachAssignment_active_primary_unique" ON "OrganizationLearnerCoachAssignment"("organizationId", "learnerMembershipId") WHERE "status" = 'active' AND "assignmentType" = 'primary';
 CREATE UNIQUE INDEX "OrganizationLearnerCoachAssignment_active_coach_unique" ON "OrganizationLearnerCoachAssignment"("organizationId", "learnerMembershipId", "coachMembershipId", "assignmentType") WHERE "status" = 'active';
+
+-- 将仍能解析到同组织有效教师的历史主教练关系回填为 active primary。
+-- 无法解析的旧值保持原样，交由离线审计报告处理，不猜测归属。
+INSERT INTO "OrganizationLearnerCoachAssignment" ("organizationId", "learnerMembershipId", "coachMembershipId", "assignmentType", "status", "assignedByMembershipId", "reason")
+SELECT spm."organizationId", sp."membershipId", sp."headTeacherMembershipId", 'primary', 'active', sp."headTeacherMembershipId", '历史主教练字段回填'
+FROM "OrganizationStudentProfile" sp
+JOIN "OrganizationMembership" spm ON spm."id" = sp."membershipId"
+JOIN "OrganizationMembership" coach ON coach."id" = sp."headTeacherMembershipId"
+WHERE sp."headTeacherMembershipId" IS NOT NULL
+  AND spm."organizationId" = coach."organizationId"
+  AND coach."status" = 'active'
+  AND coach."memberRole" IN ('teacher', 'school_principal', 'organization_admin')
+  AND EXISTS (SELECT 1 FROM "OrganizationTeacherProfile" tp WHERE tp."membershipId" = coach."id" AND tp."status" = 'active')
+ON CONFLICT DO NOTHING;
+
+UPDATE "OrganizationStudentProfile" sp
+SET "coachAssignmentVersion" = 1
+WHERE "headTeacherMembershipId" IS NOT NULL
+  AND EXISTS (SELECT 1 FROM "OrganizationLearnerCoachAssignment" a WHERE a."learnerMembershipId" = sp."membershipId" AND a."assignmentType" = 'primary' AND a."status" = 'active');

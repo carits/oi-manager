@@ -60,8 +60,13 @@ export const getOrganizationStudentOptions = (organizationId: string, query: { p
   if (query.headTeacherMembershipId) params.set('headTeacherMembershipId', query.headTeacherMembershipId)
   return apiClient.queryContract(OrganizationContracts.studentOptions, `/api/organizations/${encoded(organizationId)}/members/students?${params}`)
 }
+export const previewOrganizationLearnerImport = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.learnerImportPreview>) =>
+  apiClient.mutateContract(OrganizationContracts.learnerImportPreview, `/api/organizations/${encoded(organizationId)}/members/students/import/preview`, body)
+export const confirmOrganizationLearnerImport = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.learnerImportConfirm>) =>
+  apiClient.mutateContract(OrganizationContracts.learnerImportConfirm, `/api/organizations/${encoded(organizationId)}/members/students/import/confirm`, body)
 export const createOrganizationStudent = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.createStudent>) => apiClient.mutateContract(OrganizationContracts.createStudent, `/api/organizations/${encoded(organizationId)}/members/students`, body)
 export const updateOrganizationStudent = (organizationId: string, profileId: string, body: EndpointBody<typeof OrganizationContracts.updateStudent>) => apiClient.mutateContract(OrganizationContracts.updateStudent, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}`, body)
 export const updateOrganizationStudentStatus = (organizationId: string, profileId: string, status: 'active' | 'disabled') => apiClient.mutateContract(OrganizationContracts.updateStudentStatus, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}/status`, { status })
 export const archiveOrganizationStudent = (organizationId: string, profileId: string) => apiClient.mutateContract(OrganizationContracts.archiveStudent, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}`, undefined)
+export const restoreOrganizationStudent = (organizationId: string, profileId: string) => apiClient.mutateContract(OrganizationContracts.restoreStudent, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}/restore`, undefined)
 export const updateOrganizationJoinPolicy = (organizationId: string, joinPolicy: EndpointBody<typeof OrganizationContracts.updateJoinPolicy>['joinPolicy']) => apiClient.mutateContract(OrganizationContracts.updateJoinPolicy, `/api/organizations/${encoded(organizationId)}/join-policy`, { joinPolicy })

@@ -20,12 +20,15 @@ import { useFeatureResource } from '@/hooks/data/useFeatureResource'
 import { useListScrollRestoration } from '@/hooks/useListScrollRestoration'
 import {
   archiveOrganizationStudent,
+  restoreOrganizationStudent,
   createOrganizationStudent,
   getOrganizationStudentOptions,
   getOrganizationTeacherOptions,
   getLearnerCoachAssignments,
   assignLearnerCoach,
   endLearnerCoachAssignment,
+  previewOrganizationLearnerImport,
+  confirmOrganizationLearnerImport,
   updateOrganizationStudent,
   updateOrganizationStudentStatus,
 } from '@/features/organization-account'
@@ -59,6 +62,7 @@ export default function StudentsManagementContent() {
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [transferringStudent, setTransferringStudent] = useState<Student | null>(null)
   const [coachesStudent, setCoachesStudent] = useState<Student | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
@@ -202,6 +206,7 @@ export default function StudentsManagementContent() {
       <div className={managementListStyles.page}>
         <PageHeader title="学生" description="管理本校学生信息">
           <div className={unifiedStyles.u1}>
+            {canManageCoaches && <Button variant="secondary" onClick={() => setImportOpen(true)}>批量导入</Button>}
             <Button onClick={() => modal.open()}>添加学生</Button>
           </div>
         </PageHeader>
@@ -210,7 +215,7 @@ export default function StudentsManagementContent() {
           <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索学生" />
           <Select className={managementListStyles.select} value={filters.grade} onChange={event => updateFilter('grade', event.target.value)} aria-label="年级筛选"><option value="">年级：全部</option>{gradeOptions.map(grade => <option key={grade} value={grade}>{grade}</option>)}</Select>
           {isPrincipal && <Select className={managementListStyles.select} value={filters.headTeacherMembershipId} onChange={event => updateFilter('headTeacherMembershipId', event.target.value)} aria-label="主教练筛选"><option value="">主教练：全部</option>{teachers.map(teacher => <option key={teacher.id} value={teacher.membershipId}>{teacher.name}</option>)}</Select>}
-          <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
+          <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option><option value="archived">已归档</option></Select>
         </ManagementToolbar>
         {resource.error && !data ? <LoadError message={resource.error.userMessage} requestId={resource.error.requestId} onRetry={() => void resource.retry()} /> : <>
         {resource.refreshing && data && <p className={unifiedStyles.u8} role="status">正在更新学生列表…</p>}
@@ -269,7 +274,7 @@ export default function StudentsManagementContent() {
                 return student.headTeacher?.name || '-'
               }
             },
-            { key: 'status', label: '状态', width: '12%', render: student => <Badge variant={(student.status || student.user?.status) === 'disabled' ? 'neutral' : 'success'} dot>{(student.status || student.user?.status) === 'disabled' ? '已禁用' : '正常'}</Badge> }
+            { key: 'status', label: '状态', width: '12%', render: student => { const status = student.status || student.user?.status; return <Badge variant={status === 'active' ? 'success' : 'neutral'} dot>{status === 'disabled' ? '已禁用' : status === 'archived' ? '已归档' : '正常'}</Badge> } }
           ]}
           actions={(student) => (
             <>
@@ -277,7 +282,9 @@ export default function StudentsManagementContent() {
                 编辑
               </Button>
               <ActionMenu>
-                <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '恢复成员' : '禁用成员'}</ActionMenuItem>
+                {(student.status || student.user?.status) === 'archived'
+                  ? <ActionMenuItem onClick={async () => { if (!organizationId) return; try { await restoreOrganizationStudent(organizationId, String(student.id)); toast.success('学员已恢复'); refetch() } catch { toast.error('恢复失败') } }}>恢复归档学员</ActionMenuItem>
+                  : <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '恢复成员' : '禁用成员'}</ActionMenuItem>}
                 {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId ? String(student.headTeacherMembershipId) : '') }}>转移主教练</ActionMenuItem>}
                 {canManageCoaches && <ActionMenuItem onClick={() => setCoachesStudent(student)}>管理教练归属</ActionMenuItem>}
                 <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要将该学生移出组织吗？')}>移出组织</ActionMenuItem>
@@ -300,6 +307,10 @@ export default function StudentsManagementContent() {
           />
         )}
         </>}
+
+        {importOpen && organizationId && (
+          <StudentImportModal organizationId={organizationId} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); refetch() }} />
+        )}
 
         {coachesStudent && organizationId && (
           <CoachAssignmentModal
@@ -344,6 +355,52 @@ export default function StudentsManagementContent() {
   )
 }
 
+
+function StudentImportModal({ organizationId, onClose, onSaved }: { organizationId: string; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast()
+  const [text, setText] = useState('用户名,姓名,入学年份\n')
+  const [rows, setRows] = useState<Array<{ rowKey: string; username: string; name: string; enrollmentYear: number | null }>>([])
+  const [preview, setPreview] = useState<EndpointData<typeof OrganizationContracts.learnerImportPreview> | null>(null)
+  const [result, setResult] = useState<EndpointData<typeof OrganizationContracts.learnerImportConfirm> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const parseRows = () => {
+    const parsed = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, index) => {
+      const parts = line.split(/[,，\t]/).map(part => part.trim())
+      const [username, name, year] = parts
+      return { rowKey: `line-${index + 1}`, username: username || '', name: name || '', enrollmentYear: year ? Number(year) : null }
+    }).filter((row, index) => !(index === 0 && (row.username === '用户名' || row.username.toLowerCase() === 'username')))
+    if (!parsed.length || parsed.some(row => !row.username || !row.name)) { toast.warning('请按“用户名,姓名,入学年份”填写，每行一名学员'); return null }
+    if (parsed.length > 100) { toast.warning('一次最多导入 100 行'); return null }
+    if (parsed.some(row => row.enrollmentYear !== null && (!Number.isInteger(row.enrollmentYear) || row.enrollmentYear < 1900 || row.enrollmentYear > 2200))) { toast.warning('入学年份必须是 1900 到 2200 之间的整数'); return null }
+    return parsed
+  }
+  const doPreview = async () => {
+    const parsed = parseRows(); if (!parsed) return
+    setBusy(true); setResult(null)
+    try {
+      const body = { rows: parsed, idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+      const response = await previewOrganizationLearnerImport(organizationId, body)
+      if (!response.ok) { toast.error(response.error.userMessage); return }
+      setRows(parsed); setPreview(response.data)
+    } catch { toast.error('预览失败，请检查格式后重试') } finally { setBusy(false) }
+  }
+  const doConfirm = async () => {
+    if (!rows.length || !preview) return
+    setBusy(true)
+    try {
+      const response = await confirmOrganizationLearnerImport(organizationId, { rows, idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
+      if (!response.ok) { toast.error(response.error.userMessage); return }
+      setResult(response.data); toast.success(`已创建 ${response.data.created.length} 名学员`); onSaved()
+    } catch { toast.error('导入失败，已有成员不会被覆盖') } finally { setBusy(false) }
+  }
+  return <FormDialog isOpen={true} onClose={onClose} title="批量导入学员" size="lg">
+    <p>只匹配已有平台账号，不按姓名合并、不重置密码。不存在的账号请改用邀请流程。</p>
+    <textarea value={text} onChange={event => setText(event.target.value)} rows={8} style={{ width: '100%', resize: 'vertical', padding: 12, border: '1px solid var(--border-color, #d8deea)', borderRadius: 8 }} aria-label="学员导入内容" />
+    {preview && <div style={{ marginTop: 12 }}><strong>预览结果</strong><ul>{preview.items.map(item => <li key={item.rowKey}>{item.username}：{item.status === 'ready' ? '可加入' : item.status === 'already_member' ? '已是成员' : item.status === 'needs_invitation' ? '需要邀请' : '存在冲突'}{item.message ? `（${item.message}）` : ''}</li>)}</ul></div>}
+    {result && <p role="status">本次创建 {result.created.length} 人，跳过 {result.skipped.length} 人，冲突 {result.conflicts.length} 人，需要邀请 {result.needsInvitation.length} 人。</p>}
+    <div style={{ display: 'flex', gap: 8, marginTop: 16 }}><Button type="button" onClick={() => void doPreview()} disabled={busy}>{busy ? '处理中…' : '预览匹配'}</Button>{preview && <Button type="button" onClick={() => void doConfirm()} disabled={busy}>确认导入</Button>}<Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+  </FormDialog>
+}
 
 function CoachAssignmentModal({
   organizationId, student, teachers, onClose, onSaved,

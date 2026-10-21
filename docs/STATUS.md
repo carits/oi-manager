@@ -7,6 +7,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-22 组织 V3 学员导入与归档边界补全（未执行数据库迁移）
+
+- 学员管理新增已有平台账号的批量导入预览与确认：逐行区分可加入、已是成员、需要邀请和冲突，不按姓名合并、不创建账号、不重置密码；确认过程使用组织事务锁，重复提交只跳过已经存在的成员。
+- 非管理员教师的学生列表、编辑、归档和教练归属读取统一按主教练或有效协作教练范围过滤；归档和恢复均保留原 Membership，并写入组织审计记录。
+- 已通过 Contracts、Server、Web 类型检查与生产构建；契约测试仍受测试初始化数据库凭据无效影响，40 项测试在连接阶段跳过，未将其计为通过。未执行数据库迁移或生产部署。
+
 ## 2026-10-22 组织 V3 学员—教练归属切片完成（未执行数据库迁移）
 
 - 新增 `OrganizationLearnerCoachAssignment` 与 `OrganizationStudentProfile.coachAssignmentVersion`，支持一个学员一个主教练及多个协作教练；写入使用组织—学员事务锁、版本校验、结束原因和审计记录。

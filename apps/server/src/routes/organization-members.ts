@@ -10,6 +10,7 @@ import {
 } from '../modules/authorization/capabilities'
 import {
   archiveOrganizationStudent,
+  restoreOrganizationStudent,
   archiveOrganizationTeacher,
   createOrganizationContest,
   createOrganizationStudent,
@@ -21,6 +22,8 @@ import {
   listLearnerCoachAssignments,
   assignLearnerCoach,
   endLearnerCoachAssignment,
+  previewOrganizationLearnerImport,
+  confirmOrganizationLearnerImport,
   OrganizationActor,
   OrganizationMemberError,
   setOrganizationStudentStatus,
@@ -123,6 +126,16 @@ organizationMemberRouter.delete('/learners/:membershipId/coaches/:assignmentId',
   sendContractData(res, OrganizationContracts.endLearnerCoach, result)
 }))
 
+organizationMemberRouter.post('/students/import/preview', authenticate, endpoint('预览学员导入失败', 'membership.manage.teachers', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.learnerImportPreview, req.body)
+  sendContractData(res, OrganizationContracts.learnerImportPreview, await previewOrganizationLearnerImport(context, body))
+}))
+
+organizationMemberRouter.post('/students/import/confirm', authenticate, endpoint('确认学员导入失败', 'membership.manage.teachers', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.learnerImportConfirm, req.body)
+  sendContractData(res, OrganizationContracts.learnerImportConfirm, await confirmOrganizationLearnerImport(context, body))
+}))
+
 organizationMemberRouter.post('/students', authenticate, endpoint('创建学生失败', 'membership.manage.students', async (req, res, context) => {
   const body = parseContractBody(OrganizationContracts.createStudent, req.body)
   sendContractData(res.status(201), OrganizationContracts.createStudent, await createOrganizationStudent(context, body))
@@ -142,6 +155,11 @@ organizationMemberRouter.put('/students/:profileId/status', authenticate, endpoi
 organizationMemberRouter.delete('/students/:profileId', authenticate, endpoint('移出学生失败', 'membership.manage.students', async (req, res, context) => {
   await archiveOrganizationStudent(context, req.params.profileId)
   sendContractData(res, OrganizationContracts.archiveStudent, { archived: true })
+}))
+
+organizationMemberRouter.post('/students/:profileId/restore', authenticate, endpoint('恢复学生失败', 'membership.manage.students', async (req, res, context) => {
+  await restoreOrganizationStudent(context, req.params.profileId)
+  sendContractData(res, OrganizationContracts.restoreStudent, { restored: true })
 }))
 
 organizationMemberRouter.post('/principal-transfer', authenticate, endpoint('转移学校负责人失败', 'membership.manage.teachers', async (req, res, context) => {
