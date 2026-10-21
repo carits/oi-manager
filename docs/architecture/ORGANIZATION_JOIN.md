@@ -1,13 +1,19 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-12
+last_verified: 2026-10-21
 source_of_truth: Prisma schema, organization-join, organization-creation and school-directory governance services, notification application service
 ---
 
 # 组织申请、邀请与成员关系
 
 第一版只为 `Organization.type=school` 提供加入流程。普通账号的全局角色是 `user`；学生、教师和学校负责人均由当前有效 `OrganizationMembership.memberRole` 决定。组织上下文继续由 URL 与 `X-OI-Organization-ID` 解析。
+
+## 当前实现状态（2026-10-21）
+
+`approval` 已恢复为独立加入策略：用户可提交加入申请，申请保持 `pending`，由具备对应成员管理 Capability 的负责人审核；它不等同于 `open`，不会在注册时直接创建成员。申请创建使用组织级事务锁和待审去重，审核通过后才创建或恢复 Membership/Profile，并写入组织审计与账号通知。公开注册仍只允许普通学生身份，教师/教练岗位必须经邀请或审批。
+
+`open` 仍表示学生注册后直接加入，`invite_only` 只接受组织邀请，`closed` 同时关闭主动申请与普通邀请。前端加入设置与组织目录必须原样展示四种策略，不能把 `approval` 映射成“开放注册”。
 
 ## 领域边界
 
