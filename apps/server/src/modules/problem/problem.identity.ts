@@ -110,7 +110,7 @@ export async function canChangePrimaryIdentity(client: Prisma.TransactionClient,
       ProblemListEntry: true, AssignmentProblem: true, ContestProblems: true,
       TrainingSessionProblem: true, CopiedProblems: true, BlogReferences: true,
     } } } }),
-    client.submission.count({ where: { problemInternalId: problem.id } }),
+    client.submission.count({ where: { problemInternalId: String(problem.id) } }),
   ])
   return Boolean(references) && submissions === 0 && Object.values(references!._count).every(count => count === 0)
 }
