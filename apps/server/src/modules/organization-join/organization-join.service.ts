@@ -28,7 +28,6 @@ function error(status: number, code: string, message: string): never {
 const text = (value: unknown, max = 500) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 const profileData = (value: unknown): Prisma.InputJsonValue | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Prisma.InputJsonValue : undefined
 const isGlobal = (role: string) => role === 'super_admin' || role === 'platform_admin'
-const normalizedJoinPolicy = (value: string) => value
 const relationForRole = (role: string, value: unknown) => {
   const requested = text(value, 32)
   if (role === 'student') return requested === 'preselected' ? 'preselected' : 'enrolled'
@@ -105,7 +104,7 @@ export async function listOrganizationDirectory(actor: JoinActor, query: Record<
     schoolType: item.School?.schoolType || null, schoolNature: item.School?.schoolNature || null,
     educationFocus: item.InstitutionProfile?.educationFocus || null,
     focus: item.CoachStudioProfile?.focus || null,
-    joinPolicy: normalizedJoinPolicy(item.joinPolicy) as 'open' | 'approval' | 'invite_only' | 'closed',
+    joinPolicy: item.joinPolicy as 'open' | 'approval' | 'invite_only' | 'closed',
     relationship: item.Membership[0] ? { type: 'membership', ...item.Membership[0] }
       : item.JoinApplications[0] ? { type: 'application', ...item.JoinApplications[0] }
       : item.Invitations[0] ? { type: 'invitation', ...item.Invitations[0] }
