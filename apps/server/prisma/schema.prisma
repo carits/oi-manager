@@ -1003,6 +1003,7 @@ model File {
 
   BrandingAvatar OrganizationBranding[] @relation("OrganizationBrandingAvatar")
   BrandingLogo   OrganizationBranding[] @relation("OrganizationBrandingLogo")
+  BrandingBanner OrganizationBranding[] @relation("OrganizationBrandingBanner")
   CreationApplicationAvatar OrganizationCreationApplication[] @relation("CreationApplicationAvatar")
   CreationApplicationLogo   OrganizationCreationApplication[] @relation("CreationApplicationLogo")
 
@@ -2810,6 +2811,8 @@ model OrganizationBranding {
   slug           String       @unique
   avatarFileId   Int?
   logoFileId     Int?
+  bannerFileId   Int?
+  displayMode    String       @default("logo")
   entryEnabled   Boolean      @default(true)
   version        Int          @default(1)
   createdAt      DateTime     @default(now())
@@ -2817,9 +2820,11 @@ model OrganizationBranding {
   Organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   AvatarFile     File?        @relation("OrganizationBrandingAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
   LogoFile       File?        @relation("OrganizationBrandingLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+  BannerFile     File?        @relation("OrganizationBrandingBanner", fields: [bannerFileId], references: [id], onDelete: Restrict)
 
   @@index([avatarFileId])
   @@index([logoFileId])
+  @@index([bannerFileId])
 }
 
 model OrganizationMembership {

@@ -655,7 +655,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 |---|---|---|
 | `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校当前名称、品牌与加入策略；旧地址、隔离或停用学校返回 404 |
 | `GET` | `/api/public/organization-entries/by-organization/:organizationId` | 匿名进入组织工作区时按数字组织 ID 查询当前学校入口；隔离或停用学校返回 404 |
-| `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像或横向 LOGO，multipart 文件仅保留规范化 WebP 草稿 |
+| `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像、横向 LOGO 或横向横幅，multipart 文件仅保留规范化 WebP 草稿 |
 | `GET` | `/api/organization-branding/drafts/:fileId` | 上传账号读取尚未提交的私有预览 |
 | `GET` | `/api/organizations/:organizationId/branding` | 学校设置能力或平台管理者读取品牌和并发版本 |
 | `PATCH` | `/api/organizations/:organizationId/branding` | 提交 `slug`、`avatarFileId`、`logoFileId` 中至少一项及 `expectedVersion`；版本或分享地址冲突返回 409 |

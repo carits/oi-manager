@@ -6,7 +6,7 @@ import { prisma } from '../../../prisma'
 import { fileService } from '../../../lib/storage'
 import { cleanupGenericTemporaryFile } from '../../file/infrastructure/file-upload'
 
-export type BrandingImageKind = 'avatar' | 'logo'
+export type BrandingImageKind = 'avatar' | 'logo' | 'banner'
 
 export class OrganizationBrandingError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string) {
@@ -47,9 +47,9 @@ export async function uploadBrandingDraft(userId: number, kind: BrandingImageKin
     if (width < 128 || height < 128 || width > 4096 || height > 4096) invalid('图片尺寸须在 128～4096 像素之间')
     const ratio = width / height
     if (kind === 'avatar' && (ratio < 0.8 || ratio > 1.25)) invalid('组织头像请使用接近正方形的图片')
-    if (kind === 'logo' && (ratio < 1.8 || ratio > 8)) invalid('横向 LOGO 的宽高比须为 1.8～8')
+    if ((kind === 'logo' || kind === 'banner') && (ratio < 1.8 || ratio > 8)) invalid('横向品牌图的宽高比须为 1.8～8')
     const normalized = await sharp(source, { limitInputPixels: 4096 * 4096 })
-      .rotate().resize({ width: kind === 'avatar' ? 512 : 1600, height: kind === 'avatar' ? 512 : 512, fit: 'inside', withoutEnlargement: true })
+      .rotate().resize({ width: kind === 'avatar' ? 512 : 1600, height: kind === 'avatar' ? 512 : 400, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82, effort: 4 }).toBuffer()
     if (normalized.length > 2 * 1024 * 1024) invalid('图片处理后超过 2 MB，请压缩后重试')
     const result = await fileService.upload(normalized, {
@@ -109,15 +109,22 @@ export async function findOrganizationBrandingBySlug(slug: string) {
 }
 
 function publicOrganizationEntry(branding: Awaited<ReturnType<typeof findOrganizationBrandingBySlug>>) {
-  if (!branding?.entryEnabled || branding.Organization.status !== 'active' ||
-    branding.Organization.type !== 'school' || branding.Organization.School?.status !== 'active' ||
-    branding.Organization.School.directoryStatus === 'legacy') {
+  const organization = branding?.Organization
+  const profileAvailable = organization?.type === 'school'
+    ? organization.School?.status === 'active' && organization.School.directoryStatus !== 'legacy'
+    : organization?.type === 'training_institution'
+      ? organization.InstitutionProfile?.directoryStatus === 'verified'
+      : organization?.type === 'coach_studio' && organization.CoachStudioProfile?.directoryStatus === 'verified'
+  if (!branding?.entryEnabled || !organization || organization.status !== 'active' || !profileAvailable) {
     throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
   }
   return {
-    organizationId: branding.organizationId, slug: branding.slug, name: branding.Organization.name,
+    organizationId: branding.organizationId, organizationType: organization.type as 'school' | 'training_institution' | 'coach_studio',
+    slug: branding.slug, name: organization.name,
     avatarUrl: brandingFileUrl(branding.avatarFileId), logoUrl: brandingFileUrl(branding.logoFileId),
-    joinPolicy: (branding.Organization.joinPolicy === 'approval' ? 'open' : branding.Organization.joinPolicy) as 'open' | 'invite_only' | 'closed', version: branding.version,
+    bannerUrl: brandingFileUrl(branding.bannerFileId),
+    displayMode: (branding.displayMode === 'banner' && branding.bannerFileId ? 'banner' : 'logo') as 'logo' | 'banner',
+    joinPolicy: organization.joinPolicy as 'open' | 'approval' | 'invite_only' | 'closed', version: branding.version,
   }
 }
 
@@ -153,7 +160,8 @@ export async function getOrganizationBranding(organizationId: number) {
   return {
     organizationId, organizationType: (organization?.type || 'school') as 'school' | 'training_institution' | 'coach_studio',
     slug: branding.slug, avatarUrl: brandingFileUrl(branding.avatarFileId),
-    logoUrl: brandingFileUrl(branding.logoFileId), version: branding.version,
+    logoUrl: brandingFileUrl(branding.logoFileId), bannerUrl: brandingFileUrl(branding.bannerFileId),
+    displayMode: (branding.displayMode === 'banner' && branding.bannerFileId ? 'banner' : 'logo') as 'logo' | 'banner', version: branding.version,
   }
 }
 
@@ -172,9 +180,10 @@ export async function updateOrganizationBranding(input: {
   slug?: string
   avatarFileId?: number
   logoFileId?: number
+  bannerFileId?: number
   expectedVersion: number
 }) {
-  const newIds = [input.avatarFileId, input.logoFileId].filter((id): id is number => id !== undefined)
+  const newIds = [input.avatarFileId, input.logoFileId, input.bannerFileId].filter((id): id is number => id !== undefined)
   if (!newIds.length && input.slug === undefined) invalid('请修改分享地址或选择要更换的图片')
   if (input.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) invalid('分享地址只能使用小写英文字母、数字和连字符')
   if (input.slug !== undefined && (input.slug.length < 3 || input.slug.length > 48)) invalid('分享地址长度须为 3～48 个字符')
@@ -200,6 +209,7 @@ export async function updateOrganizationBranding(input: {
         ...(input.slug === undefined ? {} : { slug: input.slug }),
         ...(input.avatarFileId === undefined ? {} : { avatarFileId: input.avatarFileId }),
         ...(input.logoFileId === undefined ? {} : { logoFileId: input.logoFileId }),
+        ...(input.bannerFileId === undefined ? {} : { bannerFileId: input.bannerFileId, displayMode: 'banner' }),
         version: { increment: 1 },
       },
     })
@@ -217,6 +227,7 @@ export async function updateOrganizationBranding(input: {
     const previousIds = [
       input.avatarFileId === undefined ? null : current.avatarFileId,
       input.logoFileId === undefined ? null : current.logoFileId,
+      input.bannerFileId === undefined ? null : current.bannerFileId,
     ].filter((id): id is number => id !== null)
     if (previousIds.length) await tx.file.updateMany({
       where: { id: { in: previousIds }, ownerType: 'organization', ownerId: String(input.organizationId) },
@@ -239,6 +250,8 @@ export async function updateOrganizationBranding(input: {
       organizationId: input.organizationId, slug: input.slug ?? current.slug,
       avatarUrl: brandingFileUrl(input.avatarFileId ?? current.avatarFileId),
       logoUrl: brandingFileUrl(input.logoFileId ?? current.logoFileId),
+      bannerUrl: brandingFileUrl(input.bannerFileId ?? current.bannerFileId),
+      displayMode: (input.bannerFileId !== undefined ? 'banner' : current.displayMode === 'banner' ? 'banner' : 'logo') as 'logo' | 'banner',
       version: current.version + 1,
     }
   }, { isolationLevel: 'Serializable' }).catch(error => {

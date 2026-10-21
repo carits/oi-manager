@@ -11,7 +11,7 @@ import { uploadOrganizationBrandingDraft } from '../api/organizationBrandingApi'
 import { BRANDING_IMAGE_LIMITS, brandingImageError, clampLogoAspect, logoCanvasSize } from '../model/organizationImage'
 import styles from './OrganizationBrandingFields.module.css'
 
-type Kind = 'avatar' | 'logo'
+type Kind = 'avatar' | 'logo' | 'banner'
 
 async function renderImage(sourceUrl: string, kind: Kind, mode: 'crop' | 'contain', area: Area | null, logoAspect: number): Promise<Blob> {
   const image = new Image()
@@ -70,7 +70,7 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
         image.naturalWidth > limits.sourceMaxSide || image.naturalHeight > limits.sourceMaxSide) {
         setError(kind === 'avatar' ? '头像原图边长需在 128～4096 像素之间' : '横向 LOGO 原图宽度至少 128 像素、高度至少 64 像素，且均不超过 4096 像素')
       } else {
-        if (kind === 'logo') {
+        if ((kind === 'logo' || kind === 'banner')) {
           const ratio = image.naturalWidth / image.naturalHeight
           setSourceRatio(ratio)
           setAspectInput(String(Number(clampLogoAspect(ratio).toFixed(3))))
@@ -109,7 +109,7 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
     finally { setBusy(false) }
   }
   const isPreview = Boolean(previewBlob)
-  return <FormDialog isOpen onClose={onClose} title={kind === 'avatar' ? '调整学校头像' : '调整横向 LOGO'}
+  return <FormDialog isOpen onClose={onClose} title={kind === 'avatar' ? '调整组织头像' : kind === 'banner' ? '调整横向横幅' : '调整横向 LOGO'}
     description="先调整并预览，确认后才上传；关闭不会更改已保存的图片。"
     size="lg" dirty loading={busy} footer={requestClose => <>
       <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>取消</Button>
@@ -120,7 +120,7 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
     </>}>
     <div className={styles.editor}>
       {!isPreview ? <>
-        {kind === 'logo' && <>
+        {(kind === 'logo' || kind === 'banner') && <>
           <div className={styles.mode} role="group" aria-label="图片呈现方式">
             <Button type="button" aria-pressed={mode === 'contain'} variant={mode === 'contain' ? 'primary' : 'secondary'} onClick={() => setMode('contain')}>完整保留并留白</Button>
             <Button type="button" aria-pressed={mode === 'crop'} variant={mode === 'crop' ? 'primary' : 'secondary'} onClick={() => { setMode('crop'); reset() }}>拖动裁切</Button>

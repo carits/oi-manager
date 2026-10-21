@@ -72,6 +72,8 @@ export const OrganizationBrandingSchema = z.object({
   slug: z.string().min(1),
   avatarUrl: z.string().nullable(),
   logoUrl: z.string().nullable(),
+  bannerUrl: z.string().nullable(),
+  displayMode: z.enum(['logo', 'banner']),
   version: z.number().int().positive(),
 })
 export type OrganizationBranding = z.infer<typeof OrganizationBrandingSchema>
@@ -388,7 +390,7 @@ const CreationBodySchema = z.object({
 export const OrganizationContracts = {
   brandingUpload: defineApiEndpoint({
     key: 'organization.branding.upload', method: 'POST', scope: 'account',
-    data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo']), previewUrl: z.string() }),
+    data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo', 'banner']), previewUrl: z.string() }),
   }),
   publicEntry: defineApiEndpoint({
     key: 'organization.branding.entry', method: 'GET', scope: 'public', data: OrganizationEntrySchema,
@@ -400,9 +402,9 @@ export const OrganizationContracts = {
     key: 'organization.branding.update', method: 'PATCH', scope: 'organization',
     body: z.object({
       slug: z.string().trim().min(3).max(48).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
-      avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(),
+      avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(), bannerFileId: NumericIdSchema.optional(),
       expectedVersion: z.number().int().positive(),
-    }).strict().refine(value => value.slug !== undefined || value.avatarFileId !== undefined || value.logoFileId !== undefined, {
+    }).strict().refine(value => value.slug !== undefined || value.avatarFileId !== undefined || value.logoFileId !== undefined || value.bannerFileId !== undefined, {
       message: '请修改分享地址或选择要更换的图片',
     }),
     data: OrganizationBrandingSchema,

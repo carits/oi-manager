@@ -8,23 +8,27 @@ import { organizationBrandingDraftUrl } from '../api/organizationBrandingApi'
 import { OrganizationImageEditor } from './OrganizationImageEditor'
 import styles from './OrganizationBrandingFields.module.css'
 
-type Kind = 'avatar' | 'logo'
+type Kind = 'avatar' | 'logo' | 'banner'
 type Props = {
   avatarFileId: number | null
   logoFileId: number | null
+  bannerFileId?: number | null
   onChange: (kind: Kind, fileId: number) => void
   avatarUrl?: string | null
   logoUrl?: string | null
+  bannerUrl?: string | null
+  enableBanner?: boolean
   saveActionLabel?: '保存品牌' | '提交申请' | '创建学校'
 }
 
-export function OrganizationBrandingFields({ avatarFileId, logoFileId, onChange, avatarUrl, logoUrl, saveActionLabel = '保存品牌' }: Props) {
+export function OrganizationBrandingFields({ avatarFileId, logoFileId, bannerFileId = null, onChange, avatarUrl, logoUrl, bannerUrl, enableBanner = false, saveActionLabel = '保存品牌' }: Props) {
   const avatarInput = useRef<HTMLInputElement>(null)
   const logoInput = useRef<HTMLInputElement>(null)
-  const [fileNames, setFileNames] = useState<{ avatar?: string; logo?: string }>({})
+  const bannerInput = useRef<HTMLInputElement>(null)
+  const [fileNames, setFileNames] = useState<{ avatar?: string; logo?: string; banner?: string }>({})
   const [selection, setSelection] = useState<{ kind: Kind; file: File } | null>(null)
   const [error, setError] = useState('')
-  const [previews, setPreviews] = useState<{ avatar?: string; logo?: string }>({})
+  const [previews, setPreviews] = useState<{ avatar?: string; logo?: string; banner?: string }>({})
   const choose = async (kind: Kind, file?: File) => {
     if (!file) return
     setError('')
@@ -86,6 +90,17 @@ export function OrganizationBrandingFields({ avatarFileId, logoFileId, onChange,
         }} />
         <small>{logoFileId ? `已准备：${fileNames.logo || '横向 LOGO'}，点击“${saveActionLabel}”后生效` : logoUrl ? '当前 LOGO' : '尚未上传'}</small>
       </div>
+      {enableBanner && <div className={styles.field}>
+        <strong>{bannerUrl ? '更换横向横幅' : '上传横向横幅'}</strong>
+        <span>用于组织首页横幅；支持 1.8:1～8:1 比例，超出范围会提示调整。</span>
+        {(previews.banner || bannerUrl) && <img className={styles.logo} src={previews.banner || bannerUrl || ''} alt="横向横幅预览" />}
+        <Button type="button" variant="secondary" onClick={() => bannerInput.current?.click()}>选择横向横幅图片</Button>
+        <Input ref={bannerInput} hidden aria-label="横向横幅图片文件" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+          void choose('banner', event.currentTarget.files?.[0])
+          event.currentTarget.value = ''
+        }} />
+        <small>{bannerFileId ? '已准备：' + (fileNames.banner || '横向横幅') + '，点击“' + saveActionLabel + '”后生效' : bannerUrl ? '当前横幅' : '尚未上传'}</small>
+      </div>}
     </div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {selection && <OrganizationImageEditor key={selection.kind + selection.file.name + selection.file.lastModified}

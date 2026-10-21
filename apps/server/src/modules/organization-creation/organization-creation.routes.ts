@@ -97,7 +97,7 @@ organizationCreationRouter.get('/public/organization-entries/by-organization/:or
 }))
 
 organizationCreationRouter.post('/organization-branding/drafts/:kind', authenticate, genericFileUpload.single('file'), endpoint(async (req, res) => {
-  if (req.params.kind !== 'avatar' && req.params.kind !== 'logo') {
+  if (req.params.kind !== 'avatar' && req.params.kind !== 'logo' && req.params.kind !== 'banner') {
     cleanupGenericTemporaryFile(req.file)
     throw new OrganizationBrandingError(422, 'ORGANIZATION_BRANDING_INVALID', '图片类型无效')
   }

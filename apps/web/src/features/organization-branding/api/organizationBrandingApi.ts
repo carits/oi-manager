@@ -4,7 +4,7 @@ import { accountClient, organizationClient, platformClient } from '@/lib/apiClie
 
 export const organizationBrandingDraftUrl = (fileId: number) => '/api/organization-branding/drafts/' + fileId
 
-export async function uploadOrganizationBrandingDraft(kind: 'avatar' | 'logo', file: File) {
+export async function uploadOrganizationBrandingDraft(kind: 'avatar' | 'logo' | 'banner', file: File) {
   const data = new FormData()
   data.append('file', file)
   const response = await accountClient.postFile<unknown>('/api/organization-branding/drafts/' + kind, data)
@@ -12,7 +12,7 @@ export async function uploadOrganizationBrandingDraft(kind: 'avatar' | 'logo', f
     const safeReasons = new Set([
       '图片不能超过 4 MB', '请上传 JPG、PNG 或静态 WebP 图片',
       '图片扩展名与内容不一致', '图片尺寸须在 128～4096 像素之间',
-      '组织头像请使用接近正方形的图片', '横向 LOGO 的宽高比须为 1.8～8',
+      '组织头像请使用接近正方形的图片', '横向 LOGO 的宽高比须为 1.8～8', '横向品牌图的宽高比须为 1.8～8', '横向品牌图的宽高比须为 1.8～8',
       '图片处理后超过 2 MB，请压缩后重试', '图片无法解码或尺寸超出限制',
     ])
     const reason = response.code === 'ORGANIZATION_BRANDING_INVALID' && response.debugMessage && safeReasons.has(response.debugMessage)
