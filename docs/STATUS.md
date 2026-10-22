@@ -49,6 +49,14 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 该测试已提交到当前分支，但本轮浏览器执行被远端 pnpm 依赖锁定校验及 E2E 准备脚本阻断，未计为通过；组织 Server 回归 91/91、导航定向浏览器 14/14 的既有证据仍有效。
 - 未执行生产数据库迁移、未修改生产数据、未合并 main、未部署；并行 OJ/题目/评测脏文件保持未触碰。
 
+## 2026-10-23 V3 组织类型与教练归属隔离回归补证（未合并、未部署）
+
+- 远端隔离 e2e schema 已按当前配置重置成功：Prisma Client 重新生成、prisma db push --skip-generate 均通过；未触碰生产库。
+- Chromium 桌面组织类型创建界面测试 organization-type-form.spec.ts 通过 7/7（含 6 个认证准备用例），验证学校、培训机构、教练工作室字段与文案按类型隔离。
+- Server organization-member-v3.test.ts 通过 5/5，覆盖学员详情组织隔离、档案版本冲突、敏感字段拒绝、归档恢复、教练归属创建/查询/结束及过期版本冲突；教练归属创建接口实际响应为 200，测试已按现有契约校准。
+- pnpm 设置已从根 package.json 的无效配置迁移到 pnpm-workspace.yaml，保留安全覆盖和构建依赖设置；提交 ace6d257。
+- 文档检查、架构进度校验、路由边界审计和差异检查通过；本轮未执行数据库迁移、生产数据修改、main 合并、灰度或部署。全新 schema 历史迁移阻断、三类组织双角色完整浏览器矩阵、PR-07 生产灰度/告警/回滚仍未完成。
+
 ## 当前状态
 
 ## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
