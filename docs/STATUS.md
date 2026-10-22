@@ -13,10 +13,9 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 组织工作台保留最近事项摘要，但同时返回作业、训练和比赛总数及 taskHasMore；教师端显示“总数量 + 当前展示最近事项”，不再把前 8 条误报为完整列表。
 - 修复培训机构/教练工作室仅有横向横幅时审批传入 logoFileId=0 的问题，改为保留空值并沿用横幅草稿。
 - 修复后重新验证：组织注册/创建 Server 测试 2 个文件 25/25 通过（使用远端独立 TEST_DATABASE_URL）；Web human-ux-productization 契约测试 23/23 通过；Server TypeScript 检查通过；Web Next.js 生产构建通过（仅既有 lint 警告）。git diff --check 通过。
-- 最新代码提交为 4f0982dd0；新增学员详情按成员隔离、档案 expectedVersion 并发冲突回归，独立测试 2/2 通过。
+- 最新功能提交为 4f0982dd0；测试提交 b96cba688 刷新已演进的前端契约断言，文档提交 c7b2a3eaa 记录 23/23 通过结果；学员详情按成员隔离、档案 expectedVersion 并发冲突独立测试 2/2 通过。
 - 本轮没有数据库迁移、生产数据修改、main 合并或部署。
-- Web 既有 human-ux-productization.test.ts 当前仍有 6 项旧源码断言失败、17 项通过；失败集中在此前已漂移的组织工作台/组织列表源码断言，本次未改写无关测试。标准 Playwright 仍未执行（依赖隔离运行时准备与 pnpm 锁文件环境）。
-- 本轮未执行 Prisma 迁移、生产数据修改、main 合并或部署；并行 OJ/题目/一本通改动仍保持未暂存。
+- 标准 Playwright 仍未执行（依赖隔离运行时准备与 pnpm 锁文件环境）；本轮未执行 Prisma 迁移、生产数据修改、main 合并或部署；并行 OJ/题目/一本通改动仍保持未暂存。
 
 
 
