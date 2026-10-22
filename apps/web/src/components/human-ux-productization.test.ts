@@ -129,6 +129,8 @@ describe('human UX productization contract', () => {
     expect(source).toContain('data.contestCount')
     expect(source).toContain('data.teamCount')
     expect(source).toContain('data.teamMemberCount')
+    expect(source).toContain('data.taskHasMore')
+    expect(source).toContain('data.teamHasMore')
     expect(source).toContain("'/api/organizations/' + encodeURIComponent(organizationId) + '/members/inbox'")
     expect(source).toContain('课后独立完成')
     expect(source).toContain('课堂分阶段训练')
