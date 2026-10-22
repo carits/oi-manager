@@ -1,3 +1,10 @@
+---
+status: current
+audience: development, operations
+last_verified: 2026-10-23
+source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
+---
+
 ## 2026-10-23 组织档案与账号凭据隔离回归
 
 - 增加组织学员档案安全回归：向档案更新接口伪造 password、账号状态和 sessionVersion 时，Runtime Contract 直接返回 422；用户 passwordHash、sessionVersion、全局 status 以及组织档案均保持不变。
@@ -23,12 +30,6 @@
 - 验收覆盖组织首页、校园、管理、团队、作业、比赛、训练、题目、题单、排名、评测记录、知识及团队/作业/比赛/训练/题目/题单/提交详情等动态路径；未修改生产数据库或线上服务。
 - 同轮启动的全量 344 项烟测未作为通过证据：发现折叠导航品牌断言、团队/作业接口 403/404、非法组织路由跳转断言及远端 Firefox 浏览器未安装；该轮已停止并清理临时服务，需另行修复/补齐环境后再验收。
 - 全新 schema 历史迁移仍受 20260429_rename_to_id_v2 的旧 userId 列假设阻断；生产迁移、回滚、双角色全量浏览器验收和 PR-07 灰度告警仍未完成，本分支不执行 main 合并或部署。
----
-status: current
-audience: development, operations
-last_verified: 2026-10-23
-source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
----
 
 ## 当前状态
 
