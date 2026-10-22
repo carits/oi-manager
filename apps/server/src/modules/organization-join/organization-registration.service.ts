@@ -43,8 +43,8 @@ export async function registrationOrganization(slug: string) {
   const profileAvailable = organization?.type === 'school'
     ? organization.School?.status === 'active' && organization.School.directoryStatus !== 'legacy'
     : organization?.type === 'training_institution'
-      ? organization.InstitutionProfile?.directoryStatus === 'verified'
-      : organization?.type === 'coach_studio' && organization.CoachStudioProfile?.directoryStatus === 'verified'
+      ? isOrganizationV3Enabled(organization.type, organization.id) && organization.InstitutionProfile?.directoryStatus === 'verified'
+      : organization?.type === 'coach_studio' && isOrganizationV3Enabled(organization.type, organization.id) && organization.CoachStudioProfile?.directoryStatus === 'verified'
   if (!branding?.entryEnabled || !organization || organization.status !== 'active' || !profileAvailable) {
     reject(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
   }
@@ -189,7 +189,7 @@ async function inviteManager(actor: JoinActor, organizationId: number, role: 'st
       { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
     ] },
   })
-  if (!organization) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织不可用')
+  if (!organization || !isOrganizationV3Enabled(organization.type, organization.id)) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织不可用')
   if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '组织已关闭加入')
   return authorization
 }
