@@ -1,0 +1,73 @@
+import request from 'supertest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createTestApp } from './helpers/testRequest'
+import { generateTestToken } from './helpers/testToken'
+import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { prisma } from '../src/prisma'
+
+const app = createTestApp()
+
+const tokenFor = (user: Awaited<ReturnType<typeof createTestUser>>) => generateTestToken({
+  userId: user.user.id,
+  username: user.user.username,
+  accountRole: user.user.accountRole,
+})
+
+describe('组织学员详情与档案并发控制', () => {
+  let schoolA: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
+  let schoolB: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
+  let studentA: Awaited<ReturnType<typeof createTestUser>>
+  let studentB: Awaited<ReturnType<typeof createTestUser>>
+
+  beforeEach(async () => {
+    schoolA = await createTestSchoolWithPrincipal('学员详情隔离学校 A')
+    schoolB = await createTestSchoolWithPrincipal('学员详情隔离学校 B')
+    studentA = await createTestUser({ organization: { role: 'student', organizationId: schoolA.school.organizationId } })
+    studentB = await createTestUser({ organization: { role: 'student', organizationId: schoolB.school.organizationId } })
+  })
+
+  it('按成员 ID 读取详情时强制组织隔离', async () => {
+    const principalToken = tokenFor(await createTestUser({
+      organization: { role: 'school_principal', organizationId: schoolA.school.organizationId },
+    }))
+
+    const own = await request(app)
+      .get(`/api/organizations/${schoolA.school.organizationId}/members/learners/${studentA.organization!.membershipId}/detail`)
+      .set('Cookie', `oi_session=${principalToken}`)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(own.status).toBe(200)
+    expect(own.body.data.membershipId).toBe(studentA.organization!.membershipId)
+
+    const crossOrganization = await request(app)
+      .get(`/api/organizations/${schoolA.school.organizationId}/members/learners/${studentB.organization!.membershipId}/detail`)
+      .set('Cookie', `oi_session=${principalToken}`)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(crossOrganization.status).toBe(404)
+  })
+
+  it('使用 expectedVersion 更新档案并拒绝过期版本', async () => {
+    const principalToken = tokenFor(await createTestUser({
+      organization: { role: 'school_principal', organizationId: schoolA.school.organizationId },
+    }))
+    const profileId = studentA.organization!.studentProfileId!
+    const update = await request(app)
+      .put(`/api/organizations/${schoolA.school.organizationId}/members/students/${profileId}`)
+      .set('Cookie', `oi_session=${principalToken}`)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ name: '版本更新后的学员', expectedVersion: 0 })
+    expect(update.status).toBe(200)
+
+    const persisted = await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId } })
+    expect(persisted.name).toBe('版本更新后的学员')
+    expect(persisted.coachAssignmentVersion).toBe(1)
+
+    const stale = await request(app)
+      .put(`/api/organizations/${schoolA.school.organizationId}/members/students/${profileId}`)
+      .set('Cookie', `oi_session=${principalToken}`)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ name: '不应覆盖', expectedVersion: 0 })
+    expect(stale.status).toBe(409)
+    expect(stale.body.code).toBe('LEARNER_PROFILE_VERSION_CONFLICT')
+    expect((await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId } })).name).toBe('版本更新后的学员')
+  })
+})
