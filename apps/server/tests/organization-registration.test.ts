@@ -18,7 +18,7 @@ async function resetSequences() {
   await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"OrganizationMembership"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "OrganizationMembership"))`)
 }
 
-async function school(joinPolicy: 'invite_only' | 'open' = 'invite_only') {
+async function school(joinPolicy: 'invite_only' | 'open' | 'approval' = 'invite_only') {
   await prisma.organization.create({ data: { id: schoolId, name: '注册测试学校', type: 'school', status: 'active', joinPolicy } })
   await prisma.user.create({ data: { id: principalId, username: 'registration-principal', passwordHash: 'not-used', role: 'user', status: 'active' } })
   await prisma.organizationMembership.create({ data: {
@@ -52,6 +52,31 @@ async function accessibleCaptcha(agent: ReturnType<typeof request.agent>, purpos
 beforeEach(async () => { await resetSequences() })
 
 describe('组织接入与统一注册', () => {
+  it('approval 注册只创建待处理申请，不授予组织成员权限；申请人可以撤销', async () => {
+    await school('approval')
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const registered = await agent.post('/api/auth/register').send({
+      username: 'approval_registration_student', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'open', realName: '待审核学员', requestedRole: 'student', message: '申请加入' } },
+    })
+    expect(registered.status).toBe(200)
+    const userId = registered.body.data.userId
+    expect(await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: schoolId, userId } },
+    })).toBeNull()
+    const application = await prisma.organizationJoinApplication.findFirstOrThrow({
+      where: { organizationId: schoolId, userId },
+    })
+    expect(application).toMatchObject({ status: 'pending', requestedRole: 'student' })
+    const cancelled = await agent.post('/api/organization-join-applications/' + application.id + '/cancel').send({})
+    expect(cancelled.status).toBe(200)
+    expect((await prisma.organizationJoinApplication.findUniqueOrThrow({ where: { id: application.id } })).status).toBe('cancelled')
+    expect(await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: schoolId, userId } },
+    })).toBeNull()
+  })
+
   it('培训机构没有 School 记录时仍可访问入口并完成学员注册', async () => {
     const organizationId = 44
     const slug = 'training-institution-44'
