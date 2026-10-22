@@ -55,7 +55,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - Chromium 桌面组织类型创建界面测试 organization-type-form.spec.ts 通过 7/7（含 6 个认证准备用例），验证学校、培训机构、教练工作室字段与文案按类型隔离。
 - Server organization-member-v3.test.ts 通过 5/5，覆盖学员详情组织隔离、档案版本冲突、敏感字段拒绝、归档恢复、教练归属创建/查询/结束及过期版本冲突；教练归属创建接口实际响应为 200，测试已按现有契约校准。
 - pnpm 设置已从根 package.json 的无效配置迁移到 pnpm-workspace.yaml，保留安全覆盖和构建依赖设置；提交 ace6d257。
-- 文档检查、架构进度校验、路由边界审计和差异检查通过；本轮未执行数据库迁移、生产数据修改、main 合并、灰度或部署。全新 schema 历史迁移阻断、三类组织双角色完整浏览器矩阵、PR-07 生产灰度/告警/回滚仍未完成。
+- Server/Web TypeScript 检查、Server 生产构建、Web 生产构建、文档检查、架构进度校验、路由边界审计和差异检查均通过；本轮未执行数据库迁移、生产数据修改、main 合并、灰度或部署。全新 schema 历史迁移阻断、三类组织双角色完整浏览器矩阵、PR-07 生产灰度/告警/回滚仍未完成。
 
 ## 当前状态
 
