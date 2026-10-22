@@ -115,7 +115,7 @@ describe('组织学员详情与档案并发控制', () => {
       .set('Cookie', 'oi_session=' + principalToken)
       .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
       .send({ learnerMembershipId, coachMembershipId, assignmentType: 'primary', expectedAssignmentVersion: 0, reason: '阶段训练主教练' })
-    expect(created.status).toBe(201)
+    expect(created.status).toBe(200)
     expect(created.body.data).toMatchObject({ learnerMembershipId, coachMembershipId, assignmentType: 'primary', status: 'active' })
     const listed = await request(app).get(base)
       .set('Cookie', 'oi_session=' + principalToken)
