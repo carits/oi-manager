@@ -31,7 +31,7 @@ const reservedEntrySlugs = new Set([
 
 export async function uploadBrandingDraft(userId: number, kind: BrandingImageKind, file: Express.Multer.File) {
   try {
-    if (file.size > 4 * 1024 * 1024) invalid('图片不能超过 4 MB')
+    if (file.size > 20 * 1024 * 1024) invalid('原图不能超过 20 MB')
     const expectedMime: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
     const source = await fs.readFile(file.path)
     const metadata = await sharp(source, { limitInputPixels: 4096 * 4096 }).metadata()
@@ -55,7 +55,7 @@ export async function uploadBrandingDraft(userId: number, kind: BrandingImageKin
     const normalized = await sharp(source, { limitInputPixels: 4096 * 4096 })
       .rotate().resize({ width: kind === 'avatar' ? 512 : 1600, height: kind === 'avatar' ? 512 : 400, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82, effort: 4 }).toBuffer()
-    if (normalized.length > 2 * 1024 * 1024) invalid('图片处理后超过 2 MB，请压缩后重试')
+    if (normalized.length > 4 * 1024 * 1024) invalid('图片处理后超过 4 MB，请压缩后重试')
     const result = await fileService.upload(normalized, {
       category: 'image', ownerType: 'organization_branding_draft', ownerId: String(userId),
       originalName: `organization-${kind}.webp`, mimeType: 'image/webp', isPublic: false,
