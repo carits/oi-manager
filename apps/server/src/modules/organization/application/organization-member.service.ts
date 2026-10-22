@@ -8,6 +8,7 @@ import { createContestTx } from '../../contest/contest-command.service'
 import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from '../../contest/application/contest-roster.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import { normalizeSchoolName } from './school-creation.service'
+import { isOrganizationV3Enabled } from './organization-rollout'
 import type { OrganizationCapability } from '../../authorization/capabilities'
 import type { Prisma } from '@prisma/client'
 
@@ -96,6 +97,7 @@ export async function getCampus(actor: OrganizationActor) {
     }
   }
   if (!organization) notFound('未找到组织资料')
+  if (!isOrganizationV3Enabled(organization.type, organization.id)) notFound('未找到组织资料')
   const profile = organization.type === 'training_institution' ? organization.InstitutionProfile : organization.CoachStudioProfile
   const principalMembership = await prisma.organizationMembership.findFirst({
     where: { organizationId, memberRole: 'organization_admin', status: 'active' },
@@ -129,6 +131,7 @@ export async function updateCampus(actor: OrganizationActor, body: any) {
   const school = await schoolFor(actor.organizationId)
   const organization = await organizationProfileFor(actor.organizationId)
   if (!organization) notFound('未找到组织资料')
+  if (!isOrganizationV3Enabled(organization.type, organization.id)) notFound('未找到组织资料')
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name) badRequest('请填写组织名称')
   const text = (key: string) => body[key] === undefined ? undefined : typeof body[key] === 'string' ? body[key].trim() || null : null
@@ -269,10 +272,10 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     ...(status === 'archived' ? { status: 'archived' } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
-  const educationDetail = normalizeEducationSystemDetail(school.educationSystemDetail)
+  const educationDetail = normalizeEducationSystemDetail(school?.educationSystemDetail)
   // 年级是由入学年份、当前学年和组织教育设置确定的派生值。
-  // 先计算该年级可能对应的入学年份，再交给数据库筛选，避免把整所组织的档案拉回 Node 后再分页。
-  const gradeEnrollmentYears = grade && grade !== '未设置'
+  // 非学校组织没有学校学制，不按年级筛选，也不伪造学校年级选项。
+  const gradeEnrollmentYears = grade && grade !== '未设置' && school
     ? Array.from({ length: Math.max(0, new Date().getFullYear() + 2 - 1900) }, (_, index) => 1900 + index)
       .filter(year => calculateGrade({
         enrollmentYear: year,
@@ -308,7 +311,7 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
   }))
   return {
     ...paginatedResponse(rows, total, page, pageSize),
-    filters: { grades: getAllGrades(school.schoolType, school.educationSystem, educationDetail).filter(Boolean) },
+    filters: { grades: school ? getAllGrades(school.schoolType, school.educationSystem, educationDetail).filter(Boolean) : [] },
   }
 }
 
@@ -819,7 +822,7 @@ export async function setOrganizationTeacherStatus(actor: OrganizationActor, pro
 export async function archiveOrganizationTeacher(actor: OrganizationActor, profileId: string) {
   const profile = await teacherProfile(actor, profileId)
   const school = await schoolFor(actor.organizationId)
-  if (school.currentPrincipalMembershipId === profile.Membership.id) badRequest('不能删除学校负责人')
+  if (school?.currentPrincipalMembershipId === profile.Membership.id || profile.Membership.memberRole === 'organization_admin') badRequest('不能移出组织负责人')
   await prisma.$transaction([
     prisma.organizationTeacherProfile.update({ where: { id: profile.id }, data: { status: 'archived' } }),
     prisma.organizationMembership.update({ where: { id: profile.membershipId }, data: { status: 'archived' } }),

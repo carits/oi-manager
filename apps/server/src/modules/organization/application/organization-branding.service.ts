@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '../../../prisma'
 import { fileService } from '../../../lib/storage'
 import { cleanupGenericTemporaryFile } from '../../file/infrastructure/file-upload'
+import { isOrganizationV3Enabled } from './organization-rollout'
 
 export type BrandingImageKind = 'avatar' | 'logo' | 'banner'
 
@@ -113,8 +114,8 @@ function publicOrganizationEntry(branding: Awaited<ReturnType<typeof findOrganiz
   const profileAvailable = organization?.type === 'school'
     ? organization.School?.status === 'active' && organization.School.directoryStatus !== 'legacy'
     : organization?.type === 'training_institution'
-      ? organization.InstitutionProfile?.directoryStatus === 'verified'
-      : organization?.type === 'coach_studio' && organization.CoachStudioProfile?.directoryStatus === 'verified'
+      ? isOrganizationV3Enabled(organization.type, organization.id) && organization.InstitutionProfile?.directoryStatus === 'verified'
+      : organization?.type === 'coach_studio' && isOrganizationV3Enabled(organization.type, organization.id) && organization.CoachStudioProfile?.directoryStatus === 'verified'
   if (!branding?.entryEnabled || !organization || organization.status !== 'active' || !profileAvailable) {
     throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
   }

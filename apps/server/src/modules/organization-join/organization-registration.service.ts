@@ -9,6 +9,7 @@ import { createRecoveryCodes } from '../auth/auth-security.service'
 import { activateMembership, type JoinActor } from './organization-join.service'
 import { resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { findOrganizationBrandingBySlug } from '../organization/application/organization-branding.service'
+import { isOrganizationV3Enabled } from '../organization/application/organization-rollout'
 
 type RegistrationInput = z.infer<typeof RegisterRequestSchema>
 type OrganizationContext = Extract<RegistrationInput['context'], { kind: 'organization' }>
@@ -32,7 +33,7 @@ async function availableOrganization(tx: Prisma.TransactionClient, organizationI
       { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
     ] },
   })
-  if (!organization) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织入口不可用')
+  if (!organization || !isOrganizationV3Enabled(organization.type, organization.id)) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织入口不可用')
   return organization
 }
 

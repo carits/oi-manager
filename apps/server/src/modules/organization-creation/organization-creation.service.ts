@@ -8,6 +8,7 @@ import { notificationService } from '../notification/notification.service'
 import { createSchoolOrganizationCore, findLegacySchoolNameConflict, normalizeSchoolName, SchoolNameConflictError } from '../organization/application/school-creation.service'
 import { createGenericOrganizationCore } from '../organization/application/generic-organization-creation.service'
 import { assertBrandingDrafts } from '../organization/application/organization-branding.service'
+import { isOrganizationV3Enabled } from '../organization/application/organization-rollout'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const SCHOOL_TYPES = new Set(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中'])
@@ -83,6 +84,9 @@ async function writePlatformAudit(tx: Prisma.TransactionClient, actorUserId: num
 export async function createOrganizationApplication(actor: CreationActor, body: Record<string, unknown>) {
   if (!ORGANIZATION_CREATION_ACCOUNT_ROLES.has(actor.accountRole)) fail(403, 'ORGANIZATION_CREATION_APPLICATION_FORBIDDEN', '平台管理员不能使用个人组织创建申请')
   const input = validateInput(body)
+  if (input.organizationType !== 'school' && !isOrganizationV3Enabled(input.organizationType)) {
+    fail(404, 'ORGANIZATION_TYPE_NOT_AVAILABLE', '该组织类型暂未开放')
+  }
   const now = new Date()
   const since = new Date(now.getTime() - DAY_MS)
   try {
@@ -205,6 +209,9 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
         return updated
       }
       if (current.Applicant.status !== 'active' || !ORGANIZATION_CREATION_ACCOUNT_ROLES.has(current.Applicant.role)) fail(409, 'ORGANIZATION_CREATION_APPLICANT_INVALID', '申请人账号状态或角色已变化，不能创建学校')
+      if (current.organizationType !== 'school' && !isOrganizationV3Enabled(current.organizationType)) {
+        fail(409, 'ORGANIZATION_TYPE_NOT_AVAILABLE', '该组织类型当前未开放，不能批准')
+      }
       const created = current.organizationType === 'school'
         ? await createSchoolOrganizationCore(tx, {
           name: current.name, shortName: current.shortName, region: current.region, schoolType: current.schoolType,
