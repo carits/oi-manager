@@ -9,6 +9,7 @@ export type OrganizationType = z.infer<typeof OrganizationTypeSchema>
 
 export const OrganizationJoinPolicySchema = z.enum(['open', 'approval', 'invite_only', 'closed'])
 export const OrganizationJoinApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
+export type OrganizationJoinApplicationStatus = z.infer<typeof OrganizationJoinApplicationStatusSchema>
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),

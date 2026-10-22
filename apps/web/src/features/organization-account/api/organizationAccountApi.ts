@@ -1,4 +1,4 @@
-import { OrganizationContracts, type EndpointBody, type OrganizationManagedInvitation, type OrganizationManagedJoinApplication } from '@oi-manager/contracts'
+import { OrganizationContracts, type EndpointBody, type OrganizationJoinApplicationStatus, type OrganizationManagedInvitation, type OrganizationManagedJoinApplication } from '@oi-manager/contracts'
 import { accountClient, apiClient } from '@/lib/apiClient'
 
 const encoded = (value: string | number) => encodeURIComponent(String(value))
@@ -17,7 +17,7 @@ export const cancelOrganizationJoinApplication = (id: string | number) => accoun
 export const respondOrganizationInvitation = (id: string | number, action: 'accept' | 'decline') => accountClient.mutateContract(OrganizationContracts.respondInvitation, `/api/organization-invitations/${encoded(id)}/${action}`, {})
 export const createOrganizationApplication = (body: EndpointBody<typeof OrganizationContracts.createOrganizationApplication>, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.createOrganizationApplication, '/api/organization-creation-applications', body, { headers: { 'Idempotency-Key': idempotencyKey } })
 export const cancelOrganizationApplication = (id: string, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.cancelOrganizationApplication, `/api/organization-creation-applications/${encoded(id)}/cancel`, {}, { headers: { 'Idempotency-Key': idempotencyKey } })
-export const getOrganizationJoinApplications = (organizationId: string, query: { page?: number; pageSize?: number; status?: string; role?: string; q?: string } = {}) => {
+export const getOrganizationJoinApplications = (organizationId: string, query: { page?: number; pageSize?: number; status?: OrganizationJoinApplicationStatus | 'all'; role?: 'student' | 'teacher'; q?: string } = {}) => {
   const params = new URLSearchParams({ page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
   if (query.status === 'all') {
     // “全部”必须省略状态参数，交给服务端返回全部历史记录。
