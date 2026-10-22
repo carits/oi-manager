@@ -74,6 +74,19 @@ describe('组织接入与统一注册', () => {
     expect(await prisma.organizationMembership.count({ where: { organizationId, userId: registered.body.data.userId, status: 'active' } })).toBe(1)
   })
 
+  it('教练工作室没有 School 记录时仍可公开展示已核验入口', async () => {
+    const organizationId = 45
+    const slug = 'coach-studio-45'
+    await prisma.organization.create({ data: { id: organizationId, name: '示例教练工作室', type: 'coach_studio', status: 'active', joinPolicy: 'invite_only' } })
+    await prisma.organizationCoachStudioProfile.create({ data: { organizationId, shortName: '示例工作室', focus: '竞赛集训', directoryStatus: 'verified' } })
+    await prisma.organizationBranding.create({ data: { organizationId, slug } })
+
+    const entry = await request(app).get('/api/public/organization-entries/' + slug)
+    expect(entry.status).toBe(200)
+    expect(entry.body.data).toMatchObject({ organizationId, organizationType: 'coach_studio', slug, name: '示例教练工作室', joinPolicy: 'invite_only' })
+    expect(await prisma.school.findUnique({ where: { id: organizationId } })).toBeNull()
+  })
+
   it('公开学校入口只使用正式路径并返回学校品牌与加入策略', async () => {
     await school()
     const entry = await request(app).get('/api/public/organization-entries/' + slug)
