@@ -70,8 +70,8 @@ export default function StudentsManagementContent() {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
-  const isPrincipal = user?.organizationRole === 'school_principal'
-  const canManageCoaches = isPrincipal || user?.organizationRole === 'organization_admin'
+  const isPrincipal = user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'
+  const canManageCoaches = isPrincipal
   const filters = useMemo(() => ({
     q: searchParams.get('q') || '',
     grade: searchParams.get('grade') || '',

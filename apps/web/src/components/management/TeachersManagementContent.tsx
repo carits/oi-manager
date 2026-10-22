@@ -27,7 +27,7 @@ export default function TeachersManagementContent() {
   useEffect(() => {
     if (!organizationId) { setLoading(false); return }
     setSchool({ id: organizationId, name: '' })
-    setIsPrincipal(user?.organizationRole === 'school_principal')
+    setIsPrincipal(user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin')
     setLoading(false)
   }, [organizationId, user?.organizationRole])
 
