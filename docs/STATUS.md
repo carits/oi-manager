@@ -7,6 +7,17 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-22 V3 组织工作台与一次性注册链接分页收口（未合并、未部署）
+
+- 提交 f4582f4c9 修复一次性注册链接列表静默截断：新增统一分页查询参数与响应元数据（page、pageSize、total、totalPages、hasMore），服务端按权限过滤后使用 count/skip/take，组织管理端增加“加载更多”。
+- 组织工作台保留最近事项摘要，但同时返回作业、训练和比赛总数及 taskHasMore；教师端显示“总数量 + 当前展示最近事项”，不再把前 8 条误报为完整列表。
+- 修复培训机构/教练工作室仅有横向横幅时审批传入 logoFileId=0 的问题，改为保留空值并沿用横幅草稿。
+- 验证：组织注册/创建 Server 测试 2 个文件 23/23 通过；Server TypeScript 检查通过；Web Next.js 生产构建通过（仅既有 lint 警告）。git diff --cached --check 通过。
+- Web 既有 human-ux-productization.test.ts 当前仍有 6 项旧源码断言失败、17 项通过；失败集中在此前已漂移的组织工作台/组织列表源码断言，本次未改写无关测试。标准 Playwright 仍未执行（依赖隔离运行时准备与 pnpm 锁文件环境）。
+- 本轮未执行 Prisma 迁移、生产数据修改、main 合并或部署；并行 OJ/题目/一本通改动仍保持未暂存。
+
+
+
 ## 2026-10-22 V3 远端分支持续验收（未合并、未部署）
 
 - 当前分支为 codex/organization-v3-pr00-20261021，最新提交 7633b0f37；并行 OJ、题目评测程序、协议和一本通迁移文件保持未暂存，未被本轮提交触碰。
