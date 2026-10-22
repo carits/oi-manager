@@ -415,11 +415,11 @@ describe('feature slice contracts', () => {
       avatarFileId: 201, bannerFileId: 202,
     }).success).toBe(true)
     expect(OrganizationContracts.publicEntry.data.safeParse({
-      organizationId: 42, slug: 'school-42', avatarUrl: '/api/files/101/public',
+      organizationId: 42, organizationType: 'school', slug: 'school-42', avatarUrl: '/api/files/101/public',
       logoUrl: '/api/files/102/public', bannerUrl: null, displayMode: 'logo', version: 1, name: '第一中学', joinPolicy: 'invite_only',
     }).success).toBe(true)
     expect(OrganizationContracts.publicEntry.data.safeParse({
-      organizationId: '42', slug: 'school-42', avatarUrl: null,
+      organizationId: '42', organizationType: 'school', slug: 'school-42', avatarUrl: null,
       logoUrl: null, bannerUrl: null, displayMode: 'logo', version: 1, name: '第一中学', joinPolicy: 'invite_only',
     }).success).toBe(false)
   })
