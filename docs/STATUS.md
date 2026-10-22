@@ -5,7 +5,13 @@ last_verified: 2026-10-22
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
-# 当前状态
+## 当前状态
+
+## 2026-10-23 V3 学员导入契约回归（未合并、未部署）
+
+- 修复共享组织契约与实际学员导入预览响应不一致：预览项允许空消息，并补齐契约测试样例的必需姓名字段。
+- 隔离 schema 组合回归通过：组织创建、组织加入/一键审批、学员详情归档恢复、负责人交接共 26/26；学员导入契约单项 1/1。
+- 提交 49524e975；未修改生产数据库、未执行生产迁移、未合并 main 或部署，并行题目/OJ/评测脏文件未触碰。
 
 ## 2026-10-23 V3 学员状态闭环回归（未合并、未部署）
 
