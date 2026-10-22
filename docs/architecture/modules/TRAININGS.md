@@ -1,11 +1,13 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-17
+last_verified: 2026-10-23
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
 # 训练容器与阶段执行模型
+
+训练模块不是流程图编辑器，也不是简单发题器；它是一套以阶段表达课堂时间轴、以运行时干预提供现场弹性的训练运行系统。普通训练只是一个阶段，模板只是生成阶段骨架的创建快捷方式，不形成第二套领域模型。
 
 训练是长期保存题目身份、参与资格、草稿、提交和历史访问的容器；阶段才是一次课堂执行单位。训练本身没有赛制、总时长、结束或归档动作。
 
