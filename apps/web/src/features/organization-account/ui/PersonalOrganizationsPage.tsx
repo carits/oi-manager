@@ -105,7 +105,7 @@ export default function PersonalOrganizationsPage() {
     const response = await createOrganizationApplication({
       ...creationPayload,
       ...(creationForm.organizationType === 'school' && schoolType ? { schoolType, region } : {}),
-      avatarFileId: creationForm.avatarFileId, ...(creationForm.logoFileId ? { logoFileId: creationForm.logoFileId } : {}), ...(creationForm.bannerFileId ? { bannerFileId: creationForm.bannerFileId } : {}),
+      avatarFileId: creationForm.avatarFileId, logoFileId: creationForm.logoFileId || undefined, bannerFileId: creationForm.bannerFileId || undefined,
     }, createClientUUID())
     setCreationSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')

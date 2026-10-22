@@ -127,7 +127,7 @@ export default function NewSchoolPage() {
         ...formData,
         region: region || null,
         password: formData.password,
-        avatarFileId: formData.avatarFileId!, ...(formData.logoFileId ? { logoFileId: formData.logoFileId } : {}), ...(formData.bannerFileId ? { bannerFileId: formData.bannerFileId } : {})
+        avatarFileId: formData.avatarFileId!, logoFileId: formData.logoFileId || undefined, bannerFileId: formData.bannerFileId || undefined
       })
       if (result.ok) {
         router.push('/admin/schools')
