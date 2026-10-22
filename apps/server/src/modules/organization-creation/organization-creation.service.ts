@@ -232,7 +232,7 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
           focus: (current.evidenceData as any)?.focus || null, contactPerson: current.contactPerson, contactPhone: current.contactPhone,
           contactEmail: current.contactEmail, description: current.description, principalName: current.applicantRealName,
           principalTitle: current.applicantTitle, brandingOwnerUserId: current.applicantUserId,
-          avatarFileId: current.avatarFileId || 0, logoFileId: current.logoFileId || 0,
+          avatarFileId: current.avatarFileId || 0, logoFileId: current.logoFileId,
         }, { type: 'existing', userId: current.applicantUserId })
       const updated = await tx.organizationCreationApplication.update({ where: { id }, data: { status: 'approved', reviewedByUserId: actor.userId, reviewedAt: new Date(), decisionMessage, internalReviewNote, createdOrganizationId: created.organizationId } })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_approved', id, { organizationId: created.organizationId, applicantUserId: current.applicantUserId })

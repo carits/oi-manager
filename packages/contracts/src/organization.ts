@@ -428,6 +428,10 @@ const OrganizationInboxSchema = z.object({
   pendingInvitationCount: z.number().int().nonnegative(),
   teamCount: z.number().int().nonnegative(),
   teamMemberCount: z.number().int().nonnegative(),
+  assignmentCount: z.number().int().nonnegative(),
+  trainingCount: z.number().int().nonnegative(),
+  contestCount: z.number().int().nonnegative(),
+  taskHasMore: z.boolean(),
   teams: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), description: z.string().nullable(), memberCount: z.number().int().nonnegative(),
   })),
@@ -578,7 +582,10 @@ export const OrganizationContracts = {
       id: NumericIdSchema, memberRole: z.enum(['student', 'teacher']),
       status: z.string(), expiresAt: z.string().datetime(), redeemedAt: z.string().datetime().nullable(),
       createdAt: z.string().datetime(),
-    })) }),
+    })), page: z.number().int().positive(), pageSize: z.number().int().positive(),
+      total: z.number().int().nonnegative(), totalPages: z.number().int().nonnegative(), hasMore: z.boolean(),
+    }),
+    query: PaginationQuerySchema,
   }),
   revokeRegistrationInvitation: defineApiEndpoint({
     key: 'organization.registration_invitation.revoke', method: 'POST', scope: 'organization',

@@ -225,26 +225,38 @@ export async function createRegistrationInvitations(
   }, { isolationLevel: 'Serializable' })
 }
 
-export async function listRegistrationInvitations(actor: JoinActor, organizationId: number) {
+export async function listRegistrationInvitations(
+  actor: JoinActor, organizationId: number, query: { page: number; pageSize: number } = { page: 1, pageSize: 20 },
+) {
   const manager = await inviteManager(actor, organizationId, 'student')
   await prisma.organizationRegistrationInvitation.updateMany({
     where: { organizationId, status: 'pending', expiresAt: { lte: new Date() } },
     data: { status: 'expired' },
   })
-  const rows = await prisma.organizationRegistrationInvitation.findMany({
-    where: {
-      organizationId,
-      ...(manager.capabilities.has('membership.manage.teachers') ? {} : {
-        createdByMembershipId: manager.membershipId, memberRole: 'student',
-      }),
-    },
-    orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, memberRole: true, status: true, expiresAt: true, redeemedAt: true, createdAt: true },
-  })
-  return { invitations: rows.map(row => ({
-    ...row, expiresAt: row.expiresAt.toISOString(), redeemedAt: row.redeemedAt?.toISOString() || null,
-    createdAt: row.createdAt.toISOString(),
-  })) }
+  const where = {
+    organizationId,
+    ...(manager.capabilities.has('membership.manage.teachers') ? {} : {
+      createdByMembershipId: manager.membershipId, memberRole: 'student' as const,
+    }),
+  }
+  const [total, rows] = await prisma.$transaction([
+    prisma.organizationRegistrationInvitation.count({ where }),
+    prisma.organizationRegistrationInvitation.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      select: { id: true, memberRole: true, status: true, expiresAt: true, redeemedAt: true, createdAt: true },
+    }),
+  ])
+  return {
+    invitations: rows.map(row => ({
+      ...row, expiresAt: row.expiresAt.toISOString(), redeemedAt: row.redeemedAt?.toISOString() || null,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    page: query.page, pageSize: query.pageSize, total,
+    totalPages: Math.ceil(total / query.pageSize), hasMore: query.page * query.pageSize < total,
+  }
 }
 
 export async function revokeRegistrationInvitation(actor: JoinActor, organizationId: number, id: number) {

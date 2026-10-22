@@ -34,8 +34,10 @@ export const getOrganizationInvitations = (organizationId: string, query: { page
 export const revokeOrganizationInvitation = (organizationId: string, invitationId: string) => apiClient.mutateContract(OrganizationContracts.revokeManagedInvitation, `/api/organizations/${encoded(organizationId)}/invitations/${encoded(invitationId)}/revoke`, {})
 export const createRegistrationInvitations = (organizationId: string, body: EndpointBody<typeof OrganizationContracts.createRegistrationInvitations>) =>
   apiClient.mutateContract(OrganizationContracts.createRegistrationInvitations, `/api/organizations/${encoded(organizationId)}/registration-invitations`, body)
-export const listRegistrationInvitations = (organizationId: string) =>
-  apiClient.queryContract(OrganizationContracts.listRegistrationInvitations, `/api/organizations/${encoded(organizationId)}/registration-invitations`)
+export const listRegistrationInvitations = (organizationId: string, query: { page?: number; pageSize?: number } = {}) => {
+  const params = new URLSearchParams({ page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
+  return apiClient.queryContract(OrganizationContracts.listRegistrationInvitations, '/api/organizations/' + encoded(organizationId) + '/registration-invitations?' + params.toString())
+}
 export const revokeRegistrationInvitation = (organizationId: string, invitationId: number) =>
   apiClient.mutateContract(OrganizationContracts.revokeRegistrationInvitation, `/api/organizations/${encoded(organizationId)}/registration-invitations/${encoded(invitationId)}/revoke`, {})
 export const redeemRegistrationInvitation = (slug: string, invitationCode: string) =>

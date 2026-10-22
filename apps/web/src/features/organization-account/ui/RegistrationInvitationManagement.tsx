@@ -30,6 +30,8 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   const { user } = useAuth()
   const terms = getOrganizationTerms(user?.organizationType)
   const [items, setItems] = useState<Row[]>([])
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -39,13 +41,17 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   const [realName, setRealName] = useState('')
   const [generated, setGenerated] = useState<Generated[] | null>(null)
   const [revokeId, setRevokeId] = useState<number | null>(null)
-  const load = async () => {
+  const load = async (nextPage = 1, append = false) => {
     setLoading(true); setError('')
-    try { setItems((await listRegistrationInvitations(organizationId)).invitations) }
+    try {
+      const result = await listRegistrationInvitations(organizationId, { page: nextPage, pageSize: 20 })
+      setItems(current => append ? [...current, ...result.invitations] : result.invitations)
+      setPage(result.page); setHasMore(result.hasMore)
+    }
     catch { setError('邀请码记录加载失败，请重试') }
     finally { setLoading(false) }
   }
-  useEffect(() => { void load() }, [organizationId])
+  useEffect(() => { void load(1, false) }, [organizationId])
   const create = async () => {
     setSaving(true); setError('')
     try {
@@ -54,7 +60,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
       })
       if (!result.ok) { setError(result.error.userMessage || '邀请码生成失败'); return }
       setGenerated(result.data.invitations)
-      await load()
+      await load(1, false)
     } catch { setError('邀请码生成失败，请稍后重试') }
     finally { setSaving(false) }
   }
@@ -64,7 +70,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
     try {
       const result = await revokeRegistrationInvitation(organizationId, revokeId)
       if (!result.ok) { setError(result.error.userMessage || '邀请码撤销失败'); return }
-      setRevokeId(null); await load()
+      setRevokeId(null); await load(1, false)
     } catch { setError('邀请码撤销失败，请重试') }
     finally { setSaving(false) }
   }
@@ -82,6 +88,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
     <div className={styles.toolbar}><Button onClick={() => { setGenerated(null); setOpen(true) }}>生成邀请码</Button></div>
     <DataTable data={items} columns={columns} loading={loading} emptyText="尚无个人邀请码" actions={item =>
       item.status === 'pending' ? <Button variant="secondary" size="sm" onClick={() => setRevokeId(item.id)}>撤销</Button> : null} />
+    {hasMore && <div className={styles.toolbar}><Button variant="secondary" loading={loading} onClick={() => void load(page + 1, true)}>加载更多邀请码</Button></div>}
     <FormDialog isOpen={open} onClose={() => { if (!saving) setOpen(false) }} title="生成个人邀请码" size="md"
       loading={saving} footer={<div className={styles.dialogActions}>
         {generated ? <Button onClick={() => { setOpen(false); setGenerated(null) }}>我已保存邀请码</Button> :

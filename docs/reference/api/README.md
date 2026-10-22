@@ -669,19 +669,19 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 
 创建学校申请和超管直接创建学校的请求均新增必填 `avatarFileId`、`logoFileId`；文件必须属于请求账号的有效草稿。历史学校不强制补图。两条创建路径均在原创建事务内绑定素材，不接受客户端 URL。修改分享地址后，旧地址立即失效；登录、注册与邀请码流程只解析当前地址。
 
-## 组织注册与学校邀请码（候选）
+## 组织注册与一次性注册链接
 
 | 方法 | 路径 | 行为 |
 |---|---|---|
 | `POST` | `/api/auth/captcha` | 获取登录、注册或恢复用途的两分钟验证码 |
 | `POST` | `/api/auth/register` | 验证码必填；个人或组织邀请、审核制注册；恢复码只在响应展示 |
 | `POST` | `/api/auth/recovery` | 恢复码和验证码一次核销，重设密码并撤销旧会话 |
-| `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发个人邀请码 |
-| `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者查看状态；教师仅见本人签发的学生码 |
+| `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发一次性注册链接 |
+| `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者分页查看状态；教师仅见本人签发的学员注册链接 |
 | `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
-| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织邀请码 |
+| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织注册链接 |
 
-组织入口标识仅用于解析组织，不能当作授权凭据。 负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
+组织入口标识仅用于解析组织，不能当作授权凭据。负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、一次性注册链接和恢复码原文不进入列表响应或审计日志。注册链接列表支持 page、pageSize、total、totalPages 和 hasMore，避免大批量记录被静默截断。
 
 ## 训练阶段容器 API
 

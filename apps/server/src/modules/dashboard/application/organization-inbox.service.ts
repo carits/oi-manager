@@ -5,7 +5,7 @@ const organizationPath = (organizationId: string, path: string) => '/org/' + org
 
 export async function getOrganizationInbox(actor: OrganizationActor) {
   const organizationId = Number(actor.organizationId)
-  const [pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount, teamCount, teamMemberCount, teams, assignments, trainings, contests] = await Promise.all([
+  const [pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount, teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount, teams, assignments, trainings, contests] = await Promise.all([
     prisma.organizationJoinApplication.count({ where: { organizationId, status: 'pending' } }),
     prisma.organizationMembership.count({
       where: {
@@ -17,6 +17,9 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
     prisma.organizationInvitation.count({ where: { organizationId, status: 'pending' } }),
     prisma.team.count({ where: { organizationId, scope: 'campus' } }),
     prisma.teamMember.count({ where: { status: 'active', Team: { organizationId, scope: 'campus' } } }),
+    prisma.assignment.count({ where: { organizationId, status: { in: ['DRAFT', 'OPEN', 'OVERDUE', 'REVIEWING'] as any } } }),
+    prisma.trainingSession.count({ where: { organizationId } }),
+    prisma.contest.count({ where: { organizationId, status: { in: ['upcoming', 'running'] } } }),
     prisma.team.findMany({
       where: { organizationId, scope: 'campus' },
       orderBy: { updatedAt: 'desc' },
@@ -84,7 +87,8 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
   })
   return {
     pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount,
-    teamCount, teamMemberCount,
+    teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount,
+    taskHasMore: assignments.length < assignmentCount || trainings.length < trainingCount || contests.length < contestCount,
     teams: teams.map(item => ({ id: String(item.id), name: item.name, description: item.description, memberCount: item._count.TeamMember })),
     tasks,
   }

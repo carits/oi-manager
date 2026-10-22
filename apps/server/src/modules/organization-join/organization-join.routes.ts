@@ -122,9 +122,10 @@ organizationJoinRouter.post('/organizations/:organizationId/registration-invitat
     await createRegistrationInvitations(actor(req), organizationId, body), 201)
 }))
 organizationJoinRouter.get('/organizations/:organizationId/registration-invitations', authenticate, endpoint(async (req, res) => {
+  const query = parseContractQuery(OrganizationContracts.listRegistrationInvitations, req.query)
   const organizationId = numericParam(req.params.organizationId, '组织编号')
   sendContractData(res, OrganizationContracts.listRegistrationInvitations,
-    await listRegistrationInvitations(actor(req), organizationId))
+    await listRegistrationInvitations(actor(req), organizationId, query))
 }))
 organizationJoinRouter.post('/organizations/:organizationId/registration-invitations/:id/revoke', authenticate, endpoint(async (req, res) => {
   parseContractBody(OrganizationContracts.revokeRegistrationInvitation, req.body || {})

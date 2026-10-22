@@ -30,6 +30,10 @@ type OrganizationInboxPayload = {
   pendingInvitationCount: number
   teamCount: number
   teamMemberCount: number
+  assignmentCount: number
+  trainingCount: number
+  contestCount: number
+  taskHasMore: boolean
   teams: InboxTeam[]
   tasks: InboxTask[]
 }
@@ -65,7 +69,7 @@ export default function TeacherPage() {
       <AsyncRegion state={inboxResource.state} onRetry={inboxResource.retry} emptyText="当前没有可展示的组织工作台数据" skeletonRows={5}>
         {() => data ? <>
           <section className={styles.section}>
-            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2><span className={styles.sectionHint}>服务端汇总完整数量，可直接进入处理</span></div>
+            <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>待处理事项</h2><span className={styles.sectionHint}>共 {data.assignmentCount + data.trainingCount + data.contestCount} 项业务事项，当前展示最近事项{data.taskHasMore ? '，可进入对应模块查看全部' : ''}</span></div>
             <div className={styles.taskInbox}>
               {data.tasks.map(item => <Link className={styles.taskItem} href={item.href} key={item.id}>
                 <span className={styles.taskUrgency} data-level={taskLevel(item)}>{taskIcon(item.kind)}{item.actionLabel}</span>
