@@ -13,6 +13,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 远端独立测试数据库执行 `organization-member-v3.test.ts`：3/3 通过（组织隔离、档案 expectedVersion 冲突、归档恢复）。测试使用 `DATABASE_URL` 指向隔离 schema，并设置测试 JWT 密钥；未修改生产数据库。
 - 最新测试提交 `934a23cca`，仅包含 `apps/server/tests/organization-member-v3.test.ts`；并行 OJ/题目相关脏文件和迁移目录未触碰。
 - 当前仍未执行完整浏览器 E2E、生产迁移、`main` 合并或部署。
+- 负责人交接回归新增 4/4：提议/待确认/接受、拒绝、过期和负责人指针变更冲突均验证成员角色、角色授权、学校负责人指针与账号全局角色；同时修复过期/失效结果在事务抛错后回滚、始终停留 `pending` 的问题，改为先提交状态再返回 409。Server 类型检查通过。
 - 组织加入回归补充“一键通过”完整契约：学生申请审批返回 `success=true` 与数字 `membershipId`，成员激活；`organization-join.test.ts` 现为 10/10 通过（包含目录测试对全库历史数据的稳健断言）。
 
 
