@@ -5,6 +5,12 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 教练归属生命周期测试补充
+
+- 新增 organization-member-v3.test.ts 回归用例，覆盖教练归属创建、查询、过期版本冲突和结束；对应接口及 Runtime Contract 已存在，本次只补齐缺失的完整行为断言。
+- Server TypeScript 检查通过；测试需要隔离 PostgreSQL schema 才能执行，当前远端仅保留生产 public schema，因此本条不计为集成测试通过。
+- 提交 2507ca923，仅包含该测试文件；并行题目/OJ/评测改动未触碰，未合并 main、未执行生产迁移或部署。
+
 ## 2026-10-23 组织档案与账号凭据隔离回归
 
 - 增加组织学员档案安全回归：向档案更新接口伪造 password、账号状态和 sessionVersion 时，Runtime Contract 直接返回 422；用户 passwordHash、sessionVersion、全局 status 以及组织档案均保持不变。
