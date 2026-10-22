@@ -7,6 +7,13 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-22 通用组织负责人交接与创建品牌补全（未执行数据库迁移或生产部署）
+
+- 负责人交接接口现在按组织类型读取唯一事实：学校使用 School.currentPrincipalMembershipId，培训机构与教练工作室使用唯一有效的 organization_admin 成员；提议、接受、拒绝、过期、并发失效和审计仍走同一 Serializable 事务，不允许在负责人事实不明确时猜测切换。
+- 创建组织品牌改为头像必需、横向 LOGO 或横向横幅至少一种；旧的头像+LOGO 请求继续有效。创建申请新增可为空的 bannerFileId 关系与索引，审批通过、拒绝和撤销回收均覆盖三类草稿文件；品牌编辑的版本校验和图片安全校验保持不变。
+- 已通过 Prisma schema 校验、Prisma Client 生成、Server/Web 类型检查、文档检查、文档影响检查和架构进度校验；本次仅提交代码与版本化迁移文件，未执行数据库迁移、未合并 main、未部署生产。并行 OJ/题目/一本通改动保持未暂存。
+
+
 ## 2026-10-22 通用组织工作区资料边界补全（未执行数据库迁移或生产部署）
 
 - 培训机构与教练工作室进入组织工作区时不再查询学校扩展表：组织信息页改为读取对应的 OrganizationInstitutionProfile 或 OrganizationCoachStudioProfile，并沿用统一头像、品牌、成员、活动与能力边界。
