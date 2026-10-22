@@ -562,7 +562,7 @@ export async function listOrganizationTeachers(actor: OrganizationActor, query: 
 
 async function validateTeacher(organizationId: string, membershipId?: string | number | null) {
   if (!membershipId) return
-  const teacher = await prisma.organizationMembership.findFirst({ where: { id: typeof membershipId === 'number' ? membershipId : numericId(membershipId, '教师'), organizationId: numericId(organizationId, '组织'), status: 'active', memberRole: { in: ['teacher', 'school_principal'] } } })
+  const teacher = await prisma.organizationMembership.findFirst({ where: { id: typeof membershipId === 'number' ? membershipId : numericId(membershipId, '教师'), organizationId: numericId(organizationId, '组织'), status: 'active', memberRole: { in: ['teacher', 'school_principal', 'organization_admin'] } } })
   if (!teacher) badRequest('指定的主教练不存在')
 }
 
