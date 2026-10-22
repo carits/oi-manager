@@ -169,11 +169,11 @@ export async function getOrganizationBrandingByOrganizationId(organizationId: nu
 export async function getOrganizationBrandingContext(organizationId?: number | null) {
   if (!organizationId) return { organizationAvatarUrl: null, organizationLogoUrl: null, organizationEntrySlug: null }
   const branding = await prisma.organizationBranding.findUnique({
-    where: { organizationId }, select: { avatarFileId: true, logoFileId: true, slug: true },
+    where: { organizationId }, select: { avatarFileId: true, logoFileId: true, bannerFileId: true, slug: true },
   })
   return {
     organizationAvatarUrl: brandingFileUrl(branding?.avatarFileId),
-    organizationLogoUrl: brandingFileUrl(branding?.logoFileId),
+    organizationLogoUrl: brandingFileUrl(branding?.logoFileId || branding?.bannerFileId),
     organizationEntrySlug: branding?.slug || null,
   }
 }
