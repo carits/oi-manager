@@ -104,4 +104,37 @@ describe('组织学员详情与档案并发控制', () => {
     expect(restored.Membership.status).toBe('active')
   })
 
+
+  it('创建、查询和结束教练归属时使用成员版本并保持组织隔离', async () => {
+    const principalToken = tokenFor(await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.school.organizationId } }))
+    const coach = await createTestUser({ organization: { role: 'teacher', organizationId: schoolA.school.organizationId } })
+    const learnerMembershipId = studentA.organization!.membershipId
+    const coachMembershipId = coach.organization!.membershipId
+    const base = '/api/organizations/' + schoolA.school.organizationId + '/members/learners/' + learnerMembershipId + '/coaches'
+    const created = await request(app).post(base)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ learnerMembershipId, coachMembershipId, assignmentType: 'primary', expectedAssignmentVersion: 0, reason: '阶段训练主教练' })
+    expect(created.status).toBe(201)
+    expect(created.body.data).toMatchObject({ learnerMembershipId, coachMembershipId, assignmentType: 'primary', status: 'active' })
+    const listed = await request(app).get(base)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(listed.status).toBe(200)
+    expect(listed.body.data.assignmentVersion).toBe(1)
+    expect(listed.body.data.items).toEqual([expect.objectContaining({ id: created.body.data.id, status: 'active' })])
+    const stale = await request(app).post(base)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ learnerMembershipId, coachMembershipId, assignmentType: 'collaborator', expectedAssignmentVersion: 0 })
+    expect(stale.status).toBe(409)
+    expect(stale.body.code).toBe('COACH_ASSIGNMENT_VERSION_CONFLICT')
+    const ended = await request(app).delete(base + '/' + created.body.data.id)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ expectedAssignmentVersion: 1, reason: '阶段结束' })
+    expect(ended.status).toBe(200)
+    expect(ended.body.data).toMatchObject({ id: created.body.data.id, status: 'ended' })
+  })
+
 })
