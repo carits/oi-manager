@@ -1,3 +1,8 @@
+## 2026-10-23 V3 历史迁移阻断审计（未修改数据库）
+
+- 只读核对生产库 _prisma_migrations：20260429_pk_rename_to_id、20260429_rename_to_id_v2、20260429_rename_to_id_v3 的校验和与当前仓库文件完全一致，未修改迁移记录。
+- 生产当前已不存在旧 Teacher、Student、Admin 表；而全新 schema 仍按历史顺序执行 v2，v2 无条件读取已在前一步移除的 userId，因此在全新库触发 PostgreSQL 42703。
+- 直接改写已部署历史迁移会造成 Prisma 校验和漂移，不能作为无审计的修复；需另行制定历史迁移重基线/官方修复流程，并在隔离恢复库验证后才能推进生产迁移。当前生产数据和迁移记录未被修改。
 ## 2026-10-23 V3 组织动态路由浏览器验收（隔离 schema，未合并、未部署）
 
 - 使用远端临时 e2e schema（数据库 oi_manager_main_20261019，测试结束后已删除），以 Chromium 1024×768 运行 organization-route-coverage.spec.ts；负责人、教师、学员组织路由和认证准备共 55/55 通过。
