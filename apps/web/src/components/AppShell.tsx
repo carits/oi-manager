@@ -202,7 +202,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       <div className={styles.headerInner}>
         <div className={styles.headerStart}>
           <Button id="app-navigation-toggle" variant="ghost" type="button" className={styles.navigationToggle} onClick={() => setNavigationOpen(!(window.matchMedia('(min-width: 1100px)').matches ? desktopSidebarExpanded : drawerOpen))} aria-controls="app-sidebar" aria-expanded={isPersistentSidebar === null ? undefined : navigationOpen} aria-label={navigationToggleLabel} title={navigationToggleLabel}><Menu size={21} aria-hidden="true" /></Button>
-          <Link className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
+          <Link data-brand-scope={organizationContext ? 'organization' : 'platform'} className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
             {organizationContext
               ? showOrganizationLogo
                 ? <img className={styles.organizationLogo} src={brandUrl!} alt={brandName} onError={() => setFailedBrandUrl(brandUrl)} />
