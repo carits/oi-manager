@@ -99,6 +99,7 @@ export function TrainingSubmissionPanel({
     stageLabel: item.inViewedStage ? null : item.stageName,
     user: item.user,
     resultLabel: item.status === 'FINALIZED' ? judgeResultLabel(item.result || 'unknown') : item.status === 'RUNNING' ? '评测中' : '排队中',
+    result: item.status === 'FINALIZED' ? item.result : item.status === 'RUNNING' ? 'judging' : 'queuing',
     resultTone: tone(item.result, item.status),
     score: item.score,
     timeUsed: item.timeUsed,

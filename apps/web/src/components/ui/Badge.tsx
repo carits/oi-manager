@@ -1,5 +1,6 @@
 import React from 'react'
 import styles from './primitives.module.css'
+import { judgeResultVariant } from '@/lib/judge-constants'
 
 export type BadgeVariant = 'success' | 'error' | 'warning' | 'info' | 'neutral' | 'pending'
 
@@ -31,12 +32,5 @@ export function Badge({ variant = 'info', children, style, dot }: BadgeProps) {
 export const StatusBadge = Badge
 
 export function getResultVariant(result: string): BadgeVariant {
-  if (!result) return 'neutral'
-  const normalized = result.toLowerCase()
-  if (normalized === 'accepted') return 'success'
-  if (['wrong_answer', 'wa', 'wrong answer'].includes(normalized)) return 'error'
-  if (['time_limit_exceeded', 'tle', 'time limit', 'memory_limit_exceeded', 'mle', 'memory limit', 'output_limit_exceeded', 'ole', 'output limit', 'unaccepted', 'partial', 'partial accepted'].includes(normalized)) return 'warning'
-  if (['runtime_error', 're', 'runtime error', 'compilation_error', 'ce', 'compile error', 'compile_error', 'system_error', 'se', 'system error'].includes(normalized)) return 'error'
-  if (['pending', 'queuing', 'judging', 'waiting', 'pending_review'].includes(normalized)) return 'pending'
-  return 'neutral'
+  return judgeResultVariant(result)
 }

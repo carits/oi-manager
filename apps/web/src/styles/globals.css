@@ -115,6 +115,10 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
 
+  /* 字体 */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
   /* Layout and interaction */
   --shell-header-height: 64px;
   --shell-sidebar-width: 232px;
@@ -142,7 +146,7 @@ html,
 body {
   max-width: 100vw;
   overflow-x: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-ui);
   background: var(--bg-page);
   color: var(--text-primary);
   font-size: 16px;

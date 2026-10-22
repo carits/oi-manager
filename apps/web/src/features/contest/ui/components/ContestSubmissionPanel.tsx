@@ -91,6 +91,7 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
       : submission.result
         ? judgeResultLabel(submission.result)
         : '-',
+    result: submission.hidden ? null : submission.displayResult === 'pending' ? 'pending' : submission.result,
     resultTone: submission.hidden ? 'neutral' : resultTone(submission.result),
     score: submission.hidden ? null : submission.score,
     timeUsed: submission.hidden ? null : submission.timeUsed,

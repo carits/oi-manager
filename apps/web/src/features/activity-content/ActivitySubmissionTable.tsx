@@ -11,6 +11,8 @@ import {
   TableRow,
 } from '@/components/ui/TablePrimitives'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
+import type { StatusBadgeVariant } from '@/components/ui/StatusBadge'
 import { submissionColumns, submissionTime } from './submissionLayout'
 import styles from './ActivityContent.module.css'
 
@@ -22,6 +24,7 @@ export type ActivitySubmissionRow = {
   stageLabel?: string | null
   user?: { id: string | number; displayName: string; username: string; avatar?: string | null } | null
   resultLabel: string
+  result?: string | null
   resultTone?: 'success' | 'danger' | 'warning' | 'neutral' | 'pending'
   score?: number | null
   timeUsed?: number | null
@@ -31,6 +34,10 @@ export type ActivitySubmissionRow = {
   createdAt: string | Date
   counted?: boolean
   canViewDetail?: boolean
+}
+
+const resultToneVariant: Record<NonNullable<ActivitySubmissionRow['resultTone']>, StatusBadgeVariant> = {
+  success: 'success', danger: 'error', warning: 'warning', neutral: 'neutral', pending: 'pending',
 }
 
 export function ActivitySubmissionTable({
@@ -90,10 +97,10 @@ export function ActivitySubmissionTable({
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
               <span className={styles.userText}><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
             </span>}</TableCell>}
-            <TableCell><span className={styles.resultText} data-tone={row.resultTone || 'neutral'}>{row.resultLabel}</span>{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
-            {showScore && <TableCell>{row.score ?? '-'}</TableCell>}
-            {showPerformance && <><TableCell>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
-            {showCodeLength && <TableCell>{row.codeLength ?? '-'}</TableCell>}
+            <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
+            {showScore && <TableCell className={styles.numericCell}>{row.score ?? '-'}</TableCell>}
+            {showPerformance && <><TableCell className={styles.numericCell}>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell className={styles.numericCell}>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
+            {showCodeLength && <TableCell className={styles.numericCell}>{row.codeLength == null ? '-' : `${row.codeLength} B`}</TableCell>}
             <TableCell>{onOpenLanguage && row.canViewDetail !== false
               ? <Button variant="ghost" onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
