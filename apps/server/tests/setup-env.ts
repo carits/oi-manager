@@ -12,4 +12,7 @@
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
   || 'postgresql://oi:oi_password@localhost:5432/oi_manager?schema=test'
 process.env.NODE_ENV = 'test'
+process.env.APP_ENV = 'test'
+process.env.COOKIE_SECURE = 'false'
+process.env.CSRF_REQUIRE_ORIGIN = 'false'
 process.env.JWT_SECRET = 'test-secret-key-for-testing-only'
