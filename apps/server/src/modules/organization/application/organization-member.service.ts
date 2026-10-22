@@ -777,14 +777,14 @@ export async function acceptOrganizationPrincipalTransfer(actor: OrganizationAct
   const id = numericId(transferId, '交接提议')
   const organizationId = numericId(actor.organizationId, '组织')
   const membershipId = numericId(actor.organizationMembershipId, '成员')
-  return prisma.$transaction(async tx => {
+  const result = await prisma.$transaction(async tx => {
     const transfer = await tx.principalTransferLog.findFirst({
       where: { id, organizationId, newPrincipalMembershipId: membershipId, result: 'pending' },
     })
     if (!transfer) throw new OrganizationMemberError(409, '负责人交接提议不存在、已处理或已过期', 'PRINCIPAL_TRANSFER_NOT_PENDING')
     if (transfer.createdAt.getTime() <= Date.now() - 7 * 24 * 60 * 60_000) {
       await tx.principalTransferLog.update({ where: { id }, data: { result: 'expired', message: '负责人交接提议已过期' } })
-      throw new OrganizationMemberError(409, '负责人交接提议已过期', 'PRINCIPAL_TRANSFER_EXPIRED')
+      return { status: 'expired' as const }
     }
     const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { type: true } })
     if (!organization) throw new OrganizationMemberError(409, '组织不存在', 'ORGANIZATION_NOT_FOUND')
@@ -799,7 +799,7 @@ export async function acceptOrganizationPrincipalTransfer(actor: OrganizationAct
     }
     if (ownerMembershipId !== transfer.oldPrincipalMembershipId) {
       await tx.principalTransferLog.update({ where: { id }, data: { result: 'expired', message: '原负责人已发生变化' } })
-      throw new OrganizationMemberError(409, '原负责人已发生变化，请重新发起交接', 'PRINCIPAL_TRANSFER_STALE')
+      return { status: 'stale' as const }
     }
     const target = await tx.organizationMembership.findFirst({
       where: {
@@ -830,6 +830,9 @@ export async function acceptOrganizationPrincipalTransfer(actor: OrganizationAct
     })
     return { principalMembershipId: membershipId, status: 'accepted' as const }
   }, { isolationLevel: 'Serializable' })
+  if (result.status === 'expired') throw new OrganizationMemberError(409, '负责人交接提议已过期', 'PRINCIPAL_TRANSFER_EXPIRED')
+  if (result.status === 'stale') throw new OrganizationMemberError(409, '原负责人已发生变化，请重新发起交接', 'PRINCIPAL_TRANSFER_STALE')
+  return result
 }
 
 export async function declineOrganizationPrincipalTransfer(actor: OrganizationActor, transferId: string) {
