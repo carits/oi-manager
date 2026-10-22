@@ -7,6 +7,14 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-23 V3 学员状态闭环回归（未合并、未部署）
+
+- 新增学员归档→恢复回归：验证 Membership 与 StudentProfile 同步进入 `archived`，恢复后均回到 `active`，且详情仍区分 `membershipStatus` 与 `profileStatus`。
+- 远端独立测试数据库执行 `organization-member-v3.test.ts`：3/3 通过（组织隔离、档案 expectedVersion 冲突、归档恢复）。测试使用 `DATABASE_URL` 指向隔离 schema，并设置测试 JWT 密钥；未修改生产数据库。
+- 最新测试提交 `934a23cca`，仅包含 `apps/server/tests/organization-member-v3.test.ts`；并行 OJ/题目相关脏文件和迁移目录未触碰。
+- 当前仍未执行完整浏览器 E2E、生产迁移、`main` 合并或部署。
+
+
 ## 2026-10-22 V3 组织工作台与一次性注册链接分页收口（未合并、未部署）
 
 - 提交 f4582f4c9 修复一次性注册链接列表静默截断；测试提交 cfbcdffe2 补充分页回归；提交 04c2805f6 补充团队列表截断边界提示：新增统一分页查询参数与响应元数据（page、pageSize、total、totalPages、hasMore），服务端按权限过滤后使用 count/skip/take，组织管理端增加“加载更多”。
