@@ -525,6 +525,19 @@ export async function confirmOrganizationLearnerImport(actor: OrganizationActor,
   return { created, skipped, conflicts, needsInvitation }
 }
 
+export async function getOrganizationLearnerDetailByMembership(actor: OrganizationActor, membershipId: string) {
+  const numericMembershipId = numericId(membershipId, '学员成员')
+  const profile = await prisma.organizationStudentProfile.findFirst({
+    where: {
+      membershipId: numericMembershipId,
+      Membership: { organizationId: numericId(actor.organizationId, '组织') },
+    },
+    select: { id: true },
+  })
+  if (!profile) notFound('学生档案不存在')
+  return getOrganizationLearnerDetail(actor, String(profile.id))
+}
+
 export async function getOrganizationLearnerDetail(actor: OrganizationActor, profileId: string) {
   const access = await studentAccess(actor, profileId, true)
   const profile = await prisma.organizationStudentProfile.findUnique({

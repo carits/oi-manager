@@ -19,6 +19,7 @@ import {
   listOrganizationActivities,
   listOrganizationStudents,
   getOrganizationLearnerDetail,
+  getOrganizationLearnerDetailByMembership,
   listOrganizationTeachers,
   listLearnerCoachAssignments,
   assignLearnerCoach,
@@ -112,6 +113,10 @@ organizationMemberRouter.get('/students', authenticate, endpoint('获取学生�
 
 organizationMemberRouter.get('/students/:profileId/detail', authenticate, endpoint('获取学生档案失败', 'membership.view.students', async (req, res, context) => {
   sendContractData(res, OrganizationContracts.learnerDetail, await getOrganizationLearnerDetail(context, req.params.profileId))
+}))
+
+organizationMemberRouter.get('/learners/:membershipId/detail', authenticate, endpoint('获取学员档案失败', 'membership.view.students', async (req, res, context) => {
+  sendContractData(res, OrganizationContracts.learnerDetail, await getOrganizationLearnerDetailByMembership(context, req.params.membershipId))
 }))
 
 organizationMemberRouter.get('/teachers', authenticate, endpoint('获取教师列表失败', 'membership.view.teachers', async (req, res, context) => {

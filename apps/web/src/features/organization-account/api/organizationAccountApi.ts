@@ -70,6 +70,7 @@ export const assignLearnerCoach = (organizationId: string, learnerMembershipId: 
 export const endLearnerCoachAssignment = (organizationId: string, learnerMembershipId: string | number, assignmentId: string | number, body: EndpointBody<typeof OrganizationContracts.endLearnerCoach>) =>
   apiClient.mutateContract(OrganizationContracts.endLearnerCoach, `/api/organizations/${encoded(organizationId)}/members/learners/${encoded(learnerMembershipId)}/coaches/${encoded(assignmentId)}`, body)
 export const getOrganizationLearnerDetail = (organizationId: string, profileId: string) => apiClient.queryContract(OrganizationContracts.learnerDetail, `/api/organizations/${encoded(organizationId)}/members/students/${encoded(profileId)}/detail`)
+export const getOrganizationLearnerDetailByMembership = (organizationId: string, membershipId: string | number) => apiClient.queryContract(OrganizationContracts.learnerDetail, '/api/organizations/' + encoded(organizationId) + '/members/learners/' + encoded(membershipId) + '/detail')
 export const getOrganizationStudentOptions = (organizationId: string, query: { page: number; pageSize: number; q?: string; grade?: string; teamId?: string; status?: string; headTeacherMembershipId?: string }) => {
   const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) })
   if (query.q) params.set('q', query.q)

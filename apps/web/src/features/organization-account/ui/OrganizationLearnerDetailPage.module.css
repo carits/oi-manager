@@ -1,0 +1,13 @@
+.loading { color: var(--text-secondary); padding: 32px 0; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.card { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 12px; padding: 20px; }
+.card:last-child { grid-column: 1 / -1; }
+.card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 18px; color: var(--text-primary, #172033); }
+.details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; margin: 0; }
+.details div { min-width: 0; }
+.details dt { color: var(--text-secondary, #64748b); font-size: 13px; margin-bottom: 4px; }
+.details dd { margin: 0; color: var(--text-primary, #172033); overflow-wrap: anywhere; }
+.assignmentList { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.assignmentList li { display: flex; justify-content: space-between; gap: 12px; padding: 12px; background: var(--surface-muted, #f8fafc); border-radius: 8px; }
+.assignmentList li span:last-child, .muted { color: var(--text-secondary, #64748b); }
+@media (max-width: 720px) { .grid { grid-template-columns: 1fr; } .card:last-child { grid-column: auto; } .details { grid-template-columns: 1fr; } .assignmentList li { flex-direction: column; } }

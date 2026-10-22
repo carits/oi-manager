@@ -285,7 +285,7 @@ export default function StudentsManagementContent() {
               <Button variant="text" onClick={() => modal.open(student)}>
                 编辑
               </Button>
-              <Button variant="text" onClick={() => setDetailStudent(student)}>
+              <Button variant="text" onClick={() => organizationId && router.push(`/org/${organizationId}/learners/${student.membershipId}`)}>
                 查看档案
               </Button>
               <ActionMenu>

@@ -16,6 +16,7 @@ import { TrainingSessionWorkspace } from '@/features/training-session/TrainingSe
 import { AssignmentWorkspace } from '@/features/assignment'
 import { BlogDiscoveryDetail } from '@/features/blog'
 import { ContextualRecovery } from '@/components/navigation/ContextualRecovery'
+import { OrganizationLearnerDetailPage } from '@/features/organization-account'
 
 export default function OrganizationResourcePage() {
   const { organizationId, module, segments } = useParams<{ organizationId: string; module: string; segments: string[] }>()
@@ -31,6 +32,7 @@ export default function OrganizationResourcePage() {
 
   if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="比赛详情已统一到学校比赛页面。" />
 
+  if (module === 'learners' && parts.length === 1) return <OrganizationLearnerDetailPage />
   if (module === 'teams' && parts.length === 1) {
     return <TeamDetailPage userType={userType} basePath={`${prefix}/teams`} requiredRole={['teacher', 'school_principal', 'organization_admin', 'student']} teamIdOverride={parts[0]} />
   }
