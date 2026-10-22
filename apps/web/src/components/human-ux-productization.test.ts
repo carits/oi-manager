@@ -97,6 +97,16 @@ describe('human UX productization contract', () => {
     expect(switcher).toContain('void openSwitcher()')
   })
 
+  it('lets organization managers inspect historical join applications without losing pending work', () => {
+    const source = read('../features/organization-account/ui/OrganizationJoinManagement.tsx')
+    expect(source).toContain("const [applicationStatus, setApplicationStatus]")
+    expect(source).toContain("status: applicationStatus === 'all' ? undefined : applicationStatus")
+    expect(source).toContain('暂无符合条件的历史申请')
+    expect(source).toContain('<option value="approved">已通过</option>')
+    expect(source).toContain('<option value="rejected">已拒绝</option>')
+    expect(source).toContain('<option value="cancelled">已撤回</option>')
+  })
+
   it('keeps the sidebar account footer account-only and uses human workspace roles', () => {
     const shell = read('./AppShell.tsx')
     const switcher = read('../features/workspace/ui/WorkspaceSwitcher.tsx')
