@@ -126,20 +126,5 @@
     "remark-parse": "11.0.0",
     "remark-stringify": "11.0.0",
     "unified": "11.0.5"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "sharp"
-    ],
-    "overrides": {
-      "form-data@<4.0.6": "4.0.6",
-      "nanoid@>=3.0.0 <3.3.18": "3.3.18",
-      "path-to-regexp@<0.1.13": "0.1.13",
-      "postcss@<8.5.23": "8.5.23",
-      "qs@>=6.11.1 <6.16.0": "6.16.0"
-    },
-    "ignoredOptionalDependencies": [
-      "sharp"
-    ]
   }
 }
