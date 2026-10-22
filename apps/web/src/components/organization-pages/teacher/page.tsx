@@ -56,7 +56,7 @@ export default function TeacherPage() {
     { sessionKey, dedupingInterval: 30000 },
   )
   const data = inboxResource.data
-  const principal = user?.organizationRole === 'school_principal'
+  const principal = user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'
   const terms = getOrganizationTerms(user?.organizationType)
 
   return (

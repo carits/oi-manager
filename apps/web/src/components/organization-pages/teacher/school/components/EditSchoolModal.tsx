@@ -48,6 +48,7 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
 export default function EditSchoolModal({ school, onClose, onSuccess, organizationId, organizationType }: EditSchoolModalProps) {
   const toast = useToast()
   const terms = getOrganizationTerms(organizationType)
+  const isSchool = !organizationType || organizationType === 'school'
   const [submitting, setSubmitting] = useState(false)
   const [province, setProvince] = useState('')
   const [city, setCity] = useState('')
@@ -112,12 +113,12 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
           <FormField label={terms.organization + "名称"} required><Input value={form.values.name} onChange={event => form.handleChange('name', event.target.value)} required /></FormField>
           <FormField label={terms.organization + "简称"}><Input value={form.values.shortName} onChange={event => form.handleChange('shortName', event.target.value)} /></FormField>
           <div className={unifiedStyles.formFieldGroup}><span className={unifiedStyles.formFieldLabel}>所在地区</span><RegionSelector province={province} city={city} district={district} onProvinceChange={setProvince} onCityChange={setCity} onDistrictChange={setDistrict} /></div>
-          <FormField label={terms.organization + "类型"}><Select value={form.values.schoolType} onChange={event => form.handleChange('schoolType', event.target.value)}><option value="">请选择</option><option value="小学">小学</option><option value="初中">初中</option><option value="高中">高中</option><option value="小学+初中">小学+初中（九年一贯制）</option><option value="初中+高中">初中+高中（完全中学）</option><option value="小学+初中+高中">小学+初中+高中（十二年一贯制）</option></Select></FormField>
-          <FormField label="办学性质"><Select value={form.values.schoolNature} onChange={event => form.handleChange('schoolNature', event.target.value)}><option value="">请选择</option><option value="公办">公办</option><option value="民办">民办</option><option value="其他">其他</option></Select></FormField>
+          {isSchool && <><FormField label={terms.organization + "类型"}><Select value={form.values.schoolType} onChange={event => form.handleChange('schoolType', event.target.value)}><option value="">请选择</option><option value="小学">小学</option><option value="初中">初中</option><option value="高中">高中</option><option value="小学+初中">小学+初中（九年一贯制）</option><option value="初中+高中">初中+高中（完全中学）</option><option value="小学+初中+高中">小学+初中+高中（十二年一贯制）</option></Select></FormField>
+          <FormField label="办学性质"><Select value={form.values.schoolNature} onChange={event => form.handleChange('schoolNature', event.target.value)}><option value="">请选择</option><option value="公办">公办</option><option value="民办">民办</option><option value="其他">其他</option></Select></FormField></>}
           <FormField label={terms.organization + "简介"}><Textarea value={form.values.description} onChange={event => form.handleChange('description', event.target.value)} className={unifiedStyles.descriptionInput} /></FormField>
         </FormSection>
 
-        <FormSection title="学制">
+        {isSchool && <FormSection title="学制">
           <div className={unifiedStyles.u4}>
             {educationOptions.map(([value, title, description]) => (
               <label key={value} className={unifiedStyles.educationOption} data-selected={form.values.educationSystem === value}>
@@ -135,7 +136,7 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
               ))}
             </div>
           )}
-        </FormSection>
+        </FormSection>}
 
         <FormSection title="联系信息">
           <FormField label="联系人"><Input value={form.values.contactPerson} onChange={event => form.handleChange('contactPerson', event.target.value)} /></FormField>

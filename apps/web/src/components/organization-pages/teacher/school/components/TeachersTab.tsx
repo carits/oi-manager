@@ -217,7 +217,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   }
 
   const transferableTeachers = teachers.filter(
-    (t) => t.memberRole !== 'school_principal' && (t.status || t.user.status) === 'active'
+    (t) => !['school_principal', 'organization_admin'].includes(t.memberRole || '') && (t.status || t.user.status) === 'active'
   )
 
   const totalPages = Math.ceil(total / pagination.pageSize)
@@ -251,7 +251,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       </div>}
       <ManagementToolbar total={total} noun={terms.coach}>
         <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label={"搜索" + terms.coach} />
-        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">{terms.organization}负责人</option><option value="teacher">{terms.coach}</option></Select>
+        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">{terms.organization}负责人</option>{organizationType !== 'school' && <option value="organization_admin">{terms.organization}管理员</option>}<option value="teacher">{terms.coach}</option></Select>
         <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
       </ManagementToolbar>
 
@@ -267,7 +267,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
           {
             key: 'role', label: '身份', width: '18%',
             render: (teacher) =>
- teacher.memberRole === 'school_principal' ? terms.organization + '负责人' : terms.coach
+ teacher.memberRole === 'school_principal' ? terms.organization + '负责人' : teacher.memberRole === 'organization_admin' ? terms.organization + '管理员' : terms.coach
           },
           {
             key: 'contact', label: '联系方式', width: '26%',
@@ -286,7 +286,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
                   <Button variant="text" onClick={() => addModal.open(teacher)}>
                     编辑
                   </Button>
- {teacher.memberRole !== 'school_principal' && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem></ActionMenu>}
+ {!['school_principal', 'organization_admin'].includes(teacher.memberRole || '') && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem></ActionMenu>}
                 </>
               )
             : undefined

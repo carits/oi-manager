@@ -68,6 +68,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
     }
   }
 
+  const isSchool = !organizationType || organizationType === 'school'
   const schoolType = [school.schoolNature, school.schoolType].filter(Boolean).join(' · ')
   const hasAvatar = Boolean(school.avatarUrl && school.avatarUrl !== failedAvatarUrl)
 
@@ -87,7 +88,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             </div>
             <div className={styles.meta}>
               <span>{school.region?.replaceAll('/', ' · ') || '地区待设置'}</span>
-              <span>{schoolType || '学校类型待设置'}</span>
+              <span>{schoolType || (isSchool ? '学校类型待设置' : terms.organization + '类型待设置')}</span>
             </div>
           </div>
         </div>
@@ -105,7 +106,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
               : <p className={styles.empty}>暂未填写{terms.organization}简介</p>}
           </section>
 
-          <section className={styles.section}>
+          {isSchool && <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <div className={styles.sectionTitle}><Bell size={17} /><h2>{terms.organization}公告</h2></div>
               {isPrincipal && (
@@ -124,7 +125,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             ) : (
               <p className={styles.empty}>暂无公告</p>
             )}
-          </section>
+          </section>}
         </main>
 
         <aside className={styles.sideColumn}>

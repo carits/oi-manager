@@ -35,18 +35,24 @@ describe('resource ownership permission matrix', () => {
   it('separates activity participation from activity management', async () => {
     const contest = await prisma.contest.create({
       data: {
-        id: crypto.randomUUID(),
         title: 'Ownership contest',
         type: 'judged',
         format: 'icpc',
         scope: 'campus',
         organizationId: schoolA.organizationId!,
-        createdBy: creator.user.id,
+        createdBy: String(creator.user.id),
         status: 'upcoming',
         contestDate: new Date(Date.now() + 60_000),
         startAt: new Date(Date.now() + 60_000),
         endAt: new Date(Date.now() + 3_600_000),
       },
+    })
+
+    await prisma.contestParticipant.createMany({
+      data: [
+        { id: crypto.randomUUID(), contestId: contest.id, userId: String(otherTeacher.user.id), userType: 'teacher', organizationIdSnapshot: String(schoolA.organizationId), accessSource: 'test' },
+        { id: crypto.randomUUID(), contestId: contest.id, userId: String(student.user.id), userType: 'student', organizationIdSnapshot: String(schoolA.organizationId), accessSource: 'test' },
+      ],
     })
 
     await expect(canManageContest(principal.user.id, contest)).resolves.toBe(true)
@@ -62,7 +68,7 @@ describe('resource ownership permission matrix', () => {
     await expect(canAccessContest(student.user.id, contest)).resolves.toBe(true)
     await expect(canAccessContest(outsider.user.id, contest)).resolves.toBe(false)
     await expect(canAccessContest(superAdmin.user.id, contest)).resolves.toBe(true)
-    await expect(canAccessContest(platformAdmin.user.id, contest)).resolves.toBe(true)
+    await expect(canAccessContest(platformAdmin.user.id, contest)).resolves.toBe(false)
   })
 
   it('keeps campus team management narrower than global read access', async () => {
