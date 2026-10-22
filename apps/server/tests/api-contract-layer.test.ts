@@ -94,6 +94,15 @@ describe('shared API contract adapter', () => {
       data: [expect.objectContaining({ publishedAt: '2026-09-16T00:00:00.000Z' })],
     }))
   })
+  it('validates organization application history filters at the contract boundary', () => {
+    expect(parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', status: 'approved', role: 'student' }))
+      .toEqual({ page: 1, pageSize: 20, status: 'approved', role: 'student' })
+    expect(() => parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', status: 'unknown' }))
+      .toThrowError(ApiContractError)
+    expect(() => parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', role: 'coach' }))
+      .toThrowError(ApiContractError)
+  })
+
   it('guards learner coach assignment contracts and versions', () => {
     expect(parseContractQuery(OrganizationContracts.learnerCoachAssignments, { learnerMembershipId: 42 })).toEqual({ learnerMembershipId: 42 })
     expect(parseContractBody(OrganizationContracts.assignLearnerCoach, {

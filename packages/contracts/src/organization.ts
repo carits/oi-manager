@@ -8,6 +8,7 @@ export const OrganizationTypeSchema = z.enum(['school', 'training_institution', 
 export type OrganizationType = z.infer<typeof OrganizationTypeSchema>
 
 export const OrganizationJoinPolicySchema = z.enum(['open', 'approval', 'invite_only', 'closed'])
+export const OrganizationJoinApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),
@@ -194,7 +195,7 @@ export const OrganizationManagedJoinApplicationSchema = z.object({
   requestedRelationType: z.string(),
   profileData: z.record(z.string(), z.unknown()).nullable().optional(),
   message: z.string().nullable().optional(),
-  status: z.string(),
+  status: OrganizationJoinApplicationStatusSchema,
   createdAt: DateTimeWireSchema,
   decisionMessage: z.string().nullable().optional(),
   internalReviewNote: z.string().nullable().optional(),
@@ -559,7 +560,7 @@ export const OrganizationContracts = {
   managedJoinApplications: defineApiEndpoint({
     key: 'organization.join.manage.list', method: 'GET', scope: 'organization',
     data: ManagedPageSchema(OrganizationManagedJoinApplicationSchema),
-    query: PaginationQuerySchema.extend({ status: z.string().optional(), role: z.string().optional(), q: z.string().trim().max(100).optional() }),
+    query: PaginationQuerySchema.extend({ status: OrganizationJoinApplicationStatusSchema.optional(), role: z.enum(['student', 'teacher']).optional(), q: z.string().trim().max(100).optional() }),
   }),
   decideJoinApplication: defineApiEndpoint({
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
