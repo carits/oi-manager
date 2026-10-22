@@ -17,8 +17,14 @@ export function isOrganizationV3Enabled(type: string, organizationId?: number | 
     ? (process.env.NODE_ENV === 'production' ? 'off' : 'all')
     : configured
   const tokens = raw.split(',').map(value => value.trim().toLowerCase()).filter(Boolean)
-  if (tokens.includes('all')) return true
-  if (!tokens.length || tokens.includes('off')) return false
+  if (!tokens.length) return false
+  if (tokens.includes('all') || tokens.includes('off')) return tokens.length === 1 && tokens[0] === 'all'
+  const valid = tokens.every(token => {
+    if (token === 'type:training_institution' || token === 'type:coach_studio') return true
+    const match = /^organization:(\d+)$/.exec(token)
+    return Boolean(match && Number(match[1]) > 0 && Number.isSafeInteger(Number(match[1])))
+  })
+  if (!valid) return false
   if (tokens.includes(`type:${type}`)) return true
   if (organizationId && Number.isSafeInteger(organizationId) && tokens.includes(`organization:${organizationId}`)) return true
   return false

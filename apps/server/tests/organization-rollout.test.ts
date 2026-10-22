@@ -27,6 +27,10 @@ describe('组织 V3 灰度策略', () => {
     vi.stubEnv('ORGANIZATION_V3_ROLLOUT', 'type:unknown,organization:not-a-number')
     expect(isOrganizationV3Enabled('unknown', 1)).toBe(false)
     expect(isOrganizationV3Enabled('training_institution', 1)).toBe(false)
+    vi.stubEnv('ORGANIZATION_V3_ROLLOUT', 'all,off')
+    expect(isOrganizationV3Enabled('training_institution', 1)).toBe(false)
+    vi.stubEnv('ORGANIZATION_V3_ROLLOUT', 'type:training_institution,type:unknown')
+    expect(isOrganizationV3Enabled('training_institution', 1)).toBe(false)
   })
 
   it('测试环境默认全开，便于隔离回归', () => {
