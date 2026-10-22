@@ -123,17 +123,17 @@ export async function listMyOrganizations(actor: JoinActor) {
           { type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } },
           ...(isOrganizationV3Enabled('training_institution') ? [{ type: 'training_institution' as const }] : []),
           ...(isOrganizationV3Enabled('coach_studio') ? [{ type: 'coach_studio' as const }] : []),
-        ] } }, include: { Organization: { include: { School: true } } }, orderBy: { updatedAt: 'desc' } }),
+        ] } }, include: { Organization: { include: { School: true, InstitutionProfile: true, CoachStudioProfile: true } } }, orderBy: { updatedAt: 'desc' } }),
     prisma.organizationJoinApplication.findMany({ where: { userId: actor.userId, Organization: { OR: [
           { type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } },
           ...(isOrganizationV3Enabled('training_institution') ? [{ type: 'training_institution' as const }] : []),
           ...(isOrganizationV3Enabled('coach_studio') ? [{ type: 'coach_studio' as const }] : []),
-        ] } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        ] } }, include: { Organization: { include: { School: true, InstitutionProfile: true, CoachStudioProfile: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
     prisma.organizationInvitation.findMany({ where: { userId: actor.userId, Organization: { OR: [
           { type: 'school', School: { is: { directoryStatus: { not: 'legacy' } } } },
           ...(isOrganizationV3Enabled('training_institution') ? [{ type: 'training_institution' as const }] : []),
           ...(isOrganizationV3Enabled('coach_studio') ? [{ type: 'coach_studio' as const }] : []),
-        ] } }, include: { Organization: { include: { School: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        ] } }, include: { Organization: { include: { School: true, InstitutionProfile: true, CoachStudioProfile: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
   ])
   return { memberships, applications, invitations }
 }
