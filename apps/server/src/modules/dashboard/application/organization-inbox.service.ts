@@ -89,6 +89,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
     pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount,
     teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount,
     taskHasMore: assignments.length < assignmentCount || trainings.length < trainingCount || contests.length < contestCount,
+    teamHasMore: teams.length < teamCount,
     teams: teams.map(item => ({ id: String(item.id), name: item.name, description: item.description, memberCount: item._count.TeamMember })),
     tasks,
   }

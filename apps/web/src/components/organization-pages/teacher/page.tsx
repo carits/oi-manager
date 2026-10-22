@@ -34,6 +34,7 @@ type OrganizationInboxPayload = {
   trainingCount: number
   contestCount: number
   taskHasMore: boolean
+  teamHasMore: boolean
   teams: InboxTeam[]
   tasks: InboxTask[]
 }
@@ -86,7 +87,7 @@ export default function TeacherPage() {
           </div>
           <div className={styles.dashboardGrid}>
             <section className={styles.section}>
-              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2><Link className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
+              <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>我的团队</h2><span className={styles.sectionHint}>共 {data.teamCount} 个团队{data.teamHasMore ? '，当前展示最近团队' : ''}</span><Link className={styles.sectionLink} href={prefix + '/teams'}>团队列表<ArrowRight size={14} /></Link></div>
               <div className={styles.list}>{data.teams.map(team => <Link className={styles.listItem} key={team.id} href={prefix + '/teams/' + team.id}><span className={styles.listMain}><span className={styles.listTitle}>{team.name}</span><span className={styles.listMeta}><span>{team.memberCount} 名成员</span><span>{team.description || '暂无团队说明'}</span></span></span><ArrowRight size={16} /></Link>)}</div>
               {!data.teams.length && <p className={styles.inboxEmpty}>还没有负责的团队</p>}
             </section>

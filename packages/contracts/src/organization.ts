@@ -432,6 +432,7 @@ const OrganizationInboxSchema = z.object({
   trainingCount: z.number().int().nonnegative(),
   contestCount: z.number().int().nonnegative(),
   taskHasMore: z.boolean(),
+  teamHasMore: z.boolean(),
   teams: z.array(z.object({
     id: z.string().min(1), name: z.string().min(1), description: z.string().nullable(), memberCount: z.number().int().nonnegative(),
   })),
