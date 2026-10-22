@@ -348,6 +348,9 @@ const StudentProfileBodySchema = z.object({
   targetContest: NullableTextSchema.optional(), tags: z.array(z.string()).nullable().optional(), notes: NullableTextSchema.optional(),
   avatar: NullableTextSchema.optional(),
 }).strict()
+const UpdateStudentProfileBodySchema = StudentProfileBodySchema.extend({
+  expectedVersion: z.number().int().nonnegative().optional(),
+}).strict()
 
 const CreateStudentBodySchema = StudentProfileBodySchema.extend({
   username: z.string().trim().min(1).max(80), password: z.string().min(6).max(200),
@@ -686,7 +689,7 @@ export const OrganizationContracts = {
   }),
   updateStudent: defineApiEndpoint({
     key: 'organization.student.update', method: 'PUT', scope: 'organization',
-    body: StudentProfileBodySchema, data: z.object({ updated: z.literal(true) }),
+    body: UpdateStudentProfileBodySchema, data: z.object({ updated: z.literal(true), version: z.number().int().nonnegative().optional() }),
   }),
   updateStudentStatus: defineApiEndpoint({
     key: 'organization.student.status.update', method: 'PUT', scope: 'organization',

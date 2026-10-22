@@ -619,14 +619,23 @@ export async function updateOrganizationStudent(actor: OrganizationActor, profil
   const profile = await studentAccess(actor, profileId)
   const requestedTeacher = canManageAllStudents(actor) && typeof body.headTeacherMembershipId === 'string' ? body.headTeacherMembershipId : undefined
   if (requestedTeacher !== undefined) await validateTeacher(actor.organizationId, requestedTeacher)
-  await prisma.organizationStudentProfile.update({ where: { id: profile.id }, data: {
-      name: typeof body.name === 'string' ? body.name.trim() || profile.name : undefined,
-      gender: body.gender === undefined ? undefined : body.gender || null,
-      enrollmentYear: body.enrollmentYear === undefined ? undefined : body.enrollmentYear ? Number(body.enrollmentYear) : null,
-      targetContest: body.targetContest === undefined ? undefined : body.targetContest || null,
-      headTeacherMembershipId: requestedTeacher, tags: body.tags === undefined ? undefined : body.tags ? JSON.stringify(body.tags) : null,
-      notes: body.notes === undefined ? undefined : body.notes || null, avatar: body.avatar === undefined ? undefined : body.avatar || null,
-    } })
+  const expectedVersion = body.expectedVersion === undefined ? undefined : Number(body.expectedVersion)
+  if (expectedVersion !== undefined && (!Number.isInteger(expectedVersion) || expectedVersion < 0)) badRequest('档案版本无效')
+  const data = {
+    name: typeof body.name === 'string' ? body.name.trim() || profile.name : undefined,
+    gender: body.gender === undefined ? undefined : body.gender || null,
+    enrollmentYear: body.enrollmentYear === undefined ? undefined : body.enrollmentYear ? Number(body.enrollmentYear) : null,
+    targetContest: body.targetContest === undefined ? undefined : body.targetContest || null,
+    headTeacherMembershipId: requestedTeacher, tags: body.tags === undefined ? undefined : body.tags ? JSON.stringify(body.tags) : null,
+    notes: body.notes === undefined ? undefined : body.notes || null, avatar: body.avatar === undefined ? undefined : body.avatar || null,
+  }
+  if (expectedVersion === undefined) {
+    await prisma.organizationStudentProfile.update({ where: { id: profile.id }, data })
+    return { updated: true, version: profile.coachAssignmentVersion }
+  }
+  const result = await prisma.organizationStudentProfile.updateMany({ where: { id: profile.id, coachAssignmentVersion: expectedVersion }, data: { ...data, coachAssignmentVersion: { increment: 1 } } })
+  if (result.count !== 1) throw new OrganizationMemberError(409, '学员档案已被其他人修改，请刷新后重试', 'LEARNER_PROFILE_VERSION_CONFLICT')
+  return { updated: true, version: expectedVersion + 1 }
 }
 
 export async function setOrganizationStudentStatus(actor: OrganizationActor, profileId: string, status: unknown) {
