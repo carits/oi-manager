@@ -147,6 +147,35 @@ describe('organization creation applications', () => {
     expect(updated).toMatchObject({ name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人' })
   })
 
+  it('approves a generic organization with banner-only branding', async () => {
+    const body = await payload(applicantId, '横幅机构 ' + crypto.randomUUID().slice(0, 8))
+    const banner = await prisma.file.create({ data: {
+      relativePath: 'test/organization-branding', fileName: crypto.randomUUID() + '-banner.webp',
+      originalName: 'banner.webp', mimeType: 'image/webp', fileSize: 128,
+      ownerType: 'organization_branding_draft', ownerId: String(applicantId), category: 'image',
+    } })
+    const generic = {
+      ...body, organizationType: 'coach_studio', schoolType: undefined, schoolNature: undefined,
+      educationSystem: undefined, logoFileId: undefined, bannerFileId: banner.id,
+      name: '测试教练工作室 ' + crypto.randomUUID().slice(0, 8),
+    }
+    const created = await request(app).post('/api/organization-creation-applications')
+      .set(auth(applicantToken)).send(generic)
+    expect(created.status).toBe(201)
+    const approved = await request(app)
+      .post('/api/platform/organization-creation-applications/' + created.body.data.id + '/approve')
+      .set(auth(superAdminToken)).send({})
+    expect(approved.status).toBe(200)
+    const application = await prisma.organizationCreationApplication.findUniqueOrThrow({
+      where: { id: created.body.data.id },
+    })
+    const branding = await prisma.organizationBranding.findUniqueOrThrow({
+      where: { organizationId: application.createdOrganizationId! },
+    })
+    expect(branding.bannerFileId).toBe(banner.id)
+    expect(branding.logoFileId).toBeNull()
+  })
+
   it('blocks a new application that matches a legacy school without nameKey', async () => {
     const legacyName = 'ｌｅｇａｃｙ　Ｓｃｈｏｏｌ ' + crypto.randomUUID().slice(0, 8)
     const organization=await prisma.organization.create({data:{name:'历史 学校',type:'school'}})
