@@ -32,7 +32,7 @@ type CreationForm = {
   educationFocus: string; focus: string
   province: string; city: string; district: string; applicantRealName: string; applicantTitle: string
   contactPerson: string; contactPhone: string; contactEmail: string; description: string; evidenceNote: string
-  avatarFileId: number | null; logoFileId: number | null
+  avatarFileId: number | null; logoFileId: number | null; bannerFileId: number | null
 }
 
 const emptyCreationForm: CreationForm = {
@@ -41,7 +41,7 @@ const emptyCreationForm: CreationForm = {
   province: '', city: '', district: '', applicantRealName: '', applicantTitle: '',
   educationFocus: '', focus: '',
   contactPerson: '', contactPhone: '', contactEmail: '', description: '', evidenceNote: '',
-  avatarFileId: null, logoFileId: null,
+  avatarFileId: null, logoFileId: null, bannerFileId: null,
 }
 
 const organizationTypeLabel = (type: OrganizationType) => type === 'school' ? '学校' : type === 'training_institution' ? '培训机构' : '教练工作室'
@@ -99,13 +99,13 @@ export default function PersonalOrganizationsPage() {
     if (!creationForm.name.trim() || schoolIncomplete || !creationForm.applicantRealName.trim() || creationForm.description.trim().length < 20) {
       return toast.error('请完整填写必填信息，申请说明不少于 20 字')
     }
-    if (!creationForm.avatarFileId || !creationForm.logoFileId) return toast.error('请上传组织头像和横向 LOGO')
+    if (!creationForm.avatarFileId || (!creationForm.logoFileId && !creationForm.bannerFileId)) return toast.error('请上传组织头像，以及横向 LOGO 或横向横幅')
     setCreationSubmitting(true)
     const { schoolType: _schoolType, ...creationPayload } = creationForm
     const response = await createOrganizationApplication({
       ...creationPayload,
       ...(creationForm.organizationType === 'school' && schoolType ? { schoolType, region } : {}),
-      avatarFileId: creationForm.avatarFileId, logoFileId: creationForm.logoFileId,
+      avatarFileId: creationForm.avatarFileId, ...(creationForm.logoFileId ? { logoFileId: creationForm.logoFileId } : {}), ...(creationForm.bannerFileId ? { bannerFileId: creationForm.bannerFileId } : {}),
     }, createClientUUID())
     setCreationSubmitting(false)
     if (!response.ok) return toast.error(response.error.userMessage || '申请提交失败')
@@ -199,7 +199,7 @@ export default function PersonalOrganizationsPage() {
     <FormDialog isOpen={creationOpen} onClose={() => setCreationOpen(false)} onSubmit={creationResult ? undefined : () => void submitCreation()} title="申请创建组织" description="审核通过后，你将成为该组织的负责人。" size="lg" submitText="提交申请" loading={creationSubmitting} dirty={!creationResult && JSON.stringify(creationForm) !== JSON.stringify(emptyCreationForm)} footer={creationResult ? <Button onClick={() => setCreationOpen(false)}>完成</Button> : undefined}>
       {creationResult ? <div className={styles.resultState}><span className={styles.success}>已提交</span><h3>{creationResult.name}</h3><p>申请已保存，平台审核后会通过站内消息通知你。</p></div> : <div className={styles.form}>
         <label>组织类型 *<Select value={creationForm.organizationType} onChange={event => setCreationForm(current => ({ ...current, organizationType: event.target.value as OrganizationType }))}><option value="school">学校</option><option value="training_institution">培训机构</option><option value="coach_studio">教练工作室</option></Select></label>
-        <OrganizationBrandingFields saveActionLabel="提交申请" avatarFileId={creationForm.avatarFileId} logoFileId={creationForm.logoFileId} onChange={(kind, fileId) => setCreationForm(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
+        <OrganizationBrandingFields saveActionLabel="提交申请" enableBanner avatarFileId={creationForm.avatarFileId} logoFileId={creationForm.logoFileId} bannerFileId={creationForm.bannerFileId} onChange={(kind, fileId) => setCreationForm(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : kind === 'logo' ? 'logoFileId' : 'bannerFileId']: fileId }))} />
         <label>组织正式名称 *<Input value={creationForm.name} onChange={event => setCreationForm(current => ({ ...current, name: event.target.value }))} maxLength={100} /></label>
         <label>组织简称<Input value={creationForm.shortName} onChange={event => setCreationForm(current => ({ ...current, shortName: event.target.value }))} maxLength={30} /></label>
         {creationForm.organizationType === 'school' ? <>

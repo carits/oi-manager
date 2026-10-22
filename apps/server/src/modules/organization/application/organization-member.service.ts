@@ -644,23 +644,42 @@ export async function restoreOrganizationStudent(actor: OrganizationActor, profi
 }
 
 export async function transferOrganizationPrincipal(actor: OrganizationActor, newPrincipalMembershipId: unknown) {
-  const targetId = typeof newPrincipalMembershipId === 'string' ? numericId(newPrincipalMembershipId, '负责人') : 0
-  if (!targetId || !actor.organizationMembershipId) badRequest('请选择新的学校负责人')
+  const targetId = typeof newPrincipalMembershipId === 'number'
+    ? newPrincipalMembershipId
+    : typeof newPrincipalMembershipId === 'string'
+      ? numericId(newPrincipalMembershipId, '负责人')
+      : 0
+  if (!targetId || !actor.organizationMembershipId) badRequest('请选择新的组织负责人')
   const organizationId = numericId(actor.organizationId, '组织')
   const currentMembershipId = numericId(actor.organizationMembershipId, '成员')
   const created = await prisma.$transaction(async tx => {
-    const school = await tx.school.findUnique({ where: { id: organizationId }, select: { currentPrincipalMembershipId: true } })
-    if (!school) notFound('未找到校园资料')
-    if (school.currentPrincipalMembershipId !== currentMembershipId) forbidden('只有当前学校负责人可以发起负责人交接')
+    const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { type: true } })
+    if (!organization) notFound('未找到组织资料')
+    const school = organization.type === 'school'
+      ? await tx.school.findUnique({ where: { id: organizationId }, select: { currentPrincipalMembershipId: true } })
+      : null
+    let ownerMembershipId: number | null = school?.currentPrincipalMembershipId ?? null
+    if (!school) {
+      const owners = await tx.organizationMembership.findMany({
+        where: { organizationId, memberRole: 'organization_admin', status: 'active' },
+        select: { id: true }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+      })
+      if (owners.length !== 1) throw new OrganizationMemberError(409, '当前组织负责人状态不明确，请先修复负责人数据', 'ORGANIZATION_OWNER_INVALID')
+      ownerMembershipId = owners[0].id
+    }
+    if (ownerMembershipId !== currentMembershipId) forbidden(school ? '只有当前学校负责人可以发起负责人交接' : '只有当前组织负责人可以发起负责人交接')
     const [target, currentTransfer, currentProfile] = await Promise.all([
       tx.organizationMembership.findFirst({
-        where: { id: targetId, organizationId, status: 'active', memberRole: 'teacher' },
-        select: { id: true, TeacherProfile: { select: { name: true } } },
+        where: {
+          id: targetId, organizationId, status: 'active',
+          memberRole: school ? 'teacher' : { in: ['teacher', 'organization_admin'] },
+        },
+        select: { id: true, memberRole: true, TeacherProfile: { select: { name: true } } },
       }),
       tx.principalTransferLog.findFirst({ where: { organizationId, result: 'pending' }, select: { id: true } }),
       tx.organizationTeacherProfile.findUnique({ where: { membershipId: currentMembershipId }, select: { name: true } }),
     ])
-    if (!target) badRequest('新负责人必须是当前校园的有效教师')
+    if (!target) badRequest(school ? '新负责人必须是当前校园的有效教师' : '新负责人必须是当前组织的有效教师或管理员')
     if (target.id === currentMembershipId) badRequest('新负责人不能是当前负责人')
     if (currentTransfer) throw new OrganizationMemberError(409, '已有一项待确认的负责人交接', 'PRINCIPAL_TRANSFER_PENDING')
     const row = await tx.principalTransferLog.create({
@@ -683,7 +702,7 @@ export async function transferOrganizationPrincipal(actor: OrganizationActor, ne
         action: 'principal_transfer_proposed',
         sourceType: 'principal_transfer',
         sourceId: String(row.id),
-        metadata: { targetMembershipId: target.id },
+        metadata: { targetMembershipId: target.id, organizationType: organization.type },
       },
     })
     return row
@@ -729,18 +748,36 @@ export async function acceptOrganizationPrincipalTransfer(actor: OrganizationAct
       await tx.principalTransferLog.update({ where: { id }, data: { result: 'expired', message: '负责人交接提议已过期' } })
       throw new OrganizationMemberError(409, '负责人交接提议已过期', 'PRINCIPAL_TRANSFER_EXPIRED')
     }
-    const school = await tx.school.findUnique({ where: { id: organizationId }, select: { currentPrincipalMembershipId: true } })
-    if (!school || school.currentPrincipalMembershipId !== transfer.oldPrincipalMembershipId) {
+    const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { type: true } })
+    if (!organization) throw new OrganizationMemberError(409, '组织不存在', 'ORGANIZATION_NOT_FOUND')
+    const school = organization.type === 'school'
+      ? await tx.school.findUnique({ where: { id: organizationId }, select: { currentPrincipalMembershipId: true } })
+      : null
+    let ownerMembershipId: number | null = school?.currentPrincipalMembershipId ?? null
+    if (!school) {
+      const owners = await tx.organizationMembership.findMany({ where: { organizationId, memberRole: 'organization_admin', status: 'active' }, select: { id: true } })
+      if (owners.length !== 1) ownerMembershipId = null
+      else ownerMembershipId = owners[0].id
+    }
+    if (ownerMembershipId !== transfer.oldPrincipalMembershipId) {
       await tx.principalTransferLog.update({ where: { id }, data: { result: 'expired', message: '原负责人已发生变化' } })
       throw new OrganizationMemberError(409, '原负责人已发生变化，请重新发起交接', 'PRINCIPAL_TRANSFER_STALE')
     }
-    const target = await tx.organizationMembership.findFirst({ where: { id: membershipId, organizationId, status: 'active', memberRole: 'teacher' }, select: { id: true } })
-    if (!target || !transfer.oldPrincipalMembershipId) throw new OrganizationMemberError(409, '当前账号已不是可接任的有效教师', 'PRINCIPAL_TRANSFER_TARGET_INVALID')
-    await tx.organizationMembership.update({ where: { id: transfer.oldPrincipalMembershipId }, data: { memberRole: 'teacher' } })
-    await tx.organizationMembership.update({ where: { id: membershipId }, data: { memberRole: 'school_principal' } })
-    await syncOrganizationMembershipBaseRole(tx, transfer.oldPrincipalMembershipId, 'teacher', { source: 'principal_transfer', grantedBy: actor.userId })
-    await syncOrganizationMembershipBaseRole(tx, membershipId, 'school_principal', { source: 'principal_transfer', grantedBy: actor.userId })
-    await tx.school.update({ where: { id: organizationId }, data: { currentPrincipalMembershipId: membershipId } })
+    const target = await tx.organizationMembership.findFirst({
+      where: {
+        id: membershipId, organizationId, status: 'active',
+        memberRole: school ? 'teacher' : { in: ['teacher', 'organization_admin'] },
+      },
+      select: { id: true },
+    })
+    if (!target || !transfer.oldPrincipalMembershipId) throw new OrganizationMemberError(409, '当前账号已不是可接任的有效负责人', 'PRINCIPAL_TRANSFER_TARGET_INVALID')
+    const nextRole = school ? 'school_principal' : 'organization_admin'
+    const previousRole = school ? 'teacher' : 'teacher'
+    await tx.organizationMembership.update({ where: { id: transfer.oldPrincipalMembershipId }, data: { memberRole: previousRole } })
+    await tx.organizationMembership.update({ where: { id: membershipId }, data: { memberRole: nextRole } })
+    await syncOrganizationMembershipBaseRole(tx, transfer.oldPrincipalMembershipId, previousRole, { source: 'principal_transfer', grantedBy: actor.userId })
+    await syncOrganizationMembershipBaseRole(tx, membershipId, nextRole, { source: 'principal_transfer', grantedBy: actor.userId })
+    if (school) await tx.school.update({ where: { id: organizationId }, data: { currentPrincipalMembershipId: membershipId } })
     await tx.principalTransferLog.update({ where: { id }, data: { result: 'accepted', message: null } })
     await tx.organizationAuditLog.create({
       data: {
@@ -750,7 +787,7 @@ export async function acceptOrganizationPrincipalTransfer(actor: OrganizationAct
         action: 'principal_transfer_accepted',
         sourceType: 'principal_transfer',
         sourceId: String(id),
-        metadata: { oldPrincipalMembershipId: transfer.oldPrincipalMembershipId, newPrincipalMembershipId: membershipId },
+        metadata: { oldPrincipalMembershipId: transfer.oldPrincipalMembershipId, newPrincipalMembershipId: membershipId, organizationType: organization.type },
       },
     })
     return { principalMembershipId: membershipId, status: 'accepted' as const }
@@ -778,7 +815,6 @@ export async function declineOrganizationPrincipalTransfer(actor: OrganizationAc
   })
   return { declined: true as const }
 }
-
 export async function createOrganizationTeacher(actor: OrganizationActor, body: any) {
   const username = typeof body.username === 'string' ? body.username.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''

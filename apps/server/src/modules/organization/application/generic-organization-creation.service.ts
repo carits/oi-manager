@@ -19,7 +19,8 @@ export type GenericOrganizationCreationInput = {
   principalTitle?: string | null
   brandingOwnerUserId: number
   avatarFileId: number
-  logoFileId: number
+  logoFileId?: number | null
+  bannerFileId?: number | null
 }
 
 type ExistingPrincipal = { type: 'existing'; userId: number }
@@ -38,7 +39,7 @@ export async function createGenericOrganizationCore(
   const organization = await tx.organization.create({
     data: { name: input.name.trim(), type: input.organizationType, status: 'active', joinPolicy: 'invite_only', description: input.description || null },
   })
-  await attachNewOrganizationBranding(tx, organization.id, input.brandingOwnerUserId, input.avatarFileId, input.logoFileId)
+  await attachNewOrganizationBranding(tx, organization.id, input.brandingOwnerUserId, input.avatarFileId, input.logoFileId, input.bannerFileId)
   const userId = principal.type === 'new'
     ? (await tx.user.create({ data: { username: principal.username, passwordHash: principal.passwordHash, role: 'user' } })).id
     : principal.userId

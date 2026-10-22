@@ -37,6 +37,7 @@ export default function NewSchoolPage() {
     teacherTitle: '',
     avatarFileId: null as number | null,
     logoFileId: null as number | null,
+    bannerFileId: null as number | null,
   })
 
   // 验证账号格式（字母、数字、下划线）
@@ -109,7 +110,7 @@ export default function NewSchoolPage() {
       if (emailError) newErrors.contactEmail = emailError
     }
 
-    if (!formData.avatarFileId || !formData.logoFileId) newErrors.branding = '请上传组织头像和横向 LOGO'
+    if (!formData.avatarFileId || (!formData.logoFileId && !formData.bannerFileId)) newErrors.branding = '请上传组织头像，以及横向 LOGO 或横向横幅'
     if (formData.password.length < 8 || formData.password === formData.username) newErrors.password = '初始密码至少 8 位，且不能与账号相同'
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors)
@@ -126,7 +127,7 @@ export default function NewSchoolPage() {
         ...formData,
         region: region || null,
         password: formData.password,
-        avatarFileId: formData.avatarFileId!, logoFileId: formData.logoFileId!
+        avatarFileId: formData.avatarFileId!, ...(formData.logoFileId ? { logoFileId: formData.logoFileId } : {}), ...(formData.bannerFileId ? { bannerFileId: formData.bannerFileId } : {})
       })
       if (result.ok) {
         router.push('/admin/schools')
@@ -228,7 +229,7 @@ export default function NewSchoolPage() {
         </Section>
 
         <Section aria-label="学校品牌">
-          <OrganizationBrandingFields saveActionLabel="创建学校" avatarFileId={formData.avatarFileId} logoFileId={formData.logoFileId} onChange={(kind, fileId) => setFormData(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : 'logoFileId']: fileId }))} />
+          <OrganizationBrandingFields saveActionLabel="创建学校" enableBanner avatarFileId={formData.avatarFileId} logoFileId={formData.logoFileId} bannerFileId={formData.bannerFileId} onChange={(kind, fileId) => setFormData(current => ({ ...current, [kind === 'avatar' ? 'avatarFileId' : kind === 'logo' ? 'logoFileId' : 'bannerFileId']: fileId }))} />
           {errors.branding && <p role="alert" className={unifiedStyles.u12}>{errors.branding}</p>}
         </Section>
 

@@ -104,9 +104,13 @@ export async function createPlatformOrganization(body: any, actorUserId: number)
   const teacherName = trimmed(body, 'teacherName')
   const password = typeof body.password === 'string' ? body.password : ''
   const avatarFileId = Number(body.avatarFileId)
-  const logoFileId = Number(body.logoFileId)
+  const logoFileId = body.logoFileId === undefined || body.logoFileId === null || body.logoFileId === '' ? null : Number(body.logoFileId)
+  const bannerFileId = body.bannerFileId === undefined || body.bannerFileId === null || body.bannerFileId === '' ? null : Number(body.bannerFileId)
   if (!name || !username || !teacherName || password.length < 8 || password === username) badRequest('请填写学校、负责人信息和至少 8 位且不同于用户名的初始密码')
-  if (!Number.isSafeInteger(avatarFileId) || !Number.isSafeInteger(logoFileId) || avatarFileId <= 0 || logoFileId <= 0) badRequest('请上传组织头像和横向 LOGO')
+  if (!Number.isSafeInteger(avatarFileId) || avatarFileId <= 0 ||
+    (logoFileId !== null && (!Number.isSafeInteger(logoFileId) || logoFileId <= 0)) ||
+    (bannerFileId !== null && (!Number.isSafeInteger(bannerFileId) || bannerFileId <= 0)) ||
+    (logoFileId === null && bannerFileId === null)) badRequest('请上传组织头像，以及横向 LOGO 或横向横幅')
   if (await prisma.user.findUnique({ where: { username }, select: { id: true } })) conflict('用户名已存在')
 
   const passwordHash = await bcrypt.hash(password, 10)
@@ -119,7 +123,7 @@ export async function createPlatformOrganization(body: any, actorUserId: number)
         contactPerson: trimmed(body, 'contactPerson') || null, contactPhone: trimmed(body, 'contactPhone') || null,
         contactEmail: trimmed(body, 'contactEmail') || null, principalName: teacherName,
         principalTitle: trimmed(body, 'teacherTitle') || null,
-        brandingOwnerUserId: actorUserId, avatarFileId, logoFileId,
+        brandingOwnerUserId: actorUserId, avatarFileId, logoFileId, bannerFileId,
       }, { type: 'new', username, passwordHash })
       await tx.platformAuditLog.create({ data: {
         actorUserId: actorUserId || null, action: 'organization_created_directly', targetType: 'organization',

@@ -34,8 +34,14 @@ function validateInput(body: Record<string, unknown>) {
   const organizationType = body.organizationType === undefined ? 'school' : text(body.organizationType, 40)
   if (!['school', 'training_institution', 'coach_studio'].includes(organizationType)) fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', '组织类型无效')
   const avatarFileId = Number(body.avatarFileId)
-  const logoFileId = Number(body.logoFileId)
-  if (!Number.isSafeInteger(avatarFileId) || !Number.isSafeInteger(logoFileId) || avatarFileId <= 0 || logoFileId <= 0) fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', '请上传组织头像和横向 LOGO')
+  const logoFileId = body.logoFileId === undefined || body.logoFileId === null || body.logoFileId === '' ? null : Number(body.logoFileId)
+  const bannerFileId = body.bannerFileId === undefined || body.bannerFileId === null || body.bannerFileId === '' ? null : Number(body.bannerFileId)
+  if (!Number.isSafeInteger(avatarFileId) || avatarFileId <= 0 ||
+    (logoFileId !== null && (!Number.isSafeInteger(logoFileId) || logoFileId <= 0)) ||
+    (bannerFileId !== null && (!Number.isSafeInteger(bannerFileId) || bannerFileId <= 0)) ||
+    (logoFileId === null && bannerFileId === null)) {
+    fail(422, 'ORGANIZATION_CREATION_APPLICATION_INVALID', '请上传组织头像，以及横向 LOGO 或横向横幅')
+  }
   const name = text(body.name, 100)
   const shortName = text(body.shortName, 30) || null
   const schoolType = text(body.schoolType, 30) || null
@@ -63,14 +69,14 @@ function validateInput(body: Record<string, unknown>) {
   return {
     organizationType, name, nameKey: normalizeSchoolName(name), shortName, schoolType, schoolNature,
     region, educationSystem, educationFocus, focus, applicantRealName, applicantTitle, contactPerson, contactPhone, contactEmail,
-    avatarFileId, logoFileId, description, evidenceData: (evidenceNote || educationFocus || focus) ? { ...(evidenceNote ? { note: evidenceNote } : {}), ...(educationFocus ? { educationFocus } : {}), ...(focus ? { focus } : {}) } : Prisma.JsonNull,
+    avatarFileId, logoFileId, bannerFileId, description, evidenceData: (evidenceNote || educationFocus || focus) ? { ...(evidenceNote ? { note: evidenceNote } : {}), ...(educationFocus ? { educationFocus } : {}), ...(focus ? { focus } : {}) } : Prisma.JsonNull,
   }
 }
 
 function publicSelection() {
   return {
     id: true, organizationType: true, name: true, shortName: true, region: true, schoolType: true,
-    avatarFileId: true, logoFileId: true,
+    avatarFileId: true, logoFileId: true, bannerFileId: true,
     schoolNature: true, educationSystem: true, applicantRealName: true, applicantTitle: true,
     contactPerson: true, contactPhone: true, contactEmail: true, description: true, evidenceData: true,
     status: true, reviewedAt: true, decisionMessage: true, createdOrganizationId: true, createdAt: true, updatedAt: true,
@@ -108,7 +114,7 @@ export async function createOrganizationApplication(actor: CreationActor, body: 
       if (await tx.organizationCreationApplication.findFirst({ where: { applicantUserId: actor.userId, nameKey: input.nameKey, status: 'rejected', reviewedAt: { gte: since } }, select: { id: true } })) {
         fail(429, 'ORGANIZATION_CREATION_NAME_COOLDOWN', '该学校名称被拒绝后 24 小时内不能重复申请')
       }
-      await assertBrandingDrafts(tx, actor.userId, input.avatarFileId, input.logoFileId)
+      await assertBrandingDrafts(tx, actor.userId, input.avatarFileId, input.logoFileId, input.bannerFileId)
       const { educationFocus: _educationFocus, focus: _focus, ...applicationInput } = input
       const application = await tx.organizationCreationApplication.create({ data: { applicantUserId: actor.userId, ...applicationInput }, select: publicSelection() })
       await writePlatformAudit(tx, actor.userId, 'organization_creation_application_submitted', application.id, { nameKey: input.nameKey })
@@ -218,7 +224,7 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
           schoolNature: current.schoolNature, educationSystem: current.educationSystem,
           contactPerson: current.contactPerson, contactPhone: current.contactPhone, contactEmail: current.contactEmail,
           description: current.description, principalName: current.applicantRealName, principalTitle: current.applicantTitle,
-          brandingOwnerUserId: current.applicantUserId, avatarFileId: current.avatarFileId || 0, logoFileId: current.logoFileId || 0,
+          brandingOwnerUserId: current.applicantUserId, avatarFileId: current.avatarFileId || 0, logoFileId: current.logoFileId, bannerFileId: current.bannerFileId,
         }, { type: 'existing', userId: current.applicantUserId })
         : await createGenericOrganizationCore(tx, {
           organizationType: current.organizationType as 'training_institution' | 'coach_studio', name: current.name,
@@ -248,9 +254,9 @@ export async function decideOrganizationApplication(actor: CreationActor, id: nu
 
 async function retireApplicationDrafts(
   tx: Prisma.TransactionClient,
-  application: { applicantUserId: number; avatarFileId: number | null; logoFileId: number | null },
+  application: { applicantUserId: number; avatarFileId: number | null; logoFileId: number | null; bannerFileId?: number | null },
 ) {
-  const ids = [application.avatarFileId, application.logoFileId].filter((id): id is number => id !== null)
+  const ids = [application.avatarFileId, application.logoFileId, application.bannerFileId].filter((id): id is number => id !== null && id !== undefined)
   if (!ids.length) return
   await tx.file.updateMany({
     where: { id: { in: ids }, ownerType: 'organization_branding_draft', ownerId: String(application.applicantUserId), status: 'active' },
@@ -258,8 +264,8 @@ async function retireApplicationDrafts(
   })
 }
 
-async function recycleApplicationDraftFiles(application: { avatarFileId: number | null; logoFileId: number | null }) {
-  const ids = [application.avatarFileId, application.logoFileId].filter((id): id is number => id !== null)
+async function recycleApplicationDraftFiles(application: { avatarFileId: number | null; logoFileId: number | null; bannerFileId?: number | null }) {
+  const ids = [application.avatarFileId, application.logoFileId, application.bannerFileId].filter((id): id is number => id !== null && id !== undefined)
   const results = await Promise.allSettled(ids.map(id => fileService.softDelete(id)))
   if (results.some(result => result.status === 'rejected')) {
     logger.warn('organization_branding_draft_cleanup_failed', { action: 'organization_branding_cleanup', metadata: { fileIds: ids } })

@@ -96,6 +96,7 @@ export const OrganizationCreationApplicationSchema = z.object({
   applicantRealName: z.string().min(1),
   avatarFileId: NumericIdSchema.nullable().optional(),
   logoFileId: NumericIdSchema.nullable().optional(),
+  bannerFileId: NumericIdSchema.nullable().optional(),
   applicantTitle: z.string().nullable().optional(),
   contactPerson: z.string().nullable().optional(),
   contactPhone: z.string().nullable().optional(),
@@ -180,7 +181,7 @@ const PlatformPrincipalBodySchema = z.object({
 })
 
 const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
-  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
+  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema.optional(), bannerFileId: NumericIdSchema.optional(),
   username: z.string().trim().min(3).max(80), password: z.string().min(8).max(200),
   teacherName: z.string().trim().min(1).max(80), teacherTitle: z.string().max(80).optional(),
   schoolType: z.string().optional(), educationSystem: z.string().default('6-3-3'),
@@ -384,7 +385,12 @@ const CreationBodySchema = z.object({
   contactEmail: z.string().trim().max(160).optional(),
   description: z.string().trim().min(20).max(2000),
   evidenceNote: z.string().trim().max(2000).optional(),
-  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
+  avatarFileId: NumericIdSchema,
+  logoFileId: NumericIdSchema.optional(),
+  bannerFileId: NumericIdSchema.optional(),
+}).refine(value => value.logoFileId !== undefined || value.bannerFileId !== undefined, {
+  message: '请至少上传横向 LOGO 或横向横幅',
+  path: ['logoFileId'],
 })
 
 const PrincipalTransferItemSchema = z.object({

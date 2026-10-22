@@ -1006,6 +1006,7 @@ model File {
   BrandingBanner OrganizationBranding[] @relation("OrganizationBrandingBanner")
   CreationApplicationAvatar OrganizationCreationApplication[] @relation("CreationApplicationAvatar")
   CreationApplicationLogo   OrganizationCreationApplication[] @relation("CreationApplicationLogo")
+  CreationApplicationBanner OrganizationCreationApplication[] @relation("CreationApplicationBanner")
 
   @@index([category])
   @@index([md5Hash])
@@ -3043,6 +3044,7 @@ model OrganizationCreationApplication {
   applicantRealName     String
   avatarFileId          Int?
   logoFileId            Int?
+  bannerFileId          Int?
   applicantTitle        String?
   description           String        @db.Text
   evidenceData          Json?
@@ -3059,12 +3061,14 @@ model OrganizationCreationApplication {
   CreatedOrganization   Organization? @relation(fields: [createdOrganizationId], references: [id], onDelete: SetNull)
   AvatarFile            File?         @relation("CreationApplicationAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
   LogoFile              File?         @relation("CreationApplicationLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+  BannerFile            File?         @relation("CreationApplicationBanner", fields: [bannerFileId], references: [id], onDelete: Restrict)
 
   @@index([applicantUserId, status, createdAt])
   @@index([status, createdAt])
   @@index([nameKey, status])
   @@index([avatarFileId])
   @@index([logoFileId])
+  @@index([bannerFileId])
 }
 
 model PlatformAuditLog {

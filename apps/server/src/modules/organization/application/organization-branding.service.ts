@@ -81,23 +81,44 @@ async function assertBrandingDraftFiles(tx: Prisma.TransactionClient, userId: nu
   )) invalid('图片草稿不存在、已使用或不属于当前账号')
 }
 
-export async function assertBrandingDrafts(tx: Prisma.TransactionClient, userId: number, avatarFileId: number, logoFileId: number) {
-  if (avatarFileId === logoFileId) invalid('必须分别上传组织头像和横向 LOGO')
-  await assertBrandingDraftFiles(tx, userId, [avatarFileId, logoFileId])
+export async function assertBrandingDrafts(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  avatarFileId: number,
+  logoFileId?: number | null,
+  bannerFileId?: number | null,
+) {
+  const horizontalIds = [logoFileId, bannerFileId].filter((id): id is number => id !== undefined && id !== null)
+  if (!horizontalIds.length) invalid('请至少上传横向 LOGO 或横向横幅')
+  if (new Set([avatarFileId, ...horizontalIds]).size !== horizontalIds.length + 1) invalid('头像和横向品牌图不能使用同一张图片')
+  await assertBrandingDraftFiles(tx, userId, [avatarFileId, ...horizontalIds])
 }
 
 export async function attachNewOrganizationBranding(
-  tx: Prisma.TransactionClient, organizationId: number, ownerUserId: number, avatarFileId: number, logoFileId: number,
+  tx: Prisma.TransactionClient,
+  organizationId: number,
+  ownerUserId: number,
+  avatarFileId: number,
+  logoFileId?: number | null,
+  bannerFileId?: number | null,
 ) {
-  await assertBrandingDrafts(tx, ownerUserId, avatarFileId, logoFileId)
+  await assertBrandingDrafts(tx, ownerUserId, avatarFileId, logoFileId, bannerFileId)
+  const horizontalIds = [logoFileId, bannerFileId].filter((id): id is number => id !== undefined && id !== null)
   const branding = await tx.organizationBranding.create({
-    data: { organizationId, slug: `school-${organizationId}`, avatarFileId, logoFileId },
+    data: {
+      organizationId,
+      slug: 'school-' + organizationId,
+      avatarFileId,
+      ...(logoFileId === undefined || logoFileId === null ? {} : { logoFileId }),
+      ...(bannerFileId === undefined || bannerFileId === null ? {} : { bannerFileId }),
+      ...(logoFileId === undefined || logoFileId === null ? { displayMode: 'banner' } : {}),
+    },
   })
   const changed = await tx.file.updateMany({
-    where: { id: { in: [avatarFileId, logoFileId] }, ownerType: 'organization_branding_draft', ownerId: String(ownerUserId), status: 'active', isPublic: false },
+    where: { id: { in: [avatarFileId, ...horizontalIds] }, ownerType: 'organization_branding_draft', ownerId: String(ownerUserId), status: 'active', isPublic: false },
     data: { ownerType: 'organization', ownerId: String(organizationId), accessLevel: 'public', isPublic: true },
   })
-  if (changed.count !== 2) invalid('图片草稿已被其他操作使用')
+  if (changed.count !== horizontalIds.length + 1) invalid('图片草稿已被其他操作使用')
   return branding
 }
 
