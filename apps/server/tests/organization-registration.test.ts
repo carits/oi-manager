@@ -326,6 +326,28 @@ describe('组织接入与统一注册', () => {
     expect(await prisma.organizationMembership.count({ where: { userId: member.id, status: 'active' } })).toBe(2)
   })
 
+  it('一次性注册链接列表支持分页并返回准确总数', async () => {
+    const { token } = await school()
+    const created = await request(app).post('/api/organizations/42/registration-invitations')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+      .send({ memberRole: 'student', count: 30 })
+    expect(created.status).toBe(201)
+
+    const pageOne = await request(app).get('/api/organizations/42/registration-invitations?page=1&pageSize=20')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+    expect(pageOne.status).toBe(200)
+    expect(pageOne.body.data).toMatchObject({ page: 1, pageSize: 20, total: 30, totalPages: 2, hasMore: true })
+    expect(pageOne.body.data.invitations).toHaveLength(20)
+
+    const pageTwo = await request(app).get('/api/organizations/42/registration-invitations?page=2&pageSize=20')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+    expect(pageTwo.status).toBe(200)
+    expect(pageTwo.body.data).toMatchObject({ page: 2, pageSize: 20, total: 30, totalPages: 2, hasMore: false })
+    expect(pageTwo.body.data.invitations).toHaveLength(10)
+    expect(new Set(pageOne.body.data.invitations.map((item: { id: number }) => item.id)).size).toBe(20)
+    expect(new Set(pageTwo.body.data.invitations.map((item: { id: number }) => item.id)).size).toBe(10)
+  })
+
   it('普通教师只能签发归属自己的学生码，不能签发教师码', async () => {
     await school()
     const teacher = await prisma.user.create({ data: { username: 'registration_teacher', passwordHash: 'unused', role: 'user' } })
