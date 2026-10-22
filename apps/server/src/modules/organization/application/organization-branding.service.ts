@@ -45,7 +45,10 @@ export async function uploadBrandingDraft(userId: number, kind: BrandingImageKin
     const rotated = [5, 6, 7, 8].includes(metadata.orientation || 1)
     const width = rotated ? metadata.height || 0 : metadata.width || 0
     const height = rotated ? metadata.width || 0 : metadata.height || 0
-    if (width < 128 || height < 128 || width > 4096 || height > 4096) invalid('图片尺寸须在 128～4096 像素之间')
+    const minHeight = kind === 'avatar' ? 128 : 64
+    if (width < 128 || height < minHeight || width > 4096 || height > 4096) {
+      invalid(kind === 'avatar' ? '组织头像边长须至少 128 像素' : '横向品牌图宽度须至少 128、高度须至少 64 像素')
+    }
     const ratio = width / height
     if (kind === 'avatar' && (ratio < 0.8 || ratio > 1.25)) invalid('组织头像请使用接近正方形的图片')
     if ((kind === 'logo' || kind === 'banner') && (ratio < 1.8 || ratio > 8)) invalid('横向品牌图的宽高比须为 1.8～8')
