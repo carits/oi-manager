@@ -5,8 +5,11 @@ const organizationPath = (organizationId: string, path: string) => '/org/' + org
 
 export async function getOrganizationInbox(actor: OrganizationActor) {
   const organizationId = Number(actor.organizationId)
+  const canManageTeachers = actor.capabilities.has('membership.manage.teachers')
+  const pendingJoinWhere = { organizationId, status: 'pending' as const, ...(canManageTeachers ? {} : { requestedRole: 'student' as const }) }
+  const pendingInvitationWhere = { organizationId, status: 'pending' as const, ...(canManageTeachers ? {} : { memberRole: 'student' as const, invitedByMembershipId: Number(actor.organizationMembershipId) }) }
   const [pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount, teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount, teams, assignments, trainings, contests] = await Promise.all([
-    prisma.organizationJoinApplication.count({ where: { organizationId, status: 'pending' } }),
+    prisma.organizationJoinApplication.count({ where: pendingJoinWhere }),
     prisma.organizationMembership.count({
       where: {
         organizationId, status: 'active', memberRole: 'student',
@@ -14,7 +17,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
       },
     }),
     prisma.teamJoinRequest.count({ where: { status: 'pending', Team: { organizationId, scope: 'campus' } } }),
-    prisma.organizationInvitation.count({ where: { organizationId, status: 'pending' } }),
+    prisma.organizationInvitation.count({ where: pendingInvitationWhere }),
     prisma.team.count({ where: { organizationId, scope: 'campus' } }),
     prisma.teamMember.count({ where: { status: 'active', Team: { organizationId, scope: 'campus' } } }),
     prisma.assignment.count({ where: { organizationId, status: { in: ['DRAFT', 'OPEN', 'OVERDUE', 'REVIEWING'] as any } } }),
