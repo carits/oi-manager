@@ -1362,8 +1362,8 @@ describe('学员导入契约', () => {
     expect(() => parseContractBody(OrganizationContracts.learnerImportConfirm, { ...body, rows: Array.from({ length: 101 }, (_, index) => ({ rowKey: String(index), username: `student${index}`, name: `学生${index}`, enrollmentYear: null })) })).toThrowError(ApiContractError)
     const { response, json } = responseStub()
     sendContractData(response, OrganizationContracts.learnerImportPreview, {
-      items: [{ rowKey: '1', username: 'student1', status: 'ready', message: null }], total: 1,
+      items: [{ rowKey: '1', username: 'student1', name: '学生一', status: 'ready', message: null }], total: 1,
     })
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ data: { items: [{ rowKey: '1', username: 'student1', status: 'ready', message: null }], total: 1 } }))
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ data: { items: [{ rowKey: '1', username: 'student1', name: '学生一', status: 'ready', message: null }], total: 1 } }))
   })
 })

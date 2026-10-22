@@ -328,7 +328,7 @@ const OrganizationLearnerImportRowSchema = z.object({
 const OrganizationLearnerImportPreviewItemSchema = z.object({
   rowKey: z.string(), username: z.string(), name: z.string(),
   status: z.enum(['ready', 'already_member', 'needs_invitation', 'conflict']),
-  existingMembershipId: NumericIdSchema.nullable().optional(), message: z.string().optional(),
+  existingMembershipId: NumericIdSchema.nullable().optional(), message: z.string().nullable().optional(),
 })
 const OrganizationLearnerImportPreviewSchema = z.object({ items: z.array(OrganizationLearnerImportPreviewItemSchema), total: z.number().int().nonnegative() })
 const OrganizationLearnerImportConfirmSchema = z.object({
