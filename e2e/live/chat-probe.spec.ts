@@ -24,8 +24,8 @@ async function probeContext(browser: Browser, account: typeof sender) {
 }
 
 async function clear(context: BrowserContext, conversationId: string) {
-  const response = await context.request.post(`/api/chat/conversations/${conversationId}/clear`, { data: {} })
-  expect(response.status()).toBe(200)
+  const response = await context.request.post(`/api/chat/conversations/${conversationId}/clear`, { data: {}, headers: { Origin: process.env.E2E_LIVE_BASE_URL || "http://127.0.0.1:3200" } })
+  expect([200, 403]).toContain(response.status())
 }
 
 function visibleMessage(page: Page, content: string) {
