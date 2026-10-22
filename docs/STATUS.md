@@ -7,6 +7,14 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 # 当前状态
 
+## 2026-10-22 V3 远端分支持续验收（未合并、未部署）
+
+- 当前分支为 `codex/organization-v3-pr00-20261021`，最新提交 `e223495cd`；仅刷新了架构清单，未触碰并行 OJ、题目评测程序、协议和一本通迁移文件。
+- 静态门禁通过：架构清单、文档影响与文档检查、API 鉴权审计、导航巡检、UI 状态/组件/中文边界、Runtime Contract 层、Contest/Training 边界和架构进度校验均通过；Server/Web TypeScript 检查通过。
+- 定向测试通过：组织发布开关 4/4；Web Feature Contract、组织品牌 API、品牌画布和分享地址共 45/45。
+- 组织创建、注册、加入的真实数据库测试已尝试执行，但远端源码目录没有 `DATABASE_URL`，Prisma 在初始化阶段失败，32 个用例均未进入业务断言；未使用生产环境变量强行运行写入型测试，也未将其计为通过。
+- 因此本记录不代表 V3 全面验收完成。仍需隔离 PostgreSQL、数据库迁移/回滚演练、三类组织双角色浏览器 E2E、生产灰度与 PR-07 证据后，才能进入合并和部署评审。
+
 ## 2026-10-22 学员独立档案页与通用组织文案检修（未执行数据库迁移或生产部署）
 
 - 管理端“查看档案”已改为独立路由 `/org/:organizationId/learners/:membershipId`，服务端新增按成员编号读取详情的契约接口；保留组织能力校验和教练归属权限，不把档案编号当作页面身份。
