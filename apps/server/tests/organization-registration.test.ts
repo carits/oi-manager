@@ -52,6 +52,28 @@ async function accessibleCaptcha(agent: ReturnType<typeof request.agent>, purpos
 beforeEach(async () => { await resetSequences() })
 
 describe('组织接入与统一注册', () => {
+  it('培训机构没有 School 记录时仍可访问入口并完成学员注册', async () => {
+    const organizationId = 44
+    const slug = 'training-institution-44'
+    await prisma.organization.create({ data: { id: organizationId, name: '阶段训练机构', type: 'training_institution', status: 'active', joinPolicy: 'open' } })
+    await prisma.organizationInstitutionProfile.create({ data: { organizationId, shortName: '阶段训练', region: '湖南省/长沙市', educationFocus: '信息学竞赛', directoryStatus: 'verified' } })
+    await prisma.organizationBranding.create({ data: { organizationId, slug } })
+
+    const entry = await request(app).get('/api/public/organization-entries/' + slug)
+    expect(entry.status).toBe(200)
+    expect(entry.body.data).toMatchObject({ organizationId, organizationType: 'training_institution', slug, name: '阶段训练机构', joinPolicy: 'open' })
+    expect(await prisma.school.findUnique({ where: { id: organizationId } })).toBeNull()
+
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const registered = await agent.post('/api/auth/register').send({
+      username: 'training_learner', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'open', realName: '机构学员', requestedRole: 'student' } },
+    })
+    expect(registered.status).toBe(200)
+    expect(await prisma.organizationMembership.count({ where: { organizationId, userId: registered.body.data.userId, status: 'active' } })).toBe(1)
+  })
+
   it('公开学校入口只使用正式路径并返回学校品牌与加入策略', async () => {
     await school()
     const entry = await request(app).get('/api/public/organization-entries/' + slug)
