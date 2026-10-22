@@ -1,3 +1,9 @@
+## 2026-10-23 组织档案与账号凭据隔离回归
+
+- 增加组织学员档案安全回归：向档案更新接口伪造 password、账号状态和 sessionVersion 时，Runtime Contract 直接返回 422；用户 passwordHash、sessionVersion、全局 status 以及组织档案均保持不变。
+- 在远端隔离 PostgreSQL schema org_member_test 上运行 organization-member-v3.test.ts，4/4 通过；验证组织隔离、档案 expectedVersion 冲突、凭据字段拒绝、归档与恢复。测试 schema 已删除，未修改生产数据库。
+- 该证据只覆盖 S16 和学员档案切片，不代表全量 S01-S40、数据库迁移重基线或生产灰度验收完成。
+
 ## 2026-10-23 组织 V3 导航人机验收断言收口
 
 - 组织工作区顶栏现在使用当前组织品牌；个人工作区继续使用平台品牌。为避免把组织品牌误判为平台 Logo，AppShell 增加 data-brand-scope 稳定标识，验收按品牌作用域检查，不改变实际展示。
@@ -232,7 +238,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 | 数据 | PostgreSQL；生产变更只使用版本化 Prisma migration |
 | HTTPS | TLS、HTTP 强制跳转和 HSTS 已生效；Secure Cookie 与 CSP 仍待完成，机器证据为 3/5 |
 
-具体启停���日志、备份和故障处理见 [运行手册](operations/RUNBOOK.md)；本文件不复制易过期的进程
+具体启停�����日志、备份和故障处理见 [运行手册](operations/RUNBOOK.md)；本文件不复制易过期的进程
 PID、当前蓝绿槽或统计数量。
 
 ## 当前主要架构

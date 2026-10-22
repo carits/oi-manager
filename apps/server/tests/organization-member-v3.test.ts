@@ -70,6 +70,21 @@ describe('组织学员详情与档案并发控制', () => {
     expect(stale.body.code).toBe('LEARNER_PROFILE_VERSION_CONFLICT')
     expect((await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId } })).name).toBe('版本更新后的学员')
   })
+  it('组织档案更新不会修改跨组织账号凭据或全局状态', async () => {
+    const principalToken = tokenFor(await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.school.organizationId } }))
+    const target = await prisma.user.findUniqueOrThrow({ where: { id: studentA.user.id }, select: { passwordHash: true, sessionVersion: true, status: true } })
+    const profileId = studentA.organization!.studentProfileId!
+    const response = await request(app)
+      .put('/api/organizations/' + schoolA.school.organizationId + '/members/students/' + profileId)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ name: '仅修改组织档案', password: '不应被接受', status: 'disabled', sessionVersion: 99 })
+    expect(response.status).toBe(422)
+    const persisted = await prisma.user.findUniqueOrThrow({ where: { id: studentA.user.id }, select: { passwordHash: true, sessionVersion: true, status: true } })
+    expect(persisted).toEqual(target)
+    expect((await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId } })).name).toBe('Test student')
+  })
+
   it('归档与恢复同时维护成员状态和档案状态，并保留分离语义', async () => {
     const principalToken = tokenFor(await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.school.organizationId } }))
     const profileId = studentA.organization!.studentProfileId!
