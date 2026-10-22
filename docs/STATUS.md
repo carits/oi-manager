@@ -12,7 +12,8 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 提交 f4582f4c9 修复一次性注册链接列表静默截断；测试提交 cfbcdffe2 补充分页回归；提交 04c2805f6 补充团队列表截断边界提示：新增统一分页查询参数与响应元数据（page、pageSize、total、totalPages、hasMore），服务端按权限过滤后使用 count/skip/take，组织管理端增加“加载更多”。
 - 组织工作台保留最近事项摘要，但同时返回作业、训练和比赛总数及 taskHasMore；教师端显示“总数量 + 当前展示最近事项”，不再把前 8 条误报为完整列表。
 - 修复培训机构/教练工作室仅有横向横幅时审批传入 logoFileId=0 的问题，改为保留空值并沿用横幅草稿。
-- 验证：组织注册/创建 Server 测试 2 个文件 23/23 通过；Server TypeScript 检查通过；Web Next.js 生产构建通过（仅既有 lint 警告）。git diff --cached --check 通过。
+- 修复后重新验证：组织注册/创建 Server 测试 2 个文件 25/25 通过（使用远端独立 TEST_DATABASE_URL）；Server TypeScript 检查通过；Web Next.js 生产构建通过（仅既有 lint 警告）。git diff --check 通过。
+- 最新代码提交为 5ce9ae65e；本轮没有数据库迁移、生产数据修改、main 合并或部署。
 - Web 既有 human-ux-productization.test.ts 当前仍有 6 项旧源码断言失败、17 项通过；失败集中在此前已漂移的组织工作台/组织列表源码断言，本次未改写无关测试。标准 Playwright 仍未执行（依赖隔离运行时准备与 pnpm 锁文件环境）。
 - 本轮未执行 Prisma 迁移、生产数据修改、main 合并或部署；并行 OJ/题目/一本通改动仍保持未暂存。
 
