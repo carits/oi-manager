@@ -9,11 +9,13 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 ## 2026-10-22 V3 远端分支持续验收（未合并、未部署）
 
-- 当前分支为 codex/organization-v3-pr00-20261021，最新提交 ff6a918d0；并行 OJ、题目评测程序、协议和一本通迁移文件保持未暂存，未被本轮提交触碰。
+- 当前分支为 codex/organization-v3-pr00-20261021，最新提交 dc180fda4；并行 OJ、题目评测程序、协议和一本通迁移文件保持未暂存，未被本轮提交触碰。
 - 静态门禁通过：架构清单、文档影响与文档检查、API 鉴权审计、导航巡检、UI 状态/组件/中文边界、Runtime Contract 层、Contest/Training 边界和架构进度校验均通过；Server/Web TypeScript 检查通过。
 - 定向测试通过：组织发布开关 4/4；Web Feature Contract、组织品牌 API、品牌画布和分享地址共 45/45。
 - 为隔离数据库测试，已使用远端服务环境中的独立 TEST_DATABASE_URL 检查 Prisma 差异，并仅在测试 schema 补齐当前 schema 缺失的 OrganizationCreationApplication.bannerFileId 字段、索引和外键；未修改生产数据库、未执行生产迁移。补丁应用后测试数据库结构可继续用于验收。
 - 组织核心真实数据库测试使用 APP_ENV=test、COOKIE_SECURE=false、CSRF_REQUIRE_ORIGIN=false 的测试隔离设置，并以串行方式通过 32/32：组织创建 8/8、组织加入 9/9、组织注册 15/15。生产环境的安全 Cookie 与 CSRF 要求未放宽。
+- 补充组织权限与隔离回归通过 40/40：组织创建、加入、注册、发布开关、平台组织访问和团队导入 6 个测试文件全部通过。
+- Server tsc --noEmit 与 Web Next.js 生产构建通过；构建使用仓库现有二进制直接执行，远端 pnpm 包装命令因本地锁文件设置兼容性检查被阻断，未把该阻断误报为代码构建失败。构建仅保留已有 Hook 依赖和图片组件警告。
 - 因此本记录仍不代表 V3 全面验收完成。尚需完整数据库迁移/回滚演练、三类组织双角色浏览器 E2E、PR-07 生产灰度/告警/回滚证据后，才能进入合并和部署评审；当前不执行 main 合并、生产迁移或部署。
 
 ## 2026-10-22 学员独立档案页与通用组织文案检修（未执行数据库迁移或生产部署）
