@@ -70,4 +70,23 @@ describe('组织学员详情与档案并发控制', () => {
     expect(stale.body.code).toBe('LEARNER_PROFILE_VERSION_CONFLICT')
     expect((await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId } })).name).toBe('版本更新后的学员')
   })
+  it('归档与恢复同时维护成员状态和档案状态，并保留分离语义', async () => {
+    const principalToken = tokenFor(await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.school.organizationId } }))
+    const profileId = studentA.organization!.studentProfileId!
+    const membershipId = studentA.organization!.membershipId
+    const archive = await request(app).delete('/api/organizations/' + schoolA.school.organizationId + '/members/students/' + profileId).set('Cookie', 'oi_session=' + principalToken).set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(archive.status).toBe(200)
+    expect(archive.body.data.archived).toBe(true)
+    const archived = await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId }, include: { Membership: true } })
+    expect(archived.status).toBe('archived')
+    expect(archived.Membership.status).toBe('archived')
+    const restore = await request(app).post('/api/organizations/' + schoolA.school.organizationId + '/members/students/' + profileId + '/restore').set('Cookie', 'oi_session=' + principalToken).set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(restore.status).toBe(200)
+    expect(restore.body.data.restored).toBe(true)
+    const restored = await prisma.organizationStudentProfile.findUniqueOrThrow({ where: { id: profileId }, include: { Membership: true } })
+    expect(restored.status).toBe('active')
+    expect(restored.Membership.id).toBe(membershipId)
+    expect(restored.Membership.status).toBe('active')
+  })
+
 })
