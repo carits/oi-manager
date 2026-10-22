@@ -47,7 +47,7 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
     setLoading(true)
     setListError('')
     try {
-      const response = await getOrganizationJoinApplications(organizationId, { status: applicationStatus === 'all' ? undefined : applicationStatus, page, pageSize: applicationPageSize })
+      const response = await getOrganizationJoinApplications(organizationId, { status: applicationStatus, page, pageSize: applicationPageSize })
       setItems(response.items)
       setApplicationPage(response.page)
       setApplicationTotal(response.total)

@@ -97,10 +97,18 @@ describe('human UX productization contract', () => {
     expect(switcher).toContain('void openSwitcher()')
   })
 
+  it('passes the all-history selection through the organization application API', () => {
+    const api = read('../features/organization-account/api/organizationAccountApi.ts')
+    const ui = read('../features/organization-account/ui/OrganizationJoinManagement.tsx')
+    expect(api).toContain("if (query.status === 'all')")
+    expect(api).toContain("params.set('status', query.status || 'pending')")
+    expect(ui).toContain("status: applicationStatus")
+  })
+
   it('lets organization managers inspect historical join applications without losing pending work', () => {
     const source = read('../features/organization-account/ui/OrganizationJoinManagement.tsx')
     expect(source).toContain("const [applicationStatus, setApplicationStatus]")
-    expect(source).toContain("status: applicationStatus === 'all' ? undefined : applicationStatus")
+    expect(source).toContain('status: applicationStatus')
     expect(source).toContain('暂无符合条件的历史申请')
     expect(source).toContain('<option value="approved">已通过</option>')
     expect(source).toContain('<option value="rejected">已拒绝</option>')
@@ -340,7 +348,7 @@ describe('human UX productization contract', () => {
     const source = read('../features/organization-account/ui/OrganizationJoinManagement.tsx')
     expect(source).toContain('selectApplication(linkedApplication)')
     const organizationApi = read('../features/organization-account/api/organizationAccountApi.ts')
-    expect(organizationApi).toContain("status: query.status || 'pending'")
+    expect(organizationApi).toContain("params.set('status', query.status || 'pending')")
     expect(organizationApi).toContain('pageSize: String(query.pageSize || 20)')
     expect(source).toContain('没有将读取失败显示成“暂无申请”')
     expect(source).toContain('没有将读取失败显示成“暂无邀请”')

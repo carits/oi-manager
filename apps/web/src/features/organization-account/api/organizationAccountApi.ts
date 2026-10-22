@@ -18,7 +18,12 @@ export const respondOrganizationInvitation = (id: string | number, action: 'acce
 export const createOrganizationApplication = (body: EndpointBody<typeof OrganizationContracts.createOrganizationApplication>, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.createOrganizationApplication, '/api/organization-creation-applications', body, { headers: { 'Idempotency-Key': idempotencyKey } })
 export const cancelOrganizationApplication = (id: string, idempotencyKey: string) => accountClient.mutateContract(OrganizationContracts.cancelOrganizationApplication, `/api/organization-creation-applications/${encoded(id)}/cancel`, {}, { headers: { 'Idempotency-Key': idempotencyKey } })
 export const getOrganizationJoinApplications = (organizationId: string, query: { page?: number; pageSize?: number; status?: string; role?: string; q?: string } = {}) => {
-  const params = new URLSearchParams({ status: query.status || 'pending', page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
+  const params = new URLSearchParams({ page: String(query.page || 1), pageSize: String(query.pageSize || 20) })
+  if (query.status === 'all') {
+    // “全部”必须省略状态参数，交给服务端返回全部历史记录。
+  } else {
+    params.set('status', query.status || 'pending')
+  }
   if (query.role) params.set('role', query.role)
   if (query.q) params.set('q', query.q)
   return apiClient.queryContract(OrganizationContracts.managedJoinApplications, '/api/organizations/' + encoded(organizationId) + '/join-applications?' + params.toString())
