@@ -188,6 +188,7 @@ WorkspaceSwitcher 只在用户主动打开切换器时懒加载组织列表；�
 - 教练成员必须属于同一组织且为有效教师/负责人/组织管理员；学员成员必须是同一组织内有效学生。
 - 结束关系必须填写原因；结束后不删除学员进度、提交或训练记录。
 - 读取路径为 `/api/organizations/:organizationId/members/learners/:membershipId/coaches`；新增和结束分别使用同路径的 `POST` 与 `DELETE`。浏览器只能通过组织 Feature API 调用这些契约。
+- 学员详情页使用 `/org/:organizationId/learners/:membershipId`，服务端通过 `/api/organizations/:organizationId/members/learners/:membershipId/detail` 按成员编号读取，避免把档案编号暴露为页面身份。
 
 这套关系只表达“谁负责这名学员”，不自动授予跨组织权限；业务数据访问仍由组织 Capability 和资源范围共同决定。
 

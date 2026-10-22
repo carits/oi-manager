@@ -10,6 +10,7 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/api/organizations/:organizationId/members/students/:profileId/detail` | 按当前组织与教练归属读取学员档案、标签、备注及教练归属历史 |
+| `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/detail` | 按成员编号读取学员独立档案页所需资料；继续执行组织权限与教练归属校验 |
 | `POST` | `/api/organizations/:organizationId/members/students/import/preview` | 预览已有平台账号的批量导入，逐行返回可加入、已存在、需邀请或冲突 |
 | `POST` | `/api/organizations/:organizationId/members/students/import/confirm` | 在组织事务锁内确认导入；不创建未知账号、不覆盖已有成员 |
 | `POST` | `/api/organizations/:organizationId/members/students/:profileId/restore` | 恢复原学员 Membership 与资料，写入组织审计 |
