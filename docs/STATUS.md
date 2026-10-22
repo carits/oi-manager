@@ -7,6 +7,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 ## 当前状态
 
+## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
+
+- 完整组织集合 9 个测试文件全部通过，共 91/91，覆盖组织创建、注册、品牌分享地址、申请/一键审批/邀请、成员隔离、档案并发、归档恢复、负责人交接、灰度开关、平台权限和团队导入。
+- 测试在远端专用 oi_manager_test 的临时 schema v3_org_full_20261023 上执行，测试结束后已删除；未触碰生产数据库。
+- 全新 schema 历史迁移仍被 20260429_rename_to_id_v2 的旧 userId 列假设阻断；浏览器双角色 E2E、生产迁移/回滚和 PR-07 灰度告警尚未完成。
+
 ## 2026-10-23 V3 组织回归隔离 schema 验证（未合并、未部署）
 
 - 在远端专用测试数据库 oi_manager_test 中克隆出临时 schema v3_org_verify_20261023，未触碰生产数据库；测试结束后已删除临时 schema。
