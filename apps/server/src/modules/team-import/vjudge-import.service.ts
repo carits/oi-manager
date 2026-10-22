@@ -376,7 +376,7 @@ export class VjudgeImportService {
             const newUser = await tx.user.create({ data: { username: systemUsername, passwordHash, role: "user", status: "active" } })
             const membership = await tx.organizationMembership.create({ data: { organizationId, userId: newUser.id, memberRole: "student", relationType: "enrolled", status: "active", joinedAt: new Date() } })
             await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: String(teacherId) })
-            const headTeacher = await tx.organizationMembership.findFirst({ where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal"] } }, select: { id: true } })
+            const headTeacher = await tx.organizationMembership.findFirst({ where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal", "organization_admin"] } }, select: { id: true } })
             const profile = await tx.organizationStudentProfile.create({ data: { membershipId: membership.id, name: studentName, gender: member.gender || null, enrollmentYear: member.enrollmentYear || null, headTeacherMembershipId: headTeacher?.id || null } })
             return { id: newUser.id, profileId: profile.id }
           })

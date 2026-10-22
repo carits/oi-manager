@@ -18,7 +18,7 @@ import { parseContractBody, sendContractData } from '../../lib/api-contract'
 export const teamInvitationsRouter = Router()
 
 function isOrganizationTeacherIdentity(user: { organizationRole?: string }) {
-  return user.organizationRole === 'teacher' || user.organizationRole === 'school_principal'
+  return user.organizationRole === 'teacher' || user.organizationRole === 'school_principal' || user.organizationRole === 'organization_admin'
 }
 
 // ==================== 邀请列表 ====================

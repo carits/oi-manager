@@ -60,7 +60,7 @@ export async function listProblemListShareCandidates(user: AuthUser, id: number,
   const where: any = {
     organizationId: list.organizationId,
     status: 'active',
-    memberRole: type === 'teacher' ? { in: ['teacher', 'school_principal'] } : 'student',
+    memberRole: type === 'teacher' ? { in: ['teacher', 'school_principal', 'organization_admin'] } : 'student',
     userId: { notIn: [...excluded].map(Number) },
   }
   if (keyword) {
@@ -111,7 +111,7 @@ export async function upsertProblemListShare(user: AuthUser, id: number, body: a
     const member = await prisma.organizationMembership.findFirst({
       where: {
         organizationId: list.organizationId!, userId: Number(targetId), status: 'active',
-        memberRole: targetType === 'teacher' ? { in: ['teacher', 'school_principal'] } : 'student',
+        memberRole: targetType === 'teacher' ? { in: ['teacher', 'school_principal', 'organization_admin'] } : 'student',
       },
       select: { id: true },
     })

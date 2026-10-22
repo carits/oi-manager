@@ -598,7 +598,7 @@ export class TeamService {
             where: { organizationId: team.organizationId, userId: foundUser.id, status: 'active' },
             select: { memberRole: true }
           }) : null
-          if (!membership || !['student', 'teacher', 'school_principal'].includes(membership.memberRole)) {
+          if (!membership || !['student', 'teacher', 'school_principal', 'organization_admin'].includes(membership.memberRole)) {
             result.notFound.push(trimmedUsername)
             continue
           }
@@ -621,7 +621,7 @@ export class TeamService {
 
       const memberUser = await this.repo.findUser(memberId)
       const campusMembership = team.scope === 'campus' && team.organizationId ? await prisma.organizationMembership.findFirst({
-        where: { organizationId: team.organizationId, userId: memberId, status: 'active', memberRole: memberType === 'student' ? 'student' : { in: ['teacher', 'school_principal'] } },
+        where: { organizationId: team.organizationId, userId: memberId, status: 'active', memberRole: memberType === 'student' ? 'student' : { in: ['teacher', 'school_principal', 'organization_admin'] } },
         select: { id: true }
       }) : null
       if (!memberUser || (team.scope === 'campus' && !campusMembership)) {
@@ -726,7 +726,7 @@ export class TeamService {
         ? team.scope === 'personal'
         : memberType === 'student'
           ? membershipRole === 'student'
-          : membershipRole === 'teacher' || membershipRole === 'school_principal'
+          : membershipRole === 'teacher' || membershipRole === 'school_principal' || membershipRole === 'organization_admin'
       if (!memberUser || (team.scope === 'campus' && !memberTypeMatches)) {
         result.notSameSchool.push(memberId)
         continue
@@ -845,7 +845,7 @@ export class TeamService {
       const newOwnerUser = await tx.user.findFirst({
         where: currentTeam.scope === 'personal'
           ? { id: dto.newOwnerId, status: 'active', PersonalProfile: { isNot: null } }
-          : { id: dto.newOwnerId, status: 'active', OrganizationMembership: { some: { organizationId: currentTeam.organizationId!, status: 'active', memberRole: dto.newOwnerType === 'student' ? 'student' : { in: ['teacher', 'school_principal'] } } } },
+          : { id: dto.newOwnerId, status: 'active', OrganizationMembership: { some: { organizationId: currentTeam.organizationId!, status: 'active', memberRole: dto.newOwnerType === 'student' ? 'student' : { in: ['teacher', 'school_principal', 'organization_admin'] } } } },
         select: { id: true }
       })
       if (!newOwnerUser) throw new Error(currentTeam.scope === 'campus' ? 'NEW_OWNER_NOT_SAME_ORGANIZATION' : 'NEW_OWNER_NOT_FOUND')
