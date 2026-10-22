@@ -9,7 +9,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 ## 2026-10-22 V3 组织工作台与一次性注册链接分页收口（未合并、未部署）
 
-- 提交 f4582f4c9 修复一次性注册链接列表静默截断；测试提交 cfbcdffe2 补充分页回归：新增统一分页查询参数与响应元数据（page、pageSize、total、totalPages、hasMore），服务端按权限过滤后使用 count/skip/take，组织管理端增加“加载更多”。
+- 提交 f4582f4c9 修复一次性注册链接列表静默截断；测试提交 cfbcdffe2 补充分页回归；提交 04c2805f6 补充团队列表截断边界提示：新增统一分页查询参数与响应元数据（page、pageSize、total、totalPages、hasMore），服务端按权限过滤后使用 count/skip/take，组织管理端增加“加载更多”。
 - 组织工作台保留最近事项摘要，但同时返回作业、训练和比赛总数及 taskHasMore；教师端显示“总数量 + 当前展示最近事项”，不再把前 8 条误报为完整列表。
 - 修复培训机构/教练工作室仅有横向横幅时审批传入 logoFileId=0 的问题，改为保留空值并沿用横幅草稿。
 - 验证：组织注册/创建 Server 测试 2 个文件 23/23 通过；Server TypeScript 检查通过；Web Next.js 生产构建通过（仅既有 lint 警告）。git diff --cached --check 通过。
