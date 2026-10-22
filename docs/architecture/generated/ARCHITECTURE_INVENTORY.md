@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 531 |
+| Referenced environment keys | 532 |
 
 ## HTTP 适配器归属
 
@@ -763,6 +763,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPS_BACKGROUND_STATE_ROOT`
 - `OPS_JUDGE_CONTROL_SOCKET`
 - `OPS_RUNTIME_INSTANCE`
+- `ORGANIZATION_V3_ROLLOUT`
 - `OTHER_KEY`
 - `OUTPUT`
 - `PASSWORD_OPERATION_MAX`
