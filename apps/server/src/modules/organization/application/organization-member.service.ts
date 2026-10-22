@@ -545,7 +545,22 @@ export async function getOrganizationLearnerDetail(actor: OrganizationActor, pro
     include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true }, }, Organization: { select: { type: true } } } } },
   })
   if (!profile) notFound('学生档案不存在')
-  const assignmentPage = await listLearnerCoachAssignments(actor, profile.membershipId)
+  const [assignmentPage, teamCount, assignmentCount, trainingCount, submissionCount, auditEvents] = await Promise.all([
+    listLearnerCoachAssignments(actor, profile.membershipId),
+    prisma.teamMember.count({ where: { userId: profile.Membership.userId, status: 'active', Team: { organizationId: numericId(actor.organizationId, '组织') } } }),
+    prisma.assignmentRecipient.count({ where: { userId: profile.Membership.userId, Assignment: { organizationId: numericId(actor.organizationId, '组织') } } }),
+    prisma.trainingSessionParticipant.count({ where: { userId: profile.Membership.userId, Session: { organizationId: numericId(actor.organizationId, '组织') } } }),
+    prisma.submission.count({ where: { userId: profile.Membership.userId, organizationId: numericId(actor.organizationId, '组织') } }),
+    prisma.organizationAuditLog.findMany({
+      where: { organizationId: numericId(actor.organizationId, '组织'), OR: [
+        { targetUserId: String(profile.Membership.userId) },
+        { sourceId: String(profile.id) },
+        { sourceId: String(profile.membershipId) },
+      ] },
+      orderBy: { createdAt: 'desc' }, take: 20,
+      select: { id: true, action: true, sourceType: true, createdAt: true },
+    }),
+  ])
   let tags: string[] = []
   if (profile.tags) {
     try { const parsed = JSON.parse(profile.tags); if (Array.isArray(parsed)) tags = parsed.filter((item): item is string => typeof item === 'string') } catch { tags = [] }
@@ -557,6 +572,7 @@ export async function getOrganizationLearnerDetail(actor: OrganizationActor, pro
     headTeacherMembershipId: profile.headTeacherMembershipId, coachAssignmentVersion: profile.coachAssignmentVersion,
     headTeacher: null, user: profile.Membership.User, organizationType: profile.Membership.Organization.type,
     targetContest: profile.targetContest, tags, notes: profile.notes, assignments: assignmentPage.items,
+    summary: { teamCount, assignmentCount, trainingCount, submissionCount, auditEvents: auditEvents.map(item => ({ ...item, createdAt: item.createdAt.toISOString() })) },
   }
 }
 

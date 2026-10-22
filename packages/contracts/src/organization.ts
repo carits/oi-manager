@@ -295,6 +295,11 @@ export type OrganizationLearnerCoachAssignment = z.infer<typeof OrganizationLear
 const OrganizationLearnerDetailSchema = OrganizationStudentSchema.extend({
   organizationType: z.string().min(1), targetContest: NullableTextSchema, tags: z.array(z.string()), notes: NullableTextSchema,
   assignments: z.array(OrganizationLearnerCoachAssignmentSchema),
+  summary: z.object({
+    teamCount: z.number().int().nonnegative(), assignmentCount: z.number().int().nonnegative(),
+    trainingCount: z.number().int().nonnegative(), submissionCount: z.number().int().nonnegative(),
+    auditEvents: z.array(z.object({ id: NumericIdSchema, action: z.string(), sourceType: NullableTextSchema, createdAt: DateTimeWireSchema })),
+  }),
 })
 const OrganizationLearnerCoachAssignmentPageSchema = z.object({
   items: z.array(OrganizationLearnerCoachAssignmentSchema),

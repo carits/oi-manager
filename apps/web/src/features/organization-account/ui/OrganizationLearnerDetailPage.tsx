@@ -86,6 +86,14 @@ export default function OrganizationLearnerDetailPage() {
             <h2 id="learner-coaches"><UsersRound size={18} aria-hidden="true" />教练归属</h2>
             {detail.assignments.length ? <ul className={styles.assignmentList}>{detail.assignments.map(item => <li key={item.id}><span>{item.coach?.name || '未知教练'}</span><span>{assignmentLabels[item.assignmentType] || '协作教练'} · {item.status === 'active' ? '有效' : '已结束'}</span></li>)}</ul> : <p className={styles.muted}>暂未分配教练</p>}
           </section>
+          <section className={styles.card} aria-labelledby="learner-activity">
+            <h2 id="learner-activity">教学与活动</h2>
+            <div className={styles.metricRow}><div><strong>{detail.summary.teamCount}</strong><span>有效团队</span></div><div><strong>{detail.summary.assignmentCount}</strong><span>作业记录</span></div><div><strong>{detail.summary.trainingCount}</strong><span>训练记录</span></div><div><strong>{detail.summary.submissionCount}</strong><span>组织内提交</span></div></div>
+          </section>
+          <section className={styles.card} aria-labelledby="learner-audit">
+            <h2 id="learner-audit">操作记录</h2>
+            {detail.summary.auditEvents.length ? <ul className={styles.auditList}>{detail.summary.auditEvents.map(item => <li key={item.id}><span>{item.action}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('zh-CN')}</time></li>)}</ul> : <p className={styles.muted}>暂无相关操作记录</p>}
+          </section>
         </div>
         </>
       )}
