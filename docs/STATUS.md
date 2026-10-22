@@ -7,6 +7,13 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 
 ## 当前状态
 
+## 2026-10-23 V3 组织回归隔离 schema 验证（未合并、未部署）
+
+- 在远端专用测试数据库 oi_manager_test 中克隆出临时 schema v3_org_verify_20261023，未触碰生产数据库；测试结束后已删除临时 schema。
+- 组织相关回归 4 个测试文件全部通过，共 58/58：api-contract-layer.test.ts 41/41、organization-join.test.ts 10/10、organization-member-v3.test.ts 3/3、principal-transfer-v3.test.ts 4/4。覆盖申请/一键审批、邀请接受、组织隔离、学员档案并发、归档恢复、负责人交接与过期/冲突处理。
+- 之前默认测试凭据导致的初始化失败已确认不是代码失败；改用配置文件中的独立测试库并显式设置 DATABASE_URL/TEST_DATABASE_URL 后完成回归。
+- 全新 schema 执行历史 Prisma 迁移仍在 20260429_rename_to_id_v2 因旧列假设（userId 不存在）阻断；该历史迁移问题未在本轮修改，未执行生产迁移。
+- 当前仍未完成浏览器双角色 E2E、生产迁移/回滚和 PR-07 灰度告警；本分支不执行 main 合并或部署。
 ## 2026-10-23 V3 组织申请全部历史筛选回归（未合并、未部署）
 
 - 修正“全部”筛选的请求边界：前端不再把全部状态转换为默认待处理，服务端收到省略状态参数后返回全部申请历史；待处理、已通过、已拒绝、已撤回仍分别查询。
