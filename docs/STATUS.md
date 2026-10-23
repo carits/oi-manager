@@ -5,6 +5,10 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 合并前演练
+
+- 在不改变主工作树的临时 worktree 中执行 `git merge --no-commit --no-ff origin/main`，结果为 `Already up to date`；`origin/main` 是当前 V3 分支祖先，未发现合并冲突。
+- 该操作仅为合并演练，没有修改 `main`、没有合并远端分支、没有部署；当前工作树并行 OJ/Judge/题目脏改动仍保持原样。
 ## 2026-10-23 V3 组织 Server 最终回归套件
 
 - 在远端临时 PostgreSQL schema `org_v3_final_20261023` 使用当前分支运行 9 个组织 V3 测试文件，共 97/97 通过；覆盖 API Contract、组织创建、注册/邀请/审批、一键审批、成员与教练归属、灰度开关、平台组织访问、团队导入和负责人交接。
