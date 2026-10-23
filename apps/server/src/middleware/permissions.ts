@@ -46,7 +46,7 @@ async function findTeacherProfile(req: AuthRequest, profileId: string) {
   return prisma.organizationTeacherProfile.findFirst({
     where: {
       id: profileId,
-      Membership: { organizationId: req.user.organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal'] } }
+      Membership: { organizationId: req.user.organizationId, status: 'active', memberRole: { in: ['teacher', 'school_principal', 'organization_admin'] } }
     },
     select: { id: true, membershipId: true, Membership: { select: { userId: true } } }
   })

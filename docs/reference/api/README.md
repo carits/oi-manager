@@ -5,6 +5,19 @@ last_verified: 2026-10-08
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
+## 组织学员管理接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/organizations/:organizationId/members/students/:profileId/detail` | 按当前组织与教练归属读取学员档案、标签、备注及教练归属历史 |
+| `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/detail` | 按成员编号读取学员独立档案页所需资料；继续执行组织权限与教练归属校验 |
+| `POST` | `/api/organizations/:organizationId/members/students/import/preview` | 预览已有平台账号的批量导入，逐行返回可加入、已存在、需邀请或冲突 |
+| `POST` | `/api/organizations/:organizationId/members/students/import/confirm` | 在组织事务锁内确认导入；不创建未知账号、不覆盖已有成员 |
+| `POST` | `/api/organizations/:organizationId/members/students/:profileId/restore` | 恢复原学员 Membership 与资料，写入组织审计 |
+| `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 读取学员当前及历史教练归属 |
+| `POST` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 添加主教练或协作教练，使用版本并发控制 |
+| `DELETE` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches/:assignmentId` | 填写原因结束教练归属 |
+
 # HTTP 接口清单
 
 本清单由服务端路由扫描生成。开发分支新增条目先记录真实契约；端点库存与授权由整体门禁核验，以下新增条目不代表已完成真实接口验收。校园业务必须带组织 URL 与有效成员关系；旧学生、教师、学校端点仅作为退役入口，不再承载业务。
@@ -356,6 +369,9 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/organizations/:organizationId/members/campus` | 见对应路由实现 |
 | `GET` | `/api/organizations/:organizationId/members/students` | 见对应路由实现 |
 | `GET` | `/api/organizations/:organizationId/members/teachers` | 见对应路由实现 |
+| `GET` | `/api/organizations/:organizationId/members/inbox` | 组织工作台统一返回待审核、待分配、待处理任务及真实总数 |
+| `GET` | `/api/organizations/:organizationId/members/principal-transfer/pending` | 当前登录负责人读取待确认的负责人交接提议 |
+
 | `GET` | `/api/platform-bindings` | 见对应路由实现 |
 | `GET` | `/api/platform-bindings/:platform` | 见对应路由实现 |
 | `GET` | `/api/platform-bindings/:platform/config-schema` | 见对应路由实现 |
@@ -454,16 +470,16 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/auth/switch-workspace` | 见对应路由实现 |
 | `POST` | `/api/files/upload` | 见对应路由实现 |
 | `POST` | `/api/notifications/read-all` | 见对应路由实现 |
-| `POST` | `/api/organization-join-applications` | 提交加入学校申请 |
+| `POST` | `/api/organization-join-applications` | 提交加入组织申请 |
 | `POST` | `/api/organization-join-applications/:id/cancel` | 撤销本人待审核申请 |
 | `POST` | `/api/organization-creation-applications` | 普通账号申请创建学校 |
 | `POST` | `/api/organization-creation-applications/:id/cancel` | 撤销本人待审核学校创建申请 |
 | `POST` | `/api/organizations/:organizationId/join-applications/:id/approve` | 审批通过加入申请 |
 | `POST` | `/api/organizations/:organizationId/join-applications/:id/reject` | 拒绝加入申请 |
-| `POST` | `/api/organizations/:organizationId/invitations` | 邀请现有账号加入学校 |
+| `POST` | `/api/organizations/:organizationId/invitations` | 邀请现有账号加入组织 |
 | `POST` | `/api/organizations/:organizationId/invitations/:id/revoke` | 撤回待处理邀请 |
-| `POST` | `/api/organization-invitations/:id/accept` | 接受本人学校邀请 |
-| `POST` | `/api/organization-invitations/:id/decline` | 拒绝本人学校邀请 |
+| `POST` | `/api/organization-invitations/:id/accept` | 接受本人组织邀请 |
+| `POST` | `/api/organization-invitations/:id/decline` | 拒绝本人组织邀请 |
 | `POST` | `/api/platform/organization-creation-applications/:id/approve` | 超管批准申请并原子创建学校 |
 | `POST` | `/api/platform/organization-creation-applications/:id/reject` | 超管拒绝学校创建申请 |
 | `POST` | `/api/oj-accounts` | 见对应路由实现 |
@@ -475,6 +491,9 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/oj-fetcher/jobs/batch` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/activities/contests` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/principal-transfer` | 见对应路由实现 |
+| `POST` | `/api/organizations/:organizationId/members/principal-transfer/:transferId/accept` | 被交接负责人接受待处理提议后原子切换组织负责人 |
+| `POST` | `/api/organizations/:organizationId/members/principal-transfer/:transferId/decline` | 被交接负责人拒绝待处理提议 |
+
 | `POST` | `/api/organizations/:organizationId/members/students` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/teachers` | 见对应路由实现 |
 | `POST` | `/api/platform-bindings/:platform/bind` | 见对应路由实现 |
@@ -642,27 +661,27 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | 方法 | 路径 | 权限与行为 |
 |---|---|---|
 | `GET` | `/api/public/organization-entries/:slug` | 公开读取活动学校当前名称、品牌与加入策略；旧地址、隔离或停用学校返回 404 |
-| `GET` | `/api/public/organization-entries/by-organization/:organizationId` | 匿名进入组织工作区时按数字组织 ID 查询当前学校入口；隔离或停用学校返回 404 |
-| `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像或横向 LOGO，multipart 文件仅保留规范化 WebP 草稿 |
+| `GET` | `/api/public/organization-entries/by-organization/:organizationId` | 匿名进入组织工作区时按数字组织 ID 查询当前组织入口；隔离或停用组织返回 404 |
+| `POST` | `/api/organization-branding/drafts/:kind` | 已登录账号上传头像、横向 LOGO 或横向横幅，multipart 文件仅保留规范化 WebP 草稿 |
 | `GET` | `/api/organization-branding/drafts/:fileId` | 上传账号读取尚未提交的私有预览 |
 | `GET` | `/api/organizations/:organizationId/branding` | 学校设置能力或平台管理者读取品牌和并发版本 |
 | `PATCH` | `/api/organizations/:organizationId/branding` | 提交 `slug`、`avatarFileId`、`logoFileId` 中至少一项及 `expectedVersion`；版本或分享地址冲突返回 409 |
 
 创建学校申请和超管直接创建学校的请求均新增必填 `avatarFileId`、`logoFileId`；文件必须属于请求账号的有效草稿。历史学校不强制补图。两条创建路径均在原创建事务内绑定素材，不接受客户端 URL。修改分享地址后，旧地址立即失效；登录、注册与邀请码流程只解析当前地址。
 
-## 组织注册与学校邀请码（候选）
+## 组织注册与一次性注册链接
 
 | 方法 | 路径 | 行为 |
 |---|---|---|
 | `POST` | `/api/auth/captcha` | 获取登录、注册或恢复用途的两分钟验证码 |
-| `POST` | `/api/auth/register` | 验证码必填；个人或学校邀请、审核制注册；恢复码只在响应展示 |
+| `POST` | `/api/auth/register` | 验证码必填；个人或组织邀请、审核制注册；恢复码只在响应展示 |
 | `POST` | `/api/auth/recovery` | 恢复码和验证码一次核销，重设密码并撤销旧会话 |
-| `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发个人邀请码 |
-| `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者查看状态；教师仅见本人签发的学生码 |
+| `POST` | `/api/organizations/:organizationId/registration-invitations` | 负责人或授权教师批量签发一次性注册链接 |
+| `GET` | `/api/organizations/:organizationId/registration-invitations` | 管理者分页查看状态；教师仅见本人签发的学员注册链接 |
 | `POST` | `/api/organizations/:organizationId/registration-invitations/:id/revoke` | 撤销未使用邀请码 |
-| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应学校邀请码 |
+| `POST` | `/api/organization-entries/:slug/redeem-invitation` | 已登录普通账号兑换对应组织注册链接 |
 
-学校入口标识仅用于解析学校，不能当作授权凭据。验证码、邀请码与恢复码原文不进入列表响应或审计日志。上述接口尚未部署到正式服务。
+组织入口标识仅用于解析组织，不能当作授权凭据。负责人交接接口采用提议、接受或拒绝三步状态；提议未被接受前不切换负责人权限。验证码、一次性注册链接和恢复码原文不进入列表响应或审计日志。注册链接列表支持 page、pageSize、total、totalPages 和 hasMore，避免大批量记录被静默截断。
 
 ## 训练阶段容器 API
 
@@ -695,3 +714,8 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/training-sessions/:id/problem-non-submitters` | 仅训练管理者按题目分页读取本阶段未提交学生 |
 | `GET` | `/api/training-sessions/:id/report` | 获取阶段、分组和学员过程报告 |
 | `GET` | `/api/training-sessions/:id/events` | 获取可补偿的训练 SSE 事件流 |
+
+| `GET` | `/api/oj-fetcher/settings` | 读取 OJ 抓取配置（需平台管理权限） |
+
+
+组织工作台通过组织范围的 Inbox 接口返回待办任务、真实计数和操作深链，前端不应把截断列表当作总量。负责人交接使用提议、接受、拒绝接口。

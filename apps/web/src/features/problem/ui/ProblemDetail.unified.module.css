@@ -261,7 +261,8 @@
 .u38 {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .u39 {
@@ -272,7 +273,7 @@
 .u40 {
   padding: 0.75rem 1rem;
   text-align: left;
-  font-weight: 500;
+  font-weight: 650;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -297,6 +298,13 @@
 
 .u44 {
   padding: 0.75rem 1rem;
+}
+
+.u44Numeric {
+  padding: 0.75rem 1rem;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .u45 {
@@ -446,9 +454,6 @@
 .tabButton { padding: 0.75rem 1rem; border: none; border-bottom: 2px solid transparent; border-radius: 0; font-size: 0.875rem; color: var(--gray-500); font-weight: 400; }
 .tabButton[aria-current='page'] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
 .attachmentTab { display: flex; align-items: center; gap: 0.25rem; }
-.submissionResult { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; background: var(--error-light); color: var(--error-text); }
-.submissionResult[data-result='accepted'] { background: var(--success-light); color: var(--success-text); }
-.submissionResult[data-result='queuing'], .submissionResult[data-result='judging'] { background: var(--info-light); color: var(--info-text); }
 .aiAction { display: flex; align-items: center; justify-content: center; gap: 0.25rem; }
 .submitMethod { padding: 0.5rem 1rem; font-size: 0.875rem; border: 1px solid var(--border); border-radius: 6px; color: var(--gray-500); font-weight: 400; }
 .submitMethod[aria-selected='true'] { border-color: var(--primary); background: var(--info-light); color: var(--primary); font-weight: 600; }

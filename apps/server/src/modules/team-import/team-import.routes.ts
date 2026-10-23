@@ -649,6 +649,7 @@ teamImportRouter.get('/history/:teamId', authenticate, async (req: Request, res:
       data: history,
     })
   } catch (err) {
+    if (sendKnownTeamImportError(res, err)) return
     console.error('[TeamImport] Get history error:', err)
     res.status(500).json({
       success: false,

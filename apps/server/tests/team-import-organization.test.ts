@@ -13,7 +13,8 @@ describe('team import organization isolation', () => {
     const schoolB = await createTestSchoolWithPrincipal('导入学校B')
     const actor = await prisma.user.findUniqueOrThrow({ where: { id: schoolA.principal.userId } })
 
-    const membershipBId = crypto.randomUUID()
+    const membershipMax = await prisma.organizationMembership.aggregate({ _max: { id: true } })
+    const membershipBId = (membershipMax._max.id ?? 0) + 1
     await prisma.organizationMembership.create({
       data: {
         id: membershipBId,
@@ -23,7 +24,7 @@ describe('team import organization isolation', () => {
         relationType: 'employee',
         status: 'active',
         joinedAt: new Date(),
-        RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'school_principal', source: 'test_fixture' } },
+        RoleAssignments: { create: { roleKey: 'school_principal', source: 'test_fixture' } },
       },
     })
     await prisma.organizationTeacherProfile.create({
@@ -45,10 +46,9 @@ describe('team import organization isolation', () => {
 
     const batchB = await prisma.teamMemberImportBatch.create({
       data: {
-        id: crypto.randomUUID(),
         teamId: teamB.id,
-        organizationId: schoolB.school.organizationId!,
-        operatorId: actor.id,
+        organizationId: String(schoolB.school.organizationId!),
+        operatorId: String(actor.id),
         platform: 'vjudge',
         totalCount: 1,
         status: 'pending',
@@ -57,7 +57,6 @@ describe('team import organization isolation', () => {
     })
     await prisma.teamMemberImportItem.create({
       data: {
-        id: crypto.randomUUID(),
         batchId: batchB.id,
         lineNumber: 1,
         rawUsername: 'student_b',
@@ -68,7 +67,7 @@ describe('team import organization isolation', () => {
       },
     })
 
-    const token = generateTestToken({ userId: actor.id, username: actor.username, accountRole: actor.accountRole })
+    const token = generateTestToken({ userId: actor.id, username: actor.username, accountRole: actor.role as any })
     const requestA = createAuthenticatedRequest(app, token, { organizationId: schoolA.school.organizationId! })
     const requestB = createAuthenticatedRequest(app, token, { organizationId: schoolB.school.organizationId! })
 
@@ -105,16 +104,15 @@ describe('team import organization isolation', () => {
     const actor = await prisma.user.findUniqueOrThrow({ where: { id: school.principal.userId } })
     const legacy = await prisma.teamMemberImportBatch.create({
       data: {
-        id: crypto.randomUUID(),
         teamId: null,
         organizationId: null,
-        operatorId: actor.id,
+        operatorId: String(actor.id),
         platform: 'luogu',
         totalCount: 0,
         status: 'pending',
       },
     })
-    const token = generateTestToken({ userId: actor.id, username: actor.username, accountRole: actor.accountRole })
+    const token = generateTestToken({ userId: actor.id, username: actor.username, accountRole: actor.role as any })
     const response = await createAuthenticatedRequest(app, token, { organizationId: school.school.organizationId! })
       .get(`/api/team-import/${legacy.id}/preview`)
     expect(response.status).toBe(404)

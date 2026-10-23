@@ -58,10 +58,8 @@ describe('dashboard and workspace application routes', () => {
 
   it('keeps campus dashboard team aggregates inside the active organization', async () => {
     const schoolB = (await createTestSchoolWithPrincipal('Dashboard B')).school
-    const membershipId = crypto.randomUUID()
-    await prisma.organizationMembership.create({
+    const membership = await prisma.organizationMembership.create({
       data: {
-        id: membershipId,
         organizationId: schoolB.organizationId!,
         userId: student.user.id,
         memberRole: 'student',
@@ -70,8 +68,9 @@ describe('dashboard and workspace application routes', () => {
         joinedAt: new Date(),
       },
     })
+    const membershipId = membership.id
     await prisma.organizationStudentProfile.create({
-      data: { id: crypto.randomUUID(), membershipId, name: '跨校 Dashboard 学生', status: 'active' },
+      data: { membershipId, name: '跨校 Dashboard 学生', status: 'active' },
     })
 
     const teamA = await createTestTeam({
@@ -124,8 +123,8 @@ describe('dashboard and workspace application routes', () => {
       .set('Cookie', `oi_session=${token}`)
       .set('x-oi-organization-id', school.organizationId!)
     expect(contests.status).toBe(200)
-    expect(contests.body.data.map((item: any) => item.id)).toContain(contestA.publicId)
-    expect(contests.body.data.map((item: any) => item.id)).not.toContain(contestB.publicId)
+    expect(contests.body.data.map((item: any) => item.id)).toContain(contestA.id)
+    expect(contests.body.data.map((item: any) => item.id)).not.toContain(contestB.id)
   })
 
   it('serves campus contest lists and a personal overview through their explicit contexts', async () => {

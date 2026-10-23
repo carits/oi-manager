@@ -6,6 +6,14 @@ import { classifyHistoricalSchool, schoolStateHash, type SchoolDirectoryStatus }
 
 type Db = Prisma.TransactionClient | typeof prisma
 
+function classifyDirectoryRow(row: { id: number; directoryStatus: string }): SchoolDirectoryStatus {
+  const historicalStatus = classifyHistoricalSchool(String(row.id))
+  if (historicalStatus !== 'pending') return historicalStatus
+  return row.directoryStatus === 'legacy' || row.directoryStatus === 'verified' || row.directoryStatus === 'hidden'
+    ? row.directoryStatus
+    : 'pending'
+}
+
 async function loadState(db: Db) {
   return db.school.findMany({
     select: { id: true, name: true, nameKey: true, directoryStatus: true, createdAt: true, updatedAt: true },
@@ -33,7 +41,7 @@ async function referenceTotals(db: Db, organizationIds: number[]) {
 function collisionReport(rows: Awaited<ReturnType<typeof loadState>>) {
   const groups = new Map<string, typeof rows>()
   for (const row of rows) {
-    if (classifyHistoricalSchool(String(row.id)) === 'legacy') continue
+    if (classifyDirectoryRow(row) === 'legacy') continue
     const key = normalizeSchoolName(row.name)
     groups.set(key, [...(groups.get(key) || []), row])
   }
@@ -46,7 +54,7 @@ function collisionReport(rows: Awaited<ReturnType<typeof loadState>>) {
 export async function inspectSchoolDirectoryStatusMigration() {
   const rows = await loadState(prisma)
   const proposed = new Map<SchoolDirectoryStatus, typeof rows>([['pending', []], ['verified', []], ['hidden', []], ['legacy', []]])
-  for (const row of rows) proposed.get(classifyHistoricalSchool(String(row.id)))!.push(row)
+  for (const row of rows) proposed.get(classifyDirectoryRow(row))!.push(row)
   const legacyOrganizationIds = proposed.get('legacy')!.map(row => row.id).filter((id): id is number => Number.isInteger(id))
   const collisions = collisionReport(rows)
   return {
@@ -69,9 +77,9 @@ export async function applySchoolDirectoryStatusMigration(expectedReportHash: st
     if (collisions.length) throw new Error('非隔离学校仍存在标准化重名，本次未修改任何记录')
 
     const changed = { pending: 0, verified: 0, hidden: 0, legacy: 0 }
-    const legacyRows = rows.filter(row => classifyHistoricalSchool(String(row.id)) === 'legacy')
+    const legacyRows = rows.filter(row => classifyDirectoryRow(row) === 'legacy')
     for (const row of rows) {
-      const status = classifyHistoricalSchool(String(row.id))
+      const status = classifyDirectoryRow(row)
       const nameKey = status === 'legacy' ? null : normalizeSchoolName(row.name)
       if (row.directoryStatus === status && row.nameKey === nameKey) continue
       changed[status] += 1
@@ -79,14 +87,14 @@ export async function applySchoolDirectoryStatusMigration(expectedReportHash: st
     if (changed.legacy) {
       await tx.school.updateMany({ where: { id: { in: legacyRows.map(row => row.id) } }, data: { directoryStatus: 'legacy', nameKey: null } })
     }
-    for (const row of rows.filter(row => classifyHistoricalSchool(String(row.id)) !== 'legacy')) {
-      const status = classifyHistoricalSchool(String(row.id))
+    for (const row of rows.filter(row => classifyDirectoryRow(row) !== 'legacy')) {
+      const status = classifyDirectoryRow(row)
       const nameKey = normalizeSchoolName(row.name)
       if (row.directoryStatus === status && row.nameKey === nameKey) continue
       await tx.school.update({ where: { id: row.id }, data: { directoryStatus: status, nameKey } })
     }
     const now = new Date()
-    const legacyOrganizationIds = rows.filter(row => classifyHistoricalSchool(String(row.id)) === 'legacy').map(row => row.id).filter((id): id is number => Number.isInteger(id))
+    const legacyOrganizationIds = rows.filter(row => classifyDirectoryRow(row) === 'legacy').map(row => row.id).filter((id): id is number => Number.isInteger(id))
     const [cancelledApplications, revokedInvitations, readNotifications] = await Promise.all([
       tx.organizationJoinApplication.updateMany({ where: { organizationId: { in: legacyOrganizationIds }, status: 'pending' }, data: { status: 'cancelled', reviewedAt: now } }),
       tx.organizationInvitation.updateMany({ where: { organizationId: { in: legacyOrganizationIds }, status: 'pending' }, data: { status: 'revoked', respondedAt: now } }),

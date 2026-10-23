@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import unifiedStyles from './StudentsManagementContent.unified.module.css'
-import { Input, Select } from '@/components/ui/FormControls'
+import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -20,14 +20,22 @@ import { useFeatureResource } from '@/hooks/data/useFeatureResource'
 import { useListScrollRestoration } from '@/hooks/useListScrollRestoration'
 import {
   archiveOrganizationStudent,
+  restoreOrganizationStudent,
   createOrganizationStudent,
   getOrganizationStudentOptions,
+  getOrganizationLearnerDetail,
   getOrganizationTeacherOptions,
+  getLearnerCoachAssignments,
+  assignLearnerCoach,
+  endLearnerCoachAssignment,
+  previewOrganizationLearnerImport,
+  confirmOrganizationLearnerImport,
   updateOrganizationStudent,
   updateOrganizationStudentStatus,
 } from '@/features/organization-account'
 import { OrganizationContracts, type EndpointData } from '@oi-manager/contracts'
 import { calculateStudentGrade } from '@/lib/grade'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { Badge } from '@/components/ui/Badge'
 import { ActionMenu, ActionMenuItem, IdentityCell, ManagementToolbar, managementListStyles } from '@/components/management/ManagementList'
 
@@ -51,14 +59,19 @@ export default function StudentsManagementContent() {
   const searchParams = useSearchParams()
   const { organizationId } = useParams<{ organizationId?: string }>()
   const { user, sessionKey } = useAuth()
+  const terms = getOrganizationTerms(user?.organizationType)
   const toast = useToast()
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [transferringStudent, setTransferringStudent] = useState<Student | null>(null)
+  const [coachesStudent, setCoachesStudent] = useState<Student | null>(null)
+  const [detailStudent, setDetailStudent] = useState<Student | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
-  const isPrincipal = user?.organizationRole === 'school_principal'
+  const isPrincipal = user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'
+  const canManageCoaches = isPrincipal
   const filters = useMemo(() => ({
     q: searchParams.get('q') || '',
     grade: searchParams.get('grade') || '',
@@ -91,12 +104,12 @@ export default function StudentsManagementContent() {
       await refetch()
       return true
     } catch {
-      toast.error('删除失败')
+      toast.error('移出组织失败')
       return false
     }
   }
 
-  // 禁用/启用账号
+  // 禁用/恢复成员
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const toggleAccountStatus = async (studentId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'disabled' ? 'active' : 'disabled'
@@ -133,7 +146,7 @@ export default function StudentsManagementContent() {
   // 获取教师列表（用于转移主教练）
   useEffect(() => {
     const fetchTeachers = async () => {
-      if (!isPrincipal) return
+      if (!canManageCoaches) return
       try {
         if (!organizationId) return
         const result = await getOrganizationTeacherOptions(organizationId)
@@ -143,7 +156,7 @@ export default function StudentsManagementContent() {
       }
     }
     void fetchTeachers()
-  }, [isPrincipal, organizationId])
+  }, [canManageCoaches, organizationId])
 
   // 学生列表直接使用后端返回的数据（后端已根据 headTeacherId 筛选）
   const students = data?.data || []
@@ -176,11 +189,12 @@ export default function StudentsManagementContent() {
 
     try {
       if (!organizationId) throw new Error('当前学校上下文无效')
-      await updateOrganizationStudent(organizationId, String(transferringStudent.id), {
-        name: transferringStudent.name,
-        gender: transferringStudent.gender,
-        enrollmentYear: transferringStudent.enrollmentYear,
-        headTeacherMembershipId: selectedTeacherId
+      await assignLearnerCoach(organizationId, transferringStudent.membershipId, {
+        learnerMembershipId: transferringStudent.membershipId,
+        coachMembershipId: Number(selectedTeacherId),
+        assignmentType: 'primary',
+        expectedAssignmentVersion: transferringStudent.coachAssignmentVersion,
+        reason: '学生管理中转移主教练',
       })
       toast.success('转移成功')
       setTransferringStudent(null)
@@ -194,20 +208,18 @@ export default function StudentsManagementContent() {
   return (
     <>
       <div className={managementListStyles.page}>
-        <PageHeader title="学生" description="管理本校学生信息">
+        <PageHeader title={terms.learner} description={"管理本组织" + terms.learner + "信息"}>
           <div className={unifiedStyles.u1}>
-            <Button variant="secondary" onClick={() => router.push(`/org/${organizationId}/management?tab=students`)}>
-              导入学生
-            </Button>
+            {canManageCoaches && <Button variant="secondary" onClick={() => setImportOpen(true)}>批量导入</Button>}
             <Button onClick={() => modal.open()}>添加学生</Button>
           </div>
         </PageHeader>
 
-        <ManagementToolbar total={total} noun="学生">
+        <ManagementToolbar total={total} noun={terms.learner}>
           <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索学生" />
           <Select className={managementListStyles.select} value={filters.grade} onChange={event => updateFilter('grade', event.target.value)} aria-label="年级筛选"><option value="">年级：全部</option>{gradeOptions.map(grade => <option key={grade} value={grade}>{grade}</option>)}</Select>
           {isPrincipal && <Select className={managementListStyles.select} value={filters.headTeacherMembershipId} onChange={event => updateFilter('headTeacherMembershipId', event.target.value)} aria-label="主教练筛选"><option value="">主教练：全部</option>{teachers.map(teacher => <option key={teacher.id} value={teacher.membershipId}>{teacher.name}</option>)}</Select>}
-          <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
+          <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option><option value="archived">已归档</option></Select>
         </ManagementToolbar>
         {resource.error && !data ? <LoadError message={resource.error.userMessage} requestId={resource.error.requestId} onRetry={() => void resource.retry()} /> : <>
         {resource.refreshing && data && <p className={unifiedStyles.u8} role="status">正在更新学生列表…</p>}
@@ -215,10 +227,10 @@ export default function StudentsManagementContent() {
         <Table
           data={students}
           loading={resource.isLoading}
-          emptyText="暂无学生数据"
+          emptyText={'暂无' + terms.learner + '数据'}
           columns={[
             {
-              key: 'name', label: '学生', width: '28%',
+              key: 'name', label: terms.learner, width: '28%',
               render: (student) => <IdentityCell name={student.name} username={student.user?.username} avatar={student.user?.avatar} />
             },
             {
@@ -266,17 +278,23 @@ export default function StudentsManagementContent() {
                 return student.headTeacher?.name || '-'
               }
             },
-            { key: 'status', label: '状态', width: '12%', render: student => <Badge variant={(student.status || student.user?.status) === 'disabled' ? 'neutral' : 'success'} dot>{(student.status || student.user?.status) === 'disabled' ? '已禁用' : '正常'}</Badge> }
+            { key: 'status', label: '状态', width: '12%', render: student => { const status = student.status || student.user?.status; return <Badge variant={status === 'active' ? 'success' : 'neutral'} dot>{status === 'disabled' ? '已禁用' : status === 'archived' ? '已归档' : '正常'}</Badge> } }
           ]}
           actions={(student) => (
             <>
               <Button variant="text" onClick={() => modal.open(student)}>
                 编辑
               </Button>
+              <Button variant="text" onClick={() => organizationId && router.push(`/org/${organizationId}/learners/${student.membershipId}`)}>
+                查看档案
+              </Button>
               <ActionMenu>
-                <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '启用账号' : '禁用账号'}</ActionMenuItem>
+                {(student.status || student.user?.status) === 'archived'
+                  ? <ActionMenuItem onClick={async () => { if (!organizationId) return; try { await restoreOrganizationStudent(organizationId, String(student.id)); toast.success('学员已恢复'); refetch() } catch { toast.error('恢复失败') } }}>恢复归档学员</ActionMenuItem>
+                  : <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '恢复成员' : '禁用成员'}</ActionMenuItem>}
                 {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId ? String(student.headTeacherMembershipId) : '') }}>转移主教练</ActionMenuItem>}
-                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要删除该学生吗？')}>删除学生</ActionMenuItem>
+                {canManageCoaches && <ActionMenuItem onClick={() => setCoachesStudent(student)}>管理教练归属</ActionMenuItem>}
+                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要将该学生移出组织吗？')}>移出组织</ActionMenuItem>
               </ActionMenu>
             </>
           )}
@@ -296,6 +314,24 @@ export default function StudentsManagementContent() {
           />
         )}
         </>}
+
+        {importOpen && organizationId && (
+          <StudentImportModal organizationId={organizationId} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); refetch() }} />
+        )}
+
+        {detailStudent && organizationId && (
+          <StudentDetailModal organizationId={organizationId} student={detailStudent} onClose={() => setDetailStudent(null)} />
+        )}
+
+        {coachesStudent && organizationId && (
+          <CoachAssignmentModal
+            organizationId={organizationId}
+            student={coachesStudent}
+            teachers={teachers}
+            onClose={() => setCoachesStudent(null)}
+            onSaved={() => { setCoachesStudent(null); refetch() }}
+          />
+        )}
 
         {modal.isOpen && (
           <StudentFormModal
@@ -331,6 +367,127 @@ export default function StudentsManagementContent() {
 }
 
 
+function StudentImportModal({ organizationId, onClose, onSaved }: { organizationId: string; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast()
+  const [text, setText] = useState('用户名,姓名,入学年份\n')
+  const [rows, setRows] = useState<Array<{ rowKey: string; username: string; name: string; enrollmentYear: number | null }>>([])
+  const [preview, setPreview] = useState<EndpointData<typeof OrganizationContracts.learnerImportPreview> | null>(null)
+  const [result, setResult] = useState<EndpointData<typeof OrganizationContracts.learnerImportConfirm> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const parseRows = () => {
+    const parsed = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, index) => {
+      const parts = line.split(/[,，\t]/).map(part => part.trim())
+      const [username, name, year] = parts
+      return { rowKey: `line-${index + 1}`, username: username || '', name: name || '', enrollmentYear: year ? Number(year) : null }
+    }).filter((row, index) => !(index === 0 && (row.username === '用户名' || row.username.toLowerCase() === 'username')))
+    if (!parsed.length || parsed.some(row => !row.username || !row.name)) { toast.warning('请按“用户名,姓名,入学年份”填写，每行一名学员'); return null }
+    if (parsed.length > 100) { toast.warning('一次最多导入 100 行'); return null }
+    if (parsed.some(row => row.enrollmentYear !== null && (!Number.isInteger(row.enrollmentYear) || row.enrollmentYear < 1900 || row.enrollmentYear > 2200))) { toast.warning('入学年份必须是 1900 到 2200 之间的整数'); return null }
+    return parsed
+  }
+  const doPreview = async () => {
+    const parsed = parseRows(); if (!parsed) return
+    setBusy(true); setResult(null)
+    try {
+      const body = { rows: parsed, idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+      const response = await previewOrganizationLearnerImport(organizationId, body)
+      if (!response.ok) { toast.error(response.error.userMessage); return }
+      setRows(parsed); setPreview(response.data)
+    } catch { toast.error('预览失败，请检查格式后重试') } finally { setBusy(false) }
+  }
+  const doConfirm = async () => {
+    if (!rows.length || !preview) return
+    setBusy(true)
+    try {
+      const response = await confirmOrganizationLearnerImport(organizationId, { rows, idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
+      if (!response.ok) { toast.error(response.error.userMessage); return }
+      setResult(response.data); toast.success(`已创建 ${response.data.created.length} 名学员`); onSaved()
+    } catch { toast.error('导入失败，已有成员不会被覆盖') } finally { setBusy(false) }
+  }
+  return <FormDialog isOpen={true} onClose={onClose} title="批量导入学员" size="lg">
+    <p>只匹配已有平台账号，不按姓名合并、不重置密码。不存在的账号请改用邀请流程。</p>
+    <Textarea className={unifiedStyles.u9} value={text} onChange={event => setText(event.target.value)} rows={8} aria-label="学员导入内容" />
+    {preview && <div className={unifiedStyles.u10}><strong>预览结果</strong><ul>{preview.items.map(item => <li key={item.rowKey}>{item.username}：{item.status === 'ready' ? '可加入' : item.status === 'already_member' ? '已是成员' : item.status === 'needs_invitation' ? '需要邀请' : '存在冲突'}{item.message ? `（${item.message}）` : ''}</li>)}</ul></div>}
+    {result && <p role="status">本次创建 {result.created.length} 人，跳过 {result.skipped.length} 人，冲突 {result.conflicts.length} 人，需要邀请 {result.needsInvitation.length} 人。</p>}
+    <div className={unifiedStyles.u11}><Button type="button" onClick={() => void doPreview()} disabled={busy}>{busy ? '处理中…' : '预览匹配'}</Button>{preview && <Button type="button" onClick={() => void doConfirm()} disabled={busy}>确认导入</Button>}<Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+  </FormDialog>
+}
+
+function StudentDetailModal({ organizationId, student, onClose }: { organizationId: string; student: Student; onClose: () => void }) {
+  const toast = useToast()
+  const [detail, setDetail] = useState<Awaited<ReturnType<typeof getOrganizationLearnerDetail>> | null>(null)
+  useEffect(() => { void getOrganizationLearnerDetail(organizationId, String(student.id)).then(setDetail).catch(() => toast.error('加载学生档案失败')) }, [organizationId, student.id, toast])
+  return <FormDialog isOpen={true} onClose={onClose} title={`学生档案：${student.name}`} size="md">
+    {!detail && <p role="status">正在加载档案…</p>}
+    {detail && <div className={unifiedStyles.u12}>
+      <p><strong>账号：</strong>{detail.user.username}</p>
+      <p><strong>组织类型：</strong>{detail.organizationType}</p>
+      <p><strong>性别：</strong>{detail.gender || '未填写'}　<strong>入学年份：</strong>{detail.enrollmentYear || '未填写'}</p>
+      <p><strong>目标方向：</strong>{detail.targetContest || '未填写'}</p>
+      <p><strong>标签：</strong>{detail.tags.length ? detail.tags.join('、') : '未设置'}</p>
+      <p><strong>备注：</strong>{detail.notes || '未填写'}</p>
+      <div><strong>教练归属</strong>{detail.assignments.length ? <ul>{detail.assignments.map(item => <li key={item.id}>{item.coach?.name || '未知教练'}（{item.assignmentType === 'primary' ? '主教练' : '协作教练'}，{item.status === 'active' ? '有效' : '已结束'}）</li>)}</ul> : <p>暂无教练归属</p>}</div>
+    </div>}
+  </FormDialog>
+}
+
+function CoachAssignmentModal({
+  organizationId, student, teachers, onClose, onSaved,
+}: { organizationId: string; student: Student; teachers: Teacher[]; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast()
+  const [items, setItems] = useState<EndpointData<typeof OrganizationContracts.learnerCoachAssignments>['items']>([])
+  const [assignmentVersion, setAssignmentVersion] = useState(0)
+  const [coachMembershipId, setCoachMembershipId] = useState('')
+  const [assignmentType, setAssignmentType] = useState<'primary' | 'collaborator'>('primary')
+  const [reason, setReason] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const result = await getLearnerCoachAssignments(organizationId, student.membershipId)
+      setItems(result.items)
+      setAssignmentVersion(result.assignmentVersion)
+    } catch { toast.error('加载教练归属失败') } finally { setLoading(false) }
+  }, [organizationId, student.membershipId, toast])
+  useEffect(() => { void load() }, [load])
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!coachMembershipId) { toast.warning('请选择教练'); return }
+    setSaving(true)
+    try {
+      await assignLearnerCoach(organizationId, student.membershipId, {
+        learnerMembershipId: Number(student.membershipId), coachMembershipId: Number(coachMembershipId), assignmentType,
+        expectedAssignmentVersion: assignmentVersion, reason: reason.trim() || undefined,
+      })
+      toast.success('教练归属已更新'); await load(); setCoachMembershipId(''); setReason(''); onSaved()
+    } catch { toast.error('保存教练归属失败，请刷新后重试') } finally { setSaving(false) }
+  }
+  const end = async (item: EndpointData<typeof OrganizationContracts.learnerCoachAssignments>['items'][number]) => {
+    const why = window.prompt('请输入结束原因')?.trim()
+    if (!why) return
+    setSaving(true)
+    try {
+      await endLearnerCoachAssignment(organizationId, student.membershipId, item.id, { expectedAssignmentVersion: assignmentVersion, reason: why })
+      toast.success('教练归属已结束'); await load()
+    } catch { toast.error('结束教练归属失败，请刷新后重试') } finally { setSaving(false) }
+  }
+  return <FormDialog isOpen={true} onClose={onClose} title={`管理教练归属：${student.name}`} size="md">
+    {loading ? <p>正在加载…</p> : <>
+      <div className={unifiedStyles.u13}>
+        {items.length === 0 ? <p>暂无教练归属</p> : items.map(item => <div key={item.id} className={unifiedStyles.u14}><span>{item.coach?.name || '未知教练'}（{item.assignmentType === 'primary' ? '主教练' : '协作教练'}，{item.status === 'active' ? '当前' : '已结束'}）</span>{item.status === 'active' && <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void end(item)}>结束</Button>}</div>)}
+      </div>
+      <form onSubmit={submit} className={unifiedStyles.u15}>
+        <FormField label="添加教练" required><Select value={coachMembershipId} onChange={event => setCoachMembershipId(event.target.value)}><option value="">请选择教练</option>{teachers.map(teacher => <option key={teacher.membershipId} value={teacher.membershipId}>{teacher.name}</option>)}</Select></FormField>
+        <FormField label="归属类型"><Select value={assignmentType} onChange={event => setAssignmentType(event.target.value as 'primary' | 'collaborator')}><option value="primary">主教练</option><option value="collaborator">协作教练</option></Select></FormField>
+        <FormField label="说明"><Input value={reason} onChange={event => setReason(event.target.value)} placeholder="可选" /></FormField>
+        <div className={unifiedStyles.u11}><Button type="submit" disabled={saving}>{saving ? '保存中…' : '添加归属'}</Button><Button type="button" variant="secondary" onClick={onClose}>关闭</Button></div>
+      </form>
+    </>}
+  </FormDialog>
+}
+
 // 学生表单弹窗组件
 function StudentFormModal({
   student,
@@ -361,14 +518,18 @@ function StudentFormModal({
           name: values.name,
           gender: values.gender || null,
           enrollmentYear: values.enrollmentYear ? parseInt(values.enrollmentYear) : null,
-          username: values.username,
-          password: values.password || undefined,
-          headTeacherMembershipId: student?.headTeacherMembershipId ? String(student.headTeacherMembershipId) : undefined
         }
 
         if (!organizationId) throw new Error('当前学校上下文无效')
-        if (student) await updateOrganizationStudent(organizationId, String(student.id), body)
-        else await createOrganizationStudent(organizationId, { ...body, username: values.username, password: values.password })
+        if (student) {
+          await updateOrganizationStudent(organizationId, String(student.id), body)
+        } else {
+          await createOrganizationStudent(organizationId, {
+            ...body,
+            username: values.username,
+            password: values.password,
+          })
+        }
         onSuccess()
       } catch {
         toast.error('操作失败')
@@ -411,15 +572,22 @@ function StudentFormModal({
           />
         </FormField>
 
-        <FormField label="密码" required={!student}>
-          <Input
-            type="password"
-            value={form.values.password}
-            onChange={(e) => form.handleChange('password', e.target.value)}
-            required={!student}
-            placeholder={student ? '留空则不修改' : ''}
-          />
-        </FormField>
+        {!student && (
+          <FormField label="初始密码" required>
+            <Input
+              type="password"
+              value={form.values.password}
+              onChange={(e) => form.handleChange('password', e.target.value)}
+              required
+              placeholder="仅用于创建账号"
+            />
+          </FormField>
+        )}
+        {student && (
+          <div className={unifiedStyles.u16}>
+            账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
+          </div>
+        )}
 
         <FormField label="入学年份">
           <Input

@@ -165,7 +165,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const skipNavigationWrite = useRef(false)
   const { user, sessionKey } = useAuth()
   const canViewCanonicalProblems = !pathname.startsWith('/org/') || ['platform_admin', 'super_admin'].includes(user?.accountRole || '')
-    || ['teacher', 'school_principal'].includes(user?.organizationRole || '')
+    || ['teacher', 'school_principal', 'organization_admin'].includes(user?.organizationRole || '')
   const [data, setData] = useState<TrainingWorkspace>()
   const [ranking, setRanking] = useState<Ranking>()
   const [loading, setLoading] = useState(true)

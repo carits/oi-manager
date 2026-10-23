@@ -192,7 +192,7 @@ export class LuoguImportService {
             })
             await syncOrganizationMembershipBaseRole(tx, membership.id, 'student', { source: 'team_import', grantedBy: String(teacherId) })
             const headTeacher = await tx.organizationMembership.findFirst({
-              where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal"] } },
+              where: { organizationId, userId: teacherId, status: "active", memberRole: { in: ["teacher", "school_principal", "organization_admin"] } },
               select: { id: true },
             })
             const profile = await tx.organizationStudentProfile.create({

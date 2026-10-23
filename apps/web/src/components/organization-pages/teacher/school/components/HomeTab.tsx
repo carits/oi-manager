@@ -9,6 +9,7 @@ import { Bell, Edit3, UsersRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { updateOrganizationCampusAnnouncement } from '@/features/organization-account'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import styles from './CampusHome.module.css'
 
@@ -39,12 +40,14 @@ interface HomeTabProps {
   onEditSchool?: () => void
   canViewWallet?: boolean
   walletHref?: string
+  organizationType?: string | null
 }
 
-export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onEditSchool, canViewWallet = false, walletHref }: HomeTabProps) {
+export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onEditSchool, canViewWallet = false, walletHref, organizationType }: HomeTabProps) {
   const pathname = usePathname()
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
   const toast = useToast()
+  const terms = getOrganizationTerms(organizationType)
   const [editingAnnouncement, setEditingAnnouncement] = useState(false)
   const [announcement, setAnnouncement] = useState(school.announcement || '')
   const [saving, setSaving] = useState(false)
@@ -53,7 +56,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
   const saveAnnouncement = async () => {
     setSaving(true)
     try {
-      if (!organizationId) throw new Error('当前学校暂时无法保存公告，请刷新后重试')
+      if (!organizationId) throw new Error('当前组织暂时无法保存公告，请刷新后重试')
       await updateOrganizationCampusAnnouncement(organizationId, announcement)
       setEditingAnnouncement(false)
       onAnnouncementUpdate()
@@ -65,6 +68,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
     }
   }
 
+  const isSchool = !organizationType || organizationType === 'school'
   const schoolType = [school.schoolNature, school.schoolType].filter(Boolean).join(' · ')
   const hasAvatar = Boolean(school.avatarUrl && school.avatarUrl !== failedAvatarUrl)
 
@@ -84,27 +88,27 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             </div>
             <div className={styles.meta}>
               <span>{school.region?.replaceAll('/', ' · ') || '地区待设置'}</span>
-              <span>{schoolType || '学校类型待设置'}</span>
+              <span>{schoolType || (isSchool ? '学校类型待设置' : terms.organization + '类型待设置')}</span>
             </div>
           </div>
         </div>
         {isPrincipal && onEditSchool && (
-          <Button icon={<Edit3 size={16} />} onClick={onEditSchool}>编辑学校信息</Button>
+          <Button icon={<Edit3 size={16} />} onClick={onEditSchool}>编辑{terms.organization}信息</Button>
         )}
       </section>
 
       <div className={styles.content}>
         <main className={styles.mainColumn}>
           <section className={styles.section}>
-            <div className={styles.sectionHeader}><h2>学校简介</h2></div>
+            <div className={styles.sectionHeader}><h2>{terms.organization}简介</h2></div>
             {school.description
               ? <p className={styles.description}>{school.description}</p>
-              : <p className={styles.empty}>暂未填写学校简介</p>}
+              : <p className={styles.empty}>暂未填写{terms.organization}简介</p>}
           </section>
 
-          <section className={styles.section}>
+          {isSchool && <section className={styles.section}>
             <div className={styles.sectionHeader}>
-              <div className={styles.sectionTitle}><Bell size={17} /><h2>学校公告</h2></div>
+              <div className={styles.sectionTitle}><Bell size={17} /><h2>{terms.organization}公告</h2></div>
               {isPrincipal && (
                 <Button variant="secondary" size="sm" onClick={() => setEditingAnnouncement(value => !value)}>
                   {editingAnnouncement ? '取消' : '编辑公告'}
@@ -121,26 +125,26 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             ) : (
               <p className={styles.empty}>暂无公告</p>
             )}
-          </section>
+          </section>}
         </main>
 
         <aside className={styles.sideColumn}>
           <section className={styles.section}>
-            <div className={styles.sectionTitle}><h2>学校状态</h2></div>
+            <div className={styles.sectionTitle}><h2>{terms.organization}状态</h2></div>
             <dl className={styles.infoList}>
               <div><dt>状态</dt><dd><span className={styles.status}>{school.status === 'inactive' ? '停用' : '正常'}</span></dd></div>
             </dl>
           </section>
 
           {canViewWallet && organizationId && <section className={styles.section}>
-            <div className={styles.sectionTitle}><h2>学校资产</h2></div>
+            <div className={styles.sectionTitle}><h2>{terms.organization}资产</h2></div>
             <Link href={walletHref || ('/org/' + organizationId + '/wallet')}>查看资产与消费记录</Link>
           </section>}
 
           <section className={styles.section}>
             <div className={styles.sectionTitle}><UsersRound size={18} /><h2>联系信息</h2></div>
             <dl className={styles.infoList}>
-              <div><dt>学校负责人</dt><dd>{school.principal?.name || '未设置'}</dd></div>
+              <div><dt>{terms.organization}负责人</dt><dd>{school.principal?.name || '未设置'}</dd></div>
               <div><dt>联系人</dt><dd>{school.contactPerson || '未设置'}</dd></div>
               <div><dt>联系电话</dt><dd>{school.contactPhone || '未设置'}</dd></div>
               <div><dt>联系邮箱</dt><dd>{school.contactEmail || '未设置'}</dd></div>

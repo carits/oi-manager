@@ -1003,8 +1003,10 @@ model File {
 
   BrandingAvatar OrganizationBranding[] @relation("OrganizationBrandingAvatar")
   BrandingLogo   OrganizationBranding[] @relation("OrganizationBrandingLogo")
+  BrandingBanner OrganizationBranding[] @relation("OrganizationBrandingBanner")
   CreationApplicationAvatar OrganizationCreationApplication[] @relation("CreationApplicationAvatar")
   CreationApplicationLogo   OrganizationCreationApplication[] @relation("CreationApplicationLogo")
+  CreationApplicationBanner OrganizationCreationApplication[] @relation("CreationApplicationBanner")
 
   @@index([category])
   @@index([md5Hash])
@@ -2735,6 +2737,8 @@ model Organization {
   createdAt                DateTime                              @default(now())
   updatedAt                DateTime                              @updatedAt
   School                   School?
+  InstitutionProfile       OrganizationInstitutionProfile?
+  CoachStudioProfile       OrganizationCoachStudioProfile?
   Branding                 OrganizationBranding?
   Membership               OrganizationMembership[]
   JoinApplications         OrganizationJoinApplication[]
@@ -2767,8 +2771,40 @@ model Organization {
   SoldDataProducts         DataProduct[]                         @relation("DataProductSellerOrganization")
   DataPurchases            DataPurchase[]
   DataEntitlements         DataEntitlement[]
+  LearnerCoachAssignments  OrganizationLearnerCoachAssignment[]
 
   @@index([type, status])
+}
+
+model OrganizationInstitutionProfile {
+  organizationId      Int          @id
+  shortName           String?
+  region              String?
+  educationFocus      String?
+  contactPerson       String?
+  contactPhone        String?
+  contactEmail        String?
+  directoryStatus     String       @default("pending")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  Organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([directoryStatus])
+}
+
+model OrganizationCoachStudioProfile {
+  organizationId      Int          @id
+  shortName           String?
+  focus               String?
+  contactPerson       String?
+  contactPhone        String?
+  contactEmail        String?
+  directoryStatus     String       @default("hidden")
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  Organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([directoryStatus])
 }
 
 model OrganizationBranding {
@@ -2776,6 +2812,8 @@ model OrganizationBranding {
   slug           String       @unique
   avatarFileId   Int?
   logoFileId     Int?
+  bannerFileId   Int?
+  displayMode    String       @default("logo")
   entryEnabled   Boolean      @default(true)
   version        Int          @default(1)
   createdAt      DateTime     @default(now())
@@ -2783,9 +2821,11 @@ model OrganizationBranding {
   Organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   AvatarFile     File?        @relation("OrganizationBrandingAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
   LogoFile       File?        @relation("OrganizationBrandingLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+  BannerFile     File?        @relation("OrganizationBrandingBanner", fields: [bannerFileId], references: [id], onDelete: Restrict)
 
   @@index([avatarFileId])
   @@index([logoFileId])
+  @@index([bannerFileId])
 }
 
 model OrganizationMembership {
@@ -2815,6 +2855,9 @@ model OrganizationMembership {
   AssignmentRecipients     AssignmentRecipient[]
   RoleAssignments          OrganizationMembershipRole[]
   CapabilityGrants         OrganizationMembershipCapability[]
+  LearnerCoachAssignmentsAsLearner OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentLearner")
+  LearnerCoachAssignmentsAsCoach  OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentCoach")
+  LearnerCoachAssignmentsAssigned OrganizationLearnerCoachAssignment[] @relation("LearnerCoachAssignmentAssigner")
 
   @@unique([organizationId, userId])
   @@index([userId, status])
@@ -2991,8 +3034,8 @@ model OrganizationCreationApplication {
   name                  String
   nameKey               String
   shortName             String?
-  region                String
-  schoolType            String
+  region                String?
+  schoolType            String?
   schoolNature          String?
   educationSystem       String?
   contactPerson         String?
@@ -3001,6 +3044,7 @@ model OrganizationCreationApplication {
   applicantRealName     String
   avatarFileId          Int?
   logoFileId            Int?
+  bannerFileId          Int?
   applicantTitle        String?
   description           String        @db.Text
   evidenceData          Json?
@@ -3017,12 +3061,14 @@ model OrganizationCreationApplication {
   CreatedOrganization   Organization? @relation(fields: [createdOrganizationId], references: [id], onDelete: SetNull)
   AvatarFile            File?         @relation("CreationApplicationAvatar", fields: [avatarFileId], references: [id], onDelete: Restrict)
   LogoFile              File?         @relation("CreationApplicationLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+  BannerFile            File?         @relation("CreationApplicationBanner", fields: [bannerFileId], references: [id], onDelete: Restrict)
 
   @@index([applicantUserId, status, createdAt])
   @@index([status, createdAt])
   @@index([nameKey, status])
   @@index([avatarFileId])
   @@index([logoFileId])
+  @@index([bannerFileId])
 }
 
 model PlatformAuditLog {
@@ -3040,6 +3086,30 @@ model PlatformAuditLog {
   @@index([targetType, targetId])
 }
 
+model OrganizationLearnerCoachAssignment {
+  id                     Int                    @id @default(autoincrement())
+  organizationId         Int
+  learnerMembershipId    Int
+  coachMembershipId      Int
+  assignmentType         String                 @default("primary")
+  status                 String                 @default("active")
+  validFrom              DateTime               @default(now())
+  validTo                DateTime?
+  assignedByMembershipId Int
+  reason                 String?                @db.Text
+  version                Int                    @default(1)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  Organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  LearnerMembership      OrganizationMembership @relation("LearnerCoachAssignmentLearner", fields: [learnerMembershipId], references: [id], onDelete: Restrict)
+  CoachMembership        OrganizationMembership @relation("LearnerCoachAssignmentCoach", fields: [coachMembershipId], references: [id], onDelete: Restrict)
+  AssignedByMembership   OrganizationMembership @relation("LearnerCoachAssignmentAssigner", fields: [assignedByMembershipId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, learnerMembershipId, status])
+  @@index([organizationId, coachMembershipId, status])
+  @@index([assignedByMembershipId])
+}
+
 model OrganizationStudentProfile {
   id                      Int                         @id @default(autoincrement())
   membershipId            Int                         @unique
@@ -3048,6 +3118,7 @@ model OrganizationStudentProfile {
   enrollmentYear          Int?
   targetContest           String?
   headTeacherMembershipId Int?
+  coachAssignmentVersion Int @default(0)
   tags                    String?
   notes                   String?
   avatar                  String?

@@ -37,6 +37,21 @@ const ORGANIZATION_ROLE_CAPABILITIES: Readonly<Record<string, ReadonlySet<Organi
     'problem.manage',
     'organization.finance.view',
   ]),
+  organization_admin: new Set([
+    'organization.view',
+    'membership.view.students',
+    'membership.view.teachers',
+    'assignment.create',
+    'assignment.manage',
+    'contest.manage',
+    'membership.manage.students',
+    'membership.manage.teachers',
+    'organization.settings',
+    'team.create',
+    'problem.create',
+    'problem.manage',
+    'organization.finance.view',
+  ]),
   school_principal: new Set([
     'organization.view',
     'membership.view.students',
@@ -70,6 +85,7 @@ export interface OrganizationAuthorization {
   organizationRole?: string | null
   organizationId?: number
   organizationName?: string
+  organizationType?: string
   profile?: {
     id: number | string
     name: string
@@ -123,7 +139,7 @@ function authorizationFromMembership(accountRole: string, membership: {
   organizationRole?: string | null
   RoleAssignments: Array<{ roleKey: string }>
   CapabilityGrants: Array<{ capabilityKey: string }>
-  Organization?: { name: string } | null
+  Organization?: { name: string; type?: string } | null
   StudentProfile?: { id: number; name: string; avatar: string | null; rating: number | null; enrollmentYear: number | null } | null
   TeacherProfile?: { id: string; name: string; avatar: string | null; title: string | null } | null
 }): OrganizationAuthorization {
@@ -150,6 +166,7 @@ function authorizationFromMembership(accountRole: string, membership: {
     organizationRole,
     organizationId: membership.organizationId,
     organizationName: membership.Organization?.name,
+    organizationType: membership.Organization?.type,
     profile,
   }
 }
@@ -174,7 +191,7 @@ export async function resolveOrganizationAuthorization(
         CapabilityGrants: { select: { capabilityKey: true } },
         StudentProfile: { select: { id: true, name: true, avatar: true, rating: true, enrollmentYear: true } },
         TeacherProfile: { select: { id: true, name: true, avatar: true, title: true } },
-        Organization: { select: { name: true, status: true, School: { select: { directoryStatus: true } } } },
+        Organization: { select: { name: true, type: true, status: true, School: { select: { directoryStatus: true } } } },
       },
     }),
   ])
@@ -197,7 +214,7 @@ export async function resolveOrganizationAuthorizationsForUser(
       userId,
       status: 'active',
       ...(organizationIds ? { organizationId: { in: organizationIds } } : {}),
-      Organization: { status: 'active', School: { is: { directoryStatus: { not: 'legacy' } } } },
+      Organization: { status: 'active', OR: [{ type: { not: 'school' } }, { School: { is: { directoryStatus: { not: 'legacy' } } } }] },
     },
     select: {
       id: true,
@@ -223,7 +240,7 @@ export async function resolveOrganizationAuthorizationsForOrganization(
       organizationId,
       status: 'active',
       User: { status: 'active' },
-      Organization: { status: 'active', School: { is: { directoryStatus: { not: 'legacy' } } } },
+      Organization: { status: 'active', OR: [{ type: { not: 'school' } }, { School: { is: { directoryStatus: { not: 'legacy' } } } }] },
     },
     select: {
       id: true,
@@ -247,9 +264,9 @@ const RESOURCE_SCOPED_CAPABILITIES = new Set<OrganizationCapability>([
 
 export function organizationRoleFromRoleKeys(
   roleKeys: Iterable<string>,
-): 'student' | 'teacher' | 'school_principal' | null {
+): 'student' | 'teacher' | 'school_principal' | 'organization_admin' | null {
   const keys = new Set(roleKeys)
-  const baseRoles = (['student', 'teacher', 'school_principal'] as const).filter(role => keys.has(role))
+  const baseRoles = (['student', 'teacher', 'school_principal', 'organization_admin'] as const).filter(role => keys.has(role))
   return baseRoles.length === 1 ? baseRoles[0] : null
 }
 

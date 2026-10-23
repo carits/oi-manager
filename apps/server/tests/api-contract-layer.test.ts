@@ -94,6 +94,32 @@ describe('shared API contract adapter', () => {
       data: [expect.objectContaining({ publishedAt: '2026-09-16T00:00:00.000Z' })],
     }))
   })
+  it('validates organization application history filters at the contract boundary', () => {
+    expect(parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', status: 'approved', role: 'student' }))
+      .toEqual({ page: 1, pageSize: 20, status: 'approved', role: 'student' })
+    expect(() => parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', status: 'unknown' }))
+      .toThrowError(ApiContractError)
+    expect(() => parseContractQuery(OrganizationContracts.managedJoinApplications, { page: '1', pageSize: '20', role: 'coach' }))
+      .toThrowError(ApiContractError)
+  })
+
+  it('guards learner coach assignment contracts and versions', () => {
+    expect(parseContractQuery(OrganizationContracts.learnerCoachAssignments, { learnerMembershipId: 42 })).toEqual({ learnerMembershipId: 42 })
+    expect(parseContractBody(OrganizationContracts.assignLearnerCoach, {
+      learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'primary', expectedAssignmentVersion: 0,
+    })).toEqual(expect.objectContaining({ learnerMembershipId: 42, assignmentType: 'primary', expectedAssignmentVersion: 0 }))
+    expect(() => parseContractBody(OrganizationContracts.assignLearnerCoach, {
+      learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'unknown', expectedAssignmentVersion: 0,
+    })).toThrowError(ApiContractError)
+    expect(() => parseContractBody(OrganizationContracts.endLearnerCoach, { expectedAssignmentVersion: 0, reason: '' })).toThrowError(ApiContractError)
+    const { response, json } = responseStub()
+    sendContractData(response, OrganizationContracts.assignLearnerCoach, {
+      id: 1, organizationId: 9, learnerMembershipId: 42, coachMembershipId: 77, assignmentType: 'primary', status: 'active',
+      validFrom: new Date('2026-10-22T00:00:00Z'), validTo: null, assignedByMembershipId: 88, reason: null, version: 1,
+      coach: { id: 'teacher-profile-1', name: '教练', title: null }, learner: { id: 123, name: '学员' },
+    })
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: true }))
+  })
   it('guards account authentication requests and context responses', () => {
     expect(parseContractBody(AuthContracts.login, {
       username: 'teacher1', password: '123456',
@@ -1072,6 +1098,8 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.updateJoinPolicy, { joinPolicy: 'open' }))
       .toEqual({ joinPolicy: 'open' })
+    expect(parseContractBody(OrganizationContracts.updateJoinPolicy, { joinPolicy: 'approval' }))
+      .toEqual({ joinPolicy: 'approval' })
     expect(parseContractBody(OrganizationContracts.updateCampus, {
       name: '第一中学', educationSystem: '6-3-3', educationSystemDetail: { primaryYears: 6, middleYears: 3, highYears: 3 },
     })).toEqual({
@@ -1090,6 +1118,9 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.updateTeacherStatus, { status: 'disabled' }))
       .toEqual({ status: 'disabled' })
+    expect(() => parseContractBody(OrganizationContracts.updateTeacher, {
+      name: '教师乙', password: 'should-not-be-accepted',
+    })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.transferPrincipal, { newPrincipalMembershipId: 'membership-2' }))
       .toEqual({ newPrincipalMembershipId: 'membership-2' })
     expect(parseContractBody(OrganizationContracts.createStudent, {
@@ -1100,6 +1131,9 @@ describe('shared API contract adapter', () => {
     })).toThrowError(ApiContractError)
     expect(parseContractBody(OrganizationContracts.updateStudentStatus, { status: 'active' }))
       .toEqual({ status: 'active' })
+    expect(() => parseContractBody(OrganizationContracts.updateStudent, {
+      name: '学生乙', password: 'should-not-be-accepted',
+    })).toThrowError(ApiContractError)
 
     expect(parseContractQuery(OrganizationContracts.platformSchools, {
       page: '2', pageSize: '50', directoryStatus: 'legacy', q: ' School 1 ',
@@ -1308,4 +1342,37 @@ describe('shared API contract adapter', () => {
     }))
   })
 
+})
+
+
+describe('通用组织类型契约', () => {
+  it('只接受三种固定组织类型并拒绝 other', () => {
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'school', name: '示例学校', schoolType: '初中', schoolNature: '公办', region: '湖南省/长沙市/岳麓区', educationSystem: '6-3-3',
+      applicantRealName: '负责人', description: '这是一个用于验证学校组织创建契约的说明文字。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(true)
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'training_institution', name: '示例培训机构', applicantRealName: '负责人', description: '这是一个用于阶段训练和教练协作的组织创建说明。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(true)
+    expect(OrganizationContracts.createOrganizationApplication.body?.safeParse({
+      organizationType: 'other', name: '非法组织', applicantRealName: '负责人', description: '这是一个不应通过固定枚举的组织创建请求。', avatarFileId: 1, logoFileId: 2,
+    }).success).toBe(false)
+    expect(OrganizationContracts.directory.data?.safeParse({
+      items: [{ id: 1, name: '示例工作室', type: 'coach_studio', region: null, schoolType: null, schoolNature: null, educationFocus: null, focus: '算法竞赛', joinPolicy: 'invite_only', relationship: null }],
+      total: 1, page: 1, pageSize: 20,
+    }).success).toBe(true)
+  })
+})
+
+describe('学员导入契约', () => {
+  it('限制批量导入数量并保留逐行匹配状态', () => {
+    const body = { rows: [{ rowKey: '1', username: 'student1', name: '学生一', enrollmentYear: null }], idempotencyKey: 'import-1' }
+    expect(parseContractBody(OrganizationContracts.learnerImportPreview, body)).toEqual(body)
+    expect(() => parseContractBody(OrganizationContracts.learnerImportConfirm, { ...body, rows: Array.from({ length: 101 }, (_, index) => ({ rowKey: String(index), username: `student${index}`, name: `学生${index}`, enrollmentYear: null })) })).toThrowError(ApiContractError)
+    const { response, json } = responseStub()
+    sendContractData(response, OrganizationContracts.learnerImportPreview, {
+      items: [{ rowKey: '1', username: 'student1', name: '学生一', status: 'ready', message: null }], total: 1,
+    })
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ data: { items: [{ rowKey: '1', username: 'student1', name: '学生一', status: 'ready', message: null }], total: 1 } }))
+  })
 })

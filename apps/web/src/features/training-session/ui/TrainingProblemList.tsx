@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -45,6 +46,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
   if (error) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
   if (!content) return <SkeletonRegion rows={6} label="题目列表正在准备" />
   const rows: ProblemRow[] = content.items.map(problem => ({ ...problem, id: problem.sessionProblemId }))
+  const badgeVariant = (tone: string) => tone === 'success' ? 'success' as const : tone === 'danger' ? 'error' as const : tone === 'warning' ? 'warning' as const : tone === 'pending' ? 'pending' as const : 'neutral' as const
   const columns: DataTableColumn<ProblemRow>[] = [
     { key: 'status', label: '状态', width: '160px', render: problem => {
       const aggregate = progress?.problems.find(item => item.sessionProblemId === problem.sessionProblemId)
@@ -53,8 +55,12 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       const status = manager && aggregate
         ? { label: `${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
         : progress ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
+      const visibleLabel = available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
+      const showBadge = available && status.label && !status.label.includes('/') && ['success', 'danger', 'warning', 'pending'].includes(status.tone)
       return <span className={styles.status} data-tone={available ? status.tone : 'neutral'} title={manager ? '已完成人数 / 已确认人数' : undefined}>
-        {available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'}
+        {showBadge
+          ? <JudgeResultBadge result={status.label} label={status.label} variant={badgeVariant(status.tone)} dot={status.tone === 'pending'} />
+          : visibleLabel}
       </span>
     } },
     { key: 'orderIndex', label: '序号', width: '64px', className: styles.ordinal,

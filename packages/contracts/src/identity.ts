@@ -10,6 +10,7 @@ export const OrganizationMembershipRoleSchema = z.enum([
   'student',
   'teacher',
   'school_principal',
+  'organization_admin',
 ])
 export type OrganizationMembershipRole = z.infer<typeof OrganizationMembershipRoleSchema>
 

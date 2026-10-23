@@ -18,6 +18,7 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
   const [branding, setBranding] = useState<OrganizationBranding | null>(null)
   const [avatarFileId, setAvatarFileId] = useState<number | null>(null)
   const [logoFileId, setLogoFileId] = useState<number | null>(null)
+  const [bannerFileId, setBannerFileId] = useState<number | null>(null)
   const [slugDraft, setSlugDraft] = useState('')
   const [shareUrl, setShareUrl] = useState('')
   const [slugError, setSlugError] = useState('')
@@ -40,10 +41,10 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
     catch { toast.error('未能自动复制，请选中链接后手动复制') }
   }
   const save = async () => {
-    if (!branding || (!avatarFileId && !logoFileId)) return toast.error('请先选择要更换的图片')
+    if (!branding || (!avatarFileId && !logoFileId && !bannerFileId)) return toast.error('请先选择要更换的图片')
     setSaving(true)
     const result = await updateOrganizationBranding(organizationId, {
-      ...(avatarFileId ? { avatarFileId } : {}), ...(logoFileId ? { logoFileId } : {}),
+      ...(avatarFileId ? { avatarFileId } : {}), ...(logoFileId ? { logoFileId } : {}), ...(bannerFileId ? { bannerFileId } : {}),
       expectedVersion: branding.version,
     }, scope)
     setSaving(false)
@@ -51,6 +52,7 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
     setBranding(result.data)
     setAvatarFileId(null)
     setLogoFileId(null)
+    setBannerFileId(null)
     toast.success('学校品牌已更新')
   }
 
@@ -96,10 +98,10 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
       <Input id="school-entry-share-link" value={shareUrl} readOnly onFocus={event => event.currentTarget.select()} />
     </DetailDialog>
     <OrganizationBrandingFields
-      avatarFileId={avatarFileId} logoFileId={logoFileId}
-      avatarUrl={branding.avatarUrl} logoUrl={branding.logoUrl}
-      onChange={(kind, id) => kind === 'avatar' ? setAvatarFileId(id) : setLogoFileId(id)}
+      avatarFileId={avatarFileId} logoFileId={logoFileId} bannerFileId={bannerFileId}
+      avatarUrl={branding.avatarUrl} logoUrl={branding.logoUrl} bannerUrl={branding.bannerUrl} enableBanner
+      onChange={(kind, id) => kind === 'avatar' ? setAvatarFileId(id) : kind === 'logo' ? setLogoFileId(id) : setBannerFileId(id)}
     />
-    <Button onClick={() => void save()} loading={saving} disabled={!avatarFileId && !logoFileId}>保存品牌</Button>
+    <Button onClick={() => void save()} loading={saving} disabled={!avatarFileId && !logoFileId && !bannerFileId}>保存品牌</Button>
   </section>
 }

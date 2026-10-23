@@ -16,6 +16,7 @@ import { useNavigationGuard } from './navigation/UnsavedChangesProvider'
 import { PrimaryNavigation } from './navigation/PrimaryNavigation'
 import { UserAvatar } from './user/UserAvatar'
 import { navigationHome, resolveNavigationContext } from '@/lib/navigationContext'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { accountContextMatches, pageLayoutForPath } from '@/lib/applicationShell'
 import styles from './AppShell.module.css'
 import layoutStyles from './AppShellLayout.module.css'
@@ -44,7 +45,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const organizationContext = contextKind === 'organization' && Boolean(organizationId)
   const brandReady = organizationContext && String(user?.organizationId) === String(organizationId)
   const brandUrl = brandReady ? user?.organizationLogoUrl || null : null
-  const brandName = brandReady ? user?.organizationName || '当前学校' : '正在确认学校'
+  const brandName = brandReady ? user?.organizationName || '当前组织' : '正在确认组织'
   const [failedBrandUrl, setFailedBrandUrl] = useState<string | null>(null)
   const showOrganizationLogo = Boolean(brandUrl && brandUrl !== failedBrandUrl)
 
@@ -141,7 +142,13 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
 
   if (!user) return <SessionUnavailable message="当前会话不可用，请重新登录" />
   const role = (navigationContext.workspace === 'organization' ? navigationContext.organizationRole || navigationContext.accountRole : navigationContext.accountRole) as NavigationRole
-  const roleName = roleNames[role] || user.accountRole
+  const organizationTerms = getOrganizationTerms(user.organizationType)
+  const roleName = contextKind === 'organization'
+    ? role === 'school_principal' ? (organizationTerms.organization === '学校' ? roleNames[role] : '负责人')
+      : role === 'teacher' ? organizationTerms.coach
+        : role === 'student' ? organizationTerms.learner
+          : roleNames[role] || user.accountRole
+    : roleNames[role] || user.accountRole
   const isPersonal = contextKind === 'personal'
   const contextReady = accountContextMatches(pathname, user)
   const profile = user.profile as { name?: string } | undefined
@@ -195,7 +202,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       <div className={styles.headerInner}>
         <div className={styles.headerStart}>
           <Button id="app-navigation-toggle" variant="ghost" type="button" className={styles.navigationToggle} onClick={() => setNavigationOpen(!(window.matchMedia('(min-width: 1100px)').matches ? desktopSidebarExpanded : drawerOpen))} aria-controls="app-sidebar" aria-expanded={isPersistentSidebar === null ? undefined : navigationOpen} aria-label={navigationToggleLabel} title={navigationToggleLabel}><Menu size={21} aria-hidden="true" /></Button>
-          <Link className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
+          <Link data-brand-scope={organizationContext ? 'organization' : 'platform'} className={organizationContext ? `${styles.brandLink} ${styles.organizationBrandLink}` : styles.brandLink} href={navigationHome(navigationContext)} aria-label={organizationContext ? `返回${brandName}首页` : '返回首页'}>
             {organizationContext
               ? showOrganizationLogo
                 ? <img className={styles.organizationLogo} src={brandUrl!} alt={brandName} onError={() => setFailedBrandUrl(brandUrl)} />

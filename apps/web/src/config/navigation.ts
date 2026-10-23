@@ -1,6 +1,7 @@
-import type { AccountRole, OrganizationMembershipRole } from '@oi-manager/contracts'
+import type { AccountRole, OrganizationMembershipRole, OrganizationType } from '@oi-manager/contracts'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 export type NavigationRole = AccountRole | OrganizationMembershipRole
-export interface NavItem { label: string; href: string; icon?: string; scope?: 'workspace' | 'global'; group?: string }
+export interface NavItem { label: string; href: string; icon?: string; scope?: 'workspace' | 'global'; group?: string; capability?: string }
 export interface NavConfig { role: NavigationRole; items: NavItem[] }
 
 export const superAdminNav: NavConfig = { role: 'super_admin', items: [
@@ -38,11 +39,11 @@ const teachingItems: NavItem[] = [
   { label: '题库', href: 'problems', group: '教学' },
   { label: '题单', href: 'problem-lists', group: '教学' },
   { label: '评测记录', href: 'submissions', group: '教学' },
-  { label: '学生', href: 'management?tab=students', group: '学生与团队' },
+  { label: '学生', href: 'management?tab=students', group: '学生与团队', capability: 'membership.view.students' },
   { label: '团队', href: 'teams', group: '学生与团队' },
   { label: '排名', href: 'rankings', group: '学生与团队' },
-  { label: '学校信息', href: 'campus', group: '学校' },
-  { label: '学校管理', href: 'management?tab=applications', group: '学校' },
+  { label: '学校信息', href: 'campus', group: '学校', capability: 'organization.view' },
+  { label: '学校管理', href: 'management?tab=applications', group: '学校', capability: 'organization.settings' },
   { label: '知识广场', href: 'knowledge', group: '社区' },
 ]
 export const schoolManagerNav: NavConfig = { role: 'school_principal', items: teachingItems }
@@ -75,22 +76,40 @@ export const personalNav: NavConfig = { role: 'user', items: [
   { label: '数据市场', href: '/personal/data-market', group: '资源' },
   { label: '钱包', href: '/account/wallet', scope: 'global', group: '资源' },
 ] }
-export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
+export const roleNavMap: Record<NavigationRole, NavConfig> = { super_admin: superAdminNav, platform_admin: platformAdminNav, school_principal: schoolManagerNav, organization_admin: schoolManagerNav, teacher: teacherNav, student: studentNav, user: personalNav }
 
-export function getNavConfig(role: NavigationRole | string, context?: string): NavConfig {
+function localizeOrganizationNav(config: NavConfig, organizationType?: OrganizationType | string | null): NavConfig {
+  const terms = getOrganizationTerms(organizationType)
+  if (terms.organization === '学校') return config
+  return {
+    ...config,
+    items: config.items.map(item => ({
+      ...item,
+      label: item.label === '学校信息' ? terms.organizationInfo
+        : item.label === '学校管理' ? terms.organizationManagement
+          : item.label === '学生' ? terms.learner
+            : item.label,
+      group: item.group === '学校' ? terms.organization : item.group === '学生与团队' ? terms.learnerGroup : item.group,
+    })),
+  }
+}
+
+export function getNavConfig(role: NavigationRole | string, context?: string, organizationType?: OrganizationType | string | null): NavConfig {
   const validRole = role as NavigationRole
   if (validRole === 'super_admin') return superAdminNav
   if (validRole === 'platform_admin') return platformAdminNav
   if (context === 'personal') return { ...personalNav, role: validRole }
-  if (validRole === 'school_principal') return schoolManagerNav
-  if (validRole === 'teacher') return teacherNav
-  if (validRole === 'student') return studentNav
+  if (validRole === 'school_principal' || validRole === 'organization_admin' || validRole === 'teacher') {
+    const base = validRole === 'school_principal' || validRole === 'organization_admin' ? schoolManagerNav : teacherNav
+    return localizeOrganizationNav(base, organizationType)
+  }
+  if (validRole === 'student') return localizeOrganizationNav(studentNav, organizationType)
   return { role: validRole, items: [] }
 }
 
 /** One query-aware match function for the shell and navigation tests. */
-export function getActiveNavItem(href: string, role: NavigationRole | string, context?: string): string {
-  const config = getNavConfig(role, context)
+export function getActiveNavItem(href: string, role: NavigationRole | string, context?: string, organizationType?: OrganizationType | string | null): string {
+  const config = getNavConfig(role, context, organizationType)
   const [path, query = ''] = href.split('#')[0].split('?')
   const organizationModule = context !== 'personal' ? path.match(/^\/org\/[^/]+\/([^/]+)/)?.[1] : null
   if (organizationModule === 'management') {
@@ -107,5 +126,5 @@ export function getActiveNavItem(href: string, role: NavigationRole | string, co
   }
   return best?.label || ''
 }
-export const roleLabels: Record<NavigationRole, string> = { super_admin: '超管', platform_admin: '平台管理员', school_principal: '学校负责人', teacher: '教师', student: '学生', user: '用户' }
-export const roleNames: Record<NavigationRole, string> = { super_admin: '超级管理员', platform_admin: '平台管理员', school_principal: '学校负责人', teacher: '教师', student: '学生', user: '普通用户' }
+export const roleLabels: Record<NavigationRole, string> = { super_admin: '超管', platform_admin: '平台管理员', school_principal: '学校负责人', organization_admin: '组织负责人', teacher: '教师', student: '学生', user: '用户' }
+export const roleNames: Record<NavigationRole, string> = { super_admin: '超级管理员', platform_admin: '平台管理员', school_principal: '学校负责人', organization_admin: '组织负责人', teacher: '教师', student: '学生', user: '普通用户' }

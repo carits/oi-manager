@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
 import { Button } from '@/components/ui/Button'
-import { StatusBadge, getResultVariant } from '@/components/ui/StatusBadge'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { getLanguageLabel, judgeFailureSummary, judgeResultLabel } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { SubmissionJudgeResult } from './SubmissionJudgeResult'
@@ -76,7 +76,7 @@ export function SubmissionDetailContent({ detail }: { detail: SubmissionDetailDt
   return (
     <div className={styles.content}>
       <section className={styles.summary} aria-label="提交摘要">
-        <div className={styles.metric}><span className={styles.metricLabel}>评测结果</span><span><StatusBadge variant={getResultVariant(shownResult)} dot={shownResult === 'queuing' || shownResult === 'judging'}>{resultLabel}</StatusBadge></span></div>
+        <div className={styles.metric}><span className={styles.metricLabel}>评测结果</span><span><JudgeResultBadge result={shownResult} label={resultLabel} variant={detail.hidden ? 'neutral' : undefined} dot={shownResult === 'queuing' || shownResult === 'judging'} /></span></div>
         {detail.judgeMode === 'oi' && !detail.hidden && <div className={styles.metric}><span className={styles.metricLabel}>分数</span><span className={styles.metricValue}>{detail.score ?? '-'}</span></div>}
         {!detail.hidden && <div className={styles.metric}><span className={styles.metricLabel}>耗时</span><span className={styles.metricValue}>{detail.timeUsed != null ? `${detail.timeUsed} ms` : '-'}</span></div>}
         {!detail.hidden && <div className={styles.metric}><span className={styles.metricLabel}>内存</span><span className={styles.metricValue}>{detail.memoryUsed != null ? `${(detail.memoryUsed / 1024).toFixed(2)} MB` : '-'}</span></div>}

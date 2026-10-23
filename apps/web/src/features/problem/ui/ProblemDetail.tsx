@@ -9,6 +9,7 @@ import collisionStyles from './ProblemDetail.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemDetail.unified.module.css'
 import { Button } from '@/components/ui/Button'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -31,7 +32,7 @@ import {
 import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
-import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
+import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
 import { SubmissionDetailModal, SubmissionIoFields, SubmissionCodeEditor, submitProblem, type SubmissionIoValue } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
@@ -789,12 +790,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
               <TableRoot className={unifiedStyles.u38}>
                 <TableHead>
                   <TableRow className={unifiedStyles.u39}>
-                    <TableHeaderCell className={unifiedStyles.u40}>评测ID</TableHeaderCell>
+                    <TableHeaderCell className={unifiedStyles.u40}>评测 ID</TableHeaderCell>
                     <TableHeaderCell className={unifiedStyles.u40}>用户名</TableHeaderCell>
                     <TableHeaderCell className={unifiedStyles.u40}>评测结果</TableHeaderCell>
-                    <TableHeaderCell className={unifiedStyles.u40}>耗时(MS)</TableHeaderCell>
-                    <TableHeaderCell className={unifiedStyles.u40}>内存(MB)</TableHeaderCell>
-                    <TableHeaderCell className={unifiedStyles.u40}>代码长度(B)</TableHeaderCell>
+                    <TableHeaderCell className={unifiedStyles.u40}>耗时</TableHeaderCell>
+                    <TableHeaderCell className={unifiedStyles.u40}>内存</TableHeaderCell>
+                    <TableHeaderCell className={unifiedStyles.u40}>代码长度</TableHeaderCell>
                     <TableHeaderCell className={unifiedStyles.u40}>语言</TableHeaderCell>
                     <TableHeaderCell className={unifiedStyles.u40}>提交时间</TableHeaderCell>
                   </TableRow>
@@ -827,13 +828,11 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                         </TableCell>
                         <TableCell className={unifiedStyles.u44}>{s.username}</TableCell>
                         <TableCell className={unifiedStyles.u44}>
-                          <span className={unifiedStyles.submissionResult} data-result={s.result}>
-                            {judgeResultLabel(s.result)}
-                          </span>
+                          <JudgeResultBadge result={s.result} />
                         </TableCell>
-                        <TableCell className={unifiedStyles.u44}>{s.timeUsed ?? '-'}</TableCell>
-                        <TableCell className={unifiedStyles.u44}>{s.memoryUsed != null ? (s.memoryUsed / 1024).toFixed(2) : '-'}</TableCell>
-                        <TableCell className={unifiedStyles.u44}>{s.codeLength ?? '-'}</TableCell>
+                        <TableCell className={unifiedStyles.u44Numeric}>{s.timeUsed != null ? `${s.timeUsed} ms` : '-'}</TableCell>
+                        <TableCell className={unifiedStyles.u44Numeric}>{s.memoryUsed != null ? `${(s.memoryUsed / 1024).toFixed(2)} MB` : '-'}</TableCell>
+                        <TableCell className={unifiedStyles.u44Numeric}>{s.codeLength != null ? `${s.codeLength} B` : '-'}</TableCell>
                         <TableCell className={unifiedStyles.u46}>
                           <Button size="sm" variant="ghost" onClick={() => setDetailSubmissionId(s.id)}>{getLanguageLabel(s.language)}</Button>
                         </TableCell>

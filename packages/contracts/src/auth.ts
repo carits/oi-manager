@@ -4,6 +4,7 @@ import {
   OrganizationMembershipRoleSchema,
 } from './identity'
 import { defineApiEndpoint } from './http'
+import { OrganizationTypeSchema } from './organization'
 
 const InternalIdSchema = z.number().int().positive().max(2147483647)
 
@@ -36,11 +37,13 @@ export const CurrentAccountSchema = z.object({
   bio: z.string().nullable().optional(),
   organizationId: InternalIdSchema.optional(),
   organizationName: z.string().min(1).optional(),
+  organizationType: OrganizationTypeSchema.optional(),
   organizationAvatarUrl: z.string().nullable().optional(),
   organizationLogoUrl: z.string().nullable().optional(),
   organizationEntrySlug: z.string().nullable().optional(),
   organizationMembershipId: InternalIdSchema.optional(),
   organizationRole: OrganizationMembershipRoleSchema.optional(),
+  organizationCapabilities: z.array(z.string().min(1)).optional(),
   workspaceMode: z.enum(['work', 'personal']).optional(),
   profile: z.unknown().optional(),
 })
@@ -92,7 +95,9 @@ export const RegisterRequestSchema = z.object({
       join: z.discriminatedUnion('mode', [
         z.object({ mode: z.literal('invite'), invitationCode: z.string().min(8).max(128) }).strict(),
         z.object({ mode: z.literal('open'), realName: z.string().trim().min(1).max(80),
-          requestedRole: z.enum(['student', 'teacher']), message: z.string().max(500).optional() }).strict(),
+          requestedRole: z.literal('student'), message: z.string().max(500).optional() }).strict(),
+        z.object({ mode: z.literal('approval'), realName: z.string().trim().min(1).max(80),
+          requestedRole: z.literal('student'), message: z.string().max(500).optional() }).strict(),
       ]),
     }).strict(),
   ]),

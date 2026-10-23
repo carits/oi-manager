@@ -203,7 +203,7 @@ contestSubmissionsRouter.get('/contests/:id/submissions', authenticate, asyncHan
     const usernameMap = new Map<number, string>(users.map(u => [u.id, u.username] as [number, string]))
     const nameMap = new Map<number, string>(memberships.map((membership) => [
       membership.userId,
-      (membership.memberRole === 'teacher' || membership.memberRole === 'school_principal'
+      (membership.memberRole === 'teacher' || membership.memberRole === 'school_principal' || membership.memberRole === 'organization_admin'
         ? membership.TeacherProfile?.name
         : membership.StudentProfile?.name) || usernameMap.get(membership.userId) || '未知'
     ] as [number, string]))

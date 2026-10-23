@@ -37,7 +37,7 @@
   --shadow-lg: none;
   --contest-result-radius: 4px;
   --contest-result-weight: 500;
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
 }
 .page:has(a[href*="/contests"]) .headerArea,
 .page:has(a[href*="/contests"]) .announcement,

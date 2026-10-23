@@ -10,6 +10,7 @@ import {
 } from '../modules/authorization/capabilities'
 import {
   archiveOrganizationStudent,
+  restoreOrganizationStudent,
   archiveOrganizationTeacher,
   createOrganizationContest,
   createOrganizationStudent,
@@ -17,17 +18,28 @@ import {
   getCampus,
   listOrganizationActivities,
   listOrganizationStudents,
+  getOrganizationLearnerDetail,
+  getOrganizationLearnerDetailByMembership,
   listOrganizationTeachers,
+  listLearnerCoachAssignments,
+  assignLearnerCoach,
+  endLearnerCoachAssignment,
+  previewOrganizationLearnerImport,
+  confirmOrganizationLearnerImport,
   OrganizationActor,
   OrganizationMemberError,
   setOrganizationStudentStatus,
   setOrganizationTeacherStatus,
   transferOrganizationPrincipal,
+  listPendingOrganizationPrincipalTransfers,
+  acceptOrganizationPrincipalTransfer,
+  declineOrganizationPrincipalTransfer,
   updateCampus,
   updateCampusAnnouncement,
   updateOrganizationStudent,
   updateOrganizationTeacher,
 } from '../modules/organization/application/organization-member.service'
+import { getOrganizationInbox } from '../modules/dashboard/application/organization-inbox.service'
 
 export const organizationMemberRouter = Router({ mergeParams: true })
 
@@ -66,6 +78,10 @@ organizationMemberRouter.get('/campus', authenticate, endpoint('查看校园资�
   sendContractData(res, OrganizationContracts.campusSummary, await getCampus(context))
 }))
 
+organizationMemberRouter.get('/inbox', authenticate, endpoint('读取组织工作台失败', 'organization.view', async (_req, res, context) => {
+  sendContractData(res, OrganizationContracts.organizationInbox, await getOrganizationInbox(context))
+}))
+
 organizationMemberRouter.put('/campus', authenticate, endpoint('编辑校园资料', 'organization.settings', async (req, res, context) => {
   await updateCampus(context, parseContractBody(OrganizationContracts.updateCampus, req.body))
   sendContractData(res, OrganizationContracts.updateCampus, { updated: true })
@@ -95,10 +111,47 @@ organizationMemberRouter.get('/students', authenticate, endpoint('获取学生�
   sendContractData(res, OrganizationContracts.studentOptions, await listOrganizationStudents(context, query, page, pageSize))
 }))
 
+organizationMemberRouter.get('/students/:profileId/detail', authenticate, endpoint('获取学生档案失败', 'membership.view.students', async (req, res, context) => {
+  sendContractData(res, OrganizationContracts.learnerDetail, await getOrganizationLearnerDetail(context, req.params.profileId))
+}))
+
+organizationMemberRouter.get('/learners/:membershipId/detail', authenticate, endpoint('获取学员档案失败', 'membership.view.students', async (req, res, context) => {
+  sendContractData(res, OrganizationContracts.learnerDetail, await getOrganizationLearnerDetailByMembership(context, req.params.membershipId))
+}))
+
 organizationMemberRouter.get('/teachers', authenticate, endpoint('获取教师列表失败', 'membership.view.teachers', async (req, res, context) => {
   const query = parseContractQuery(OrganizationContracts.teacherOptions, req.query)
   const { page, pageSize } = parsePagination(query)
   sendContractData(res, OrganizationContracts.teacherOptions, await listOrganizationTeachers(context, query, page, pageSize))
+}))
+
+organizationMemberRouter.get('/learners/:membershipId/coaches', authenticate, endpoint('获取学员教练归属失败', 'membership.view.students', async (req, res, context) => {
+  const query = parseContractQuery(OrganizationContracts.learnerCoachAssignments, { learnerMembershipId: Number(req.params.membershipId) })
+  sendContractData(res, OrganizationContracts.learnerCoachAssignments, await listLearnerCoachAssignments(context, query.learnerMembershipId))
+}))
+
+organizationMemberRouter.post('/learners/:membershipId/coaches', authenticate, endpoint('调整学员教练归属失败', 'membership.manage.students', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.assignLearnerCoach, req.body)
+  if (String(body.learnerMembershipId) !== String(req.params.membershipId)) {
+    return res.status(400).json({ success: false, code: 'LEARNER_MEMBERSHIP_MISMATCH', message: '学员成员与路径不一致' })
+  }
+  sendContractData(res.status(201), OrganizationContracts.assignLearnerCoach, await assignLearnerCoach(context, body))
+}))
+
+organizationMemberRouter.delete('/learners/:membershipId/coaches/:assignmentId', authenticate, endpoint('结束学员教练归属失败', 'membership.manage.students', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.endLearnerCoach, req.body)
+  const result = await endLearnerCoachAssignment(context, req.params.assignmentId, body, req.params.membershipId)
+  sendContractData(res, OrganizationContracts.endLearnerCoach, result)
+}))
+
+organizationMemberRouter.post('/students/import/preview', authenticate, endpoint('预览学员导入失败', 'membership.manage.teachers', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.learnerImportPreview, req.body)
+  sendContractData(res, OrganizationContracts.learnerImportPreview, await previewOrganizationLearnerImport(context, body))
+}))
+
+organizationMemberRouter.post('/students/import/confirm', authenticate, endpoint('确认学员导入失败', 'membership.manage.teachers', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.learnerImportConfirm, req.body)
+  sendContractData(res, OrganizationContracts.learnerImportConfirm, await confirmOrganizationLearnerImport(context, body))
 }))
 
 organizationMemberRouter.post('/students', authenticate, endpoint('创建学生失败', 'membership.manage.students', async (req, res, context) => {
@@ -122,9 +175,28 @@ organizationMemberRouter.delete('/students/:profileId', authenticate, endpoint('
   sendContractData(res, OrganizationContracts.archiveStudent, { archived: true })
 }))
 
+organizationMemberRouter.post('/students/:profileId/restore', authenticate, endpoint('恢复学生失败', 'membership.manage.students', async (req, res, context) => {
+  await restoreOrganizationStudent(context, req.params.profileId)
+  sendContractData(res, OrganizationContracts.restoreStudent, { restored: true })
+}))
+
 organizationMemberRouter.post('/principal-transfer', authenticate, endpoint('转移学校负责人失败', 'membership.manage.teachers', async (req, res, context) => {
   const body = parseContractBody(OrganizationContracts.transferPrincipal, req.body)
   sendContractData(res, OrganizationContracts.transferPrincipal, await transferOrganizationPrincipal(context, body.newPrincipalMembershipId))
+}))
+
+organizationMemberRouter.get('/principal-transfer/pending', authenticate, endpoint('读取负责人交接失败', 'organization.view', async (_req, res, context) => {
+  sendContractData(res, OrganizationContracts.pendingPrincipalTransfers, await listPendingOrganizationPrincipalTransfers(context))
+}))
+
+organizationMemberRouter.post('/principal-transfer/:transferId/accept', authenticate, endpoint('接受负责人交接失败', 'organization.view', async (req, res, context) => {
+  parseContractBody(OrganizationContracts.acceptPrincipalTransfer, req.body || {})
+  sendContractData(res, OrganizationContracts.acceptPrincipalTransfer, await acceptOrganizationPrincipalTransfer(context, req.params.transferId))
+}))
+
+organizationMemberRouter.post('/principal-transfer/:transferId/decline', authenticate, endpoint('拒绝负责人交接失败', 'organization.view', async (req, res, context) => {
+  parseContractBody(OrganizationContracts.declinePrincipalTransfer, req.body || {})
+  sendContractData(res, OrganizationContracts.declinePrincipalTransfer, await declineOrganizationPrincipalTransfer(context, req.params.transferId))
 }))
 
 organizationMemberRouter.post('/teachers', authenticate, endpoint('创建教师失败', 'membership.manage.teachers', async (req, res, context) => {

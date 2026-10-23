@@ -18,7 +18,7 @@ async function resetSequences() {
   await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"OrganizationMembership"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "OrganizationMembership"))`)
 }
 
-async function school(joinPolicy: 'invite_only' | 'open' = 'invite_only') {
+async function school(joinPolicy: 'invite_only' | 'open' | 'approval' = 'invite_only') {
   await prisma.organization.create({ data: { id: schoolId, name: '注册测试学校', type: 'school', status: 'active', joinPolicy } })
   await prisma.user.create({ data: { id: principalId, username: 'registration-principal', passwordHash: 'not-used', role: 'user', status: 'active' } })
   await prisma.organizationMembership.create({ data: {
@@ -52,6 +52,66 @@ async function accessibleCaptcha(agent: ReturnType<typeof request.agent>, purpos
 beforeEach(async () => { await resetSequences() })
 
 describe('组织接入与统一注册', () => {
+  it('approval 注册只创建待处理申请，不授予组织成员权限；申请人可以撤销', async () => {
+    await school('approval')
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const registered = await agent.post('/api/auth/register').send({
+      username: 'approval_student', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'approval', realName: '待审核学员', requestedRole: 'student', message: '申请加入' } },
+    })
+    expect(registered.status).toBe(200)
+    const userId = registered.body.data.userId
+    expect(await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: schoolId, userId } },
+    })).toBeNull()
+    const application = await prisma.organizationJoinApplication.findFirstOrThrow({
+      where: { organizationId: schoolId, userId },
+    })
+    expect(application).toMatchObject({ status: 'pending', requestedRole: 'student' })
+    const cancelled = await agent.post('/api/organization-join-applications/' + application.id + '/cancel').send({})
+    expect(cancelled.status).toBe(200)
+    expect((await prisma.organizationJoinApplication.findUniqueOrThrow({ where: { id: application.id } })).status).toBe('cancelled')
+    expect(await prisma.organizationMembership.findUnique({
+      where: { organizationId_userId: { organizationId: schoolId, userId } },
+    })).toBeNull()
+  })
+
+  it('培训机构没有 School 记录时仍可访问入口并完成学员注册', async () => {
+    const organizationId = 44
+    const slug = 'training-institution-44'
+    await prisma.organization.create({ data: { id: organizationId, name: '阶段训练机构', type: 'training_institution', status: 'active', joinPolicy: 'open' } })
+    await prisma.organizationInstitutionProfile.create({ data: { organizationId, shortName: '阶段训练', region: '湖南省/长沙市', educationFocus: '信息学竞赛', directoryStatus: 'verified' } })
+    await prisma.organizationBranding.create({ data: { organizationId, slug } })
+
+    const entry = await request(app).get('/api/public/organization-entries/' + slug)
+    expect(entry.status).toBe(200)
+    expect(entry.body.data).toMatchObject({ organizationId, organizationType: 'training_institution', slug, name: '阶段训练机构', joinPolicy: 'open' })
+    expect(await prisma.school.findUnique({ where: { id: organizationId } })).toBeNull()
+
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const registered = await agent.post('/api/auth/register').send({
+      username: 'training_learner', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'open', realName: '机构学员', requestedRole: 'student' } },
+    })
+    expect(registered.status).toBe(200)
+    expect(await prisma.organizationMembership.count({ where: { organizationId, userId: registered.body.data.userId, status: 'active' } })).toBe(1)
+  })
+
+  it('教练工作室没有 School 记录时仍可公开展示已核验入口', async () => {
+    const organizationId = 45
+    const slug = 'coach-studio-45'
+    await prisma.organization.create({ data: { id: organizationId, name: '示例教练工作室', type: 'coach_studio', status: 'active', joinPolicy: 'invite_only' } })
+    await prisma.organizationCoachStudioProfile.create({ data: { organizationId, shortName: '示例工作室', focus: '竞赛集训', directoryStatus: 'verified' } })
+    await prisma.organizationBranding.create({ data: { organizationId, slug } })
+
+    const entry = await request(app).get('/api/public/organization-entries/' + slug)
+    expect(entry.status).toBe(200)
+    expect(entry.body.data).toMatchObject({ organizationId, organizationType: 'coach_studio', slug, name: '示例教练工作室', joinPolicy: 'invite_only' })
+    expect(await prisma.school.findUnique({ where: { id: organizationId } })).toBeNull()
+  })
+
   it('公开学校入口只使用正式路径并返回学校品牌与加入策略', async () => {
     await school()
     const entry = await request(app).get('/api/public/organization-entries/' + slug)
@@ -140,6 +200,18 @@ describe('组织接入与统一注册', () => {
     expect(restored.status).toBe(200)
     expect((await request(app).get('/api/public/organization-entries/another-school-link')).status).toBe(404)
     expect((await request(app).get('/api/public/organization-entries/' + slug)).body.data.slug).toBe(slug)
+  })
+
+  it('公开注册即使伪造教师身份也只能以学生身份加入', async () => {
+    await school('open')
+    const agent = request.agent(app)
+    const captcha = await accessibleCaptcha(agent, 'register', slug)
+    const response = await agent.post('/api/auth/register').send({
+      username: 'forged_teacher_registration', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'open', realName: '伪造教师', requestedRole: 'teacher', message: '' } },
+    })
+    expect(response.status).toBe(422)
+    expect(await prisma.user.count({ where: { username: 'forged_teacher_registration' } })).toBe(0)
   })
 
   it('验证码错误三次后拒绝正确答案，图片答案不出现在响应中', async () => {
@@ -277,6 +349,28 @@ describe('组织接入与统一注册', () => {
     expect(result.status).toBe(200)
     expect((await prisma.organizationMembership.findUniqueOrThrow({ where: { id: oldMembership.id } })).status).toBe('active')
     expect(await prisma.organizationMembership.count({ where: { userId: member.id, status: 'active' } })).toBe(2)
+  })
+
+  it('一次性注册链接列表支持分页并返回准确总数', async () => {
+    const { token } = await school()
+    const created = await request(app).post('/api/organizations/42/registration-invitations')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+      .send({ memberRole: 'student', count: 30 })
+    expect(created.status).toBe(201)
+
+    const pageOne = await request(app).get('/api/organizations/42/registration-invitations?page=1&pageSize=20')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+    expect(pageOne.status).toBe(200)
+    expect(pageOne.body.data).toMatchObject({ page: 1, pageSize: 20, total: 30, totalPages: 2, hasMore: true })
+    expect(pageOne.body.data.invitations).toHaveLength(20)
+
+    const pageTwo = await request(app).get('/api/organizations/42/registration-invitations?page=2&pageSize=20')
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', '42')
+    expect(pageTwo.status).toBe(200)
+    expect(pageTwo.body.data).toMatchObject({ page: 2, pageSize: 20, total: 30, totalPages: 2, hasMore: false })
+    expect(pageTwo.body.data.invitations).toHaveLength(10)
+    expect(new Set(pageOne.body.data.invitations.map((item: { id: number }) => item.id)).size).toBe(20)
+    expect(new Set(pageTwo.body.data.invitations.map((item: { id: number }) => item.id)).size).toBe(10)
   })
 
   it('普通教师只能签发归属自己的学生码，不能签发教师码', async () => {

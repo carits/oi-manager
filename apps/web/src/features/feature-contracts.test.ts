@@ -393,9 +393,14 @@ describe('feature slice contracts', () => {
       organizationType: 'school', name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
       educationSystem: '6-3-3', applicantRealName: '教师甲', description: '申请创建学校用于开展信息学竞赛教学和训练管理。',
     }).success).toBe(false)
+    expect(OrganizationContracts.createOrganizationApplication.body.safeParse({
+      organizationType: 'coach_studio', name: '星河工作室', applicantRealName: '教练甲',
+      description: '申请创建工作室用于开展信息学竞赛教学和训练管理，提供分层训练与教练指导。',
+      avatarFileId: 201, bannerFileId: 202,
+    }).success).toBe(true)
   })
 
-  it('requires distinct branding assets for new schools and validates the branded entry', () => {
+  it('requires an avatar and supports either a logo or banner for new organizations', () => {
     expect(OrganizationContracts.createPlatformSchool.body.safeParse({
       name: '第一中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
       username: 'principal1', password: 'secure-password', teacherName: '教师甲',
@@ -404,13 +409,18 @@ describe('feature slice contracts', () => {
     expect(OrganizationContracts.createPlatformSchool.body.safeParse({
       name: '第一中学', username: 'principal1', password: 'secure-password', teacherName: '教师甲',
     }).success).toBe(false)
-    expect(OrganizationContracts.publicEntry.data.safeParse({
-      organizationId: 42, slug: 'school-42', avatarUrl: '/api/files/101/public',
-      logoUrl: '/api/files/102/public', version: 1, name: '第一中学', joinPolicy: 'invite_only',
+    expect(OrganizationContracts.createPlatformSchool.body.safeParse({
+      name: '第二中学', schoolType: '高中', region: '湖南省/长沙市/雨花区',
+      username: 'principal2', password: 'secure-password', teacherName: '教师乙',
+      avatarFileId: 201, bannerFileId: 202,
     }).success).toBe(true)
     expect(OrganizationContracts.publicEntry.data.safeParse({
-      organizationId: '42', slug: 'school-42', avatarUrl: null,
-      logoUrl: null, version: 1, name: '第一中学', joinPolicy: 'invite_only',
+      organizationId: 42, organizationType: 'school', slug: 'school-42', avatarUrl: '/api/files/101/public',
+      logoUrl: '/api/files/102/public', bannerUrl: null, displayMode: 'logo', version: 1, name: '第一中学', joinPolicy: 'invite_only',
+    }).success).toBe(true)
+    expect(OrganizationContracts.publicEntry.data.safeParse({
+      organizationId: '42', organizationType: 'school', slug: 'school-42', avatarUrl: null,
+      logoUrl: null, bannerUrl: null, displayMode: 'logo', version: 1, name: '第一中学', joinPolicy: 'invite_only',
     }).success).toBe(false)
   })
 

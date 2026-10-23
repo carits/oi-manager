@@ -15,6 +15,8 @@ export interface FixtureIds {
   }
   school: number
   secondarySchool: number
+  trainingInstitutionOrganization: number
+  coachStudioOrganization: number
   team: number
   personalTeam: number
   problem: number

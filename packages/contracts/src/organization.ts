@@ -4,7 +4,12 @@ import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './
 const NullableTextSchema = z.string().nullable()
 const NumericIdSchema = z.number().int().positive()
 
-export const OrganizationJoinPolicySchema = z.enum(['open', 'invite_only', 'closed'])
+export const OrganizationTypeSchema = z.enum(['school', 'training_institution', 'coach_studio'])
+export type OrganizationType = z.infer<typeof OrganizationTypeSchema>
+
+export const OrganizationJoinPolicySchema = z.enum(['open', 'approval', 'invite_only', 'closed'])
+export const OrganizationJoinApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
+export type OrganizationJoinApplicationStatus = z.infer<typeof OrganizationJoinApplicationStatusSchema>
 export const OrganizationRelationshipSchema = z.object({
   id: z.number().int().positive(),
   type: z.enum(['membership', 'application', 'invitation']),
@@ -16,10 +21,12 @@ export const OrganizationDirectoryItemSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
-  type: z.literal('school').optional(),
+  type: OrganizationTypeSchema,
   region: z.string().nullable().optional(),
   schoolType: z.string().nullable().optional(),
   schoolNature: z.string().nullable().optional(),
+  educationFocus: z.string().nullable().optional(),
+  focus: z.string().nullable().optional(),
   joinPolicy: OrganizationJoinPolicySchema,
   relationship: OrganizationRelationshipSchema.nullable().optional(),
 })
@@ -63,9 +70,12 @@ export type MyOrganizations = z.infer<typeof MyOrganizationsSchema>
 export const OrganizationCreationApplicationStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled'])
 export const OrganizationBrandingSchema = z.object({
   organizationId: NumericIdSchema,
+  organizationType: OrganizationTypeSchema,
   slug: z.string().min(1),
   avatarUrl: z.string().nullable(),
   logoUrl: z.string().nullable(),
+  bannerUrl: z.string().nullable(),
+  displayMode: z.enum(['logo', 'banner']),
   version: z.number().int().positive(),
 })
 export type OrganizationBranding = z.infer<typeof OrganizationBrandingSchema>
@@ -78,16 +88,17 @@ export type OrganizationEntry = z.infer<typeof OrganizationEntrySchema>
 
 export const OrganizationCreationApplicationSchema = z.object({
   id: NumericIdSchema,
-  organizationType: z.literal('school'),
+  organizationType: OrganizationTypeSchema,
   name: z.string().min(1),
   shortName: z.string().nullable().optional(),
-  region: z.string().min(1),
-  schoolType: z.string().min(1),
+  region: z.string().nullable().optional(),
+  schoolType: z.string().nullable().optional(),
   schoolNature: z.string().nullable().optional(),
-  educationSystem: z.string().min(1),
+  educationSystem: z.string().nullable().optional(),
   applicantRealName: z.string().min(1),
   avatarFileId: NumericIdSchema.nullable().optional(),
   logoFileId: NumericIdSchema.nullable().optional(),
+  bannerFileId: NumericIdSchema.nullable().optional(),
   applicantTitle: z.string().nullable().optional(),
   contactPerson: z.string().nullable().optional(),
   contactPhone: z.string().nullable().optional(),
@@ -172,7 +183,7 @@ const PlatformPrincipalBodySchema = z.object({
 })
 
 const PlatformSchoolCreateBodySchema = PlatformSchoolProfileBodySchema.extend({
-  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
+  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema.optional(), bannerFileId: NumericIdSchema.optional(),
   username: z.string().trim().min(3).max(80), password: z.string().min(8).max(200),
   teacherName: z.string().trim().min(1).max(80), teacherTitle: z.string().max(80).optional(),
   schoolType: z.string().optional(), educationSystem: z.string().default('6-3-3'),
@@ -185,7 +196,7 @@ export const OrganizationManagedJoinApplicationSchema = z.object({
   requestedRelationType: z.string(),
   profileData: z.record(z.string(), z.unknown()).nullable().optional(),
   message: z.string().nullable().optional(),
-  status: z.string(),
+  status: OrganizationJoinApplicationStatusSchema,
   createdAt: DateTimeWireSchema,
   decisionMessage: z.string().nullable().optional(),
   internalReviewNote: z.string().nullable().optional(),
@@ -237,7 +248,7 @@ const CampusUpdateBodySchema = z.object({
 export const OrganizationTeacherSchema = z.object({
   id: z.string().min(1), membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
   title: NullableTextSchema, email: NullableTextSchema, phone: NullableTextSchema,
-  status: z.string(), memberRole: z.string(),
+  status: z.string(), profileStatus: z.string(), membershipStatus: z.string(), memberRole: z.string(),
   user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
 
@@ -250,8 +261,7 @@ export const OrganizationTeacherOptionPageSchema = z.object({
 const TeacherProfileBodySchema = z.object({
   name: z.string().trim().min(1).max(80), title: NullableTextSchema.optional(), email: NullableTextSchema.optional(),
   phone: NullableTextSchema.optional(), avatar: NullableTextSchema.optional(), bio: NullableTextSchema.optional(),
-  password: z.string().min(6).max(200).optional(),
-})
+}).strict()
 
 const CreateTeacherBodySchema = TeacherProfileBodySchema.extend({
   username: z.string().trim().min(1).max(80), password: z.string().min(6).max(200),
@@ -261,11 +271,75 @@ const MemberStatusBodySchema = z.object({ status: z.enum(['active', 'disabled'])
 
 export const OrganizationStudentSchema = z.object({
   id: NumericIdSchema, membershipId: NumericIdSchema, userId: NumericIdSchema, name: z.string().min(1),
-  gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(),
+  gender: NullableTextSchema, enrollmentYear: z.number().int().nullable(), rating: z.number(), status: z.string(), profileStatus: z.string(), membershipStatus: z.string(),
   headTeacherMembershipId: NumericIdSchema.nullable(),
+  coachAssignmentVersion: z.number().int().nonnegative(),
   headTeacher: z.object({ id: NumericIdSchema, name: z.string() }).nullable(),
   user: z.object({ id: NumericIdSchema, username: z.string(), avatar: NullableTextSchema.optional(), status: z.string() }),
 })
+
+export const OrganizationLearnerCoachAssignmentSchema = z.object({
+  id: NumericIdSchema,
+  organizationId: NumericIdSchema,
+  learnerMembershipId: NumericIdSchema,
+  coachMembershipId: NumericIdSchema,
+  assignmentType: z.enum(['primary', 'collaborator']),
+  status: z.enum(['active', 'ended']),
+  validFrom: DateTimeWireSchema,
+  validTo: DateTimeWireSchema.nullable(),
+  assignedByMembershipId: NumericIdSchema,
+  reason: z.string().nullable(),
+  version: z.number().int().positive(),
+  coach: z.object({ id: z.string().min(1), name: z.string().min(1), title: z.string().nullable().optional() }).optional(),
+  learner: z.object({ id: NumericIdSchema, name: z.string().min(1) }).optional(),
+})
+export type OrganizationLearnerCoachAssignment = z.infer<typeof OrganizationLearnerCoachAssignmentSchema>
+const OrganizationLearnerDetailSchema = OrganizationStudentSchema.extend({
+  organizationType: z.string().min(1), targetContest: NullableTextSchema, tags: z.array(z.string()), notes: NullableTextSchema,
+  assignments: z.array(OrganizationLearnerCoachAssignmentSchema),
+  summary: z.object({
+    teamCount: z.number().int().nonnegative(), assignmentCount: z.number().int().nonnegative(),
+    trainingCount: z.number().int().nonnegative(), submissionCount: z.number().int().nonnegative(),
+    auditEvents: z.array(z.object({ id: NumericIdSchema, action: z.string(), sourceType: NullableTextSchema, createdAt: DateTimeWireSchema })),
+  }),
+})
+const OrganizationLearnerCoachAssignmentPageSchema = z.object({
+  items: z.array(OrganizationLearnerCoachAssignmentSchema),
+  learnerMembershipId: NumericIdSchema,
+  assignmentVersion: z.number().int().nonnegative(),
+})
+const AssignLearnerCoachBodySchema = z.object({
+  learnerMembershipId: NumericIdSchema,
+  coachMembershipId: NumericIdSchema,
+  assignmentType: z.enum(['primary', 'collaborator']),
+  expectedAssignmentVersion: z.number().int().nonnegative(),
+  reason: z.string().trim().max(2000).optional(),
+})
+const EndLearnerCoachBodySchema = z.object({
+  expectedAssignmentVersion: z.number().int().nonnegative(),
+  reason: z.string().trim().min(1).max(2000),
+})
+
+const OrganizationLearnerImportRowSchema = z.object({
+  rowKey: z.string().trim().min(1).max(120),
+  username: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
+  enrollmentYear: z.number().int().min(1900).max(2200).nullable().optional(),
+  coachMembershipId: NumericIdSchema.optional(),
+}).strict()
+const OrganizationLearnerImportPreviewItemSchema = z.object({
+  rowKey: z.string(), username: z.string(), name: z.string(),
+  status: z.enum(['ready', 'already_member', 'needs_invitation', 'conflict']),
+  existingMembershipId: NumericIdSchema.nullable().optional(), message: z.string().nullable().optional(),
+})
+const OrganizationLearnerImportPreviewSchema = z.object({ items: z.array(OrganizationLearnerImportPreviewItemSchema), total: z.number().int().nonnegative() })
+const OrganizationLearnerImportConfirmSchema = z.object({
+  created: z.array(z.object({ rowKey: z.string(), membershipId: NumericIdSchema })),
+  skipped: z.array(z.object({ rowKey: z.string(), reason: z.string() })),
+  conflicts: z.array(z.object({ rowKey: z.string(), reason: z.string() })),
+  needsInvitation: z.array(z.object({ rowKey: z.string(), username: z.string() })),
+})
+const OrganizationLearnerImportBodySchema = z.object({ rows: z.array(OrganizationLearnerImportRowSchema).min(1).max(100), idempotencyKey: z.string().trim().min(8).max(120) }).strict()
 
 export const OrganizationStudentOptionPageSchema = z.object({
   data: z.array(OrganizationStudentSchema),
@@ -277,10 +351,13 @@ export const OrganizationStudentOptionPageSchema = z.object({
 const StudentProfileBodySchema = z.object({
   name: z.string().trim().min(1).max(80), gender: NullableTextSchema.optional(),
   enrollmentYear: z.number().int().min(1900).max(2200).nullable().optional(),
-  password: z.string().min(6).max(200).optional(), headTeacherMembershipId: z.string().min(1).optional(),
+  headTeacherMembershipId: z.string().min(1).optional(),
   targetContest: NullableTextSchema.optional(), tags: z.array(z.string()).nullable().optional(), notes: NullableTextSchema.optional(),
   avatar: NullableTextSchema.optional(),
-})
+}).strict()
+const UpdateStudentProfileBodySchema = StudentProfileBodySchema.extend({
+  expectedVersion: z.number().int().nonnegative().optional(),
+}).strict()
 
 const CreateStudentBodySchema = StudentProfileBodySchema.extend({
   username: z.string().trim().min(1).max(80), password: z.string().min(6).max(200),
@@ -302,13 +379,15 @@ const InvitationBodySchema = z.object({
 })
 
 const CreationBodySchema = z.object({
-  organizationType: z.literal('school').default('school'),
+  organizationType: OrganizationTypeSchema.default('school'),
   name: z.string().trim().min(2).max(100),
   shortName: z.string().trim().max(30).optional(),
-  schoolType: z.enum(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中']),
+  schoolType: z.enum(['小学', '初中', '高中', '小学+初中', '初中+高中', '小学+初中+高中']).optional(),
   schoolNature: z.enum(['公办', '民办', '其他']).or(z.literal('')).optional(),
-  region: z.string().trim().min(5).max(120),
-  educationSystem: z.enum(['6-3-3', '5-4-3']),
+  region: z.string().trim().min(5).max(120).optional(),
+  educationSystem: z.enum(['6-3-3', '5-4-3']).optional(),
+  educationFocus: z.string().trim().max(120).optional(),
+  focus: z.string().trim().max(120).optional(),
   applicantRealName: z.string().trim().min(2).max(80),
   applicantTitle: z.string().trim().max(80).optional(),
   contactPerson: z.string().trim().max(80).optional(),
@@ -316,13 +395,56 @@ const CreationBodySchema = z.object({
   contactEmail: z.string().trim().max(160).optional(),
   description: z.string().trim().min(20).max(2000),
   evidenceNote: z.string().trim().max(2000).optional(),
-  avatarFileId: NumericIdSchema, logoFileId: NumericIdSchema,
+  avatarFileId: NumericIdSchema,
+  logoFileId: NumericIdSchema.optional(),
+  bannerFileId: NumericIdSchema.optional(),
+}).refine(value => value.logoFileId !== undefined || value.bannerFileId !== undefined, {
+  message: '请至少上传横向 LOGO 或横向横幅',
+  path: ['logoFileId'],
+})
+
+const PrincipalTransferItemSchema = z.object({
+  id: NumericIdSchema,
+  oldPrincipalMembershipId: NumericIdSchema.nullable(),
+  newPrincipalMembershipId: NumericIdSchema,
+  oldPrincipalName: z.string().nullable(),
+  newPrincipalName: z.string(),
+  status: z.enum(['pending', 'accepted', 'declined', 'expired']),
+  createdAt: DateTimeWireSchema,
+})
+
+const OrganizationInboxTaskSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['join_application', 'unassigned_learner', 'assignment', 'training', 'contest']),
+  title: z.string().min(1),
+  href: z.string().startsWith('/'),
+  status: z.string().min(1),
+  actionLabel: z.string().min(1),
+  detail: z.string().min(1),
+  dueAt: DateTimeWireSchema.nullable(),
+})
+const OrganizationInboxSchema = z.object({
+  pendingJoinCount: z.number().int().nonnegative(),
+  unassignedLearnerCount: z.number().int().nonnegative(),
+  pendingTeamRequestCount: z.number().int().nonnegative(),
+  pendingInvitationCount: z.number().int().nonnegative(),
+  teamCount: z.number().int().nonnegative(),
+  teamMemberCount: z.number().int().nonnegative(),
+  assignmentCount: z.number().int().nonnegative(),
+  trainingCount: z.number().int().nonnegative(),
+  contestCount: z.number().int().nonnegative(),
+  taskHasMore: z.boolean(),
+  teamHasMore: z.boolean(),
+  teams: z.array(z.object({
+    id: z.string().min(1), name: z.string().min(1), description: z.string().nullable(), memberCount: z.number().int().nonnegative(),
+  })),
+  tasks: z.array(OrganizationInboxTaskSchema),
 })
 
 export const OrganizationContracts = {
   brandingUpload: defineApiEndpoint({
     key: 'organization.branding.upload', method: 'POST', scope: 'account',
-    data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo']), previewUrl: z.string() }),
+    data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo', 'banner']), previewUrl: z.string() }),
   }),
   publicEntry: defineApiEndpoint({
     key: 'organization.branding.entry', method: 'GET', scope: 'public', data: OrganizationEntrySchema,
@@ -334,9 +456,9 @@ export const OrganizationContracts = {
     key: 'organization.branding.update', method: 'PATCH', scope: 'organization',
     body: z.object({
       slug: z.string().trim().min(3).max(48).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
-      avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(),
+      avatarFileId: NumericIdSchema.optional(), logoFileId: NumericIdSchema.optional(), bannerFileId: NumericIdSchema.optional(),
       expectedVersion: z.number().int().positive(),
-    }).strict().refine(value => value.slug !== undefined || value.avatarFileId !== undefined || value.logoFileId !== undefined, {
+    }).strict().refine(value => value.slug !== undefined || value.avatarFileId !== undefined || value.logoFileId !== undefined || value.bannerFileId !== undefined, {
       message: '请修改分享地址或选择要更换的图片',
     }),
     data: OrganizationBrandingSchema,
@@ -439,7 +561,7 @@ export const OrganizationContracts = {
   managedJoinApplications: defineApiEndpoint({
     key: 'organization.join.manage.list', method: 'GET', scope: 'organization',
     data: ManagedPageSchema(OrganizationManagedJoinApplicationSchema),
-    query: PaginationQuerySchema.extend({ status: z.string().optional(), role: z.string().optional(), q: z.string().trim().max(100).optional() }),
+    query: PaginationQuerySchema.extend({ status: OrganizationJoinApplicationStatusSchema.optional(), role: z.enum(['student', 'teacher']).optional(), q: z.string().trim().max(100).optional() }),
   }),
   decideJoinApplication: defineApiEndpoint({
     key: 'organization.join.manage.decide', method: 'POST', scope: 'organization',
@@ -463,7 +585,10 @@ export const OrganizationContracts = {
       id: NumericIdSchema, memberRole: z.enum(['student', 'teacher']),
       status: z.string(), expiresAt: z.string().datetime(), redeemedAt: z.string().datetime().nullable(),
       createdAt: z.string().datetime(),
-    })) }),
+    })), page: z.number().int().positive(), pageSize: z.number().int().positive(),
+      total: z.number().int().nonnegative(), totalPages: z.number().int().nonnegative(), hasMore: z.boolean(),
+    }),
+    query: PaginationQuerySchema,
   }),
   revokeRegistrationInvitation: defineApiEndpoint({
     key: 'organization.registration_invitation.revoke', method: 'POST', scope: 'organization',
@@ -494,6 +619,9 @@ export const OrganizationContracts = {
   }),
   campusSummary: defineApiEndpoint({
     key: 'organization.campus.summary', method: 'GET', scope: 'organization', data: OrganizationCampusSummarySchema,
+  }),
+  organizationInbox: defineApiEndpoint({
+    key: 'organization.inbox', method: 'GET', scope: 'organization', data: OrganizationInboxSchema,
   }),
   updateCampus: defineApiEndpoint({
     key: 'organization.campus.update', method: 'PUT', scope: 'organization',
@@ -526,8 +654,38 @@ export const OrganizationContracts = {
   }),
   transferPrincipal: defineApiEndpoint({
     key: 'organization.principal.transfer', method: 'POST', scope: 'organization',
-    body: z.object({ newPrincipalMembershipId: z.string().min(1) }),
-    data: z.object({ principalMembershipId: NumericIdSchema }),
+    body: z.object({ newPrincipalMembershipId: z.string().min(1) }).strict(),
+    data: z.object({ transferId: NumericIdSchema, status: z.literal('pending') }),
+  }),
+  pendingPrincipalTransfers: defineApiEndpoint({
+    key: 'organization.principal.transfer.pending', method: 'GET', scope: 'organization',
+    data: z.object({ items: z.array(PrincipalTransferItemSchema) }),
+  }),
+  acceptPrincipalTransfer: defineApiEndpoint({
+    key: 'organization.principal.transfer.accept', method: 'POST', scope: 'organization',
+    body: z.object({}).strict(),
+    data: z.object({ principalMembershipId: NumericIdSchema, status: z.literal('accepted') }),
+  }),
+  declinePrincipalTransfer: defineApiEndpoint({
+    key: 'organization.principal.transfer.decline', method: 'POST', scope: 'organization',
+    body: z.object({}).strict(),
+    data: z.object({ declined: z.literal(true) }),
+  }),
+  learnerCoachAssignments: defineApiEndpoint({
+    key: 'organization.learner.coach.assignments', method: 'GET', scope: 'organization', data: OrganizationLearnerCoachAssignmentPageSchema,
+    query: z.object({ learnerMembershipId: NumericIdSchema }),
+  }),
+  assignLearnerCoach: defineApiEndpoint({
+    key: 'organization.learner.coach.assign', method: 'POST', scope: 'organization', body: AssignLearnerCoachBodySchema, data: OrganizationLearnerCoachAssignmentSchema,
+  }),
+  endLearnerCoach: defineApiEndpoint({
+    key: 'organization.learner.coach.end', method: 'DELETE', scope: 'organization', body: EndLearnerCoachBodySchema, data: OrganizationLearnerCoachAssignmentSchema,
+  }),
+  learnerImportPreview: defineApiEndpoint({
+    key: 'organization.learner.import.preview', method: 'POST', scope: 'organization', body: OrganizationLearnerImportBodySchema, data: OrganizationLearnerImportPreviewSchema,
+  }),
+  learnerImportConfirm: defineApiEndpoint({
+    key: 'organization.learner.import.confirm', method: 'POST', scope: 'organization', body: OrganizationLearnerImportBodySchema, data: OrganizationLearnerImportConfirmSchema,
   }),
   studentOptions: defineApiEndpoint({
     key: 'organization.student.options', method: 'GET', scope: 'organization', data: OrganizationStudentOptionPageSchema,
@@ -536,6 +694,9 @@ export const OrganizationContracts = {
       teamId: z.string().optional(), status: z.string().optional(), headTeacherMembershipId: z.string().optional(),
     }),
   }),
+  learnerDetail: defineApiEndpoint({
+    key: 'organization.student.detail', method: 'GET', scope: 'organization', data: OrganizationLearnerDetailSchema,
+  }),
   createStudent: defineApiEndpoint({
     key: 'organization.student.create', method: 'POST', scope: 'organization',
     body: CreateStudentBodySchema,
@@ -543,7 +704,7 @@ export const OrganizationContracts = {
   }),
   updateStudent: defineApiEndpoint({
     key: 'organization.student.update', method: 'PUT', scope: 'organization',
-    body: StudentProfileBodySchema, data: z.object({ updated: z.literal(true) }),
+    body: UpdateStudentProfileBodySchema, data: z.object({ updated: z.literal(true), version: z.number().int().nonnegative().optional() }),
   }),
   updateStudentStatus: defineApiEndpoint({
     key: 'organization.student.status.update', method: 'PUT', scope: 'organization',
@@ -552,5 +713,9 @@ export const OrganizationContracts = {
   archiveStudent: defineApiEndpoint({
     key: 'organization.student.archive', method: 'DELETE', scope: 'organization',
     data: z.object({ archived: z.literal(true) }),
+  }),
+  restoreStudent: defineApiEndpoint({
+    key: 'organization.student.restore', method: 'POST', scope: 'organization',
+    data: z.object({ restored: z.literal(true) }),
   }),
 } as const

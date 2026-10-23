@@ -4,6 +4,8 @@ import sharp from 'sharp'
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { organizationCreationRouter } from '../src/modules/organization-creation/organization-creation.routes'
+import { getCampus, updateCampus, type OrganizationActor } from '../src/modules/organization/application/organization-member.service'
+import { cleanupOrganizationBrandingDrafts } from '../src/modules/organization/application/organization-branding.service'
 import { prisma } from '../src/prisma'
 import { generateTestToken } from './helpers/testToken'
 
@@ -128,6 +130,53 @@ describe('organization creation applications', () => {
     expect(await prisma.organizationMembership.count({where:{userId:applicantId,memberRole:'school_principal'}})).toBe(1)
   })
 
+  it('supports generic organization campus details without reading the school table', async () => {
+    const stamp = crypto.randomUUID().slice(0, 8)
+    const body = await payload(applicantId, '占位学校 ' + stamp)
+    const generic = { ...body, organizationType: 'training_institution', name: '阶段训练机构 ' + stamp, schoolType: undefined, schoolNature: undefined, region: '湖南省/长沙市/岳麓区', educationSystem: undefined }
+    const created = await request(app).post('/api/organization-creation-applications').set(auth(applicantToken)).send(generic)
+    expect(created.status).toBe(201)
+    const approved = await request(app).post('/api/platform/organization-creation-applications/' + created.body.data.id + '/approve').set(auth(superAdminToken)).send({})
+    expect(approved.status).toBe(200)
+    const application = await prisma.organizationCreationApplication.findUniqueOrThrow({ where: { id: created.body.data.id } })
+    const membership = await prisma.organizationMembership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: application.createdOrganizationId!, userId: applicantId } } })
+    const actor: OrganizationActor = { organizationId: String(application.createdOrganizationId), userId: String(applicantId), organizationMembershipId: String(membership.id), capabilities: new Set(['organization.settings']) }
+    const campus = await getCampus(actor)
+    expect(campus).toMatchObject({ id: application.createdOrganizationId, name: generic.name, shortName: generic.shortName, schoolType: null, educationSystem: null })
+    await updateCampus(actor, { name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人' })
+    const updated = await getCampus(actor)
+    expect(updated).toMatchObject({ name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人' })
+  })
+
+  it('approves a generic organization with banner-only branding', async () => {
+    const body = await payload(applicantId, '横幅机构 ' + crypto.randomUUID().slice(0, 8))
+    const banner = await prisma.file.create({ data: {
+      relativePath: 'test/organization-branding', fileName: crypto.randomUUID() + '-banner.webp',
+      originalName: 'banner.webp', mimeType: 'image/webp', fileSize: 128,
+      ownerType: 'organization_branding_draft', ownerId: String(applicantId), category: 'image',
+    } })
+    const generic = {
+      ...body, organizationType: 'coach_studio', schoolType: undefined, schoolNature: undefined,
+      educationSystem: undefined, logoFileId: undefined, bannerFileId: banner.id,
+      name: '测试教练工作室 ' + crypto.randomUUID().slice(0, 8),
+    }
+    const created = await request(app).post('/api/organization-creation-applications')
+      .set(auth(applicantToken)).send(generic)
+    expect(created.status).toBe(201)
+    const approved = await request(app)
+      .post('/api/platform/organization-creation-applications/' + created.body.data.id + '/approve')
+      .set(auth(superAdminToken)).send({})
+    expect(approved.status).toBe(200)
+    const application = await prisma.organizationCreationApplication.findUniqueOrThrow({
+      where: { id: created.body.data.id },
+    })
+    const branding = await prisma.organizationBranding.findUniqueOrThrow({
+      where: { organizationId: application.createdOrganizationId! },
+    })
+    expect(branding.bannerFileId).toBe(banner.id)
+    expect(branding.logoFileId).toBeNull()
+  })
+
   it('blocks a new application that matches a legacy school without nameKey', async () => {
     const legacyName = 'ｌｅｇａｃｙ　Ｓｃｈｏｏｌ ' + crypto.randomUUID().slice(0, 8)
     const organization=await prisma.organization.create({data:{name:'历史 学校',type:'school'}})
@@ -180,4 +229,21 @@ describe('organization creation applications', () => {
     expect((await prisma.file.findUniqueOrThrow({ where: { id: before.avatarFileId! } })).status).toBe('deleted')
   })
 
+  it('does not recycle a banner referenced by a pending application', async () => {
+    const body = await payload(applicantId, '待审核横幅 ' + crypto.randomUUID().slice(0, 8))
+    const banner = await prisma.file.create({ data: {
+      relativePath: 'test/organization-branding', fileName: crypto.randomUUID() + '-pending-banner.webp',
+      originalName: 'pending-banner.webp', mimeType: 'image/webp', fileSize: 128,
+      ownerType: 'organization_branding_draft', ownerId: String(applicantId), category: 'image',
+    } })
+    const pendingPayload = { ...body, organizationType: 'coach_studio', schoolType: undefined, schoolNature: undefined, educationSystem: undefined, logoFileId: undefined, bannerFileId: banner.id, name: '待审核工作室 ' + crypto.randomUUID().slice(0, 8) }
+    const created = await request(app).post('/api/organization-creation-applications').set(auth(applicantToken)).send(pendingPayload)
+    expect(created.status).toBe(201)
+    await prisma.file.update({ where: { id: banner.id }, data: { createdAt: new Date(Date.now() - 49 * 60 * 60 * 1000) } })
+    await cleanupOrganizationBrandingDrafts(1000)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: banner.id } })).status).toBe('active')
+    expect((await request(app).post('/api/organization-creation-applications/' + created.body.data.id + '/cancel').set(auth(applicantToken)).send({})).status).toBe(200)
+    await cleanupOrganizationBrandingDrafts(1000)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: banner.id } })).status).toBe('deleted')
+  })
 })

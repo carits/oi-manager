@@ -10,7 +10,7 @@ export function hasOrganizationContext(user: JwtPayload | undefined, organizatio
 }
 
 export function hasOrganizationWalletAccess(user: JwtPayload | undefined, organizationId: number) {
-  return hasOrganizationContext(user, organizationId) && (user?.organizationRole === 'school_principal' || user?.organizationRole === 'teacher')
+  return hasOrganizationContext(user, organizationId) && (user?.organizationRole === 'school_principal' || user?.organizationRole === 'teacher' || user?.organizationRole === 'organization_admin')
 }
 
 export function isPlatformAdministrator(user: JwtPayload | undefined) {

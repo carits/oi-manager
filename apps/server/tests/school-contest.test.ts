@@ -84,9 +84,9 @@ describe('organization contest contract', () => {
         data: [schoolContest, visibleTeamContest].map(contest => ({
           id: crypto.randomUUID(),
           contestId: contest.id,
-          userId: student.user.id,
+          userId: String(student.user.id),
           userType: 'student',
-          organizationIdSnapshot: schoolA.organizationId,
+          organizationIdSnapshot: String(schoolA.organizationId),
           accessStatus: 'active',
           accessSource: 'direct',
         })),
@@ -133,7 +133,7 @@ describe('organization contest contract', () => {
         scope: 'campus',
         organizationId: schoolA.organizationId,
         teamId: null,
-        createdBy: actor.user.id,
+        createdBy: String(actor.user.id),
       })
       if (role === 'teacher') {
         const [contest, invitation] = await Promise.all([
@@ -162,21 +162,19 @@ describe('organization contest contract', () => {
 
   describe('active organization context isolation for contest routes', () => {
     it('rejects a training from another organization even when the same account is a member there', async () => {
-      const membershipId = crypto.randomUUID()
-      await prisma.organizationMembership.create({
+      const membership = await prisma.organizationMembership.create({
         data: {
-          id: membershipId,
           organizationId: schoolB.organizationId!,
           userId: teacher.user.id,
           memberRole: 'teacher',
           relationType: 'employee',
           status: 'active',
           joinedAt: new Date(),
-          RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+          RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         },
       })
       await prisma.organizationTeacherProfile.create({
-        data: { id: crypto.randomUUID(), membershipId, name: '跨校比赛教师', status: 'active' },
+        data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校比赛教师', status: 'active' },
       })
 
       const contest = await createTestSchoolContest({
@@ -188,7 +186,7 @@ describe('organization contest contract', () => {
 
       const wrongContext = await organizationRequest(
         'get',
-        `/api/contests/${contest.publicId}`,
+        `/api/contests/${contest.id}`,
         token,
         schoolB.organizationId!,
       )
@@ -196,7 +194,7 @@ describe('organization contest contract', () => {
 
       const correctContext = await organizationRequest(
         'get',
-        `/api/contests/${contest.publicId}`,
+        `/api/contests/${contest.id}`,
         token,
         schoolA.organizationId!,
       )
@@ -244,8 +242,8 @@ describe('organization contest contract', () => {
       expect(await canAccessContest(student.user.id, resource)).toBe(false)
       await prisma.contestParticipant.create({
         data: {
-          id: crypto.randomUUID(), contestId: contest.id, userId: student.user.id,
-          userType: 'student', organizationIdSnapshot: schoolA.organizationId,
+          id: crypto.randomUUID(), contestId: contest.id, userId: String(student.user.id),
+          userType: 'student', organizationIdSnapshot: String(schoolA.organizationId),
           accessStatus: 'active', accessSource: 'direct',
         },
       })
@@ -345,14 +343,13 @@ describe('organization contest contract', () => {
       const contest = await createTestSchoolContest({ organizationId: schoolA.organizationId!, createdBy: teacher.user.id, format: 'oi' })
       const problem = await prisma.problem.create({
         data: {
-          id: crypto.randomUUID(), platform: 'carits', problemId: `ORG_${Date.now()}`, title: 'OI problem',
+          platform: 'carits', problemId: `ORG_${Date.now()}`, title: 'OI problem',
           ownerId: teacher.user.id, visibility: 'public', libraryScope: 'platform', libraryKey: 'platform',
           status: 'published', publishedAt: new Date(),
         },
       })
       const contestProblem = await prisma.contestProblem.create({
         data: {
-          id: crypto.randomUUID(),
           contestId: contest.id,
           canonicalProblemId: problem.id,
           alias: 'A',
@@ -367,9 +364,9 @@ describe('organization contest contract', () => {
         data: {
           id: crypto.randomUUID(),
           contestId: contest.id,
-          userId: student.user.id,
+          userId: String(student.user.id),
           userType: 'student',
-          organizationIdSnapshot: schoolA.organizationId,
+          organizationIdSnapshot: String(schoolA.organizationId),
         },
       })
       await createTestSubmission({
@@ -380,11 +377,11 @@ describe('organization contest contract', () => {
         result: 'accepted',
       })
 
-      const studentResponse = await organizationRequest('get', `/api/contests/${contest.publicId}/submissions`, tokenFor(student), schoolA.organizationId!)
+      const studentResponse = await organizationRequest('get', `/api/contests/${contest.id}/submissions`, tokenFor(student), schoolA.organizationId!)
       expect(studentResponse.status).toBe(200)
       expect(studentResponse.body.data.submissions[0].result).toBe('submitted')
 
-      const managerResponse = await organizationRequest('get', `/api/contests/${contest.publicId}/submissions`, tokenFor(teacher), schoolA.organizationId!)
+      const managerResponse = await organizationRequest('get', `/api/contests/${contest.id}/submissions`, tokenFor(teacher), schoolA.organizationId!)
       expect(managerResponse.status).toBe(200)
       expect(managerResponse.body.data.submissions[0].result).toBe('accepted')
     })

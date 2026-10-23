@@ -3,6 +3,7 @@
 import { useId, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { judgeResultLabel } from '@/lib/judge-constants'
+import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import unifiedStyles from './SubmissionJudgeResult.unified.module.css'
 import { Button } from '@/components/ui/Button'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
@@ -26,6 +27,8 @@ interface SubmissionJudgeResultProps {
 const CASE_TONE: Record<string, { mark: string; tone: 'accepted' | 'skipped' }> = {
   Accepted: { mark: '✓', tone: 'accepted' },
   accepted: { mark: '✓', tone: 'accepted' },
+  AC: { mark: '✓', tone: 'accepted' },
+  ac: { mark: '✓', tone: 'accepted' },
   Skipped: { mark: '–', tone: 'skipped' },
   skipped: { mark: '–', tone: 'skipped' },
 }
@@ -56,7 +59,7 @@ export function SubmissionJudgeResult({
           {judgeMode === 'oi' && score != null && (
             <strong className={score >= 100 ? unifiedStyles.scoreFull : unifiedStyles.scorePartial}>{score} / 100</strong>
           )}
-          <strong>{verdictLabel(result)}</strong>
+          <JudgeResultBadge result={result} />
           {judgeMode === 'acm' && failedIndex >= 0 && <span className={unifiedStyles.u3}>失败测试点 #{failedIndex + 1}</span>}
         </div>
         {testCaseCount > 0 && (

@@ -36,7 +36,7 @@
 
 /* 仅比赛列表：由现有比赛详情链接限定，不影响训练与作业列表。 */
 .panel:has(a[href*="/contests/"]) {
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
 }
 .panel:has(a[href*="/contests/"]) .card { box-shadow: none; transition: border-color .12s ease, background-color .12s ease; }
 .panel:has(a[href*="/contests/"]) .card:hover { border-color: var(--border-hover); box-shadow: none; transform: none; }

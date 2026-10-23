@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-20
+last_verified: 2026-10-22
 source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/organization, apps/server/src/modules/organization-join, apps/server/src/modules/organization-creation, apps/server/src/modules/authorization, apps/server/src/routes/workspaces.ts
 ---
 
@@ -21,22 +21,64 @@ source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/organ
 Account Identity
   User(user | platform_admin | super_admin)
         │
-        ├─ OrganizationMembership(student | teacher | school_principal)
+        ├─ OrganizationMembership(student | teacher | school_principal | organization_admin)
         │       ├─ StudentProfile / TeacherProfile
         │       ├─ RoleAssignment
         │       └─ explicit CapabilityGrant
         └─ PersonalProfile
 ```
 
+## 通用组织类型基础（PR-01，2026-10-21）
+
+本批先完成通用组织的领域边界和数据承载，不把非学校组织伪装成学校：
+
+- `school` 继续使用 `School` 扩展资料和学校目录治理。
+- `training_institution` 使用 `OrganizationInstitutionProfile`，平台核验后可进入公开目录。
+- `coach_studio` 使用 `OrganizationCoachStudioProfile`，默认隐藏，必须显式发布。
+- 组织负责人使用独立的 `organization_admin` 组织岗位，能力模板与学校负责人同等受 Capability 控制；全局账号仍保持 `user`。
+- `OrganizationCreationApplication` 的学校字段只对学校类型必填，其他类型通过通用描述和扩展资料提交；批准时按类型创建对应扩展资料。
+- 迁移文件 `20261021150000_generic_organization_profiles` 只在受控迁移窗口执行，本分支没有对远端数据库直接执行迁移。
+
+现有学校页面保持既有信息架构；培训机构和教练工作室复用同一组织工作区、成员、活动和能力模型，不再另建学校专用账号或第二套成员关系。组织信息页按组织类型读取对应扩展资料，学校专属的学制、办学性质和公告字段不会出现在通用组织中。
+
+## V3 收口进度（PR-00～PR-06，2026-10-22；PR-07 待生产验收）
+
+本阶段已完成基础安全边界、通用组织类型、组织工作区资料、学员—教练归属和服务端待办聚合：
+
+- 开放注册只允许创建普通学生成员；教师、教练和管理岗位必须来自已授权邀请或组织审批，客户端不能自行提交岗位身份。
+- 成员启停只更新 `OrganizationMembership.status`，这是认证与访问事实；学生/教师资料的 `profileStatus` 独立保留展示与档案生命周期。归档/恢复才同步两者；服务端访问校验始终以成员关系为准。
+- 组织成员编辑接口只维护组织资料，不提供代改密码；账号密码由账号本人安全设置或恢复流程处理。
+- 学员管理提供真实的批量导入预览与确认接口；仅匹配已有平台账号，不按姓名合并、不重置密码，未知账号转入邀请流程。
+- “移出组织”“禁用成员”“恢复成员”等界面文案对应成员关系语义，不再误导为删除全局账号。
+
+本阶段不修改现有学校模型、不改变历史组织数据；通用组织通过独立扩展资料接入工作区，不能被伪装成学校。
+
+### 组织 V3 灰度开关（代码与隔离环境）
+
+组织 V3 的通用类型入口由服务端环境变量 `ORGANIZATION_V3_ROLLOUT` 控制，未知值始终失败关闭：
+
+- `off`：关闭培训机构和教练工作室入口，学校入口保持原有行为；
+- `all`：开启两个通用组织类型；
+- `type:training_institution` 或 `type:coach_studio`：只开启指定组织类型；
+- `organization:<数字组织编号>`：只开启指定组织。
+
+未设置时，生产环境默认关闭通用组织，测试与开发环境默认开启，便于隔离回归。组织创建、公开入口、主动申请、邀请接受、品牌读取和组织管理入口均使用同一判定；未知组织类型、无效配置和关闭后的已存在组织按失败关闭处理，不通过前端隐藏代替服务端校验。灰度启用前必须准备可恢复备份、错误率与权限拒绝监控、未分配成员积压观测以及关闭开关后的回滚演练；本地/隔离测试通过不等同于生产启用。
+
+### PR-07 收口边界
+
+代码和隔离测试已覆盖三类组织的公开入口、注册、审批、成员资料和组织工作区边界：学校、培训机构、教练工作室分别使用自己的扩展资料，未知组织类型和无权组织访问均按失败关闭处理。组织注册入口套件当前为 15/15，所有权矩阵为 3/3。
+
+PR-07 尚未宣称完成生产灰度。正式启用前仍需由部署任务提供目标组织或组织类型开关、可恢复数据库备份、观测窗口、错误率/权限拒绝/归属冲突/未分配成员积压指标，以及回滚演练证据。未完成这些外部条件前，不执行数据库迁移、不修改生产组织数据，也不把隔离测试结果当作线上验收。
+
 ## 核心模型
 
-- `Organization`：组织聚合根；首版自助申请只支持 `type=school`。
+- `Organization`：组织聚合根；`Organization.type` 只允许 `school`、`training_institution`、`coach_studio`；学校使用 `School`，培训机构使用 `OrganizationInstitutionProfile`，教练工作室使用 `OrganizationCoachStudioProfile`。
 - `School`：学校资料、规范化 `nameKey`、业务状态和目录状态。
 - `OrganizationMembership`：正式或历史成员关系，目标状态为 `active | disabled | archived`。
 - `OrganizationMembershipRole` / `OrganizationMembershipCapability`：规范化岗位分配和显式能力授予。
 - `OrganizationJoinApplication`：用户主动申请加入，与 Membership 分离。
 - `OrganizationInvitation`：学校主动邀请，与申请独立。
-- `OrganizationCreationApplication`：申请创建新学校，不复用加入申请。
+- `OrganizationCreationApplication`：申请创建新组织，不复用加入申请；学校专属字段仅在 `type=school` 时填写，其他类型使用通用描述与扩展资料。
 - `OrganizationAuditLog` / `PlatformAuditLog`：分别记录组织内和平台级敏感操作。
 
 ## 目录治理
@@ -54,8 +96,8 @@ Account Identity
 
 ## 加入、邀请与创建
 
-`joinPolicy` 为 `invite_only | approval | closed`。只有 `approval` 接受主动申请；`closed` 同时阻止新申请和普通邀请。
-现有和新建学校默认 `invite_only`。
+`joinPolicy` 为 `open | approval | invite_only | closed`。`open` 注册后直接加入，`approval` 接受主动申请并由管理者审核，`invite_only` 只接受一次性邀请，`closed` 同时阻止新申请和普通邀请。
+现有和新建组织默认 `invite_only`；培训机构可在平台核验后进入目录，教练工作室默认隐藏，需显式发布。
 
 审批、接受邀请和创建学校必须在 Serializable 事务和 advisory lock 内完成：锁定业务记录、校验 pending/名称/成员状态、
 创建或恢复 Membership/Profile、更新状态、写审计和通知，任一步失败整体回滚。并发重复操作返回 409。
@@ -63,18 +105,18 @@ Account Identity
 教师只能邀请或审批最终归属自己的学生；负责人管理全校学生与教师。`disabled` Membership 不能通过申请自行恢复；
 `archived` 恢复时复用原 Membership ID 以保留历史关系。
 
-超管批准学校创建申请和直接创建共用 `createSchoolOrganizationCore()`。创建事务同时产生 Organization、`verified` School、
+超管批准组织创建申请和直接创建共用 `createSchoolOrganizationCore()`。创建事务同时产生 Organization、`verified` School、
 `school_principal/employee` Membership、TeacherProfile、负责人指针和审计；不改写现有账号的全局角色。
 
-## 学校品牌与专属入口
+## 组织品牌与专属入口
 
 平台账号体系保持唯一；学校专属入口默认是 `/school-{organizationId}`，负责人可修改分享地址后缀；入口只决定登录页展示与登录后的目标学校，不创建第二套账号或会话。公开入口只返回活动、未隔离学校的名称、加入策略与品牌素材地址；不暴露成员名单。登录后必须按该组织重新解析有效成员身份，无成员不能因为知道专属地址而进入校园工作区。组织页面的匿名会话返回对应专属入口，过期会话不显示平台品牌占位。
 
-`OrganizationBranding` 是组织的一对一品牌资料：当前分享标识、头像文件、横向 LOGO 文件、入口启用状态和并发版本。分享标识只允许 3～48 位小写英文字母、数字和连字符；其他学校的 `school-{id}` 默认地址不可占用。修改时检查当前标识冲突及根路径保留词；旧地址立即失效，不保留别名、重定向或访问记录。停用或隔离学校不能通过专属入口访问。新建学校的两条路径（超管直接创建、申请审批通过）都要求创建前上传两张不同图片；上传草稿属于上传账号，审批事务中验证归属后将图片与组织绑定。旧学校不强制补图，界面安全回退为校名，不回退显示平台 LOGO。负责人可在学校管理的“学校品牌”标签更新；超级管理员和平台管理员可通过管理接口更新。更新采用版本比较，旧图片撤销公开权限并由回收任务处理；文件内容只经图片解码、尺寸与宽高比校验后规范化为 WebP，不接受客户端指定的素材地址。
+`OrganizationBranding` 是组织的一对一品牌资料：当前分享标识、头像文件、横向 LOGO 文件、入口启用状态和并发版本。分享标识只允许 3～48 位小写英文字母、数字和连字符；其他学校的 `school-{id}` 默认地址不可占用。修改时检查当前标识冲突及根路径保留词；旧地址立即失效，不保留别名、重定向或访问记录。停用或隔离学校不能通过专属入口访问。新建组织的两条路径（超管直接创建、申请审批通过）都要求创建前上传方形头像，并至少提供横向 LOGO 或横向横幅之一；旧的头像+LOGO 双图请求继续有效；上传草稿属于上传账号，审批事务中验证归属后将图片与组织绑定。旧组织不强制补图，界面安全回退为组织名称，不回退显示平台 LOGO。负责人可在组织管理的“组织品牌”标签更新；超级管理员和平台管理员可通过管理接口更新。更新采用版本比较，旧图片撤销公开权限并由回收任务处理；文件内容只经图片解码、尺寸与宽高比校验后规范化为 WebP，不接受客户端指定的素材地址。
 
-分享链接不是保存的品牌字段。学校品牌页只常驻显示相对入口；用户点击“分享”时，才使用浏览器当前的协议、域名和端口与已保存的学校地址拼成完整链接，并通过统一详情弹窗提供复制。更换域名访问后重新分享即使用新来源，不采用部署 IP、环境变量或上次生成的完整地址；未保存的地址草稿不参与分享。关闭弹窗不保存数据，学校或已保存地址变化时清除旧分享结果。HTTP 复制继续使用现有剪贴板降级，失败时保留链接供手动复制。本交互不负责域名解析、证书签发或服务器域名切换。
+分享链接不是保存的品牌字段。组织品牌页只常驻显示相对入口；用户点击“分享”时，才使用浏览器当前的协议、域名和端口与已保存的学校地址拼成完整链接，并通过统一详情弹窗提供复制。更换域名访问后重新分享即使用新来源，不采用部署 IP、环境变量或上次生成的完整地址；未保存的地址草稿不参与分享。关闭弹窗不保存数据，学校或已保存地址变化时清除旧分享结果。HTTP 复制继续使用现有剪贴板降级，失败时保留链接供手动复制。本交互不负责域名解析、证书签发或服务器域名切换。
 
-组织工作区与切换器使用同一品牌数据：头像用于工作区标识，横向 LOGO 用于顶部与专属登录页。普通账号没有组织成员关系时只能看到公开入口，不会因上传或浏览品牌文件获得学校访问权。未提交图片草稿超过 48 小时回收；待审核创建申请所引用的草稿受保护，拒绝或撤销后回收。品牌迁移只给历史组织建立名称回退记录，不修改现有 Membership、Profile 或学校状态。
+组织工作区与切换器使用同一品牌数据：头像用于工作区标识，横向 LOGO 用于顶部与专属登录页；仅提供横向横幅时，顶部使用该横幅作为组织品牌素材。普通账号没有组织成员关系时只能看到公开入口，不会因上传或浏览品牌文件获得学校访问权。未提交图片草稿超过 48 小时回收；待审核创建申请所引用的草稿受保护，拒绝或撤销后回收。品牌迁移只给历史组织建立名称回退记录，不修改现有 Membership、Profile 或学校状态。
 校园信息页标题旁的方形标识也显示当前学校头像；只有未设置头像或图片加载失败时才回退为校名首字。顶部继续使用横向 LOGO，两处不重复展示横向素材。
 
 
@@ -93,12 +135,14 @@ Account Identity
 批量解析器为列表、通知和排名提供与详情策略相同的 Capability 投影；组织加入/邀请、作业范围、补题作业、全校训练名单、
 组织数据许可证、Candidate 管理预算和比赛管理员排除均不得再次查询 `memberRole` 决定权限。组织资源只使用规范路由和 Capability 策略；不得重新引入 `Request.user.role` 的校园岗位判断。
 
-所有 Membership 创建、恢复、导入和负责人转移都在原业务事务内同步基础 RoleAssignment；附加岗位和显式能力不会因基础岗位
-变化而被误删。角色一致性检查与修复仅通过服务器离线任务执行：未知角色 fail closed，缺失或冲突的基础角色按成员关系幂等修复。
+所有 Membership 创建、恢复、导入和负责人交接接受都在原业务事务内同步基础 RoleAssignment；学校负责人以 `School.currentPrincipalMembershipId` 为事实源，培训机构与教练工作室以唯一有效的 `organization_admin` 成员为所有者事实源。负责人交接先记录待确认提议，只有被交接者接受后才切换 Owner/负责人指针；通用组织的原所有者降为教师，学校的原负责人降为教师；附加岗位和显式能力不会因基础岗位
+变化而被误删。负责人事实不唯一或已被其他操作改变时，交接失败关闭并要求重新发起，不自动猜测或覆盖。角色一致性检查与修复仅通过服务器离线任务执行：未知角色 fail closed，缺失或冲突的基础角色按成员关系幂等修复。
 
 ## 学校账号接入与邀请码
 
 学校专属入口复用唯一平台账号。个人注册不授予学校权限；审核制注册只生成待审加入申请；个人一次性邀请码在事务中激活学校成员关系。负责人可签发学生和教师码，获授权教师只可签发归属自己的学生码。每枚有效期七天、仅能核销一次、可撤销；明文只在生成时展示，数据库只保存摘要。学校停用、隔离或关闭加入时禁止核销。已有成员加入第二所学校不改变原成员关系。
+
+组织工作台的待办和统计由服务端组织 Inbox 聚合，按当前 Capability 返回加入申请、未分配学员、作业、训练、比赛及团队计数；前端不再用截断列表推算总数。
 
 ## 通知与工作区
 
@@ -129,8 +173,26 @@ WorkspaceSwitcher 只在用户主动打开切换器时懒加载组织列表；�
 - Server authenticate 建立请求级账号与组织授权快照，/api/auth/me 复用该快照，避免同一请求重复读取 User/Membership；JWT、权限和 API 契约保持不变。
 - 补充组织工作区 SSR 上下文架构说明，并通过 Web/Server 类型检查与定向回归测试。
 
-## 学校管理表单布局
+## 组织管理表单布局
 
 直接创建与编辑学校包含学校信息、品牌、联系和负责人等多个分区，不能复用登录或短表单的窄列。两页使用应用标准宽度和共享分区组件，宽屏并排、窄屏堆叠；图片调整、校验、负责人创建、保存和权限规则不变。品牌单独保存仍不隐式提交其它学校资料。
 
 平台管理员编辑学校时，品牌读取和更新必须使用显式平台上下文，不携带校园 Header；校园设置仍使用指定组织上下文。服务端继续独立校验全局管理角色或组织设置权限，不能通过把管理员伪装成学校成员来绕过鉴权。
+
+## 学员—教练多关系（PR-05，2026-10-22）
+
+学员和教练的关系属于组织成员关系，不写入全局账号，也不再使用整场组织的单一教练字段作为唯一事实。`OrganizationLearnerCoachAssignment` 允许一个学员拥有一个当前 `primary` 主教练及多个 `collaborator` 协作教练；关系包含有效时间、结束原因、操作者和版本号。
+
+- 主教练变更会在同一组织事务中结束旧关系、建立新关系，并同步更新学生资料中的当前主教练投影；历史归属仍保留在关系表。
+- 每次写入都要求 `expectedAssignmentVersion`，组织与学员组合使用事务 advisory lock；并发修改只允许一个请求成功，失败返回版本冲突。
+- 教练成员必须属于同一组织且为有效教师/负责人/组织管理员；学员成员必须是同一组织内有效学生。
+- 结束关系必须填写原因；结束后不删除学员进度、提交或训练记录。
+- 读取路径为 `/api/organizations/:organizationId/members/learners/:membershipId/coaches`；新增和结束分别使用同路径的 `POST` 与 `DELETE`。浏览器只能通过组织 Feature API 调用这些契约。
+- 学员详情页使用 `/org/:organizationId/learners/:membershipId`，服务端通过 `/api/organizations/:organizationId/members/learners/:membershipId/detail` 按成员编号读取，避免把档案编号暴露为页面身份。
+
+这套关系只表达“谁负责这名学员”，不自动授予跨组织权限；业务数据访问仍由组织 Capability 和资源范围共同决定。
+
+
+### 账号凭据边界
+
+组织管理页面只负责成员资料、归属与状态，不提供既有成员的密码重置入口。创建成员时填写的密码仅作为初始凭据；成员后续必须通过本人账号安全设置或平台恢复流程修改密码。组织管理员的编辑请求也不会接收密码字段，避免组织权限越权修改平台账号凭据。

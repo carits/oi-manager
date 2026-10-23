@@ -9,6 +9,7 @@ import { createRecoveryCodes } from '../auth/auth-security.service'
 import { activateMembership, type JoinActor } from './organization-join.service'
 import { resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { findOrganizationBrandingBySlug } from '../organization/application/organization-branding.service'
+import { isOrganizationV3Enabled } from '../organization/application/organization-rollout'
 
 type RegistrationInput = z.infer<typeof RegisterRequestSchema>
 type OrganizationContext = Extract<RegistrationInput['context'], { kind: 'organization' }>
@@ -21,26 +22,33 @@ function reject(status: number, code: string, message: string): never {
   throw new OrganizationRegistrationError(status, code, message)
 }
 
-const normalizedJoinPolicy = (value: string) => value === 'approval' ? 'open' : value
 function hashCode(value: string): string {
   return crypto.createHmac('sha256', getJwtSecret()).update('organization-registration:' + value.trim().toUpperCase()).digest('hex')
 }
-async function availableSchool(tx: Prisma.TransactionClient, organizationId: number) {
+async function availableOrganization(tx: Prisma.TransactionClient, organizationId: number) {
   const organization = await tx.organization.findFirst({
-    where: { id: organizationId, type: 'school', status: 'active', School: { is: { status: 'active', directoryStatus: { not: 'legacy' } } } },
+    where: { id: organizationId, status: 'active', OR: [
+      { type: 'school', School: { is: { status: 'active', directoryStatus: { not: 'legacy' } } } },
+      { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+      { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+    ] },
   })
-  if (!organization) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '学校入口不可用')
+  if (!organization || !isOrganizationV3Enabled(organization.type, organization.id)) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织入口不可用')
   return organization
 }
 
-export async function registrationSchool(slug: string) {
+export async function registrationOrganization(slug: string) {
   const branding = await findOrganizationBrandingBySlug(slug)
-  if (!branding?.entryEnabled || branding.Organization.type !== 'school' ||
-    branding.Organization.status !== 'active' || branding.Organization.School?.status !== 'active' ||
-    branding.Organization.School.directoryStatus === 'legacy') {
-    reject(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '学校入口不存在')
+  const organization = branding?.Organization
+  const profileAvailable = organization?.type === 'school'
+    ? organization.School?.status === 'active' && organization.School.directoryStatus !== 'legacy'
+    : organization?.type === 'training_institution'
+      ? isOrganizationV3Enabled(organization.type, organization.id) && organization.InstitutionProfile?.directoryStatus === 'verified'
+      : organization?.type === 'coach_studio' && isOrganizationV3Enabled(organization.type, organization.id) && organization.CoachStudioProfile?.directoryStatus === 'verified'
+  if (!branding?.entryEnabled || !organization || organization.status !== 'active' || !profileAvailable) {
+    reject(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
   }
-  return branding.Organization
+  return organization
 }
 
 async function consumeInvitation(
@@ -52,8 +60,8 @@ async function consumeInvitation(
   if (!invitation || invitation.organizationId !== organizationId || invitation.status !== 'pending' || invitation.expiresAt <= new Date()) {
     reject(409, 'REGISTRATION_INVITATION_INVALID', '邀请码无效或已失效')
   }
-  const organization = await availableSchool(tx, organizationId)
-  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '学校暂不接受新成员')
+  const organization = await availableOrganization(tx, organizationId)
+  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '组织暂不接受新成员')
   if (invitation.headTeacherMembershipId) {
     const teacher = await tx.organizationMembership.findFirst({ where: {
       id: invitation.headTeacherMembershipId, organizationId, status: 'active',
@@ -87,7 +95,7 @@ async function consumeInvitation(
 export async function registerAccount(input: RegistrationInput) {
   const passwordHash = await bcrypt.hash(input.password, 12)
   const organization = input.context.kind === 'organization'
-    ? await registrationSchool(input.context.slug) : null
+    ? await registrationOrganization(input.context.slug) : null
   try {
     return await prisma.$transaction(async tx => {
       const user = await tx.user.create({ data: { username: input.username, passwordHash, role: 'user' } })
@@ -96,18 +104,40 @@ export async function registerAccount(input: RegistrationInput) {
       let next = '/personal'
       if (organization && input.context.kind === 'organization') {
         const context: OrganizationContext = input.context
-        const active = await availableSchool(tx, organization.id)
+        const active = await availableOrganization(tx, organization.id)
         if (context.join.mode === 'invite') {
           await consumeInvitation(tx, organization.id, user.id, context.join.invitationCode, user.username)
           next = '/org/' + organization.id + '/overview'
         } else {
-          if (normalizedJoinPolicy(active.joinPolicy) !== 'open') reject(409, 'ORGANIZATION_JOIN_CLOSED', '该学校目前不开放直接注册')
-          await activateMembership(tx, {
-            organizationId: organization.id, userId: user.id, role: context.join.requestedRole,
-            relationType: context.join.requestedRole === 'teacher' ? 'employee' : 'enrolled',
-            realName: context.join.realName, profile: {}, headTeacherMembershipId: null,
-          })
-          next = '/org/' + organization.id + '/overview'
+          // 公开注册只能创建普通学生/学员成员；教练、教师和管理员身份
+          // 必须通过已授权的组织邀请或后续审批授予，不能由请求体自选。
+          if (context.join.requestedRole !== 'student') {
+            reject(403, 'ORGANIZATION_STAFF_REGISTRATION_FORBIDDEN', '公开注册只能以学生身份加入，教练或教师请使用组织邀请')
+          }
+          if (active.joinPolicy !== 'open' && active.joinPolicy !== 'approval') {
+            reject(409, 'ORGANIZATION_JOIN_CLOSED', '该组织目前不开放直接注册')
+          }
+          if (active.joinPolicy === 'approval') {
+            const application = await tx.organizationJoinApplication.create({ data: {
+              organizationId: active.id, userId: user.id, requestedRole: 'student',
+              requestedRelationType: 'enrolled', realName: context.join.realName,
+              profileData: {}, message: context.join.message?.trim() || null,
+            } })
+            await tx.organizationAuditLog.create({ data: {
+              organizationId: active.id, actorUserId: String(user.id), actorMembershipId: null,
+              action: 'join_application_created', targetUserId: String(user.id),
+              sourceType: 'join_application', sourceId: String(application.id),
+              metadata: { source: 'organization_registration' },
+            } })
+            next = '/personal/organizations'
+          } else {
+            await activateMembership(tx, {
+              organizationId: organization.id, userId: user.id, role: 'student',
+              relationType: 'enrolled',
+              realName: context.join.realName, profile: {}, headTeacherMembershipId: null,
+            })
+            next = '/org/' + organization.id + '/overview'
+          }
         }
       }
       await tx.platformAuditLog.create({ data: {
@@ -128,7 +158,7 @@ export async function registerAccount(input: RegistrationInput) {
 
 export async function redeemRegistrationInvitation(actor: JoinActor, slug: string, code: string) {
   if (actor.accountRole !== 'user') reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '平台管理员不能使用学校邀请码')
-  const organization = await registrationSchool(slug)
+  const organization = await registrationOrganization(slug)
   const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { username: true, status: true } })
   if (!user || user.status !== 'active') reject(403, 'ACCOUNT_NOT_AVAILABLE', '当前账号不可用')
   try {
@@ -152,14 +182,15 @@ async function inviteManager(actor: JoinActor, organizationId: number, role: 'st
   }
   const capability = role === 'teacher' ? 'membership.manage.teachers' : 'membership.manage.students'
   if (!authorization.capabilities.has(capability)) reject(403, 'REGISTRATION_INVITATION_FORBIDDEN', '没有该身份的邀请权限')
-  const organization = await prisma.organization.findUnique({
-    where: { id: organizationId }, include: { School: true },
+  const organization = await prisma.organization.findFirst({
+    where: { id: organizationId, status: 'active', OR: [
+      { type: 'school', School: { is: { status: 'active', directoryStatus: { not: 'legacy' } } } },
+      { type: 'training_institution', InstitutionProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+      { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
+    ] },
   })
-  if (!organization || organization.type !== 'school' || organization.status !== 'active' ||
-    organization.School?.status !== 'active' || organization.School.directoryStatus === 'legacy') {
-    reject(404, 'ORGANIZATION_NOT_AVAILABLE', '学校不可用')
-  }
-  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '学校已关闭加入')
+  if (!organization || !isOrganizationV3Enabled(organization.type, organization.id)) reject(404, 'ORGANIZATION_NOT_AVAILABLE', '组织不可用')
+  if (organization.joinPolicy === 'closed') reject(409, 'ORGANIZATION_JOIN_CLOSED', '组织已关闭加入')
   return authorization
 }
 
@@ -183,7 +214,8 @@ export async function createRegistrationInvitations(
           ? manager.membershipId : null,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
       } })
-      created.push({ id: row.id, code, url: '/' + branding.slug + '/register?invite=' + encodeURIComponent(code), expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
+      // 邀请码只放在地址片段中，避免进入服务器访问日志、Referer 和代理缓存。
+      created.push({ id: row.id, code, url: '/' + branding.slug + '/register#invite=' + encodeURIComponent(code), expiresAt: row.expiresAt.toISOString(), memberRole: row.memberRole })
     }
     await tx.organizationAuditLog.create({ data: {
       organizationId, actorUserId: String(actor.userId), actorMembershipId: String(manager.membershipId),
@@ -193,26 +225,38 @@ export async function createRegistrationInvitations(
   }, { isolationLevel: 'Serializable' })
 }
 
-export async function listRegistrationInvitations(actor: JoinActor, organizationId: number) {
+export async function listRegistrationInvitations(
+  actor: JoinActor, organizationId: number, query: { page: number; pageSize: number } = { page: 1, pageSize: 20 },
+) {
   const manager = await inviteManager(actor, organizationId, 'student')
   await prisma.organizationRegistrationInvitation.updateMany({
     where: { organizationId, status: 'pending', expiresAt: { lte: new Date() } },
     data: { status: 'expired' },
   })
-  const rows = await prisma.organizationRegistrationInvitation.findMany({
-    where: {
-      organizationId,
-      ...(manager.capabilities.has('membership.manage.teachers') ? {} : {
-        createdByMembershipId: manager.membershipId, memberRole: 'student',
-      }),
-    },
-    orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, memberRole: true, status: true, expiresAt: true, redeemedAt: true, createdAt: true },
-  })
-  return { invitations: rows.map(row => ({
-    ...row, expiresAt: row.expiresAt.toISOString(), redeemedAt: row.redeemedAt?.toISOString() || null,
-    createdAt: row.createdAt.toISOString(),
-  })) }
+  const where = {
+    organizationId,
+    ...(manager.capabilities.has('membership.manage.teachers') ? {} : {
+      createdByMembershipId: manager.membershipId, memberRole: 'student' as const,
+    }),
+  }
+  const [total, rows] = await prisma.$transaction([
+    prisma.organizationRegistrationInvitation.count({ where }),
+    prisma.organizationRegistrationInvitation.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      select: { id: true, memberRole: true, status: true, expiresAt: true, redeemedAt: true, createdAt: true },
+    }),
+  ])
+  return {
+    invitations: rows.map(row => ({
+      ...row, expiresAt: row.expiresAt.toISOString(), redeemedAt: row.redeemedAt?.toISOString() || null,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    page: query.page, pageSize: query.pageSize, total,
+    totalPages: Math.ceil(total / query.pageSize), hasMore: query.page * query.pageSize < total,
+  }
 }
 
 export async function revokeRegistrationInvitation(actor: JoinActor, organizationId: number, id: number) {

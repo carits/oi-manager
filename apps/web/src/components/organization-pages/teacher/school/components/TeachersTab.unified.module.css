@@ -40,3 +40,8 @@
 .u8 {
   flex: 1;
 }
+
+.u9 {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

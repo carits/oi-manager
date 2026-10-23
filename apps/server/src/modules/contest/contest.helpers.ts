@@ -35,7 +35,7 @@ export async function getParticipantNames(
     if (!user) continue
     const organizationRole = organizationRoleFromRoleKeys(membership.RoleAssignments.map(item => item.roleKey))
     if (!organizationRole) continue
-    const isTeacher = organizationRole === 'teacher' || organizationRole === 'school_principal'
+    const isTeacher = organizationRole === 'teacher' || organizationRole === 'school_principal' || organizationRole === 'organization_admin'
     const profile = isTeacher ? membership.TeacherProfile : membership.StudentProfile
     result.set(user.id, { name: profile?.name || user.username, username: user.username, avatar: user.avatar || profile?.avatar || null, userType: isTeacher ? 'teacher' : 'student' })
   }
@@ -232,7 +232,7 @@ export async function getUserTypeForContest(userId: number, contestId: number): 
     const organizationRole = membership
       ? organizationRoleFromRoleKeys(membership.RoleAssignments.map(item => item.roleKey))
       : null
-    if (organizationRole === 'teacher' || organizationRole === 'school_principal') return 'teacher'
+    if (organizationRole === 'teacher' || organizationRole === 'school_principal' || organizationRole === 'organization_admin') return 'teacher'
   }
   if (contest.teamId) {
     const teamMember = await prisma.teamMember.findFirst({

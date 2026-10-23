@@ -77,7 +77,7 @@ export default function TeamsPage() {
         setLoadingInvitations(false)
       }
     }
-    if (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal') fetchData()
+    if (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin') fetchData()
   }, [toast, user?.organizationRole])
 
   // 接受邀请

@@ -7,7 +7,7 @@ source_of_truth: apps/server/prisma/schema.prisma
 
 # 数据库模型
 
-校园身份与档案唯一来源为组织成员关系、学生组织档案与教师组织档案。全局账号不再保存校园归属，旧学生、教师和管理员模型已删除。学校资料通过学校资料表关联学校组织。`User.sessionVersion` 是轻量会话撤销代数；密码变化或主动退出其他设备时递增，不建立可变 Session 表。
+组织身份与档案唯一来源为组织成员关系、学生组织档案与教师组织档案。全局账号不再保存组织归属，旧学生、教师和管理员模型已删除。学校资料通过学校资料表关联学校组织；培训机构和教练工作室使用各自扩展资料。`User.sessionVersion` 是轻量会话撤销代数；密码变化或主动退出其他设备时递增，不建立可变 Session 表。
 
 独立作业由 `Assignment`、`AssignmentProblem`、`AssignmentRecipient`、`AssignmentRecipientOverride`、`AssignmentProblemProgress`、`AssignmentCorrection`、`AssignmentFeedback`、`AssignmentScoreAdjustment`、`AssignmentGradeSnapshot` 和 `AssignmentEvent` 组成。作业题目只保存 canonical Problem；每次 `Submission/JudgeRun` 固定作业上下文和当时取得的 Stable 槽身份，旧 `Training(type=homework)` 只作为迁移来源保留。
 
@@ -86,6 +86,9 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OjAccount` | 以 Prisma schema 为准 |
 | `OjFetchJob` | 以 Prisma schema 为准 |
 | `OjPlatformConfig` | 以 Prisma schema 为准 |
+| `OrganizationCoachStudioProfile` | 教练工作室组织的公开资料与治理状态 |
+| `OrganizationInstitutionProfile` | 培训机构组织的教育与目录资料 |
+| `OrganizationLearnerCoachAssignment` | 学员与主教练/协作教练的当前及历史归属、版本与审计依据 |
 | `Organization` | 以 Prisma schema 为准 |
 | `OrganizationContributionAttribution` | 以 Prisma schema 为准 |
 | `OrganizationMembership` | 以 Prisma schema 为准 |
@@ -94,7 +97,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OrganizationJoinApplication` | 用户主动加入学校的申请、审核结果及内外分离备注 |
 | `OrganizationInvitation` | 学校向现有账号发送的独立邀请与响应状态 |
 | `OrganizationAuditLog` | 加入策略、申请审批、邀请和成员恢复的持久化审计 |
-| `OrganizationCreationApplication` | 普通账号申请创建学校，保存标准化名称、负责人资料、待审核品牌文件与内外分离的审核说明 |
+| `OrganizationCreationApplication` | 普通账号申请创建组织，保存标准化名称、负责人资料、头像及横向 LOGO/横幅待审核文件与内外分离的审核说明 |
 | `OrganizationBranding` | 学校一对一品牌资料，保存当前专属入口、头像、横向 LOGO 与并发版本 |
 | `OrganizationRegistrationInvitation` | 学校个人一次性邀请码摘要、签发身份、授权角色和核销状态 |
 | `AuthCaptchaChallenge` | 两分钟有效、浏览器上下文绑定、单次核销的验证码摘要 |

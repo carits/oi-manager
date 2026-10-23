@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { personalNav, platformAdminNav, schoolManagerNav, studentNav, superAdminNav, teacherNav } from './navigation'
+import { getNavConfig, personalNav, platformAdminNav, schoolManagerNav, studentNav, superAdminNav, teacherNav } from './navigation'
 import { hasNavigationIcon } from './navigationIcons'
 
 describe('human navigation productization', () => {
@@ -25,8 +25,17 @@ describe('human navigation productization', () => {
     ]))
     const management = fs.readFileSync(new URL('../components/organization-pages/teacher/management/page.tsx', import.meta.url), 'utf8')
     expect(management).toContain("label: '教师与权限'")
-    expect(management).toContain("activeTab === 'teachers' && isPrincipal")
+    expect(management).toContain("activeTab === 'teachers' && isManager")
     expect(management).toContain('<TeachersManagementContent />')
+  })
+  it('uses organization terms for non-school workspaces without changing route semantics', () => {
+    const config = getNavConfig('organization_admin', 'organization', 'training_institution')
+    expect(config.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: '学员', href: 'management?tab=students' }),
+      expect.objectContaining({ label: '机构信息', href: 'campus' }),
+      expect.objectContaining({ label: '机构管理', href: 'management?tab=applications' }),
+    ]))
+    expect(config.items.some(item => item.label === '学校')).toBe(false)
   })
   it('does not silently render the dashboard for unknown or forbidden organization modules', () => {
     const route = fs.readFileSync(new URL('../app/org/[organizationId]/[module]/page.tsx', import.meta.url), 'utf8')

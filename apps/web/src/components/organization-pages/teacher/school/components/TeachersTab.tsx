@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useAuth } from '@/features/auth'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 import unifiedStyles from './TeachersTab.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Table } from '@/components/ui/Table'
@@ -17,6 +19,9 @@ import {
   createOrganizationTeacher,
   getOrganizationTeacherOptions,
   transferOrganizationPrincipal,
+  getPendingOrganizationPrincipalTransfers,
+  acceptOrganizationPrincipalTransfer,
+  declineOrganizationPrincipalTransfer,
   updateOrganizationTeacher,
   updateOrganizationTeacherStatus,
 } from '@/features/organization-account'
@@ -50,10 +55,13 @@ interface TeachersTabProps {
   showHeader?: boolean
   showActions?: boolean
   organizationId?: string
+  organizationType?: string | null
 }
 
-export default function TeachersTab({ school, isPrincipal, showHeader = false, showActions = true, organizationId }: TeachersTabProps) {
+export default function TeachersTab({ school, isPrincipal, showHeader = false, showActions = true, organizationId, organizationType }: TeachersTabProps) {
   const toast = useToast()
+  const { user } = useAuth()
+  const terms = getOrganizationTerms(organizationType || user?.organizationType)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
@@ -65,6 +73,8 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const transferModal = useModal()
   const [selectedNewPrincipal, setSelectedNewPrincipal] = useState('')
   const [transferring, setTransferring] = useState(false)
+  const [pendingTransfers, setPendingTransfers] = useState<Array<{ id: number; oldPrincipalName: string | null; newPrincipalName: string; createdAt: string }>>([])
+  const [pendingTransferAction, setPendingTransferAction] = useState<number | null>(null)
   const [filters, setFilters] = useState({ q: '', role: '', status: '' })
 
   // ConfirmModal 状态
@@ -80,10 +90,19 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     fetchTeachers()
   }, [organizationId, pagination.page, pagination.pageSize, filters])
 
+  useEffect(() => {
+    if (!organizationId || !user?.organizationMembershipId) return
+    let active = true
+    void getPendingOrganizationPrincipalTransfers(organizationId)
+      .then(result => { if (active) setPendingTransfers(result.items) })
+      .catch(() => { if (active) setPendingTransfers([]) })
+    return () => { active = false }
+  }, [organizationId, user?.organizationMembershipId])
+
   const fetchTeachers = async () => {
     setLoading(true)
     try {
-      if (!organizationId) throw new Error('当前学校上下文无效')
+      if (!organizationId) throw new Error('当前组织上下文无效')
       const result = await getOrganizationTeacherOptions(organizationId, { ...pagination, ...filters })
       setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
       setTotal(result.total)
@@ -97,17 +116,17 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const handleDelete = async (id: string) => {
     setConfirmState({
       isOpen: true,
-      title: '删除教师',
-      message: '确定要删除该教师吗？',
+      title: '移出组织',
+      message: '确定要将该教师移出组织吗？',
       danger: true,
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await archiveOrganizationTeacher(organizationId, id)
-          toast.success('删除成功')
+          toast.success('已移出组织')
           fetchTeachers()
         } catch {
-          toast.error('删除失败')
+          toast.error('移出组织失败')
         } finally {
           setConfirmState(prev => ({ ...prev, isOpen: false }))
         }
@@ -126,7 +145,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       danger: newStatus === 'disabled',
       onConfirm: async () => {
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await updateOrganizationTeacherStatus(organizationId, teacher.id, newStatus)
           toast.success(`${action}成功`)
           fetchTeachers()
@@ -139,23 +158,52 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     })
   }
 
+  const handleAcceptPrincipalTransfer = async (transferId: number) => {
+    if (!organizationId || pendingTransferAction !== null) return
+    setPendingTransferAction(transferId)
+    try {
+      await acceptOrganizationPrincipalTransfer(organizationId, transferId)
+      toast.success('你已接受负责人交接，组织权限已更新')
+      setPendingTransfers(current => current.filter(item => item.id !== transferId))
+      window.location.reload()
+    } catch {
+      toast.error('负责人交接已失效，请刷新后重试')
+    } finally {
+      setPendingTransferAction(null)
+    }
+  }
+
+  const handleDeclinePrincipalTransfer = async (transferId: number) => {
+    if (!organizationId || pendingTransferAction !== null) return
+    setPendingTransferAction(transferId)
+    try {
+      await declineOrganizationPrincipalTransfer(organizationId, transferId)
+      toast.success('已拒绝负责人交接')
+      setPendingTransfers(current => current.filter(item => item.id !== transferId))
+    } catch {
+      toast.error('负责人交接已失效，请刷新后重试')
+    } finally {
+      setPendingTransferAction(null)
+    }
+  }
+
   const handleTransferPrincipal = async () => {
     if (!selectedNewPrincipal) {
-      toast.warning('请选择新的学校负责人')
+      toast.warning('请选择新的' + terms.organization + '负责人')
       return
     }
 
     setConfirmState({
       isOpen: true,
-      title: '转移学校负责人',
-      message: '确定要转移学校负责人吗？转移后您将失去学校负责人权限。',
+      title: '转移' + terms.organization + '负责人',
+      message: '确定要转移' + terms.organization + '负责人吗？转移后您将失去负责人权限。',
       danger: true,
       onConfirm: async () => {
         setTransferring(true)
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await transferOrganizationPrincipal(organizationId, selectedNewPrincipal)
-          toast.success('转移成功')
+          toast.success('交接提议已发出，等待对方确认')
           transferModal.close()
           setConfirmState(prev => ({ ...prev, isOpen: false }))
           window.location.reload()
@@ -169,7 +217,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   }
 
   const transferableTeachers = teachers.filter(
-    (t) => t.memberRole !== 'school_principal' && (t.status || t.user.status) === 'active'
+    (t) => !['school_principal', 'organization_admin'].includes(t.memberRole || '') && (t.status || t.user.status) === 'active'
   )
 
   const totalPages = Math.ceil(total / pagination.pageSize)
@@ -189,26 +237,37 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
 
   return (
     <div className={managementListStyles.page}>
-      {showActions && isPrincipal && <div className={unifiedStyles.u1}><Button onClick={() => addModal.open()}>添加教师</Button></div>}
-      <ManagementToolbar total={total} noun="教师">
-        <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索教师" />
-        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">学校负责人</option><option value="teacher">教师</option></Select>
+      {pendingTransfers.map(item => <div key={item.id} className={unifiedStyles.u2} role="status">
+        <strong>负责人交接待确认</strong>
+        <p>{item.oldPrincipalName || '现负责人'}已邀请你接任{terms.organization}负责人（提议于 {new Date(item.createdAt).toLocaleString('zh-CN')}）。接受后，你将获得负责人权限。</p>
+        <div className={unifiedStyles.u4}>
+          <Button loading={pendingTransferAction === item.id} onClick={() => void handleAcceptPrincipalTransfer(item.id)}>接受交接</Button>
+          <Button variant="secondary" disabled={pendingTransferAction !== null} onClick={() => void handleDeclinePrincipalTransfer(item.id)}>拒绝</Button>
+        </div>
+      </div>)}
+      {showActions && isPrincipal && <div className={unifiedStyles.u1}>
+        <Button onClick={() => addModal.open()}>添加教师</Button>
+        {transferableTeachers.length > 0 && <Button variant="secondary" onClick={() => { setSelectedNewPrincipal(''); transferModal.open() }}>移交{terms.organization}负责人</Button>}
+      </div>}
+      <ManagementToolbar total={total} noun={terms.coach}>
+        <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label={"搜索" + terms.coach} />
+        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">{terms.organization}负责人</option>{organizationType !== 'school' && <option value="organization_admin">{terms.organization}管理员</option>}<option value="teacher">{terms.coach}</option></Select>
         <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
       </ManagementToolbar>
 
       <Table
         data={teachers}
         loading={loading}
-        emptyText="暂无教师数据"
+        emptyText={'暂无' + terms.coach + '数据'}
         columns={[
           {
-            key: 'name', label: '教师', width: '30%',
+            key: 'name', label: terms.coach, width: '30%',
             render: (teacher) => <IdentityCell name={teacher.name} username={teacher.user?.username} avatar={teacher.user?.avatar} />
           },
           {
             key: 'role', label: '身份', width: '18%',
             render: (teacher) =>
- teacher.memberRole === 'school_principal' ? '学校负责人' : '教师'
+ teacher.memberRole === 'school_principal' ? terms.organization + '负责人' : teacher.memberRole === 'organization_admin' ? terms.organization + '管理员' : terms.coach
           },
           {
             key: 'contact', label: '联系方式', width: '26%',
@@ -227,7 +286,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
                   <Button variant="text" onClick={() => addModal.open(teacher)}>
                     编辑
                   </Button>
- {teacher.memberRole !== 'school_principal' && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用账号' : '启用账号'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>删除教师</ActionMenuItem></ActionMenu>}
+ {!['school_principal', 'organization_admin'].includes(teacher.memberRole || '') && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem></ActionMenu>}
                 </>
               )
             : undefined
@@ -250,6 +309,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
 
       {addModal.isOpen && (
         <TeacherFormModal
+          organizationType={organizationType}
           teacher={addModal.data}
           schoolId={school.id}
           organizationId={organizationId}
@@ -262,10 +322,10 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       )}
 
       {transferModal.isOpen && (
-        <FormDialog isOpen={true} onClose={transferModal.close} title="转移学校负责人" size="md">
+        <FormDialog isOpen={true} onClose={transferModal.close} title={"转移" + terms.organization + "负责人"} size="md">
           <div className={unifiedStyles.u2}>
             <p className={unifiedStyles.u3}>
-              选择新的学校负责人。转移后，您将失去学校负责人权限，新负责人将获得管理本校教师的权限。
+              选择新的负责人。转移后，您将失去负责人权限，新负责人将获得管理本组织{terms.coach}的权限。
             </p>
             <FormField label="选择新负责人" required>
               <Select aria-label="选择"
@@ -274,7 +334,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
               >
                 <option value="">请选择</option>
                 {transferableTeachers.map((teacher) => (
-                  <option key={teacher.id} value={teacher.id}>
+                  <option key={teacher.membershipId || teacher.id} value={teacher.membershipId || teacher.id}>
                     {teacher.name} ({teacher.user.username})
                   </option>
                 ))}
@@ -306,12 +366,14 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
 
 function TeacherFormModal({
   organizationId,
+  organizationType,
   teacher,
   schoolId,
   onClose,
   onSuccess
 }: {
   organizationId?: string
+  organizationType?: string | null
   teacher: Teacher | null
   schoolId: string
   onClose: () => void
@@ -319,6 +381,7 @@ function TeacherFormModal({
 }) {
   const [submitting, setSubmitting] = useState(false)
   const toast = useToast()
+  const terms = getOrganizationTerms(organizationType)
 
   const form = useForm(
     {
@@ -348,11 +411,9 @@ function TeacherFormModal({
         if (!teacher) {
           body.username = values.username
           body.password = values.password
-        } else if (values.password) {
-          body.password = values.password
         }
 
-        if (!organizationId) throw new Error('当前学校上下文无效')
+        if (!organizationId) throw new Error('当前组织上下文无效')
         if (teacher) await updateOrganizationTeacher(organizationId, teacher.id, body)
         else await createOrganizationTeacher(organizationId, body)
         onSuccess()
@@ -365,7 +426,7 @@ function TeacherFormModal({
   )
 
   return (
-    <FormDialog isOpen={true} onClose={onClose} title={teacher ? '编辑教师' : '添加教师'} size="md">
+    <FormDialog isOpen={true} onClose={onClose} title={teacher ? '编辑' + terms.coach : '添加' + terms.coach} size="md">
       <form onSubmit={form.handleSubmit} className={unifiedStyles.u5}>
         <FormField label="姓名" required>
           <Input
@@ -386,15 +447,22 @@ function TeacherFormModal({
           />
         </FormField>
 
-        <FormField label="密码" required={!teacher}>
-          <Input
-            type="password"
-            value={form.values.password}
-            onChange={(e) => form.handleChange('password', e.target.value)}
-            required={!teacher}
-            placeholder={teacher ? '留空则不修改' : ''}
-          />
-        </FormField>
+        {!teacher && (
+          <FormField label="初始密码" required>
+            <Input
+              type="password"
+              value={form.values.password}
+              onChange={(e) => form.handleChange('password', e.target.value)}
+              required
+              placeholder="仅用于创建账号"
+            />
+          </FormField>
+        )}
+        {teacher && (
+          <div className={unifiedStyles.u9}>
+            账号密码不能由组织管理员直接修改；请由本人通过账号安全设置或恢复流程修改。
+          </div>
+        )}
 
         <FormField label="职称">
           <Input

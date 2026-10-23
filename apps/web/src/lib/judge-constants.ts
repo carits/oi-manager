@@ -14,9 +14,9 @@ export const JUDGE_RESULT_OPTIONS: readonly SelectOption[] = [
   { value: 'accepted', label: 'Accepted' },
   { value: 'pe', label: 'Presentation Error' },
   { value: 'wa', label: 'Wrong Answer' },
-  { value: 'tle', label: 'Time Limit Exceed' },
-  { value: 'mle', label: 'Memory Limit Exceed' },
-  { value: 'ole', label: 'Output Limit Exceed' },
+  { value: 'tle', label: 'Time Limit Exceeded' },
+  { value: 'mle', label: 'Memory Limit Exceeded' },
+  { value: 'ole', label: 'Output Limit Exceeded' },
   { value: 're', label: 'Runtime Error' },
   { value: 'ce', label: 'Compile Error' },
   { value: 'pending', label: 'Pending' },
@@ -128,8 +128,74 @@ export const LUOGU_LANGUAGE_MAP: Record<string, string> = {
   'typescript': 'TypeScript',
 }
 
+const JUDGE_RESULT_ALIASES: Record<string, string> = {
+  accepted: 'accepted',
+  ac: 'accepted',
+  ok: 'accepted',
+  wrong_answer: 'wa',
+  wa: 'wa',
+  presentation_error: 'pe',
+  pe: 'pe',
+  time_limit_exceed: 'tle',
+  time_limit_exceeded: 'tle',
+  tle: 'tle',
+  memory_limit_exceed: 'mle',
+  memory_limit_exceeded: 'mle',
+  mle: 'mle',
+  output_limit_exceed: 'ole',
+  output_limit_exceeded: 'ole',
+  ole: 'ole',
+  runtime_error: 're',
+  re: 're',
+  compilation_error: 'ce',
+  compile_error: 'ce',
+  ce: 'ce',
+  pending: 'pending',
+  queuing: 'queuing',
+  queued: 'queuing',
+  judging: 'judging',
+  running: 'judging',
+  waiting: 'pending',
+  pending_review: 'pending',
+  remote_unavailable: 'remote_unavailable',
+  remote_oj_unavailable: 'remote_unavailable',
+  judge_failed: 'judge_failed',
+  unknown_error: 'unknown_error',
+  submit_failed: 'submit_failed',
+  system_error: 'system_error',
+  unaccepted: 'unaccepted',
+  partial: 'partial',
+  partial_accepted: 'partial',
+}
+
+export type JudgeResultTone = 'success' | 'error' | 'warning' | 'neutral' | 'pending'
+
+export function canonicalizeJudgeResult(result: string | null | undefined): string | null {
+  if (!result || !result.trim()) return null
+  const normalized = result.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return JUDGE_RESULT_ALIASES[normalized] || null
+}
+
+const JUDGE_RESULT_EXTRA_LABELS: Record<string, string> = {
+  system_error: 'System Error',
+  unaccepted: 'Unaccepted',
+  partial: 'Partial Accepted',
+}
+
 export function judgeResultLabel(result: string | null | undefined): string {
-  return result ? JUDGE_RESULT_LABEL_MAP[result] || '未知结果' : '-'
+  const canonical = canonicalizeJudgeResult(result)
+  if (!canonical) return result && result.trim() ? 'Unknown Result' : '-'
+  return JUDGE_RESULT_LABEL_MAP[canonical] || JUDGE_RESULT_EXTRA_LABELS[canonical] || 'Unknown Result'
+}
+
+export function judgeResultVariant(result: string | null | undefined): JudgeResultTone {
+  const canonical = canonicalizeJudgeResult(result)
+  if (!canonical) return 'neutral'
+  if (canonical === 'accepted') return 'success'
+  if (['tle', 'mle', 'ole', 'partial'].includes(canonical)) return 'warning'
+  if (['pending', 'queuing', 'judging'].includes(canonical)) return 'pending'
+  if (['wa', 'pe', 're', 'ce', 'remote_unavailable', 'judge_failed', 'unknown_error', 'submit_failed', 'system_error', 'unaccepted'].includes(canonical)) return 'error'
+  return 'neutral'
 }
 
 // 获取语言显示名称（支持 HDU、洛谷等平台语言 ID）

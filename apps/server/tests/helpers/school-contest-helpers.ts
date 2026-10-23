@@ -1,4 +1,3 @@
-import crypto from 'node:crypto'
 import { prisma } from '../../src/prisma'
 
 interface CreateTestSchoolContestOptions {
@@ -22,7 +21,6 @@ export async function createTestSchoolContest(options: CreateTestSchoolContestOp
   const endAt = options.endTime ?? new Date(now + 3_600_000)
   return prisma.contest.create({
     data: {
-      id: crypto.randomUUID(),
       organizationId: options.organizationId,
       teamId: options.teamId ?? null,
       title: options.title ?? '测试校级比赛',
@@ -37,7 +35,7 @@ export async function createTestSchoolContest(options: CreateTestSchoolContestOp
       problemIdVisible: options.problemIdVisible ?? false,
       solutionVisible: options.solutionVisible ?? false,
       includeAdminInRanking: options.includeAdminInRanking ?? false,
-      createdBy: options.createdBy,
+      createdBy: String(options.createdBy),
     },
   })
 }
@@ -51,7 +49,6 @@ export async function createTestContestProblem(options: {
   const problemId = options.problemId ?? `TEST_P_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
   return prisma.problem.create({
     data: {
-      id: crypto.randomUUID(),
       platform: options.platform ?? 'carits',
       problemId,
       title: options.title ?? '测试题目',
@@ -75,7 +72,6 @@ export async function addProblemToContest(options: {
   const problem = await prisma.problem.findUniqueOrThrow({ where: { id: options.problemId } })
   return prisma.contestProblem.create({
     data: {
-      id: crypto.randomUUID(),
       contestId: options.contestId,
       canonicalProblemId: problem.id,
       alias: options.alias,
@@ -120,15 +116,13 @@ export async function createTestSubmission(options: {
       submitMethod: 'local',
       workspaceScope: contest.scope,
       organizationId: contest.organizationId,
-      problemInternalId: contestProblem.canonicalProblemId,
+      problemInternalId: contestProblem.canonicalProblemId == null ? null : String(contestProblem.canonicalProblemId),
       isGlobalVisible: false,
       createdAt: options.createdAt ?? new Date(),
     },
   })
-  const runId = crypto.randomUUID()
-  await prisma.judgeRun.create({
+  const run = await prisma.judgeRun.create({
     data: {
-      id: runId,
       submissionId: submission.id,
       runNumber: 1,
       runType: 'NORMAL',
@@ -141,6 +135,6 @@ export async function createTestSubmission(options: {
       finalizedAt: options.createdAt ?? new Date(),
     },
   })
-  await prisma.submission.update({ where: { id: submission.id }, data: { currentJudgeRunId: runId } })
+  await prisma.submission.update({ where: { id: submission.id }, data: { currentJudgeRunId: run.id } })
   return submission
 }

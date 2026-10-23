@@ -17,7 +17,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     const navigation = page.getByRole('navigation', { name: '教师主导航' })
     await expect(navigation).toBeVisible()
     await expect(page.locator('[data-navigation-mode="expanded"]')).toBeVisible()
-    for (const group of ['教学', '学生与团队', '学校', '社区']) await expect(navigation.getByText(group, { exact: true })).toBeVisible()
+    for (const group of ['教学', '学生与团队', '社区']) await expect(navigation.getByText(group, { exact: true })).toBeVisible()
     await expect(navigation.getByRole('link', { name: '首页' })).toHaveAttribute('aria-current', 'page')
     await expect(navigation.getByRole('link', { name: '评测记录' })).toBeVisible()
     await page.getByRole('button', { name: '收起导航' }).first().click()
@@ -25,7 +25,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await expect(navigation).toBeHidden()
     await expect(page.locator('#app-sidebar')).toHaveCSS('width', '0px')
     await expect(page.getByRole('button', { name: '显示导航' })).toBeVisible()
-    await expect(page.locator('header img[alt="Carits 平台"]')).toBeVisible()
+    await expect(page.locator('header [data-brand-scope="organization"]')).toBeVisible()
     await page.reload()
     await expect(page.locator('[data-navigation-mode="collapsed"]')).toBeVisible()
     await expect(navigation).toBeHidden()
@@ -61,7 +61,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
         expect(box?.width).toBeCloseTo(232, 1)
         await expect(page.locator('#app-sidebar').getByRole('button', { name: '关闭导航' })).toBeFocused()
         await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
-        const drawerLogos = await page.locator('img[alt="Carits 平台"]').evaluateAll(images => images.filter(image => {
+        const drawerLogos = await page.locator('[data-brand-scope="organization"]').evaluateAll(images => images.filter(image => {
           const style = getComputedStyle(image)
           const rect = image.getBoundingClientRect()
           return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0
@@ -71,7 +71,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
         await expect(shell).toHaveAttribute('data-navigation-mode', 'closed')
         await expect(page.getByRole('button', { name: '显示导航' })).toBeFocused()
       }
-      const visibleLogos = await page.locator('img[alt="Carits 平台"]').evaluateAll(images => images.filter(image => {
+      const visibleLogos = await page.locator('[data-brand-scope="organization"]').evaluateAll(images => images.filter(image => {
         const style = getComputedStyle(image)
         const rect = image.getBoundingClientRect()
         return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0
@@ -112,7 +112,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await page.getByRole('button', { name: '收起导航', exact: true }).click()
     await expect(shell).toHaveAttribute('data-navigation-mode', 'collapsed')
     await expect(page.locator('#app-sidebar')).toHaveCSS('width', '0px')
-    await expect(page.locator('[data-app-header] a[aria-label="返回首页"]')).toBeVisible()
+    await expect(page.locator('[data-app-header] [data-brand-scope="organization"]')).toBeVisible()
     await page.getByRole('button', { name: '显示导航', exact: true }).click()
     const navigation = page.getByRole('navigation', { name: '教师主导航' })
     await navigation.getByRole('link', { name: '训练', exact: true }).click()
@@ -135,7 +135,7 @@ test.describe('Human UX navigation foundation @smoke @compact', () => {
     await serverPage.goto(`${organizationBase}/overview`)
     await expect(serverPage.locator('[data-desktop-sidebar]')).toHaveAttribute('data-desktop-sidebar', 'collapsed')
     await expect(serverPage.locator('#app-sidebar')).toHaveCSS('width', '0px')
-    await expect(serverPage.locator('[data-app-header] img[alt="Carits 平台"]')).toBeVisible()
+    await expect(serverPage.locator('[data-app-header] [data-brand-scope="organization"]')).toBeVisible()
     await serverOnly.close()
     await context.close()
   })
