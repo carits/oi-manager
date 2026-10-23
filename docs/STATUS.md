@@ -5,6 +5,10 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 组织 Server 最终回归套件
+
+- 在远端临时 PostgreSQL schema `org_v3_final_20261023` 使用当前分支运行 9 个组织 V3 测试文件，共 97/97 通过；覆盖 API Contract、组织创建、注册/邀请/审批、一键审批、成员与教练归属、灰度开关、平台组织访问、团队导入和负责人交接。
+- 测试包括仅横幅品牌、待审核横幅回收保护、跨组织隔离、版本冲突和负责人交接冲突；测试结束后临时 schema 已删除，未修改生产数据库。
 ## 2026-10-23 V3 干净提交架构门禁补证
 
 - 为隔离并行未提交改动，从当前 V3 提交创建临时 worktree，执行完整 `pnpm architecture:check`；架构清单、路由/领域边界、Contract 层、内部兼容退役、Contest/Training 边界、进度门禁及数据库基线均通过。
