@@ -111,6 +111,12 @@ describe('组织学员详情与档案并发控制', () => {
     const learnerMembershipId = studentA.organization!.membershipId
     const coachMembershipId = coach.organization!.membershipId
     const base = '/api/organizations/' + schoolA.school.organizationId + '/members/learners/' + learnerMembershipId + '/coaches'
+    const foreignCoach = await createTestUser({ organization: { role: 'teacher', organizationId: schoolB.school.organizationId } })
+    const foreign = await request(app).post(base)
+      .set('Cookie', 'oi_session=' + principalToken)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+      .send({ learnerMembershipId, coachMembershipId: foreignCoach.organization!.membershipId, assignmentType: 'primary', expectedAssignmentVersion: 0, reason: '跨组织教练不应被接受' })
+    expect(foreign.status).toBe(400)
     const created = await request(app).post(base)
       .set('Cookie', 'oi_session=' + principalToken)
       .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
