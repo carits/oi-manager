@@ -5,6 +5,7 @@ import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { organizationCreationRouter } from '../src/modules/organization-creation/organization-creation.routes'
 import { getCampus, updateCampus, type OrganizationActor } from '../src/modules/organization/application/organization-member.service'
+import { cleanupOrganizationBrandingDrafts } from '../src/modules/organization/application/organization-branding.service'
 import { prisma } from '../src/prisma'
 import { generateTestToken } from './helpers/testToken'
 
@@ -228,4 +229,21 @@ describe('organization creation applications', () => {
     expect((await prisma.file.findUniqueOrThrow({ where: { id: before.avatarFileId! } })).status).toBe('deleted')
   })
 
+  it('does not recycle a banner referenced by a pending application', async () => {
+    const body = await payload(applicantId, '待审核横幅 ' + crypto.randomUUID().slice(0, 8))
+    const banner = await prisma.file.create({ data: {
+      relativePath: 'test/organization-branding', fileName: crypto.randomUUID() + '-pending-banner.webp',
+      originalName: 'pending-banner.webp', mimeType: 'image/webp', fileSize: 128,
+      ownerType: 'organization_branding_draft', ownerId: String(applicantId), category: 'image',
+    } })
+    const pendingPayload = { ...body, organizationType: 'coach_studio', schoolType: undefined, schoolNature: undefined, educationSystem: undefined, logoFileId: undefined, bannerFileId: banner.id, name: '待审核工作室 ' + crypto.randomUUID().slice(0, 8) }
+    const created = await request(app).post('/api/organization-creation-applications').set(auth(applicantToken)).send(pendingPayload)
+    expect(created.status).toBe(201)
+    await prisma.file.update({ where: { id: banner.id }, data: { createdAt: new Date(Date.now() - 49 * 60 * 60 * 1000) } })
+    await cleanupOrganizationBrandingDrafts(1000)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: banner.id } })).status).toBe('active')
+    expect((await request(app).post('/api/organization-creation-applications/' + created.body.data.id + '/cancel').set(auth(applicantToken)).send({})).status).toBe(200)
+    await cleanupOrganizationBrandingDrafts(1000)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: banner.id } })).status).toBe('deleted')
+  })
 })

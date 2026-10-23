@@ -5,6 +5,12 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 品牌草稿横幅回收保护
+
+- 修复组织品牌草稿清理仅检查头像与横向 LOGO、遗漏横幅的问题；待审核组织创建申请引用的横幅现在会保留，申请取消后才允许回收。
+- 新增 organization-creation.test.ts 回归：待审核申请引用横幅时清理不删除，取消申请后清理删除；隔离 PostgreSQL schema 中 1 个文件、10/10 测试通过。
+- Server 生产构建与 git diff --check 通过；仅修改组织品牌服务和组织创建测试，未修改生产数据库、未合并 main、未部署。
+
 ## 2026-10-23 V3 正式备份恢复库升级对账
 
 - 使用自动备份 pair-20261022T193414Z/database.dump 恢复到独立临时数据库，按当前版本执行 verify-migration-target.ts；迁移部署完成，最终 207 张表、127 条迁移记录、29 个用户。

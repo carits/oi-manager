@@ -312,7 +312,7 @@ export async function cleanupOrganizationBrandingDrafts(limit = 100) {
       if (!current || current.status !== 'active') return current?.status === 'deleted'
       if (current.ownerType !== 'organization_branding_draft' || current.createdAt >= cutoff) return false
       const pending = await tx.organizationCreationApplication.findFirst({
-        where: { status: 'pending', OR: [{ avatarFileId: file.id }, { logoFileId: file.id }] },
+        where: { status: 'pending', OR: [{ avatarFileId: file.id }, { logoFileId: file.id }, { bannerFileId: file.id }] },
         select: { id: true },
       })
       if (pending) return false
