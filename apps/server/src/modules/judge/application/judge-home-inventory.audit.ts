@@ -68,3 +68,45 @@ export async function auditSingleHomeInventory(database: PrismaClient = prisma) 
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15_000 })
 }
+
+export interface ReleaseDataEvidence {
+  releaseId: string | null
+  commit: string | null
+  servicePaths: Array<{ service: string; path: string; pid: string | null }>
+  judgeNodes: Array<{ judgeId: string; connectionId: string | null; processBootId: string | null; connected: boolean }>
+  readyReplicas: Array<{ problemId: number; slot: string; manifestHash: string; judgeId: string; connectionId: string | null; processBootId: string | null; dataVolumeId: string | null }>
+}
+
+export function compareReleaseDataEvidence(input: ReleaseDataEvidence) {
+  const errors: string[] = []
+  if (!input.releaseId) errors.push('RELEASE_ID_MISSING')
+  if (!input.commit) errors.push('RELEASE_COMMIT_MISSING')
+  const activeNodes = input.judgeNodes.filter(node => node.connected)
+  for (const node of activeNodes) {
+    if (!node.connectionId || !node.processBootId) errors.push('JUDGE_SESSION_MISSING:' + node.judgeId)
+  }
+  for (const replica of input.readyReplicas) {
+    const node = input.judgeNodes.find(item => item.judgeId === replica.judgeId)
+    if (!node || !node.connected || node.connectionId !== replica.connectionId || node.processBootId !== replica.processBootId)
+      errors.push('REPLICA_SESSION_MISMATCH:' + replica.problemId + ':' + replica.slot + ':' + replica.judgeId)
+  }
+  return { schemaVersion: 1, ready: errors.length === 0, errors }
+}
+
+export async function auditReleaseDataReconciliation(database: PrismaClient = prisma) {
+  return database.$transaction(async tx => {
+    await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY')
+    const [nodes, replicas] = await Promise.all([
+      tx.judgeNode.findMany({ select: { judgeId: true, connected: true, connectionId: true, processBootId: true } }),
+      tx.problemTestSetReplica.findMany({ where: { status: 'READY' }, select: { problemId: true, slot: true, manifestHash: true, judgeId: true, readyConnectionId: true, readyProcessBootId: true, readyDataVolumeId: true } }),
+    ])
+    const evidence: ReleaseDataEvidence = {
+      releaseId: process.env.RELEASE_ID || process.env.OI_RELEASE_ID || null,
+      commit: process.env.RELEASE_COMMIT || process.env.OI_RELEASE_COMMIT || null,
+      servicePaths: [],
+      judgeNodes: nodes,
+      readyReplicas: replicas.map(row => ({ problemId: row.problemId, slot: row.slot, manifestHash: row.manifestHash, judgeId: row.judgeId, connectionId: row.readyConnectionId, processBootId: row.readyProcessBootId, dataVolumeId: row.readyDataVolumeId })),
+    }
+    return { ...evidence, ...compareReleaseDataEvidence(evidence), readOnly: true, generatedAt: new Date().toISOString() }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15_000 })
+}

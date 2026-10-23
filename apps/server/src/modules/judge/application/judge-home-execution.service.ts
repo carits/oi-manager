@@ -5,6 +5,15 @@ import { EXECUTION_PROFILE_CAPABILITY, parseJudgeExecutionProfile, judgeExecutio
 import { singleHomeMode } from './judge-home-capacity.service'
 import { nodeCapacityEligible } from './judge-home-capacity.policy'
 
+/** Task admission is independent from capacity strict mode. */
+export type JudgeTaskAdmissionMode = 'observe' | 'enforce'
+export function judgeTaskAdmissionMode(): JudgeTaskAdmissionMode {
+  const value = process.env.JUDGE_TASK_ADMISSION_MODE || 'observe'
+  if (value !== 'observe' && value !== 'enforce') throw new Error('JUDGE_TASK_ADMISSION_MODE_INVALID')
+  return value
+}
+export function taskAdmissionEnforced() { return judgeTaskAdmissionMode() === 'enforce' }
+
 export interface JudgeExecutionSession {
   judgeId: string
   connectionId: string
@@ -71,10 +80,12 @@ export function executionHomePredicate(input: {
   manifest?: Prisma.Sql
   language?: Prisma.Sql
 }) {
-  if (singleHomeMode() !== 'strict') return Prisma.empty
+  const strict = singleHomeMode() === 'strict'
+  if (!strict && !taskAdmissionEnforced()) return Prisma.empty
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
-  const ready = input.slot && input.manifest ? Prisma.sql`
+  const replicated = process.env.JUDGE_DATA_MODE === 'replicated'
+  const ready = input.slot && input.manifest && replicated ? Prisma.sql`
     AND EXISTS (
       SELECT 1 FROM "ProblemTestSetReplica" replica
       WHERE replica."problemId" = home."problemId" AND replica."judgeId" = home."judgeId"
@@ -87,14 +98,17 @@ export function executionHomePredicate(input: {
         AND replica."heartbeatAt" >= ${new Date(Date.now() - 60_000)}
         AND (CASE WHEN replica.slot = 'STABLE' THEN node."allowStable" ELSE node."allowEvolving" END)
     )
+  ` : input.slot && input.manifest ? Prisma.sql`
+    AND EXISTS (
+      SELECT 1 FROM "ProblemTestSetSlot" source_slot
+      WHERE source_slot."problemId" = (${input.problem})::integer
+        AND source_slot.slot = ${input.slot}
+        AND source_slot."datasetManifestHash" = ${input.manifest}
+        AND source_slot."writerGateClosed" = false
+    )
   ` : Prisma.empty
   const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
-  return Prisma.sql`
-    AND EXISTS (
-      SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
-      WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
-        AND node.connected AND node.enabled AND NOT node.draining
-        AND node."connectionId" = ${session.connectionId} AND node."processBootId" = ${session.processBootId}
+  const health = strict ? Prisma.sql`
         AND node."reportedConnectionId" = node."connectionId"
         AND node."reportedProcessBootId" = node."processBootId"
         AND node."expectedDataVolumeId" = node."reportedDataVolumeId"
@@ -103,12 +117,21 @@ export function executionHomePredicate(input: {
         AND node."capacityHealthy" AND node."capacityWritable"
         AND node."executionProfile" IS NOT NULL AND ${EXECUTION_PROFILE_CAPABILITY} = ANY(node.capabilities)
         AND node."capacityReportedAt" BETWEEN ${new Date(Date.now() - 60_000)} AND ${new Date()}
+  ` : Prisma.sql`
+        AND node."lastSeenAt" >= ${new Date(Date.now() - 60_000)}
+  `
+  return Prisma.sql`
+    AND EXISTS (
+      SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
+      WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
+        AND node.connected AND node.enabled AND NOT node.draining
+        AND node."connectionId" = ${session.connectionId} AND node."processBootId" = ${session.processBootId}
+        ${health}
         ${ready}
     )
     ${language}
   `
 }
-
 export async function captureExecutionHome(tx: Database, input: {
   problemId: string
   judgeId: string
@@ -118,7 +141,8 @@ export async function captureExecutionHome(tx: Database, input: {
   configText?: string | null
   config?: unknown
 }): Promise<JudgeHomeTaskReference | null | undefined> {
-  if (singleHomeMode() !== 'strict') return undefined
+  const strict = singleHomeMode() === 'strict'
+  if (!strict && !taskAdmissionEnforced()) return undefined
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return null
   // 节点行锁串行准入六类既有任务；注册换会话也必须取得此行锁。
@@ -127,21 +151,27 @@ export async function captureExecutionHome(tx: Database, input: {
     tx.problemJudgeHome.findUnique({ where: { problemId: Number(input.problemId) } }),
     tx.judgeNode.findUnique({ where: { judgeId: input.judgeId } }),
   ])
-  if (!home || !node || home.judgeId !== input.judgeId || !node.budgetApprovedAt
+  if (!home || !node || home.judgeId !== input.judgeId
     || node.connectionId !== session.connectionId || node.processBootId !== session.processBootId
-    || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)
+    || !node.connected || !node.enabled || node.draining
+    || (!strict && (!node.lastSeenAt || node.lastSeenAt.getTime() < Date.now() - 60_000))
+    || (strict && (!node.budgetApprovedAt || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)))
     || input.languages?.some(language => !session.languages.includes(language))) return null
   if (input.dataset) {
-    const replica = input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
+    const replica = process.env.JUDGE_DATA_MODE === 'replicated' && input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
       where: { judgeId_problemId_slot_manifestHash: {
         judgeId: input.judgeId, problemId: Number(input.problemId), slot: input.dataset.slot, manifestHash: input.dataset.manifestHash,
       } },
     }) : null
-    if (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
+    if (process.env.JUDGE_DATA_MODE === 'replicated' && (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
       || replica.verifiedObjectCount !== replica.expectedObjectCount
       || replica.readyConnectionId !== session.connectionId || replica.readyProcessBootId !== session.processBootId
       || replica.readyDataVolumeId !== node.expectedDataVolumeId
-      || !replica.heartbeatAt || replica.heartbeatAt.getTime() < Date.now() - 60_000) return null
+      || !replica.heartbeatAt || replica.heartbeatAt.getTime() < Date.now() - 60_000)) return null
+    if (process.env.JUDGE_DATA_MODE !== 'replicated') {
+      const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset.slot } }, select: { datasetManifestHash: true, writerGateClosed: true } })
+      if (!slot || slot.writerGateClosed || slot.datasetManifestHash !== input.dataset.manifestHash) return null
+    }
   }
   const occupied = await tx.$queryRaw<Array<{ total: bigint }>>`
     SELECT (
@@ -153,9 +183,9 @@ export async function captureExecutionHome(tx: Database, input: {
       (SELECT count(*) FROM "QualityEvaluationJob" WHERE "verificationJudgeId" = ${input.judgeId} AND "verificationStatus" = 'running')
     )::bigint AS total
   `
-  if (occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return null
+  if (strict && occupied[0].total >= BigInt(node.effectiveJudgeSlots!)) return null
   const profile = currentExecutionProfile(node)
-  if (!profile) return null
+  if (strict && !profile) return null
   const configText = input.configText !== undefined ? input.configText : (await tx.problemTestSetSlot.findUnique({
     where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset?.slot ?? 'EVOLVING' } }, select: { judgeConfig: true },
   }))?.judgeConfig
@@ -163,11 +193,11 @@ export async function captureExecutionHome(tx: Database, input: {
   try {
     const need = judgeExecutionRequirements(input.config !== undefined ? input.config : yaml.load(configText!), input.languages)
     if (need.languages.some(language => !session.languages.includes(language))) return null
-    if (executionProfileBlocker(profile, need, Number(occupied[0].total))) return null
+    if (strict && profile && executionProfileBlocker(profile, need, Number(occupied[0].total))) return null
   } catch { return null }
   return {
     homeJudgeId: home.judgeId, homeEpoch: home.homeEpoch.toString(), connectionId: session.connectionId,
-    processBootId: session.processBootId, dataVolumeId: node.expectedDataVolumeId!,
+    processBootId: session.processBootId, dataVolumeId: node.expectedDataVolumeId || `legacy-local:${input.judgeId}`,
   }
 }
 
@@ -184,7 +214,7 @@ export async function executionResultOwned(tx: Database, input: {
   if (input.executionDeadlineAt && input.executionDeadlineAt.getTime() <= Date.now()) return false
   if (input.executionDeadlineAt && (!input.executionLeaseUntil || input.executionLeaseUntil.getTime() <= Date.now())) return false
   const stored = parseExecutionHome(input.storedHome)
-  if (!stored) return singleHomeMode() !== 'strict' && input.storedHome == null && input.resultHome == null
+  if (!stored) return singleHomeMode() !== 'strict' && !taskAdmissionEnforced() && input.storedHome == null && input.resultHome == null
   if (!sameExecutionHome(stored, input.resultHome) || stored.homeJudgeId !== input.judgeId
     || !input.session || input.session.judgeId !== input.judgeId
     || input.session.connectionId !== stored.connectionId || input.session.processBootId !== stored.processBootId) return false
@@ -195,12 +225,12 @@ export async function executionResultOwned(tx: Database, input: {
   ])
   return Boolean(home && node?.enabled && node.connected && home.judgeId === stored.homeJudgeId
     && home.homeEpoch.toString() === stored.homeEpoch && node.connectionId === stored.connectionId
-    && node.processBootId === stored.processBootId && node.expectedDataVolumeId === stored.dataVolumeId
-    && node.reportedDataVolumeId === stored.dataVolumeId)
+    && node.processBootId === stored.processBootId && (node.expectedDataVolumeId === stored.dataVolumeId || (!node.expectedDataVolumeId && stored.dataVolumeId === `legacy-local:${input.judgeId}`))
+    && (!node.reportedDataVolumeId || node.reportedDataVolumeId === stored.dataVolumeId || (!node.expectedDataVolumeId && stored.dataVolumeId === `legacy-local:${input.judgeId}`)))
 }
 
 export function executionSessionWhere(session?: JudgeExecutionSession) {
-  if (singleHomeMode() !== 'strict') return {}
+  if (singleHomeMode() !== 'strict' && !taskAdmissionEnforced()) return {}
   return session ? {
     AND: [
       { homeIdentity: { path: ['connectionId'], equals: session.connectionId } },
@@ -209,7 +239,7 @@ export function executionSessionWhere(session?: JudgeExecutionSession) {
   } : { id: { in: [] as never[] } }
 }
 export function verificationSessionWhere(session?: JudgeExecutionSession) {
-  if (singleHomeMode() !== 'strict') return {}
+  if (singleHomeMode() !== 'strict' && !taskAdmissionEnforced()) return {}
   return session ? {
     AND: [
       { verificationHomeIdentity: { path: ['connectionId'], equals: session.connectionId } },

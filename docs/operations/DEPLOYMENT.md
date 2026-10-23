@@ -247,3 +247,17 @@ manifest 绑定 repository、commit、workflowPath、runId、runAttempt、平台
 本批新增7个依赖闭包与6个归档场景源码，共13项未执行；未运行本工作树依赖、构建、CI、测试或发布。统一阶段执行这些用例及实际 frozen install/build、当前协议和原生引擎、归档解包/真实启动、docs:impact-check/docs:check/架构/语言门禁，再取得 GitHub run/attempt/artifact 的真实证据。生成库存仍待统一阶段维护，不手工改统计数字。
 
 CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘要进入 buildInputsDigest；宿主更新使输入许可变化，缺版本证据阻断。只取 Node 运行报告的指定 glibc 字段，不保存报告或环境；宿主标签不替代真实目标 Native 兼容验收。
+
+
+## 任务准入与发布数据治理（2026-10）
+
+生产部署把任务安全准入作为独立门禁，不与容量严格模式或数据复制模式混用：
+
+- `JUDGE_TASK_ADMISSION_MODE=observe` 只记录并保持现有行为，适用于尚未完成节点库存登记的灰度阶段。
+- `JUDGE_TASK_ADMISSION_MODE=enforce` 时，普通评测、Hack、候选评估、数据生成、程序验证和质量评估都必须先满足当前题目的 `ProblemJudgeHome`、节点连接会话、进程启动标识和源槽位写入闸门。
+- `JUDGE_DATA_MODE=replicated` 时，准入还必须满足对应 `ProblemTestSetReplica` 为 READY，清单哈希、Home epoch、连接、进程和数据卷全部一致；缺少数据保持排队，不转成用户错误答案。
+- `JUDGE_HOME_MODE=strict` 继续负责容量、执行画像和槽位配额，不代表任务准入已经开启。
+
+发布验收必须同时记录 Git 提交、发布目录、systemd 进程、Judge 注册会话、Home 分配和数据清单。重复发布不得留下旧进程；节点重启或会话变化会使旧任务证明失效。
+
+审计入口：`auditSingleHomeInventory`、`auditPhysicalDatasetSource`、`auditReleaseDataReconciliation`。这些审计只读，不会创建、补写或猜测题目数据。生产开启 enforce 前，应先完成所有运行题目的 Home 分配和节点源数据/副本就绪核验。
