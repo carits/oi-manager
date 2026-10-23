@@ -11,6 +11,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 重新生成架构清单并通过路由、领域边界、Contract、Contest/Training 边界、内部兼容退役和数据库基线检查；HTTP 旧传输为 0，Contest 兼容点为 0，远端代码归档和 Judge 兼容列均为 0。
 - 根据实际正式 systemd 配置更新 HTTPS 证据：生产 API 使用 `APP_ENV=production`，Web 使用 `CSP_MODE=enforce`；HSTS、Secure Cookie、强制 CSP 和外部 HTTPS 探针证据均已登记。
 - PITR 异机 WAL、真实告警收件、云监控策略和异机日志仍不能由仓库或当前主机凭空完成；缺少 OSS/异机目标、真实 Webhook/收件人及云控制台权限时保持未完成，不伪造通过。
+- 2026-10-24 只读 Judge Home 审计已完成并记录到 `docs/architecture/JUDGE_AND_SUBMISSIONS.md`：1359 道题中未分配题目 1359 道，放置记录为 0，生产继续保持 `observe + legacy_local`；这不是评测故障，也不满足开启 `enforce` 的条件。
 
 ## 2026-10-23 V3 合并前演练
 
