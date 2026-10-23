@@ -8,7 +8,7 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 ## 2026-10-23 V3 组织流程回归修复与定向验收
 
 - 修复普通教练学生列表只过滤协作教练、漏掉 `headTeacherMembershipId` 主教练关系的问题；现在普通教练可看到自己主教练名下学员，同时继续保持组织隔离。
-- 补充 `organization-member-v3.test.ts` 主教练列表回归，隔离 PostgreSQL schema 中 Server 测试 6/6 通过。
+- 补充 `organization-member-v3.test.ts` 主教练列表回归，隔离 PostgreSQL schema 中 Server 定向测试 6/6 通过；随后重跑 8 个组织回归文件共 71/71 通过。
 - 修正 Contest/Training 分离后端到端断言：补课作业来源字段使用 `sourceContestId`，并校准数字 ID 类型；相关定向 Chromium 流程 7/7 通过，上一轮同组流程为 24/26（两处失败均已修复）。
 - 测试完成后已删除临时 `e2e` schema；未修改生产数据库、未合并 main、未部署。并行 OJ/题目/Judge 工作区文件保持未触碰。
 - 历史 Prisma 迁移重基线和 PR-07 生产灰度/真实告警/回滚仍是独立未完成项，本条不宣称全量 V3 交付完成。
