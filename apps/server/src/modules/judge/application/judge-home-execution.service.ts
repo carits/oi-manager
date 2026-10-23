@@ -71,9 +71,23 @@ export function executionHomePredicate(input: {
   manifest?: Prisma.Sql
   language?: Prisma.Sql
 }) {
-  if (singleHomeMode() !== 'strict') return Prisma.empty
+  const fixedLegacyHome = singleHomeMode() !== 'strict' && process.env.JUDGE_FIXED_HOME_MODE === 'strict'
+  if (singleHomeMode() !== 'strict' && !fixedLegacyHome) return Prisma.empty
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
+  if (fixedLegacyHome) {
+    const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
+    return Prisma.sql`
+      AND EXISTS (
+        SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
+        WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
+          AND node.connected AND node.enabled AND NOT node.draining
+          AND node."connectionId" = ${session.connectionId}
+          AND (node."processBootId" IS NULL OR node."processBootId" = ${session.processBootId})
+      )
+      ${language}
+    `
+  }
   const ready = input.slot && input.manifest ? Prisma.sql`
     AND EXISTS (
       SELECT 1 FROM "ProblemTestSetReplica" replica
