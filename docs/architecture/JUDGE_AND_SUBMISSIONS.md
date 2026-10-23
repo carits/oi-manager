@@ -1,11 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-24
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
 ## 题目级双赛制评测
+
+## 当前生产准入状态（2026-10-24）
+
+当前正式服务继续使用 `observe + legacy_local`，不会因为协议、迁移或本地测试通过就自动开启严格准入。生产只读审计结果为：1359 道题、377 个 Judge 节点/运行资源记录、0 条题目归属放置记录，未分配题目 1359 道；因此 `physicalInventoryVerified=false`、`importAllowed=false`，`JUDGE_TASK_ADMISSION_MODE` 仍保持观察模式。该结果不表示评测服务停止，而是表示在完成逐题 Home 归属、节点物理库存和受控同步前，不能安全切换到 `enforce` 或 `replicated`。
+
+审计入口 `apps/server/scripts/audit-single-home-inventory.ts` 只读运行，2026-10-24 的结果已在部署收口记录中登记。后续必须先补齐真实节点库存和逐题归属，再按发布手册做隔离验收；不得通过补写数据库放置记录或手工修改门禁数字绕过检查。
 
 提交详情的资源身份字段与数据库保持一致：`userId`、`trainingProblemId` 和 `activity.id` 均为数字资源 ID。比赛与训练详情共用这一响应契约；平台原始题号等自然编号仍为字符串。响应不符合契约时应修正生产者或契约，不在页面层吞掉接口错误。
 
