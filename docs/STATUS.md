@@ -5,6 +5,12 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 干净数据库安装路径验收
+
+- 使用临时数据库 oi_manager_v3_bootstrap_20261023 执行 bootstrap-clean-database.ts --apply，冻结基线 20261008_judge_dataset_v2（96 条基线迁移）与 29 条后续迁移全部完成，最终 125 条迁移记录、207 张表校验通过。
+- 迁移后读取 OrganizationCreationApplication_type_check，确认约束允许 school、training_institution、coach_studio 三种组织类型；验收完成后已删除临时数据库。
+- 这证明当前追加迁移与冻结基线安装路径能够共同生效；历史迁移链重基线仍需单独治理，生产灰度、监控告警和回滚演练仍未执行。
+
 ## 2026-10-23 V3 通用组织类型约束迁移补全
 
 - 新增追加迁移 `20261023150000_allow_generic_organization_types`，删除历史基线中只允许 `school` 的创建申请约束，并原子重建为 `school | training_institution | coach_studio`。
