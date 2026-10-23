@@ -5,6 +5,13 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 通用组织类型约束迁移补全
+
+- 新增追加迁移 `20261023150000_allow_generic_organization_types`，删除历史基线中只允许 `school` 的创建申请约束，并原子重建为 `school | training_institution | coach_studio`。
+- 在隔离 PostgreSQL `e2e` schema 中执行迁移后读取约束定义，确认三类组织类型均可进入约束；测试结束后已删除 schema，未修改生产数据库。
+- 不改写已部署历史迁移文件，不绕过 Prisma 基线校验；全新历史迁移链仍需单独完成正式重基线，不能由本追加迁移掩盖。
+- 本迁移只触及组织创建申请约束，未触碰并行 OJ/题目/Judge 改动。
+
 ## 2026-10-23 V3 组织流程回归修复与定向验收
 
 - 修复普通教练学生列表只过滤协作教练、漏掉 `headTeacherMembershipId` 主教练关系的问题；现在普通教练可看到自己主教练名下学员，同时继续保持组织隔离。
