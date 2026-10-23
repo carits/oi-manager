@@ -5,6 +5,10 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 负责人交接隔离回归补证
+
+- 在远端临时 PostgreSQL schema `org_v3_principal_20261023` 执行 `principal-transfer-v3.test.ts`，4/4 通过：负责人提议并接受、接任人拒绝、过期冲突、组织负责人指针变化后的过期冲突。
+- 验证角色、RoleAssignment、学校负责人指针、交接日志和全局账号角色均保持组织边界；测试结束后已清理临时 schema，未修改生产数据库。
 ## 2026-10-23 V3 品牌草稿横幅回收保护
 
 - 修复组织品牌草稿清理仅检查头像与横向 LOGO、遗漏横幅的问题；待审核组织创建申请引用的横幅现在会保留，申请取消后才允许回收。
