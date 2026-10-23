@@ -80,6 +80,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - Firefox 项目未能启动：远端缺少 Playwright Firefox 可执行文件（`/root/.cache/ms-playwright/firefox-1532/firefox/firefox`），因此 6 项认证准备通过、27 项矩阵用例因环境缺失失败；这不是应用断言失败。
 - 未自动下载浏览器或修改远端运行环境；Firefox 证据仍待具备浏览器依赖后补跑。未合并 main、未部署。
 
+## 2026-10-23 V3 Firefox 组织矩阵补验通过
+
+- 在远端测试机补齐 Playwright Firefox 151 及系统依赖后，使用同一隔离 e2e schema 重跑三类组织 × 三角色 × 1440×900、800×900、390×844 矩阵。
+- Firefox smoke 项目 33/33 通过；Chromium 桌面项目此前 33/33 通过。
+- 浏览器依赖只安装在测试机，未修改仓库、生产数据库或线上服务；未合并 main、未部署。
+
 ## 当前状态
 
 ## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
