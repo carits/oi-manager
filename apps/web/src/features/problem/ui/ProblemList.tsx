@@ -42,6 +42,7 @@ interface Problem {
   createdAt: string
   publishedAt?: string | null
   permissions: ProblemPermissions
+  solveStatus?: 'accepted' | 'failed'
 }
 
 interface ProblemListResponse {
@@ -124,7 +125,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const switchLibrary = (nextLibrary: LibraryScope) => {
     navigate({
-      library: nextLibrary === 'school' ? null : 'platform',
+      library: nextLibrary === 'school' ? 'school' : null,
       platform: null,
       status: null,
       ownerId: null,
@@ -251,6 +252,16 @@ export function ProblemList({ role }: ProblemListProps) {
               : (problem.platforms || [problem.platform]).filter(Boolean).map(value => ojPlatformDisplayName(value)).join(', ') || '-',
           }] : []),
           { key: 'problemId', label: '题号', width: '130px', render: problem => <span className={styles.titleLink}>{problem.problemId}</span> },
+          ...(library === 'platform' && role !== 'admin' ? [{
+            key: 'solveStatus',
+            label: '做题状态',
+            width: '110px',
+            render: (problem: Problem) => problem.solveStatus === 'accepted'
+              ? <StatusBadge variant="success">已通过</StatusBadge>
+              : problem.solveStatus === 'failed'
+                ? <StatusBadge variant="error">未通过</StatusBadge>
+                : null,
+          }] : []),
           { key: 'title', label: '标题' },
           ...(library === 'school' ? [
             { key: 'status', label: '状态', width: '100px', render: (problem: Problem) => statusBadge(problem.status) },
