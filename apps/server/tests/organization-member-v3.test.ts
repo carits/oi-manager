@@ -43,6 +43,23 @@ describe('组织学员详情与档案并发控制', () => {
       .set('Cookie', `oi_session=${principalToken}`)
       .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
     expect(crossOrganization.status).toBe(404)
+
+    const studentWithGrade = await createTestUser({
+      organization: { role: 'student', organizationId: schoolA.school.organizationId },
+    })
+    await prisma.organizationStudentProfile.update({
+      where: { id: studentWithGrade.organization!.studentProfileId! },
+      data: { enrollmentYear: 2024 },
+    })
+    const unconfiguredGrade = await request(app)
+      .get(`/api/organizations/${schoolA.school.organizationId}/members/students`)
+      .query({ grade: '未设置', page: 1, pageSize: 20 })
+      .set('Cookie', `oi_session=${principalToken}`)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(unconfiguredGrade.status).toBe(200)
+    const filteredMembershipIds = unconfiguredGrade.body.data.data.map((item: { membershipId: number }) => item.membershipId)
+    expect(filteredMembershipIds).toContain(studentA.organization!.membershipId)
+    expect(filteredMembershipIds).not.toContain(studentWithGrade.organization!.membershipId)
   })
 
   it('使用 expectedVersion 更新档案并拒绝过期版本', async () => {
