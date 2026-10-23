@@ -57,8 +57,8 @@ describe('组织接入与统一注册', () => {
     const agent = request.agent(app)
     const captcha = await accessibleCaptcha(agent, 'register', slug)
     const registered = await agent.post('/api/auth/register').send({
-      username: 'approval_registration_student', password: 'password123', captcha,
-      context: { kind: 'organization', slug, join: { mode: 'open', realName: '待审核学员', requestedRole: 'student', message: '申请加入' } },
+      username: 'approval_student', password: 'password123', captcha,
+      context: { kind: 'organization', slug, join: { mode: 'approval', realName: '待审核学员', requestedRole: 'student', message: '申请加入' } },
     })
     expect(registered.status).toBe(200)
     const userId = registered.body.data.userId
