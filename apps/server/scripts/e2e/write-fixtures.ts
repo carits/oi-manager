@@ -87,6 +87,8 @@ async function main() {
     },
     school: school.id,
     secondarySchool: secondarySchool.id,
+    trainingInstitutionOrganization: (await required('training institution', prisma.organization.findFirst({ where: { name: 'E2E Training Institution' } }))).id,
+    coachStudioOrganization: (await required('coach studio', prisma.organization.findFirst({ where: { name: 'E2E Coach Studio' } }))).id,
     team: team.id,
     personalTeam: personalTeam.id,
     problem: problem.id,

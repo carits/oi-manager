@@ -56,6 +56,8 @@ const ids = {
   platformOrganization: fixtureNumber('organization-platform'),
   organization: fixtureNumber('organization-school'),
   secondaryOrganization: fixtureNumber('organization-secondary'),
+  trainingInstitutionOrganization: fixtureNumber('organization-training-institution'),
+  coachStudioOrganization: fixtureNumber('organization-coach-studio'),
   stickerPack: fixtureNumber('e2e-stickerPack'),
   sticker: fixtureNumber('e2e-sticker'),
   trainingSession: fixtureNumber('e2e-trainingSession'),
@@ -129,6 +131,8 @@ async function seedIdentityGraph(prisma: PrismaClient, passwordHash: string) {
       { id: ids.platformOrganization, name: 'E2E Platform', type: 'platform', status: 'active' },
       { id: ids.organization, name: 'E2E School', type: 'school', status: 'active' },
       { id: ids.secondaryOrganization, name: 'E2E Secondary School', type: 'school', status: 'active' },
+      { id: ids.trainingInstitutionOrganization, name: 'E2E Training Institution', type: 'training_institution', status: 'active' },
+      { id: ids.coachStudioOrganization, name: 'E2E Coach Studio', type: 'coach_studio', status: 'active' },
     ],
   })
   await prisma.school.createMany({
@@ -138,6 +142,8 @@ async function seedIdentityGraph(prisma: PrismaClient, passwordHash: string) {
       { id: ids.secondarySchool, name: 'E2E Secondary School', region: 'Jiangsu/Nanjing', schoolType: 'middle', educationSystem: '6-3-3', status: 'active', directoryStatus: 'verified' },
     ],
   })
+  await prisma.organizationInstitutionProfile.create({ data: { organizationId: ids.trainingInstitutionOrganization, shortName: 'E2E 培训机构', region: 'Zhejiang/Hangzhou', educationFocus: '信息学竞赛', directoryStatus: 'verified' } })
+  await prisma.organizationCoachStudioProfile.create({ data: { organizationId: ids.coachStudioOrganization, shortName: 'E2E 教练工作室', focus: '竞赛训练', directoryStatus: 'verified' } })
   await prisma.organizationMembership.createMany({
     data: [
       { id: fixtureNumber('e2e-membership-principal'), organizationId: ids.organization, userId: ids.principal, memberRole: 'school_principal', relationType: 'employee', status: 'active', joinedAt: new Date() },
@@ -145,6 +151,12 @@ async function seedIdentityGraph(prisma: PrismaClient, passwordHash: string) {
       { id: fixtureNumber('e2e-membership-teacher-secondary'), organizationId: ids.secondaryOrganization, userId: ids.teacher, memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date() },
       { id: fixtureNumber('e2e-membership-student'), organizationId: ids.organization, userId: ids.campusStudent, memberRole: 'student', relationType: 'student', status: 'active', joinedAt: new Date() },
       { id: fixtureNumber('e2e-membership-personal-student'), organizationId: ids.organization, userId: ids.personalStudent, memberRole: 'student', relationType: 'student', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-training-admin'), organizationId: ids.trainingInstitutionOrganization, userId: ids.principal, memberRole: 'organization_admin', relationType: 'employee', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-training-coach'), organizationId: ids.trainingInstitutionOrganization, userId: ids.teacher, memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-training-learner'), organizationId: ids.trainingInstitutionOrganization, userId: ids.campusStudent, memberRole: 'student', relationType: 'student', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-studio-admin'), organizationId: ids.coachStudioOrganization, userId: ids.principal, memberRole: 'organization_admin', relationType: 'employee', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-studio-coach'), organizationId: ids.coachStudioOrganization, userId: ids.teacher, memberRole: 'teacher', relationType: 'employee', status: 'active', joinedAt: new Date() },
+      { id: fixtureNumber('e2e-membership-studio-learner'), organizationId: ids.coachStudioOrganization, userId: ids.campusStudent, memberRole: 'student', relationType: 'student', status: 'active', joinedAt: new Date() },
     ],
   })
   await prisma.organizationMembershipRole.createMany({
@@ -154,6 +166,12 @@ async function seedIdentityGraph(prisma: PrismaClient, passwordHash: string) {
       { membershipId: fixtureNumber('e2e-membership-teacher-secondary'), roleKey: 'teacher', source: 'e2e_seed' },
       { membershipId: fixtureNumber('e2e-membership-student'), roleKey: 'student', source: 'e2e_seed' },
       { membershipId: fixtureNumber('e2e-membership-personal-student'), roleKey: 'student', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-training-admin'), roleKey: 'organization_admin', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-training-coach'), roleKey: 'teacher', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-training-learner'), roleKey: 'student', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-studio-admin'), roleKey: 'organization_admin', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-studio-coach'), roleKey: 'teacher', source: 'e2e_seed' },
+      { membershipId: fixtureNumber('e2e-membership-studio-learner'), roleKey: 'student', source: 'e2e_seed' },
     ],
   })
   await prisma.organizationTeacherProfile.createMany({
@@ -161,12 +179,16 @@ async function seedIdentityGraph(prisma: PrismaClient, passwordHash: string) {
       { id: 'e2e-teacher-profile-principal', membershipId: fixtureNumber('e2e-membership-principal'), name: 'E2E Principal', title: 'Head Coach', status: 'active' },
       { id: 'e2e-teacher-profile-teacher', membershipId: fixtureNumber('e2e-membership-teacher'), name: 'E2E Teacher', title: 'Coach', status: 'active' },
       { id: 'e2e-teacher-profile-teacher-secondary', membershipId: fixtureNumber('e2e-membership-teacher-secondary'), name: 'E2E Teacher', title: 'Visiting Coach', status: 'active' },
+      { id: 'e2e-teacher-profile-training-coach', membershipId: fixtureNumber('e2e-membership-training-coach'), name: 'E2E Training Coach', title: 'Coach', status: 'active' },
+      { id: 'e2e-teacher-profile-studio-coach', membershipId: fixtureNumber('e2e-membership-studio-coach'), name: 'E2E Studio Coach', title: 'Coach', status: 'active' },
     ],
   })
   await prisma.organizationStudentProfile.createMany({
     data: [
       { id: fixtureNumber('e2e-student-profile-campus'), membershipId: fixtureNumber('e2e-membership-student'), name: 'E2E Campus Student', gender: 'male', headTeacherMembershipId: fixtureNumber('e2e-membership-principal'), enrollmentYear: 2024, targetContest: 'NOIP', rating: 1280, status: 'active' },
       { id: fixtureNumber('e2e-student-profile-personal'), membershipId: fixtureNumber('e2e-membership-personal-student'), name: 'E2E Personal Student', gender: 'female', headTeacherMembershipId: fixtureNumber('e2e-membership-teacher'), enrollmentYear: 2023, targetContest: 'CSP', rating: 1350, status: 'active' },
+      { id: fixtureNumber('e2e-student-profile-training'), membershipId: fixtureNumber('e2e-membership-training-learner'), name: 'E2E Training Learner', gender: 'female', headTeacherMembershipId: fixtureNumber('e2e-membership-training-coach'), enrollmentYear: 2024, targetContest: 'CSP', rating: 1300, status: 'active' },
+      { id: fixtureNumber('e2e-student-profile-studio'), membershipId: fixtureNumber('e2e-membership-studio-learner'), name: 'E2E Studio Learner', gender: 'male', headTeacherMembershipId: fixtureNumber('e2e-membership-studio-coach'), enrollmentYear: 2024, targetContest: 'NOIP', rating: 1310, status: 'active' },
     ],
   })
   await prisma.school.update({ where: { id: ids.school }, data: { currentPrincipalMembershipId: fixtureNumber('e2e-membership-principal') } })
