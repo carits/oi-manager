@@ -98,6 +98,23 @@ describe('organization join workflow', () => {
     expect(response.body.code).toBe('JOIN_APPLICATION_PENDING')
   })
 
+  it('支持 60 条加入申请分页且总数不被截断', async () => {
+    const users = []
+    for (let index = 0; index < 60; index++) {
+      users.push(await prisma.user.create({ data: {
+        id: 200000000 + index, username: 'pageapp' + String(index).padStart(2, '0') + crypto.randomUUID().slice(0, 6), passwordHash: 'unused', role: 'user',
+      } }))
+    }
+    await prisma.organizationJoinApplication.createMany({ data: users.map((user, index) => ({
+      organizationId: Number(organizationId), userId: user.id, requestedRole: 'student', requestedRelationType: 'enrolled', realName: '分页学员' + index, status: 'pending',
+    })) })
+    const page = await request(app).get('/api/organizations/' + organizationId + '/join-applications?page=2&pageSize=50')
+      .set(auth(principalToken)).set('X-OI-Organization-ID', organizationId)
+    expect(page.status).toBe(200)
+    expect(page.body.data).toMatchObject({ page: 2, pageSize: 50, total: 60, pending: 60 })
+    expect(page.body.data.items).toHaveLength(10)
+  })
+
   it('removes legacy schools from the directory, personal organizations and workspaces', async () => {
     await prisma.school.update({ where: { id: Number(organizationId) }, data: { directoryStatus: 'legacy', nameKey: null } })
 
