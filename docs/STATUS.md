@@ -5,6 +5,11 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 全局文档门禁复核
+
+- `pnpm docs:check` 的文档归属覆盖、文档格式、API 鉴权审计均通过：873 个核心文件、59 个活动文档、98 条路由、206 个模型、620 个 HTTP 端点。
+- 最终 `architecture:check` 在架构清单新鲜度检查处失败，要求重新生成 inventory；当前工作区仍有并行 OJ/Judge/题目改动和两组未提交迁移，未擅自生成或覆盖架构清单，避免把并行任务变化混入 V3。
+- 本次门禁结果不宣称全方案完成；生产灰度、历史迁移重基线及并行工作区收口仍待独立处理。
 ## 2026-10-23 V3 负责人交接隔离回归补证
 
 - 在远端临时 PostgreSQL schema `org_v3_principal_20261023` 执行 `principal-transfer-v3.test.ts`，4/4 通过：负责人提议并接受、接任人拒绝、过期冲突、组织负责人指针变化后的过期冲突。
