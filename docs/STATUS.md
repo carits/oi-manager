@@ -5,6 +5,10 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 干净提交架构门禁补证
+
+- 为隔离并行未提交改动，从当前 V3 提交创建临时 worktree，执行完整 `pnpm architecture:check`；架构清单、路由/领域边界、Contract 层、内部兼容退役、Contest/Training 边界、进度门禁及数据库基线均通过。
+- 结果确认当前工作树的唯一架构门禁阻断是并行 OJ/Judge/题目改动导致 inventory 过期；临时 worktree 已删除，未改写并行文件或生产数据。
 ## 2026-10-23 V3 全局文档门禁复核
 
 - `pnpm docs:check` 的文档归属覆盖、文档格式、API 鉴权审计均通过：873 个核心文件、59 个活动文档、98 条路由、206 个模型、620 个 HTTP 端点。
