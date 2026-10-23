@@ -86,6 +86,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - Firefox smoke 项目 33/33 通过；Chromium 桌面项目此前 33/33 通过。
 - 浏览器依赖只安装在测试机，未修改仓库、生产数据库或线上服务；未合并 main、未部署。
 
+## 2026-10-23 V3 组织与团队服务回归补验通过
+
+- 使用同一隔离 e2e PostgreSQL schema 重置数据库并重新生成 Prisma Client；组织创建、加入/邀请、开放/审批注册、成员档案并发、教练归属、组织隔离、平台权限、团队导入和团队范围测试共 8 个文件、70/70 通过。
+- 回归覆盖了一键通过学生申请、邀请码/注册链接一次性核销、开放注册恢复码、学员档案 expectedVersion 冲突、跨组织教练拒绝及团队个人/校园范围隔离。
+- 测试完成后已删除 e2e schema；未修改生产数据库、未合并 main、未部署。远端分支上的 OJ/题目/Judge 并行脏改动未触碰。
+
 ## 当前状态
 
 ## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
