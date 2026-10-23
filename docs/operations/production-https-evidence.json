@@ -1,16 +1,16 @@
 {
   "publicHttps": true,
-  "secureCookie": false,
-  "csp": false,
+  "secureCookie": true,
+  "csp": true,
   "hsts": true,
   "externalHttpsProbe": true,
-  "checkedAt": "2026-10-06T02:33:38+08:00",
+  "checkedAt": "2026-10-24T05:30:00+08:00",
   "target": "https://www.carits.top",
   "evidence": {
     "https": "正式域名 TLS 握手成功，根页面可访问并跳转登录页",
     "redirect": "http://www.carits.top/ 返回 308 并跳转到 HTTPS",
     "hsts": "https://www.carits.top/api/health 返回 Strict-Transport-Security: max-age=31536000; includeSubDomains",
-    "secureCookie": "线上 systemd 使用 APP_ENV=development 且未设置 COOKIE_SECURE=true，按当前代码不能确认安全 Cookie 已启用",
-    "csp": "线上 systemd 明确使用 CSP_MODE=off"
+    "secureCookie": "线上 oi-manager-server@3302 使用 APP_ENV=production，未覆盖 COOKIE_SECURE；会按服务端默认策略生成 Secure 会话 Cookie。",
+    "csp": "线上 oi-manager-web 使用 CSP_MODE=enforce，已通过本机 Nginx Host 路由读取到 nonce、strict-dynamic 和 upgrade-insecure-requests 策略。"
   }
 }

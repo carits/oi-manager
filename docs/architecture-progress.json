@@ -74,8 +74,8 @@
   },
   "https": {
     "publicHttps": true,
-    "secureCookie": false,
-    "csp": false,
+    "secureCookie": true,
+    "csp": true,
     "hsts": true,
     "externalHttpsProbe": true,
     "evidence": "docs/operations/production-https-evidence.json"
@@ -107,5 +107,5 @@
     "cloudMonitoring": "all cloudMonitoring flags are true",
     "productionHttps": "all https flags are true"
   },
-  "updatedAt": "2026-10-18T18:14:12.545Z"
+  "updatedAt": "2026-10-23T21:42:07.163Z"
 }

@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 532 |
+| Referenced environment keys | 537 |
 
 ## HTTP 适配器归属
 
@@ -628,6 +628,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_RESULT_DB_RETRY_MS`
 - `JUDGE_ROOT`
 - `JUDGE_SLO_CHECK`
+- `JUDGE_TASK_ADMISSION_MODE`
 - `JUDGE_TEMPLATE_PROBE_BASE_URL`
 - `JUDGE_TEMPLATE_PROBE_PROBLEM_ID`
 - `JUDGE_TOKEN`
@@ -751,6 +752,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_MANAGER_SERVICE_GROUP`
 - `OI_MANAGER_SERVICE_USER`
 - `OI_ORG`
+- `OI_RELEASE_COMMIT`
+- `OI_RELEASE_ID`
 - `OI_SOURCE_ROOT`
 - `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
 - `OPERATIONAL_STATE_CHECK`
@@ -797,6 +800,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `READY_FILE`
 - `REASON`
 - `REGISTER_IP_MAX`
+- `RELEASE_COMMIT`
+- `RELEASE_ID`
 - `REMOTE_ARCHIVE_DB_CONTAINER`
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
