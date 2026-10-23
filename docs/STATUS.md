@@ -5,6 +5,13 @@ last_verified: 2026-10-23
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-23 V3 正式备份恢复库升级对账
+
+- 使用自动备份 pair-20261022T193414Z/database.dump 恢复到独立临时数据库，按当前版本执行 verify-migration-target.ts；迁移部署完成，最终 207 张表、127 条迁移记录、29 个用户。
+- 恢复升级库与全新安装库的 public schema 签名相同：f7a953b6ec41079e09fef21ff0beb6e03bef1d4485f9255fa0e286347f5021f3。
+- 恢复升级前后 206 张业务表的行数与逐表数据指纹一致：cd2e82038cffe114b673ee79b5047a515b1cc53e50fd12c2740270f4c161083e；未改写 User、Organization、Membership、Submission、Contest、Training、Assignment 或 Rating 数据。
+- 临时恢复库与临时全新安装库均已删除；本次未连接或写入生产数据库。
+
 ## 2026-10-23 V3 干净数据库安装路径验收
 
 - 使用临时数据库 oi_manager_v3_bootstrap_20261023 执行 bootstrap-clean-database.ts --apply，冻结基线 20261008_judge_dataset_v2（96 条基线迁移）与 29 条后续迁移全部完成，最终 125 条迁移记录、207 张表校验通过。
