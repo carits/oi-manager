@@ -13,6 +13,11 @@ export function judgeTaskAdmissionMode(): JudgeTaskAdmissionMode {
   return value
 }
 export function taskAdmissionEnforced() { return judgeTaskAdmissionMode() === 'enforce' }
+export function judgeDataMode(): 'legacy_local' | 'replicated' {
+  const value = process.env.JUDGE_DATA_MODE || 'legacy_local'
+  if (value !== 'legacy_local' && value !== 'replicated') throw new Error('JUDGE_DATA_MODE_INVALID')
+  return value
+}
 
 export interface JudgeExecutionSession {
   judgeId: string
@@ -84,7 +89,7 @@ export function executionHomePredicate(input: {
   if (!strict && !taskAdmissionEnforced()) return Prisma.empty
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
-  const replicated = process.env.JUDGE_DATA_MODE === 'replicated'
+  const replicated = judgeDataMode() === 'replicated'
   const ready = input.slot && input.manifest && replicated ? Prisma.sql`
     AND EXISTS (
       SELECT 1 FROM "ProblemTestSetReplica" replica
@@ -158,17 +163,17 @@ export async function captureExecutionHome(tx: Database, input: {
     || (strict && (!node.budgetApprovedAt || !nodeCapacityEligible({ ...node, reservedBytes: 0n, assignedProblemCount: 0 }, new Date(), false)))
     || input.languages?.some(language => !session.languages.includes(language))) return null
   if (input.dataset) {
-    const replica = process.env.JUDGE_DATA_MODE === 'replicated' && input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
+    const replica = judgeDataMode() === 'replicated' && input.dataset.manifestHash ? await tx.problemTestSetReplica.findUnique({
       where: { judgeId_problemId_slot_manifestHash: {
         judgeId: input.judgeId, problemId: Number(input.problemId), slot: input.dataset.slot, manifestHash: input.dataset.manifestHash,
       } },
     }) : null
-    if (process.env.JUDGE_DATA_MODE === 'replicated' && (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
+    if (judgeDataMode() === 'replicated' && (!replica || replica.status !== 'READY' || replica.homeEpoch !== home.homeEpoch
       || replica.verifiedObjectCount !== replica.expectedObjectCount
       || replica.readyConnectionId !== session.connectionId || replica.readyProcessBootId !== session.processBootId
       || replica.readyDataVolumeId !== node.expectedDataVolumeId
       || !replica.heartbeatAt || replica.heartbeatAt.getTime() < Date.now() - 60_000)) return null
-    if (process.env.JUDGE_DATA_MODE !== 'replicated') {
+    if (judgeDataMode() !== 'replicated') {
       const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: Number(input.problemId), slot: input.dataset.slot } }, select: { datasetManifestHash: true, writerGateClosed: true } })
       if (!slot || slot.writerGateClosed || slot.datasetManifestHash !== input.dataset.manifestHash) return null
     }
