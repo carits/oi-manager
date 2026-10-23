@@ -74,6 +74,12 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - Chromium 桌面项目 33/33 通过（含 6 项认证准备）；临时 e2e schema 测试结束后已清理，未修改生产数据库。
 - 本轮仅增加隔离验收夹具与测试，不代表历史迁移重基线、Firefox 矩阵、全量业务流程或 PR-07 生产灰度/告警/回滚已经完成；未合并 main、未部署。
 
+## 2026-10-23 V3 Firefox 组织矩阵执行记录
+
+- 同一三类组织 × 三角色 × 三视口矩阵在 Chromium 桌面项目已 33/33 通过。
+- Firefox 项目未能启动：远端缺少 Playwright Firefox 可执行文件（`/root/.cache/ms-playwright/firefox-1532/firefox/firefox`），因此 6 项认证准备通过、27 项矩阵用例因环境缺失失败；这不是应用断言失败。
+- 未自动下载浏览器或修改远端运行环境；Firefox 证据仍待具备浏览器依赖后补跑。未合并 main、未部署。
+
 ## 当前状态
 
 ## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
