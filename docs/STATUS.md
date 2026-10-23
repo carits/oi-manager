@@ -92,6 +92,11 @@ source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema
 - 回归覆盖了一键通过学生申请、邀请码/注册链接一次性核销、开放注册恢复码、学员档案 expectedVersion 冲突、跨组织教练拒绝及团队个人/校园范围隔离。
 - 测试完成后已删除 e2e schema；未修改生产数据库、未合并 main、未部署。远端分支上的 OJ/题目/Judge 并行脏改动未触碰。
 
+## 2026-10-23 V3 空库基线快照演练通过
+
+- 在隔离 PostgreSQL schema bootstrap_v3_check 中从空 schema 生成当前 Prisma bootstrap SQL（7343 行），执行完成后使用 Prisma db pull 读取成功；随后删除隔离 schema。
+- 该证据验证发布制品使用的“空库基线快照”路径可建立与当前 Prisma schema 一致的结构，不等同于 prisma migrate deploy 历史链已修复；20260429 旧迁移链仍需单独重基线/审批，未修改历史迁移校验和或生产数据库。
+
 ## 当前状态
 
 ## 2026-10-23 V3 完整组织回归隔离 schema 验证（未合并、未部署）
