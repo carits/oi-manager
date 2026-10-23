@@ -355,7 +355,7 @@ test.describe('published work and ranking contracts', () => {
     const body = await response.json()
     expect(body.success).toBe(true)
     expect(body.data.type).toBe('assignment')
-    expect(String(body.data.sourceTrainingId)).toBe(ids.contest)
+    expect(Number(body.data.sourceContestId)).toBe(ids.contest)
 
     const rankingResponse = await request.get(`/api/contests/${ids.contest}/ranking`, {
       headers: { ...sessionCookie(teacher), ...organizationHeaders },

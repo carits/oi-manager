@@ -160,4 +160,23 @@ describe('组织学员详情与档案并发控制', () => {
     expect(ended.body.data).toMatchObject({ id: created.body.data.id, status: 'ended' })
   })
 
+  it('普通教练可以看到自己主教练名下的学员', async () => {
+    const coach = await createTestUser({ organization: { role: 'teacher', organizationId: schoolA.school.organizationId } })
+    const assigned = await createTestUser({
+      organization: {
+        role: 'student',
+        organizationId: schoolA.school.organizationId,
+        headTeacherMembershipId: coach.organization!.membershipId,
+      },
+    })
+    const response = await request(app)
+      .get('/api/organizations/' + schoolA.school.organizationId + '/members/students')
+      .set('Cookie', 'oi_session=' + tokenFor(coach))
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
+    expect(response.status).toBe(200)
+    const ids = response.body.data.data.map((item: { membershipId: number }) => item.membershipId)
+    expect(ids).toContain(assigned.organization!.membershipId)
+    expect(ids).not.toContain(studentB.organization!.membershipId)
+  })
+
 })

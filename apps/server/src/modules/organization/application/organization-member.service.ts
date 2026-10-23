@@ -264,12 +264,15 @@ export async function listOrganizationStudents(actor: OrganizationActor, query: 
     if (!team) badRequest('筛选团队不存在或不属于当前学校')
   }
   const actorMembershipId = numericId(actor.organizationMembershipId, '成员')
-  const coachScope = canManageAllStudents(actor)
-    ? {}
-    : { LearnerCoachAssignmentsAsLearner: { some: { coachMembershipId: actorMembershipId, status: 'active' } } }
   const profileWhere: Prisma.OrganizationStudentProfileWhereInput = {
-    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status || { in: ['active', 'disabled'] }, ...coachScope, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
+    Membership: { organizationId: numericId(actor.organizationId, '组织'), status: status || { in: ['active', 'disabled'] }, ...(q ? { OR: [{ User: { username: { contains: q, mode: 'insensitive' as const } } }, { StudentProfile: { name: { contains: q, mode: 'insensitive' as const } } }] } : {}), ...(teamId ? { User: { TeamMember: { some: { teamId, status: 'active', userType: 'student' } } } } : {}) },
     ...(status === 'archived' ? { status: 'archived' } : {}), ...(headTeacherMembershipId ? { headTeacherMembershipId } : {}),
+    ...(!canManageAllStudents(actor) ? {
+      OR: [
+        { headTeacherMembershipId: actorMembershipId },
+        { Membership: { LearnerCoachAssignmentsAsLearner: { some: { coachMembershipId: actorMembershipId, status: 'active' } } } },
+      ],
+    } : {}),
   }
   const grade = typeof query.grade === 'string' && query.grade ? query.grade : undefined
   const educationDetail = normalizeEducationSystemDetail(school?.educationSystemDetail)
