@@ -8,6 +8,7 @@ export interface EmptyProps {
   description?: string
   icon?: React.ReactNode
   action?: React.ReactNode
+  compact?: boolean
 }
 
 export function Empty({
@@ -16,11 +17,12 @@ export function Empty({
   description,
   icon,
   action,
+  compact = false,
 }: EmptyProps) {
   const resolvedTitle = title || text || '暂无数据'
 
   return (
-    <div className={styles.emptyState}>
+    <div className={styles.emptyState} data-compact={compact || undefined}>
       <div className={styles.emptyIcon} aria-hidden="true">{icon || <Inbox size={32} />}</div>
       <p className={styles.emptyTitle}>{resolvedTitle}</p>
       {description && <p className={styles.emptyDescription}>{description}</p>}

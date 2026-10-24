@@ -4,9 +4,10 @@ import styles from './primitives.module.css'
 export function Toolbar({
   children,
   className = '',
+  variant = 'default',
   ...props
-}: HTMLAttributes<HTMLDivElement>) {
-  return <div className={`${styles.toolbar} ${className}`.trim()} {...props}>{children}</div>
+}: HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'filters' }) {
+  return <div className={[styles.toolbar, className].filter(Boolean).join(' ')} data-variant={variant} {...props}>{children}</div>
 }
 
 export function ToolbarGroup({

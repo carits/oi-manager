@@ -5,6 +5,12 @@ last_verified: 2026-10-24
 source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
 ---
 
+## 2026-10-24 全站 UI 一致性第一批
+
+- 远端分支 codex/ui-consistency-responsive 已完成共享筛选网格、学生管理和组织申请首批收口，作业业务代码未修改。
+- ui:state-check（含组件契约、语言边界和布局审计）、Web TypeScript 检查和 git diff --check 通过。布局审计扫描 743 个源码文件并生成 reports/ui-layout-audit.json，报告中 134 项为后续批次待治理发现，不作为本批已清零。
+- 尚未合并 main、未部署；浏览器多视口和完整构建需在远端具备可用包管理器/服务后继续验收。
+
 ## 2026-10-24 部署治理收口复核
 
 - `f99a33081` 已与 `origin/main` 一致并部署到正式 API/Web；API readiness 返回 `ready`，Worker、Executor 和 Web/Router 均为 active，Judge 节点已重新连接。

@@ -1,0 +1,678 @@
+{
+  "generatedAt": "2026-10-24T01:59:03.878Z",
+  "scope": "apps/web/src",
+  "fileCount": 743,
+  "findingCount": 134,
+  "findings": [
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/schools/[id]/edit/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/schools/[id]/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/admin/schools/[id]/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/schools/new/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/schools/page.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/schools/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/admin/schools/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/users/[id]/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/admin/users/[id]/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/users/new-platform-admin/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/admin/users/new-platform-admin/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/admin/users/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/admin/users/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/error.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/global-error.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/not-found.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/org/[organizationId]/[module]/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/personal/personal.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/app/platform-admin/users/page.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/platform-admin/users/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/app/super_admin/page.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/AppShell.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/components/AppShell.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/components/AppShell.module.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/AppShellLayout.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/ContestIndex.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/Dashboard.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/ErrorBoundary.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/components/SessionUnavailable.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/components/campus/OrganizationCampusPage.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/management/ManagementList.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/components/management/ManagementList.module.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/components/management/StudentsManagementContent.unified.module.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/navigation/ContextualRecovery.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/organization-pages/teacher/contests/page.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/organization-pages/teacher/school/components/CampusHome.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/organization-pages/teacher/school/components/HomeTab.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/organization-pages/teacher/school/components/TeamsTab.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/team-import/ImportPreview.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/ui/Drawer.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/ui/PasswordResetModal.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/components/ui/primitives.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/components/ui/primitives.module.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/account-wallet/ui/WalletPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/activity-content/ActivityContent.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/ai-governance/AiGovernance.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/assignment/ui/Assignment.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/auth/ui/AuthEntry.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/auth/ui/AuthEntry.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/auth/ui/LoginForm.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/auth/ui/LoginForm.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/auth/ui/PasswordEditor.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/auth/ui/ProfileEditor.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/blog/ui/BlogCommunityPanel.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/blog/ui/BlogDiscovery.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/blog/ui/BlogModerationWorkbench.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/blog/ui/BlogPublishedMetadata.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/blog/ui/BlogWorkspace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/blog/ui/ProblemRelatedBlogs.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/chat/ui/ChatReportWorkbench.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/chat/ui/ChatWorkspace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/chat/ui/StickerMessage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/chat/ui/StickerPicker.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/ContestDetail.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/ContestFormModal.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/ContestList.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/ContestWorkspace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/contest/ui/components/ContestContentEditorModal.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/components/ContestHackSyncAction.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/contest/ui/components/ContestProblemDetail.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/components/ContestRankingSubmissionsModal.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest/ui/components/ContestRejudgeModal.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contest-rating/ui/TrainingRatingPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contribution/ui/ContributionPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/contribution/ui/PlatformContributionPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/data-market/ui/DataMarketResourcePickers.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/data-market/ui/DataMarketplace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/data-market/ui/DataMarketplace.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/notification/ui/NotificationCenterPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/organization-account/ui/OrganizationLearnerDetailPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/organization-account/ui/OrganizationLearnerDetailPage.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/organization-account/ui/PersonalOrganizationsPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/organization-account/ui/RegistrationInvitationManagement.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/organization-account/ui/StudentPicker.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/organization-branding/ui/OrganizationBrandingFields.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/organization-branding/ui/OrganizationBrandingSettings.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/platform-binding/ui/PlatformBindingsPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramTemplateGallery.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/NewProblemListPage.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/PlatformProblemManagementPage.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemDetail.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/problem/ui/ProblemDetail.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemForm.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/problem/ui/ProblemForm.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemHackConfigPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemHackPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemJudgeAssetsPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/problem/ui/ProblemNote.unified.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemQualityPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemTestGraphPanel.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/StatementVersionWorkspace.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/StatementVersionWorkspace.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/UserProblemContentPanel.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/UserProblemContentPanel.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem-selection/ui/ProblemListEditor.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem-selection/ui/ProblemReferenceSelector.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/ranking/RankingPage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/ranking/ui/MetricRankingWorkspace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/ranking/ui/PersonalRatingDashboard.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/solution-review/ui/SolutionEditorialPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/submission/ui/SubmissionDetailContent.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/submission/ui/SubmissionIoFields.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/submission/ui/SubmissionJudgeResult.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/submission/ui/SubmissionList.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/team/ui/Team.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/team/ui/Team.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/team/ui/TeamDetailPage.unified.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/team/ui/TeamEditModal.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/team/ui/TeamInviteModal.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/training-session/ui/TrainingClassroom.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/training-session/ui/TrainingEngine.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/training-session/ui/TrainingList.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/training-session/ui/TrainingSetupDialog.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/user-profile/ui/UserProfilePage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/workspace/ui/IdentityChooser.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "full-height",
+      "file": "apps/web/src/features/workspace/ui/IdentityChooser.module.css",
+      "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/features/workspace/ui/WorkspaceSwitcher.module.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/styles/globals.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "overflow-risk",
+      "file": "apps/web/src/styles/globals.css",
+      "message": "存在视口宽度或固定定位，需检查窄屏溢出"
+    },
+    {
+      "kind": "hardcoded-color",
+      "file": "apps/web/src/styles/globals.css",
+      "message": "样式含硬编码颜色，优先使用设计令牌"
+    }
+  ]
+}

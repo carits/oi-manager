@@ -215,11 +215,21 @@ export default function StudentsManagementContent() {
           </div>
         </PageHeader>
 
-        <ManagementToolbar total={total} noun={terms.learner}>
-          <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索学生" />
-          <Select className={managementListStyles.select} value={filters.grade} onChange={event => updateFilter('grade', event.target.value)} aria-label="年级筛选"><option value="">年级：全部</option>{gradeOptions.map(grade => <option key={grade} value={grade}>{grade}</option>)}</Select>
-          {isPrincipal && <Select className={managementListStyles.select} value={filters.headTeacherMembershipId} onChange={event => updateFilter('headTeacherMembershipId', event.target.value)} aria-label="主教练筛选"><option value="">主教练：全部</option>{teachers.map(teacher => <option key={teacher.id} value={teacher.membershipId}>{teacher.name}</option>)}</Select>}
-          <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option><option value="archived">已归档</option></Select>
+        <ManagementToolbar total={total} noun={terms.learner} filters>
+          <div className={managementListStyles.filterGrid}>
+            <FormField label="搜索">
+              <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="姓名或用户名" />
+            </FormField>
+            <FormField label="年级">
+              <Select className={managementListStyles.select} value={filters.grade} onChange={event => updateFilter('grade', event.target.value)}><option value="">全部年级</option>{gradeOptions.map(grade => <option key={grade} value={grade}>{grade}</option>)}</Select>
+            </FormField>
+            {isPrincipal && <FormField label="主教练">
+              <Select className={managementListStyles.select} value={filters.headTeacherMembershipId} onChange={event => updateFilter('headTeacherMembershipId', event.target.value)}><option value="">全部主教练</option>{teachers.map(teacher => <option key={teacher.id} value={teacher.membershipId}>{teacher.name}</option>)}</Select>
+            </FormField>}
+            <FormField label="状态">
+              <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)}><option value="">全部状态</option><option value="active">正常</option><option value="disabled">已禁用</option><option value="archived">已归档</option></Select>
+            </FormField>
+          </div>
         </ManagementToolbar>
         {resource.error && !data ? <LoadError message={resource.error.userMessage} requestId={resource.error.requestId} onRetry={() => void resource.retry()} /> : <>
         {resource.refreshing && data && <p className={unifiedStyles.u8} role="status">正在更新学生列表…</p>}
