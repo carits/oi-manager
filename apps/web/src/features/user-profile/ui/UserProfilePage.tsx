@@ -34,6 +34,28 @@ function activityCells(activity: PersonalProfileOverview['activity']) {
   })
 }
 
+function RatingHistoryChart({ item }: { item: PersonalProfileOverview['ratings'][number] }) {
+  const points = [...item.history].reverse()
+  if (points.length < 2) return null
+  const values = points.map(point => point.ratingAfter)
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const range = Math.max(max - min, 1)
+  const polyline = points.map((point, index) => {
+    const x = points.length === 1 ? 0 : (index / (points.length - 1)) * 100
+    const y = 92 - ((point.ratingAfter - min) / range) * 84
+    return x + ',' + y
+  }).join(' ')
+  return (
+    <div className={styles.ratingChart}>
+      <div className={styles.ratingChartHeader}><strong>{ratingLabel(item.track)} · {item.scope === 'GLOBAL' ? '全局' : item.organizationName || '组织'}</strong><span>{min}–{max}</span></div>
+      <svg viewBox="0 0 100 100" role="img" aria-label={ratingLabel(item.track) + ' Rating 历史变化'} preserveAspectRatio="none">
+        <polyline points={polyline} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  )
+}
+
 export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const router = useRouter()
   const params = useParams()
@@ -129,6 +151,11 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                   )}
                 </Card>
               </div>
+              <Card title="Rating 历史" subtitle="按赛道和范围分别展示，不合并不同赛制。">
+                {overview.ratings.every(item => item.history.length < 2) ? <p className={styles.muted}>暂无足够的历史记录</p> : (
+                  <div className={styles.ratingCharts}>{overview.ratings.map(item => <RatingHistoryChart key={item.scope + '-' + (item.organizationId || 'global') + '-' + item.track} item={item} />)}</div>
+                )}
+              </Card>
               <div className={styles.overviewGrid}>
                 <Card title="活动热力图" subtitle="最近 12 周的提交活动。">
                   <div className={styles.activityGrid} aria-label="提交活动热力图">
