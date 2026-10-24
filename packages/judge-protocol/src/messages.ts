@@ -228,18 +228,18 @@ export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   inputMode: 'data' | 'generator'
   inputData?: string
   generatorSource?: string
-  generatorLanguage?: 'cpp17' | 'python3'
+  generatorLanguage?: 'cpp14' | 'cpp17' | 'python3'
   generatorProtocol?: 'oj.generator/v1' | 'legacy-empty-stdin-v1'
   hackSource: string
   hackLanguage: string
   inputFilename?: string | null
   outputFilename?: string | null
   standardSource: string
-  standardLanguage?: 'cpp17'
+  standardLanguage?: 'cpp14' | 'cpp17'
   validatorSource: string
-  validatorLanguage?: 'cpp17' | 'python3'
+  validatorLanguage?: 'cpp14' | 'cpp17' | 'python3'
   classifierSource?: string
-  classifierLanguage?: 'cpp17' | 'python3'
+  classifierLanguage?: 'cpp14' | 'cpp17' | 'python3'
   hackMode?: 'acm' | 'oi'
   testGraphRevision?: number
 }
@@ -272,10 +272,10 @@ export interface DataGenerationRequest extends JudgeHomeBoundTask {
   maxDataBytes?: number
   problemConfig: ProblemConfig
   knownInputSha256?: string[]
-  generator?: { language: 'cpp17' | 'python3'; source: string; protocol?: 'legacy-args-v1' | 'json-stdin-v1' | 'oj.generator/v1' } | null
-  standard: { language: 'cpp17'; source: string }
-  validator: { language: 'cpp17' | 'python3'; source: string; protocol?: 'oj.validator/v1' }
-  classifier?: { language: 'cpp17' | 'python3'; source: string; protocol?: 'oj.classifier/v1' } | null
+  generator?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'legacy-args-v1' | 'json-stdin-v1' | 'oj.generator/v1' } | null
+  standard: { language: 'cpp14' | 'cpp17'; source: string }
+  validator: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.validator/v1' }
+  classifier?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.classifier/v1' } | null
   cases: Array<{ id: string; name: string; args: string[]; seed?: string | null; inputData?: string; profile?: string; params?: Record<string, unknown> }>
 }
 
@@ -328,15 +328,15 @@ export interface JudgeProgramVerificationRequest extends JudgeHomeBoundTask {
   fencingToken: string
   mode: 'compile' | 'preflight'
   kind: 'standard' | 'validator' | 'classifier' | 'generator'
-  language: 'cpp17' | 'python3'
+  language: 'cpp14' | 'cpp17' | 'python3'
   protocol: 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1'
   source: string
   fixtures: JudgeProgramFixture[]
   knownSubtaskIds: number[]
   problemConfig: ProblemConfig
   integration?: {
-    validator?: { language: 'cpp17' | 'python3'; source: string }
-    standard?: { language: 'cpp17'; source: string }
+    validator?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string }
+    standard?: { language: 'cpp14' | 'cpp17'; source: string }
   }
 }
 

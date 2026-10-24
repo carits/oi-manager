@@ -67,6 +67,80 @@ function requireLibraryAccess(user: JwtPayload, library: 'platform' | 'school') 
   }
 }
 
+type ProblemSolveStatus = 'accepted' | 'failed'
+
+const ACCEPTED_RESULTS = new Set(['accepted', 'ac'])
+const INFRASTRUCTURE_RESULTS = new Set(['system_error', 'judge_failed', 'unknown_error', 'remote_unavailable', 'submit_failed', 'cancelled', 'canceled'])
+
+async function loadProblemSolveStatuses(
+  user: JwtPayload,
+  problems: Array<{ id: number; platform: string; problemId: string }>,
+): Promise<Map<number, ProblemSolveStatus>> {
+  const statuses = new Map<number, ProblemSolveStatus>()
+  if (problems.length === 0 || isPlatformManager(user.accountRole)) return statuses
+
+  const problemById = new Map(problems.map(problem => [String(problem.id), problem.id]))
+  const externalCounts = new Map<string, number>()
+  for (const problem of problems) {
+    const key = `${problem.platform}\u0000${problem.problemId}`
+    externalCounts.set(key, (externalCounts.get(key) || 0) + 1)
+  }
+  const candidateKeys = [...externalCounts.keys()]
+  const candidateOr = candidateKeys.map(key => {
+    const [platform, problemId] = key.split('\u0000')
+    return { platform, problemId }
+  })
+  const visibleExternalProblems = candidateOr.length === 0 ? [] : await prisma.problem.findMany({
+    where: { libraryScope: 'platform', status: 'published', OR: candidateOr },
+    select: { id: true, platform: true, problemId: true },
+  })
+  const visibleExternalCounts = new Map<string, number>()
+  const visibleExternalProblemIds = new Map<string, number>()
+  for (const problem of visibleExternalProblems) {
+    const key = `${problem.platform}\u0000${problem.problemId}`
+    visibleExternalCounts.set(key, (visibleExternalCounts.get(key) || 0) + 1)
+    visibleExternalProblemIds.set(key, problem.id)
+  }
+  const legacyKeys = [...visibleExternalCounts].filter(([, count]) => count === 1).map(([key]) => key)
+  const legacyOr = legacyKeys.map(key => {
+    const [oj, problemId] = key.split('\u0000')
+    return { problemInternalId: null, oj, problemId }
+  })
+
+  const submissions = await prisma.submission.findMany({
+    where: {
+      userId: user.userId,
+      workspaceScope: isPersonalContext(user) ? 'personal' : 'campus',
+      organizationId: isPersonalContext(user) ? null : user.organizationId || null,
+      submitScope: 'problem',
+      OR: [
+        { problemInternalId: { in: [...problemById.keys()] } },
+        ...legacyOr,
+      ],
+    },
+    select: {
+      problemInternalId: true,
+      oj: true,
+      problemId: true,
+      CurrentJudgeRun: { select: { status: true, result: true } },
+    },
+  })
+
+  for (const submission of submissions) {
+    const internalProblemId = submission.problemInternalId
+      ? problemById.get(submission.problemInternalId)
+      : undefined
+    const externalKey = `${submission.oj}\u0000${submission.problemId}`
+    const problemId = internalProblemId || (!submission.problemInternalId ? visibleExternalProblemIds.get(externalKey) : undefined)
+    if (!problemId || !submission.CurrentJudgeRun || submission.CurrentJudgeRun.status !== 'FINALIZED') continue
+    const result = submission.CurrentJudgeRun.result?.trim().toLowerCase()
+    if (!result || INFRASTRUCTURE_RESULTS.has(result)) continue
+    if (ACCEPTED_RESULTS.has(result)) statuses.set(problemId, 'accepted')
+    else if (statuses.get(problemId) !== 'accepted') statuses.set(problemId, 'failed')
+  }
+  return statuses
+}
+
 export async function listProblems(input: {
   user: JwtPayload
   query: Record<string, unknown>
@@ -130,17 +204,23 @@ export async function listProblems(input: {
     prisma.problem.findMany({
       where,
       include: { Owner: { select: { username: true } } },
-      orderBy: { createdAt: 'desc' },
+      // 题库按对用户可见的题号排序，避免导入时间把小题号挤到后面。
+      // problemId 是题库题号；id 只作为同题号时的稳定兜底。
+      orderBy: [{ problemId: 'asc' }, { id: 'asc' }],
       skip: input.pagination.skip,
       take: input.pagination.pageSize,
     }),
     prisma.problem.count({ where }),
   ])
+  const solveStatuses = library === 'platform'
+    ? await loadProblemSolveStatuses(input.user, problems)
+    : new Map<number, ProblemSolveStatus>()
   const data = problems.map(({ Owner, ...problem }) => ({
     ...problem,
     ownerName: Owner.username,
     judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
     ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
+    ...(solveStatuses.has(problem.id) ? { solveStatus: solveStatuses.get(problem.id) } : {}),
     platforms: parsePlatforms(problem),
     permissions: problemPermissions(input.user, problem),
   }))

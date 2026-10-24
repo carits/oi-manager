@@ -1,9 +1,10 @@
-import crypto from 'crypto'
+import crypto from 'node:crypto'
 import { testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
 import { prisma } from '../../../prisma'
+import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
 import {
   autoDetectTestdataPairs,
   copyTestdataBackup,
@@ -112,6 +113,70 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
     if (error instanceof TestSetSlotConflict) fail(409, '评测数据已变化，请核对后重新应用', 'TEST_SET_SLOT_STALE')
     throw error
   }
+}
+
+
+export async function recordJudgeLocalTestdata(
+  problemId: string,
+  files: Array<{ filename: string; size: number; sha256: string }>,
+  replace: boolean,
+) {
+  if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  return prisma.$transaction(async tx => {
+    await lockProblem(tx, problemId)
+    const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
+    const byName = new Map(existing.map(file => [file.filename.toLowerCase(), file]))
+    const conflicts = files.filter(file => byName.has(file.filename.toLowerCase())).map(file => file.filename)
+    if (conflicts.length && !replace) fail(409, 'Testdata filename conflict', 'TESTDATA_CONFLICT', { conflicts })
+    const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
+    for (const file of files) {
+      if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) fail(422, 'Testdata metadata invalid', 'TESTDATA_METADATA_INVALID')
+      const current = byName.get(file.filename.toLowerCase())
+      if (current) {
+        await tx.testdataFile.update({
+          where: { id: current.id },
+          data: { filename: file.filename, size: file.size, md5: null, sha256: file.sha256, uploadedAt: new Date() },
+        })
+        await tx.problemTestcase.updateMany({ where: { inputFileId: current.id }, data: { inputSha256: file.sha256 } })
+        await tx.problemTestcase.updateMany({ where: { outputFileId: current.id }, data: { outputSha256: file.sha256 } })
+        uploaded.push({ id: current.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'updated' })
+      } else {
+        const record = await tx.testdataFile.create({
+          data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256 },
+        })
+        uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
+      }
+      await tx.testdataObject.upsert({
+        where: { problemId_sha256: { problemId: numericProblemId, sha256: file.sha256 } },
+        update: { size: file.size, storageKey: 'judge-local/' + file.sha256 },
+        create: { problemId: numericProblemId, sha256: file.sha256, size: file.size, storageKey: 'judge-local/' + file.sha256 },
+      })
+    }
+    const currentFiles = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } })
+    const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
+    const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
+    let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
+    for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
+      const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
+      const inputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: input.sha256! } } })
+      const outputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: output.sha256! } } })
+      if (!inputObject || !outputObject) continue
+      await tx.problemTestcase.upsert({
+        where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
+        update: { enabled: true, inputSha256: input.sha256, outputSha256: output.sha256 },
+        create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+      })
+    }
+    const total = currentFiles.reduce((sum, file) => sum + file.size, 0)
+    const digest = crypto.createHash('sha256').update(currentFiles.map(file => file.filename + ':' + file.sha256 + ':' + file.size).join('\\n')).digest('hex')
+    await tx.problemJudgeHome.updateMany({
+      where: { problemId: numericProblemId },
+      data: { dataStatus: 'READY', dataManifestHash: digest, dataFileCount: currentFiles.length, dataTotalBytes: BigInt(total), dataVerifiedAt: new Date(), dataErrorCode: null },
+    })
+    return uploaded
+  })
 }
 
 export async function uploadTestdata(
@@ -227,7 +292,7 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
           testcaseIds: used.map(reference => reference.id), references: [...locations.values()],
         })
       }
-      rollback.moved = { filename: file.filename, backup: moveTestdataToBackup(problemId, file.filename, stagingDir) }
+      if (!judgeLocalDataMode()) rollback.moved = { filename: file.filename, backup: moveTestdataToBackup(problemId, file.filename, stagingDir) }
       if (references.length) {
         await tx.problemTestcase.deleteMany({ where: { id: { in: references.map(reference => reference.id) } } })
       }

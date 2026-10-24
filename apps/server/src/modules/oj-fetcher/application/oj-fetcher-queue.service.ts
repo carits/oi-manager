@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { normalizeOjPlatformKey } from '@oi-manager/shared'
 import type { OjProblem } from '../../../oj-adapters'
 import { prisma } from '../../../prisma'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
@@ -8,7 +9,9 @@ export class OjFetcherQueueError extends Error {
 }
 
 export async function getOjFetchCookies(platform: string): Promise<Record<string, string>> {
-  const config = await prisma.ojPlatformConfig.findUnique({ where: { platform } })
+  const canonicalPlatform = normalizeOjPlatformKey(platform)
+  if (!canonicalPlatform) return {}
+  const config = await prisma.ojPlatformConfig.findUnique({ where: { platform: canonicalPlatform } })
   if (!config?.cookies) return {}
   try {
     const parsed = JSON.parse(config.cookies)
@@ -23,9 +26,11 @@ export async function getOjFetchCookies(platform: string): Promise<Record<string
  * mutex, this is safe while blue and green API/worker processes overlap.
  */
 export async function claimNextOjFetchJob(platform: string) {
+  const canonicalPlatform = normalizeOjPlatformKey(platform)
+  if (!canonicalPlatform) return null
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const candidate = await prisma.ojFetchJob.findFirst({
-      where: { platform, status: 'pending' },
+      where: { platform: canonicalPlatform, status: 'pending' },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
     if (!candidate) return null
@@ -106,9 +111,11 @@ function statementRows(problemId: number, problemData: OjProblem) {
 
 /** Persist the problem and its statement set atomically. */
 export async function persistFetchedProblem(platform: string, remoteProblemId: string, problemData: OjProblem) {
+  const canonicalPlatform = normalizeOjPlatformKey(platform)
+  if (!canonicalPlatform) throw new Error(`不支持的 OJ 平台: ${platform}`)
   return prisma.$transaction(async tx => {
     const existing = await tx.problem.findFirst({
-      where: { libraryScope: 'platform', platform, problemId: remoteProblemId },
+      where: { libraryScope: 'platform', platform: canonicalPlatform, problemId: remoteProblemId },
     })
     const pdfStatement = problemData.statements?.find(statement => statement.format === 'pdf' && statement.fileUrl)
     const common = {
@@ -137,10 +144,10 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
       created = true
       const createdProblem = await tx.problem.create({
         data: {
-          platform,
+          platform: canonicalPlatform,
           problemId: remoteProblemId,
           ...common,
-          ojBindings: JSON.stringify([{ platform, problemId: remoteProblemId, url: problemData.source.url }]),
+          ojBindings: JSON.stringify([{ platform: canonicalPlatform, problemId: remoteProblemId, url: problemData.source.url }]),
           visibility: 'public',
           ownerType: 'admin',
           ownerId: owner.id,

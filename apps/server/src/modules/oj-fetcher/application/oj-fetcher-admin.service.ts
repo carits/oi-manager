@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { normalizeOjPlatformKey } from '@oi-manager/shared'
 import { isKnownPlatform } from '../../../oj-adapters'
 import { parsePagination, paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
@@ -25,8 +26,10 @@ export class OjFetcherAdminError extends Error {
 
 function fail(statusCode: number, message: string): never { throw new OjFetcherAdminError(statusCode, message) }
 
-function requirePlatform(platform: string) {
-  if (!isKnownPlatform(platform)) fail(400, `不支持的 OJ 平台: ${platform}`)
+function requirePlatform(platform: string): string {
+  const canonical = normalizeOjPlatformKey(platform)
+  if (!canonical || !isKnownPlatform(canonical)) fail(400, `不支持的 OJ 平台: ${platform}`)
+  return canonical
 }
 
 function cookieSummary(platform: string, cookies: Record<string, string>, lastUsedAt: Date | null | undefined) {
@@ -39,17 +42,17 @@ function cookieSummary(platform: string, cookies: Record<string, string>, lastUs
 }
 
 export async function getOjPlatformConfig(platform: string) {
-  requirePlatform(platform)
-  const config = await prisma.ojPlatformConfig.findUnique({ where: { platform } })
+  const canonicalPlatform = requirePlatform(platform)
+  const config = await prisma.ojPlatformConfig.findUnique({ where: { platform: canonicalPlatform } })
   let cookies: Record<string, string> = {}
   if (config?.cookies) {
     try { cookies = JSON.parse(config.cookies) } catch { cookies = {} }
   }
-  return cookieSummary(platform, cookies, config?.lastUsedAt)
+  return cookieSummary(canonicalPlatform, cookies, config?.lastUsedAt)
 }
 
 export async function updateOjPlatformConfig(platform: string, rawCookies: unknown) {
-  requirePlatform(platform)
+  const canonicalPlatform = requirePlatform(platform)
   if (rawCookies != null && (typeof rawCookies !== 'object' || Array.isArray(rawCookies) ||
       Object.values(rawCookies).some(value => typeof value !== 'string'))) {
     fail(400, 'Cookie 配置必须是字符串键值对象')
@@ -61,18 +64,20 @@ export async function updateOjPlatformConfig(platform: string, rawCookies: unkno
   const serialized = Object.keys(cookies).length ? JSON.stringify(cookies) : null
   if (serialized && Buffer.byteLength(serialized, 'utf8') > MAX_COOKIE_CONFIG_BYTES) fail(400, 'Cookie 配置过大')
   const config = await prisma.ojPlatformConfig.upsert({
-    where: { platform },
+    where: { platform: canonicalPlatform },
     update: { cookies: serialized, lastUsedAt: new Date() },
-    create: { platform, cookies: serialized, lastUsedAt: new Date() },
+    create: { platform: canonicalPlatform, cookies: serialized, lastUsedAt: new Date() },
   })
-  return cookieSummary(platform, cookies, config.lastUsedAt)
+  return cookieSummary(canonicalPlatform, cookies, config.lastUsedAt)
 }
 
 export async function listOjFetchJobs(query: any) {
   const { page, pageSize, skip } = parsePagination(query)
   const where: any = {}
   if (query.status) where.status = query.status
-  if (query.platform) where.platform = query.platform
+  if (query.platform) {
+    where.platform = requirePlatform(String(query.platform))
+  }
   if (typeof query.problemId === 'string' && query.problemId) where.problemId = { contains: query.problemId }
   const [jobs, total] = await Promise.all([
     prisma.ojFetchJob.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: pageSize }),
@@ -83,14 +88,14 @@ export async function listOjFetchJobs(query: any) {
 
 export async function createOjFetchJobs(platform: unknown, problemIds: unknown) {
   if (typeof platform !== 'string' || !Array.isArray(problemIds) || !problemIds.length) fail(400, '缺少必要参数')
-  requirePlatform(platform)
+  const canonicalPlatform = requirePlatform(platform)
   const maxBatchProblemIds = getMaxBatchProblemIds()
   if (problemIds.length > maxBatchProblemIds || problemIds.some(id => typeof id !== 'string')) {
     fail(400, `题目数量不能超过 ${maxBatchProblemIds}，且题号必须是字符串`)
   }
   const uniqueIds = [...new Set((problemIds as string[]).map(id => id.trim()).filter(Boolean))]
   const existing = await prisma.ojFetchJob.findMany({
-    where: { platform, problemId: { in: uniqueIds } }, select: { problemId: true },
+    where: { platform: canonicalPlatform, problemId: { in: uniqueIds } }, select: { problemId: true },
   })
   const existingIds = new Set(existing.map(job => job.problemId))
   const results = await prisma.$transaction(async tx => {
@@ -98,13 +103,13 @@ export async function createOjFetchJobs(platform: unknown, problemIds: unknown) 
     for (const problemId of uniqueIds) {
       if (existingIds.has(problemId)) {
         await tx.ojFetchJob.update({
-          where: { platform_problemId: { platform, problemId } },
+          where: { platform_problemId: { platform: canonicalPlatform, problemId } },
           data: { status: 'pending', message: null, attachmentStatus: null },
         })
         output.push({ problemId, status: 'pending', isNew: false, reset: true })
       } else {
         const job = await tx.ojFetchJob.create({
-          data: { id: crypto.randomUUID(), platform, problemId, status: 'pending' },
+          data: { id: crypto.randomUUID(), platform: canonicalPlatform, problemId, status: 'pending' },
         })
         output.push({ problemId, jobId: job.id, status: 'pending', isNew: true })
       }
@@ -112,7 +117,7 @@ export async function createOjFetchJobs(platform: unknown, problemIds: unknown) 
     return output
   })
   return {
-    platform,
+    platform: canonicalPlatform,
     data: {
       total: uniqueIds.length,
       new: results.filter(result => result.isNew).length,

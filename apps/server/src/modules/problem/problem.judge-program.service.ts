@@ -47,7 +47,7 @@ export async function compileJudgeProgram(source: string, language: string, labe
   if (!source.trim()) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_EMPTY', `${label}源码不能为空`)
   if (Buffer.byteLength(source, 'utf8') > 256 * 1024) throw new JudgeProgramError(413, 'PROGRAM_SOURCE_TOO_LARGE', `${label}源码不能超过 256 KiB`)
   if (source.includes('\0')) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_INVALID', '源码不能包含 NUL 字符')
-  if (language === 'cpp17') {
+  if (language === 'cpp14' || language === 'cpp17') {
     const compileSource = _options?.protocol === 'oj.generator/v1'
       ? source.replace(/^\s*#include\s+["<]oj_generator\.hpp[">]\s*$/m, OJ_GENERATOR_CPP_HEADER)
       : source
@@ -107,7 +107,7 @@ type Fixture = { name?: string; stdin?: string; expectedExitCode?: number; expec
 type CreateProgramInput = { requestId?: string; user: JwtPayload; problemId: string; kind: string; name?: string; language?: string; protocol?: string; templateId?: string; templateVersion?: number; source: string; protocolConfig?: unknown; fixtures?: Fixture[]; origin?: string; aiRequestId?: string }
 const runtimeMetadata = (kind: JudgeProgramKind, language: JudgeProgramLanguage) => language === 'python3'
   ? { runtime: 'python3', standardLibraryOnly: true }
-  : { runtime: 'cpp17', usesTestlib: kind === 'validator' }
+  : { runtime: language === 'cpp14' ? 'cpp14' : 'cpp17', usesTestlib: kind === 'validator' }
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
@@ -253,7 +253,7 @@ export async function createJudgeProgram(input: CreateProgramInput) {
       protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
       origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
     })).digest('hex')
-    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program-request:' + (input.requestId || requestHash))
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"judge-program-request:" + (input.requestId || requestHash)}, 0)) IS NULL AS locked`
     const program = await tx.problemJudgeProgram.create({
       data: {
         problemId: numericProblemId,
@@ -327,7 +327,7 @@ export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 
   if (!input.source.trim() || Buffer.byteLength(input.source) > 256 * 1024 || input.source.includes('\0')) throw new JudgeProgramError(422, 'PROGRAM_SOURCE_INVALID', '源码不能为空、不能包含 NUL 且最大 256 KiB')
   const sourceSha256 = crypto.createHash('sha256').update(input.source).digest('hex')
   const version = await prisma.$transaction(async tx => {
-    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program:' + String(program.id))
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"judge-program:" + String(program.id)}, 0)) IS NULL AS locked`
     const requestHash = crypto.createHash('sha256').update(canonical({
       identity, name: program.name, source: input.source, templateId: template?.id || null,
       templateVersion: input.templateVersion || template?.version || null,
@@ -408,7 +408,7 @@ async function queueVerification(input: {
   const numericProgramId = Number(input.programId)
   const numericVersionId = Number(input.versionId)
   return prisma.$transaction(async tx => {
-    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS locked', 'judge-program:' + String(numericProgramId))
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"judge-program:" + String(numericProgramId)}, 0)) IS NULL AS locked`
     const program = await tx.problemJudgeProgram.findFirst({
       where: { id: numericProgramId, problemId: numericProblemId, status: 'active' },
     })
@@ -548,7 +548,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
       source: job.Version.source, fixtures: normalizeFixtures(job.FixtureSet.fixtures),
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
-      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: 'cpp17' as const, source: standard.source } : undefined },
+      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as 'cpp14' | 'cpp17', source: standard.source } : undefined },
     }
     }
     return null

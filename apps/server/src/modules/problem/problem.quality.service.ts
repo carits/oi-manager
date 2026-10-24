@@ -11,7 +11,7 @@ import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { canModifyProblem, canViewProblem, isPlatformManager } from './problem.access'
 import { acquireProblemMutationLock, acquireTestSetReader, acquireTestSetReaderTx, buildDatasetManifest, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
-import { judgeCanReadDataset, persistDatasetManifest, replicatedJudgeData, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
+import { judgeCanReadDataset, persistDatasetManifest, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
 
 export const QUALITY_RULE_VERSION = 'QUALITY_RULE_V1'
@@ -592,7 +592,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       problemId: job.problemId,
       fencingToken,
       ...(replicated ? { datasetManifestHash: input.testSet.datasetManifestHash!, datasetSlot: job.slot } : {}),
-      testdataPath: replicated ? '' : datasetPath,
+      testdataPath: replicated ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(input.problemId) : datasetPath),
       problemConfig,
       standard: { language: standard!.language, source: standard!.source },
       validator: { language: validator!.language, source: validator!.source },

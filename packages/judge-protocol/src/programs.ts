@@ -1,6 +1,6 @@
 export const JUDGE_PROGRAM_KINDS = ['standard', 'validator', 'classifier', 'generator'] as const
 export type JudgeProgramKind = typeof JUDGE_PROGRAM_KINDS[number]
-export type JudgeProgramLanguage = 'cpp17' | 'python3' | 'validator-dsl'
+export type JudgeProgramLanguage = 'cpp14' | 'cpp17' | 'python3' | 'validator-dsl'
 export type JudgeProgramProtocol = 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1' | 'legacy-args-v1'
 
 export const GENERATOR_CONTEXT_V1_SCHEMA = {
@@ -28,22 +28,22 @@ export type JudgeProgramCapability = {
 
 export const JUDGE_PROGRAM_CAPABILITIES: Record<JudgeProgramKind, JudgeProgramCapability> = {
   standard: {
-    languages: { cpp17: ['oj.standard/v1'] }, defaultLanguage: 'cpp17',
+    languages: { cpp14: ['oj.standard/v1'], cpp17: ['oj.standard/v1'] }, defaultLanguage: 'cpp14',
     title: '标准程序 Standard Solution', description: '对合法测试输入运行，生成正式标准答案。',
     quickProtocol: ['stdin：完整测试输入', 'stdout：正式标准答案', 'exit 0：运行成功'],
   },
   generator: {
-    languages: { cpp17: ['oj.generator/v1', 'legacy-args-v1'], python3: ['oj.generator/v1'] }, defaultLanguage: 'python3',
+    languages: { cpp14: ['oj.generator/v1', 'legacy-args-v1'], cpp17: ['oj.generator/v1', 'legacy-args-v1'], python3: ['oj.generator/v1'] }, defaultLanguage: 'python3',
     title: '数据生成器 Generator', description: '根据系统提供的种子、数据类型和参数生成一份候选测试输入。',
     quickProtocol: ['stdin：oj.generator/v1 Context', 'stdout：只能输出一份测试输入', 'stderr：限长调试信息', '相同 Context 必须输出完全相同的数据'],
   },
   validator: {
-    languages: { cpp17: ['oj.validator/v1'], python3: ['oj.validator/v1'], 'validator-dsl': ['oj.validator/v1'] }, defaultLanguage: 'validator-dsl',
+    languages: { cpp14: ['oj.validator/v1'], cpp17: ['oj.validator/v1'], python3: ['oj.validator/v1'], 'validator-dsl': ['oj.validator/v1'] }, defaultLanguage: 'validator-dsl',
     title: '输入校验器 Validator', description: '判断测试输入是否完全满足题目格式和约束；它不判断答案是否正确。',
     quickProtocol: ['stdin：完整测试输入', 'exit 0：输入合法', '非 0：拒绝输入', 'stderr：限长拒绝原因'],
   },
   classifier: {
-    languages: { cpp17: ['oj.classifier/v1'], python3: ['oj.classifier/v1'] }, defaultLanguage: 'cpp17',
+    languages: { cpp14: ['oj.classifier/v1'], cpp17: ['oj.classifier/v1'], python3: ['oj.classifier/v1'] }, defaultLanguage: 'cpp14',
     title: '子任务分类器 Classifier', description: 'OI 题中返回数据满足的全部 Subtask，而不是只选择一个最合适的 Subtask。',
     quickProtocol: ['stdin：已经通过 Validator 的完整输入', 'stdout：严格 JSON {"subtasks":[1,2]}', '必须返回全部满足的 Subtask', '非 0：分类程序故障'],
   },
