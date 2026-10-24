@@ -23,6 +23,7 @@ import { teamRouter } from './routes/teams'
 import { telemetryRouter } from './modules/telemetry/telemetry.routes'
 import { testdataRouter } from './routes/testdata'
 import { userRouter } from './routes/users'
+import { userProfileOverviewRouter } from './routes/user-profile-overview'
 import { workspaceRouter } from './routes/workspaces'
 import { aiTokenAdminRouter } from './modules/ai/ai-token.routes'
 import { assignmentRouter } from './modules/assignment/assignment.routes'
@@ -100,6 +101,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/organizations/:organizationId/members', authenticate, organizationMemberRouter)
   routeRegistry.mount(app, '/api/platform/organizations', platformOrganizationRouter)
   routeRegistry.mount(app, '/api/teams', teamRouter)
+  routeRegistry.mount(app, '/api/users', userProfileOverviewRouter)
   routeRegistry.mount(app, '/api/users', authenticate, userRouter)
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)

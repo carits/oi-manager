@@ -72,3 +72,43 @@
     align-items: flex-start;
   }
 }
+
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.metric {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.metric strong { font-size: 1.35rem; color: var(--text-primary); }
+.metric span, .muted, .ratingRow span, .ratingMeta, .activityRow span:last-child { color: var(--text-muted); font-size: 0.875rem; }
+.overviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.ratingList, .difficultyList, .activityList { display: grid; gap: 0.75rem; }
+.ratingRow, .difficultyRow, .activityRow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-bottom: 1px solid var(--border); }
+.ratingRow:last-child, .difficultyRow:last-child, .activityRow:last-child { border-bottom: 0; }
+.ratingRow > div:first-child { display: grid; gap: 0.2rem; }
+.ratingValue { font-weight: 700; white-space: nowrap; }
+.ratingValue small { display: block; color: var(--text-muted); font-size: 0.72rem; font-weight: 500; }
+.difficultyRow strong { color: var(--text-primary); }
+.activityRow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .metrics, .overviewGrid { grid-template-columns: 1fr; }
+  .ratingRow, .activityRow { align-items: flex-start; flex-wrap: wrap; }
+}
+
+.activityGrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.3rem; }
+.activityCell { aspect-ratio: 1; border-radius: 0.2rem; background: var(--border); }
+.activityCell[data-level='1'] { background: color-mix(in srgb, var(--primary) 30%, var(--surface)); }
+.activityCell[data-level='2'] { background: color-mix(in srgb, var(--primary) 60%, var(--surface)); }
+.activityCell[data-level='3'] { background: var(--primary); }
