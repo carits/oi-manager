@@ -235,12 +235,16 @@ problemListsRouter.delete('/:id/shares/:shareId', authenticate, problemListEndpo
 }))
 
 /**
- * POST /api/problem-lists/:id/create-assignment
+ * POST /api/problem-lists/:id/assignment-preflight
+ * 创建作业前只读检查题单中的 Stable 数据就绪状态
+ */
 problemListsRouter.post('/:id/assignment-preflight', authenticate, problemListEndpoint('检查题单作业可用性失败', async (req, res) => {
   parseContractBody(ProblemListContracts.assignmentPreflight, req.body || {})
   sendContractData(res, ProblemListContracts.assignmentPreflight, await preflightAssignmentFromProblemList(req.user!, Number(req.params.id)))
 }))
 
+/**
+ * POST /api/problem-lists/:id/create-assignment
  * 从题单创建独立作业草稿（平铺条目；提交时动态使用 Stable）
  */
 problemListsRouter.post('/:id/create-assignment', authenticate, problemListEndpoint('创建作业草稿失败', async (req, res) => {
