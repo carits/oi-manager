@@ -132,7 +132,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
               <div className={styles.overviewGrid}>
                 <Card title="活动热力图" subtitle="最近 12 周的提交活动。">
                   <div className={styles.activityGrid} aria-label="提交活动热力图">
-                    {activityCells(overview.activity).map(item => <span key={item.date} className={styles.activityCell} data-level={item.count === 0 ? '0' : item.count < 3 ? '1' : item.count < 8 ? '2' : '3'} title={item.date + '：' + item.count + ' 次提交'} aria-label={item.date + '：' + item.count + ' 次提交'} />)}
+                    {activityCells(overview.activity).map(item => <span key={item.date} className={styles.activityCell} data-level={item.count === 0 ? '0' : '1'} title={item.date + '：' + (item.count ? '有学习活动' : '无学习活动')} aria-label={item.date + '：' + (item.count ? '有学习活动' : '无学习活动')} />)}
                   </div>
                 </Card>
                 <Card title="近期比赛">
@@ -150,6 +150,18 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
                   )}
                 </Card>
               </div>
+              <Card title="Rating 变化" subtitle="只展示已正式应用的记录，按赛道分别计算。">
+                {overview.ratings.every(item => item.history.length === 0) ? <p className={styles.muted}>暂无已应用的 Rating 变化</p> : (
+                  <div className={styles.activityList}>
+                    {overview.ratings.flatMap(item => item.history.slice(0, 5).map(point => (
+                      <div className={styles.activityRow} key={item.track + '-' + point.contestId + '-' + point.at}>
+                        <span>{ratingLabel(item.track)} · {point.contestTitle}</span>
+                        <span>{point.ratingBefore} → {point.ratingAfter} · {formatDate(point.at)}</span>
+                      </div>
+                    )))}
+                  </div>
+                )}
+              </Card>
             </>
           )}
         </>
