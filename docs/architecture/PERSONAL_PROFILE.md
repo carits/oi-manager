@@ -12,6 +12,14 @@ GET /api/users/:userId/profile/overview
 
 接口允许匿名读取公开信息；带有效会话访问本人资料时，练习统计可包含个人工作区中未公开的记录。接口只接受规范数字用户编号，旧字符串编号不作为内部查询键。
 
+隐私控制：
+
+- GET /api/auth/profile/privacy 与 PATCH /api/auth/profile/privacy 只允许本人访问；
+- 设置保存在 PersonalProfile.privacySettings，默认保持现有公开行为；
+- 可分别关闭个人资料、Rating、练习统计、活动热力图、比赛记录和提交记录；
+- 关闭后由服务端过滤响应，不能依赖前端隐藏；
+- 本次字段变更对应 Prisma 迁移 20261025110000_personal_profile_privacy，必须与服务版本一起发布。
+
 总览包含：
 
 - 用户名、头像和公开简介；
