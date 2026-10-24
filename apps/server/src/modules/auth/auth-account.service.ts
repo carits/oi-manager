@@ -190,7 +190,10 @@ export async function loadCurrentAccount(
     user,
     membership,
     organizationRole,
-    organizationCapabilities: contextOrganization?.organizationCapabilities || [],
+    organizationCapabilities: contextOrganization?.organizationCapabilities
+      ?? ((contextOrganization as unknown as { capabilities?: ReadonlySet<string> } | undefined)?.capabilities
+        ? [...(contextOrganization as unknown as { capabilities: ReadonlySet<string> }).capabilities].sort()
+        : []),
     organizationId,
     organizationName: contextOrganization?.organizationName,
     organizationType: contextOrganization?.organizationType,
