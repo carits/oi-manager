@@ -85,3 +85,9 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
 5. 迁移验证完成后 Web 切到新域，旧写入口再单独退役。
 
 隔离升级测试必须用当前生产 Baseline Epoch 加后续 migration 执行，不得在生产库试跑。全新安装从 `current.json` 指向的不可变 `20260913_v2_lf` Snapshot 启动，Assignment 约束已进入该 Snapshot；后续变更仍必须使用真实增量 migration，不能通过重建 Baseline 跳过。
+
+## 题目就绪与 Stable 数据身份
+
+作业保存题目和发布前均执行完整就绪检查。保存时记录 Stable 数据的 fencing token、图摘要和清单摘要；发布事务内再次读取并比较，若正式数据发生变化则返回“需要重新检查”，不得自动替换数据或回退旧数据。题单转作业不创建缺失测试槽位。
+
+教师端可通过 `GET /api/assignments/:id/progress/export?format=csv` 导出 UTF-8 BOM 中文进度表，导出受组织权限校验且不包含内部 ID、哈希和原始异常。

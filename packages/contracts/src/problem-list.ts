@@ -32,9 +32,28 @@ export const ProblemListCreateInputSchema = z.object({
   visibility: z.enum(['private', 'shared']).optional(),
 })
 
+export const ProblemListAssignmentPreflightSchema = z.object({
+  valid: z.boolean(),
+  total: z.number().int().nonnegative(),
+  ready: z.number().int().nonnegative(),
+  blocked: z.number().int().nonnegative(),
+  items: z.array(z.object({
+    problemId: z.number().int().positive(),
+    problemCode: z.string(),
+    title: z.string(),
+    status: z.enum(['ready', 'pending', 'not_ready']),
+    message: z.string(),
+    reasonCodes: z.array(z.string()),
+  })),
+})
+
 export const ProblemListCreatedSchema = z.object({ id: z.number().int().positive() }).passthrough()
 
 export const ProblemListContracts = {
+  assignmentPreflight: defineApiEndpoint({
+    key: 'problem-list.assignment-preflight', method: 'POST', scope: 'organization',
+    body: z.object({}), data: ProblemListAssignmentPreflightSchema,
+  }),
   list: defineApiEndpoint({
     key: 'problem-list.list', method: 'GET', scope: 'context',
     query: ProblemListQuerySchema, data: ProblemListCollectionSchema,

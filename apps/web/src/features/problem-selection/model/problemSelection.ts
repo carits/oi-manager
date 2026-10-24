@@ -1,5 +1,14 @@
 import type { ProblemSelectionItem, ResolvedProblemSelection } from '@oi-manager/contracts'
 
+export type ProblemReadinessStatus = 'ready' | 'pending' | 'not_ready'
+export type ProblemReadinessSummary = {
+  problemId: number
+  status: ProblemReadinessStatus
+  reasonCodes: string[]
+  message: string
+  checkedAt: string
+}
+
 export type SelectedCanonicalProblem = NonNullable<ResolvedProblemSelection['problem']>
 export type ProblemDataRequirement = 'none' | 'stable' | 'training'
 export interface SelectedProblemReference {

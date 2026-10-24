@@ -1,6 +1,6 @@
 import { getResourceScope, isPersonalContext } from '../../../middleware/auth'
 import { prisma } from '../../../prisma'
-import { ensureInitialTestSetSlots } from '../../problem/problem.testset-slot.service'
+import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
 import { getProblemListPermission } from './problem-list-access.service'
 import { ProblemListApplicationError } from './problem-list-crud.service'
 import { judgeMaxScoreFromSnapshot } from '../../assignment/assignment-grading'
@@ -8,8 +8,8 @@ import { resolveOrganizationAuthorization } from '../../authorization/capabiliti
 
 type AuthUser = NonNullable<Express.Request['user']>
 
-function fail(statusCode: number, message: string, code?: string): never {
-  throw new ProblemListApplicationError(statusCode, message, code)
+function fail(statusCode: number, message: string, code?: string, data?: unknown): never {
+  throw new ProblemListApplicationError(statusCode, message, code, data)
 }
 
 export async function createAssignmentFromProblemList(user: AuthUser, problemListId: number, body: any) {
@@ -65,7 +65,13 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   const entries = problemList.ProblemListSection.flatMap(section => section.ProblemListEntry)
   if (entries.length === 0) fail(400, '题单中没有题目，无法发布')
 
-  for (const entry of entries) await ensureInitialTestSetSlots(entry.problemId, String(user.userId))
+  for (const entry of entries) {
+    const readiness = await getLocalJudgeReadiness(entry.problemId)
+    if (!readiness.ready) {
+      const failed = readiness.checks.find(check => !check.passed)
+      fail(422, `题目 ${entry.Problem.problemId} 暂不可用于创建作业${failed?.focus ? `（${failed.focus}）` : ''}`, 'ASSIGNMENT_PROBLEM_NOT_READY', { problemId: entry.problemId })
+    }
+  }
   const stableSlots = await prisma.problemTestSetSlot.findMany({
     where: { problemId: { in: entries.map(entry => entry.problemId) }, slot: 'STABLE' },
   })
@@ -108,6 +114,9 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
         completionPolicy: stable.mode === 'acm' ? 'AC' as const : 'TARGET_SCORE' as const,
         judgeConfigSnapshot: stable.judgeConfig,
         judgeConfigHash: stable.judgeConfigHash,
+        stableFencingToken: stable.fencingToken,
+        stableGraphHash: stable.graphHash,
+        stableManifestHash: stable.datasetManifestHash,
         settings: { sourceProblemListId: problemList.id, sourceProblemListEntryId: entry.id, alias: entry.alias },
       }
     })
@@ -125,4 +134,27 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   })
 
   return { ...result, title: homeworkTitle }
+}
+
+export async function preflightAssignmentFromProblemList(user: AuthUser, problemListId: number) {
+  if (isPersonalContext(user)) fail(403, '个人工作区不能发布校园作业', 'WORKSPACE_MODE_REQUIRED')
+  const permission = await getProblemListPermission(problemListId, user)
+  if (!permission || permission === 'view') fail(403, '需要编辑权限才能发布作业')
+  const problemList = await prisma.problemList.findUnique({
+    where: { id: problemListId },
+    include: {
+      ProblemListSection: { orderBy: { sortOrder: 'asc' }, include: {
+        ProblemListEntry: { orderBy: { sortOrder: 'asc' }, include: { Problem: { select: { id: true, problemId: true, title: true } } } },
+      } },
+    },
+  })
+  if (!problemList || problemList.scope !== 'campus' || problemList.organizationId !== user.organizationId) fail(404, '题单不存在')
+  const entries = problemList.ProblemListSection.flatMap(section => section.ProblemListEntry)
+  const items = []
+  for (const entry of entries) {
+    const readiness = await getLocalJudgeReadiness(entry.problemId)
+    items.push({ problemId: entry.problemId, problemCode: entry.Problem.problemId, title: entry.Problem.title, status: readiness.ready ? 'ready' : readiness.pending ? 'pending' : 'not_ready', message: readiness.ready ? '可用于创建作业' : '题目尚未通过正式评测检查', reasonCodes: readiness.checks.filter(check => !check.passed).map(check => check.code) })
+  }
+  const blocked = items.filter(item => item.status !== 'ready')
+  return { valid: entries.length > 0 && blocked.length === 0, total: entries.length, ready: items.length - blocked.length, blocked: blocked.length, items }
 }

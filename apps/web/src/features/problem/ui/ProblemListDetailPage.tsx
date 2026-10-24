@@ -20,6 +20,9 @@ import { Edit3, Send, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
 import { ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
+import { getProblemReadiness } from '@/features/problem-selection/api/problemSelectionApi'
+import { preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
+import type { ProblemReadinessSummary } from '@/features/problem-selection'
 
 const avatarStyle = (avatar?: string | null): React.CSSProperties => ({
   '--problem-list-avatar': avatar ? `url(${getAssetUrl(avatar)})` : 'none',
@@ -183,6 +186,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
 
+  const [readinessByProblem, setReadinessByProblem] = useState<Record<string, ProblemReadinessSummary>>({})
   const [showPublishModal, setShowPublishModal] = useState(false)
   const [contextEntryId, setContextEntryId] = useState<string | null>(null)
   const [contextProblem, setContextProblem] = useState<ContextProblem | null>(null)
@@ -202,14 +206,20 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
       if (res.success && res.data) {
         const data = res.data
         const sections = data.Sections || data.sections || data.ProblemListSection || []
+        const normalizedSections = sections.map(s => ({
+          ...s,
+          Entries: s.Entries || ('ProblemListEntry' in s ? s.ProblemListEntry : undefined) || [],
+        } as SectionInfo))
         setDetail({
           ...(data as ListDetail),
-          Sections: sections.map(s => ({
-            ...s,
-            Entries: s.Entries || ('ProblemListEntry' in s ? s.ProblemListEntry : undefined) || [],
-          } as SectionInfo)),
+          Sections: normalizedSections,
           Shares: data.Shares || data.shares || data.ProblemListShare || [],
         })
+        const ids = normalizedSections.flatMap(section => section.Entries).map(entry => Number(entry.problemId)).filter(Number.isSafeInteger)
+        if (ids.length) {
+          const readiness = await getProblemReadiness({ problemIds: [...new Set(ids)], purpose: 'teaching' })
+          if (readiness.ok) setReadinessByProblem(Object.fromEntries(readiness.data.items.map(item => [String(item.problemId), item])))
+        }
       }
     } catch (e) {
       console.error('Failed', e)
@@ -398,6 +408,12 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           breadcrumbs={[{ label: '题单', href: listReturnHref }, { label: detail.title }]}
           actions={canEdit && !isStudentView ? <><Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => { setEditingTitle(true); setTitleDraft(detail.title) }}>编辑标题</Button>{isAdmin && <Button variant="secondary" icon={<Share2 size={16} />} onClick={() => setShowSharePanel(true)}>权限</Button>}{isAdmin && <Button icon={<Send size={16} />} onClick={() => setShowPublishModal(true)}>创建作业草稿</Button>}</> : undefined}
         />
+        {Object.keys(readinessByProblem).length > 0 && (() => {
+          const values = Object.values(readinessByProblem)
+          const readyCount = values.filter(item => item.status === 'ready').length
+          const pendingCount = values.filter(item => item.status === 'pending').length
+          return <div role="status" aria-live="polite">教学可用性：可用于教学 {readyCount} 题 · 待准备 {pendingCount} 题 · 暂不可用 {values.length - readyCount - pendingCount} 题</div>
+        })()}
         {editingTitle && (
           <Toolbar>
             <ToolbarGroup className={unifiedStyles.u1}><label htmlFor="problem-list-title">题单标题</label><Input id="problem-list-title" type="text" value={titleDraft} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && handleSaveTitle()} autoFocus className={unifiedStyles.u2} /></ToolbarGroup>
@@ -549,7 +565,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                             </TableCell>
                             <TableCell className={unifiedStyles.u35}>
                               <div className={unifiedStyles.u36}>
-                                {row.saving ? <span className={unifiedStyles.u45}>保存中...</span> : <span className={unifiedStyles.u46}>✓ 已就绪</span>}
+                                {row.saving ? <span className={unifiedStyles.u45}>保存中...</span> : <span className={unifiedStyles.u46}>待保存</span>}
                                 {!row.saving && <Button variant="ghost" onClick={() => removeNewRow(row.id)} className={unifiedStyles.u37}>✕</Button>}
                               </div>
                             </TableCell>
@@ -690,6 +706,7 @@ function PublishHomeworkModal({ listId, onClose, onCreated }: {
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [preflightIssues, setPreflightIssues] = useState<string[]>([])
   const toast = useToast()
 
   useEffect(() => {
@@ -708,7 +725,14 @@ function PublishHomeworkModal({ listId, onClose, onCreated }: {
       return
     }
     setSubmitting(true)
+    setPreflightIssues([])
     try {
+      const preflight = await preflightProblemListAssignment(listId)
+      if (!preflight.success || !preflight.data?.valid) {
+        const issues = (preflight.data?.items || []).filter(item => item.status !== 'ready').map(item => `${item.problemCode} ${item.title}：${item.message}`)
+        setPreflightIssues(issues.length ? issues : ['题单中没有可用于创建作业的题目'])
+        return
+      }
       const res = await apiClient.post<{ assignmentId: string }>(`/api/problem-lists/${listId}/create-assignment`, {
         teamId: selectedTeamId,
         title: title.trim() || undefined,
@@ -730,6 +754,7 @@ function PublishHomeworkModal({ listId, onClose, onCreated }: {
   return (
     <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿" description="题目会固定当前正式测试版本；学生名单和发布规则可在作业工作台继续确认。" size="md">
       <div className={unifiedStyles.u62}>
+        {preflightIssues.length > 0 && <div role="alert" className={unifiedStyles.u69}>发布前检查未通过：{preflightIssues.map(issue => <div key={issue}>{issue}</div>)}</div>}
         <div>
           <label className={unifiedStyles.u63}>目标团队</label>
           <Select aria-label="选择" value={selectedTeamId} onChange={e => setSelectedTeamId(e.target.value)}

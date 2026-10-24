@@ -9,6 +9,7 @@ import {
   getSectionProblemListId,
 } from './problem-list-access.service'
 import { ProblemListApplicationError } from './problem-list-crud.service'
+import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
 
 type AuthUser = NonNullable<Express.Request['user']>
 
@@ -63,6 +64,14 @@ export async function addProblemListEntry(user: AuthUser, sectionId: number, bod
   if (!platform || !problemId) fail(400, '平台和题号不能为空')
   const problem = await resolveProblem(user, platform, problemId, typeof body.canonicalProblemId === 'string' ? body.canonicalProblemId : undefined)
   await ensureProblemFitsList(problem.id, listId)
+  const listScope = await prisma.problemList.findUnique({ where: { id: listId }, select: { scope: true } })
+  if (listScope?.scope === 'campus') {
+    const readiness = await getLocalJudgeReadiness(problem.id)
+    if (!readiness.ready) {
+      const failed = readiness.checks.find(check => !check.passed)
+      fail(422, `题目暂不可加入教学题单${failed?.focus ? `（${failed.focus}）` : ''}`, 'PROBLEM_NOT_READY', { problemId: problem.id })
+    }
+  }
   const existing = await prisma.problemListEntry.findUnique({
     where: { sectionId_problemId: { sectionId, problemId: problem.id } },
   })
