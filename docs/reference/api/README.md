@@ -17,6 +17,10 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 | `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 读取学员当前及历史教练归属 |
 | `POST` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches` | 添加主教练或协作教练，使用版本并发控制 |
 | `DELETE` | `/api/organizations/:organizationId/members/learners/:membershipId/coaches/:assignmentId` | 填写原因结束教练归属 |
+| `POST` | `/api/problem-selection/readiness` | 按题目选择场景批量检查 Stable 题目就绪状态，最多 100 道题 |
+| `POST` | `/api/problem-lists/:id/assignment-preflight` | 组织题单创建作业前只读预检，逐题返回阻断原因 |
+| `GET` | `/api/assignments/:id/progress/export` | 按组织权限导出 UTF-8 BOM 中文作业进度 CSV |
+
 
 # HTTP 接口清单
 
@@ -722,3 +726,9 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 组织工作台通过组织范围的 Inbox 接口返回待办任务、真实计数和操作深链，前端不应把截断列表当作总量。负责人交接使用提议、接受、拒绝接口。\n\n## 组织资料接口
 
 组织资料接口返回 organizationType、公共资料和判别联合 profile。profile.type=school 返回学校类型、办学性质和学制；training_institution 返回培训方向；coach_studio 返回工作室方向。公告统一读写 Organization.announcement，联系方式继续按权限脱敏。\n
+
+### 题目就绪与作业预检
+
+题目选择使用 `POST /api/problem-selection/readiness`。请求包含 `problemIds`（1 至 100 个数字资源 ID）和 `purpose`（`teaching` 或 `assignment`），响应逐题返回 `ready`、`pending` 或 `not_ready`、原因码、中文提示和检查时间。
+
+组织题单创建作业前调用 `POST /api/problem-lists/:id/assignment-preflight`。存在阻断项时不得创建作业；正式发布还会在事务内复核 Stable 数据身份。

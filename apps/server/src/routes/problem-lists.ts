@@ -40,7 +40,7 @@ import {
   listProblemListShares,
   upsertProblemListShare,
 } from '../modules/problem-list/application/problem-list-share.service'
-import { createAssignmentFromProblemList } from '../modules/problem-list/application/problem-list-homework.service'
+import { createAssignmentFromProblemList, preflightAssignmentFromProblemList } from '../modules/problem-list/application/problem-list-homework.service'
 import type { AuthRequest } from '../middleware/auth'
 import { ProblemListContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData } from '../lib/api-contract'
@@ -236,6 +236,11 @@ problemListsRouter.delete('/:id/shares/:shareId', authenticate, problemListEndpo
 
 /**
  * POST /api/problem-lists/:id/create-assignment
+problemListsRouter.post('/:id/assignment-preflight', authenticate, problemListEndpoint('检查题单作业可用性失败', async (req, res) => {
+  parseContractBody(ProblemListContracts.assignmentPreflight, req.body || {})
+  sendContractData(res, ProblemListContracts.assignmentPreflight, await preflightAssignmentFromProblemList(req.user!, Number(req.params.id)))
+}))
+
  * 从题单创建独立作业草稿（平铺条目；提交时动态使用 Stable）
  */
 problemListsRouter.post('/:id/create-assignment', authenticate, problemListEndpoint('创建作业草稿失败', async (req, res) => {

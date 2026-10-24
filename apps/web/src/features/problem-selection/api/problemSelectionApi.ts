@@ -7,3 +7,10 @@ export function resolveProblemSelection(
 ) {
   return apiClient.mutateContract(ProblemSelectionContracts.resolve, '/api/problem-selection/resolve', body, options)
 }
+
+export function getProblemReadiness(
+  body: EndpointBody<typeof ProblemSelectionContracts.readiness>,
+  options: { signal?: AbortSignal } = {},
+) {
+  return apiClient.mutateContract(ProblemSelectionContracts.readiness, '/api/problem-selection/readiness', body, options)
+}

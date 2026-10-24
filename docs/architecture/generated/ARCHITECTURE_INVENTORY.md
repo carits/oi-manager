@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 18 |
 | Module route adapters | 54 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 537 |
+| Referenced environment keys | 566 |
 
 ## HTTP 适配器归属
 
@@ -411,14 +411,17 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ALLOW_HTTP`
 - `ALLOW_ISOLATED`
 - `ALLOW_UNAUTHENTICATED_JUDGE`
+- `API_ACTIVE_FILE`
 - `API_ACTIVE_UPSTREAM_FILE`
 - `API_ALLOWED_UPSTREAMS`
 - `API_AUDIT_BASE_URL`
 - `API_DRAIN_TIMEOUT_MS`
 - `API_HOST`
 - `API_PID`
+- `API_PROMOTION_LOCK`
 - `API_ROUTER_HOST`
 - `API_ROUTER_PORT`
+- `API_SLOT`
 - `API_STARTUP_READY_FILE`
 - `API_URL`
 - `APPLY`
@@ -457,6 +460,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ASSIGNMENT_TEST_SCHEMA`
 - `ASSIGNMENT_TEST_SCOPE`
 - `AUDIT_DIR`
+- `AUDIT_FILE`
 - `BACKEND_URL`
 - `BACKGROUND_WORKER_LOCK_NAME`
 - `BACKUP_DIR`
@@ -505,6 +509,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `CF_BASE_URL`
 - `CHAT_PROBE_ENV`
 - `CHECKER_INCLUDE_DIR`
+- `CLEANUP`
 - `CLIENT_TELEMETRY_RATE_LIMIT_MAX`
 - `COMMIT`
 - `COMPONENT`
@@ -547,6 +552,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DEMO_TEACHER_PASSWORD`
 - `DEMO_TEACHER_USERNAME`
 - `DEMO_V2_STUDENT_USERNAME`
+- `DEPLOY_BACKUP_FILE`
+- `DEPLOY_DRY_RUN`
+- `DEPLOY_ROOT`
 - `DEV_LOG_FILE`
 - `DISABLE_LINK_DEST`
 - `DISK_MAX_PERCENT`
@@ -556,6 +564,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `DOCS_IMPACT_REASON`
 - `DOMAIN`
 - `DROPIN`
+- `DRY_RUN`
 - `E2E_DATABASE_URL`
 - `EMAIL_TO`
 - `ENABLE_DEMO_SCENARIO_API`
@@ -574,6 +583,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FAULT_TCP_CONTROL_PORT`
 - `FAULT_TCP_PROXY_PORT`
 - `FAULT_TCP_UPSTREAM_PORT`
+- `FINAL_READY`
 - `FIXTURE_BAD_DATABASE`
 - `FIXTURE_BAD_UNIT`
 - `FIXTURE_CLUSTER_STALE`
@@ -620,7 +630,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_CLUSTER_CHECK`
 - `JUDGE_CONTAINER`
 - `JUDGE_DATA_MODE`
+- `JUDGE_FIXED_HOME_MODE`
 - `JUDGE_HOME_MODE`
+- `JUDGE_LOCAL_DATA_ROOT`
 - `JUDGE_NODE_TOKENS_JSON`
 - `JUDGE_PID`
 - `JUDGE_PROJECTION_CHECK`
@@ -748,7 +760,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_CANDIDATE_LIMITS`
 - `OI_DATA_ROOT`
 - `OI_DEPENDENCY_WAIT_SECONDS`
+- `OI_MANAGER_BACKUP_DIR`
+- `OI_MANAGER_NODE_BIN`
+- `OI_MANAGER_NODE_DIR`
+- `OI_MANAGER_RELEASE_ROOT`
 - `OI_MANAGER_ROOT`
+- `OI_MANAGER_SERVER_ENV`
 - `OI_MANAGER_SERVICE_GROUP`
 - `OI_MANAGER_SERVICE_USER`
 - `OI_ORG`
@@ -756,6 +773,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_RELEASE_ID`
 - `OI_SOURCE_ROOT`
 - `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
+- `OLD_API_TARGET`
+- `OLD_WEB_TARGET`
 - `OPERATIONAL_STATE_CHECK`
 - `OPERATIONS_ENABLE_LOG_ARCHIVE_TIMER`
 - `OPERATIONS_ENV_FILE`
@@ -797,11 +816,14 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `RATING_SCHEMA_SETUP`
 - `RATING_TEST_SCHEMA`
 - `RATING_TEST_SCOPE`
+- `READY`
 - `READY_FILE`
 - `REASON`
 - `REGISTER_IP_MAX`
+- `RELEASE`
 - `RELEASE_COMMIT`
 - `RELEASE_ID`
+- `RELEASE_ROOT`
 - `REMOTE_ARCHIVE_DB_CONTAINER`
 - `REMOTE_ARCHIVE_DB_USER`
 - `REMOVE_CRON`
@@ -831,13 +853,18 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ROOT_DIR`
 - `ROUTER_PID`
 - `ROUTER_PORT`
+- `ROUTER_READY`
 - `RUNTIME_ARTIFACT_ROOT`
 - `RUNTIME_AUDIT_REQUIRE_MONITOR_SUCCESS`
 - `RUNTIME_COMPONENT`
+- `RUNTIME_GROUP`
 - `RUNTIME_IDENTITY_FILE`
 - `RUNTIME_MANIFEST_PATH`
 - `RUNTIME_MANIFEST_SHA256`
+- `RUNTIME_NODE_BIN`
+- `RUNTIME_NODE_DIR`
 - `RUNTIME_SERVER_ENV`
+- `RUNTIME_USER`
 - `RUN_DIR`
 - `SANDBOX_HOST`
 - `SANDBOX_IMAGE`
@@ -869,6 +896,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SESSION_COOKIE_NAME`
 - `SESSION_TOKEN`
 - `SHA`
+- `SHORT_COMMIT`
 - `SINCE_HOURS`
 - `SITE`
 - `SKIP_JUDGE_RECOVERY`
@@ -881,6 +909,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SPOOL_DIR`
 - `SSH_HARDENING_LOGIN_USER`
 - `STAGING_DIR`
+- `STAMP`
 - `STARTED`
 - `STARTED_PID`
 - `STATE_FILE`

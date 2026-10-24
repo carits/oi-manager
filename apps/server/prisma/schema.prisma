@@ -4610,6 +4610,9 @@ model AssignmentProblem {
   completionPolicy    AssignmentCompletionPolicy  @default(TARGET_SCORE)
   judgeConfigSnapshot String                      @db.Text
   judgeConfigHash     String
+  stableFencingToken  Int?
+  stableGraphHash     String?
+  stableManifestHash  String?
   settings            Json?
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt

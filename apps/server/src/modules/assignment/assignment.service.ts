@@ -14,6 +14,7 @@ import { calculateAssignmentGrade, judgeMaxScoreFromSnapshot, mapJudgeScore } fr
 import { canManageAssignmentResource } from './assignment.policy'
 import { CURRENT_JUDGE_RUN_SELECT, projectSubmissionJudgeResult } from '../judge/application/judge-read-projection'
 import { AssignmentError } from './assignment.error'
+import { getLocalJudgeReadiness } from '../problem/problem.judge-readiness.service'
 import {
   ASSIGNMENT_STATUSES,
   COMPLETION_POLICIES,
@@ -44,7 +45,7 @@ const ASSIGNMENT_INCLUDE = {
 } satisfies Prisma.AssignmentInclude
 
 type AssignmentShape = Prisma.AssignmentGetPayload<{ include: typeof ASSIGNMENT_INCLUDE }>
-type ValidationIssue = { path: string; code: string; message: string }
+type ValidationIssue = { path: string; code: string; message: string; problemId?: number; problemIndex?: number }
 
 type AssignmentStatementSnapshot = {
   id: string
@@ -479,6 +480,13 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
     include: { TestSetSlots: { where: { slot: 'STABLE' } } },
   })
   const problemMap = new Map(problems.map(problem => [problem.id, problem]))
+  for (const problem of problems) {
+    const readiness = await getLocalJudgeReadiness(problem.id)
+    if (!readiness.ready) {
+      const failed = readiness.checks.find(check => !check.passed)
+      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布${failed?.focus ? `（${failed.focus}）` : ''}`, { problemId: problem.id })
+    }
+  }
   const account = await globalAccount(userId)
   const normalized = rows.map((row: any, index: number) => {
     const problem = problemMap.get(Number(row.problemId))
@@ -501,6 +509,9 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
       completionPolicy: enumValue(row.completionPolicy, COMPLETION_POLICIES, stable.mode === 'acm' ? 'AC' : 'TARGET_SCORE', '完成条件'),
       judgeConfigSnapshot: stable.judgeConfig,
       judgeConfigHash: stable.judgeConfigHash,
+      stableFencingToken: stable.fencingToken,
+      stableGraphHash: stable.graphHash,
+      stableManifestHash: stable.datasetManifestHash,
       settings: row.settings === undefined ? undefined : JSON.parse(JSON.stringify(row.settings)),
     }
   })
@@ -586,15 +597,36 @@ export function validateAssignmentForPublish(assignment: AssignmentShape): Valid
   return issues
 }
 
+async function validateAssignmentReadiness(assignment: AssignmentShape): Promise<ValidationIssue[]> {
+  const issues: ValidationIssue[] = []
+  for (const [index, item] of assignment.Problems.entries()) {
+    const readiness = await getLocalJudgeReadiness(item.problemId, item.stableFencingToken ?? undefined)
+    if (!readiness.ready) {
+      const failed = readiness.checks.find(check => !check.passed)
+      issues.push({ path: `problems.${index}`, code: 'ASSIGNMENT_PROBLEM_NOT_READY', message: `第 ${index + 1} 道题暂不可用于发布${failed?.focus ? `（${failed.focus}）` : ''}`, problemId: item.problemId, problemIndex: index })
+      continue
+    }
+    const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: item.problemId, slot: 'STABLE' } }, select: { fencingToken: true, graphHash: true, datasetManifestHash: true } })
+    if (!slot || (item.stableFencingToken != null && item.stableFencingToken !== slot.fencingToken) || (item.stableGraphHash != null && item.stableGraphHash !== slot.graphHash) || (item.stableManifestHash != null && item.stableManifestHash !== slot.datasetManifestHash)) {
+      issues.push({ path: `problems.${index}`, code: 'ASSIGNMENT_READINESS_STALE', message: `第 ${index + 1} 道题的正式数据已变化，请重新保存题目`, problemId: item.problemId, problemIndex: index })
+    }
+  }
+  return issues
+}
+
 export async function validateAssignmentStructure(userId: number, assignmentId: number) {
   const assignment = await assertManage(userId, assignmentId)
-  const issues = validateAssignmentForPublish(assignment)
+  const issues = [...validateAssignmentForPublish(assignment), ...(await validateAssignmentReadiness(assignment))]
   return { assignmentId, statusRevision: assignment.statusRevision, valid: issues.length === 0, issues }
 }
 
 export async function publishAssignment(userId: number, assignmentId: number, expectedRevision: number) {
   await assertManage(userId, assignmentId)
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0) throw new AssignmentError(422, 'ASSIGNMENT_REVISION_REQUIRED', '必须提供有效的 expectedRevision')
+  const preflight = await loadAssignment(assignmentId)
+  if (!preflight) throw new AssignmentError(404, 'ASSIGNMENT_NOT_FOUND', '作业不存在')
+  const readinessIssues = await validateAssignmentReadiness(preflight)
+  if (readinessIssues.length) throw new AssignmentError(422, 'ASSIGNMENT_READINESS_BLOCKED', '作业发布检查未通过', { issues: readinessIssues })
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
     let assignment = await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE })
@@ -629,6 +661,17 @@ export async function publishAssignment(userId: number, assignmentId: number, ex
       })
     }
     assignment = (await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE }))!
+    const stableSlots = await tx.problemTestSetSlot.findMany({
+      where: { problemId: { in: assignment.Problems.map(problem => problem.problemId) }, slot: 'STABLE' },
+      select: { problemId: true, fencingToken: true, graphHash: true, datasetManifestHash: true },
+    })
+    const stableByProblem = new Map(stableSlots.map(slot => [slot.problemId, slot]))
+    for (const item of assignment.Problems) {
+      const slot = stableByProblem.get(item.problemId)
+      if (!slot || (item.stableFencingToken != null && item.stableFencingToken !== slot.fencingToken) || (item.stableGraphHash != null && item.stableGraphHash !== slot.graphHash) || (item.stableManifestHash != null && item.stableManifestHash !== slot.datasetManifestHash)) {
+        throw new AssignmentError(409, 'ASSIGNMENT_READINESS_STALE', '正式测试数据已变化，请重新检查并保存题目')
+      }
+    }
     const issues = validateAssignmentForPublish(assignment)
     if (issues.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STRUCTURE', '作业发布检查未通过', { issues })
     await tx.assignmentProblemProgress.createMany({ data: assignment.Recipients.map(recipient => assignment!.Problems.map(problem => ({ assignmentId, assignmentProblemId: problem.id, recipientId: recipient.id }))).flat(), skipDuplicates: true })
@@ -904,6 +947,23 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
     ...summary,
     corrections,
   }
+}
+
+export async function exportAssignmentProgressCsv(userId: number, assignmentId: number) {
+  const data = await getAssignmentProgress(userId, assignmentId)
+  const rows = [
+    ['姓名', '用户名', '状态', '得分', '已完成题目', '待订正题目'],
+    ...data.recipients.map(recipient => [
+      recipient.user.username,
+      recipient.user.username,
+      recipient.status,
+      String(recipient.score),
+      String(recipient.completedProblems),
+      String(recipient.correctionProblems),
+    ]),
+  ]
+  const escape = (value: string) => `"${value.replace(/"/g, '""')}"`
+  return '\ufeff' + rows.map(row => row.map(escape).join(',')).join('\r\n') + '\r\n'
 }
 
 export async function setManualAssignmentProblemCompletion(userId: number, assignmentId: number, progressId: string, body: any) {

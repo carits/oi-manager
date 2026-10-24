@@ -73,7 +73,7 @@ export const ManualCompletionBodySchema = z.object({
 
 export const AssignmentValidationDataSchema = z.object({
   valid: z.boolean(),
-  issues: z.array(FieldIssueSchema),
+  issues: z.array(FieldIssueSchema.extend({ problemId: z.number().int().positive().optional(), problemIndex: z.number().int().nonnegative().optional() })),
 })
 
 export const CreateAssignmentBodySchema = z.object({

@@ -61,6 +61,24 @@ export const ProblemSelectionContracts = {
     body: ProblemSelectionBodySchema,
     data: z.object({ items: z.array(ResolvedProblemSelectionSchema) }),
   }),
+  readiness: defineApiEndpoint({
+    key: 'problem-selection.readiness',
+    method: 'POST',
+    scope: 'context',
+    body: z.object({
+      problemIds: z.array(z.number().int().positive()).min(1).max(100),
+      purpose: z.enum(['teaching', 'assignment']),
+    }),
+    data: z.object({
+      items: z.array(z.object({
+        problemId: z.number().int().positive(),
+        status: z.enum(['ready', 'pending', 'not_ready']),
+        reasonCodes: z.array(z.string()),
+        message: z.string(),
+        checkedAt: z.string().datetime(),
+      })),
+    }),
+  }),
 } as const
 
 export type ProblemSelectionItem = z.infer<typeof ProblemSelectionItemSchema>

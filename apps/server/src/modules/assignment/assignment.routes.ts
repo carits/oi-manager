@@ -13,6 +13,7 @@ import {
   createAssignment,
   getAssignment,
   getAssignmentProgress,
+  exportAssignmentProgressCsv,
   getAssignmentWorkspace,
   listAssignments,
   publishAssignment,
@@ -113,6 +114,17 @@ assignmentRouter.post('/assignments/:id/publish', asyncHandler(async (req: AuthR
 
 assignmentRouter.post('/assignments/:id/submit', asyncHandler(async (req: AuthRequest, res) => {
   try { return res.status(201).json({ success: true, data: await submitAssignmentSolution(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
+  catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/progress/export', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    if (req.query.format !== 'csv') return res.status(400).json({ success: false, code: 'EXPORT_FORMAT_INVALID', message: '仅支持 CSV 导出' })
+    const csv = await exportAssignmentProgressCsv(req.user!.userId, numericParam(req.params.id, '作业 ID'))
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="assignment-${req.params.id}-progress.csv"`)
+    return res.send(csv)
+  }
   catch (error) { return sendError(error, res) }
 }))
 
