@@ -69,7 +69,8 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
   const testdataCount = process.env.JUDGE_DATA_MODE === 'single_home_local'
     ? 1
     : await prisma.testdataFile.count({ where: { problemId: problem.id } })
-  if (!problem.judgeConfig?.trim() || testdataCount === 0) {
+  const legacyConfigMissing = process.env.JUDGE_DATA_MODE !== 'single_home_local' && !problem.judgeConfig?.trim()
+  if (legacyConfigMissing || testdataCount === 0) {
     throw new SubmissionCommandError(409, 'LOCAL_JUDGE_NOT_CONFIGURED', '该题尚未配置完整的本地评测配置和测试数据，请联系题目管理员')
   }
 
