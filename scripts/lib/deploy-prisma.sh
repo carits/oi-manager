@@ -21,5 +21,18 @@ deploy_prisma_backup() {
 deploy_prisma_migrate() {
   local schema="$DEPLOY_ROOT/apps/server/prisma/schema.prisma"; [[ -f "$schema" ]] || deploy_fail "找不到 Prisma Schema"
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then deploy_log "演练：prisma migrate status、migrate deploy、generate"; return; fi
-  ( set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a; cd "$DEPLOY_ROOT"; pnpm --filter server exec prisma migrate status --schema "$schema"; pnpm --filter server exec prisma migrate deploy --schema "$schema"; pnpm --filter server exec prisma generate --schema "$schema" )
+  (
+    set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a; cd "$DEPLOY_ROOT"
+    local status_output status_code
+    set +e
+    status_output="$(pnpm --filter server exec prisma migrate status --schema "$schema" 2>&1)"
+    status_code=$?
+    set -e
+    printf '%s\n' "$status_output"
+    if (( status_code != 0 )) && ! grep -q 'Following migration have not yet been applied' <<<"$status_output"; then
+      deploy_fail "Prisma 迁移状态检查失败"
+    fi
+    pnpm --filter server exec prisma migrate deploy --schema "$schema"
+    pnpm --filter server exec prisma generate --schema "$schema"
+  )
 }
