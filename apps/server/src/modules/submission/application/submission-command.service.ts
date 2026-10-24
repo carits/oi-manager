@@ -64,7 +64,11 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
     throw error
   })
   if (!problem) throw new SubmissionCommandError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-  const testdataCount = await prisma.testdataFile.count({ where: { problemId: problem.id } })
+  // With fixed-home Judge data, the main server intentionally has no
+  // TestdataFile bytes. The readiness check below validates the Judge home.
+  const testdataCount = process.env.JUDGE_DATA_MODE === 'single_home_local'
+    ? 1
+    : await prisma.testdataFile.count({ where: { problemId: problem.id } })
   if (!problem.judgeConfig?.trim() || testdataCount === 0) {
     throw new SubmissionCommandError(409, 'LOCAL_JUDGE_NOT_CONFIGURED', '该题尚未配置完整的本地评测配置和测试数据，请联系题目管理员')
   }
