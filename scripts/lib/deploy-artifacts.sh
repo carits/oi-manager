@@ -10,7 +10,7 @@ deploy_build_artifacts() {
   deploy_safe_remove_generated "$DEPLOY_ROOT/packages/shared/dist" "$DEPLOY_ROOT/packages/shared/dist"
   deploy_safe_remove_generated "$DEPLOY_ROOT/packages/judge-protocol/dist" "$DEPLOY_ROOT/packages/judge-protocol/dist"
   cd "$DEPLOY_ROOT"
-  pnpm install --frozen-lockfile --prefer-offline
+  pnpm install --frozen-lockfile --prefer-offline --allow-build @prisma/client --allow-build @prisma/engines --allow-build esbuild --allow-build prisma --allow-build unrs-resolver
   pnpm workspace:check
   pnpm --filter @oi-manager/contracts build
   pnpm --filter @oi-manager/shared build
