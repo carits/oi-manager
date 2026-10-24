@@ -1,3 +1,9 @@
+## 2026-10-24 — 单入口生产发布与产物清理
+
+- 新增 pnpm deploy:production，统一执行 PostgreSQL 迁移前备份、Prisma migrate deploy、Prisma Client 生成、Contracts/Shared/Judge/Server/Web 构建、API 蓝绿切换、Web 切换、健康验收和发布记录。
+- 新增 --dry-run 演练与 --cleanup 清理参数；旧代码和 Web 产物仅在新版本验收后清理，数据库备份由独立备份策略保留。
+- 统一 Web 使用 .next-current，实际 API 指针使用 /data/oi-manager/config/api-active-upstream，避免服务重启后读取旧产物。
+
 ---
 status: reference
 audience: development, operations

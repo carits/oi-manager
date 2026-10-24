@@ -272,3 +272,13 @@ CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘
 发布验收必须同时记录 Git 提交、发布目录、systemd 进程、Judge 注册会话、Home 分配和数据清单。重复发布不得留下旧进程；节点重启或会话变化会使旧任务证明失效。
 
 审计入口：`auditSingleHomeInventory`、`auditPhysicalDatasetSource`、`auditReleaseDataReconciliation`。这些审计只读，不会创建、补写或猜测题目数据。生产开启 enforce 前，应先完成所有运行题目的 Home 分配和节点源数据/副本就绪核验。
+
+## 单入口自动发布（2026-10）
+
+生产发布统一使用仓库根目录的 pnpm deploy:production。该入口以发布锁串行执行，并按“检查、备份、Prisma 迁移、客户端生成、构建、候选健康检查、API 蓝绿切换、Web 切换、服务验收、产物清理、发布记录”的顺序运行。
+
+演练使用 pnpm deploy:production:dry-run，不会写入数据库、重启服务、切换 Router 或删除产物。通过验收后才允许使用 pnpm deploy:production --cleanup 清理旧代码和 Web 构建；数据库迁移备份不由该清理动作删除。
+
+生产数据库只执行 prisma migrate deploy，禁止执行 prisma db push 和 prisma migrate dev。迁移前通过系统 PostgreSQL 生成 custom-format 备份，并使用 pg_restore --list 验证。备份、迁移、Prisma Client 生成或构建失败时不得切换流量；代码回滚不代表数据库回滚。
+
+每次发布使用 /opt/oi-manager/releases/main-提交号-时间 创建独立产物。API 实际活动指针固定为 /data/oi-manager/config/api-active-upstream，Web 只读取 .next-current。发布清单和状态写入 /var/lib/oi-manager-runtime/deployments。旧发布目录仅在所有 API、Web、Scheduler 和 Executor 槽位解除引用后清理，禁止直接删除发布根目录或数据库备份目录。
