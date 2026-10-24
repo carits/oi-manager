@@ -10,4 +10,4 @@ deploy_wait_readiness() {
   for _ in $(seq 1 60); do deploy_readiness "$url" "$expected" && return 0; sleep 1; done
   return 1
 }
-deploy_web_health() { curl --fail --silent --max-time 8 "$1/login" >/dev/null; }
+deploy_web_health() { local base="$1"; for _ in $(seq 1 30); do curl --fail --silent --max-time 8 "$base/login" >/dev/null && return 0; sleep 1; done; return 1; }
