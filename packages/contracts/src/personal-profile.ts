@@ -81,7 +81,24 @@ export const PersonalProfileOverviewSchema = z.object({
 export type PersonalProfileOverview = z.infer<typeof PersonalProfileOverviewSchema>
 
 
+export const PersonalProfilePrivacySchema = z.object({
+  profile: z.boolean(),
+  rating: z.boolean(),
+  practice: z.boolean(),
+  activity: z.boolean(),
+  contests: z.boolean(),
+  submissions: z.boolean(),
+}).strict()
+export type PersonalProfilePrivacy = z.infer<typeof PersonalProfilePrivacySchema>
+
 export const PersonalProfileContracts = {
+  privacy: defineApiEndpoint({
+    key: 'identity.personalProfilePrivacy',
+    method: 'PATCH',
+    scope: 'account',
+    data: PersonalProfilePrivacySchema,
+    body: PersonalProfilePrivacySchema,
+  }),
   overview: defineApiEndpoint({
     key: 'identity.personalProfileOverview',
     method: 'GET',

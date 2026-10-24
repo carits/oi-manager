@@ -7,7 +7,7 @@ import { Input, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { useAuth } from '../model/AuthProvider'
-import { updateAccountProfile, uploadAccountAvatar } from '../api/authApi'
+import { loadProfilePrivacy, updateAccountProfile, updateProfilePrivacy, uploadAccountAvatar } from '../api/authApi'
 import { getAssetUrl } from '@/lib/assets'
 import { useToast } from '@/components/ui/Toast'
 
@@ -17,6 +17,8 @@ export function ProfileEditor() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [privacySaving, setPrivacySaving] = useState(false)
+  const [privacy, setPrivacy] = useState({ profile: true, rating: true, practice: true, activity: true, contests: true, submissions: true })
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [form, setForm] = useState({
@@ -31,6 +33,9 @@ export function ProfileEditor() {
         email: user.email || '',
         phone: user.phone || '',
         bio: user.bio || ''
+      })
+      void loadProfilePrivacy().then(result => {
+        setPrivacy(result)
       })
       setLoading(false)
     }
@@ -175,6 +180,33 @@ export function ProfileEditor() {
           </Button>
         </div>
       </form>
+
+      <fieldset className={unifiedStyles.privacySettings}>
+        <legend>个人主页公开内容</legend>
+        <p className={unifiedStyles.privacyHint}>关闭后，其他访问者不会看到对应统计；本人仍可查看。</p>
+        {([
+          ['profile', '个人资料'],
+          ['rating', 'Rating 与比赛表现'],
+          ['practice', '练习统计'],
+          ['activity', '活动热力图'],
+          ['contests', '比赛记录'],
+          ['submissions', '提交记录'],
+        ] as const).map(([key, label]) => (
+          <label key={key} className={unifiedStyles.privacyItem}>
+            <input type="checkbox" checked={privacy[key]} onChange={event => setPrivacy(prev => ({ ...prev, [key]: event.target.checked }))} />
+            <span>{label}</span>
+          </label>
+        ))}
+        <Button variant="secondary" type="button" disabled={privacySaving} onClick={async () => {
+          setPrivacySaving(true)
+          const result = await updateProfilePrivacy(privacy)
+          if (result.ok) toast.success('公开设置已保存')
+          else toast.error(result.error.userMessage || '公开设置保存失败')
+          setPrivacySaving(false)
+        }}>
+          {privacySaving ? '保存中...' : '保存公开设置'}
+        </Button>
+      </fieldset>
     </div>
   )
 }

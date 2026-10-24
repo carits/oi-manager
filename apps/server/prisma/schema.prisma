@@ -2581,11 +2581,12 @@ model ProblemList {
 }
 
 model PersonalProfile {
-  userId    Int      @id
-  rating    Int      @default(1200)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
-  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           Int      @id
+  rating           Int      @default(1200)
+  privacySettings  Json     @default("{}")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now())
+  User             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([rating])
 }

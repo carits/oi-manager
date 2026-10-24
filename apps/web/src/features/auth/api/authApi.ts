@@ -81,3 +81,11 @@ export function changeAccountPassword(currentPassword: string, newPassword: stri
 export function revokeOtherSessions() {
   return accountClient.mutateContract(AuthContracts.revokeSessions, '/api/auth/sessions/revoke', {})
 }
+
+export function loadProfilePrivacy() {
+  return accountClient.queryContract(AuthContracts.profilePrivacy, '/api/auth/profile/privacy', { retry: false })
+}
+
+export function updateProfilePrivacy(input: EndpointBody<typeof AuthContracts.profilePrivacy>) {
+  return accountClient.mutateContract(AuthContracts.profilePrivacy, '/api/auth/profile/privacy', input)
+}

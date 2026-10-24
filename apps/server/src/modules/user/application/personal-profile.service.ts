@@ -3,6 +3,7 @@ import { UserApplicationError, userIdFromRoute, type UserActor } from './user.se
 
 const PUBLIC_CONTEST_SCOPES = ['public', 'platform']
 const PASSED_RESULTS = new Set(['AC', 'ACCEPTED', 'ACCEPT', 'PASSED', 'OK'])
+const DEFAULT_PRIVACY = { profile: true, rating: true, practice: true, activity: true, contests: true, submissions: true } as const
 
 function dayKey(value: Date) {
   return value.toISOString().slice(0, 10)
@@ -24,12 +25,14 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
   const isSelf = viewerId === userId
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, username: true, avatar: true, bio: true, status: true },
+    select: { id: true, username: true, avatar: true, bio: true, status: true, PersonalProfile: { select: { privacySettings: true } } },
   })
   if (!user || user.status !== 'active') {
     throw new UserApplicationError(404, '用户不存在', 'USER_NOT_FOUND')
   }
 
+  const privacy = { ...DEFAULT_PRIVACY, ...((user.PersonalProfile?.privacySettings as Record<string, unknown> | null) || {}) }
+  if (!isSelf && !privacy.profile) throw new UserApplicationError(404, '用户资料不可见', 'PROFILE_PRIVATE')
   const submissionWhere = {
     userId,
     workspaceScope: 'personal',
@@ -39,7 +42,7 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     userId,
     Pool: {
       status: 'active',
-      ...(isSelf ? {} : { scopeType: 'GLOBAL' as const }),
+      ...(isSelf || privacy.rating ? {} : { scopeType: 'GLOBAL' as const }),
     },
   }
 
@@ -162,38 +165,57 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     take: 8,
   })
 
+  const visiblePractice = isSelf || privacy.practice
+  const visibleActivity = isSelf || privacy.activity
+  const visibleContests = isSelf || privacy.contests
+  const visibleSubmissions = isSelf || privacy.submissions
   return {
     user: { id: user.id, username: user.username, avatar: user.avatar, bio: user.bio },
     viewer: { isSelf, visibility: isSelf ? 'private' as const : 'public' as const },
-    ratings,
-    practice: {
+    ratings: isSelf || privacy.rating ? ratings : [],
+    practice: visiblePractice ? {
       submissionCount,
       attemptedProblemCount: attemptedKeys.size,
       passedProblemCount: passedKeys.size,
       difficultyDistribution: [...difficultyCounts.entries()]
         .map(([difficulty, problemCount]) => ({ difficulty, problemCount }))
         .sort((left, right) => right.problemCount - left.problemCount),
-    },
-    activity: [...activity.entries()]
+    } : { submissionCount: 0, attemptedProblemCount: 0, passedProblemCount: 0, difficultyDistribution: [] },
+    activity: visibleActivity ? [...activity.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .slice(-180)
-      .map(([date, submissionCount]) => ({ date, submissionCount })),
-    recentContests: contestChanges.map(change => ({
+      .map(([date, submissionCount]) => ({ date, submissionCount })) : [],
+    recentContests: visibleContests ? contestChanges.map(change => ({
       id: change.Batch.Contest.id,
       title: change.Batch.Contest.title,
       endedAt: change.Batch.Contest.endAt,
       rank: change.rank,
       ratingDelta: change.appliedDelta,
       track: change.Batch.Pool.track,
-    })),
-    recentSubmissions: submissions.slice(0, 8).map(submission => ({
+    })) : [],
+    recentSubmissions: visibleSubmissions ? submissions.slice(0, 8).map(submission => ({
       id: submission.id,
       problemId: submission.problemId,
       platform: submission.oj,
       result: submission.CurrentJudgeRun?.result || null,
       score: submission.CurrentJudgeRun?.score ?? null,
       submittedAt: submission.createdAt,
-    })),
+    })) : [],
     checkedAt: new Date(),
   }
+}
+
+export async function getPersonalProfilePrivacy(userId: number) {
+  const profile = await prisma.personalProfile.findUnique({ where: { userId }, select: { privacySettings: true } })
+  return { ...DEFAULT_PRIVACY, ...((profile?.privacySettings as Record<string, unknown> | null) || {}) }
+}
+
+export async function updatePersonalProfilePrivacy(userId: number, settings: Record<string, boolean>) {
+  const privacySettings = { ...DEFAULT_PRIVACY, ...settings }
+  await prisma.personalProfile.upsert({
+    where: { userId },
+    create: { userId, privacySettings },
+    update: { privacySettings },
+  })
+  return privacySettings
 }

@@ -11,6 +11,7 @@ import {
   PasswordChangeSchema,
   ProfileUpdateSchema,
   RegisterRequestSchema,
+  PersonalProfilePrivacySchema,
 } from '@oi-manager/contracts'
 import { authenticate } from '../middleware/auth'
 import { getOrganizationBrandingContext } from '../modules/organization/application/organization-branding.service'
@@ -37,6 +38,7 @@ import {
 import { sendContractData, sendContractError } from '../lib/api-contract'
 import { AuthSecurityError, authBucketCount, clientNetwork, consumeCaptcha, enforceAuthRate, incrementAuthBucket, issueCaptcha, recoverAccountPassword } from '../modules/auth/auth-security.service'
 import { OrganizationRegistrationError, registerAccount, registrationOrganization } from '../modules/organization-join/organization-registration.service'
+import { getPersonalProfilePrivacy, updatePersonalProfilePrivacy } from '../modules/user/application/personal-profile.service'
 
 export const authRouter = Router()
 
@@ -281,6 +283,30 @@ authRouter.put('/profile', authenticate, async (req, res) => {
     if (sendContractError(error, res)) return
     logger.error('update_profile_error', error)
     res.status(500).json({ success: false, message: '服务器错误' })
+  }
+})
+
+authRouter.patch('/profile/privacy', authenticate, async (req, res) => {
+  const input = PersonalProfilePrivacySchema.safeParse(req.body || {})
+  if (!input.success) return res.status(400).json({ success: false, message: '隐私设置格式无效' })
+  try {
+    const settings = await updatePersonalProfilePrivacy((req as any).user.userId, input.data)
+    sendContractData(res, AuthContracts.profilePrivacy, settings)
+  } catch (error) {
+    if (sendContractError(error, res)) return
+    logger.error('profile_privacy_update_error', error)
+    res.status(500).json({ success: false, message: '隐私设置保存失败' })
+  }
+})
+
+authRouter.get('/profile/privacy', authenticate, async (req, res) => {
+  try {
+    const settings = await getPersonalProfilePrivacy((req as any).user.userId)
+    sendContractData(res, AuthContracts.profilePrivacy, settings)
+  } catch (error) {
+    if (sendContractError(error, res)) return
+    logger.error('profile_privacy_get_error', error)
+    res.status(500).json({ success: false, message: '隐私设置读取失败' })
   }
 })
 

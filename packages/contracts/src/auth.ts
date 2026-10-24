@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PersonalProfilePrivacySchema } from './personal-profile'
 import {
   AccountRoleSchema,
   OrganizationMembershipRoleSchema,
@@ -153,6 +154,10 @@ export const AuthContracts = {
   updateProfile: defineApiEndpoint({
     key: 'auth.profile.update', method: 'PUT', scope: 'account',
     data: AccountProfileSchema, body: ProfileUpdateSchema,
+  }),
+  profilePrivacy: defineApiEndpoint({
+    key: 'auth.profile.privacy', method: 'PATCH', scope: 'account',
+    data: PersonalProfilePrivacySchema, body: PersonalProfilePrivacySchema,
   }),
   uploadAvatar: defineApiEndpoint({
     key: 'auth.avatar.upload', method: 'POST', scope: 'account',
