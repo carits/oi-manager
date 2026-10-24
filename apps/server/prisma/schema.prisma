@@ -471,6 +471,24 @@ enum StandingSnapshotStatus {
   SUPERSEDED
 }
 
+enum ProblemContributorGrantPreset {
+  data_contributor
+  asset_contributor
+}
+
+enum ProblemContributorGrantStatus {
+  active
+  revoked
+  expired
+}
+
+enum ProblemJudgeProgramReviewStatus {
+  pending
+  approved
+  rejected
+  withdrawn
+}
+
 enum RatingBatchStatus {
   PENDING
   CALCULATING
@@ -1221,6 +1239,9 @@ model Problem {
   SolutionProfiles                   ProblemSolutionProfile[]
   DataProducts                       DataProduct[]
   TestSetQualityIncidents            TestSetQualityIncident[]
+  ContributorGrants                  ProblemContributorGrant[]
+  ContributorGrantAuditLogs          ProblemContributorGrantAuditLog[]
+  JudgeProgramReviews                ProblemJudgeProgramReview[]
   TrainingSessionProblem             TrainingSessionProblem[]
   AssignmentProblem                  AssignmentProblem[]
   Owner                              User                                 @relation("ProblemOwner", fields: [ownerId], references: [id])
@@ -1283,6 +1304,7 @@ model ProblemJudgeProgram {
   FixtureSets      ProblemJudgeProgramFixtureSet[]
   VerificationJobs ProblemJudgeProgramVerificationJob[]
   AuditLogs        ProblemJudgeProgramAuditLog[]
+  Reviews          ProblemJudgeProgramReview[]
 
   @@unique([problemId, kind, name])
   @@index([problemId, kind, status])
@@ -1318,6 +1340,7 @@ model ProblemJudgeProgramVersion {
   FixtureSet       ProblemJudgeProgramFixtureSet?       @relation("ProgramVersionFixtureSet", fields: [fixtureSetId], references: [id], onDelete: SetNull)
   VerificationJobs ProblemJudgeProgramVerificationJob[]
   AuditLogs        ProblemJudgeProgramAuditLog[]
+  Reviews          ProblemJudgeProgramReview[]
 
   @@unique([programId, versionNumber])
   @@index([problemId, createdAt])
@@ -2773,6 +2796,8 @@ model Organization {
   DataPurchases            DataPurchase[]
   DataEntitlements         DataEntitlement[]
   LearnerCoachAssignments  OrganizationLearnerCoachAssignment[]
+  ContributorGrantAttributions   ProblemContributorGrant[]             @relation("ContributorGrantAttributionOrganization")
+  JudgeProgramReviewAttributions ProblemJudgeProgramReview[]           @relation("JudgeProgramReviewAttributionOrganization")
 
   @@index([type, status])
 }
@@ -4910,6 +4935,13 @@ model User {
   DiscoveredQualityIncidents               TestSetQualityIncident[]          @relation("QualityIncidentDiscoverer")
   ConfirmedQualityIncidents                TestSetQualityIncident[]          @relation("QualityIncidentConfirmer")
   ResolvedQualityIncidents                 TestSetQualityIncident[]          @relation("QualityIncidentResolver")
+  ProblemContributorGrants                 ProblemContributorGrant[]            @relation("ProblemContributorTarget")
+  GrantedProblemContributorGrants          ProblemContributorGrant[]            @relation("ProblemContributorGrantor")
+  RevokedProblemContributorGrants          ProblemContributorGrant[]            @relation("ProblemContributorRevoker")
+  ProblemContributorGrantAuditLogs         ProblemContributorGrantAuditLog[]    @relation("ProblemContributorGrantAuditor")
+  ProblemContributorTargetAudits           ProblemContributorGrantAuditLog[]    @relation("ProblemContributorTargetAudit")
+  RequestedJudgeProgramReviews             ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewRequester")
+  ReviewedJudgeProgramReviews              ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewReviewer")
 
   @@index([createdAt])
   @@index([role])
@@ -5501,6 +5533,82 @@ model BlogFeature {
 
   @@index([status, createdAt])
   @@index([postId, status])
+}
+
+model ProblemContributorGrant {
+  id                       Int                              @id @default(autoincrement())
+  problemId                Int
+  userId                   Int
+  preset                   ProblemContributorGrantPreset
+  status                   ProblemContributorGrantStatus    @default(active)
+  attributionOrganizationId Int?
+  grantedBy                Int
+  grantedAt                DateTime                         @default(now())
+  expiresAt                DateTime?
+  revokedBy                Int?
+  revokedAt                DateTime?
+  revokeReason             String?
+  note                     String?
+  revision                 Int                              @default(1)
+  createdAt                DateTime                         @default(now())
+  updatedAt                DateTime                         @updatedAt
+  Problem                  Problem                          @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  User                     User                             @relation("ProblemContributorTarget", fields: [userId], references: [id], onDelete: Restrict)
+  GrantedByUser            User                             @relation("ProblemContributorGrantor", fields: [grantedBy], references: [id], onDelete: Restrict)
+  RevokedByUser            User?                            @relation("ProblemContributorRevoker", fields: [revokedBy], references: [id], onDelete: SetNull)
+  AttributionOrganization  Organization?                    @relation("ContributorGrantAttributionOrganization", fields: [attributionOrganizationId], references: [id], onDelete: Restrict)
+  AuditLogs                ProblemContributorGrantAuditLog[]
+
+  @@unique([problemId, userId])
+  @@index([userId, status, expiresAt])
+  @@index([problemId, status])
+  @@index([attributionOrganizationId])
+}
+
+model ProblemContributorGrantAuditLog {
+  id             Int                        @id @default(autoincrement())
+  grantId        Int
+  problemId      Int
+  targetUserId   Int
+  actorUserId    Int
+  action         String
+  beforeSnapshot Json?
+  afterSnapshot  Json?
+  reason         String?
+  createdAt      DateTime                   @default(now())
+  Grant          ProblemContributorGrant    @relation(fields: [grantId], references: [id], onDelete: Restrict)
+  Problem        Problem                   @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  TargetUser     User                       @relation("ProblemContributorTargetAudit", fields: [targetUserId], references: [id], onDelete: Restrict)
+  Actor          User                       @relation("ProblemContributorGrantAuditor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([grantId, createdAt])
+  @@index([problemId, createdAt])
+  @@index([targetUserId, createdAt])
+}
+
+model ProblemJudgeProgramReview {
+  id                        Int                              @id @default(autoincrement())
+  problemId                 Int
+  programId                 Int
+  versionId                Int
+  requestedBy               Int
+  attributionOrganizationId Int?
+  status                    ProblemJudgeProgramReviewStatus   @default(pending)
+  reviewerId                Int?
+  reviewNote                String?
+  createdAt                 DateTime                         @default(now())
+  reviewedAt                DateTime?
+  Problem                  Problem                          @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Program                  ProblemJudgeProgram              @relation(fields: [programId], references: [id], onDelete: Restrict)
+  Version                  ProblemJudgeProgramVersion       @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  Requester                User                             @relation("JudgeProgramReviewRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  Reviewer                 User?                            @relation("JudgeProgramReviewReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  AttributionOrganization  Organization?                    @relation("JudgeProgramReviewAttributionOrganization", fields: [attributionOrganizationId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId])
+  @@index([problemId, status, createdAt])
+  @@index([requestedBy, status])
+  @@index([attributionOrganizationId])
 }
 
 /// Offline-only audit map for the numeric resource ID hard cut. Runtime routes

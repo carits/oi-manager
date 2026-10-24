@@ -1,0 +1,57 @@
+import { z } from 'zod'
+import { DateTimeWireSchema, defineApiEndpoint } from './http'
+
+export const ProblemContributorPresetSchema = z.enum(['data_contributor', 'asset_contributor'])
+export const ProblemContributorGrantSchema = z.object({
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  userId: z.number().int().positive(),
+  preset: ProblemContributorPresetSchema,
+  status: z.enum(['active', 'revoked', 'expired']),
+  attributionOrganizationId: z.number().int().positive().nullable(),
+  grantedBy: z.number().int().positive(),
+  grantedAt: DateTimeWireSchema,
+  expiresAt: DateTimeWireSchema.nullable(),
+  revision: z.number().int().positive(),
+  note: z.string().nullable().optional(),
+})
+export const ProblemContributorGrantInputSchema = z.object({
+  targetUserId: z.number().int().positive(),
+  preset: ProblemContributorPresetSchema,
+  attributionOrganizationId: z.number().int().positive().nullable().optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  note: z.string().max(1000).nullable().optional(),
+})
+export const ProblemContributorGrantUpdateSchema = z.object({
+  revision: z.number().int().positive(),
+  preset: ProblemContributorPresetSchema.optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  note: z.string().max(1000).nullable().optional(),
+})
+export const ProblemContributorGrantRevokeSchema = z.object({
+  revision: z.number().int().positive(),
+  reason: z.string().min(2).max(1000),
+})
+export const ProblemJudgeProgramReviewSchema = z.object({
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  programId: z.number().int().positive(),
+  versionId: z.number().int().positive(),
+  requestedBy: z.number().int().positive(),
+  status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']),
+  reviewerId: z.number().int().positive().nullable(),
+  reviewNote: z.string().nullable(),
+  createdAt: DateTimeWireSchema,
+  reviewedAt: DateTimeWireSchema.nullable(),
+})
+
+export const ProblemContributorContracts = {
+  listMine: defineApiEndpoint({ key: 'problem.contributor-grants.mine', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
+  list: defineApiEndpoint({ key: 'problem.contributor-grants.list', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
+  create: defineApiEndpoint({ key: 'problem.contributor-grants.create', method: 'POST', scope: 'context', body: ProblemContributorGrantInputSchema, data: ProblemContributorGrantSchema }),
+  update: defineApiEndpoint({ key: 'problem.contributor-grants.update', method: 'PATCH', scope: 'context', body: ProblemContributorGrantUpdateSchema, data: ProblemContributorGrantSchema }),
+  revoke: defineApiEndpoint({ key: 'problem.contributor-grants.revoke', method: 'POST', scope: 'context', body: ProblemContributorGrantRevokeSchema, data: ProblemContributorGrantSchema }),
+  listReviews: defineApiEndpoint({ key: 'problem.judge-program-reviews.list', method: 'GET', scope: 'context', data: z.array(ProblemJudgeProgramReviewSchema) }),
+  submitReview: defineApiEndpoint({ key: 'problem.judge-program-reviews.submit', method: 'POST', scope: 'context', body: z.object({}), data: ProblemJudgeProgramReviewSchema }),
+  decideReview: defineApiEndpoint({ key: 'problem.judge-program-reviews.decide', method: 'POST', scope: 'context', body: z.object({ note: z.string().min(2).max(4000) }), data: ProblemJudgeProgramReviewSchema }),
+}

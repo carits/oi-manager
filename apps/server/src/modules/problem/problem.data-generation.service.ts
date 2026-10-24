@@ -76,6 +76,16 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   const readiness = contribution ? await requireContributionReady(input.user, String(input.problemId)) : null
   const problem = readiness?.problem || await requireProgramProblem(input.user, String(input.problemId))
   const manager = canModifyProblem(input.user, problem)
+  const grantedOrganizationId = readiness?.grant?.attributionOrganizationId ?? null
+  const requestedOrganizationId = input.body?.contributionOrganizationId == null || input.body?.contributionOrganizationId === ''
+    ? null
+    : Number(input.body.contributionOrganizationId)
+  if (contribution && grantedOrganizationId !== null && requestedOrganizationId !== null && requestedOrganizationId !== grantedOrganizationId) {
+    fail(409, 'CONTRIBUTION_ORGANIZATION_CONFLICT', '贡献归因组织必须使用服务端授权中的组织')
+  }
+  const contributionOrganizationId = contribution
+    ? (grantedOrganizationId ?? (manager ? requestedOrganizationId : null))
+    : null
   const sourceMode = input.body?.sourceMode === 'input' ? 'input' : 'generator'
   let cases = normalizeCases({ ...input.body, sourceMode, contribution })
   if (contribution && cases.length > (sourceMode === 'input' ? 1 : 8)) fail(400, 'CONTRIBUTION_CASE_LIMIT', '普通贡献每次最多提交 1 个直接数据或 8 个生成参数')
@@ -127,7 +137,7 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
       problemId: problem.id, createdBy: String(input.user.userId), baseTestSetGraphHash: evolving.graphHash,
       baseTestSetFencingToken: evolving.fencingToken, expectedEvolvingFence: evolving.fencingToken, generatorVersionId: generator?.version.id == null ? null : String(generator.version.id),
       standardVersionId: String(standard.version.id), validatorVersionId: String(validator.version.id), config,
-      contribution, contributionOrganizationId: contribution ? (input.body?.contributionOrganizationId ? Number(input.body.contributionOrganizationId) : null) : null,
+      contribution, contributionOrganizationId,
       targetRole: manager && input.body?.targetRole === 'official' ? 'official' : 'hack_gate', reservedCredits,
     } })
     await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId: job.id, problemId: String(problem.id), orderIndex, name: item.name, args: item.args, seed: item.seed })) })

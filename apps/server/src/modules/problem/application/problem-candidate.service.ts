@@ -1,27 +1,32 @@
 import crypto from 'node:crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
-import { canModifyProblem, canViewProblem } from '../problem.access'
+import { canModifyProblem } from '../problem.access'
+import { ProblemContributorAccessError, resolveProblemContributorAccess } from '../problem-contributor-access'
 import { createDataGenerationJob } from '../problem.data-generation.service'
 import { EVALUATION_LIMITS } from '../problem.evaluation-budget.service'
 import { ACTIVE_CANDIDATE_STATUSES } from '../problem.testcase-candidate.service'
 import { resolveContributionContext } from '../problem.contribution-readiness.service'
 import { resolveSubtaskReadiness } from '../problem.subtask-readiness.service'
 import { emergencyPublishCandidate, previewCandidateSelection } from '../problem.candidate-selector.service'
-import { resolveContributionOrganization } from '../../contribution/application/contribution.service'
 
 export class ProblemCandidateError extends Error { constructor(public statusCode: number, public code: string, message: string) { super(message) } }
 function fail(status: number, code: string, message: string): never { throw new ProblemCandidateError(status, code, message) }
 async function problemFor(user: JwtPayload, problemId: string, manager = false) {
-  const problem = await prisma.problem.findUnique({ where: { id: Number(problemId) } }), canManage = Boolean(problem && canModifyProblem(user, problem))
-  if (!problem || (manager ? !canManage : !canManage && (problem.status !== 'published' || !canViewProblem(user, problem)))) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或无权访问')
-  return problem
+  try {
+    const access = await resolveProblemContributorAccess(user, problemId)
+    if (manager && !access.manager) fail(403, 'PROBLEM_MANAGER_REQUIRED', '仅题目管理者可以执行此操作')
+    return access.problem
+  } catch (error) {
+    if (error instanceof ProblemContributorAccessError) fail(error.statusCode, error.code, error.message)
+    throw error
+  }
 }
 
 export async function contributeCandidateData(user: JwtPayload, problemId: string, body: any) {
   await problemFor(user, problemId); const inputData = String(body?.inputData || '')
   if (!inputData.trim() || Buffer.byteLength(inputData) > EVALUATION_LIMITS.maxCandidateBytes) fail(413, 'CANDIDATE_DATA_TOO_LARGE', '候选数据为空或超过 16 MiB')
-  const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
+  const contributionOrganizationId = body?.contributionOrganizationId ?? null
   const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'input', cases: [{ name: String(body?.name || 'candidate').slice(0, 80), inputData }] } })
   return { jobId: String(job.id), status: job.status }
 }
@@ -34,7 +39,7 @@ export async function contributeCandidateGenerator(user: JwtPayload, problemId: 
   if (ids.some((id: string) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(id)) || new Set(ids).size !== ids.length) fail(400, 'GENERATOR_MANIFEST_INVALID', 'Generator Profile ID 无效或重复')
   const profiles = manifest.profiles.slice(0, 8).map((item: any) => ({ name: String(item.id).slice(0, 80), profile: String(item.id), params: item?.params && typeof item.params === 'object' && !Array.isArray(item.params) ? item.params : {}, args: [] }))
   const normalizedManifest = { apiVersion: 'oj.generator/v1', protocol: 'oj.generator/v1', language, entry: expectedEntry, parameterSchema: manifest?.parameterSchema && typeof manifest.parameterSchema === 'object' && !Array.isArray(manifest.parameterSchema) ? manifest.parameterSchema : {}, profiles: manifest.profiles.map((item: any) => ({ id: String(item.id), label: String(item.label || item.id).slice(0, 80), params: item?.params && typeof item.params === 'object' && !Array.isArray(item.params) ? item.params : {} })) }
-  const contributionOrganizationId = await resolveContributionOrganization(Number(user.userId), body?.contributionOrganizationId)
+  const contributionOrganizationId = body?.contributionOrganizationId ?? null
   const job = await createDataGenerationJob({ user, problemId: Number(problemId), body: { requestId: body?.requestId, contribution: true, contributionOrganizationId, sourceMode: 'generator', generatorSource: source, generatorLanguage: language, generatorManifest: normalizedManifest, cases: profiles } })
   return { jobId: String(job.id), status: job.status }
 }

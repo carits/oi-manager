@@ -4,6 +4,7 @@ import { testSetSlotAbsolutePath } from './problem.testset-slot.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canModifyProblem, canViewProblem } from './problem.access'
+import { resolveProblemContributorAccess } from './problem-contributor-access'
 import { parseJudgeConfig, resolveJudgeMode } from './problem.hack.service'
 import { parseSubtaskIds, resolveCorpusMode } from './problem.oi-candidate-policy'
 import { resolveSubtaskReadiness } from './problem.subtask-readiness.service'
@@ -85,7 +86,9 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
     select: { slot: true, judgeConfig: true, materializedPath: true },
   })
   if (!problem) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  const access = await resolveProblemContributorAccess(user, problemId)
   const canManage = canModifyProblem(user, problem)
+  const explicitGrant = Boolean(access.grant && ['data_contributor', 'asset_contributor'].includes(access.grant.preset))
   const canAccess = canManage || (problem.status === 'published' && canViewProblem(user, problem))
   if (!canAccess) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在或当前身份不能贡献数据')
 
@@ -125,7 +128,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
         : validatorBase
 
   const blockers: Array<{ code: string; message: string }> = []
-  if (!canManage && !problem.dataContributionEnabled) blockers.push({ code: 'CONTRIBUTION_DISABLED', message: '当前题目未开启数据贡献' })
+  if (!canManage && !explicitGrant && !problem.dataContributionEnabled) blockers.push({ code: 'CONTRIBUTION_DISABLED', message: '当前题目未开启数据贡献' })
   if (!selectedSlot || !judgeConfig.trim()) blockers.push({ code: 'TESTDATA_NOT_READY', message: '当前题目尚未配置可用评测数据' })
   if (!checkerReady) blockers.push({ code: 'CHECKER_NOT_READY', message: '当前题目的答案检查程序不可用' })
   if (!canManage && problem.status !== 'published') blockers.push({ code: 'CONTRIBUTION_NOT_AVAILABLE', message: '当前题目尚未发布，暂不能贡献数据' })
@@ -146,6 +149,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   return {
     problem,
     canManage,
+    grant: access.grant,
     mode,
     standardProgram,
     validatorProgram,
