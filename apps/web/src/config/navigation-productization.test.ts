@@ -24,7 +24,7 @@ describe('human navigation productization', () => {
       expect.objectContaining({ label: '学校管理', href: 'management?tab=applications' }),
     ]))
     const management = fs.readFileSync(new URL('../components/organization-pages/teacher/management/page.tsx', import.meta.url), 'utf8')
-    expect(management).toContain("label: '教师与权限'")
+    expect(management).toContain("label: terms.coach + '与权限'")
     expect(management).toContain("activeTab === 'teachers' && isManager")
     expect(management).toContain('<TeachersManagementContent />')
   })

@@ -718,4 +718,6 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/oj-fetcher/settings` | 读取 OJ 抓取配置（需平台管理权限） |
 
 
-组织工作台通过组织范围的 Inbox 接口返回待办任务、真实计数和操作深链，前端不应把截断列表当作总量。负责人交接使用提议、接受、拒绝接口。
+组织工作台通过组织范围的 Inbox 接口返回待办任务、真实计数和操作深链，前端不应把截断列表当作总量。负责人交接使用提议、接受、拒绝接口。\n\n## 组织资料接口
+
+组织资料接口返回 organizationType、公共资料和判别联合 profile。profile.type=school 返回学校类型、办学性质和学制；training_institution 返回培训方向；coach_studio 返回工作室方向。公告统一读写 Organization.announcement，联系方式继续按权限脱敏。\n

@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/Toast'
 import { getOrganizationBranding, updateOrganizationBranding, type OrganizationBrandingScope } from '../api/organizationBrandingApi'
 import styles from './OrganizationBrandingSettings.module.css'
 import { OrganizationBrandingFields } from './OrganizationBrandingFields'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 
 export function OrganizationBrandingSettings({ organizationId, scope = 'organization' }: { organizationId: number; scope?: OrganizationBrandingScope }) {
   const toast = useToast()
@@ -23,11 +24,12 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
   const [shareUrl, setShareUrl] = useState('')
   const [slugError, setSlugError] = useState('')
   const [error, setError] = useState('')
+  const terms = getOrganizationTerms(branding?.organizationType)
   const [saving, setSaving] = useState(false)
   const load = async () => {
     setError('')
     try { const next = await getOrganizationBranding(organizationId, scope); setBranding(next); setSlugDraft(next.slug) }
-    catch { setError('学校品牌加载失败，请重试') }
+    catch { setError('组织品牌加载失败，请重试') }
   }
   useEffect(() => { void load() }, [organizationId, scope])
   useEffect(() => { setShareUrl('') }, [organizationId, scope, branding?.slug])
@@ -48,12 +50,12 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
       expectedVersion: branding.version,
     }, scope)
     setSaving(false)
-    if (!result.ok) return toast.error(result.error.userMessage || '学校品牌更新失败，请刷新后重试')
+    if (!result.ok) return toast.error(result.error.userMessage || '组织品牌更新失败，请刷新后重试')
     setBranding(result.data)
     setAvatarFileId(null)
     setLogoFileId(null)
     setBannerFileId(null)
-    toast.success('学校品牌已更新')
+    toast.success('组织品牌已更新')
   }
 
   const saveSlug = async () => {
@@ -74,28 +76,28 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
     } finally { setSaving(false) }
   }
   if (error) return <div role="alert"><p>{error}</p><Button variant="secondary" onClick={() => void load()}>重新加载</Button></div>
-  if (!branding) return <p role="status">正在加载学校品牌…</p>
+  if (!branding) return <p role="status">正在加载组织品牌…</p>
   return <section>
-    <h2>学校品牌与专属入口</h2>
+    <h2>{terms.organization}品牌与专属入口</h2>
     <div className={styles.slugEditor}>
       <div className={styles.shareActions}>
-        <p className={styles.slugLink}>学校入口：<Link href={'/' + branding.slug}>/{branding.slug}</Link></p>
+        <p className={styles.slugLink}>组织专属入口：<Link href={'/' + branding.slug}>/{branding.slug}</Link></p>
         <Button variant="secondary" onClick={share} disabled={saving}>分享</Button>
       </div>
-      <label htmlFor="school-share-slug">修改分享地址后缀</label>
-      <Input id="school-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
-        aria-describedby="school-share-slug-help" aria-invalid={Boolean(slugError)}
+      <label htmlFor="organization-share-slug">修改{terms.organization}专属入口后缀</label>
+      <Input id="organization-share-slug" value={slugDraft} maxLength={48} autoComplete="off"
+        aria-describedby="organization-share-slug-help" aria-invalid={Boolean(slugError)}
         onChange={event => { setSlugDraft(event.target.value.toLowerCase()); setSlugError('') }} />
-      <p id="school-share-slug-help">地址直接位于网站根路径；可使用小写英文字母、数字和连字符。修改后旧链接立即失效。</p>
+      <p id="organization-share-slug-help">地址直接位于网站根路径；可使用小写英文字母、数字和连字符。修改后旧链接立即失效。</p>
       {slugError && <p role="alert">{slugError}</p>}
       <div><Button variant="secondary" onClick={() => void saveSlug()} loading={saving}
         disabled={slugDraft.trim() === branding.slug || !slugDraft.trim()}>保存分享地址</Button></div>
     </div>
-    <DetailDialog isOpen={Boolean(shareUrl)} onClose={() => setShareUrl('')} title="分享学校入口" size="md"
+    <DetailDialog isOpen={Boolean(shareUrl)} onClose={() => setShareUrl('')} title="分享组织入口" size="md"
       description="按当前访问地址生成链接；更换域名后，重新点击分享即可。"
       footer={<><Button variant="secondary" onClick={() => setShareUrl('')}>关闭</Button><Button onClick={() => void copyShare()}>复制链接</Button></>}>
-      <label htmlFor="school-entry-share-link">分享链接</label>
-      <Input id="school-entry-share-link" value={shareUrl} readOnly onFocus={event => event.currentTarget.select()} />
+      <label htmlFor="organization-entry-share-link">分享链接</label>
+      <Input id="organization-entry-share-link" value={shareUrl} readOnly onFocus={event => event.currentTarget.select()} />
     </DetailDialog>
     <OrganizationBrandingFields
       avatarFileId={avatarFileId} logoFileId={logoFileId} bannerFileId={bannerFileId}

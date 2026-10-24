@@ -68,7 +68,7 @@ export default function CampusManagementPage() {
   if (activeTab === 'students') return <PageFrame><StudentsManagementContent /></PageFrame>
 
   const items = [
-    ...(isManager ? [{ value: 'teachers', label: '教师与权限' }] : []),
+     ...(isManager ? [{ value: 'teachers', label: terms.coach + '与权限' }] : []),
     { value: 'applications', label: '加入申请', count: pending.applications },
     { value: 'invitations', label: '成员邀请', count: pending.invitations },
     ...(isManager ? [{ value: 'settings', label: '加入设置' }, { value: 'branding', label: terms.organization + '品牌' }] : []),

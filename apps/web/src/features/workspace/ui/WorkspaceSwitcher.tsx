@@ -18,6 +18,7 @@ import styles from './WorkspaceSwitcher.module.css'
 import { useNavigationGuard } from '@/components/navigation/UnsavedChangesProvider'
 import { resolveNavigationContext } from '@/lib/navigationContext'
 import { accountContextMatches } from '@/lib/applicationShell'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 
 const emptyWorkspaces: WorkspaceSummary[] = []
 
@@ -171,8 +172,9 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
     })
   }
   if (isGlobalAdmin) return null
-  const title = !contextReady ? '确认工作区…' : currentOrganization ? user?.organizationName || '当前学校' : '个人空间'
-  const subtitle = !contextReady ? '' : currentOrganization ? workspaceRoleLabel(user?.organizationRole) : username
+  const organizationTerms = getOrganizationTerms(user?.organizationType)
+  const title = !contextReady ? '确认工作区…' : currentOrganization ? user?.organizationName || `当前${organizationTerms.organization}` : '个人空间'
+  const subtitle = !contextReady ? '' : currentOrganization ? workspaceRoleLabel(user?.organizationRole, user?.organizationType) : username
   return <div className={styles.root} ref={rootRef} data-compact={compact || undefined}>
     <Button variant="ghost" className={styles.trigger} type="button" data-workspace-trigger onClick={() => { if (open) closeSwitcher(); else void openSwitcher() }} onKeyDown={handleTriggerKeyDown}
       aria-expanded={open} aria-controls={popoverId} aria-label={`切换工作区，当前${title}${subtitle ? `，${subtitle}` : ''}`} title={compact ? `${title}${subtitle ? ` · ${subtitle}` : ''}` : undefined}>
@@ -181,7 +183,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
     </Button>
     {open && typeof document !== 'undefined' && createPortal(<section ref={popoverRef} id={popoverId} className={styles.menu} data-sidebar-portal="workspace" role="region" aria-labelledby={titleId} tabIndex={-1} onKeyDown={handlePopoverKeyDown}>
       <header><strong id={titleId}>切换工作区</strong></header>
-      {shouldSearch && <label className={styles.search}><Search size={16} aria-hidden="true" /><Input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索学校或个人空间" aria-label="搜索工作区" /></label>}
+      {shouldSearch && <label className={styles.search}><Search size={16} aria-hidden="true" /><Input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索组织或个人空间" aria-label="搜索工作区" /></label>}
       <div className={styles.list}>
         {loading && <p className={styles.empty} role="status">正在加载工作区列表…</p>}
         {loadError && <div className={styles.empty} role="alert"><p>工作区列表加载失败，当前身份不会改变。{loadError}</p><Button size="sm" variant="outline" type="button" onClick={() => void directory.retry()}>重新加载</Button></div>}
@@ -201,7 +203,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
           catch (error) { toast.error(publicErrorMessage(error, '个人空间暂时无法进入，请重试')); return false }
           finally { setSwitchingKey(current => current === 'personal' ? null : current) }
         } })
-      }}><Plus size={17} /><span>加入或创建学校</span></Button></div>
+      }}><Plus size={17} /><span>加入或创建组织</span></Button></div>
     </section>, document.body)}
   </div>
 }

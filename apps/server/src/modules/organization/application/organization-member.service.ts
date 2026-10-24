@@ -82,47 +82,63 @@ export async function getCampus(actor: OrganizationActor) {
   const organizationId = numericId(actor.organizationId, '组织')
   const school = await schoolFor(actor.organizationId)
   const organization = await organizationProfileFor(actor.organizationId)
+  if (!organization) notFound('未找到组织资料')
+  if (!isOrganizationV3Enabled(organization.type, organization.id)) notFound('未找到组织资料')
+  const canViewContact = actor.capabilities.has('organization.settings')
+  const principal = school?.currentPrincipalMembershipId
+    ? await prisma.organizationTeacherProfile.findUnique({
+        where: { membershipId: school.currentPrincipalMembershipId },
+        select: { name: true, title: true },
+      })
+    : await prisma.organizationMembership.findFirst({
+        where: { organizationId, memberRole: 'organization_admin', status: 'active' },
+        orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+        include: { TeacherProfile: { select: { name: true, title: true } } },
+      }).then(item => item?.TeacherProfile || null)
   if (school) {
-    const principal = school.currentPrincipalMembershipId
-      ? await prisma.organizationTeacherProfile.findUnique({ where: { membershipId: school.currentPrincipalMembershipId }, select: { name: true, title: true } })
-      : null
-    const canViewContact = actor.capabilities.has('organization.settings')
     return {
-      ...school,
-      joinPolicy: organization?.joinPolicy || 'invite_only',
-      principal,
+      id: organization.id,
+      organizationType: 'school' as const,
+      name: school.name,
+      shortName: school.shortName,
+      description: school.description,
+      announcement: organization.announcement,
+      region: school.region,
+      contactPerson: school.contactPerson,
       contactPhone: canViewContact ? school.contactPhone : maskContact(school.contactPhone),
       contactEmail: canViewContact ? school.contactEmail : maskEmail(school.contactEmail),
       contactMasked: !canViewContact,
+      status: school.status,
+      joinPolicy: organization.joinPolicy || 'invite_only',
+      owner: principal,
+      profile: {
+        type: 'school' as const,
+        schoolType: school.schoolType,
+        schoolNature: school.schoolNature,
+        educationSystem: school.educationSystem,
+        educationSystemDetail: normalizeEducationSystemDetail(school.educationSystemDetail) || null,
+      },
     }
   }
-  if (!organization) notFound('未找到组织资料')
-  if (!isOrganizationV3Enabled(organization.type, organization.id)) notFound('未找到组织资料')
   const profile = organization.type === 'training_institution' ? organization.InstitutionProfile : organization.CoachStudioProfile
-  const principalMembership = await prisma.organizationMembership.findFirst({
-    where: { organizationId, memberRole: 'organization_admin', status: 'active' },
-    orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
-    include: { TeacherProfile: { select: { name: true, title: true } } },
-  })
-  const canViewContact = actor.capabilities.has('organization.settings')
   return {
     id: organization.id,
+    organizationType: organization.type as 'training_institution' | 'coach_studio',
     name: organization.name,
     shortName: profile?.shortName || null,
     description: organization.description,
-    announcement: null,
+    announcement: organization.announcement,
     region: profile && 'region' in profile ? profile.region : null,
-    schoolType: null,
-    schoolNature: null,
-    educationSystem: null,
-    educationSystemDetail: null,
     contactPerson: profile?.contactPerson || null,
     contactPhone: canViewContact ? profile?.contactPhone || null : maskContact(profile?.contactPhone || null),
     contactEmail: canViewContact ? profile?.contactEmail || null : maskEmail(profile?.contactEmail || null),
     contactMasked: !canViewContact,
     status: organization.status,
     joinPolicy: organization.joinPolicy || 'invite_only',
-    principal: principalMembership?.TeacherProfile ? { name: principalMembership.TeacherProfile.name, title: principalMembership.TeacherProfile.title } : null,
+    owner: principal,
+    profile: organization.type === 'training_institution'
+      ? { type: 'training_institution' as const, educationFocus: organization.InstitutionProfile?.educationFocus || null }
+      : { type: 'coach_studio' as const, focus: organization.CoachStudioProfile?.focus || null },
   }
 }
 
@@ -153,12 +169,12 @@ export async function updateCampus(actor: OrganizationActor, body: any) {
       await tx.organization.update({ where: { id: organizationId }, data: { name, description: text('description') } })
       if (organization.type === 'training_institution') {
         await tx.organizationInstitutionProfile.update({ where: { organizationId }, data: {
-          shortName: text('shortName'), region: text('region'), contactPerson: text('contactPerson'),
+          shortName: text('shortName'), region: text('region'), educationFocus: text('educationFocus'), contactPerson: text('contactPerson'),
           contactPhone: text('contactPhone'), contactEmail: text('contactEmail'),
         } })
       } else if (organization.type === 'coach_studio') {
         await tx.organizationCoachStudioProfile.update({ where: { organizationId }, data: {
-          shortName: text('shortName'), contactPerson: text('contactPerson'),
+          shortName: text('shortName'), focus: text('focus'), contactPerson: text('contactPerson'),
           contactPhone: text('contactPhone'), contactEmail: text('contactEmail'),
         } })
       }
@@ -167,9 +183,12 @@ export async function updateCampus(actor: OrganizationActor, body: any) {
 }
 
 export async function updateCampusAnnouncement(actor: OrganizationActor, announcement: unknown) {
-  const school = await schoolFor(actor.organizationId)
-  if (!school) throw new OrganizationMemberError(422, '当前组织类型暂不支持公告', 'ORGANIZATION_ANNOUNCEMENT_UNSUPPORTED')
-  await prisma.school.update({ where: { id: school.id }, data: { announcement: typeof announcement === 'string' ? announcement.trim() || null : null } })
+  const organization = await organizationProfileFor(actor.organizationId)
+  if (!organization) notFound('未找到组织资料')
+  await prisma.organization.update({
+    where: { id: organization.id },
+    data: { announcement: typeof announcement === 'string' ? announcement.trim() || null : null },
+  })
 }
 
 async function memberTeamIds(actor: OrganizationActor) {

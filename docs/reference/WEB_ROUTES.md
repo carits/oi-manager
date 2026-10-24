@@ -122,4 +122,6 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 
 ## 训练容器与阶段路由职责
 
-`/org/:organizationId/training-sessions` 与 `/personal/training-sessions` 提供训练列表和单页创建入口；`/training-sessions/:id` 同时承担待开始、运行、暂停和结束后的课堂工作区。系统没有训练设计器子路由。教师在同一工作区完成题目调整、聚焦题目、调整分组和准备/切换下一轮，普通学员只能看到当前有效轮次和所属分组题目。
+`/org/:organizationId/training-sessions` 与 `/personal/training-sessions` 提供训练列表和单页创建入口；`/training-sessions/:id` 同时承担待开始、运行、暂停和结束后的课堂工作区。系统没有训练设计器子路由。教师在同一工作区完成题目调整、聚焦题目、调整分组和准备/切换下一轮，普通学员只能看到当前有效轮次和所属分组题目。\n\n## 组织资料页面
+
+组织资料首页和编辑入口按组织类型显示“学校信息”“机构信息”或“工作室信息”，共享路径和权限不变。工作区导航中的学习者、教学人员、负责人及管理入口从组织文案词典生成。\n

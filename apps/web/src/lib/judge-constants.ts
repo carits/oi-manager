@@ -177,15 +177,19 @@ export function canonicalizeJudgeResult(result: string | null | undefined): stri
 }
 
 const JUDGE_RESULT_EXTRA_LABELS: Record<string, string> = {
-  system_error: 'System Error',
-  unaccepted: 'Unaccepted',
-  partial: 'Partial Accepted',
+  system_error: '系统错误',
+  unaccepted: '未通过',
+  partial: '部分通过',
 }
 
 export function judgeResultLabel(result: string | null | undefined): string {
   const canonical = canonicalizeJudgeResult(result)
-  if (!canonical) return result && result.trim() ? 'Unknown Result' : '-'
-  return JUDGE_RESULT_LABEL_MAP[canonical] || JUDGE_RESULT_EXTRA_LABELS[canonical] || 'Unknown Result'
+  if (!canonical) return result && result.trim() ? '未知结果' : '-'
+  const primaryLabel = JUDGE_RESULT_LABEL_MAP[canonical]
+  if (primaryLabel) return primaryLabel
+  const extraLabel = JUDGE_RESULT_EXTRA_LABELS[canonical]
+  if (extraLabel) return extraLabel
+  return '未知结果'
 }
 
 export function judgeResultVariant(result: string | null | undefined): JudgeResultTone {

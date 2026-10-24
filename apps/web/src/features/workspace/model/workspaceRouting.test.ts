@@ -45,10 +45,16 @@ describe('组织路由能力', () => {
     expect(workspaceHref({ ...campus, relationLabel: '本校学生', availableModules: ['management'] }, 'management', 'tab=teachers')).toBe('/org/1/management')
   })
 
+  it('按组织类型显示学习者和教学人员称谓', () => {
+    expect(workspaceRoleLabel('student', 'training_institution')).toBe('学员')
+    expect(workspaceRoleLabel('teacher', 'coach_studio')).toBe('教练')
+    expect(workspaceRoleLabel('school_principal', 'training_institution')).toBe('机构负责人')
+  })
+
   it('将组织角色枚举转换为中文显示名称', () => {
     expect(workspaceRoleLabel('student')).toBe('学生')
     expect(workspaceRoleLabel('teacher')).toBe('教师')
-    expect(workspaceRoleLabel('school_principal')).toBe('负责人')
+    expect(workspaceRoleLabel('school_principal')).toBe('学校负责人')
   })
 
   it('计算身份浮层的循环键盘焦点', () => {
@@ -61,9 +67,9 @@ describe('组织路由能力', () => {
     expect(nextWorkspaceFocusIndex(0, 0, 'ArrowDown')).toBe(-1)
   })
 
-  it('用安全文案解释学校身份失效原因', () => {
+  it('用安全文案解释组织身份失效原因', () => {
     expect(organizationUnavailableMessage('ORGANIZATION_ACCESS_DENIED')).toContain('移除或停用')
-    expect(organizationUnavailableMessage('ORGANIZATION_NOT_AVAILABLE')).toContain('学校当前不可用')
+    expect(organizationUnavailableMessage('ORGANIZATION_NOT_AVAILABLE')).toContain('组织当前不可用')
     expect(organizationUnavailableMessage('UNKNOWN')).toContain('身份已失效')
   })
 })

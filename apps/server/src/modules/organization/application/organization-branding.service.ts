@@ -285,7 +285,7 @@ export async function updateOrganizationBranding(input: {
     }
   }, { isolationLevel: 'Serializable' }).catch(error => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || error.code === 'P2002')) {
-      throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '学校品牌或分享地址刚被更新，请刷新后重试')
+      throw new OrganizationBrandingError(409, 'ORGANIZATION_BRANDING_STALE', '组织品牌或分享地址刚被更新，请刷新后重试')
     }
     throw error
   })

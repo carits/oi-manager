@@ -177,7 +177,7 @@ export function AuthProvider({
     if (!sourceUserId || nextUser.userId !== sourceUserId) throw new Error('工作区账号身份已变化，请刷新后重试')
     if (workspace.type === 'organization') {
       if (!workspace.organizationId || nextUser.organizationId !== workspace.organizationId || !nextUser.organizationRole) {
-        throw new Error('目标学校成员身份已失效，请刷新工作区列表')
+        throw new Error('目标组织成员身份已失效，请刷新工作区列表')
       }
     } else if (workspace.type === 'personal' && nextUser.organizationId) {
       throw new Error('个人空间身份确认失败，请重试')

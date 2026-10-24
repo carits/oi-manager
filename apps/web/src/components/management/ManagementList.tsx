@@ -9,8 +9,8 @@ import styles from './ManagementList.module.css'
 
 const ActionMenuContext = createContext<() => void>(() => {})
 
-export function ManagementToolbar({ children, total, noun }: { children: ReactNode; total: number; noun: string }) {
-  return <div className={styles.toolbar}>{children}<span className={styles.count}>共 {total} 名{noun}</span></div>
+export function ManagementToolbar({ children, total, noun, filters = false }: { children: ReactNode; total: number; noun: string; filters?: boolean }) {
+  return <div className={styles.toolbar} data-layout={filters ? 'filters' : undefined}>{children}<span className={styles.count}>共 {total} 名{noun}</span></div>
 }
 
 export function IdentityCell({ name, username, avatar }: { name: string; username?: string; avatar?: string | null }) {

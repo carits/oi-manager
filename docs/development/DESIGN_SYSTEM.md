@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-03
+last_verified: 2026-10-24
 source_of_truth: apps/web/src/styles/globals.css and UI components
 ---
 
@@ -358,3 +358,10 @@ CSS Module、焦点 Token 与错误契约迁移；后续变更由静态门禁直
 ## 多分区管理表单
 
 学校创建、编辑这类多分区表单使用 PageFrame、PageHeader 和 Section，宽度与留白由 AppShell 管理，不叠加固定 700px 列或第二个 main。学校表单按内容容器 960px 切换分区两列，600px 内字段单列，操作区允许换行；按钮直接使用统一主次变体。只有少量字段的短表单继续保留 form 阅读宽度，禁止用批量替换 max-width 的方式整改。
+## 2026-10-24 全站筛选与状态密度收口
+
+管理列表的筛选区统一使用可见字段标签和响应式网格：1180px 以上最多四列，760—1179px 两列，760px 以下单列。搜索、下拉框和操作按钮不得依赖可换行的全宽 Flex 形成纵向长栏；计数信息单独放在工具栏末尾并在窄屏换行。组织申请的加入策略说明使用紧凑提示条，列表错误与空数据分离，空数据使用紧凑状态卡。
+
+工具栏支持 filters 变体，空状态和数据表支持紧凑空状态。业务页面继续复用现有令牌和组件，不在页面内复制筛选器、错误卡片或弹窗。作业业务代码不因本轮视觉收口修改，训练页面只验证共享组件兼容性。审计命令为 pnpm ui:layout-audit，报告写入 reports/ui-layout-audit.json。\n\n## 组织类型文案
+
+共享组件必须通过 apps/web/src/lib/organizationTerms.ts 获取组织称谓，不得直接写死“学校”。学校、培训机构和教练工作室分别使用学校/学生/教师、机构/学员/教练、工作室/学员/教练；无法识别类型时显示“组织”安全文案。\n

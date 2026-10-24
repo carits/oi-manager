@@ -40,6 +40,7 @@ export interface TableProps<T> {
   caption?: string
   isCurrentRow?: (item: T) => boolean
   variant?: 'default' | 'ranking'
+  emptyCompact?: boolean
 }
 
 export function Table<T extends { id?: string | number }>({
@@ -57,10 +58,11 @@ export function Table<T extends { id?: string | number }>({
   caption,
   isCurrentRow,
   variant = 'default',
+  emptyCompact = false,
 }: TableProps<T>) {
   if (loading) return <SkeletonRegion rows={5} label="表格内容正在准备" />
   if (error) return <LoadError message={error} onRetry={onRetry || (() => window.location.reload())} />
-  if (data.length === 0) return <Empty title={emptyText} description={emptyDescription} />
+  if (data.length === 0) return <Empty title={emptyText} description={emptyDescription} compact={emptyCompact} />
 
   const getKey = (item: T, index: number) => String(rowKey?.(item) || item.id || index)
   const activateRow = (event: React.KeyboardEvent<HTMLTableRowElement>, item: T) => {

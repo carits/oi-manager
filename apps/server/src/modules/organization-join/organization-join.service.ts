@@ -37,7 +37,7 @@ const relationForRole = (role: string, value: unknown) => {
 }
 
 function requirePersonalActor(actor: JoinActor) {
-  if (isGlobal(actor.accountRole)) error(403, 'ORGANIZATION_JOIN_FORBIDDEN', '全局管理员不能申请加入学校')
+  if (isGlobal(actor.accountRole)) error(403, 'ORGANIZATION_JOIN_FORBIDDEN', '全局管理员不能申请加入组织')
 }
 
 async function expireInvitations() {
@@ -45,16 +45,16 @@ async function expireInvitations() {
 }
 
 async function managerMembership(actor: JoinActor, organizationId: number) {
-  if (actor.organizationId !== organizationId) error(403, 'ORGANIZATION_CONTEXT_REQUIRED', '请从对应校园身份进入')
+  if (actor.organizationId !== organizationId) error(403, 'ORGANIZATION_CONTEXT_REQUIRED', '请从对应组织身份进入')
   const organization = await prisma.organization.findUnique({ where: { id: organizationId }, select: { type: true } })
   if (!organization || !isOrganizationV3Enabled(organization.type, organizationId)) error(404, 'ORGANIZATION_NOT_FOUND', '组织不存在')
   const authorization = await resolveOrganizationAuthorization(actor.userId, organizationId)
   if (!authorization || authorization.membershipId !== actor.organizationMembershipId) {
-    error(403, 'JOIN_APPLICATION_FORBIDDEN', '无权管理该学校的加入流程')
+    error(403, 'JOIN_APPLICATION_FORBIDDEN', '无权管理该组织的加入流程')
   }
   const managesStudents = authorization.capabilities.has('membership.manage.students')
   const managesTeachers = authorization.capabilities.has('membership.manage.teachers')
-  if (!managesStudents && !managesTeachers) error(403, 'JOIN_APPLICATION_FORBIDDEN', '无权管理该学校的加入流程')
+  if (!managesStudents && !managesTeachers) error(403, 'JOIN_APPLICATION_FORBIDDEN', '无权管理该组织的加入流程')
   return { id: authorization.membershipId, managesStudents, managesTeachers }
 }
 
@@ -157,8 +157,8 @@ export async function createJoinApplication(actor: JoinActor, body: Record<strin
   if (!organization || !isOrganizationV3Enabled(organization.type, organizationId)) error(409, 'ORGANIZATION_JOIN_APPLICATION_CLOSED', '该组织当前不接收主动申请，请使用开放注册或一次性邀请')
   const relationType = relationForRole(requestedRole, body.requestedRelationType)
   const existingMembership = await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: actor.userId } }, select: { status: true } })
-  if (existingMembership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '你已经是该学校成员')
-  if (existingMembership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '你的学校成员关系已停用，请联系学校管理员')
+  if (existingMembership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '你已经是该组织成员')
+  if (existingMembership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '你的组织成员关系已停用，请联系组织管理员')
   const managers = await resolveOrganizationAuthorizationsForOrganization(organizationId)
   const recipients = managers.filter(item => item.capabilities.has('membership.manage.students') || item.capabilities.has('membership.manage.teachers'))
   let created: Awaited<ReturnType<typeof prisma.organizationJoinApplication.create>>
@@ -224,7 +224,7 @@ export async function getJoinApplication(actor: JoinActor, organizationId: numbe
 
 export async function activateMembership(tx: Prisma.TransactionClient, input: { organizationId: number; userId: number; role: string; relationType: string; realName: string; profile: Record<string, unknown>; headTeacherMembershipId?: number | null }) {
   const existing = await tx.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId: input.organizationId, userId: input.userId } } })
-  if (existing?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是学校成员')
+  if (existing?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是组织成员')
   if (existing?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '该成员已停用，请先在成员管理中启用')
   const membership = existing
     ? await tx.organizationMembership.update({ where: { id: existing.id }, data: { memberRole: input.role, relationType: input.relationType, status: 'active', joinedAt: new Date() } })
@@ -291,12 +291,12 @@ export async function createOrganizationInvitation(actor: JoinActor, organizatio
     { type: 'coach_studio', CoachStudioProfile: { is: { directoryStatus: { in: ['verified', 'pending'] } } } },
   ] } })
   if (!organization) error(404, 'ORGANIZATION_NOT_FOUND', '组织不存在')
-  if (organization.joinPolicy === 'closed') error(409, 'ORGANIZATION_JOIN_CLOSED', '该学校已关闭加入和邀请')
+  if (organization.joinPolicy === 'closed') error(409, 'ORGANIZATION_JOIN_CLOSED', '该组织已关闭加入和邀请')
   const username = text(body.username, 80)
   const target = await prisma.user.findUnique({ where: { username }, select: { id: true, username: true } })
   if (!target) error(404, 'USER_NOT_FOUND', '用户不存在')
   const membership = await prisma.organizationMembership.findUnique({ where: { organizationId_userId: { organizationId, userId: target.id } } })
-  if (membership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是学校成员')
+  if (membership?.status === 'active') error(409, 'ORGANIZATION_ALREADY_MEMBER', '该用户已经是组织成员')
   if (membership?.status === 'disabled') error(409, 'ORGANIZATION_MEMBERSHIP_DISABLED', '该成员已停用，请先在成员管理中启用')
   const application = await prisma.organizationJoinApplication.findFirst({ where: { organizationId, userId: target.id, status: 'pending' } })
   if (application) error(409, 'JOIN_APPLICATION_PENDING', '该用户已有待审核申请，请直接处理申请')
