@@ -36,6 +36,7 @@ import { notificationRouter } from './modules/notification/notification.routes'
 import { organizationCreationRouter } from './modules/organization-creation/organization-creation.routes'
 import { organizationJoinRouter } from './modules/organization-join/organization-join.routes'
 import { problemsRouter } from './modules/problem/problem.routes'
+import { problemTagRouter } from './modules/problem/problem-tags.routes'
 import { problemSelectionRouter } from './modules/problem-selection/problem-selection.routes'
 import { platformBindingRouter } from './modules/platform-binding/platform-binding.routes'
 import { judgeProgramTemplateRouter } from './modules/problem/problem.judge-program.routes'
@@ -102,6 +103,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/users', authenticate, userRouter)
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)
+  routeRegistry.mount(app, '/api/problem-tags', problemTagRouter)
   routeRegistry.mount(app, '/api', problemSelectionRouter)
   routeRegistry.mount(app, '/api', judgeProgramTemplateRouter)
   routeRegistry.mount(app, '/api/oj-fetcher', authenticate, ojFetcherRouter)

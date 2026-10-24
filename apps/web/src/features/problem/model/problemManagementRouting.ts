@@ -1,8 +1,9 @@
-export const problemManagementSections = ['content', 'judge', 'testdata', 'contributions', 'publish'] as const
+export const problemManagementSections = ['content', 'tags', 'judge', 'testdata', 'contributions', 'publish'] as const
 export type ProblemManagementSection = typeof problemManagementSections[number]
 
 const focuses: Record<ProblemManagementSection, readonly string[]> = {
   content: ['statement', 'solution', 'attachments', 'identity'],
+  tags: [],
   judge: ['configuration', 'programs', 'checker', 'standard', 'validator', 'classifier'],
   testdata: ['import', 'generate', 'groups'],
   contributions: ['candidates', 'tasks'],

@@ -23,6 +23,7 @@ import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvide
 import { ProblemContentVersions, type ProblemContentVersion } from './ProblemContentVersions'
 import { ProblemPublishingSettings, type ProblemOjBinding } from './ProblemPublishingSettings'
 import { ProblemAttachments } from './ProblemAttachments'
+import { ProblemTagPanel } from './ProblemTagPanel'
 import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
@@ -553,7 +554,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         </header>
         <div className={unifiedStyles.managementLayout}>
           <nav className={unifiedStyles.managementNavigation} aria-label="题目管理分区">
-            {([['content', '题目内容'], ['judge', '评测配置'], ['testdata', '测试数据'], ['contributions', '数据贡献'], ['publish', '检查与发布']] as const).map(([section, label]) =>
+            {([['content', '题目内容'], ['judge', '评测配置'], ['testdata', '测试数据'], ['contributions', '数据贡献'], ['tags', '标签与评价'], ['publish', '检查与发布']] as const).map(([section, label]) =>
               <Button key={section} variant="ghost" type="button" aria-current={activeTab === section ? 'page' : undefined} onClick={() => handleTabChange(section)}>{label}</Button>
             )}
           </nav>
@@ -593,6 +594,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 <Button variant="primary" onClick={() => void handleSubmit()} disabled={saving}>{saving ? '保存中…' : '保存题目内容'}</Button>
               </div>
             </section>
+            <section hidden={activeTab !== 'tags'} aria-label='标签与评价'>
+              <ProblemTagPanel problemId={problemId || ''} active={activeTab === 'tags'} />
+            </section>
             <section hidden={activeTab !== 'publish'} aria-label="内容发布">
               <h3>内容发布</h3>
               <p>当前状态：{form.status === 'published' ? '已发布' : form.status === 'archived' ? '已归档' : '草稿'}</p>
@@ -602,7 +606,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 {canArchive && form.status !== 'archived' && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>归档题目</Button>}
               </div>}
             </section>
-            {judgeVisited && <div hidden={activeTab === 'content'}>
+            {judgeVisited && activeTab !== 'tags' && <div hidden={activeTab === 'content'}>
               <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
                 managementSection={activeTab === 'content' ? 'judge' : activeTab} active={activeTab !== 'content'} focus={location.focus}
                 onApplied={() => void reconcileAppliedVersion()}

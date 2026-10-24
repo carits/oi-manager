@@ -203,6 +203,63 @@ enum SolutionVisibilityPolicy {
   MANAGER_ONLY
 }
 
+enum ProblemTagDimension {
+  K
+  S
+  T
+  P
+  Q
+  L
+}
+
+enum ProblemTagTaxonomyStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum ProblemTagStatus {
+  DRAFT
+  ACTIVE
+  DEPRECATED
+  MERGED
+}
+
+enum ProblemTagAssignmentStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+enum ProblemTagAssignmentSource {
+  MANUAL
+  IMPORTED
+  AI_SUGGESTED
+  REVIEWED
+}
+
+enum ProblemTagAssignmentRole {
+  PRIMARY
+  SECONDARY
+  REQUIRED
+  ALTERNATIVE
+  OPTIONAL
+}
+
+enum ProblemTagEvaluationDecision {
+  APPROVED
+  REQUEST_CHANGES
+  REJECTED
+  MERGED
+  DEPRECATED
+}
+
+enum ProblemTagPrerequisiteRelation {
+  REQUIRED
+  RECOMMENDED
+  RELATED
+}
+
 enum SolutionSimilarityRisk {
   LOW
   MEDIUM
@@ -1253,6 +1310,10 @@ model Problem {
   DataEntitlement                    DataEntitlement[]
   JudgeHome                          ProblemJudgeHome?
 
+  TagAssignments                     ProblemTagAssignment[]
+  TagSources                         ProblemTagSource[]
+  TagEvaluations                     ProblemTagEvaluationRecord[]
+
   @@unique([libraryKey, platform, problemId])
   @@index([createdAt])
   @@index([libraryScope, status])
@@ -1872,6 +1933,169 @@ model ProblemQualityAssessment {
   @@index([status, evaluatedAt])
 }
 
+model ProblemTagTaxonomy {
+  id                 Int                          @id @default(autoincrement())
+  version            String                       @unique
+  status             ProblemTagTaxonomyStatus     @default(DRAFT)
+  definitionSnapshot Json
+  publishedAt        DateTime?
+  createdBy          Int
+  updatedBy          Int
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  Creator            User                         @relation("ProblemTagTaxonomyCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  Updater            User                         @relation("ProblemTagTaxonomyUpdater", fields: [updatedBy], references: [id], onDelete: Restrict)
+  Tags               ProblemTag[]
+  Assignments        ProblemTagAssignment[]
+  Prerequisites      ProblemTagPrerequisite[]
+  Evaluations        ProblemTagEvaluationRecord[]
+}
+
+model ProblemTag {
+  id                   Int                          @id @default(autoincrement())
+  code                 String                       @unique
+  dimension            ProblemTagDimension
+  parentId             Int?
+  name                 String
+  nameEn               String?
+  definition           String                       @db.Text
+  inclusionCriteria    String                       @db.Text
+  exclusionCriteria    String                       @db.Text
+  confusableWith       Json?
+  examples             Json?
+  status               ProblemTagStatus             @default(DRAFT)
+  mergedIntoId         Int?
+  taxonomyId           Int
+  createdBy            Int
+  updatedBy            Int
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+  Taxonomy             ProblemTagTaxonomy           @relation(fields: [taxonomyId], references: [id], onDelete: Restrict)
+  Parent               ProblemTag?                  @relation("ProblemTagParent", fields: [parentId], references: [id], onDelete: Restrict)
+  Children             ProblemTag[]                 @relation("ProblemTagParent")
+  MergedInto           ProblemTag?                  @relation("ProblemTagMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  MergedFrom           ProblemTag[]                 @relation("ProblemTagMerge")
+  Assignments          ProblemTagAssignment[]
+  Sources              ProblemTagSource[]           @relation("ProblemTagMappedSource")
+  CurrentPrerequisites ProblemTagPrerequisite[]     @relation("ProblemTagCurrentPrerequisite")
+  UsedAsPrerequisite   ProblemTagPrerequisite[]     @relation("ProblemTagUsedAsPrerequisite")
+  Evaluations          ProblemTagEvaluationRecord[]
+  CreatedBy            User                         @relation("ProblemTagCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  UpdatedBy            User                         @relation("ProblemTagUpdater", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([taxonomyId, dimension, status])
+  @@index([parentId])
+  @@index([mergedIntoId])
+}
+
+model ProblemTagAssignment {
+  id                 Int                          @id @default(autoincrement())
+  problemId          Int
+  tagId              Int
+  solutionVersionId  Int?
+  problemListEntryId String?
+  trainingRoundId    Int?
+  scopeKey           String
+  role               ProblemTagAssignmentRole
+  source             ProblemTagAssignmentSource
+  confidence         Float?
+  evidence           Json
+  status             ProblemTagAssignmentStatus   @default(PROPOSED)
+  taxonomyId         Int
+  proposedBy         Int
+  reviewedBy         Int?
+  reviewedAt         DateTime?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  Problem            Problem                      @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Tag                ProblemTag                   @relation(fields: [tagId], references: [id], onDelete: Restrict)
+  SolutionVersion    ProblemSolutionVersion?      @relation(fields: [solutionVersionId], references: [id], onDelete: Restrict)
+  ProblemListEntry   ProblemListEntry?            @relation(fields: [problemListEntryId], references: [id], onDelete: Cascade)
+  TrainingRound      TrainingSessionRound?        @relation(fields: [trainingRoundId], references: [id], onDelete: Cascade)
+  Taxonomy           ProblemTagTaxonomy           @relation(fields: [taxonomyId], references: [id], onDelete: Restrict)
+  ProposedByUser     User                         @relation("ProblemTagAssignmentProposer", fields: [proposedBy], references: [id], onDelete: Restrict)
+  ReviewedByUser     User?                        @relation("ProblemTagAssignmentReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  Evaluations        ProblemTagEvaluationRecord[]
+
+  @@unique([problemId, tagId, scopeKey])
+  @@index([tagId, status])
+  @@index([problemId, status])
+  @@index([solutionVersionId])
+  @@index([problemListEntryId])
+  @@index([trainingRoundId])
+}
+
+model ProblemTagSource {
+  id                 Int         @id @default(autoincrement())
+  problemId          Int
+  sourcePlatform     String
+  sourceTagName      String
+  sourceTagId        String?
+  importedAt         DateTime    @default(now())
+  mappedTagId        Int?
+  mappingStatus      String      @default("unmapped")
+  mappingRuleVersion String?
+  rawMetadata        Json?
+  Problem            Problem     @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  MappedTag          ProblemTag? @relation("ProblemTagMappedSource", fields: [mappedTagId], references: [id], onDelete: SetNull)
+
+  @@unique([problemId, sourcePlatform, sourceTagName])
+  @@index([sourcePlatform, mappingStatus])
+  @@index([mappedTagId])
+}
+
+model ProblemTagPrerequisite {
+  id                Int                            @id @default(autoincrement())
+  tagId             Int
+  prerequisiteTagId Int
+  relationType      ProblemTagPrerequisiteRelation
+  evidence          Json
+  taxonomyId        Int
+  createdBy         Int
+  createdAt         DateTime                       @default(now())
+  Tag               ProblemTag                     @relation("ProblemTagCurrentPrerequisite", fields: [tagId], references: [id], onDelete: Restrict)
+  PrerequisiteTag   ProblemTag                     @relation("ProblemTagUsedAsPrerequisite", fields: [prerequisiteTagId], references: [id], onDelete: Restrict)
+  Taxonomy          ProblemTagTaxonomy             @relation(fields: [taxonomyId], references: [id], onDelete: Restrict)
+  CreatedBy         User                           @relation("ProblemTagPrerequisiteCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@unique([tagId, prerequisiteTagId, taxonomyId])
+  @@index([prerequisiteTagId])
+  @@index([taxonomyId])
+}
+
+model ProblemTagEvaluationRecord {
+  id                 Int                          @id @default(autoincrement())
+  assignmentId       Int?
+  problemId          Int?
+  tagId              Int
+  solutionVersionId  Int?
+  problemListEntryId String?
+  trainingRoundId    Int?
+  taxonomyId         Int
+  evaluatorUserId    Int
+  evaluatorRole      String
+  decision           ProblemTagEvaluationDecision
+  checklist          Json
+  evidenceSnapshot   Json
+  beforeSnapshot     Json?
+  afterSnapshot      Json?
+  comment            String?                      @db.Text
+  reason             String?                      @db.Text
+  idempotencyKey     String                       @unique
+  createdAt          DateTime                     @default(now())
+  Assignment         ProblemTagAssignment?        @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  Problem            Problem?                     @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Tag                ProblemTag                   @relation(fields: [tagId], references: [id], onDelete: Restrict)
+  SolutionVersion    ProblemSolutionVersion?      @relation(fields: [solutionVersionId], references: [id], onDelete: SetNull)
+  Taxonomy           ProblemTagTaxonomy           @relation(fields: [taxonomyId], references: [id], onDelete: Restrict)
+  Evaluator          User                         @relation("ProblemTagEvaluationEvaluator", fields: [evaluatorUserId], references: [id], onDelete: Restrict)
+
+  @@index([assignmentId, createdAt])
+  @@index([problemId, createdAt])
+  @@index([tagId, createdAt])
+  @@index([evaluatorUserId, createdAt])
+}
+
 model DataProduct {
   id                   Int                     @id @default(autoincrement())
   problemId            Int
@@ -2378,6 +2602,8 @@ model ProblemListEntry {
   Problem            Problem            @relation(fields: [problemId], references: [id])
   ProblemListSection ProblemListSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
 
+  ProblemTagAssignments ProblemTagAssignment[]
+
   @@unique([sectionId, problemId])
   @@index([problemId])
   @@index([sectionId])
@@ -2658,6 +2884,9 @@ model ProblemSolutionVersion {
   BasedContributions           SolutionContribution[]       @relation("SolutionContributionBaseVersion")
   BlogReferences               BlogReference[]
   SimilarityMatches            SolutionSimilarityCheck[]    @relation("SolutionSimilarityPublishedMatch")
+
+  ProblemTagAssignment         ProblemTagAssignment[]
+  ProblemTagEvaluationRecord   ProblemTagEvaluationRecord[]
 
   @@unique([solutionId, version])
   @@index([status, publishedAt])
@@ -4290,6 +4519,8 @@ model TrainingSessionRound {
   GroupChanges         TrainingSessionGroupChange[]
   Submissions          Submission[]
 
+  ProblemTagAssignments ProblemTagAssignment[]
+
   @@unique([sessionId, orderIndex])
   @@index([sessionId, lifecycle, orderIndex])
 }
@@ -4942,6 +5173,15 @@ model User {
   ProblemContributorTargetAudits           ProblemContributorGrantAuditLog[]    @relation("ProblemContributorTargetAudit")
   RequestedJudgeProgramReviews             ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewRequester")
   ReviewedJudgeProgramReviews              ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewReviewer")
+
+  CreatedProblemTagTaxonomies   ProblemTagTaxonomy[]           @relation("ProblemTagTaxonomyCreator")
+  UpdatedProblemTagTaxonomies   ProblemTagTaxonomy[]           @relation("ProblemTagTaxonomyUpdater")
+  CreatedProblemTags            ProblemTag[]                   @relation("ProblemTagCreator")
+  UpdatedProblemTags            ProblemTag[]                   @relation("ProblemTagUpdater")
+  ProposedProblemTagAssignments ProblemTagAssignment[]         @relation("ProblemTagAssignmentProposer")
+  ReviewedProblemTagAssignments ProblemTagAssignment[]         @relation("ProblemTagAssignmentReviewer")
+  CreatedProblemTagPrerequisites ProblemTagPrerequisite[]       @relation("ProblemTagPrerequisiteCreator")
+  EvaluatedProblemTags          ProblemTagEvaluationRecord[]   @relation("ProblemTagEvaluationEvaluator")
 
   @@index([createdAt])
   @@index([role])
