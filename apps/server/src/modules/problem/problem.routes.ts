@@ -21,11 +21,13 @@ import { problemCandidateRouter } from './problem.candidate.routes'
 import { problemWrongCorpusRouter } from './problem.wrong-corpus.routes'
 import { problemSolutionRouter } from '../solution/solution.routes'
 import { problemQualityRouter } from './problem.quality.routes'
+import { problemContributorRouter } from './problem-contributor.routes'
 
 export const problemsRouter = Router()
 
 // 挂载子路由
 // Global template routes must precede the generic GET /:id problem route.
+problemsRouter.use(problemContributorRouter)
 problemsRouter.use(problemJudgeProgramRouter)
 problemsRouter.use(problemCrudRouter)
 problemsRouter.use(problemUserContentRouter)

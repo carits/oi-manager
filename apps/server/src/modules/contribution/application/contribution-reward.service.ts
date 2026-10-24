@@ -4,6 +4,7 @@ import { prisma } from '../../../prisma'
 import { postCaritsTransaction, reverseCaritsTransaction } from '../../carits/application/carits-ledger.service'
 
 const POLICY_CODE = 'canonical_testcase_promoted'
+const PROGRAM_ACTIVATION_POLICY_CODE = 'judge_program_activated'
 const POLICY_VERSION = 1
 const USER_DAILY_REWARD_CAP = 200n
 const PLATFORM_DAILY_REWARD_CAP = 5_000n
@@ -32,7 +33,7 @@ function rewardSnapshot(event: { evidence: unknown; ruleCode: string; ruleVersio
     : null
   const rawUserCarits = evidence?.rewardCarits
   const rawOrganizationCarits = evidence?.organizationRewardCarits
-  if (event.ruleCode !== POLICY_CODE
+  if (![POLICY_CODE, PROGRAM_ACTIVATION_POLICY_CODE].includes(event.ruleCode)
     || !Number.isInteger(event.ruleVersion)
     || event.ruleVersion <= 0
     || typeof rawUserCarits !== 'string'
@@ -109,6 +110,72 @@ export async function recordPromotedContribution(tx: Prisma.TransactionClient, i
       },
     })
   }
+  return event
+}
+
+export async function recordActivatedProgramContribution(tx: Prisma.TransactionClient, input: {
+  versionId: number
+  programId: number
+  problemId: number
+  activatedAt?: Date
+}) {
+  const version = await tx.problemJudgeProgramVersion.findUnique({
+    where: { id: input.versionId },
+    include: { Program: true },
+  })
+  if (!version || version.programId !== input.programId || String(version.problemId) !== String(input.problemId)) return null
+  const actorUserId = Number(version.createdBy)
+  if (!Number.isSafeInteger(actorUserId) || actorUserId <= 0) return null
+  const actor = await tx.user.findUnique({ where: { id: actorUserId }, select: { id: true, role: true, status: true } })
+  if (!actor || actor.status !== 'active' || ['platform_admin', 'super_admin'].includes(actor.role)) return null
+  const review = await tx.problemJudgeProgramReview.findUnique({ where: { versionId: version.id } })
+  if (!review || review.status !== 'approved' || review.requestedBy !== actor.id) return null
+  const rewardCarits = 20n
+  const dedupeKey = `program-version:${version.id}:activated`
+  const event = await tx.contributionEvent.upsert({
+    where: { dedupeKey },
+    update: {},
+    create: {
+      actorUserId: actor.id,
+      type: 'judge_program_activated',
+      sourceType: 'judge_program_version',
+      sourceId: String(version.id),
+      score: 100,
+      ruleCode: PROGRAM_ACTIVATION_POLICY_CODE,
+      ruleVersion: POLICY_VERSION,
+      dedupeKey,
+      status: 'accepted',
+      occurredAt: input.activatedAt || new Date(),
+      acceptedAt: input.activatedAt || new Date(),
+      evidence: {
+        problemId: input.problemId,
+        programId: input.programId,
+        versionId: version.id,
+        programKind: version.Program.kind,
+        sourceSha256: version.sourceSha256,
+        reviewId: review.id,
+        activatedAt: (input.activatedAt || new Date()).toISOString(),
+        rewardCarits: rewardCarits.toString(),
+        organizationRewardCarits: '0',
+      },
+    },
+  })
+  if (event.sourceType !== 'judge_program_version' || event.sourceId !== String(version.id) || event.ruleCode !== PROGRAM_ACTIVATION_POLICY_CODE) {
+    throw new ContributionRewardError(409, 'CONTRIBUTION_EVENT_REPLAY_CONFLICT', '评测程序激活贡献事件的重放证据与原记录不一致')
+  }
+  if (review.attributionOrganizationId) {
+    await tx.organizationContributionAttribution.upsert({
+      where: { contributionId: event.id },
+      update: {},
+      create: { contributionId: event.id, organizationId: review.attributionOrganizationId, reason: 'judge_program_activated', evidence: { reviewId: review.id, versionId: version.id } },
+    })
+  }
+  const persistedReward = rewardSnapshot(event)
+  await tx.contributionRewardDelivery.upsert({
+    where: { contributionId: event.id },
+    update: {},
+    create: { contributionId: event.id, policyCode: event.ruleCode, policyVersion: event.ruleVersion, userCarits: persistedReward.userCarits, organizationCarits: persistedReward.organizationCarits },
+  })
   return event
 }
 
