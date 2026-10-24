@@ -109,7 +109,10 @@
     "install:all": "pnpm install",
     "workspace:check": "node scripts/check-workspace-dependencies.mjs",
     "ui:language-check": "node scripts/ui-language-check.mjs",
-    "ui:layout-audit": "node scripts/ui-layout-audit.mjs --strict"
+    "ui:layout-audit": "node scripts/ui-layout-audit.mjs --strict",
+    "deploy:production": "bash scripts/deploy-production.sh",
+    "deploy:production:dry-run": "bash scripts/deploy-production.sh --dry-run",
+    "deploy:cleanup:check": "bash scripts/deploy-production.sh --cleanup --dry-run"
   },
   "keywords": [
     "oi",

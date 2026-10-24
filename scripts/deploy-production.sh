@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager/governance}"
+RUNTIME_NODE_DIR="${OI_MANAGER_NODE_DIR:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin}"
+export PATH="$RUNTIME_NODE_DIR:$PATH"
+export OI_MANAGER_ROOT="$ROOT_DIR"
+source "$ROOT_DIR/scripts/lib/deploy-common.sh"
+source "$ROOT_DIR/scripts/lib/deploy-prisma.sh"
+source "$ROOT_DIR/scripts/lib/deploy-artifacts.sh"
+source "$ROOT_DIR/scripts/lib/deploy-health.sh"
+source "$ROOT_DIR/scripts/lib/deploy-cleanup.sh"
+[[ "$(id -u)" == 0 ]] || deploy_fail "生产发布必须使用 root"
+[[ "$ROOT_DIR" == /data/oi-manager/* ]] || deploy_fail "拒绝使用非生产目录"
+for command in git pnpm node curl rsync systemctl flock pg_isready pg_dump pg_restore psql; do deploy_require_command "$command"; done
+DRY_RUN=false
+CLEANUP=false
+for arg in "$@"; do
+  case "$arg" in --dry-run) DRY_RUN=true;; --cleanup) CLEANUP=true;; *) deploy_fail "未知参数：$arg";; esac
+done
+export DEPLOY_DRY_RUN="$DRY_RUN"
+LOCK_FILE=/run/lock/oi-manager-production-deploy.lock
+mkdir -p "$(dirname "$LOCK_FILE")"
+exec 9>"$LOCK_FILE"
+flock -n 9 || deploy_fail "已有发布正在执行"
+cd "$ROOT_DIR"
+[[ "$(git branch --show-current)" == main ]] || deploy_fail "当前分支不是 main"
+[[ -z "$(git status --porcelain --untracked-files=normal)" ]] || deploy_fail "工作区不干净"
+COMMIT="$(git rev-parse HEAD)"
+SHORT_COMMIT="$(printf '%.12s' "$COMMIT")"
+STAMP="$(date +%Y%m%d%H%M%S)"
+RELEASE="/opt/oi-manager/releases/main-$SHORT_COMMIT-$STAMP"
+mkdir -p /opt/oi-manager/releases/.staging
+deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN"
+deploy_prisma_backup
+deploy_prisma_migrate
+deploy_build_artifacts
+deploy_stage_release "$RELEASE"
+if [[ "$DRY_RUN" != true ]]; then
+  node scripts/create-runtime-manifest.mjs api apps/server/dist/index.js "$RELEASE/apps/server/release-identity.json" apps/server/dist
+fi
+if [[ "$DRY_RUN" == true ]]; then
+  deploy_cleanup_old_artifacts "$RELEASE"
+  deploy_log "演练完成：未迁移、未重启、未切流、未删除"
+  exit 0
+fi
+API_ACTIVE_FILE=/data/oi-manager/config/api-active-upstream
+CURRENT="$(tr -d '[:space:]' < "$API_ACTIVE_FILE" 2>/dev/null || true)"
+[[ "$CURRENT" == 3302 || "$CURRENT" == 3303 ]] || deploy_fail "API 活动槽位无效"
+if [[ "$CURRENT" == 3302 ]]; then CANDIDATE=3303; else CANDIDATE=3302; fi
+API_SLOT="/opt/oi-manager/slots/api-$CANDIDATE"
+OLD_API_TARGET="$(readlink -f "$API_SLOT" 2>/dev/null || true)"
+deploy_atomic_symlink "$RELEASE/apps/server" "$API_SLOT"
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity.json"
+systemctl restart "oi-manager-server@$CANDIDATE.service"
+deploy_wait_readiness "http://127.0.0.1:$CANDIDATE/api/readiness" "$COMMIT" || {
+  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
+  systemctl stop "oi-manager-server@$CANDIDATE.service" || true
+  deploy_fail "候选 API readiness 失败"
+}
+printf '%s\n' "$CANDIDATE" > "$API_ACTIVE_FILE.next"
+mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
+deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || {
+  printf '%s\n' "$CURRENT" > "$API_ACTIVE_FILE.next"
+  mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
+  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
+  systemctl stop "oi-manager-server@$CANDIDATE.service" || true
+  deploy_fail "Router 切换后 readiness 失败"
+}
+systemctl kill --signal=SIGUSR2 "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+sleep 2
+systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
+deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
+deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
+systemctl restart oi-manager-worker.service
+systemctl restart oi-manager-executor@1.service
+OLD_WEB_TARGET="$(readlink -f /opt/oi-manager/slots/web 2>/dev/null || true)"
+deploy_atomic_symlink "$RELEASE/apps/web" /opt/oi-manager/slots/web
+systemctl daemon-reload
+systemctl restart oi-manager-web.service
+deploy_web_health http://127.0.0.1:3000 || {
+  [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
+  systemctl restart oi-manager-web.service || true
+  deploy_fail "Web 健康检查失败"
+}
+deploy_readiness http://127.0.0.1:3002/api/readiness "$COMMIT"
+systemctl is-active --quiet oi-manager-worker.service
+systemctl is-active --quiet oi-manager-executor@1.service
+systemctl is-active --quiet oi-manager-web.service
+mkdir -p /var/lib/oi-manager-runtime/deployments
+printf '{"schemaVersion":1,"status":"succeeded","commit":"%s","release":"%s","apiActive":"%s","webBuildId":"%s","backup":"%s","completedAt":"%s"}\n' "$COMMIT" "$RELEASE" "$CANDIDATE" "$(cat "$RELEASE/apps/web/.next-current/BUILD_ID")" "$DEPLOY_BACKUP_FILE" "$(date --iso-8601=seconds)" > "/var/lib/oi-manager-runtime/deployments/$STAMP.json"
+if [[ "$CLEANUP" == true ]]; then deploy_cleanup_old_artifacts "$RELEASE"; else deploy_log "发布成功；旧产物暂未清理，请验收后使用 --cleanup"; fi
+deploy_log "发布完成：$RELEASE"
