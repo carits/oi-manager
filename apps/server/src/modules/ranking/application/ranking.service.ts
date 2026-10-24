@@ -74,9 +74,13 @@ export async function getOrganizationRanking(organizationId: number, metric: str
   if (!['rating', 'solved'].includes(metric)) throw new RankingApplicationError(404, '排名指标不存在')
   const organization = await prisma.organization.findUnique({
     where: { id: organizationId },
-    select: { School: { select: { schoolType: true, educationSystem: true, educationSystemDetail: true } } },
+    select: {
+      School: { select: { schoolType: true, educationSystem: true, educationSystemDetail: true } },
+    },
   })
-  if (!organization?.School) throw new RankingApplicationError(404, '未找到校园资料')
+  if (!organization) throw new RankingApplicationError(404, '组织不存在')
+  // 排名属于组织工作区能力，不应因组织尚未配置学校档案而直接失败。
+  // 没有学校档案时仅关闭年级计算和筛选，成员排名仍可正常展示。
   const school = organization.School
   const { page, pageSize } = parsePagination(queryParams, { defaultPageSize: 50, maxPageSize: 200 })
   const query = typeof queryParams.q === 'string' ? queryParams.q.trim().toLowerCase() : ''
@@ -93,15 +97,15 @@ export async function getOrganizationRanking(organizationId: number, metric: str
     username: profile.Membership.User.username,
     avatar: profile.Membership.User.avatar || profile.avatar,
     rating: profile.rating,
-    grade: calculateGrade({
+    grade: school ? calculateGrade({
       enrollmentYear: profile.enrollmentYear,
       schoolType: school.schoolType,
       educationSystem: school.educationSystem,
       educationSystemDetail: school.educationSystemDetail as any,
-    }),
+    }) : undefined,
   })).filter(row => !query || row.name.toLowerCase().includes(query) || row.username.toLowerCase().includes(query))
-    .filter(row => includeGraduated || !row.grade.startsWith('已毕业'))
-    .filter(row => !requestedGrade || row.grade === requestedGrade)
+    .filter(row => !school || includeGraduated || !row.grade?.startsWith('已毕业'))
+    .filter(row => !school || !requestedGrade || row.grade === requestedGrade)
 
   let ranked: Array<typeof baseRows[number] & { solvedCount?: number }>
   if (metric === 'rating') ranked = [...baseRows].sort((a, b) => b.rating - a.rating || a.username.localeCompare(b.username))
@@ -128,7 +132,7 @@ export async function getOrganizationRanking(organizationId: number, metric: str
   return {
     items: ranked.slice(start, start + pageSize), page, pageSize, total: ranked.length, totalPages: Math.ceil(ranked.length / pageSize),
     filters: {
-      grades: getAllGrades(school.schoolType, school.educationSystem, school.educationSystemDetail as any).filter(Boolean),
+      grades: school ? getAllGrades(school.schoolType, school.educationSystem, school.educationSystemDetail as any).filter(Boolean) : [],
     },
   }
 }
