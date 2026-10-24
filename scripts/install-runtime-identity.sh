@@ -36,6 +36,7 @@ fi
 SHA="$(sha256sum "$TRUSTED" | cut -d' ' -f1)"
 RUNTIME_USER="${RUNTIME_USER:-oi-manager}"
 RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
+RUNTIME_NODE_BIN="${OI_MANAGER_NODE_BIN:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin/node}"
 id "$RUNTIME_USER" >/dev/null 2>&1 || { echo "运行用户不存在：$RUNTIME_USER"; exit 1; }
 install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-identities"
 DROPIN="/etc/systemd/system/$UNIT.d"
@@ -47,6 +48,8 @@ Environment=RUNTIME_ARTIFACT_ROOT=$ROOT
 Environment=RUNTIME_MANIFEST_PATH=$TRUSTED
 Environment=RUNTIME_MANIFEST_SHA256=$SHA
 Environment=RUNTIME_IDENTITY_FILE=$ROOT/.run/runtime-identities/$COMPONENT-$INSTANCE.json
+ExecStart=
+ExecStart=/usr/bin/env PORT=%i API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true $RUNTIME_NODE_BIN "$ROOT/scripts/start-with-runtime-identity.mjs" apps/server/dist/index.js
 ReadWritePaths=$ROOT/.run/runtime-identities
 EOF
 chmod 0644 "$DROPIN/runtime-identity.conf"
