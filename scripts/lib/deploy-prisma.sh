@@ -5,7 +5,7 @@ deploy_prisma_backup() {
   [[ -f "$env_file" ]] || deploy_fail "找不到数据库配置：$env_file"
   local db_url; db_url="$(sed -n 's/^DATABASE_URL=//p' "$env_file" | tail -n 1)"
   [[ -n "$db_url" ]] || deploy_fail "DATABASE_URL 未配置"
-  local pg_url="${db_url%%?*}"
+  local pg_url="${db_url%%\?*}"
   mkdir -p "$backup_dir"; chmod 700 "$backup_dir"
   local stamp backup tmp manifest; stamp="$(date +%Y%m%d_%H%M%S)"; backup="$backup_dir/oi_manager_$stamp.dump"; tmp="$backup.tmp.$$"; manifest="$backup.manifest.json"
   export DEPLOY_BACKUP_FILE="$backup"
