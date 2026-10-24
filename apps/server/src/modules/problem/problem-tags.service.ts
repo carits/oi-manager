@@ -167,7 +167,20 @@ export async function proposeProblemTag(user: JwtPayload, problemId: number, inp
   const evidence = evidenceObject as Prisma.InputJsonValue
   validateContext({ tag, solutionVersionId, problemListEntryId, trainingRoundId, role: input.role, evidence: evidenceObject })
   const scopeKey = solutionVersionId ? 'solution:' + solutionVersionId : problemListEntryId ? 'list:' + problemListEntryId : trainingRoundId ? 'training:' + trainingRoundId : 'problem'
-  return prisma.problemTagAssignment.upsert({ where: { problemId_tagId_scopeKey: { problemId, tagId: tag.id, scopeKey } }, create: { problemId, tagId: tag.id, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, taxonomyId: taxonomy.id, proposedBy: user.userId }, update: { role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null }, include: { Tag: true } }).then(mapAssignment)
+  const existing = await prisma.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId, tagId: tag.id, scopeKey } }, include: { Tag: true } })
+  if (!existing) {
+    return prisma.problemTagAssignment.create({ data: { problemId, tagId: tag.id, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, taxonomyId: taxonomy.id, proposedBy: user.userId }, include: { Tag: true } }).then(mapAssignment)
+  }
+  if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
+  const before = assignmentSnapshot(existing)
+  const idempotencyKey = input.idempotencyKey || 'tag-resubmit:' + existing.id + ':' + existing.updatedAt.toISOString()
+  const prior = await prisma.problemTagEvaluationRecord.findUnique({ where: { idempotencyKey } })
+  if (prior) return mapAssignment(await prisma.problemTagAssignment.findUniqueOrThrow({ where: { id: existing.id }, include: { Tag: true } }))
+  return prisma.$transaction(async tx => {
+    const next = await tx.problemTagAssignment.update({ where: { id: existing.id }, data: { role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null }, include: { Tag: true } })
+    await tx.problemTagEvaluationRecord.create({ data: { assignmentId: existing.id, problemId, tagId: tag.id, solutionVersionId: existing.solutionVersionId, problemListEntryId: existing.problemListEntryId, trainingRoundId: existing.trainingRoundId, taxonomyId: existing.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: ProblemTagEvaluationDecision.RESUBMITTED, checklist: {}, evidenceSnapshot: evidence, beforeSnapshot: before as Prisma.InputJsonValue, afterSnapshot: assignmentSnapshot(next) as Prisma.InputJsonValue, comment: null, reason: '标签候选重新提交', idempotencyKey } })
+    return next
+  }).then(mapAssignment)
 }
 export async function updateProblemTagAssignment(user: JwtPayload, problemId: number, assignmentId: number, input: any) {
   await contributorContext(user, problemId)

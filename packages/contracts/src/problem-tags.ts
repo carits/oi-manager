@@ -7,7 +7,7 @@ export const ProblemTagStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'DEPRECATED', '
 export const ProblemTagAssignmentStatusSchema = z.enum(['PROPOSED', 'APPROVED', 'REJECTED'])
 export const ProblemTagAssignmentSourceSchema = z.enum(['MANUAL', 'IMPORTED', 'AI_SUGGESTED', 'REVIEWED'])
 export const ProblemTagAssignmentRoleSchema = z.enum(['PRIMARY', 'SECONDARY', 'REQUIRED', 'ALTERNATIVE', 'OPTIONAL'])
-export const ProblemTagEvaluationDecisionSchema = z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED', 'MERGED', 'DEPRECATED'])
+export const ProblemTagEvaluationDecisionSchema = z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED', 'MERGED', 'DEPRECATED', 'RESUBMITTED'])
 
 const JsonObjectSchema = z.record(z.string(), z.unknown())
 
@@ -51,7 +51,7 @@ export const ProblemTagProposalInputSchema = z.object({
   tagId: z.number().int().positive(), solutionVersionId: z.number().int().positive().nullable().optional(),
   problemListEntryId: z.string().min(1).nullable().optional(), trainingRoundId: z.number().int().positive().nullable().optional(),
   role: ProblemTagAssignmentRoleSchema, source: z.enum(['MANUAL', 'IMPORTED', 'AI_SUGGESTED']).default('MANUAL'),
-  confidence: z.number().min(0).max(1).nullable().optional(), evidence: JsonObjectSchema,
+  confidence: z.number().min(0).max(1).nullable().optional(), evidence: JsonObjectSchema, idempotencyKey: z.string().trim().min(8).max(160).optional(),
 })
 export const ProblemTagEvaluationInputSchema = z.object({
   decision: z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED']), checklist: JsonObjectSchema,
