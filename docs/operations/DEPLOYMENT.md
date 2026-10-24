@@ -74,7 +74,18 @@ pnpm security:audit
 3. 执行标准 Prisma `migrate deploy`；禁止修改历史 migration 或校验和。
 4. 构建 Server，并在非活动端口启动候选实例。
 5. 检查候选 `/api/health`、`/api/readiness`、数据库投影一致性和日志。
-6. 使用 `scripts/promote-api.sh` 原子切换 Router 指针。
+6. 使用 `scripts/promote-api.sh` 原子切换 Router 指针。该脚本是 API 重新部署的唯一切换入口：默认读取 `/data/oi-manager/config/api-active-upstream`，使用发布锁防止并发，候选槽必须通过 `/api/readiness` 且运行身份为 `loaded` 后才切流；切流后再次探针失败会自动恢复旧槽。
+
+API 重新部署只执行：
+
+```bash
+cd /data/oi-manager/governance
+OI_MANAGER_ROOT=/data/oi-manager/governance \
+API_ACTIVE_UPSTREAM_FILE=/data/oi-manager/config/api-active-upstream \
+bash scripts/promote-api.sh
+```
+
+禁止手工修改 Router 指针、直接重启活动槽或跳过候选 readiness。Web 仍使用 `scripts/promote-preview.sh`，不与 API 槽切换混用。
 7. 旧实例收到 drain 信号后向 Judge 发送 1012，等待连接和在途请求退出。
 8. 重启唯一 `oi-manager-worker.service` Scheduler 和 Executor 实例；第二个 Scheduler 必须被 leader lock 拒绝，多个 Executor 通过逐任务 lease 协作。
 9. 验证 Judge 已重新注册、队列继续消费且没有残留 `judging/finalizing` 任务。
