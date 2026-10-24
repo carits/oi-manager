@@ -254,4 +254,6 @@ erDiagram
 
 核心关系为 `TrainingSession → TrainingSessionProblem`，以及 `TrainingSession → TrainingSessionRound → TrainingSessionGroup / TrainingRoundMember / TrainingRoundProblemAssignment`。分组和成员安排属于具体阶段，不属于整场训练；`TrainingSessionParticipant` 只表示稳定参与资格。阶段生命周期、计时和结束原因只保存在 `TrainingSessionRound`，待执行阶段及其安排不会暴露给普通学员。
 
-换组事实由 `TrainingSessionGroupChange` 记录；阶段启动后生成 `TrainingRoundProblemAccess`，用于保留学员已经合法获得的历史题目访问权。当前完整业务语义见[训练容器与阶段执行模型](modules/TRAININGS.md)。
+换组事实由 `TrainingSessionGroupChange` 记录；阶段启动后生成 `TrainingRoundProblemAccess`，用于保留学员已经合法获得的历史题目访问权。当前完整业务语义见[训练容器与阶段执行模型](modules/TRAININGS.md)。\n\n## 组织公共资料与类型专属资料
+
+Organization 保存跨类型公共资料（包括公告）；School、OrganizationInstitutionProfile、OrganizationCoachStudioProfile 保存各自专属字段。资料接口返回 organizationType 与判别联合 profile，避免用学校字段承载培训机构或工作室资料。学校历史公告迁移到 Organization.announcement，不再从 School.announcement 读取。\n

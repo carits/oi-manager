@@ -6,6 +6,6 @@ export default async function SchoolRegisterPage({ params }: { params: Promise<{
   const { slug } = await params
   const result = await readPublicOrganizationEntry(slug)
   if (result.state === 'missing') notFound()
-  if (result.state !== 'found') return <main role="alert">学校入口暂时无法打开，请稍后重试。</main>
+  if (result.state !== 'found') return <main role="alert">组织入口暂时无法打开，请稍后重试。</main>
   return <RegisterForm organizationEntry={result.entry} />
 }

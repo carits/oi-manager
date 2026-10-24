@@ -6,8 +6,8 @@ export interface NavConfig { role: NavigationRole; items: NavItem[] }
 
 export const superAdminNav: NavConfig = { role: 'super_admin', items: [
   { label: '概览', href: '/admin' },
-  { label: '学校管理', href: '/admin/schools', group: '账号与学校' },
-  { label: '账号管理', href: '/admin/users', group: '账号与学校' },
+  { label: '组织管理', href: '/admin/schools', group: '账号与组织' },
+  { label: '账号管理', href: '/admin/users', group: '账号与组织' },
   { label: '比赛', href: '/admin/contests', group: '内容' },
   { label: '知识广场', href: '/admin/knowledge', group: '内容' },
   { label: '博客治理', href: '/admin/blog-moderation', group: '内容' },
@@ -17,7 +17,7 @@ export const superAdminNav: NavConfig = { role: 'super_admin', items: [
 ] }
 export const platformAdminNav: NavConfig = { role: 'platform_admin', items: [
   { label: '首页', href: '/platform-admin' },
-  { label: '账号管理', href: '/platform-admin/users', group: '账号与学校' },
+  { label: '账号管理', href: '/platform-admin/users', group: '账号与组织' },
   { label: '题库管理', href: '/platform-admin/problems', group: '内容' },
   { label: '比赛', href: '/platform-admin/contests', group: '内容' },
   { label: '知识广场', href: '/platform-admin/knowledge', group: '内容' },
@@ -89,7 +89,7 @@ function localizeOrganizationNav(config: NavConfig, organizationType?: Organizat
         : item.label === '学校管理' ? terms.organizationManagement
           : item.label === '学生' ? terms.learner
             : item.label,
-      group: item.group === '学校' ? terms.organization : item.group === '学生与团队' ? terms.learnerGroup : item.group,
+      group: item.group === '学校' ? terms.organization : item.group === '学生与团队' ? terms.peopleGroup : item.group,
     })),
   }
 }

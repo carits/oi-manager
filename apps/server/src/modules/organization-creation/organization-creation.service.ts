@@ -106,13 +106,13 @@ export async function createOrganizationApplication(actor: CreationActor, body: 
         fail(409, 'ORGANIZATION_CREATION_APPLICATION_EXISTS', '你已有一条待审核的组织创建申请')
       }
       if (await tx.organizationCreationApplication.findFirst({ where: { nameKey: input.nameKey, status: 'pending' }, select: { id: true } })) {
-        fail(409, 'ORGANIZATION_CREATION_APPLICATION_EXISTS', '该学校已有待审核的创建申请')
+        fail(409, 'ORGANIZATION_CREATION_APPLICATION_EXISTS', '该组织已有待审核的创建申请')
       }
       if (await tx.organizationCreationApplication.count({ where: { applicantUserId: actor.userId, createdAt: { gte: since } } }) >= 3) {
         fail(429, 'ORGANIZATION_CREATION_RATE_LIMITED', '24 小时内最多提交 3 次组织创建申请')
       }
       if (await tx.organizationCreationApplication.findFirst({ where: { applicantUserId: actor.userId, nameKey: input.nameKey, status: 'rejected', reviewedAt: { gte: since } }, select: { id: true } })) {
-        fail(429, 'ORGANIZATION_CREATION_NAME_COOLDOWN', '该学校名称被拒绝后 24 小时内不能重复申请')
+        fail(429, 'ORGANIZATION_CREATION_NAME_COOLDOWN', '该组织名称被拒绝后 24 小时内不能重复申请')
       }
       await assertBrandingDrafts(tx, actor.userId, input.avatarFileId, input.logoFileId, input.bannerFileId)
       const { educationFocus: _educationFocus, focus: _focus, ...applicationInput } = input

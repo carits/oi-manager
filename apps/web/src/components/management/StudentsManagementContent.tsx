@@ -88,7 +88,7 @@ export default function StudentsManagementContent() {
     `organization-students:${locationKey}`,
     sessionKey && organizationId ? `${sessionKey}:${organizationId}` : null,
     () => {
-      if (!organizationId) throw new Error('当前学校上下文无效')
+      if (!organizationId) throw new Error('当前组织上下文无效')
       return getOrganizationStudentOptions(organizationId, filterParams)
     },
     { keepPreviousData: true },
@@ -120,7 +120,7 @@ export default function StudentsManagementContent() {
       action: async () => {
         setTogglingId(studentId)
         try {
-          if (!organizationId) throw new Error('当前学校上下文无效')
+          if (!organizationId) throw new Error('当前组织上下文无效')
           await updateOrganizationStudentStatus(organizationId, studentId, newStatus)
           toast.success(`${action}成功`)
           refetch()
@@ -188,13 +188,13 @@ export default function StudentsManagementContent() {
     }
 
     try {
-      if (!organizationId) throw new Error('当前学校上下文无效')
+      if (!organizationId) throw new Error('当前组织上下文无效')
       await assignLearnerCoach(organizationId, transferringStudent.membershipId, {
         learnerMembershipId: transferringStudent.membershipId,
         coachMembershipId: Number(selectedTeacherId),
         assignmentType: 'primary',
         expectedAssignmentVersion: transferringStudent.coachAssignmentVersion,
-        reason: '学生管理中转移主教练',
+        reason: terms.learner + '管理中转移' + terms.coach,
       })
       toast.success('转移成功')
       setTransferringStudent(null)
@@ -211,7 +211,7 @@ export default function StudentsManagementContent() {
         <PageHeader title={terms.learner} description={"管理本组织" + terms.learner + "信息"}>
           <div className={unifiedStyles.u1}>
             {canManageCoaches && <Button variant="secondary" onClick={() => setImportOpen(true)}>批量导入</Button>}
-            <Button onClick={() => modal.open()}>添加学生</Button>
+            <Button onClick={() => modal.open()}>添加{terms.learner}</Button>
           </div>
         </PageHeader>
 
@@ -232,7 +232,7 @@ export default function StudentsManagementContent() {
           </div>
         </ManagementToolbar>
         {resource.error && !data ? <LoadError message={resource.error.userMessage} requestId={resource.error.requestId} onRetry={() => void resource.retry()} /> : <>
-        {resource.refreshing && data && <p className={unifiedStyles.u8} role="status">正在更新学生列表…</p>}
+        {resource.refreshing && data && <p className={unifiedStyles.u8} role="status">正在更新{terms.learner}列表…</p>}
         {resource.error && <LoadError compact message={resource.error.userMessage} requestId={resource.error.requestId} onRetry={() => void resource.retry()} />}
         <Table
           data={students}
@@ -303,8 +303,8 @@ export default function StudentsManagementContent() {
                   ? <ActionMenuItem onClick={async () => { if (!organizationId) return; try { await restoreOrganizationStudent(organizationId, String(student.id)); toast.success('学员已恢复'); refetch() } catch { toast.error('恢复失败') } }}>恢复归档学员</ActionMenuItem>
                   : <ActionMenuItem onClick={() => toggleAccountStatus(String(student.id), student.status || student.user?.status || 'active')}>{togglingId === String(student.id) ? '处理中...' : (student.status || student.user?.status) === 'disabled' ? '恢复成员' : '禁用成员'}</ActionMenuItem>}
                 {isPrincipal && <ActionMenuItem onClick={() => { setTransferringStudent(student); setSelectedTeacherId(student.headTeacherMembershipId ? String(student.headTeacherMembershipId) : '') }}>转移主教练</ActionMenuItem>}
-                {canManageCoaches && <ActionMenuItem onClick={() => setCoachesStudent(student)}>管理教练归属</ActionMenuItem>}
-                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), '确定要将该学生移出组织吗？')}>移出组织</ActionMenuItem>
+                {canManageCoaches && <ActionMenuItem onClick={() => setCoachesStudent(student)}>{'管理' + terms.coach + '归属'}</ActionMenuItem>}
+                <ActionMenuItem danger onClick={() => deleteItem(String(student.id), ('确定要将该' + terms.learner + '移出组织吗？'))}>移出组织</ActionMenuItem>
               </ActionMenu>
             </>
           )}
@@ -530,7 +530,7 @@ function StudentFormModal({
           enrollmentYear: values.enrollmentYear ? parseInt(values.enrollmentYear) : null,
         }
 
-        if (!organizationId) throw new Error('当前学校上下文无效')
+        if (!organizationId) throw new Error('当前组织上下文无效')
         if (student) {
           await updateOrganizationStudent(organizationId, String(student.id), body)
         } else {

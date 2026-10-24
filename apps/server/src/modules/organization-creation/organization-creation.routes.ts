@@ -91,7 +91,7 @@ organizationCreationRouter.get('/public/organization-entries/:slug', endpoint(as
 organizationCreationRouter.get('/public/organization-entries/by-organization/:organizationId', endpoint(async (req, res) => {
   const organizationId = Number(req.params.organizationId)
   if (!Number.isSafeInteger(organizationId) || organizationId <= 0) {
-    throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '学校入口不存在')
+    throw new OrganizationBrandingError(404, 'ORGANIZATION_ENTRY_NOT_FOUND', '组织入口不存在')
   }
   sendContractData(res, OrganizationContracts.publicEntry, await getOrganizationBrandingByOrganizationId(organizationId))
 }))

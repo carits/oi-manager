@@ -46,7 +46,7 @@ const emptyCreationForm: CreationForm = {
 
 const organizationTypeLabel = (type: OrganizationType) => type === 'school' ? '学校' : type === 'training_institution' ? '培训机构' : '教练工作室'
 
-const relationLabel = (item: OrganizationRelation) => item.memberRole === 'teacher' ? '教师' : item.memberRole === 'school_principal' ? '学校负责人' : item.memberRole === 'organization_admin' ? '组织负责人' : item.requestedRole === 'teacher' ? '申请教师' : '学生'
+const relationLabel = (item: OrganizationRelation) => { const terms = getOrganizationTerms(item.Organization.type); return item.memberRole === 'teacher' ? terms.coach : item.memberRole === 'school_principal' ? terms.owner : item.memberRole === 'organization_admin' ? terms.owner : item.requestedRole === 'teacher' ? '申请' + terms.coach : terms.learner }
 
 export default function PersonalOrganizationsPage() {
   const toast = useToast()

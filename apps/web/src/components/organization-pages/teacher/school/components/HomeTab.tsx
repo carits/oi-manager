@@ -15,22 +15,24 @@ import styles from './CampusHome.module.css'
 
 export interface CampusSchool {
   id: string
+  organizationType?: 'school' | 'training_institution' | 'coach_studio'
   name: string
   shortName: string | null
   avatarUrl?: string | null
   description: string | null
   announcement: string | null
   region: string | null
-  schoolType: string | null
-  schoolNature: string | null
-  educationSystem: string | null
-  educationSystemDetail: { primaryYears?: number; middleYears?: number; highYears?: number } | null
   contactPerson: string | null
   contactPhone: string | null
   contactEmail: string | null
   contactMasked?: boolean
   status?: string
+  owner?: { name: string; title?: string | null } | null
   principal?: { name: string; title?: string | null } | null
+  profile:
+    | { type: 'school'; schoolType: string | null; schoolNature: string | null; educationSystem: string | null; educationSystemDetail: { primaryYears?: number; middleYears?: number; highYears?: number } | null }
+    | { type: 'training_institution'; educationFocus: string | null }
+    | { type: 'coach_studio'; focus: string | null }
 }
 
 interface HomeTabProps {
@@ -47,7 +49,8 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
   const pathname = usePathname()
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
   const toast = useToast()
-  const terms = getOrganizationTerms(organizationType)
+  const resolvedOrganizationType = organizationType || school.organizationType
+  const terms = getOrganizationTerms(resolvedOrganizationType)
   const [editingAnnouncement, setEditingAnnouncement] = useState(false)
   const [announcement, setAnnouncement] = useState(school.announcement || '')
   const [saving, setSaving] = useState(false)
@@ -68,8 +71,13 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
     }
   }
 
-  const isSchool = !organizationType || organizationType === 'school'
-  const schoolType = [school.schoolNature, school.schoolType].filter(Boolean).join(' · ')
+  const isSchool = resolvedOrganizationType === 'school'
+  const schoolType = school.profile.type === 'school'
+    ? [school.profile.schoolNature, school.profile.schoolType].filter(Boolean).join(' · ')
+    : ''
+  const specialty = school.profile.type === 'training_institution'
+    ? school.profile.educationFocus
+    : school.profile.type === 'coach_studio' ? school.profile.focus : null
   const hasAvatar = Boolean(school.avatarUrl && school.avatarUrl !== failedAvatarUrl)
 
   return (
@@ -87,8 +95,8 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
               {school.shortName && <span className={styles.shortName}>{school.shortName}</span>}
             </div>
             <div className={styles.meta}>
-              <span>{school.region?.replaceAll('/', ' · ') || '地区待设置'}</span>
-              <span>{schoolType || (isSchool ? '学校类型待设置' : terms.organization + '类型待设置')}</span>
+              <span>{school.region?.replaceAll('/', ' · ') || terms.region + '待设置'}</span>
+              <span>{schoolType || specialty || (isSchool ? '学校类型待设置' : terms.specialty + '待设置')}</span>
             </div>
           </div>
         </div>
@@ -106,7 +114,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
               : <p className={styles.empty}>暂未填写{terms.organization}简介</p>}
           </section>
 
-          {isSchool && <section className={styles.section}>
+          <section className={styles.section}>
             <div className={styles.sectionHeader}>
               <div className={styles.sectionTitle}><Bell size={17} /><h2>{terms.organization}公告</h2></div>
               {isPrincipal && (
@@ -117,7 +125,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             </div>
             {editingAnnouncement ? (
               <div className={styles.announcementEditor}>
-                <Textarea value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="请输入学校公告，支持 Markdown" />
+                <Textarea value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder={'请输入' + terms.organization + '公告，支持 Markdown'} />
                 <div className={styles.editorActions}><Button onClick={saveAnnouncement} disabled={saving}>{saving ? '保存中...' : '保存公告'}</Button></div>
               </div>
             ) : school.announcement ? (
@@ -125,7 +133,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             ) : (
               <p className={styles.empty}>暂无公告</p>
             )}
-          </section>}
+          </section>
         </main>
 
         <aside className={styles.sideColumn}>
@@ -144,7 +152,7 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
           <section className={styles.section}>
             <div className={styles.sectionTitle}><UsersRound size={18} /><h2>联系信息</h2></div>
             <dl className={styles.infoList}>
-              <div><dt>{terms.organization}负责人</dt><dd>{school.principal?.name || '未设置'}</dd></div>
+              <div><dt>{terms.owner}</dt><dd>{(school.owner || school.principal)?.name || '未设置'}</dd></div>
               <div><dt>联系人</dt><dd>{school.contactPerson || '未设置'}</dd></div>
               <div><dt>联系电话</dt><dd>{school.contactPhone || '未设置'}</dd></div>
               <div><dt>联系邮箱</dt><dd>{school.contactEmail || '未设置'}</dd></div>

@@ -74,7 +74,7 @@ function endpoint(label: string, capability: OrganizationCapability, handler: (r
   }, label)
 }
 
-organizationMemberRouter.get('/campus', authenticate, endpoint('查看校园资料', 'organization.view', async (_req, res, context) => {
+organizationMemberRouter.get('/campus', authenticate, endpoint('查看组织资料', 'organization.view', async (_req, res, context) => {
   sendContractData(res, OrganizationContracts.campusSummary, await getCampus(context))
 }))
 
@@ -82,12 +82,12 @@ organizationMemberRouter.get('/inbox', authenticate, endpoint('读取组织工�
   sendContractData(res, OrganizationContracts.organizationInbox, await getOrganizationInbox(context))
 }))
 
-organizationMemberRouter.put('/campus', authenticate, endpoint('编辑校园资料', 'organization.settings', async (req, res, context) => {
+organizationMemberRouter.put('/campus', authenticate, endpoint('编辑组织资料', 'organization.settings', async (req, res, context) => {
   await updateCampus(context, parseContractBody(OrganizationContracts.updateCampus, req.body))
   sendContractData(res, OrganizationContracts.updateCampus, { updated: true })
 }))
 
-organizationMemberRouter.put('/campus/announcement', authenticate, endpoint('编辑校园公告', 'organization.settings', async (req, res, context) => {
+organizationMemberRouter.put('/campus/announcement', authenticate, endpoint('编辑组织公告', 'organization.settings', async (req, res, context) => {
   const body = parseContractBody(OrganizationContracts.updateCampusAnnouncement, req.body)
   await updateCampusAnnouncement(context, body.announcement)
   sendContractData(res, OrganizationContracts.updateCampusAnnouncement, { updated: true })
@@ -180,7 +180,7 @@ organizationMemberRouter.post('/students/:profileId/restore', authenticate, endp
   sendContractData(res, OrganizationContracts.restoreStudent, { restored: true })
 }))
 
-organizationMemberRouter.post('/principal-transfer', authenticate, endpoint('转移学校负责人失败', 'membership.manage.teachers', async (req, res, context) => {
+organizationMemberRouter.post('/principal-transfer', authenticate, endpoint('转移组织负责人失败', 'membership.manage.teachers', async (req, res, context) => {
   const body = parseContractBody(OrganizationContracts.transferPrincipal, req.body)
   sendContractData(res, OrganizationContracts.transferPrincipal, await transferOrganizationPrincipal(context, body.newPrincipalMembershipId))
 }))

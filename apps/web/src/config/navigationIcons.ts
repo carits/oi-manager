@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 
 const labelIcons: Record<string, LucideIcon> = {
-  '首页': Home, '概览': Home, '校园': School, '学校信息': School, '学校管理': School,
+  '首页': Home, '概览': Home, '校园': School, '学校信息': School, '学校管理': School, '组织管理': School,
   '教师管理': GraduationCap, '教师': GraduationCap, '教师与权限': GraduationCap,
   '学生管理': Users, '学生': Users, '管理': ShieldCheck, '成员与权限': ShieldCheck,
   '加入审批': ShieldCheck, '学校设置': ShieldCheck, '学校资产': WalletCards,

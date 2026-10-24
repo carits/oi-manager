@@ -144,7 +144,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
   const role = (navigationContext.workspace === 'organization' ? navigationContext.organizationRole || navigationContext.accountRole : navigationContext.accountRole) as NavigationRole
   const organizationTerms = getOrganizationTerms(user.organizationType)
   const roleName = contextKind === 'organization'
-    ? role === 'school_principal' ? (organizationTerms.organization === '学校' ? roleNames[role] : '负责人')
+    ? role === 'school_principal' || role === 'organization_admin' ? organizationTerms.owner
       : role === 'teacher' ? organizationTerms.coach
         : role === 'student' ? organizationTerms.learner
           : roleNames[role] || user.accountRole

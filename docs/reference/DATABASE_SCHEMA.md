@@ -231,4 +231,6 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 `TrainingSessionProblem` 通过 `sessionId + problemId` 唯一约束保证稳定题目身份。`TrainingRoundProblemAssignment` 通过阶段、分组、稳定题目建立唯一分配，并以 `active` 与 `orderIndex` 表示该组当前题集；组级 `format` 决定 OI、IOI 或 ACM 排名语义。
 
-`TrainingSessionParticipant` 只表达训练资格，`TrainingRoundMember` 表达具体阶段的分组安排。阶段开始时生成 `TrainingRoundProblemAccess` 不可变授权，后续移题、换组或结束阶段不得删除该历史事实。Progress、Draft、ScoreEvent、Overlay 与 Submission 均引用稳定 SessionProblem，而不引用可变的题目分配行。
+`TrainingSessionParticipant` 只表达训练资格，`TrainingRoundMember` 表达具体阶段的分组安排。阶段开始时生成 `TrainingRoundProblemAccess` 不可变授权，后续移题、换组或结束阶段不得删除该历史事实。Progress、Draft、ScoreEvent、Overlay 与 Submission 均引用稳定 SessionProblem，而不引用可变的题目分配行。\n\n## 组织公告字段
+
+Organization.announcement 是学校、培训机构和教练工作室共用的公告字段。学校专属的 School.announcement 已退役，迁移时按组织编号回填到公共字段；类型专属资料仍保留在三类资料模型中。\n

@@ -29,11 +29,14 @@ function modulesForRole(role: string) {
   return studentModules
 }
 
-function relationLabel(memberRole: string, relationType: string) {
-  if (memberRole === 'school_principal') return '学校负责人'
-  if (memberRole === 'teacher') return relationType === 'external_coach' ? '外聘教练' : '本校教师'
-  if (relationType === 'preselected') return '预选学生'
-  return '本校学生'
+function relationLabel(memberRole: string, relationType: string, organizationType: string) {
+  const isSchool = organizationType === 'school'
+  const isStudio = organizationType === 'coach_studio'
+  const organizationNoun = isSchool ? '学校' : isStudio ? '工作室' : '机构'
+  if (memberRole === 'school_principal' || memberRole === 'organization_admin') return organizationNoun + '负责人'
+  if (memberRole === 'teacher') return relationType === 'external_coach' ? '外聘教练' : isSchool ? '本校教师' : '教练'
+  if (relationType === 'preselected') return '预选' + (isSchool ? '学生' : '学员')
+  return isSchool ? '本校学生' : '学员'
 }
 
 export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSummary[]> {
@@ -53,7 +56,7 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
       { School: { is: { directoryStatus: { not: 'legacy' } } } },
     ] } },
     include: {
-      Organization: { include: { School: { select: { id: true, shortName: true } }, Branding: true } },
+      Organization: { include: { School: { select: { id: true, shortName: true } }, InstitutionProfile: { select: { shortName: true } }, CoachStudioProfile: { select: { shortName: true } }, Branding: true } },
       RoleAssignments: { select: { roleKey: true } },
     },
     orderBy: { joinedAt: 'asc' },
@@ -67,13 +70,13 @@ export async function listWorkspaces(actor: WorkspaceActor): Promise<WorkspaceSu
     organizationId: row.organizationId,
     organizationName: row.Organization.name,
     organizationType: row.Organization.type,
-    shortName: row.Organization.School?.shortName || null,
+    shortName: row.Organization.School?.shortName || row.Organization.InstitutionProfile?.shortName || row.Organization.CoachStudioProfile?.shortName || null,
     avatarUrl: brandingFileUrl(row.Organization.Branding?.avatarFileId),
     logoUrl: brandingFileUrl(row.Organization.Branding?.logoFileId),
     entrySlug: row.Organization.Branding?.slug || null,
     memberRole: organizationRole,
     relationType: row.relationType,
-    relationLabel: relationLabel(organizationRole, row.relationType),
+    relationLabel: relationLabel(organizationRole, row.relationType, row.Organization.type),
     availableModules: modulesForRole(organizationRole),
   }]
   })

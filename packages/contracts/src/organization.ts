@@ -45,7 +45,7 @@ const OrganizationRelationSchema = z.object({
   memberRole: z.string().optional(),
   requestedRole: z.string().optional(),
   createdAt: DateTimeWireSchema,
-  Organization: z.object({ id: z.number().int().positive(), name: z.string().min(1) }).passthrough(),
+  Organization: z.object({ id: z.number().int().positive(), name: z.string().min(1), type: OrganizationTypeSchema.optional() }).passthrough(),
 }).passthrough()
 export type OrganizationRelation = z.infer<typeof OrganizationRelationSchema>
 
@@ -220,17 +220,50 @@ const ManagedPageSchema = <T extends z.ZodTypeAny>(item: T) => z.object({
   page: z.number().int().positive(), pageSize: z.number().int().positive(),
 })
 
-export const OrganizationCampusSummarySchema = z.object({
-  id: NumericIdSchema, name: z.string().min(1), shortName: NullableTextSchema,
-  description: NullableTextSchema, announcement: NullableTextSchema, region: NullableTextSchema,
-  schoolType: NullableTextSchema, schoolNature: NullableTextSchema, educationSystem: NullableTextSchema,
-  educationSystemDetail: z.object({
-    primaryYears: z.number().int().optional(), middleYears: z.number().int().optional(), highYears: z.number().int().optional(),
-  }).nullable(),
-  contactPerson: NullableTextSchema, contactPhone: NullableTextSchema, contactEmail: NullableTextSchema,
-  contactMasked: z.boolean(), status: z.string(), joinPolicy: OrganizationJoinPolicySchema,
-  principal: z.object({ name: z.string(), title: NullableTextSchema.optional() }).nullable(),
+const OrganizationEducationSystemDetailSchema = z.object({
+  primaryYears: z.number().int().optional(),
+  middleYears: z.number().int().optional(),
+  highYears: z.number().int().optional(),
+}).nullable()
+
+export const OrganizationProfileSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('school'),
+    schoolType: NullableTextSchema,
+    schoolNature: NullableTextSchema,
+    educationSystem: NullableTextSchema,
+    educationSystemDetail: OrganizationEducationSystemDetailSchema,
+  }),
+  z.object({
+    type: z.literal('training_institution'),
+    educationFocus: NullableTextSchema,
+  }),
+  z.object({
+    type: z.literal('coach_studio'),
+    focus: NullableTextSchema,
+  }),
+])
+
+export const OrganizationProfileSummarySchema = z.object({
+  id: NumericIdSchema,
+  organizationType: OrganizationTypeSchema,
+  name: z.string().min(1),
+  shortName: NullableTextSchema,
+  description: NullableTextSchema,
+  announcement: NullableTextSchema,
+  region: NullableTextSchema,
+  contactPerson: NullableTextSchema,
+  contactPhone: NullableTextSchema,
+  contactEmail: NullableTextSchema,
+  contactMasked: z.boolean(),
+  status: z.string(),
+  joinPolicy: OrganizationJoinPolicySchema,
+  owner: z.object({ name: z.string(), title: NullableTextSchema.optional() }).nullable(),
+  profile: OrganizationProfileSchema,
 }).passthrough()
+
+export const OrganizationCampusSummarySchema = OrganizationProfileSummarySchema
+export type OrganizationProfileSummary = z.infer<typeof OrganizationProfileSummarySchema>
 
 const CampusUpdateBodySchema = z.object({
   name: z.string().trim().min(1).max(100), shortName: NullableTextSchema.optional(),
@@ -242,6 +275,7 @@ const CampusUpdateBodySchema = z.object({
     middleYears: z.number().int().min(0).max(9).optional(),
     highYears: z.number().int().min(0).max(9).optional(),
   }).nullable().optional(),
+  educationFocus: NullableTextSchema.optional(), focus: NullableTextSchema.optional(),
   contactPerson: NullableTextSchema.optional(), contactPhone: NullableTextSchema.optional(), contactEmail: NullableTextSchema.optional(),
 })
 

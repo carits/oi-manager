@@ -23,7 +23,7 @@ function recoveryStatusLabel(status: ContextualRecoveryProps['status']) {
 }
 
 function homeLabel(workspace: 'organization' | 'personal' | 'platform', organizationName?: string | null) {
-  if (workspace === 'organization') return `返回${organizationName || '学校'}首页`
+  if (workspace === 'organization') return `返回${organizationName || '组织'}首页`
   if (workspace === 'platform') return '返回平台管理'
   return '返回个人首页'
 }

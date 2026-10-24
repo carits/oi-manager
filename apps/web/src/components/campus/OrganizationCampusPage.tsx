@@ -30,7 +30,7 @@ export default function OrganizationCampusPage() {
   if (loading) return <PageLoadingFrame title={getOrganizationTerms(user?.organizationType).organization} />
   if (!school) return <div className={unifiedStyles.u1}>未找到{getOrganizationTerms(user?.organizationType).organization}资料</div>
   return <div className={unifiedStyles.u2}>
-    <HomeTab school={{ ...school, avatarUrl: user?.organizationAvatarUrl ?? null }} isPrincipal={isPrincipal} onAnnouncementUpdate={fetchCampus} onEditSchool={() => setEditing(true)} organizationType={user?.organizationType} canViewWallet={user?.organizationRole === 'teacher' || isPrincipal} walletHref={`/org/${organizationId}/management?tab=wallet`} />
-    {editing && <EditSchoolModal organizationType={user?.organizationType} school={school} organizationId={organizationId} onClose={() => setEditing(false)} onSuccess={fetchCampus} />}
+    <HomeTab school={{ ...school, avatarUrl: user?.organizationAvatarUrl ?? null }} isPrincipal={isPrincipal} onAnnouncementUpdate={fetchCampus} onEditSchool={() => setEditing(true)} organizationType={school.organizationType || user?.organizationType} canViewWallet={user?.organizationRole === 'teacher' || isPrincipal} walletHref={`/org/${organizationId}/management?tab=wallet`} />
+    {editing && <EditSchoolModal organizationType={school.organizationType || user?.organizationType} school={school} organizationId={organizationId} onClose={() => setEditing(false)} onSuccess={fetchCampus} />}
   </div>
 }

@@ -48,15 +48,17 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
 export default function EditSchoolModal({ school, onClose, onSuccess, organizationId, organizationType }: EditSchoolModalProps) {
   const toast = useToast()
   const terms = getOrganizationTerms(organizationType)
-  const isSchool = !organizationType || organizationType === 'school'
+  const resolvedOrganizationType = organizationType || school.organizationType
+  const isSchool = resolvedOrganizationType === 'school'
+  const organizationProfile = school.profile
   const [submitting, setSubmitting] = useState(false)
   const [province, setProvince] = useState('')
   const [city, setCity] = useState('')
   const [district, setDistrict] = useState('')
   const [customYears, setCustomYears] = useState({
-    primaryYears: school.educationSystemDetail?.primaryYears ?? 6,
-    middleYears: school.educationSystemDetail?.middleYears ?? 3,
-    highYears: school.educationSystemDetail?.highYears ?? 3
+    primaryYears: (organizationProfile.type === 'school' ? organizationProfile.educationSystemDetail?.primaryYears : undefined) ?? 6,
+    middleYears: (organizationProfile.type === 'school' ? organizationProfile.educationSystemDetail?.middleYears : undefined) ?? 3,
+    highYears: (organizationProfile.type === 'school' ? organizationProfile.educationSystemDetail?.highYears : undefined) ?? 3
   })
 
   useEffect(() => {
@@ -71,12 +73,14 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
       name: school.name,
       shortName: school.shortName || '',
       description: school.description || '',
-      schoolType: school.schoolType || '',
-      schoolNature: school.schoolNature || '',
-      educationSystem: normalizeEducationSystem(school.educationSystem),
+      schoolType: organizationProfile.type === 'school' ? organizationProfile.schoolType || '' : '',
+      schoolNature: organizationProfile.type === 'school' ? organizationProfile.schoolNature || '' : '',
+      educationSystem: normalizeEducationSystem(organizationProfile.type === 'school' ? organizationProfile.educationSystem : null),
       contactPerson: school.contactPerson || '',
       contactPhone: school.contactPhone || '',
-      contactEmail: school.contactEmail || ''
+      contactEmail: school.contactEmail || '',
+      educationFocus: organizationProfile.type === 'training_institution' ? organizationProfile.educationFocus || '' : '',
+      focus: organizationProfile.type === 'coach_studio' ? organizationProfile.focus || '' : ''
     },
     async values => {
       setSubmitting(true)
@@ -92,6 +96,8 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
           schoolNature: values.schoolNature || null,
           educationSystem: normalizeEducationSystem(values.educationSystem),
           educationSystemDetail: values.educationSystem === 'custom' ? customYears : null,
+          educationFocus: values.educationFocus || null,
+          focus: values.focus || null,
           contactPerson: values.contactPerson || null,
           contactPhone: values.contactPhone || null,
           contactEmail: values.contactEmail || null
@@ -115,6 +121,7 @@ export default function EditSchoolModal({ school, onClose, onSuccess, organizati
           <div className={unifiedStyles.formFieldGroup}><span className={unifiedStyles.formFieldLabel}>所在地区</span><RegionSelector province={province} city={city} district={district} onProvinceChange={setProvince} onCityChange={setCity} onDistrictChange={setDistrict} /></div>
           {isSchool && <><FormField label={terms.organization + "类型"}><Select value={form.values.schoolType} onChange={event => form.handleChange('schoolType', event.target.value)}><option value="">请选择</option><option value="小学">小学</option><option value="初中">初中</option><option value="高中">高中</option><option value="小学+初中">小学+初中（九年一贯制）</option><option value="初中+高中">初中+高中（完全中学）</option><option value="小学+初中+高中">小学+初中+高中（十二年一贯制）</option></Select></FormField>
           <FormField label="办学性质"><Select value={form.values.schoolNature} onChange={event => form.handleChange('schoolNature', event.target.value)}><option value="">请选择</option><option value="公办">公办</option><option value="民办">民办</option><option value="其他">其他</option></Select></FormField></>}
+          {!isSchool && <FormField label={terms.specialty}><Input value={resolvedOrganizationType === 'training_institution' ? form.values.educationFocus : form.values.focus} onChange={event => form.handleChange(resolvedOrganizationType === 'training_institution' ? 'educationFocus' : 'focus', event.target.value)} placeholder={'请输入' + terms.specialty} /></FormField>}
           <FormField label={terms.organization + "简介"}><Textarea value={form.values.description} onChange={event => form.handleChange('description', event.target.value)} className={unifiedStyles.descriptionInput} /></FormField>
         </FormSection>
 

@@ -42,7 +42,7 @@ export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; u
       <header><h1 id="identity-title">选择工作区</h1><p>你好，{user.username}</p></header>
       {unavailableReason && <div className={styles.notice} role="status">
         <strong>原学校身份已不可用</strong><p>{organizationUnavailableMessage(unavailableReason)}</p>
-        <p>请选择个人空间或其他有效工作区；如需恢复学校权限，请联系学校管理员。</p>
+        <p>请选择个人空间或其他有效工作区；如需恢复组织权限，请联系组织管理员。</p>
         <Button variant="outline" disabled={directory.refreshing} onClick={() => void directory.retry()}>刷新成员身份</Button>
       </div>}
       {directory.error && <div className={styles.error} role="alert"><p>{directory.error.userMessage}</p><Button variant="secondary" onClick={() => void directory.retry()}>重新加载</Button></div>}

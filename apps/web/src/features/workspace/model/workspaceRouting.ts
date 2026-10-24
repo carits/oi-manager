@@ -1,5 +1,6 @@
 import type { WorkspaceSummary } from '@oi-manager/contracts'
 import type { NavigationContext } from '@/lib/navigationContext'
+import { getOrganizationTerms } from '@/lib/organizationTerms'
 export type { NavigationContext } from '@/lib/navigationContext'
 
 export const personalWorkspaceModules = new Set(['teams', 'problems', 'contests', 'training-sessions', 'problem-lists', 'rankings', 'submissions', 'knowledge'])
@@ -62,7 +63,7 @@ export function workspaceHref(workspace: WorkspaceSummary, module: string, searc
   if (target !== 'management') return base
   const tab = new URLSearchParams(search).get('tab')
   if (!tab || tab === 'students') return base
-  const role = workspaceRoleLabel(workspace.relationLabel)
+  const role = workspaceRoleLabel(workspace.relationLabel, workspace.organizationType)
   const principalOnly = tab === 'teachers' || tab === 'settings'
   const allowed = ['teachers', 'applications', 'invitations', 'settings', 'wallet'].includes(tab)
     && (!principalOnly || role === '负责人')
@@ -86,24 +87,25 @@ export function resolveNotificationHref(workspace: NavigationContext['workspace'
 }
 export const notificationHref = resolveNotificationHref
 
-export function workspaceRoleLabel(label?: string | null) {
-  if (label === 'student' || label === '本校学生' || label === '预选学生') return '学生'
-  if (label === 'teacher' || label === '本校教师') return '教师'
-  if (label === 'school_principal' || label === '学校负责人') return '负责人'
-  return label || '学校成员'
+export function workspaceRoleLabel(label?: string | null, organizationType?: string | null) {
+  const terms = getOrganizationTerms(organizationType)
+  if (label === 'student' || label === '本校学生' || label === '预选学生') return terms.learner
+  if (label === 'teacher' || label === '本校教师') return terms.coach
+  if (label === 'school_principal' || label === '学校负责人' || label === '组织负责人') return terms.owner
+  return label || `${terms.organization}成员`
 }
 
 export function organizationUnavailableMessage(reason?: string | null) {
   if (reason === 'ORGANIZATION_ACCESS_DENIED') {
-    return '你的学校成员身份已被移除或停用，原学校数据已停止显示。'
+    return '你的组织成员身份已被移除或停用，相关组织数据已停止显示。'
   }
   if (reason === 'ORGANIZATION_NOT_AVAILABLE') {
-    return '该学校当前不可用，原学校数据已停止显示。'
+    return '该组织当前不可用，相关组织数据已停止显示。'
   }
   if (reason === 'ORGANIZATION_AUTHORIZATION_INCOMPLETE') {
-    return '你的学校成员资料或权限尚未配置完整，暂时不能进入该学校。'
+    return '你的组织成员资料或权限尚未配置完整，暂时不能进入该组织。'
   }
-  return '原学校身份已失效或不可用，相关学校数据已停止显示。'
+  return '原组织身份已失效或不可用，相关组织数据已停止显示。'
 }
 
 export type WorkspaceFocusKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End'

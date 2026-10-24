@@ -7,7 +7,7 @@ export default async function OrganizationEntryPage({ params }: { params: Promis
   const { slug } = await params
   const result = await readPublicOrganizationEntry(slug)
   if (result.state === 'missing') notFound()
-  if (result.state !== 'found') return <main role="alert">学校入口暂时无法打开，请稍后重试。</main>
+  if (result.state !== 'found') return <main role="alert">组织入口暂时无法打开，请稍后重试。</main>
   const entry = result.entry
   const session = await getServerSession(String(entry.organizationId))
   if (session.state === 'authenticated' && session.user.organizationId === entry.organizationId && session.user.organizationRole) {
