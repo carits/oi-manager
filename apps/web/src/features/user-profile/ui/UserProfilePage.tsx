@@ -4,7 +4,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, School } from 'lucide-react'
-import type { ProfileUserType, PublicUserProfile } from '@oi-manager/contracts'
+import type { PersonalProfileOverview, ProfileUserType, PublicUserProfile } from '@oi-manager/contracts'
 import { getAssetUrl } from '@/lib/assets'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -13,8 +13,26 @@ import { LoadError } from '@/components/ui/LoadError'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
-import { getPublicUserProfile } from '../api/userProfileApi'
+import { getPersonalProfileOverview, getPublicUserProfile } from '../api/userProfileApi'
 import styles from './UserProfilePage.module.css'
+
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString('zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric' })
+}
+
+function ratingLabel(track: string) {
+  return track === 'OI' ? 'OI' : track === 'IOI' ? 'IOI' : 'ACM'
+}
+
+function activityCells(activity: PersonalProfileOverview['activity']) {
+  const counts = new Map(activity.map(item => [item.date, item.submissionCount]))
+  return Array.from({ length: 84 }, (_, index) => {
+    const date = new Date()
+    date.setDate(date.getDate() - (83 - index))
+    const key = date.toISOString().slice(0, 10)
+    return { date: key, count: counts.get(key) || 0 }
+  })
+}
 
 export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const router = useRouter()
@@ -22,6 +40,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const id = params.id as string
   const roleLabel = userType === 'student' ? '学生' : userType === 'teacher' ? '教师' : '用户'
   const [profile, setProfile] = useState<PublicUserProfile | null>(null)
+  const [overview, setOverview] = useState<PersonalProfileOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +48,12 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
     setLoading(true)
     setError(null)
     try {
-      setProfile(await getPublicUserProfile(id, userType))
+      const [profileData, overviewData] = await Promise.all([
+        getPublicUserProfile(id, userType),
+        getPersonalProfileOverview(id),
+      ])
+      setProfile(profileData)
+      setOverview(overviewData)
     } catch (cause) {
       setError(publicErrorMessage(cause, '用户资料读取失败'))
     } finally {
@@ -41,39 +65,94 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
     void fetchProfile()
   }, [id, userType])
 
-  if (loading) return <PageLoadingFrame title={`${roleLabel}资料`} rows={5} />
+  if (loading) return <PageLoadingFrame title={roleLabel + '资料'} rows={7} />
 
   return (
     <PageFrame width="reading">
       <PageHeader
-        title={`${roleLabel}资料`}
-        breadcrumbs={[{ label: '用户资料' }, { label: profile?.name || profile?.username || roleLabel }]}
+        title={roleLabel + '资料'}
+        breadcrumbs={[{ label: '用户资料' }, { label: (profile?.name || profile?.username || roleLabel) }]}
         actions={<Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => router.back()}>返回</Button>}
       />
       {error || !profile ? (
         <LoadError message={error || '用户资料不存在'} onRetry={fetchProfile} onBack={() => router.back()} />
       ) : (
-        <Card padding="none" className={styles.profileCard}>
-          <div className={styles.identity}>
-            {profile.avatar ? (
-              <img className={styles.avatar} src={getAssetUrl(profile.avatar)} alt={(profile.name || profile.username) + '的头像'} />
-            ) : (
-              <div className={styles.initial} aria-hidden="true">{(profile.name || profile.username)?.charAt(0)?.toUpperCase() || '?'}</div>
-            )}
-            <div>
-              <h2 className={styles.name}>{profile.name || `@${profile.username}`}</h2>
-              {profile.name && <p className={styles.username}>@{profile.username}</p>}
-              <Badge variant={userType === 'student' ? 'success' : userType === 'teacher' ? 'info' : 'neutral'}>{roleLabel}</Badge>
+        <>
+          <Card padding="none" className={styles.profileCard}>
+            <div className={styles.identity}>
+              {profile.avatar ? (
+                <img className={styles.avatar} src={getAssetUrl(profile.avatar)} alt={(profile.name || profile.username) + '的头像'} />
+              ) : (
+                <div className={styles.initial} aria-hidden="true">{(profile.name || profile.username)?.charAt(0)?.toUpperCase() || '?'}</div>
+              )}
+              <div>
+                <h2 className={styles.name}>{profile.name || '@' + profile.username}</h2>
+                {profile.name && <p className={styles.username}>@{profile.username}</p>}
+                <Badge variant={userType === 'student' ? 'success' : userType === 'teacher' ? 'info' : 'neutral'}>{roleLabel}</Badge>
+              </div>
             </div>
-          </div>
-          <div className={styles.details}>
-            {profile.school && <div className={styles.school}><School aria-hidden="true" size={17} />{profile.school.name}</div>}
-            <section>
-              <h3 className={styles.sectionTitle}>个人简介</h3>
-              <p className={styles.bio}>{profile.bio || '暂无个人简介'}</p>
-            </section>
-          </div>
-        </Card>
+            <div className={styles.details}>
+              {profile.school && <div className={styles.school}><School aria-hidden="true" size={17} />{profile.school.name}</div>}
+              <section>
+                <h3 className={styles.sectionTitle}>个人简介</h3>
+                <p className={styles.bio}>{profile.bio || '暂无个人简介'}</p>
+              </section>
+            </div>
+          </Card>
+          {overview && (
+            <>
+              <section className={styles.metrics} aria-label="个人概览">
+                <div className={styles.metric}><strong>{overview.practice.passedProblemCount}</strong><span>通过题目</span></div>
+                <div className={styles.metric}><strong>{overview.practice.attemptedProblemCount}</strong><span>尝试题目</span></div>
+                <div className={styles.metric}><strong>{overview.practice.submissionCount}</strong><span>提交次数</span></div>
+                <div className={styles.metric}><strong>{overview.recentContests.length}</strong><span>近期计分比赛</span></div>
+              </section>
+              <div className={styles.overviewGrid}>
+                <Card title="Rating 概览" subtitle="按赛道和范围分别展示，不合并不同赛制。">
+                  {overview.ratings.length === 0 ? <p className={styles.muted}>暂无 Rating 记录</p> : (
+                    <div className={styles.ratingList}>
+                      {overview.ratings.map(item => (
+                        <div className={styles.ratingRow} key={item.scope + '-' + (item.organizationId || 'global') + '-' + item.track}>
+                          <div><strong>{ratingLabel(item.track)}</strong><span>{item.scope === 'GLOBAL' ? '全局' : item.organizationName || '组织'}</span></div>
+                          <div className={styles.ratingValue}>{item.rating ?? '暂无记录'}{item.provisional && <small>暂定</small>}</div>
+                          <div className={styles.ratingMeta}>最高 {item.peakRating ?? '暂无记录'} · {item.ratedContestCount} 场</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+                <Card title="练习难度" subtitle="按已记录的题目难度统计。">
+                  {overview.practice.difficultyDistribution.length === 0 ? <p className={styles.muted}>暂无足够记录</p> : (
+                    <div className={styles.difficultyList}>
+                      {overview.practice.difficultyDistribution.map(item => <div className={styles.difficultyRow} key={item.difficulty}><span>{item.difficulty}</span><strong>{item.problemCount}</strong></div>)}
+                    </div>
+                  )}
+                </Card>
+              </div>
+              <div className={styles.overviewGrid}>
+                <Card title="活动热力图" subtitle="最近 12 周的提交活动。">
+                  <div className={styles.activityGrid} aria-label="提交活动热力图">
+                    {activityCells(overview.activity).map(item => <span key={item.date} className={styles.activityCell} data-level={item.count === 0 ? '0' : item.count < 3 ? '1' : item.count < 8 ? '2' : '3'} title={item.date + '：' + item.count + ' 次提交'} aria-label={item.date + '：' + item.count + ' 次提交'} />)}
+                  </div>
+                </Card>
+                <Card title="近期比赛">
+                  {overview.recentContests.length === 0 ? <p className={styles.muted}>暂无公开比赛记录</p> : (
+                    <div className={styles.activityList}>
+                      {overview.recentContests.map(item => <div className={styles.activityRow} key={item.id + '-' + (item.track || 'unknown')}><span>{item.title}</span><span>{item.ratingDelta == null ? '未计分' : (item.ratingDelta > 0 ? '+' : '') + item.ratingDelta} · {item.endedAt ? formatDate(item.endedAt) : '进行中'}</span></div>)}
+                    </div>
+                  )}
+                </Card>
+                <Card title="最近提交">
+                  {overview.recentSubmissions.length === 0 ? <p className={styles.muted}>暂无公开提交记录</p> : (
+                    <div className={styles.activityList}>
+                      {overview.recentSubmissions.map(item => <div className={styles.activityRow} key={item.id}><span>{item.platform} / {item.problemId}</span><span>{item.result || '等待评测'} · {formatDate(item.submittedAt)}</span></div>)}
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </>
+          )}
+        </>
       )}
     </PageFrame>
   )

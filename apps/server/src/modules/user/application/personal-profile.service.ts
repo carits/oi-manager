@@ -1,0 +1,199 @@
+import { prisma } from '../../../prisma'
+import { UserApplicationError, userIdFromRoute, type UserActor } from './user.service'
+
+const PUBLIC_CONTEST_SCOPES = ['public', 'platform']
+const PASSED_RESULTS = new Set(['AC', 'ACCEPTED', 'ACCEPT', 'PASSED', 'OK'])
+
+function dayKey(value: Date) {
+  return value.toISOString().slice(0, 10)
+}
+
+function isPassed(result: string | null) {
+  return result ? PASSED_RESULTS.has(result.trim().toUpperCase()) : false
+}
+
+function safeProblemId(value: string | null) {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id <= 2147483647 ? id : null
+}
+
+export async function getPersonalProfileOverview(actor: UserActor | null, rawUserId: string) {
+  const userId = userIdFromRoute(rawUserId)
+  const viewerId = actor?.userId ?? null
+  const isSelf = viewerId === userId
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, avatar: true, bio: true, status: true },
+  })
+  if (!user || user.status !== 'active') {
+    throw new UserApplicationError(404, '用户不存在', 'USER_NOT_FOUND')
+  }
+
+  const submissionWhere = {
+    userId,
+    workspaceScope: 'personal',
+    ...(isSelf ? {} : { isGlobalVisible: true }),
+  }
+  const ratingWhere = {
+    userId,
+    Pool: {
+      status: 'active',
+      ...(isSelf ? {} : { scopeType: 'GLOBAL' as const }),
+    },
+  }
+
+  const [submissionCount, submissions, accounts] = await Promise.all([
+    prisma.submission.count({ where: submissionWhere }),
+    prisma.submission.findMany({
+      where: submissionWhere,
+      select: {
+        id: true,
+        problemId: true,
+        problemInternalId: true,
+        oj: true,
+        createdAt: true,
+        CurrentJudgeRun: { select: { result: true, score: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 10000,
+    }),
+    prisma.ratingAccount.findMany({
+      where: ratingWhere,
+      include: {
+        Pool: {
+          include: {
+            Organization: { include: { School: { select: { name: true, shortName: true } } } },
+          },
+        },
+      },
+      orderBy: [{ Pool: { scopeType: 'asc' } }, { Pool: { track: 'asc' } }],
+    }),
+  ])
+
+  const attemptedKeys = new Set<string>()
+  const passedKeys = new Set<string>()
+  const problemInternalIds = new Set<number>()
+  const activity = new Map<string, number>()
+  for (const submission of submissions) {
+    const key = submission.problemInternalId || `${submission.oj}:${submission.problemId}`
+    attemptedKeys.add(key)
+    if (isPassed(submission.CurrentJudgeRun?.result || null)) passedKeys.add(key)
+    const problemId = safeProblemId(submission.problemInternalId)
+    if (problemId) problemInternalIds.add(problemId)
+    const date = dayKey(submission.createdAt)
+    activity.set(date, (activity.get(date) || 0) + 1)
+  }
+
+  const problems = problemInternalIds.size
+    ? await prisma.problem.findMany({
+        where: {
+          id: { in: [...problemInternalIds] },
+          ...(isSelf ? {} : { status: 'published' }),
+        },
+        select: { id: true, difficulty: true },
+      })
+    : []
+  const difficultyByProblem = new Map(problems.map(problem => [problem.id, problem.difficulty || '未标注难度']))
+  const difficultyCounts = new Map<string, number>()
+  const difficultyProblemKeys = new Set<string>()
+  for (const submission of submissions) {
+    const problemId = safeProblemId(submission.problemInternalId)
+    const difficulty = problemId ? difficultyByProblem.get(problemId) : undefined
+    const key = submission.problemInternalId || `${submission.oj}:${submission.problemId}`
+    if (!difficulty || difficultyProblemKeys.has(key)) continue
+    difficultyProblemKeys.add(key)
+    difficultyCounts.set(difficulty, (difficultyCounts.get(difficulty) || 0) + 1)
+  }
+
+  const ratings = await Promise.all(accounts.map(async account => {
+    const history = await prisma.ratingChange.findMany({
+      where: {
+        accountId: account.id,
+        Batch: {
+          status: 'APPLIED',
+          Contest: { scope: { in: PUBLIC_CONTEST_SCOPES } },
+        },
+      },
+      include: { Batch: { include: { Contest: { select: { id: true, title: true, endAt: true } } } } },
+      orderBy: [{ Batch: { sequenceAt: 'desc' } }, { createdAt: 'desc' }],
+      take: 20,
+    })
+    const organization = account.Pool.Organization
+    return {
+      scope: account.Pool.scopeType,
+      organizationId: account.Pool.organizationId,
+      organizationName: organization?.School?.shortName || organization?.School?.name || organization?.name || null,
+      track: account.Pool.track,
+      rating: account.rating,
+      peakRating: account.peakRating,
+      ratedContestCount: account.ratedContestCount,
+      provisional: account.provisional,
+      history: history.map(change => ({
+        contestId: change.Batch.Contest.id,
+        contestTitle: change.Batch.Contest.title,
+        ratingBefore: change.ratingBefore,
+        ratingAfter: change.ratingAfter,
+        appliedDelta: change.appliedDelta,
+        rank: change.rank,
+        fieldSize: change.fieldSize,
+        at: change.createdAt,
+      })),
+    }
+  }))
+
+  const contestChanges = await prisma.ratingChange.findMany({
+    where: {
+      userId,
+      Batch: {
+        status: 'APPLIED',
+        Contest: { scope: { in: PUBLIC_CONTEST_SCOPES } },
+      },
+    },
+    include: {
+      Batch: {
+        include: {
+          Contest: { select: { id: true, title: true, endAt: true } },
+          Pool: { select: { track: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 8,
+  })
+
+  return {
+    user: { id: user.id, username: user.username, avatar: user.avatar, bio: user.bio },
+    viewer: { isSelf, visibility: isSelf ? 'private' as const : 'public' as const },
+    ratings,
+    practice: {
+      submissionCount,
+      attemptedProblemCount: attemptedKeys.size,
+      passedProblemCount: passedKeys.size,
+      difficultyDistribution: [...difficultyCounts.entries()]
+        .map(([difficulty, problemCount]) => ({ difficulty, problemCount }))
+        .sort((left, right) => right.problemCount - left.problemCount),
+    },
+    activity: [...activity.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .slice(-180)
+      .map(([date, submissionCount]) => ({ date, submissionCount })),
+    recentContests: contestChanges.map(change => ({
+      id: change.Batch.Contest.id,
+      title: change.Batch.Contest.title,
+      endedAt: change.Batch.Contest.endAt,
+      rank: change.rank,
+      ratingDelta: change.appliedDelta,
+      track: change.Batch.Pool.track,
+    })),
+    recentSubmissions: submissions.slice(0, 8).map(submission => ({
+      id: submission.id,
+      problemId: submission.problemId,
+      platform: submission.oj,
+      result: submission.CurrentJudgeRun?.result || null,
+      score: submission.CurrentJudgeRun?.score ?? null,
+      submittedAt: submission.createdAt,
+    })),
+    checkedAt: new Date(),
+  }
+}
