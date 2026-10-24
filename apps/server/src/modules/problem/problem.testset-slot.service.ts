@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import { spawn } from 'node:child_process'
 import { createJudgeDatasetManifest, type JudgeDatasetManifest } from '@carits/oi-manager-judge-protocol'
-import { replicatedJudgeData, persistDatasetManifest, planDatasetReplicas, datasetHasReadyReplica, markWriterReplicasStale, activateDatasetReplicas } from '../judge/application/judge-data-replica.service'
+import { replicatedJudgeData, judgeLocalDataMode, persistDatasetManifest, planDatasetReplicas, datasetHasReadyReplica, markWriterReplicasStale, activateDatasetReplicas } from '../judge/application/judge-data-replica.service'
 import { hashQualityEvidence } from './problem.quality-hash'
 import fs from 'fs'
 import path from 'path'
@@ -122,6 +122,15 @@ export async function ingestTestdataObject(problemId: number, content: Buffer) {
 async function resolveCurrentFile(problemId: number, fileId: number) {
   const file = await prisma.testdataFile.findFirst({ where: { id: fileId, problemId } })
   if (!file) throw new Error('测试数据文件不存在或不属于当前题目')
+  if (judgeLocalDataMode()) {
+    if (!file.sha256 || !Number.isSafeInteger(file.size) || file.size < 0) throw new Error('TESTDATA_METADATA_MISSING')
+    const object = await prisma.testdataObject.upsert({
+      where: { problemId_sha256: { problemId, sha256: file.sha256 } },
+      update: { size: file.size },
+      create: { problemId, sha256: file.sha256, size: file.size, storageKey: 'judge-local/' + file.sha256 },
+    })
+    return { file, object }
+  }
   const target = path.join(problemRoot(problemId), safeLogicalName(file.filename))
   const content = await fs.promises.readFile(target)
   const object = await ingestTestdataObject(problemId, content)
@@ -621,7 +630,8 @@ async function queueSlotWriter(params: {
   if (existing) return existing
   const writerId=crypto.randomUUID()
   const stagingPath=path.join(stagingRoot(params.problemId),writerId)
-  await materializeSpec(params.problemId,stagingPath,params.spec,judgeConfig)
+  if (judgeLocalDataMode()) await fs.promises.mkdir(stagingPath, { recursive: true, mode: 0o700 })
+  else await materializeSpec(params.problemId,stagingPath,params.spec,judgeConfig)
   manifest.dataset = await buildDatasetManifest(params.problemId, params.slot, params.spec, manifest.judgeConfigHash, manifest.graphHash)
   await persistDatasetManifest(manifest.dataset)
   await writeManifest(stagingPath,manifest)
@@ -1137,6 +1147,10 @@ export function testSetSlotAbsolutePath(problemId:number,slot:{materializedPath:
 }
 
 export async function materializeCurrentTestSetSlots(problemId?: number) {
+  if (judgeLocalDataMode()) {
+    const slots = await prisma.problemTestSetSlot.count({ where: problemId ? { problemId } : undefined })
+    return { slots, materialized: 0, skipped: slots }
+  }
   const [activeReaders, activeWriters] = await Promise.all([
     prisma.problemTestSetReader.count({ where: { ...(problemId ? { problemId } : {}), status: 'ACTIVE' } }),
     prisma.problemTestSetWriter.count({

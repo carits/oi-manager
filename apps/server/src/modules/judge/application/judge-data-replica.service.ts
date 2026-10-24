@@ -25,10 +25,25 @@ export function registeredJudgeLanguages(judgeId: string, connectionId: string |
 const capacityQuotes = new Map<string, JudgeCapacityQuote>()
 const quoteKey = (judgeId: string, manifestHash: string) => JSON.stringify([judgeId, manifestHash])
 
-export function replicatedJudgeData() {
+export function judgeDataMode() {
   const mode = process.env.JUDGE_DATA_MODE || 'legacy_local'
-  if (!['legacy_local', 'replicated'].includes(mode)) throw new Error('JUDGE_DATA_MODE_INVALID')
-  return mode === 'replicated'
+  if (!['legacy_local', 'replicated', 'single_home_local'].includes(mode)) throw new Error('JUDGE_DATA_MODE_INVALID')
+  return mode
+}
+
+export function replicatedJudgeData() {
+  return judgeDataMode() === 'replicated'
+}
+
+export function judgeLocalDataMode() {
+  return judgeDataMode() === 'single_home_local'
+}
+
+export function judgeLocalDataPath(problemId: number | string) {
+  const root = process.env.JUDGE_LOCAL_DATA_ROOT || '/data/oi-judge/data'
+  const value = String(problemId)
+  if (!/^[1-9][0-9]{0,18}$/.test(value)) throw new Error('JUDGE_PROBLEM_ID_INVALID')
+  return root.replace(/\/$/, '') + '/' + value
 }
 
 export function replicaFreshAfter(now = new Date()) {

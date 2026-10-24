@@ -4,6 +4,8 @@ import type { Problem } from '@prisma/client'
 import yazl from 'yazl'
 import { authenticate, type AuthRequest as MiddlewareAuthRequest } from '../middleware/auth'
 import { logger } from '../lib/logger'
+import { judgeLocalDataMode } from '../modules/judge/application/judge-data-replica.service'
+import { deleteJudgeLocalTestdata, streamJudgeLocalTestdata } from '../modules/judge/application/judge-local-data-relay.service'
 import { parseContractBody, sendContractData, sendContractError } from '../lib/api-contract'
 import {
   cleanupTestdataStaging,
@@ -59,7 +61,7 @@ async function loadAuthorizedProblem(req: AuthRequest, res: Response, next: Next
 }
 
 const requireManage = (req: AuthRequest, res: Response, next: NextFunction) =>
-  loadAuthorizedProblem(req, res, next, true)
+  loadAuthorizedProblem(req, res, next, !judgeLocalDataMode())
 const requireView = (req: AuthRequest, res: Response, next: NextFunction) =>
   loadAuthorizedProblem(req, res, next, false)
 
@@ -84,7 +86,10 @@ testdataRouter.put('/problems/:id/testdata/selection', authenticate, requireView
 })
 
 testdataRouter.post(
-  '/problems/:id/testdata', authenticate, requireManage, testdataUpload.array('files', MAX_FILE_COUNT),
+  '/problems/:id/testdata', authenticate, requireManage, (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (judgeLocalDataMode()) return res.status(409).json({ success: false, code: 'JUDGE_LOCAL_STREAM_REQUIRED', message: '测试数据必须直接上传到固定评测机，请使用流式接口' })
+    next()
+  }, testdataUpload.array('files', MAX_FILE_COUNT),
   async (req: AuthRequest, res) => {
     try {
       const files = req.files as Express.Multer.File[]
@@ -122,8 +127,29 @@ testdataRouter.post(
   },
 )
 
+
+testdataRouter.post('/problems/:id/testdata/stream', authenticate,
+  (req: AuthRequest, res: Response, next: NextFunction) => loadAuthorizedProblem(req, res, next, false),
+  async (req: AuthRequest, res) => {
+    try {
+      if (!judgeLocalDataMode()) return res.status(409).json({ success: false, code: 'JUDGE_LOCAL_STREAM_DISABLED', message: '当前未启用固定评测机流式数据模式' })
+      const filename = String(req.query.filename || req.headers['x-testdata-filename'] || '')
+      if (!filename || filename.includes('/') || filename.includes('\\\\') || filename.includes('..')) {
+        return res.status(400).json({ success: false, code: 'TESTDATA_FILENAME_INVALID', message: '测试数据文件名无效' })
+      }
+      const replace = String(req.query.replace || '') === 'true'
+      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace)
+      res.json({ success: true, data: result })
+    } catch (error) {
+      logger.error('stream_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
+      res.status(409).json({ success: false, code: error instanceof Error ? error.message : 'JUDGE_DATA_UPLOAD_FAILED', message: '固定评测机数据上传失败' })
+    }
+  },
+)
+
 testdataRouter.delete('/problems/:id/testdata/:fileId', authenticate, requireManage, async (req: AuthRequest, res) => {
   try {
+    if (judgeLocalDataMode()) await deleteJudgeLocalTestdata(req.params.id, req.params.fileId)
     const deleted = await deleteTestdata(req.params.id, req.params.fileId, req.testdataUploadPath!)
     logger.info('testdata_deleted', {
       action: 'testdata', metadata: { problemId: req.params.id, filename: deleted.filename },

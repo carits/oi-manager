@@ -3850,8 +3850,14 @@ model ProblemJudgeHome {
   assignedAt    DateTime                @default(now())
   assignedBy    String
   reason        String
-  policyVersion String                  @default("single-home-v1")
-  Problem       Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  policyVersion    String                  @default("single-home-v1")
+  dataStatus       String                  @default("PENDING")
+  dataManifestHash String?
+  dataFileCount    Int                     @default(0)
+  dataTotalBytes   BigInt                  @default(0)
+  dataVerifiedAt   DateTime?
+  dataErrorCode    String?
+  Problem          Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
   JudgeNode     JudgeNode               @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
   Replicas      ProblemTestSetReplica[]
 

@@ -8,7 +8,7 @@ import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { putReferencedBlob } from '../storage/content-blob.service'
 import { EVALUATION_LIMITS, reserveEvaluationCreditsInTransaction, settleEvaluationCreditsInTransaction, usageCredits } from './problem.evaluation-budget.service'
 import { acquireProblemMutationLock, acquireTestSetReaderTx, loadTestSetSlotSpec, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath } from './problem.testset-slot.service'
-import { judgeCanReadDataset, replicatedJudgeData, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
+import { judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import { parseSubtaskIds, resolveCorpusMode, uniqueSubtaskCases } from './problem.oi-candidate-policy'
 import { maybeAutoSelectCandidate } from './problem.candidate-selector.service'
@@ -290,7 +290,7 @@ export async function claimCandidateEvaluationRun(judgeId: string, session?: Jud
       fencingToken,
       stage: run.stage as EvaluationStage,
       ...(replicated ? { datasetManifestHash: acquired.slot.datasetManifestHash!, datasetSlot: 'EVOLVING' as const } : {}),
-      testdataPath: replicated ? '' : datasetPath,
+      testdataPath: replicated ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(run.problemId) : datasetPath),
       problemConfig,
       candidateInputBase64: input.toString('base64'),
       candidateOutputBase64: output.toString('base64'),

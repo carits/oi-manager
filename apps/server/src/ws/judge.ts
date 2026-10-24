@@ -19,7 +19,7 @@ import { JUDGE_TASK_PROGRESS_CAPABILITY, JUDGE_RESULT_PERSISTED_ACK_CAPABILITY, 
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
-import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData } from '../modules/judge/application/judge-data-replica.service'
+import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath } from '../modules/judge/application/judge-data-replica.service'
 import { singleHomeMode, acceptHomeCapacityReport, settleHomeCapacityReservation } from '../modules/judge/application/judge-home-capacity.service'
 import { parseJudgeNodeCredentials, authenticateJudgeNode } from '../modules/judge/domain/judge-node-auth.policy'
 import { logger } from '../lib/logger'
@@ -221,7 +221,7 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
         hackAttemptId: String(attempt.id),
         fencingToken,
         problemId: String(attempt.problemId),
-        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(attempt.problemId, baseSlot),
+        testdataPath: replicatedJudgeData() ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(attempt.problemId) : testSetSlotAbsolutePath(attempt.problemId, baseSlot)),
         ...(replicatedJudgeData() ? { datasetManifestHash: baseSlot.datasetManifestHash!, datasetSlot: baseSlot.slot } : {}),
         config,
         judgeConfigHash: attempt.judgeConfigHash,
@@ -389,7 +389,7 @@ class JudgeConsumer {
         judgeRunId: String(claimed.judgeRunId),
         judgeAttemptId: String(claimed.judgeAttemptId),
         fencingToken: claimed.fencingToken,
-        testdataPath: replicatedJudgeData() ? '' : testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot),
+        testdataPath: replicatedJudgeData() ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(Number(claimed.problemInternalId)) : testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)),
         ...(replicatedJudgeData() ? { datasetManifestHash: claimed.testSetManifestHash!, datasetSlot: slot.slot } : {}),
         config,
         ioAdapterVersion: io.ioAdapterVersion,

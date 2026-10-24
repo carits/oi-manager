@@ -211,7 +211,7 @@ const ProblemGeneratorProfileSchema = z.object({
 
 export const ProblemCandidateGeneratorInputSchema = z.object({
   requestId: z.string().uuid().optional(),
-  language: z.enum(["cpp17", "python3"]),
+  language: z.enum(["cpp14", "cpp17", "python3"]),
   source: z.string().min(1),
   contributionOrganizationId: z.string().min(1).optional(),
   manifest: z.object({
@@ -289,7 +289,7 @@ export const ProblemHackAttemptInputSchema = z.object({
   inputMode: z.enum(["data", "generator"]),
   inputData: z.string().optional(),
   generatorSource: z.string().optional(),
-  generatorLanguage: z.enum(["cpp17", "python3"]).optional(),
+  generatorLanguage: z.enum(["cpp14", "cpp17", "python3"]).optional(),
   hackSource: z.string().min(1),
   hackLanguage: z.string().min(1),
   inputFilename: z.string().nullable().optional(),
@@ -462,6 +462,7 @@ export const ProblemStatementVersionMetadataInputSchema = z.object({
 }).refine(value => Object.keys(value).length > 0, "至少提供一个修改字段");
 
 export const ProblemAdminListItemSchema = z.object({
+  solveStatus: z.enum(['accepted', 'failed']).optional(),
   judgeConfigurationPresent: z.boolean().optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
   id: z.number().int().positive(),

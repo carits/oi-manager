@@ -134,7 +134,7 @@ export async function validateHackCppSource(source: string, label: string): Prom
       signal: controller.signal,
       body: JSON.stringify({
         cmd: [{
-          args: ['sh', '-c', 'g++ main.cpp -o main -O2 -std=c++17 -Wall 2>stderr'],
+          args: ['sh', '-c', 'g++ main.cpp -o main -O2 -std=c++14 -Wall 2>stderr'],
           env: ['PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
           copyIn: {
             'main.cpp': { content: source },

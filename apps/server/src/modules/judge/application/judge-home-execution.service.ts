@@ -86,11 +86,27 @@ export function executionHomePredicate(input: {
   language?: Prisma.Sql
 }) {
   const strict = singleHomeMode() === 'strict'
-  if (!strict && !taskAdmissionEnforced()) return Prisma.empty
+  const fixedLegacyHome = !strict && process.env.JUDGE_FIXED_HOME_MODE === 'strict'
+  if (!strict && !fixedLegacyHome && !taskAdmissionEnforced()) return Prisma.empty
   const session = input.session
-  if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
+  if (!session || session.judgeId !== input.judgeId) return Prisma.sql\`AND false\`
+  if (fixedLegacyHome) {
+    const language = input.language ? Prisma.sql\`AND \${input.language} = ANY(\${[...session.languages]}::text[])\` : Prisma.empty
+    return Prisma.sql\`
+      AND EXISTS (
+        SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
+        WHERE home."problemId" = (\${input.problem})::integer AND home."judgeId" = \${input.judgeId}
+          AND node.connected AND node.enabled AND NOT node.draining
+          AND home."dataStatus" = 'READY'
+          AND home."dataManifestHash" IS NOT NULL
+          AND node."connectionId" = \${session.connectionId}
+          AND (node."processBootId" IS NULL OR node."processBootId" = \${session.processBootId})
+      )
+      \${language}
+    \`
+  }
   const replicated = judgeDataMode() === 'replicated'
-  const ready = input.slot && input.manifest && replicated ? Prisma.sql`
+  const ready = input.slot && input.manifest && replicated ? Prisma.sql\`
     AND EXISTS (
       SELECT 1 FROM "ProblemTestSetReplica" replica
       WHERE replica."problemId" = home."problemId" AND replica."judgeId" = home."judgeId"
