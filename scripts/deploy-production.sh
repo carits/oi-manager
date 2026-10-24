@@ -70,6 +70,10 @@ systemctl kill --signal=SIGUSR2 "oi-manager-server@$CURRENT.service" 2>/dev/null
 sleep 2
 systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
+deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
+deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
+systemctl restart oi-manager-api-router.service
+deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || deploy_fail "Router 重启后 readiness 失败"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
 systemctl restart oi-manager-worker.service
