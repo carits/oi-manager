@@ -414,6 +414,11 @@ describe('Authentication Module', () => {
       expect(res.status).toBe(200)
       expect(res.body.data.organizationId).toBe(organization.id)
       expect(res.body.data.organizationRole).toBe('school_principal')
+      expect(res.body.data.organizationCapabilities).toEqual(expect.arrayContaining([
+        'membership.manage.students',
+        'membership.manage.teachers',
+        'organization.settings',
+      ]))
       expect(res.body.data).not.toHaveProperty('schoolId')
     })
   })
