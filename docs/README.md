@@ -9,6 +9,14 @@ source_of_truth: repository structure, deploy/systemd, generated architecture in
 
 本目录是 OI Manager 的唯一正式文档入口。当前线上入口和运行状态以 [STATUS](STATUS.md) 为准，启停、部署和排障以[运行手册](operations/RUNBOOK.md)为准。这里不复制容易随发布变化的端口、蓝绿槽位或进程状态，也不能把开发工作树或历史报告当成当前线上事实。
 
+## 稳定发布入口
+
+生产发布统一从仓库根目录执行：
+
+    pnpm deploy:production
+
+pnpm deploy:production:dry-run 只做发布前检查；pnpm deploy:production --cleanup 只在新版本完成健康验收后清理旧代码产物。数据库迁移、Prisma Client 生成、构建、流量切换和发布记录由同一脚本串行管理，不能拆成手工步骤。当前稳定版本和验收证据以 STATUS 为准，详细规则见 部署与回滚。
+
 ## 阅读路径
 
 ### 首次开发

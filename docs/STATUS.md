@@ -2,8 +2,17 @@
 status: current
 audience: development, operations
 last_verified: 2026-10-24
-source_of_truth: package.json, deploy/systemd, docker-compose.yml, Prisma schema, production health checks and release evidence
+source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-10-24 稳定发布入口正式验收
+
+- main 当前稳定提交为 1552b3247aa3f088ee660d47d6fdb8aa46cb9668，通过 pnpm deploy:production --cleanup 完成发布；发布目录为 /opt/oi-manager/releases/main-1552b3247aa3-20261024182808，发布记录为 /var/lib/oi-manager-runtime/deployments/20261024182808.json。
+- 生产数据库迁移状态为 up to date，共 127 条迁移；迁移前备份为 /data/backups/oi-manager/automatic/oi_manager_20261024_182808.dump，SHA-256 为 d41d7e4a4d22f1dd86daa43830a486bd42c026f79c78c2e92e7a2c48b02c4a0c。备份已通过 pg_restore --list 校验，数据库备份未纳入代码产物清理。
+- API readiness 返回 200/ready，运行身份为 loaded，提交号与本次发布一致；活动 API 槽为 3302，Router、Web、Worker、Executor 和 PostgreSQL 均为 active。Web 稳定 BUILD_ID 为 2DT25cc8Y7MX6D0dyH28h。
+- /api/readiness 返回 200；题库、比赛、训练、作业和个人概览的未认证探针返回 401，未出现 5xx。公网 HTTP 到 HTTPS 的跳转和本地 HTTPS 登录页探针通过。
+- 旧发布目录已按引用检查清理，仅保留当前稳定版本；.staging 为空。当前稳定发布入口、备份边界和回退规则以 docs/operations/DEPLOYMENT.md 为准。
+- 全站 UI 一致性首批仍处于独立分支，未合并到本稳定发布；该批次的“未合并/未部署”记录保留，不能与本次自动发布验收混为一谈。
 
 ## 2026-10-24 全站 UI 一致性第一批
 

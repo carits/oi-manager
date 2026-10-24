@@ -94,6 +94,16 @@ cd apps/server && pnpm dev   # 后端: http://localhost:3002
 apps/server/prisma/seed.ts、apps/server/scripts/e2e/seed.ts 和 Playwright fixture
 在隔离环境创建；凭据只从运行环境或测试夹具读取，不提交到仓库。
 
+### 稳定环境发布
+
+生产环境只使用仓库根目录的单一发布入口：
+
+    pnpm deploy:production
+
+发布脚本会按固定顺序完成数据库备份、prisma migrate deploy、Prisma Client 生成、全量构建、候选健康检查、API 蓝绿切换、Web 切换、服务验收和发布记录。预演使用 pnpm deploy:production:dry-run；只有新版本验收成功后才使用 pnpm deploy:production --cleanup 清理旧代码产物。生产环境禁止手工执行 prisma db push、prisma migrate dev、复制 .next/dist 或直接删除发布目录。
+
+部署前必须在 main 分支且工作区干净。数据库备份由独立备份策略保留，不随代码产物清理。当前稳定发布的运行证据、迁移状态和构建编号见 docs/STATUS.md，完整操作和故障回退规则见 docs/operations/DEPLOYMENT.md。
+
 ## Judge 独立仓库
 
 - [carits/oi-manager](https://github.com/carits/oi-manager)：Web、API、数据库、Scheduler/Worker、Judge 调度、租约、结果持久化和 WebSocket Server。

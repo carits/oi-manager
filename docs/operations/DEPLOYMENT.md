@@ -1,11 +1,31 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-10-08
-source_of_truth: deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
+last_verified: 2026-10-24
+source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
 # 部署与回滚
+
+## 稳定发布入口（当前唯一日常入口）
+
+生产环境只允许从仓库根目录执行：
+
+    pnpm deploy:production
+
+该入口串行完成数据库可用性检查、备份校验、prisma migrate deploy、Prisma Client 生成、Contracts/Shared/Judge Protocol/Server/Web 构建、API 候选就绪检查、蓝绿切换、Web 切换、Worker/Executor 重启、核心健康验收和发布记录。发布锁会阻止并发发布；任一阶段失败都会停止切流并保留当前稳定版本。
+
+发布前演练使用：
+
+    pnpm deploy:production:dry-run
+
+新版本健康验收通过后，才允许执行：
+
+    pnpm deploy:production --cleanup
+
+--cleanup 只清理已解除引用的旧代码和 Web 产物，不删除数据库备份。生产禁止手工执行 prisma db push、prisma migrate dev、复制 .next/dist，也禁止直接删除 /opt/oi-manager/releases。本节以下手工提升脚本仅用于受控故障回退或维护，不是日常发布入口。
+
+本次稳定发布的提交号、发布目录、数据库迁移状态、备份校验值、API/Web 构建身份和服务验收结果见 稳定状态记录。
 
 ## 启动时运行身份
 

@@ -1,15 +1,17 @@
+---
+status: reference
+audience: development, operations
+last_verified: 2026-10-24
+source_of_truth: Git history
+---
 ## 2026-10-24 — 单入口生产发布与产物清理
 
 - 新增 pnpm deploy:production，统一执行 PostgreSQL 迁移前备份、Prisma migrate deploy、Prisma Client 生成、Contracts/Shared/Judge/Server/Web 构建、API 蓝绿切换、Web 切换、健康验收和发布记录。
 - 新增 --dry-run 演练与 --cleanup 清理参数；旧代码和 Web 产物仅在新版本验收后清理，数据库备份由独立备份策略保留。
 - 统一 Web 使用 .next-current，实际 API 指针使用 /data/oi-manager/config/api-active-upstream，避免服务重启后读取旧产物。
+- 2026-10-24 稳定发布验收完成：main 提交 1552b3247aa3f088ee660d47d6fdb8aa46cb9668 已通过正式发布，API readiness 为 ready，Web BUILD_ID 为 2DT25cc8Y7MX6D0dyH28h，Prisma 127 条迁移为 up to date；备份、发布清单和服务验收证据已登记到 docs/STATUS.md。
+- 本次发布只保留当前代码产物，数据库备份仍由独立策略保留；后续生产发布不得绕过 pnpm deploy:production 手工迁移、构建、切换或删除目录。
 
----
-status: reference
-audience: development, operations
-last_verified: 2026-10-23
-source_of_truth: Git history
----
 
 ## 2026-10-24
 

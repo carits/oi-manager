@@ -1,7 +1,7 @@
 ---
 status: reference
 audience: development, testing
-last_verified: 2026-10-08
+last_verified: 2026-10-24
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
@@ -515,6 +515,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/problems/:id/statements/pdf` | 见对应路由实现 |
 | `POST` | `/api/problems/:id/testdata` | 见对应路由实现 |
 | `POST` | `/api/problems/:id/testdata/auto` | 见对应路由实现 |
+| `POST` | `/api/problems/:id/testdata/stream` | 固定评测机数据模式下按文件名流式上传测试数据；需要题目管理权限和有效的流式数据配置 |
 | `POST` | `/api/problem-selection/resolve` | 按“平台 + 题号”批量精确解析可用 canonical Problem；不抓取、不创建外部题目 |
 | `POST` | `/api/submit` | 创建题库本地提交；可用 `inputFilename/outputFilename` 独立选择提交级文件 IO |
 | `POST` | `/api/submit/rejudge` | 见对应路由实现 |
