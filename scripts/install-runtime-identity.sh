@@ -34,7 +34,10 @@ else
   install -o root -g root -m 0444 "$MANIFEST" "$TRUSTED"
 fi
 SHA="$(sha256sum "$TRUSTED" | cut -d' ' -f1)"
-install -d -o ecs-user -g ecs-user -m 0700 "$ROOT/.run/runtime-identities"
+RUNTIME_USER="${RUNTIME_USER:-oi-manager}"
+RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
+id "$RUNTIME_USER" >/dev/null 2>&1 || { echo "运行用户不存在：$RUNTIME_USER"; exit 1; }
+install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-identities"
 DROPIN="/etc/systemd/system/$UNIT.d"
 install -d -o root -g root -m 0755 "$DROPIN"
 cat > "$DROPIN/runtime-identity.conf" <<EOF
