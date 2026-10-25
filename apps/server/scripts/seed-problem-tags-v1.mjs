@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
 
 export const dimensions = [
   ['K', '知识', '理解标准解法需要掌握的算法、数据结构与数学知识。'],
@@ -131,6 +132,26 @@ async function main() {
     }
     if (!row.candidates.length) row.note = '无可靠文字规则匹配，保留在人工试点清单，不猜测算法或任务类型'
     report.pilot.push(row)
+  }
+  for (let page = 1; ; page++) {
+    const audit = await api(base + `/legacy-audit?page=${page}&pageSize=50`)
+    for (const version of audit.items) {
+      for (const rawTag of version.rawTags) {
+        const code = legacyMappings.get(rawTag.trim().toLowerCase())
+        const tag = code ? byCode.get(code) : null
+        const mappedTagId = tag && ['K', 'T'].includes(tag.dimension) ? tag.id : null
+        const digest = createHash('sha256').update(rawTag).digest('hex').slice(0, 24)
+        const result = await api(base + '/legacy-import', {
+          solutionVersionId: version.solutionVersionId, rawTag, mappedTagId,
+          mappingRuleVersion: 'legacy-exact-v1',
+          reason: mappedTagId ? '按旧标签完整原值精确映射为待审核题解候选，不提升为题目必需知识' : '无可靠精确映射或证据不足，保留原值供人工核对',
+          idempotencyKey: `tags-v1:legacy:${version.solutionVersionId}:${digest}`,
+        })
+        report.legacy.push({ solutionVersionId: version.solutionVersionId, problemId: version.problemId, rawTag, ...result })
+      }
+    }
+    report.legacyAudit = audit.stats
+    if (page * audit.pageSize >= audit.total) break
   }
   console.log(JSON.stringify(report, null, 2))
 }

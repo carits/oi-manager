@@ -732,3 +732,41 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 题目选择使用 `POST /api/problem-selection/readiness`。请求包含 `problemIds`（1 至 100 个数字资源 ID）和 `purpose`（`teaching` 或 `assignment`），响应逐题返回 `ready`、`pending` 或 `not_ready`、原因码、中文提示和检查时间。
 
 组织题单创建作业前调用 `POST /api/problem-lists/:id/assignment-preflight`。存在阻断项时不得创建作业；正式发布还会在事务内复核 Stable 数据身份。
+
+### 题目标签、评价与教学用途
+
+标签语义审核与题目难度、评测质量及成绩独立。字典生命周期写操作统一经过管理接口，所有变更保存不可变评价记录；题解、题单与训练标签必须携带唯一且实际有权访问的上下文。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/problem-tags/taxonomies` | 读取当前可见体系版本 |
+| `GET` | `/api/problem-tags/review-queue` | 管理者分页读取题目级候选审核队列 |
+| `GET` | `/api/problem-tags` | 分页查询标签及六维语义定义 |
+| `GET` | `/api/problems/:id/tags` | 读取题目已审核标签及本人有权查看的候选 |
+| `POST` | `/api/problems/:id/tags/proposals` | 有权贡献者提交题目级候选及证据 |
+| `PATCH` | `/api/problems/:id/tags/:assignmentId` | 按编辑基准修订候选并追加记录 |
+| `POST` | `/api/problems/:id/tags/:assignmentId/evaluate` | 题目管理者逐项审核，禁止自审与过期版本覆盖 |
+| `GET` | `/api/problems/:id/tags/evaluations` | 题目管理者读取完整评价历史 |
+| `GET` | `/api/problem-tags-admin/taxonomies` | 平台标签管理读取体系及历史 |
+| `POST` | `/api/problem-tags-admin/taxonomies` | 创建含六维定义的体系草稿 |
+| `PATCH` | `/api/problem-tags-admin/taxonomies/:id` | 按版本修改体系定义并留痕 |
+| `POST` | `/api/problem-tags-admin/taxonomies/:id/publish` | 发布已具备有效标签的体系 |
+| `POST` | `/api/problem-tags-admin/taxonomies/:id/archive` | 归档体系，保留全部引用 |
+| `GET` | `/api/problem-tags-admin/tags` | 分页查询管理字典 |
+| `POST` | `/api/problem-tags-admin/tags` | 创建字典草稿 |
+| `GET` | `/api/problem-tags-admin/tags/:id` | 读取字典完整定义 |
+| `PATCH` | `/api/problem-tags-admin/tags/:id` | 修改定义、条件与证据示例 |
+| `POST` | `/api/problem-tags-admin/tags/:id/activate` | 启用标签并保存评价 |
+| `POST` | `/api/problem-tags-admin/tags/:id/deprecate` | 废弃标签，不物理删除 |
+| `POST` | `/api/problem-tags-admin/tags/:id/merge` | 同体系同维度合并，保留原标签与快照 |
+| `GET` | `/api/problem-tags-admin/tags/:id/prerequisites` | 查询知识前置关系 |
+| `PUT` | `/api/problem-tags-admin/tags/:id/prerequisites` | 更新 K 知识依赖，拒绝循环 |
+| `GET` | `/api/problem-tags-admin/history` | 分页读取不可修改的字典评价历史 |
+| `GET` | `/api/problem-tags-admin/legacy-audit` | 只读审计旧题解标签原值 |
+| `POST` | `/api/problem-tags-admin/legacy-import` | 幂等记录原值映射，仅生成待审核题解候选 |
+| `POST` | `/api/contextual-learning-tags/read` | 按实际题解、题单条目或训练阶段权限读取标签 |
+| `POST` | `/api/contextual-learning-tags/proposals` | 提交有权上下文的候选与教学目标证据 |
+| `POST` | `/api/contextual-learning-tags/reviews` | 审核上下文候选并追加评价 |
+| `POST` | `/api/contextual-learning-tags/history` | 管理者读取该上下文的评价历史 |
+
+题库列表支持 `tagK/tagS/tagT/tagP/tagQ/tagL` 逗号分隔标签 ID，同维度 OR、跨维度 AND；默认包含后代，`includeDescendants=false` 关闭。L 筛选必须另传唯一的 `tagProblemListId` 或 `tagTrainingRoundId`，后端实时校验题单或阶段访问范围，不允许全局枚举教学安排。

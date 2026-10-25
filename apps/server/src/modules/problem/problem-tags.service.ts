@@ -19,7 +19,14 @@ function object(value: unknown, label: string): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 function assignmentSnapshot(a: any) {
-  return { id: a.id, problemId: a.problemId, tagId: a.tagId, solutionVersionId: a.solutionVersionId, problemListEntryId: a.problemListEntryId, trainingRoundId: a.trainingRoundId, scopeKey: a.scopeKey, role: a.role, source: a.source, confidence: a.confidence, evidence: a.evidence, status: a.status, taxonomyId: a.taxonomyId, proposedBy: a.proposedBy }
+  return { id: a.id, problemId: a.problemId, tagId: a.tagId, solutionVersionId: a.solutionVersionId, problemListEntryId: a.problemListEntryId, trainingRoundId: a.trainingRoundId, scopeKey: a.scopeKey, role: a.role, source: a.source, confidence: a.confidence, evidence: a.evidence, status: a.status, taxonomyId: a.taxonomyId, proposedBy: a.proposedBy,
+    ...(a.Tag ? { tagDefinition: { code: a.Tag.code, name: a.Tag.name, dimension: a.Tag.dimension,
+      definition: a.Tag.definition, inclusionCriteria: a.Tag.inclusionCriteria, exclusionCriteria: a.Tag.exclusionCriteria,
+      taxonomyId: a.Tag.taxonomyId } } : {}),
+  }
+}
+function nextRevision(previous: Date) {
+  return new Date(Math.max(Date.now(), previous.getTime() + 1))
 }
 async function activeTaxonomy() {
   const taxonomy = await prisma.problemTagTaxonomy.findFirst({ where: { status: ProblemTagTaxonomyStatus.ACTIVE }, orderBy: { id: 'desc' } })
@@ -66,7 +73,7 @@ export async function listProblemTagReviewQueue(user: JwtPayload, query: { page:
   return { items: rows.map(row => ({ id: row.id, problemId: row.problemId, tagId: row.tagId, status: row.status, role: row.role, source: row.source, evidence: row.evidence, createdAt: row.createdAt, Tag: row.Tag, Problem: row.Problem })), page: query.page, pageSize: query.pageSize, total }
 }
 export async function listProblemTags(user: JwtPayload, query: { page: number, pageSize: number, q: string, dimension?: ProblemTagDimension, status?: ProblemTagStatus }) {
-  const where: Prisma.ProblemTagWhereInput = { status: platformManager(user) ? (query.status || ProblemTagStatus.ACTIVE) : ProblemTagStatus.ACTIVE, ...(query.dimension ? { dimension: query.dimension } : {}), ...(query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}) }
+  const where: Prisma.ProblemTagWhereInput = { status: platformManager(user) ? (query.status || ProblemTagStatus.ACTIVE) : ProblemTagStatus.ACTIVE, ...(!platformManager(user) ? { Taxonomy: { status: 'ACTIVE' } } : {}), ...(query.dimension ? { dimension: query.dimension } : {}), ...(query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}) }
   const [total, items] = await prisma.$transaction([prisma.problemTag.count({ where }), prisma.problemTag.findMany({ where, orderBy: [{ dimension: 'asc' }, { code: 'asc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize })])
   return { items, page: query.page, pageSize: query.pageSize, total }
 }
@@ -145,7 +152,7 @@ export async function mergeProblemTag(user: JwtPayload, sourceTagId: number, inp
 export async function listProblemTagsForProblem(user: JwtPayload, problemId: number) {
   const problem = await requireProblem(user, problemId, 'view')
   const managed = canModifyProblem(user, problem)
-  const rows = await prisma.problemTagAssignment.findMany({ where: { problemId: problem.id, ...(managed ? {} : { status: ProblemTagAssignmentStatus.APPROVED }), solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }, include: { Tag: true }, orderBy: [{ Tag: { dimension: 'asc' } }, { Tag: { code: 'asc' } }] })
+  const rows = await prisma.problemTagAssignment.findMany({ where: { problemId: problem.id, ...(managed ? {} : { status: ProblemTagAssignmentStatus.APPROVED, Tag: { status: 'ACTIVE', Taxonomy: { status: 'ACTIVE' } } }), solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }, include: { Tag: true }, orderBy: [{ Tag: { dimension: 'asc' } }, { Tag: { code: 'asc' } }] })
   const sources = await prisma.problemTagSource.findMany({ where: { problemId: problem.id }, orderBy: { importedAt: 'desc' } })
   let canPropose = managed
   if (!canPropose) {
@@ -200,7 +207,6 @@ export async function proposeProblemTag(user: JwtPayload, problemId: number, inp
       return created
     }).then(mapAssignment)
   }
-  if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
   if (existing.proposedBy !== user.userId && !access.manager) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修订自己提交的标签候选')
   const before = assignmentSnapshot(existing)
   const idempotencyKey = input.idempotencyKey || 'tag-resubmit:' + existing.id + ':' + existing.updatedAt.toISOString()
@@ -211,7 +217,7 @@ export async function proposeProblemTag(user: JwtPayload, problemId: number, inp
   }
   if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
   return prisma.$transaction(async tx => {
-    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role, source: input.source, confidence: input.confidence ?? null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null }, include: { Tag: true } })
+    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role, source: input.source, confidence: input.confidence ?? null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null, updatedAt: nextRevision(existing.updatedAt) }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: { assignmentId: existing.id, problemId, tagId: tag.id, solutionVersionId: existing.solutionVersionId, problemListEntryId: existing.problemListEntryId, trainingRoundId: existing.trainingRoundId, taxonomyId: existing.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: ProblemTagEvaluationDecision.RESUBMITTED, checklist: {}, evidenceSnapshot: evidence, beforeSnapshot: before as Prisma.InputJsonValue, afterSnapshot: assignmentSnapshot(next) as Prisma.InputJsonValue, comment: null, reason: '标签候选重新提交', idempotencyKey } })
     return next
   }).then(mapAssignment)
@@ -221,6 +227,7 @@ export async function updateProblemTagAssignment(user: JwtPayload, problemId: nu
   const existing = await prisma.problemTagAssignment.findFirst({ where: { id: assignmentId, problemId }, include: { Tag: true } })
   if (!existing) fail(404, 'TAG_ASSIGNMENT_NOT_FOUND', '标签关联不存在')
   requireGlobalScope(existing)
+  if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
   if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
   const problem = await requireProblem(user, problemId, 'view')
   if (existing.proposedBy !== user.userId && !canModifyProblem(user, problem)) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修改自己提交的标签候选')
@@ -233,7 +240,7 @@ export async function updateProblemTagAssignment(user: JwtPayload, problemId: nu
   const evidence = evidenceObject as Prisma.InputJsonValue
   validateContext({ tag: existing.Tag, solutionVersionId, problemListEntryId, trainingRoundId, role: input.role || existing.role, evidence: evidenceObject })
   return prisma.$transaction(async tx => {
-    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role || existing.role, confidence: input.confidence === undefined ? existing.confidence : input.confidence, evidence, source: input.source || existing.source, status: 'PROPOSED', reviewedAt: null, reviewedBy: null }, include: { Tag: true } })
+    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role || existing.role, confidence: input.confidence === undefined ? existing.confidence : input.confidence, evidence, source: input.source || existing.source, status: 'PROPOSED', reviewedAt: null, reviewedBy: null, updatedAt: nextRevision(existing.updatedAt) }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: {
       assignmentId: existing.id, problemId, tagId: existing.tagId, solutionVersionId, problemListEntryId, trainingRoundId,
       taxonomyId: existing.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: 'RESUBMITTED', checklist: {}, evidenceSnapshot: evidence,
@@ -280,7 +287,7 @@ export async function evaluateProblemTag(user: JwtPayload, problemId: number, as
   if (assignment.status !== 'PROPOSED') fail(409, 'TAG_ASSIGNMENT_REVIEWED', '该候选已处理，请刷新后核对')
   if (input.expectedUpdatedAt !== assignment.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVIEW', '候选已更新，请刷新后重新审核')
   const next = await prisma.$transaction(async tx => {
-    const updated = await tx.problemTagAssignment.update({ where: { id: assignment.id, status: 'PROPOSED', updatedAt: assignment.updatedAt }, data: { status: nextStatus, reviewedBy: user.userId, reviewedAt: new Date() }, include: { Tag: true } })
+    const updated = await tx.problemTagAssignment.update({ where: { id: assignment.id, status: 'PROPOSED', updatedAt: assignment.updatedAt }, data: { status: nextStatus, reviewedBy: user.userId, reviewedAt: new Date(), updatedAt: nextRevision(assignment.updatedAt) }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: { assignmentId: assignment.id, problemId, tagId: assignment.tagId, solutionVersionId: assignment.solutionVersionId, problemListEntryId: assignment.problemListEntryId, trainingRoundId: assignment.trainingRoundId, taxonomyId: assignment.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'problem_manager', decision, checklist, evidenceSnapshot: assignment.evidence as Prisma.InputJsonValue, beforeSnapshot: before as Prisma.InputJsonValue, afterSnapshot: { ...before, status: nextStatus } as Prisma.InputJsonValue, comment: input.comment || null, reason: input.reason || null, idempotencyKey: input.idempotencyKey } })
     return updated
   })

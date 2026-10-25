@@ -63,6 +63,8 @@ describe('标签评价读取与审核契约（完全模拟，不连接数据库�
     expect(ProblemTagContracts.evaluate.data.parse(result).status).toBe('APPROVED')
     expect(mock.create.mock.calls[0][0].data).toMatchObject({ evaluatorUserId: 2, beforeSnapshot: { status: 'PROPOSED' }, afterSnapshot: { status: 'APPROVED' }, evidenceSnapshot: { statement: '题面依据' }, idempotencyKey: 'review-test-unique' })
     expect(mock.create).toHaveBeenCalledOnce(); expect(mock.update).toHaveBeenCalledOnce()
+    expect(mock.create.mock.calls[0][0].data.afterSnapshot.tagDefinition).toMatchObject({ code: tag.code, definition: tag.definition, dimension: 'K' })
+    expect(mock.update.mock.calls[0][0].data.updatedAt.getTime()).toBeGreaterThan(now.getTime())
   })
   it('相同幂等键重试不追加重复评价', async () => {
     mock.evaluation.mockResolvedValue({ assignmentId: 4, evaluatorUserId: 2, decision: 'APPROVED' })

@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 206 |
-| Prisma 枚举 | 71 |
-| Legacy route adapters | 18 |
-| Module route adapters | 54 |
+| Prisma 模型 | 215 |
+| Prisma 枚举 | 82 |
+| Legacy route adapters | 19 |
+| Module route adapters | 58 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 566 |
+| Referenced environment keys | 574 |
 
 ## HTTP 适配器归属
 
@@ -40,6 +40,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/routes/team-problem-lists.ts`
 - `apps/server/src/routes/teams.ts`
 - `apps/server/src/routes/testdata.ts`
+- `apps/server/src/routes/user-profile-overview.ts`
 - `apps/server/src/routes/users.ts`
 - `apps/server/src/routes/workspaces.ts`
 
@@ -70,6 +71,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/organization-join/organization-join.routes.ts`
 - `apps/server/src/modules/platform-binding/platform-binding.routes.ts`
 - `apps/server/src/modules/problem-selection/problem-selection.routes.ts`
+- `apps/server/src/modules/problem/contextual-learning-tags.routes.ts`
+- `apps/server/src/modules/problem/problem-contributor.routes.ts`
+- `apps/server/src/modules/problem/problem-tags-admin.routes.ts`
+- `apps/server/src/modules/problem/problem-tags.routes.ts`
 - `apps/server/src/modules/problem/problem.ai.routes.ts`
 - `apps/server/src/modules/problem/problem.candidate.routes.ts`
 - `apps/server/src/modules/problem/problem.crud.routes.ts`
@@ -210,6 +215,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemAttachment`
 - `ProblemCandidatePolicy`
 - `ProblemChecker`
+- `ProblemContributorGrant`
+- `ProblemContributorGrantAuditLog`
 - `ProblemDataGenerationCase`
 - `ProblemDataGenerationJob`
 - `ProblemFeatureDefinition`
@@ -220,6 +227,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemJudgeProgramAuditLog`
 - `ProblemJudgeProgramDraft`
 - `ProblemJudgeProgramFixtureSet`
+- `ProblemJudgeProgramReview`
 - `ProblemJudgeProgramVerificationJob`
 - `ProblemJudgeProgramVersion`
 - `ProblemList`
@@ -235,6 +243,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemSubtask`
 - `ProblemSubtaskDependency`
 - `ProblemSubtaskRule`
+- `ProblemTag`
+- `ProblemTagAssignment`
+- `ProblemTagEvaluationRecord`
+- `ProblemTagPrerequisite`
+- `ProblemTagSource`
+- `ProblemTagTaxonomy`
 - `ProblemTestGroup`
 - `ProblemTestSetPromotionJob`
 - `ProblemTestSetReader`
@@ -348,9 +362,20 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JudgeCapacityReservationState`
 - `JudgeRunStatus`
 - `JudgeRunType`
+- `ProblemContributorGrantPreset`
+- `ProblemContributorGrantStatus`
+- `ProblemJudgeProgramReviewStatus`
 - `ProblemQualityAssessmentStatus`
 - `ProblemSolutionStatus`
 - `ProblemSolutionVersionStatus`
+- `ProblemTagAssignmentRole`
+- `ProblemTagAssignmentSource`
+- `ProblemTagAssignmentStatus`
+- `ProblemTagDimension`
+- `ProblemTagEvaluationDecision`
+- `ProblemTagPrerequisiteRelation`
+- `ProblemTagStatus`
+- `ProblemTagTaxonomyStatus`
 - `ProblemTestSetReaderStatus`
 - `ProblemTestSetReplicaStatus`
 - `ProblemTestSetSlotKind`
@@ -501,6 +526,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `C`
 - `CANARY_LOG_FILE`
 - `CANARY_PID_FILE`
+- `CANARY_UNIT`
 - `CANDIDATE`
 - `CANDIDATE_DIR`
 - `CAPTURE_FILE`
@@ -514,6 +540,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `COMMIT`
 - `COMPONENT`
 - `CONCURRENCY`
+- `CONFIG_BACKUP`
 - `CONFIRM_DATABASE`
 - `CONFIRM_ROOT`
 - `CONTAINER`
@@ -761,6 +788,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_DATA_ROOT`
 - `OI_DEPENDENCY_WAIT_SECONDS`
 - `OI_MANAGER_BACKUP_DIR`
+- `OI_MANAGER_DB_CONTAINER`
 - `OI_MANAGER_NODE_BIN`
 - `OI_MANAGER_NODE_DIR`
 - `OI_MANAGER_RELEASE_ROOT`
@@ -888,6 +916,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPTS`
 - `SECURITY_DEPENDENCY_AUDIT_ATTEMPT_TIMEOUT_SECONDS`
 - `SECURITY_DIR`
+- `SERVER_INPUTS`
 - `SERVER_PID`
 - `SERVER_ROOT`
 - `SERVICE_GROUP`
@@ -904,6 +933,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `SKIP_SERVICE_CONTROL`
 - `SNAPSHOT`
 - `SNAPSHOT_DIR`
+- `SNAPSHOT_DROPIN`
 - `SNAPSHOT_ROOT`
 - `SOURCE_FILE`
 - `SPOOL_DIR`
@@ -912,6 +942,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `STAMP`
 - `STARTED`
 - `STARTED_PID`
+- `START_ARGS`
+- `START_ENV`
 - `STATE_FILE`
 - `STATUS`
 - `STORAGE_DIRS`
@@ -962,3 +994,4 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `WORKER_SECONDARY_EXIT`
 - `WORKER_SECONDARY_PID`
 - `WORKFLOW`
+- `WORK_DIR`

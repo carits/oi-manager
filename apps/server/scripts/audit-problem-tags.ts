@@ -15,9 +15,11 @@ async function main() {
     orderBy: { id: 'asc' },
   })
   const counts = new Map<string, number>()
+  let versionsWithValues = 0
   const samples: Array<{ solutionVersionId: number; solutionId: number; raw: string[] }> = []
   for (const version of versions) {
     const raw = flatten(version.algorithmTags)
+    if (raw.length) versionsWithValues++
     for (const label of raw) counts.set(label, (counts.get(label) || 0) + 1)
     if (raw.length > 0 && samples.length < 50) samples.push({ solutionVersionId: version.id, solutionId: version.solutionId, raw })
   }
@@ -26,7 +28,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     mode: 'read-only-audit',
     source: 'ProblemSolutionVersion.algorithmTags',
-    versionsWithValues: samples.length,
+    versionsWithValues,
     versionRows: versions.length,
     distinctLabels: labels.length,
     labels: labels.map(([label, count]) => ({ label, count })),
