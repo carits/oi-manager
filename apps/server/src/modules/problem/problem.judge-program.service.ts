@@ -434,6 +434,132 @@ export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 
   return version
 }
 
+
+type VerificationVersionSnapshot = {
+  programId: number
+  versionId: number
+  kind: string
+  language: string
+  protocol: string
+  sourceSha256: string
+}
+
+type VerificationEvidenceSnapshot = {
+  schemaVersion: 1
+  fixtureSnapshot: {
+    fixtureSetId: number
+    revision: number
+    fixtureHash: string
+    fixtures: Array<{ name: string; stdin: string; expectedExitCode?: number; expectedStdout?: string; expectedSubtasks?: number[] }>
+  }
+  dependencySnapshot: {
+    validator: VerificationVersionSnapshot | null
+    standard: VerificationVersionSnapshot | null
+  }
+}
+
+function snapshotVersion(version: { programId: number; id: number; language: string; protocol: string; sourceSha256: string }, kind: string): VerificationVersionSnapshot {
+  return { programId: version.programId, versionId: version.id, kind, language: version.language, protocol: version.protocol, sourceSha256: version.sourceSha256 }
+}
+
+export function verificationDependencyKinds(programKind: string): Array<'validator' | 'standard'> {
+  if (programKind === 'generator') return ['validator', 'standard']
+  if (programKind === 'classifier') return ['validator']
+  return []
+}
+
+async function captureVerificationDependencies(tx: Prisma.TransactionClient, problemId: number, programKind: string) {
+  const required = verificationDependencyKinds(programKind)
+  if (!required.length) return { validator: null, standard: null }
+  const validator = await activeVersionForKind(tx, problemId, 'validator')
+  if (required.includes('validator') && !validator) throw new JudgeProgramError(422, 'PROGRAM_VERIFICATION_EVIDENCE_INSUFFICIENT', '验证证据不足：当前题目没有活动 Validator')
+  const standard = required.includes('standard') ? await activeVersionForKind(tx, problemId, 'standard') : null
+  if (required.includes('standard') && !standard) throw new JudgeProgramError(422, 'PROGRAM_VERIFICATION_EVIDENCE_INSUFFICIENT', '验证证据不足：当前题目没有活动 STD')
+  return { validator: validator ? snapshotVersion(validator, 'validator') : null, standard: standard ? snapshotVersion(standard, 'standard') : null }
+}
+
+export async function cloneJudgeProgramVersionAsCandidate(input: { user: JwtPayload; problemId: string; programId: string; versionId: string; requestId?: string }) {
+  const context = await requireProgramAction(input.user, input.problemId, 'program.version.create')
+  const numericProblemId = Number(input.problemId)
+  const sourceProgramId = Number(input.programId)
+  const sourceVersionId = Number(input.versionId)
+  const source = await prisma.problemJudgeProgramVersion.findFirst({
+    where: { id: sourceVersionId, programId: sourceProgramId, problemId: String(numericProblemId) },
+    include: { Program: true, FixtureSet: true },
+  })
+  if (!source || source.Program.status !== 'active') throw new JudgeProgramError(404, 'PROGRAM_VERSION_NOT_FOUND', '评测程序版本不存在')
+  if (!context.manager && (source.lifecycleStatus !== 'active' || String(source.Program.currentVersionId) !== String(source.id))) {
+    throw new JudgeProgramError(403, 'PROGRAM_CANDIDATE_SOURCE_NOT_SHARED', '只能从当前已共享的评测程序版本创建个人候选')
+  }
+  const created = await prisma.$transaction(async tx => {
+    const baseName = (source.Program.name + ' · 个人候选').slice(0, 80)
+    let name = baseName
+    for (let suffix = 2; await tx.problemJudgeProgram.findFirst({ where: { problemId: numericProblemId, kind: source.Program.kind, name }, select: { id: true } }); suffix += 1) {
+      name = baseName.slice(0, Math.max(1, 80 - String(suffix).length - 3)) + ' (' + suffix + ')'
+    }
+    const program = await tx.problemJudgeProgram.create({
+      data: { problemId: numericProblemId, kind: source.Program.kind, name, language: source.Program.language, currentVersionId: null, createdBy: String(input.user.userId) },
+    })
+    const fixtureSet = await createFixtureSet(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      fixtures: source.FixtureSet?.fixtures || [],
+      createdBy: String(input.user.userId),
+    })
+    const version = await tx.problemJudgeProgramVersion.create({
+      data: {
+        programId: program.id,
+        problemId: String(numericProblemId),
+        versionNumber: 1,
+        language: source.language,
+        source: source.source,
+        sourceSha256: source.sourceSha256,
+        origin: 'candidate_clone',
+        aiRequestId: null,
+        compileStatus: 'pending',
+        lifecycleStatus: 'draft',
+        protocol: source.protocol,
+        protocolVersion: source.protocolVersion,
+        templateId: source.templateId,
+        templateVersion: source.templateVersion,
+        runtimeMetadata: {
+          ...runtimeMetadata(source.Program.kind as JudgeProgramKind, source.language as JudgeProgramLanguage),
+          candidate: {
+            parentProgramId: source.Program.id,
+            parentVersionId: source.id,
+            parentSourceSha256: source.sourceSha256,
+            baselineSha256: source.sourceSha256,
+            parentFixtureSetId: source.FixtureSet?.id || null,
+            parentFixtureHash: source.FixtureSet?.fixtureHash || null,
+          },
+        } as Prisma.InputJsonValue,
+        protocolConfig: source.protocolConfig as Prisma.InputJsonValue | undefined,
+        fixtureSetId: fixtureSet.id,
+        createdBy: String(input.user.userId),
+      },
+    })
+    await auditProgram(tx, {
+      problemId: numericProblemId,
+      programId: program.id,
+      versionId: version.id,
+      actorUserId: String(input.user.userId),
+      action: 'candidate_cloned',
+      metadata: { parentProgramId: source.Program.id, parentVersionId: source.id, baselineSha256: source.sourceSha256 },
+    })
+    return { program, version }
+  })
+  logger.audit('judge_program_candidate_cloned', {
+    userId: String(input.user.userId),
+    problemId: input.problemId,
+    programId: created.program.id,
+    versionId: created.version.id,
+    parentProgramId: source.Program.id,
+    parentVersionId: source.id,
+    baselineSha256: source.sourceSha256,
+  })
+  return created
+}
+
 async function queueVerification(input: {
   user: JwtPayload
   problemId: string
@@ -494,6 +620,13 @@ async function queueVerification(input: {
         throw new JudgeProgramError(422, 'CLASSIFIER_FIXTURES_INCOMPLETE', 'Classifier Fixture 必须填写预期全部 Subtask')
       }
     }
+    const evidence: VerificationEvidenceSnapshot = {
+      schemaVersion: 1,
+      fixtureSnapshot: { fixtureSetId: fixtureSet.id, revision: fixtureSet.revision, fixtureHash: fixtureSet.fixtureHash, fixtures },
+      dependencySnapshot: input.mode === 'preflight'
+        ? await captureVerificationDependencies(tx, numericProblemId, program.kind)
+        : { validator: null, standard: null },
+    }
     const job = await tx.problemJudgeProgramVerificationJob.create({
       data: {
         problemId: numericProblemId,
@@ -501,6 +634,7 @@ async function queueVerification(input: {
         versionId: version.id,
         fixtureSetId: fixtureSet.id,
         mode: input.mode,
+        report: { verificationEvidence: evidence } as Prisma.InputJsonValue,
         createdBy: String(input.user.userId),
       },
     })
@@ -566,11 +700,26 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       if (job) await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled', errorCode: 'PROGRAM_VERSION_STATE_CONFLICT', errorMessage: '版本状态已变化', finishedAt: new Date() } })
       return null
     }
+    const evidence = (job.report && typeof job.report === 'object' && !Array.isArray(job.report) ? (job.report as any).verificationEvidence : null) as VerificationEvidenceSnapshot | null
+    const fixtureSnapshot = evidence?.fixtureSnapshot
+    if (!fixtureSnapshot || fixtureSnapshot.fixtureSetId !== job.fixtureSetId || crypto.createHash('sha256').update(canonical(normalizeFixtures(fixtureSnapshot.fixtures))).digest('hex') !== fixtureSnapshot.fixtureHash) {
+      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证证据快照缺失或已损坏', finishedAt: new Date() } })
+      return null
+    }
+    const loadDependency = async (snapshot: VerificationVersionSnapshot | null) => {
+      if (!snapshot) return null
+      const version = await tx.problemJudgeProgramVersion.findFirst({ where: { id: snapshot.versionId, programId: snapshot.programId, problemId: String(job.problemId) }, include: { Program: true } })
+      if (!version || version.Program.kind !== snapshot.kind || version.sourceSha256 !== snapshot.sourceSha256) return null
+      return version
+    }
+    const validator = await loadDependency(evidence.dependencySnapshot.validator)
+    const standard = await loadDependency(evidence.dependencySnapshot.standard)
+    if ((evidence.dependencySnapshot.validator && !validator) || (evidence.dependencySnapshot.standard && !standard)) {
+      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证依赖版本已不存在或哈希不匹配', finishedAt: new Date() } })
+      return null
+    }
     const problem = await tx.problem.findUnique({ where: { id: job.problemId }, include: { TestSetSlots: { where: { slot: 'EVOLVING' }, select: { judgeConfig: true } } } })
     const problemConfig = yaml.load(problem?.TestSetSlots[0]?.judgeConfig || problem?.judgeConfig || '{}') as any
-    const [validator, standard] = job.mode === 'preflight' && ['classifier', 'generator'].includes(job.Program.kind)
-      ? await Promise.all([activeVersionForKind(tx, job.problemId, 'validator'), job.Program.kind === 'generator' ? activeVersionForKind(tx, job.problemId, 'standard') : Promise.resolve(null)])
-      : [null, null]
     const home = await captureExecutionHome(tx, {
       problemId: String(job.problemId), judgeId, session,
       config: problemConfig,
@@ -588,7 +737,7 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       taskType: 'judge_program_verification' as const,
       jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
       mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
-      source: job.Version.source, fixtures: normalizeFixtures(job.FixtureSet.fixtures),
+      source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
       integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as 'cpp14' | 'cpp17', source: standard.source } : undefined },
     }
@@ -609,7 +758,9 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
       return { stale: false, requeued: true }
     }
     const success = outcome === 'success'
-    await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: success ? 'completed' : 'failed', report: payload?.report || undefined, errorCode: success ? null : String(payload?.code || 'PROGRAM_VERIFICATION_FAILED'), errorMessage: success ? null : String(payload?.message || '').slice(0, 4000), leaseExpiresAt: null, finishedAt: new Date() } })
+    const evidence = job.report && typeof job.report === 'object' && !Array.isArray(job.report) ? (job.report as any).verificationEvidence : undefined
+    const report = payload?.report && typeof payload.report === 'object' ? { ...payload.report, ...(evidence ? { verificationEvidence: evidence } : {}) } : evidence ? { verificationEvidence: evidence } : undefined
+    await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: success ? 'completed' : 'failed', report: report as Prisma.InputJsonValue | undefined, errorCode: success ? null : String(payload?.code || 'PROGRAM_VERIFICATION_FAILED'), errorMessage: success ? null : String(payload?.message || '').slice(0, 4000), leaseExpiresAt: null, finishedAt: new Date() } })
     if (outcome === 'infrastructure_error') {
       // Exhausting infrastructure retries fails this verification job, not
       // the immutable source version. Keep the version retryable: a compile
@@ -621,9 +772,9 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
     } else if (job.mode === 'compile') {
       await tx.problemJudgeProgramVersion.update({ where: { id: job.versionId }, data: { compileStatus: success ? 'passed' : 'failed', compileMessage: success ? null : String(payload?.message || '').slice(0, 4000), lifecycleStatus: success ? 'compiled' : 'draft', runtimeMetadata: { ...(job.Version.runtimeMetadata as any || {}), verifiedByJudge: judgeId } } })
     } else if (success) {
-      await tx.problemJudgeProgramVersion.update({ where: { id: job.versionId }, data: { lifecycleStatus: 'verified', preflightReport: payload.report || {}, verifiedAt: new Date() } })
+      await tx.problemJudgeProgramVersion.update({ where: { id: job.versionId }, data: { lifecycleStatus: 'verified', preflightReport: report || {}, verifiedAt: new Date() } })
     } else {
-      await tx.problemJudgeProgramVersion.update({ where: { id: job.versionId }, data: { preflightReport: payload.report || {} } })
+      await tx.problemJudgeProgramVersion.update({ where: { id: job.versionId }, data: { preflightReport: report || {} } })
     }
     await auditProgram(tx, { problemId: job.problemId, programId: job.programId, versionId: job.versionId, actorUserId: job.createdBy, action: success ? `${job.mode}_succeeded` : `${job.mode}_failed`, metadata: { jobId: job.id, code: payload?.code, outcome } })
     return { stale: false, requeued: false }

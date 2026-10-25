@@ -1592,6 +1592,10 @@ export const ProblemContracts = {
     key: "judge-program.version.create", method: "POST", scope: "context",
     body: JudgeProgramVersionCreateInputSchema, data: JudgeProgramVersionSchema,
   }),
+  cloneJudgeProgramVersion: defineApiEndpoint({
+    key: "judge-program.version.clone", method: "POST", scope: "context",
+    body: z.object({ requestId: z.string().uuid().optional() }), data: JudgeProgramCreatedSchema,
+  }),
   createJudgeProgramFixtureSet: defineApiEndpoint({
     key: "judge-program.fixture-set.create", method: "POST", scope: "context",
     body: JudgeProgramFixtureSetInputSchema, data: JudgeProgramFixtureSetSchema,

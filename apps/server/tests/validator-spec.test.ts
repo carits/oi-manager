@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateAndCompileSpec, ValidatorSpecError } from '../src/modules/problem/problem.validator-spec.service'
-import { compileJudgeProgram } from '../src/modules/problem/problem.judge-program.service'
+import { compileJudgeProgram, verificationDependencyKinds } from '../src/modules/problem/problem.judge-program.service'
 import { isProblemContributorPresetAllowed } from '../src/modules/problem/problem-contributor-access'
 
 describe('Validator DSL compiler', () => {
@@ -35,6 +35,16 @@ describe('Validator DSL compiler', () => {
   })
 })
 
+
+
+describe('judge program verification evidence', () => {
+  it('requires pinned verification dependencies by program kind', () => {
+    expect(verificationDependencyKinds('generator')).toEqual(['validator', 'standard'])
+    expect(verificationDependencyKinds('classifier')).toEqual(['validator'])
+    expect(verificationDependencyKinds('validator')).toEqual([])
+    expect(verificationDependencyKinds('standard')).toEqual([])
+  })
+})
 
 describe('problem contributor capability matrix', () => {
   it('keeps data and asset contributor capabilities separate', () => {

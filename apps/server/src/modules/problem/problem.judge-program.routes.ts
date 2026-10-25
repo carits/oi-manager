@@ -3,7 +3,7 @@ import { ProblemContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
-import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramFixtureSet, createJudgeProgramVersion, deleteJudgeProgramDraft, getJudgeProgramCapabilities, getJudgeProgramVerification, JudgeProgramError, listJudgeProgramAuditLogs, listJudgeProgramDrafts, listJudgeProgramFixtureSets, listJudgePrograms, listJudgeProgramTemplates, preflightJudgeProgramVersion, readJudgeProgramTemplate, saveJudgeProgramDraft, updateJudgeProgram } from './problem.judge-program.service'
+import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramFixtureSet, createJudgeProgramVersion, deleteJudgeProgramDraft, getJudgeProgramCapabilities, getJudgeProgramVerification, JudgeProgramError, listJudgeProgramAuditLogs, listJudgeProgramDrafts, listJudgeProgramFixtureSets, listJudgePrograms, listJudgeProgramTemplates, preflightJudgeProgramVersion, readJudgeProgramTemplate, saveJudgeProgramDraft, updateJudgeProgram } from './problem.judge-program.service'
 
 export const problemJudgeProgramRouter = Router()
 export const judgeProgramTemplateRouter = Router()
@@ -69,6 +69,12 @@ problemJudgeProgramRouter.post('/:id/judge-programs/:programId/versions', authen
   try {
     const body = parseContractBody(ProblemContracts.createJudgeProgramVersion, req.body)
     sendContractData(res, ProblemContracts.createJudgeProgramVersion, await createJudgeProgramVersion({ user: req.user!, problemId: req.params.id, programId: req.params.programId, ...body }), 201)
+  } catch (error) { return send(error, res) }
+}))
+problemJudgeProgramRouter.post('/:id/judge-programs/:programId/versions/:versionId/clone', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const body = parseContractBody(ProblemContracts.cloneJudgeProgramVersion, req.body || {})
+    sendContractData(res, ProblemContracts.cloneJudgeProgramVersion, await cloneJudgeProgramVersionAsCandidate({ user: req.user!, problemId: req.params.id, programId: req.params.programId, versionId: req.params.versionId, ...body }), 201)
   } catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.post('/:id/judge-programs/:programId/fixture-sets', authenticate, asyncHandler(async (req, res) => {

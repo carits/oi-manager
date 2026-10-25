@@ -82,6 +82,17 @@ export const createJudgeProgramVersion = (
   body,
 )
 
+export const cloneJudgeProgramVersionAsCandidate = (
+  problemId: string,
+  programId: number | string,
+  versionId: number | string,
+  requestId?: string,
+) => apiClient.mutateContract(
+  ProblemContracts.cloneJudgeProgramVersion,
+  `${versionPath(problemId, programId, versionId)}/clone`,
+  { requestId },
+)
+
 export const createJudgeProgramFixtureSet = (
   problemId: string,
   programId: number | string,
