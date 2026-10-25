@@ -138,7 +138,7 @@ testdataRouter.post('/problems/:id/testdata/stream', authenticate,
         return res.status(400).json({ success: false, code: 'TESTDATA_FILENAME_INVALID', message: '测试数据文件名无效' })
       }
       const replace = String(req.query.replace || '') === 'true'
-      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace)
+      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace, String(req.user!.userId))
       res.json({ success: true, data: result })
     } catch (error) {
       logger.error('stream_testdata_error', { action: 'testdata', metadata: { error: String(error) } })

@@ -11,11 +11,34 @@ function relayUrl(judgeId: string) {
   return { url: url.replace(/\/$/, ''), token }
 }
 
-export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean) {
+/** 仅受权上传入口调用；在接收数据前持久化唯一归属，重传永不改派。 */
+export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId: string) {
+  return prisma.$transaction(async tx => {
+    let home = await tx.problemJudgeHome.findUnique({ where: { problemId }, select: { judgeId: true, dataStatus: true } })
+    if (!home) {
+      const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { problemId: true } })
+      if (!problem) throw new Error('PROBLEM_NOT_FOUND')
+      if (!/^[0-9]+$/.test(problem.problemId)) throw new Error('JUDGE_HOME_NUMERIC_ASSIGNMENT_REQUIRED')
+      const judgeId = BigInt(problem.problemId) % 2n === 0n ? 'aliyun-judge-1' : 'tencent-judge-2'
+      // 先核验本题固定节点；离线时拒绝，不把数据发送给另一个节点。
+      const node = await tx.judgeNode.findUnique({ where: { judgeId }, select: { enabled: true, connected: true, draining: true, lastSeenAt: true } })
+      if (!node?.enabled || !node.connected || node.draining || !node.lastSeenAt || Date.now() - node.lastSeenAt.getTime() > 60_000)
+        throw new Error('JUDGE_OFFLINE')
+      relayUrl(judgeId)
+      home = await tx.problemJudgeHome.upsert({
+        where: { problemId }, update: {},
+        create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_numeric_parity', policyVersion: 'single-home-numeric-parity-v1' },
+        select: { judgeId: true, dataStatus: true },
+      })
+    }
+    return home
+  })
+}
+
+export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
-  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true, dataStatus: true } })
-  if (!home) throw new Error('JUDGE_HOME_UNASSIGNED')
+  const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
   const relay = relayUrl(home.judgeId)
   const contentLength = req.headers['content-length']
   const headers: Record<string, string> = {

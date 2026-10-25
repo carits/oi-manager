@@ -363,3 +363,5 @@ Revision 的任务为 `READY` 且证据存在；QUEUED/RUNNING/FAILED 均不能�
 评测程序版本的创建、编译、协议预检、审核和激活分开校验：资产贡献者只能操作自己的草稿、版本、Fixture 和验证任务，题目管理者负责审核与激活。拒绝版本必须创建新版本，审核通过不自动激活。正式激活奖励使用 program-version:{versionId}:activated 幂等键，并复用现有贡献账本与冲正机制。激活事件必须冻结 versionId、programId、problemId、reviewId、programKind 和 sourceSha256；重复激活只复用同一贡献事件、组织归因和奖励投递，不得重复发放。跨题、跨作者、撤权或过期授权在服务端拒绝，不能依赖前端隐藏按钮。
 
 公开数据贡献仍遵循 dataContributionEnabled；显式 Grant 只可在题目已发布、用户仍可见、评测资产就绪、额度、并发和 Judge 沙箱均满足时放开对应贡献动作。未发布题目不通过 Grant 对外协作，贡献者不得读取其他人的源码、Fixture、完整审计或隐藏质量证据。
+
+USACO Training 批量导入以 usaco 注册平台和原包数字题号作为主身份，标题单独保存；题面正文去除包标题与独立 Constraints 章节，原始约束保留于导入审计元数据。训练章节编号不冒充比赛 cpid。正式数据通过受权流式接口进入原固定 Judge；首次归属规则见评测领域文档。缺失字典/字体等必要依赖时保留草稿，不能把示例依赖当完整正式数据。

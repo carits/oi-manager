@@ -771,3 +771,23 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/contextual-learning-tags/history` | 管理者读取该上下文的评价历史 |
 
 题库列表支持 `tagK/tagS/tagT/tagP/tagQ/tagL` 逗号分隔标签 ID，同维度 OR、跨维度 AND；默认包含后代，`includeDescendants=false` 关闭。L 筛选必须另传唯一的 `tagProblemListId` 或 `tagTrainingRoundId`，后端实时校验题单或阶段访问范围，不允许全局枚举教学安排。
+
+## 贡献授权与个人主页补充索引
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/auth/profile/privacy` | 读取本人个人主页隐私设置 |
+| `PATCH` | `/api/auth/profile/privacy` | 修改本人个人主页隐私设置 |
+| `GET` | `/api/users/:userId/profile/overview` | 按可见性规则读取个人主页概览；他人只读公开内容 |
+| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/clone` | 将已有不可变程序版本复制为新草稿，不覆盖或自动启用原版本 |
+| `GET` | `/api/problems/contributor-grants/mine` | 读取本人有效题目贡献授权 |
+| `GET` | `/api/problems/:id/contributor-grants` | 题目管理者读取授权列表 |
+| `GET` | `/api/problems/:id/contributor-grants/audit-logs` | 题目管理者读取贡献授权审计 |
+| `POST` | `/api/problems/:id/contributor-grants` | 题目管理者创建指定范围与预设的贡献授权 |
+| `PATCH` | `/api/problems/:id/contributor-grants/:grantId` | 按授权 revision 更新预设、到期或备注 |
+| `POST` | `/api/problems/:id/contributor-grants/:grantId/revoke` | 按授权 revision 和原因撤销贡献授权 |
+| `GET` | `/api/problems/:id/judge-program-capabilities` | 读取当前用户本题程序操作能力 |
+| `GET` | `/api/problems/:id/judge-program-reviews` | 读取有权查看的程序版本审核记录 |
+| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/review` | 提交已验证程序版本进行独立审核 |
+| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/approve` | 独立审核者批准程序版本并记录意见 |
+| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/reject` | 独立审核者退回程序版本并记录意见 |

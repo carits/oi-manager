@@ -88,5 +88,10 @@
     "method": "POST",
     "path": "/api/telemetry/client-errors",
     "rationale": "Receives a strictly validated, rate-limited and redacted browser failure envelope without cookies; raw stacks are hashed rather than logged."
+  },
+  {
+    "method": "GET",
+    "path": "/api/users/:userId/profile/overview",
+    "rationale": "PersonalProfileContracts public overview uses optional authentication; service rejects hidden/inactive profiles, limits other viewers to globally visible personal submissions, and applies each privacy switch before returning sections. Account credentials and campus memberships are not selected."
   }
 ]
