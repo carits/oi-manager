@@ -7,6 +7,10 @@ source_of_truth: storage config, BlobStore implementations, TestSet slot service
 
 ## 2026-08-24 安全约束
 
+## 定向草稿协作的文件边界
+
+题目文件始终走鉴权下载，旧记录即使误标公开也不通过匿名 public 接口提供。非题目维护者仅能读取当前可访问题面的 PDF、图片及明确附件引用，不能枚举或下载隐藏评测数据；定向草稿授权、有效期、当前组织及成员关系在每次读取时核验，撤权立即失效。
+
 - 只有 `STORAGE_ROOT/public` 挂载为静态内容；私有文件必须通过带认证的 API 提供。
 - 读取、移动、删除和硬删除路径均使用 `path.relative` 做目录包含校验。禁止只做字符串前缀判断，
   因为 `storage-evil` 等兄弟目录也会共享 `storage` 前缀。

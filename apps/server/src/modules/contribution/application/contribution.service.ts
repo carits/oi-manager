@@ -6,9 +6,14 @@ export class ContributionApplicationError extends Error {
 
 export async function resolveContributionOrganization(userId: number, value: unknown) {
   const organizationId = value === undefined || value === null || value === '' ? null : Number(value)
-  if (!organizationId) return null
+  if (organizationId === null) return null
+  if (!Number.isSafeInteger(organizationId) || organizationId <= 0) throw new ContributionApplicationError(422, 'CONTRIBUTION_ORGANIZATION_INVALID', '贡献归属组织无效')
   const membership = await prisma.organizationMembership.findFirst({
-    where: { userId, organizationId, status: 'active', Organization: { status: 'active', School: { is: { directoryStatus: { not: 'legacy' }, status: 'active' } } } },
+    where: { userId, organizationId, status: 'active', Organization: { status: 'active', OR: [
+      { type: 'school', School: { is: { directoryStatus: { not: 'legacy' }, status: 'active' } } },
+      { type: 'training_institution', InstitutionProfile: { isNot: null } },
+      { type: 'coach_studio', CoachStudioProfile: { isNot: null } },
+    ] } },
     select: { id: true },
   })
   if (!membership) throw new ContributionApplicationError(403, 'CONTRIBUTION_ORGANIZATION_INVALID', '贡献归属组织不可用或你不是该组织的有效成员')

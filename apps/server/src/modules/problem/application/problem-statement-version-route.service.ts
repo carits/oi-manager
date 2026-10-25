@@ -1,7 +1,7 @@
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
 import { fileService } from '../../../lib/storage'
-import { canViewProblem } from '../problem.access'
+import { canReadProblem } from '../problem.access'
 import {
   accessibleStatementVersion,
   createStatementVersion,
@@ -36,7 +36,7 @@ async function requireVisibleProblem(user: JwtPayload, problemId: number, includ
         },
       })
     : await prisma.problem.findUnique({ where: { id: problemId } })
-  if (!problem || !canViewProblem(user, problem)) {
+  if (!problem || !await canReadProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   return problem

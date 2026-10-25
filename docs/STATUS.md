@@ -5,6 +5,16 @@ last_verified: 2026-10-25
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-25 BOE 题库协作修复闭环
+
+- 六项修复已合并并推送主线；实际部署提交 `57f5ba4a1df402fc81b840f50a1ab3f7ba1228db`，仅在 BOE `120.48.150.34` 经 `pnpm deploy:production` 发布，回执 `/var/lib/oi-manager-runtime/deployments/20261025190124.json`。API 活动槽 3303，Web BUILD_ID `IC0Qa2OZpoC5Kcu6k0cpa`，API、Web、Worker、Executor 运行身份提交一致，Router 和独立 Judge 为运行状态。
+- 正式教学用途枚举迁移已应用；132 个迁移目录的 Prisma 状态为 up to date。最终发布前备份 `oi_manager_20261025_190125.dump` 已验证，数据库备份与旧代码产物均保留，本轮未执行旧产物清理。
+- 存量标签纠正单独预览和受控应用完成：39 道题，撤下 50 条旧自动依据，按新规则生效 13 条，原有 50 条关联全部保留；应用后预览仅有 13 条保留项，无新增或撤下项。正式库当前没有人工关联可做前后对照，人工决定保护由隔离数据库测试验证，不声称生产人工样本实测。
+- 本轮相关 Server 单元测试 140 项、真实 PostgreSQL 专项 9 项、Web 单元测试 17 项、Chromium/Firefox 闭环 2 项、部署权限回归 9 项及主线上传回归 12 项通过；相关类型检查和生产构建通过。正式登录及 7 个认证 GET、公网登录页、静态资源和 readiness 均为 200；发布期间 154 次 Router 就绪抽样均为 200，不作为绝对零中断证明。
+- 已有 UI 组件契约 2 处失败、基础设施旧数字 ID 夹具 9 项失败继续明确记录，未放宽门禁；140 个存量布局发现未清零，主机缺少 shellcheck，不能宣称全部测试通过。完整证据见[本轮执行记录](archive/history/development/PROBLEM_COLLABORATION_REPAIR_20261025.md)。
+
+以下为历史发布记录，具体提交、环境和验收范围按各节记录区分。
+
 ## 2026-10-24 稳定发布入口正式验收
 ## 2026-10-25 BOE 主项目自动部署
 

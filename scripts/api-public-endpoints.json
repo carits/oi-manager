@@ -1,6 +1,11 @@
 [
   {
     "method": "GET",
+    "path": "/api/users/:userId/profile/overview",
+    "rationale": "仅公开账号允许的档案概览；服务端执行整体及分项隐私检查，私有档案匿名返回 404，不提供本人待办、组织隐私或源码。"
+  },
+  {
+    "method": "GET",
     "path": "/api/public/organization-entries/:slug",
     "rationale": "Public school branding contains only name, public image URLs and join policy; it does not reveal membership or private profile data."
   },
@@ -88,5 +93,10 @@
     "method": "POST",
     "path": "/api/telemetry/client-errors",
     "rationale": "Receives a strictly validated, rate-limited and redacted browser failure envelope without cookies; raw stacks are hashed rather than logged."
+  },
+  {
+    "method": "GET",
+    "path": "/api/users/:userId/profile/overview",
+    "rationale": "PersonalProfileContracts public overview uses optional authentication; service rejects hidden/inactive profiles, limits other viewers to globally visible personal submissions, and applies each privacy switch before returning sections. Account credentials and campus memberships are not selected."
   }
 ]

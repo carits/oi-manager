@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import { externalDifficultyUpdate } from '../../problem/problem-difficulty-policy'
+import { invalidateAutomaticProblemTags } from '../../problem/problem-tags-freshness'
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
 import type { OjProblem } from '../../../oj-adapters'
 import { prisma } from '../../../prisma'
@@ -138,7 +139,9 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
     let created = false
     if (existing) {
       problemId = existing.id
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
       await tx.problem.update({ where: { id: problemId }, data: common })
+      if (existing.description !== common.description || existing.statementType !== common.statementType || existing.statementPdfUrl !== common.statementPdfUrl) await invalidateAutomaticProblemTags(tx, problemId)
       await tx.problemStatement.deleteMany({ where: { problemId } })
     } else {
       const owner = await tx.user.findFirst({
@@ -181,11 +184,22 @@ export async function getProblemStatementsForImageProcessing(problemId: number) 
 }
 
 export async function updateFetchedProblemDescription(problemId: number, description: string) {
-  await prisma.problem.update({ where: { id: problemId }, data: { description } })
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
+    const previous = await tx.problem.findUnique({ where: { id: problemId }, select: { description: true } })
+    await tx.problem.update({ where: { id: problemId }, data: { description } })
+    if (previous?.description !== description) await invalidateAutomaticProblemTags(tx, problemId)
+  })
 }
 
 export async function updateFetchedStatementContent(statementId: string, content: string) {
-  await prisma.problemStatement.update({ where: { id: statementId }, data: { content } })
+  await prisma.$transaction(async tx => {
+    const statement = await tx.problemStatement.findUnique({ where: { id: statementId } })
+    if (!statement) throw new OjFetcherQueueError(404, '题面不存在')
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${statement.problemId} FOR UPDATE`
+    await tx.problemStatement.update({ where: { id: statementId }, data: { content } })
+    if (statement.isVisible && statement.content !== content) await invalidateAutomaticProblemTags(tx, statement.problemId)
+  })
 }
 
 export async function requireModifiableProblem(user: any, problemId: number) {

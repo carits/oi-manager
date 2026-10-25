@@ -11,7 +11,7 @@ import { Checkbox, Select, Textarea } from '@/components/ui/FormControls'
 import { FormDialog } from '@/components/ui/Dialogs'
 import { useAuth } from '@/features/auth'
 import { createClientUUID } from '@/lib/uuid'
-import { contextualLearningTagHistory, contextualTagOptions, proposeContextualLearningTag, readContextualLearningTags, reviewContextualLearningTag } from '../api/contextualLearningTagsApi'
+import { setContextTeachingTag, contextualLearningTagHistory, contextualTagOptions, proposeContextualLearningTag, readContextualLearningTags, reviewContextualLearningTag } from '../api/contextualLearningTagsApi'
 import { tagDecisionLabel, tagDimensionLabel, tagRoleLabel, tagStatusLabel, tagReviewChecks, patternEvidenceFields } from '../model/problemTagPresentation'
 import styles from './ContextualLearningTags.module.css'
 
@@ -37,6 +37,7 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
   const [editing, setEditing] = useState<Candidate>()
   const [historyError, setHistoryError] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [removing, setRemoving] = useState<number>()
   useEffect(() => {
     if (!open) return
     let current = true
@@ -45,6 +46,16 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
     return () => { current = false }
   }, [open, revision, scope])
   const refresh = () => setRevision(value => value + 1)
+  const remove = async (row: Candidate) => {
+    if (removing) return
+    setRemoving(row.id); setError('')
+    try {
+      await setContextTeachingTag({ action: 'remove', scope, assignmentId: row.id,
+        expectedUpdatedAt: String(row.updatedAt), idempotencyKey: createClientUUID() })
+      refresh()
+    } catch { setError('学习用途未移除，请刷新核对权限及其他人的修改后重试') }
+    finally { setRemoving(undefined) }
+  }
   const loadHistory = async () => {
     setHistoryLoading(true); setHistoryError(false)
     try { setHistory(await contextualLearningTagHistory(scope)) } catch { setHistoryError(true) }
@@ -57,18 +68,20 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
       {error ? <p role="alert">{error}</p> : !data ? <p role="status">正在读取标签</p> : <>
         <ul className={styles.tags}>{data.tags.map(tag => {
           const href = tag.dimension === 'L' ? learningTagFilterHref(pathname, tag.tagId, { problemListId, trainingRoundId: scope.trainingRoundId ?? undefined }) : null
-          return <li key={tag.id}><span>{tagDimensionLabel(tag.dimension)}：{tag.name}</span>{tag.learningGoal && <p>{tag.learningGoal}</p>}{href && <Link href={href}>筛选同用途题目</Link>}</li>
+          return <li key={tag.id}><span>{tagDimensionLabel(tag.dimension)}：{tag.name}</span>{tag.teacherSet && <small>教师设置</small>}{tag.learningGoal && <p>{tag.learningGoal}</p>}{href && <Link href={href}>筛选同用途题目</Link>}</li>
         })}</ul>
-        {!data.tags.length && <p>暂无已审核标签</p>}
+        {!data.tags.length && <p>{solution ? '暂无已审核标签' : '尚未设置学习用途'}</p>}
         {data.canPropose && <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => { setEditing(undefined); setProposalOpen(true) }}>{solution ? '提议版本标签' : '设置学习用途'}</Button>}
-        {(data.canManage || data.canPropose) && <details className={styles.candidates}><summary>{data.canManage ? '候选与评价' : '我的候选'}</summary>
-          {data.candidates.map(row => <article className={styles.candidate} key={row.id}><strong>{row.Tag?.name || '标签'} · {tagStatusLabel(row.status)}</strong>
+        {(data.canManage || data.canPropose) && <details className={styles.candidates}><summary>{solution ? (data.canManage ? '候选与评价' : '我的候选') : '教学设置与历史'}</summary>
+          {data.candidates.map(row => <article className={styles.candidate} key={row.id}><strong>{row.Tag?.name || '标签'} · {solution ? tagStatusLabel(row.status) : row.source === 'TEACHER_SET' ? (row.status === 'APPROVED' ? '教师设置' : '已移除') : '原有候选，请明确保存'}</strong>
             <dl>{Object.entries(row.evidence).map(([key, value]) => {
               const label = key === 'learningGoal' ? '训练目标' : key === 'solution' ? '题解依据' : patternEvidenceFields.find(([field]) => field === key)?.[1]
               return label && typeof value === 'string' ? <div key={key}><dt>{label}</dt><dd>{value}</dd></div> : null
             })}</dl>
-            {row.status !== 'APPROVED' && Number(user?.userId) === row.proposedBy && <Button size="sm" variant="outline" icon={<Pencil size={14} />} onClick={() => { setEditing(row); setProposalOpen(true) }}>修订候选</Button>}
-            {data.canManage && row.status === 'PROPOSED' && row.reviewedAt === null && <Button size="sm" variant="outline" icon={<Check size={14} />} disabled={Number(user?.userId) === row.proposedBy} title={Number(user?.userId) === row.proposedBy ? '不能审核自己提交的标签' : '审核标签'} onClick={() => setReviewing(row)}>审核</Button>}
+            {solution && row.status !== 'APPROVED' && Number(user?.userId) === row.proposedBy && <Button size="sm" variant="outline" icon={<Pencil size={14} />} onClick={() => { setEditing(row); setProposalOpen(true) }}>修订候选</Button>}
+            {!solution && data.canManage && <Button size="sm" variant="outline" icon={<Pencil size={14} />} onClick={() => { setEditing(row); setProposalOpen(true) }}>{row.source === 'TEACHER_SET' ? '修改用途' : '保存为教学设置'}</Button>}
+            {!solution && data.canManage && row.status === 'APPROVED' && <Button size="sm" variant="ghost" disabled={Boolean(removing)} onClick={() => void remove(row)}>移除用途</Button>}
+            {solution && data.canManage && row.status === 'PROPOSED' && row.reviewedAt === null && <Button size="sm" variant="outline" icon={<Check size={14} />} disabled={Number(user?.userId) === row.proposedBy} title={Number(user?.userId) === row.proposedBy ? '不能审核自己提交的标签' : '审核标签'} onClick={() => setReviewing(row)}>审核</Button>}
           </article>)}
           {data.canManage && <Button size="sm" variant="ghost" disabled={historyLoading} onClick={() => void loadHistory()}>读取评价历史</Button>}
           {data.canManage && historyError && <p role="alert">评价历史读取失败</p>}
@@ -76,7 +89,7 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
         </details>}
       </>}
     </>}
-    {proposalOpen && <Proposal scope={scope} row={editing} onClose={() => { setProposalOpen(false); setEditing(undefined) }} onSaved={() => { setProposalOpen(false); setEditing(undefined); refresh() }} />}
+    {proposalOpen && <Proposal scope={scope} row={editing} candidates={data?.candidates || []} onClose={() => { setProposalOpen(false); setEditing(undefined) }} onSaved={() => { setProposalOpen(false); setEditing(undefined); refresh() }} />}
     {reviewing && <Review scope={scope} row={reviewing} onClose={() => setReviewing(undefined)} onSaved={() => { setReviewing(undefined); refresh() }} />}
   </section>
 }
@@ -88,7 +101,7 @@ function useRequestKey() {
     return request.current.key
   }
 }
-function Proposal({ scope, row, onClose, onSaved }: { scope: ContextTagScope; row?: Candidate; onClose: () => void; onSaved: () => void }) {
+function Proposal({ scope, row, candidates, onClose, onSaved }: { scope: ContextTagScope; row?: Candidate; candidates: Candidate[]; onClose: () => void; onSaved: () => void }) {
   const [options, setOptions] = useState<Awaited<ReturnType<typeof contextualTagOptions>>>()
   const [tagId, setTagId] = useState(row ? String(row.tagId) : '')
   const [evidence, setEvidence] = useState<ContextTagProposal['evidence']>(row?.evidence || {})
@@ -107,15 +120,20 @@ function Proposal({ scope, row, onClose, onSaved }: { scope: ContextTagScope; ro
   const save = async () => {
     if (busy) return
     if (!selected || fields.some(([key]) => !evidence[key as keyof typeof evidence]?.trim())) { setError('请选择标签并填写完整依据'); return }
-    const body = { scope, tagId: selected.id, role, evidence, ...(row ? { expectedUpdatedAt: String(row.updatedAt) } : {}) }
+    const existing = row || (!solution ? candidates.find(item => item.tagId === selected.id) : undefined)
+    const body = { scope, tagId: selected.id, role, evidence, ...(existing ? { expectedUpdatedAt: String(existing.updatedAt) } : {}) }
     setBusy(true); setError('')
-    try { await proposeContextualLearningTag({ ...body, idempotencyKey: requestKey(body) }); onSaved() }
-    catch { setError('候选提交失败，请核对上下文权限或是否已有候选；可重试') }
+    try {
+      if (solution) await proposeContextualLearningTag({ ...body, idempotencyKey: requestKey(body) })
+      else await setContextTeachingTag({ ...body, action: 'set', idempotencyKey: requestKey(body) })
+      onSaved()
+    }
+    catch { setError(solution ? '候选提交失败，请核对上下文权限或是否已有候选；可重试' : '学习用途未保存，请刷新核对权限及其他人的修改后重试') }
     finally { setBusy(false) }
   }
   return <FormDialog isOpen onClose={onClose} title={solution ? '提议版本标签' : '设置学习用途'} size="md" loading={busy} dirty={Boolean(tagId || Object.values(evidence).some(Boolean))}
-    onSubmit={() => void save()} submitText="提交候选" submitDisabled={!options?.length}>
-    <div className={styles.form}><label>标签<Select value={tagId} disabled={busy || Boolean(row)} onChange={event => { setTagId(event.target.value); setEvidence({}) }}><option value="">请选择</option>{options?.map(tag => <option key={tag.id} value={tag.id}>{tagDimensionLabel(tag.dimension)} · {tag.name}</option>)}</Select></label>
+    onSubmit={() => void save()} submitText={solution ? '提交候选' : '保存教学设置'} submitDisabled={!options?.length}>
+    <div className={styles.form}><label>标签<Select aria-label="标签" value={tagId} disabled={busy || Boolean(row)} onChange={event => { setTagId(event.target.value); setEvidence({}) }}><option value="">请选择</option>{options?.map(tag => <option key={tag.id} value={tag.id}>{tagDimensionLabel(tag.dimension)} · {tag.name}</option>)}</Select></label>
       {solution && <label>标签作用<Select value={role} disabled={busy} onChange={event => setRole(event.target.value as typeof role)}>{(['PRIMARY', 'SECONDARY', 'REQUIRED', 'ALTERNATIVE', 'OPTIONAL'] as const).map(value => <option key={value} value={value}>{tagRoleLabel(value)}</option>)}</Select></label>}
       {options && !options.length && <p>暂无可用标签</p>}
       {fields.map(([key, label]) => <label key={key}>{label}<Textarea value={evidence[key as keyof typeof evidence] || ''} maxLength={4000} rows={3} disabled={busy} onChange={event => setEvidence(value => ({ ...value, [key]: event.target.value }))} /></label>)}

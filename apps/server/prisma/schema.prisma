@@ -267,6 +267,7 @@ enum ProblemTagAssignmentStatus {
 }
 
 enum ProblemTagAssignmentSource {
+  TEACHER_SET
   MANUAL
   IMPORTED
   AI_SUGGESTED
@@ -282,6 +283,8 @@ enum ProblemTagAssignmentRole {
 }
 
 enum ProblemTagEvaluationDecision {
+  SET
+  REMOVED
   APPROVED
   REQUEST_CHANGES
   REJECTED

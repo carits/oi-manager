@@ -32,14 +32,23 @@ export const ContextTagReviewSchema = z.object({
   checklist: z.object({ dimensionCorrect: z.boolean(), definitionMatches: z.boolean(), evidenceSufficient: z.boolean(), noDuplicate: z.boolean(), noDifficultyLeak: z.boolean(), notAlternativeRequired: z.boolean(), patternComplete: z.boolean().optional(), learningGoalClear: z.boolean().optional() }).strict(),
   reason: z.string().trim().min(1).max(4000), idempotencyKey: z.string().trim().min(8).max(160),
 }).strict()
+export const TeachingTagSettingSchema = z.discriminatedUnion('action', [
+  ContextTagProposalSchema.extend({ action: z.literal('set') }),
+  z.object({ action: z.literal('remove'), scope: ProblemTagScopeSchema, assignmentId: id,
+    expectedUpdatedAt: z.string().datetime(), idempotencyKey: z.string().trim().min(8).max(160) }).strict(),
+])
+export type TeachingTagSetting = z.infer<typeof TeachingTagSettingSchema>
+
 const scopeBody = z.object({ scope: ProblemTagScopeSchema }).strict()
-const publicTag = z.object({ id, tagId: id, name: z.string(), dimension: z.enum(['T', 'K', 'P', 'L']), learningGoal: z.string().optional() })
+const publicTag = z.object({ id, tagId: id, name: z.string(), dimension: z.enum(['T', 'K', 'P', 'L']), learningGoal: z.string().optional(), teacherSet: z.boolean().optional() })
 export const ContextualLearningTagContracts = {
   read: defineApiEndpoint({ key: 'contextual-learning-tags.read', method: 'POST', scope: 'context', body: scopeBody,
     data: z.object({ canManage: z.boolean(), canPropose: z.boolean(), tags: z.array(publicTag), candidates: z.array(ProblemTagAssignmentSchema) }) }),
   propose: defineApiEndpoint({ key: 'contextual-learning-tags.propose', method: 'POST', scope: 'context', body: ContextTagProposalSchema, data: ProblemTagAssignmentSchema }),
   review: defineApiEndpoint({ key: 'contextual-learning-tags.review', method: 'POST', scope: 'context', body: ContextTagReviewSchema, data: ProblemTagAssignmentSchema }),
   history: defineApiEndpoint({ key: 'contextual-learning-tags.history', method: 'POST', scope: 'context', body: scopeBody, data: z.array(ProblemTagEvaluationRecordSchema) }),
+  teachingSetting: defineApiEndpoint({ key: 'contextual-learning-tags.teaching-setting', method: 'POST', scope: 'context',
+    body: TeachingTagSettingSchema, data: ProblemTagAssignmentSchema }),
 } as const
 export type ContextTagScope = z.infer<typeof ProblemTagScopeSchema>
 export type ContextTagProposal = z.infer<typeof ContextTagProposalSchema>

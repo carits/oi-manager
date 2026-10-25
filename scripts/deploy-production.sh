@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# 制品必须可由受限服务账号读取；备份与凭据另行显式限制权限。
+umask 022
 ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager/governance}"
 RUNTIME_NODE_DIR="${OI_MANAGER_NODE_DIR:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin}"
 export PATH="$RUNTIME_NODE_DIR:$PATH"
@@ -69,7 +71,7 @@ API_SLOT="/opt/oi-manager/slots/api-$CANDIDATE"
 mkdir -p /opt/oi-manager/slots
 CONFIG_BACKUP="/var/lib/oi-manager-runtime/deployments/$STAMP-config"
 mkdir -p "$CONFIG_BACKUP"
-cp -a /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
+deploy_backup_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
 OLD_API_TARGET="$(readlink -f "$API_SLOT" 2>/dev/null || true)"
 deploy_atomic_symlink "$RELEASE/apps/server" "$API_SLOT"
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity-api.json"
@@ -110,17 +112,18 @@ CANARY_UNIT="oi-manager-deploy-web-canary-$STAMP"
 systemd-run --quiet --collect --unit="$CANARY_UNIT" --uid="${RUNTIME_USER:-oi-manager}" --gid="${RUNTIME_GROUP:-${RUNTIME_USER:-oi-manager}}" \
   --property="WorkingDirectory=$RELEASE/apps/web" --property=MemoryMax=768M \
   --setenv=NODE_ENV=production --setenv=APP_ENV=development --setenv=CSP_MODE=off --setenv=NEXT_DIST_DIR=.next-current \
-  "${OI_MANAGER_NODE_BIN:-/usr/bin/node}" "$RELEASE/apps/web/node_modules/next/dist/bin/next" start -H 127.0.0.1 -p 3200
+  "${OI_MANAGER_NODE_BIN:-$RUNTIME_NODE_DIR/node}" "$RELEASE/apps/web/node_modules/next/dist/bin/next" start -H 127.0.0.1 -p 3200
 if ! deploy_web_health http://127.0.0.1:3200 || ! deploy_readiness http://127.0.0.1:3200/api/readiness "$COMMIT"; then
   systemctl stop "$CANARY_UNIT" || true
-  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  deploy_restore_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
   systemctl daemon-reload
+  [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   deploy_fail "Web 金丝雀检查失败，保持原 Web"
 fi
 systemctl stop "$CANARY_UNIT"
 systemctl restart oi-manager-web.service
 deploy_web_health http://127.0.0.1:3000 || {
-  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  deploy_restore_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
   systemctl daemon-reload
   [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   systemctl restart oi-manager-web.service || true
@@ -136,7 +139,7 @@ if systemctl cat oi-manager-ops-runtime-snapshot.service >/dev/null 2>&1; then
   SNAPSHOT_DROPIN=/etc/systemd/system/oi-manager-ops-runtime-snapshot.service.d
   install -d -o root -g root -m 0755 "$SNAPSHOT_DROPIN"
   printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=%s %s/scripts/export-ops-runtime-snapshot.mjs %s /var/lib/oi-manager-node/ops-snapshots/runtime.json\n' \
-    "$RELEASE" "${OI_MANAGER_NODE_BIN:-/usr/bin/node}" "$RELEASE" "$API_ACTIVE_FILE" > "$SNAPSHOT_DROPIN/release.conf"
+    "$RELEASE" "${OI_MANAGER_NODE_BIN:-$RUNTIME_NODE_DIR/node}" "$RELEASE" "$API_ACTIVE_FILE" > "$SNAPSHOT_DROPIN/release.conf"
   systemctl daemon-reload
   systemctl restart oi-manager-ops-runtime-snapshot.service
 fi

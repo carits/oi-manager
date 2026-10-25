@@ -5,6 +5,12 @@ last_verified: 2026-10-24
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
+## 题库协作专项
+
+`pnpm --filter server exec vitest run --config vitest.collaboration.config.ts` 覆盖授权、保守标签、教学设置及任务/组织归因。真实 PostgreSQL 使用独立 `vitest.collaboration-db.config.ts`，必须先核对本机、专用库名、账号和 `e2e` schema；测试在连接前及库内分别断言身份，不运行通用清库 setup，不允许指向正式库。
+
+数据库用例重复并发通过/拒绝，要求唯一成功及另一请求冲突；验证撤权后台拒绝、题面失效审计、过期预览、人工保留、程序统一分页及单人教学用途增改删与幂等。正式迁移同时通过官方 baseline 空库初始化与备份恢复升级，签名证据保留在执行记录。专项通过不代替三角色浏览器业务闭环。
+
 ## Server 数据库隔离
 
 Server 测试使用 PostgreSQL 的 `test` schema，并保持串行执行。每个测试结束后，测试框架执行一次多表

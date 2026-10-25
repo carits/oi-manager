@@ -1,3 +1,4 @@
+import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import crypto from 'crypto'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
@@ -119,7 +120,7 @@ export async function listJudgePrograms(user: JwtPayload, problemId: string) {
   })
   return programs.map(program => ({
     ...program,
-    versions: versions.filter(version => version.programId === program.id).map(version => context.manager ? version : ({
+    versions: versions.filter(version => version.programId === program.id).map(version => context.manager || String(version.createdBy) === String(user.userId) ? version : ({
       id: version.id, programId: version.programId, problemId: version.problemId, versionNumber: version.versionNumber,
       language: version.language, source: '', sourceSha256: '', origin: version.origin,
       aiRequestId: null, compileStatus: version.compileStatus, compileMessage: null,
@@ -342,6 +343,12 @@ export async function createJudgeProgram(input: CreateProgramInput) {
       metadata: { kind: identity.kind, language: identity.language, protocol: identity.protocol, sourceSha256 },
     })
     return { program, version }
+  }).catch(error => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' &&
+      Array.isArray(error.meta?.target) && ['problemId', 'kind', 'name'].every(field => (error.meta!.target as string[]).includes(field))) {
+      throw new JudgeProgramError(409, 'PROGRAM_NAME_CONFLICT', '该类型已有同名程序，请修改名称或为原程序创建新版本')
+    }
+    throw error
   })
   logger.audit('judge_program_version_created', {
     userId: String(input.user.userId),
@@ -488,8 +495,8 @@ export async function cloneJudgeProgramVersionAsCandidate(input: { user: JwtPayl
     include: { Program: true, FixtureSet: true },
   })
   if (!source || source.Program.status !== 'active') throw new JudgeProgramError(404, 'PROGRAM_VERSION_NOT_FOUND', '评测程序版本不存在')
-  if (!context.manager && (source.lifecycleStatus !== 'active' || String(source.Program.currentVersionId) !== String(source.id))) {
-    throw new JudgeProgramError(403, 'PROGRAM_CANDIDATE_SOURCE_NOT_SHARED', '只能从当前已共享的评测程序版本创建个人候选')
+  if (!context.manager && String(source.createdBy) !== String(input.user.userId)) {
+    throw new JudgeProgramError(403, 'PROGRAM_OWNER_REQUIRED', '只能复制本人创建的程序，不能读取他人源码')
   }
   const created = await prisma.$transaction(async tx => {
     const baseName = (source.Program.name + ' · 个人候选').slice(0, 80)
@@ -634,7 +641,7 @@ async function queueVerification(input: {
         versionId: version.id,
         fixtureSetId: fixtureSet.id,
         mode: input.mode,
-        report: { verificationEvidence: evidence } as Prisma.InputJsonValue,
+        report: { verificationEvidence: evidence, executionAuthority: contributorExecutionAuthority(context, input.user) } as Prisma.InputJsonValue,
         createdBy: String(input.user.userId),
       },
     })
@@ -701,6 +708,11 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       return null
     }
     const evidence = (job.report && typeof job.report === 'object' && !Array.isArray(job.report) ? (job.report as any).verificationEvidence : null) as VerificationEvidenceSnapshot | null
+    if (!await canExecuteContributorJob(tx, Number(job.createdBy), job.problemId, 'program.verify', (job.report as any)?.executionAuthority)) {
+      await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'cancelled',
+        errorCode: 'CONTRIBUTOR_ACCESS_REVOKED', errorMessage: '程序贡献权限已失效，请重新获取授权后提交', finishedAt: new Date() } })
+      return null
+    }
     const fixtureSnapshot = evidence?.fixtureSnapshot
     if (!fixtureSnapshot || fixtureSnapshot.fixtureSetId !== job.fixtureSetId || crypto.createHash('sha256').update(canonical(normalizeFixtures(fixtureSnapshot.fixtures))).digest('hex') !== fixtureSnapshot.fixtureHash) {
       await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证证据快照缺失或已损坏', finishedAt: new Date() } })

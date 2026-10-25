@@ -69,9 +69,14 @@ const EvidenceSchema = z.discriminatedUnion('kind', [
 export type ContributionEvidence = z.infer<typeof EvidenceSchema>
 
 export const ContributionTaskSchema = z.object({
-  id: z.string(), kind: z.enum(['generation', 'hack']), createdAt: DateTimeWireSchema, finishedAt: NullableDateSchema,
+  id: z.string(), kind: z.enum(['generation', 'hack', 'program']), createdAt: DateTimeWireSchema, finishedAt: NullableDateSchema,
   technicalStatus: z.string(), organizationName: z.string().nullable(),
   problem: z.object({ id: z.string(), title: z.string(), platform: z.string(), problemId: z.string() }).nullable(),
+  program: z.object({
+    name: z.string(), kind: z.string(), compileStatus: z.string(), validationStatus: z.string(),
+    reviewStatus: z.enum(['not_submitted', 'pending', 'approved', 'rejected', 'withdrawn']),
+    currentlyActive: z.boolean(), everActivated: z.boolean(),
+  }).optional(),
   checks: z.array(z.object({ name: z.string(), status: z.string(), failureStage: z.string().nullable() })),
   data: z.array(z.object({ status: z.string(), adoptedAt: NullableDateSchema, usage: z.enum(['formal', 'evolving', 'retired', 'not_adopted', 'unknown']).optional() })),
   recognition: z.array(z.object({ status: z.string(), score: z.number().nullable() })),
@@ -81,6 +86,7 @@ export type ContributionTask = z.infer<typeof ContributionTaskSchema>
 export const ContributionTaskDetailSchema = z.object({
   task: ContributionTaskSchema, inputData: z.string().nullable(), generatorSource: z.string().nullable(), generatorLanguage: z.string().nullable(),
   hackSource: z.string().nullable(), hackLanguage: z.string().nullable(),
+  programSource: z.string().nullable().optional(), programLanguage: z.string().nullable().optional(),
   cases: z.array(z.object({ name: z.string(), input: z.string().nullable(), output: z.string().nullable(), status: z.string() })),
 })
 export type ContributionTaskDetail = z.infer<typeof ContributionTaskDetailSchema>

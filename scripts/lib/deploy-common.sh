@@ -15,3 +15,17 @@ deploy_safe_remove_generated() {
   [[ "$real" != "/" && "$real" != "/data" && "$real" != "/opt" ]] || deploy_fail "拒绝删除宽泛目录"
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then deploy_log "演练：清理 $real"; else rm -rf -- "$real"; fi
 }
+
+# 首次启用运行身份时旧 drop-in 可能不存在；回退需要恢复“原本不存在”的状态。
+deploy_backup_optional_config() {
+  local source="$1" backup="$2"
+  if [[ -f "$source" ]]; then cp -a -- "$source" "$backup"; else : > "$backup.absent"; fi
+}
+deploy_restore_optional_config() {
+  local target="$1" backup="$2"
+  if [[ -f "$backup.absent" ]]; then
+    rm -f -- "$target"
+  else
+    install -m 0644 "$backup" "$target"
+  fi
+}

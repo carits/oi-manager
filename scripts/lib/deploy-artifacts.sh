@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+deploy_reset_prisma_client() {
+  local client
+  client="$(node - "$DEPLOY_ROOT" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const pkg = fs.realpathSync(require.resolve('@prisma/client/package.json', { paths: [path.join(process.argv[2], 'apps/server')] }));
+process.stdout.write(path.join(path.dirname(path.dirname(path.dirname(pkg))), '.prisma/client'));
+NODE
+)"
+  [[ "$client" == "$DEPLOY_ROOT/node_modules/.pnpm/"*"/node_modules/.prisma/client" ]] || deploy_fail "Prisma 生成目录不在当前工作树白名单内"
+  deploy_safe_remove_generated "$client" "$client"
+}
+
 deploy_build_artifacts() {
   local web="$DEPLOY_ROOT/apps/web"
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then deploy_log "演练：清理生成目录并构建全部组件"; return; fi
@@ -15,6 +28,7 @@ deploy_build_artifacts() {
   pnpm --filter @oi-manager/contracts build
   pnpm --filter @oi-manager/shared build
   pnpm --filter @carits/oi-manager-judge-protocol build
+  deploy_reset_prisma_client
   pnpm --filter server exec prisma generate --schema prisma/schema.prisma
   pnpm --filter server build
   APP_ENV=development CSP_MODE=off NODE_ENV=production NEXT_DIST_DIR=.next-candidate pnpm --filter web build

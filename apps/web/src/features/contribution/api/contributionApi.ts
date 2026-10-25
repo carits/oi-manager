@@ -18,7 +18,7 @@ export const getContributionSummary = () =>
 export const listMyContributionTasks = (query: EndpointQuery<typeof ContributionContracts.tasks>) =>
   apiClient.queryContract(ContributionContracts.tasks, `/api/contributions/me/tasks${queryString(query)}`, { accountScoped: true })
 
-export const getMyContributionTask = (kind: 'generation' | 'hack', id: string) =>
+export const getMyContributionTask = (kind: 'generation' | 'hack' | 'program', id: string) =>
   apiClient.queryContract(ContributionContracts.taskDetail, `/api/contributions/me/tasks/${kind}/${encodeURIComponent(id)}`, { accountScoped: true })
 
 export const listMyContributionEvents = (query: EndpointQuery<typeof ContributionContracts.mine>) =>

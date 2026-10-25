@@ -18,7 +18,7 @@ import {
 } from '../config/storage'
 import type { StorageType, AccessLevel, FileCategory, OwnerType } from '../config/storage'
 import type { JwtPayload } from '@oi-manager/shared'
-import { canViewProblem } from '../modules/problem/problem.access'
+import { canModifyProblem, canReadProblem } from '../modules/problem/problem.access'
 import { canAccessContest } from '../modules/contest/contest.helpers'
 import { resolveStoragePath, validateMimeForExtension, validateUploadedFileContent } from './file-security'
 
@@ -405,7 +405,7 @@ class FileService {
     }
 
     // 公开文件允许访问
-    if (file.isPublic) {
+    if (file.isPublic && file.ownerType !== 'problem') {
       return true
     }
 
@@ -414,7 +414,17 @@ class FileService {
       case 'problem': {
         // 检查题目可见性和所有权
         const problem = await prisma.problem.findUnique({ where: { id: Number(file.ownerId) } })
-        return !!problem && canViewProblem(user, problem)
+        if (!problem) return false
+        if (canModifyProblem(user, problem)) return true
+        if (!await canReadProblem(user, problem) || !['pdf', 'attachment', 'image'].includes(file.category)) return false
+        // 定向协作只开放题面和公开给协作者的附件，绝不扩大到答案或评测文件。
+        const url = `/api/files/${file.id}/download`
+        if (problem.statementPdfUrl === url) return true
+        const [statement, attachment] = await Promise.all([
+          prisma.problemStatement.findFirst({ where: { problemId: problem.id, type: 'statement', isVisible: true, fileUrl: url }, select: { id: true } }),
+          prisma.problemAttachment.findFirst({ where: { problemId: problem.id, fileUrl: url }, select: { id: true } }),
+        ])
+        return Boolean(statement || attachment)
       }
       case 'contest': {
         const contestId = Number(file.ownerId)
