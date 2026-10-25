@@ -61,18 +61,18 @@ function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScop
         })}</ul>
         {!data.tags.length && <p>暂无已审核标签</p>}
         {data.canPropose && <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => { setEditing(undefined); setProposalOpen(true) }}>{solution ? '提议版本标签' : '设置学习用途'}</Button>}
-        {data.canManage && <details className={styles.candidates}><summary>候选与评价</summary>
+        {(data.canManage || data.canPropose) && <details className={styles.candidates}><summary>{data.canManage ? '候选与评价' : '我的候选'}</summary>
           {data.candidates.map(row => <article className={styles.candidate} key={row.id}><strong>{row.Tag?.name || '标签'} · {tagStatusLabel(row.status)}</strong>
             <dl>{Object.entries(row.evidence).map(([key, value]) => {
               const label = key === 'learningGoal' ? '训练目标' : key === 'solution' ? '题解依据' : patternEvidenceFields.find(([field]) => field === key)?.[1]
               return label && typeof value === 'string' ? <div key={key}><dt>{label}</dt><dd>{value}</dd></div> : null
             })}</dl>
-            {row.status !== 'APPROVED' && Number(user?.id) === row.proposedBy && <Button size="sm" variant="outline" icon={<Pencil size={14} />} onClick={() => { setEditing(row); setProposalOpen(true) }}>修订候选</Button>}
-            {row.status === 'PROPOSED' && row.reviewedAt === null && <Button size="sm" variant="outline" icon={<Check size={14} />} disabled={Number(user?.id) === row.proposedBy} title={Number(user?.id) === row.proposedBy ? '不能审核自己提交的标签' : '审核标签'} onClick={() => setReviewing(row)}>审核</Button>}
+            {row.status !== 'APPROVED' && Number(user?.userId) === row.proposedBy && <Button size="sm" variant="outline" icon={<Pencil size={14} />} onClick={() => { setEditing(row); setProposalOpen(true) }}>修订候选</Button>}
+            {data.canManage && row.status === 'PROPOSED' && row.reviewedAt === null && <Button size="sm" variant="outline" icon={<Check size={14} />} disabled={Number(user?.userId) === row.proposedBy} title={Number(user?.userId) === row.proposedBy ? '不能审核自己提交的标签' : '审核标签'} onClick={() => setReviewing(row)}>审核</Button>}
           </article>)}
-          <Button size="sm" variant="ghost" disabled={historyLoading} onClick={() => void loadHistory()}>读取评价历史</Button>
-          {historyError && <p role="alert">评价历史读取失败</p>}
-          {history && <ol>{history.map(record => <li key={record.id}>{tagDecisionLabel(record.decision)}：{record.reason || '已记录'} <time>{new Date(record.createdAt).toLocaleString('zh-CN')}</time></li>)}</ol>}
+          {data.canManage && <Button size="sm" variant="ghost" disabled={historyLoading} onClick={() => void loadHistory()}>读取评价历史</Button>}
+          {data.canManage && historyError && <p role="alert">评价历史读取失败</p>}
+          {data.canManage && history && <ol>{history.map(record => <li key={record.id}>{tagDecisionLabel(record.decision)}：{record.reason || '已记录'} <time>{new Date(record.createdAt).toLocaleString('zh-CN')}</time></li>)}</ol>}
         </details>}
       </>}
     </>}

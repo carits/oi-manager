@@ -146,6 +146,75 @@ describe('上下文访问策略（模拟持久层，不连接数据库）', () =
   })
 })
 describe('候选、评价与读取不变量', () => {
+  const solutionRow = (id: number, proposedBy: number, status = 'PROPOSED') => ({ ...row(), id, proposedBy, status, solutionVersionId: 40, problemListEntryId: null, scopeKey: 'solution:40', Tag: { ...tag(), dimension: 'K' }, evidence: { solution: '本人题解版本证据' } })
+  it.each(['author', 'contributor'])('非管理%s只读取已审核摘要及本人候选，不能泄露他人未审证据', async mode => {
+    if (mode === 'contributor') {
+      mock.solutionVersion.mockResolvedValue({ id: 40, solutionId: 41, Solution: { authorUserId: 1, Problem: { id: 100 } } })
+      mock.capability.mockResolvedValue({ grant: { preset: 'asset_contributor' } })
+    }
+    const own = { ...solutionRow(51, 2), reviewedAt: now, reviewedBy: 3 }
+    mock.rows.mockResolvedValue([own, solutionRow(52, 1), solutionRow(53, 1, 'APPROVED'), solutionRow(54, 2, 'APPROVED')])
+    const result = await readContextualLearningTags(actor(), solution)
+    expect(result).toMatchObject({ canManage: false, canPropose: true })
+    expect(result.candidates.map(candidate => candidate.id)).toEqual([51])
+    expect(result.tags.map(tag => tag.id)).toEqual([53, 54])
+    expect(result.tags.every(tag => !('evidence' in tag))).toBe(true)
+    expect(mock.rows.mock.calls[0][0].where).toMatchObject({ solutionVersionId: 40, problemListEntryId: null, trainingRoundId: null, scopeKey: 'solution:40', OR: [{ status: 'APPROVED' }, { proposedBy: 2 }] })
+  })
+  it('无提案权的普通题解读者仍只有已审核标签，不能读本人旧候选', async () => {
+    mock.solutionVersion.mockResolvedValue({ id: 40, solutionId: 41, Solution: { authorUserId: 1, Problem: { id: 100 } } })
+    mock.rows.mockResolvedValue([solutionRow(51, 2), solutionRow(52, 1), solutionRow(53, 1, 'APPROVED')])
+    const result = await readContextualLearningTags(actor(), solution)
+    expect(result.canPropose).toBe(false); expect(result.candidates).toEqual([])
+    expect(result.tags.map(tag => tag.id)).toEqual([53])
+    expect(mock.rows.mock.calls[0][0].where).toMatchObject({ status: 'APPROVED' })
+  })
+  it('作者可从read取得退回候选版本令牌并安全修订，但不能审核或读取完整历史', async () => {
+    const own = { ...solutionRow(51, 2), reviewedAt: now, reviewedBy: 3 }
+    mock.rows.mockResolvedValue([own]); mock.unique.mockResolvedValue(own)
+    mock.tag.mockResolvedValue({ ...tag(), dimension: 'K' })
+    const read = await readContextualLearningTags(actor(), solution)
+    await proposeContextualLearningTag(actor(), { ...proposal(), scope: solution, expectedUpdatedAt: read.candidates[0].updatedAt.toISOString(), evidence: { solution: '修订后的完整证据' } })
+    expect(mock.update.mock.calls[0][0].data).toMatchObject({ reviewedAt: null, reviewedBy: null, status: 'PROPOSED' })
+    expect(mock.record).toHaveBeenCalledOnce()
+    await expect(reviewContextualLearningTag(actor(), { ...review(), scope: solution })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(listContextualLearningTagHistory(actor(), solution)).rejects.toMatchObject({ statusCode: 403 })
+    expect(mock.history).not.toHaveBeenCalled()
+  })
+  it('题解read业务路由只发出本人候选，保留客户端修订所需updatedAt', async () => {
+    mock.rows.mockResolvedValue([solutionRow(51, 2), solutionRow(52, 1)])
+    const response = await request(app).post('/api/contextual-learning-tags/read').send({ scope: solution })
+    expect(response.status).toBe(200)
+    expect(response.body.data.candidates.map((candidate: { id: number }) => candidate.id)).toEqual([51])
+    expect(response.body.data.candidates[0].updatedAt).toBe(now.toISOString())
+  })
+  const definitionSnapshot = () => ({ id: 10, code: 'L.PRACTICE', name: '专项巩固', dimension: 'L', definition: '用于专项训练巩固知识', inclusionCriteria: '训练目标明确且对应知识', exclusionCriteria: '不以用途推断题目难度', taxonomyId: 1 })
+  it('新建候选冻结完整标签定义，不能只存可变字典ID', async () => {
+    await proposeContextualLearningTag(actor(), proposal())
+    const audit = mock.record.mock.calls[0][0].data
+    expect(audit.afterSnapshot.tagDefinition).toEqual(definitionSnapshot())
+    expect(audit.beforeSnapshot).not.toHaveProperty('tagDefinition')
+  })
+  it('候选修订的before和after均冻结定义，并保留原关联状态', async () => {
+    mock.unique.mockResolvedValue({ ...row(), proposedBy: 2, reviewedBy: 3, reviewedAt: now })
+    await proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt: now.toISOString() })
+    const audit = mock.record.mock.calls[0][0].data
+    expect(audit.beforeSnapshot.tagDefinition).toEqual(definitionSnapshot())
+    expect(audit.afterSnapshot.tagDefinition).toEqual(definitionSnapshot())
+    expect(audit.beforeSnapshot.reviewedBy).toBe(3)
+    expect(mock.unique.mock.calls[0][0].include).toEqual({ Tag: true })
+  })
+  it('审核前后快照按值保存，后续字典改名、改定义或改准则不能改写历史', async () => {
+    const before = row(); const after = { ...row(), status: 'APPROVED', reviewedBy: 2, reviewedAt: now }
+    mock.row.mockResolvedValue(before); mock.current.mockResolvedValue(after)
+    await reviewContextualLearningTag(actor(), review())
+    const audit = mock.record.mock.calls[0][0].data
+    before.Tag.name = '后续改名'; after.Tag.definition = '后续定义'
+    before.Tag.inclusionCriteria = '后续纳入准则'; after.Tag.exclusionCriteria = '后续排除准则'
+    expect(audit.beforeSnapshot.tagDefinition).toEqual(definitionSnapshot())
+    expect(audit.afterSnapshot.tagDefinition).toEqual(definitionSnapshot())
+    expect(audit.beforeSnapshot.status).toBe('PROPOSED'); expect(audit.afterSnapshot.status).toBe('APPROVED')
+  })
   const requiredCandidate = () => ({ ...row(), solutionVersionId: 40, problemListEntryId: null, scopeKey: 'solution:40', role: 'REQUIRED', Tag: { ...tag(), dimension: 'K' }, evidence: { solution: '当前主解版本直接依赖的知识' } })
   it('必需知识提案锁住关联题解并只接受当前发布主解或推荐版本', async () => {
     mock.tag.mockResolvedValue({ ...tag(), dimension: 'K' })

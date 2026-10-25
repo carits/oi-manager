@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { Prisma, type ProblemTagAssignment } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { ContextTagProposalSchema, ContextTagReviewSchema, type ContextTagProposal, type ContextTagReview } from '@oi-manager/contracts'
 import { prisma } from '../../prisma'
@@ -13,12 +13,18 @@ function whereScope(scope: Resolved): Prisma.ProblemTagAssignmentWhereInput {
 function dimensionWhere(scope: Resolved): Prisma.ProblemTagWhereInput {
   return { dimension: { in: scope.solutionVersionId ? ['T', 'K', 'P'] : ['L'] }, status: 'ACTIVE', Taxonomy: { status: 'ACTIVE' } }
 }
-function snapshot(row: ProblemTagAssignment): Prisma.InputJsonObject {
+type AssignmentWithTag = Prisma.ProblemTagAssignmentGetPayload<{ include: { Tag: true } }>
+function snapshot(row: AssignmentWithTag): Prisma.InputJsonObject {
   return { id: row.id, problemId: row.problemId, tagId: row.tagId, scopeKey: row.scopeKey,
     solutionVersionId: row.solutionVersionId, problemListEntryId: row.problemListEntryId, trainingRoundId: row.trainingRoundId,
     role: row.role, source: row.source, status: row.status, proposedBy: row.proposedBy, evidence: row.evidence as Prisma.InputJsonValue,
     reviewedBy: row.reviewedBy, reviewedAt: row.reviewedAt?.toISOString() ?? null,
-    taxonomyId: row.taxonomyId, confidence: row.confidence, updatedAt: row.updatedAt.toISOString() }
+    taxonomyId: row.taxonomyId, confidence: row.confidence, updatedAt: row.updatedAt.toISOString(),
+    tagDefinition: {
+      id: row.Tag.id, code: row.Tag.code, name: row.Tag.name, dimension: row.Tag.dimension,
+      definition: row.Tag.definition, inclusionCriteria: row.Tag.inclusionCriteria,
+      exclusionCriteria: row.Tag.exclusionCriteria, taxonomyId: row.Tag.taxonomyId,
+    } }
 }
 function requestHash(input: unknown): string {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
@@ -65,8 +71,11 @@ async function replay(tx: Prisma.TransactionClient, user: JwtPayload, scope: Res
 }
 export async function readContextualLearningTags(user: JwtPayload, input: ProblemTagScope) {
   const scope = await requireProblemTagScopeAccess(user, input, 'view')
+  const canReadOwn = scope.solutionVersionId !== null && scope.canPropose
   const rows = await prisma.problemTagAssignment.findMany({
-    where: { ...whereScope(scope), Tag: dimensionWhere(scope), ...(scope.canManage ? {} : { status: 'APPROVED' }) },
+    where: { ...whereScope(scope), Tag: dimensionWhere(scope), ...(scope.canManage ? {} : canReadOwn
+      ? { OR: [{ status: 'APPROVED' }, { proposedBy: user.userId }] }
+      : { status: 'APPROVED' }) },
     include: { Tag: true }, orderBy: { id: 'asc' },
   })
   return { canManage: scope.canManage, canPropose: scope.canPropose,
@@ -75,7 +84,7 @@ export async function readContextualLearningTags(user: JwtPayload, input: Proble
       return { id: row.id, tagId: row.tagId, name: row.Tag.name, dimension: row.Tag.dimension,
         ...(row.Tag.dimension === 'L' && typeof evidence.learningGoal === 'string' ? { learningGoal: evidence.learningGoal } : {}) }
     }),
-    candidates: scope.canManage ? rows : [],
+    candidates: scope.canManage ? rows : canReadOwn ? rows.filter(row => row.proposedBy === user.userId && row.status !== 'APPROVED') : [],
   }
 }
 export async function proposeContextualLearningTag(user: JwtPayload, raw: ContextTagProposal) {
@@ -93,7 +102,7 @@ export async function proposeContextualLearningTag(user: JwtPayload, raw: Contex
     if (!tag) contextTagFail(422, 'TAG_CONTEXT_DIMENSION_INVALID', '标签未启用或不适用于当前上下文')
     validateEvidence(tag.dimension, input)
     await requireRequiredSolution(tx, scope, input.role)
-    const existing = await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId: scope.problemId, tagId: tag.id, scopeKey: scope.scopeKey } } })
+    const existing = await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId: scope.problemId, tagId: tag.id, scopeKey: scope.scopeKey } }, include: { Tag: true } })
     if (existing && (existing.status === 'APPROVED' || existing.proposedBy !== user.userId)) contextTagFail(409, 'TAG_CANDIDATE_LOCKED', '已通过或其他人提交的候选不能覆盖')
     if (existing && (existing.solutionVersionId !== scope.solutionVersionId || existing.problemListEntryId !== scope.problemListEntryId || existing.trainingRoundId !== scope.trainingRoundId))
       contextTagFail(409, 'TAG_REFERENCE_CONFLICT', '候选引用与当前上下文不一致')

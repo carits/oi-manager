@@ -21,7 +21,9 @@ export class ContextualLearningTagError extends Error {
 export function contextTagFail(status: number, code: string, message: string): never {
   throw new ContextualLearningTagError(status, code, message)
 }
-const hidden = (): never => contextTagFail(404, 'TAG_CONTEXT_NOT_FOUND', '标签上下文不存在或不可访问')
+function hidden(): never {
+  return contextTagFail(404, 'TAG_CONTEXT_NOT_FOUND', '标签上下文不存在或不可访问')
+}
 
 async function requireTrainingTagContext(user: JwtPayload, trainingRoundId: number) {
   const round = await prisma.trainingSessionRound.findUnique({ where: { id: trainingRoundId }, include: { Session: { include: { Team: true } } } })
