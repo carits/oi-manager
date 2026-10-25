@@ -19,6 +19,9 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 | 模型 | 说明 |
 |---|---|
+| `ProblemContributorGrant` | 题目范围贡献授权、预设和到期撤销状态 |
+| `ProblemContributorGrantAuditLog` | 贡献授权创建、变更和撤销的不可变审计 |
+| `ProblemJudgeProgramReview` | 程序版本独立审核、决定和意见 |
 | `ProblemTagTaxonomy` | 六维标签体系版本、定义快照与管理历史 |
 | `ProblemContributorGrant` | 指定题目的贡献预设、有效期、状态、归因及并发版本 |
 | `ProblemContributorGrantAuditLog` | 贡献授权、修改、撤销的操作者和前后快照 |

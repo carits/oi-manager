@@ -212,6 +212,8 @@ const routerPrefixes = {
   statsRouter: '/api/stats',
   problemsRouter: '/api/problems',
   problemCrudRouter: '/api/problems',
+  problemContributorRouter: '/api/problems',
+  userProfileOverviewRouter: '/api/users',
   problemTagRouter: '/api/problem-tags',
   problemTagProblemRouter: '/api/problems',
   problemTagAdminRouter: '/api/problem-tags-admin',
