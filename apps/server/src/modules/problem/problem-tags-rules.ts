@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-export const automaticTagRuleVersion = 'statement-v3-conservative'
+export const automaticTagRuleVersion = 'statement-v3.1-conservative'
 export function statementHash(value: string | null | undefined) { return createHash('sha256').update(value || '').digest('hex') }
 export function canonicalTagJson(value: unknown): string {
   if (value instanceof Date) return JSON.stringify(value.toISOString())
@@ -31,7 +31,7 @@ export function generateStatementTags(description: string | null | undefined) {
   }
   const rules: ReadonlyArray<readonly [string, RegExp]> = [
     ['Q.COUNT', /(?:方案数|有多少|统计.{0,25}(?:多少|个数|数量)|how many|number of ways|count.{0,30}(?:number|occurrences|ways))/i],
-    ['Q.OPTIMIZE', /(?:(?:求|输出|找到|寻找|计算).{0,24}(?:最大(?:值|收益|利润|数量|和)|最小(?:值|成本|代价|费用|数量|距离|和)|(?:最大|最小)的.{1,12}(?:值|和|代价|成本))|(?:maximize|minimize)\b|(?:find|output|compute|calculate).{0,35}\b(?:minimum|maximum)\s+(?:cost|value|sum|profit|distance|number)\b)/i],
+    ['Q.OPTIMIZE', /(?:(?:求|输出|找到|寻找|计算).{0,24}(?:最大(?:值|收益|利润|数量|和)|最小(?:值|成本|代价|费用|数量|距离|和)|(?:最大|最小)的.{1,12}(?:值|和|代价|成本)|(?:最多|最少)(?:有)?多少)|(?:maximize|minimize)\b|(?:find|output|compute|calculate).{0,35}\b(?:minimum|maximum)\s+(?:cost|value|sum|profit|distance|number)\b)/i],
     ['Q.CONSTRUCT', /(?:构造.{1,30}|construct (?:a|an|the)\b)/i],
     ['Q.DECIDE', /(?:判断.{0,20}是否|是否存在|determine whether|decide whether)/i],
     ['Q.COMPUTE', /(?:计算.{0,20}(?:和|值)|求.{0,12}之和|compute the (?:sum|value)|calculate the (?:sum|value))/i],
@@ -41,11 +41,17 @@ export function generateStatementTags(description: string | null | undefined) {
     ['S.GRAPH', /(?:(?:有向图|无向图|图上|directed graph|undirected graph).{0,30}(?:路径|连通|距离|path|connect|distance)|(?:求|计算|find).{0,20}(?:图中|graph))/i],
   ]
   const result = new Map<string, { code: string; evidence: { statement: string; generation: { method: string; ruleVersion: string; ruleId: string; inputHash: string; start: number; end: number } } }>()
+  const optimizePattern = rules.find(([code]) => code === 'Q.OPTIMIZE')![1]
+  const countPattern = rules.find(([code]) => code === 'Q.COUNT')![1]
   for (const [code, pattern] of rules) {
     for (const sentence of sentences) {
       // 固定数学术语不是优化目标；其他明确目标仍可在别的句子命中。
       if (code === 'Q.OPTIMIZE' && /最大公约数|最小公倍数|greatest common divisor|least common multiple/i.test(sentence.text)) continue
       if (code === 'S.STRING' && /(?:字符串|strings?).{0,18}(?:编号|标识|姓名|名字|名称|identifier|name|id\b)/i.test(sentence.text)) continue
+      // 数量的最优值不是方案计数；同一句的计数/优化任务不再重复降为一般计算。
+      const optimize = optimizePattern.test(sentence.text) && !/最大公约数|最小公倍数|greatest common divisor|least common multiple/i.test(sentence.text)
+      if (code === 'Q.COUNT' && /(?:最多|最少)(?:有)?多少|(?:maximum|minimum) number|how many.{0,30}(?:at most|at least|maximum|minimum)/i.test(sentence.text)) continue
+      if (code === 'Q.COMPUTE' && (optimize || countPattern.test(sentence.text))) continue
       if (!pattern.test(sentence.text)) continue
       result.set(code, { code, evidence: { statement: sentence.text.trim(), generation: {
         method: 'rule_based', ruleVersion: automaticTagRuleVersion, ruleId: code, inputHash: statementHash(statement),

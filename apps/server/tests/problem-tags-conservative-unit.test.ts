@@ -13,6 +13,27 @@ describe('保守题面规则与自动归属', () => {
   it('字符串编号不构成核心结构', () => {
     expect(generateStatementTags('输入一个字符串作为选手编号，输出该选手的积分。').map(item => item.code)).not.toContain('S.STRING')
   })
+  it.each([
+    '请帮忙求出最多有多少对过马路的牛鸡对。',
+    '请计算最少有多少次操作。',
+    'Find the maximum number of pairs and output how many pairs are selected.',
+  ])('数量最优化不误作普通计数：%s', text => {
+    const codes = generateStatementTags(text).map(item => item.code)
+    expect(codes).toContain('Q.OPTIMIZE')
+    expect(codes).not.toContain('Q.COUNT')
+    expect(codes).not.toContain('Q.COMPUTE')
+  })
+  it('最优化的计算措辞不重复添加一般计算', () => {
+    const codes = generateStatementTags('请编写程序为她们计算这个最小值。').map(item => item.code)
+    expect(codes).toContain('Q.OPTIMIZE')
+    expect(codes).not.toContain('Q.COMPUTE')
+  })
+  it('达到最优值的方案数仍是真实计数任务', () => {
+    expect(generateStatementTags('请求出最终得分的最大值以及达到最大值的方案数。').map(item => item.code)).toEqual(expect.arrayContaining(['Q.COUNT', 'Q.OPTIMIZE']))
+  })
+  it('分句的独立计算与最优化保留各自任务证据', () => {
+    expect(generateStatementTags('计算两数之和。求最小成本。').map(item => item.code)).toEqual(expect.arrayContaining(['Q.COMPUTE', 'Q.OPTIMIZE']))
+  })
   it('真实任务可跨维度生效，不被前两个任务标签截断', () => {
     const rows = generateStatementTags('统计字符串中有多少个字符 a。求最小成本。构造一个满足条件的字符串。')
     expect(rows.map(item => item.code)).toEqual(expect.arrayContaining(['Q.COUNT', 'Q.OPTIMIZE', 'Q.CONSTRUCT', 'S.STRING']))
