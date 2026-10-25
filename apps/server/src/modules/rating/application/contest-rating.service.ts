@@ -99,7 +99,8 @@ function configDto(config: any, training: any) {
 }
 
 function fixedOrganizationId(training: any): string | null {
-  return training.organizationId || training.Team?.organizationId || null
+  const organizationId = training.organizationId ?? training.Team?.organizationId ?? null
+  return organizationId == null ? null : String(organizationId)
 }
 
 function ratingContext(training: any): 'organization' | 'platform' | 'personal_team' {
@@ -345,7 +346,7 @@ export async function lockContestRatingConfigTx(tx: Prisma.TransactionClient, co
 }
 
 async function organizationSnapshotTx(tx: Prisma.TransactionClient, training: any, userId: string, config: any, existing: any) {
-  const fixed = training.organizationId || training.Team?.organizationId || null
+  const fixed = fixedOrganizationId(training)
   if (fixed) return fixed
   if (config.scope !== 'BOTH') return null
   const organizations = await activeRatingOrganizations(tx, userId)
@@ -420,7 +421,7 @@ async function buildStandingSnapshotTx(tx: Prisma.TransactionClient, training: a
     track: config.track,
     scoringRules: frozenRules,
     startTime: training.startTime,
-    problems: training.ContestProblem,
+    problems: training.ContestProblem.map((problem: { id: number; points: number | null }) => ({ id: String(problem.id), points: problem.points })),
     submissions,
     participants: scoringParticipants,
   })
@@ -513,7 +514,7 @@ async function assertNoEarlierRatedContestPendingTx(tx: Prisma.TransactionClient
   const earlier = input.scopeType === 'GLOBAL'
     ? candidates[0]
     : candidates.find(candidate => candidate.RatingConfig?.scope === 'BOTH'
-      || (candidate.organizationId || candidate.Team?.organizationId || null) === input.organizationId)
+      || fixedOrganizationId(candidate) === input.organizationId)
   if (earlier) fail(409, 'EARLIER_RATED_CONTEST_PENDING', `更早结束的同一 Rating 池比赛尚未结算：${earlier.title}`)
 }
 
@@ -533,7 +534,7 @@ async function createAndApplyBatchTx(tx: Prisma.TransactionClient, input: {
   const accounts = []
   for (const entry of eligible) accounts.push(await tx.ratingAccount.upsert({ where: { poolId_userId: { poolId: pool.id, userId: entry.userId } }, update: {}, create: { poolId: pool.id, userId: Number(entry.userId), rating: pool.baseRating, peakRating: pool.baseRating } }))
   const accountByUser = new Map(accounts.map(account => [account.userId, account]))
-  const changes = calculateMultiElo(eligible.map(entry => ({ userId: entry.userId, rating: accountByUser.get(Number(entry.userId))!.rating, tieGroup: entry.ratingTieGroup, rank: entry.rank })), { scale: pool.scale, kFactor: pool.kFactor, weightBasisPoints: input.config.weightBasisPoints })
+  const changes = calculateMultiElo(eligible.map(entry => ({ userId: String(entry.userId), rating: accountByUser.get(Number(entry.userId))!.rating, tieGroup: entry.ratingTieGroup, rank: entry.rank })), { scale: pool.scale, kFactor: pool.kFactor, weightBasisPoints: input.config.weightBasisPoints })
   const batch = await tx.ratingBatch.create({ data: { contestId: input.contestId, poolId: pool.id, standingSnapshotId: input.snapshot.id, algorithmCode: input.config.algorithmCode, algorithmVersion: input.config.algorithmVersion, fieldSize: eligible.length, status: 'CALCULATING', inputHash, sequenceAt: input.training.endTime } })
   for (const change of changes) {
     const account = accountByUser.get(Number(change.userId))!
@@ -572,7 +573,7 @@ async function finalizeContestRatingCore(contestId: number, actorUserId: string)
     if (config.scope === 'GLOBAL' || config.scope === 'BOTH') await createAndApplyBatchTx(tx, { contestId: lockedAggregate.id, training: locked, config, snapshot, scopeType: 'GLOBAL', organizationId: null, entries: persistedEntries, minimum: config.globalMinParticipants })
     if (config.scope === 'ORGANIZATION' || config.scope === 'BOTH') {
       const organizations = ([...new Set(persistedEntries.map(item => item.organizationIdSnapshot).filter(Boolean))] as string[]).sort()
-      const fallback = locked.organizationId || locked.Team?.organizationId
+      const fallback = fixedOrganizationId(locked)
       if (!organizations.length && fallback) organizations.push(fallback)
       for (const organizationId of organizations) await createAndApplyBatchTx(tx, { contestId: lockedAggregate.id, training: locked, config, snapshot, scopeType: 'ORGANIZATION', organizationId, entries: persistedEntries, minimum: config.organizationMinParticipants })
     }
@@ -739,7 +740,7 @@ export async function rebuildContestRating(contestId: number, userId: string) {
           })
           : old.StandingSnapshot
         const eligible = snapshot.Entries.filter(entry => entry.ratingEligible && (
-          pool.scopeType === 'GLOBAL' || entry.organizationIdSnapshot === pool.organizationId
+          pool.scopeType === 'GLOBAL' || entry.organizationIdSnapshot === String(pool.organizationId)
         ))
         const ratingConfig = old.Contest.RatingConfig
         const minimum = pool.scopeType === 'GLOBAL'
@@ -853,11 +854,11 @@ async function loadContestRatingTx(tx: Prisma.TransactionClient, contestId: numb
   const organizationIds = [...new Set(batches.map(batch => batch.Pool.organizationId).filter((id): id is number => id !== null))]
   const organizations = organizationIds.length ? await tx.organization.findMany({ where: { id: { in: organizationIds } }, select: { id: true, name: true, School: { select: { shortName: true } } } }) : []
   const organizationMap = new Map(organizations.map(organization => [organization.id, { id: String(organization.id), name: organization.name, shortName: organization.School?.shortName || null }]))
-  const batchDtos = batches.map(batch => ({ id: batch.id, scope: batch.Pool.scopeType, organizationId: batch.Pool.organizationId, organization: batch.Pool.organizationId ? organizationMap.get(batch.Pool.organizationId) || null : null, track: batch.Pool.track, status: batch.status, fieldSize: batch.fieldSize, skipReason: batch.skipReason, changes: batch.Changes }))
+  const batchDtos = batches.map(batch => ({ id: String(batch.id), scope: batch.Pool.scopeType, organizationId: batch.Pool.organizationId == null ? null : String(batch.Pool.organizationId), organization: batch.Pool.organizationId ? organizationMap.get(batch.Pool.organizationId) || null : null, track: batch.Pool.track, status: batch.status, fieldSize: batch.fieldSize, skipReason: batch.skipReason, changes: batch.Changes.map(change => ({ ...change, userId: String(change.userId) })) }))
   return {
     finalizationStatus: aggregate.finalizationStatus,
     config: configDto(aggregate.RatingConfig, training),
-    standing: aggregate.FinalizedStanding ? { id: aggregate.FinalizedStanding.id, revision: aggregate.FinalizedStanding.revision, finalizedAt: aggregate.FinalizedStanding.finalizedAt, entries: aggregate.FinalizedStanding.Entries.map(entry => ({ ...entry, totalScore: entry.totalScore === null ? null : Number(entry.totalScore), user: userMap.get(entry.userId) })) } : null,
+    standing: aggregate.FinalizedStanding ? { id: aggregate.FinalizedStanding.id, revision: aggregate.FinalizedStanding.revision, finalizedAt: aggregate.FinalizedStanding.finalizedAt, entries: aggregate.FinalizedStanding.Entries.map(entry => ({ ...entry, userId: String(entry.userId), totalScore: entry.totalScore === null ? null : Number(entry.totalScore), user: userMap.get(entry.userId) })) } : null,
     batches: batchDtos,
     myChanges: requestingUserId ? batchDtos.flatMap(batch => batch.changes.filter(change => String(change.userId) === requestingUserId).map(change => ({ ...change, batchId: batch.id, scope: batch.scope, track: batch.track, organizationId: batch.organizationId, organization: batch.organization }))) : [],
   }

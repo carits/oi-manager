@@ -132,3 +132,7 @@ UI 收口批次除既有门禁外运行 pnpm ui:layout-audit、pnpm ui:state-che
 `judge-run-domain.test.ts` 覆盖创建时提交、评测轮次和尝试的原子性；缺少正式数据时，三者及 Reader 均不得遗留。结果只存于 JudgeRun/JudgeAttempt，Submission 不重新增加结果镜像。重试、过期 fencing 拒收、重测批次和最终比赛进入 HELD 的原断言保留。资源主键使用当前整数身份，仍为文本的操作者与归档引用按模型序列化，不恢复旧比赛 publicId 路由。
 
 `local-external-judge.test.ts` 使用完整正式数据验证外部来源题本地排队、提交级文件 IO、非法路径拒绝，以及比赛持有 Stable Reader 后仍可使用其数据；`makeup-homework.test.ts` 验证团队管理者创建独立作业草稿、非管理者拒绝及结束时间规则。此类 Server 集成测试不运行编译器或真实沙箱，不能被记为实际判题或生产验收。
+
+## 比赛积分数字边界回归
+
+`rating-domain.test.ts` 使用数字 Contest 路由与当前模型分别构建整数资源、文本快照和复合岗位主键；不恢复已退役的 publicId。真实 HTTP 检查组织、全局及双范围的具体得分、积分变化及本人回执，重复结算、权限拒绝、较早比赛阻挡、调度和重放历史必须保持原断言。规则摘要失败不得留下部分榜单或积分事实。测试按既有受保护专用数据库入口运行，终态 JudgeRun 注入不等于实际判题。

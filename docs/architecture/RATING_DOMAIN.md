@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, product, operations
-last_verified: 2026-09-28
+last_verified: 2026-10-26
 source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/rating, apps/server/src/modules/contest
 ---
 
@@ -17,7 +17,9 @@ Rating 配置、榜单快照和结算批次的唯一规范比赛身份；参赛�
 `ContestRatingConfig` 与比赛一对一，以 `contestId` 为主键，不再生成独立配置 ID；
 配置的 revision CAS、锁定时间、权限和规则快照保持原语义。
 
-参与信息响应中的组织 ID 对外统一为字符串；数据库快照为数字 ID 时，服务端在构建参与信息时转换后再与当前可选组织比较，避免同一响应混用数字和字符串而触发契约错误。
+组织、比赛、比赛题目及积分账户的资源主键保持数据库整数类型；参赛者的用户及组织归属快照仍按当前模型存为文本。固定组织归属在进入快照前显式序列化，并用同一表示检查组织选择、较早比赛及重放范围，不能混用整数与文本比较。
+
+现有比赛 Rating Contract 的批次、用户及组织编号为文本，服务端只在响应边界序列化；积分账户和排行榜端点继续使用其既有数字契约，不增加旧 UUID 兼容。计分适配器使用文本题目键，读取数字 ContestProblem 时显式转换，与提交的题目键一致，避免有提交却被错误计算为零分。
 
 系统按赛制和范围建立相互独立的池：
 
@@ -75,13 +77,11 @@ delta = K(96) × weight × (actualPerformance - expectedPerformance)
 
 ## Contest 规范身份
 
-Contest/ContestProblem 是比赛及题目结构的唯一聚合。Contest.publicId 独立提供数字路由，
-不再借用 Training 主键；比赛创建、题目管理、生命周期、参赛者和最终结算均直接写入 Contest 领域。
-ContestRatingConfig、ContestStandingSnapshot、RatingBatch 只以 Contest UUID 关联。
-
-直接切换迁移先按旧映射回填 publicId、题目别名和参赛者，在任何缺失或冲突时 fail closed；
-校验后删除 Contest/ContestProblem 的运行外键。ContestUserProblemStatus 只保留 Contest UUID，
-ContestParticipant 保存组织快照和 Rating 锁定事实。
+Contest/ContestProblem 是比赛及题目结构的唯一聚合。当前数字 `Contest.id` 同时作为规范关联和路由身份，
+不存在独立的 `Contest.publicId`，也不借用 Training 主键。比赛创建、题目管理、生命周期、参赛者与最终结算
+直接写入 Contest 领域；ContestRatingConfig、ContestStandingSnapshot、RatingBatch 使用数字 contestId。
+ContestUserProblemStatus 使用当前数字 Contest 关联，ContestParticipant 保留模型声明的文本用户和组织快照，
+保存首次提交后的归属及 Rating 锁定事实。历史迁移不因当前夹具修复而改写或重放。
 
 Rating 查询、结算、到期发现、同池先后顺序和重放均从 Contest 关系进入；历史 Training 比赛行不再读取、同步或作为失败回退，
 新比赛路径也不创建 Training 投影。
@@ -129,3 +129,9 @@ Serializable 事务遇到 PostgreSQL `P2034` 时有界重试，每次重试重�
 双写的列和触发器，但不删除任何 Rating 业务记录。上线前必须在隔离 schema
 执行全部迁移和 `scripts/run-rating-isolated-test.sh`，验证结算幂等、池零和、配置冻结和重放历史保留，再执行
 API 蓝绿和 Web canary/promote。上线不会自动为历史比赛生成榜单或 Rating。
+
+## 数字身份边界回归
+
+`rating-domain.test.ts` 在受保护的专用 PostgreSQL/schema 中验证实际 HTTP 响应、首次参赛锁定、最终结算、调度、较早比赛阻挡及重放。回归核对具体题目得分、正负积分变化、每池零和、本人回执、重复结算不重复写入，以及新快照和旧批次历史保留；公共参与信息和比赛响应使用现有文本编号契约。冻结规则摘要不匹配必须返回冲突，事务不留下榜单、账户或批次。
+
+隔离夹具注入已终态 JudgeRun，仅证明 Server 计分与事务边界，不代替真实沙箱、生产或浏览器验收。难度标准和校准资料按当前要求全部保持草案，与比赛 Rating 修复无关，不由此发布。
