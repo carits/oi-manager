@@ -8,6 +8,7 @@ import { canModifyProblem, canViewProblem } from './problem.authorization'
 import { requireProblemCapability, ProblemContributorAccessError } from './problem-contributor-access'
 
 export const difficultyStandardVersion = '1.0'
+const minimumCalibratedProblems = 50
 const definitionSchema = z.array(z.object({ code: z.enum(['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'D14']), name: z.string().min(1), definition: z.string().min(1), boundary: z.string().min(1) })).length(15).refine(items => new Set(items.map(item => item.code)).size === 15)
 export function difficultyDefinitionSnapshot(value: unknown) { return definitionSchema.parse(value) }
 export class ProblemDifficultyError extends Error {
@@ -124,7 +125,7 @@ async function calibrationSummary() {
 export async function readDifficultyStandard() {
   const standard = await prisma.problemDifficultyStandard.findUnique({ where: { version: difficultyStandardVersion } })
   const progress = await calibrationSummary()
-  return { version: difficultyStandardVersion, status: standard?.status || 'DRAFT', levels: standard ? difficultyDefinitionSnapshot(standard.definitionSnapshot) : [...ProblemDifficultyLevels], calibration: { required: 100, completed: progress.completed, disputed: progress.disputed } }
+  return { version: difficultyStandardVersion, status: standard?.status || 'DRAFT', levels: standard ? difficultyDefinitionSnapshot(standard.definitionSnapshot) : [...ProblemDifficultyLevels], calibration: { required: minimumCalibratedProblems, completed: progress.completed, disputed: progress.disputed } }
 }
 export async function publishDifficultyStandard(user: JwtPayload, input: { reason: string; examples: Array<{ level: string; positiveProblemId: number; counterProblemId: number; explanation: string }> }) {
   if (!['platform_admin', 'super_admin'].includes(user.accountRole)) fail(403, 'DIFFICULTY_STANDARD_MANAGER_REQUIRED', '仅平台管理员可以发布难度标准')
@@ -132,7 +133,7 @@ export async function publishDifficultyStandard(user: JwtPayload, input: { reaso
     // 所有正式评定也锁题目，发布期间冻结证据，防止核验与发布之间发生变化。
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE "libraryScope" = 'platform' AND status = 'published' ORDER BY id FOR UPDATE`
     const progress = await calibrationSummary()
-    if (progress.completed < 100 || progress.disputed > 0) fail(409, 'DIFFICULTY_CALIBRATION_INCOMPLETE', '需完成至少100题双人独立校准并解决分歧，不能提前发布标准')
+    if (progress.completed < minimumCalibratedProblems || progress.disputed > 0) fail(409, 'DIFFICULTY_CALIBRATION_INCOMPLETE', '需完成至少50题双人独立校准并解决分歧，不能提前发布标准')
     if (new Set(input.examples.map(item => item.level)).size !== 15) fail(422, 'DIFFICULTY_EXAMPLES_INCOMPLETE', '每一级都需要正例、反例和判定说明')
     for (const example of input.examples) {
       const positive = await tx.problem.findUnique({ where: { id: example.positiveProblemId } })

@@ -777,7 +777,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/api/problem-difficulty/standard` | 登录后读取版本定义及真实校准进度 |
-| `POST` | `/api/problem-difficulty/standard/publish` | 平台管理者发布；100题独立双人校准及15档正反例不足时拒绝 |
+| `POST` | `/api/problem-difficulty/standard/publish` | 平台管理者发布；50题独立双人校准及15档正反例不足时拒绝 |
 | `GET` | `/api/problems/:id/difficulty` | 按题目可见性读取当前等级，旧值与来源证据仅管理者可见 |
 | `GET` | `/api/problems/:id/difficulty/evaluations` | 管理者读取历史，贡献者仅本人；独立校准前隐藏他人校准结论 |
 | `POST` | `/api/problems/:id/difficulty/evaluations` | 建议、确认、需复核、校准，要求原 revision、basisHash 和稳定幂等键 |

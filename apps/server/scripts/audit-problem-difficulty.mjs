@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
-export function selectDifficultyPilot(problems, limit = 100) {
+export function selectDifficultyPilot(problems, limit = 50) {
   const buckets = new Map()
   for (const problem of [...problems].sort((a, b) => a.id - b.id)) {
     if (problem.status !== 'published' || problem.libraryScope !== 'platform') continue
