@@ -21,7 +21,7 @@ describe('notification application service', () => {
   beforeEach(async () => {
     const school = await createTestSchoolWithPrincipal()
     user = await createTestUser({ organization: { role: 'student', organizationId: school.school.organizationId! } })
-    organizationId = (await prisma.organization.findFirstOrThrow({ where: { School: { id: school.school.id } } })).id
+    organizationId = String((await prisma.organization.findFirstOrThrow({ where: { School: { id: school.school.id } } })).id)
     token = generateTokenFromUser(user.user)
   })
 
@@ -76,7 +76,7 @@ describe('notification application service', () => {
     const team = await createTestTeam({ organizationId: user.organization!.organizationId, scope: 'campus', ownerId: teacher.user.id, ownerType: 'teacher' })
     const invitation = await prisma.teamMember.create({ data: {
       id: crypto.randomUUID(), teamId: team.id, userId: user.user.id, userType: 'student',
-      role: 'member', status: 'pending', invitedBy: teacher.user.id, joinedAt: new Date(Date.now() - 60_000),
+      role: 'member', status: 'pending', invitedBy: String(teacher.user.id), joinedAt: new Date(Date.now() - 60_000),
     } })
     await prisma.userNotification.create({ data: {
       id: crypto.randomUUID(), userId: user.user.id, scope: 'campus', contextType: 'organization',
@@ -122,7 +122,7 @@ describe('notification application service', () => {
     const secondOrganization = await prisma.organization.findFirstOrThrow({ where: { School: { id: secondSchool.school.id } } })
     await prisma.organizationMembership.create({
       data: {
-        id: crypto.randomUUID(), organizationId: secondOrganization.id, userId: user.user.id,
+        organizationId: secondOrganization.id, userId: user.user.id,
         memberRole: 'student', relationType: 'enrolled', status: 'active', joinedAt: new Date(),
       },
     })
@@ -130,12 +130,12 @@ describe('notification application service', () => {
     await prisma.userNotification.createMany({ data: [
       {
         id: crypto.randomUUID(), userId: user.user.id, scope: 'campus', contextType: 'organization',
-        contextKey: `organization:${firstOrganization.id}`, organizationId: firstOrganization.id,
+        contextKey: `organization:${firstOrganization.id}`, organizationId: String(firstOrganization.id),
         type: 'info', title: '第一学校', body: '通知正文', sourceType: 'account-view', sourceId: 'first',
       },
       {
         id: crypto.randomUUID(), userId: user.user.id, scope: 'campus', contextType: 'organization',
-        contextKey: `organization:${secondOrganization.id}`, organizationId: secondOrganization.id,
+        contextKey: `organization:${secondOrganization.id}`, organizationId: String(secondOrganization.id),
         type: 'info', title: '第二学校', body: '通知正文', sourceType: 'account-view', sourceId: 'second',
       },
     ] })

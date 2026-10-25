@@ -14,8 +14,8 @@ import { prisma } from '../src/prisma'
 
 const app = createTestApp()
 
-function organizationRequest(token: string, organizationId: string) {
-  return createAuthenticatedRequest(app, token, { organizationId })
+function organizationRequest(token: string, organizationId: number) {
+  return createAuthenticatedRequest(app, token, { organizationId: String(organizationId) })
 }
 
 async function attachFinalizedJudgeRun(submissionId: number, result: string, data: {
@@ -30,7 +30,7 @@ async function attachFinalizedJudgeRun(submissionId: number, result: string, dat
 } = {}) {
   const run = await prisma.judgeRun.create({
     data: {
-      id: crypto.randomUUID(), submissionId, runNumber: 1, runType: 'NORMAL', status: 'FINALIZED', result,
+      submissionId, runNumber: 1, runType: 'NORMAL', status: 'FINALIZED', result,
       score: data.score ?? null, cases: data.cases ?? null, subtasks: data.subtasks ?? null,
       errorMessage: data.errorMessage ?? null, timeUsed: data.timeUsed ?? null,
       wallTimeUsed: data.wallTimeUsed ?? null, memoryUsed: data.memoryUsed ?? null,
@@ -71,10 +71,8 @@ describe('提交记录学校数据隔离', () => {
     studentB = await createTestUser({ organization: { role: 'student', organizationId: schoolB.school.organizationId! } })
     superAdmin = await createTestUser({ accountRole: 'super_admin' })
 
-    const secondMembershipId = crypto.randomUUID()
-    await prisma.organizationMembership.create({
+    const secondMembership = await prisma.organizationMembership.create({
       data: {
-        id: secondMembershipId,
         organizationId: schoolB.school.organizationId!,
         userId: studentA.user.id,
         memberRole: 'student',
@@ -84,7 +82,7 @@ describe('提交记录学校数据隔离', () => {
       },
     })
     await prisma.organizationStudentProfile.create({
-      data: { id: crypto.randomUUID(), membershipId: secondMembershipId, name: '跨校学生', status: 'active' },
+      data: { membershipId: secondMembership.id, name: '跨校学生', status: 'active' },
     })
 
     // 生成 Token
@@ -99,7 +97,6 @@ describe('提交记录学校数据隔离', () => {
     // 创建测试题目
     const problem = await prisma.problem.create({
       data: {
-        id: `test_problem_${Date.now()}`,
         platform: 'carits',
         problemId: `P${Date.now()}`,
         title: '测试题目',
@@ -118,7 +115,8 @@ describe('提交记录学校数据隔离', () => {
       data: {
         userId: studentA.user.id,
         organizationId: schoolA.school.organizationId,
-        problemId: problem.id,
+        problemId: problem.problemId,
+        problemInternalId: String(problem.id),
         oj: 'carits',
         language: 'cpp',
         code: 'int main() { return 0; }',
@@ -133,7 +131,8 @@ describe('提交记录学校数据隔离', () => {
       data: {
         userId: studentB.user.id,
         organizationId: schoolB.school.organizationId,
-        problemId: problem.id,
+        problemId: problem.problemId,
+        problemInternalId: String(problem.id),
         oj: 'carits',
         language: 'cpp',
         code: 'int main() { return 1; }',
@@ -148,7 +147,8 @@ describe('提交记录学校数据隔离', () => {
       data: {
         userId: studentA.user.id,
         organizationId: schoolB.school.organizationId,
-        problemId: problem.id,
+        problemId: problem.problemId,
+        problemInternalId: String(problem.id),
         oj: 'carits',
         language: 'cpp',
         code: 'int main() { return 2; }',
@@ -279,7 +279,6 @@ describe('提交详情权限', () => {
 
     const problem = await prisma.problem.create({
       data: {
-        id: `test_problem_${Date.now()}`,
         platform: 'carits',
         problemId: `P${Date.now()}`,
         title: '测试题目',
@@ -298,7 +297,7 @@ describe('提交详情权限', () => {
         userId: studentA.user.id,
         organizationId: schoolA.school.organizationId,
         problemId: problem.problemId,
-        problemInternalId: problem.id,
+        problemInternalId: String(problem.id),
         oj: 'carits',
         language: 'cpp',
         code: '#include <iostream>\nint main() { std::cout << "Hello"; return 0; }',
@@ -329,10 +328,8 @@ describe('提交详情权限', () => {
   })
 
   it('D1.1: 全局列表、筛选与详情优先读取 CurrentJudgeRun', async () => {
-    const runId = crypto.randomUUID()
-    await prisma.judgeRun.create({
+    const run = await prisma.judgeRun.create({
       data: {
-        id: runId,
         submissionId: submissionA.id,
         runNumber: 1,
         runType: 'NORMAL',
@@ -349,7 +346,7 @@ describe('提交详情权限', () => {
     })
     await prisma.submission.update({
       where: { id: submissionA.id },
-      data: { currentJudgeRunId: runId },
+      data: { currentJudgeRunId: run.id },
     })
 
     const accepted = await organizationRequest(studentAToken, schoolA.school.organizationId!)
@@ -415,7 +412,7 @@ describe('个人工作区提交详情权限', () => {
     const other = await createTestUser({ organization: { role: role, organizationId: school.organizationId! } })
     const ownerToken = generateTestToken({ userId: owner.user.id, username: owner.user.username, workspaceMode: 'personal', accountRole: owner.user.accountRole })
 
-    const createPersonalSubmission = async (userId: string, problemId: string) => {
+    const createPersonalSubmission = async (userId: number, problemId: string) => {
       const submission = await prisma.submission.create({ data: {
         userId,
         organizationId: null,

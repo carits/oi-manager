@@ -1,7 +1,9 @@
 import crypto from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { JudgeAttemptState, JudgeRunStatus } from '@prisma/client'
 import { prisma } from '../src/prisma'
+import { createTestUser } from './helpers/testUser'
+import { createTestdataFixture, cleanupTestdataFixtures } from './helpers/testdataFixture'
 import {
   claimNextQueuedSubmission,
   createQueuedSubmissionWithRun,
@@ -20,19 +22,15 @@ import {
   legacyResultToAttemptState,
 } from '../src/modules/judge/domain/judge-state'
 
-async function createStableSlot(problemId: string) {
-  return prisma.problemTestSetSlot.create({
-    data: {
-      problemId,
-      slot: 'STABLE',
-      mode: 'acm',
-      source: 'test_fixture',
-      judgeConfig: 'mode: acm\ncases: []\n',
-      judgeConfigHash: `config-${problemId}`,
-      graphHash: `graph-${problemId}`,
-      materializedPath: 'stable',
-    },
-  })
+afterEach(cleanupTestdataFixtures)
+
+async function createLifecycleProblem(ownerId: number, title = '评测生命周期夹具') {
+  // 隔离文件不随数据库序列重置；使用独立编号，且文件夹具仍拒绝覆盖已有目录。
+  const id = crypto.randomInt(100_000_000, 2_000_000_000)
+  return prisma.problem.create({ data: {
+    id, platform: 'carits', problemId: String(id), title, ownerId, ownerType: 'user',
+    visibility: 'private', libraryScope: 'platform', libraryKey: 'platform', status: 'published',
+  } })
 }
 
 describe('Judge domain state machine', () => {
@@ -75,29 +73,25 @@ describe('Judge domain state machine', () => {
 
 describe('Submission and Judge lifecycle creation', () => {
   it('creates Submission, JudgeRun and JudgeAttempt atomically', async () => {
-    const userId = `judge-domain-user-${Date.now()}`
-    const problemId = `judge-domain-problem-${Date.now()}`
-    await prisma.user.create({ data: {
-      id: userId, username: userId, passwordHash: 'test', role: 'student', status: 'active',
-    } })
-    await prisma.problem.create({ data: {
-      id: problemId, platform: 'carits', problemId, title: 'Judge domain test',
-      ownerId: userId, ownerType: 'user', visibility: 'private', status: 'published',
-    } })
-    await createStableSlot(problemId)
+    const actor = await createTestUser()
+    const userId = actor.user.id
+    const problem = await createLifecycleProblem(userId, '评测生命周期测试')
+    await createTestdataFixture(problem.id, userId)
 
     const submission = await createQueuedSubmissionWithRun({
-      userId, oj: 'carits', problemId, problemInternalId: problemId,
+      userId, oj: 'carits', problemId: problem.problemId, problemInternalId: String(problem.id),
       language: 'cpp', code: 'int main(){}', codeLength: 12,
-      result: 'queuing', submitMethod: 'local', submitScope: 'problem',
+      submitMethod: 'local', submitScope: 'problem',
       inputFilename: 'travel.in', outputFilename: 'travel.out', ioAdapterVersion: 1,
     })
     const stored = await prisma.submission.findUniqueOrThrow({
       where: { id: submission.id },
       include: { CurrentJudgeRun: { include: { CurrentAttempt: true, Attempts: true } }, JudgeRuns: true },
     })
+    expect(stored).not.toHaveProperty('result')
+    expect(stored).not.toHaveProperty('score')
     expect(stored.CurrentJudgeRun).toMatchObject({
-      runNumber: 1, runType: 'NORMAL', status: 'QUEUED', requestedBy: userId,
+      runNumber: 1, runType: 'NORMAL', status: 'QUEUED', requestedBy: String(userId),
       inputFilename: 'travel.in', outputFilename: 'travel.out', ioAdapterVersion: 1,
     })
     expect(stored.CurrentJudgeRun?.CurrentAttempt).toMatchObject({ attemptNumber: 1, state: 'QUEUED' })
@@ -105,24 +99,31 @@ describe('Submission and Judge lifecycle creation', () => {
     expect(stored.JudgeRuns).toHaveLength(1)
   })
 
+  it('正式数据未配置时回滚提交、评测轮次、尝试和读取屏障', async () => {
+    const actor = await createTestUser()
+    const problem = await createLifecycleProblem(actor.user.id)
+    await expect(createQueuedSubmissionWithRun({
+      userId: actor.user.id, oj: problem.platform, problemId: problem.problemId,
+      problemInternalId: String(problem.id), language: 'cpp', code: 'int main(){}',
+      codeLength: 12, submitMethod: 'local', submitScope: 'problem',
+    })).rejects.toThrow('STABLE 测试数据尚未配置')
+    expect(await prisma.submission.count()).toBe(0)
+    expect(await prisma.judgeRun.count()).toBe(0)
+    expect(await prisma.judgeAttempt.count()).toBe(0)
+    expect(await prisma.problemTestSetReader.count()).toBe(0)
+  })
 })
 
 async function createLifecycleFixture() {
-  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const userId = `judge-owner-${suffix}`
-  const problemId = `judge-problem-${suffix}`
-  await prisma.user.create({ data: {
-    id: userId, username: userId, passwordHash: 'test', role: 'student', status: 'active',
-  } })
-  await prisma.problem.create({ data: {
-    id: problemId, platform: 'carits', problemId, title: 'Lifecycle fixture',
-    ownerId: userId, ownerType: 'user', visibility: 'private', status: 'published',
-  } })
-  await createStableSlot(problemId)
+  const actor = await createTestUser()
+  const userId = actor.user.id
+  const problem = await createLifecycleProblem(userId)
+  const problemId = problem.id
+  await createTestdataFixture(problemId, userId)
   const submission = await createQueuedSubmissionWithRun({
-    userId, oj: 'carits', problemId, problemInternalId: problemId,
+    userId, oj: 'carits', problemId: problem.problemId, problemInternalId: String(problemId),
     language: 'cpp17', code: 'int main(){}', codeLength: 12,
-    result: 'queuing', submitMethod: 'local', submitScope: 'problem',
+    submitMethod: 'local', submitScope: 'problem',
   })
   return { userId, problemId, submission }
 }
@@ -203,7 +204,7 @@ describe('Judge lifecycle ownership and retries', () => {
     })
     const queued = await createRejudgeBatch({
       submissionIds: [fixture.submission.id],
-      requestedBy: fixture.userId,
+      requestedBy: String(fixture.userId),
       scopeType: 'test',
       scopePayload: { problemId: fixture.problemId },
     })
@@ -234,38 +235,34 @@ describe('Judge lifecycle ownership and retries', () => {
     const now = Date.now()
     const contest = await prisma.contest.create({
       data: {
-        id: crypto.randomUUID(),
         title: 'Finalized contest rejudge fixture',
         format: 'ioi',
         contestDate: new Date(now - 7_200_000),
         startAt: new Date(now - 7_200_000),
         endAt: new Date(now - 3_600_000),
         status: 'finished',
-        createdBy: fixture.userId,
+        createdBy: String(fixture.userId),
         type: 'judged',
         scope: 'platform',
         finalizationStatus: 'FINALIZED',
       },
     })
-    const standingId = crypto.randomUUID()
-    await prisma.contestStandingSnapshot.create({ data: {
-      id: standingId,
+    const standing = await prisma.contestStandingSnapshot.create({ data: {
       contestId: contest.id,
       revision: 1,
       scoringMode: 'IOI',
       rulesHash: 'judge-domain-rules',
       status: 'FINALIZED',
       inputHash: 'judge-domain-input',
-      createdBy: fixture.userId,
+      createdBy: String(fixture.userId),
       finalizedAt: new Date(),
     } })
-    await prisma.contest.update({ where: { id: contest.id }, data: { finalizedStandingId: standingId } })
+    await prisma.contest.update({ where: { id: contest.id }, data: { finalizedStandingId: standing.id } })
     const stable = await prisma.problemTestSetSlot.findUniqueOrThrow({
       where: { problemId_slot: { problemId: fixture.problemId, slot: 'STABLE' } },
     })
     const contestProblem = await prisma.contestProblem.create({
       data: {
-        id: crypto.randomUUID(),
         contestId: contest.id,
         canonicalProblemId: fixture.problemId,
         testSetSlot: 'STABLE',
@@ -286,15 +283,15 @@ describe('Judge lifecycle ownership and retries', () => {
 
     const queued = await createRejudgeBatch({
       submissionIds: [fixture.submission.id],
-      requestedBy: fixture.userId,
+      requestedBy: String(fixture.userId),
       contestId: contest.id,
       scopeType: 'contest',
-      scopePayload: { contestId: contest.id, publicId: contest.publicId },
+      scopePayload: { contestId: contest.id },
     })
     expect(queued.queuedCount).toBe(1)
     expect(await prisma.contest.findUnique({
       where: { id: contest.id },
-      select: { id: true, publicId: true, finalizationStatus: true },
-    })).toMatchObject({ id: contest.id, publicId: contest.publicId, finalizationStatus: 'HELD' })
+      select: { id: true, finalizationStatus: true },
+    })).toMatchObject({ id: contest.id, finalizationStatus: 'HELD' })
   })
 })

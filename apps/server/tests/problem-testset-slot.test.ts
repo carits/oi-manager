@@ -25,13 +25,14 @@ import {
 import { createTestUser } from './helpers/testUser'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { generateTokenFromUser } from './helpers/testToken'
+import { isolatedTestTarget } from './helpers/test-database-safety'
 const app = createTestApp()
 import {
   ContestRejudgeBarrierError,
   ensureContestRejudgeBarrierTx,
 } from '../src/modules/contest/contest-command.service'
 
-const root = path.join(process.cwd(), 'testdata')
+const root = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
 const createdDirectories: string[] = []
 let fixtureProblemId = 1200000
 
@@ -70,7 +71,12 @@ async function fixture(dataContributionEnabled = true) {
 }
 
 afterEach(async () => {
-  await Promise.all(createdDirectories.splice(0).map(directory => fs.promises.rm(directory, { recursive: true, force: true })))
+  for (const directory of createdDirectories.splice(0)) {
+    if (path.dirname(directory) !== root || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('测试槽夹具清理路径越界')
+    const [realRoot, realDirectory] = await Promise.all([fs.promises.realpath(root), fs.promises.realpath(directory)])
+    if (realDirectory !== path.join(realRoot, path.basename(directory)) || (await fs.promises.lstat(directory)).isSymbolicLink()) throw new Error('测试槽夹具不可经符号链接清理')
+    await fs.promises.rm(directory, { recursive: true, force: true })
+  }
 })
 
 describe('Stable/Evolving current TestSet slots', () => {
@@ -157,12 +163,12 @@ describe('Stable/Evolving current TestSet slots', () => {
       const evaluation = await prisma.qualityEvaluationJob.create({ data: {
         problemId: problem.id, slot: 'EVOLVING', graphHash: capture.graphHash, corpusRevisionId: corpus.id,
         qualityRuleVersion: 'test', ruleConfig: {}, inputHash, featureSchemaHash: 'test', solutionProfileSchemaHash: 'test', checkerHash,
-        judgeConfigHash: mismatch === 'config' ? 'different-config' : configHash, status: 'SUCCEEDED', verificationStatus: mismatch === 'verification' ? 'pending' : 'complete', verificationReport: { outcome: 'passed' }, createdBy: owner.user.id,
+        judgeConfigHash: mismatch === 'config' ? 'different-config' : configHash, status: 'SUCCEEDED', verificationStatus: mismatch === 'verification' ? 'pending' : 'complete', ...(mismatch === 'verification' ? {} : { verificationReport: { outcome: 'passed' } }), createdBy: owner.user.id,
         inputSnapshot: { problemId: problem.id, promotionJobId: Number(capture.jobId), testSet: { slot: 'EVOLVING', graphHash: capture.graphHash, fencingToken: capture.fencingToken + (mismatch === 'fence' ? 1 : 0), judgeConfigHash: configHash }, programs: { ...programs, ...(mismatch === 'program' ? { standardVersionId: 'another-version' } : {}) }, ...(mismatch === 'checker' ? {} : { checker: { kind: 'testlib', hash: checkerHash, asset } }) },
       } })
       const certificate = await prisma.testSetQualitySnapshot.create({ data: {
         problemId: problem.id, slot: 'EVOLVING', graphHash: mismatch === 'graph' ? 'another-graph' : capture.graphHash, corpusRevisionId: corpus.id, evaluationJobId: evaluation.id, qualityRuleVersion: 'test', inputHash,
-        correctnessScore: 100, discriminationScore: 100, coverageScore: 100, diversityScore: 100, subtaskQualityScore: 100, stabilityScore: 100, overallScore: 100, confidenceScore: 100, confidenceLevel: 'HIGH', maturityLevel: 'VALIDATED', qualityStatus: 'READY',
+        correctnessScore: 30, discriminationScore: 25, coverageScore: 15, diversityScore: 10, subtaskQualityScore: 10, stabilityScore: 10, overallScore: 100, confidenceScore: 100, confidenceLevel: 'HIGH', maturityLevel: 'VALIDATED', qualityStatus: 'READY',
         evidence: { gates: { validatorReady: true, standardReady: true, checkerReady: true, acceptedReplayPassed: true } },
       } })
       const args = { problemId: problem.id, jobId: capture.jobId, qualitySnapshotId: String(certificate.id), requestedBy: owner.user.id }

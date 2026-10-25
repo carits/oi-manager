@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-24
+last_verified: 2026-10-26
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
@@ -124,3 +124,11 @@ UI 收口批次除既有门禁外运行 pnpm ui:layout-audit、pnpm ui:state-che
 外部评测账号回归同时保留合法不存在编号的 404，并覆盖非法、非十进制、零、负数和溢出编号的 400。个人题面及题解覆盖 Markdown、PDF、共享范围和活动快照；数据库查询用数字身份，契约断言用各端点已有表示。质量证书回归核验同一语料不会误报变化，并保留严重事件失效及公共证据隔离断言。
 
 全套失败与专项修复分别保存输入摘要、终态 JSON 和日志，不把局部通过换算成完整门禁通过；专用数据库测试的作用域限制不靠换用默认库、删除守卫或跳过断言绕过。
+
+## 提交生命周期与完整测试数据夹具
+
+`helpers/testdataFixture.ts` 只在已核对的专用数据库及其隔离文件根目录中创建成对输入输出、真实文件摘要和测试点，再通过现有 `ensureInitialTestSetSlots` 初始化正式数据槽。夹具不得用空用例、虚构哈希或只写数据库行冒充物理数据就绪；未开启数据贡献的题目不要求额外生成 Evolving，也不为测试擅自开启贡献能力。清理只针对本夹具创建的数字题目子目录，核对实际路径和符号链接边界，不删除根目录。
+
+`judge-run-domain.test.ts` 覆盖创建时提交、评测轮次和尝试的原子性；缺少正式数据时，三者及 Reader 均不得遗留。结果只存于 JudgeRun/JudgeAttempt，Submission 不重新增加结果镜像。重试、过期 fencing 拒收、重测批次和最终比赛进入 HELD 的原断言保留。资源主键使用当前整数身份，仍为文本的操作者与归档引用按模型序列化，不恢复旧比赛 publicId 路由。
+
+`local-external-judge.test.ts` 使用完整正式数据验证外部来源题本地排队、提交级文件 IO、非法路径拒绝，以及比赛持有 Stable Reader 后仍可使用其数据；`makeup-homework.test.ts` 验证团队管理者创建独立作业草稿、非管理者拒绝及结束时间规则。此类 Server 集成测试不运行编译器或真实沙箱，不能被记为实际判题或生产验收。

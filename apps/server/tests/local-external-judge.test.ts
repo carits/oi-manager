@@ -1,11 +1,13 @@
+import crypto from 'node:crypto'
 import express from 'express'
 import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { submitRouter } from '../src/routes/submit'
 import { contestRouter } from '../src/modules/contest/contest.routes'
 import { prisma } from '../src/prisma'
 import { createTestUser } from './helpers/testUser'
 import { generateTestToken } from './helpers/testToken'
+import { createTestdataFixture, cleanupTestdataFixtures } from './helpers/testdataFixture'
 import { acquireTestSetReader } from '../src/modules/problem/problem.testset-slot.service'
 
 const app = express()
@@ -13,13 +15,15 @@ app.use(express.json())
 app.use('/api/submit', submitRouter)
 app.use('/api', contestRouter)
 
+afterEach(cleanupTestdataFixtures)
+
 async function fixture(judgeConfig: string | null = 'mode: acm\ncases: []\n', withTestdata = true) {
   const actor = await createTestUser({ accountRole: 'platform_admin' })
   const token = generateTestToken({ userId: actor.user.id, username: actor.user.username, workspaceMode: 'personal', accountRole: 'platform_admin' })
   const suffix = crypto.randomUUID()
   const problem = await prisma.problem.create({
     data: {
-      id: `external-${suffix}`,
+      id: crypto.randomInt(100_000_000, 2_000_000_000),
       platform: 'codeforces',
       problemId: `1000A-${suffix}`,
       title: 'External source with local data',
@@ -32,17 +36,8 @@ async function fixture(judgeConfig: string | null = 'mode: acm\ncases: []\n', wi
       judgeConfig,
     },
   })
-  if (withTestdata) {
-    await prisma.testdataFile.create({
-      data: {
-        id: crypto.randomUUID(),
-        problemId: problem.id,
-        filename: '1.in',
-        size: 1,
-      },
-    })
-  }
-  return { actor, token, problem }
+  const slots = withTestdata ? await createTestdataFixture(problem.id, actor.user.id) : null
+  return { actor, token, problem, stable: slots?.stable }
 }
 
 describe('external-source local judging', () => {
@@ -68,7 +63,7 @@ describe('external-source local judging', () => {
       userId: actor.user.id,
       oj: 'codeforces',
       problemId: problem.problemId,
-      problemInternalId: problem.id,
+      problemInternalId: String(problem.id),
       submitMethod: 'local',
       ojRemoteId: null,
       CurrentJudgeRun: expect.objectContaining({ status: 'QUEUED' }),
@@ -90,7 +85,7 @@ describe('external-source local judging', () => {
 
     expect(response.status).toBe(409)
     expect(response.body.code).toBe('LOCAL_JUDGE_NOT_CONFIGURED')
-    expect(await prisma.submission.count({ where: { problemInternalId: problem.id } })).toBe(0)
+    expect(await prisma.submission.count({ where: { problemInternalId: String(problem.id) } })).toBe(0)
   })
 
   it('persists independent submission IO in Submission and JudgeRun', async () => {
@@ -114,7 +109,7 @@ describe('external-source local judging', () => {
     })
     expect(response.status).toBe(422)
     expect(response.body.code).toBe('INVALID_SUBMISSION_IO')
-    expect(await prisma.submission.count({ where: { problemInternalId: problem.id } })).toBe(0)
+    expect(await prisma.submission.count({ where: { problemInternalId: String(problem.id) } })).toBe(0)
   })
 
   it('rejects code submission when the judge config has no local testdata', async () => {
@@ -135,34 +130,33 @@ describe('external-source local judging', () => {
   })
 
   it('queues an external contest problem locally using its held Stable slot', async () => {
-    const { actor, token, problem } = await fixture()
+    const { actor, token, problem, stable: slot } = await fixture()
     const now = Date.now()
-    const slot = await prisma.problemTestSetSlot.create({ data: {
-      problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'initial',
-      judgeConfig: 'mode: acm\ncases: []\n', judgeConfigHash: 'external-local-judge', graphHash: 'external-local-judge',
-      materializedPath: 'slots/stable', fencingToken: 1,
-    } })
+    expect(slot).toBeDefined()
     const contest = await prisma.contest.create({
       data: {
-        id: crypto.randomUUID(), title: 'External local judge contest', format: 'icpc', type: 'judged', scope: 'platform',
+        title: 'External local judge contest', format: 'icpc', type: 'judged', scope: 'platform',
         contestDate: new Date(now - 60_000), startAt: new Date(now - 60_000), endAt: new Date(now + 60_000),
-        status: 'ongoing', createdBy: actor.user.id,
+        status: 'ongoing', createdBy: String(actor.user.id),
       },
-    })
-    const contestProblemId = crypto.randomUUID()
-    const heldStable = await acquireTestSetReader({
-      problemId: problem.id, slot: 'STABLE', ownerType: 'CONTEST_PROBLEM', ownerId: contestProblemId,
     })
     const contestProblem = await prisma.contestProblem.create({
       data: {
-        id: contestProblemId, contestId: contest.id, canonicalProblemId: problem.id, testSetSlot: 'STABLE', testSetGraphHash: slot.graphHash, testSetJudgeConfigHash: slot.judgeConfigHash, testSetFencingToken: slot.fencingToken, testSetReaderId: heldStable.reader.id,
+        contestId: contest.id, canonicalProblemId: problem.id, testSetSlot: 'STABLE',
+        testSetGraphHash: slot!.graphHash, testSetJudgeConfigHash: slot!.judgeConfigHash, testSetFencingToken: slot!.fencingToken,
         alias: 'A', orderIndex: 1, points: 100, title: problem.title, ojName: problem.platform, problemId: problem.problemId,
       },
+    })
+    const heldStable = await acquireTestSetReader({
+      problemId: problem.id, slot: 'STABLE', ownerType: 'CONTEST_PROBLEM', ownerId: String(contestProblem.id),
+    })
+    await prisma.contestProblem.update({
+      where: { id: contestProblem.id }, data: { testSetReaderId: heldStable.reader.id },
     })
     await prisma.problem.update({ where: { id: problem.id }, data: { judgeConfig: null } })
 
     const response = await request(app)
-      .post(`/api/contests/${contest.publicId}/submit`)
+      .post(`/api/contests/${contest.id}/submit`)
       .set('Cookie', `oi_session=${token}`)
       .send({
         contestProblemId: contestProblem.id,
@@ -175,11 +169,11 @@ describe('external-source local judging', () => {
     const submission = await prisma.submission.findUniqueOrThrow({ where: { id: response.body.data.submissionId } })
     expect(submission).toMatchObject({
       oj: 'codeforces',
-      problemInternalId: problem.id,
+      problemInternalId: String(problem.id),
       canonicalContestId: contest.id,
       canonicalContestProblemId: contestProblem.id,
       testSetSlot: 'STABLE',
-      testSetGraphHash: slot.graphHash,
+      testSetGraphHash: slot!.graphHash,
       submitMethod: 'local',
       ojRemoteId: null,
     })
