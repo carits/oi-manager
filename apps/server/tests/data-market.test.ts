@@ -13,9 +13,9 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
   let manager: Awaited<ReturnType<typeof createTestUser>>
   let buyer: Awaited<ReturnType<typeof createTestUser>>
   let outsider: Awaited<ReturnType<typeof createTestUser>>
-  let problemId: string
+  let problemId: number
   let graphHash: string
-  let snapshotId: string
+  let snapshotId: number
   let productId: string
 
   const client = (user: Awaited<ReturnType<typeof createTestUser>>) =>
@@ -37,12 +37,12 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       },
     })
     const corpus = await prisma.wrongCorpusRevision.create({ data: {
-      id: crypto.randomUUID(), problemId, revisionNumber: competition ? 2 : 1, status: 'active',
+      problemId: String(problemId), revisionNumber: competition ? 2 : 1, status: 'active',
       sampleCount: 20, clusterCount: 8, evaluationCount: 5, holdoutCount: 3,
-      corpusHash: `corpus-${nextGraphHash}`, createdBy: manager.user.id,
+      corpusHash: `corpus-${nextGraphHash}`, createdBy: String(manager.user.id),
     } })
     const job = await prisma.qualityEvaluationJob.create({ data: {
-      id: crypto.randomUUID(), problemId, slot: 'STABLE', graphHash: nextGraphHash,
+      problemId, slot: 'STABLE', graphHash: nextGraphHash,
       corpusRevisionId: corpus.id, qualityRuleVersion: 'QUALITY_RULE_V1',
       ruleConfig: {}, inputSnapshot: {}, inputHash: crypto.randomUUID(),
       featureSchemaHash: 'features', solutionProfileSchemaHash: 'solutions',
@@ -50,7 +50,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       createdBy: manager.user.id, finishedAt: new Date(),
     } })
     const snapshot = await prisma.testSetQualitySnapshot.create({ data: {
-      id: crypto.randomUUID(), problemId, slot: 'STABLE', graphHash: nextGraphHash,
+      problemId, slot: 'STABLE', graphHash: nextGraphHash,
       corpusRevisionId: corpus.id, evaluationJobId: job.id,
       qualityRuleVersion: 'QUALITY_RULE_V1', inputHash: job.inputHash,
       correctnessScore: 30, discriminationScore: competition ? 24 : 22,
@@ -76,17 +76,23 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     snapshotId = (await createQualitySlot(graphHash)).id
     await postCarits({
       type: 'test_funding', idempotencyKey: `market-test-funding:${crypto.randomUUID()}`,
-      referenceType: 'test', referenceId: buyer.user.id, operatorUserId: manager.user.id,
+      referenceType: 'test', referenceId: String(buyer.user.id), operatorUserId: manager.user.id,
       entries: [
         { owner: { ownerType: 'SYSTEM', systemKey: 'TEST_MARKET_TREASURY' }, amount: -1000n, allowNegative: true },
         { owner: { ownerType: 'USER', userId: buyer.user.id }, amount: 1000n },
       ],
     })
     const created = await client(manager).post(`/api/problems/${problemId}/data-products`).send({
-      slot: 'STABLE', qualitySnapshotId: snapshotId, updatePolicy: 'UPDATE_90D',
+      slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'UPDATE_90D',
       allowedLicenses: ['PERSONAL', 'ORGANIZATION', 'CONTEST'], includes: { checker: false },
     })
     expect(created.status).toBe(201)
+    expect(created.body.data.id).toMatch(/^[1-9]\d*$/)
+    expect(created.body.data.problemId).toBe(String(problemId))
+    expect(created.body.data.qualitySnapshotId).toBe(String(snapshotId))
+    expect(created.body.data.Problem.id).toBe(String(problemId))
+    expect(created.body.data.QualitySnapshot.id).toBe(String(snapshotId))
+    for (const price of created.body.data.Prices) expect(price.id).toMatch(/^[1-9]\d*$/)
     expect(created.body.data).toMatchObject({ slot: 'STABLE', graphHash, grade: 'VERIFIED' })
     productId = created.body.data.id
   })
@@ -112,7 +118,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect(await prisma.dataPurchase.count({ where: { idempotencyKey: requestId } })).toBe(1)
 
     const transaction = await prisma.caritsTransaction.findUniqueOrThrow({
-      where: { id: purchased.body.data.caritsTransactionId }, include: { Entries: true },
+      where: { id: Number(purchased.body.data.caritsTransactionId) }, include: { Entries: true },
     })
     expect(transaction.Entries.reduce((sum, entry) => sum + entry.amount, 0n)).toBe(0n)
 
@@ -129,7 +135,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
 
   it('binds contest licenses through the Contest aggregate', async () => {
     const team = await prisma.team.create({ data: {
-      id: crypto.randomUUID(), name: 'Licensed contest team', scope: 'personal', isPublic: false,
+      name: 'Licensed contest team', scope: 'personal', isPublic: false,
     } })
     await prisma.teamMember.create({ data: {
       id: crypto.randomUUID(), teamId: team.id, userId: buyer.user.id,
@@ -137,13 +143,13 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     } })
     const startAt = new Date()
     const contest = await prisma.contest.create({ data: {
-      id: crypto.randomUUID(), title: 'Real contest', type: 'judged', format: 'ioi',
+      title: 'Real contest', type: 'judged', format: 'ioi',
       scope: 'personal', organizationId: null, teamId: team.id, contestDate: startAt, startAt,
-      endAt: new Date(Date.now() + 3600_000), status: 'upcoming', createdBy: buyer.user.id,
+      endAt: new Date(Date.now() + 3600_000), status: 'upcoming', createdBy: String(buyer.user.id),
     } })
     const purchased = await client(buyer).post(`/api/data-products/${productId}/purchase`)
       .set('Idempotency-Key', crypto.randomUUID())
-      .send({ license: 'CONTEST', contestId: contest.publicId })
+      .send({ license: 'CONTEST', contestId: contest.id })
     expect(purchased.status).toBe(201)
     expect(purchased.body.data).toMatchObject({ licenseType: 'CONTEST', purchasedGraphHash: graphHash })
   })
@@ -156,7 +162,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     const organizationId = teacher.organization!.organizationId
     await postCarits({
       type: 'test_funding', idempotencyKey: `market-org-funding:${crypto.randomUUID()}`,
-      referenceType: 'test', referenceId: organizationId, operatorUserId: manager.user.id,
+      referenceType: 'test', referenceId: String(organizationId), operatorUserId: manager.user.id,
       entries: [
         { owner: { ownerType: 'SYSTEM', systemKey: 'TEST_MARKET_TREASURY' }, amount: -500n, allowNegative: true },
         { owner: { ownerType: 'ORGANIZATION', organizationId }, amount: 500n },
@@ -164,21 +170,51 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     })
     const purchased = await client(teacher).post(`/api/data-products/${productId}/purchase`)
       .set('Idempotency-Key', crypto.randomUUID())
-      .send({ license: 'ORGANIZATION', organizationId })
+      .send({ license: 'ORGANIZATION', organizationId: String(organizationId) })
     expect(purchased.status).toBe(201)
     const entitlementId = purchased.body.data.Entitlement.id as string
     expect((await client(student).get(`/api/data-entitlements/${entitlementId}`)).status).toBe(404)
   })
 
+  it('拒绝改写已发布商品的证书绑定，保留合法状态更新', async () => {
+    const current = await prisma.dataProduct.findUniqueOrThrow({ where: { id: Number(productId) } })
+    const alternateProblem = await createTestProblem({ ownerId: manager.user.id, title: '不可变绑定对照题目' })
+    const alternateSnapshot = await createQualitySlot('immutable-binding-control', true)
+    const changes = [
+      { problemId: alternateProblem.id },
+      { slot: 'EVOLVING' as const },
+      { graphHash: 'changed-binding' },
+      { qualitySnapshotId: alternateSnapshot.id },
+      { grade: 'COMMUNITY' as const },
+      { sellerType: 'ORGANIZATION' as const },
+      { sellerUserId: buyer.user.id },
+      { sellerOrganizationId: buyer.organization!.organizationId },
+      { updatePolicy: 'SNAPSHOT' as const },
+      { includes: { checker: true } },
+      { publishedAt: new Date(current.publishedAt.getTime() + 1000) },
+    ]
+    for (const change of changes) {
+      await expect(prisma.dataProduct.update({ where: { id: current.id }, data: change }))
+        .rejects.toThrow('DataProduct certificate binding is immutable')
+      expect(await prisma.dataProduct.findUniqueOrThrow({ where: { id: current.id } })).toEqual(current)
+    }
+    await prisma.dataProduct.update({
+      where: { id: current.id },
+      data: { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: '隔离回归状态变更' },
+    })
+    expect(await prisma.dataProduct.findUniqueOrThrow({ where: { id: current.id } }))
+      .toMatchObject({ status: 'SUSPENDED', slot: current.slot, graphHash: current.graphHash, qualitySnapshotId: current.qualitySnapshotId })
+  })
+
   it('suspends the affected graph and resolves only against a newer certified graph', async () => {
     const incident = await client(manager).post('/api/test-set-quality-incidents').send({
-      problemId, slot: 'STABLE', severity: 'CRITICAL', type: 'CHECKER_BYPASS',
+      problemId: String(problemId), slot: 'STABLE', severity: 'CRITICAL', type: 'CHECKER_BYPASS',
       description: 'Checker accepts a known invalid output for the current Stable graph.',
       evidence: { report: 'regression-1' },
     })
     expect(incident.status).toBe(201)
     expect(incident.body.data).toMatchObject({ affectedGraphHash: graphHash, status: 'CONFIRMED' })
-    expect((await prisma.dataProduct.findUniqueOrThrow({ where: { id: productId } })).status).toBe('SUSPENDED')
+    expect((await prisma.dataProduct.findUniqueOrThrow({ where: { id: Number(productId) } })).status).toBe('SUSPENDED')
 
     const noFix = await client(manager)
       .post(`/api/test-set-quality-incidents/${incident.body.data.id}/resolve`)

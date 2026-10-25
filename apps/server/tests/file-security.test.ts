@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import path from 'path'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
@@ -58,10 +59,10 @@ describe('file storage security', () => {
 
     await prisma.organizationMembership.create({
       data: {
-        id: crypto.randomUUID(),
         organizationId: schoolB.organizationId!,
         userId: member.user.id,
         memberRole: 'teacher',
+        RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         relationType: 'employee',
         status: 'active',
         joinedAt: new Date(),
@@ -90,8 +91,7 @@ describe('file storage security', () => {
     const manager = await createTestUser({ organization: { role: 'school_principal', organizationId: schoolA.organizationId! } })
     const contest = await prisma.contest.create({
       data: {
-        id: crypto.randomUUID(),
-        createdBy: manager.user.id,
+        createdBy: String(manager.user.id),
         organizationId: schoolA.organizationId!,
         title: 'Organization Contest Files',
         contestDate: new Date(),
@@ -111,7 +111,6 @@ describe('file storage security', () => {
 
     const privateFile = await prisma.file.create({
       data: {
-        id: crypto.randomUUID(),
         relativePath: 'private/contest',
         fileName: 'contest-note.txt',
         originalName: 'contest-note.txt',
@@ -120,7 +119,7 @@ describe('file storage security', () => {
         isPublic: false,
         accessLevel: 'private',
         ownerType: 'contest',
-        ownerId: contest.id,
+        ownerId: String(contest.id),
         category: 'attachment',
         status: 'active',
       },
@@ -131,16 +130,19 @@ describe('file storage security', () => {
       .set('x-oi-organization-id', schoolA.organizationId!)
     expect(metadata.status).toBe(200)
 
-    await prisma.organizationMembership.create({
+    const otherMembership = await prisma.organizationMembership.create({
       data: {
-        id: crypto.randomUUID(),
         organizationId: schoolB.organizationId!,
         userId: manager.user.id,
         memberRole: 'school_principal',
+        RoleAssignments: { create: { roleKey: 'school_principal', source: 'test_fixture' } },
         relationType: 'employee',
         status: 'active',
         joinedAt: new Date(),
       },
+    })
+    await prisma.organizationTeacherProfile.create({
+      data: { id: crypto.randomUUID(), membershipId: otherMembership.id, name: '跨组织测试负责人', status: 'active' },
     })
     const crossOrganization = await request(app)
       .get(`/api/files/by-owner/contest/${contest.id}`)
@@ -152,6 +154,11 @@ describe('file storage security', () => {
       .set('Cookie', `oi_session=${tokenFor(manager)}`)
       .set('x-oi-organization-id', schoolB.organizationId!)
     expect(crossMetadata.status).toBe(404)
+    const crossDownload = await request(app)
+      .get(`/api/files/${privateFile.id}/download`)
+      .set('Cookie', `oi_session=${tokenFor(manager)}`)
+      .set('x-oi-organization-id', schoolB.organizationId!)
+    expect(crossDownload.status).toBe(404)
   })
 
   it('does not let global administrators browse arbitrary user files', async () => {
@@ -168,7 +175,6 @@ describe('file storage security', () => {
     const user = await createTestUser({ organization: { role: 'student' } })
     const file = await prisma.file.create({
       data: {
-        id: crypto.randomUUID(),
         relativePath: 'public/avatars',
         fileName: 'deleted.png',
         originalName: 'deleted.png',
@@ -177,7 +183,7 @@ describe('file storage security', () => {
         isPublic: true,
         accessLevel: 'public',
         ownerType: 'user',
-        ownerId: user.user.id,
+        ownerId: String(user.user.id),
         category: 'avatar',
         status: 'deleted',
         deletedAt: new Date(),

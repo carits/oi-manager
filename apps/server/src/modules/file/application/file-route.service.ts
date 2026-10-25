@@ -69,6 +69,7 @@ async function hasOwnerPermission(user: JwtPayload, ownerType: OwnerType, ownerI
       if (!contest) return false
 
       const resourceOrganizationId = contest.organizationId || contest.Team?.organizationId || null
+      if (resourceOrganizationId !== (user.organizationId ?? null)) return false
 
       const contestAccess = {
         id: contest.id,

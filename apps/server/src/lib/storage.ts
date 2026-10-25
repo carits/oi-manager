@@ -442,6 +442,7 @@ class FileService {
         })
         if (!contest) return false
         const resourceOrganizationId = contest.organizationId || contest.Team?.organizationId || null
+        if (resourceOrganizationId !== (user.organizationId ?? null)) return false
         return canAccessContest(user.userId, {
           id: contest.id,
           teamId: contest.teamId,

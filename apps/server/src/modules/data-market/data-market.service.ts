@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
-import { DataLicenseType, DataProductGrade, DataProductUpdatePolicy, Prisma, type DataEntitlement } from '@prisma/client'
+import { DataLicenseType, DataProductGrade, DataProductUpdatePolicy, Prisma, type DataEntitlement, type TestSetQualityIncident } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { findContestForLicense, listContestIdsForLicenseScopes } from '../contest/contest-query.facade'
@@ -53,7 +53,7 @@ export function automaticPriceCarits(grade: DataProductGrade, license: DataLicen
 function publicSnapshot(snapshot: any) {
   if (!snapshot) return undefined
   return {
-    id: snapshot.id, slot: snapshot.slot, graphHash: snapshot.graphHash, qualityRuleVersion: snapshot.qualityRuleVersion,
+    id: String(snapshot.id), slot: snapshot.slot, graphHash: snapshot.graphHash, qualityRuleVersion: snapshot.qualityRuleVersion,
     correctnessScore: snapshot.correctnessScore, discriminationScore: snapshot.discriminationScore,
     coverageScore: snapshot.coverageScore, diversityScore: snapshot.diversityScore, subtaskQualityScore: snapshot.subtaskQualityScore,
     stabilityScore: snapshot.stabilityScore, overallScore: snapshot.overallScore, confidenceScore: snapshot.confidenceScore,
@@ -62,7 +62,7 @@ function publicSnapshot(snapshot: any) {
   }
 }
 function publicProblem(problem: any) {
-  return problem ? { id: problem.id, platform: problem.platform, problemId: problem.problemId, title: problem.title, sourceProblemId: problem.sourceProblemId } : undefined
+  return problem ? { id: String(problem.id), platform: problem.platform, problemId: problem.problemId, title: problem.title, sourceProblemId: problem.sourceProblemId } : undefined
 }
 function publicQualityCertificate(certificate: any) {
   if (!certificate || typeof certificate !== 'object' || Array.isArray(certificate)) return undefined
@@ -74,20 +74,20 @@ function publicQualityCertificate(certificate: any) {
 }
 function productDto(product: any) {
   return {
-    id: product.id, problemId: product.problemId, slot: product.slot, graphHash: product.graphHash,
-    qualitySnapshotId: product.qualitySnapshotId, grade: product.grade, updatePolicy: product.updatePolicy,
+    id: String(product.id), problemId: String(product.problemId), slot: product.slot, graphHash: product.graphHash,
+    qualitySnapshotId: String(product.qualitySnapshotId), grade: product.grade, updatePolicy: product.updatePolicy,
     status: product.status, includes: product.includes, publishedAt: product.publishedAt, suspendedAt: product.suspendedAt,
     suspensionReason: product.suspensionReason, Problem: publicProblem(product.Problem),
-    Prices: product.Prices?.map((price: any) => ({ id: price.id, licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion })),
+    Prices: product.Prices?.map((price: any) => ({ id: String(price.id), licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion })),
     QualitySnapshot: publicSnapshot(product.QualitySnapshot),
   }
 }
 function purchaseDto(purchase: any): any {
   return {
-    id: purchase.id, dataProductId: purchase.dataProductId, priceId: purchase.priceId,
+    id: String(purchase.id), dataProductId: String(purchase.dataProductId), priceId: String(purchase.priceId),
     buyerOrganizationId: purchase.buyerOrganizationId, contestId: purchase.contestId, licenseType: purchase.licenseType,
-    purchasedGraphHash: purchase.purchasedGraphHash, qualitySnapshotId: purchase.qualitySnapshotId,
-    amountCarits: purchase.amountCarits.toString(), status: purchase.status, caritsTransactionId: purchase.caritsTransactionId,
+    purchasedGraphHash: purchase.purchasedGraphHash, qualitySnapshotId: String(purchase.qualitySnapshotId),
+    amountCarits: purchase.amountCarits.toString(), status: purchase.status, caritsTransactionId: String(purchase.caritsTransactionId),
     qualityCertificateSnapshot: publicQualityCertificate(purchase.qualityCertificateSnapshot), createdAt: purchase.createdAt,
     Product: purchase.Product ? productDto(purchase.Product) : undefined,
     Entitlement: purchase.Entitlement ? entitlementDto(purchase.Entitlement) : undefined,
@@ -95,7 +95,7 @@ function purchaseDto(purchase: any): any {
 }
 function entitlementDto(entitlement: any): any {
   return {
-    id: entitlement.id, purchaseId: entitlement.purchaseId, problemId: entitlement.problemId,
+    id: entitlement.id, purchaseId: String(entitlement.purchaseId), problemId: String(entitlement.problemId),
     buyerOrganizationId: entitlement.buyerOrganizationId, contestId: entitlement.contestId, licenseType: entitlement.licenseType,
     downloadAllowed: entitlement.downloadAllowed, importAllowed: entitlement.importAllowed, updatesUntil: entitlement.updatesUntil,
     revokedAt: entitlement.revokedAt, revokeReason: entitlement.revokeReason, createdAt: entitlement.createdAt,
@@ -314,6 +314,10 @@ export async function upgradeDataEntitlement(user: JwtPayload, id: string, _body
   policyFail(410, 'DATA_ENTITLEMENT_UPGRADE_RETIRED', '双槽模型下授权始终读取当前数据，不再存在版本升级')
 }
 
+function incidentDto(incident: TestSetQualityIncident) {
+  return { ...incident, id: String(incident.id), problemId: String(incident.problemId) }
+}
+
 async function suspendForCriticalIncident(tx: Prisma.TransactionClient, incident: { id: number; problemId: number; slot: 'STABLE' | 'EVOLVING'; affectedGraphHash: string; description: string }) {
   await tx.dataProduct.updateMany({ where: { problemId: incident.problemId, slot: incident.slot, graphHash: incident.affectedGraphHash, status: 'ACTIVE' }, data: { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: incident.description, suspensionIncidentId: incident.id } })
   const affected = await tx.dataEntitlement.findMany({ where: { revokedAt: null, problemId: incident.problemId }, select: { buyerUserId: true } })
@@ -336,12 +340,12 @@ export async function createQualityIncident(user: JwtPayload, body: any) {
     return created
   })
   if (incident.severity === 'CRITICAL') await enqueueQualityAfterIncident(incident.problemId, user.userId)
-  return incident
+  return incidentDto(incident)
 }
 export async function listQualityIncidents(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
   if (!problem || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以读取质量事故')
-  return prisma.testSetQualityIncident.findMany({ where: { problemId }, orderBy: { discoveredAt: 'desc' } })
+  return (await prisma.testSetQualityIncident.findMany({ where: { problemId }, orderBy: { discoveredAt: 'desc' } })).map(incidentDto)
 }
 export async function confirmQualityIncident(user: JwtPayload, id: number) {
   const incident = await prisma.$transaction(async tx => {
@@ -354,7 +358,7 @@ export async function confirmQualityIncident(user: JwtPayload, id: number) {
     return updated
   })
   await enqueueQualityAfterIncident(incident.problemId, user.userId)
-  return incident
+  return incidentDto(incident)
 }
 async function enqueueQualityAfterIncident(problemId: number, userId: number) {
   await import('../problem/problem.quality.service').then(({ enqueueLatestQualityAfterEvidenceChange }) => enqueueLatestQualityAfterEvidenceChange(problemId, userId))
@@ -376,5 +380,5 @@ export async function resolveQualityIncident(user: JwtPayload, id: number, body:
     return tx.testSetQualityIncident.update({ where: { id }, data: { status: 'RESOLVED', resolvedByUserId: user.userId, resolvedAt: new Date(), fixedByGraphHash: fixedByGraphHash || null } })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   await enqueueQualityAfterIncident(result.problemId, user.userId)
-  return result
+  return incidentDto(result)
 }

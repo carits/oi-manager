@@ -214,7 +214,9 @@ Godel 核对失败候选的安装补充模板，确认还多出已退役 CHECK�
 
 校准前最后三项严格签名差异为：`ContestInvitation.updatedAt` 的模板缺少存量已有的 `CURRENT_TIMESTAMP` 默认；`TrainingRoundLifecycle` 的 PAUSED/ENDED 顺序与存量不一致；`Contest_publicId_seq` 初装元数据为 int32、存量为 bigint。Goodall 已仅按存量校准 Schema 默认、枚举顺序和 bootstrap 序列元数据，不改变业务字段类型、题号规则、历史 migration 或签名脚本。序列元数据校准不等于修改 Contest.publicId 字段类型；校准后完整签名对比 PASS，随后已执行获准的正式迁移与同机部署；未改变现有业务字段或历史结果。
 
-两个现有核验库与模板共同保留的 `enforce_data_product_binding_immutable` 引用 `DataProduct.revisionId`，`prevent_quality_job_input_mutation` 引用 `QualityEvaluationJob.revisionId`。它们是本轮不修的存量风险，不是模板多余项，不能借安装同步删除或改写。结构对齐不代表这些业务更新已验收，更不是全面业务验收；后续启用复制质量流程前须另行处理并定向验收。此次线上 `legacy_local` 发布不新启用 quality 功能。
+2026-10-08 的安装核验曾记录两个存量函数引用退役字段：数据商品证书守卫与质量任务输入守卫。质量任务已由追加迁移 `20261009122000_quality_slot_input_guard` 修正；数据商品在质量审计中真实复现严重事故暂停返回 500，新增迁移 `20261026045000_data_product_slot_binding_guard` 改用 `slot`、`graphHash`，不修改冻结的安装补充模板。保留全部既有不可变字段及错误码，不重写历史迁移、已发布 baseline 或原安装证据。
+
+新商品守卫只在已核实的 `oi_manager_quality_20261025/test` 隔离库应用。正式发布前还须完成官方空库安装与实际备份恢复升级的双路径完整签名核验；单库回归与静态基线检查不能替代此要求，也不代表生产完成迁移或开启严格准入。
 
 ## Submission 与 Judge
 
