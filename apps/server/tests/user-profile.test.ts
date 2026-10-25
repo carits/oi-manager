@@ -2,19 +2,18 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createAuthenticatedRequest, createTestApp } from './helpers/testRequest'
 import { generateTokenFromUser } from './helpers/testToken'
 import { createTestUser } from './helpers/testUser'
-import { prisma } from '../src/prisma'
 
 const app = createTestApp()
 
 describe('public user profile contract', () => {
   let viewer: Awaited<ReturnType<typeof createTestUser>>
   let student: Awaited<ReturnType<typeof createTestUser>>
-  let organizationId: string
+  let organizationId: number
 
   beforeEach(async () => {
     viewer = await createTestUser({ organization: { role: 'teacher' } })
     student = await createTestUser({ organization: { role: 'student', organizationId: viewer.organization!.organizationId } })
-    organizationId = (await prisma.school.findUniqueOrThrow({ where: { id: viewer.organization!.organizationId } })).organizationId!
+    organizationId = viewer.organization!.organizationId
   })
 
   it('returns only account profile data in personal context', async () => {
@@ -28,10 +27,12 @@ describe('public user profile contract', () => {
       userType: 'user',
     })
     expect(response.body.data).not.toHaveProperty('school')
+    expect(response.body.data).not.toHaveProperty('name')
+    expect(response.body.data).not.toHaveProperty('profileId')
   })
 
   it('returns the requested organization profile in explicit organization context', async () => {
-    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId })
+    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId: String(organizationId) })
       .get(`/api/users/${student.user.id}/profile?userType=student`)
 
     expect(response.status).toBe(200)
@@ -44,8 +45,27 @@ describe('public user profile contract', () => {
     })
   })
 
+  it('显式组织上下文不泄露其他组织的成员档案', async () => {
+    const remote = await createTestUser({ organization: { role: 'student' } })
+    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), {
+      organizationId: String(organizationId),
+    }).get(`/api/users/${remote.user.id}/profile?userType=student`)
+    expect(response.status).toBe(404)
+    expect(response.body).not.toHaveProperty('data')
+  })
+
+  it('不接受没有有效成员关系的组织上下文', async () => {
+    const remote = await createTestUser({ organization: { role: 'teacher' } })
+    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), {
+      organizationId: String(remote.organization!.organizationId),
+    }).get(`/api/users/${remote.user.id}/profile?userType=teacher`)
+    expect(response.status).toBe(403)
+    expect(response.body.code).toBe('ORGANIZATION_ACCESS_DENIED')
+    expect(response.body).not.toHaveProperty('data')
+  })
+
   it('rejects unsupported profile types at the shared contract boundary', async () => {
-    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId })
+    const response = await createAuthenticatedRequest(app, generateTokenFromUser(viewer.user), { organizationId: String(organizationId) })
       .get(`/api/users/${student.user.id}/profile?userType=principal`)
 
     expect(response.status).toBe(422)

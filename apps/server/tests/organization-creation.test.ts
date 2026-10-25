@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { organizationCreationRouter } from '../src/modules/organization-creation/organization-creation.routes'
 import { getCampus, updateCampus, type OrganizationActor } from '../src/modules/organization/application/organization-member.service'
 import { cleanupOrganizationBrandingDrafts } from '../src/modules/organization/application/organization-branding.service'
+import { OrganizationProfileSummarySchema } from '@oi-manager/contracts'
 import { prisma } from '../src/prisma'
 import { generateTestToken } from './helpers/testToken'
 
@@ -142,10 +143,17 @@ describe('organization creation applications', () => {
     const membership = await prisma.organizationMembership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: application.createdOrganizationId!, userId: applicantId } } })
     const actor: OrganizationActor = { organizationId: String(application.createdOrganizationId), userId: String(applicantId), organizationMembershipId: String(membership.id), capabilities: new Set(['organization.settings']) }
     const campus = await getCampus(actor)
-    expect(campus).toMatchObject({ id: application.createdOrganizationId, name: generic.name, shortName: generic.shortName, schoolType: null, educationSystem: null })
+    expect(campus).toMatchObject({ id: application.createdOrganizationId, name: generic.name, shortName: generic.shortName, organizationType: 'training_institution', profile: { type: 'training_institution', educationFocus: null } })
+    expect(OrganizationProfileSummarySchema.safeParse(campus).success).toBe(true)
+    expect(campus).not.toHaveProperty('schoolType')
+    expect(campus).not.toHaveProperty('educationSystem')
+    expect(await prisma.school.findUnique({ where: { id: application.createdOrganizationId! } })).toBeNull()
     await updateCampus(actor, { name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人' })
     const updated = await getCampus(actor)
-    expect(updated).toMatchObject({ name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人' })
+    expect(updated).toMatchObject({ name: generic.name + ' 新', shortName: '阶段训练', description: '更新后的阶段训练机构说明', region: '北京市/海淀区/中关村', contactPerson: '负责人', organizationType: 'training_institution', profile: { type: 'training_institution', educationFocus: null } })
+    expect(OrganizationProfileSummarySchema.safeParse(updated).success).toBe(true)
+    expect(updated).not.toHaveProperty('schoolType')
+    expect(updated).not.toHaveProperty('educationSystem')
   })
 
   it('approves a generic organization with banner-only branding', async () => {
