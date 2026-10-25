@@ -40,6 +40,8 @@ describe('难度编辑与既有内容隔离', () => {
     expect(panel).toContain('if (!evidence.simplerAlternativeChecked)')
     expect(panel).toContain('标准草案下的初始评定')
     expect(panel).toContain('standard.calibration.disputed')
+    expect(panel).toContain('standard?.calibration.required ?? 50')
+    expect(panel).not.toContain('至少 100 题')
     expect(panel).not.toContain('JSON.stringify(item.')
     expect(panel).not.toContain('publishProblemDifficulty')
     expect(read('./ProblemTagPanel.tsx')).toContain('<ProblemDifficultyPanel key={problemId}')
