@@ -1,0 +1,28 @@
+.page, .form, .picker, .history { display: grid; gap: var(--space-4); min-width: 0; }
+.header, .actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.header { justify-content: space-between; }
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: var(--space-3); min-width: 0; }
+.twoColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); min-width: 0; }
+.band { padding-block: var(--space-4); border-block: 1px solid var(--border); min-width: 0; }
+.band h2, .form h3 { margin: 0; font-size: var(--text-lg); }
+.page p { margin: 0; }
+.error { color: var(--error-text); margin: 0; overflow-wrap: anywhere; }
+.muted { color: var(--text-muted); font-size: var(--text-sm); }
+.longText { white-space: pre-wrap; overflow-wrap: anywhere; }
+.summary { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
+.summary dt { color: var(--text-secondary); }
+.summary dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history { list-style: none; padding: 0; margin: 0; }
+.history > li { display: grid; gap: var(--space-3); padding-block: var(--space-4); border-bottom: 1px solid var(--border); }
+.page summary { cursor: pointer; }
+.page fieldset { border: 1px solid var(--border); padding: var(--space-4); min-width: 0; }
+.picker { gap: var(--space-2); }
+.relation { display: grid; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border); min-width: 0; }
+.tableCell { min-width: 8rem; max-width: 24rem; overflow-wrap: anywhere; }
+.status { display: inline-flex; background: var(--bg-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+@media (max-width: 1180px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .filters, .twoColumns { grid-template-columns: minmax(0, 1fr); }
+  .summary { grid-template-columns: minmax(0, 1fr); }
+  .header { align-items: flex-start; }
+}
