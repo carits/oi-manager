@@ -1,0 +1,27 @@
+import type { PersonalProfileOverview } from '@oi-manager/contracts'
+
+export function profileActivityDays(activity: PersonalProfileOverview['activity'], checkedAt: string) {
+  const counts = new Map(activity.map(day => [day.date, day.submissionCount]))
+  const end = new Date(checkedAt)
+  end.setUTCHours(0, 0, 0, 0)
+  return Array.from({ length: 84 }, (_, index) => {
+    const date = new Date(end)
+    date.setUTCDate(date.getUTCDate() - (83 - index))
+    const key = date.toISOString().slice(0, 10)
+    return { date: key, count: counts.get(key) ?? 0 }
+  })
+}
+
+export function personalContestState(startTime: string, endTime: string, now = Date.now()) {
+  if (now < new Date(startTime).getTime()) return '即将开始'
+  if (now < new Date(endTime).getTime()) return '进行中'
+  return '已结束'
+}
+
+export function personalHomeHref(userId: number | string, globalAdministrator: boolean) {
+  return globalAdministrator ? '/profile/user/' + userId : '/personal'
+}
+
+export function ratingTrackLabel(track: string) {
+  return ({ OI: 'OI', IOI: 'IOI', ACM: 'ACM' } as Record<string, string>)[track] || '赛道待确认'
+}

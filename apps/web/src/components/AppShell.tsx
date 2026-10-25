@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ChevronDown, Link2, LogOut, Menu, PanelLeftClose, ShieldCheck, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { personalHomeHref } from '@/features/user-profile'
+import { isGlobalAdministrator } from '@/lib/capabilities'
 import { useAuth } from '@/features/auth'
 import { roleNames, type NavigationRole } from '@/config/navigation'
 import { migrateLegacySidebarNavigationPreference, setSidebarNavigationOpen } from '@/lib/auth'
@@ -187,7 +189,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
       items[next]?.focus()
     }}>
-      <Link className={styles.menuItem} href={`/profile/user/${user.userId}`} role="menuitem" onClick={() => setShowUserMenu(false)}><UserRound size={17} aria-hidden="true" />个人主页</Link>
+      <Link className={styles.menuItem} href={personalHomeHref(user.userId, isGlobalAdministrator(user.accountRole))} role="menuitem" onClick={() => setShowUserMenu(false)}><UserRound size={17} aria-hidden="true" />个人主页</Link>
       <Link className={styles.menuItem} href={accountPaths.profile} role="menuitem" onClick={() => setShowUserMenu(false)}><UserRound size={17} aria-hidden="true" />个人信息</Link>
       <Link className={styles.menuItem} href={accountPaths.security} role="menuitem" onClick={() => setShowUserMenu(false)}><ShieldCheck size={17} aria-hidden="true" />账号安全</Link>
       <Link className={styles.menuItem} href={accountPaths.binding} role="menuitem" onClick={() => setShowUserMenu(false)}><Link2 size={17} aria-hidden="true" />平台绑定</Link>

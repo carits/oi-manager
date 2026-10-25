@@ -1,9 +1,13 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-24
+last_verified: 2026-10-25
 source_of_truth: apps/web/src/styles/globals.css and UI components
 ---
+
+## 个人主页信息层级
+
+本人首页与成长档案使用同一页面：身份与练习指标 → 学习概览 / 成长记录。首屏只保留一个“开始练习”主操作，资料编辑为次操作；不将邀请、比赛、所有历史图表平铺。默认概览主栏展示学习活动和最近提交，副栏展示安排、邀请及紧凑资源入口；成长记录按赛道和范围选择，不能合并不同 Rating。统计和安排独立加载与局部重试，不用失败数据填零。以内容容器 900px / 600px 降级双栏和指标网格，手机保留两列指标与单列内容。身份头像复用 UserAvatar，色彩与间距沿用语义令牌；不增加装饰性 Hero、嵌套卡片或第二层页面边距。
 
 # 设计系统
 
