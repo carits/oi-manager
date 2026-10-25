@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { prisma } from '../src/prisma'
 import { EVALUATION_LIMITS, EvaluationBudgetError, getEvaluationBudgetOverview, getUserEvaluationCreditOverview, reconcileEvaluationCreditReservations, reserveEvaluationCredits, settleEvaluationCredits, usageCredits } from '../src/modules/problem/problem.evaluation-budget.service'
 import { createTestUser } from './helpers/testUser'
@@ -11,7 +11,7 @@ describe('Candidate evaluation budget', () => {
     await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId, credits: 400 })
     await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId, credits: 400 })
     await settleEvaluationCredits({ taskType: 'candidate', taskId, reserved: 400, actual: 73 })
-    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectId: userId } })
+    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectId: String(userId) } })
     expect(account.reservedCredits).toBe(0)
     expect(account.consumedCredits).toBe(73)
     expect(account.availableCredits).toBe(EVALUATION_LIMITS.normalDailyCredits - 73)
@@ -25,7 +25,7 @@ describe('Candidate evaluation budget', () => {
     expect(overview.today).toEqual({ reserved: 0, consumed: 73 })
     const platformOverview = await getEvaluationBudgetOverview()
     expect(platformOverview.users).toContainEqual(expect.objectContaining({
-      subjectId: userId,
+      subjectId: String(userId),
       username: accountUser.user.username,
     }))
   })
@@ -58,27 +58,60 @@ describe('Candidate evaluation budget', () => {
       .toMatchObject({ status: 'settled', actualCredits: 73 })
   })
 
-  it('derives legacy settlement amounts from the immutable reservation ledger', async () => {
+  it('rejects reserve ledgers without an authoritative reservation without changing accounts', async () => {
     const userId = (await createTestUser()).user.id, taskId = crypto.randomUUID()
     const periodStart = new Date(Date.UTC(2026, 0, 1))
-    const freeAccountId = crypto.randomUUID(), platformAccountId = crypto.randomUUID()
-    await prisma.evaluationCreditAccount.createMany({ data: [
-      { id: freeAccountId, subjectType: 'legacy-user', subjectId: userId, periodStart, limitCredits: 1_000, availableCredits: 600, reservedCredits: 400 },
-      { id: platformAccountId, subjectType: 'legacy-platform', subjectId: crypto.randomUUID(), periodStart, limitCredits: 1_000, availableCredits: 600, reservedCredits: 400 },
-    ] })
+    const freeAccount = await prisma.evaluationCreditAccount.create({ data: {
+      subjectType: 'legacy-user', subjectId: String(userId), periodStart, limitCredits: 1_000, availableCredits: 600, reservedCredits: 400,
+    } })
+    const platformAccount = await prisma.evaluationCreditAccount.create({ data: {
+      subjectType: 'legacy-platform', subjectId: crypto.randomUUID(), periodStart, limitCredits: 1_000, availableCredits: 600, reservedCredits: 400,
+    } })
+    const freeAccountId = freeAccount.id, platformAccountId = platformAccount.id
     await prisma.evaluationCreditLedgerEntry.createMany({ data: [
-      { id: crypto.randomUUID(), accountId: freeAccountId, type: 'reserve', amount: -400, idempotencyKey: `reserve:legacy:${taskId}`, taskType: 'legacy', taskId },
-      { id: crypto.randomUUID(), accountId: platformAccountId, type: 'reserve', amount: -400, idempotencyKey: `reserve-platform:legacy:${taskId}`, taskType: 'legacy', taskId },
+      { accountId: freeAccountId, type: 'reserve', amount: -400, idempotencyKey: `reserve:legacy:${taskId}`, taskType: 'legacy', taskId },
+      { accountId: platformAccountId, type: 'reserve', amount: -400, idempotencyKey: `reserve-platform:legacy:${taskId}`, taskType: 'legacy', taskId },
     ] })
 
-    await expect(settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 399, actual: 73 }))
-      .rejects.toMatchObject({ code: 'EVALUATION_RESERVATION_MISMATCH' })
-    expect(await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: freeAccountId } })).toMatchObject({ availableCredits: 600, reservedCredits: 400, consumedCredits: 0 })
+    const wallet = await prisma.evaluationCreditWallet.create({ data: { userId, availableCredits: 500 } })
+    const ledger = await prisma.evaluationCreditLedgerEntry.findMany({ where: { taskType: 'legacy', taskId }, orderBy: { id: 'asc' } })
+    for (const input of [{ reserved: 399, actual: 73 }, { reserved: 400, actual: 73 }, { reserved: 400, actual: 74 }]) {
+      await expect(settleEvaluationCredits({ taskType: 'legacy', taskId, ...input }))
+        .rejects.toMatchObject({ statusCode: 404, code: 'EVALUATION_RESERVATION_NOT_FOUND' })
+    }
+    expect(await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: freeAccountId } })).toEqual(freeAccount)
+    expect(await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: platformAccountId } })).toEqual(platformAccount)
+    expect(await prisma.evaluationCreditWallet.findUniqueOrThrow({ where: { userId } })).toEqual(wallet)
+    expect(await prisma.evaluationCreditLedgerEntry.findMany({ where: { taskType: 'legacy', taskId }, orderBy: { id: 'asc' } })).toEqual(ledger)
+    expect(await prisma.evaluationCreditReservation.count({ where: { taskType: 'legacy', taskId } })).toBe(0)
+    expect(await prisma.evaluationCreditWalletEntry.count({ where: { walletId: wallet.id } })).toBe(0)
+  })
 
-    await settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 400, actual: 73 })
-    expect(await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: freeAccountId } })).toMatchObject({ availableCredits: 927, reservedCredits: 0, consumedCredits: 73 })
-    await expect(settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 400, actual: 74 }))
-      .rejects.toMatchObject({ code: 'EVALUATION_SETTLEMENT_IDEMPOTENCY_CONFLICT' })
+  it('settles across UTC midnight against the original accounts and remains idempotent', async () => {
+    const userId = (await createTestUser()).user.id, taskId = crypto.randomUUID()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-10-24T23:59:59Z'))
+      await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId, credits: 400 })
+      const original = await prisma.evaluationCreditReservation.findUniqueOrThrow({ where: { taskType_taskId: { taskType: 'candidate', taskId } } })
+      vi.setSystemTime(new Date('2026-10-25T00:00:01Z'))
+      await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId: crypto.randomUUID(), credits: 200 })
+      const nextDay = await prisma.evaluationCreditAccount.findMany({ where: { periodStart: new Date('2026-10-25T00:00:00Z') }, orderBy: { id: 'asc' } })
+      expect(nextDay).toHaveLength(2)
+      await settleEvaluationCredits({ taskType: 'candidate', taskId, reserved: 400, actual: 73 })
+      await settleEvaluationCredits({ taskType: 'candidate', taskId, reserved: 400, actual: 73 })
+      for (const accountId of [original.freeAccountId!, original.platformAccountId]) {
+        const account = await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: accountId } })
+        expect(account).toMatchObject({ periodStart: new Date('2026-10-24T00:00:00Z'), reservedCredits: 0, consumedCredits: 73 })
+        const ledger = await prisma.evaluationCreditLedgerEntry.findMany({ where: { accountId, taskId } })
+        expect(ledger).toHaveLength(2)
+        expect(account.limitCredits + ledger.reduce((sum, row) => sum + row.amount, 0)).toBe(account.availableCredits)
+      }
+      expect(await prisma.evaluationCreditAccount.findMany({ where: { periodStart: new Date('2026-10-25T00:00:00Z') }, orderBy: { id: 'asc' } })).toEqual(nextDay)
+      expect(await prisma.evaluationCreditReservation.findUniqueOrThrow({ where: { id: original.id } })).toMatchObject({ status: 'settled', actualCredits: 73 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('fails closed when a user asks beyond the daily hard limit', async () => {
@@ -89,7 +122,7 @@ describe('Candidate evaluation budget', () => {
     const accountUser = await createTestUser()
     const userId = accountUser.user.id
     await prisma.evaluationCreditWallet.create({ data: {
-      id: crypto.randomUUID(), userId, availableCredits: 5_000,
+      userId, availableCredits: 5_000,
     } })
     const results = await Promise.allSettled(Array.from({ length: 4 }, () =>
       reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId: crypto.randomUUID(), credits: 5_000 })))
@@ -99,7 +132,7 @@ describe('Candidate evaluation budget', () => {
     expect(results.find(result => result.status === 'rejected')).toMatchObject({
       reason: { code: 'EVALUATION_DAILY_USAGE_LIMIT' },
     })
-    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: userId } })
+    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: String(userId) } })
     const platform = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'platform', subjectId: 'global' } })
     const wallet = await prisma.evaluationCreditWallet.findUniqueOrThrow({ where: { userId } })
     expect(account.reservedCredits).toBe(EVALUATION_LIMITS.normalDailyCredits)
@@ -117,12 +150,12 @@ describe('Candidate evaluation budget', () => {
     const userId = (await createTestUser()).user.id
     await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate', taskId: crypto.randomUUID(), credits: 400 })
     await reserveEvaluationCredits({ userId, manager: true, taskType: 'candidate', taskId: crypto.randomUUID(), credits: 20_000 })
-    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: userId } })
+    const account = await prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: String(userId) } })
     expect(account.limitCredits).toBe(EVALUATION_LIMITS.managerDailyCredits)
   })
 
   it('releases an old orphan reservation through the reconciliation worker', async () => {
-    const taskId = crypto.randomUUID(), userId = (await createTestUser()).user.id
+    const taskId = '2147483640', userId = (await createTestUser()).user.id
     await reserveEvaluationCredits({ userId, manager: false, taskType: 'candidate_generation', taskId, credits: 400 })
     await prisma.evaluationCreditReservation.update({ where: { taskType_taskId: { taskType: 'candidate_generation', taskId } }, data: { createdAt: new Date(Date.now() - 11 * 60_000) } })
     expect(await reconcileEvaluationCreditReservations()).toMatchObject({ released: 1, failed: 0 })

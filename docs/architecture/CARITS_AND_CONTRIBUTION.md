@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-09
+last_verified: 2026-10-26
 source_of_truth: apps/server/src/modules/contribution, apps/server/src/modules/carits, apps/server/src/modules/problem/problem.evaluation-budget.service.ts, apps/server/prisma/schema.prisma
 ---
 
@@ -52,6 +52,12 @@ Hack 任务的 `userId` 为数字；不得把同一文本参数直接用于两�
 平台处理视图默认筛选需要人工认定的事件，并与经济记录分视图；认可、拒绝、撤销和奖励重试仍遵循原超级管理员权限。操作结果未知时精确读取原事件，奖励未实际入账不得提示已到账。
 本次不改奖励起点、规则价格、额度、选择算法、账本模型或结算语义，实施与验证进度见
 [题目管理实施记录](../development/PROBLEM_MANAGEMENT_WORKFLOW.md)。
+
+## 贡献证据数字身份
+
+贡献事件的 `evidence.problemId`、候选/演进数据证据响应的 `problemId` 统一使用 PostgreSQL 正整数资源编号；运行时契约不接受字符串、非正数、小数或溢出值。Candidate 本身、幂等键和模型明确声明的文本归档仍保留原类型，不新增旧编号兼容。
+
+审计列表用数字证据关联题目，个人记录、审计详情和证据查询保持同一契约。证据查询继续验证来源类型、候选身份、所属题目和晋升图摘要；无效证据返回业务冲突，不得修改历史事件、候选或生成奖励。平台管理员保持只读，普通贡献者不能读取平台证据。
 
 ## 贡献规则
 
@@ -127,6 +133,7 @@ Hack 任务的 `userId` 为数字；不得把同一文本参数直接用于两�
 数据生成先取得本事务内的真实任务编号，再使用该编号预占；不得使用公共的临时编号，避免不同贡献请求共用预占、终态无法对账。任务创建或预占任一步失败时整体回滚，不改变额度及奖励规则。
 取消、资产失效、配置过期和正常/失败终态也在更新任务状态的事务中同步释放或按实际用量结算。
 这避免了“已预占但无任务”和“任务终态但额度仍锁定”的可见半成品。
+缺少真实预占记录时，结算明确拒绝；即使存在历史预占或结算流水，也不据此补造预占、猜测扣款或改写账户与流水。跨 UTC 午夜仍按预占绑定的原账户结算，重复同用量结算不得重复扣费。
 
 `EvaluationCreditLedgerEntry.amount` 记录对可用额度的变化：预占为负数，结算分录为未使用部分的正数退回。
 因此单个当日账户应保持 `limitCredits + SUM(ledger.amount) = availableCredits`；已结算任务的

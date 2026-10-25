@@ -1,11 +1,15 @@
 import crypto from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
+import { recordPromotedContribution } from '../src/modules/contribution/application/contribution-reward.service'
 import { postCarits } from '../src/modules/carits/application/carits-ledger.service'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
 import { generateTestToken, generateTokenFromUser } from './helpers/testToken'
 import { createTestProblem } from './helpers/problemListHelpers'
+
+let fixtureId = 2_000_000
+function nextFixtureId() { return ++fixtureId }
 
 const app = createTestApp()
 
@@ -21,7 +25,7 @@ describe('contribution economy HTTP permissions', () => {
   })
 
   async function createPendingContribution() {
-    const id = crypto.randomUUID()
+    const id = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
       score: 100, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `http:${id}`,
@@ -47,9 +51,9 @@ describe('contribution economy HTTP permissions', () => {
   })
 
   it('paginates personal and platform contribution records without hiding the pending total', async () => {
-    const acceptedIds: string[] = []
+    const acceptedIds: number[] = []
     for (let index = 0; index < 3; index += 1) {
-      const id = crypto.randomUUID()
+      const id = nextFixtureId()
       acceptedIds.push(id)
       await prisma.contributionEvent.create({ data: {
         id, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
@@ -82,12 +86,12 @@ describe('contribution economy HTTP permissions', () => {
     const now = new Date()
     await prisma.contributionEvent.createMany({ data: [
       {
-        id: crypto.randomUUID(), actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
+        id: nextFixtureId(), actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
         score: 100, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `ranking:${user.user.id}`,
         status: 'accepted', occurredAt: now, acceptedAt: now, evidence: {},
       },
       {
-        id: crypto.randomUUID(), actorUserId: other.user.id, type: 'hack_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
+        id: nextFixtureId(), actorUserId: other.user.id, type: 'hack_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
         score: 150, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `ranking:${other.user.id}`,
         status: 'accepted', occurredAt: now, acceptedAt: now, evidence: {},
       },
@@ -113,17 +117,14 @@ describe('contribution economy HTTP permissions', () => {
       id: candidateId, problemId: problem.id, source: 'hack', targetRole: 'hack_gate', status: 'PROMOTED',
       evaluationStage: 'completed', inputSha256: '1'.repeat(64), outputSha256: '2'.repeat(64),
       inputSize: 4, outputSize: 2, inputFileName: 'hack.in', outputFileName: 'hack.out',
-      createdBy: user.user.id, promotedGraphHash, promotedAt: new Date(),
+      createdBy: String(user.user.id), promotedGraphHash, promotedAt: new Date(),
     } })
-    const contributionId = crypto.randomUUID()
-    await prisma.contributionEvent.create({ data: {
-      id: contributionId, actorUserId: user.user.id, type: 'hack_promoted', sourceType: 'testcase_candidate', sourceId: candidateId,
-      score: 150, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `evidence:${contributionId}`,
-      status: 'accepted', occurredAt: new Date(), acceptedAt: new Date(), evidence: {
-        problemId: problem.id, candidateId, promotedGraphHash,
-        candidateSource: 'hack', selectionMode: 'auto', rewardCarits: '30', organizationRewardCarits: '0',
-      },
-    } })
+    const event = await prisma.$transaction(tx => recordPromotedContribution(tx, {
+      candidateId, promotedGraphHash, selectionMode: 'auto',
+    }))
+    expect(event).not.toBeNull()
+    const contributionId = event!.id
+    expect(event!.evidence).toMatchObject({ problemId: problem.id, candidateId, promotedGraphHash })
     const platformClient = createAuthenticatedRequest(app, generateTokenFromUser(platformAdmin.user))
     const userClient = createAuthenticatedRequest(app, generateTokenFromUser(user.user))
 
@@ -135,9 +136,60 @@ describe('contribution economy HTTP permissions', () => {
       problemId: problem.id, slot: 'EVOLVING', mode: 'acm', source: 'hack', judgeConfig: '{"mode":"acm","cases":[]}',
       judgeConfigHash: 'a'.repeat(64), graphHash: promotedGraphHash, materializedPath: 'slots/evolving', fencingToken: 1,
     } })
+    const personal = await userClient.get('/api/contributions/me/events')
+    expect(personal.status).toBe(200)
+    expect(personal.body.data.items).toContainEqual(expect.objectContaining({
+      id: contributionId, sourceId: candidateId,
+    }))
+    expect(personal.body.data.items.find((item: { id: number }) => item.id === contributionId)).not.toHaveProperty('evidence')
+    const audit = await platformClient.get('/api/platform/contributions')
+    expect(audit.status).toBe(200)
+    expect(audit.body.data.items).toContainEqual(expect.objectContaining({
+      id: contributionId, problem: expect.objectContaining({ id: problem.id, title: problem.title }),
+    }))
+    const detail = await platformClient.get('/api/platform/contributions/' + contributionId)
+    expect(detail.status).toBe(200)
+    expect(detail.body.data).toMatchObject({ id: contributionId, evidence: { problemId: problem.id } })
     const evolving = await platformClient.get('/api/platform/contributions/' + contributionId + '/evidence?kind=evolving')
     expect(evolving.status).toBe(200)
     expect(evolving.body.data).toMatchObject({ kind: 'evolving', problemId: problem.id, graphHash: promotedGraphHash, isCurrent: true })
+  })
+
+  it('rejects malformed numeric identities and mismatched immutable evidence without mutating facts', async () => {
+    const problem = await createTestProblem({ ownerId: user.user.id })
+    const otherProblem = await createTestProblem({ ownerId: user.user.id })
+    const candidateId = crypto.randomUUID(), promotedGraphHash = 'b'.repeat(64)
+    await prisma.testcaseCandidate.create({ data: {
+      id: candidateId, problemId: problem.id, source: 'hack', targetRole: 'hack_gate', status: 'PROMOTED',
+      evaluationStage: 'completed', inputSha256: '1'.repeat(64), outputSha256: '2'.repeat(64),
+      inputSize: 4, outputSize: 2, inputFileName: 'hack.in', outputFileName: 'hack.out',
+      createdBy: String(user.user.id), promotedGraphHash, promotedAt: new Date(),
+    } })
+    const platformClient = createAuthenticatedRequest(app, generateTokenFromUser(platformAdmin.user))
+    const variants = [
+      { problemId: String(problem.id), promotedGraphHash },
+      { problemId: 0, promotedGraphHash },
+      { problemId: 1.5, promotedGraphHash },
+      { problemId: 2_147_483_648, promotedGraphHash },
+      { problemId: otherProblem.id, promotedGraphHash },
+      { problemId: problem.id, promotedGraphHash: 'c'.repeat(64) },
+    ]
+    const originalCandidate = await prisma.testcaseCandidate.findUniqueOrThrow({ where: { id: candidateId } })
+    for (const evidence of variants) {
+      const event = await prisma.contributionEvent.create({ data: {
+        actorUserId: user.user.id, type: 'hack_promoted', sourceType: 'testcase_candidate', sourceId: candidateId,
+        score: 150, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: crypto.randomUUID(),
+        status: 'pending', occurredAt: new Date(), evidence: { ...evidence, candidateId },
+      } })
+      for (const kind of ['candidate', 'evolving']) {
+        const response = await platformClient.get('/api/platform/contributions/' + event.id + '/evidence?kind=' + kind)
+        expect(response.status).toBe(409)
+        expect(response.body.code).toBe('CONTRIBUTION_EVIDENCE_INVALID')
+      }
+      expect(await prisma.contributionEvent.findUniqueOrThrow({ where: { id: event.id } })).toEqual(event)
+      expect(await prisma.contributionRewardDelivery.count({ where: { contributionId: event.id } })).toBe(0)
+    }
+    expect(await prisma.testcaseCandidate.findUniqueOrThrow({ where: { id: candidateId } })).toEqual(originalCandidate)
   })
 
   it('uses the authenticated user for purchases and preserves HTTP idempotency', async () => {
@@ -160,12 +212,12 @@ describe('contribution economy HTTP permissions', () => {
   })
 
   it('allows only a super administrator to retry a failed reward delivery', async () => {
-    const contributionId = crypto.randomUUID()
+    const contributionId = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id: contributionId, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
       score: 100, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `retry:${contributionId}`,
       status: 'accepted', occurredAt: new Date(), acceptedAt: new Date(), evidence: { candidateSource: 'direct_data' },
-      RewardDelivery: { create: { id: crypto.randomUUID(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n, status: 'failed', attemptCount: 5 } },
+      RewardDelivery: { create: { id: nextFixtureId(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n, status: 'failed', attemptCount: 5 } },
     } })
     const platformClient = createAuthenticatedRequest(app, generateTokenFromUser(platformAdmin.user))
     const superClient = createAuthenticatedRequest(app, generateTokenFromUser(superAdmin.user))
@@ -196,7 +248,7 @@ describe('contribution economy HTTP permissions', () => {
     const principal = await prisma.user.findUniqueOrThrow({ where: { id: fixture.principal.userId } })
     const client = createAuthenticatedRequest(app, generateTestToken({
       userId: principal.id, username: principal.username, accountRole: 'user',
-    }))
+    }), { organizationId: String(fixture.school.organizationId!) })
     expect((await client.get(`/api/carits/organizations/${fixture.school.organizationId}`)).status).toBe(200)
     await prisma.school.update({ where: { id: fixture.school.id }, data: { directoryStatus: 'legacy', nameKey: null } })
     expect((await client.get(`/api/carits/organizations/${fixture.school.organizationId}`)).status).toBe(403)

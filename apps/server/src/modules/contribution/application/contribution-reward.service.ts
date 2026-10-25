@@ -345,12 +345,12 @@ export async function listContributionAudit(
   ])
   const problemIds = [...new Set(items.flatMap(item => {
     const evidence = item.evidence && typeof item.evidence === 'object' && !Array.isArray(item.evidence) ? item.evidence as Record<string, unknown> : {}
-    return typeof evidence.problemId === 'string' && Number.isInteger(Number(evidence.problemId)) ? [Number(evidence.problemId)] : []
+    return typeof evidence.problemId === 'number' && Number.isInteger(evidence.problemId) && evidence.problemId > 0 && evidence.problemId <= 2_147_483_647 ? [evidence.problemId] : []
   }))]
   const problems = await prisma.problem.findMany({ where: { id: { in: problemIds }, libraryScope: 'platform', libraryKey: 'platform' }, select: { id: true, title: true, platform: true, problemId: true } })
   return {
     items: items.map(item => ({
-      problem: problems.find(problem => problem.id === Number((item.evidence as Record<string, unknown> | null)?.problemId)) || null,
+      problem: problems.find(problem => problem.id === (item.evidence as Record<string, unknown> | null)?.problemId) || null,
       reviewReason: item.status === 'pending' ? 'manual_promotion' as const : item.RewardDelivery?.status === 'failed' ? 'reward_failed' as const : item.RewardDelivery?.status === 'deferred_budget' ? 'reward_deferred' as const : item.status === 'accepted' && !item.RewardDelivery ? 'reward_missing' as const : 'none' as const,
       ...item,
       RewardDelivery: item.RewardDelivery
@@ -378,13 +378,14 @@ export async function getContributionEvidence(contributionId: number, kind: stri
   const evidence = event.evidence && typeof event.evidence === 'object' && !Array.isArray(event.evidence)
     ? event.evidence as Record<string, unknown>
     : null
-  const problemId = typeof evidence?.problemId === 'string' ? evidence.problemId : ''
+  const problemId = typeof evidence?.problemId === 'number' && Number.isInteger(evidence.problemId)
+    && evidence.problemId > 0 && evidence.problemId <= 2_147_483_647 ? evidence.problemId : null
   const candidateId = typeof evidence?.candidateId === 'string' ? evidence.candidateId : ''
   const graphHash = typeof evidence?.promotedGraphHash === 'string' ? evidence.promotedGraphHash : ''
   if (!problemId || !candidateId || !graphHash || event.sourceType !== 'testcase_candidate' || event.sourceId !== candidateId) {
     throw new ContributionRewardError(409, 'CONTRIBUTION_EVIDENCE_INVALID', '贡献事件缺少可信的 Candidate 证据')
   }
-  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId: Number(problemId) } })
+  const candidate = await prisma.testcaseCandidate.findFirst({ where: { id: candidateId, problemId } })
   if (!candidate || candidate.promotedGraphHash !== graphHash) {
     throw new ContributionRewardError(409, 'CONTRIBUTION_EVIDENCE_INVALID', 'Candidate 与 Evolving 数据哈希证据不一致')
   }
@@ -392,7 +393,7 @@ export async function getContributionEvidence(contributionId: number, kind: stri
     return { kind, problemId, candidate: serializeContributionEvidence(candidate) }
   }
   const current = await prisma.problemTestSetSlot.findUnique({
-    where: { problemId_slot: { problemId: Number(problemId), slot: 'EVOLVING' } },
+    where: { problemId_slot: { problemId, slot: 'EVOLVING' } },
     select: { graphHash: true, fencingToken: true, updatedAt: true },
   })
   return {

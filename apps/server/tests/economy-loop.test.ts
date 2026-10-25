@@ -9,7 +9,10 @@ import { acceptContribution, processContributionRewardDeliveries, recordPromoted
 import { dayStart, reserveEvaluationCredits, settleEvaluationCredits } from '../src/modules/problem/problem.evaluation-budget.service'
 import { createTestProblem } from './helpers/problemListHelpers'
 
-async function rewardUser(userId: string, amount = 100n, key = crypto.randomUUID()) {
+let fixtureId = 2_000_000
+function nextFixtureId() { return ++fixtureId }
+
+async function rewardUser(userId: number, amount = 100n, key = crypto.randomUUID()) {
   return postCarits({
     type: 'test_reward', idempotencyKey: `test-reward:${key}`,
     entries: [
@@ -69,7 +72,7 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
     ])
     const idempotencyKey = `draft-replay:${crypto.randomUUID()}`
     const transaction = await prisma.caritsTransaction.create({ data: {
-      id: crypto.randomUUID(), type: 'draft_replay_test', status: 'draft', idempotencyKey,
+      id: nextFixtureId(), type: 'draft_replay_test', status: 'draft', idempotencyKey,
     } })
     await prisma.caritsLedgerEntry.createMany({ data: [
       { id: crypto.randomUUID(), transactionId: transaction.id, accountId: systemAccount.id, amount: -1n, balanceAfter: systemAccount.balance - 1n },
@@ -97,7 +100,7 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
     await settleEvaluationCredits({ taskType: 'candidate', taskId, reserved: 12_000, actual: 10_500 })
     const [wallet, free, platform] = await Promise.all([
       prisma.evaluationCreditWallet.findUniqueOrThrow({ where: { userId: user.user.id } }),
-      prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: user.user.id } }),
+      prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'user', subjectId: String(user.user.id) } }),
       prisma.evaluationCreditAccount.findFirstOrThrow({ where: { subjectType: 'platform', subjectId: 'global' } }),
     ])
     expect(wallet.availableCredits).toBe(4_500)
@@ -109,38 +112,46 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
     expect(platform.consumedCredits).toBe(10_500)
   })
 
-  it('recognizes the pre-reservation ledger settlement representation without double settling', async () => {
+  it('rejects historical settlement ledgers without a reservation and preserves all balances', async () => {
     const user = await createTestUser()
     const periodStart = dayStart()
     const taskId = crypto.randomUUID()
     const account = await prisma.evaluationCreditAccount.create({ data: {
-      id: crypto.randomUUID(), subjectType: 'user', subjectId: user.user.id,
+      id: nextFixtureId(), subjectType: 'user', subjectId: String(user.user.id),
       periodStart, limitCredits: 1_000, availableCredits: 927,
       reservedCredits: 0, consumedCredits: 73,
     } })
     await prisma.evaluationCreditLedgerEntry.create({ data: {
-      id: crypto.randomUUID(), accountId: account.id, type: 'reserve', amount: -400,
+      id: nextFixtureId(), accountId: account.id, type: 'reserve', amount: -400,
       idempotencyKey: `reserve:legacy:${taskId}`, taskType: 'legacy', taskId,
     } })
-    const settled = await prisma.evaluationCreditLedgerEntry.create({ data: {
-      id: crypto.randomUUID(), accountId: account.id, type: 'settle', amount: -73,
+    await prisma.evaluationCreditLedgerEntry.create({ data: {
+      id: nextFixtureId(), accountId: account.id, type: 'settle', amount: -73,
       idempotencyKey: `settle:legacy:${taskId}`, taskType: 'legacy', taskId,
     } })
 
-    expect(await settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 400, actual: 73 })).toMatchObject({ id: settled.id })
-    await expect(settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 400, actual: 74 }))
-      .rejects.toMatchObject({ code: 'EVALUATION_SETTLEMENT_IDEMPOTENCY_CONFLICT' })
+    const wallet = await prisma.evaluationCreditWallet.create({ data: { userId: user.user.id, availableCredits: 500 } })
+    const ledger = await prisma.evaluationCreditLedgerEntry.findMany({ where: { taskType: 'legacy', taskId }, orderBy: { id: 'asc' } })
+    for (const actual of [73, 74]) {
+      await expect(settleEvaluationCredits({ taskType: 'legacy', taskId, reserved: 400, actual }))
+        .rejects.toMatchObject({ statusCode: 404, code: 'EVALUATION_RESERVATION_NOT_FOUND' })
+    }
+    expect(await prisma.evaluationCreditAccount.findUniqueOrThrow({ where: { id: account.id } })).toEqual(account)
+    expect(await prisma.evaluationCreditWallet.findUniqueOrThrow({ where: { userId: user.user.id } })).toEqual(wallet)
+    expect(await prisma.evaluationCreditLedgerEntry.findMany({ where: { taskType: 'legacy', taskId }, orderBy: { id: 'asc' } })).toEqual(ledger)
+    expect(await prisma.evaluationCreditReservation.count({ where: { taskType: 'legacy', taskId } })).toBe(0)
+    expect(await prisma.evaluationCreditWalletEntry.count({ where: { walletId: wallet.id } })).toBe(0)
   })
 
   it('delivers a contribution reward once and reverses it without rewriting history', async () => {
     const user = await createTestUser()
     const administrator = await createTestUser({ accountRole: 'super_admin' })
-    const contributionId = crypto.randomUUID()
+    const contributionId = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id: contributionId, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
       score: 100, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `test-contribution:${contributionId}`,
       status: 'accepted', occurredAt: new Date(), acceptedAt: new Date(), evidence: { candidateSource: 'direct_data' },
-      RewardDelivery: { create: { id: crypto.randomUUID(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n } },
+      RewardDelivery: { create: { id: nextFixtureId(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n } },
     } })
     const previousRewardMode = process.env.CONTRIBUTION_REWARD_MODE
     process.env.CONTRIBUTION_REWARD_MODE = 'enabled'
@@ -209,7 +220,7 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
     } })).rejects.toThrow()
     await expect(prisma.caritsTransaction.update({ where: { id: transaction.id }, data: { metadata: { tampered: true } } })).rejects.toThrow()
 
-    const unbalancedId = crypto.randomUUID()
+    const unbalancedId = nextFixtureId()
     await prisma.caritsTransaction.create({ data: {
       id: unbalancedId,
       type: 'invalid_test_transaction',
@@ -230,12 +241,12 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
   it('keeps Evaluation Credit daily ledgers immutable at the database boundary', async () => {
     const user = await createTestUser()
     const account = await prisma.evaluationCreditAccount.create({ data: {
-      id: crypto.randomUUID(), subjectType: 'user', subjectId: user.user.id,
+      id: nextFixtureId(), subjectType: 'user', subjectId: String(user.user.id),
       periodStart: dayStart(), limitCredits: 1_000, availableCredits: 900,
       reservedCredits: 100,
     } })
     const entry = await prisma.evaluationCreditLedgerEntry.create({ data: {
-      id: crypto.randomUUID(), accountId: account.id, type: 'reserve', amount: -100,
+      id: nextFixtureId(), accountId: account.id, type: 'reserve', amount: -100,
       idempotencyKey: `immutable:${crypto.randomUUID()}`, taskType: 'immutability_test', taskId: crypto.randomUUID(),
     } })
     await expect(prisma.evaluationCreditLedgerEntry.update({ where: { id: entry.id }, data: { amount: -99 } })).rejects.toThrow()
@@ -245,12 +256,12 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
   it('defers rewards beyond the per-user UTC daily cap without losing deliveries', async () => {
     const user = await createTestUser()
     for (let index = 0; index < 11; index += 1) {
-      const contributionId = crypto.randomUUID()
+      const contributionId = nextFixtureId()
       await prisma.contributionEvent.create({ data: {
         id: contributionId, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
         score: 100, ruleCode: 'canonical', ruleVersion: 1, dedupeKey: `reward-cap:${contributionId}`,
         status: 'accepted', occurredAt: new Date(), acceptedAt: new Date(), evidence: { candidateSource: 'direct_data' },
-        RewardDelivery: { create: { id: crypto.randomUUID(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n } },
+        RewardDelivery: { create: { id: nextFixtureId(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n } },
       } })
     }
     const previousRewardMode = process.env.CONTRIBUTION_REWARD_MODE
@@ -281,7 +292,7 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
   it('allows only one concurrent decision for a pending emergency contribution', async () => {
     const user = await createTestUser()
     const administrator = await createTestUser({ accountRole: 'super_admin' })
-    const contributionId = crypto.randomUUID()
+    const contributionId = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id: contributionId, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(),
       score: 100, ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `test-pending:${contributionId}`,
@@ -292,7 +303,7 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
     const outcomes = await Promise.allSettled(Array.from({ length: 20 }, () => acceptContribution(administrator.user.id, contributionId)))
     expect(outcomes.filter(item => item.status === 'fulfilled')).toHaveLength(1)
     expect(await prisma.contributionRewardDelivery.findUnique({ where: { contributionId } })).toMatchObject({ userCarits: 17n, organizationCarits: 0n })
-    expect(await prisma.platformAuditLog.count({ where: { action: 'contribution_accepted', targetId: contributionId } })).toBe(1)
+    expect(await prisma.platformAuditLog.count({ where: { action: 'contribution_accepted', targetId: String(contributionId) } })).toBe(1)
   })
 
   it('reuses the candidate contribution fact and its frozen reward snapshot on promotion replay', async () => {
@@ -304,9 +315,9 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
       id: candidateId, problemId: problem.id, source: 'direct_data', targetRole: 'official', status: 'PROMOTED',
       evaluationStage: 'promoted', inputSha256: '3'.repeat(64), outputSha256: '4'.repeat(64),
       inputSize: 4, outputSize: 2, inputFileName: 'candidate.in', outputFileName: 'candidate.out',
-      createdBy: user.user.id, promotedGraphHash, promotedAt: new Date(),
+      createdBy: String(user.user.id), promotedGraphHash, promotedAt: new Date(),
     } })
-    const eventId = crypto.randomUUID()
+    const eventId = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id: eventId, actorUserId: user.user.id, type: 'candidate_promoted',
       sourceType: 'testcase_candidate', sourceId: candidateId, score: 100,
@@ -331,11 +342,11 @@ describe('Contribution, Carits and Evaluation Credits loop', () => {
 
   it('lets a super administrator requeue a persistently failed reward', async () => {
     const user = await createTestUser(), administrator = await createTestUser({ accountRole: 'super_admin' })
-    const contributionId = crypto.randomUUID()
+    const contributionId = nextFixtureId()
     await prisma.contributionEvent.create({ data: {
       id: contributionId, actorUserId: user.user.id, type: 'candidate_promoted', sourceType: 'testcase_candidate', sourceId: crypto.randomUUID(), score: 100,
       ruleCode: 'canonical_testcase_promoted', ruleVersion: 1, dedupeKey: `failed-reward:${contributionId}`, status: 'accepted', occurredAt: new Date(), acceptedAt: new Date(), evidence: { candidateSource: 'direct_data' },
-      RewardDelivery: { create: { id: crypto.randomUUID(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n, status: 'failed', attemptCount: 5, errorMessage: 'database unavailable' } },
+      RewardDelivery: { create: { id: nextFixtureId(), policyCode: 'canonical_testcase_promoted', policyVersion: 1, userCarits: 20n, status: 'failed', attemptCount: 5, errorMessage: 'database unavailable' } },
     } })
     expect(await retryContributionReward(administrator.user.id, contributionId)).toEqual({ retried: true })
     expect(await prisma.contributionRewardDelivery.findUniqueOrThrow({ where: { contributionId } })).toMatchObject({ status: 'pending', attemptCount: 0, errorMessage: null })

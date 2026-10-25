@@ -20,7 +20,7 @@ export const ContributionEventSchema = z.object({
   revokedAt: NullableDateSchema.optional(), revokeReason: z.string().nullable().optional(),
   ruleCode: z.string().optional(), ruleVersion: z.number().int().optional(),
   evidence: z.object({
-    problemId: z.string().optional(),
+    problemId: z.number().int().positive().max(2_147_483_647).optional(),
     candidateId: z.string().optional(),
     promotedGraphHash: z.string().optional(),
     candidateSource: z.string().optional(),
@@ -63,8 +63,8 @@ const ReasonBodySchema = z.object({ reason: z.string().trim().min(10).max(2000) 
 const AuditQuerySchema = PaginationQuerySchema.extend({ status: z.enum(['attention', 'reward_attention', 'pending', 'accepted', 'rejected', 'revoked']).optional() })
 const EvidenceQuerySchema = z.object({ kind: z.enum(['candidate', 'evolving']) })
 const EvidenceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('candidate'), problemId: z.string(), candidate: z.object({ id: z.string() }).passthrough() }),
-  z.object({ kind: z.literal('evolving'), problemId: z.string(), graphHash: z.string(), isCurrent: z.boolean(), current: z.object({ graphHash: z.string(), fencingToken: z.number().int(), updatedAt: DateTimeWireSchema }).nullable() }),
+  z.object({ kind: z.literal('candidate'), problemId: z.number().int().positive().max(2_147_483_647), candidate: z.object({ id: z.string() }).passthrough() }),
+  z.object({ kind: z.literal('evolving'), problemId: z.number().int().positive().max(2_147_483_647), graphHash: z.string(), isCurrent: z.boolean(), current: z.object({ graphHash: z.string(), fencingToken: z.number().int(), updatedAt: DateTimeWireSchema }).nullable() }),
 ])
 export type ContributionEvidence = z.infer<typeof EvidenceSchema>
 
