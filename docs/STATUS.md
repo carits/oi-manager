@@ -1,11 +1,19 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-25
+last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
 ## 2026-10-25 BOE 统一题目难度发布
+## 2026-10-26 BOE 质量审计与字段名称修复发布
+
+- 当前应用运行源码为 `26805b191659af2fc4312d17262c0c3eaea2784b`，包含质量审计已提交批次 `6a962a92` 与字段标签修复 `75e87a40`，已推送 main 并由 `pnpm deploy:production` 发布到 `http://120.48.150.34`；回执 `/var/lib/oi-manager-runtime/deployments/20261026002806.json`，API 活动槽3303，Web BUILD_ID `a3Kg2L6wo_2XvLnF1qLk1`。后续文档提交不改变运行源码身份。
+- 新备份恢复升级与空库安装结构一致，均有218张表；恢复库保留20279个用户，结构签名 `53d6bfc5c53a4fbe38fc239eb5e1e513b33fb308cbdb9564f8383051e9ce18b2`。正式应用难度依据失效守卫迁移；发布备份 `oi_manager_20261026_002807.dump` 与旧制品保留，未清理业务数据。
+- Server/Web 生产构建、工作树依赖检查及文档门禁通过；合并候选相关8项Web与5项控件规则测试通过。API、Web、Worker、Executor均从新发布目录运行，API及Web代理readiness正常。
+- 正式登录后只读打开已有题目的个人题解区，确认上传PDF字段名称；1440×900、800×900、390×900均无页面横向溢出及未处理异常。未上传、保存或修改正式业务内容。详细范围与未完成风险见[字段修复记录](archive/history/development/UI_AUDIT_LABELS_20261026.md)。
+- 本次不宣称全面审计已清零；生成报告仍有181项静态发现。难度标准保持草案，人工校准未完成，学习闭环后续工作不因本次发布自动视为通过。
+
 
 - 当前应用运行源码为 `3756163b8dd9c36c96b2d9ab449bb58e2b16f84d`，已合并推送main并由 `pnpm deploy:production` 发布至 `120.48.150.34`；回执 `/var/lib/oi-manager-runtime/deployments/20261025203811.json`，API活动槽3302，Web BUILD_ID `wcpVoJKmlVjKR8uCfT_m2`。后续仅更新交付文档的提交不改变运行源码身份。
 - 空库与备份恢复迁移演练通过；正式难度迁移已应用，发布备份 `oi_manager_20261025_203813.dump` 保留。API、Web、Worker、Executor运行身份一致且健康，不重新评测历史提交。
