@@ -43,6 +43,23 @@ export function isProblemContributorPresetAllowed(preset: string, capability: Pr
   return presetAllows(preset, capability)
 }
 
+export function isProblemContributorGrantUsable(grant: {
+  problemId: number
+  status: string
+  expiresAt: Date | null
+}, requestedProblemId: number, now = new Date()) {
+  return grant.problemId === requestedProblemId
+    && grant.status === 'active'
+    && (grant.expiresAt === null || grant.expiresAt > now)
+}
+
+export function isOwnedProblemProgram(program: {
+  problemId: number
+  createdBy: string
+}, requestedProblemId: number, userId: number) {
+  return program.problemId === requestedProblemId && String(program.createdBy) === String(userId)
+}
+
 function visibleProblem(user: JwtPayload, problem: {
   id: number
   libraryScope: string
@@ -82,7 +99,9 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
 export async function requireProblemCapability(user: JwtPayload, problemId: string, capability: ProblemContributorCapability) {
   const context = await resolveProblemContributorAccess(user, problemId)
   if (context.manager) return context
-  if (context.grant && presetAllows(context.grant.preset, capability)) {
+  if (context.grant
+    && isProblemContributorGrantUsable(context.grant, context.problem.id)
+    && presetAllows(context.grant.preset, capability)) {
     if (context.grant.attributionOrganizationId) {
       const membership = await prisma.organizationMembership.findFirst({
         where: { organizationId: context.grant.attributionOrganizationId, userId: user.userId, status: 'active' },

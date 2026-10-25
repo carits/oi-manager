@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { validateAndCompileSpec, ValidatorSpecError } from '../src/modules/problem/problem.validator-spec.service'
 import { compileJudgeProgram, verificationDependencyKinds } from '../src/modules/problem/problem.judge-program.service'
-import { isProblemContributorPresetAllowed } from '../src/modules/problem/problem-contributor-access'
+import {
+  isProblemContributorGrantUsable,
+  isProblemContributorPresetAllowed,
+  isOwnedProblemProgram,
+} from '../src/modules/problem/problem-contributor-access'
+import { activatedProgramContributionDedupeKey } from '../src/modules/contribution/application/contribution-reward.service'
 
 describe('Validator DSL compiler', () => {
   it('compiles bounded arrays, EOF and declarative assertions', async () => {
@@ -53,5 +58,22 @@ describe('problem contributor capability matrix', () => {
     expect(isProblemContributorPresetAllowed('asset_contributor', 'program.draft.create')).toBe(true)
     expect(isProblemContributorPresetAllowed('asset_contributor', 'program.activate')).toBe(false)
     expect(isProblemContributorPresetAllowed('asset_contributor', 'candidate.manage')).toBe(false)
+  })
+})
+
+describe('problem contributor negative boundaries', () => {
+  it('rejects cross-problem, revoked, expired and cross-owner operations', () => {
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    expect(isProblemContributorGrantUsable({ problemId: 10, status: 'active', expiresAt: null }, 11, now)).toBe(false)
+    expect(isProblemContributorGrantUsable({ problemId: 10, status: 'revoked', expiresAt: null }, 10, now)).toBe(false)
+    expect(isProblemContributorGrantUsable({ problemId: 10, status: 'active', expiresAt: new Date('2025-12-31T23:59:59.000Z') }, 10, now)).toBe(false)
+    expect(isOwnedProblemProgram({ problemId: 10, createdBy: '7' }, 10, 8)).toBe(false)
+    expect(isOwnedProblemProgram({ problemId: 10, createdBy: '7' }, 11, 7)).toBe(false)
+  })
+
+  it('uses a stable activation dedupe key tied to the version', () => {
+    expect(activatedProgramContributionDedupeKey(42)).toBe('program-version:42:activated')
+    expect(activatedProgramContributionDedupeKey(42)).toBe(activatedProgramContributionDedupeKey(42))
+    expect(activatedProgramContributionDedupeKey(43)).not.toBe(activatedProgramContributionDedupeKey(42))
   })
 })

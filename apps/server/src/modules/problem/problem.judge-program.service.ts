@@ -12,7 +12,7 @@ import {
 import { prisma } from '../../prisma'
 import { logger } from '../../lib/logger'
 import { canModifyProblem } from './problem.access'
-import { ProblemContributorAccessError, requireProblemCapability } from './problem-contributor-access'
+import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
 import { validateHackCppSource } from './problem.hack.service'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
@@ -43,8 +43,8 @@ export async function requireProgramCapability(user: JwtPayload, problemId: stri
 async function requireProgramOwner(user: JwtPayload, problemId: string, programId: number) {
   const context = await requireProgramAction(user, problemId, 'program.version.create')
   if (context.manager) return context
-  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: programId, problemId: context.problem.id }, select: { createdBy: true } })
-  if (!program || String(program.createdBy) !== String(user.userId)) throw new JudgeProgramError(403, 'PROGRAM_OWNER_REQUIRED', '只能操作自己创建的评测程序')
+  const program = await prisma.problemJudgeProgram.findFirst({ where: { id: programId, problemId: context.problem.id }, select: { problemId: true, createdBy: true } })
+  if (!program || !isOwnedProblemProgram(program, context.problem.id, user.userId)) throw new JudgeProgramError(403, 'PROGRAM_OWNER_REQUIRED', '只能操作自己创建的评测程序')
   return context
 }
 

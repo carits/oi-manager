@@ -9,6 +9,10 @@ const POLICY_VERSION = 1
 const USER_DAILY_REWARD_CAP = 200n
 const PLATFORM_DAILY_REWARD_CAP = 5_000n
 
+export function activatedProgramContributionDedupeKey(versionId: number) {
+  return 'program-version:' + versionId + ':activated'
+}
+
 export class ContributionRewardError extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message) }
 }
@@ -131,7 +135,8 @@ export async function recordActivatedProgramContribution(tx: Prisma.TransactionC
   const review = await tx.problemJudgeProgramReview.findUnique({ where: { versionId: version.id } })
   if (!review || review.status !== 'approved' || review.requestedBy !== actor.id) return null
   const rewardCarits = 20n
-  const dedupeKey = `program-version:${version.id}:activated`
+  const activatedAt = input.activatedAt || new Date()
+  const dedupeKey = activatedProgramContributionDedupeKey(version.id)
   const event = await tx.contributionEvent.upsert({
     where: { dedupeKey },
     update: {},
@@ -145,8 +150,8 @@ export async function recordActivatedProgramContribution(tx: Prisma.TransactionC
       ruleVersion: POLICY_VERSION,
       dedupeKey,
       status: 'accepted',
-      occurredAt: input.activatedAt || new Date(),
-      acceptedAt: input.activatedAt || new Date(),
+      occurredAt: activatedAt,
+      acceptedAt: activatedAt,
       evidence: {
         problemId: input.problemId,
         programId: input.programId,
@@ -154,13 +159,25 @@ export async function recordActivatedProgramContribution(tx: Prisma.TransactionC
         programKind: version.Program.kind,
         sourceSha256: version.sourceSha256,
         reviewId: review.id,
-        activatedAt: (input.activatedAt || new Date()).toISOString(),
+        activatedAt: activatedAt.toISOString(),
         rewardCarits: rewardCarits.toString(),
         organizationRewardCarits: '0',
       },
     },
   })
-  if (event.sourceType !== 'judge_program_version' || event.sourceId !== String(version.id) || event.ruleCode !== PROGRAM_ACTIVATION_POLICY_CODE) {
+  const persistedEvidence = event.evidence && typeof event.evidence === 'object' && !Array.isArray(event.evidence)
+    ? event.evidence as Record<string, unknown>
+    : null
+  if (event.sourceType !== 'judge_program_version'
+    || event.sourceId !== String(version.id)
+    || event.ruleCode !== PROGRAM_ACTIVATION_POLICY_CODE
+    || event.ruleVersion !== POLICY_VERSION
+    || persistedEvidence?.problemId !== input.problemId
+    || persistedEvidence?.programId !== input.programId
+    || persistedEvidence?.versionId !== version.id
+    || persistedEvidence?.programKind !== version.Program.kind
+    || persistedEvidence?.sourceSha256 !== version.sourceSha256
+    || persistedEvidence?.reviewId !== review.id) {
     throw new ContributionRewardError(409, 'CONTRIBUTION_EVENT_REPLAY_CONFLICT', '评测程序激活贡献事件的重放证据与原记录不一致')
   }
   if (review.attributionOrganizationId) {

@@ -8,7 +8,7 @@
 
 - 新增题目级贡献者授权、不可变授权审计和评测程序版本审核记录。
 - 将数据贡献、程序草稿/版本/Fixture/验证、审核和正式激活拆成独立服务端能力；贡献者不能激活程序或修改 Candidate、Selector、Test Graph 与质量策略。
-- 显式授权归因组织由服务端冻结；程序激活奖励使用幂等键 program-version:{versionId}:activated，不改变现有奖励账本规则。
+- 显式授权归因组织由服务端冻结；程序激活奖励使用幂等键 program-version:{versionId}:activated，不改变现有奖励账本规则。激活事件固定记录 versionId、programId、problemId、reviewId 和 sourceSha256，重复激活不重复生成贡献事件、组织归因或奖励投递；跨题、跨作者、撤销和过期授权均 fail closed。
 - 本次不修改题目计分、Judge 沙箱、Candidate 管线、数据库历史数据或全局角色。
 
 ---
