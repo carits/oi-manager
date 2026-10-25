@@ -14,6 +14,7 @@ const labelIcons: Record<string, LucideIcon> = {
   '题库管理': Library, '排名': Activity, '评测记录': BookOpen, 'OJ账号': Link2, '平台绑定': Link2,
   '贡献': Activity, '钱包': WalletCards, '贡献审计': ShieldCheck, 'AI Token': WalletCards,
   '私信举报': ShieldCheck, '博客治理': ShieldCheck, '知识广场': BookOpen, '我的文章': PenLine, '数据市场': Database,
+  '标签与评价': ListChecks,
 }
 
 export function hasNavigationIcon(label: string) { return Boolean(labelIcons[label]) }

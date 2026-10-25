@@ -13,7 +13,8 @@ describe('judge program editor contract', () => {
         expect(template?.requiredChanges.length).toBeGreaterThan(0)
       }
     }
-    expect(JUDGE_PROGRAM_TEMPLATES).toHaveLength(8)
+    expect(JUDGE_PROGRAM_TEMPLATES).toHaveLength(12)
+    expect(new Set(JUDGE_PROGRAM_TEMPLATES.map(template => template.id)).size).toBe(12)
   })
 
   it('loads Generator source, schema, profiles and deterministic Context fixtures as one package', () => {

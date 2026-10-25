@@ -302,6 +302,8 @@ Judge Runtime、go-judge 与执行测试在 carits/oi-manager-judge 独立仓库
 用户要求先写完再统一测试，本批不运行 architecture:progress、类型检查、构建、测试或其它门禁。生成的 architecture-progress.json 原样保留，不手工改数字；统一验证阶段生成当前库存并执行 docs:impact-check、docs:check、架构/语言与相关运行测试后才能宣称可提交、合并或发布。原历史部署与测试不覆盖本批源码。
 Documentation CI 必须在运行 `docs:check` 前按锁文件安装工作区依赖；该检查会读取 Web 的 TypeScript 包，
 仅安装 pnpm 本身不能替代依赖安装。
+
+通用数据库回归必须同时声明专用 `TEST_DATABASE_URL` 与独立核对的 `TEST_DATABASE_IDENTITY`，连接后再次校验实际库、账号和 schema，再执行初始化或清理；不得默认复用共享业务库。CI 服务先创建专用 `oi_manager_ci` 数据库，浏览器 E2E 自己的数据库与 Server 测试目标分开。测试文件目录按目标隔离，具体守卫与用法见[测试规范](TESTING.md)。
 Ops 与 Judge 的本机维护契约归属 `judge_submission`，详见 `docs/architecture/JUDGE_AND_SUBMISSIONS.md`；
 新增契约文件须同步更新 `docs/documentation-ownership.json` 并运行文档影响检查。
 

@@ -34,9 +34,9 @@ describe('评测基础设施固定管理员路由', () => {
   })
   it('只读规划错误返回明确状态，内部异常不泄露路径和原始错误', async () => {
     mocks.readiness.mockRejectedValueOnce(new ContestInfrastructureError(400, '比赛容量规划参数不正确'))
-    expect((await request(app).post('/admin/contests/id/infrastructure-readiness').set('x-test-role', 'super_admin').send({ extra: true })).status).toBe(400)
+    expect((await request(app).post('/admin/contests/713/infrastructure-readiness').set('x-test-role', 'super_admin').send({ extra: true })).status).toBe(400)
     mocks.readiness.mockRejectedValueOnce(new Error('/private/secret'))
-    const res = await request(app).get('/admin/contests/id/infrastructure-readiness').set('x-test-role', 'platform_admin')
+    const res = await request(app).get('/admin/contests/713/infrastructure-readiness').set('x-test-role', 'platform_admin')
     expect(res.status).toBe(500); expect(JSON.stringify(res.body)).not.toContain('secret')
     mocks.manage.mockRejectedValueOnce(new Error('constructor'))
     expect((await request(app).post('/admin/judge-nodes/a/drain').set('x-test-role', 'platform_admin').send({})).status).toBe(500)

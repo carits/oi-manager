@@ -1,3 +1,6 @@
+import path from 'node:path'
+import { isolatedTestTarget } from './helpers/test-database-safety'
+
 /**
  * This file MUST be loaded BEFORE any other setup files.
  * It sets environment variables that are needed at Prisma client
@@ -7,10 +10,11 @@
  * execute before setup.ts imports prisma.
  */
 
-// 使用测试数据库 — 必须在 prisma import 之前设置
-// 测试环境使用 PostgreSQL（与开发/生产一致），使用独立的 test schema 隔离
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
-  || 'postgresql://oi:oi_password@localhost:5432/oi_manager?schema=test'
+// 必须在 Prisma 或存储模块导入前完成独立身份核对，禁止回退到共享库。
+const target = isolatedTestTarget(process.env, path.resolve(__dirname, '..'))
+process.env.DATABASE_URL = target.url
+process.env.TESTDATA_DIR = target.storage.TESTDATA_DIR
+process.env.STORAGE_ROOT = target.storage.STORAGE_ROOT
 process.env.NODE_ENV = 'test'
 process.env.APP_ENV = 'test'
 process.env.COOKIE_SECURE = 'false'

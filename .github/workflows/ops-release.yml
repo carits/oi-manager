@@ -51,7 +51,8 @@ jobs:
         options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=12
     env:
       CI: 'true'
-      TEST_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager?schema=test
+      TEST_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager_ci?schema=test
+      TEST_DATABASE_IDENTITY: '{"host":"127.0.0.1","port":"5432","database":"oi_manager_ci","account":"oi","schema":"test"}'
       E2E_DATABASE_URL: postgresql://oi:isolated-ci-only@127.0.0.1:5432/oi_manager?schema=e2e
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -85,7 +86,9 @@ jobs:
             exit 1
           fi
       - name: 只初始化 CI 隔离测试 schema
-        run: DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
+        run: |
+          PGPASSWORD=isolated-ci-only createdb -h 127.0.0.1 -U oi oi_manager_ci
+          DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - run: pnpm --filter @carits/oi-manager-judge-protocol test
       - run: pnpm --filter server exec vitest run tests/runtime-identity-unit.test.ts tests/health-runtime-identity-unit.test.ts tests/background-services.test.ts tests/ops-judge-contract.test.ts tests/ops-api-routes.test.ts
       - run: pnpm --filter web exec vitest run src/app/ops-version/runtime-identity.test.ts

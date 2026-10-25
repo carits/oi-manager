@@ -8,6 +8,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'tests/assignment-grading.test.ts',
+      'tests/test-database-safety.test.ts',
       'tests/file-upload-errors.test.ts',
       'tests/solution-similarity.test.ts',
       'tests/contest-scoring-rules.test.ts',
@@ -34,6 +35,7 @@ export default defineConfig({
       'tests/cron-drain-unit.test.ts',
       'tests/ybt-adapter.test.ts',
       'tests/oj-adapters-registry.test.ts',
+      'tests/oj-fetcher-queue.service.test.ts',
     ],
   },
 })

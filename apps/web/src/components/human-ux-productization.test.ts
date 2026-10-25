@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import { workspaceRoleLabel } from '../features/workspace/model/workspaceRouting'
 const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('human UX productization contract', () => {
@@ -124,7 +125,10 @@ describe('human UX productization contract', () => {
     expect(shell).toContain('<PanelLeftClose')
     expect(switcher).toContain('workspaceRoleLabel')
     expect(routing).toContain("label === '本校学生'")
-    expect(routing).toContain("return '学生'")
+    expect(workspaceRoleLabel('本校学生', 'school')).toBe('学生')
+    expect(workspaceRoleLabel('本校学生', 'training_institution')).toBe('学员')
+    expect(workspaceRoleLabel('本校教师', 'coach_studio')).toBe('教练')
+    expect(workspaceRoleLabel('学校负责人', 'coach_studio')).toBe('工作室负责人')
   })
 
   it('treats a team as an activity container instead of another workspace', () => {

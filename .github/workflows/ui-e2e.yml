@@ -33,7 +33,8 @@ jobs:
     env:
       CI: 'true'
       E2E_DATABASE_URL: postgresql://oi:oi_password@127.0.0.1:5432/oi_manager?schema=e2e
-      TEST_DATABASE_URL: postgresql://oi:oi_password@127.0.0.1:5432/oi_manager?schema=test
+      TEST_DATABASE_URL: postgresql://oi:oi_password@127.0.0.1:5432/oi_manager_ci?schema=test
+      TEST_DATABASE_IDENTITY: '{"host":"127.0.0.1","port":"5432","database":"oi_manager_ci","account":"oi","schema":"test"}'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -51,7 +52,7 @@ jobs:
       - run: sudo apt-get install -y fonts-noto-cjk
       - name: Prepare clean chat integration schema (no E2E seed)
         run: |
-          PGPASSWORD=oi_password psql -h 127.0.0.1 -U oi -d oi_manager -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS test'
+          PGPASSWORD=oi_password createdb -h 127.0.0.1 -U oi oi_manager_ci
           DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter server exec prisma db push --skip-generate
       - name: Run chat server integration tests
         run: pnpm --filter server exec vitest run tests/chat.test.ts
