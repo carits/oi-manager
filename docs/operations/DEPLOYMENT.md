@@ -40,6 +40,8 @@ BOE `120.48.150.34` 使用系统 Node 与 Docker PostgreSQL。统一发布入口
 BOE 发布时显式设置候选仓库的 `OI_MANAGER_ROOT`、现有 `OI_MANAGER_SERVER_ENV`、Router 实际使用的 `API_ACTIVE_UPSTREAM_FILE`，以及 `OI_MANAGER_NODE_DIR=/usr/bin`、`OI_MANAGER_NODE_BIN=/usr/bin/node`、`RUNTIME_USER=ecs-user`、`RUNTIME_GROUP=ecs-user`；仍只执行 `pnpm deploy:production`，不得复制其他服务器的目录或数据库配置。
 
 依赖安装使用锁文件与工作区中已登记的构建许可，不使用当前 pnpm 不支持的 `--allow-build` 参数。正式产物携带本次安装的依赖和 Prisma Client，不链接到工作树的可变依赖目录。API、Worker、Executor、Web 分别生成和安装身份清单；安装器按组件使用对应入口和工作目录，不能把所有组件启动成 API。
+
+发布入口固定构建文件掩码为 `022`，避免调用者的 `077` 导致服务账号无法读取新产物；数据库备份、凭据与私有回执仍使用各自显式的 `0700/0600` 权限。每次生成 Prisma Client 前，解析当前工作树 pnpm 安装的真实生成目录，只清理白名单内的 `.prisma/client`，拒绝越界或指向外部的符号链接；不复用旧生成文件及其权限，不操作活动发布目录。
 运行身份安装器只开放本次制品的 `.run` 与 Web 缓存写权限，不开放业务代码写入；`.next-current` 无论目录还是符号链接都必须被 Git 忽略。已有监控快照服务同步使用正式制品内的导出脚本和工作目录，导出器只接受明确的旧目录或 `/opt/oi-manager/releases/main-提交-时间/apps/server`，禁止越界路径。
 
 

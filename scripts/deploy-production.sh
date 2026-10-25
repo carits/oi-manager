@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# 制品必须可由受限服务账号读取；备份与凭据另行显式限制权限。
+umask 022
 ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager/governance}"
 RUNTIME_NODE_DIR="${OI_MANAGER_NODE_DIR:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin}"
 export PATH="$RUNTIME_NODE_DIR:$PATH"

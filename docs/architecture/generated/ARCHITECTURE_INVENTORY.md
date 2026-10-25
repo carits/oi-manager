@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 19 |
 | Module route adapters | 58 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 574 |
+| Referenced environment keys | 575 |
 
 ## HTTP 适配器归属
 
@@ -616,6 +616,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `FIXTURE_CLUSTER_STALE`
 - `FIXTURE_COMMAND_LOG`
 - `FIXTURE_DB_DOWN`
+- `FIXTURE_DIR`
 - `FIXTURE_PID`
 - `FRONTEND_URL`
 - `GENERIC_CREATION_LOCK`
