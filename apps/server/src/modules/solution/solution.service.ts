@@ -504,38 +504,49 @@ export async function submitSolutionContribution(user: JwtPayload, id: number, r
   return getSolutionContribution(user, id)
 }
 
-async function synchronizeVerificationRecord(contributionId: number, verification: any) {
+async function synchronizeVerificationRecord(contributionId: number, revisionNumber: number, verification: any) {
   if (!verification.submissionId || verification.status === 'SKIPPED') return verification
   const run = verification.Submission?.CurrentJudgeRun
   if (!run) fail(409, 'SOLUTION_VERIFICATION_EVIDENCE_MISSING', '验证提交缺少 JudgeRun')
-  if (run.status === 'QUEUED' || run.status === 'RUNNING') {
-    return prisma.solutionVerification.update({ where: { id: verification.id }, data: { status: run.status, startedAt: run.startedAt } })
-  }
+  const running = run.status === 'QUEUED' || run.status === 'RUNNING'
   const infra = run.status === 'CANCELLED' || ['system_error', 'judge_failed', 'unknown_error', 'remote_unavailable', 'submit_failed'].includes(run.result || '')
   const passed = run.status === 'FINALIZED' && run.result === 'accepted' && (run.score ?? 100) >= 100
   const status = infra ? 'INFRA_ERROR' : passed ? 'PASSED' : 'FAILED'
   const contributionStatus = infra ? 'AUTO_CHECKING' : passed ? 'TECHNICALLY_VALID' : 'NEEDS_REVISION'
-  const [, updated] = await prisma.$transaction([
-    prisma.solutionContribution.update({ where: { id: contributionId }, data: { status: contributionStatus } }),
-    prisma.solutionVerification.update({ where: { id: verification.id }, data: {
-      status, compilePassed: ['compile_error', 'compilation_error'].includes(run.result || '') ? false : true,
-      officialVerdict: run.result, officialScore: run.score,
-      errorMessage: run.errorMessage, startedAt: run.startedAt, completedAt: run.finalizedAt || new Date(),
-    } }),
-  ])
-  return updated
+  return prisma.$transaction(async tx => {
+    const current = await tx.solutionVerification.findUniqueOrThrow({ where: { id: verification.id } })
+    // 终态证据属于不可变送审版本，重复刷新不能重开审核或改写历史结果。
+    if (['PASSED', 'FAILED', 'SKIPPED'].includes(current.status)) return current
+    const data: Prisma.SolutionVerificationUpdateManyMutationInput = running
+      ? { status: run.status, startedAt: run.startedAt }
+      : {
+        status, compilePassed: !['compile_error', 'compilation_error'].includes(run.result || ''),
+        officialVerdict: run.result, officialScore: run.score,
+        errorMessage: run.errorMessage, startedAt: run.startedAt, completedAt: run.finalizedAt || new Date(),
+      }
+    const changed = await tx.solutionVerification.updateMany({
+      where: { id: current.id, status: current.status, updatedAt: current.updatedAt }, data,
+    })
+    if (changed.count === 1 && !running) {
+      await tx.solutionContribution.updateMany({
+        where: { id: contributionId, currentRevision: revisionNumber, status: { in: ['SUBMITTED', 'AUTO_CHECKING'] } },
+        data: { status: contributionStatus },
+      })
+    }
+    return tx.solutionVerification.findUniqueOrThrow({ where: { id: verification.id } })
+  })
 }
 
 export async function syncSolutionVerificationSubmission(submissionId: number) {
   const verification = await prisma.solutionVerification.findUnique({
     where: { submissionId },
     include: {
-      ContributionRevision: { select: { contributionId: true } },
+      ContributionRevision: { select: { contributionId: true, revision: true } },
       Submission: { include: { CurrentJudgeRun: true } },
     },
   })
   if (!verification) return null
-  return synchronizeVerificationRecord(verification.ContributionRevision.contributionId, verification)
+  return synchronizeVerificationRecord(verification.ContributionRevision.contributionId, verification.ContributionRevision.revision, verification)
 }
 
 export async function refreshSolutionVerification(user: JwtPayload, contributionId: number) {
@@ -547,7 +558,7 @@ export async function refreshSolutionVerification(user: JwtPayload, contribution
   }
   const verification = contribution.Revisions[0]?.Verification
   if (!verification) fail(409, 'SOLUTION_VERIFICATION_NOT_FOUND', '当前投稿版本没有验证记录')
-  return synchronizeVerificationRecord(contribution.id, verification)
+  return synchronizeVerificationRecord(contribution.id, contribution.Revisions[0].revision, verification)
 }
 
 export async function retrySolutionSimilarity(user: JwtPayload, contributionId: number) {
@@ -657,82 +668,91 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
     ? SolutionVisibilityPolicy.PUBLIC
     : parseEnum(body.visibilityPolicy, Object.values(SolutionVisibilityPolicy), 'visibilityPolicy')
   if (contribution.type === 'OFFICIAL_EDITORIAL' && !canModifyProblem(user, contribution.Problem)) fail(403, 'SOLUTION_OFFICIAL_FORBIDDEN', '只有题目管理员可以发布官方题解')
-  return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`solution-publication:${contributionId}`}, 0)) IS NULL AS locked`
-    const current = await tx.solutionContribution.findUniqueOrThrow({ where: { id: contributionId } })
-    if (current.baseSolutionId) {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`solution-publication-target:${current.baseSolutionId}`}, 0)) IS NULL AS locked`
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`solution-publication:${contributionId}`}, 0)) IS NULL AS locked`
+        const current = await tx.solutionContribution.findUniqueOrThrow({ where: { id: contributionId } })
+        if (!['ACCEPTED', 'PUBLISHED'].includes(current.status)) fail(409, 'SOLUTION_PUBLISH_STATUS_INVALID', '只有已采纳投稿可以发布')
+        if (current.baseSolutionId) {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`solution-publication-target:${current.baseSolutionId}`}, 0)) IS NULL AS locked`
+        }
+        const revision = await tx.solutionContributionRevision.findUnique({
+          where: { contributionId_revision: { contributionId, revision: current.currentRevision } }, include: { Verification: true },
+        })
+        if (!revision || !revision.Verification || !['PASSED', 'SKIPPED'].includes(revision.Verification.status)) fail(409, 'SOLUTION_VERIFICATION_REQUIRED', '技术验证未通过')
+        const approval = await tx.solutionReview.findFirst({
+          where: { contributionRevisionId: revision.id, decision: 'APPROVE' }, orderBy: { createdAt: 'desc' },
+        })
+        if (!approval) fail(409, 'SOLUTION_REVIEW_REQUIRED', '缺少当前版本的通过审核记录')
+        const replay = await tx.problemSolutionVersion.findUnique({ where: { sourceContributionRevisionId: revision.id } })
+        if (replay) return replay
+        let solution = current.baseSolutionId ? await tx.problemSolution.findUnique({ where: { id: current.baseSolutionId } }) : null
+        if (current.baseSolutionId && (!solution || solution.problemId !== current.problemId)) fail(409, 'SOLUTION_BASE_INVALID', '目标题解不存在')
+        if (!solution) {
+          solution = await tx.problemSolution.create({ data: {
+            problemId: current.problemId, type: current.type,
+            authorUserId: current.authorUserId, organizationId: current.organizationId,
+            approachKey: revision.approachKey, title: revision.title, visibilityPolicy: visibility,
+            primary: current.type === 'OFFICIAL_EDITORIAL' && !await tx.problemSolution.count({ where: { problemId: current.problemId, primary: true, status: 'PUBLISHED' } }),
+          } })
+        }
+        const max = await tx.problemSolutionVersion.aggregate({ where: { solutionId: solution.id }, _max: { version: true } })
+        const versionNumber = (max._max.version || 0) + 1
+        if (solution.currentVersionId) await tx.problemSolutionVersion.update({ where: { id: solution.currentVersionId }, data: { status: 'SUPERSEDED' } })
+        const version = await tx.problemSolutionVersion.create({ data: {
+          solutionId: solution.id, version: versionNumber,
+          title: revision.title, contentMarkdown: revision.contentMarkdown,
+          algorithmTags: revision.algorithmTags ?? Prisma.JsonNull, approachKey: revision.approachKey,
+          complexityTime: revision.complexityTime, complexityMemory: revision.complexityMemory,
+          language: revision.language, referenceCode: revision.referenceCode, sourceType: revision.sourceType,
+          sourceUrl: revision.sourceUrl, citation: revision.citation,
+          licenseDeclarationVersion: revision.licenseDeclarationVersion,
+          statementSnapshot: revision.statementSnapshot as Prisma.InputJsonValue,
+          statementSnapshotHash: revision.statementSnapshotHash,
+          verifiedTestSetSlot: revision.targetTestSetSlot,
+          verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
+          sourceContributionRevisionId: revision.id, verificationId: revision.Verification.id,
+          contentHash: revision.contentHash, publishedByUserId: user.userId,
+          visibilityPolicy: visibility,
+        } })
+        await tx.problemSolution.update({ where: { id: solution.id }, data: {
+          currentVersionId: version.id, title: revision.title, approachKey: revision.approachKey,
+          status: 'PUBLISHED', visibilityPolicy: visibility,
+        } })
+        await tx.solutionContribution.update({ where: { id: contributionId }, data: { status: 'PUBLISHED', publishedAt: new Date() } })
+        const reward = rewardFor(current.type)
+        const event = await tx.contributionEvent.create({ data: {
+          actorUserId: current.authorUserId, type: 'solution_published',
+          sourceType: 'problem_solution_version', sourceId: String(version.id), score: reward.score,
+          ruleCode: RULE_CODE, ruleVersion: RULE_VERSION,
+          dedupeKey: `solution-contribution-revision:${revision.id}:published`, status: 'accepted',
+          occurredAt: version.publishedAt, acceptedAt: version.publishedAt,
+          evidence: {
+            problemId: current.problemId, solutionId: solution.id, versionId: version.id,
+            solutionType: current.type, verificationId: revision.Verification.id,
+            verifiedTestSetSlot: revision.targetTestSetSlot,
+          verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
+            reviewerUserId: approval.reviewerUserId, publishedByUserId: user.userId,
+            rewardCarits: reward.carits.toString(), organizationRewardCarits: '0',
+          },
+        } })
+        await tx.contributionRewardDelivery.create({ data: {
+          contributionId: event.id, policyCode: RULE_CODE,
+          policyVersion: RULE_VERSION, userCarits: reward.carits,
+        } })
+        if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
+          contributionId: event.id, organizationId: current.organizationId,
+          reason: 'solution_contributor_selected_at_submission', evidence: { versionId: version.id },
+        } })
+        return version
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034') throw error
+      if (attempt === 2) fail(409, 'SOLUTION_PUBLISH_CONFLICT', '发布正在被其他操作更新，请刷新后重试')
     }
-    const revision = await tx.solutionContributionRevision.findUnique({
-      where: { contributionId_revision: { contributionId, revision: current.currentRevision } }, include: { Verification: true },
-    })
-    if (!revision || !revision.Verification || !['PASSED', 'SKIPPED'].includes(revision.Verification.status)) fail(409, 'SOLUTION_VERIFICATION_REQUIRED', '技术验证未通过')
-    const approval = await tx.solutionReview.findFirst({
-      where: { contributionRevisionId: revision.id, decision: 'APPROVE' }, orderBy: { createdAt: 'desc' },
-    })
-    if (!approval) fail(409, 'SOLUTION_REVIEW_REQUIRED', '缺少当前版本的通过审核记录')
-    const replay = await tx.problemSolutionVersion.findUnique({ where: { sourceContributionRevisionId: revision.id } })
-    if (replay) return replay
-    let solution = current.baseSolutionId ? await tx.problemSolution.findUnique({ where: { id: current.baseSolutionId } }) : null
-    if (current.baseSolutionId && (!solution || solution.problemId !== current.problemId)) fail(409, 'SOLUTION_BASE_INVALID', '目标题解不存在')
-    if (!solution) {
-      solution = await tx.problemSolution.create({ data: {
-        problemId: current.problemId, type: current.type,
-        authorUserId: current.authorUserId, organizationId: current.organizationId,
-        approachKey: revision.approachKey, title: revision.title, visibilityPolicy: visibility,
-        primary: current.type === 'OFFICIAL_EDITORIAL' && !await tx.problemSolution.count({ where: { problemId: current.problemId, primary: true, status: 'PUBLISHED' } }),
-      } })
-    }
-    const max = await tx.problemSolutionVersion.aggregate({ where: { solutionId: solution.id }, _max: { version: true } })
-    const versionNumber = (max._max.version || 0) + 1
-    if (solution.currentVersionId) await tx.problemSolutionVersion.update({ where: { id: solution.currentVersionId }, data: { status: 'SUPERSEDED' } })
-    const version = await tx.problemSolutionVersion.create({ data: {
-      solutionId: solution.id, version: versionNumber,
-      title: revision.title, contentMarkdown: revision.contentMarkdown,
-      algorithmTags: revision.algorithmTags ?? Prisma.JsonNull, approachKey: revision.approachKey,
-      complexityTime: revision.complexityTime, complexityMemory: revision.complexityMemory,
-      language: revision.language, referenceCode: revision.referenceCode, sourceType: revision.sourceType,
-      sourceUrl: revision.sourceUrl, citation: revision.citation,
-      licenseDeclarationVersion: revision.licenseDeclarationVersion,
-      statementSnapshot: revision.statementSnapshot as Prisma.InputJsonValue,
-      statementSnapshotHash: revision.statementSnapshotHash,
-      verifiedTestSetSlot: revision.targetTestSetSlot,
-      verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
-      sourceContributionRevisionId: revision.id, verificationId: revision.Verification.id,
-      contentHash: revision.contentHash, publishedByUserId: user.userId,
-      visibilityPolicy: visibility,
-    } })
-    await tx.problemSolution.update({ where: { id: solution.id }, data: {
-      currentVersionId: version.id, title: revision.title, approachKey: revision.approachKey,
-      status: 'PUBLISHED', visibilityPolicy: visibility,
-    } })
-    await tx.solutionContribution.update({ where: { id: contributionId }, data: { status: 'PUBLISHED', publishedAt: new Date() } })
-    const reward = rewardFor(current.type)
-    const event = await tx.contributionEvent.create({ data: {
-      actorUserId: current.authorUserId, type: 'solution_published',
-      sourceType: 'problem_solution_version', sourceId: String(version.id), score: reward.score,
-      ruleCode: RULE_CODE, ruleVersion: RULE_VERSION,
-      dedupeKey: `solution-contribution-revision:${revision.id}:published`, status: 'accepted',
-      occurredAt: version.publishedAt, acceptedAt: version.publishedAt,
-      evidence: {
-        problemId: current.problemId, solutionId: solution.id, versionId: version.id,
-        solutionType: current.type, verificationId: revision.Verification.id,
-        verifiedTestSetSlot: revision.targetTestSetSlot,
-      verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
-        reviewerUserId: approval.reviewerUserId, publishedByUserId: user.userId,
-        rewardCarits: reward.carits.toString(), organizationRewardCarits: '0',
-      },
-    } })
-    await tx.contributionRewardDelivery.create({ data: {
-      contributionId: event.id, policyCode: RULE_CODE,
-      policyVersion: RULE_VERSION, userCarits: reward.carits,
-    } })
-    if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
-      contributionId: event.id, organizationId: current.organizationId,
-      reason: 'solution_contributor_selected_at_submission', evidence: { versionId: version.id },
-    } })
-    return version
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  }
+  fail(409, 'SOLUTION_PUBLISH_CONFLICT', '发布正在被其他操作更新，请刷新后重试')
 }
 
 export async function getSolutionContribution(user: JwtPayload, id: number) {

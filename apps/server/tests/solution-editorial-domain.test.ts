@@ -1,36 +1,35 @@
 import crypto from 'node:crypto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
-import { createTestProblem } from './helpers/problemListHelpers'
 import { createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
-import { processSolutionSimilarityJobs } from '../src/modules/solution/solution.service'
+import { cleanupTestdataFixtures, createTestdataFixture } from './helpers/testdataFixture'
+import { processSolutionSimilarityJobs, syncSolutionVerificationSubmission } from '../src/modules/solution/solution.service'
 
 const app = createTestApp()
 
 describe('V1 Solution / Editorial Contribution Domain', () => {
   let author: Awaited<ReturnType<typeof createTestUser>>
   let reviewer: Awaited<ReturnType<typeof createTestUser>>
-  let problem: Awaited<ReturnType<typeof createTestProblem>>
-  let organizationId: string
+  let problem: { id: number }
+  let organizationId: number
 
   beforeEach(async () => {
     author = await createTestUser({ organization: { role: 'teacher' } })
     reviewer = await createTestUser({ organization: { role: 'school_principal', organizationId: author.organization!.organizationId } })
     organizationId = author.organization!.organizationId
-    problem = await createTestProblem({ ownerId: author.user.id, title: 'Editorial domain problem' })
-    await prisma.problem.update({ where: { id: problem.id }, data: {
-      libraryScope: 'school', libraryKey: `organization:${organizationId}`, organizationId,
-      description: '# Stable statement\nSolve the problem.',
-      judgeConfig: 'type: default\nmode: acm\n',
+    const id = crypto.randomInt(10_000_000, 2_000_000_000)
+    problem = await prisma.problem.create({ data: {
+      id, platform: 'carits', problemId: String(id), title: '题解贡献回归',
+      ownerId: author.user.id, libraryScope: 'school', libraryKey: `organization:${organizationId}`, organizationId,
+      visibility: 'public', status: 'published', publishedAt: new Date(),
+      statementType: 'none', solutionType: 'none', description: '# Stable statement\\nSolve the problem.',
     } })
-    await prisma.problemTestSetSlot.create({ data: {
-      problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'initial',
-      judgeConfig: 'type: default\nmode: acm\n', judgeConfigHash: 'judge-hash-v1',
-      graphHash: 'graph-hash-v1', materializedPath: 'slots/stable', fencingToken: 1,
-    } })
+    await createTestdataFixture(problem.id, author.user.id)
   })
+
+  afterEach(cleanupTestdataFixtures)
 
   function authorClient() {
     return createAuthenticatedRequest(app, generateTokenFromUser(author.user), { organizationId })
@@ -47,11 +46,11 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
       contentMarkdown: '# Idea\nWe define a state for every prefix.\n\n# Correctness\nInduction proves every transition is optimal and covers every feasible answer.\n\n# Implementation\nCompute states in increasing order.',
       algorithmTags: ['DP'], complexityTime: 'O(n)', complexityMemory: 'O(n)',
       language: 'cpp17', referenceCode: '#include <bits/stdc++.h>\nint main(){return 0;}',
-      sourceType: 'ORIGINAL', licenseAccepted: true, organizationId,
+      sourceType: 'ORIGINAL', licenseAccepted: true, organizationId: String(organizationId),
     })
   }
 
-  async function finalizeVerification(contributionId: string, result = 'accepted', score = 100) {
+  async function finalizeVerification(contributionId: number, result = 'accepted', score = 100) {
     const verification = await prisma.solutionVerification.findFirstOrThrow({
       where: { ContributionRevision: { contributionId } }, include: { Submission: { include: { CurrentJudgeRun: true } } },
     })
@@ -66,7 +65,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
   it('freezes submitted snapshots, requires independent verified review, and publishes one rewarded version idempotently', async () => {
     const created = await createFullContribution()
     expect(created.status).toBe(201)
-    const contributionId = created.body.data.id as string
+    const contributionId = created.body.data.id as number
 
     const submitted = await authorClient().post(`/api/solution-contributions/${contributionId}/submit`).send()
     expect(submitted.status).toBe(200)
@@ -100,7 +99,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
     const comparison = await reviewerClient().get(`/api/review/solution-contributions/${contributionId}/similarity-comparison`)
     expect(comparison.status).toBe(200)
     expect(comparison.body.data.matches).toEqual(expect.any(Array))
-    expect(await prisma.platformAuditLog.count({ where: { actorUserId: reviewer.user.id, action: 'solution_similarity_comparison_viewed', targetId: contributionId } })).toBe(1)
+    expect(await prisma.platformAuditLog.count({ where: { actorUserId: reviewer.user.id, action: 'solution_similarity_comparison_viewed', targetId: String(contributionId) } })).toBe(1)
 
     const reviewed = await reviewerClient().post(`/api/review/solution-contributions/${contributionId}/reviews`).send({
       reviewType: 'CONTENT', decision: 'APPROVE', checklist: { correctness: true, completeness: true }, comment: 'Verified.',
@@ -115,7 +114,12 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
     expect(replay.status).toBe(201)
     expect(replay.body.data.id).toBe(published.body.data.id)
     expect(await prisma.problemSolutionVersion.count()).toBe(1)
-    const event = await prisma.contributionEvent.findFirstOrThrow({ where: { sourceType: 'problem_solution_version', sourceId: published.body.data.id } })
+    const outsider = await createTestUser({ organization: { role: 'teacher' } })
+    const outsiderClient = createAuthenticatedRequest(app, generateTokenFromUser(outsider.user), { organizationId: outsider.organization!.organizationId })
+    expect((await outsiderClient.get(`/api/solution-contributions/${contributionId}`)).status).toBe(404)
+    expect((await outsiderClient.post(`/api/review/solution-contributions/${contributionId}/publish`).send()).status).toBe(403)
+    expect(await prisma.problemSolutionVersion.count()).toBe(1)
+    const event = await prisma.contributionEvent.findFirstOrThrow({ where: { sourceType: 'problem_solution_version', sourceId: String(published.body.data.id) } })
     expect(event).toMatchObject({ status: 'accepted', type: 'solution_published', score: 20, ruleCode: 'solution_reward', ruleVersion: 1 })
     expect(await prisma.contributionRewardDelivery.count({ where: { contributionId: event.id } })).toBe(1)
     expect(await prisma.organizationContributionAttribution.count({ where: { contributionId: event.id, organizationId } })).toBe(1)
@@ -126,7 +130,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
 
   it('turns a failed JudgeRun into NEEDS_REVISION and appends a new immutable submission snapshot', async () => {
     const created = await createFullContribution()
-    const contributionId = created.body.data.id as string
+    const contributionId = created.body.data.id as number
     await authorClient().post(`/api/solution-contributions/${contributionId}/submit`).send()
     await finalizeVerification(contributionId, 'wrong_answer', 0)
     const refreshed = await authorClient().post(`/api/solution-contributions/${contributionId}/verification/refresh`).send()
@@ -145,7 +149,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
 
   it('serializes conflicting reviews and compare-and-swaps acceptance', async () => {
     const first = await createFullContribution()
-    const firstId = first.body.data.id as string
+    const firstId = first.body.data.id as number
     await authorClient().post(`/api/solution-contributions/${firstId}/submit`).send()
     await finalizeVerification(firstId)
     await authorClient().post(`/api/solution-contributions/${firstId}/verification/refresh`).send()
@@ -158,7 +162,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
     expect(await prisma.solutionReview.count({ where: { contributionId: firstId } })).toBe(1)
 
     const second = await createFullContribution()
-    const secondId = second.body.data.id as string
+    const secondId = second.body.data.id as number
     await authorClient().post(`/api/solution-contributions/${secondId}/submit`).send()
     await finalizeVerification(secondId)
     await authorClient().post(`/api/solution-contributions/${secondId}/verification/refresh`).send()
@@ -174,7 +178,7 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
 
   it('publishes an accepted correction as V2 while retaining the superseded V1 content', async () => {
     const created = await createFullContribution()
-    const contributionId = created.body.data.id as string
+    const contributionId = created.body.data.id as number
     await authorClient().post(`/api/solution-contributions/${contributionId}/submit`).send()
     await finalizeVerification(contributionId)
     await authorClient().post(`/api/solution-contributions/${contributionId}/verification/refresh`).send()
@@ -186,10 +190,10 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
     const correction = await authorClient().post(`/api/solutions/${first.body.data.solutionId}/corrections`).send({
       title: 'Corrected complexity explanation',
       contentMarkdown: 'The prior complexity paragraph omitted the initialization cost; this complete replacement fixes it.',
-      sourceType: 'ORIGINAL', licenseAccepted: true, organizationId,
+      sourceType: 'ORIGINAL', licenseAccepted: true, organizationId: String(organizationId),
     })
     expect(correction.status).toBe(201)
-    const correctionId = correction.body.data.id as string
+    const correctionId = correction.body.data.id as number
     const submitted = await authorClient().post(`/api/solution-contributions/${correctionId}/submit`).send()
     expect(submitted.body.data.status).toBe('AUTO_CHECKING')
     await finalizeVerification(correctionId)
@@ -204,15 +208,14 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
     expect(versions.map(item => [item.version, item.status])).toEqual([[1, 'SUPERSEDED'], [2, 'PUBLISHED']])
     expect(versions[0].contentMarkdown).toContain('# Idea')
     expect(versions.map(item => item.visibilityPolicy)).toEqual(['MANAGER_ONLY', 'PUBLIC'])
-    // School-library content is visible to active staff in that organization;
-    // a public solution must not widen the underlying problem's audience.
+    // 校内题目仅向当前组织有效成员开放；公开题解不得扩大原题访问范围。
     const reader = await createTestUser({ organization: { role: 'teacher', organizationId: author.organization!.organizationId } })
     const readerClient = createAuthenticatedRequest(app, generateTokenFromUser(reader.user))
     const publicCurrent = await readerClient.get(`/api/solutions/${first.body.data.solutionId}`)
-      .set('X-OI-Organization-ID', organizationId)
+      .set('X-OI-Organization-ID', String(organizationId))
     expect(publicCurrent.status).toBe(200)
     const listed = await readerClient.get(`/api/problems/${problem.id}/solutions`)
-      .set('X-OI-Organization-ID', organizationId)
+      .set('X-OI-Organization-ID', String(organizationId))
     for (const payload of [publicCurrent.body.data, listed.body.data]) {
       const serialized = JSON.stringify(payload)
       for (const forbidden of ['"judgeConfig"', '"testdataPath"', '"verificationId"', '"sourceContributionRevisionId"', '"contentHash"', '"statementSnapshotHash"', '"passwordHash"']) {
@@ -220,6 +223,77 @@ describe('V1 Solution / Editorial Contribution Domain', () => {
       }
     }
     expect((await readerClient.get(`/api/solutions/${first.body.data.solutionId}/versions/${first.body.data.id}`)
-      .set('X-OI-Organization-ID', organizationId)).status).toBe(404)
+      .set('X-OI-Organization-ID', String(organizationId))).status).toBe(404)
+  })
+
+  async function acceptContribution() {
+    const created = await createFullContribution()
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const id = created.body.data.id as number
+    const submitted = await authorClient().post(`/api/solution-contributions/${id}/submit`).send()
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(200)
+    await finalizeVerification(id)
+    const refreshed = await authorClient().post(`/api/solution-contributions/${id}/verification/refresh`).send()
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200)
+    expect(refreshed.body.data.status).toBe('PASSED')
+    await processSolutionSimilarityJobs(10)
+    const reviewed = await reviewerClient().post(`/api/review/solution-contributions/${id}/reviews`).send({ decision: 'APPROVE' })
+    expect(reviewed.status, JSON.stringify(reviewed.body)).toBe(201)
+    const accepted = await reviewerClient().post(`/api/review/solution-contributions/${id}/accept`).send()
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+    return id
+  }
+
+  it('已发布投稿重复刷新及后台验证回调不能退回技术验证状态', async () => {
+    const id = await acceptContribution()
+    const published = await reviewerClient().post(`/api/review/solution-contributions/${id}/publish`).send({ visibilityPolicy: 'PUBLIC' })
+    expect(published.status, JSON.stringify(published.body)).toBe(201)
+    const before = await prisma.solutionContribution.findUniqueOrThrow({ where: { id } })
+    const versions = await prisma.problemSolutionVersion.findMany()
+    const events = await prisma.contributionEvent.findMany()
+    const deliveries = await prisma.contributionRewardDelivery.findMany()
+    const verification = await prisma.solutionVerification.findFirstOrThrow({ where: { ContributionRevision: { contributionId: id } } })
+    const refreshed = await authorClient().post(`/api/solution-contributions/${id}/verification/refresh`).send()
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200)
+    expect(refreshed.body.data.status).toBe('PASSED')
+    expect(await prisma.solutionContribution.findUniqueOrThrow({ where: { id } })).toEqual(before)
+    await syncSolutionVerificationSubmission(verification.submissionId!)
+    expect(await prisma.solutionContribution.findUniqueOrThrow({ where: { id } })).toEqual(before)
+    expect(await prisma.problemSolutionVersion.findMany()).toEqual(versions)
+    expect(await prisma.contributionEvent.findMany()).toEqual(events)
+    expect(await prisma.contributionRewardDelivery.findMany()).toEqual(deliveries)
+  })
+
+  it('旧送审版本的迟到验证回调不能覆盖当前重投版本', async () => {
+    const created = await createFullContribution()
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const id = created.body.data.id as number
+    expect((await authorClient().post(`/api/solution-contributions/${id}/submit`).send()).status).toBe(200)
+    const oldVerification = await finalizeVerification(id, 'wrong_answer', 0)
+    expect((await authorClient().post(`/api/solution-contributions/${id}/verification/refresh`).send()).body.data.status).toBe('FAILED')
+    expect((await authorClient().patch(`/api/solution-contributions/${id}`).send({ title: '修订后重新提交的完整题解' })).status).toBe(200)
+    const resubmitted = await authorClient().post(`/api/solution-contributions/${id}/resubmit`).send()
+    expect(resubmitted.status, JSON.stringify(resubmitted.body)).toBe(200)
+    expect(resubmitted.body.data.status).toBe('AUTO_CHECKING')
+    const before = await prisma.solutionContribution.findUniqueOrThrow({ where: { id } })
+    const latest = await prisma.solutionVerification.findFirstOrThrow({ where: { ContributionRevision: { contributionId: id, revision: 2 } } })
+    await syncSolutionVerificationSubmission(oldVerification.submissionId!)
+    expect(await prisma.solutionContribution.findUniqueOrThrow({ where: { id } })).toEqual(before)
+    expect(await prisma.solutionVerification.findUniqueOrThrow({ where: { id: latest.id } })).toEqual(latest)
+    expect(await prisma.contributionEvent.count()).toBe(0)
+  })
+
+  it.each([1, 2, 3])('第 %s 轮并发发布同一采纳版本仅生成一份事实及奖励', async () => {
+    const id = await acceptContribution()
+    const published = await Promise.all(Array.from({ length: 2 }, () =>
+      reviewerClient().post(`/api/review/solution-contributions/${id}/publish`).send({ visibilityPolicy: 'PUBLIC' })))
+    expect(published.map(item => item.status), JSON.stringify(published.map(item => item.body))).toEqual([201, 201])
+    expect(published[0].body.data.id).toBe(published[1].body.data.id)
+    expect(await prisma.problemSolutionVersion.count()).toBe(1)
+    const event = await prisma.contributionEvent.findFirstOrThrow({ where: { sourceType: 'problem_solution_version' } })
+    expect(event.sourceId).toBe(String(published[0].body.data.id))
+    expect(await prisma.contributionEvent.count()).toBe(1)
+    expect(await prisma.contributionRewardDelivery.count({ where: { contributionId: event.id } })).toBe(1)
+    expect(await prisma.organizationContributionAttribution.count({ where: { contributionId: event.id, organizationId } })).toBe(1)
   })
 })

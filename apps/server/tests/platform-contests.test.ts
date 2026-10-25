@@ -35,12 +35,12 @@ describe('platform contest lifecycle', () => {
       .send(body)
     expect(created.status).toBe(201)
 
-    const aggregate = await prisma.contest.findUniqueOrThrow({ where: { publicId: created.body.data.id }, include: { RatingConfig: true } })
+    const aggregate = await prisma.contest.findUniqueOrThrow({ where: { id: created.body.data.id }, include: { RatingConfig: true } })
     expect(aggregate.RatingConfig).toMatchObject({ scope: 'NONE', track: 'IOI', revision: 1 })
     expect(aggregate).toMatchObject({ title: body.title, scope: 'platform', format: 'ioi', countRating: false, teamId: null, organizationId: null })
 
     const configured = await request(app)
-      .put(`/api/contests/${aggregate.publicId}/rating-config`)
+      .put(`/api/contests/${aggregate.id}/rating-config`)
       .set('Cookie', `oi_session=${tokenFor(manager)}`)
       .send({ scope: 'GLOBAL', expectedRevision: 1, weight: 1, globalMinParticipants: 2, organizationMinParticipants: 2 })
     expect(configured.status).toBe(200)
