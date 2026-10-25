@@ -1,4 +1,5 @@
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
+import { problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
 import { getLocalJudgeReadiness } from '../problem.judge-readiness.service'
 import { ProblemIdentityError, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
 import crypto from 'crypto'
@@ -34,19 +35,6 @@ export class ProblemCrudError extends Error {
 
 function fail(statusCode: number, code: string, message: string, data?: unknown): never {
   throw new ProblemCrudError(statusCode, code, message, data)
-}
-
-function parsePlatforms(problem: { platform: string; ojBindings: string | null }) {
-  if (problem.ojBindings) {
-    try {
-      const bindings = JSON.parse(problem.ojBindings)
-      if (Array.isArray(bindings)) {
-        const values = bindings.map(binding => binding?.platform).filter(Boolean)
-        if (values.length > 0) return values
-      }
-    } catch { /* legacy malformed binding falls back to primary platform */ }
-  }
-  return problem.platform ? [problem.platform] : []
 }
 
 function resolveRequestedLibrary(
@@ -183,7 +171,8 @@ export async function listProblems(input: {
   if (typeof platform === 'string' && platform) {
     const canonicalPlatform = normalizeOjPlatformKey(platform)
     if (!canonicalPlatform) fail(400, 'INVALID_OJ_PLATFORM', '平台名称未注册')
-    where.platform = canonicalPlatform
+    const sourceFilter = await problemSourceFilter(prisma, { ...where }, canonicalPlatform)
+    where.AND = [...(where.AND || []), sourceFilter]
   }
 
   const readinessById = new Map<number, 'ready' | 'not_ready' | 'pending'>()
@@ -221,7 +210,7 @@ export async function listProblems(input: {
     judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
     ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
     ...(solveStatuses.has(problem.id) ? { solveStatus: solveStatuses.get(problem.id) } : {}),
-    platforms: parsePlatforms(problem),
+    platforms: problemSourcePlatforms(problem),
     permissions: problemPermissions(input.user, problem),
   }))
   return paginatedResponse(
@@ -493,7 +482,7 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
     ownerName: Owner.username,
     statements,
     solutions,
-    platforms: parsePlatforms(data),
+    platforms: problemSourcePlatforms(data),
     permissions: {
       ...permissions,
       canEditIdentity: canEdit && await canChangePrimaryIdentity(prisma, problem),
