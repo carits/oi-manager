@@ -1,7 +1,7 @@
 ---
 status: current
 audience: operations
-last_verified: 2026-10-24
+last_verified: 2026-10-25
 source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/*.service, scripts/install-systemd-services.sh, scripts/promote-api.sh, scripts/promote-preview.sh, offline invariant audits and scheduler services
 ---
 
@@ -38,6 +38,8 @@ BOE `120.48.150.34` 使用系统 Node 与 Docker PostgreSQL。统一发布入口
 BOE 发布时显式设置候选仓库的 `OI_MANAGER_ROOT`、现有 `OI_MANAGER_SERVER_ENV`、Router 实际使用的 `API_ACTIVE_UPSTREAM_FILE`，以及 `OI_MANAGER_NODE_DIR=/usr/bin`、`OI_MANAGER_NODE_BIN=/usr/bin/node`、`RUNTIME_USER=ecs-user`、`RUNTIME_GROUP=ecs-user`；仍只执行 `pnpm deploy:production`，不得复制其他服务器的目录或数据库配置。
 
 依赖安装使用锁文件与工作区中已登记的构建许可，不使用当前 pnpm 不支持的 `--allow-build` 参数。正式产物携带本次安装的依赖和 Prisma Client，不链接到工作树的可变依赖目录。API、Worker、Executor、Web 分别生成和安装身份清单；安装器按组件使用对应入口和工作目录，不能把所有组件启动成 API。
+运行身份安装器只开放本次制品的 `.run` 与 Web 缓存写权限，不开放业务代码写入；`.next-current` 无论目录还是符号链接都必须被 Git 忽略。已有监控快照服务同步使用正式制品内的导出脚本和工作目录，导出器只接受明确的旧目录或 `/opt/oi-manager/releases/main-提交-时间/apps/server`，禁止越界路径。
+
 
 发布前仍需验证最新备份恢复升级和空库安装路径；未通过时不迁移共享业务库、不切换服务。BOE 现有题目、测试文件和附件不属于部署清理范围。
 

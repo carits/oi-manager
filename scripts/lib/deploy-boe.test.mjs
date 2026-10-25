@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+import vm from 'node:vm';
 const root = path.resolve(import.meta.dirname, '../..');
 function bash(script, env = {}) {
   return spawnSync('bash', ['-c', script], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } });
@@ -67,6 +68,37 @@ test('带引号的数据库配置能够生成并校验宿主机备份', () => {
     assert.equal(result.stdout.includes('test:test'), false);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test('监控快照接受正式制品目录并拒绝越界目录', () => {
+  const source = readFileSync(path.join(root, 'scripts/export-ops-runtime-snapshot.mjs'), 'utf8').replace(/^import .+$/gm, '');
+  const metrics = { schemaVersion: 2, generatedAt: new Date().toISOString(), window: { startedAt: new Date(Date.now() - 1000).toISOString() }, endpoints: [{ count: 2, status5xx: 0, p95Ms: 3 }], runtimeEvents: { series: [] } };
+  for (const directory of ['/opt/oi-manager/releases/main-d57dfdff8458-20261025111909/apps/server', '/data/oi-manager-organization-root-entry/apps/server']) {
+    let written;
+    let metricsPath;
+    vm.runInNewContext(source, {
+      process: { argv: ['node', 'snapshot', '/active', '/tmp/runtime.json'], pid: 1 },
+      path,
+      execFileSync: () => directory,
+      fs: {
+        readFileSync: file => { if (file === '/active') return '3303'; metricsPath = file; return JSON.stringify(metrics); },
+        writeFileSync: (_file, content) => { written = JSON.parse(content); },
+        renameSync: () => {},
+      },
+      console: { log: () => {} },
+    });
+    assert.equal(written.quality, 'available');
+    assert.equal(written.data.requestCount, 2);
+    assert.equal(metricsPath, path.join(directory, '../../.run/metrics-3303.json'));
+  }
+  for (const directory of ['/tmp/apps/server', '/opt/oi-manager/releases/../etc/apps/server', '/data/oi-manager-../../apps/server']) {
+    assert.throws(() => vm.runInNewContext(source, {
+      process: { argv: ['node', 'snapshot', '/active', '/tmp/runtime.json'] },
+      path,
+      execFileSync: () => directory,
+      fs: { readFileSync: () => '3303' },
+    }), /活动 API 工作目录无效/);
   }
 });
 

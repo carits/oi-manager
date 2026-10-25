@@ -131,6 +131,16 @@ systemctl is-active --quiet oi-manager-worker.service
 systemctl is-active --quiet oi-manager-executor@1.service
 systemctl is-active --quiet oi-manager-web.service
 mkdir -p /var/lib/oi-manager-runtime/deployments
+# 已安装的监控导出器同步到本次正式制品，避免继续执行旧目录脚本。
+if systemctl cat oi-manager-ops-runtime-snapshot.service >/dev/null 2>&1; then
+  SNAPSHOT_DROPIN=/etc/systemd/system/oi-manager-ops-runtime-snapshot.service.d
+  install -d -o root -g root -m 0755 "$SNAPSHOT_DROPIN"
+  printf '[Service]\nWorkingDirectory=%s\nExecStart=\nExecStart=%s %s/scripts/export-ops-runtime-snapshot.mjs %s /var/lib/oi-manager-node/ops-snapshots/runtime.json\n' \
+    "$RELEASE" "${OI_MANAGER_NODE_BIN:-/usr/bin/node}" "$RELEASE" "$API_ACTIVE_FILE" > "$SNAPSHOT_DROPIN/release.conf"
+  systemctl daemon-reload
+  systemctl restart oi-manager-ops-runtime-snapshot.service
+fi
+
 printf '{"schemaVersion":1,"status":"succeeded","commit":"%s","release":"%s","apiActive":"%s","webBuildId":"%s","backup":"%s","completedAt":"%s"}\n' "$COMMIT" "$RELEASE" "$CANDIDATE" "$(cat "$RELEASE/apps/web/.next-current/BUILD_ID")" "$DEPLOY_BACKUP_FILE" "$(date --iso-8601=seconds)" > "/var/lib/oi-manager-runtime/deployments/$STAMP.json"
 if [[ "$CLEANUP" == true ]]; then deploy_cleanup_old_artifacts "$RELEASE"; else deploy_log "发布成功；旧产物暂未清理，请验收后使用 --cleanup"; fi
 deploy_log "发布完成：$RELEASE"

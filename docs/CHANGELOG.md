@@ -1,6 +1,14 @@
+---
+status: reference
+audience: development, operations
+last_verified: 2026-10-25
+source_of_truth: Git history
+---
+
 ## 2026-10-25 BOE 自动部署适配
 
-- 统一发布入口支持 Docker PostgreSQL 同版本备份客户端与现有 Router 指针；修复带引号配置、依赖安装参数及组件启动身份，正式制品携带独立依赖。本记录不代表已完成 BOE 切流。
+- 统一发布入口支持 Docker PostgreSQL 同版本备份客户端与现有 Router 指针；修复带引号配置、依赖安装参数及组件启动身份，正式制品携带独立依赖。BOE 已通过自动入口发布 `d57dfdff`，迁移和核心探针证据见状态记录。
+- 固化运行目录与 Web 缓存权限，忽略构建符号链接；监控快照服务随正式制品更新，避免切流后仍因旧路径限制停止上报。不改变业务接口、评测语义或存量数据。
 
 ## 2026-10-25 附件上传校验错误响应修复
 
@@ -20,12 +28,6 @@
 - 显式授权归因组织由服务端冻结；程序激活奖励使用幂等键 program-version:{versionId}:activated，不改变现有奖励账本规则。激活事件固定记录 versionId、programId、problemId、reviewId 和 sourceSha256，重复激活不重复生成贡献事件、组织归因或奖励投递；跨题、跨作者、撤销和过期授权均 fail closed。
 - 本次不修改题目计分、Judge 沙箱、Candidate 管线、数据库历史数据或全局角色。
 
----
-status: reference
-audience: development, operations
-last_verified: 2026-10-24
-source_of_truth: Git history
----
 ## 2026-10-24 — 单入口生产发布与产物清理
 
 - 新增 pnpm deploy:production，统一执行 PostgreSQL 迁移前备份、Prisma migrate deploy、Prisma Client 生成、Contracts/Shared/Judge/Server/Web 构建、API 蓝绿切换、Web 切换、健康验收和发布记录。

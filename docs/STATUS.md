@@ -1,11 +1,18 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-24
+last_verified: 2026-10-25
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
 ## 2026-10-24 稳定发布入口正式验收
+## 2026-10-25 BOE 主项目自动部署
+
+- 仅在 BOE `120.48.150.34` 执行 `pnpm deploy:production`，首次成功发布提交 `d57dfdff845877ba30c5b9451a946442473959c0`；发布记录为 `/var/lib/oi-manager-runtime/deployments/20261025111909.json`，Web BUILD_ID 为 `HKI7-6JZtUdBGV5CBlhem`，API 活动槽为 3303，运行身份为 loaded。
+- 自动生成并验证独立数据库备份后，应用 13 条待执行迁移；Prisma 检查为 up to date（131 个迁移目录）。空库安装与最新备份恢复升级签名一致。30 道 USACO 已发布题、672 个测试文件、30 个附件迁移前后计数一致。
+- Server/Web 构建、工作区检查、部署与身份回归、上传回归、沙箱 smoke、认证核心接口探针通过；Edge 直连确认评测记录状态胶囊和页面布局正常。
+- 切换出现一次 API 连接瞬断和短暂 Web 502，随后恢复，不宣称零中断。Judge 保留 BOE 原有代码；未清理业务数据、备份或旧制品。主干文档门禁仍有个人资料/题目标签元信息、模型和 API 索引缺漏，不将发布成功写成全部门禁通过；最终制品以主机发布记录为准。
+
 
 - main 当前稳定提交为 1552b3247aa3f088ee660d47d6fdb8aa46cb9668，通过 pnpm deploy:production --cleanup 完成发布；发布目录为 /opt/oi-manager/releases/main-1552b3247aa3-20261024182808，发布记录为 /var/lib/oi-manager-runtime/deployments/20261024182808.json。
 - 生产数据库迁移状态为 up to date，共 127 条迁移；迁移前备份为 /data/backups/oi-manager/automatic/oi_manager_20261024_182808.dump，SHA-256 为 d41d7e4a4d22f1dd86daa43830a486bd42c026f79c78c2e92e7a2c48b02c4a0c。备份已通过 pg_restore --list 校验，数据库备份未纳入代码产物清理。

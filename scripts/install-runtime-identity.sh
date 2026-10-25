@@ -38,6 +38,7 @@ RUNTIME_USER="${RUNTIME_USER:-oi-manager}"
 RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
 RUNTIME_NODE_BIN="${OI_MANAGER_NODE_BIN:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin/node}"
 id "$RUNTIME_USER" >/dev/null 2>&1 || { echo "运行用户不存在：$RUNTIME_USER"; exit 1; }
+install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run"
 install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-identities"
 START_ENV=""
 START_ARGS=""
@@ -60,9 +61,10 @@ Environment=RUNTIME_IDENTITY_FILE=$ROOT/.run/runtime-identities/$COMPONENT-$INST
 ExecStart=
 WorkingDirectory=$WORK_DIR
 ExecStart=/usr/bin/env $START_ENV $RUNTIME_NODE_BIN "$ROOT/scripts/start-with-runtime-identity.mjs" $ENTRY $START_ARGS
-ReadWritePaths=$ROOT/.run/runtime-identities
+ReadWritePaths=$ROOT/.run
 EOF
 if [[ "$COMPONENT" == web ]]; then
+  install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT/apps/web/.next-current/cache"
   printf 'Environment=NEXT_DIST_DIR=.next-current\nReadWritePaths=%s/apps/web/.next-current\n' "$ROOT" >> "$DROPIN/runtime-identity.conf"
 fi
 chmod 0644 "$DROPIN/runtime-identity.conf"
