@@ -76,7 +76,11 @@ export async function downloadProblemListEntryFile(
   fileId: string,
 ) {
   const entry = await requireAccessibleEntry(user, listId, entryId)
-  const file = await fileService.getFile(Number(fileId))
+  const numericFileId = Number(fileId)
+  if (!/^[1-9]\d*$/.test(fileId) || !Number.isInteger(numericFileId) || numericFileId > 2_147_483_647) {
+    throw new ProblemListApplicationError(400, '文件编号必须为有效的正整数', 'INVALID_FILE_ID')
+  }
+  const file = await fileService.getFile(numericFileId)
   if (!file || file.status !== 'active' || file.ownerType !== 'problem' ||
       file.ownerId !== String(entry.Problem.id) || file.category === 'testdata') hidden()
 

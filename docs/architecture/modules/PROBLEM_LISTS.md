@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, testing
-last_verified: 2026-10-25
+last_verified: 2026-10-26
 source_of_truth: apps/server/src/modules/problem-list, apps/server/src/modules/problem-selection, packages/contracts/src/problem-list.ts, packages/contracts/src/problem-selection.ts
 ---
 
@@ -27,3 +27,9 @@ source_of_truth: apps/server/src/modules/problem-list, apps/server/src/modules/p
 预检和创建均接受 `sectionIds`（数字章节编号，显式选择时为 1～100 项）及 `entryCategories`（当前范围的条目编号与 `REQUIRED/OPTIONAL/CHALLENGE`，最多 500 项）。未指定范围表示全部章节；未指定分类表示本次作业默认必做。服务器保留原顺序，选择范围总题数不超过 500，重复章节、越界条目和重复题目均返回明确业务错误，不写入半份作业。
 
 题单不存储完成分类；界面让教师在创建草稿前选择，不改写题单或历史作业。预检只读，创建重新检查正式数据。成功仍返回 201 和数字作业编号，之后进入原作业工作台确认名单、计分和发布；选做和挑战沿用既有作业计分策略，不因分类新增而自动得分。
+
+## 题单题面与文件读取
+
+学员只能通过当前组织内有权限的题单条目读取已发布题面及其明确引用文件，不由此获得校内题库浏览、隐藏题解或测试数据权限。题单与题目组织必须一致；移除分享后，题面及文件入口立即拒绝。仅有同题文件归属而没有可见题面或附件引用的文件不能下载。
+
+文件下载先检查当前题单及条目权限，再验证文件编号为 PostgreSQL 整数范围内的正十进制整数。非法编号返回 400，不进入文件查询；合法但不存在、未引用、非活动或测试数据文件保持 404。题单条目仍使用模型声明的文本身份，不以全局数字替换改写它。

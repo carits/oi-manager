@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import request from 'supertest'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
@@ -8,8 +8,34 @@ import { fileService } from '../src/lib/storage'
 import { STORAGE_ROOT } from '../src/config/storage'
 import fs from 'fs'
 import path from 'path'
+import { isolatedTestTarget } from './helpers/test-database-safety'
 
 const app = createTestApp()
+const testTarget = isolatedTestTarget(process.env, path.resolve(__dirname, '..'))
+const ownedFiles = new Set<string>()
+
+function trackUploadedFile(file: { relativePath: string; fileName: string }) {
+  const root = path.resolve(testTarget.storage.STORAGE_ROOT)
+  const physicalPath = path.resolve(STORAGE_ROOT, file.relativePath, file.fileName)
+  const relative = path.relative(root, physicalPath)
+  if (path.resolve(STORAGE_ROOT) !== root || !relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('题库隔离文件路径越界')
+  }
+  ownedFiles.add(physicalPath)
+}
+
+afterEach(() => {
+  for (const physicalPath of ownedFiles) {
+    if (!fs.existsSync(physicalPath)) continue
+    const actualRoot = fs.realpathSync(STORAGE_ROOT)
+    const relative = path.relative(actualRoot, fs.realpathSync(physicalPath))
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || fs.lstatSync(physicalPath).isSymbolicLink()) {
+      throw new Error('拒绝清理越界或符号链接文件')
+    }
+    fs.unlinkSync(physicalPath)
+  }
+  ownedFiles.clear()
+})
 
 describe('学校私有题库隔离', () => {
   let schoolA: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
@@ -31,8 +57,8 @@ describe('学校私有题库隔离', () => {
   const tokenFor = (account: Awaited<ReturnType<typeof createTestUser>>, workspaceMode: 'work' | 'personal' = 'work') =>
     generateTestToken({ userId: account.user.id, username: account.user.username, workspaceMode, accountRole: account.user.accountRole })
 
-  const organizationRequest = (token: string, organizationId: string) =>
-    createAuthenticatedRequest(app, token, { organizationId })
+  const organizationRequest = (token: string, organizationId: number) =>
+    createAuthenticatedRequest(app, token, { organizationId: String(organizationId) })
 
   const schoolARequest = (token: string) => organizationRequest(token, schoolA.school.organizationId)
   const schoolBRequest = (token: string) => organizationRequest(token, schoolB.school.organizationId)
@@ -87,15 +113,15 @@ describe('学校私有题库隔离', () => {
     const principalList = await organizationRequest(principalAToken, schoolA.school.organizationId).get('/api/problems?library=school')
     const otherSchool = await organizationRequest(teacherBToken, schoolB.school.organizationId).get(`/api/problems/${problem.id}`)
 
-    expect(ownerList.body.data.data.map((item: { id: string }) => item.id)).toContain(problem.id)
-    expect(peerList.body.data.data.map((item: { id: string }) => item.id)).not.toContain(problem.id)
-    expect(principalList.body.data.data.map((item: { id: string }) => item.id)).toContain(problem.id)
+    expect(ownerList.body.data.data.map((item: { id: number }) => item.id)).toContain(problem.id)
+    expect(peerList.body.data.data.map((item: { id: number }) => item.id)).not.toContain(problem.id)
+    expect(principalList.body.data.data.map((item: { id: number }) => item.id)).toContain(problem.id)
     expect(otherSchool.status).toBe(404)
   })
 
   it('发布后同校教师可使用，但不能编辑或读取隐藏题解与评测配置', async () => {
     const created = await createSchoolProblem('draft')
-    const problemId = created.body.data.id as string
+    const problemId = created.body.data.id as number
     const configured = await prisma.problem.update({ where: { id: problemId }, data: { judgeConfig: '{"secret":true}' } })
 
     const publish = await schoolARequest(ownerAToken)
@@ -122,7 +148,7 @@ describe('学校私有题库隔离', () => {
 
   it('学生、其他学校和平台管理员不能枚举或直接读取学校题目', async () => {
     const created = await createSchoolProblem('published')
-    const problemId = created.body.data.id as string
+    const problemId = created.body.data.id as number
 
     const studentList = await schoolARequest(studentAToken).get('/api/problems?library=school')
     const studentDetail = await schoolARequest(studentAToken).get(`/api/problems/${problemId}`)
@@ -305,7 +331,7 @@ describe('学校私有题库隔离', () => {
     const copied = await schoolARequest(ownerAToken)
       .post(`/api/problems/${platformProblem.body.data.id}/copy-to-school`)
     expect(copied.status).toBe(201)
-    const schoolProblemId = copied.body.data.problem.id as string
+    const schoolProblemId = copied.body.data.problem.id as number
     const schoolProblem = await prisma.problem.findUniqueOrThrow({ where: { id: schoolProblemId } })
     expect((await schoolARequest(ownerAToken).put(`/api/problems/${schoolProblemId}`).send({ status: 'published', expectedUpdatedAt: schoolProblem.updatedAt.toISOString() })).status).toBe(200)
 
@@ -322,10 +348,10 @@ describe('学校私有题库隔离', () => {
       organizationId: schoolA.school.organizationId,
     }
     const platformSubmission = await prisma.submission.create({
-      data: { ...common, problemInternalId: platformProblem.body.data.id },
+      data: { ...common, problemInternalId: String(platformProblem.body.data.id) },
     })
     const schoolSubmission = await prisma.submission.create({
-      data: { ...common, problemInternalId: schoolProblemId },
+      data: { ...common, problemInternalId: String(schoolProblemId) },
     })
     const ambiguousLegacySubmission = await prisma.submission.create({
       data: { ...common, problemInternalId: null },
@@ -338,12 +364,12 @@ describe('学校私有题库隔离', () => {
 
     expect(platformHistory.status).toBe(200)
     expect(schoolHistory.status).toBe(200)
-    expect(platformHistory.body.data.submissions.map((item: any) => item.id)).toContain(platformSubmission.id)
-    expect(platformHistory.body.data.submissions.map((item: any) => item.id)).not.toContain(schoolSubmission.id)
-    expect(schoolHistory.body.data.submissions.map((item: any) => item.id)).toContain(schoolSubmission.id)
-    expect(schoolHistory.body.data.submissions.map((item: any) => item.id)).not.toContain(platformSubmission.id)
-    expect(platformHistory.body.data.submissions.map((item: any) => item.id)).not.toContain(ambiguousLegacySubmission.id)
-    expect(schoolHistory.body.data.submissions.map((item: any) => item.id)).not.toContain(ambiguousLegacySubmission.id)
+    expect(platformHistory.body.data.submissions.map((item: { id: number }) => item.id)).toContain(platformSubmission.id)
+    expect(platformHistory.body.data.submissions.map((item: { id: number }) => item.id)).not.toContain(schoolSubmission.id)
+    expect(schoolHistory.body.data.submissions.map((item: { id: number }) => item.id)).toContain(schoolSubmission.id)
+    expect(schoolHistory.body.data.submissions.map((item: { id: number }) => item.id)).not.toContain(platformSubmission.id)
+    expect(platformHistory.body.data.submissions.map((item: { id: number }) => item.id)).not.toContain(ambiguousLegacySubmission.id)
+    expect(schoolHistory.body.data.submissions.map((item: { id: number }) => item.id)).not.toContain(ambiguousLegacySubmission.id)
   })
 
   it('平台题库统一展示所有已注册平台，并支持按具体平台筛选', async () => {
@@ -380,7 +406,7 @@ describe('学校私有题库隔离', () => {
     const luoguOnly = await viewer.get('/api/problems?library=platform&platform=luogu&pageSize=100')
     const codeforcesSearch = await viewer.get('/api/problems?library=platform&keyword=Codeforces&pageSize=100')
 
-    const idsOf = (response: { body: { data: { data: Array<{ id: string }> } } }) => response.body.data.data.map(item => item.id)
+    const idsOf = (response: { body: { data: { data: Array<{ id: number }> } } }) => response.body.data.data.map(item => item.id)
     expect(idsOf(allPlatforms)).toEqual(expect.arrayContaining([carits.body.data.id, codeforces.body.data.id, luogu.body.data.id]))
     expect(idsOf(caritsOnly)).toContain(carits.body.data.id)
     expect(idsOf(caritsOnly)).not.toContain(codeforces.body.data.id)
@@ -388,18 +414,15 @@ describe('学校私有题库隔离', () => {
     expect(idsOf(luoguOnly)).toContain(luogu.body.data.id)
     expect(idsOf(luoguOnly)).not.toContain(codeforces.body.data.id)
     expect(idsOf(codeforcesSearch)).toContain(codeforces.body.data.id)
-    expect(codeforcesSearch.body.data.data.some((item: { id: string }) => item.id === luogu.body.data.id)).toBe(false)
+    expect(codeforcesSearch.body.data.data.some((item: { id: number }) => item.id === luogu.body.data.id)).toBe(false)
     expect(allPlatforms.body.data.total).toBeGreaterThanOrEqual(3)
   })
 
   it('附件、文件元数据、测试数据与 AI 操作沿用同一学校边界', async () => {
     const created = await createSchoolProblem('published')
-    const problemId = created.body.data.id as string
-    const fileId = crypto.randomUUID()
-    const fileUrl = `/api/files/${fileId}/download`
-    await prisma.file.create({
+    const problemId = created.body.data.id as number
+    const file = await prisma.file.create({
       data: {
-        id: fileId,
         relativePath: 'private/problem-attachments',
         fileName: 'isolation.txt',
         originalName: 'isolation.txt',
@@ -408,12 +431,14 @@ describe('学校私有题库隔离', () => {
         accessLevel: 'private',
         isPublic: false,
         ownerType: 'problem',
-        ownerId: problemId,
+        ownerId: String(problemId),
         category: 'attachment',
       },
     })
+    const fileId = file.id
+    const fileUrl = `/api/files/${fileId}/download`
     await prisma.problemAttachment.create({
-      data: { id: crypto.randomUUID(), problemId, fileName: 'isolation.txt', fileSize: 4, fileUrl },
+      data: { problemId, fileName: 'isolation.txt', fileSize: 4, fileUrl },
     })
 
     const ownerAttachments = await schoolARequest(ownerAToken).get(`/api/problems/${problemId}/attachments`)
@@ -439,18 +464,18 @@ describe('学校私有题库隔离', () => {
 
   it('学生只能通过已授权题单上下文读取题面与被引用文件', async () => {
     const created = await createSchoolProblem('published')
-    const problemId = created.body.data.id as string
+    const problemId = created.body.data.id as number
     const uploaded = await fileService.upload(Buffer.from('题单附件'), {
       category: 'attachment',
       ownerType: 'problem',
-      ownerId: problemId,
+      ownerId: String(problemId),
       originalName: 'list-context.txt',
       mimeType: 'text/plain',
       isPublic: false,
     })
+    trackUploadedFile(uploaded)
     await prisma.problemAttachment.create({
       data: {
-        id: crypto.randomUUID(),
         problemId,
         fileName: uploaded.originalName,
         fileSize: uploaded.fileSize,
@@ -458,20 +483,16 @@ describe('学校私有题库隔离', () => {
       },
     })
 
-    const listId = crypto.randomUUID()
-    const sectionId = crypto.randomUUID()
     const entryId = crypto.randomUUID()
-    await prisma.problemList.create({
+    const list = await prisma.problemList.create({
       data: {
-        id: listId,
         title: '授权题单',
-        ownerId: ownerA.user.id,
+        ownerId: String(ownerA.user.id),
         ownerType: 'teacher',
         scope: 'campus',
         organizationId: schoolA.school.organizationId,
         ProblemListSection: {
           create: {
-            id: sectionId,
             title: '默认章节',
             ProblemListEntry: { create: { id: entryId, problemId } },
           },
@@ -480,14 +501,29 @@ describe('学校私有题库隔离', () => {
           create: {
             id: crypto.randomUUID(),
             targetType: 'student',
-            targetId: studentA.user.id,
+            targetId: String(studentA.user.id),
             permission: 'view',
-            sharedBy: ownerA.user.id,
+            sharedBy: String(ownerA.user.id),
           },
         },
       },
     })
 
+    const listId = list.id
+    // 同题未引用文件和测试数据不能因题单授权而泄露。
+    const unreferenced = await fileService.upload(Buffer.from('未引用内容'), {
+      category: 'attachment', ownerType: 'problem', ownerId: String(problemId),
+      originalName: 'unreferenced.txt', mimeType: 'text/plain', isPublic: false,
+    })
+    trackUploadedFile(unreferenced)
+    const testdata = await fileService.upload(Buffer.from('隐藏测试数据'), {
+      category: 'testdata', ownerType: 'problem', ownerId: String(problemId),
+      originalName: 'hidden.in', mimeType: 'text/plain', isPublic: false,
+    })
+    trackUploadedFile(testdata)
+    await prisma.problemAttachment.create({ data: {
+      problemId, fileName: testdata.originalName, fileSize: testdata.fileSize, fileUrl: testdata.fileUrl,
+    } })
     const contextualProblem = await schoolARequest(studentAToken)
       .get(`/api/problem-lists/${listId}/entries/${entryId}/problem`)
     const contextualFile = await schoolARequest(studentAToken)
@@ -498,6 +534,20 @@ describe('学校私有题库隔离', () => {
     const otherSchoolContext = await schoolBRequest(teacherBToken)
       .get(`/api/problem-lists/${listId}/entries/${entryId}/problem`)
 
+    for (const fileId of [unreferenced.id, testdata.id, 2147483647]) {
+      const denied = await schoolARequest(studentAToken)
+        .get(`/api/problem-lists/${listId}/entries/${entryId}/files/${fileId}`)
+      expect(denied.status).toBe(404)
+      expect(denied.body.success).toBe(false)
+    }
+    for (const fileId of [crypto.randomUUID(), 'NaN', '0', '-1', '1.5', '2147483648']) {
+      const invalid = await schoolARequest(studentAToken)
+        .get(`/api/problem-lists/${listId}/entries/${entryId}/files/${fileId}`)
+      expect(invalid.status).toBe(400)
+      expect(invalid.body.success).toBe(false)
+      expect(invalid.body.code).toBe('INVALID_FILE_ID')
+    }
+
     expect(contextualProblem.status).toBe(200)
     expect(contextualProblem.body.data.attachments[0].fileUrl)
       .toBe(`/api/problem-lists/${listId}/entries/${entryId}/files/${uploaded.id}`)
@@ -507,14 +557,16 @@ describe('学校私有题库隔离', () => {
     expect(rawProblem.status).toBe(404)
     expect(swappedEntry.status).toBe(404)
     expect(otherSchoolContext.status).toBe(404)
-
-    const physicalPath = path.join(STORAGE_ROOT, uploaded.relativePath, uploaded.fileName)
-    if (fs.existsSync(physicalPath)) fs.unlinkSync(physicalPath)
+    await prisma.problemListShare.deleteMany({ where: { problemListId: listId } })
+    expect((await schoolARequest(studentAToken)
+      .get(`/api/problem-lists/${listId}/entries/${entryId}/problem`)).status).toBe(404)
+    expect((await schoolARequest(studentAToken)
+      .get(`/api/problem-lists/${listId}/entries/${entryId}/files/${uploaded.id}`)).status).toBe(404)
   })
 
   it('公开个人题面 PDF 仍受学校题目边界约束', async () => {
     const created = await createSchoolProblem('published')
-    const problemId = created.body.data.id as string
+    const problemId = created.body.data.id as number
     const version = await schoolARequest(ownerAToken)
       .post(`/api/problems/${problemId}/statement-versions`)
       .send({
@@ -524,15 +576,20 @@ describe('学校私有题库隔离', () => {
         source: { type: 'blank' },
       })
     expect(version.status).toBe(201)
-    const versionId = version.body.data.id as string
+    const versionId = version.body.data.id as number
     const uploaded = await request(app)
       .post(`/api/problems/${problemId}/statement-versions/${versionId}/pdf`)
       .set('Cookie', `oi_session=${ownerAToken}`)
-      .set('X-OI-Organization-ID', schoolA.school.organizationId)
+      .set('X-OI-Organization-ID', String(schoolA.school.organizationId))
       .attach('file', Buffer.from('%PDF-1.4\nschool statement'), {
         filename: 'statement.pdf',
         contentType: 'application/pdf',
       })
+    if (uploaded.status === 200) {
+      const content = await prisma.userProblemContent.findUniqueOrThrow({ where: { id: Number(versionId) } })
+      const file = await prisma.file.findUniqueOrThrow({ where: { id: Number(content.fileId) } })
+      trackUploadedFile(file)
+    }
     expect(uploaded.status).toBe(200)
     expect((await schoolARequest(ownerAToken)
       .get(`/api/problems/${problemId}/statement-versions/${versionId}/file`)).status).toBe(200)

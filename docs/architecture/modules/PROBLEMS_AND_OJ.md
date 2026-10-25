@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-26
 source_of_truth: problem modules, OJ routes, adapter registry
 ---
 
@@ -193,6 +193,8 @@ Carits 本地题和外部 OJ 题共用 `Problem`。题面、PDF、附件、测�
 - 个人题单只能使用已发布平台题。
 - 学生只通过已分配的教学上下文访问校内题，不获得原始题库访问权。
 - 发布作业时固定题目和目标范围，不依赖前端当前列表。
+
+题单上下文的题面、引用文件和撤销分享边界见[题单模块](PROBLEM_LISTS.md#题单题面与文件读取)。非法文件编号须在原权限检查后返回参数错误，不能转为 NaN 后进入文件查询；不通过恢复旧编号兼容绕过边界。
 
 ## OJ 适配器
 
