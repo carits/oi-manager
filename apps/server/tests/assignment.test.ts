@@ -8,35 +8,43 @@ import { processDueAssignments, syncAssignmentSubmission } from '../src/modules/
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
+import { isolatedTestTarget } from './helpers/test-database-safety'
 
 const app = createTestApp()
 const directories: string[] = []
+const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
 
-async function configuredProblem(ownerId: string) {
-  const id = crypto.randomUUID()
-  const root = path.join(process.cwd(), 'testdata', id)
+async function configuredProblem(ownerId: number) {
+  const judgeConfig = 'mode: acm\ncases:\n  - input: 1.in\n    output: 1.out\n'
+  const problem = await prisma.problem.create({ data: {
+    platform: 'carits', problemId: `AS-${crypto.randomUUID().slice(0, 8)}`, title: '独立作业题目', ownerId,
+    visibility: 'public', libraryScope: 'platform', libraryKey: 'platform', status: 'published', judgeConfig,
+  } })
+  const id = problem.id
+  const root = path.join(testdataRoot, String(id))
   directories.push(root)
   await fs.promises.mkdir(root, { recursive: true })
   await fs.promises.writeFile(path.join(root, '1.in'), '1 2\n')
   await fs.promises.writeFile(path.join(root, '1.out'), '3\n')
-  const judgeConfig = 'mode: acm\ncases:\n  - input: 1.in\n    output: 1.out\n'
-  const problem = await prisma.problem.create({ data: {
-    id, platform: 'carits', problemId: `AS-${id.slice(0, 8)}`, title: '独立作业题目', ownerId,
-    visibility: 'public', libraryScope: 'platform', libraryKey: 'platform', status: 'published', judgeConfig,
-  } })
   await prisma.problemStatement.create({ data: {
     id: crypto.randomUUID(), problemId: id, type: 'statement', format: 'markdown', language: 'zh-CN',
     content: '# 题面版本一\n\n计算两个整数的和。', isVisible: true,
   } })
   for (const [filename, content] of [['1.in', '1 2\n'], ['1.out', '3\n']]) {
-    await prisma.testdataFile.create({ data: { id: crypto.randomUUID(), problemId: id, filename, size: Buffer.byteLength(content), md5: crypto.createHash('md5').update(content).digest('hex'), sha256: crypto.createHash('sha256').update(content).digest('hex') } })
+    await prisma.testdataFile.create({ data: { problemId: id, filename, size: Buffer.byteLength(content), md5: crypto.createHash('md5').update(content).digest('hex'), sha256: crypto.createHash('sha256').update(content).digest('hex') } })
   }
-  await ensureInitialTestSetSlots(id, ownerId)
+  await ensureInitialTestSetSlots(id, String(ownerId))
   return problem
 }
 
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map(directory => fs.promises.rm(directory, { recursive: true, force: true })))
+  for (const directory of directories.splice(0)) {
+    // 只能清理本测试创建的数字题目子目录，不能删除根目录或沿符号链接越界。
+    if (path.dirname(directory) !== testdataRoot || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('作业夹具清理路径越界')
+    const [realRoot, realDirectory] = await Promise.all([fs.promises.realpath(testdataRoot), fs.promises.realpath(directory)])
+    if (realDirectory !== directory || !realDirectory.startsWith(realRoot + path.sep)) throw new Error('作业夹具存在符号链接或越界引用')
+    await fs.promises.rm(directory, { recursive: true, force: true })
+  }
 })
 
 describe('independent assignment domain', () => {
@@ -44,13 +52,13 @@ describe('independent assignment domain', () => {
   let student: Awaited<ReturnType<typeof createTestUser>>
   let outsider: Awaited<ReturnType<typeof createTestUser>>
   let problem: Awaited<ReturnType<typeof configuredProblem>>
-  let organizationId: string
+  let organizationId: number
 
   beforeEach(async () => {
     teacher = await createTestUser({ organization: { role: 'teacher' } })
     student = await createTestUser({ organization: { role: 'student', organizationId: teacher.organization!.organizationId } })
     outsider = await createTestUser({ organization: { role: 'student' } })
-    organizationId = (await prisma.school.findUniqueOrThrow({ where: { organizationId: teacher.organization!.organizationId! } })).organizationId!
+    organizationId = teacher.organization!.organizationId
     problem = await configuredProblem(teacher.user.id)
   })
 
@@ -58,7 +66,7 @@ describe('independent assignment domain', () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
     const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
-      organizationId, title: '版本固定作业', rosterMode: 'SNAPSHOT',
+      organizationId: String(organizationId), title: '版本固定作业', rosterMode: 'SNAPSHOT',
       openAt: new Date(now + 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
     })
     expect(created.status).toBe(201)
@@ -112,7 +120,7 @@ describe('independent assignment domain', () => {
 
     const create = await personal.post('/api/assignments').send({
       title: '不应在个人工作区创建',
-      organizationId,
+      organizationId: String(organizationId),
       openAt: new Date(Date.now() + 60_000),
       dueAt: new Date(Date.now() + 120_000),
       closeAt: new Date(Date.now() + 180_000),
@@ -122,7 +130,7 @@ describe('independent assignment domain', () => {
     const personalDirect = await personal.get(`/api/assignments/${create.body.data.id}`)
     expect(personalDirect.status).toBe(200)
 
-    const orgRequest = createAuthenticatedRequest(app, token, { organizationId })
+    const orgRequest = createAuthenticatedRequest(app, token, { organizationId: String(organizationId) })
     const created = await orgRequest.post('/api/assignments').send({
       title: '组织作业',
       openAt: new Date(Date.now() + 60_000),
@@ -140,41 +148,39 @@ describe('independent assignment domain', () => {
     const secondOrgOwner = await createTestUser({ organization: { role: 'teacher' } })
     const secondOrganizationId = secondOrgOwner.organization!.organizationId
 
-    const membershipId = crypto.randomUUID()
-    await prisma.organizationMembership.create({
+    const membership = await prisma.organizationMembership.create({
       data: {
-        id: membershipId,
         organizationId: secondOrganizationId,
         userId: teacher.user.id,
         memberRole: 'teacher',
         relationType: 'employee',
         status: 'active',
         joinedAt: new Date(),
-        RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+        RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
       },
     })
     await prisma.organizationTeacherProfile.create({
-      data: { id: crypto.randomUUID(), membershipId, name: '跨校作业教师', status: 'active' },
+      data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校作业教师', status: 'active' },
     })
 
     const now = Date.now()
-    const secondOrgRequest = createAuthenticatedRequest(app, token, { organizationId: secondOrganizationId })
+    const secondOrgRequest = createAuthenticatedRequest(app, token, { organizationId: String(secondOrganizationId) })
     const createdInSecondOrg = await secondOrgRequest.post('/api/assignments').send({
-      organizationId: secondOrganizationId,
+      organizationId: String(secondOrganizationId),
       title: '学校B作业',
       openAt: new Date(now + 60_000),
       dueAt: new Date(now + 120_000),
       closeAt: new Date(now + 180_000),
     })
     expect(createdInSecondOrg.status).toBe(201)
-    const assignmentId = createdInSecondOrg.body.data.id as string
+    const assignmentId = createdInSecondOrg.body.data.id as number
 
-    const firstOrgRequest = createAuthenticatedRequest(app, token, { organizationId })
+    const firstOrgRequest = createAuthenticatedRequest(app, token, { organizationId: String(organizationId) })
     const crossList = await firstOrgRequest.get(`/api/assignments?organizationId=${secondOrganizationId}`)
     expect(crossList.status).toBe(403)
 
     const crossCreate = await firstOrgRequest.post('/api/assignments').send({
-      organizationId: secondOrganizationId,
+      organizationId: String(secondOrganizationId),
       title: '不应创建到学校B',
       openAt: new Date(now + 60_000),
       dueAt: new Date(now + 120_000),
@@ -194,7 +200,7 @@ describe('independent assignment domain', () => {
     const studentToken = generateTokenFromUser(student.user)
     const now = Date.now()
     const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
-      organizationId,
+      organizationId: String(organizationId),
       title: '延迟发布作业',
       publishAt: new Date(now + 30_000),
       openAt: new Date(now + 60_000),
@@ -222,7 +228,7 @@ describe('independent assignment domain', () => {
   it('rejects stale edits without accepting a client-side test data identity', async () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
-    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId, title: '并发作业', openAt: new Date(now + 60_000), dueAt: new Date(now + 120_000), closeAt: new Date(now + 180_000) })
+    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId: String(organizationId), title: '并发作业', openAt: new Date(now + 60_000), dueAt: new Date(now + 120_000), closeAt: new Date(now + 180_000) })
     const assignmentId = created.body.data.id
     const updated = await createAuthenticatedRequest(app, token).patch(`/api/assignments/${assignmentId}`).send({ expectedRevision: 0, title: '第一次修改' })
     expect(updated.status).toBe(200)
@@ -234,7 +240,7 @@ describe('independent assignment domain', () => {
   it('creates an immutable assignment submission and recomputes progress idempotently', async () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
-    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId, title: '提交闭环', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
+    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId: String(organizationId), title: '提交闭环', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
     const assignmentId = created.body.data.id
     const stable = await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
     const problems = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })
@@ -262,6 +268,80 @@ describe('independent assignment domain', () => {
     expect(progress.learningStatus).toBe('COMPLETED')
   })
 
+  it('allows an effective correction after completion without reopening ordinary submissions', async () => {
+    const teacherRequest = createAuthenticatedRequest(app, generateTokenFromUser(teacher.user))
+    const studentRequest = createAuthenticatedRequest(app, generateTokenFromUser(student.user))
+    const now = Date.now()
+    const created = await teacherRequest.post('/api/assignments').send({ organizationId: String(organizationId), title: '完成后的原题订正', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
+    expect(created.status).toBe(201)
+    const assignmentId = created.body.data.id
+    const withProblem = await teacherRequest.put('/api/assignments/' + assignmentId + '/problems').send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })
+    expect(withProblem.status).toBe(200)
+    const assignmentProblemId = withProblem.body.data.Problems[0].id
+    const withRoster = await teacherRequest.put('/api/assignments/' + assignmentId + '/roster').send({ expectedRevision: 1, userIds: [student.user.id] })
+    expect(withRoster.status).toBe(200)
+    const recipientId = withRoster.body.data.Recipients[0].id
+    expect((await teacherRequest.post('/api/assignments/' + assignmentId + '/publish').send({ expectedRevision: 2 })).status).toBe(200)
+    const body = { assignmentProblemId, language: 'cpp17', code: 'int main(){}' }
+    const original = await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)
+    expect(original.status).toBe(201)
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: original.body.data.id } })
+    // 本测试注入终态通知，只验证业务归属和进度，不声称启动了真实 Judge。
+    await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    await syncAssignmentSubmission(stored)
+    expect((await prisma.assignmentRecipient.findUniqueOrThrow({ where: { id: recipientId } })).status).toBe('COMPLETED')
+    const before = await prisma.submission.count()
+    expect((await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)).status).toBe(403)
+    const assigned = await teacherRequest.post('/api/assignments/' + assignmentId + '/corrections').send({ assignmentProblemId, recipientId, requiredScore: 100, reason: '完成后复核边界条件', dueAt: new Date(now + 300_000).toISOString() })
+    expect(assigned.status).toBe(201)
+    const correctionId = assigned.body.data.id
+    await prisma.assignmentCorrection.update({ where: { id: correctionId }, data: { dueAt: new Date(now - 1_000) } })
+    expect((await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)).status).toBe(403)
+    await prisma.assignmentCorrection.update({ where: { id: correctionId }, data: { dueAt: new Date(now + 300_000) } })
+    await prisma.assignmentRecipient.update({ where: { id: recipientId }, data: { status: 'EXEMPT' } })
+    expect((await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)).status).toBe(403)
+    await prisma.assignmentRecipient.update({ where: { id: recipientId }, data: { status: 'REMOVED' } })
+    expect((await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)).status).toBe(404)
+    await prisma.assignmentRecipient.update({ where: { id: recipientId }, data: { status: 'COMPLETED' } })
+    expect(await prisma.submission.count()).toBe(before)
+    const corrected = await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)
+    expect(corrected.status).toBe(201)
+    const correctionSubmission = await prisma.submission.findUniqueOrThrow({ where: { id: corrected.body.data.id } })
+    expect(correctionSubmission).toMatchObject({ submitScope: 'assignment', assignmentId, assignmentProblemId, assignmentRecipientId: recipientId, submissionPhase: 'CORRECTION' })
+    await prisma.judgeRun.update({ where: { id: correctionSubmission.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    await syncAssignmentSubmission(correctionSubmission)
+    await syncAssignmentSubmission(correctionSubmission)
+    expect((await prisma.assignmentCorrection.findUniqueOrThrow({ where: { id: correctionId } })).status).toBe('CORRECTED')
+    const workspace = await studentRequest.get('/api/assignments/' + assignmentId + '/workspace')
+    expect(workspace.status).toBe(200)
+    expect(workspace.body.data.progress[0]).toMatchObject({ attemptCount: 2, finalScore: 100, correctionStatus: 'CORRECTED' })
+    expect((await studentRequest.post('/api/assignments/' + assignmentId + '/submit').send(body)).status).toBe(403)
+  })
+
+  it('keeps personal practice outside assignment progress and original task attribution', async () => {
+    const teacherRequest = createAuthenticatedRequest(app, generateTokenFromUser(teacher.user))
+    const studentRequest = createAuthenticatedRequest(app, generateTokenFromUser(student.user))
+    const now = Date.now()
+    const created = await teacherRequest.post('/api/assignments').send({ organizationId: String(organizationId), title: '个人练习隔离', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
+    expect(created.status).toBe(201)
+    const assignmentId = created.body.data.id
+    expect((await teacherRequest.put('/api/assignments/' + assignmentId + '/problems').send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })).status).toBe(200)
+    expect((await teacherRequest.put('/api/assignments/' + assignmentId + '/roster').send({ expectedRevision: 1, userIds: [student.user.id] })).status).toBe(200)
+    expect((await teacherRequest.post('/api/assignments/' + assignmentId + '/publish').send({ expectedRevision: 2 })).status).toBe(200)
+    const before = await prisma.assignmentProblemProgress.findMany({ where: { assignmentId } })
+    const practice = await studentRequest.post('/api/submit').send({ problemId: problem.problemId, oj: 'carits', language: 'cpp17', code: 'int main(){}', submitMethod: 'local' })
+    expect(practice.status).toBe(200)
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: practice.body.data.submissionId } })
+    expect(stored).toMatchObject({ submitScope: 'problem', assignmentId: null, assignmentProblemId: null, assignmentRecipientId: null })
+    await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    await syncAssignmentSubmission(stored)
+    expect(await prisma.assignmentProblemProgress.findMany({ where: { assignmentId } })).toEqual(before)
+    const workspace = await studentRequest.get('/api/assignments/' + assignmentId + '/workspace')
+    expect(workspace.status).toBe(200)
+    expect(workspace.body.data.progress[0]).toMatchObject({ learningStatus: 'NOT_STARTED', attemptCount: 0 })
+    expect(workspace.body.data.assignment.Recipients[0].status).toBe('ASSIGNED')
+  })
+
   it('moves published assignments through scheduled, open, overdue and closed states', async () => {
     const membership = await prisma.organizationMembership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId, userId: teacher.user.id } } })
     const assignment = await prisma.assignment.create({ data: {
@@ -280,7 +360,7 @@ describe('independent assignment domain', () => {
   it('keeps correction, feedback and score adjustments as auditable facts', async () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
-    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId, title: '批改闭环', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
+    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({ organizationId: String(organizationId), title: '批改闭环', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000) })
     const assignmentId = created.body.data.id
     const withProblem = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })
     const assignmentProblemId = withProblem.body.data.Problems[0].id
@@ -292,8 +372,8 @@ describe('independent assignment domain', () => {
     await createAuthenticatedRequest(app, token).post(`/api/assignments/${assignmentId}/publish`).send({ expectedRevision: 2 })
     const correction = await createAuthenticatedRequest(app, token).post(`/api/assignments/${assignmentId}/corrections`).send({ assignmentProblemId, recipientId, reason: '请订正边界条件' })
     expect(correction.status).toBe(201)
-    await prisma.assignment.update({ where: { id: assignmentId }, data: { status: 'CLOSED', closeAt: new Date(Date.now() - 60_000), closedAt: new Date() } })
-    await prisma.assignmentRecipient.update({ where: { id: recipientId }, data: { closeAtEffective: new Date(Date.now() - 60_000) } })
+    await prisma.assignment.update({ where: { id: assignmentId }, data: { status: 'CLOSED', openAt: new Date(now - 180_000), dueAt: new Date(now - 120_000), closeAt: new Date(now - 60_000), closedAt: new Date() } })
+    await prisma.assignmentRecipient.update({ where: { id: recipientId }, data: { dueAtEffective: new Date(now - 120_000), closeAtEffective: new Date(now - 60_000) } })
     const correctionSubmission = await createAuthenticatedRequest(app, generateTokenFromUser(student.user)).post(`/api/assignments/${assignmentId}/submit`).send({ assignmentProblemId, language: 'cpp17', code: 'int main(){}' })
     expect(correctionSubmission.status).toBe(201)
     expect(correctionSubmission.body.data.submissionPhase).toBe('CORRECTION')
@@ -323,7 +403,7 @@ describe('independent assignment domain', () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
     const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
-      organizationId, title: '人工完成作业', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000),
+      organizationId: String(organizationId), title: '人工完成作业', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000),
     })
     const assignmentId = created.body.data.id
     await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({
@@ -361,7 +441,7 @@ describe('independent assignment domain', () => {
     const token = generateTokenFromUser(teacher.user)
     const now = Date.now()
     const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
-      organizationId, title: '自动订正作业', correctionPolicy: 'BELOW_TARGET',
+      organizationId: String(organizationId), title: '自动订正作业', correctionPolicy: 'BELOW_TARGET',
       openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000),
     })
     const assignmentId = created.body.data.id

@@ -24,7 +24,7 @@ import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import styles from './Assignment.module.css'
-import { type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, formatAssignmentTime } from '../model/types'
+import { type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
 import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { StudentPicker } from '@/features/organization-account'
 import { setAssignmentManualCompletion } from '@/features/assignment/api/assignmentApi'
@@ -387,8 +387,9 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const now = Date.now()
   const pendingCorrections = workspace.corrections.filter(item => ['NEEDS_CORRECTION', 'CORRECTING'].includes(item.status) && (!item.dueAt || new Date(item.dueAt).getTime() >= now))
   const correctionProblemIds = new Set(pendingCorrections.map(item => item.assignmentProblemId))
-  const normalSubmissionOpen = assignment.status === 'OPEN' || (assignment.status === 'OVERDUE' && assignment.latePolicy !== 'DISALLOW')
-  const correctionSubmissionOpen = !['RELEASED', 'ARCHIVED', 'CANCELLED'].includes(assignment.status)
+  const recipient = assignment.Recipients.find(item => String(item.userId) === String(user?.userId))
+  const { normal: normalSubmissionOpen, correction: correctionSubmissionOpen } = assignmentSubmissionAccess(assignment, recipient, now)
+  // 完成常规作业后仅开放当前题目的有效订正，不重新开放整份作业。
   const canSubmitProblem = (assignmentProblemId: number | string) => normalSubmissionOpen || (correctionSubmissionOpen && correctionProblemIds.has(Number(assignmentProblemId)))
   const requiredProblems = assignment.Problems.filter(item => item.category === 'REQUIRED')
   const incompleteRequired = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus !== 'COMPLETED')

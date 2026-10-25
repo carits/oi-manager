@@ -78,6 +78,23 @@ export function assignmentRosterUserIds(recipients: ReadonlyArray<{ userId: stri
   return recipients.map(item => String(item.userId))
 }
 
+/** 仅控制提交入口；服务端仍独立校验名单、时间及具体订正。 */
+export function assignmentSubmissionAccess(
+  assignment: Pick<Assignment, 'status' | 'openAt' | 'latePolicy'>,
+  recipient: Pick<AssignmentRecipient, 'status' | 'dueAtEffective' | 'closeAtEffective'> | undefined,
+  now: number,
+) {
+  const normalRecipient = recipient && ['ASSIGNED', 'ACTIVE'].includes(recipient.status)
+  const correctionRecipient = recipient && ['ASSIGNED', 'ACTIVE', 'COMPLETED'].includes(recipient.status)
+  const opened = now >= new Date(assignment.openAt).getTime()
+  return {
+    normal: Boolean(normalRecipient && opened && ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status)
+      && now <= new Date(recipient.closeAtEffective).getTime()
+      && (now <= new Date(recipient.dueAtEffective).getTime() || assignment.latePolicy !== 'DISALLOW')),
+    correction: Boolean(correctionRecipient && opened && !['DRAFT', 'CANCELLED', 'RELEASED', 'ARCHIVED'].includes(assignment.status)),
+  }
+}
+
 export const assignmentStatusMeta: Record<AssignmentStatus, { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' | 'error' }> = {
   DRAFT: { label: '草稿', variant: 'neutral' },
   SCHEDULED: { label: '待开放', variant: 'info' },

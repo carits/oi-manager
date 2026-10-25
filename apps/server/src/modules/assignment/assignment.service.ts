@@ -730,7 +730,7 @@ function allowedLanguageList(value: string | null) {
 
 export async function submitAssignmentSolution(userId: number, assignmentId: number, body: any) {
   const assignment = await assertAccess(userId, assignmentId)
-  const recipient = assignment.Recipients.find(item => item.userId === userId && ['ASSIGNED', 'ACTIVE'].includes(item.status))
+  const recipient = assignment.Recipients.find(item => item.userId === userId && ['ASSIGNED', 'ACTIVE', 'COMPLETED'].includes(item.status))
   if (!recipient) throw new AssignmentError(403, 'ASSIGNMENT_RECIPIENT_REQUIRED', '当前账号不在作业名单中')
   const assignmentProblemId = Number(body?.assignmentProblemId)
   const problem = assignment.Problems.find(item => item.id === assignmentProblemId)
@@ -738,6 +738,7 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   const now = new Date()
   if (assignment.status === 'CANCELLED' || assignment.status === 'DRAFT' || now < assignment.openAt) throw new AssignmentError(409, 'ASSIGNMENT_NOT_OPEN', '作业尚未开放')
   const correction = await prisma.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId: recipient.id, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] }, OR: [{ dueAt: null }, { dueAt: { gte: now } }] }, orderBy: { createdAt: 'desc' } })
+  if (recipient.status === 'COMPLETED' && !correction) throw new AssignmentError(403, 'ASSIGNMENT_RECIPIENT_REQUIRED', '作业已完成，当前没有可提交的订正任务')
   if (correction) {
     if (['RELEASED', 'ARCHIVED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '成绩已发布，订正提交已关闭')
   } else if (['CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'].includes(assignment.status) || now > recipient.closeAtEffective) {
