@@ -22,6 +22,10 @@ export function classifyClientError(error: any): ClientErrorResponse | null {
   const code = typeof error?.code === 'string' ? error.code : undefined
   const domainCode = code || (/^[A-Z][A-Z0-9_]+$/.test(message) ? message : undefined)
 
+  if (/^File (?:extension|type) not allowed: /.test(message)) return { status: 400, message: '不支持的文件类型，请检查文件格式' }
+  if (/^File MIME does not match extension: /.test(message)) return { status: 400, message: '文件类型与扩展名不匹配' }
+  if (/^File content does not match extension: /.test(message)) return { status: 400, message: '文件内容与扩展名不匹配' }
+  if (/^File size exceeds limit: /.test(message)) return { status: 400, message: '文件大小超出限制' }
   if (code === 'P2025') return { status: 404, message: '记录不存在', code }
   if (/^无效的.+ID$/.test(message)) return { status: 400, message }
   if (domainCode?.endsWith('_NOT_FOUND')) {
