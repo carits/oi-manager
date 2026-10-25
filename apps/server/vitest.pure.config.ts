@@ -19,6 +19,7 @@ export default defineConfig({
       'tests/contest-submission-avatar.test.ts',
       'tests/problem-judge-readiness-unit.test.ts',
       'tests/problem-sources-unit.test.ts',
+      'tests/problem-tags-view-unit.test.ts',
       'tests/problem-ai-recovery-unit.test.ts',
       'tests/contribution-task-unit.test.ts',
       'tests/runtime-identity-unit.test.ts',

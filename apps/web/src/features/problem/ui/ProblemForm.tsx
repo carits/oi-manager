@@ -595,7 +595,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               </div>
             </section>
             <section hidden={activeTab !== 'tags'} aria-label='标签与评价'>
-              <ProblemTagPanel problemId={problemId || ''} active={activeTab === 'tags'} />
+              <ProblemTagPanel key={problemId} problemId={problemId || ''} currentUserId={user?.userId} active={activeTab === 'tags'} />
             </section>
             <section hidden={activeTab !== 'publish'} aria-label="内容发布">
               <h3>内容发布</h3>

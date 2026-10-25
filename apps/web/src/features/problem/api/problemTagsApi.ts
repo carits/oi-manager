@@ -37,3 +37,14 @@ export const deprecateProblemTag = (tagId: number, body: { reason: string; idemp
 
 export const mergeProblemTag = (tagId: number, body: { targetTagId: number; reason: string; idempotencyKey: string }) =>
   apiClient.mutateContract(ProblemTagContracts.mergeTag, '/api/problem-tags/' + tagId + '/merge', body)
+
+export const listProblemTagEvaluations = (problemId: string) =>
+  apiClient.queryContract(ProblemTagContracts.listEvaluations, `${base(problemId)}/evaluations`)
+
+export const evaluateProblemTag = (problemId: string, assignmentId: number, body: {
+  decision: 'APPROVED' | 'REQUEST_CHANGES' | 'REJECTED'
+  checklist: Record<string, boolean>
+  comment?: string
+  reason?: string
+  idempotencyKey: string
+}) => apiClient.mutateContract(ProblemTagContracts.evaluate, `${base(problemId)}/${assignmentId}/evaluate`, body)
