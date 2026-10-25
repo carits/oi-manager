@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({
   user: { userId: 2, accountRole: 'user', username: 'viewer', workspaceMode: 'work', organizationId: 7 }, authenticated: true,
   entry: vi.fn(), list: vi.fn(), permission: vi.fn(), round: vi.fn(), sessionProblem: vi.fn(), roundAssignment: vi.fn(),
   entries: vi.fn(), sessionProblems: vi.fn(),
+  capability: vi.fn(),
   participant: vi.fn(), grant: vi.fn(), member: vi.fn(), solutionVersion: vi.fn(), solution: vi.fn(), modify: vi.fn(), team: vi.fn(), organization: vi.fn(),
   rows: vi.fn(), row: vi.fn(), unique: vi.fn(), create: vi.fn(), update: vi.fn(), current: vi.fn(),
   tag: vi.fn(), evaluation: vi.fn(), record: vi.fn(), history: vi.fn(), lock: vi.fn(), transaction: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock('../src/modules/solution/solution.service', () => ({ getProblemSolution:
   SolutionDomainError: class extends Error { constructor(public statusCode: number, public code: string, message: string) { super(message) } },
 }))
 import { SolutionDomainError } from '../src/modules/solution/solution.service'
+vi.mock('../src/modules/problem/problem-contributor-access', () => ({ requireProblemCapability: mock.capability,
+  ProblemContributorAccessError: class extends Error { constructor(public statusCode: number, public code: string, message: string) { super(message) } },
+}))
+import { ProblemContributorAccessError } from '../src/modules/problem/problem-contributor-access'
 vi.mock('../src/modules/problem/problem.authorization', () => ({ canModifyProblem: mock.modify }))
 import { buildLearningTagFilterWhere, buildLearningTagVisibilityWhere, requireProblemTagScopeAccess } from '../src/modules/problem/contextual-learning-tags.access'
 import { readContextualLearningTags, proposeContextualLearningTag, reviewContextualLearningTag, listContextualLearningTagHistory } from '../src/modules/problem/contextual-learning-tags.service'
@@ -66,7 +71,8 @@ beforeEach(() => {
   mock.sessionProblem.mockResolvedValue({ id: 25 }); mock.roundAssignment.mockResolvedValue({ groupId: 31 })
   mock.participant.mockResolvedValue({ id: 22, status: 'active', accessRevokedAt: null })
   mock.member.mockResolvedValue(null); mock.grant.mockResolvedValue(null); mock.organization.mockResolvedValue(false); mock.team.mockResolvedValue(false)
-  mock.solutionVersion.mockResolvedValue({ id: 40, solutionId: 41, Solution: { Problem: { id: 100 } } }); mock.solution.mockResolvedValue({}); mock.modify.mockReturnValue(false)
+  mock.solutionVersion.mockResolvedValue({ id: 40, solutionId: 41, Solution: { authorUserId: 2, Problem: { id: 100 } } }); mock.solution.mockResolvedValue({}); mock.modify.mockReturnValue(false)
+  mock.capability.mockRejectedValue(new ProblemContributorAccessError(403, 'PROBLEM_CAPABILITY_REQUIRED', '无贡献授权'))
   mock.tag.mockResolvedValue(tag()); mock.rows.mockResolvedValue([row()]); mock.row.mockResolvedValue(row()); mock.unique.mockResolvedValue(null)
   mock.current.mockResolvedValue(row()); mock.create.mockResolvedValue({ ...row(), proposedBy: 2 }); mock.update.mockResolvedValue({ count: 1 })
   mock.evaluation.mockResolvedValue(null); mock.record.mockResolvedValue({ id: 60 }); mock.history.mockResolvedValue([])
@@ -140,6 +146,90 @@ describe('上下文访问策略（模拟持久层，不连接数据库）', () =
   })
 })
 describe('候选、评价与读取不变量', () => {
+  const requiredCandidate = () => ({ ...row(), solutionVersionId: 40, problemListEntryId: null, scopeKey: 'solution:40', role: 'REQUIRED', Tag: { ...tag(), dimension: 'K' }, evidence: { solution: '当前主解版本直接依赖的知识' } })
+  it('必需知识提案锁住关联题解并只接受当前发布主解或推荐版本', async () => {
+    mock.tag.mockResolvedValue({ ...tag(), dimension: 'K' })
+    await proposeContextualLearningTag(actor(), { ...proposal(), scope: solution, role: 'REQUIRED', evidence: { solution: '题解版本依据' } })
+    expect(mock.solutionVersion.mock.calls.at(-1)?.[0]).toEqual({ where: { id: 40, status: 'PUBLISHED', Solution: { problemId: 100, status: 'PUBLISHED', currentVersionId: 40, OR: [{ primary: true }, { recommended: true }] } }, select: { id: true } })
+    expect(mock.lock.mock.calls.at(-1)?.[0].join('')).toContain('FOR SHARE OF s, v')
+  })
+  it.each([
+    { name: '未推荐的替代解', status: 'PUBLISHED', primary: false, recommended: false, currentVersionId: 40 },
+    { name: '已SUPERSEDED版本', status: 'SUPERSEDED', primary: true, recommended: false, currentVersionId: 40 },
+    { name: '已撤回版本', status: 'RETRACTED', primary: true, recommended: false, currentVersionId: 40 },
+    { name: '主解已发布新版本', status: 'PUBLISHED', primary: true, recommended: false, currentVersionId: 41 },
+  ])('$name不能在审核时采纳为REQUIRED', async version => {
+    mock.modify.mockReturnValue(true); mock.row.mockResolvedValue(requiredCandidate())
+    mock.solutionVersion.mockImplementation(async query => {
+      if (!query.select) return { id: 40, solutionId: 41, Solution: { Problem: { id: 100 } } }
+      const required = query.where.Solution
+      const eligible = version.status === query.where.status && version.currentVersionId === required.currentVersionId &&
+        required.OR.some((item: { primary?: boolean; recommended?: boolean }) =>
+          item.primary === true ? version.primary : item.recommended === true && version.recommended)
+      return eligible ? { id: 40 } : null
+    })
+    await expect(reviewContextualLearningTag(actor(), { ...review(), scope: solution })).rejects.toMatchObject({ code: 'REQUIRED_SOLUTION_NOT_ELIGIBLE', statusCode: 422 })
+    expect(mock.update).not.toHaveBeenCalled(); expect(mock.record).not.toHaveBeenCalled()
+  })
+  it.each(['primary', 'recommended'])('合格%s题解的REQUIRED可以由非作者审核并追加记录', async flag => {
+    mock.modify.mockReturnValue(true); mock.row.mockResolvedValue(requiredCandidate())
+    mock.solutionVersion.mockImplementation(async query => {
+      if (!query.select) return { id: 40, solutionId: 41, Solution: { Problem: { id: 100 } } }
+      return query.where.status === 'PUBLISHED' && query.where.Solution.currentVersionId === 40 &&
+        query.where.Solution.OR.some((item: Record<string, unknown>) => item[flag] === true) ? { id: 40 } : null
+    })
+    await reviewContextualLearningTag(actor(), { ...review(), scope: solution })
+    expect(mock.solutionVersion.mock.calls.at(-1)?.[0].where.Solution).toMatchObject({ status: 'PUBLISHED', currentVersionId: 40, OR: [{ primary: true }, { recommended: true }] })
+    expect(mock.update).toHaveBeenCalledOnce(); expect(mock.record).toHaveBeenCalledOnce()
+  })
+  it('已失去主解资格的旧REQUIRED仍可拒绝或退回，不会被资格检查卡住', async () => {
+    mock.modify.mockReturnValue(true); mock.row.mockResolvedValue(requiredCandidate())
+    await reviewContextualLearningTag(actor(), { ...review(), scope: solution, decision: 'REQUEST_CHANGES' })
+    expect(mock.solutionVersion.mock.calls.every(call => !call[0].select)).toBe(true)
+    expect(mock.record.mock.calls[0][0].data.decision).toBe('REQUEST_CHANGES')
+  })
+  it('无资格的REQUIRED提案不能入库', async () => {
+    mock.tag.mockResolvedValue({ ...tag(), dimension: 'K' })
+    mock.solutionVersion.mockImplementation(async (query: { select?: unknown }) => query.select ? null : { id: 40, solutionId: 41, Solution: { authorUserId: 2, Problem: { id: 100 } } })
+    await expect(proposeContextualLearningTag(actor(), { ...proposal(), scope: solution, role: 'REQUIRED', evidence: { solution: '替代解依据' } })).rejects.toMatchObject({ code: 'REQUIRED_SOLUTION_NOT_ELIGIBLE' })
+    expect(mock.create).not.toHaveBeenCalled(); expect(mock.record).not.toHaveBeenCalled()
+  })
+  it('已有候选修订缺少或使用旧页面令牌均409，不覆盖退回记录', async () => {
+    const changed = new Date(now.getTime() + 100)
+    mock.unique.mockResolvedValue({ ...row(), proposedBy: 2, reviewedAt: changed, reviewedBy: 3, updatedAt: changed })
+    for (const expectedUpdatedAt of [undefined, now.toISOString()]) {
+      await expect(proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt })).rejects.toMatchObject({ code: 'TAG_CANDIDATE_CHANGED', statusCode: 409 })
+    }
+    expect(mock.update).not.toHaveBeenCalled(); expect(mock.record).not.toHaveBeenCalled()
+  })
+  it('带修订令牌但候选已不存在时不能意外新建', async () => {
+    await expect(proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt: now.toISOString() })).rejects.toMatchObject({ code: 'TAG_CANDIDATE_CHANGED' })
+    expect(mock.create).not.toHaveBeenCalled(); expect(mock.record).not.toHaveBeenCalled()
+  })
+  it('退回后旧审核页失败，新令牌也不能跳过作者修订直接采纳', async () => {
+    await reviewContextualLearningTag(actor(), { ...review(), decision: 'REQUEST_CHANGES' })
+    const change = mock.update.mock.calls[0][0].data
+    expect(change.status).toBe('PROPOSED'); expect(change.updatedAt.getTime()).toBeGreaterThan(now.getTime())
+    mock.row.mockResolvedValue({ ...row(), ...change })
+    await expect(reviewContextualLearningTag(actor(), review())).rejects.toMatchObject({ code: 'TAG_CANDIDATE_CHANGED' })
+    await expect(reviewContextualLearningTag(actor(), { ...review(), expectedUpdatedAt: change.updatedAt.toISOString() })).rejects.toMatchObject({ code: 'TAG_CANDIDATE_REQUIRES_RESUBMISSION' })
+    expect(mock.update).toHaveBeenCalledOnce(); expect(mock.record).toHaveBeenCalledOnce()
+  })
+  it('作者携最新退回令牌修订时清除审核标记并追加不可变记录', async () => {
+    mock.unique.mockResolvedValue({ ...row(), proposedBy: 2, reviewedAt: now, reviewedBy: 3 })
+    await proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt: now.toISOString() })
+    expect(mock.update.mock.calls[0][0].data).toMatchObject({ status: 'PROPOSED', reviewedAt: null, reviewedBy: null })
+    expect(mock.update.mock.calls[0][0].data.updatedAt.getTime()).toBeGreaterThan(now.getTime())
+    expect(mock.record.mock.calls[0][0].data.beforeSnapshot).toMatchObject({ reviewedBy: 3, reviewedAt: now.toISOString() })
+  })
+  it('即使时钟同毫秒或回退，修订令牌仍严格前进', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now.getTime() - 1000)
+    try {
+      mock.unique.mockResolvedValue({ ...row(), proposedBy: 2 })
+      await proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt: now.toISOString() })
+      expect(mock.update.mock.calls[0][0].data.updatedAt.getTime()).toBe(now.getTime() + 1)
+    } finally { clock.mockRestore() }
+  })
   it('旧评价证据为空时幂等冲突返回409而非500', async () => {
     mock.evaluation.mockResolvedValue({ evaluatorUserId: 2, problemId: 100, assignmentId: 50, evidenceSnapshot: null })
     await expect(proposeContextualLearningTag(actor(), proposal())).rejects.toMatchObject({ code: 'TAG_IDEMPOTENCY_CONFLICT' })
@@ -151,7 +241,7 @@ describe('候选、评价与读取不变量', () => {
   })
   it('已通过的旧L证据为空时只返回标签名，不暴露原始证据', async () => {
     mock.permission.mockResolvedValue('view'); mock.rows.mockResolvedValue([{ ...row(), status: 'APPROVED', evidence: null }])
-    expect((await readContextualLearningTags(actor(), scope)).tags).toEqual([{ id: 50, name: '专项巩固', dimension: 'L' }])
+    expect((await readContextualLearningTags(actor(), scope)).tags).toEqual([{ id: 50, tagId: 10, name: '专项巩固', dimension: 'L' }])
   })
   it('P批准必须补齐完整模式专项检查', async () => {
     const evidence = { solution: '当前版本证据', triggerCondition: '触发条件', coreOperation: '核心操作', applicabilityBoundary: '适用边界', solutionEvidence: '题解证据', migrationExample: '迁移示例' }
@@ -168,7 +258,7 @@ describe('候选、评价与读取不变量', () => {
     mock.permission.mockResolvedValue('view'); mock.rows.mockResolvedValue([{ ...row(), status: 'APPROVED' }])
     const result = await readContextualLearningTags(actor(), scope)
     expect(mock.rows.mock.calls[0][0].where).toMatchObject({ status: 'APPROVED', problemListEntryId: 'entry-a', solutionVersionId: null, trainingRoundId: null, Tag: { dimension: { in: ['L'] } } })
-    expect(result).toEqual({ canManage: false, tags: [{ id: 50, name: '专项巩固', dimension: 'L', learningGoal: '熟练识别状态与转移' }], candidates: [] })
+    expect(result).toEqual({ canManage: false, canPropose: false, tags: [{ id: 50, tagId: 10, name: '专项巩固', dimension: 'L', learningGoal: '熟练识别状态与转移' }], candidates: [] })
   })
   it('题解只查询当前指定版本的T/K/P，不读全局或其他版本', async () => {
     await readContextualLearningTags(actor(), solution)
@@ -192,7 +282,7 @@ describe('候选、评价与读取不变量', () => {
   })
   it('自己的修订CAS后追加记录；不能覆盖已通过或他人候选', async () => {
     mock.unique.mockResolvedValue({ ...row(), proposedBy: 2 })
-    await proposeContextualLearningTag(actor(), proposal())
+    await proposeContextualLearningTag(actor(), { ...proposal(), expectedUpdatedAt: now.toISOString() })
     expect(mock.update.mock.calls[0][0].where).toMatchObject({ id: 50, proposedBy: 2, updatedAt: now, status: 'PROPOSED' })
     expect(mock.record.mock.calls[0][0].data.beforeSnapshot).toMatchObject({ id: 50, status: 'PROPOSED' })
     mock.unique.mockResolvedValue(row())
@@ -222,7 +312,7 @@ describe('候选、评价与读取不变量', () => {
   it('审核写入条件状态与完整不可变快照', async () => {
     mock.current.mockResolvedValue({ ...row(), status: 'APPROVED', reviewedBy: 2, reviewedAt: now })
     await reviewContextualLearningTag(actor(), review())
-    expect(mock.update.mock.calls[0][0].where).toEqual({ id: 50, updatedAt: now, status: 'PROPOSED' })
+    expect(mock.update.mock.calls[0][0].where).toEqual({ id: 50, updatedAt: now, status: 'PROPOSED', reviewedAt: null, reviewedBy: null })
     expect(mock.record.mock.calls[0][0].data).toMatchObject({ assignmentId: 50, evaluatorUserId: 2, decision: 'APPROVED', checklist: { notAlternativeRequired: true, learningGoalClear: true }, beforeSnapshot: { status: 'PROPOSED' }, afterSnapshot: { status: 'APPROVED' } })
   })
   it('幂等键跨操作者、上下文或请求内容冲突', async () => {
@@ -308,6 +398,52 @@ describe('题库L筛选必须显式选择可读教学上下文', () => {
   })
 })
 describe('真实Express路由其余契约检查', () => {
+  const visibleVersion = (authorUserId = 1) => ({ id: 40, solutionId: 41, Solution: { authorUserId, Problem: { id: 100 } } })
+  const solutionProposal = () => ({ ...proposal(), scope: solution, evidence: { solution: '当前版本证据' } })
+  it('普通题解读者canPropose=false，API拒绝写候选而非仅隐藏按钮', async () => {
+    mock.solutionVersion.mockResolvedValue(visibleVersion()); mock.rows.mockResolvedValue([])
+    expect(await readContextualLearningTags(actor(), solution)).toMatchObject({ canManage: false, canPropose: false, candidates: [] })
+    await expect(proposeContextualLearningTag(actor(), solutionProposal())).rejects.toMatchObject({ code: 'TAG_PROPOSER_REQUIRED', statusCode: 403 })
+    expect(mock.transaction).not.toHaveBeenCalled(); expect(mock.create).not.toHaveBeenCalled()
+    expect(mock.capability).toHaveBeenCalledWith(actor(), '100', 'tag.propose')
+  })
+  it('题解作者无需全局贡献授权即可提案，但不能因此审核', async () => {
+    mock.solutionVersion.mockResolvedValue(visibleVersion(2)); mock.tag.mockResolvedValue({ ...tag(), dimension: 'T' })
+    expect(await readContextualLearningTags(actor(), solution)).toMatchObject({ canManage: false, canPropose: true })
+    await proposeContextualLearningTag(actor(), solutionProposal())
+    expect(mock.create).toHaveBeenCalledOnce(); expect(mock.capability).not.toHaveBeenCalled()
+    await expect(reviewContextualLearningTag(actor(), { ...review(), scope: solution })).rejects.toMatchObject({ statusCode: 403 })
+  })
+  it('tag.propose授权贡献者可以提案；管理者不额外要求贡献授权', async () => {
+    mock.solutionVersion.mockResolvedValue(visibleVersion()); mock.tag.mockResolvedValue({ ...tag(), dimension: 'T' }); mock.capability.mockResolvedValue({ grant: { preset: 'asset_contributor' } })
+    await proposeContextualLearningTag(actor(), solutionProposal())
+    expect(mock.capability).toHaveBeenCalledWith(actor(), '100', 'tag.propose')
+    mock.capability.mockClear(); mock.modify.mockReturnValue(true)
+    expect(await readContextualLearningTags(actor(), solution)).toMatchObject({ canManage: true, canPropose: true })
+    expect(mock.capability).not.toHaveBeenCalled()
+  })
+  it('过期、撤销或组织成员失效的grant不能提案，授权基础设施错误不能吞成无权', async () => {
+    mock.solutionVersion.mockResolvedValue(visibleVersion())
+    for (const code of ['PROBLEM_CAPABILITY_REQUIRED', 'CONTRIBUTOR_ORGANIZATION_REQUIRED']) {
+      mock.capability.mockRejectedValue(new ProblemContributorAccessError(403, code, '授权无效'))
+      await expect(proposeContextualLearningTag(actor(), solutionProposal())).rejects.toMatchObject({ code: 'TAG_PROPOSER_REQUIRED' })
+    }
+    mock.capability.mockRejectedValue(new Error('db unavailable'))
+    await expect(readContextualLearningTags(actor(), solution)).rejects.toThrow('db unavailable')
+    expect(mock.create).not.toHaveBeenCalled()
+  })
+  it('事务内再次检查提案权，读后授权被撤销不能写入', async () => {
+    mock.solutionVersion.mockResolvedValue(visibleVersion())
+    mock.capability.mockResolvedValueOnce({ grant: {} }).mockRejectedValue(new ProblemContributorAccessError(403, 'PROBLEM_CAPABILITY_REQUIRED', '已撤销'))
+    await expect(proposeContextualLearningTag(actor(), solutionProposal())).rejects.toMatchObject({ code: 'TAG_PROPOSER_REQUIRED' })
+    expect(mock.create).not.toHaveBeenCalled(); expect(mock.record).not.toHaveBeenCalled()
+  })
+  it('L的提交权只随题单管理权，不查询problem grant', async () => {
+    expect(await readContextualLearningTags(actor(), scope)).toMatchObject({ canManage: true, canPropose: true })
+    mock.permission.mockResolvedValue('view')
+    expect(await readContextualLearningTags(actor(), scope)).toMatchObject({ canManage: false, canPropose: false })
+    expect(mock.capability).not.toHaveBeenCalled()
+  })
   it('未认证请求401，严格契约拒绝客户端伪造上下文字段', async () => {
     mock.authenticated = false
     expect((await request(app).post('/api/contextual-learning-tags/read').send({ scope })).status).toBe(401)

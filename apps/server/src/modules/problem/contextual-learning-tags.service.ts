@@ -7,7 +7,7 @@ import { contextTagFail, requireProblemTagScopeAccess, type ProblemTagScope } fr
 
 type Resolved = Awaited<ReturnType<typeof requireProblemTagScopeAccess>>
 function whereScope(scope: Resolved): Prisma.ProblemTagAssignmentWhereInput {
-  const { canManage: _canManage, ...where } = scope
+  const { canManage: _canManage, canPropose: _canPropose, ...where } = scope
   return where
 }
 function dimensionWhere(scope: Resolved): Prisma.ProblemTagWhereInput {
@@ -30,6 +30,23 @@ function validateEvidence(dimension: string, input: ContextTagProposal) {
   if (dimension !== 'L' && !input.evidence.solution) contextTagFail(422, 'SOLUTION_EVIDENCE_REQUIRED', '请填写当前题解版本的证据')
   if (dimension === 'P' && ['triggerCondition', 'coreOperation', 'applicabilityBoundary', 'solutionEvidence', 'migrationExample'].some(key => !input.evidence[key as keyof typeof input.evidence])) contextTagFail(422, 'PATTERN_EVIDENCE_REQUIRED', '请填写完整的思维模式证据')
 }
+async function requireRequiredSolution(tx: Prisma.TransactionClient, scope: Resolved, role: string) {
+  if (role !== 'REQUIRED') return
+  if (scope.solutionVersionId === null) contextTagFail(422, 'REQUIRED_TAG_EVIDENCE_REQUIRED', '必需知识必须关联当前发布的主解或推荐题解版本')
+  // 与题解发布/撤回/推荐更新互斥，资格不能在候选事务提交前改变。
+  await tx.$queryRaw`SELECT s."id" FROM "ProblemSolution" s JOIN "ProblemSolutionVersion" v ON v."solutionId" = s."id"
+    WHERE v."id" = ${scope.solutionVersionId} AND s."problemId" = ${scope.problemId} FOR SHARE OF s, v`
+  const version = await tx.problemSolutionVersion.findFirst({ where: {
+    id: scope.solutionVersionId, status: 'PUBLISHED', Solution: { problemId: scope.problemId,
+      status: 'PUBLISHED', currentVersionId: scope.solutionVersionId, OR: [{ primary: true }, { recommended: true }] },
+  }, select: { id: true } })
+  if (!version) contextTagFail(422, 'REQUIRED_SOLUTION_NOT_ELIGIBLE', '必需知识只能依据当前发布的主解或推荐题解版本')
+}
+function nextUpdatedAt(previous: Date) {
+  // 毫秒级令牌也必须严格前进，退回与重提不能意外复用旧页令牌。
+  return new Date(Math.max(Date.now(), previous.getTime() + 1))
+}
+
 async function lock(tx: Prisma.TransactionClient, scope: Resolved, key: string) {
   // 幂等键和上下文分别串行化；跨候选重试与并发审核不会覆盖新证据。
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${ 'context-tags-key:' + key }))::text`
@@ -52,10 +69,10 @@ export async function readContextualLearningTags(user: JwtPayload, input: Proble
     where: { ...whereScope(scope), Tag: dimensionWhere(scope), ...(scope.canManage ? {} : { status: 'APPROVED' }) },
     include: { Tag: true }, orderBy: { id: 'asc' },
   })
-  return { canManage: scope.canManage,
+  return { canManage: scope.canManage, canPropose: scope.canPropose,
     tags: rows.filter(row => row.status === 'APPROVED').map(row => {
       const evidence = row.evidence && typeof row.evidence === 'object' && !Array.isArray(row.evidence) ? row.evidence as Record<string, unknown> : {}
-      return { id: row.id, name: row.Tag.name, dimension: row.Tag.dimension,
+      return { id: row.id, tagId: row.tagId, name: row.Tag.name, dimension: row.Tag.dimension,
         ...(row.Tag.dimension === 'L' && typeof evidence.learningGoal === 'string' ? { learningGoal: evidence.learningGoal } : {}) }
     }),
     candidates: scope.canManage ? rows : [],
@@ -64,15 +81,18 @@ export async function readContextualLearningTags(user: JwtPayload, input: Proble
 export async function proposeContextualLearningTag(user: JwtPayload, raw: ContextTagProposal) {
   const input = ContextTagProposalSchema.parse(raw)
   const scope = await requireProblemTagScopeAccess(user, input.scope, input.scope.solutionVersionId ? 'view' : 'manage')
+  if (!scope.canPropose) contextTagFail(403, 'TAG_PROPOSER_REQUIRED', '仅题解作者、授权贡献者或上下文管理者可以提交候选')
   const hash = requestHash({ operation: 'propose', input })
   return prisma.$transaction(async tx => {
     await lock(tx, scope, input.idempotencyKey)
-    await requireProblemTagScopeAccess(user, input.scope, input.scope.solutionVersionId ? 'view' : 'manage')
+    const refreshed = await requireProblemTagScopeAccess(user, input.scope, input.scope.solutionVersionId ? 'view' : 'manage')
+    if (!refreshed.canPropose) contextTagFail(403, 'TAG_PROPOSER_REQUIRED', '标签候选提交权限已失效')
     const prior = await replay(tx, user, scope, input.idempotencyKey, hash)
     if (prior) return prior
     const tag = await tx.problemTag.findFirst({ where: { id: input.tagId, ...dimensionWhere(scope) } })
     if (!tag) contextTagFail(422, 'TAG_CONTEXT_DIMENSION_INVALID', '标签未启用或不适用于当前上下文')
     validateEvidence(tag.dimension, input)
+    await requireRequiredSolution(tx, scope, input.role)
     const existing = await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId: scope.problemId, tagId: tag.id, scopeKey: scope.scopeKey } } })
     if (existing && (existing.status === 'APPROVED' || existing.proposedBy !== user.userId)) contextTagFail(409, 'TAG_CANDIDATE_LOCKED', '已通过或其他人提交的候选不能覆盖')
     if (existing && (existing.solutionVersionId !== scope.solutionVersionId || existing.problemListEntryId !== scope.problemListEntryId || existing.trainingRoundId !== scope.trainingRoundId))
@@ -81,8 +101,10 @@ export async function proposeContextualLearningTag(user: JwtPayload, raw: Contex
       problemListEntryId: scope.problemListEntryId, trainingRoundId: scope.trainingRoundId, scopeKey: scope.scopeKey,
       role: input.role, source: 'MANUAL' as const, evidence: input.evidence as Prisma.InputJsonObject, status: 'PROPOSED' as const,
       taxonomyId: tag.taxonomyId, proposedBy: user.userId, reviewedBy: null, reviewedAt: null }
+    if (existing ? input.expectedUpdatedAt !== existing.updatedAt.toISOString() : input.expectedUpdatedAt !== undefined)
+      contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '候选已变更，请刷新后使用最新版本修订')
     if (existing) {
-      const updated = await tx.problemTagAssignment.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status, proposedBy: user.userId }, data })
+      const updated = await tx.problemTagAssignment.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status, proposedBy: user.userId }, data: { ...data, updatedAt: nextUpdatedAt(existing.updatedAt) } })
       if (updated.count !== 1) contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '候选已变更，请刷新核对')
     }
     const row = existing
@@ -112,6 +134,8 @@ export async function reviewContextualLearningTag(user: JwtPayload, raw: Context
     if (row.proposedBy === user.userId) contextTagFail(403, 'TAG_SELF_REVIEW_FORBIDDEN', '不能审核自己提交的标签')
     if (row.status !== 'PROPOSED') contextTagFail(409, 'TAG_CANDIDATE_REVIEWED', '该候选已经审核')
     if (row.updatedAt.toISOString() !== input.expectedUpdatedAt) contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '候选证据已变更，请刷新核对')
+    if (row.reviewedAt !== null || row.reviewedBy !== null) contextTagFail(409, 'TAG_CANDIDATE_REQUIRES_RESUBMISSION', '退回候选必须先由作者修订再审核')
+    if (input.decision === 'APPROVED') await requireRequiredSolution(tx, scope, row.role)
     const parsedEvidence = ContextTagProposalSchema.shape.evidence.safeParse(row.evidence)
     if (!parsedEvidence.success) contextTagFail(422, 'TAG_EVIDENCE_INVALID', '候选证据格式无效，请先修订候选')
     const evidence = parsedEvidence.data
@@ -121,7 +145,7 @@ export async function reviewContextualLearningTag(user: JwtPayload, raw: Context
       (row.Tag.dimension === 'L' && input.checklist.learningGoalClear !== true)))
       contextTagFail(422, 'TAG_CHECKLIST_FAILED', '请完成该维度的专项审核检查')
     const status = input.decision === 'APPROVED' ? 'APPROVED' : input.decision === 'REJECTED' ? 'REJECTED' : 'PROPOSED'
-    const updated = await tx.problemTagAssignment.updateMany({ where: { id: row.id, updatedAt: row.updatedAt, status: 'PROPOSED' }, data: { status, reviewedBy: user.userId, reviewedAt: new Date() } })
+    const updated = await tx.problemTagAssignment.updateMany({ where: { id: row.id, updatedAt: row.updatedAt, status: 'PROPOSED', reviewedAt: null, reviewedBy: null }, data: { status, reviewedBy: user.userId, reviewedAt: new Date(), updatedAt: nextUpdatedAt(row.updatedAt) } })
     if (updated.count !== 1) contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '候选已变更，请刷新核对')
     const next = await tx.problemTagAssignment.findUniqueOrThrow({ where: { id: row.id }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: {

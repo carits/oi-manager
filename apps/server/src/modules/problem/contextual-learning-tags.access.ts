@@ -7,6 +7,7 @@ import { getProblemListPermission } from '../problem-list/application/problem-li
 import { hasOrganizationCapability, hasTeamCapability } from '../authorization/capabilities'
 import { getProblemSolution, SolutionDomainError } from '../solution/solution.service'
 import { canModifyProblem } from './problem.authorization'
+import { requireProblemCapability, ProblemContributorAccessError } from './problem-contributor-access'
 
 export type ProblemTagScope = {
   problemId: number
@@ -48,6 +49,7 @@ export async function requireProblemTagScopeAccess(user: JwtPayload, scope: Prob
     contextTagFail(422, 'TAG_CONTEXT_REQUIRED', '必须指定唯一有效教学上下文')
   }
   let canManage = false
+  let canPropose = false
   let scopeKey: string
   if (problemListEntryId !== null) {
     const entry = await prisma.problemListEntry.findFirst({
@@ -93,16 +95,23 @@ export async function requireProblemTagScopeAccess(user: JwtPayload, scope: Prob
       throw error
     }
     canManage = canModifyProblem(user, version.Solution.Problem)
+    canPropose = canManage || version.Solution.authorUserId === user.userId
+    if (!canPropose) {
+      try { await requireProblemCapability(user, String(problemId), 'tag.propose'); canPropose = true }
+      catch (error) {
+        if (!(error instanceof ProblemContributorAccessError) || ![403, 404].includes(error.statusCode)) throw error
+      }
+    }
     scopeKey = 'solution:' + solutionVersionId
   }
   if (access === 'manage' && !canManage) contextTagFail(403, 'TAG_CONTEXT_MANAGER_REQUIRED', '需要该教学上下文的管理权限')
-  return { problemId, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, canManage }
+  return { problemId, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, canManage, canPropose: solutionVersionId === null ? canManage : canPropose }
 }
 
 export async function buildLearningTagVisibilityWhere(user: JwtPayload, scope: ProblemTagScope): Promise<Prisma.ProblemTagAssignmentWhereInput> {
   const resolved = await requireProblemTagScopeAccess(user, scope, 'view')
   if (resolved.solutionVersionId !== null) contextTagFail(422, 'LEARNING_CONTEXT_REQUIRED', '学习用途筛选必须指定题单条目或训练阶段')
-  const { canManage: _canManage, ...where } = resolved
+  const { canManage: _canManage, canPropose: _canPropose, ...where } = resolved
   return { ...where, status: 'APPROVED', Tag: activeLearningTag }
 }
 

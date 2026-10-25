@@ -25,6 +25,7 @@ export const ContextTagEvidenceSchema = z.object({
 export const ContextTagProposalSchema = z.object({
   scope: ProblemTagScopeSchema, tagId: id, role: ProblemTagAssignmentRoleSchema.default('PRIMARY'),
   evidence: ContextTagEvidenceSchema, idempotencyKey: z.string().trim().min(8).max(160),
+  expectedUpdatedAt: z.string().datetime().optional(),
 }).strict()
 export const ContextTagReviewSchema = z.object({
   scope: ProblemTagScopeSchema, assignmentId: id, expectedUpdatedAt: z.string().datetime(), decision: z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED']),
@@ -32,10 +33,10 @@ export const ContextTagReviewSchema = z.object({
   reason: z.string().trim().min(1).max(4000), idempotencyKey: z.string().trim().min(8).max(160),
 }).strict()
 const scopeBody = z.object({ scope: ProblemTagScopeSchema }).strict()
-const publicTag = z.object({ id, name: z.string(), dimension: z.enum(['T', 'K', 'P', 'L']), learningGoal: z.string().optional() })
+const publicTag = z.object({ id, tagId: id, name: z.string(), dimension: z.enum(['T', 'K', 'P', 'L']), learningGoal: z.string().optional() })
 export const ContextualLearningTagContracts = {
   read: defineApiEndpoint({ key: 'contextual-learning-tags.read', method: 'POST', scope: 'context', body: scopeBody,
-    data: z.object({ canManage: z.boolean(), tags: z.array(publicTag), candidates: z.array(ProblemTagAssignmentSchema) }) }),
+    data: z.object({ canManage: z.boolean(), canPropose: z.boolean(), tags: z.array(publicTag), candidates: z.array(ProblemTagAssignmentSchema) }) }),
   propose: defineApiEndpoint({ key: 'contextual-learning-tags.propose', method: 'POST', scope: 'context', body: ContextTagProposalSchema, data: ProblemTagAssignmentSchema }),
   review: defineApiEndpoint({ key: 'contextual-learning-tags.review', method: 'POST', scope: 'context', body: ContextTagReviewSchema, data: ProblemTagAssignmentSchema }),
   history: defineApiEndpoint({ key: 'contextual-learning-tags.history', method: 'POST', scope: 'context', body: scopeBody, data: z.array(ProblemTagEvaluationRecordSchema) }),

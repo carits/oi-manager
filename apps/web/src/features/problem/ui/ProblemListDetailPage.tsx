@@ -503,7 +503,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                                   {entry.Problem.title}
                                 </Button>
                               )}
-                              <ContextualLearningTags scope={{ problemId: Number(entry.problemId), problemListEntryId: entry.id }} />
+                              <ContextualLearningTags problemListId={Number(listId)} scope={{ problemId: Number(entry.problemId), problemListEntryId: entry.id }} />
                             </TableCell>
                             {!isStudentView && <TableCell className={unifiedStyles.u31}>
                               {editingEntry === entry.id ? (
