@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { ContextualLearningTags } from './ContextualLearningTags'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemListDetailPage.unified.module.css'
@@ -502,6 +503,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                                   {entry.Problem.title}
                                 </Button>
                               )}
+                              <ContextualLearningTags scope={{ problemId: Number(entry.problemId), problemListEntryId: entry.id }} />
                             </TableCell>
                             {!isStudentView && <TableCell className={unifiedStyles.u31}>
                               {editingEntry === entry.id ? (

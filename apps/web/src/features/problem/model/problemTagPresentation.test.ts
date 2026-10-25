@@ -4,8 +4,8 @@ import { tagDecisionLabel, tagDimensionLabel, tagEvidenceSummary, tagRoleLabel, 
 
 describe('标签评价呈现边界', () => {
   it('六维标签和审核状态使用业务语言', () => {
-    expect(tagDimensionLabel('K')).toBe('知识点')
-    expect(tagDimensionLabel('P')).toBe('解题模式')
+    expect(tagDimensionLabel('K')).toBe('知识')
+    expect(tagDimensionLabel('P')).toBe('思维模式')
     expect(tagStatusLabel('PROPOSED')).toBe('待审核')
     expect(tagDecisionLabel('REQUEST_CHANGES')).toBe('退回修改')
     expect(tagRoleLabel('REQUIRED')).toBe('必需知识')

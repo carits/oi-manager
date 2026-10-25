@@ -833,6 +833,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         key={`${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
+        problemIds={Object.fromEntries(data.session.Problems.map(problem => [problem.id, Number(problem.problemId)]))}
         groupId={displayedGroup.id}
         manager={data.manager}
         contentRevision={data.session.statusRevision}

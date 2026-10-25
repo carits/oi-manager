@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ContextualLearningTags } from '@/features/problem/ui/ContextualLearningTags'
 import { Button } from '@/components/ui/Button'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -17,8 +18,9 @@ type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
 type ProblemRow = Content['items'][number] & { id: string }
 
-export function TrainingProblemList({ sessionId, stageId, groupId, manager, contentRevision, progress, progressError, onRetryProgress, onSelect }: {
+export function TrainingProblemList({ sessionId, stageId, groupId, manager, contentRevision, progress, progressError, onRetryProgress, onSelect, problemIds }: {
   sessionId: string | number
+  problemIds: Record<string, number>
   stageId: string
   groupId: string
   manager: boolean
@@ -74,6 +76,8 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       return <Button className={styles.title} variant="ghost" title={title}
         onClick={() => onSelect(String(problem.sessionProblemId))}>{title}</Button>
     } },
+    { key: 'learning', label: '学习用途', width: '240px', render: problem => problemIds[problem.sessionProblemId]
+      ? <ContextualLearningTags scope={{ problemId: problemIds[problem.sessionProblemId], trainingRoundId: Number(stageId) }} /> : null },
   ]
   return <div className={styles.surface}>
     {progressError && <LoadError compact message={progressError} onRetry={onRetryProgress} />}

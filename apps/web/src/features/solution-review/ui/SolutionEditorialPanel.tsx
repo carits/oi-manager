@@ -1,5 +1,7 @@
 'use client'
 
+import { ContextualLearningTags } from '@/features/problem/ui/ContextualLearningTags'
+
 import { getLanguageLabel } from '@/lib/judge-constants'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
@@ -289,6 +291,7 @@ export function SolutionEditorialPanel({ problemId, canManage }: { problemId: st
       {selectedSolution && currentVersion && <div className={styles.reader}>
         <div className={styles.readerHead}><div><div className={styles.badges}><span className={styles.badge} data-tone="success">只读版本 V{currentVersion.version}</span><span className={styles.badge}>{currentVersion.sourceType === 'ORIGINAL' ? '原创' : '含引用/授权来源'}</span></div><h3>{currentVersion.title}</h3></div><div className={styles.actions}>{(selectedSolution.Versions?.length || 0) > 1 && <Select aria-label="历史版本" className={styles.versionPicker} value={String(currentVersion.id)} onChange={event => setSelectedVersion(selectedSolution.Versions?.find(version => String(version.id) === event.target.value) || selectedSolution.CurrentVersion)}>{selectedSolution.Versions?.map(version => <option key={version.id} value={version.id}>V{version.version} · {version.status === 'PUBLISHED' ? '当前发布版' : '历史版本'}</option>)}</Select>}<Button variant="outline" icon={<FileClock size={16} />} onClick={openCorrection}>报告纠错</Button></div></div>
         <div className={styles.facts}>{currentVersion.complexityTime && <span>时间：{currentVersion.complexityTime}</span>}{currentVersion.complexityMemory && <span>空间：{currentVersion.complexityMemory}</span>}{currentVersion.language && <span>语言：{getLanguageLabel(currentVersion.language)}</span>}{tags(currentVersion.algorithmTags).map(tag => <span key={tag}>#{tag}</span>)}</div>
+        <ContextualLearningTags expanded scope={{ problemId: Number(problemId), solutionVersionId: Number(currentVersion.id) }} />
         <MarkdownRenderer content={currentVersion.contentMarkdown} />
         {currentVersion.referenceCode && <pre className={styles.code}><code>{currentVersion.referenceCode}</code></pre>}
         {(currentVersion.sourceUrl || currentVersion.citation) && <div className={styles.hint}>来源：{currentVersion.sourceUrl ? <a href={currentVersion.sourceUrl} target="_blank" rel="noreferrer">{currentVersion.sourceUrl}</a> : currentVersion.citation}</div>}

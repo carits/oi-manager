@@ -1,0 +1,11 @@
+.root { min-width: 0; max-width: 100%; font-size: 13px; overflow-wrap: anywhere; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tags { margin: 8px 0; padding-left: 18px; }
+.tags p { margin: 4px 0; white-space: pre-wrap; }
+.candidates { margin-top: 8px; }
+.candidate { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.candidate dl { margin: 8px 0; }
+.candidate dd { margin: 2px 0 8px; white-space: pre-wrap; }
+.form { display: grid; gap: 12px; min-width: 0; }
+.form label { display: grid; gap: 4px; }
+.form fieldset { min-width: 0; }
