@@ -1,11 +1,25 @@
 import crypto from 'node:crypto'
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
-import request from 'supertest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestTeam, createTestUser, createTestSchoolWithPrincipal } from './helpers/testUser'
-import { createTestProblemList, shareTestProblemList, createTestProblem } from './helpers/problemListHelpers'
+import { createTestProblemList, shareTestProblemList } from './helpers/problemListHelpers'
 import { generateTokenFromUser } from './helpers/testToken'
 import { prisma } from '../src/prisma'
+import { createTestdataFixture, cleanupTestdataFixtures } from './helpers/testdataFixture'
+
+async function createProblemFixture(ownerId: number, ready = false) {
+  const problem = await prisma.problem.create({ data: {
+    id: crypto.randomInt(100_000_000, 2_000_000_000),
+    platform: 'carits', problemId: String(crypto.randomInt(100_000_000, 2_000_000_000)),
+    title: '题单权限回归题目', ownerId, visibility: 'public',
+    libraryScope: 'platform', libraryKey: 'platform', status: 'published', publishedAt: new Date(),
+    statementType: 'none', solutionType: 'none',
+  } })
+  if (ready) await createTestdataFixture(problem.id, ownerId)
+  return problem
+}
+
+afterEach(cleanupTestdataFixtures)
 
 const app = createTestApp()
 
@@ -23,10 +37,10 @@ describe('题单权限模块', () => {
   let strangerToken: string
 
   let testList: Awaited<ReturnType<typeof createTestProblemList>>
-  let testProblem: Awaited<ReturnType<typeof createTestProblem>>
+  let testProblem: Awaited<ReturnType<typeof createProblemFixture>>
 
   const organizationRequest = (token: string) => createAuthenticatedRequest(
-    app, token, { organizationId: schoolData.school.organizationId! },
+    app, token, { organizationId: String(schoolData.school.organizationId!) },
   )
 
   beforeEach(async () => {
@@ -68,39 +82,33 @@ describe('题单权限模块', () => {
     })
 
     // 创建测试题目
-    testProblem = await createTestProblem({
-      platform: 'carits',
-      problemId: `TEST_P${Date.now()}`,
-      ownerId: ownerUser.user.id,
-    })
+    testProblem = await createProblemFixture(ownerUser.user.id)
   })
 
   describe('多校园上下文隔离', () => {
     it('同一账号不能在学校 A 上下文读取或修改学校 B 的题单', async () => {
       const schoolB = await createTestSchoolWithPrincipal('题单第二校园')
-      const membershipId = crypto.randomUUID()
-      await prisma.organizationMembership.create({
+      const membership = await prisma.organizationMembership.create({
         data: {
-          id: membershipId,
           organizationId: schoolB.school.organizationId!,
           userId: ownerUser.user.id,
           memberRole: 'teacher',
           relationType: 'employee',
           status: 'active',
           joinedAt: new Date(),
-          RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+          RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         },
       })
       await prisma.organizationTeacherProfile.create({
-        data: { id: crypto.randomUUID(), membershipId, name: '跨校题单教师', status: 'active' },
+        data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校题单教师', status: 'active' },
       })
       const listB = await createTestProblemList({
         ownerId: ownerUser.user.id,
         organizationId: schoolB.school.organizationId!,
       })
       const token = generateTokenFromUser(ownerUser.user)
-      const requestA = createAuthenticatedRequest(app, token, { organizationId: schoolData.school.organizationId! })
-      const requestB = createAuthenticatedRequest(app, token, { organizationId: schoolB.school.organizationId! })
+      const requestA = createAuthenticatedRequest(app, token, { organizationId: String(schoolData.school.organizationId!) })
+      const requestB = createAuthenticatedRequest(app, token, { organizationId: String(schoolB.school.organizationId!) })
 
       const listA = await requestA.get('/api/problem-lists?tab=all&pageSize=100')
       expect(listA.status).toBe(200)
@@ -119,21 +127,19 @@ describe('题单权限模块', () => {
 
     it('不能用当前学校题单配另一学校团队创建作业', async () => {
       const schoolB = await createTestSchoolWithPrincipal('题单作业第二校园')
-      const membershipId = crypto.randomUUID()
-      await prisma.organizationMembership.create({
+      const membership = await prisma.organizationMembership.create({
         data: {
-          id: membershipId,
           organizationId: schoolB.school.organizationId!,
           userId: ownerUser.user.id,
           memberRole: 'teacher',
           relationType: 'employee',
           status: 'active',
           joinedAt: new Date(),
-          RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+          RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         },
       })
       await prisma.organizationTeacherProfile.create({
-        data: { id: crypto.randomUUID(), membershipId, name: '跨校题单作业教师', status: 'active' },
+        data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校题单作业教师', status: 'active' },
       })
       const teamB = await createTestTeam({
         organizationId: schoolB.school.organizationId!,
@@ -141,7 +147,7 @@ describe('题单权限模块', () => {
         ownerType: 'teacher',
       })
       const token = generateTokenFromUser(ownerUser.user)
-      const response = await createAuthenticatedRequest(app, token, { organizationId: schoolData.school.organizationId! })
+      const response = await createAuthenticatedRequest(app, token, { organizationId: String(schoolData.school.organizationId!) })
         .post(`/api/problem-lists/${testList.list.id}/create-assignment`)
         .send({
           teamId: teamB.id,
@@ -159,7 +165,7 @@ describe('题单权限模块', () => {
         ownerType: 'teacher',
       })
       const request = organizationRequest(ownerToken)
-      const created = await request.post(`/api/teams/${team.id}/problem-lists`).send({ problemListId: testList.list.id })
+      const created = await request.post(`/api/teams/${team.id}/problem-lists`).send({ problemListId: String(testList.list.id) })
       expect(created.status).toBe(200)
       expect(created.body.data).toEqual(expect.objectContaining({
         id: expect.any(String),
@@ -181,21 +187,19 @@ describe('题单权限模块', () => {
 
     it('不能把另一学校题单挂到当前学校团队', async () => {
       const schoolB = await createTestSchoolWithPrincipal('团队题单第二校园')
-      const membershipId = crypto.randomUUID()
-      await prisma.organizationMembership.create({
+      const membership = await prisma.organizationMembership.create({
         data: {
-          id: membershipId,
           organizationId: schoolB.school.organizationId!,
           userId: ownerUser.user.id,
           memberRole: 'teacher',
           relationType: 'employee',
           status: 'active',
           joinedAt: new Date(),
-          RoleAssignments: { create: { id: crypto.randomUUID(), roleKey: 'teacher', source: 'test_fixture' } },
+          RoleAssignments: { create: { roleKey: 'teacher', source: 'test_fixture' } },
         },
       })
       await prisma.organizationTeacherProfile.create({
-        data: { id: crypto.randomUUID(), membershipId, name: '跨校团队题单教师', status: 'active' },
+        data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校团队题单教师', status: 'active' },
       })
       const listB = await createTestProblemList({
         ownerId: ownerUser.user.id,
@@ -207,9 +211,9 @@ describe('题单权限模块', () => {
         ownerType: 'teacher',
       })
       const token = generateTokenFromUser(ownerUser.user)
-      const response = await createAuthenticatedRequest(app, token, { organizationId: schoolData.school.organizationId! })
+      const response = await createAuthenticatedRequest(app, token, { organizationId: String(schoolData.school.organizationId!) })
         .post(`/api/teams/${teamA.id}/problem-lists`)
-        .send({ problemListId: listB.list.id })
+        .send({ problemListId: String(listB.list.id) })
 
       expect(response.status).toBe(404)
       expect(await prisma.teamProblemList.findUnique({
@@ -422,18 +426,18 @@ describe('题单权限模块', () => {
 
   describe('条目操作权限', () => {
     it('admin 添加条目 → 200', async () => {
-      const problem1 = await createTestProblem({ platform: 'carits', problemId: `P${Date.now()}_admin`, ownerId: ownerUser.user.id })
+      const problem1 = await createProblemFixture(ownerUser.user.id, true)
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/sections/${testList.defaultSection.id}/entries/single`)
-        .send({ platform: 'carits', problemId: problem1.problemId, canonicalProblemId: problem1.id })
+        .send({ platform: 'carits', problemId: problem1.problemId, canonicalProblemId: String(problem1.id) })
       expect(res.status).toBe(200)
     })
 
     it('edit 用户添加条目 → 200', async () => {
-      const problem2 = await createTestProblem({ platform: 'carits', problemId: `P${Date.now()}_edit`, ownerId: ownerUser.user.id })
+      const problem2 = await createProblemFixture(ownerUser.user.id, true)
       const res = await organizationRequest(editToken)
         .post(`/api/problem-lists/sections/${testList.defaultSection.id}/entries/single`)
-        .send({ platform: 'carits', problemId: problem2.problemId, canonicalProblemId: problem2.id })
+        .send({ platform: 'carits', problemId: problem2.problemId, canonicalProblemId: String(problem2.id) })
       expect(res.status).toBe(200)
     })
 
@@ -448,10 +452,11 @@ describe('题单权限模块', () => {
 
     beforeEach(async () => {
       // 添加一个条目用于删除/编辑测试（用唯一题目避免冲突）
-      const entryProblem = await createTestProblem({ platform: 'carits', problemId: `P${Date.now()}_entry`, ownerId: ownerUser.user.id })
+      const entryProblem = await createProblemFixture(ownerUser.user.id, true)
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/sections/${testList.defaultSection.id}/entries/single`)
-        .send({ platform: 'carits', problemId: entryProblem.problemId, canonicalProblemId: entryProblem.id })
+        .send({ platform: 'carits', problemId: entryProblem.problemId, canonicalProblemId: String(entryProblem.id) })
+      expect(res.status).toBe(200)
       entryId = res.body.data.entry.id
     })
 
@@ -475,10 +480,11 @@ describe('题单权限模块', () => {
 
     it('条目排序不能修改另一章节的条目', async () => {
       const otherList = await createTestProblemList({ ownerId: ownerUser.user.id, organizationId: schoolData.school.organizationId! })
-      const otherProblem = await createTestProblem({ platform: 'carits', problemId: `P${Date.now()}_foreign`, ownerId: ownerUser.user.id })
+      const otherProblem = await createProblemFixture(ownerUser.user.id, true)
       const added = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/sections/${otherList.defaultSection.id}/entries/single`)
-        .send({ platform: 'carits', problemId: otherProblem.problemId, canonicalProblemId: otherProblem.id })
+        .send({ platform: 'carits', problemId: otherProblem.problemId, canonicalProblemId: String(otherProblem.id) })
+      expect(added.status).toBe(200)
       const res = await organizationRequest(ownerToken)
         .put(`/api/problem-lists/sections/${testList.defaultSection.id}/entries/reorder`)
         .send({ entryIds: [added.body.data.entry.id] })
@@ -492,14 +498,14 @@ describe('题单权限模块', () => {
     it('学生不能从题单创建作业', async () => {
       const res = await organizationRequest(viewToken)
         .post(`/api/problem-lists/${testList.list.id}/create-assignment`)
-        .send({ teamId: 'unused', startTime: '2026-09-01', endTime: '2026-09-02' })
+        .send({ teamId: 2147483647, startTime: '2026-09-01', endTime: '2026-09-02' })
       expect(res.status).toBe(403)
     })
 
     it('拒绝无效的作业时间范围', async () => {
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/create-assignment`)
-        .send({ teamId: 'unused', startTime: '2026-09-02', endTime: '2026-09-01' })
+        .send({ teamId: 2147483647, startTime: '2026-09-02', endTime: '2026-09-01' })
       expect(res.status).toBe(400)
       expect(res.body.message).toBe('作业时间范围无效')
     })
@@ -517,23 +523,19 @@ describe('题单权限模块', () => {
           title: '题单发布回归作业',
           startTime: '2026-09-01T00:00:00.000Z',
           endTime: '2026-09-02T00:00:00.000Z',
-          format: 'ioi',
         })
-      expect(res.status).toBe(400)
-      expect(res.body.message).toBe('题单中没有题目，无法发布')
+      expect(res.status).toBe(422)
+      expect(res.body.message).toBe('所选章节没有题目，请选择其他章节')
+      expect(await prisma.assignment.count({ where: { teamId: team.id } })).toBe(0)
     })
 
     it('创建 DRAFT Assignment 并读取题单题目的当前 Stable', async () => {
       const team = await createTestTeam({ organizationId: schoolData.school.organizationId!, ownerId: ownerUser.user.id })
-      const judgeConfig = '{"mode":"acm","cases":[]}'
-      await prisma.problem.update({ where: { id: testProblem.id }, data: { judgeConfig } })
-      await prisma.problemTestSetSlot.create({ data: {
-        problemId: testProblem.id, slot: 'STABLE', mode: 'acm', source: 'initial', judgeConfig,
-        judgeConfigHash: 'problem-list-config', graphHash: 'problem-list-graph', materializedPath: 'slots/stable', fencingToken: 1,
-      } })
-      await organizationRequest(ownerToken)
+      const { stable } = await createTestdataFixture(testProblem.id, ownerUser.user.id)
+      const added = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/sections/${testList.defaultSection.id}/entries/single`)
-        .send({ platform: 'carits', problemId: testProblem.problemId, canonicalProblemId: testProblem.id })
+        .send({ platform: 'carits', problemId: testProblem.problemId, canonicalProblemId: String(testProblem.id) })
+      expect(added.status).toBe(200)
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/create-assignment`)
         .send({ teamId: team.id, title: '题单作业草稿', startTime: '2026-09-01T00:00:00.000Z', endTime: '2026-09-02T00:00:00.000Z' })
@@ -541,7 +543,12 @@ describe('题单权限模块', () => {
       const assignment = await prisma.assignment.findUnique({ where: { id: res.body.data.assignmentId }, include: { Problems: true, Events: true } })
       expect(assignment?.status).toBe('DRAFT')
       expect(assignment?.rosterMode).toBe('DYNAMIC')
-      expect(assignment?.Problems[0]).toMatchObject({ judgeConfigHash: 'problem-list-config' })
+      expect(assignment?.Problems).toHaveLength(1)
+      expect(assignment?.Problems[0]).toMatchObject({
+        problemId: testProblem.id, judgeConfigHash: stable.judgeConfigHash,
+        stableFencingToken: stable.fencingToken, stableGraphHash: stable.graphHash,
+        stableManifestHash: stable.datasetManifestHash,
+      })
       expect(assignment?.Events[0].type).toBe('assignment.created_from_problem_list')
     })
   })
@@ -572,14 +579,14 @@ describe('题单权限模块', () => {
       const anotherTeacher = await createTestUser({ organization: { role: 'teacher', organizationId: schoolData.school.organizationId! } })
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/shares`)
-        .send({ targetType: 'teacher', targetId: anotherTeacher.userId, permission: 'view' })
+        .send({ targetType: 'teacher', targetId: String(anotherTeacher.userId), permission: 'view' })
       expect(res.status).toBe(200)
     })
 
     it('不能分享给其他校园成员', async () => {
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/shares`)
-        .send({ targetType: 'teacher', targetId: strangerUser.userId, permission: 'view' })
+        .send({ targetType: 'teacher', targetId: String(strangerUser.userId), permission: 'view' })
       expect(res.status).toBe(400)
       expect(res.body.message).toBe('分享对象不属于当前校园或身份不匹配')
     })
@@ -587,21 +594,21 @@ describe('题单权限模块', () => {
     it('分享对象身份必须与目标类型一致', async () => {
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/shares`)
-        .send({ targetType: 'student', targetId: editUser.userId, permission: 'view' })
+        .send({ targetType: 'student', targetId: String(editUser.userId), permission: 'view' })
       expect(res.status).toBe(400)
     })
 
     it('非 owner 添加分享 → 403', async () => {
       const res = await organizationRequest(editToken)
         .post(`/api/problem-lists/${testList.list.id}/shares`)
-        .send({ targetType: 'teacher', targetId: strangerUser.userId, permission: 'view' })
+        .send({ targetType: 'teacher', targetId: String(strangerUser.userId), permission: 'view' })
       expect(res.status).toBe(403)
     })
 
     it('分享权限不能为 admin → 400', async () => {
       const res = await organizationRequest(ownerToken)
         .post(`/api/problem-lists/${testList.list.id}/shares`)
-        .send({ targetType: 'teacher', targetId: strangerUser.userId, permission: 'admin' })
+        .send({ targetType: 'teacher', targetId: String(strangerUser.userId), permission: 'admin' })
       expect(res.status).toBe(400)
     })
 
@@ -642,11 +649,11 @@ describe('题单权限模块', () => {
       const sharesRes = await organizationRequest(ownerToken)
         .get(`/api/problem-lists/${testList.list.id}/shares`)
       const shares = sharesRes.body.data
-      if (shares.length > 0) {
-        const res = await organizationRequest(editToken)
-          .delete(`/api/problem-lists/${testList.list.id}/shares/${shares[0].id}`)
-        expect(res.status).toBe(403)
-      }
+      expect(sharesRes.status).toBe(200)
+      expect(shares).toHaveLength(2)
+      const res = await organizationRequest(editToken)
+        .delete(`/api/problem-lists/${testList.list.id}/shares/${shares[0].id}`)
+      expect(res.status).toBe(403)
     })
   })
 
@@ -710,5 +717,94 @@ describe('题单权限模块', () => {
         .send({ title: '无锁更新' })
       expect(res.status).toBe(200)
     })
+  })
+})
+
+
+describe('题单分享的数字账号边界', () => {
+  let owner: Awaited<ReturnType<typeof createTestUser>>
+  let target: Awaited<ReturnType<typeof createTestUser>>
+  let list: Awaited<ReturnType<typeof createTestProblemList>>
+  const personalRequest = (user: Awaited<ReturnType<typeof createTestUser>>) =>
+    createAuthenticatedRequest(app, generateTokenFromUser({ ...user.user, workspaceMode: 'personal' }))
+  beforeEach(async () => {
+    owner = await createTestUser()
+    target = await createTestUser()
+    await prisma.personalProfile.createMany({ data: [{ userId: owner.user.id }, { userId: target.user.id }] })
+    list = await createTestProblemList({ ownerId: owner.user.id })
+  })
+
+  it('个人分享可创建、读取、修改权限并撤销，不重复创建记录', async () => {
+    const path = `/api/problem-lists/${list.list.id}/shares`
+    const body = { targetType: 'user', targetId: String(target.user.id), permission: 'view' }
+    const created = await personalRequest(owner).post(path).send(body)
+    expect(created.status).toBe(200)
+    expect(created.body.data).toMatchObject({ targetId: String(target.user.id), permission: 'view' })
+    const visible = await personalRequest(target).get(`/api/problem-lists/${list.list.id}`)
+    expect(visible.status).toBe(200)
+    expect(visible.body.data._permission).toBe('view')
+    const updated = await personalRequest(owner).post(path).send({ ...body, permission: 'edit' })
+    expect(updated.status).toBe(200)
+    expect(updated.body.data).toMatchObject({ id: created.body.data.id, permission: 'edit' })
+    const shares = await personalRequest(owner).get(path)
+    expect(shares.status).toBe(200)
+    expect(shares.body.data).toHaveLength(1)
+    expect(shares.body.data[0].targetUsername).toBe(target.user.username)
+    expect((await personalRequest(target).get(`/api/problem-lists/${list.list.id}`)).body.data._permission).toBe('edit')
+    expect((await personalRequest(owner).delete(path + '/' + created.body.data.id)).status).toBe(200)
+    expect((await personalRequest(target).get(`/api/problem-lists/${list.list.id}`)).status).toBe(403)
+    expect(await prisma.problemListShare.count({ where: { problemListId: list.list.id } })).toBe(0)
+  })
+
+  it('个人分享拒绝非法数字格式，不接受旧 UUID 或静默转换到其他账号', async () => {
+    for (const targetId of [crypto.randomUUID(), 'NaN', '0', '-1', '1.5', '1e3', '2147483648', ' ' + target.user.id, '0' + target.user.id, target.user.id]) {
+      const response = await personalRequest(owner)
+        .post(`/api/problem-lists/${list.list.id}/shares`)
+        .send({ targetType: 'user', targetId, permission: 'view' })
+      expect(response.status, String(targetId)).toBe(400)
+      expect(response.body.message).toBe('分享对象无效')
+    }
+    expect(await prisma.problemListShare.count({ where: { problemListId: list.list.id } })).toBe(0)
+  })
+
+  it('不存在、停用或没有个人资料的账号不能接收个人分享', async () => {
+    const noProfile = await createTestUser()
+    const disabled = await createTestUser({ status: 'disabled' })
+    await prisma.personalProfile.create({ data: { userId: disabled.user.id } })
+    for (const targetId of [2147483647, noProfile.user.id, disabled.user.id, owner.user.id]) {
+      const response = await personalRequest(owner)
+        .post(`/api/problem-lists/${list.list.id}/shares`)
+        .send({ targetType: 'user', targetId: String(targetId), permission: 'view' })
+      expect(response.status).toBe(400)
+      expect(response.body.message).toBe('分享对象无效')
+    }
+    expect(await prisma.problemListShare.count({ where: { problemListId: list.list.id } })).toBe(0)
+  })
+
+  it('没有管理权限的个人账号不能通过非法目标编号探测或改写分享', async () => {
+    const response = await personalRequest(target)
+      .post(`/api/problem-lists/${list.list.id}/shares`)
+      .send({ targetType: 'user', targetId: crypto.randomUUID(), permission: 'edit' })
+    expect(response.status).toBe(403)
+    expect(await prisma.problemListShare.count({ where: { problemListId: list.list.id } })).toBe(0)
+  })
+
+  it('组织分享同样拒绝非法目标编号，保留成员身份检查', async () => {
+    const school = await createTestSchoolWithPrincipal()
+    const organizationList = await createTestProblemList({
+      ownerId: school.principal.userId, organizationId: school.school.organizationId!,
+    })
+    const token = generateTokenFromUser({
+      id: school.principal.userId, username: school.principal.username, accountRole: 'user', workspaceMode: 'work',
+    })
+    const orgRequest = createAuthenticatedRequest(app, token, { organizationId: String(school.school.organizationId!) })
+    for (const targetId of [crypto.randomUUID(), 'NaN', '0', '-1', '1.5', '1e3', '2147483648']) {
+      const response = await orgRequest
+        .post(`/api/problem-lists/${organizationList.list.id}/shares`)
+        .send({ targetType: 'teacher', targetId, permission: 'view' })
+      expect(response.status, targetId).toBe(400)
+      expect(response.body.message).toBe('分享对象无效')
+    }
+    expect(await prisma.problemListShare.count({ where: { problemListId: organizationList.list.id } })).toBe(0)
   })
 })

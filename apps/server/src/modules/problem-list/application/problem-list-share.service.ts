@@ -101,16 +101,18 @@ export async function upsertProblemListShare(user: AuthUser, id: number, body: a
   const allowedTypes = isPersonalContext(user) ? ['user'] : ['teacher', 'student']
   if (!allowedTypes.includes(targetType)) fail(400, '分享对象与当前工作区不匹配')
   if (permission !== 'view' && permission !== 'edit') fail(400, '无效的权限级别')
-  if (!targetId || targetId === list.ownerId) fail(400, '分享对象无效')
+  const numericTargetId = Number(targetId)
+  if (!/^[1-9]\d*$/.test(targetId) || !Number.isInteger(numericTargetId)
+    || numericTargetId > 2147483647 || targetId === list.ownerId) fail(400, '分享对象无效')
   if (isPersonalContext(user)) {
     const target = await prisma.user.findFirst({
-      where: { id: targetId, status: 'active', PersonalProfile: { isNot: null } }, select: { id: true },
+      where: { id: numericTargetId, status: 'active', PersonalProfile: { isNot: null } }, select: { id: true },
     })
     if (!target) fail(400, '分享对象无效')
   } else {
     const member = await prisma.organizationMembership.findFirst({
       where: {
-        organizationId: list.organizationId!, userId: Number(targetId), status: 'active',
+        organizationId: list.organizationId!, userId: numericTargetId, status: 'active',
         memberRole: targetType === 'teacher' ? { in: ['teacher', 'school_principal', 'organization_admin'] } : 'student',
       },
       select: { id: true },
