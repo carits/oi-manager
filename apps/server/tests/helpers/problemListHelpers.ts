@@ -4,8 +4,8 @@ import { prisma } from '../../src/prisma'
  * 创建测试题单（含默认章节）
  */
 export async function createTestProblemList(options: {
-  ownerId: string
-  organizationId?: string | null
+  ownerId: number
+  organizationId?: number | null
   title?: string
   ownerType?: 'teacher' | 'student'
 }) {
@@ -13,14 +13,13 @@ export async function createTestProblemList(options: {
 
   const list = await prisma.problemList.create({
     data: {
-      id: await generateListId(),
       title,
-      ownerId,
+      ownerId: String(ownerId),
       ownerType,
       scope: organizationId ? 'campus' : 'personal',
       organizationId,
       ProblemListSection: {
-        create: { id: crypto.randomUUID(), title: '默认章节', sortOrder: 0 }
+        create: { title: '默认章节', sortOrder: 0 }
       }
     },
     include: { ProblemListSection: true }
@@ -33,20 +32,20 @@ export async function createTestProblemList(options: {
  * 分享测试题单给指定用户
  */
 export async function shareTestProblemList(options: {
-  problemListId: string
+  problemListId: number
   targetType: 'teacher' | 'student'
-  targetId: string
+  targetId: number
   permission: 'view' | 'edit'
-  sharedBy: string
+  sharedBy: number
 }) {
   return prisma.problemListShare.create({
     data: {
       id: crypto.randomUUID(),
       problemListId: options.problemListId,
       targetType: options.targetType,
-      targetId: options.targetId,
+      targetId: String(options.targetId),
       permission: options.permission,
-      sharedBy: options.sharedBy,
+      sharedBy: String(options.sharedBy),
     }
   })
 }
@@ -89,18 +88,4 @@ export async function createTestProblem(options: {
       solutionType: 'none',
     }
   })
-}
-
-/**
- * 生成题单 ID（与后端一致）
- */
-async function generateListId(length = 7): Promise<string> {
-  const min = Math.pow(10, length - 1)
-  const max = Math.pow(10, length) - 1
-  let id = String(min + Math.floor(Math.random() * (max - min + 1)))
-  while (await prisma.problemList.findUnique({ where: { id } })) {
-    length++
-    id = await generateListId(length)
-  }
-  return id
 }

@@ -12,7 +12,7 @@ export function normalizeStatementName(value: unknown) {
 
 export function serializeStatementVersion(item: any, currentUserId: number) {
   return {
-    id: item.id,
+    id: String(item.id),
     name: item.name,
     title: item.title,
     language: item.language,
@@ -22,7 +22,7 @@ export function serializeStatementVersion(item: any, currentUserId: number) {
     sourceId: item.sourceId,
     sourceNameSnapshot: item.sourceNameSnapshot,
     sourceAuthorSnapshot: item.sourceAuthorSnapshot,
-    authorUserId: item.userId,
+    authorUserId: String(item.userId),
     authorUsername: item.User?.username || null,
     isMine: item.userId === currentUserId,
     content: item.content,

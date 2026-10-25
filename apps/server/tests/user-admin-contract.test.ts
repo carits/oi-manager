@@ -12,7 +12,7 @@ describe('managed user runtime contract', () => {
     const admin = await createTestUser({ accountRole: 'super_admin' })
     const target = await prisma.user.create({
       data: {
-        id: crypto.randomUUID(), username: `managed_${crypto.randomUUID().slice(0, 8)}`,
+        username: `managed_${crypto.randomUUID().slice(0, 8)}`,
         passwordHash: await bcrypt.hash('managed-user-password', 4), role: 'user', status: 'active',
       },
     })
@@ -62,7 +62,9 @@ describe('managed user runtime contract', () => {
       username, password: 'platform-admin-password', name: '平台管理员', email: 'platform@example.com',
     })
     expect(response.status).toBe(201)
-    expect(response.body.data).toMatchObject({ username, role: 'platform_admin' })
+    expect(response.body.data).toMatchObject({ username, accountRole: 'platform_admin', userId: expect.any(Number) })
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id: response.body.data.userId } })
+    expect(stored).toMatchObject({ username, role: 'platform_admin' })
     expect(response.body.data).not.toHaveProperty('passwordHash')
   })
 })

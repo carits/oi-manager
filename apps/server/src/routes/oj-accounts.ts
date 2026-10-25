@@ -25,6 +25,15 @@ ojAccountsRouter.use((req: any, res, next) => {
   next()
 })
 
+ojAccountsRouter.param('id', (_req, res, next, value: string) => {
+  const id = Number(value)
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(id) || id > 2_147_483_647) {
+    res.status(400).json({ success: false, code: 'OJ_ACCOUNT_ID_INVALID', message: '评测账号编号无效' })
+    return
+  }
+  next()
+})
+
 function handleError(res: any, event: string, fallback: string, error: unknown) {
   if (sendContractError(error, res)) return res
   if (error instanceof OjAccountServiceError) {

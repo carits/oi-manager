@@ -12,15 +12,16 @@ import type { AuthRequest } from '../src/middleware/auth'
 import { createTestSchoolWithPrincipal, createTestTeam, createTestUser } from './helpers/testUser'
 
 function createMockAuthRequest(
-  userId: string,
+  userId: number,
   role: string,
-  organizationId?: string | null,
+  organizationId?: number | null,
   workspaceMode: 'work' | 'personal' = organizationId ? 'work' : 'personal',
 ): AuthRequest {
   return {
     user: {
       userId,
-      role,
+      accountRole: role === 'super_admin' || role === 'platform_admin' ? role : 'user',
+      organizationRole: role === 'super_admin' || role === 'platform_admin' ? undefined : role,
       username: 'test',
       workspaceMode,
       ...(organizationId ? { organizationId } : {}),
@@ -74,7 +75,6 @@ describe('current organization permission model', () => {
       const admin = await createTestUser({ accountRole: 'super_admin' })
       await prisma.organizationMembership.create({
         data: {
-          id: crypto.randomUUID(),
           organizationId: school.organizationId!,
           userId: admin.user.id,
           memberRole: 'teacher',

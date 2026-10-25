@@ -1334,7 +1334,7 @@ async function staleness(snapshot: any) {
   const reasons: string[] = []
   const [slot, corpus] = await Promise.all([
     prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: snapshot.problemId, slot: snapshot.slot } } }),
-    prisma.wrongCorpusRevision.findFirst({ where: { problemId: snapshot.problemId, status: 'active' }, orderBy: { revisionNumber: 'desc' }, select: { id: true } }),
+    prisma.wrongCorpusRevision.findFirst({ where: { problemId: String(snapshot.problemId), status: 'active' }, orderBy: { revisionNumber: 'desc' }, select: { id: true } }),
   ])
   if (!slot || slot.graphHash !== snapshot.graphHash) reasons.push('TEST_SET_SLOT_CHANGED')
   if ((corpus?.id ?? null) !== snapshot.corpusRevisionId) reasons.push('WRONG_CORPUS_CHANGED')

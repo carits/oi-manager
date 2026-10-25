@@ -62,6 +62,7 @@ describe('OJ Account Management', () => {
 
       expect(res.status).toBe(200)
       expect(res.body.success).toBe(true)
+      expect(res.body.data.id).toMatch(/^[1-9]\d*$/)
       expect(res.body.data.platform).toBe('hdu')
       expect(res.body.data.username).toBe('testuser')
       expect(res.body.data.hasPassword).toBe(false)
@@ -200,10 +201,28 @@ describe('OJ Account Management', () => {
       expect(res.body.success).toBe(true)
     })
 
+
+    it.each(['not-a-number', '0', '-1', '1.5', '1e3', '0x10', '01', '2147483648'])('rejects invalid numeric account identity %s without a server error', async id => {
+      const token = await getAdminToken()
+      const response = await request(app).delete(`/api/oj-accounts/${id}`)
+        .set('Cookie', `oi_session=${token}`)
+      expect(response.status).toBe(400)
+      expect(response.body).toMatchObject({ success: false, code: 'OJ_ACCOUNT_ID_INVALID', message: '评测账号编号无效' })
+    })
+
+    it.each(['update', 'verify', 'login'] as const)('validates identity before %s can reach storage or external services', async operation => {
+      const token = await getAdminToken()
+      const response = operation === 'update'
+        ? await request(app).put('/api/oj-accounts/not-a-number').set('Cookie', `oi_session=${token}`).send({})
+        : await request(app).post(`/api/oj-accounts/not-a-number/${operation}`).set('Cookie', `oi_session=${token}`).send({})
+      expect(response.status).toBe(400)
+      expect(response.body.code).toBe('OJ_ACCOUNT_ID_INVALID')
+    })
+
     it('should return 404 for nonexistent account', async () => {
       const token = await getAdminToken()
       const res = await request(app)
-        .delete('/api/oj-accounts/nonexistent-id')
+        .delete('/api/oj-accounts/2147483640')
         .set('Cookie', `oi_session=${token}`)
 
       expect(res.status).toBe(404)

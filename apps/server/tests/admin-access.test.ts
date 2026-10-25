@@ -11,12 +11,11 @@ const app = createTestApp()
 app.use('/api/workspaces', workspaceRouter)
 
 async function createAdmin(role: 'super_admin' | 'platform_admin') {
-  const id = crypto.randomUUID()
-  const username = 'admin_' + role + '_' + id.slice(0, 8)
+  const username = 'admin_' + role + '_' + crypto.randomUUID().slice(0, 8)
   const password = 'admin-test-password'
   const passwordHash = await bcrypt.hash(password, 4)
-  await prisma.user.create({ data: { id, username, passwordHash, role, status: 'active' } })
-  return { id, username, password }
+  const user = await prisma.user.create({ data: { username, passwordHash, role, status: 'active' } })
+  return { id: user.id, username, password }
 }
 
 describe('administrator entry without User.schoolId', () => {
@@ -51,16 +50,13 @@ describe('administrator entry without User.schoolId', () => {
     'lets %s list every submission, including records hidden from the global user feed',
     async role => {
       const admin = await createAdmin(role)
-      const firstUserId = crypto.randomUUID()
-      const secondUserId = crypto.randomUUID()
-      await prisma.user.createMany({
-        data: [
-          { id: firstUserId, username: 'submitter_' + firstUserId.slice(0, 8), passwordHash: 'test', role: 'user', status: 'active' },
-          { id: secondUserId, username: 'submitter_' + secondUserId.slice(0, 8), passwordHash: 'test', role: 'user', status: 'active' },
-        ],
-      })
+      const [firstUser, secondUser] = await Promise.all([1, 2].map(() => prisma.user.create({
+        data: { username: 'submitter_' + crypto.randomUUID().slice(0, 8), passwordHash: 'test', role: 'user', status: 'active' },
+      })))
+      const firstUserId = firstUser.id
+      const secondUserId = secondUser.id
       async function createSubmissionWithRun(options: {
-        userId: string
+        userId: number
         problemId: string
         result: string
         score: number | null
@@ -84,7 +80,6 @@ describe('administrator entry without User.schoolId', () => {
         })
         const run = await prisma.judgeRun.create({
           data: {
-            id: crypto.randomUUID(),
             submissionId: submission.id,
             runNumber: 1,
             runType: 'NORMAL',

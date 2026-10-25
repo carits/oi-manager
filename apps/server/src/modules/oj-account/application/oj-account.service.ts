@@ -20,7 +20,7 @@ const CONFIG_FIELDS = [
 
 function safeAccount(account: any) {
   const { password, passwordIV, cookie, cookieRaw, ...safe } = account
-  return { ...safe, hasPassword: !!password, hasCookie: !!(cookie || cookieRaw) }
+  return { ...safe, id: String(account.id), hasPassword: !!password, hasCookie: !!(cookie || cookieRaw) }
 }
 
 export async function listOjAccounts(filters: { platform?: unknown; status?: unknown }) {
@@ -54,7 +54,7 @@ export async function getOjAccountStats() {
   return Object.values(stats)
 }
 
-export async function createOjAccount(addedBy: string, input: any) {
+export async function createOjAccount(addedBy: number, input: any) {
   const platform = typeof input.platform === 'string' ? input.platform.trim() : ''
   const username = typeof input.username === 'string' ? input.username.trim() : ''
   const cookieRaw = typeof input.cookie === 'string' ? input.cookie : ''
@@ -70,7 +70,7 @@ export async function createOjAccount(addedBy: string, input: any) {
     platform, username,
     password: encrypted?.encrypted || null, passwordIV: encrypted?.iv || null,
     cookieRaw: cookieRaw || null, cookie: cookieRaw || null,
-    loginMethod, status: 'unverified', addedBy,
+    loginMethod, status: 'unverified', addedBy: String(addedBy),
   } })
   logger.info('oj_account_created', { action: 'oj_accounts', metadata: { platform, username, loginMethod } })
   return safeAccount(account)
@@ -206,7 +206,7 @@ export async function batchVerifyOjAccounts() {
   for (const account of accounts) {
     const cookie = account.cookie || account.cookieRaw
     if (!cookie) {
-      results.push({ id: account.id, platform: account.platform, username: account.username, valid: false, message: '无 Cookie' })
+      results.push({ id: String(account.id), platform: account.platform, username: account.username, valid: false, message: '无 Cookie' })
       continue
     }
     const result = await verifyAccount(account.platform, account.username, cookie)
@@ -216,7 +216,7 @@ export async function batchVerifyOjAccounts() {
       lastErrorMessage: result.status === 'valid' ? null : result.message,
     } })
     results.push({
-      id: account.id,
+      id: String(account.id),
       platform: account.platform,
       username: account.username,
       valid: result.status === 'valid',

@@ -30,9 +30,8 @@ describe('problem AI HTTP boundary', () => {
       isVisible: true,
     } })
     await prisma.aiUsageLog.create({ data: {
-      id: crypto.randomUUID(),
-      userId: manager.user.id,
-      problemId: problem.id,
+      userId: String(manager.user.id),
+      problemId: String(problem.id),
       action: 'format',
       model: 'test-model',
       status: 'success',

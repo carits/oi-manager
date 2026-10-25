@@ -5,7 +5,7 @@ import type { AccountRole } from '../../../../packages/contracts/src'
 const JWT_SECRET = 'test-secret-key-for-testing-only'
 
 export function generateTestToken(payload: {
-  userId: string
+  userId: number
   sessionVersion?: number
   accountRole: AccountRole
   username: string
@@ -21,7 +21,7 @@ export function generateTestToken(payload: {
 }
 
 export function generateTokenFromUser(user: {
-  id: string
+  id: number
   sessionVersion?: number
   accountRole: AccountRole
   username: string

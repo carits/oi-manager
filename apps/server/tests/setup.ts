@@ -197,6 +197,13 @@ async function ensurePlatformFixture() {
     create: { id: '__platform_profile_' + String(process.pid), membershipId: PLATFORM_MEMBERSHIP_ID, name: '平台负责人', status: 'active' },
     update: { status: 'active' },
   })
+  // 固定平台夹具显式使用编号 1；后续真实创建必须从已占用编号之后分配。
+  await prisma.$queryRaw`
+    SELECT
+      setval(pg_get_serial_sequence('"User"', 'id'), (SELECT MAX(id) FROM "User"), true),
+      setval(pg_get_serial_sequence('"Organization"', 'id'), (SELECT MAX(id) FROM "Organization"), true),
+      setval(pg_get_serial_sequence('"OrganizationMembership"', 'id'), (SELECT MAX(id) FROM "OrganizationMembership"), true)
+  `
 }
 
 beforeAll(async () => {

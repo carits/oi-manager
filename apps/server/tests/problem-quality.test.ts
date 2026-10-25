@@ -19,10 +19,13 @@ import {
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
+import { isolatedTestTarget } from './helpers/test-database-safety'
 
 const app = createTestApp()
-const testdataRoot = path.join(process.cwd(), 'testdata')
+const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
 const createdProblemDirectories: string[] = []
+let fixtureId = 2_100_000
+const nextFixtureId = () => ++fixtureId
 
 type QualityFixtureOptions = {
   programs?: boolean
@@ -31,7 +34,7 @@ type QualityFixtureOptions = {
   customChecker?: boolean
 }
 
-async function completeQualityVerification(jobId: string) {
+async function completeQualityVerification(jobId: number) {
   await prisma.qualityEvaluationJob.update({
     where: { id: jobId },
     data: {
@@ -48,9 +51,9 @@ async function completeQualityVerification(jobId: string) {
   })
 }
 
-async function activateProgram(problemId: string, createdBy: string, kind: 'standard' | 'validator' | 'classifier') {
-  const programId = crypto.randomUUID()
-  const versionId = crypto.randomUUID()
+async function activateProgram(problemId: number, createdBy: number, kind: 'standard' | 'validator' | 'classifier') {
+  const programId = nextFixtureId()
+  const versionId = nextFixtureId()
   const source = 'int main(){return 0;}'
   await prisma.problemJudgeProgram.create({ data: {
     id: programId,
@@ -58,14 +61,14 @@ async function activateProgram(problemId: string, createdBy: string, kind: 'stan
     kind,
     name: kind,
     language: 'cpp17',
-    currentVersionId: versionId,
+    currentVersionId: String(versionId),
     status: 'active',
-    createdBy,
+    createdBy: String(createdBy),
   } })
   await prisma.problemJudgeProgramVersion.create({ data: {
     id: versionId,
     programId,
-    problemId,
+    problemId: String(problemId),
     versionNumber: 1,
     language: 'cpp17',
     source,
@@ -74,7 +77,7 @@ async function activateProgram(problemId: string, createdBy: string, kind: 'stan
     lifecycleStatus: 'active',
     protocol: kind === 'standard' ? 'oj.standard/v1' : kind === 'classifier' ? 'oj.classifier/v1' : 'oj.validator/v1',
     activatedAt: new Date(),
-    createdBy,
+    createdBy: String(createdBy),
   } })
   return versionId
 }
@@ -83,8 +86,8 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
   const mode = options.mode || 'acm'
   const manager = await createTestUser({ accountRole: 'platform_admin' })
   const student = await createTestUser({ organization: { role: 'student' } })
-  const problemId = crypto.randomUUID()
-  const problemDirectory = path.join(testdataRoot, problemId)
+  const problemId = nextFixtureId()
+  const problemDirectory = path.join(testdataRoot, String(problemId))
   createdProblemDirectories.push(problemDirectory)
   await fs.promises.mkdir(problemDirectory, { recursive: true })
   const input = Buffer.from('2\n1 2\n')
@@ -123,15 +126,15 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
       ] }],
     }),
   } })
-  const inputFileId = crypto.randomUUID()
-  const outputFileId = crypto.randomUUID()
+  const inputFileId = nextFixtureId()
+  const outputFileId = nextFixtureId()
   const inputSha256 = crypto.createHash('sha256').update(input).digest('hex')
   const outputSha256 = crypto.createHash('sha256').update(output).digest('hex')
   await prisma.testdataFile.createMany({ data: [
     { id: inputFileId, problemId, filename: '1.in', size: input.length, sha256: inputSha256 },
     { id: outputFileId, problemId, filename: '1.out', size: output.length, sha256: outputSha256 },
   ] })
-  const testcaseId = crypto.randomUUID()
+  const testcaseId = nextFixtureId()
   await prisma.problemTestcase.create({ data: {
     id: testcaseId,
     problemId,
@@ -153,7 +156,7 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
   if (options.feature !== false) {
     await prisma.problemFeatureDefinition.create({ data: {
       id: crypto.randomUUID(),
-      problemId,
+      problemId: String(problemId),
       key: 'n_min',
       name: '最小规模',
       kind: 'boundary',
@@ -162,12 +165,12 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
     } })
   }
 
-  const corpusId = crypto.randomUUID()
+  const corpusId = nextFixtureId()
   const evaluationClusterId = crypto.randomUUID()
   const holdoutClusterId = crypto.randomUUID()
   await prisma.wrongCorpusRevision.create({ data: {
     id: corpusId,
-    problemId,
+    problemId: String(problemId),
     revisionNumber: 1,
     status: 'active',
     sampleCount: 5,
@@ -175,14 +178,14 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
     evaluationCount: 1,
     holdoutCount: 1,
     corpusHash: crypto.createHash('sha256').update('quality-corpus-v1').digest('hex'),
-    createdBy: manager.user.id,
+    createdBy: String(manager.user.id),
     activatedAt: new Date(),
   } })
   await prisma.wrongBehaviorCluster.createMany({ data: [
     {
       id: evaluationClusterId,
-      problemId,
-      corpusRevisionId: corpusId,
+      problemId: String(problemId),
+      corpusRevisionId: String(corpusId),
       representativeSampleId: crypto.randomUUID(),
       behaviorHash: crypto.createHash('sha256').update('evaluation').digest('hex'),
       weight: 2,
@@ -192,8 +195,8 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
     },
     {
       id: holdoutClusterId,
-      problemId,
-      corpusRevisionId: corpusId,
+      problemId: String(problemId),
+      corpusRevisionId: String(corpusId),
       representativeSampleId: crypto.randomUUID(),
       behaviorHash: crypto.createHash('sha256').update('holdout').digest('hex'),
       weight: 3,
@@ -218,11 +221,11 @@ async function qualityFixture(options: QualityFixtureOptions = {}) {
     outputSize: output.length,
     inputFileName: '1.in',
     outputFileName: '1.out',
-    corpusRevisionId: corpusId,
+    corpusRevisionId: String(corpusId),
     featureFingerprint: JSON.stringify(['n_min']),
     semanticFingerprint: 'n_min',
-    createdBy: manager.user.id,
-    promotedTestcaseId: testcaseId,
+    createdBy: String(manager.user.id),
+    promotedTestcaseId: String(testcaseId),
     promotedGraphHash: slot.graphHash,
     promotedAt: new Date(),
     selectionOutcome: {
@@ -344,9 +347,12 @@ beforeAll(async () => {
 })
 
 afterEach(async () => {
-  await Promise.all(createdProblemDirectories.splice(0).map(directory =>
-    fs.promises.rm(directory, { recursive: true, force: true }),
-  ))
+  for (const directory of createdProblemDirectories.splice(0)) {
+    if (path.dirname(directory) !== testdataRoot || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('质量夹具清理路径越界')
+    const [realRoot, realDirectory] = await Promise.all([fs.promises.realpath(testdataRoot), fs.promises.realpath(directory)])
+    if (realDirectory !== path.join(realRoot, path.basename(directory)) || (await fs.promises.lstat(directory)).isSymbolicLink()) throw new Error('质量夹具不可经符号链接清理')
+    await fs.promises.rm(directory, { recursive: true, force: true })
+  }
 })
 
 describe('TestSet quality evaluation', () => {
@@ -466,7 +472,7 @@ describe('TestSet quality evaluation', () => {
     expect(ready).toMatchObject({ qualityStatus: 'READY', overallScore: expect.any(Number), criticalIssueCount: 0 })
 
     await prisma.testSetQualityIncident.create({ data: {
-      id: crypto.randomUUID(),
+      id: nextFixtureId(),
       problemId: context.problemId,
       slot: 'STABLE',
       affectedGraphHash: context.slot.graphHash,
@@ -486,7 +492,8 @@ describe('TestSet quality evaluation', () => {
       role: 'platform_admin',
       accountRole: 'platform_admin',
     }, context.problemId)
-    expect(oldView.testSetQuality).toMatchObject({ id: ready.id, qualityStatus: 'READY', isStale: true })
+    expect(oldView.testSetQuality).toMatchObject({ id: String(ready.id), qualityStatus: 'READY', isStale: true })
+    expect((oldView.testSetQuality as any).reasons).not.toContain('WRONG_CORPUS_CHANGED')
     expect((oldView.testSetQuality as any).reasons).toContain('CRITICAL_INCIDENT_REPORTED')
 
     const criticalJob = await enqueueQualityEvaluationForSlot({
@@ -522,7 +529,8 @@ describe('TestSet quality evaluation', () => {
     const studentClient = createAuthenticatedRequest(app, generateTokenFromUser({ ...context.student.user, workspaceMode: 'personal' }))
     const queued = await managerClient.post(`/api/problems/${context.problemId}/quality-evaluation-jobs`).send({ slot: 'STABLE' })
     expect(queued.status, JSON.stringify(queued.body)).toBe(202)
-    await completeQualityVerification(queued.body.data.jobId)
+    expect(queued.body.data.jobId).toMatch(/^[1-9]\d*$/)
+    await completeQualityVerification(Number(queued.body.data.jobId))
     await processNextQualityEvaluationJob('quality-http-worker')
     await runAutomatedProblemQualityAssessment({
       userId: context.manager.user.id,
@@ -627,7 +635,7 @@ describe('Problem quality automated and expert assessment', () => {
       submitMethod: 'local',
       submitScope: 'problem',
       workspaceScope: 'personal',
-      problemInternalId: context.problemId,
+      problemInternalId: String(context.problemId),
       testSetSlot: 'STABLE',
       testSetFencingToken: context.slot.fencingToken,
       testSetGraphHash: context.slot.graphHash,
@@ -635,7 +643,7 @@ describe('Problem quality automated and expert assessment', () => {
       judgeConfigSnapshot: context.slot.judgeConfig,
     } })
     const judgeRun = await prisma.judgeRun.create({ data: {
-      id: crypto.randomUUID(),
+      id: nextFixtureId(),
       submissionId: submission.id,
       runNumber: 1,
       runType: 'NORMAL',

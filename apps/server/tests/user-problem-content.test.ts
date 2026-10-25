@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
@@ -13,7 +14,7 @@ describe('VJudge 式多题面版本与活动快照', () => {
   let author: Awaited<ReturnType<typeof createTestUser>>
   let peer: Awaited<ReturnType<typeof createTestUser>>
   let problem: Awaited<ReturnType<typeof createTestProblem>>
-  let organizationId: string
+  let organizationId: number
 
   beforeEach(async () => {
     author = await createTestUser({ organization: { role: 'teacher' } })
@@ -40,8 +41,18 @@ describe('VJudge 式多题面版本与活动快照', () => {
     return { contest, contestProblem }
   }
 
+  async function addParticipant(contestId: number, userId: number, userType: 'teacher' | 'student') {
+    await prisma.contestParticipant.create({ data: {
+      id: randomUUID(), contestId, userId: String(userId), userType,
+      organizationIdSnapshot: String(organizationId), accessStatus: 'active', accessSource: 'direct',
+    } })
+  }
+
   it('同一用户同题可创建多个独立名称，标准化同名被拒绝', async () => {
-    expect((await createVersion('讲义版')).status).toBe(201)
+    const first = await createVersion('讲义版')
+    expect(first.status).toBe(201)
+    expect(first.body.data.id).toMatch(/^[1-9]\d*$/)
+    expect(first.body.data.authorUserId).toBe(String(author.user.id))
     expect((await createVersion('简洁版')).status).toBe(201)
     const duplicate = await createVersion('  讲义版  ')
     expect(duplicate.status).toBe(409)
@@ -78,6 +89,7 @@ describe('VJudge 式多题面版本与活动快照', () => {
     })
     expect(markdown.status).toBe(200)
     expect(markdown.body.data.revision).toBe(1)
+    expect(markdown.body.data.id).toMatch(/^[1-9]\d*$/)
     expect((await client.put(`/api/problems/${problem.id}/my-content/solution/shares`).send({
       shareKeys: ['platform'],
     })).status).toBe(200)
@@ -92,13 +104,14 @@ describe('VJudge 式多题面版本与活动快照', () => {
       })
     expect(pdf.status).toBe(200)
     expect(pdf.body.data.revision).toBe(2)
+    expect(pdf.body.data.id).toBe(markdown.body.data.id)
     const contentId = pdf.body.data.id as string
-    const stored = await prisma.userProblemContent.findUniqueOrThrow({ where: { id: contentId } })
+    const stored = await prisma.userProblemContent.findUniqueOrThrow({ where: { id: Number(contentId) } })
     expect(stored.format).toBe('pdf')
     expect(stored.visibility).toBe('public')
 
     expect((await client.delete(`/api/problems/${problem.id}/my-content/solution`)).status).toBe(200)
-    expect((await prisma.userProblemContent.findUniqueOrThrow({ where: { id: contentId } })).deletedAt).not.toBeNull()
+    expect((await prisma.userProblemContent.findUniqueOrThrow({ where: { id: Number(contentId) } })).deletedAt).not.toBeNull()
   })
 
   it('题目路径不能用于修改另一道题下的版本', async () => {
@@ -108,7 +121,7 @@ describe('VJudge 式多题面版本与活动快照', () => {
     const response = await request(app).patch(`/api/problems/${other.id}/statement-versions/${created.body.data.id}`)
       .set('Cookie', `oi_session=${generateTokenFromUser(author.user)}`).send({ name: '越权修改' })
     expect(response.status).toBe(400)
-    const stored = await prisma.userProblemContent.findUniqueOrThrow({ where: { id: created.body.data.id } })
+    const stored = await prisma.userProblemContent.findUniqueOrThrow({ where: { id: Number(created.body.data.id) } })
     expect(stored.name).toBe('作用域版本')
   })
 
@@ -120,12 +133,12 @@ describe('VJudge 式多题面版本与活动快照', () => {
     const { contest, contestProblem } = await createContestWithProblem('题面固化比赛')
     const contestClient = createAuthenticatedRequest(app, generateTokenFromUser(author.user), { organizationId })
 
-    const matrix = await contestClient.get(`/api/contests/${contest.publicId}/statement-management`)
+    const matrix = await contestClient.get(`/api/contests/${contest.id}/statement-management`)
     expect(matrix.status).toBe(200)
     const option = matrix.body.data.problems[0].options.find((item: any) => item.key === `user:${versionId}`)
     expect(option).toMatchObject({ format: 'markdown', sourceType: 'user' })
-    const saved = await contestClient.put(`/api/contests/${contest.publicId}/statement-management`).send({ selections: [{
-      contestProblemId: contestProblem.id,
+    const saved = await contestClient.put(`/api/contests/${contest.id}/statement-management`).send({ selections: [{
+      contestProblemId: String(contestProblem.id),
       visibleOptionKeys: [option.key],
       defaultOptionKey: option.key,
     }] })
@@ -137,7 +150,9 @@ describe('VJudge 式多题面版本与活动快照', () => {
     expect(stored.statementMarkdown).toBe('比赛第一版')
 
     const reader = createAuthenticatedRequest(app, generateTokenFromUser(peer.user), { organizationId })
-    const statements = await reader.get(`/api/contests/${contest.publicId}/problems/${contestProblem.id}/statements`)
+    expect((await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statements`)).status).toBe(403)
+    await addParticipant(contest.id, peer.user.id, 'teacher')
+    const statements = await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statements`)
     expect(statements.status).toBe(200)
     expect(statements.body.data.statements).toEqual([expect.objectContaining({
       format: 'markdown',
@@ -146,7 +161,7 @@ describe('VJudge 式多题面版本与活动快照', () => {
     })])
   })
 
-  it('题面管理只允许比赛管理员，组织成员只能读取已固化题面', async () => {
+  it('题面管理只允许比赛管理员，明确参赛者只能读取已固化题面', async () => {
     await prisma.problem.update({ where: { id: problem.id }, data: { description: '# 官方比赛题面' } })
     const participant = await createTestUser({
       organization: { role: 'student', organizationId: author.organization!.organizationId },
@@ -155,19 +170,21 @@ describe('VJudge 式多题面版本与活动快照', () => {
     const reader = createAuthenticatedRequest(app, generateTokenFromUser(participant.user), { organizationId })
     const { contest, contestProblem } = await createContestWithProblem('题面权限比赛')
 
-    const matrix = await manager.get(`/api/contests/${contest.publicId}/statement-management`)
+    const matrix = await manager.get(`/api/contests/${contest.id}/statement-management`)
     const option = matrix.body.data.problems[0].options.find((item: any) => item.key === 'canonical:description')
     expect(option).toBeTruthy()
-    expect((await manager.put(`/api/contests/${contest.publicId}/statement-management`).send({ selections: [{
-      contestProblemId: contestProblem.id,
+    expect((await manager.put(`/api/contests/${contest.id}/statement-management`).send({ selections: [{
+      contestProblemId: String(contestProblem.id),
       visibleOptionKeys: [option.key],
       defaultOptionKey: option.key,
     }] })).status).toBe(200)
 
-    const forbidden = await reader.get(`/api/contests/${contest.publicId}/statement-management`)
+    const forbidden = await reader.get(`/api/contests/${contest.id}/statement-management`)
     expect(forbidden.status).toBe(403)
     expect(forbidden.body.code).toBe('CONTEST_STATEMENT_MANAGE_DENIED')
-    const statements = await reader.get(`/api/contests/${contest.publicId}/problems/${contestProblem.id}/statements`)
+    expect((await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statements`)).status).toBe(403)
+    await addParticipant(contest.id, participant.user.id, 'student')
+    const statements = await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statements`)
     expect(statements.status).toBe(200)
     expect(statements.body.data.statements[0].content).toBe('# 官方比赛题面')
   })
@@ -184,11 +201,11 @@ describe('VJudge 式多题面版本与活动快照', () => {
     expect(original.status).toBe(200)
 
     const { contest, contestProblem } = await createContestWithProblem('PDF 固化比赛')
-    const matrix = await client.get(`/api/contests/${contest.publicId}/statement-management`)
+    const matrix = await client.get(`/api/contests/${contest.id}/statement-management`)
     const option = matrix.body.data.problems[0].options.find((item: any) => item.key === `user:${versionId}`)
     expect(option).toMatchObject({ format: 'pdf', sourceType: 'user' })
-    expect((await client.put(`/api/contests/${contest.publicId}/statement-management`).send({ selections: [{
-      contestProblemId: contestProblem.id,
+    expect((await client.put(`/api/contests/${contest.id}/statement-management`).send({ selections: [{
+      contestProblemId: String(contestProblem.id),
       visibleOptionKeys: [option.key],
       defaultOptionKey: option.key,
     }] })).status).toBe(200)
@@ -207,7 +224,9 @@ describe('VJudge 式多题面版本与活动快照', () => {
     expect(resource.fileName).toBe('original.pdf')
 
     const reader = createAuthenticatedRequest(app, generateTokenFromUser(peer.user), { organizationId })
-    const downloaded = await reader.get(`/api/contests/${contest.publicId}/problems/${contestProblem.id}/statement/file`)
+    expect((await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statement/file`)).status).toBe(404)
+    await addParticipant(contest.id, peer.user.id, 'teacher')
+    const downloaded = await reader.get(`/api/contests/${contest.id}/problems/${contestProblem.id}/statement/file`)
       .buffer(true).parse((res, callback) => {
         const chunks: Buffer[] = []
         res.on('data', chunk => chunks.push(Buffer.from(chunk)))

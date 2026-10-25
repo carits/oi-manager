@@ -48,7 +48,7 @@ export async function getMyProblemContent(user: JwtPayload, problemId: number) {
   })
   return {
     contents: contents.map(item => ({
-      id: item.id,
+      id: String(item.id),
       kind: item.kind,
       title: item.title,
       format: item.format,
@@ -123,7 +123,7 @@ export async function saveProblemMarkdownContent(input: {
         },
       })
   if (existing?.fileId) await fileService.softDelete(Number(existing.fileId)).catch(() => undefined)
-  return { id: saved.id, revision: saved.revision }
+  return { id: String(saved.id), revision: saved.revision }
 }
 
 export async function saveProblemPdfContent(input: {
@@ -183,7 +183,7 @@ export async function saveProblemPdfContent(input: {
       await fileService.softDelete(Number(existing.fileId)).catch(() => undefined)
     }
     return {
-      id: saved.id,
+      id: String(saved.id),
       revision: saved.revision,
       fileUrl: `/api/files/${uploaded.id}/download`,
     }

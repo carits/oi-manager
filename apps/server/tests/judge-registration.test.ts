@@ -11,11 +11,10 @@ const sockets: WebSocket[] = []
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test')
-  vi.stubEnv('DATABASE_URL', 'postgresql://oi:oi_password@127.0.0.1:5432/oi_manager?schema=test')
   vi.stubEnv('JUDGE_TOKEN', 'registration-test-only')
   vi.stubEnv('SKIP_JUDGE_RECOVERY', 'true')
   // 注册验证不启动消费者和恢复定时器，也不访问业务数据库。
-  vi.spyOn(globalThis, 'setInterval').mockImplementation(() => 0 as unknown as NodeJS.Timeout)
+  vi.spyOn(globalThis, 'setInterval').mockImplementation(() => ({ unref() { return this } }) as NodeJS.Timeout)
   runtime = await import('../src/ws/judge')
   server = createServer()
   runtime.initJudgeWebSocket(server)
@@ -83,10 +82,15 @@ describe('independent Judge registration boundary', () => {
 
   it('accepts the versioned runtime without starting database consumption', async () => {
     const { response, socket, closed } = await register(valid)
-    expect(response).toEqual({ type: 'registered', payload: { judgeId: valid.judgeId } })
+    expect(response).toEqual({ type: 'registered', payload: {
+      judgeId: valid.judgeId,
+      connectionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+      processBootId: null,
+      capabilities: [],
+    } })
     expect(runtime.getJudgeStatus()).toMatchObject({ totalJudges: 1, activeConsumers: 0 })
     socket.close()
     await closed
-    expect(runtime.getJudgeStatus().totalJudges).toBe(0)
+    await vi.waitFor(() => expect(runtime.getJudgeStatus().totalJudges).toBe(0))
   })
 })

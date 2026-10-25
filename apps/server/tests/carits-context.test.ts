@@ -15,10 +15,8 @@ describe('Carits organization context isolation', () => {
       organization: { role: 'school_principal', organizationId: schoolA.organizationId! },
     })
 
-    const membershipId = crypto.randomUUID()
-    await prisma.organizationMembership.create({
+    const membership = await prisma.organizationMembership.create({
       data: {
-        id: membershipId,
         organizationId: schoolB.organizationId!,
         userId: manager.user.id,
         memberRole: 'school_principal',
@@ -26,12 +24,12 @@ describe('Carits organization context isolation', () => {
         status: 'active',
         joinedAt: new Date(),
         RoleAssignments: {
-          create: { id: crypto.randomUUID(), roleKey: 'school_principal', source: 'test_fixture' },
+          create: { roleKey: 'school_principal', source: 'test_fixture' },
         },
       },
     })
     await prisma.organizationTeacherProfile.create({
-      data: { id: crypto.randomUUID(), membershipId, name: '跨校财务管理员', status: 'active' },
+      data: { id: crypto.randomUUID(), membershipId: membership.id, name: '跨校财务管理员', status: 'active' },
     })
 
     const token = generateTestToken({

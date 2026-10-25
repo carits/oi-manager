@@ -12,11 +12,11 @@ function fakeRequest(headers: Request['headers'] = {}, ip = '203.0.113.10'): Req
 }
 
 describe('global rate-limit identity', () => {
-  const token = generateTestToken({ userId: 'rate-limit-user', username: 'rate_limit_student', accountRole: 'user' })
+  const token = generateTestToken({ userId: 123456, username: 'rate_limit_student', accountRole: 'user' })
 
   it('uses a verified session-cookie user instead of the shared campus IP', () => {
     expect(getRateLimitKey(fakeRequest({ cookie: `other=value; oi_session=${token}` })))
-      .toBe('user:rate-limit-user')
+      .toBe('user:123456')
   })
 
   it('keeps invalid credentials in the anonymous IP bucket', () => {
