@@ -301,7 +301,7 @@ export async function importLegacyTag(user: JwtPayload, input: TagAdminLegacyImp
       return TagAdminLegacyImportResultSchema.parse(entry.result)
     }
     const version = await tx.problemSolutionVersion.findFirst({ where: { ...legacyVersionWhere, id: input.solutionVersionId },
-      select: { id: true, algorithmTags: true, Solution: { select: { problemId: true } } } })
+      select: { id: true, algorithmTags: true, contentMarkdown: true, Solution: { select: { problemId: true } } } })
     if (!version) adminFail(404, 'TAG_ADMIN_LEGACY_VERSION_NOT_FOUND', '未找到已发布的平台题解版本')
     if (!legacyRawTags(version.algorithmTags).includes(input.rawTag)) adminFail(422, 'TAG_ADMIN_LEGACY_RAW_MISMATCH', '原标签不存在于该题解版本的旧标签字段')
     const problemId = version.Solution.problemId
@@ -311,6 +311,10 @@ export async function importLegacyTag(user: JwtPayload, input: TagAdminLegacyImp
     let failureReason: string | null = input.mappedTagId === null ? input.reason : null
     if (input.mappedTagId !== null && (!target || target.status !== 'ACTIVE' || !['K', 'T', 'P'].includes(target.dimension) || target.Taxonomy.status !== 'ACTIVE')) failureReason = '映射目标必须属于已发布体系，且为已启用的知识、解题技术或思维模式标签'
     if (source?.mappedTagId !== null && source?.mappedTagId !== undefined && target && source.mappedTagId !== target.id) failureReason = '来源已有其他映射，本次仅记录审计，不覆盖原映射'
+    // 只截取真实原文前缀；不截断代理对，也不从旧标签或变更理由生成题解证据。
+    const solution = version.contentMarkdown.trim().slice(0, 4000).replace(/[\uD800-\uDBFF]$/, '').trim()
+    if (failureReason === null && target?.dimension === 'P') failureReason = '旧标签导入缺少思维模式五项证据（触发条件、核心操作、适用边界、题解证据、迁移示例），仅保留来源，需人工补全后提交'
+    if (failureReason === null && !solution) failureReason = '已发布题解版本正文为空，无法提供真实题解摘录，仅保留来源'
     const mapped = failureReason === null && target !== null
     if (!source) source = await tx.problemTagSource.create({ data: { problemId, sourcePlatform, sourceTagName: input.rawTag,
       mappingStatus: 'unmapped', rawMetadata: { objectType: 'legacy_import', field: 'ProblemSolutionVersion.algorithmTags', rawTag: input.rawTag } } })
@@ -321,13 +325,16 @@ export async function importLegacyTag(user: JwtPayload, input: TagAdminLegacyImp
       const existing = await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId, tagId: target.id, scopeKey } } })
       if (existing) assignmentId = existing.id
       else {
-        const evidence = { objectType: 'legacy_import', sourceId: source.id, solutionVersionId: version.id, rawTag: input.rawTag, mappingRuleVersion: input.mappingRuleVersion, reason: input.reason }
+        // 候选证据遵循 contextual 的严格结构，来源与冻结定义仅进入不可变评价快照。
+        const evidence = { solution }
+        const tagDefinition = await auditSnapshot(tx, target)
+        const provenance = { objectType: 'legacy_import', sourceId: source.id, solutionVersionId: version.id, rawTag: input.rawTag, mappingRuleVersion: input.mappingRuleVersion, reason: input.reason }
         const assignment = await tx.problemTagAssignment.create({ data: { problemId, tagId: target.id, solutionVersionId: version.id, scopeKey,
           role: 'SECONDARY', source: 'IMPORTED', status: 'PROPOSED', taxonomyId: target.taxonomyId, proposedBy: user.userId, evidence: json(evidence) } })
         assignmentId = assignment.id; assignmentCreated = true
         await tx.problemTagEvaluationRecord.create({ data: { assignmentId, problemId, tagId: target.id, solutionVersionId: version.id, taxonomyId: target.taxonomyId,
-          evaluatorUserId: user.userId, evaluatorRole: user.accountRole, decision: 'RESUBMITTED', checklist: { objectType: 'legacy_import' }, evidenceSnapshot: json(evidence),
-          beforeSnapshot: Prisma.JsonNull, afterSnapshot: json(assignment), reason: input.reason, idempotencyKey: 'legacy-import:' + input.idempotencyKey } })
+          evaluatorUserId: user.userId, evaluatorRole: user.accountRole, decision: 'RESUBMITTED', checklist: { objectType: 'legacy_import' }, evidenceSnapshot: json({ ...provenance, ...evidence, tagDefinition }),
+          beforeSnapshot: Prisma.JsonNull, afterSnapshot: json({ ...assignment, tagDefinition }), reason: input.reason, idempotencyKey: 'legacy-import:' + input.idempotencyKey } })
       }
     }
     const result: TagAdminLegacyImportResult = { sourceId: source.id, mappingStatus: mapped ? 'mapped' : 'unmapped', failureReason, assignmentId, assignmentCreated, evaluationCreated: assignmentCreated }

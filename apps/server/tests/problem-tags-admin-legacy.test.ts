@@ -67,14 +67,18 @@ import { problemTagAdminRouter } from '../src/modules/problem/problem-tags-admin
 
 const admin = { userId: 7, accountRole: 'platform_admin' } as JwtPayload
 function version(id = 1, algorithmTags: unknown = [' DP ', '图论']) {
-  return { id, status: 'PUBLISHED', algorithmTags, Solution: { status: 'PUBLISHED', organizationId: null, problemId: 12,
+  return { id, status: 'PUBLISHED', algorithmTags, contentMarkdown: '  ## 题解\n设状态表示前缀最优值，根据上一步状态计算转移。\n  ',
+    Solution: { status: 'PUBLISHED', organizationId: null, problemId: 12,
     Problem: { status: 'published', libraryScope: 'platform', organizationId: null, title: '测试题目' } } }
 }
 const input = () => C.legacyImport.body.parse({ solutionVersionId: 1, rawTag: ' DP ', mappedTagId: 9, mappingRuleVersion: 'pilot-v1', reason: '按人工字典映射规则保留来源', idempotencyKey: 'legacy-request-001' })
 beforeEach(() => {
   vi.clearAllMocks(); h.reset()
   h.state().versions.push(version())
-  h.state().tags.push({ id: 9, status: 'ACTIVE', dimension: 'K', taxonomyId: 3, Taxonomy: { status: 'ACTIVE' } })
+  h.state().tags.push({ id: 9, code: 'K.DP', name: '动态规划', nameEn: null, status: 'ACTIVE', dimension: 'K', taxonomyId: 3,
+    parentId: null, mergedIntoId: null, definition: '以状态与转移关系表达子问题', inclusionCriteria: '题解明确给出状态和转移关系',
+    exclusionCriteria: '仅出现递归不等于动态规划', confusableWith: ['记忆化搜索'], examples: ['前缀最优值'],
+    updatedAt: new Date('2026-10-25T00:00:00.000Z'), Taxonomy: { status: 'ACTIVE' } })
 })
 describe('旧标签审计读取', () => {
   it('两个独立路由在加载时即注册，不依赖首个请求', () => {
@@ -134,14 +138,59 @@ describe('旧标签受保护导入', () => {
     const result = C.legacyImport.data.parse(await importLegacyTag(admin, input()))
     expect(result).toMatchObject({ mappingStatus: 'mapped', failureReason: null, assignmentCreated: true, evaluationCreated: true })
     expect(h.state().assignments).toHaveLength(1)
-    expect(h.state().assignments[0]).toMatchObject({ problemId: 12, tagId: 9, solutionVersionId: 1, scopeKey: 'solution:1', source: 'IMPORTED', status: 'PROPOSED', role: 'SECONDARY', proposedBy: 7, evidence: { rawTag: ' DP ', mappingRuleVersion: 'pilot-v1' } })
+    expect(h.state().assignments[0]).toMatchObject({ problemId: 12, tagId: 9, solutionVersionId: 1, scopeKey: 'solution:1', source: 'IMPORTED', status: 'PROPOSED', role: 'SECONDARY', proposedBy: 7 })
+    expect(h.state().assignments[0].evidence).toEqual({ solution: h.state().versions[0].contentMarkdown.trim() })
+    expect(h.client.problemSolutionVersion.findFirst.mock.calls[0][0].select.contentMarkdown).toBe(true)
+    expect(h.state().audits[0].evidenceSnapshot).toMatchObject({ objectType: 'legacy_import', rawTag: ' DP ', mappingRuleVersion: 'pilot-v1', solution: h.state().versions[0].contentMarkdown.trim() })
     expect(h.state().audits[0]).toMatchObject({ assignmentId: result.assignmentId, decision: 'RESUBMITTED', evaluatorUserId: 7, checklist: { objectType: 'legacy_import' }, beforeSnapshot: null })
     expect(h.state().sources[0]).toMatchObject({ sourceTagName: ' DP ', mappedTagId: 9, mappingStatus: 'mapped', mappingRuleVersion: 'pilot-v1' })
     expect(h.state().sources[0].rawMetadata.importHistory[0]).toMatchObject({ rawTag: ' DP ', actorId: 7, algorithmTags: [' DP ', '图论'], result })
   })
-  it.each(['K', 'T', 'P'])('允许ACTIVE %s', async dimension => {
+  it.each(['K', 'T'])('允许有真实题解证据的ACTIVE %s', async dimension => {
     h.state().tags[0].dimension = dimension
     expect(await importLegacyTag(admin, input())).toMatchObject({ assignmentCreated: true })
+  })
+  it('P缺少五项证据仅保留未映射来源、原因和幂等历史，不虚构证据', async () => {
+    h.state().tags[0].dimension = 'P'
+    h.state().versions[0].contentMarkdown = '题解提到了分类讨论，但没有结构化五项证据'
+    const result = await importLegacyTag(admin, input())
+    expect(result).toMatchObject({ mappingStatus: 'unmapped', assignmentId: null, assignmentCreated: false, evaluationCreated: false })
+    expect(result.failureReason).toContain('五项证据')
+    expect(h.state().sources[0]).toMatchObject({ mappedTagId: null, mappingStatus: 'unmapped' })
+    expect(h.state().sources[0].rawMetadata.importHistory[0]).toMatchObject({ result, rawTag: ' DP ', mappedTagId: 9 })
+    expect(h.state().assignments).toHaveLength(0); expect(h.state().audits).toHaveLength(0)
+    expect(h.client.problemTagAssignment.create).not.toHaveBeenCalled()
+    expect(await importLegacyTag(admin, input())).toEqual(result)
+    expect(h.state().sources[0].rawMetadata.importHistory).toHaveLength(1)
+  })
+  it.each(['', '  \n\t  '])('无真实正文 %j 时只保留来源，不能用原因或原标签替代', async contentMarkdown => {
+    h.state().versions[0].contentMarkdown = contentMarkdown
+    const result = await importLegacyTag(admin, input())
+    expect(result).toMatchObject({ mappingStatus: 'unmapped', assignmentCreated: false, evaluationCreated: false })
+    expect(result.failureReason).toContain('正文为空')
+    expect(h.state().sources[0].mappingStatus).toBe('unmapped')
+    expect(h.state().assignments).toHaveLength(0); expect(h.state().audits).toHaveLength(0)
+  })
+  it('长正文摘录不超4000字符且不添加虚构内容或截断代理对', async () => {
+    const content = '真'.repeat(3999) + '😀题解剩余正文'
+    h.state().versions[0].contentMarkdown = content
+    await importLegacyTag(admin, input())
+    const { solution } = h.state().assignments[0].evidence
+    expect(solution).toHaveLength(3999); expect(content.startsWith(solution)).toBe(true)
+    expect(Object.keys(h.state().assignments[0].evidence)).toEqual(['solution'])
+  })
+  it('初始评价冻结完整标签定义，后续定义变更不改历史', async () => {
+    const original = structuredClone(h.state().tags[0])
+    await importLegacyTag(admin, input())
+    const audit = h.state().audits[0]
+    const frozen = { id: 9, code: original.code, name: original.name, nameEn: null, dimension: 'K', taxonomyId: 3, parentId: null, status: 'ACTIVE',
+      definition: original.definition, inclusionCriteria: original.inclusionCriteria, exclusionCriteria: original.exclusionCriteria,
+      confusableWith: original.confusableWith, examples: original.examples, updatedAt: original.updatedAt.toISOString(), objectType: 'tag_definition' }
+    expect(audit.evidenceSnapshot.tagDefinition).toMatchObject(frozen)
+    expect(audit.afterSnapshot.tagDefinition).toMatchObject(frozen)
+    const before = structuredClone(audit)
+    h.state().tags[0].definition = '后来修改的定义'; h.state().tags[0].examples.push('后来添加的示例')
+    expect(h.state().audits[0]).toEqual(before)
   })
   it.each([{ dimension: 'S' }, { dimension: 'Q' }, { dimension: 'L' }, { status: 'DRAFT' }, { status: 'DEPRECATED' }, { Taxonomy: { status: 'ARCHIVED' } }])('无效目标仅留来源失败审计：%j', async changes => {
     Object.assign(h.state().tags[0], changes)
