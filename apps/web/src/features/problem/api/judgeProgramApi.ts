@@ -1,4 +1,4 @@
-import { ProblemContracts, type EndpointBody } from '@oi-manager/contracts'
+import { ProblemContracts, ProblemContributorContracts, type EndpointBody } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
 
 const problemPath = (problemId: string) => `/api/problems/${encodeURIComponent(problemId)}`
@@ -6,6 +6,18 @@ const programPath = (problemId: string, programId: number | string) =>
   `${problemPath(problemId)}/judge-programs/${encodeURIComponent(String(programId))}`
 const versionPath = (problemId: string, programId: number | string, versionId: number | string) =>
   `${programPath(problemId, programId)}/versions/${encodeURIComponent(String(versionId))}`
+
+export const getJudgeProgramCapabilities = (problemId: string) =>
+  apiClient.queryContract(ProblemContributorContracts.capabilities, `${problemPath(problemId)}/judge-program-capabilities`)
+
+export const listJudgeProgramReviews = (problemId: string) =>
+  apiClient.queryContract(ProblemContributorContracts.listReviews, `${problemPath(problemId)}/judge-program-reviews`)
+
+export const submitJudgeProgramReview = (problemId: string, programId: number | string, versionId: number | string) =>
+  apiClient.mutateContract(ProblemContributorContracts.submitReview, `${problemPath(problemId)}/judge-programs/${encodeURIComponent(String(programId))}/versions/${encodeURIComponent(String(versionId))}/review`, {})
+
+export const decideJudgeProgramReview = (problemId: string, reviewId: number | string, decision: 'approve' | 'reject', note: string) =>
+  apiClient.mutateContract(ProblemContributorContracts.decideReview, `${problemPath(problemId)}/judge-program-reviews/${encodeURIComponent(String(reviewId))}/${decision}`, { note })
 
 export const listJudgeProgramDrafts = (problemId: string) =>
   apiClient.queryContract(

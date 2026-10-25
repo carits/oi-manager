@@ -4,6 +4,7 @@ import { asyncHandler } from '../../lib/asyncHandler'
 import {
   ProblemContributorAccessError,
   createProblemContributorGrant,
+  getProblemJudgeProgramCapabilities,
   decideProblemJudgeProgramReview,
   listMyProblemContributorGrants,
   listProblemContributorGrants,
@@ -73,6 +74,11 @@ problemContributorRouter.post('/:id/contributor-grants/:grantId/revoke', authent
     const data = await revokeProblemContributorGrant(req.user!, req.params.id, integer(req.params.grantId, '授权'), integer(body.revision, '授权版本'), String(body.reason || ''))
     return res.json({ success: true, data })
   } catch (error) { return sendError(error, res) }
+}))
+
+problemContributorRouter.get('/:id/judge-program-capabilities', authenticate, asyncHandler(async (req, res) => {
+  try { return res.json({ success: true, data: await getProblemJudgeProgramCapabilities(req.user!, req.params.id) }) }
+  catch (error) { return sendError(error, res) }
 }))
 
 problemContributorRouter.get('/:id/judge-program-reviews', authenticate, asyncHandler(async (req, res) => {

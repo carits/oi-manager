@@ -32,6 +32,14 @@ export const ProblemContributorGrantRevokeSchema = z.object({
   revision: z.number().int().positive(),
   reason: z.string().min(2).max(1000),
 })
+export const ProblemJudgeProgramCapabilitiesSchema = z.object({
+  canReadPrograms: z.boolean(),
+  canCreatePrograms: z.boolean(),
+  canSubmitReview: z.boolean(),
+  canManageReview: z.boolean(),
+  canActivate: z.boolean(),
+})
+
 export const ProblemJudgeProgramReviewSchema = z.object({
   id: z.number().int().positive(),
   problemId: z.number().int().positive(),
@@ -45,12 +53,15 @@ export const ProblemJudgeProgramReviewSchema = z.object({
   reviewedAt: DateTimeWireSchema.nullable(),
 })
 
+export type ProblemJudgeProgramReview = z.infer<typeof ProblemJudgeProgramReviewSchema>
+
 export const ProblemContributorContracts = {
   listMine: defineApiEndpoint({ key: 'problem.contributor-grants.mine', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
   list: defineApiEndpoint({ key: 'problem.contributor-grants.list', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
   create: defineApiEndpoint({ key: 'problem.contributor-grants.create', method: 'POST', scope: 'context', body: ProblemContributorGrantInputSchema, data: ProblemContributorGrantSchema }),
   update: defineApiEndpoint({ key: 'problem.contributor-grants.update', method: 'PATCH', scope: 'context', body: ProblemContributorGrantUpdateSchema, data: ProblemContributorGrantSchema }),
   revoke: defineApiEndpoint({ key: 'problem.contributor-grants.revoke', method: 'POST', scope: 'context', body: ProblemContributorGrantRevokeSchema, data: ProblemContributorGrantSchema }),
+  capabilities: defineApiEndpoint({ key: 'problem.judge-program.capabilities', method: 'GET', scope: 'context', data: ProblemJudgeProgramCapabilitiesSchema }),
   listReviews: defineApiEndpoint({ key: 'problem.judge-program-reviews.list', method: 'GET', scope: 'context', data: z.array(ProblemJudgeProgramReviewSchema) }),
   submitReview: defineApiEndpoint({ key: 'problem.judge-program-reviews.submit', method: 'POST', scope: 'context', body: z.object({}), data: ProblemJudgeProgramReviewSchema }),
   decideReview: defineApiEndpoint({ key: 'problem.judge-program-reviews.decide', method: 'POST', scope: 'context', body: z.object({ note: z.string().min(2).max(4000) }), data: ProblemJudgeProgramReviewSchema }),

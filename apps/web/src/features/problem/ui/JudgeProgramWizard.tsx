@@ -14,7 +14,7 @@ import styles from './JudgeProgramWizard.module.css'
 import type { GeneratorProtocolConfig as ProtocolConfig, JudgeProgramFixture as Fixture, JudgeProgramKind as Kind, ParameterRule, ProgramCatalog, ProgramTemplate } from '../model/judgeProgramTemplateTypes'
 import { getJudgeProgramTemplate } from '../api/judgeProgramTemplateApi'
 import { judgeProgramCopy, judgeProgramKindLabel, judgeProgramLanguageLabel, judgeProgramProtocolLabel, judgeProgramVerificationStatusLabel } from '../model/judge-program-display'
-import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, updateJudgeProgram } from '../api/judgeProgramApi'
+import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
 
 type CreatedProgramVersion = { program: Program; version: JudgeProgramVersion }
 type PendingProgramAction =
@@ -43,7 +43,7 @@ function downloadSource(name: string, language: string, source: string) {
 const cloneConfig = (value?: ProtocolConfig) => value ? JSON.parse(JSON.stringify(value)) as ProtocolConfig : DEFAULT_CONFIG
 const cloneFixtures = (value: Fixture[]) => JSON.parse(JSON.stringify(value)) as Fixture[]
 
-export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId, judgeMode, catalog, subtasks, onChanged }: { open: boolean; onClose: () => void; initialTemplateId?: string | null; problemId: string; judgeMode: 'acm' | 'oi'; catalog: ProgramCatalog | null; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void> }) {
+export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId, judgeMode, catalog, subtasks, onChanged, canActivate = false, canSubmitReview = false }: { open: boolean; onClose: () => void; initialTemplateId?: string | null; problemId: string; judgeMode: 'acm' | 'oi'; catalog: ProgramCatalog | null; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
   const toast = useToast()
   const [step, setStep] = useState(0), [kind, setKind] = useState<Kind>('standard'), [method, setMethod] = useState<'code' | 'dsl'>('code')
   const [name, setName] = useState(''), [language, setLanguage] = useState('cpp17'), [protocol, setProtocol] = useState('oj.standard/v1'), [templateId, setTemplateId] = useState(''), [source, setSource] = useState('')
@@ -287,6 +287,17 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
     try { await queueCheck(program, versionId, checkMode) }
     finally { draftLock.current = false; setBusy(false) }
   }
+  const submitReview = async () => {
+    if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
+    draftLock.current = true; setBusy(true); setActionMessage('')
+    try {
+      const result = await submitJudgeProgramReview(problemId, program.id, versionId)
+      if (!result.ok) { setActionMessage(result.error.userMessage || '提交审核失败'); return }
+      setActionMessage('程序版本已提交审核，等待题目管理者处理')
+      await onChanged().catch(() => {})
+    } catch { setActionMessage('提交审核结果待确认，请重新读取审核状态') }
+    finally { draftLock.current = false; setBusy(false) }
+  }
   const activate = async () => {
     if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
     const pending: PendingProgramAction = { action: 'activation', programId: String(program.id), versionId }
@@ -312,7 +323,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
         : verification?.status === 'completed' && verification.mode === 'compile'
           ? <Button variant="primary" loading={busy} disabled={unknownFixtureSubtasks.length > 0} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
-            ? <Button variant="primary" loading={busy} onClick={activate}>人工确认并激活</Button>
+            ? canActivate ? <Button variant="primary" loading={busy} onClick={activate}>人工确认并激活</Button> : canSubmitReview ? <Button variant="primary" loading={busy} onClick={submitReview}>提交审核</Button> : <Button disabled>等待题目管理者审核</Button>
             : verification?.status === 'failed'
               ? <Button variant="primary" loading={busy} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
               : !verification ? <Button variant="primary" loading={busy} onClick={() => runCheck('compile')}>编译已保存版本</Button> : <Button disabled>评测服务处理中…</Button>}

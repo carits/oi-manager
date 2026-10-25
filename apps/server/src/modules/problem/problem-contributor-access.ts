@@ -96,6 +96,20 @@ export async function requireProblemCapability(user: JwtPayload, problemId: stri
   throw new ProblemContributorAccessError(403, 'PROBLEM_CAPABILITY_REQUIRED', '当前账号没有该题目的操作权限')
 }
 
+export async function getProblemJudgeProgramCapabilities(user: JwtPayload, problemId: string) {
+  const context = await resolveProblemContributorAccess(user, problemId)
+  const allowed = async (capability: ProblemContributorCapability) => {
+    try { await requireProblemCapability(user, problemId, capability); return true } catch { return false }
+  }
+  return {
+    canReadPrograms: await allowed('program.review.read.mine'),
+    canCreatePrograms: await allowed('program.draft.create'),
+    canSubmitReview: await allowed('program.review.submit'),
+    canManageReview: context.manager,
+    canActivate: context.manager,
+  }
+}
+
 export async function requireProblemManager(user: JwtPayload, problemId: string) {
   const context = await resolveProblemContributorAccess(user, problemId)
   if (!context.manager) throw new ProblemContributorAccessError(403, 'PROBLEM_MANAGER_REQUIRED', '仅题目管理者可以执行此操作')
