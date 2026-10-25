@@ -5,6 +5,13 @@ last_verified: 2026-10-25
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-25 BOE 统一题目难度发布
+
+- 当前应用运行源码为 `3756163b8dd9c36c96b2d9ab449bb58e2b16f84d`，已合并推送main并由 `pnpm deploy:production` 发布至 `120.48.150.34`；回执 `/var/lib/oi-manager-runtime/deployments/20261025203811.json`，API活动槽3302，Web BUILD_ID `wcpVoJKmlVjKR8uCfT_m2`。后续仅更新交付文档的提交不改变运行源码身份。
+- 空库与备份恢复迁移演练通过；正式难度迁移已应用，发布备份 `oi_manager_20261025_203813.dump` 保留。API、Web、Worker、Executor运行身份一致且健康，不重新评测历史提交。
+- 相关Server/Web测试、类型检查、构建、完整文档门禁和差异检查通过；正式登录与只读难度API、1440×900/1920×1080/390×844页面验收通过。题目页发布校准说明已删除，未写入任何难度评价。
+- 代表题门槛为50道，现有平台58道；功能已上线，但双人人工校准与15档正反例尚未完成，标准保持DRAFT。完整范围见[统一题目难度](architecture/modules/PROBLEM_DIFFICULTY.md)。
+
 ## 2026-10-25 BOE 题库协作修复闭环
 
 - 六项修复已合并并推送主线；实际部署提交 `57f5ba4a1df402fc81b840f50a1ab3f7ba1228db`，仅在 BOE `120.48.150.34` 经 `pnpm deploy:production` 发布，回执 `/var/lib/oi-manager-runtime/deployments/20261025190124.json`。API 活动槽 3303，Web BUILD_ID `IC0Qa2OZpoC5Kcu6k0cpa`，API、Web、Worker、Executor 运行身份提交一致，Router 和独立 Judge 为运行状态。
