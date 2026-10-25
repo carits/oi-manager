@@ -157,7 +157,6 @@ async function ensureProblems(teacherSession) {
           solutionType: 'markdown',
           solutionMarkdown: spec.solution,
           solutionVisible: true,
-          difficulty: '入门',
           timeLimit: 1000,
           memoryLimit: 256,
           status: 'published',

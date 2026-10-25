@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
 import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
 import collisionStyles from './ProblemList.collision.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
@@ -71,9 +73,7 @@ const statusBadge = (status: Problem['status']) => {
 }
 
 const difficultyBadge = (difficulty?: string | null) => {
-  if (!difficulty) return <StatusBadge variant="neutral">未标注</StatusBadge>
-  const variant = difficulty === '简单' ? 'success' : difficulty === '困难' ? 'error' : 'warning'
-  return <StatusBadge variant={variant}>{difficulty}</StatusBadge>
+  return <StatusBadge variant="neutral">{formatProblemDifficulty(difficulty)}</StatusBadge>
 }
 
 export function ProblemList({ role }: ProblemListProps) {
@@ -105,7 +105,7 @@ export function ProblemList({ role }: ProblemListProps) {
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
   if (ownerId) query.set('ownerId', ownerId)
-  for (const key of tagFilterKeys) {
+  for (const key of [...tagFilterKeys, ...difficultyFilterKeys]) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
   if (searchParams.get('includeDescendants') === 'false') query.set('includeDescendants', 'false')
@@ -166,7 +166,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const resetFilters = () => {
     setSearchInput('')
-    navigate({ keyword: null, platform: null, status: null, ownerId: null, page: null, includeDescendants: null, ...Object.fromEntries(tagFilterKeys.map(key => [key, null])) })
+    navigate({ keyword: null, platform: null, status: null, ownerId: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
   }
 
   return (
@@ -221,11 +221,12 @@ export function ProblemList({ role }: ProblemListProps) {
           />
         </ToolbarGroup>
         <ToolbarGroup>
-          {(keyword || platform || status || ownerId || tagFilterKeys.some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
+          {(keyword || platform || status || ownerId || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
           <Button icon={<Search size={16} />} onClick={() => navigate({ keyword: searchInput.trim() || null, page: null })}>搜索</Button>
         </ToolbarGroup>
       </Toolbar>
       <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
+      <ProblemDifficultyFilters query={searchParams.toString()} onChange={navigate} />
 
       <Table
         data={problems}
@@ -277,7 +278,7 @@ export function ProblemList({ role }: ProblemListProps) {
             { key: 'ownerName', label: '创建教师', width: '140px' },
             { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },
           ] : []),
-          { key: 'difficulty', label: '难度', width: '110px', render: problem => difficultyBadge(problem.difficulty) },
+          { key: 'difficulty', label: '难度', width: '160px', render: problem => difficultyBadge(problem.difficulty) },
         ]}
       />
       {total > 0 && <Pagination currentPage={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={nextPage => navigate({ page: nextPage <= 1 ? null : String(nextPage) })} onPageSizeChange={nextSize => navigate({ pageSize: String(nextSize), page: null })} />}

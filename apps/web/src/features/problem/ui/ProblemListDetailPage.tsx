@@ -1,4 +1,5 @@
 'use client'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { ContextualLearningTags } from './ContextualLearningTags'
@@ -657,7 +658,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
         ) : contextProblem ? (
           <div className={unifiedStyles.u58}>
             <div className={unifiedStyles.u59}>
-              {contextProblem.difficulty && <span>难度：{contextProblem.difficulty}</span>}
+              <span>难度：{formatProblemDifficulty(contextProblem.difficulty)}</span>
               {contextProblem.timeLimit && <span>时间限制：{contextProblem.timeLimit} ms</span>}
               {contextProblem.memoryLimit && <span>内存限制：{contextProblem.memoryLimit} MB</span>}
             </div>

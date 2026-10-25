@@ -7,6 +7,10 @@ const basis = {
 }
 
 describe('内容版本核对与配置更新隔离', () => {
+  it('独立难度评定不再制造题目内容冲突', () => {
+    expect(contentBaseline({ ...basis, difficulty: 'D7' })).toBe(contentBaseline(basis))
+    expect(savedContentBasis({ ...basis, difficulty: 'D7' }, { title: '编辑内容', expectedUpdatedAt: '2026-10-25T00:00:00.000Z' }, { platform: basis.platform, problemId: basis.problemId }).difficulty).toBe('D7')
+  })
   it('仅配置或行 ID 变化不会冒充内容冲突', () => {
     expect(contentBaseline({ ...basis, statements: [{ ...basis.statements[0], id: 'new' }] })).toBe(contentBaseline(basis))
   })

@@ -10,7 +10,7 @@ export function contentBaseline(value: ContentBasis) {
   }))
   return JSON.stringify({
     platform: value.platform, problemId: value.problemId, title: value.title,
-    difficulty: value.difficulty ?? null, visibility: value.visibility, status: value.status,
+    visibility: value.visibility, status: value.status,
     ojBindings: value.ojBindings, statements: rows(value.statements), solutions: rows(value.solutions),
   })
 }
@@ -18,7 +18,6 @@ export function contentBaseline(value: ContentBasis) {
 export function savedContentBasis(original: ContentBasis, draft: ProblemEditorMutation, identity: { platform: string; problemId: string }): ContentBasis {
   return {
     ...original, ...identity, title: draft.title ?? original.title,
-    difficulty: draft.difficulty === undefined ? original.difficulty : draft.difficulty,
     status: draft.status ?? original.status, visibility: draft.visibility ?? original.visibility,
     ojBindings: draft.ojBindings === undefined ? original.ojBindings : JSON.stringify(draft.ojBindings),
     statements: draft.statements === undefined ? original.statements : draft.statements.map(row => ({ ...row, id: row.id ?? '', content: row.content ?? null, fileUrl: row.fileUrl ?? null, isVisible: row.isVisible ?? true })),

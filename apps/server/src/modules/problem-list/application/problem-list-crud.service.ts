@@ -1,3 +1,4 @@
+import { publicDifficulty, publicDifficultyDto } from '../../problem/problem-difficulty-policy'
 import { getMembershipType, getResourceScope, isPersonalContext, isPersonalContextForTeams } from '../../../middleware/auth'
 import { paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
@@ -140,7 +141,7 @@ export async function createProblemList(user: AuthUser, body: any) {
 }
 
 function sanitizeProblem(problem: any) {
-  return { title: problem.title, difficulty: problem.difficulty }
+  return { title: problem.title, difficulty: publicDifficulty(problem) }
 }
 
 function sanitizeEntry(entry: any) {
@@ -158,7 +159,7 @@ export async function getProblemListDetail(user: AuthUser, id: number) {
           ProblemListEntry: {
             orderBy: { sortOrder: 'asc' },
             include: {
-              Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, ojBindings: true } },
+              Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, ojBindings: true } },
             },
           },
         },
@@ -188,7 +189,15 @@ export async function getProblemListDetail(user: AuthUser, id: number) {
       ProblemListEntry: section.ProblemListEntry.map(sanitizeEntry),
     })),
     ProblemListShare: [],
-  } : list
+  } : {
+    ...list,
+    ProblemListSection: list.ProblemListSection.map(section => ({
+      ...section,
+      ProblemListEntry: section.ProblemListEntry.map(entry => ({
+        ...entry, Problem: publicDifficultyDto(entry.Problem),
+      })),
+    })),
+  }
   return { ...visibleList, Shares: shares, _permission: permission }
 }
 

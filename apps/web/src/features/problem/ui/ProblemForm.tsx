@@ -164,9 +164,9 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
   const [form, setForm] = useState<{
-    title: string; platform: string; difficulty: string; timeLimit: string; memoryLimit: string
+    title: string; platform: string; timeLimit: string; memoryLimit: string
     visibility: string; status: 'draft' | 'published' | 'archived'
-  }>({ title: '', platform: '', difficulty: '', timeLimit: '1000', memoryLimit: '256', visibility: 'private', status: 'draft' })
+  }>({ title: '', platform: '', timeLimit: '1000', memoryLimit: '256', visibility: 'private', status: 'draft' })
   const [statements, setStatements] = useState<Statement[]>([])
   const [solutions, setSolutions] = useState<Statement[]>([])
   const [ojBindings, setOjBindings] = useState<OjBinding[]>([])
@@ -174,7 +174,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const buildProblemPayload = (): EditorDraft => {
     const data: EditorDraft = {
       title: form.title.trim() || '未命名题目',
-      difficulty: form.difficulty || null,
       statements: statements.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
       solutions: solutions.map(s => ({ id: s.id, format: s.format, language: s.language, content: s.content, fileUrl: s.fileUrl, isVisible: s.isVisible })),
     }
@@ -279,7 +278,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setCanArchive(p.permissions.canArchive)
       setStableReady(p.readiness.stable)
       setForm({
-        title: p.title, platform: p.platform || '', difficulty: p.difficulty || '',
+        title: p.title, platform: p.platform || '',
         timeLimit: p.timeLimit?.toString() ?? '1000', memoryLimit: p.memoryLimit?.toString() ?? '256',
         visibility: p.visibility || 'private', status: p.status,
       })
@@ -399,7 +398,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         ...prev, title: problem.title || prev.title,
         timeLimit: problem.timeLimit ? String(problem.timeLimit) : prev.timeLimit,
         memoryLimit: problem.memoryLimit ? String(problem.memoryLimit) : prev.memoryLimit,
-        difficulty: problem.difficulty || prev.difficulty,
       }))
       if (problem.description) {
         setStatements(prev => prev.some(s => s.format === 'markdown' && s.language === 'zh') ? prev : [
@@ -566,9 +564,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                   published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
                 <div className={unifiedStyles.u7}>
                   <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
-                  <label className={unifiedStyles.u8}>难度<Select aria-label="选择难度" value={form.difficulty} onChange={event => handleChange('difficulty', event.target.value)}>
-                    <option value="">请选择</option><option value="简单">简单</option><option value="中等">中等</option><option value="困难">困难</option>
-                  </Select></label>
+                  <p className={unifiedStyles.u8}>题目创建后，请在“标签与评价”中评定平台统一难度。</p>
                 </div>
                 <ProblemPublishingSettings role={role} showStatus={false} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
                   onStatusChange={value => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={index => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />

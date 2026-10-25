@@ -239,4 +239,13 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 `TrainingSessionParticipant` 只表达训练资格，`TrainingRoundMember` 表达具体阶段的分组安排。阶段开始时生成 `TrainingRoundProblemAccess` 不可变授权，后续移题、换组或结束阶段不得删除该历史事实。Progress、Draft、ScoreEvent、Overlay 与 Submission 均引用稳定 SessionProblem，而不引用可变的题目分配行。\n\n## 组织公告字段
 
+
+## 统一题目难度
+
+| 模型 | 职责与约束 |
+| --- | --- |
+| `ProblemDifficultyStandard` | 难度版本、完整定义快照及校准发布证据；已发布后不可修改 |
+| `ProblemDifficultyEvaluation` | 难度建议、确认、复核和独立校准的追加记录；关联题目、账号、标准，禁止更新删除 |
+
+Problem 新增状态、编辑版本、历史原值与外部来源快照。difficultyStatus + difficulty 联合索引服务于分页前筛选；CONFIRMED 仅允许 D0–D14。迁移不自动为历史难度确认等级。
 Organization.announcement 是学校、培训机构和教练工作室共用的公告字段。学校专属的 School.announcement 已退役，迁移时按组织编号回填到公共字段；类型专属资料仍保留在三类资料模型中。\n

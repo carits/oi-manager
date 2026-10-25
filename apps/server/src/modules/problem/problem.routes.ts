@@ -1,3 +1,4 @@
+import { problemDifficultyProblemRouter } from './problem-difficulty.routes'
 /**
  * Problem Module - Routes Layer
  * 题目模块路由层（路由挂载文件）
@@ -30,6 +31,7 @@ export const problemsRouter = Router()
 // Global template routes must precede the generic GET /:id problem route.
 problemsRouter.use(problemContributorRouter)
 problemsRouter.use(problemTagProblemRouter)
+problemsRouter.use(problemDifficultyProblemRouter)
 problemsRouter.use(problemJudgeProgramRouter)
 problemsRouter.use(problemCrudRouter)
 problemsRouter.use(problemUserContentRouter)

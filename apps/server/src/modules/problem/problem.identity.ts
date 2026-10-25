@@ -34,7 +34,7 @@ export function normalizeProblemOjBindings(input: unknown) {
 }
 
 const identitySelect = {
-  id: true, platform: true, problemId: true, title: true, difficulty: true,
+  id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true,
   libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true,
   judgeConfig: true,
 } as const satisfies Prisma.ProblemSelect

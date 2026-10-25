@@ -3,6 +3,7 @@ import type { EndpointBody, ResolvedProblemSelection } from '@oi-manager/contrac
 import { ProblemSelectionContracts } from '@oi-manager/contracts'
 import { findPrimaryProblemIdentities, primaryIdentityKey } from '../problem/problem.identity'
 import { prisma } from '../../prisma'
+import { publicDifficulty } from '../problem/problem-difficulty-policy'
 
 type AuthUser = NonNullable<Express.Request['user']>
 type Body = EndpointBody<typeof ProblemSelectionContracts.resolve>
@@ -50,7 +51,7 @@ export async function resolveProblemSelection(user: AuthUser, body: Body) {
     const evolving = evolvingByProblem.get(selected.id)
     const problem = {
       id: String(selected.id), platform: selected.platform, problemId: selected.problemId,
-      title: selected.title, difficulty: selected.difficulty,
+      title: selected.title, difficulty: publicDifficulty(selected),
       ...(stable ? { stableData: {
         slot: 'STABLE' as const, graphHash: stable.graphHash, fencingToken: stable.fencingToken,
         mode: stable.mode === 'oi' ? 'oi' as const : 'acm' as const,

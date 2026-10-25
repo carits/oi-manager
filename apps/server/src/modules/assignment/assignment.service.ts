@@ -1,3 +1,4 @@
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import { Prisma, type AssignmentStatus } from '@prisma/client'
@@ -35,7 +36,7 @@ const ASSIGNMENT_INCLUDE = {
   Problems: {
     orderBy: { orderIndex: 'asc' as const },
     include: {
-      Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, allowedLanguages: true } },
+      Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, allowedLanguages: true } },
     },
   },
   Recipients: {
@@ -95,6 +96,7 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
     Problems: item.Problems.map(({ judgeConfigSnapshot: _judgeConfigSnapshot, settings, ...problem }) => ({
       ...problem,
       ...readAssignmentProblemSnapshot(settings, problem.Problem.title),
+      Problem: publicDifficultyDto(problem.Problem),
     })),
     Recipients: visibleRecipients,
     editable: item.status === 'DRAFT',
@@ -409,7 +411,7 @@ function summarizeAssignmentProgress(
     problems: assignment.Problems.map(problem => ({
       id: problem.id,
       orderIndex: problem.orderIndex,
-      problem: problem.Problem,
+      problem: publicDifficultyDto(problem.Problem),
       maxScore: problem.maxScore,
       targetScore: problem.targetScore,
       weight: problem.weight,

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import yaml from 'js-yaml'
 import type { JwtPayload } from '@oi-manager/shared'
 import {
@@ -742,9 +743,10 @@ export async function getSolutionContribution(user: JwtPayload, id: number) {
     },
   })
   if (!item || (item.authorUserId !== user.userId && !canModifyProblem(user, item.Problem))) fail(404, 'SOLUTION_CONTRIBUTION_NOT_FOUND', '投稿不存在')
-  if (canModifyProblem(user, item.Problem)) return item
+  if (canModifyProblem(user, item.Problem)) return { ...item, Problem: publicDifficultyDto(item.Problem) }
   return {
     ...item,
+    Problem: publicDifficultyDto(item.Problem),
     Revisions: item.Revisions.map(revision => ({
       ...revision,
       SimilarityCheck: revision.SimilarityCheck ? {

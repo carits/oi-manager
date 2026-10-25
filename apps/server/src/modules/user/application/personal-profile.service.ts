@@ -1,3 +1,4 @@
+import { publicDifficulty } from '../../problem/problem-difficulty-policy'
 import { prisma } from '../../../prisma'
 import { UserApplicationError, userIdFromRoute, type UserActor } from './user.service'
 
@@ -94,10 +95,10 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
           id: { in: [...problemInternalIds] },
           ...(isSelf ? {} : { status: 'published' }),
         },
-        select: { id: true, difficulty: true },
+        select: { id: true, difficulty: true, difficultyStatus: true },
       })
     : []
-  const difficultyByProblem = new Map(problems.map(problem => [problem.id, problem.difficulty || '未标注难度']))
+  const difficultyByProblem = new Map(problems.map(problem => [problem.id, publicDifficulty(problem) || '未确认']))
   const difficultyCounts = new Map<string, number>()
   const difficultyProblemKeys = new Set<string>()
   for (const submission of submissions) {

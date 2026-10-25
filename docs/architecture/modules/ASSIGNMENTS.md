@@ -91,3 +91,7 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
 作业保存题目和发布前均执行完整就绪检查。保存时记录 Stable 数据的 fencing token、图摘要和清单摘要；发布事务内再次读取并比较，若正式数据发生变化则返回“需要重新检查”，不得自动替换数据或回退旧数据。题单转作业不创建缺失测试槽位。
 
 教师端可通过 `GET /api/assignments/:id/progress/export?format=csv` 导出 UTF-8 BOM 中文进度表，导出受组织权限校验且不包含内部 ID、哈希和原始异常。
+
+## 题目难度元数据
+
+作业题目只投影已确认的平台难度，不用旧三档或外部 Rating 自动换算。仅调整元数据读取，不改题目顺序、发布预检、学生范围、提交与成绩。

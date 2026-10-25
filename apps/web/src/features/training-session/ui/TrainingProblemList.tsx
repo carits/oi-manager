@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { ContextualLearningTags } from '@/features/problem/ui/ContextualLearningTags'
 import { Button } from '@/components/ui/Button'
 import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
@@ -18,9 +19,10 @@ type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
 type ProblemRow = Content['items'][number] & { id: string }
 
-export function TrainingProblemList({ sessionId, stageId, groupId, manager, contentRevision, progress, progressError, onRetryProgress, onSelect, problemIds }: {
+export function TrainingProblemList({ sessionId, stageId, groupId, manager, contentRevision, progress, progressError, onRetryProgress, onSelect, problemIds, difficultyValues }: {
   sessionId: string | number
   problemIds: Record<string, number>
+  difficultyValues: Record<string, string | null | undefined>
   stageId: string
   groupId: string
   manager: boolean
@@ -76,6 +78,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       return <Button className={styles.title} variant="ghost" title={title}
         onClick={() => onSelect(String(problem.sessionProblemId))}>{title}</Button>
     } },
+    { key: 'difficulty', label: '难度', width: '160px', render: problem => formatProblemDifficulty(difficultyValues[problem.sessionProblemId]) },
     { key: 'learning', label: '学习用途', width: '240px', render: problem => problemIds[problem.sessionProblemId]
       ? <ContextualLearningTags scope={{ problemId: problemIds[problem.sessionProblemId], trainingRoundId: Number(stageId) }} /> : null },
   ]

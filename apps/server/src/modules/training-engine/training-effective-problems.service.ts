@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { prisma } from '../../prisma'
 
 type TrainingDb = Prisma.TransactionClient | typeof prisma
@@ -11,6 +12,7 @@ const problemInclude = {
       problemId: true,
       title: true,
       difficulty: true,
+      difficultyStatus: true,
       timeLimit: true,
       memoryLimit: true,
     },
@@ -59,7 +61,10 @@ export async function resolveEffectiveProblemsForGroup(
     orderBy: { orderIndex: 'asc' },
     include: { SessionProblem: { include: problemInclude } },
   })
-  return assignments.map(item => item.SessionProblem)
+  return assignments.map(item => ({
+    ...item.SessionProblem,
+    Problem: publicDifficultyDto(item.SessionProblem.Problem),
+  }))
 }
 
 export async function resolveCurrentRoundMembership(

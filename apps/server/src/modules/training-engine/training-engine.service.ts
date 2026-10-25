@@ -1,4 +1,5 @@
 import type { Prisma, TrainingEngineTargetType, TrainingStageFormat } from '@prisma/client'
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { prisma } from '../../prisma'
 import { organizationCapabilityScope, resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
@@ -44,6 +45,7 @@ const problemSelect = {
   problemId: true,
   title: true,
   difficulty: true,
+  difficultyStatus: true,
   timeLimit: true,
   memoryLimit: true,
 } satisfies Prisma.ProblemSelect
@@ -323,11 +325,23 @@ function containerState(session: { currentRoundId: number | null; Rounds?: Array
   const current = session.currentRoundId ? session.Rounds?.find(item => item.id === session.currentRoundId) : null
   return current?.lifecycle === 'RUNNING' ? 'RUNNING' as const : current?.lifecycle === 'PAUSED' ? 'PAUSED' as const : 'IDLE' as const
 }
+function publicTrainingProblem<T extends { Problem: { difficulty?: string | null; difficultyStatus?: string } }>(item: T) {
+  return { ...item, Problem: publicDifficultyDto(item.Problem) }
+}
+
+function publicTrainingRound(stage: any) {
+  return {
+    ...stage,
+    Assignments: stage.Assignments?.map((item: any) => ({ ...item, SessionProblem: publicTrainingProblem(item.SessionProblem) })),
+  }
+}
+
 function summary(session: any) {
   const currentRound = session.currentRoundId ? session.Rounds?.find((item: any) => item.id === session.currentRoundId) || null : null
   return {
     id: session.id, title: session.title, description: session.description, state: containerState(session),
-    statusRevision: session.statusRevision, currentRoundId: session.currentRoundId, currentRound,
+    statusRevision: session.statusRevision, currentRoundId: session.currentRoundId,
+    currentRound: currentRound ? publicTrainingRound(currentRound) : null,
     stageCount: session._count?.Rounds ?? session.Rounds?.length ?? 0,
     problemCount: session._count?.Problems ?? session.Problems?.length ?? 0,
     participantCount: session._count?.Participants ?? session.Participants?.length ?? 0,
@@ -681,11 +695,12 @@ export async function getTrainingWorkspace(userId: number, sessionId: number) {
     : currentMembership
       ? session.Overlays.filter(overlay => overlay.targetType === 'GROUP' && overlay.targetId === String(currentMembership.groupId))
       : []
-  const filtered = { ...session, Problems: visibleProblems, Rounds: rounds, Overlays: visibleOverlays }
+  const publicRounds = rounds.map(publicTrainingRound)
+  const filtered = { ...session, Problems: visibleProblems.map(publicTrainingProblem), Rounds: publicRounds, Overlays: visibleOverlays }
   return {
-    session: { ...filtered, ...summary(filtered), currentRound: filtered.currentRoundId ? rounds.find((item: any) => item.id === filtered.currentRoundId) || null : null },
+    session: { ...filtered, ...summary(session), currentRound: filtered.currentRoundId ? publicRounds.find((item: any) => item.id === filtered.currentRoundId) || null : null },
     manager, participant: participant ? { ...participant, currentGroupId: currentMembership?.groupId || null } : null,
-    effectiveProblems, progress, permissions, recentSubmissions,
+    effectiveProblems: participant ? effectiveProblems : effectiveProblems.map(publicTrainingProblem), progress, permissions, recentSubmissions,
   }
 }
 export async function getTrainingProblemContent(userId: number, sessionId: number, query: { stageId: number; groupId: number; sessionProblemId: number }) {
@@ -1841,7 +1856,7 @@ export async function getTrainingReport(userId: number, sessionId: number) {
   const groupChanges = await prisma.trainingSessionGroupChange.findMany({ where: { sessionId }, orderBy: { createdAt: 'asc' } })
   const latest = [...session.Rounds].reverse().find(stage => stage.Groups.length)
   const ranking = latest ? await rankingRows(userId, sessionId, latest.id, latest.Groups[0].id) : null
-  return { session: summary(session), rounds: session.Rounds, groupChanges, ranking }
+  return { session: summary(session), rounds: session.Rounds.map(publicTrainingRound), groupChanges, ranking }
 }
 export async function listTrainingEvents(userId: number, sessionId: number, after: number) {
   const session = await assertAccess(userId, sessionId)

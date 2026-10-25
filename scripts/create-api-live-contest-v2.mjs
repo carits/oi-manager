@@ -102,7 +102,7 @@ async function ensureProblems(teacherSession) {
   for (const task of tasks) {
     let problem = current.find(item => item.title === task.title)
     if (!problem) {
-      problem = await request('/problems', { session: teacherSession, method: 'POST', body: { title: task.title, description: task.desc + '\n\n样例输入输出见附件。', statementType: 'markdown', solutionType: 'markdown', solutionMarkdown: task.solution, solutionVisible: true, difficulty: '入门', timeLimit: 1000, memoryLimit: 256, status: 'published' } })
+      problem = await request('/problems', { session: teacherSession, method: 'POST', body: { title: task.title, description: task.desc + '\n\n样例输入输出见附件。', statementType: 'markdown', solutionType: 'markdown', solutionMarkdown: task.solution, solutionVisible: true, timeLimit: 1000, memoryLimit: 256, status: 'published' } })
       const files = task.tests.flatMap(row => [{ name: row[0], content: row[1] }, { name: row[2], content: row[3] }])
       await request('/problems/' + problem.id + '/attachments', { session: teacherSession, method: 'POST', form: form([{ field: 'file', name: '样例说明.md', content: '# 样例说明\n\n' + task.desc + '\n\n' + task.solution + '\n' }], '样例解释') })
       await request('/problems/' + problem.id + '/testdata', { session: teacherSession, method: 'POST', form: form(files) })

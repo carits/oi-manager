@@ -1,3 +1,38 @@
+model ProblemDifficultyStandard {
+  version String @id
+  status String @default("DRAFT")
+  definitionSnapshot Json
+  publicationEvidence Json?
+  publishedAt DateTime?
+  publishedBy Int?
+  createdAt DateTime @default(now())
+  Evaluations ProblemDifficultyEvaluation[]
+}
+
+model ProblemDifficultyEvaluation {
+  id Int @id @default(autoincrement())
+  problemId Int
+  actorUserId Int
+  actorUsername String
+  action String
+  level String?
+  status String
+  method String
+  standardVersion String
+  reason String
+  evidence Json
+  beforeSnapshot Json
+  afterSnapshot Json
+  requestHash String
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+  Problem Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  Standard ProblemDifficultyStandard @relation(fields: [standardVersion], references: [version], onDelete: Restrict)
+  @@index([problemId, id])
+  @@index([standardVersion, action])
+}
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -1246,6 +1281,11 @@ model Problem {
   solutionPdfUrl                     String?
   solutionVisible                    Boolean                              @default(false)
   difficulty                         String?
+  difficultyStatus                   String @default("PENDING")
+  difficultyRevision                 Int @default(0)
+  difficultyLegacy                   String?
+  difficultyExternalRatings          Json?
+  DifficultyEvaluations              ProblemDifficultyEvaluation[]
   timeLimit                          Int?
   memoryLimit                        Int?
   judgeConfig                        String?
@@ -1316,6 +1356,7 @@ model Problem {
   TagEvaluations                     ProblemTagEvaluationRecord[]
 
   @@unique([libraryKey, platform, problemId])
+  @@index([difficultyStatus, difficulty])
   @@index([createdAt])
   @@index([libraryScope, status])
   @@index([ownerId, ownerType])
@@ -5072,6 +5113,7 @@ model AssignmentEvent {
 }
 
 model User {
+  DifficultyEvaluations ProblemDifficultyEvaluation[]
   id                                       Int                               @id @default(autoincrement())
   username                                 String                            @unique
   passwordHash                             String

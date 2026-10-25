@@ -771,3 +771,15 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/contextual-learning-tags/history` | 管理者读取该上下文的评价历史 |
 
 题库列表支持 `tagK/tagS/tagT/tagP/tagQ/tagL` 逗号分隔标签 ID，同维度 OR、跨维度 AND；默认包含后代，`includeDescendants=false` 关闭。L 筛选必须另传唯一的 `tagProblemListId` 或 `tagTrainingRoundId`，后端实时校验题单或阶段访问范围，不允许全局枚举教学安排。
+
+### 平台题目难度
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/problem-difficulty/standard` | 登录后读取版本定义及真实校准进度 |
+| `POST` | `/api/problem-difficulty/standard/publish` | 平台管理者发布；100题独立双人校准及15档正反例不足时拒绝 |
+| `GET` | `/api/problems/:id/difficulty` | 按题目可见性读取当前等级，旧值与来源证据仅管理者可见 |
+| `GET` | `/api/problems/:id/difficulty/evaluations` | 管理者读取历史，贡献者仅本人；独立校准前隐藏他人校准结论 |
+| `POST` | `/api/problems/:id/difficulty/evaluations` | 建议、确认、需复核、校准，要求原 revision、basisHash 和稳定幂等键 |
+
+题库查询支持 difficultyMin、difficultyMax、difficultyPending，单档使用相同上下限；范围按等级序号而非字典序计算，并在总数与分页前生效。正式等级只能通过评价接口变更，题目内容保存和外部抓取不能覆盖已确认值。

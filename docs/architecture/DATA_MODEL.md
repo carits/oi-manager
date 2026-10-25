@@ -258,4 +258,8 @@ erDiagram
 
 换组事实由 `TrainingSessionGroupChange` 记录；阶段启动后生成 `TrainingRoundProblemAccess`，用于保留学员已经合法获得的历史题目访问权。当前完整业务语义见[训练容器与阶段执行模型](modules/TRAININGS.md)。\n\n## 组织公共资料与类型专属资料
 
+
+## 题目难度与不可变评价
+
+`Problem` 保留原 difficulty，并增加 difficultyStatus、difficultyRevision、difficultyLegacy、difficultyExternalRatings。正式迁移只保留旧值与来源，不自动确认任何 D 等级。`ProblemDifficultyStandard` 保存版本完整定义及发布证据；`ProblemDifficultyEvaluation` 保存操作者、理由、代表解法、内容基准、前后快照和幂等键。评价禁止修改或删除，已发布标准不可修改，题目与账号历史引用使用 RESTRICT。该迁移不写 Submission、JudgeRun、Rating 或教学成绩。发布前必须通过隔离库演练，生产迁移状态不能由源码存在推定。
 Organization 保存跨类型公共资料（包括公告）；School、OrganizationInstitutionProfile、OrganizationCoachStudioProfile 保存各自专属字段。资料接口返回 organizationType 与判别联合 profile，避免用学校字段承载培训机构或工作室资料。学校历史公告迁移到 Organization.announcement，不再从 School.announcement 读取。\n

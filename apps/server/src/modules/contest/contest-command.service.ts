@@ -1,3 +1,4 @@
+import { publicDifficulty } from '../problem/problem-difficulty-policy'
 import type { Prisma } from '@prisma/client'
 import crypto from 'node:crypto'
 import logger from '../../lib/logger'
@@ -203,7 +204,7 @@ export async function createContestProblemTx(
       title: data.title || problem.title,
       ojName: data.sourcePlatform || problem.platform,
       problemId: data.sourceProblemId || problem.problemId,
-      difficulty: problem.difficulty,
+      difficulty: publicDifficulty(problem),
       points: data.points ?? null,
       statementType: data.description ? 'markdown' : 'none',
       statementMarkdown: data.description || null,

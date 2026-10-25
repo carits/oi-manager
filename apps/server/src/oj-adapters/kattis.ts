@@ -133,8 +133,8 @@ export class KattisAdapter implements OjAdapter {
 
   private extractDifficulty(html: string): string | undefined {
     // e.g. difficulty_number difficulty_easy">1.1 ... Easy
-    const m = html.match(/difficulty_([a-z]+)">[\d.]+<\/span>[\s\S]*?font-bold[^>]*>(\w+)/i)
-    if (m) return `${m[2]} (${m[1]})`
+    const m = html.match(/difficulty_([a-z]+)">([\d.]+)<\/span>[\s\S]*?font-bold[^>]*>(\w+)/i)
+    if (m) return `${m[2]} ${m[3]} (${m[1]})`
     return undefined
   }
 

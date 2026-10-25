@@ -1,4 +1,5 @@
 'use client'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 
 import { useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemNote.collision.module.css'
@@ -197,11 +198,7 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
           <div className={unifiedStyles.u7} />
           <span className={unifiedStyles.u8}>{problem.problemId}</span>
           <h1 className={unifiedStyles.u9}>{problem.title}</h1>
-          {problem.difficulty && (
-            <span className={unifiedStyles.difficultyBadge} data-difficulty={problem.difficulty}>
-              {problem.difficulty}
-            </span>
-          )}
+          <span className={unifiedStyles.difficultyBadge}>{formatProblemDifficulty(problem.difficulty)}</span>
         </div>
         <div className={unifiedStyles.u5}>
           <div className={`${unifiedStyles.saveStatus} ${noteSaving ? unifiedStyles.savePending : noteLastSaved ? unifiedStyles.saveComplete : ''}`}>

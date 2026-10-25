@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { publicDifficultyDto } from '../../problem/problem-difficulty-policy'
 import { prisma } from '../../../prisma'
 import { findAccessibleProblem, findUsableProblemByExternalId } from '../../problem/problem.access'
 import { normalizePrimaryProblemIdentity, ProblemIdentityError } from '../../problem/problem.identity'
@@ -91,10 +92,10 @@ export async function addProblemListEntry(user: AuthUser, sectionId: number, bod
       ojName: problem.platform, sortOrder: (maximum?.sortOrder ?? -1) + 1,
     },
     include: {
-      Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, ojBindings: true } },
+      Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, ojBindings: true } },
     },
   })
-  return { entry, found: true, created: false }
+  return { entry: { ...entry, Problem: publicDifficultyDto(entry.Problem) }, found: true, created: false }
 }
 
 export async function updateProblemListEntry(user: AuthUser, entryId: string, body: any) {
@@ -111,10 +112,11 @@ export async function updateProblemListEntry(user: AuthUser, entryId: string, bo
   if (body.alias !== undefined) data.alias = typeof body.alias === 'string' ? body.alias.trim() || null : null
   if (body.notes !== undefined) data.notes = typeof body.notes === 'string' ? body.notes.trim() || null : null
   if (body.sortOrder !== undefined) data.sortOrder = body.sortOrder
-  return prisma.problemListEntry.update({
+  const entry = await prisma.problemListEntry.update({
     where: { id: entryId }, data,
-    include: { Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, ojBindings: true } } },
+    include: { Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, ojBindings: true } } },
   })
+  return { ...entry, Problem: publicDifficultyDto(entry.Problem) }
 }
 
 export async function deleteProblemListEntry(user: AuthUser, entryId: string) {

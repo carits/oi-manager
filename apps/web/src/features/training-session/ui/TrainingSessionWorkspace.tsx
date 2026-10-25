@@ -834,6 +834,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         sessionId={sessionId}
         stageId={displayedStage.id}
         problemIds={Object.fromEntries(data.session.Problems.map(problem => [problem.id, Number(problem.problemId)]))}
+        difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
         groupId={displayedGroup.id}
         manager={data.manager}
         contentRevision={data.session.statusRevision}
@@ -851,6 +852,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
         selectedId={selectedId}
+        difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
         problemLinks={Object.fromEntries((canViewCanonicalProblems ? displayedProblems : []).filter(problem => problem.Problem.id).map(problem => [
           problem.id, `${pathname.match(/^\/(?:org\/[^/]+|personal)(?=\/|$)/)?.[0] || '/personal'}/problems/${encodeURIComponent(problem.Problem.id)}`,
         ]))}

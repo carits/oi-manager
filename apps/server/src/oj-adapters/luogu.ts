@@ -343,7 +343,7 @@ export class LuoguAdapter implements OjAdapter {
     const memoryLimit = memoryLimitKB ? Math.round(memoryLimitKB / 1024) : undefined
 
     // 难度映射
-    const difficulty = this.mapDifficulty(data.difficulty)
+    const difficulty = data.difficulty === undefined || data.difficulty === null ? undefined : String(data.difficulty)
 
     // 处理附件
     const attachments = data.attachments?.map(att => ({
@@ -496,29 +496,6 @@ export class LuoguAdapter implements OjAdapter {
     }
 
     return parts.join('\n')
-  }
-
-  /**
-   * 映射难度等级
-   */
-  private mapDifficulty(difficulty?: number): string {
-    if (difficulty === undefined || difficulty === null) {
-      return '未评级'
-    }
-
-    // 洛谷难度 1-8 级映射
-    const difficultyMap: Record<number, string> = {
-      1: '入门',
-      2: '普及-',
-      3: '普及/提高-',
-      4: '普及+/提高',
-      5: '提高+/省选-',
-      6: '省选/NOI-',
-      7: 'NOI/NOI+/CTSC',
-      8: 'CTSC',
-    }
-
-    return difficultyMap[difficulty] || `难度 ${difficulty}`
   }
 
   // 错误判断辅助方法

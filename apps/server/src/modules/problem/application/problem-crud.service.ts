@@ -1,4 +1,5 @@
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
+import { publicDifficulty, publicDifficultyDto, withoutDifficultyEvidence, difficultyFilter, assertNoDirectDifficultyMutation } from '../problem-difficulty-policy'
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
 import { problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
@@ -155,6 +156,11 @@ export async function listProblems(input: {
       }
 
   const { status, keyword, platform, ownerId } = input.query
+  try {
+    where.AND = [...(where.AND || []), difficultyFilter(input.query)]
+  } catch (error) {
+    fail(400, 'INVALID_DIFFICULTY_FILTER', (error as Error).message)
+  }
   if (typeof status === 'string' && ['draft', 'published', 'archived'].includes(status)) {
     where.AND = [...(where.AND || []), { status }]
   }
@@ -219,7 +225,7 @@ export async function listProblems(input: {
     ? await loadProblemSolveStatuses(input.user, problems)
     : new Map<number, ProblemSolveStatus>()
   const data = problems.map(({ Owner, ...problem }) => ({
-    ...problem,
+    ...publicDifficultyDto(problem),
     ownerName: Owner.username,
     judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
     ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
@@ -262,6 +268,9 @@ function validateVersion(version: any) {
 }
 
 export async function createProblem(user: JwtPayload, body: any) {
+  try { assertNoDirectDifficultyMutation(body ?? {}) } catch (error) {
+    fail(400, 'DIRECT_DIFFICULTY_MUTATION', (error as Error).message)
+  }
   const platformManager = isPlatformManager(user.accountRole)
   const organizationCreator = Boolean(user.organizationId && requestHasOrganizationCapability(user, 'problem.create'))
   if (!organizationCreator && !platformManager) {
@@ -316,7 +325,7 @@ export async function createProblem(user: JwtPayload, body: any) {
           solutionType: body?.solutionType ?? 'none',
           solutionMarkdown: body?.solutionMarkdown || null,
           solutionVisible: Boolean(body?.solutionVisible),
-          difficulty: body?.difficulty || null,
+          difficulty: null,
           timeLimit: normalizeOptionalNumber(body?.timeLimit, '时间限制') ?? null,
           memoryLimit: normalizeOptionalNumber(body?.memoryLimit, '内存限制') ?? null,
           ownerId: user.userId,
@@ -394,7 +403,7 @@ export async function createProblem(user: JwtPayload, body: any) {
     target: `${libraryKey}:${problem.platform}-${problem.problemId}`,
     metadata: { libraryScope, organizationId, status },
   })
-  return { ...problem, permissions: problemPermissions(user, problem) }
+  return { ...withoutDifficultyEvidence(problem), permissions: problemPermissions(user, problem) }
 }
 
 export async function copyProblemIntoSchool(user: JwtPayload, problemId: string) {
@@ -427,7 +436,7 @@ export async function copyProblemIntoSchool(user: JwtPayload, problemId: string)
       skippedFileCount: result.skippedFiles.length,
     },
   })
-  return { problem: result.created, skippedFiles: result.skippedFiles }
+  return { problem: result.created ? withoutDifficultyEvidence(result.created) : result.created, skippedFiles: result.skippedFiles }
 }
 
 export async function listSchoolProblemCreators(user: JwtPayload) {
@@ -489,7 +498,8 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
   const hackable = isHackableJudgeConfig(judgeConfig)
   const legacyIo = legacySubmissionIoSuggestion(judgeConfig)
   return {
-    ...data,
+    ...withoutDifficultyEvidence(data),
+    difficulty: canEdit ? data.difficulty : publicDifficulty(data),
     judgeConfig: canEdit ? data.judgeConfig : null,
     solutionMarkdown: canEdit || data.solutionVisible ? data.solutionMarkdown : null,
     solutionPdfUrl: canEdit || data.solutionVisible ? data.solutionPdfUrl : null,
@@ -582,6 +592,9 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${numericProblemId} FOR UPDATE`
       const existing = await tx.problem.findUnique({ where: { id: numericProblemId } })
       if (!existing || !canModifyProblem(user, existing)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+      try { assertNoDirectDifficultyMutation(body ?? {}, existing) } catch (error) {
+        fail(400, 'DIRECT_DIFFICULTY_MUTATION', (error as Error).message)
+      }
       if (existing.updatedAt.getTime() !== expected.getTime()) fail(409, 'PROBLEM_STALE', '题目已被修改，当前草稿已保留，请重新加载并核对后保存')
       if (existing.judgeConfig || await tx.problemTestSetSlot.count({ where: { problemId: existing.id } })) {
         const timeLimit = normalizeOptionalNumber(body?.timeLimit, '时间限制')
@@ -601,7 +614,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       const updated = await tx.problem.update({ where: { id: existing.id }, data: {
         title: body?.title === undefined ? undefined : String(body.title).trim(),
         description: body?.description, statementType: body?.statementType, solutionType: body?.solutionType,
-        solutionMarkdown: body?.solutionMarkdown, solutionVisible: body?.solutionVisible, difficulty: body?.difficulty,
+        solutionMarkdown: body?.solutionMarkdown, solutionVisible: body?.solutionVisible,
         timeLimit: normalizeOptionalNumber(body?.timeLimit, '时间限制'),
         memoryLimit: normalizeOptionalNumber(body?.memoryLimit, '内存限制'),
         status: body?.status,
@@ -621,7 +634,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
   }
   logger.audit('problem_updated', { userId: String(user.userId), action: 'update_problem', target: String(problem.id),
     metadata: { organizationId: problem.organizationId, status: problem.status, identityChanged: identityRequested } })
-  return { ...problem, permissions: problemPermissions(user, problem) }
+  return { ...withoutDifficultyEvidence(problem), permissions: problemPermissions(user, problem) }
 }
 
 export async function archiveProblem(user: JwtPayload, problemId: string) {

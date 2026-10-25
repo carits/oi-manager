@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { getOjProblemUrl, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -68,6 +69,7 @@ export function TrainingProblemPanel({
   onSelect,
   readOnlyLabel,
   problemLinks,
+  difficultyValues,
   actions,
 }: {
   sessionId: string | number
@@ -77,6 +79,7 @@ export function TrainingProblemPanel({
   onSelect: (id: string | number) => void
   readOnlyLabel?: string
   problemLinks?: Record<string, string>
+  difficultyValues: Record<string, string | null | undefined>
   actions: (problem: ProblemContent) => ReactNode
 }) {
   const resource = useTrainingGroupContent(sessionId, stageId, groupId)
@@ -118,6 +121,7 @@ export function TrainingProblemPanel({
       ...(sourceHref ? { href: sourceHref, external: true } : {}),
     }}
     metadata={[
+      { label: '难度', value: formatProblemDifficulty(difficultyValues[selected.sessionProblemId]) },
       { label: '时间限制', value: selected.limits.timeMs == null ? '未设置' : `${selected.limits.timeMs} ms` },
       { label: '空间限制', value: selected.limits.memoryMb == null ? '未设置' : `${selected.limits.memoryMb} MB` },
     ]}

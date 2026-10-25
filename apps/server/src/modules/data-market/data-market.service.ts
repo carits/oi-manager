@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { DataLicenseType, DataProductGrade, DataProductUpdatePolicy, Prisma, type DataEntitlement } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
@@ -347,7 +348,7 @@ export async function confirmQualityIncident(user: JwtPayload, id: number) {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quality-incident:${id}`}, 0)) IS NULL AS locked`
     const found = await tx.testSetQualityIncident.findUnique({ where: { id }, include: { Problem: true } })
     if (!found || !canModifyProblem(user, found.Problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以确认质量事故')
-    if (found.status !== 'OPEN') return found
+    if (found.status !== 'OPEN') return { ...found, Problem: publicDifficultyDto(found.Problem) }
     const updated = await tx.testSetQualityIncident.update({ where: { id }, data: { status: 'CONFIRMED', confirmedByUserId: user.userId, confirmedAt: new Date() } })
     if (updated.severity === 'CRITICAL') await suspendForCriticalIncident(tx, updated)
     return updated
@@ -365,7 +366,7 @@ export async function resolveQualityIncident(user: JwtPayload, id: number, body:
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quality-incident:${id}`}, 0)) IS NULL AS locked`
     const incident = await tx.testSetQualityIncident.findUnique({ where: { id }, include: { Problem: true } })
     if (!incident || !canModifyProblem(user, incident.Problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以解决质量事故')
-    if (incident.status === 'RESOLVED') return incident
+    if (incident.status === 'RESOLVED') return { ...incident, Problem: publicDifficultyDto(incident.Problem) }
     if (incident.severity === 'CRITICAL') {
       const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: incident.problemId, slot: incident.slot } } })
       if (!current || !fixedByGraphHash || fixedByGraphHash === incident.affectedGraphHash || current.graphHash !== fixedByGraphHash) policyFail(422, 'QUALITY_INCIDENT_FIX_REQUIRED', '严重质量事故必须由当前数据槽的新图哈希修复')

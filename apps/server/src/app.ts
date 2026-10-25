@@ -1,3 +1,4 @@
+import { problemDifficultyRouter } from './modules/problem/problem-difficulty.routes'
 import compression from 'compression'
 import cors from 'cors'
 import express from 'express'
@@ -108,6 +109,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)
   routeRegistry.mount(app, '/api/problem-tags', problemTagRouter)
+  routeRegistry.mount(app, '/api/problem-difficulty', problemDifficultyRouter)
   routeRegistry.mount(app, '/api/problem-tags-admin', problemTagAdminRouter)
   routeRegistry.mount(app, '/api/contextual-learning-tags', contextualLearningTagRouter)
   routeRegistry.mount(app, '/api', problemSelectionRouter)

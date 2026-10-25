@@ -1,3 +1,4 @@
+export * from './problem-difficulty'
 export * from './auth'
 export * from './ai-governance'
 export * from './assignment'

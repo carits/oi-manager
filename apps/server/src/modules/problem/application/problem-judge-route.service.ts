@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { withoutDifficultyEvidence } from '../problem-difficulty-policy'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
 import logger from '../../../lib/logger'
@@ -291,5 +292,5 @@ export async function saveProblemJudgeConfig(input: {
     metadata: { problemType, timeLimit, memoryLimit, mode: requestedMode, mutation },
   })
   const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } }, select: { fencingToken: true } })
-  return { ...problem, mutation: { ...mutation, expectedFencingToken: stable?.fencingToken ?? null } }
+  return { ...withoutDifficultyEvidence(problem), mutation: { ...mutation, expectedFencingToken: stable?.fencingToken ?? null } }
 }

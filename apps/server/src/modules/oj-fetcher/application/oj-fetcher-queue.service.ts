@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { externalDifficultyUpdate } from '../../problem/problem-difficulty-policy'
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
 import type { OjProblem } from '../../../oj-adapters'
 import { prisma } from '../../../prisma'
@@ -114,9 +115,13 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
   const canonicalPlatform = normalizeOjPlatformKey(platform)
   if (!canonicalPlatform) throw new Error(`不支持的 OJ 平台: ${platform}`)
   return prisma.$transaction(async tx => {
-    const existing = await tx.problem.findFirst({
+    let existing = await tx.problem.findFirst({
       where: { libraryScope: 'platform', platform: canonicalPlatform, problemId: remoteProblemId },
     })
+    if (existing) {
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${existing.id} FOR UPDATE`
+      existing = await tx.problem.findUnique({ where: { id: existing.id } })
+    }
     const pdfStatement = problemData.statements?.find(statement => statement.format === 'pdf' && statement.fileUrl)
     const common = {
       title: problemData.title,
@@ -125,7 +130,7 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
       statementPdfUrl: pdfStatement?.fileUrl || null,
       timeLimit: problemData.timeLimit,
       memoryLimit: problemData.memoryLimit,
-      difficulty: problemData.difficulty,
+      ...externalDifficultyUpdate(existing, canonicalPlatform, problemData.difficulty),
       allowedLanguages: problemData.allowedLanguages ? JSON.stringify(problemData.allowedLanguages) : null,
     }
 

@@ -76,7 +76,9 @@
         "packages/contracts/src/oj-fetcher.ts",
         "packages/contracts/src/solution-review.ts",
         "scripts/repair-carits-markdown.mjs",
-        "scripts/lib/problem-markdown-format*"
+        "scripts/lib/problem-markdown-format*",
+        "packages/contracts/src/problem-difficulty.ts",
+        "apps/server/scripts/*problem-difficulty*"
       ],
       "primaryDoc": "docs/architecture/modules/PROBLEMS_AND_OJ.md",
       "relatedDocs": [

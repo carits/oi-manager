@@ -1,9 +1,10 @@
 import type { Prisma } from '@prisma/client'
+import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 
 export const contestProblemInclude = {
   CanonicalProblem: {
     select: {
-      id: true, title: true, platform: true, problemId: true, difficulty: true,
+      id: true, title: true, platform: true, problemId: true, difficulty: true, difficultyStatus: true,
       timeLimit: true, memoryLimit: true, statementType: true, statementPdfUrl: true,
       solutionType: true, solutionMarkdown: true, solutionPdfUrl: true,
       description: true, judgeConfig: true, allowedLanguages: true,
@@ -52,7 +53,7 @@ export function toContestProblemView(problem: any, _legacyContestId?: string | n
     allowedLanguages: canonical?.allowedLanguages || null,
     createdAt: problem.createdAt,
     updatedAt: problem.updatedAt,
-    Problem: canonical,
+    Problem: canonical ? publicDifficultyDto(canonical) : canonical,
     ContestResource: resources,
     ContestSolution: problem.solutionMarkdown === null && problem.solutionType === 'none'
       ? null

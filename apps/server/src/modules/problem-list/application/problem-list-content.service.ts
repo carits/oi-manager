@@ -1,5 +1,6 @@
 import { fileService } from '../../../lib/storage'
 import { prisma } from '../../../prisma'
+import { publicDifficulty } from '../../problem/problem-difficulty-policy'
 import {
   collectManagedProblemFileIds,
   extractManagedProblemFileId,
@@ -45,7 +46,7 @@ export async function getProblemListEntryStatement(user: AuthUser, listId: numbe
   return {
     id: entry.id,
     title: entry.alias || problem.title,
-    difficulty: problem.difficulty,
+    difficulty: publicDifficulty(problem),
     timeLimit: problem.timeLimit,
     memoryLimit: problem.memoryLimit,
     description: rewriteProblemListFileUrls(listId, entry.id, problem.description),

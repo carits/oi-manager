@@ -1,4 +1,5 @@
 'use client'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
@@ -535,7 +536,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     : sourceBinding?.url || getOjProblemUrl(problem.platform, problem.problemId) || undefined
   const secondaryBindings = ojBindings.filter(item => item !== sourceBinding)
   const metadata: ActivityMetadataItem[] = [
-    ...(problem.difficulty ? [{ label: '难度', value: problem.difficulty }] : []),
+    { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
     { label: '题库', value: problem.libraryScope === 'platform' ? '平台题库' : '校内题库' },

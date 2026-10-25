@@ -9,6 +9,7 @@ import { autoGenerateProblemTags, listProblemTagDictionary, listProblemTagEvalua
 import { ProblemTagAssignments, ProblemTagEvaluationHistory, type TagAssignment, type TagEvaluation } from './ProblemTagEvaluations'
 import { patternEvidenceFields, tagDimensionLabel } from '../model/problemTagPresentation'
 import styles from './ProblemTagPanel.module.css'
+import { ProblemDifficultyPanel } from './ProblemDifficultyPanel'
 
 type TagOption = NonNullable<TagAssignment['Tag']>
 const dimensions = ['K', 'S', 'T', 'P', 'Q'] as const
@@ -79,6 +80,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
   }
   return <section className={styles.panel} aria-label="标签与评价">
     <div className={styles.header}><h3>标签与评价</h3><div className={styles.actions}>{canAutoGenerate && <Button onClick={() => void generate()} disabled={busy}>自动生成标签</Button>}<Button variant="ghost" onClick={() => void load()}>刷新</Button></div></div>
+    <ProblemDifficultyPanel key={problemId} problemId={problemId} active={active} />
     {message && <p className={styles.error} role="alert">{message}</p>}
     {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments} currentUserId={currentUserId} onReviewed={() => void load()} />}
     <ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} />
