@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiValidatorRequest, JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
+import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/apiClient'
 import { createClientUUID } from '@/lib/uuid'
@@ -29,7 +30,7 @@ import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, re
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
 
-type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string }
+type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string; createdBy?: string }
 type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[] }
 const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
@@ -95,7 +96,8 @@ function candidateStatusLabel(value: string) {
 type ManagementSection = 'judge' | 'testdata' | 'contributions' | 'publish'
 const sectionTabs: Record<ManagementSection, AssetsTab[]> = { judge: ['programs'], testdata: ['generate', 'candidates'], contributions: ['pool', 'corpus'], publish: ['quality', 'slots'] }
 
-export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string }) {
+export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus, contributorMode = false }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string; contributorMode?: boolean }) {
+  const { user } = useAuth()
   const toast = useToast()
   const [requestedTab, setTab] = useState<AssetsTab>('programs')
   const visibleTabs = managementSection ? ASSETS_TABS.filter(([value]) => sectionTabs[managementSection].includes(value)) : ASSETS_TABS
@@ -172,16 +174,16 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     const requestId = ++loadRequestRef.current
     const needPrograms = ['programs', 'generate', 'candidates'].includes(tab)
     const needJobs = tab === 'candidates'
-    const needAi = tab === 'programs'
+    const needAi = tab === 'programs' && !contributorMode
     const needProgramReviews = tab === 'programs'
     try {
       setLoadError('')
-      const graphRequest = judgeMode === 'oi' && ['programs', 'generate', 'candidates'].includes(tab)
+      const graphRequest = !contributorMode && judgeMode === 'oi' && ['programs', 'generate', 'candidates'].includes(tab)
         ? getProblemTestGraph(problemId)
             .then(data => ({ data: data as Graph, error: null as string | null }))
             .catch(() => ({ data: null, error: '数据与分组加载失败' }))
         : Promise.resolve({ data: null, error: null as string | null })
-      const templateRequest = needAi ? listJudgeProgramTemplates()
+      const templateRequest = tab === 'programs' ? listJudgeProgramTemplates()
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序模板加载失败' })) : Promise.resolve({ data: null, error: null })
       const aiUsageRequest = needAi ? getProblemAiUsage(problemId)
@@ -243,7 +245,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       console.error(error)
       if (loadRequestRef.current === requestId) setLoadError('当前内容加载失败，请重试')
     }
-  }, [judgeMode, problemId, active, tab])
+  }, [judgeMode, problemId, active, tab, contributorMode])
   useEffect(() => { void load(); return () => { loadRequestRef.current++ } }, [load])
   useEffect(() => { if (focus === 'generate') setTab('generate'); else if (focus === 'candidates') setTab('pool'); else if (focus === 'promotion') setTab('slots'); else if (focus === 'checks') setTab('quality') }, [focus])
 
@@ -694,10 +696,38 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {tab === 'programs' && <div data-management-focus="programs">
       <JudgeProgramTemplateGallery catalog={catalog} subtasks={graph?.subtasks || []} onUse={templateId => { setWizardTemplateId(templateId); setWizardOpen(true) }} />
       <div className={styles.columns}>
-      <section className={styles.card}><div className={styles.program}><div><h3>评测基础设施</h3><p className={styles.muted}>标准答案程序生成答案，输入检查程序验证输入，子任务判定程序负责 OI 分组，数据生成程序只生成输入。编译通过后仍需完成运行规则检查；程序版本还必须通过审核后才能启用。</p></div>{programCapabilities?.canCreatePrograms && <Button variant="primary" onClick={() => { setWizardTemplateId(null); setWizardOpen(true) }}>新增评测程序</Button>}</div>{programs.length ? programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}><div className={styles.program}><strong>{catalog?.capabilities[program.kind as keyof ProgramCatalog['capabilities']]?.title || `${judgeProgramKindLabel(program.kind)} · ${program.name}`}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>{program.versions.map(version => { const review = reviewForVersion(version.id); return <div className={styles.version} key={version.id}><div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {displayLabel(PROGRAM_STATUS_LABELS, version.lifecycleStatus)}</span>{review && <small>审核：{reviewStatusLabel(review.status)}{review.status === 'rejected' && review.reviewNote ? ` · 原因：${review.reviewNote}` : ''}</small>}</div><div className={styles.actions}>{version.lifecycleStatus === 'active' && programCapabilities?.canCreatePrograms && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void cloneCandidate(program, version)}>复制为我的候选</Button>}{['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}{version.lifecycleStatus === 'verified' && !review && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>提交审核</Button>}{version.lifecycleStatus === 'verified' && programCapabilities?.canActivate && review?.status === 'approved' && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>激活</Button>}{version.lifecycleStatus === 'verified' && review?.status === 'pending' && (programCapabilities?.canManageReview ? <><Button variant="outline" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'reject')}>退回</Button><Button variant="primary" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'approve')}>通过</Button></> : <span>等待审核</span>)}{version.lifecycleStatus === 'verified' && review?.status === 'approved' && !programCapabilities?.canActivate && <span>审核通过，等待管理者启用</span>}{version.lifecycleStatus === 'verified' && review?.status === 'rejected' && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>重新提交审核</Button>}</div></div>})}</div>) : <p className={styles.muted}>{programCapabilities?.canReadPrograms === false ? '当前账号无权查看评测程序' : '暂无评测程序'}</p>}</section>
-      <section className={styles.card}><h3>DeepSeek 输入检查规则</h3><p className={styles.muted}>根据题面生成输入检查规则建议；不会自动启用或发布数据，保存前可以完整审阅。</p><Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
+      <section className={styles.card}>
+        <div className={styles.program}><div><h3>评测基础设施</h3><p className={styles.muted}>先贡献标准答案程序和输入检查程序，完成验证后提交审核；由题目维护者启用并配置评测数据，再开放数据贡献。编译通过不等于验证或审核通过。</p></div>
+          {programCapabilities?.canCreatePrograms && <Button variant="primary" onClick={() => { setWizardTemplateId(null); setWizardOpen(true) }}>新增评测程序</Button>}
+        </div>
+        {programs.length ? programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}>
+          <div className={styles.program}><strong>{catalog?.capabilities[program.kind as keyof ProgramCatalog['capabilities']]?.title || `${judgeProgramKindLabel(program.kind)} · ${program.name}`}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
+          {program.versions.map(version => {
+            const review = reviewForVersion(version.id)
+            const own = String(version.createdBy) === String(user?.userId)
+            const canOperate = own || programCapabilities?.canManageReview
+            return <div className={styles.version} key={version.id}>
+              <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {displayLabel(PROGRAM_STATUS_LABELS, version.lifecycleStatus)}</span>
+                {review && <small>审核：{reviewStatusLabel(review.status)}{review.status === 'rejected' && review.reviewNote ? ` · 原因：${review.reviewNote}` : ''}</small>}
+              </div>
+              <div className={styles.actions}>
+                {canOperate && programCapabilities?.canCreatePrograms && (version.lifecycleStatus === 'active' || review?.status === 'rejected' || review?.status === 'withdrawn') && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void cloneCandidate(program, version)}>复制为新候选</Button>}
+                {canOperate && ['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
+                {canOperate && version.lifecycleStatus === 'verified' && !review && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>提交审核</Button>}
+                {version.lifecycleStatus === 'verified' && programCapabilities?.canActivate && review?.status === 'approved' && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
+                {version.lifecycleStatus === 'verified' && review?.status === 'pending' && (programCapabilities?.canManageReview && String(review.requestedBy) !== String(user?.userId)
+                  ? <><Button variant="outline" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'reject')}>退回</Button><Button variant="primary" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'approve')}>通过</Button></>
+                  : <span>等待其他题目维护者审核</span>)}
+                {version.lifecycleStatus === 'verified' && review?.status === 'approved' && !programCapabilities?.canActivate && <span>审核通过，等待题目维护者启用</span>}
+                {review?.status === 'rejected' && own && <span>请复制为新候选，修改并重新验证后再提交</span>}
+              </div>
+            </div>
+          })}
+        </div>) : <p className={styles.muted}>{programCapabilities?.canReadPrograms === false ? '当前账号无权查看评测程序' : '暂无评测程序'}</p>}
+      </section>
+      {!contributorMode && <section className={styles.card}><h3>DeepSeek 输入检查规则</h3><p className={styles.muted}>根据题面生成输入检查规则建议；不会自动启用或发布数据，保存前可以完整审阅。</p><Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
           ? <AiRuleSummary value={aiRequest.response?.spec} />
-          : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</section>
+          : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</section>}
 
     </div>{(['standard', 'validator', 'classifier'] as const).filter(kind => !programs.some(program => program.kind === kind) && (kind !== 'classifier' || judgeMode === 'oi')).map(kind => <p key={kind} data-management-focus={kind}>{judgeProgramKindLabel(kind)}尚未配置</p>)}</div>}
 
