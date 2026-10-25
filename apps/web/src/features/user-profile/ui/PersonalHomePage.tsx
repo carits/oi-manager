@@ -30,7 +30,7 @@ export function ProfileActivity({ overview }: { overview: PersonalProfileOvervie
   const days = profileActivityDays(overview.activity, overview.checkedAt)
   const active = days.filter(day => day.count > 0)
   return (
-    <section className={styles.panel} aria-labelledby="personal-activity-heading">
+    <section className={styles.panel + ' ' + styles.activityPanel} aria-labelledby="personal-activity-heading">
       <div className={styles.sectionHeading}>
         <div><h2 id="personal-activity-heading">学习活跃</h2><p>最近 12 周 · {active.length} 天有提交</p></div>
         <span className={styles.legend}><i aria-hidden="true" />有学习活动</span>
@@ -92,7 +92,6 @@ export function PersonalHomePage() {
             <div className={styles.mainColumn}>
               <AsyncRegion state={toResourceState(profile, () => false)} onRetry={() => { void profile.mutate() }} skeletonRows={5}>
                 {data => <>
-                  <ProfileActivity overview={data} />
                   <section className={styles.panel} aria-labelledby="personal-submissions-heading">
                     <div className={styles.sectionHeading}><h2 id="personal-submissions-heading">最近提交</h2><Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></div>
                     {data.recentSubmissions.length === 0 ? (
@@ -106,6 +105,7 @@ export function PersonalHomePage() {
                       </Link></li>
                     ))}</ul>}
                   </section>
+                  <ProfileActivity overview={data} />
                 </>}
               </AsyncRegion>
             </div>

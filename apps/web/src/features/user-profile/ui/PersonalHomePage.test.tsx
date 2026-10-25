@@ -45,6 +45,7 @@ describe('个人首页与个人档案统一', () => {
     expect(html).toContain('href="/personal/submissions/18"')
     expect(html).toContain('洛谷')
     expect(html).toContain('Accepted')
+    expect(html.indexOf('id="personal-submissions-heading"')).toBeLessThan(html.indexOf('id="personal-activity-heading"'))
     expect(html).not.toContain('当前名次')
     expect(html).not.toContain('value="undefined"')
   })
@@ -64,6 +65,14 @@ describe('个人首页与个人档案统一', () => {
     expect(html).toContain('重试')
     expect(html).toContain('比赛安排')
     expect(html).not.toContain('还没有个人练习记录')
+  })
+  it('安排失败不遮盖个人记录，也不误显示为没有邀请', () => {
+    fixture.dashboard = { error: new ApiError({ status: 503, kind: 'http', userMessage: '服务暂时不可用，请稍后重试。' }), isValidating: false, mutate: vi.fn() }
+    const html = renderToString(<PersonalHomePage />).replace(/<!-- -->/g, '')
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('洛谷')
+    expect(html).toContain('学习活跃')
+    expect(html).not.toContain('没有待处理邀请')
   })
   it('重新验证保留现有数据，空记录提供真实下一步', () => {
     const data = overview()

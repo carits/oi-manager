@@ -1,11 +1,17 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-24
+last_verified: 2026-10-25
 source_of_truth: playwright.config.ts and e2e directory
 ---
 
 # 全 UI E2E
+
+## 个人主页回归
+
+`e2e/live/personal-profile-entry.spec.ts` 在 Chromium 和 Firefox 中串行检查两个工作区入口、五种视口、本人档案规范导航、菜单与移动抽屉关闭、Tab 键盘操作和局部失败重试。个人主页与成长记录均保存桌面、平板和手机截图；故障注入只在浏览器请求拦截层执行，不修改服务器数据。
+
+通过 `E2E_LIVE_BASE_URL` 指向已构建的隔离候选 Web，凭据从 `PROFILE_ENTRY_USERNAME`、`PROFILE_ENTRY_PASSWORD` 注入。可设置 `PROFILE_HOME_SCREENSHOT_DIR` 保存截图；无中文字体的服务器可通过 `PROFILE_HOME_TEST_FONT` 提供仅测试浏览器使用的字体。字体路径必须在 Playwright 输出目录之外，避免测试初始化清理输出时失效。会话仅保存在内存，关闭 trace 和视频，结束后注销；不得在生产库运行 fixture 重置。
 
 ## 管理筛选回归
 
