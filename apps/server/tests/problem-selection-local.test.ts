@@ -23,19 +23,20 @@ import { resolveProblemSelection } from '../src/modules/problem-selection/proble
 
 type User = Parameters<typeof resolveProblemSelection>[0]
 type Candidate = {
-  id: string; platform: string; problemId: string; title: string; difficulty: string | null
-  libraryScope: string; organizationId: string | null; ownerId: string; status: string; visibility: string
+  id: number; platform: string; problemId: string; title: string; difficulty: string | null
+  difficultyStatus: string; judgeConfig: string | null
+  libraryScope: string; organizationId: number | null; ownerId: number; status: string; visibility: string
   TestSetSlots: Array<{ slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; mode: string }>
 }
 const candidate = (overrides: Partial<Candidate> = {}): Candidate => ({
-  id: 'internal-1', platform: 'luogu', problemId: 'P1001', title: 'Local example', difficulty: null,
-  libraryScope: 'platform', organizationId: null, ownerId: 'manager', status: 'published', visibility: 'public',
+  id: 101, platform: 'luogu', problemId: 'P1001', title: '本地示例', difficulty: null, difficultyStatus: 'PENDING', judgeConfig: null,
+  libraryScope: 'platform', organizationId: null, ownerId: 202, status: 'published', visibility: 'public',
   TestSetSlots: [], ...overrides,
 })
-const personal = { userId: 'reader', username: 'reader', accountRole: 'user' } as User
-const manager = { ...personal, userId: 'manager', accountRole: 'platform_admin' } as User
+const personal = { userId: 201, username: 'reader', accountRole: 'user' } as User
+const manager = { ...personal, userId: 202, accountRole: 'platform_admin' } as User
 const teacher = {
-  ...personal, userId: 'teacher', organizationId: 'org-a', organizationRole: 'teacher',
+  ...personal, userId: 203, organizationId: 501, organizationRole: 'teacher',
   organizationCapabilities: ['organization.view', 'problem.create', 'problem.manage:own'],
 } as User
 let records: Candidate[] = []
@@ -48,16 +49,16 @@ beforeEach(() => {
   records = []
   database.unexpected.mockImplementation(() => { throw new Error('Unexpected database operation') })
   database.slotFindMany.mockImplementation(({ where }) => {
-    const ids = new Set(where.problemId.in as string[])
+    const ids = new Set(where.problemId.in as number[])
     return records.flatMap(record => ids.has(record.id)
       ? record.TestSetSlots.map(slot => ({ problemId: record.id, ...slot }))
       : [])
   })
   database.findMany.mockImplementation(({ where }) => {
-    const pairs = where.AND[0].OR as Array<{ platform: string; problemId: string }>
-    const scopes = where.AND[1].OR as Array<{ libraryScope: string; organizationId?: string }>
+    const numbers = where.AND[0].problemId.in as string[]
+    const scopes = where.AND[1].OR as Array<{ libraryScope: string; organizationId?: number }>
     return records.filter(record =>
-      pairs.some(pair => pair.platform === record.platform && pair.problemId === record.problemId)
+      numbers.includes(record.problemId)
       && scopes.some(scope => scope.libraryScope === record.libraryScope && (!scope.organizationId || scope.organizationId === record.organizationId)),
     )
   })
@@ -73,25 +74,28 @@ describe('read-only local primary identity lookup', () => {
   it('maps Chinese display names and trims numbers without requiring Stable', async () => {
     records = [candidate()]
     const result = await lookup(' 洛谷 ', ' P1001 ')
-    expect(result.items[0]).toMatchObject({ platform: 'luogu', problemId: 'P1001', status: 'resolved', problem: { id: 'internal-1' } })
+    expect(result.items[0]).toMatchObject({ platform: 'luogu', problemId: 'P1001', status: 'resolved', problem: { id: '101' } })
     expect(result.items[0].problem?.stableData).toBeUndefined()
     expect(database.findMany).toHaveBeenCalledTimes(1)
-    expect(database.findMany.mock.calls[0][0].where.AND[0]).toEqual({ OR: [{ platform: 'luogu', problemId: 'P1001' }] })
+    expect(database.slotFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { problemId: { in: [101] }, slot: { in: ['STABLE', 'EVOLVING'] } } }))
+    expect(ResolvedProblemSelectionSchema.parse(result.items[0])).toEqual(result.items[0])
+    expect(database.findMany.mock.calls[0][0].where.AND[0]).toEqual({ problemId: { in: ['P1001'] } })
   })
 
   it('keeps number case, prefix and leading zeroes exact', async () => {
-    records = [candidate(), candidate({ id: 'hdu-1', platform: 'hdu', problemId: '00123' })]
+    records = [candidate(), candidate({ id: 102, platform: 'hdu', problemId: '00123' })]
     expect((await lookup('Luogu', 'p1001')).items[0].status).toBe('not_found')
     expect((await lookup('HDU', '123')).items[0].status).toBe('not_found')
     expect((await lookup('HDU', '00123')).items[0].status).toBe('resolved')
     expect((await lookup('codeforces', 'CF2036G')).items[0].status).toBe('not_found')
   })
 
-  it('never interprets a Carits input as the internal UUID', async () => {
+  it('不会将数字资源主键或旧 UUID 当作 Carits 题号', async () => {
     const id = '00000000-0000-0000-0000-000000000001'
-    records = [candidate({ id, platform: 'carits', problemId: '10086' })]
+    records = [candidate({ platform: 'carits', problemId: '10086' })]
     expect((await lookup('Carits平台', id)).items[0].status).toBe('not_found')
-    expect((await lookup('CARITS', '10086')).items[0].problem?.id).toBe(id)
+    expect((await lookup('CARITS', '101')).items[0].status).toBe('not_found')
+    expect((await lookup('CARITS', '10086')).items[0].problem?.id).toBe('101')
   })
 
   it('does not search titles or require a fetch adapter', async () => {
@@ -108,7 +112,7 @@ describe('read-only local primary identity lookup', () => {
   })
 
   it('preserves batch order and client keys while querying unique exact pairs once', async () => {
-    records = [candidate(), candidate({ id: 'cf-1', platform: 'codeforces', problemId: '2036G' })]
+    records = [candidate(), candidate({ id: 103, platform: 'codeforces', problemId: '2036G' })]
     const result = await resolveProblemSelection(personal, { items: [
       { clientKey: 'b', platform: 'CodeForces', problemId: '2036G' },
       { clientKey: 'a', platform: '洛谷', problemId: 'P1001' },
@@ -116,25 +120,25 @@ describe('read-only local primary identity lookup', () => {
       { clientKey: 'd', platform: 'luogu', problemId: '2036G' },
     ] })
     expect(result.items.map(item => item.clientKey)).toEqual(['b', 'a', 'c', 'd'])
-    expect(result.items.map(item => item.problem?.id)).toEqual(['cf-1', 'internal-1', 'cf-1', undefined])
+    expect(result.items.map(item => item.problem?.id)).toEqual(['103', '101', '103', undefined])
     expect(database.findMany).toHaveBeenCalledTimes(1)
-    expect(database.findMany.mock.calls[0][0].where.AND[0].OR).toHaveLength(3)
+    expect(database.findMany.mock.calls[0][0].where.AND[0]).toEqual({ problemId: { in: ['2036G', 'P1001'] } })
   })
 
   it('reports two visible library records instead of preferring a school copy', async () => {
-    records = [candidate(), candidate({ id: 'school-copy', libraryScope: 'school', organizationId: 'org-a', visibility: 'private' })]
+    records = [candidate(), candidate({ id: 104, libraryScope: 'school', organizationId: 501, visibility: 'private' })]
     const result = (await lookup('luogu', 'P1001', teacher)).items[0]
     expect(result.status).toBe('identity_conflict')
     expect(result.problem).toBeUndefined()
-    expect(JSON.stringify(result)).not.toContain('school-copy')
+    expect(JSON.stringify(result)).not.toContain('104')
   })
 
   it('does not count another school private record as a conflict', async () => {
-    records = [candidate(), candidate({ id: 'secret', libraryScope: 'school', organizationId: 'org-b', visibility: 'private' })]
+    records = [candidate(), candidate({ id: 105, libraryScope: 'school', organizationId: 502, visibility: 'private' })]
     const result = (await lookup('luogu', 'P1001', teacher)).items[0]
     expect(result.status).toBe('resolved')
-    expect(result.problem?.id).toBe('internal-1')
-    expect(JSON.stringify(result)).not.toContain('secret')
+    expect(result.problem?.id).toBe('101')
+    expect(JSON.stringify(result)).not.toContain('105')
   })
 
   it('makes an inaccessible draft indistinguishable from an absent record', async () => {
@@ -149,7 +153,7 @@ describe('read-only local primary identity lookup', () => {
     expect(result).toMatchObject({ status: 'not_published' })
     expect(result.problem).toBeUndefined()
     expect(JSON.stringify(result)).not.toContain('Secret draft title')
-    expect(JSON.stringify(result)).not.toContain('internal-1')
+    expect(JSON.stringify(result)).not.toContain('101')
   })
 
   it('returns existing Stable and Evolving metadata without creating or changing it', async () => {
@@ -167,9 +171,44 @@ describe('read-only local primary identity lookup', () => {
     await expect(lookup('luogu', 'P1001')).rejects.toThrow('database unavailable')
   })
 
-  it('does not compensate for un-migrated stored platform names', async () => {
+  it('主身份按现有注册表规范化，不能解释未知平台或借用另一平台同号记录', async () => {
     records = [candidate({ platform: '洛谷' })]
+    expect((await lookup('洛谷', 'P1001')).items[0].problem?.id).toBe('101')
+    expect((await lookup('hdu', 'P1001')).items[0].status).toBe('not_found')
+    records = [candidate({ platform: 'other' })]
     expect((await lookup('洛谷', 'P1001')).items[0].status).toBe('not_found')
+  })
+
+  it('唯一配置完整记录按既有规则被选中，不写回历史空配置记录', async () => {
+    records = [candidate({ platform: '洛谷' }), candidate({ id: 106, judgeConfig: 'mode: acm' })]
+    expect((await lookup('luogu', 'P1001')).items[0].problem?.id).toBe('106')
+    expect(database.slotFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { problemId: { in: [106] }, slot: { in: ['STABLE', 'EVOLVING'] } },
+    }))
+  })
+
+  it('两个配置完整主身份仍返回冲突，不披露题名或任一资源编号', async () => {
+    records = [
+      candidate({ title: '不应泄露的甲题', platform: '洛谷', judgeConfig: 'mode: acm' }),
+      candidate({ id: 106, title: '不应泄露的乙题', judgeConfig: 'mode: acm' }),
+    ]
+    const result = (await lookup('luogu', 'P1001')).items[0]
+    expect(result.status).toBe('identity_conflict')
+    expect(result.problem).toBeUndefined()
+    expect(JSON.stringify(result)).not.toMatch(/不应泄露|101|106/)
+    expect(database.slotFindMany).not.toHaveBeenCalled()
+  })
+
+  it('只公开已确认合法难度，不把旧三档和需复核等级当作正式难度', async () => {
+    for (const [difficulty, difficultyStatus, expected] of [
+      ['D7', 'CONFIRMED', 'D7'], ['D7', 'PENDING', null],
+      ['D7', 'NEEDS_REVIEW', null], ['easy', 'CONFIRMED', null],
+    ] as const) {
+      records = [candidate({ difficulty, difficultyStatus })]
+      const result = (await lookup('luogu', 'P1001')).items[0]
+      expect(result.problem?.difficulty).toBe(expected)
+      expect(ResolvedProblemSelectionSchema.parse(result)).toEqual(result)
+    }
   })
 })
 

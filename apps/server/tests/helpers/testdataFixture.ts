@@ -9,7 +9,7 @@ const root = isolatedTestTarget(process.env, path.resolve(__dirname, '../..')).s
 const createdDirectories: string[] = []
 
 /** 用完整文件、文件元数据和测试点建立真实数据槽，不伪造就绪状态。 */
-export async function createTestdataFixture(problemId: number, ownerId: number) {
+export async function createTestdataFixture(problemId: number, ownerId: number, mode: 'acm' | 'oi' = 'acm') {
   if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('测试题目编号无效')
   const directory = path.join(root, String(problemId))
   await fs.promises.mkdir(root, { recursive: true })
@@ -21,8 +21,10 @@ export async function createTestdataFixture(problemId: number, ownerId: number) 
     fs.promises.writeFile(path.join(directory, '1.out'), output, { flag: 'wx' }),
   ])
   const config = JSON.stringify({
-    mode: 'acm', type: 'default', time: '1000ms', memory: '256MB',
-    cases: [{ input: '1.in', output: '1.out' }],
+    mode, type: 'default', time: '1000ms', memory: '256MB',
+    ...(mode === 'oi'
+      ? { subtasks: [{ id: 1, score: 100, type: 'min', cases: [{ input: '1.in', output: '1.out' }] }] }
+      : { cases: [{ input: '1.in', output: '1.out' }] }),
   })
   await prisma.problem.update({ where: { id: problemId }, data: { judgeConfig: config } })
   const inputSha256 = crypto.createHash('sha256').update(input).digest('hex')

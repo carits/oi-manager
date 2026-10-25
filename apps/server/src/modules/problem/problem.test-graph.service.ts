@@ -265,9 +265,22 @@ export async function setProblemTestcaseProtection(input: { problemId: number; t
   return { ok: true as const, testcase: updated }
 }
 
+function testGraphResourceId(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null
+  const id = Number(value)
+  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : null
+}
+
 export async function registerOfficialTestcases(problemId: number, pairs: Array<{ inputFileId: number; outputFileId: number }>) {
-  const normalized = pairs.map(pair => ({ inputFileId: Number(pair?.inputFileId), outputFileId: Number(pair?.outputFileId) }))
-    .filter(pair => Number.isInteger(pair.inputFileId) && Number.isInteger(pair.outputFileId))
+  const normalized: Array<{ inputFileId: number; outputFileId: number }> = []
+  for (const pair of pairs) {
+    const inputFileId = testGraphResourceId(pair?.inputFileId)
+    const outputFileId = testGraphResourceId(pair?.outputFileId)
+    if (inputFileId === null || outputFileId === null) {
+      return { ok: false as const, code: 'INVALID_TESTCASE_PAIR', issues: ['测试数据文件编号无效，请重新选择输入与答案文件'] }
+    }
+    normalized.push({ inputFileId, outputFileId })
+  }
   if (normalized.length === 0) return { ok: false as const, code: 'INVALID_TESTCASE_PAIR', issues: ['请选择至少一组输入与答案文件'] }
   const fileIds = [...new Set(normalized.flatMap(pair => [pair.inputFileId, pair.outputFileId]))]
   const files = await prisma.testdataFile.findMany({ where: { problemId, id: { in: fileIds } } })
@@ -281,7 +294,7 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
     }
   }
   const registered = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${problemId}, 0)) IS NULL AS locked`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${problemId} AS text), 0)) IS NULL AS locked`
     const currentMax = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
     let nextOrder = (currentMax._max.orderIndex ?? -1) + 1
     const result = []
@@ -395,9 +408,9 @@ export function validateTestGraphInput(input: any): TestGraphValidationError[] {
       if (group.kind === 'hack_gate' && Number(group.score || 0) !== 0) add(`${groupPath}.score`, `Subtask ${id} Hack Gate 分值必须为 0`)
       const cases = Array.isArray(group.cases) ? group.cases : []
       if (group.kind === 'official' && cases.length === 0) add(`${groupPath}.cases`, `Subtask ${id} 的 Official Group ${group.name || key} 至少需要一个 Testcase`)
-      const testcaseIds = cases.map((item: any) => Number(item.testcaseId || 0))
-      testcaseIds.filter(Boolean).forEach((testcaseId: number) => uniqueCases.add(testcaseId))
-      if (testcaseIds.some((testcaseId: number) => !Number.isInteger(testcaseId)) || new Set(testcaseIds).size !== testcaseIds.length) {
+      const testcaseIds = cases.map((item: any) => testGraphResourceId(item?.testcaseId))
+      testcaseIds.forEach((testcaseId: number | null) => { if (testcaseId !== null) uniqueCases.add(testcaseId) })
+      if (testcaseIds.some((testcaseId: number | null) => testcaseId === null) || new Set(testcaseIds).size !== testcaseIds.length) {
         add(`${groupPath}.cases`, `Subtask ${id} Group ${group.name || key} 存在空或重复 Testcase`)
       }
     }
@@ -435,7 +448,7 @@ export async function replaceTestGraph(problemId: number, input: any) {
     return { ok: false as const, code, issues: errors.map(item => item.message), errors }
   }
 
-  const testcaseIds = [...new Set(subtasks.flatMap((subtask: any) => (subtask.groups || []).flatMap((group: any) => (group.cases || []).map((item: any) => item.testcaseId))))]
+  const testcaseIds = [...new Set(subtasks.flatMap((subtask: any) => (subtask.groups || []).flatMap((group: any) => (group.cases || []).map((item: any) => Number(item.testcaseId)))))]
   const testcaseCount = await prisma.problemTestcase.count({ where: { problemId, id: { in: testcaseIds as number[] } } })
   if (testcaseCount !== testcaseIds.length) return { ok: false as const, code: 'INVALID_TEST_GRAPH', issues: ['存在不属于当前题目的 Testcase'], errors: [{ path: 'subtasks', message: '存在不属于当前题目的 Testcase' }] }
 
