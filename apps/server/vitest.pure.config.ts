@@ -8,6 +8,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'tests/assignment-grading.test.ts',
+      'tests/file-upload-errors.test.ts',
       'tests/solution-similarity.test.ts',
       'tests/contest-scoring-rules.test.ts',
       'tests/contest-numeric-id.test.ts',
