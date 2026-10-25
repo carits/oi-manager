@@ -29,7 +29,7 @@ deploy_prisma_migrate() {
     status_code=$?
     set -e
     printf '%s\n' "$status_output"
-    if (( status_code != 0 )) && ! grep -q 'Following migrations? have not yet been applied' <<<"$status_output"; then
+    if (( status_code != 0 )) && ! grep -Eq 'Following migrations? have not yet been applied' <<<"$status_output"; then
       deploy_fail "Prisma 迁移状态检查失败"
     fi
     pnpm --filter server exec prisma migrate deploy --schema "$schema"
