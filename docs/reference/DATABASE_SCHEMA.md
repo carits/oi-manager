@@ -7,6 +7,8 @@ source_of_truth: apps/server/prisma/schema.prisma
 
 # 数据库模型
 
+`ProblemTagAssignmentSource.TEACHER_SET` 与 `ProblemTagEvaluationDecision.SET/REMOVED` 表达教学设置及移除，不伪装独立审核；旧数据不批量批准。迁移、归属与审计语义见[数据模型](../architecture/DATA_MODEL.md#标签教学设置与依据审计)。
+
 组织身份与档案唯一来源为组织成员关系、学生组织档案与教师组织档案。全局账号不再保存组织归属，旧学生、教师和管理员模型已删除。学校资料通过学校资料表关联学校组织；培训机构和教练工作室使用各自扩展资料。`User.sessionVersion` 是轻量会话撤销代数；密码变化或主动退出其他设备时递增，不建立可变 Session 表。
 
 独立作业由 `Assignment`、`AssignmentProblem`、`AssignmentRecipient`、`AssignmentRecipientOverride`、`AssignmentProblemProgress`、`AssignmentCorrection`、`AssignmentFeedback`、`AssignmentScoreAdjustment`、`AssignmentGradeSnapshot` 和 `AssignmentEvent` 组成。作业题目只保存 canonical Problem；每次 `Submission/JudgeRun` 固定作业上下文和当时取得的 Stable 槽身份，旧 `Training(type=homework)` 只作为迁移来源保留。
@@ -18,6 +20,9 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | 模型 | 说明 |
 |---|---|
 | `ProblemTagTaxonomy` | 六维标签体系版本、定义快照与管理历史 |
+| `ProblemContributorGrant` | 指定题目的贡献预设、有效期、状态、归因及并发版本 |
+| `ProblemContributorGrantAuditLog` | 贡献授权、修改、撤销的操作者和前后快照 |
+| `ProblemJudgeProgramReview` | 程序版本的单次待审核决定及独立审核意见 |
 | `ProblemTag` | 标签字典、目录关系及废弃/合并状态 |
 | `ProblemTagAssignment` | 题目、题解和教学上下文中的候选或已通过关联 |
 | `ProblemTagSource` | 原始外部标签、映射规则与导入证据 |

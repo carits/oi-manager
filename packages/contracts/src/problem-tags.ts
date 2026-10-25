@@ -1,13 +1,21 @@
 import { z } from 'zod'
+export const AutomaticTagRepairPreviewSchema = z.object({
+  problemId: z.number().int().positive(), ruleVersion: z.string(), digest: z.string().regex(/^[a-f0-9]{64}$/),
+  changes: z.array(z.object({ code: z.string(), action: z.enum(['keep', 'withdraw', 'add', 'skip']), reason: z.string() })),
+}).strict()
+export const AutomaticTagRepairReceiptSchema = z.object({
+  problemId: z.number().int().positive(), digest: z.string().regex(/^[a-f0-9]{64}$/),
+  changes: AutomaticTagRepairPreviewSchema.shape.changes, appliedAt: z.string().datetime(),
+}).strict()
 import { DateTimeWireSchema, PaginationQuerySchema, defineApiEndpoint } from './http'
 
 export const ProblemTagDimensionSchema = z.enum(['K', 'S', 'T', 'P', 'Q', 'L'])
 export const ProblemTagTaxonomyStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED'])
 export const ProblemTagStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'DEPRECATED', 'MERGED'])
 export const ProblemTagAssignmentStatusSchema = z.enum(['PROPOSED', 'APPROVED', 'REJECTED'])
-export const ProblemTagAssignmentSourceSchema = z.enum(['MANUAL', 'IMPORTED', 'AI_SUGGESTED', 'REVIEWED'])
+export const ProblemTagAssignmentSourceSchema = z.enum(['MANUAL', 'IMPORTED', 'AI_SUGGESTED', 'REVIEWED', 'TEACHER_SET'])
 export const ProblemTagAssignmentRoleSchema = z.enum(['PRIMARY', 'SECONDARY', 'REQUIRED', 'ALTERNATIVE', 'OPTIONAL'])
-export const ProblemTagEvaluationDecisionSchema = z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED', 'MERGED', 'DEPRECATED', 'RESUBMITTED'])
+export const ProblemTagEvaluationDecisionSchema = z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED', 'MERGED', 'DEPRECATED', 'RESUBMITTED', 'SET', 'REMOVED'])
 
 const JsonObjectSchema = z.record(z.string(), z.unknown())
 
