@@ -45,6 +45,7 @@ export async function autoGenerateProblemTags(user: JwtPayload, problemId: numbe
     for (const item of generated) {
       const tag = await tx.problemTag.findFirst({ where: { code: item.code, taxonomyId: taxonomy.id, status: 'ACTIVE' } })
       if (!tag) { result.skipped.push({ code: item.code, reason: '对应标签未启用' }); continue }
+      if (!['Q', 'S'].includes(tag.dimension) || tag.dimension !== item.code[0]) { result.skipped.push({ code: item.code, reason: '标签维度与生成规则不一致' }); continue }
       const existing = await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId, tagId: tag.id, scopeKey: 'problem' } } })
       const evidence = existing?.evidence as Record<string, unknown> | undefined
       const previousGeneration = evidence?.generation as Record<string, unknown> | undefined

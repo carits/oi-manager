@@ -77,6 +77,8 @@ describe('题面规则自动生成正式标签', () => {
     expect(db.update).not.toHaveBeenCalled(); expect(db.evaluate).not.toHaveBeenCalled()
   })
   it('没有题面或字典未启用时不虚构标签', async () => {
+    db.tag.mockResolvedValue({ ...tag, dimension: 'L' })
+    expect((await autoGenerateProblemTags(user, 8)).skipped[0].reason).toBe('标签维度与生成规则不一致')
     db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', description: '' })
     expect((await autoGenerateProblemTags(user, 8)).generated).toEqual([])
     db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', description: 'minimum' })
