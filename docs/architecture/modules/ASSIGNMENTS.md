@@ -13,6 +13,8 @@ source_of_truth: apps/server/src/modules/assignment, apps/server/prisma/schema.p
 
 所有产品写入通道均进入该聚合：作业工作台直接创建、题单“创建作业草稿”和已结束活动的“创建补题作业”都创建 `DRAFT Assignment` ，但不固定 TestSet 版本。旧 `publish-homework` 路由与团队训练 `type=homework` 特判均已删除，不再维护旧协议或专用错误码。
 
+题单入口可以按章节创建草稿，并显式把选中条目映射为既有必做、选做、挑战类别；类别、required 和 orderIndex 同步生成，来源章节、别名与备注进入现有 settings。此操作不发布作业、不创建名单、不创建测试数据；选做加分与挑战加分仍由教师在工作台确认原评分策略。越界和重复题目在事务前拒绝，事务内缺少正式数据时整体回滚。
+
 ```text
 Assignment
 ├─ AssignmentProblem → canonical Problem；提交时动态读取 Stable

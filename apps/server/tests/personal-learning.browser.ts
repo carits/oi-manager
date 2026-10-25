@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -7,7 +7,7 @@ import { chromium, firefox, expect as browserExpect } from '@playwright/test'
 import { describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
 import { createTestApp } from './helpers/testRequest'
-import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { createTestSchoolWithPrincipal, createTestTeam, createTestUser } from './helpers/testUser'
 
 /** 专用配置先完成独立库与文件身份核对；这里只启动回环候选服务，不初始化 Judge 或后台调度。 */
 describe('个人学习入口隔离浏览器验收', () => {
@@ -100,6 +100,88 @@ describe('个人学习入口隔离浏览器验收', () => {
           await browserExpect(region.getByRole('link', { name: /继续订正/ })).toBeVisible()
           expect(errors).toEqual([])
           await context.request.post('/api/auth/logout')
+          await context.close()
+        } finally { await browser.close() }
+      }
+      const teacher = await createTestUser({ password, organization: { role: 'teacher', organizationId: school.school.id } })
+      const team = await createTestTeam({ organizationId: school.school.id, ownerId: teacher.user.id, name: '章节验收团队' })
+      const excludedProblem = await prisma.problem.create({ data: { title: '未选章节题', platform: 'carits', problemId: 'LEARNING2', ownerId: teacher.user.id, status: 'published' } })
+      const list = await prisma.problemList.create({ data: {
+        title: '章节范围验收题单', ownerId: String(teacher.user.id), organizationId: school.school.id, scope: 'campus',
+        ProblemListSection: { create: [
+          { title: '本次作业章节', sortOrder: 0, ProblemListEntry: { create: { id: randomUUID(), problemId: problem.id } } },
+          { title: '不参与章节', sortOrder: 1, ProblemListEntry: { create: { id: randomUUID(), problemId: excludedProblem.id } } },
+        ] },
+      }, include: { ProblemListSection: { orderBy: { sortOrder: 'asc' }, include: { ProblemListEntry: true } } } })
+      for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]] as const) {
+        const browser = await engine.launch({ headless: true })
+        try {
+          const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
+          expect((await context.request.post('/api/auth/login', { data: { username: teacher.user.username, password } })).status()).toBe(200)
+          const page = await context.newPage()
+          const errors: string[] = []
+          page.on('pageerror', error => errors.push(error.name))
+          const font = process.env.LEARNING_BROWSER_FONT ? readFileSync(process.env.LEARNING_BROWSER_FONT) : null
+          if (font) await context.route('**/__learning_test_font', route => route.fulfill({ contentType: 'font/ttf', body: font }))
+          for (const width of [1440, 800, 390]) {
+            let failTeams = width === 1440
+            await page.route('**/api/teams?*', route => failTeams
+              ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, message: '团队服务暂时不可用' }) })
+              : route.continue())
+            await page.setViewportSize({ width, height: 900 })
+            await page.goto('/org/' + school.school.id + '/problem-lists/' + list.id)
+            const createButton = page.getByRole('button', { name: '创建作业草稿', exact: true })
+            try { await createButton.click() } catch (error) {
+              console.error(JSON.stringify({ phase: '章节创建入口', browser: name, width,
+                geometry: await createButton.evaluate(element => {
+                  const result = []
+                  for (let node: Element | null = element; node && result.length < 7; node = node.parentElement) {
+                    const rect = node.getBoundingClientRect(), style = getComputedStyle(node)
+                    result.push({ tag: node.tagName, className: node.className,
+                      x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                      display: style.display, flex: style.flex, wrap: style.flexWrap,
+                      overflow: style.overflow, position: style.position, transform: style.transform })
+                  }
+                  return result
+                }) }))
+              if (process.env.LEARNING_BROWSER_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-chapter-failure-' + width + '.png'), fullPage: true })
+              throw error
+            }
+            const dialog = page.getByRole('dialog')
+            await browserExpect(dialog.getByRole('heading', { name: '章节与完成要求', exact: true })).toBeVisible()
+            if (failTeams) {
+              await browserExpect(dialog.getByRole('heading', { name: '团队暂时无法加载', exact: true })).toBeVisible()
+              await browserExpect(dialog.getByLabel('目标团队', { exact: false })).toBeDisabled()
+              failTeams = false
+              await dialog.getByRole('button', { name: '重试', exact: true }).click()
+            }
+            await browserExpect(dialog.getByRole('option', { name: '章节验收团队', exact: true })).toHaveCount(1)
+            await dialog.getByRole('checkbox', { name: /不参与章节/ }).uncheck()
+            await dialog.getByLabel('LEARNING1 的完成要求', { exact: true }).selectOption('OPTIONAL')
+            await browserExpect(dialog.getByLabel('LEARNING2 的完成要求', { exact: true })).toHaveCount(0)
+            await dialog.getByLabel('目标团队', { exact: false }).selectOption(String(team.id))
+            await dialog.getByLabel('开始时间', { exact: false }).fill(new Date(Date.now() + 60000).toISOString().slice(0, 16))
+            await dialog.getByLabel('结束时间', { exact: false }).fill(new Date(Date.now() + 3600000).toISOString().slice(0, 16))
+            const pending = page.waitForResponse(response => response.url().endsWith('/assignment-preflight') && response.request().method() === 'POST')
+            await dialog.getByRole('button', { name: '创建并配置', exact: true }).click()
+            const response = await pending
+            expect(response.status()).toBe(200)
+            expect(response.request().postDataJSON()).toEqual({ sectionIds: [list.ProblemListSection[0].id], entryCategories: [{ entryId: list.ProblemListSection[0].ProblemListEntry[0].id, category: 'OPTIONAL' }] })
+            expect((await response.json()).data).toMatchObject({ valid: false, total: 1, blocked: 1 })
+            await browserExpect(dialog.getByRole('alert')).toBeVisible()
+            const issueHeight = await dialog.getByRole('alert').evaluate(element => element.getBoundingClientRect().height)
+            expect(issueHeight).toBeLessThan(200)
+            expect(await prisma.assignment.count()).toBe(1)
+            expect(await prisma.problemTestSetSlot.count()).toBe(0)
+            if (font) await page.addStyleTag({ content: '@font-face { font-family: "学习验收字体"; src: url("/__learning_test_font"); } body, button { font-family: "学习验收字体", sans-serif; }' })
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            expect(await dialog.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false)
+            if (process.env.LEARNING_BROWSER_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-chapter-' + width + '.png'), fullPage: true })
+            await dialog.getByRole('button', { name: '取消', exact: true }).click()
+            await browserExpect(page.getByRole('heading', { name: '放弃未保存的修改？', exact: true })).toBeVisible()
+            await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+          }
+          expect(errors).toEqual([])
           await context.close()
         } finally { await browser.close() }
       }

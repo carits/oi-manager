@@ -1,12 +1,15 @@
 'use client'
-import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { formatProblemDifficulty, type TeamSummary } from '@oi-manager/contracts'
+import { listTeams } from '@/features/team/api/teamApi'
+import { LoadError } from '@/components/ui/LoadError'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { ContextualLearningTags } from './ContextualLearningTags'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './ProblemListDetailPage.unified.module.css'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
+import { FormField } from '@/components/ui/FormField'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter, useParams, useSearchParams } from 'next/navigation'
@@ -23,7 +26,7 @@ import { Button } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
 import { ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
 import { getProblemReadiness } from '@/features/problem-selection/api/problemSelectionApi'
-import { preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
+import { createProblemListAssignment, preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
 import type { ProblemReadinessSummary } from '@/features/problem-selection'
 
 const avatarStyle = (avatar?: string | null): React.CSSProperties => ({
@@ -109,8 +112,6 @@ interface ProblemListWire extends Partial<ListDetail> {
   shares?: ShareInfo[]
   ProblemListShare?: ShareInfo[]
 }
-interface TeamSummary { id: string; name: string }
-interface TeamListResponse { items?: TeamSummary[] }
 
 const errorMessage = (error: unknown, fallback: string) => publicErrorMessage(error, fallback)
 
@@ -632,6 +633,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
       {showPublishModal && detail && (
         <PublishHomeworkModal
           listId={listId}
+          sections={detail.Sections}
           onClose={() => setShowPublishModal(false)}
           onCreated={assignmentId => { setShowPublishModal(false); toast.success('作业草稿已创建，请确认配置后发布'); router.push(`${pathPrefix}/homeworks/${assignmentId}`) }}
         />
@@ -698,54 +700,74 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
 
 // ==================== 发布为作业弹窗 ====================
 
-function PublishHomeworkModal({ listId, onClose, onCreated }: {
+function PublishHomeworkModal({ listId, sections, onClose, onCreated }: {
   listId: string
+  sections: SectionInfo[]
   onClose: () => void
   onCreated: (assignmentId: string) => void
 }) {
-  const [teams, setTeams] = useState<{ id: string; name: string }[]>([])
+  const [teams, setTeams] = useState<TeamSummary[]>([])
+  const [teamsLoading, setTeamsLoading] = useState(true)
+  const [teamsError, setTeamsError] = useState<string | null>(null)
+  const [teamsReload, setTeamsReload] = useState(0)
   const [selectedTeamId, setSelectedTeamId] = useState('')
   const [title, setTitle] = useState('')
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
+  const [selectedSections, setSelectedSections] = useState(() => sections.map(section => Number(section.id)))
+  const [entryCategories, setEntryCategories] = useState<Record<string, 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'>>({})
+  const selectedEntries = sections.filter(section => selectedSections.includes(Number(section.id))).flatMap(section => section.Entries)
   const [submitting, setSubmitting] = useState(false)
   const [preflightIssues, setPreflightIssues] = useState<string[]>([])
   const toast = useToast()
 
   useEffect(() => {
-    apiClient.get<TeamListResponse | TeamSummary[]>('/api/teams?view=mine&pageSize=100').then(res => {
-      if (res.success) {
-        const list = Array.isArray(res.data) ? res.data : res.data?.items || []
-        setTeams(list)
-        if (list.length > 0) setSelectedTeamId(list[0].id)
-      }
-    })
-  }, [])
+    let active = true
+    setTeamsLoading(true)
+    setTeamsError(null)
+    void listTeams({ view: 'managed', pageSize: 100 }).then(result => {
+      if (!active) return
+      setTeams(result.data)
+      setSelectedTeamId(current => result.data.some(team => String(team.id) === current) ? current : String(result.data[0]?.id || ''))
+    }).catch(error => {
+      if (!active) return
+      setTeamsError(errorMessage(error, '团队加载失败，请重试'))
+      setTeams([])
+      setSelectedTeamId('')
+    }).finally(() => { if (active) setTeamsLoading(false) })
+    return () => { active = false }
+  }, [teamsReload])
 
   const handleSubmit = async () => {
-    if (!selectedTeamId || !startTime || !endTime) {
+    if (!selectedTeamId || !startTime || !endTime || !selectedEntries.length) {
       toast.warning('请填写完整信息')
       return
     }
     setSubmitting(true)
     setPreflightIssues([])
     try {
-      const preflight = await preflightProblemListAssignment(listId)
-      if (!preflight.success || !preflight.data?.valid) {
+      const selection = { sectionIds: selectedSections, entryCategories: selectedEntries.map(entry => ({ entryId: entry.id, category: entryCategories[entry.id] || 'REQUIRED' as const })) }
+      const preflight = await preflightProblemListAssignment(listId, selection)
+      if (!preflight.ok) {
+        setPreflightIssues([preflight.error.userMessage])
+        return
+      }
+      if (!preflight.data.valid) {
         const issues = (preflight.data?.items || []).filter(item => item.status !== 'ready').map(item => `${item.problemCode} ${item.title}：${item.message}`)
         setPreflightIssues(issues.length ? issues : ['题单中没有可用于创建作业的题目'])
         return
       }
-      const res = await apiClient.post<{ assignmentId: string }>(`/api/problem-lists/${listId}/create-assignment`, {
-        teamId: selectedTeamId,
+      const res = await createProblemListAssignment(listId, {
+        ...selection,
+        teamId: Number(selectedTeamId),
         title: title.trim() || undefined,
         startTime,
         endTime,
       })
-      if (res.success && res.data) {
-        onCreated(res.data.assignmentId)
+      if (res.ok) {
+        onCreated(String(res.data.assignmentId))
       } else {
-        console.error('Problem creation response:', res); toast.error('创建失败')
+        setPreflightIssues([res.error.userMessage])
       }
     } catch (error: unknown) {
       toast.error(errorMessage(error, '创建失败'))
@@ -755,40 +777,48 @@ function PublishHomeworkModal({ listId, onClose, onCreated }: {
   }
 
   return (
-    <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿" description="题目会固定当前正式测试版本；学生名单和发布规则可在作业工作台继续确认。" size="md">
-      <div className={unifiedStyles.u62}>
-        {preflightIssues.length > 0 && <div role="alert" className={unifiedStyles.u69}>发布前检查未通过：{preflightIssues.map(issue => <div key={issue}>{issue}</div>)}</div>}
-        <div>
-          <label className={unifiedStyles.u63}>目标团队</label>
-          <Select aria-label="选择" value={selectedTeamId} onChange={e => setSelectedTeamId(e.target.value)}
-            className={unifiedStyles.u64}>
+    <FormDialog isOpen={true} onClose={onClose} title="从题单创建作业草稿"
+      description="选择章节和完成要求，按题单原顺序创建草稿；名单、评分和发布规则仍需在作业工作台确认。"
+      size="lg" loading={submitting} onSubmit={() => void handleSubmit()} submitText="创建并配置"
+      submitDisabled={!selectedEntries.length || !selectedTeamId || !startTime || !endTime}
+      dirty={Boolean(title || startTime || endTime || Object.keys(entryCategories).length || selectedSections.length !== sections.length)}>
+      <fieldset className={unifiedStyles.assignmentSelection} disabled={submitting}>
+        {preflightIssues.length > 0 && <div role="alert" className={unifiedStyles.assignmentIssues}>发布前检查未通过：{preflightIssues.map(issue => <div key={issue}>{issue}</div>)}</div>}
+        <h3>章节与完成要求</h3>
+        <p>未设置的题目默认为必做；分类只写入本次作业，不修改题单。</p>
+        {sections.map(section => <div key={section.id} className={unifiedStyles.assignmentSection}>
+          <Checkbox label={section.title} description={`${section.Entries.length} 道题`} checked={selectedSections.includes(Number(section.id))} onChange={event => {
+            setPreflightIssues([])
+            setSelectedSections(current => event.target.checked ? [...current, Number(section.id)] : current.filter(id => id !== Number(section.id)))
+          }} />
+          {selectedSections.includes(Number(section.id)) && section.Entries.map(entry => <div className={unifiedStyles.assignmentEntry} key={entry.id}>
+            <span>{entry.alias || entry.Problem.problemId} · {entry.Problem.title}</span>
+            <FormField label={`${entry.alias || entry.Problem.problemId} 的完成要求`}><Select value={entryCategories[entry.id] || 'REQUIRED'} onChange={event => {
+              const category = event.target.value as 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'
+              setEntryCategories(current => ({ ...current, [entry.id]: category })); setPreflightIssues([])
+            }}><option value="REQUIRED">必做</option><option value="OPTIONAL">选做</option><option value="CHALLENGE">挑战</option></Select></FormField>
+          </div>)}
+        </div>)}
+        <p role="status">已选 {selectedSections.length} 个章节、{selectedEntries.length} 道题；将保留章节和题目顺序。</p>
+        {teamsError && <LoadError compact title="团队暂时无法加载" message={teamsError} onRetry={() => setTeamsReload(current => current + 1)} />}
+        <FormField label="目标团队" required hint={!teamsLoading && !teamsError && teams.length === 0 ? '暂无可管理的团队，请先创建团队或取得团队管理权限。' : undefined}>
+          <Select value={selectedTeamId} disabled={teamsLoading || Boolean(teamsError)} aria-busy={teamsLoading} onChange={e => setSelectedTeamId(e.target.value)} className={unifiedStyles.u64}>
+            <option value="">{teamsLoading ? '正在加载团队…' : '请选择团队'}</option>
             {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
-        </div>
-        <div>
-          <label className={unifiedStyles.u63}>作业标题（留空则使用题单标题）</label>
-          <Input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="可选"
-            className={unifiedStyles.u65} />
-        </div>
+        </FormField>
+        <FormField label="作业标题" hint="留空则使用题单标题">
+          <Input type="text" value={title} onChange={e => setTitle(e.target.value)} />
+        </FormField>
         <div className={unifiedStyles.u66}>
-          <div>
-            <label className={unifiedStyles.u63}>开始时间</label>
-            <Input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)}
-              className={unifiedStyles.u65} />
-          </div>
-          <div>
-            <label className={unifiedStyles.u63}>结束时间</label>
-            <Input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)}
-              className={unifiedStyles.u65} />
-          </div>
+          <FormField label="开始时间" required>
+            <Input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />
+          </FormField>
+          <FormField label="结束时间" required>
+            <Input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} />
+          </FormField>
         </div>
-        <div className={unifiedStyles.u67}>
-          <Button variant="ghost" onClick={onClose} className={unifiedStyles.u68}>取消</Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '创建中...' : '创建并配置'}
-          </Button>
-        </div>
-      </div>
+      </fieldset>
     </FormDialog>
   )
 }
