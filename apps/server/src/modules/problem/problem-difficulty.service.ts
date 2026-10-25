@@ -16,9 +16,18 @@ export class ProblemDifficultyError extends Error {
 }
 function fail(status: number, code: string, message: string): never { throw new ProblemDifficultyError(status, code, message) }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-type ProblemBasis = { id: number; difficulty: string | null; difficultyStatus: string; difficultyRevision: number; difficultyLegacy: string | null; difficultyExternalRatings: Prisma.JsonValue | null; description: string | null; solutionMarkdown: string | null; title: string; timeLimit: number | null; memoryLimit: number | null; judgeConfig: string | null }
+type ProblemBasis = { id: number; difficulty: string | null; difficultyStatus: string; difficultyRevision: number; difficultyLegacy: string | null; difficultyExternalRatings: Prisma.JsonValue | null; description: string | null; solutionMarkdown: string | null; title: string; timeLimit: number | null; memoryLimit: number | null; judgeConfig: string | null;
+  statementType?: string; statementPdfUrl?: string | null; solutionType?: string; solutionPdfUrl?: string | null;
+  ProblemStatement?: Array<{ type: string; format: string; language: string | null; content: string | null; fileUrl: string | null; isVisible: boolean }>
+}
+const basisInclude = { ProblemStatement: { where: { isVisible: true } } } as const
 export function difficultyBasisHash(problem: ProblemBasis) {
-  return digest([problem.id, problem.title, problem.description, problem.solutionMarkdown, problem.timeLimit, problem.memoryLimit, problem.judgeConfig])
+  // 官方版本按内容排序，不把抓取产生的记录编号或顺序当作解题依据。
+  const statements = (problem.ProblemStatement ?? []).filter(item => item.isVisible)
+    .map(item => [item.type, item.format, item.language, item.content, item.fileUrl])
+    .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right), 'en'))
+  return digest([problem.id, problem.title, problem.description, problem.solutionMarkdown, problem.timeLimit, problem.memoryLimit, problem.judgeConfig,
+    problem.statementType ?? null, problem.statementPdfUrl ?? null, problem.solutionType ?? null, problem.solutionPdfUrl ?? null, statements])
 }
 function validLevel(value: string | null) { return ProblemDifficultyLevels.some(item => item.code === value) }
 function snapshot(problem: ProblemBasis) {
@@ -41,8 +50,8 @@ function publicState(problem: ProblemBasis, canEvaluate: boolean, canSuggest: bo
     ...(canEvaluate ? { legacyValue: problem.difficultyLegacy ?? (!validLevel(problem.difficulty) ? problem.difficulty : null), externalRatings: problem.difficultyExternalRatings } : {}),
   }
 }
-async function access(user: JwtPayload, problemId: number) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId } })
+async function access(user: JwtPayload, problemId: number, client: Pick<Prisma.TransactionClient, 'problem'> = prisma) {
+  const problem = await client.problem.findUnique({ where: { id: problemId }, include: basisInclude })
   if (!problem || !canViewProblem(user, problem)) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const canEvaluate = canModifyProblem(user, problem)
   let canSuggest = canEvaluate
@@ -72,9 +81,9 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
   // 权限和题目内容在锁内重查；编辑基准不能被后台刷新替换。
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
-    const context = await access(user, problemId)
+    const context = await access(user, problemId, tx)
     if (!context.canSuggest || (input.action !== 'SUGGEST' && !context.canEvaluate)) fail(403, 'DIFFICULTY_EVALUATOR_REQUIRED', '没有本题难度评定权限')
-    const problem = await tx.problem.findUniqueOrThrow({ where: { id: problemId } })
+    const problem = await tx.problem.findUniqueOrThrow({ where: { id: problemId }, include: basisInclude })
     const requestHash = digest([problemId, user.userId, input])
     const previous = await tx.problemDifficultyEvaluation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (previous) {
@@ -92,7 +101,7 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
     const updated = input.action === 'CALIBRATE' ? problem : await tx.problem.update({ where: { id: problemId }, data: {
       difficulty, difficultyStatus: status, difficultyRevision: { increment: 1 },
       ...(!problem.difficultyLegacy && problem.difficulty && !validLevel(problem.difficulty) ? { difficultyLegacy: problem.difficulty } : {}),
-    } })
+    }, include: basisInclude })
     await tx.problemDifficultyEvaluation.create({ data: {
       problemId, actorUserId: user.userId, actorUsername: actor.username, action: input.action, level: input.level,
       status: input.action === 'SUGGEST' || input.action === 'CALIBRATE' ? 'SUGGESTED' : status,
@@ -102,9 +111,9 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
     return publicState(updated, context.canEvaluate, context.canSuggest)
   })
 }
-async function calibrationSummary() {
-  const rows = await prisma.problemDifficultyEvaluation.findMany({ where: { action: 'CALIBRATE', method: 'MANUAL', standardVersion: difficultyStandardVersion, Problem: { status: 'published', libraryScope: 'platform' } },
-    include: { Problem: true }, orderBy: { id: 'desc' } })
+async function calibrationSummary(client: Pick<Prisma.TransactionClient, 'problemDifficultyEvaluation'> = prisma) {
+  const rows = await client.problemDifficultyEvaluation.findMany({ where: { action: 'CALIBRATE', method: 'MANUAL', standardVersion: difficultyStandardVersion, Problem: { status: 'published', libraryScope: 'platform' } },
+    include: { Problem: { include: basisInclude } }, orderBy: { id: 'desc' } })
   const grouped = new Map<number, typeof rows>()
   for (const row of rows) {
     if ((row.beforeSnapshot as { basisHash?: string }).basisHash !== difficultyBasisHash(row.Problem)) continue
@@ -132,7 +141,7 @@ export async function publishDifficultyStandard(user: JwtPayload, input: { reaso
   return prisma.$transaction(async tx => {
     // 所有正式评定也锁题目，发布期间冻结证据，防止核验与发布之间发生变化。
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE "libraryScope" = 'platform' AND status = 'published' ORDER BY id FOR UPDATE`
-    const progress = await calibrationSummary()
+    const progress = await calibrationSummary(tx)
     if (progress.completed < minimumCalibratedProblems || progress.disputed > 0) fail(409, 'DIFFICULTY_CALIBRATION_INCOMPLETE', '需完成至少50题双人独立校准并解决分歧，不能提前发布标准')
     if (new Set(input.examples.map(item => item.level)).size !== 15) fail(422, 'DIFFICULTY_EXAMPLES_INCOMPLETE', '每一级都需要正例、反例和判定说明')
     for (const example of input.examples) {

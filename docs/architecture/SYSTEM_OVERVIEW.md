@@ -7,6 +7,12 @@ source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma 
 
 # 系统架构
 
+## 本人学习待办聚合
+
+个人主页通过账号私有的 `GET /api/me/learning-tasks` 聚合现有 AssignmentRecipient、AssignmentCorrection 和当前 TrainingSessionParticipant，不新增任务表或第二套学习状态机。聚合只读取本人有效组织授权、实际分配和已发布时间；撤权、停用组织、未确认分组及未启动阶段不进入待办。订正保留原作业题目身份，训练只使用当前已确认分组内的有效题目，不暴露其他组或后续阶段。
+
+每类查询有界读取，最多返回 100 项并明确标记还有更多；前端使用已有待办排序、局部加载和错误组件，不把失败当作空结果。链接必须进入原组织作业或原训练阶段；真正读取、提交时仍由所属领域重新鉴权。个人公开档案不包含此私有聚合。旧 `/api/me/homeworks` 改复用作业列表领域授权，不再把团队成员身份当作已经分配作业的证明。
+
 ## 产品与领域边界
 
 OI Manager 是面向 OI 教学与竞赛训练的一体化管理与评测平台，保持“模块化单体 Server + 独立 Judge Runtime”：

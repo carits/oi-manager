@@ -1,4 +1,4 @@
-import { IdentityContracts, PersonalProfileContracts, type ProfileUserType } from '@oi-manager/contracts'
+import { IdentityContracts, PersonalProfileContracts, PersonalLearningContracts, type ProfileUserType } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
 
 export function getPublicUserProfile(userId: string, userType: ProfileUserType) {
@@ -24,4 +24,8 @@ export interface PersonalHomeDashboard {
 
 export function getPersonalHomeDashboard() {
   return apiClient.query<PersonalHomeDashboard>('/api/me/overview', { accountScoped: true })
+}
+
+export function getPersonalLearningTasks() {
+  return apiClient.queryContract(PersonalLearningContracts.tasks, '/api/me/learning-tasks', { accountScoped: true })
 }

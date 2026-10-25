@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { assertConnectedTestIdentity, isolatedTestTarget } from './helpers/test-database-safety'
 import { beforeAll, afterAll, afterEach } from 'vitest'
 import { prisma } from '../src/prisma'
 
@@ -161,7 +163,7 @@ async function ensurePlatformFixture() {
       id: PLATFORM_PRINCIPAL_USER_ID,
       username: PLATFORM_PRINCIPAL_USERNAME,
       passwordHash: 'placeholder',
-      role: 'teacher',
+      role: 'user',
       status: 'active',
     },
     update: { status: 'active' },
@@ -199,6 +201,7 @@ async function ensurePlatformFixture() {
 
 beforeAll(async () => {
   await prisma.$connect()
+  const target = await verifyIsolatedConnection()
   const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`
     SELECT tablename
     FROM pg_tables
@@ -207,7 +210,7 @@ beforeAll(async () => {
     ORDER BY tablename
   `
   cleanupTableList = tables
-    .map(({ tablename }) => `"${tablename.replaceAll('"', '""')}"`)
+    .map(({ tablename }) => `"${target.identity.schema}"."${tablename.replaceAll('"', '""')}"`)
     .join(', ')
   await ensureMigrationTriggers()
   await ensurePlatformFixture()
@@ -221,6 +224,22 @@ afterEach(async () => {
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${cleanupTableList} RESTART IDENTITY CASCADE`)
   await ensurePlatformFixture()
 })
+
+async function verifyIsolatedConnection() {
+  const target = isolatedTestTarget(process.env, path.resolve(__dirname, '..'))
+  const [actual] = await prisma.$queryRaw<Array<{ database: string; account: string; schema: string }>>`
+    SELECT current_database() AS database, current_user AS account, current_schema() AS schema
+  `
+  assertConnectedTestIdentity(target.identity, actual)
+  const externalReferences = await prisma.$queryRaw<Array<{ count: bigint }>>`
+    SELECT count(*) AS count FROM pg_constraint fk
+    JOIN pg_class parent ON parent.oid = fk.confrelid JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+    JOIN pg_class child ON child.oid = fk.conrelid JOIN pg_namespace cn ON cn.oid = child.relnamespace
+    WHERE fk.contype = 'f' AND pn.nspname = current_schema() AND cn.nspname <> current_schema()
+  `
+  if (Number(externalReferences[0]?.count)) throw new Error('隔离 schema 存在外部表引用，禁止 CASCADE 清理')
+  return target
+}
 
 afterAll(async () => {
   await prisma.$disconnect()

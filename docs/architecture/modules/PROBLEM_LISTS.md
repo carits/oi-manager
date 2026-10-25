@@ -21,3 +21,9 @@ source_of_truth: apps/server/src/modules/problem-list, apps/server/src/modules/p
 - `POST /api/problem-lists/:id/assignment-preflight`：创建作业前只读预检，阻断项逐题返回。
 
 题单添加、复制和转作业不自动创建测试数据，也不静默丢弃失败项。
+
+## 章节生成作业草稿
+
+预检和创建均接受 `sectionIds`（数字章节编号，显式选择时为 1～100 项）及 `entryCategories`（当前范围的条目编号与 `REQUIRED/OPTIONAL/CHALLENGE`，最多 500 项）。未指定范围表示全部章节；未指定分类表示本次作业默认必做。服务器保留原顺序，选择范围总题数不超过 500，重复章节、越界条目和重复题目均返回明确业务错误，不写入半份作业。
+
+题单不存储完成分类；界面让教师在创建草稿前选择，不改写题单或历史作业。预检只读，创建重新检查正式数据。成功仍返回 201 和数字作业编号，之后进入原作业工作台确认名单、计分和发布；选做和挑战沿用既有作业计分策略，不因分类新增而自动得分。

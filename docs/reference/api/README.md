@@ -176,6 +176,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments/:id/publish` | 原子生成名单/进度并冻结作业 |
 | `POST` | `/api/assignments/:id/submit` | 动态取得 Stable Reader 并创建独立作业提交与 JudgeRun |
 | `GET` | `/api/assignments/:id/progress` | 管理者读取服务端成绩矩阵 |
+| `POST` | `/api/assignments/:id/corrections/batch` | 当前页明确名单的原题订正；版本、请求键、目标分及逐项创建/已有回执；非法对象整批回滚 |
+| `POST` | `/api/assignments/:id/consolidation-draft` | 创建所选学生的快照草稿；不复制旧成绩和题目，教师进入工作台选择新题并显式发布 |
 | `POST` | `/api/assignments/:id/progress/:progressId/manual-completion` | 管理者按版本 CAS 和必填原因设置或取消人工完成 |
 | `POST` | `/api/assignments/:id/corrections` | 原子创建订正事实和事件 |
 | `POST` | `/api/assignments/:id/feedback` | 原子创建学生可见或内部反馈 |
@@ -377,6 +379,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/me/contests` | 见对应路由实现 |
 | `GET` | `/api/me/homeworks` | 见对应路由实现 |
 | `GET` | `/api/me/overview` | 见对应路由实现 |
+| `GET` | `/api/me/learning-tasks` | 本人个人上下文私有待办：已发布分配、待订正和当前已确认训练；严格空查询，最多 100 项并标记还有更多，不修改业务数据 |
 | `GET` | `/api/notifications` | 见对应路由实现 |
 | `GET` | `/api/organizations` | 登录用户搜索 `verified` 公开学校及当前关系 |
 | `GET` | `/api/me/organizations` | 当前用户的成员、申请与邀请 |
@@ -756,6 +759,8 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 题目选择使用 `POST /api/problem-selection/readiness`。请求包含 `problemIds`（1 至 100 个数字资源 ID）和 `purpose`（`teaching` 或 `assignment`），响应逐题返回 `ready`、`pending` 或 `not_ready`、原因码、中文提示和检查时间。
 
 组织题单创建作业前调用 `POST /api/problem-lists/:id/assignment-preflight`。存在阻断项时不得创建作业；正式发布还会在事务内复核 Stable 数据身份。
+
+预检与 `POST /api/problem-lists/:id/create-assignment` 共用 `sectionIds` 和 `entryCategories` 范围：章节使用数字编号，条目使用既有独立字符串编号；分类只接受必做、选做、挑战的固定枚举。选定范围最多 500 道题，保持题单原顺序；越界、重复题目和重复分类返回 422。创建额外提交团队与起止时间，成功返回 201、数字 `assignmentId` 和 `DRAFT`，不直接发布。未指定范围表示全部章节；未指定分类默认必做。
 
 ### 题目标签、评价与教学用途
 

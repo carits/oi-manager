@@ -610,3 +610,11 @@
 .teacherType { background: var(--info-light); color: var(--primary-hover); }
 .studentType { background: var(--success-light); color: var(--success); }
 .shareSubmit { width: 72px; }
+
+.assignmentSelection { display: grid; gap: var(--space-4); border: 0; padding: 0; margin: 0; min-width: 0; }
+.assignmentSelection p { color: var(--text-secondary); margin: 0; }
+.assignmentSection { display: grid; gap: var(--space-3); min-width: 0; }
+.assignmentEntry { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: center; overflow-wrap: anywhere; }
+.assignmentSelection .u66 { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .assignmentEntry, .assignmentSelection .u66 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.assignmentIssues { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius-md); color: var(--error); overflow-wrap: anywhere; }

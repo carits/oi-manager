@@ -44,7 +44,7 @@ function transaction() {
 }
 function command(action: JudgeNodeManagementCommand['action'] = 'ENABLE_NEW_HOMES'): JudgeNodeManagementCommand {
   return {
-    judgeId: 'judge-a', actorUserId: 'admin', reason: '管理员确认固定节点操作',
+    judgeId: 'judge-a', actorUserId: '10388', reason: '管理员确认固定节点操作',
     confirmation: { confirmed: true, judgeId: 'judge-a', action }, action,
     ...(action === 'CONFIGURE_CAPACITY' ? { capacity: {
       expectedDataVolumeId: 'volume-a', expectedDataMount: '/data/judge-datasets',
@@ -98,7 +98,7 @@ describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG
     const result = await manage()
     expect(result.policy).toMatchObject({ enabled: true, acceptNewProblems: true })
     expect(audit).toHaveLength(1)
-    expect(audit[0]).toMatchObject({ actorUserId: 'admin', action: 'JUDGE_NODE_ENABLE_NEW_HOMES', targetId: 'judge-a',
+    expect(audit[0]).toMatchObject({ actorUserId: 10388, action: 'JUDGE_NODE_ENABLE_NEW_HOMES', targetId: 'judge-a',
       metadata: { confirmed: true, previous: { enabled: false, acceptNewProblems: false }, approved: { enabled: true, acceptNewProblems: true } } })
     expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE')
   })

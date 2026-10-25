@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, Send } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -24,10 +24,11 @@ import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import styles from './Assignment.module.css'
-import { type Assignment, type AssignmentProblem, assignmentStatusMeta, formatAssignmentTime } from '../model/types'
+import { type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, formatAssignmentTime } from '../model/types'
 import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { StudentPicker } from '@/features/organization-account'
 import { setAssignmentManualCompletion } from '@/features/assignment/api/assignmentApi'
+import { AssignmentRemediationActions } from './AssignmentRemediationActions'
 import type {
   AssignmentProgressCell as ContractProgressCell,
   AssignmentProgressData as ContractProgressData,
@@ -93,14 +94,14 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   const [solutionReleasePolicy, setSolutionReleasePolicy] = useState(assignment.solutionReleasePolicy)
   const [problemDraft, setProblemDraft] = useState(assignment.Problems)
   const [problemEditorBlocked, setProblemEditorBlocked] = useState(false)
-  const [rosterDraft, setRosterDraft] = useState(() => new Set(assignment.Recipients.map(item => item.userId)))
+  const [rosterDraft, setRosterDraft] = useState(() => new Set(assignmentRosterUserIds(assignment.Recipients)))
   const [validation, setValidation] = useState<ValidationResult | null>(null)
   const [confirmPublish, setConfirmPublish] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
   useEffect(() => {
     setProblemDraft(assignment.Problems)
-    setRosterDraft(new Set(assignment.Recipients.map(item => item.userId)))
+    setRosterDraft(new Set(assignmentRosterUserIds(assignment.Recipients)))
   // Reset local drafts only when navigating to another assignment. Step saves
   // update the corresponding draft explicitly so unrelated saves cannot erase it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,7 +139,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   }
   const saveRoster = async () => {
     const saved = await mutate(`/api/assignments/${assignment.id}/roster`, 'PUT', { expectedRevision: assignment.statusRevision, userIds: [...rosterDraft] }, 'roster')
-    if (saved) setRosterDraft(new Set(saved.Recipients.map(item => item.userId)))
+    if (saved) setRosterDraft(new Set(assignmentRosterUserIds(saved.Recipients)))
     return saved
   }
 
@@ -163,7 +164,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     || correctionPolicy !== assignment.correctionPolicy
     || solutionReleasePolicy !== assignment.solutionReleasePolicy
   const problemsDirty = JSON.stringify(problemRows(problemDraft)) !== JSON.stringify(problemRows(assignment.Problems))
-  const savedRoster = new Set(assignment.Recipients.map(item => item.userId))
+  const savedRoster = new Set(assignmentRosterUserIds(assignment.Recipients))
   const rosterDirty = rosterMode === 'SNAPSHOT' && (rosterDraft.size !== savedRoster.size || [...rosterDraft].some(userId => !savedRoster.has(userId)))
   const hasUnsavedChanges = basicsDirty || problemsDirty || rosterDirty
   const unsavedRevision = JSON.stringify([basicPayload(), problemRows(problemDraft), [...rosterDraft].sort()])
@@ -236,7 +237,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     setSaving('validate')
     const result = await apiClient.post<ValidationResult>(`/api/assignments/${assignment.id}/validate`)
     setSaving(null)
-    if (!result.success || !result.data) return console.error('Assignment publish check response:', result); toast.error('发布检查失败')
+    if (!result.success || !result.data) return toast.error('发布检查失败，请重试')
     setValidation(result.data)
     result.data.valid ? toast.success('发布检查通过') : toast.warning('请先修复发布检查中的问题')
   }
@@ -248,7 +249,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     const result = await apiClient.post<Assignment>(`/api/assignments/${assignment.id}/publish`, { expectedRevision: assignment.statusRevision })
     setSaving(null)
     setConfirmPublish(false)
-    if (!result.success || !result.data) return console.error('Assignment publish response:', result); toast.error('发布失败')
+    if (!result.success || !result.data) return toast.error('发布失败，请刷新后重试')
     onChange(result.data)
     toast.success('作业已发布，题目和学生名单已经固定')
   }
@@ -355,7 +356,17 @@ const correctionLabel: Record<string, string> = { NONE: '无需订正', NEEDS_CO
 function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: Assignment; workspace: AssignmentWorkspacePayload; onSubmitted: () => void }) {
   const { user } = useAuth()
   const toast = useToast()
-  const [selected, setSelected] = useState<AssignmentProblem | null>(null)
+  const searchParams = useSearchParams()
+  const requestedProblem = searchParams.get('problem')
+  const [selected, setSelected] = useState<AssignmentProblem | null>(() =>
+    assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
+  const navigationKey = assignment.id + ':' + (requestedProblem || '')
+  const appliedProblemRequest = useRef(navigationKey)
+  useEffect(() => {
+    if (appliedProblemRequest.current === navigationKey) return
+    appliedProblemRequest.current = navigationKey
+    setSelected(assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
+  }, [assignment.Problems, navigationKey, requestedProblem])
   const [language, setLanguage] = useState('cpp17')
   const [code, setCode] = useState('')
   const [inputFilename, setInputFilename] = useState('')
@@ -463,13 +474,19 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
   const [problemFilter, setProblemFilter] = useState('')
   const [page, setPage] = useState(1)
   const matrixUrl = `/api/assignments/${assignment.id}/progress?page=${page}&pageSize=40&q=${encodeURIComponent(query)}&problemId=${encodeURIComponent(problemFilter)}&state=${encodeURIComponent(stateFilter)}`
-  const matrix = useResource<ProgressPayload>(matrixUrl, { sessionKey, isEmpty: () => false })
-  const displayed = matrix.data || progress
+  const matrix = useResource<ProgressPayload>(matrixUrl, { sessionKey, isEmpty: () => false, keepPreviousData: false })
+  const displayed = matrix.data
+  const selectionKey = `${assignment.id}:${assignment.statusRevision}:${matrixUrl}`
+  const [selection, setSelection] = useState<{ key: string; ids: number[] }>({ key: '', ids: [] })
+  useEffect(() => { setSelection({ key: selectionKey, ids: [] }) }, [selectionKey])
+  const selectedIds = selection.key === selectionKey ? selection.ids : []
+  const matrixUnavailable = matrix.isLoading || matrix.isValidating || Boolean(matrix.error)
+  const select = (ids: number[]) => setSelection({ key: selectionKey, ids })
   const transition = async (action: string) => {
     setTransitioning(true)
     const result = await apiClient.post<Assignment>(`/api/assignments/${assignment.id}/${action}`, { expectedRevision: assignment.statusRevision })
     setTransitioning(false)
-    if (!result.success || !result.data) return console.error('Assignment status response:', result); toast.error('状态更新失败')
+    if (!result.success || !result.data) return toast.error('状态更新失败，请重试')
     onChange(result.data); toast.success('作业状态已更新')
   }
   const nextAction = assignment.status === 'OPEN' || assignment.status === 'OVERDUE'
@@ -535,13 +552,18 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
     <Section title="作业控制" description="在这里推进作业状态；所有操作都会保留记录。" actions={nextAction ? <Button loading={transitioning} onClick={() => void transition(nextAction.action)}>{nextAction.label}</Button> : undefined}><p className={styles.muted}>当前状态：{assignmentStatusMeta[assignment.status].label}。题目和学生名单已经固定。</p></Section>
     <Section title="批改矩阵" description="按学生和题目直接定位未开始、低于目标、迟交、待订正与待人工确认。">
       <div className={styles.matrixToolbar}><Input aria-label="搜索用户名" placeholder="搜索用户名" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /><Select aria-label="筛选题目" value={problemFilter} onChange={event => { setProblemFilter(event.target.value); setPage(1) }}><option value="">全部题目</option>{assignment.Problems.map(problem => <option key={problem.id} value={problem.id}>{problem.Problem.problemId}</option>)}</Select><Select aria-label="筛选进度状态" value={stateFilter} onChange={event => { setStateFilter(event.target.value); setPage(1) }}>{stateOptions.map(([value, label]) => <option key={value} value={value}>{label}{value && displayed?.statusCounts?.[value] !== undefined ? `（${displayed.statusCounts[value]}）` : ''}</option>)}</Select></div>
+      <AsyncRegion state={matrix.state} onRetry={() => void matrix.retry()}>{() => <>
+      <Checkbox label="选择本页学生" checked={Boolean(displayed?.recipients.length && displayed.recipients.every(row => selectedIds.includes(row.id)))} disabled={matrixUnavailable || !displayed?.recipients.length} onChange={event => select(event.target.checked ? (displayed?.recipients.map(row => row.id) || []) : [])} />
+      <AssignmentRemediationActions key={selectionKey} assignment={assignment} recipientIds={selectedIds} disabled={matrixUnavailable} onComplete={() => { select([]); onRefresh(); void matrix.retry() }} />
       <div className={styles.matrixScroll}><Table data={displayed?.recipients || []} rowKey={recipient => String(recipient.id)} caption="学生题目批改矩阵" columns={[
+        { key: 'selection', label: '选择', render: recipient => <Checkbox label={`选择 ${recipient.user.username}`} checked={selectedIds.includes(recipient.id)} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? [...selectedIds, recipient.id] : selectedIds.filter(id => id !== recipient.id))} /> },
         { key: 'user.username', label: '学生', width: '160px', className: styles.matrixSticky, render: recipient => <strong>{recipient.user.username}</strong> },
         ...matrixProblems.map(problem => ({ key: String(problem.id), label: `${problem.Problem.problemId} · ${problem.targetScore}/${problem.maxScore}`, render: (recipient: ProgressRecipient) => { const cell: ProgressItem = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === Number(problem.id)) || { assignmentProblemId: Number(problem.id), learningStatus: 'NOT_STARTED', timelinessStatus: 'ON_TIME', correctionStatus: 'NONE', attemptCount: 0, manualCompletionVersion: 0, states: [] }; return <Button variant="ghost" className={styles.matrixCell} onClick={() => openCell(recipient, cell)}><strong>{statusText(cell, problem)}</strong><span>{cell.timelinessStatus === 'LATE' ? '迟交' : ''}{['NEEDS_CORRECTION', 'CORRECTING'].includes(cell.correctionStatus) ? ' · 待订正' : cell.correctionStatus === 'CORRECTED' ? ' · 已订正' : ''}{cell.states?.includes('MANUAL_PENDING') ? ' · 待确认' : ''}</span></Button> } })),
         { key: 'score', label: '汇总', render: recipient => <><strong>{recipient.score} 分</strong><small>{recipient.completedProblems}/{assignment.Problems.length} 完成 · {recipient.lateProblems} 迟交 · {recipient.correctionProblems} 待订正</small></> },
       ]} /></div>
       {!displayed?.recipients.length && <p className={styles.muted}>当前筛选下没有学生进度。</p>}
       {displayed?.pagination && <Pagination currentPage={displayed.pagination.page} totalPages={displayed.pagination.totalPages} total={displayed.pagination.total} pageSize={displayed.pagination.pageSize} onPageChange={setPage} showQuickJumper={false} />}
+      </>}</AsyncRegion>
     </Section>
     <DetailDialog isOpen={Boolean(reviewing && reviewingCell)} onClose={closeCell} title={reviewing && reviewingCell ? `批改 · ${reviewing.user.username} · ${assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)?.Problem.problemId || '题目'}` : '批改详情'} description="提交、成绩、订正和人工完成均来自服务端评测事实。" size="lg" footer={<><Button variant="secondary" onClick={closeCell}>关闭</Button><Button onClick={() => { setReviewKind('feedback'); setReviewContent('') }}>添加批改动作</Button></>}>
       {reviewingCell && <div className={styles.cellDetail}><div><span>主状态</span><strong>{statusText(reviewingCell, assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)!)}</strong></div><div><span>提交次数</span><strong>{reviewingCell.attemptCount || 0}</strong></div><div><span>最好成绩</span><strong>{reviewingCell.bestScore ?? '—'}</strong></div><div><span>最终成绩</span><strong>{reviewingCell.finalScore ?? '—'}</strong></div><div><span>时间状态</span><strong>{reviewingCell.timelinessStatus === 'LATE' ? '迟交' : '按时'}</strong></div><div><span>订正状态</span><strong>{correctionLabel[reviewingCell.correctionStatus] || '订正状态待确认'}</strong></div></div>}
@@ -579,7 +601,7 @@ export function AssignmentWorkspace() {
     const result = await apiClient.post<Assignment>(`/api/assignments/${assignment.id}/cancel`, { expectedRevision: assignment.statusRevision })
     setCancelling(false)
     setConfirmCancel(false)
-    if (!result.success || !result.data) return console.error('Assignment cancellation response:', result); toast.error('取消作业失败')
+    if (!result.success || !result.data) return toast.error('取消作业失败，请重试')
     setLocal(result.data)
     toast.success('作业已取消')
   }

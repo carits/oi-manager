@@ -7,11 +7,11 @@ import { PersonalHomePage } from './PersonalHomePage'
 import { ProfileGrowth } from './ProfileGrowth'
 import { personalHomeHref, personalContestState, profileActivityDays, ratingTrackLabel } from '../model/personalHome'
 
-const fixture = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, dashboard: {} as Record<string, unknown> }))
+const fixture = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, dashboard: {} as Record<string, unknown>, learning: {} as Record<string, unknown> }))
 vi.mock('next/link', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/features/auth', () => ({ useAuth: () => ({ user: { userId: 319, username: 'learner' }, sessionKey: 'user:personal:user:319' }) }))
-vi.mock('swr', () => ({ default: (key: string[]) => key[0] === 'personal-home-profile' ? fixture.profile : fixture.dashboard }))
+vi.mock('swr', () => ({ default: (key: string[]) => key[0] === 'personal-home-profile' ? fixture.profile : key[0] === 'personal-home-learning' ? fixture.learning : fixture.dashboard }))
 
 function overview(): PersonalProfileOverview {
   return {
@@ -26,9 +26,29 @@ function overview(): PersonalProfileOverview {
 beforeEach(() => {
   fixture.profile = { data: overview(), isValidating: false, mutate: vi.fn() }
   fixture.dashboard = { data: { contests: [], invitations: [] }, isValidating: false, mutate: vi.fn() }
+  fixture.learning = { data: { items: [], hasMore: false, checkedAt: '2026-10-25T05:00:00Z' }, isValidating: false, mutate: vi.fn() }
 })
 
 describe('个人首页与个人档案统一', () => {
+  it('待办进入原组织作业和指定题目，不进入个人练习', () => {
+    fixture.learning = { data: { items: [{ id: 'correction:9', kind: 'correction', resourceId: 12,
+      title: '原作业订正', organizationId: 42, organizationName: '测试组织', problemId: 19,
+      problemCount: 1, status: 'REVIEWING', actionAt: null, dueAt: null }], hasMore: false }, mutate: vi.fn() }
+    const html = renderToString(<PersonalHomePage />)
+    expect(html).toContain('接下来要做')
+    expect(html).toContain('href="/org/42/homeworks/12?problem=19"')
+    expect(html).toContain('继续订正')
+    expect(html).toContain('测试组织 · 待订正')
+    expect(html.indexOf('personal-learning-heading')).toBeLessThan(html.indexOf('personal-submissions-heading'))
+  })
+  it('待办失败保留其他区域，不误报没有任务', () => {
+    fixture.learning = { error: new ApiError({ status: 503, kind: 'http', userMessage: '服务暂时不可用，请稍后重试。' }), mutate: vi.fn() }
+    const html = renderToString(<PersonalHomePage />)
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('比赛安排')
+    expect(html).toContain('洛谷')
+    expect(html).not.toContain('暂无待处理的学习任务')
+  })
   it('本人入口唯一，管理员仍使用账号档案，不进入个人工作区', () => {
     expect(personalHomeHref(319, false)).toBe('/personal')
     expect(personalHomeHref(1, true)).toBe('/profile/user/1')

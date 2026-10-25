@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-25T10:31:04.885Z",
+  "generatedAt": "2026-10-25T16:14:17.526Z",
   "scope": "apps/web/src",
-  "fileCount": 787,
-  "findingCount": 140,
+  "fileCount": 802,
+  "findingCount": 141,
   "findings": [
     {
       "kind": "page-width",
@@ -486,6 +486,16 @@
     },
     {
       "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemDifficultyFilters.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemDifficultyPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/ProblemForm.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
@@ -533,11 +543,6 @@
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/ProblemTagPanel.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "hardcoded-color",
-      "file": "apps/web/src/features/problem/ui/ProblemTagPanel.module.css",
-      "message": "样式含硬编码颜色，优先使用设计令牌"
     },
     {
       "kind": "page-width",

@@ -25,7 +25,7 @@ describe('Judge program template API', () => {
       .set('Cookie', `oi_session=${token}`)
 
     expect(response.status).toBe(200)
-    expect(response.body.data.templates).toHaveLength(8)
+    expect(response.body.data.templates).toHaveLength(12)
     for (const template of response.body.data.templates) {
       expect(template.fixtureCount).toBeGreaterThan(0)
       expect(template.learningNoteCount).toBeGreaterThan(0)
@@ -36,7 +36,7 @@ describe('Judge program template API', () => {
     }
 
     const generators = response.body.data.templates.filter((item: { kind: string }) => item.kind === 'generator')
-    expect(generators).toHaveLength(2)
+    expect(generators).toHaveLength(3)
     expect(generators.every((item: { profileCount: number; hasProtocolConfig: boolean }) => item.profileCount === 2 && item.hasProtocolConfig)).toBe(true)
   })
 

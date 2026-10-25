@@ -101,7 +101,37 @@ export const CreateAssignmentBodySchema = z.object({
 })
 export type CreateAssignmentBody = z.infer<typeof CreateAssignmentBodySchema>
 
+const AssignmentRemediationSelectionSchema = z.object({
+  recipientIds: z.array(z.number().int().positive()).min(1).max(100).refine(ids => new Set(ids).size === ids.length, '不能重复选择学生'),
+  expectedRevision: z.number().int().nonnegative(),
+  requestKey: z.uuid(),
+})
+export const AssignmentBatchCorrectionBodySchema = AssignmentRemediationSelectionSchema.extend({
+  assignmentProblemId: z.number().int().positive(),
+  requiredScore: z.number().int().min(0).max(1000),
+  reason: z.string().trim().min(1).max(2000),
+  dueAt: z.iso.datetime().nullable().optional(),
+}).strict()
+export const AssignmentConsolidationBodySchema = AssignmentRemediationSelectionSchema.extend({
+  title: z.string().trim().min(1).max(200),
+  openAt: z.iso.datetime(),
+  dueAt: z.iso.datetime(),
+  closeAt: z.iso.datetime(),
+}).strict()
+export type AssignmentBatchCorrectionBody = z.infer<typeof AssignmentBatchCorrectionBodySchema>
+export type AssignmentConsolidationBody = z.infer<typeof AssignmentConsolidationBodySchema>
+
 export const AssignmentContracts = {
+  batchCorrection: defineApiEndpoint({
+    key: 'assignment.batch-correction', method: 'POST', scope: 'organization',
+    body: AssignmentBatchCorrectionBodySchema,
+    data: z.object({ items: z.array(z.object({ recipientId: z.number().int().positive(), status: z.enum(['created', 'already_exists']) })) }),
+  }),
+  consolidation: defineApiEndpoint({
+    key: 'assignment.consolidation', method: 'POST', scope: 'organization',
+    body: AssignmentConsolidationBodySchema,
+    data: z.object({ assignmentId: z.number().int().positive(), status: z.literal('DRAFT'), recipientCount: z.number().int().positive() }),
+  }),
   create: defineApiEndpoint({
     key: 'assignment.create',
     method: 'POST',

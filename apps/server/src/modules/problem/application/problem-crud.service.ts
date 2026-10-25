@@ -640,7 +640,8 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
         || body?.statements !== undefined) {
         await invalidateAutomaticProblemTags(tx, existing.id, user.userId)
       }
-      return updated
+      // 官方题面写入的数据库守卫可能使难度转为需复核；响应不能返回写入前的状态。
+      return tx.problem.findUniqueOrThrow({ where: { id: updated.id } })
     })
   } catch (error: any) {
     if (error?.code === 'P2002') fail(409, 'PROBLEM_EXISTS', '当前题库已存在相同平台题号')

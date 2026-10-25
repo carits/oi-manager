@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { matchesPage, routeFromPage } from './lib/web-navigation-routes.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const appRoot = path.join(root, 'apps/web/src/app')
@@ -20,19 +21,6 @@ async function walk(directory) {
   return files.flat()
 }
 
-function routeFromPage(file) {
-  const relative = path.relative(appRoot, path.dirname(file)).split(path.sep)
-  const segments = relative.filter(segment => !segment.startsWith('(') && !segment.startsWith('@'))
-  return `/${segments.map(segment => segment.startsWith('[') ? ':dynamic' : segment).filter(Boolean).join('/')}`.replace(/\/$/, '') || '/'
-}
-
-function matchesPage(pathname, routes) {
-  return routes.some(route => {
-    const pattern = `^${route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(':dynamic', '[^/]+')}$`
-    return new RegExp(pattern).test(pathname)
-  })
-}
-
 function classify(pathname, routes) {
   if (/\/(undefined|null)(?:\/|$)/.test(pathname)) return '缺少动态标识'
   if (prohibitedPaths.has(pathname)) return '不存在的详情父路径'
@@ -42,7 +30,7 @@ function classify(pathname, routes) {
 
 const sourceFiles = (await walk(sourceRoot)).filter(file => /\.(ts|tsx)$/.test(file))
 const pageFiles = (await walk(appRoot)).filter(file => file.endsWith('/page.tsx') || file.endsWith('\\page.tsx'))
-const routes = pageFiles.map(routeFromPage)
+const routes = pageFiles.map(file => routeFromPage(file, appRoot))
 const findings = []
 
 for (const file of sourceFiles) {

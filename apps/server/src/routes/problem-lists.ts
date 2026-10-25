@@ -239,8 +239,8 @@ problemListsRouter.delete('/:id/shares/:shareId', authenticate, problemListEndpo
  * 创建作业前只读检查题单中的 Stable 数据就绪状态
  */
 problemListsRouter.post('/:id/assignment-preflight', authenticate, problemListEndpoint('检查题单作业可用性失败', async (req, res) => {
-  parseContractBody(ProblemListContracts.assignmentPreflight, req.body || {})
-  sendContractData(res, ProblemListContracts.assignmentPreflight, await preflightAssignmentFromProblemList(req.user!, Number(req.params.id)))
+  const input = parseContractBody(ProblemListContracts.assignmentPreflight, req.body || {})
+  sendContractData(res, ProblemListContracts.assignmentPreflight, await preflightAssignmentFromProblemList(req.user!, Number(req.params.id), input))
 }))
 
 /**
@@ -248,5 +248,6 @@ problemListsRouter.post('/:id/assignment-preflight', authenticate, problemListEn
  * 从题单创建独立作业草稿（平铺条目；提交时动态使用 Stable）
  */
 problemListsRouter.post('/:id/create-assignment', authenticate, problemListEndpoint('创建作业草稿失败', async (req, res) => {
-  res.status(201).json({ success: true, data: await createAssignmentFromProblemList(req.user!, Number(req.params.id), req.body) })
+  const input = parseContractBody(ProblemListContracts.createAssignment, req.body)
+  sendContractData(res, ProblemListContracts.createAssignment, await createAssignmentFromProblemList(req.user!, Number(req.params.id), input), 201)
 }))

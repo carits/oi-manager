@@ -1,3 +1,5 @@
+import { ProblemListAssignmentCreateInputSchema, ProblemListAssignmentSelectionSchema } from '@oi-manager/contracts'
+import { selectAssignmentEntries } from './problem-list-assignment-selection'
 import { getResourceScope, isPersonalContext } from '../../../middleware/auth'
 import { prisma } from '../../../prisma'
 import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
@@ -13,11 +15,14 @@ function fail(statusCode: number, message: string, code?: string, data?: unknown
 }
 
 export async function createAssignmentFromProblemList(user: AuthUser, problemListId: number, body: any) {
-  if (isPersonalContext(user)) fail(403, '个人工作区不能发布校园作业', 'WORKSPACE_MODE_REQUIRED')
+  if (isPersonalContext(user)) fail(403, '请进入组织工作区创建作业', 'WORKSPACE_MODE_REQUIRED')
+  const parsed = ProblemListAssignmentCreateInputSchema.safeParse(body)
+  if (!parsed.success) fail(422, '作业草稿配置无效，请检查团队、时间和章节选择')
+  const input = parsed.data
 
-  const teamId = typeof body.teamId === 'string' ? Number(body.teamId) : Number(body.teamId)
-  const startTime = typeof body.startTime === 'string' ? body.startTime : ''
-  const endTime = typeof body.endTime === 'string' ? body.endTime : ''
+  const teamId = input.teamId
+  const startTime = input.startTime
+  const endTime = input.endTime
   if (!teamId) fail(400, '必须选择团队')
   if (!startTime || !endTime) fail(400, '必须设置开始和结束时间')
   const start = new Date(startTime)
@@ -62,8 +67,8 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   if (!problemList
     || problemList.scope !== 'campus'
     || problemList.organizationId !== organizationId) fail(404, '题单不存在')
-  const entries = problemList.ProblemListSection.flatMap(section => section.ProblemListEntry)
-  if (entries.length === 0) fail(400, '题单中没有题目，无法发布')
+  const entries = selectAssignmentEntries(problemList.ProblemListSection, input)
+  if (!entries.length) fail(422, '所选章节没有题目，请选择其他章节')
 
   for (const entry of entries) {
     const readiness = await getLocalJudgeReadiness(entry.problemId)
@@ -76,8 +81,8 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
     where: { problemId: { in: entries.map(entry => entry.problemId) }, slot: 'STABLE' },
   })
   const stableByProblem = new Map(stableSlots.map(slot => [slot.problemId, slot]))
-  const homeworkTitle = typeof body.title === 'string' && body.title.trim()
-    ? body.title.trim()
+  const homeworkTitle = input.title
+    ? input.title
     : `${problemList.title} - 作业`
   const result = await prisma.$transaction(async tx => {
     const assignment = await tx.assignment.create({
@@ -105,8 +110,8 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
         assignmentId: assignment.id,
         problemId: entry.problemId,
         orderIndex: index,
-        category: 'REQUIRED' as const,
-        required: true,
+        category: entry.category,
+        required: entry.category === 'REQUIRED',
         maxScore: 100,
         judgeMaxScore: judgeMaxScoreFromSnapshot(stable.judgeConfig, stable.mode),
         targetScore: 100,
@@ -117,7 +122,9 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
         stableFencingToken: stable.fencingToken,
         stableGraphHash: stable.graphHash,
         stableManifestHash: stable.datasetManifestHash,
-        settings: { sourceProblemListId: problemList.id, sourceProblemListEntryId: entry.id, alias: entry.alias },
+        settings: { sourceProblemListId: problemList.id, sourceProblemListEntryId: entry.id,
+          sourceProblemListSectionId: entry.sourceSectionId, sourceProblemListSectionTitle: entry.sourceSectionTitle,
+          alias: entry.alias, notes: entry.notes },
       }
     })
     await tx.assignmentProblem.createMany({ data: problemsData })
@@ -127,7 +134,8 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
         seq: 1,
         type: 'assignment.created_from_problem_list',
         actorUserId: String(user.userId),
-        payload: { problemListId: problemList.id, teamId, problemCount: problemsData.length },
+        payload: { problemListId: problemList.id, teamId, problemCount: problemsData.length,
+          sectionIds: [...new Set(entries.map(entry => entry.sourceSectionId))] },
       },
     })
     return { assignmentId: assignment.id, problemCount: problemsData.length, status: assignment.status }
@@ -136,8 +144,10 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   return { ...result, title: homeworkTitle }
 }
 
-export async function preflightAssignmentFromProblemList(user: AuthUser, problemListId: number) {
-  if (isPersonalContext(user)) fail(403, '个人工作区不能发布校园作业', 'WORKSPACE_MODE_REQUIRED')
+export async function preflightAssignmentFromProblemList(user: AuthUser, problemListId: number, body: unknown = {}) {
+  if (isPersonalContext(user)) fail(403, '请进入组织工作区创建作业', 'WORKSPACE_MODE_REQUIRED')
+  const parsed = ProblemListAssignmentSelectionSchema.safeParse(body)
+  if (!parsed.success) fail(422, '章节选择或题目分类无效，请重新选择')
   const permission = await getProblemListPermission(problemListId, user)
   if (!permission || permission === 'view') fail(403, '需要编辑权限才能发布作业')
   const problemList = await prisma.problemList.findUnique({
@@ -149,7 +159,7 @@ export async function preflightAssignmentFromProblemList(user: AuthUser, problem
     },
   })
   if (!problemList || problemList.scope !== 'campus' || problemList.organizationId !== user.organizationId) fail(404, '题单不存在')
-  const entries = problemList.ProblemListSection.flatMap(section => section.ProblemListEntry)
+  const entries = selectAssignmentEntries(problemList.ProblemListSection, parsed.data)
   const items = []
   for (const entry of entries) {
     const readiness = await getLocalJudgeReadiness(entry.problemId)

@@ -24,6 +24,20 @@ describe('统一难度契约与评定', () => {
     expect(formatProblemDifficulty('D14')).toBe('D14 · NOI+/CTS')
     expect(formatProblemDifficulty('简单')).toBe('待评定')
   })
+  it('摘要覆盖格式、PDF和有效官方版本，不依赖记录顺序或无效私有内容', () => {
+    const statement = { type: 'statement', format: 'markdown', language: 'zh', content: '求整数之和', fileUrl: null, isVisible: true }
+    const solution = { ...statement, type: 'solution', content: '直接相加' }
+    const problem = { ...base(), statementType: 'markdown', statementPdfUrl: null, solutionType: 'markdown', solutionPdfUrl: null, ProblemStatement: [statement, solution] }
+    const hash = difficultyBasisHash(problem)
+    expect(difficultyBasisHash({ ...problem, ProblemStatement: [solution, statement] })).toBe(hash)
+    expect(difficultyBasisHash({ ...problem, ProblemStatement: [...problem.ProblemStatement, { ...statement, language: 'en', isVisible: false }] })).toBe(hash)
+    for (const changes of [
+      { statementType: 'pdf', statementPdfUrl: '/api/files/1/download' },
+      { solutionPdfUrl: '/api/files/2/download' },
+      { ProblemStatement: [{ ...statement, content: '范围变更' }, solution] },
+      { ProblemStatement: [statement, { ...solution, fileUrl: '/api/files/3/download', format: 'pdf' }] },
+    ]) expect(difficultyBasisHash({ ...problem, ...changes })).not.toBe(hash)
+  })
   it('拒绝越界、缺证据、伪造操作者与自动确认', () => {
     for (const changes of [{ level: 'D15' }, { level: null }, { evidence: {} }, { method: 'AI' }, { method: 'RULE' }, { actorUserId: 7 }, { evidence: { ...evidence, simplerAlternativeChecked: false } }]) expect(ProblemDifficultyInputSchema.safeParse(input(changes)).success).toBe(false)
     expect(ProblemDifficultyInputSchema.safeParse(input({ action: 'SUGGEST', method: 'AI' })).success).toBe(true)

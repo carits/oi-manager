@@ -13,9 +13,13 @@ source_of_truth: Vitest configs, apps/server/tests, package scripts
 
 ## Server 数据库隔离
 
-Server 测试使用 PostgreSQL 的 `test` schema，并保持串行执行。每个测试结束后，测试框架执行一次多表
+Server 数据库测试使用专用 PostgreSQL 测试库内的 `test` schema，并保持串行执行。每个测试结束后，测试框架执行一次多表
 `TRUNCATE ... RESTART IDENTITY CASCADE`，然后重新创建平台 fixture。不要恢复逐表清理的旧循环：它会沿外键图遍历 66 次，
-每个测试额外增加约 4.5 秒，即使是纯单元测试也会受影响。`TEST_DATABASE_URL` 绝不能指向生产 `public` schema。
+每个测试额外增加约 4.5 秒，即使是纯单元测试也会受影响。禁止连接生产或共享库，即使 URL 带 `schema=test` 也不允许。
+
+通用 setup 不再提供数据库默认连接。必须同时显式设置 `TEST_DATABASE_URL` 与独立核对的 `TEST_DATABASE_IDENTITY`（包含 host、port、database、account、schema 的 JSON）。仅允许 loopback、以 `oi_manager_test/quality/ci/integration` 开头的专用库及 test/e2e schema；连接后再次读取实际库、账号和 schema，存在外部 schema 外键引用时拒绝 CASCADE 清理。文件目录固定在当前工作树 `apps/server/test-results/integration/<库>/<schema>/`，不能借用正式 TESTDATA_DIR 或 STORAGE_ROOT。
+
+`authorization-boundary.test.ts` 只保留不读写数据库的边界断言；真实规范岗位回归移至 `authorization-normalized-db.test.ts` 并保留全部原断言。纯测试入口为 `vitest.pure.config.ts`，不得为运行纯测试导入通用清库 setup。
 
 # 单元与集成测试
 
@@ -24,7 +28,7 @@ Server 测试使用 PostgreSQL 的 `test` schema，并保持串行执行。每�
 Server 测试使用 PostgreSQL：
 
 ```text
-postgresql://oi:oi_password@localhost:5432/oi_manager?schema=test
+postgresql://<测试账号>:<测试凭据>@127.0.0.1:5432/oi_manager_test_local?schema=test
 ```
 
 `apps/server/tests/setup-env.ts` 必须在 Prisma 单例导入前设置 `DATABASE_URL`。测试不
@@ -77,6 +81,8 @@ pnpm --filter server exec vitest run tests/security-boundaries.test.ts
 - OI/IOI/ACM 动态排名必须只从已完成 JudgeRun 重算；暂停不累计 Session/Round 时间，整场与本轮延时分别生效。
 
 全页面和业务闭环由[UI E2E](UI_E2E.md)覆盖。
+
+导航静态巡检的路径匹配回归使用 `node --test scripts/lib/web-navigation-routes.test.mjs`。连续动态段、必需捕获段和可选捕获段分别校验；不得把真实组织详情路径误报为缺失，也不得以忽略测试文件或路径白名单掩盖错误链接。静态匹配不能代替模块路由权限及浏览器实际点击。
 
 ## 组织注册与账号安全测试矩阵
 

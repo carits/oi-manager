@@ -28,11 +28,13 @@ describe('AppShell server first frame', () => {
     expect(html).toContain('data-navigation-mode="pending"')
     expect(html).toMatch(new RegExp(`<aside[^>]*aria-hidden="${expanded ? 'false' : 'true'}"`))
   })
-  it('keeps one brand in the header and makes workspace switching the first sidebar control', () => {
+  it('组织首帧只显示当前组织品牌，工作区切换仍是侧栏首个控件', () => {
     const html = renderToString(<AppShell><p>Content</p></AppShell>)
     const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] || ''
     const aside = html.match(/<aside\b[\s\S]*?<\/aside>/)?.[0] || ''
-    expect(html.match(/alt="Carits 平台"/g)).toHaveLength(1)
+    expect(header).toContain('data-brand-scope="organization"')
+    expect(header).toContain('School A')
+    expect(html).not.toContain('alt="Carits 平台"')
     expect(html.match(/data-workspace-trigger/g)).toHaveLength(1)
     expect(header).not.toContain('data-workspace-trigger')
     expect(aside.indexOf('data-workspace-trigger')).toBeGreaterThan(-1)

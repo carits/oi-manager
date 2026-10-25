@@ -193,7 +193,7 @@ export function ProfileEditor() {
           ['submissions', '提交记录'],
         ] as const).map(([key, label]) => (
           <label key={key} className={unifiedStyles.privacyItem}>
-            <input type="checkbox" checked={privacy[key]} onChange={event => setPrivacy(prev => ({ ...prev, [key]: event.target.checked }))} />
+            <Input type="checkbox" checked={privacy[key]} onChange={event => setPrivacy(prev => ({ ...prev, [key]: event.target.checked }))} />
             <span>{label}</span>
           </label>
         ))}

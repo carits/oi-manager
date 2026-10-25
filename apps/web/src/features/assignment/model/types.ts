@@ -73,6 +73,11 @@ export interface AssignmentListPayload {
   statusCounts?: Partial<Record<AssignmentStatus, number>>
 }
 
+/** 选择器选项采用文本值；初始、保存回显和脏检查必须共用这一边界。 */
+export function assignmentRosterUserIds(recipients: ReadonlyArray<{ userId: string | number }>) {
+  return recipients.map(item => String(item.userId))
+}
+
 export const assignmentStatusMeta: Record<AssignmentStatus, { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' | 'error' }> = {
   DRAFT: { label: '草稿', variant: 'neutral' },
   SCHEDULED: { label: '待开放', variant: 'info' },

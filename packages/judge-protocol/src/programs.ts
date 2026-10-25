@@ -276,7 +276,7 @@ const ARRAY_EXAMPLE_NOTES = ['示例题输入为 n 和长度为 n 的整数数�
 const ARRAY_REQUIRED_CHANGES = ['按当前题目改写输入解析、范围和算法。', '使用题面合法样例与边界数据替换示例 Fixture。'] as const
 const CLASSIFIER_REQUIRED_CHANGES = ['按当前题目改写输入解析和每个 Subtask 的判定条件。', '将示例中的 1、2、3 替换为当前 Test Graph 的真实 Subtask ID。', 'Fixture 必须列出输入满足的全部 Subtask。'] as const
 
-export const JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
+const BASE_JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
   { id: 'standard-cpp17-v1', version: 2, kind: 'standard', language: 'cpp17', protocol: 'oj.standard/v1', title: 'C++17 标准程序', description: '完整的整数数组求和 STD 教学示例。', recommended: true, source: CPP_STANDARD, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.standard.quickProtocol, examples: [{ name: '普通输入', stdin: '3\n1 2 3\n', expectedStdout: '6\n' }, { name: '边界与负数', stdin: '1\n-1000000000\n', expectedStdout: '-1000000000\n' }], learningNotes: ARRAY_EXAMPLE_NOTES, requiredChanges: ARRAY_REQUIRED_CHANGES },
   { id: 'generator-python3-v1', version: 2, kind: 'generator', language: 'python3', protocol: 'oj.generator/v1', title: 'Python3 数据生成器', description: '带固定 Seed、Parameter Schema 和 random/max Profile 的完整示例。', recommended: true, source: PY_GENERATOR, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.generator.quickProtocol, examples: GENERATOR_FIXTURES, protocolConfig: GENERATOR_PROTOCOL_CONFIG, learningNotes: [...ARRAY_EXAMPLE_NOTES, '相同 Context 连续运行两次必须产生完全相同的输出。'], requiredChanges: [...ARRAY_REQUIRED_CHANGES, '按题目规模设计 Profile，不要让用户直接控制 Seed。'] },
   { id: 'generator-cpp17-v1', version: 2, kind: 'generator', language: 'cpp17', protocol: 'oj.generator/v1', title: 'C++17 数据生成器', description: '使用平台 oj_generator.hpp 的确定性 Generator 完整示例。', recommended: false, source: CPP_GENERATOR, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.generator.quickProtocol, examples: GENERATOR_FIXTURES, protocolConfig: GENERATOR_PROTOCOL_CONFIG, learningNotes: [...ARRAY_EXAMPLE_NOTES, '平台会注入 oj_generator.hpp 并解析严格 Context。'], requiredChanges: [...ARRAY_REQUIRED_CHANGES, '按题目规模设计 Profile，不要让用户直接控制 Seed。'] },
@@ -285,6 +285,18 @@ export const JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
   { id: 'validator-cpp17-v1', version: 2, kind: 'validator', language: 'cpp17', protocol: 'oj.validator/v1', title: 'C++17 + testlib 输入校验器', description: '使用 testlib 严格行结构、数值范围和 EOF 的完整示例。', recommended: false, source: CPP_VALIDATOR, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.validator.quickProtocol, examples: ARRAY_VALIDATOR_FIXTURES, learningNotes: [...ARRAY_EXAMPLE_NOTES, '系统在编译时提供 testlib.h。'], requiredChanges: ARRAY_REQUIRED_CHANGES },
   { id: 'classifier-python3-v1', version: 2, kind: 'classifier', language: 'python3', protocol: 'oj.classifier/v1', title: 'Python3 子任务分类器', description: '演示单 Subtask、重叠 Subtask 和严格 JSON 输出。', recommended: false, source: PY_CLASSIFIER, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.classifier.quickProtocol, examples: CLASSIFIER_FIXTURES, learningNotes: [...ARRAY_EXAMPLE_NOTES, 'Classifier 只处理已经通过 Validator 的输入。'], requiredChanges: CLASSIFIER_REQUIRED_CHANGES },
   { id: 'classifier-cpp17-v1', version: 2, kind: 'classifier', language: 'cpp17', protocol: 'oj.classifier/v1', title: 'C++17 子任务分类器', description: '演示单 Subtask、重叠 Subtask、去重排序和严格 JSON 输出。', recommended: true, source: CPP_CLASSIFIER, protocolHelp: JUDGE_PROGRAM_CAPABILITIES.classifier.quickProtocol, examples: CLASSIFIER_FIXTURES, learningNotes: [...ARRAY_EXAMPLE_NOTES, 'Classifier 只处理已经通过 Validator 的输入。'], requiredChanges: CLASSIFIER_REQUIRED_CHANGES },
+]
+
+// 两个 C++ 标准共用兼容的示例源码，但模板保留准确的语言和稳定身份。
+export const JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
+  ...BASE_JUDGE_PROGRAM_TEMPLATES,
+  ...BASE_JUDGE_PROGRAM_TEMPLATES.filter(template => template.language === 'cpp17').map(template => ({
+    ...template,
+    id: template.id.replace('-cpp17-', '-cpp14-'),
+    language: 'cpp14' as const,
+    title: template.title.replace('C++17', 'C++14'),
+    recommended: false,
+  })),
 ]
 
 export function getJudgeProgramTemplate(id: string) {

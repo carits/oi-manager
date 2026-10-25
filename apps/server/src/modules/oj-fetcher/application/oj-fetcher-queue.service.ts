@@ -142,7 +142,6 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
       await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
       await tx.problem.update({ where: { id: problemId }, data: common })
       if (existing.description !== common.description || existing.statementType !== common.statementType || existing.statementPdfUrl !== common.statementPdfUrl) await invalidateAutomaticProblemTags(tx, problemId)
-      await tx.problemStatement.deleteMany({ where: { problemId } })
     } else {
       const owner = await tx.user.findFirst({
         where: { role: { in: ['super_admin', 'platform_admin'] }, status: 'active' },
@@ -170,7 +169,24 @@ export async function persistFetchedProblem(platform: string, remoteProblemId: s
     }
 
     const statements = statementRows(problemId, problemData)
-    if (statements.length) await tx.problemStatement.createMany({ data: statements })
+    // 同内容刷新保留官方版本身份，避免先删后建使有效评价无故失效。
+    const previousStatements = created ? [] : await tx.problemStatement.findMany({ where: { problemId } })
+    const keptIds: string[] = []
+    for (const statement of statements) {
+      const previous = previousStatements.find(item => item.type === statement.type && item.format === statement.format && item.language === statement.language)
+      if (previous) {
+        keptIds.push(previous.id)
+        if (previous.content !== statement.content || previous.fileUrl !== statement.fileUrl || previous.isVisible !== statement.isVisible) {
+          await tx.problemStatement.update({ where: { id: previous.id }, data: {
+            content: statement.content, fileUrl: statement.fileUrl, isVisible: statement.isVisible,
+          } })
+        }
+      } else {
+        keptIds.push(statement.id)
+        await tx.problemStatement.create({ data: statement })
+      }
+    }
+    if (!created) await tx.problemStatement.deleteMany({ where: { problemId, id: { notIn: keptIds } } })
     const oldImageIds = created ? [] : (await tx.file.findMany({
       where: { ownerType: 'problem', ownerId: String(problemId), category: 'image' },
       select: { id: true },

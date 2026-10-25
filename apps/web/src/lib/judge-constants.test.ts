@@ -39,7 +39,7 @@ describe('judge result presentation mapping', () => {
   })
 
   it('does not expose arbitrary protocol values', () => {
-    expect(judgeResultLabel('FUTURE_INTERNAL_VALUE')).toBe('Unknown Result')
+    expect(judgeResultLabel('FUTURE_INTERNAL_VALUE')).toBe('未知结果')
     expect(judgeResultVariant('FUTURE_INTERNAL_VALUE')).toBe('neutral')
   })
 })

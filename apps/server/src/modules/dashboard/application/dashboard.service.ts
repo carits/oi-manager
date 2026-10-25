@@ -1,4 +1,5 @@
 import { prisma } from '../../../prisma'
+import { listAssignments } from '../../assignment/assignment.service'
 import { getComputedContestStatus, sortContestListForDisplay } from '../../contest/contest.helpers'
 import {
   CURRENT_JUDGE_RUN_SELECT,
@@ -51,14 +52,14 @@ async function currentTeamIds(actor: DashboardActor) {
 }
 
 export async function listMyHomeworks(actor: DashboardActor) {
-  const teamIds = await currentTeamIds(actor)
-  if (teamIds.length === 0) return []
-  const assignments = await prisma.assignment.findMany({
-    where: { teamId: { in: teamIds }, status: { notIn: ['DRAFT', 'CANCELLED', 'ARCHIVED'] } },
-    orderBy: { openAt: 'desc' },
-    include: { _count: { select: { Problems: true } } },
-  })
-  return assignments.map(assignment => ({
+  if (!actor.organizationId) return []
+  const query = { organizationId: actor.organizationId, pageSize: 100, statusGroup: 'all' }
+  const first = await listAssignments(actor.userId, { ...query, page: 1 })
+  const assignments = [...first.items]
+  for (let page = 2; page <= first.pagination.totalPages; page++) {
+    assignments.push(...(await listAssignments(actor.userId, { ...query, page })).items)
+  }
+  return assignments.filter(item => !['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(item.status)).map(assignment => ({
     id: assignment.id,
     title: assignment.title,
     description: assignment.description,
@@ -68,7 +69,7 @@ export async function listMyHomeworks(actor: DashboardActor) {
     format: 'assignment',
     teamId: assignment.teamId,
     organizationId: assignment.organizationId,
-    problemCount: assignment._count.Problems,
+    problemCount: assignment.problemCount,
     source: 'team' as const,
     createdAt: assignment.createdAt,
   }))

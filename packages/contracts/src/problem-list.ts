@@ -49,10 +49,31 @@ export const ProblemListAssignmentPreflightSchema = z.object({
 
 export const ProblemListCreatedSchema = z.object({ id: z.number().int().positive() }).passthrough()
 
+export const ProblemListAssignmentSelectionSchema = z.object({
+  sectionIds: z.array(z.number().int().positive()).min(1).max(100).optional(),
+  entryCategories: z.array(z.object({
+    entryId: z.string().uuid(), category: z.enum(['REQUIRED', 'OPTIONAL', 'CHALLENGE']),
+  }).strict()).max(500).optional(),
+}).strict()
+export type ProblemListAssignmentSelection = z.infer<typeof ProblemListAssignmentSelectionSchema>
+export const ProblemListAssignmentCreateInputSchema = ProblemListAssignmentSelectionSchema.extend({
+  teamId: z.coerce.number().int().positive(),
+  title: z.string().trim().max(200).optional(),
+  startTime: z.string().min(1).max(64), endTime: z.string().min(1).max(64),
+})
+export const ProblemListAssignmentCreatedSchema = z.object({
+  assignmentId: z.number().int().positive(), problemCount: z.number().int().positive(),
+  status: z.literal('DRAFT'), title: z.string(),
+})
+
 export const ProblemListContracts = {
   assignmentPreflight: defineApiEndpoint({
     key: 'problem-list.assignment-preflight', method: 'POST', scope: 'organization',
-    body: z.object({}), data: ProblemListAssignmentPreflightSchema,
+    body: ProblemListAssignmentSelectionSchema, data: ProblemListAssignmentPreflightSchema,
+  }),
+  createAssignment: defineApiEndpoint({
+    key: 'problem-list.create-assignment', method: 'POST', scope: 'organization',
+    body: ProblemListAssignmentCreateInputSchema, data: ProblemListAssignmentCreatedSchema,
   }),
   list: defineApiEndpoint({
     key: 'problem-list.list', method: 'GET', scope: 'context',

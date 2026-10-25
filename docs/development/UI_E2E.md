@@ -9,6 +9,12 @@ source_of_truth: playwright.config.ts and e2e directory
 
 ## 个人主页回归
 
+本人待办另有隔离专项 `apps/server/tests/personal-learning.browser.ts`，通过 `vitest.learning-browser.config.ts` 单独执行，不能混入普通纯测试。必须声明专用测试数据库身份，并先以 `NEXT_DIST_DIR=.next-quality-learning`、`BACKEND_URL=http://127.0.0.1:3102`、`APP_ENV=test` 构建候选 Web。运行时设置 `LEARNING_BROWSER_DIST=.next-quality-learning`；可用 `LEARNING_BROWSER_FONT` 和 `LEARNING_BROWSER_SCREENSHOTS` 指定临时字体与截图目录。
+
+同一隔离专项还包含教师章节弹窗：桌面、平板和手机选择章节、设置选做、核对实际预检载荷与未选章节排除，正式数据缺失时显示阻断且不创建作业或测试槽；取消修改必须经过共享未保存保护。成功创建及分类、顺序、权限、重复题目和事务回滚由 `problem-list-assignment-selection.test.ts` 在真实隔离 PostgreSQL 中覆盖；该组显式替换物理就绪适配器，不能冒充真实 Judge 端到端验收。
+
+专项在数据库身份核对后创建临时学员和原作业订正，只启动回环 3100/3102，不初始化 Judge、后台调度或连接生产库。两个浏览器覆盖五种视口、真实 Cookie 登录、原组织题目深链、键盘进入、局部失败与重试和无横向溢出；不提交代码、不触发评测。测试结束关闭候选进程并由专用数据库清理守卫回收夹具。测试凭据随机生成、仅保留内存，不启用认证 Trace。
+
 `e2e/live/personal-profile-entry.spec.ts` 在 Chromium 和 Firefox 中串行检查两个工作区入口、五种视口、本人档案规范导航、菜单与移动抽屉关闭、Tab 键盘操作和局部失败重试。个人主页与成长记录均保存桌面、平板和手机截图；故障注入只在浏览器请求拦截层执行，不修改服务器数据。
 
 通过 `E2E_LIVE_BASE_URL` 指向已构建的隔离候选 Web，凭据从 `PROFILE_ENTRY_USERNAME`、`PROFILE_ENTRY_PASSWORD` 注入。可设置 `PROFILE_HOME_SCREENSHOT_DIR` 保存截图；无中文字体的服务器可通过 `PROFILE_HOME_TEST_FONT` 提供仅测试浏览器使用的字体。字体路径必须在 Playwright 输出目录之外，避免测试初始化清理输出时失效。会话仅保存在内存，关闭 trace 和视频，结束后注销；不得在生产库运行 fixture 重置。
@@ -216,3 +222,11 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 ## 题库协作隔离验收
 
 `e2e/live/problem-collaboration.spec.ts` 仅允许连接本机隔离 Web 3100，配套服务显式核对专用数据库及 `e2e` schema。三角色使用临时私有凭据，覆盖草稿授权、本人资产工作区、题单用途设置与移除、撤权拒绝访问；Chromium 和 Firefox 在 1440、800、390px 检查无页面横向溢出。截图不包含登录表单，不记录认证 trace；沙箱编译、数据执行、训练上下文和奖励结算必须分别记录证据，不能由页面入口可见代替。
+
+## 学习闭环候选浏览器验收
+
+`apps/server/tests/personal-learning.browser.ts` 通过专用 `vitest.learning-browser.config.ts` 运行；仅连接已校验身份的 `oi_manager_quality_20261025/test` 隔离库、回环 API 3102 和候选 Web 3100，不启动生产 Judge 或调度器。候选构建目录必须为 `.next-quality-learning`，Cookie 凭据仅在测试进程内随机生成。
+
+保留学生五种视口待办与原作业题目深链、章节作业三种教师视口和局部失败重试。在同一 Chromium/Firefox 集成流程增加教师矩阵低于目标筛选、明确勾选、切换筛选清空选择、实际批量订正目标分、巩固草稿创建与正式工作台跳转、已选学生回显、空题阻止发布检查、矩阵 503 不伪装空名单、无页面/弹窗溢出和无未处理异常。不得通过强制点击、隐藏溢出或删除断言通过；多视口流程不是多份独立测试。
+
+该浏览器夹具验证真实 API 和隔离数据库事务，但不代表生产沙箱成功发布、训练提交归属或贡献奖励已验收；这些仍按质量清单分别记录。

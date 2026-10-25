@@ -37,7 +37,9 @@ async function main() {
             throw new Error('源目录映射格式错误')
           return value
         })(),
-        slots: before.map(slot => ({ ...slot, datasetManifestHash: slot.datasetManifestHash! })),
+        // 数据库资源编号为整数；磁盘路径与协议清单身份使用规范十进制文本。
+        slots: before.map(slot => ({ ...slot, problemId: String(slot.problemId),
+          datasetManifestHash: slot.datasetManifestHash! })),
       })
       const after = await prisma.problemTestSetSlot.findMany({ select, orderBy })
       if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('核验期间槽身份已变化，请重新核验')

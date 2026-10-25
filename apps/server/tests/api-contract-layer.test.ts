@@ -511,6 +511,7 @@ describe('shared API contract adapter', () => {
         canEditIdentity: true,
         canEdit: true, canPublish: true, canArchive: true,
         canCopyToSchool: false, canSubmit: false, canView: true,
+        canCollaborate: true, canContributePrograms: true, canContributeData: false,
       },
       hack: { enabled: false, acceptedCount: 0, canHack: false, mode: 'acm' },
       legacyIoSuggestion: null,
@@ -1168,10 +1169,10 @@ describe('shared API contract adapter', () => {
 
     const campus = responseStub()
     sendContractData(campus.response, OrganizationContracts.campusSummary, {
-      id: 2, name: '第一中学', shortName: null, description: null, announcement: '校园公告', region: null,
-      schoolType: null, schoolNature: null, educationSystem: null, educationSystemDetail: null,
+      id: 2, organizationType: 'school', name: '第一中学', shortName: null, description: null, announcement: '校园公告', region: null,
+      profile: { type: 'school', schoolType: null, schoolNature: null, educationSystem: null, educationSystemDetail: null },
       contactPerson: null, contactPhone: null, contactEmail: null, contactMasked: false,
-      status: 'active', joinPolicy: 'invite_only', principal: { name: '负责人', title: null },
+      status: 'active', joinPolicy: 'invite_only', owner: { name: '负责人', title: null },
       internalDatabaseField: 'removed',
     })
     expect(campus.json).toHaveBeenCalledWith(expect.objectContaining({

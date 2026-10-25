@@ -14,10 +14,10 @@ source_of_truth: packages/judge-protocol/src/programs.ts, carits/oi-manager-judg
 
 | 类型 | 协议 | 输入 | 输出/结果 | 当前语言 |
 | --- | --- | --- | --- | --- |
-| STD | `oj.standard/v1` | 原始题目输入 | 标准答案 | C++17 |
-| Generator | `oj.generator/v1` | JSON Context | 一份原始题目输入 | C++17、Python3 |
-| Validator | `oj.validator/v1` | 原始题目输入 | exit 0 合法，非 0 拒绝 | C++17、Python3、DSL 投影 |
-| Classifier | `oj.classifier/v1` | 已通过 Validator 的输入 | 严格 JSON `{"subtasks":[...]}` | C++17、Python3 |
+| STD | `oj.standard/v1` | 原始题目输入 | 标准答案 | C++14、C++17 |
+| Generator | `oj.generator/v1` | JSON Context | 一份原始题目输入 | C++14、C++17、Python3 |
+| Validator | `oj.validator/v1` | 原始题目输入 | exit 0 合法，非 0 拒绝 | C++14、C++17、Python3、DSL 投影 |
+| Classifier | `oj.classifier/v1` | 已通过 Validator 的输入 | 严格 JSON `{"subtasks":[...]}` | C++14、C++17、Python3 |
 
 Classifier 必须返回数据满足的全部 Subtask。输出不允许额外字段、空集合、重复 ID、非整数或未知 ID。
 
@@ -30,8 +30,9 @@ Classifier 必须返回数据满足的全部 Subtask。输出不允许额外字�
 - 教学要点和使用前必须修改项。
 - Generator 的 Parameter Schema、有限 Profile 以及完整 `oj.generator/v1` Context Fixture。
 
-当前 8 个 v2 模板覆盖 C++17 STD，DSL/C++17/Python3 Validator，C++17/Python3 Classifier 和
-C++17/Python3 Generator。数组求和只是可运行的教学例子，不能根据模板身份跳过编译、协议预检或人工激活。
+当前 12 个 v2 模板覆盖 C++14/C++17 STD，DSL/C++14/C++17/Python3 Validator，以及
+C++14/C++17/Python3 Classifier 和 Generator。两个 C++ 标准共用兼容示例源码，但语言和模板身份独立，避免能力列表提供 C++14 后选择不到对应示例。
+数组求和只是可运行的教学例子，不能根据模板身份跳过编译、协议预检或人工激活。
 模板 ID 保持稳定，内容语义更新通过 `version` 递增；已经创建的 ProgramVersion 继续固化当时的
 `templateId/templateVersion`，不会被新模板覆盖。
 
@@ -83,7 +84,7 @@ Validator 通过后先按输入 SHA-256 去重，重复输入不再运行 STD。
 - stdout、stderr、CPU、内存、进程和生成数据大小均由 go-judge 限制。
 - 程序老版本、历史 Candidate 与 Hack 证据不被改写；TestSet 只维护 Stable/Evolving 当前槽。
 - ProgramVersion 保存协议、模板、源码哈希、运行元数据、预检报告和激活时间，便于复现与审计。
-- `pnpm judge:templates:check` 校验 8 个模板的静态契约与本地编译；`pnpm judge:protocols:smoke`
+- `pnpm judge:templates:check` 校验当前 Registry 全部模板的静态契约与本地编译；`pnpm judge:protocols:smoke`
   通过真实 go-judge Runner 执行全部非 DSL 模板 Fixture、Generator 双运行确定性及联调链。
 - `node scripts/verify-live-judge-template-ui.mjs` 使用五分钟短时管理员会话只读检查线上 P1345 的
   桌面/手机模板入口、Classifier 完整示例与 Subtask 阻断，并在检查前后对比活动 STD/Validator 身份。

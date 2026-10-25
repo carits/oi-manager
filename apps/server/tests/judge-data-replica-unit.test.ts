@@ -7,7 +7,7 @@ const db = vi.hoisted(() => ({
 }))
 vi.mock('../src/prisma', () => ({ prisma: db }))
 import { acceptReplicaStatus, judgeCanReadDataset, replicatedJudgeData, replicaFreshAfter, planDatasetReplicas, registerReplicaNode, disconnectReplicaNode } from '../src/modules/judge/application/judge-data-replica.service'
-const identity = { problemId: 'problem-a', slot: 'STABLE' as const }
+const identity = { problemId: '101', slot: 'STABLE' as const }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -21,7 +21,7 @@ beforeEach(() => {
   db.judgeNode.create.mockResolvedValue({})
   db.judgeNode.updateMany.mockResolvedValue({ count: 1 })
   db.judgeNode.findFirst.mockResolvedValue({ judgeId: 'node-a' })
-  db.problemTestSetReplica.findFirst.mockResolvedValue({ id: 'replica-a', ...identity, homeEpoch: null, status: 'SYNCING', expectedObjectCount: 2, expectedBytes: 20n })
+  db.problemTestSetReplica.findFirst.mockResolvedValue({ id: 'replica-a', ...identity, problemId: 101, homeEpoch: null, status: 'SYNCING', expectedObjectCount: 2, expectedBytes: 20n })
   db.problemTestSetReplica.update.mockImplementation((query: unknown) => query)
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -35,14 +35,14 @@ describe('副本控制面权限与任务门槛', () => {
     expect(() => replicaFreshAfter()).toThrow()
   })
   it('replicated 新任务缺少 manifest 不可领取且不创建尝试', async () => {
-    expect(await judgeCanReadDataset(db as never, 'node-a', 'problem-a', 'STABLE', null)).toBe(false)
+    expect(await judgeCanReadDataset(db as never, 'node-a', 101, 'STABLE', null)).toBe(false)
     expect(db.problemTestSetReplica.count).not.toHaveBeenCalled()
   })
   it('READY 查询包含节点、完整数据身份、启用、排空和心跳条件', async () => {
     db.problemTestSetReplica.count.mockResolvedValue(1)
-    expect(await judgeCanReadDataset(db as never, 'node-a', 'problem-a', 'STABLE', 'a'.repeat(64))).toBe(true)
+    expect(await judgeCanReadDataset(db as never, 'node-a', 101, 'STABLE', 'a'.repeat(64))).toBe(true)
     const where = db.problemTestSetReplica.count.mock.calls[0][0].where
-    expect(where).toMatchObject({ judgeId: 'node-a', problemId: 'problem-a', slot: 'STABLE', manifestHash: 'a'.repeat(64), status: 'READY', JudgeNode: { enabled: true, connected: true, draining: false, allowStable: true } })
+    expect(where).toMatchObject({ judgeId: 'node-a', problemId: 101, slot: 'STABLE', manifestHash: 'a'.repeat(64), status: 'READY', JudgeNode: { enabled: true, connected: true, draining: false, allowStable: true } })
     expect(where.heartbeatAt.gte).toBeInstanceOf(Date)
   })
   it('不接受其他节点副本的状态', async () => {
@@ -62,7 +62,7 @@ describe('副本控制面权限与任务门槛', () => {
     expect(db.problemTestSetReplica.update.mock.calls[0][0].data).toMatchObject({ status: 'READY', transferredBytes: 0n, verifiedObjectCount: 2 })
   })
   it('迟到 READY 不能恢复 fence 冲突的 STALE 副本', async () => {
-    db.problemTestSetReplica.findFirst.mockResolvedValue({ id: 'replica-a', ...identity, homeEpoch: null, status: 'STALE', expectedObjectCount: 2, expectedBytes: 20n })
+    db.problemTestSetReplica.findFirst.mockResolvedValue({ id: 'replica-a', ...identity, problemId: 101, homeEpoch: null, status: 'STALE', expectedObjectCount: 2, expectedBytes: 20n })
     await acceptReplicaStatus('node-a', 'connection-a', { ...identity, replicaId: 'replica-a', manifestHash: 'a'.repeat(64), status: 'ready', verifiedObjectCount: 2 })
     expect(db.problemTestSetReplica.update.mock.calls[0][0].data.status).toBe('STALE')
   })
@@ -85,7 +85,7 @@ describe('节点注册兼容与策略保留', () => {
       expect(db.judgeNode.create).toHaveBeenCalledWith({ data: expect.objectContaining({
         judgeId: payload.judgeId, protocolVersion: 1, capabilities: [...JUDGE_CAPABILITIES], connected: true,
       }) })
-      expect(await judgeCanReadDataset(db as never, payload.judgeId, 'problem-a', 'STABLE', null)).toBe(true)
+      expect(await judgeCanReadDataset(db as never, payload.judgeId, 101, 'STABLE', null)).toBe(true)
       expect(db.problemTestSetReplica.count).not.toHaveBeenCalled()
     } finally {
       await disconnectReplicaNode(payload.judgeId, connectionId)
@@ -117,7 +117,7 @@ describe('节点注册兼容与策略保留', () => {
 
 describe('按需放置不扩散', () => {
   async function manifest() {
-    return createJudgeDatasetManifest({ schemaVersion: 1, problemId: 'problem-a', slot: 'STABLE', graphHash: 'a'.repeat(64), judgeConfigHash: 'b'.repeat(64), files: [{ logicalName: '1.in', objectSha256: 'c'.repeat(64), size: 10, role: 'input' }] })
+    return createJudgeDatasetManifest({ schemaVersion: 1, problemId: '101', slot: 'STABLE', graphHash: 'a'.repeat(64), judgeConfigHash: 'b'.repeat(64), files: [{ logicalName: '1.in', objectSha256: 'c'.repeat(64), size: 10, role: 'input' }] })
   }
   it('首次只选择一个有效节点', async () => {
     db.problemTestSetReplica.findMany.mockResolvedValue([])
@@ -135,7 +135,7 @@ describe('按需放置不扩散', () => {
   it.each(['STALE', 'CANCELLED'])('%s 同 manifest 新 Writer 重规划使用新身份并拒绝旧 READY', async status => {
     const dataset = await manifest()
     let replica = {
-      id: 'replica-old', judgeId: 'node-a', problemId: dataset.problemId, slot: dataset.slot, homeEpoch: null,
+      id: 'replica-old', judgeId: 'node-a', problemId: Number(dataset.problemId), slot: dataset.slot, homeEpoch: null,
       manifestHash: dataset.manifestHash, graphHash: dataset.graphHash, writerId: 'writer-old', status,
       expectedObjectCount: dataset.objectCount, expectedBytes: BigInt(dataset.totalBytes),
       verifiedObjectCount: dataset.objectCount, transferredBytes: BigInt(dataset.totalBytes),
@@ -161,7 +161,7 @@ describe('按需放置不扩散', () => {
     expect(newId).not.toBe('replica-old')
     expect(newId).toMatch(/^[0-9a-f-]{36}$/)
     expect(replica).toMatchObject({
-      judgeId: 'node-a', problemId: dataset.problemId, slot: dataset.slot, manifestHash: dataset.manifestHash,
+      judgeId: 'node-a', problemId: Number(dataset.problemId), slot: dataset.slot, manifestHash: dataset.manifestHash,
       writerId: 'writer-new', status: 'PLANNED', verifiedObjectCount: 0, transferredBytes: 0n,
       heartbeatAt: null, readyAt: null, errorCode: null,
     })

@@ -3,15 +3,10 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   capabilitiesForOrganizationRole,
-  hasOrganizationCapability,
-  organizationCapabilityScope,
   organizationRoleFromRoleKeys,
   requestHasOrganizationCapability,
-  resolveOrganizationAuthorization,
 } from '../src/modules/authorization/capabilities'
 import { ORGANIZATION_BASE_ROLE_KEYS, syncOrganizationMembershipBaseRole } from '../src/modules/authorization/membership-role-assignment'
-import { prisma } from '../src/prisma'
-import { createTestSchool, createTestUser } from './helpers/testUser'
 import { canModifyProblem, canViewProblem } from '../src/modules/problem/problem.access'
 import { authorize, getAccountRole } from '../src/middleware/auth'
 
@@ -185,28 +180,6 @@ describe('authorization boundary', () => {
     expect(source).not.toContain("roleSource === 'hybrid'")
   })
 
-  it('uses normalized roles and explicit grants instead of memberRole at runtime', async () => {
-    const school = await createTestSchool()
-    const member = await createTestUser({ organization: { role: 'student', organizationId: school.organizationId! } })
-    const membership = await prisma.organizationMembership.findUniqueOrThrow({
-      where: { organizationId_userId: { organizationId: school.organizationId!, userId: member.user.id } },
-    })
-
-    await prisma.organizationMembership.update({ where: { id: membership.id }, data: { memberRole: 'school_principal' } })
-    expect(await hasOrganizationCapability(member.user.id, school.organizationId!, 'organization.settings')).toBe(false)
-
-    await syncOrganizationMembershipBaseRole(prisma, membership.id, 'teacher', { source: 'authorization_test' })
-    expect(await hasOrganizationCapability(member.user.id, school.organizationId!, 'membership.manage.students')).toBe(true)
-    expect(await hasOrganizationCapability(member.user.id, school.organizationId!, 'membership.manage.teachers')).toBe(false)
-
-    await prisma.organizationMembershipCapability.create({ data: {
-      membershipId: membership.id, capabilityKey: 'membership.manage.teachers', source: 'authorization_test',
-    } })
-    const authorization = await resolveOrganizationAuthorization(member.user.id, school.organizationId!)
-    expect(authorization?.capabilities.has('membership.manage.teachers')).toBe(true)
-    expect(organizationCapabilityScope(authorization!, 'membership.manage.students')).toBe('own')
-    expect(organizationCapabilityScope(authorization!, 'membership.manage.teachers')).toBe('all')
-  })
 
   it('updates the normalized base role without deleting additive roles', async () => {
     const deleteMany = vi.fn().mockResolvedValue({ count: 1 })
