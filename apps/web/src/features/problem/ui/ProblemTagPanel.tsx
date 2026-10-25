@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Select, Textarea } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
 import { createClientUUID } from '@/lib/uuid'
-import { listProblemTagDictionary, listProblemTagEvaluations, listProblemTags, proposeProblemTag } from '../api/problemTagsApi'
+import { autoGenerateProblemTags, listProblemTagDictionary, listProblemTagEvaluations, listProblemTags, proposeProblemTag } from '../api/problemTagsApi'
 import { ProblemTagAssignments, ProblemTagEvaluationHistory, type TagAssignment, type TagEvaluation } from './ProblemTagEvaluations'
 import { patternEvidenceFields, tagDimensionLabel } from '../model/problemTagPresentation'
 import styles from './ProblemTagPanel.module.css'
@@ -27,6 +27,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
   const [dictionaryError, setDictionaryError] = useState(false)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [canAutoGenerate, setCanAutoGenerate] = useState(false)
   const [message, setMessage] = useState('')
   const generation = useRef(0)
   const load = useCallback(async () => {
@@ -37,6 +38,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     setLoadError(current.status === 'rejected')
     setDictionaryError(dictionary.status === 'rejected')
     setHistoryError(history.status === 'rejected')
+    setCanAutoGenerate(current.status === 'fulfilled' && current.value.canAutoGenerate === true)
     if (current.status === 'fulfilled') setAssignments(current.value.assignments)
     if (dictionary.status === 'fulfilled') setOptions(dictionary.value.items)
     if (history.status === 'fulfilled') setRecords(history.value)
@@ -44,6 +46,23 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
   }, [problemId])
   useEffect(() => { if (active) void load(); return () => { generation.current++ } }, [active, load])
   const selectedTag = options.find(option => String(option.id) === tagId)
+  const generate = async () => {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    const scopeGeneration = generation.current
+    try {
+      const response = await autoGenerateProblemTags(problemId)
+      if (scopeGeneration !== generation.current) return
+      if (!response.ok) throw response.error
+      const result = response.data
+      if (result.generated.length) toast.success(`已自动生成 ${result.generated.length} 个正式标签`)
+      else if (result.unchanged.length) toast.success('已有标签已生效，无需重复生成')
+      else setMessage(result.skipped.length ? '保留已有记录或未启用字典，未生成新标签' : '题面暂无匹配依据，未生成标签')
+      await load()
+    } catch { setMessage('自动生成失败，请重试；已有标签不会被覆盖') }
+    finally { setBusy(false) }
+  }
   const submit = async () => {
     if (busy) return
     if (!tagId) { setMessage('请选择标签'); return }
@@ -59,7 +78,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     finally { setBusy(false) }
   }
   return <section className={styles.panel} aria-label="标签与评价">
-    <div className={styles.header}><h3>标签与评价</h3><Button variant="ghost" onClick={() => void load()}>刷新</Button></div>
+    <div className={styles.header}><h3>标签与评价</h3><div className={styles.actions}>{canAutoGenerate && <Button onClick={() => void generate()} disabled={busy}>自动生成标签</Button>}<Button variant="ghost" onClick={() => void load()}>刷新</Button></div></div>
     {message && <p className={styles.error} role="alert">{message}</p>}
     {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments} currentUserId={currentUserId} onReviewed={() => void load()} />}
     <ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} />

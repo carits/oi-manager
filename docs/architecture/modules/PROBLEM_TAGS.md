@@ -24,7 +24,7 @@ source_of_truth: apps/server/src/modules/problem/problem-tags.service.ts, apps/w
 
 ## 审核记录
 
-标签候选先写入 `PROPOSED` 关联。审核通过、退回、拒绝和合并都追加不可修改的 `ProblemTagEvaluationRecord`，保存评价人、角色、体系版本、固定检查项、证据快照、前后快照、意见、原因和幂等键。评价记录不覆盖历史记录，也不生成学生能力分数。
+人工或外部提交的标签候选先写入 `PROPOSED` 关联；平台管理者使用自动生成时，服务端按已发布平台题原文直接生成 `APPROVED` 正式标签，不进入人工审核队列。两条路径都追加不可修改的 `ProblemTagEvaluationRecord`。自动记录明确标记 `evaluatorRole=automatic`，保存真实规则、版本、输入摘要、题面摘录和前后快照，不伪造人工检查或人工审核人，也不生成学生能力分数。
 
 审核规则：
 
@@ -32,7 +32,7 @@ source_of_truth: apps/server/src/modules/problem/problem-tags.service.ts, apps/w
 - P 的五项证据必须完整。
 - REQUIRED 必须绑定代表性题解版本。
 - L 必须有具体训练目标和题单/训练上下文。
-- AI 只能产生 `AI_SUGGESTED / PROPOSED`，不能直接批准。
+- AI 或普通贡献者提交仍为 `AI_SUGGESTED / PROPOSED`；自动生效只通过服务端受保护的生成动作，不能由客户端指定标签、状态或操作者。
 
 ## 权限
 
@@ -48,6 +48,7 @@ source_of_truth: apps/server/src/modules/problem/problem-tags.service.ts, apps/w
 - `GET /api/problem-tags`
 - `GET /api/problem-tags/review-queue`：只含题目级待审核候选；上下文候选在对应内容内审核。
 - `GET /api/problems/:problemId/tags`
+- `POST /api/problems/:problemId/tags/auto-generate`：平台管理员/超管，空请求体；已发布平台题的题面规则自动生成并直接生效。
 - `POST /api/problems/:problemId/tags/proposals`
 - `PATCH /api/problems/:problemId/tags/:assignmentId`
 - `POST /api/problems/:problemId/tags/:assignmentId/evaluate`
@@ -69,10 +70,10 @@ source_of_truth: apps/server/src/modules/problem/problem-tags.service.ts, apps/w
 
 题库筛选同维度 OR、跨维度 AND，默认包含子标签；筛选条件在总数统计和分页前应用。未启用/废弃标签不在新增筛选中出现。L 必须从可访问的题单或训练阶段指定范围，不能枚举其他人的教学用途；没有上下文不能静默查询全站 L。
 
-## API 初始化与人工试点
+## API 初始化与自动生成
 
 `node apps/server/scripts/seed-problem-tags-v1.mjs` 默认只读预览；`--apply` 才写入。凭据只读取 `OI_ORIGIN / OI_USERNAME / OI_PASSWORD` 环境变量，脚本不连接数据库、不保存密码。基础字典按 code 幂等创建；遇到不同定义或已归档体系停止，不覆盖人工维护内容。
 
-脚本按来源、难度和评测模式稳定选取约 50 道已发布平台题。文字规则只生成附真实题面摘录的 IMPORTED/PROPOSED 候选；没有可靠依据的题留在报告中等待人工处理，不猜测算法，不写 REQUIRED，不自动批准。旧 algorithmTags 通过受鉴权的 legacy-audit/import API 保留原始值、版本、映射规则与失败原因；映射成功仍是题解级待审核候选。
+脚本按来源、难度和评测模式稳定选取约 50 道已发布平台题，逐题调用自动生成 API。当前规则版本 `statement-v2` 依据原文生成最多两个 Q/S 正式标签；没有匹配依据就不生成，不猜 K/T/P、REQUIRED 或教学用途 L。自动生成结果正常进入标签读取和筛选，不要求人工点通过；管理页提供“自动生成标签”。这是一套明确的文字规则，不宣称是完整语义理解或全六维 AI 标注。
 
-人工试点必须由真实审核人员完成，并复核重复标签、维度争议和证据；脚本或自动化用例不得冒充人工评价。没有完成的人工试点需明确报告为待人工审核，不能据此声称已冻结全量题目标签。
+旧试点中未修改、未审核的 `pilot-text-v1` IMPORTED/SECONDARY 候选可按当前服务端规则转为正式标签，原始候选记录保留；人工候选、修订、退回、拒绝和已生效标签均不被覆盖。按题目加锁及唯一关联、评价幂等键保证重跑不重复写入。旧 algorithmTags 的导入仍保留原值与题解上下文，不借自动生成将旧算法标签批量提升为正式必需知识。

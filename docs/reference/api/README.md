@@ -743,6 +743,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/problem-tags/review-queue` | 管理者分页读取题目级候选审核队列 |
 | `GET` | `/api/problem-tags` | 分页查询标签及六维语义定义 |
 | `GET` | `/api/problems/:id/tags` | 读取题目已审核标签及本人有权查看的候选 |
+| `POST` | `/api/problems/:id/tags/auto-generate` | 平台管理员按服务端题面规则生成并生效，记录自动评价；不接收客户端标签或状态 |
 | `POST` | `/api/problems/:id/tags/proposals` | 有权贡献者提交题目级候选及证据 |
 | `PATCH` | `/api/problems/:id/tags/:assignmentId` | 按编辑基准修订候选并追加记录 |
 | `POST` | `/api/problems/:id/tags/:assignmentId/evaluate` | 题目管理者逐项审核，禁止自审与过期版本覆盖 |

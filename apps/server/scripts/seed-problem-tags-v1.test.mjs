@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dimensions, foundationTags, legacyMappings, pilotCandidates, selectPilot } from './seed-problem-tags-v1.mjs'
+import { dimensions, foundationTags, legacyMappings, generatePilotTags, selectPilot } from './seed-problem-tags-v1.mjs'
 
 test('基础字典六维语义独立且定义完整', () => {
   assert.deepEqual(dimensions.map(item => item[1]), ['知识', '问题结构', '解题技术', '思维模式', '任务类型', '学习用途'])
@@ -17,11 +17,11 @@ test('旧标签只按显式映射，不猜测未知内容', () => {
   assert.equal(legacyMappings.get('思维'), undefined)
   assert.equal(legacyMappings.get('hard'), undefined)
 })
-test('试点规则保留真实原文证据，缺少证据时不生成候选', () => {
-  const candidates = pilotCandidates({ description: 'Find the minimum cost of a sequence of integers.' })
-  assert.deepEqual(candidates.map(item => item.code), ['Q.OPTIMIZE', 'S.SEQUENCE'])
-  assert.ok(candidates.every(item => item.evidence.statement.includes('minimum cost')))
-  assert.deepEqual(pilotCandidates({ title: 'Dynamic Programming', description: '' }), [])
+test('试点只调用自动生成 API，不再提交候选或伪造审核', async () => {
+  const calls = []
+  const rows = await generatePilotTags(async (path, body) => { calls.push([path, body]); return { generated: ['Q.COUNT'], unchanged: [], skipped: [], ruleVersion: 'statement-v2' } }, [{ id: 8, title: '计数', status: 'published', libraryScope: 'platform', platform: 'carits' }])
+  assert.deepEqual(calls, [['/api/problems/8/tags/auto-generate', {}]])
+  assert.deepEqual(rows[0].generated, ['Q.COUNT'])
 })
 test('试点稳定抽样，排除草稿与校园私有题', () => {
   const items = Array.from({ length: 70 }, (_, index) => ({ id: index + 1, status: 'published', libraryScope: 'platform', platform: index < 60 ? 'carits' : 'usaco', difficulty: index % 3 }))

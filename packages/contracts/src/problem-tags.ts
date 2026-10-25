@@ -112,7 +112,11 @@ export const ProblemTagContracts = {
     }),
     data: ProblemTagSchema,
   }),
-  listProblemTags: defineApiEndpoint({ key: 'problem-tags.problem.list', method: 'GET', scope: 'context', data: z.object({ assignments: z.array(ProblemTagAssignmentSchema), sources: z.array(ProblemTagSourceSchema), canPropose: z.boolean().optional(), myProposals: z.array(ProblemTagAssignmentSchema).optional() }) }),
+  listProblemTags: defineApiEndpoint({ key: 'problem-tags.problem.list', method: 'GET', scope: 'context', data: z.object({ assignments: z.array(ProblemTagAssignmentSchema), sources: z.array(ProblemTagSourceSchema), canPropose: z.boolean().optional(), canAutoGenerate: z.boolean().optional(), myProposals: z.array(ProblemTagAssignmentSchema).optional() }) }),
+  autoGenerate: defineApiEndpoint({
+    key: 'problem-tags.problem.auto-generate', method: 'POST', scope: 'context', body: z.object({}).strict(),
+    data: z.object({ ruleVersion: z.string(), generated: z.array(z.string()), unchanged: z.array(z.string()), skipped: z.array(z.object({ code: z.string(), reason: z.string() })) }),
+  }),
   propose: defineApiEndpoint({ key: 'problem-tags.problem.propose', method: 'POST', scope: 'context', body: ProblemTagProposalInputSchema, data: ProblemTagAssignmentSchema }),
   updateAssignment: defineApiEndpoint({ key: 'problem-tags.problem.assignment.update', method: 'PATCH', scope: 'context', body: ProblemTagProposalInputSchema.partial(), data: ProblemTagAssignmentSchema }),
   evaluate: defineApiEndpoint({ key: 'problem-tags.problem.assignment.evaluate', method: 'POST', scope: 'context', body: ProblemTagEvaluationInputSchema, data: ProblemTagAssignmentSchema }),

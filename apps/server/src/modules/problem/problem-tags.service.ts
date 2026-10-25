@@ -163,7 +163,7 @@ export async function listProblemTagsForProblem(user: JwtPayload, problemId: num
     where: { problemId, proposedBy: user.userId, status: { not: 'APPROVED' }, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null },
     include: { Tag: true }, orderBy: { createdAt: 'desc' },
   }) : []
-  return { assignments: rows.map(mapAssignment), sources, canPropose, myProposals: myProposals.map(mapAssignment) }
+  return { assignments: rows.map(mapAssignment), sources, canPropose, canAutoGenerate: managed && platformManager(user) && problem.status === 'published' && problem.libraryScope === 'platform', myProposals: myProposals.map(mapAssignment) }
 }
 async function checkReference(problemId: number, solutionVersionId: number | null, problemListEntryId: string | null, trainingRoundId: number | null) {
   if (solutionVersionId) {

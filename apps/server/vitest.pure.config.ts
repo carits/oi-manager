@@ -20,6 +20,7 @@ export default defineConfig({
       'tests/problem-judge-readiness-unit.test.ts',
       'tests/problem-sources-unit.test.ts',
       'tests/problem-tags-view-unit.test.ts',
+      'tests/problem-tags-auto-unit.test.ts',
       'tests/problem-tags.test.ts',
       'tests/problem-tag-filter-unit.test.ts',
       'tests/problem-ai-recovery-unit.test.ts',

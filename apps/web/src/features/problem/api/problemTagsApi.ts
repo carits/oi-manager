@@ -14,6 +14,9 @@ export const listProblemTagDictionary = (query = '', page = 1) =>
 export const listProblemTags = (problemId: string) =>
   apiClient.queryContract(ProblemTagContracts.listProblemTags, base(problemId))
 
+export const autoGenerateProblemTags = (problemId: string) =>
+  apiClient.mutateContract(ProblemTagContracts.autoGenerate, `${base(problemId)}/auto-generate`, {})
+
 export const proposeProblemTag = (problemId: string, body: {
   expectedUpdatedAt?: string
   tagId: number

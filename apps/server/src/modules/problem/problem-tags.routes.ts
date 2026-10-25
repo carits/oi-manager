@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { autoGenerateProblemTags } from './problem-tags-auto.service'
 import { ProblemTagContracts } from '@oi-manager/contracts'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
@@ -21,6 +22,7 @@ problemTagRouter.get('/taxonomies', authenticate, asyncHandler(async (req, res) 
 problemTagRouter.get('/review-queue', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.reviewQueue, await listProblemTagReviewQueue(req.user!, parseContractQuery(ProblemTagContracts.reviewQueue, req.query))) } catch (error) { handle(error, res) } }))
 problemTagRouter.get('/', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.listTags, await listProblemTags(req.user!, parseContractQuery(ProblemTagContracts.listTags, req.query))) } catch (error) { handle(error, res) } }))
 problemTagProblemRouter.get('/:id/tags', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.listProblemTags, await listProblemTagsForProblem(req.user!, integer(req.params.id, '题目'))) } catch (error) { handle(error, res) } }))
+problemTagProblemRouter.post('/:id/tags/auto-generate', authenticate, asyncHandler(async (req, res) => { try { parseContractBody(ProblemTagContracts.autoGenerate, req.body); sendContractData(res, ProblemTagContracts.autoGenerate, await autoGenerateProblemTags(req.user!, integer(req.params.id, '题目'))) } catch (error) { handle(error, res) } }))
 problemTagProblemRouter.post('/:id/tags/proposals', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.propose, await proposeProblemTag(req.user!, integer(req.params.id, '题目'), parseContractBody(ProblemTagContracts.propose, req.body)), 201) } catch (error) { handle(error, res) } }))
 problemTagProblemRouter.patch('/:id/tags/:assignmentId', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.updateAssignment, await updateProblemTagAssignment(req.user!, integer(req.params.id, '题目'), integer(req.params.assignmentId, '标签关联'), parseContractBody(ProblemTagContracts.updateAssignment, req.body))) } catch (error) { handle(error, res) } }))
 problemTagProblemRouter.post('/:id/tags/:assignmentId/evaluate', authenticate, asyncHandler(async (req, res) => { try { sendContractData(res, ProblemTagContracts.evaluate, await evaluateProblemTag(req.user!, integer(req.params.id, '题目'), integer(req.params.assignmentId, '标签关联'), parseContractBody(ProblemTagContracts.evaluate, req.body))) } catch (error) { handle(error, res) } }))

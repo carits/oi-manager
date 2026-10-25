@@ -45,24 +45,6 @@ export const legacyMappings = new Map(foundationTags.flatMap(tag => [[tag.name.t
   ['dp', 'K.DP'], ['dynamic programming', 'K.DP'], ['prefix sum', 'K.PREFIX_SUM'], ['prefix sums', 'K.PREFIX_SUM'],
   ['binary search', 'K.BINARY_SEARCH'], ['sorting', 'K.SORTING'], ['brute force', 'K.ENUMERATION'], ['divide and conquer', 'T.DIVIDE_CONQUER'], ['offline', 'T.OFFLINE'],
 ]))
-const rules = [
-  ['Q.COUNT', /(?:number of ways|how many|count the number|方案数|有多少|统计.{0,12}数量)/i],
-  ['Q.OPTIMIZE', /(?:maximum|minimum|maximize|minimize|最大|最小)/i],
-  ['Q.CONSTRUCT', /(?:construct (?:a|an|the)|构造|输出.{0,10}方案)/i],
-  ['Q.DECIDE', /(?:determine whether|decide whether|是否存在|判断是否)/i],
-  ['Q.COMPUTE', /(?:calculate|compute the (?:sum|value)|计算.{0,12}(?:和|值)|求.{0,6}之和)/i],
-  ['S.STRING', /(?:string|字符串)/i], ['S.TREE', /(?:rooted tree|undirected tree|无根树|有根树|一棵树)/i],
-  ['S.SEQUENCE', /(?:sequence of|array of|permutation|序列|排列)/i], ['S.GRAPH', /(?:directed graph|undirected graph|有向图|无向图)/i],
-]
-export function pilotCandidates(problem) {
-  const statement = String(problem.description || '')
-  return rules.flatMap(([code, pattern]) => {
-    const match = pattern.exec(statement)
-    if (!match) return []
-    const start = Math.max(0, match.index - 100)
-    return [{ code, evidence: { statement: statement.slice(start, Math.min(statement.length, match.index + match[0].length + 160)), importRuleVersion: 'pilot-text-v1', reviewNote: '依据题面文字生成待审核候选，须人工核对语义，不能视为审核结论。' } }]
-  }).slice(0, 2)
-}
 export function selectPilot(problems, limit = 50) {
   const buckets = new Map()
   for (const p of [...problems].sort((a, b) => a.id - b.id)) {
@@ -76,6 +58,14 @@ export function selectPilot(problems, limit = 50) {
     for (const items of buckets.values()) { if (items.length && result.length < limit) result.push(items.shift()) }
   }
   return result
+}
+export async function generatePilotTags(api, problems) {
+  const pilot = []
+  for (const problem of selectPilot(problems)) {
+    const result = await api(`/api/problems/${problem.id}/tags/auto-generate`, {})
+    pilot.push({ problemId: problem.id, title: problem.title, ...result, note: result.generated.length || result.unchanged.length ? '' : '未生成新标签；无匹配依据或保留已有记录' })
+  }
+  return pilot
 }
 async function main() {
   const origin = new URL(process.env.OI_ORIGIN || 'http://120.48.150.34').origin
@@ -92,9 +82,9 @@ async function main() {
   await api('/api/auth/login', { username: process.env.OI_USERNAME, password: process.env.OI_PASSWORD })
   const base = '/api/problem-tags-admin'
   let taxonomy = (await api(base + '/taxonomies')).find(item => item.version === 'V1')
-  const report = { mode: apply ? 'apply-via-api' : 'dry-run', dictionaryCreated: 0, candidatesCreated: 0, pilot: [], legacy: [], requiresHumanReview: true }
+  const report = { mode: apply ? 'apply-via-api' : 'dry-run', dictionaryCreated: 0, generatedCount: 0, pilot: [], legacy: [], requiresHumanReview: false }
   if (!apply) { console.log(JSON.stringify({ ...report, foundationTags }, null, 2)); return }
-  const command = (key, expected) => ({ reason: '初始化六维基础字典及人工审核试点，不批准题目关联', idempotencyKey: 'tags-v1:' + key, ...(expected ? { expectedUpdatedAt: expected } : {}) })
+  const command = (key, expected) => ({ reason: '初始化六维基础字典；题目关联使用自动生成与评价', idempotencyKey: 'tags-v1:' + key, ...(expected ? { expectedUpdatedAt: expected } : {}) })
   taxonomy ||= await api(base + '/taxonomies', { ...command('taxonomy:create'), version: 'V1', definitionSnapshot: { title: '题目标签体系 V1', description: '六维语义标签与不可变评价记录；不参与难度、成绩或奖励计算。', dimensions: dimensions.map(([dimension, name, definition]) => ({ dimension, name, definition })) } })
   if (taxonomy.status === 'ARCHIVED') throw new Error('V1 已归档，不能自动恢复')
   const existing = []
@@ -119,20 +109,8 @@ async function main() {
     problems.push(...result.data)
     if (page >= result.totalPages) break
   }
-  for (const problem of selectPilot(problems)) {
-    const current = await api(`/api/problems/${problem.id}/tags`)
-    const row = { problemId: problem.id, title: problem.title, candidates: [], note: '' }
-    for (const candidate of pilotCandidates(problem)) {
-      const tag = byCode.get(candidate.code)
-      if (!current.assignments.some(item => item.tagId === tag.id)) {
-        await api(`/api/problems/${problem.id}/tags/proposals`, { tagId: tag.id, role: 'SECONDARY', source: 'IMPORTED', evidence: candidate.evidence, idempotencyKey: `tags-v1:pilot:${problem.id}:${tag.code}` })
-        report.candidatesCreated++
-      }
-      row.candidates.push(candidate.code)
-    }
-    if (!row.candidates.length) row.note = '无可靠文字规则匹配，保留在人工试点清单，不猜测算法或任务类型'
-    report.pilot.push(row)
-  }
+  report.pilot = await generatePilotTags(api, problems)
+  report.generatedCount = report.pilot.reduce((sum, row) => sum + row.generated.length, 0)
   for (let page = 1; ; page++) {
     const audit = await api(base + `/legacy-audit?page=${page}&pageSize=50`)
     for (const version of audit.items) {
