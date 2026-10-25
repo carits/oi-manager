@@ -16,3 +16,12 @@ export function getPersonalProfileOverview(userId: string) {
     { anonymous: true },
   )
 }
+
+export interface PersonalHomeDashboard {
+  invitations: Array<{ id: number; invitedAt: string; team: { id: number; name: string } }>
+  contests: Array<{ id: number; title: string; startTime: string; endTime: string; status: string }>
+}
+
+export function getPersonalHomeDashboard() {
+  return apiClient.query<PersonalHomeDashboard>('/api/me/overview', { accountScoped: true })
+}

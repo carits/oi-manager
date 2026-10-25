@@ -1,5 +1,7 @@
 'use client'
 
+import { useAuth } from '@/features/auth'
+import { isGlobalAdministrator } from '@/lib/capabilities'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
@@ -60,6 +62,8 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const router = useRouter()
   const params = useParams()
   const id = params.id as string
+  const { user } = useAuth()
+  const ownHome = userType === 'user' && String(user?.userId) === id && !isGlobalAdministrator(user?.accountRole)
   const roleLabel = userType === 'student' ? '学生' : userType === 'teacher' ? '教师' : '用户'
   const [profile, setProfile] = useState<PublicUserProfile | null>(null)
   const [overview, setOverview] = useState<PersonalProfileOverview | null>(null)
@@ -84,9 +88,14 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   }
 
   useEffect(() => {
+    if (ownHome) {
+      router.replace('/personal')
+      return
+    }
     void fetchProfile()
-  }, [id, userType])
+  }, [id, userType, ownHome, router])
 
+  if (ownHome) return <PageLoadingFrame title="个人主页" rows={4} />
   if (loading) return <PageLoadingFrame title={roleLabel + '资料'} rows={7} />
 
   return (
