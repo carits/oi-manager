@@ -1,9 +1,10 @@
 import crypto from 'crypto'
+import { invalidateAutomaticProblemTags } from '../problem-tags-freshness'
 import fs from 'fs/promises'
 import { fileService } from '../../../lib/storage'
 import logger from '../../../lib/logger'
 import { prisma } from '../../../prisma'
-import { canModifyProblem, canViewProblem } from '../problem.access'
+import { canModifyProblem, canViewProblem, findAccessibleProblem } from '../problem.access'
 
 type AuthUser = NonNullable<Express.Request['user']>
 type StatementKind = 'statement' | 'solution'
@@ -67,11 +68,15 @@ export async function uploadLegacyProblemPdf(
   const result = await storePdf(id, file)
   const fileUrl = `/api/files/${result.id}/download`
   try {
-    await prisma.problem.update({
-      where: { id: Number(id) },
-      data: kind === 'statement'
-        ? { statementPdfUrl: fileUrl, statementType: 'pdf' }
-        : { solutionPdfUrl: fileUrl, solutionType: 'pdf' },
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${Number(id)} FOR UPDATE`
+      await tx.problem.update({
+        where: { id: Number(id) },
+        data: kind === 'statement'
+          ? { statementPdfUrl: fileUrl, statementType: 'pdf' }
+          : { solutionPdfUrl: fileUrl, solutionType: 'pdf' },
+      })
+      if (kind === 'statement') await invalidateAutomaticProblemTags(tx, Number(id), user.userId)
     })
   } catch (error) {
     await fileService.softDelete(result.id).catch(() => undefined)
@@ -88,8 +93,8 @@ export async function uploadLegacyProblemPdf(
 }
 
 export async function listProblemAttachments(user: AuthUser, id: string) {
-  const problem = await prisma.problem.findUnique({ where: { id: Number(id) } })
-  if (!problem || !canViewProblem(user, problem)) fail(404, '题目不存在')
+  const problem = await findAccessibleProblem(user, Number(id), 'view')
+  if (!problem) fail(404, '题目不存在')
   return prisma.problemAttachment.findMany({ where: { problemId: Number(id) }, orderBy: { uploadedAt: 'desc' } })
 }
 
@@ -149,6 +154,7 @@ export async function uploadProblemStatementPdf(
   const fileUrl = `/api/files/${result.id}/download`
   try {
     const statement = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${Number(id)} FOR UPDATE`
       const saved = existing
         ? await tx.problemStatement.update({ where: { id: existing.id }, data: { fileUrl } })
         : await tx.problemStatement.create({
@@ -160,6 +166,7 @@ export async function uploadProblemStatementPdf(
           ? { statementPdfUrl: fileUrl, statementType: 'pdf' }
           : { solutionPdfUrl: fileUrl, solutionType: 'pdf' },
       })
+      if (type === 'statement') await invalidateAutomaticProblemTags(tx, Number(id), user.userId)
       return saved
     })
     await retireManagedFile(existing?.fileUrl)
@@ -184,7 +191,12 @@ export async function updateProblemStatementVisibility(
   if (typeof isVisible !== 'boolean') fail(400, 'isVisible 必须是布尔值')
   const statement = await prisma.problemStatement.findFirst({ where: { id: statementId, problemId: Number(id) } })
   if (!statement) fail(404, '记录不存在')
-  const updated = await prisma.problemStatement.update({ where: { id: statementId }, data: { isVisible } })
+  const updated = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${Number(id)} FOR UPDATE`
+    const saved = await tx.problemStatement.update({ where: { id: statementId }, data: { isVisible } })
+    if (statement.type === 'statement' && statement.isVisible !== isVisible) await invalidateAutomaticProblemTags(tx, Number(id), user.userId)
+    return saved
+  })
   logger.audit('statement_visibility_updated', {
     userId: String(user.userId), action: 'update_statement_visibility', target: id, metadata: { statementId, isVisible },
   })
@@ -195,7 +207,11 @@ export async function deleteProblemStatement(user: AuthUser, id: string, stateme
   await modifiableProblem(user, id)
   const statement = await prisma.problemStatement.findFirst({ where: { id: statementId, problemId: Number(id) } })
   if (!statement) fail(404, '记录不存在')
-  await prisma.problemStatement.delete({ where: { id: statementId } })
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${Number(id)} FOR UPDATE`
+    await tx.problemStatement.delete({ where: { id: statementId } })
+    if (statement.type === 'statement') await invalidateAutomaticProblemTags(tx, Number(id), user.userId)
+  })
   await retireManagedFile(statement.fileUrl)
   logger.audit('statement_deleted', {
     userId: String(user.userId), action: 'delete_statement', target: id,

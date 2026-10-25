@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import { ProblemContributorContracts } from '@oi-manager/contracts'
+import { parseContractQuery, sendContractData } from '../../lib/api-contract'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
 import {
@@ -7,7 +9,9 @@ import {
   getProblemJudgeProgramCapabilities,
   decideProblemJudgeProgramReview,
   listMyProblemContributorGrants,
+  findProblemContributorTarget,
   listProblemContributorGrants,
+  requireProblemCapability,
   listProblemContributorGrantAuditLogs,
   listProblemJudgeProgramReviews,
   revokeProblemContributorGrant,
@@ -33,6 +37,13 @@ problemContributorRouter.get('/contributor-grants/mine', authenticate, asyncHand
   catch (error) { return sendError(error, res) }
 }))
 
+problemContributorRouter.get('/:id/contributor-grants/target', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const input = parseContractQuery(ProblemContributorContracts.target, req.query)
+    const target = await findProblemContributorTarget(req.user!, req.params.id, input.username)
+    return sendContractData(res, ProblemContributorContracts.target, target)
+  } catch (error) { return sendError(error, res) }
+}))
 problemContributorRouter.get('/:id/contributor-grants', authenticate, asyncHandler(async (req, res) => {
   try { return res.json({ success: true, data: await listProblemContributorGrants(req.user!, req.params.id) }) }
   catch (error) { return sendError(error, res) }

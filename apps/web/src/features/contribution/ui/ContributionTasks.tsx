@@ -23,7 +23,7 @@ function ScopedContributionTasks({ active, problemId }: { active: boolean; probl
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(20)
   const [total, setTotal] = useState(0), [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true), [error, setError] = useState('')
-  const [selected, setSelected] = useState<{ id: string; kind: 'generation' | 'hack' } | null>(null)
+  const [selected, setSelected] = useState<{ id: string; kind: ContributionTask['kind'] } | null>(null)
   const [reload, setReload] = useState(0)
   const sequence = useRef(0)
   const load = useCallback(async () => {
@@ -58,7 +58,7 @@ function ScopedContributionTasks({ active, problemId }: { active: boolean; probl
     <Button variant="outline" onClick={() => setReload(value => value + 1)}>刷新任务</Button>
     <div className={styles.tableWrap}>{items.length ? <TableRoot><TableHead><TableRow><TableHeaderCell>题目</TableHeaderCell><TableHeaderCell>方式</TableHeaderCell><TableHeaderCell>时间</TableHeaderCell><TableHeaderCell>当前状态</TableHeaderCell><TableHeaderCell>奖励</TableHeaderCell><TableHeaderCell>详情</TableHeaderCell></TableRow></TableHead><TableBody>{items.map(item => <TableRow key={item.kind + item.id}>
       <TableCell>{item.problem ? <Link href={`/personal/problems/${encodeURIComponent(item.problem.id)}`}>{item.problem.title}</Link> : '题目当前不可访问'}</TableCell>
-      <TableCell>{item.kind === 'hack' ? 'Hack 反例' : '数据贡献'}</TableCell><TableCell>{new Date(item.createdAt).toLocaleString('zh-CN')}</TableCell>
+      <TableCell>{item.kind === 'hack' ? 'Hack 反例' : item.kind === 'program' ? '程序贡献' : '数据贡献'}</TableCell><TableCell>{new Date(item.createdAt).toLocaleString('zh-CN')}</TableCell>
       <TableCell>{contributionTaskStatus(item)}</TableCell><TableCell>{taskStatusCounts(item.rewards, rewardStatusLabels, '尚无奖励记录')}</TableCell>
       <TableCell><Button size="sm" variant="ghost" onClick={() => setSelected({ id: item.id, kind: item.kind })} aria-label={`查看任务 ${contributionTaskReference(item)}`}>{contributionTaskReference(item)}</Button></TableCell>
     </TableRow>)}</TableBody></TableRoot> : <p className={styles.empty}>{loading ? '正在读取贡献任务…' : error ? '请重新读取任务' : '暂无贡献任务'}</p>}</div>

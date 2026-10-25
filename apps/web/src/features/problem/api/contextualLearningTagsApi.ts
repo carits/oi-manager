@@ -1,6 +1,11 @@
-import { ContextualLearningTagContracts, ProblemTagContracts, type ContextTagProposal, type ContextTagReview, type ContextTagScope } from '@oi-manager/contracts'
+import { ContextualLearningTagContracts, ProblemTagContracts, type TeachingTagSetting, type ContextTagProposal, type ContextTagReview, type ContextTagScope } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
 
+export async function setContextTeachingTag(body: TeachingTagSetting) {
+  const result = await apiClient.mutateContract(ContextualLearningTagContracts.teachingSetting, '/api/contextual-learning-tags/teaching-settings', body)
+  if (!result.ok) throw result.error
+  return result.data
+}
 export async function readContextualLearningTags(scope: ContextTagScope) {
   const result = await apiClient.mutateContract(ContextualLearningTagContracts.read, '/api/contextual-learning-tags/read', { scope })
   if (!result.ok) throw result.error

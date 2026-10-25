@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
-import { ContextTagProposalSchema, ContextTagReviewSchema, type ContextTagProposal, type ContextTagReview } from '@oi-manager/contracts'
+import { ContextTagProposalSchema, ContextTagReviewSchema, TeachingTagSettingSchema, type TeachingTagSetting, type ContextTagProposal, type ContextTagReview } from '@oi-manager/contracts'
 import { prisma } from '../../prisma'
 import { contextTagFail, requireProblemTagScopeAccess, type ProblemTagScope } from './contextual-learning-tags.access'
 
@@ -82,6 +82,7 @@ export async function readContextualLearningTags(user: JwtPayload, input: Proble
     tags: rows.filter(row => row.status === 'APPROVED').map(row => {
       const evidence = row.evidence && typeof row.evidence === 'object' && !Array.isArray(row.evidence) ? row.evidence as Record<string, unknown> : {}
       return { id: row.id, tagId: row.tagId, name: row.Tag.name, dimension: row.Tag.dimension,
+        ...(row.Tag.dimension === 'L' ? { teacherSet: row.source === 'TEACHER_SET' } : {}),
         ...(row.Tag.dimension === 'L' && typeof evidence.learningGoal === 'string' ? { learningGoal: evidence.learningGoal } : {}) }
     }),
     candidates: scope.canManage ? rows : canReadOwn ? rows.filter(row => row.proposedBy === user.userId && row.status !== 'APPROVED') : [],
@@ -89,6 +90,7 @@ export async function readContextualLearningTags(user: JwtPayload, input: Proble
 }
 export async function proposeContextualLearningTag(user: JwtPayload, raw: ContextTagProposal) {
   const input = ContextTagProposalSchema.parse(raw)
+  if (!input.scope.solutionVersionId) contextTagFail(422, 'TEACHING_SETTING_REQUIRED', '学习用途请直接保存教学设置，无需提交审核')
   const scope = await requireProblemTagScopeAccess(user, input.scope, input.scope.solutionVersionId ? 'view' : 'manage')
   if (!scope.canPropose) contextTagFail(403, 'TAG_PROPOSER_REQUIRED', '仅题解作者、授权贡献者或上下文管理者可以提交候选')
   const hash = requestHash({ operation: 'propose', input })
@@ -131,6 +133,7 @@ export async function proposeContextualLearningTag(user: JwtPayload, raw: Contex
 }
 export async function reviewContextualLearningTag(user: JwtPayload, raw: ContextTagReview) {
   const input = ContextTagReviewSchema.parse(raw)
+  if (!input.scope.solutionVersionId) contextTagFail(422, 'TEACHING_SETTING_REQUIRED', '学习用途由内容编辑者直接设置，无需审核')
   const scope = await requireProblemTagScopeAccess(user, input.scope, 'manage')
   const hash = requestHash({ operation: 'review', input })
   return prisma.$transaction(async tx => {
@@ -165,6 +168,52 @@ export async function reviewContextualLearningTag(user: JwtPayload, raw: Context
       reason: input.reason, idempotencyKey: input.idempotencyKey,
     } })
     return next
+  })
+}
+export async function setContextTeachingTag(user: JwtPayload, raw: TeachingTagSetting) {
+  const input = TeachingTagSettingSchema.parse(raw)
+  if (input.scope.solutionVersionId) contextTagFail(422, 'TEACHING_CONTEXT_REQUIRED', '教学用途只能绑定题单条目或训练阶段')
+  const scope = await requireProblemTagScopeAccess(user, input.scope, 'manage')
+  const hash = requestHash({ operation: 'teaching-setting', input })
+  return prisma.$transaction(async tx => {
+    await lock(tx, scope, input.idempotencyKey)
+    await requireProblemTagScopeAccess(user, input.scope, 'manage')
+    const prior = await replay(tx, user, scope, input.idempotencyKey, hash)
+    if (prior) return prior
+    const existing = input.action === 'remove'
+      ? await tx.problemTagAssignment.findFirst({ where: { id: input.assignmentId, ...whereScope(scope), Tag: { dimension: 'L' } }, include: { Tag: true } })
+      : await tx.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId: scope.problemId, tagId: input.tagId, scopeKey: scope.scopeKey } }, include: { Tag: true } })
+    if (input.action === 'remove' && !existing) contextTagFail(404, 'TEACHING_SETTING_NOT_FOUND', '学习用途不存在')
+    if (existing ? input.expectedUpdatedAt !== existing.updatedAt.toISOString() : input.expectedUpdatedAt !== undefined)
+      contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '学习用途已变更，请刷新后保存')
+    const tag = input.action === 'remove' ? existing!.Tag
+      : await tx.problemTag.findFirst({ where: { id: input.tagId, ...dimensionWhere(scope) } })
+    if (!tag) contextTagFail(422, 'TAG_CONTEXT_DIMENSION_INVALID', '请选择已启用的学习用途')
+    if (input.action === 'set') validateEvidence('L', input)
+    const data = {
+      status: input.action === 'set' ? 'APPROVED' as const : 'REJECTED' as const,
+      source: 'TEACHER_SET' as const, proposedBy: user.userId, reviewedBy: null, reviewedAt: null,
+      ...(input.action === 'set' ? { role: input.role, evidence: input.evidence as Prisma.InputJsonObject } : {}),
+    }
+    if (existing) {
+      const changed = await tx.problemTagAssignment.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt },
+        data: { ...data, updatedAt: nextUpdatedAt(existing.updatedAt) } })
+      if (changed.count !== 1) contextTagFail(409, 'TAG_CANDIDATE_CHANGED', '学习用途已被其他人修改，请刷新')
+    }
+    const row = existing ? await tx.problemTagAssignment.findUniqueOrThrow({ where: { id: existing.id }, include: { Tag: true } })
+      : await tx.problemTagAssignment.create({ data: { ...data, problemId: scope.problemId, tagId: tag.id,
+        scopeKey: scope.scopeKey, solutionVersionId: null, problemListEntryId: scope.problemListEntryId,
+        trainingRoundId: scope.trainingRoundId, role: input.action === 'set' ? input.role : 'PRIMARY',
+        evidence: input.action === 'set' ? input.evidence as Prisma.InputJsonObject : {}, taxonomyId: tag.taxonomyId }, include: { Tag: true } })
+    await tx.problemTagEvaluationRecord.create({ data: {
+      assignmentId: row.id, problemId: row.problemId, tagId: row.tagId, taxonomyId: row.taxonomyId,
+      solutionVersionId: null, problemListEntryId: row.problemListEntryId, trainingRoundId: row.trainingRoundId,
+      evaluatorUserId: user.userId, evaluatorRole: 'teaching_editor', decision: input.action === 'set' ? 'SET' : 'REMOVED', checklist: {},
+      evidenceSnapshot: { ...(row.evidence as Prisma.InputJsonObject), contextualRequestHash: hash },
+      beforeSnapshot: existing ? snapshot(existing) : Prisma.JsonNull, afterSnapshot: snapshot(row),
+      reason: input.action === 'set' ? '内容编辑者设置教学用途，非独立审核' : '内容编辑者移除教学用途', idempotencyKey: input.idempotencyKey,
+    } })
+    return row
   })
 }
 export async function listContextualLearningTagHistory(user: JwtPayload, input: ProblemTagScope) {

@@ -79,6 +79,9 @@ export const ProblemEditorDetailSchema = z.object({
     canArchive: z.boolean(),
     canCopyToSchool: z.boolean(),
     canSubmit: z.boolean(),
+    canCollaborate: z.boolean(),
+    canContributePrograms: z.boolean(),
+    canContributeData: z.boolean(),
   }).passthrough(),
   hack: z.object({
     enabled: z.boolean(),

@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
+import { resolveProblemContributorAccess } from './problem-contributor-access'
 import { Prisma } from '@prisma/client'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -100,7 +102,7 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   if (sourceMode === 'generator' && ephemeralGenerator) cases = normalizeGeneratorV1Cases(cases, ephemeralGenerator.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol === 'oj.generator/v1') cases = normalizeGeneratorV1Cases(cases, generator.version.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol !== 'oj.generator/v1' && cases.some(item => item.profile || item.params)) fail(422, 'GENERATOR_PROTOCOL_MISMATCH', '历史 Generator 只能使用旧参数协议；请新建 Generator V1')
-  await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
+  if (!contribution) await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
   let evolving = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
   if (!evolving && !contribution) {
     const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
@@ -115,7 +117,8 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   const requestedJobId = Number.isInteger(Number(input.body?.requestId)) ? Number(input.body.requestId) : null
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ ...input.body, requestId: undefined })).digest('hex')
   const reservedCredits = contribution ? (sourceMode === 'generator' ? 4_000 : 400) : 0
-  const config: any = { requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id || null }
+  const authority = contributorExecutionAuthority(await resolveProblemContributorAccess(input.user, String(problem.id)), input.user)
+  const config: any = { executionAuthority: authority, requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id == null ? null : String(readiness.classifierProgram.version.id) }
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-generation:${problem.id}`}, 0)) IS NULL AS locked`
     const original = requestedJobId ? await tx.problemDataGenerationJob.findUnique({ where: { id: requestedJobId } }) : null
@@ -132,7 +135,6 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
       const userActive = await tx.problemDataGenerationJob.count({ where: { createdBy: String(input.user.userId), contribution: true, status: { in: ACTIVE } } })
       if (userActive > 0) fail(409, 'CONTRIBUTION_TASK_ACTIVE', '每位用户同时只能执行一个 Candidate 贡献任务')
     }
-    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager, taskType: 'candidate_generation', taskId: requestedJobId ? String(requestedJobId) : 'pending', credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
     const job = await tx.problemDataGenerationJob.create({ data: {
       problemId: problem.id, createdBy: String(input.user.userId), baseTestSetGraphHash: evolving.graphHash,
       baseTestSetFencingToken: evolving.fencingToken, expectedEvolvingFence: evolving.fencingToken, generatorVersionId: generator?.version.id == null ? null : String(generator.version.id),
@@ -140,6 +142,8 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
       contribution, contributionOrganizationId,
       targetRole: manager && input.body?.targetRole === 'official' ? 'official' : 'hack_gate', reservedCredits,
     } })
+    // 预占和任务创建同事务，以真实任务编号隔离额度；失败会一并回滚。
+    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager, taskType: 'candidate_generation', taskId: String(job.id), credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
     await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId: job.id, problemId: String(problem.id), orderIndex, name: item.name, args: item.args, seed: item.seed })) })
     return generationJobView(job)
   })
@@ -193,8 +197,9 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session })}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
     const job = await tx.problemDataGenerationJob.findUniqueOrThrow({ where: { id: row.id } })
-    const classifierVersionId = typeof (job.config as any)?.classifierVersionId === 'string'
-      ? (job.config as any).classifierVersionId
+    const classifierId = Number((job.config as any)?.classifierVersionId)
+    const classifierVersionId = Number.isSafeInteger(classifierId) && classifierId > 0
+      ? String(classifierId)
       : null
     const [generator, standard, validator, classifier, cases, candidateHashes, slotObjects, problem] = await Promise.all([
       job.generatorVersionId ? tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(job.generatorVersionId) }, include: { Program: true } }) : null,
@@ -229,11 +234,12 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       && isExecutable(validator, 'validator')
       && (!generator || isExecutable(generator, 'generator'))
       && (!classifierVersionId || isExecutable(classifier, 'classifier'))
-    if (!problem || !assetsValid) {
-      const message = !problem ? '题目已不存在' : '任务固定的评测程序版本已停用；请使用当前激活版本重新创建任务'
+    const accessValid = await canExecuteContributorJob(tx, Number(job.createdBy), job.problemId, 'data.submit', config.executionAuthority)
+    if (!problem || !assetsValid || !accessValid) {
+      const message = !accessValid ? '贡献权限已失效，请重新获取授权后提交' : !problem ? '题目已不存在' : '任务固定的评测程序版本已停用；请使用当前激活版本重新创建任务'
       await tx.problemDataGenerationJob.update({
         where: { id: job.id },
-        data: { status: 'failed', errorCode: 'PROGRAM_VERSION_NOT_ACTIVE', errorMessage: message, finishedAt: new Date() },
+        data: { status: 'failed', errorCode: accessValid ? 'PROGRAM_VERSION_NOT_ACTIVE' : 'CONTRIBUTOR_ACCESS_REVOKED', errorMessage: message, finishedAt: new Date() },
       })
       await tx.problemDataGenerationCase.updateMany({
         where: { jobId: job.id, status: 'queued' },

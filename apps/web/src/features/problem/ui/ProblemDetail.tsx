@@ -40,6 +40,8 @@ import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
+import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
+import { ProblemCollaborators } from './ProblemCollaborators'
 import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
@@ -81,6 +83,9 @@ interface Problem {
     canArchive: boolean
     canCopyToSchool: boolean
     canSubmit?: boolean
+    canCollaborate?: boolean
+    canContributePrograms?: boolean
+    canContributeData?: boolean
   }
   hack?: { enabled: boolean; acceptedCount: number; canHack: boolean; mode: 'acm' | 'oi' }
   legacyIoSuggestion?: SubmissionIoValue | null
@@ -161,8 +166,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const { user } = useAuth()
   const pathname = usePathname()
   const toast = useToast()
-  type TabType = 'statement' | 'solution' | 'knowledge' | 'attachments' | 'records' | 'hack' | 'tags'
-  const VALID_TABS: TabType[] = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags']
+  type TabType = 'statement' | 'solution' | 'knowledge' | 'attachments' | 'records' | 'hack' | 'tags' | 'collaboration'
+  const VALID_TABS: TabType[] = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags', 'collaboration']
   const [problem, setProblem] = useState<Problem | null>(null)
   const [loading, setLoading] = useState(true)
   const [problemError, setProblemError] = useState<string | null>(null)
@@ -627,11 +632,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
+            {problem.permissions.canCollaborate && <Button variant="ghost" className={unifiedStyles.tabButton} aria-current={activeTab === 'collaboration' ? 'page' : undefined} onClick={() => handleTabChange('collaboration')}>题目协作</Button>}
             <ActionMenu
               label="题目更多内容"
               trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
               items={[
-                { key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } },
+                ...(canModify() ? [{ key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } }] : []),
                 { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
                 { key: 'tags', label: '题目标签', onSelect: () => handleTabChange('tags') },
                 { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
@@ -784,6 +790,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             </div>
           )}
 
+          {activeTab === 'collaboration' && problem.permissions.canCollaborate && <section aria-label="题目协作工作区">
+            <h2>评测资产协作</h2><p>先提交标准答案程序和输入检查程序，验证后送审。题目维护者负责审核、启用和应用评测配置；准备完成后再贡献数据。协作不会发布题目或自动创建测试数据。</p>
+            {canModify() && <ProblemCollaborators problemId={String(problemId)} />}
+            {problem.permissions.canContributePrograms && <ProblemJudgeAssetsPanel problemId={String(problemId)} judgeMode={problem.hack?.mode || 'acm'} managementSection="judge" contributorMode={!canModify()} />}
+            {problem.permissions.canContributeData && problem.hack && <ProblemHackPanel problemId={String(problemId)} accountId={String(user?.userId || '')} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={false} />}
+          </section>}
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
             <ProblemHackPanel problemId={String(problemId)} accountId={user?.userId == null ? 'account' : String(user.userId)} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
           )}

@@ -50,12 +50,12 @@ const ASSET_LABEL: Record<AssetStatus, string> = { none: '未配置', draft: '�
 const CORPUS_LABEL: Record<Readiness['wrongCorpus']['mode'], string> = { closed: '未开放价值评估', limited: '观察模式', open: '已开放自动评估' }
 const CONTRIBUTION_MODE_LABEL: Record<'closed' | 'limited' | 'open', string> = { closed: '暂停接收', limited: '观察模式', open: '自动评估' }
 const READINESS_MESSAGE: Record<string, string> = {
-  CONTRIBUTION_DISABLED: '当前题目未开启数据贡献。',
-  TESTDATA_NOT_READY: '评测数据尚未准备好。',
-  CHECKER_NOT_READY: '答案检查程序尚未准备好。',
-  CONTRIBUTION_NOT_AVAILABLE: '当前题目尚未发布，暂不能贡献数据。',
-  STD_NOT_ACTIVE: '当前题目尚未准备好标准答案程序。',
-  VALIDATOR_NOT_ACTIVE: '当前题目尚未准备好输入检查规则。',
+  CONTRIBUTION_DISABLED: '请由题目维护者开启数据贡献或核对定向授权。',
+  TESTDATA_NOT_READY: '请由题目维护者初始化评测配置及测试数据；贡献请求不会自动创建数据槽。',
+  CHECKER_NOT_READY: '请由题目维护者准备答案检查程序。',
+  CONTRIBUTION_NOT_AVAILABLE: '当前授权或题目状态不允许数据贡献，请联系题目维护者。',
+  STD_NOT_ACTIVE: '请先贡献并验证标准答案程序，再由题目维护者审核启用。',
+  VALIDATOR_NOT_ACTIVE: '请先贡献并验证输入检查程序，再由题目维护者审核启用。',
   WRONG_CORPUS_REQUIRED: '系统仍在准备质量评估依据，请稍后再试。',
   CLASSIFIER_NOT_ACTIVE: '子任务判定尚未准备好，候选数据将等待进一步检查。',
   WRONG_CORPUS_NOT_READY: '质量评估依据仍在准备，候选数据暂不会自动采用。',
@@ -91,7 +91,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
     setCheckingReadiness(true)
     setHackLoadError(''); setReadinessLoadError(''); setContributionLoadError(''); setWorkspaceLoadError('')
     const [hackResult, readinessResult, contributionResult, workspaceResult] = await Promise.allSettled([
-      listProblemHackAttempts(problemId, { page: 1, pageSize: 50 }),
+      hackEnabled ? listProblemHackAttempts(problemId, { page: 1, pageSize: 50 }) : Promise.resolve({ attempts: [], canManage: false, acceptedCount: 0 }),
       getProblemContributionReadiness(problemId),
       listProblemContributions(problemId),
       listWorkspaces(),
@@ -122,9 +122,9 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
     }
     const workspaces = workspaceResult.status === 'fulfilled' ? workspaceResult.value.workspaces : []
     setOrganizationWorkspaces(workspaces.filter(item => item.type === 'organization'))
-    if (workspaceResult.status === 'rejected') setWorkspaceLoadError('学校列表暂时无法加载')
+    if (workspaceResult.status === 'rejected') setWorkspaceLoadError('组织列表暂时无法加载')
     setLoading(false)
-  }, [problemId])
+  }, [problemId, hackEnabled])
   useEffect(() => { setLoading(true); void load(); return () => { requestSequence.current++ } }, [load])
   const hasActive = useMemo(() => attempts.some(item => item.status === 'queuing' || item.status === 'judging'), [attempts])
   const hasActiveContribution = useMemo(() => contributions.some(item => ['queued', 'running', 'finalizing'].includes(item.status)), [contributions])

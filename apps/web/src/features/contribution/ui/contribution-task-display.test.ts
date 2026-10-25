@@ -8,6 +8,19 @@ const task = (overrides: Partial<ContributionTask> = {}): ContributionTask => ({
 })
 
 describe('贡献源任务事实展示', () => {
+  it('程序已审核但未启用，明确等待维护者而不是显示已到账', () => {
+    const program = { name: '标程', kind: 'standard', compileStatus: 'passed', validationStatus: 'passed', reviewStatus: 'approved' as const, currentlyActive: false, everActivated: false }
+    expect(contributionTaskReference(task({ kind: 'program', program }))).toBe('P-123456789ABC')
+    expect(contributionTaskStatus(task({ kind: 'program', program }))).toBe('审核通过，等待题目维护者启用')
+    expect(contributionTaskStatus(task({ kind: 'program', program: { ...program, currentlyActive: true } }))).toBe('程序已启用')
+    expect(contributionTaskStatus(task({ kind: 'program', program: { ...program, reviewStatus: 'not_submitted' } }))).toBe('验证通过，尚未提交审核')
+  })
+  it('程序失败、审核与结算状态分别表达，不把延期或冲正显示为成功', () => {
+    const program = { name: '标程', kind: 'standard', compileStatus: 'failed', validationStatus: 'not_started', reviewStatus: 'not_submitted' as const, currentlyActive: false, everActivated: false }
+    expect(contributionTaskStatus(task({ kind: 'program', program }))).toBe('检查失败')
+    expect(contributionTaskStatus(task({ kind: 'program', program: { ...program, compileStatus: 'passed', reviewStatus: 'pending' } }))).toBe('等待题目维护者审核')
+    expect(taskStatusCounts([{ status: 'deferred_budget' }, { status: 'failed' }, { status: 'reversed' }], rewardStatusLabels, '')).toBe('额度受限，已延后；结算失败；已冲正')
+  })
   it('编号与列表排序无关，数据与 Hack 使用不同前缀', () => {
     expect(contributionTaskReference(task())).toBe('D-123456789ABC')
     expect(contributionTaskReference(task({ kind: 'hack' }))).toBe('H-123456789ABC')

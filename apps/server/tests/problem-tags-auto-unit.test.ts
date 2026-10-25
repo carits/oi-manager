@@ -11,7 +11,7 @@ vi.mock('../src/modules/problem/problem-tags.service', () => ({ ProblemTagError:
 import { autoGenerateProblemTags, automaticTagRuleVersion, generateStatementTags } from '../src/modules/problem/problem-tags-auto.service'
 const user = { userId: 2, accountRole: 'platform_admin' } as never
 const tag = { id: 3, taxonomyId: 1, dimension: 'Q', code: 'Q.OPTIMIZE', name: '最优化', definition: '求最优值', inclusionCriteria: '明确最优化任务', exclusionCriteria: '非目标不适用' }
-const old = () => ({ id: 4, updatedAt: new Date(), status: 'PROPOSED', source: 'IMPORTED', role: 'SECONDARY', reviewedAt: null, evidence: { statement: 'minimum', importRuleVersion: 'pilot-text-v1' } })
+const old = () => ({ id: 4, scopeKey: 'problem', Tag: tag, Evaluations: [], updatedAt: new Date(), status: 'PROPOSED', source: 'IMPORTED', role: 'SECONDARY', reviewedAt: null, reviewedBy: null, evidence: { statement: 'minimum', importRuleVersion: 'pilot-text-v1' } })
 describe('题面规则自动生成正式标签', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -81,7 +81,7 @@ describe('题面规则自动生成正式标签', () => {
     expect((await autoGenerateProblemTags(user, 8)).skipped[0].reason).toBe('标签维度与生成规则不一致')
     db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', description: '' })
     expect((await autoGenerateProblemTags(user, 8)).generated).toEqual([])
-    db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', description: 'minimum' })
+    db.problem.mockResolvedValue({ id: 8, status: 'published', libraryScope: 'platform', description: 'Find the minimum cost.' })
     db.tag.mockResolvedValue(null)
     expect((await autoGenerateProblemTags(user, 8)).skipped[0].reason).toBe('对应标签未启用')
     expect(db.create).not.toHaveBeenCalled()

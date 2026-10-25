@@ -56,8 +56,14 @@ export const ProblemJudgeProgramReviewSchema = z.object({
 export type ProblemJudgeProgramReview = z.infer<typeof ProblemJudgeProgramReviewSchema>
 
 export const ProblemContributorContracts = {
-  listMine: defineApiEndpoint({ key: 'problem.contributor-grants.mine', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
-  list: defineApiEndpoint({ key: 'problem.contributor-grants.list', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema) }),
+  listMine: defineApiEndpoint({ key: 'problem.contributor-grants.mine', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema.extend({
+    problem: z.object({ id: z.number().int().positive(), platform: z.string(), problemId: z.string(), title: z.string(), status: z.enum(['draft', 'published']) }),
+    attributionOrganization: z.object({ id: z.number().int().positive(), name: z.string() }).nullable(),
+  })) }),
+  target: defineApiEndpoint({ key: 'problem.contributor-grants.target', method: 'GET', scope: 'context',
+    query: z.object({ username: z.string().trim().min(1).max(100) }).strict(),
+    data: z.object({ id: z.number().int().positive(), username: z.string(), avatar: z.string().nullable() }).nullable() }),
+  list: defineApiEndpoint({ key: 'problem.contributor-grants.list', method: 'GET', scope: 'context', data: z.array(ProblemContributorGrantSchema.extend({ User: z.object({ id: z.number().int().positive(), username: z.string(), avatar: z.string().nullable(), status: z.string() }) })) }),
   create: defineApiEndpoint({ key: 'problem.contributor-grants.create', method: 'POST', scope: 'context', body: ProblemContributorGrantInputSchema, data: ProblemContributorGrantSchema }),
   update: defineApiEndpoint({ key: 'problem.contributor-grants.update', method: 'PATCH', scope: 'context', body: ProblemContributorGrantUpdateSchema, data: ProblemContributorGrantSchema }),
   revoke: defineApiEndpoint({ key: 'problem.contributor-grants.revoke', method: 'POST', scope: 'context', body: ProblemContributorGrantRevokeSchema, data: ProblemContributorGrantSchema }),

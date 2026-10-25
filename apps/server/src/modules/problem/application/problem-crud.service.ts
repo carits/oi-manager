@@ -1,3 +1,5 @@
+import { invalidateAutomaticProblemTags } from '../problem-tags-freshness'
+import { resolveProblemContributorAccess } from '../problem-contributor-access'
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
@@ -15,6 +17,7 @@ import {
   canCopyProblemToSchool,
   canModifyProblem,
   canViewProblem,
+  canReadProblem,
   isPlatformManager,
   problemLibraryKey,
   problemPermissions,
@@ -470,15 +473,17 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
       TestSetSlots: { select: { slot: true } },
     },
   })
-  if (!problem || !canViewProblem(user, problem)) {
+  if (!problem || !await canReadProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   const canEdit = canModifyProblem(user, problem)
+  const contributorOnly = !canViewProblem(user, problem)
+  const contribution = await resolveProblemContributorAccess(user, String(problem.id))
   const statements = problem.ProblemStatement.filter(item => (
     item.type === 'statement' && item.isVisible
   ))
   const solutions = problem.ProblemStatement.filter(item => (
-    item.type === 'solution' && (canEdit || item.isVisible)
+    !contributorOnly && item.type === 'solution' && (canEdit || item.isVisible)
   ))
   const acceptedHackCount = await prisma.problemHackAttempt.count({
     where: { problemId: problem.id, status: 'accepted' },
@@ -491,16 +496,20 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
   return {
     ...data,
     judgeConfig: canEdit ? data.judgeConfig : null,
-    solutionMarkdown: canEdit || data.solutionVisible ? data.solutionMarkdown : null,
-    solutionPdfUrl: canEdit || data.solutionVisible ? data.solutionPdfUrl : null,
+    solutionMarkdown: !contributorOnly && (canEdit || data.solutionVisible) ? data.solutionMarkdown : null,
+    solutionPdfUrl: !contributorOnly && (canEdit || data.solutionVisible) ? data.solutionPdfUrl : null,
     ownerName: Owner.username,
     statements,
     solutions,
     platforms: problemSourcePlatforms(data),
     permissions: {
       ...permissions,
+      canView: true,
       canEditIdentity: canEdit && await canChangePrimaryIdentity(prisma, problem),
       canSubmit: data.status === 'published' && permissions.canView,
+      canCollaborate: canEdit || Boolean(contribution.grant),
+      canContributePrograms: canEdit || contribution.grant?.preset === 'asset_contributor',
+      canContributeData: canEdit || Boolean(contribution.grant) || (data.status === 'published' && data.dataContributionEnabled),
     },
     hack: {
       enabled: Boolean(ProblemHackConfig?.enabled) && hackable,
@@ -613,6 +622,11 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
         updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)),
       } })
       await syncStatements(tx, existing.id, body?.statements, body?.solutions)
+      if ((body?.description !== undefined && body.description !== existing.description)
+        || (body?.statementType !== undefined && body.statementType !== existing.statementType)
+        || body?.statements !== undefined) {
+        await invalidateAutomaticProblemTags(tx, existing.id, user.userId)
+      }
       return updated
     })
   } catch (error: any) {

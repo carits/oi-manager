@@ -37,7 +37,7 @@ contributionRouter.get('/me/tasks', authenticate, asyncHandler(async (req, res) 
 
 contributionRouter.get('/me/tasks/:kind/:id', authenticate, asyncHandler(async (req, res) => {
   const kind = req.params.kind
-  if (kind !== 'generation' && kind !== 'hack') return res.status(404).json({ success: false, message: '贡献任务不存在' })
+  if (kind !== 'generation' && kind !== 'hack' && kind !== 'program') return res.status(404).json({ success: false, message: '贡献任务不存在' })
   const task = await getMyContributionTask(String(req.user!.userId), kind, req.params.id)
   if (!task) return res.status(404).json({ success: false, message: '贡献任务不存在' })
   sendContractData(res, ContributionContracts.taskDetail, task)

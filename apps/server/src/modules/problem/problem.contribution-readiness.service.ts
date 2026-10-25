@@ -89,7 +89,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   const access = await resolveProblemContributorAccess(user, problemId)
   const canManage = canModifyProblem(user, problem)
   const explicitGrant = Boolean(access.grant && ['data_contributor', 'asset_contributor'].includes(access.grant.preset))
-  const canAccess = canManage || (problem.status === 'published' && canViewProblem(user, problem))
+  const canAccess = canManage || explicitGrant || (problem.status === 'published' && canViewProblem(user, problem))
   if (!canAccess) throw new ContributionReadinessError(404, 'PROBLEM_NOT_FOUND', '题目不存在或当前身份不能贡献数据')
 
   const selectedSlot = testSetSlots.find(item => item.slot === 'EVOLVING') || testSetSlots.find(item => item.slot === 'STABLE')
@@ -131,7 +131,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   if (!canManage && !explicitGrant && !problem.dataContributionEnabled) blockers.push({ code: 'CONTRIBUTION_DISABLED', message: '当前题目未开启数据贡献' })
   if (!selectedSlot || !judgeConfig.trim()) blockers.push({ code: 'TESTDATA_NOT_READY', message: '当前题目尚未配置可用评测数据' })
   if (!checkerReady) blockers.push({ code: 'CHECKER_NOT_READY', message: '当前题目的答案检查程序不可用' })
-  if (!canManage && problem.status !== 'published') blockers.push({ code: 'CONTRIBUTION_NOT_AVAILABLE', message: '当前题目尚未发布，暂不能贡献数据' })
+  if (!canManage && !explicitGrant && problem.status !== 'published') blockers.push({ code: 'CONTRIBUTION_NOT_AVAILABLE', message: '当前题目尚未发布，暂不能贡献数据' })
   if (!standardProgram) blockers.push({ code: 'STD_NOT_ACTIVE', message: '当前题目尚未启用标准答案程序' })
   if (!validatorProgram) blockers.push({ code: 'VALIDATOR_NOT_ACTIVE', message: '当前题目尚未启用输入校验规则' })
   if (!canManage && mode === 'oi' && (subtaskReadiness.length === 0 || subtaskReadiness.every(item => item.contributionMode === 'closed'))) {
