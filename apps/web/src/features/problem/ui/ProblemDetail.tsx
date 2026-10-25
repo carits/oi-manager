@@ -20,6 +20,7 @@ import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { DetailDialog } from '@/components/ui/Dialogs'
+import { ProblemPublishedTags } from './ProblemPublishedTags'
 import { archiveProblem, copyProblemToSchool } from '../api/problemEditorApi'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
@@ -160,8 +161,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const { user } = useAuth()
   const pathname = usePathname()
   const toast = useToast()
-  type TabType = 'statement' | 'solution' | 'knowledge' | 'attachments' | 'records' | 'hack'
-  const VALID_TABS: TabType[] = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack']
+  type TabType = 'statement' | 'solution' | 'knowledge' | 'attachments' | 'records' | 'hack' | 'tags'
+  const VALID_TABS: TabType[] = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags']
   const [problem, setProblem] = useState<Problem | null>(null)
   const [loading, setLoading] = useState(true)
   const [problemError, setProblemError] = useState<string | null>(null)
@@ -579,6 +580,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                 ...(problem.permissions.canCopyToSchool ? [{ key: 'copy', label: copyingToSchool ? '正在复制…' : '复制到校内题库', disabled: copyingToSchool, onSelect: () => void copyToSchool() }] : []),
                 ...(canModify() ? [
                   { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
+                  { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
                   { key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete },
                 ] : []),
               ]}
@@ -627,10 +629,11 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             </Button>
             <ActionMenu
               label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
+              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
               items={[
                 { key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } },
                 { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
+                { key: 'tags', label: '题目标签', onSelect: () => handleTabChange('tags') },
                 { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
                 ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `贡献数据与 Hack${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '贡献数据', onSelect: () => handleTabChange('hack') }] : []),
               ]}
@@ -739,6 +742,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           )}
 
           {activeTab === 'knowledge' && <ProblemRelatedBlogs problemId={problemId} />}
+          {activeTab === 'tags' && <ProblemPublishedTags key={problemId} problemId={problemId} />}
 
           {/* 附件 Tab */}
           {activeTab === 'attachments' && (

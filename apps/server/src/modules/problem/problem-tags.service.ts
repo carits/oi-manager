@@ -41,7 +41,11 @@ async function contributorContext(user: JwtPayload, problemId: number) {
   try { return await requireProblemCapability(user, String(problemId), 'problem.view.contributor') }
   catch (error) { if (error instanceof ProblemContributorAccessError) fail(error.statusCode, error.code, error.message); throw error }
 }
-function mapAssignment(row: any) { return { ...assignmentSnapshot(row), Tag: row.Tag ? { ...row.Tag, createdAt: row.Tag.createdAt.toISOString(), updatedAt: row.Tag.updatedAt.toISOString() } : undefined } }
+function mapAssignment(row: any) {
+  return { ...assignmentSnapshot(row), proposedBy: row.proposedBy, reviewedBy: row.reviewedBy,
+    reviewedAt: row.reviewedAt, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    Tag: row.Tag ? { ...row.Tag, createdAt: row.Tag.createdAt.toISOString(), updatedAt: row.Tag.updatedAt.toISOString() } : undefined }
+}
 async function manager(user: JwtPayload, problemId: number) { await requireProblem(user, problemId, 'manage') }
 
 export async function listProblemTagTaxonomies(user: JwtPayload) {
@@ -225,5 +229,9 @@ export async function evaluateProblemTag(user: JwtPayload, problemId: number, as
 }
 export async function listProblemTagEvaluations(user: JwtPayload, problemId: number) {
   await manager(user, problemId)
-  return prisma.problemTagEvaluationRecord.findMany({ where: { problemId }, orderBy: { createdAt: 'desc' } })
+  const rows = await prisma.problemTagEvaluationRecord.findMany({
+    where: { problemId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    include: { Evaluator: { select: { username: true } }, Tag: { select: { name: true, dimension: true } }, Taxonomy: { select: { version: true } } },
+  })
+  return rows.map(row => ({ ...row, evaluator: row.Evaluator, tag: row.Tag, taxonomyVersion: row.Taxonomy.version }))
 }

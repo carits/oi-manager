@@ -1,3 +1,10 @@
+---
+status: current
+audience: development
+last_verified: 2026-10-25
+source_of_truth: apps/server/src/modules/problem/problem-tags.service.ts, apps/web/src/features/problem/ui/ProblemTagPanel.tsx
+---
+
 # 题目标签与评价记录
 
 ## 范围
@@ -49,4 +56,6 @@
 - `POST /api/problems/:problemId/tags/:assignmentId/evaluate`
 - `GET /api/problems/:problemId/tags/evaluations`
 
-本阶段先完成服务端契约、权限和审核留痕；题目管理页、题目列表筛选、题单/训练 `L` 标签和 50 题试点导入应在后续阶段基于同一契约接入，不得另造一套标签模型。
+题目管理的“标签与评价”分区已接入候选证据、审核操作及不可变历史展示，详情“管理题目”菜单提供直达入口。普通读者通过“更多 → 题目标签”只读已通过标签，不读取审核历史。字典为空时不能提交候选；记录读取失败不能显示为“暂无评价记录”。
+
+体系和基础字典初始化、独立字典维护与审核队列页面、题目列表多维筛选、题单/训练 `L` 标签和 50 题人工试点仍未交付，应继续基于同一契约接入，不得把模型和接口存在当成整个方案已完成。

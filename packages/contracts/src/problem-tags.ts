@@ -41,6 +41,9 @@ export const ProblemTagEvaluationRecordSchema = z.object({
   decision: ProblemTagEvaluationDecisionSchema, checklist: JsonObjectSchema, evidenceSnapshot: JsonObjectSchema,
   beforeSnapshot: z.unknown().nullable(), afterSnapshot: z.unknown().nullable(),
   comment: z.string().nullable(), reason: z.string().nullable(), idempotencyKey: z.string(), createdAt: DateTimeWireSchema,
+  evaluator: z.object({ username: z.string() }).optional(),
+  tag: z.object({ name: z.string(), dimension: ProblemTagDimensionSchema }).optional(),
+  taxonomyVersion: z.string().optional(),
 })
 export const ProblemTagSourceSchema = z.object({
   id: z.number().int().positive(), problemId: z.number().int().positive(), sourcePlatform: z.string(),

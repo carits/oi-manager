@@ -1,63 +1,78 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Select, Textarea } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
-import { listProblemTagDictionary, listProblemTags, proposeProblemTag } from '../api/problemTagsApi'
+import { listProblemTagDictionary, listProblemTagEvaluations, listProblemTags, proposeProblemTag } from '../api/problemTagsApi'
+import { ProblemTagAssignments, ProblemTagEvaluationHistory, type TagAssignment, type TagEvaluation } from './ProblemTagEvaluations'
+import { patternEvidenceFields, tagDimensionLabel } from '../model/problemTagPresentation'
 import styles from './ProblemTagPanel.module.css'
 
-type TagOption = { id: number; code: string; dimension: string; name: string }
-type Assignment = { id: number; status: string; role: string; evidence: Record<string, unknown>; Tag?: TagOption }
-const dimensions = ['K', 'S', 'T', 'P', 'Q', 'L'] as const
+type TagOption = NonNullable<TagAssignment['Tag']>
+const dimensions = ['K', 'S', 'T', 'P', 'Q'] as const
 
-export function ProblemTagPanel({ problemId, active = true }: { problemId: string; active?: boolean }) {
+export function ProblemTagPanel({ problemId, active = true, currentUserId }: { problemId: string; active?: boolean; currentUserId?: number }) {
   const toast = useToast()
-  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [assignments, setAssignments] = useState<TagAssignment[]>([])
   const [options, setOptions] = useState<TagOption[]>([])
   const [tagId, setTagId] = useState('')
   const [role, setRole] = useState('PRIMARY')
-  const [evidence, setEvidence] = useState('{"statement":"\u8bf7\u586b\u5199\u9898\u9762\u6216\u9898\u89e3\u8bc1\u636e"}')
+  const [evidence, setEvidence] = useState('')
+  const [pattern, setPattern] = useState<Record<string, string>>({})
+  const [records, setRecords] = useState<TagEvaluation[] | null>(null)
+  const [historyError, setHistoryError] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [dictionaryError, setDictionaryError] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const generation = useRef(0)
   const load = useCallback(async () => {
     if (!problemId) return
-    try {
-      const [current, dictionary] = await Promise.all([listProblemTags(problemId), listProblemTagDictionary()])
-      setAssignments(current.assignments as Assignment[])
-      setOptions(dictionary.items as TagOption[])
-      setMessage('')
-    } catch {
-      setMessage('\u6807\u7b7e\u6682\u65f6\u65e0\u6cd5\u52a0\u8f7d\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5')
-    }
+    const request = ++generation.current
+    const [current, dictionary, history] = await Promise.allSettled([listProblemTags(problemId), listProblemTagDictionary(), listProblemTagEvaluations(problemId)])
+    if (request !== generation.current) return
+    setLoadError(current.status === 'rejected')
+    setDictionaryError(dictionary.status === 'rejected')
+    setHistoryError(history.status === 'rejected')
+    if (current.status === 'fulfilled') setAssignments(current.value.assignments)
+    if (dictionary.status === 'fulfilled') setOptions(dictionary.value.items)
+    if (history.status === 'fulfilled') setRecords(history.value)
+    setReady(true)
   }, [problemId])
-  useEffect(() => { if (active) void load() }, [active, load])
+  useEffect(() => { if (active) void load(); return () => { generation.current++ } }, [active, load])
+  const selectedTag = options.find(option => String(option.id) === tagId)
   const submit = async () => {
-    if (!tagId) { setMessage('\u8bf7\u9009\u62e9\u6807\u7b7e'); return }
-    let parsed: Record<string, unknown>
-    try { parsed = JSON.parse(evidence) as Record<string, unknown> } catch { setMessage('\u8bc1\u636e\u5fc5\u987b\u662f JSON \u5bf9\u8c61'); return }
+    if (busy) return
+    if (!tagId) { setMessage('请选择标签'); return }
+    const parsed: Record<string, unknown> = selectedTag?.dimension === 'P' ? pattern : { statement: evidence.trim() }
+    if (selectedTag?.dimension === 'P' ? patternEvidenceFields.some(([key]) => !pattern[key]?.trim()) : !evidence.trim()) { setMessage('请填写完整的标签证据'); return }
+    setBusy(true)
     try {
       await proposeProblemTag(problemId, { tagId: Number(tagId), role: role as 'PRIMARY' | 'SECONDARY' | 'REQUIRED' | 'ALTERNATIVE' | 'OPTIONAL', source: 'MANUAL', evidence: parsed })
-      toast.success('\u6807\u7b7e\u5019\u9009\u5df2\u63d0\u4ea4\uff0c\u7b49\u5f85\u5ba1\u6838')
+      toast.success('标签候选已提交，等待审核')
       setMessage('')
       await load()
-    } catch { setMessage('\u6807\u7b7e\u5019\u9009\u63d0\u4ea4\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u6743\u9650\u548c\u8bc1\u636e') }
+    } catch { setMessage('标签候选提交失败，请检查权限和证据') }
+    finally { setBusy(false) }
   }
-  return <section className={styles.panel} aria-label="\u6807\u7b7e\u4e0e\u8bc4\u4ef7">
-    <div className={styles.header}><div><h3>\u6807\u7b7e\u4e0e\u8bc4\u4ef7</h3><p>\u6807\u7b7e\u5ba1\u6838\u53ea\u8bb0\u5f55\u8bed\u4e49\u8bc1\u636e\uff0c\u4e0d\u53c2\u4e0e\u96be\u5ea6\u3001\u6392\u540d\u6216\u8bc4\u6d4b\u6210\u7ee9\u3002</p></div><Button variant="ghost" onClick={() => void load()}>\u5237\u65b0</Button></div>
+  return <section className={styles.panel} aria-label="标签与评价">
+    <div className={styles.header}><h3>标签与评价</h3><Button variant="ghost" onClick={() => void load()}>刷新</Button></div>
     {message && <p className={styles.error} role="alert">{message}</p>}
-    <div className={styles.list}>
-      {assignments.map(assignment => <div className={styles.row} key={assignment.id}><strong>{assignment.Tag?.name || '\u6807\u7b7e'}</strong><span>{assignment.Tag?.dimension || '-'} \u00b7 {assignment.status} \u00b7 {assignment.role}</span></div>)}
-      {!assignments.length && <p className={styles.muted}>\u6682\u65e0\u5df2\u5ba1\u6838\u6216\u5f85\u5904\u7406\u6807\u7b7e\u3002</p>}
-    </div>
+    {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments} currentUserId={currentUserId} onReviewed={() => void load()} />}
+    <ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} />
     <div className={styles.form}>
-      <h4>\u63d0\u4ea4\u6807\u7b7e\u5019\u9009</h4>
-      <Select aria-label="\u9009\u62e9\u6807\u7b7e" value={tagId} onChange={event => setTagId(event.target.value)}>
-        <option value="">\u9009\u62e9\u6807\u7b7e</option>
-        {dimensions.map(dimension => <optgroup key={dimension} label={dimension}>{options.filter(item => item.dimension === dimension).map(item => <option key={item.id} value={item.id}>{item.code} \u00b7 {item.name}</option>)}</optgroup>)}
+      <h4>提交标签候选</h4>
+      {dictionaryError && <p className={styles.error} role="alert">标签字典暂时无法读取，请重试</p>}
+      {ready && !dictionaryError && !options.length && <p className={styles.muted}>标签字典为空，尚无可选标签</p>}
+      <Select aria-label="选择标签" value={tagId} onChange={event => setTagId(event.target.value)} disabled={busy || dictionaryError || !options.length}>
+        <option value="">选择标签</option>
+        {dimensions.map(dimension => <optgroup key={dimension} label={tagDimensionLabel(dimension)}>{options.filter(item => item.dimension === dimension).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>)}
       </Select>
-      <Select aria-label="\u6807\u7b7e\u4f5c\u7528" value={role} onChange={event => setRole(event.target.value)}><option value="PRIMARY">\u4e3b\u8981</option><option value="SECONDARY">\u6b21\u8981</option><option value="REQUIRED">\u5fc5\u9700\u77e5\u8bc6</option><option value="ALTERNATIVE">\u66ff\u4ee3\u89e3\u6cd5</option><option value="OPTIONAL">\u53ef\u9009</option></Select>
-      <Textarea aria-label="\u6807\u7b7e\u8bc1\u636e JSON" value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} />
-      <Button variant="primary" onClick={() => void submit()}>\u63d0\u4ea4\u5019\u9009</Button>
+      <Select aria-label="标签作用" value={role} onChange={event => setRole(event.target.value)} disabled={busy}><option value="PRIMARY">主要</option><option value="SECONDARY">次要</option><option value="ALTERNATIVE">替代解法</option><option value="OPTIONAL">可选</option></Select>
+      {selectedTag?.dimension === 'P' ? patternEvidenceFields.map(([key, label]) => <label key={key}>{label}<Textarea value={pattern[key] || ''} onChange={event => setPattern({ ...pattern, [key]: event.target.value })} disabled={busy} /></label>) : <label>题面或题解依据<Textarea value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} disabled={busy} /></label>}
+      <Button variant="primary" onClick={() => void submit()} disabled={busy || !ready || dictionaryError || !options.length}>{busy ? '正在提交…' : '提交候选'}</Button>
     </div>
   </section>
 }
