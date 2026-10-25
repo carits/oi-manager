@@ -249,10 +249,18 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
         <Button onClick={() => addModal.open()}>添加教师</Button>
         {transferableTeachers.length > 0 && <Button variant="secondary" onClick={() => { setSelectedNewPrincipal(''); transferModal.open() }}>移交{terms.organization}负责人</Button>}
       </div>}
-      <ManagementToolbar total={total} noun={terms.coach}>
-        <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="搜索姓名或用户名" aria-label={"搜索" + terms.coach} />
-        <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)} aria-label="身份筛选"><option value="">身份：全部</option><option value="school_principal">{terms.organization}负责人</option>{organizationType !== 'school' && <option value="organization_admin">{terms.organization}管理员</option>}<option value="teacher">{terms.coach}</option></Select>
-        <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)} aria-label="状态筛选"><option value="">状态：全部</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
+      <ManagementToolbar total={total} noun={terms.coach} filters>
+        <div className={managementListStyles.filterGrid}>
+          <FormField label="搜索">
+            <Input className={managementListStyles.search} value={filters.q} onChange={event => updateFilter('q', event.target.value)} placeholder="姓名或用户名" />
+          </FormField>
+          <FormField label="身份">
+            <Select className={managementListStyles.select} value={filters.role} onChange={event => updateFilter('role', event.target.value)}><option value="">全部身份</option><option value="school_principal">{terms.organization}负责人</option>{organizationType !== 'school' && <option value="organization_admin">{terms.organization}管理员</option>}<option value="teacher">{terms.coach}</option></Select>
+          </FormField>
+          <FormField label="状态">
+            <Select className={managementListStyles.select} value={filters.status} onChange={event => updateFilter('status', event.target.value)}><option value="">全部状态</option><option value="active">正常</option><option value="disabled">已禁用</option></Select>
+          </FormField>
+        </div>
       </ManagementToolbar>
 
       <Table

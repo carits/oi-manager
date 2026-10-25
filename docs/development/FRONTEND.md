@@ -7,6 +7,10 @@ source_of_truth: apps/web/src
 
 # 前端架构
 
+## 管理列表筛选契约
+
+教师与学生管理统一使用 `ManagementToolbar filters`、`filterGrid` 和逐字段 `FormField`，不得直接把全宽 Input/Select 放入旧 Flex 工具栏。桌面按实际字段数分配列宽，1180px 以下两列、760px 以下单列；计数独立展示。布局审计会阻止缺少网格或可见标签的管理筛选；浏览器回归同时覆盖教师和学生，不能只验证其中一页。
+
 ## 经济系统 Feature 边界
 
 - `features/carits` 只负责 Carits 双式账本读取与审计投影。

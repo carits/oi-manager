@@ -7,6 +7,12 @@ source_of_truth: playwright.config.ts and e2e directory
 
 # 全 UI E2E
 
+## 管理筛选回归
+
+`management-filters.layout.test.tsx` 在 Chromium 和 Firefox 中用真实教师组件与共享学生筛选夹具检查五种视口，断言可见列数、标签关联、控件对齐、键盘顺序和无溢出。`ui-consistency-responsive.spec.ts` 同时访问教师、学生和申请页，避免只验学生页而遗漏教师页。
+
+已有环境的只读验收使用 `e2e/live/management-filters.spec.ts`；凭据由 `MANAGEMENT_FILTER_USERNAME`、`MANAGEMENT_FILTER_PASSWORD` 传入，组织由 `MANAGEMENT_FILTER_ORGANIZATION_ID` 指定，不执行 fixture 重置或成员写入。可通过 `MANAGEMENT_FILTER_SCREENSHOT_DIR` 保存桌面、平板和手机截图；会话只保留内存，关闭 trace/video，不把凭据写进证据。
+
 ## 隔离
 
 Playwright 不复用 `3000/3002` 开发服务：
