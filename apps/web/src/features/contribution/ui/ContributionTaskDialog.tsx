@@ -7,10 +7,10 @@ import { DetailDialog } from '@/components/ui/Dialogs'
 import { ApiError } from '@/lib/apiClient'
 import { getLanguageLabel } from '@/lib/judge-constants'
 import { getMyContributionTask } from '../api/contributionApi'
-import { contributionDataStatus, contributionTaskOngoing, contributionTaskReference, failureStageLabels, recognitionStatusLabels, rewardStatusLabels, taskStatusCounts, technicalStatusLabels } from './contribution-task-display'
+import { contributionTaskStatus, contributionDataStatus, contributionTaskOngoing, contributionTaskReference, failureStageLabels, recognitionStatusLabels, rewardStatusLabels, taskStatusCounts, technicalStatusLabels } from './contribution-task-display'
 import styles from './ContributionPage.module.css'
 
-type TaskSelection = { id: string; kind: 'generation' | 'hack' }
+type TaskSelection = { id: string; kind: ContributionTaskDetail['task']['kind'] }
 
 export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSelection | null; onClose: () => void }) {
   const [detail, setDetail] = useState<ContributionTaskDetail | null>(null)
@@ -51,11 +51,12 @@ export function ContributionTaskDialog({ selected, onClose }: { selected: TaskSe
         {current.inputData !== null && <details><summary>提交的输入（预览）</summary><pre>{current.inputData}</pre></details>}
         {current.generatorSource !== null && <details><summary>提交的生成程序 · {getLanguageLabel(current.generatorLanguage)}</summary><pre>{current.generatorSource}</pre></details>}
         {current.hackSource !== null && <details><summary>提交的反例程序 · {getLanguageLabel(current.hackLanguage)}</summary><pre>{current.hackSource}</pre></details>}
+        {current.programSource != null && <details><summary>本人提交的程序 · {getLanguageLabel(current.programLanguage)}</summary><pre>{current.programSource}</pre></details>}
         {current.cases.map((item, index) => <details key={index}><summary>{item.name} · {technicalStatusLabels[item.status] || '状态待确认'}</summary>{item.input !== null && <><h4>生成输入（预览）</h4><pre>{item.input}</pre></>}{item.output !== null && <><h4>生成答案（预览）</h4><pre>{item.output}</pre></>}</details>)}
       </section>
       <h3>技术检查</h3>
       {current.task.checks.length ? current.task.checks.map((check, index) => <p key={index}>{check.name}：{technicalStatusLabels[check.status] || '状态待确认'}{check.failureStage ? ` · ${failureStageLabels[check.failureStage] || '需核对输入与评测程序'}` : ''}</p>) : <p>{technicalStatusLabels[current.task.technicalStatus] || '状态待确认'}</p>}
-      <h3>数据采用</h3><p>{contributionDataStatus(current.task.data)}</p>
+      <h3>{current.task.program ? '程序审核与启用' : '数据采用'}</h3><p>{current.task.program ? contributionTaskStatus(current.task) : contributionDataStatus(current.task.data)}</p>{current.task.program?.everActivated && <p>{current.task.program.currentlyActive ? '当前正在使用' : '曾经启用，当前未使用'}</p>}
       <h3>贡献认可</h3><p>{taskStatusCounts(current.task.recognition, recognitionStatusLabels, '尚未产生贡献事件')}</p>
       <h3>奖励结算</h3>
       {current.task.rewards.length ? current.task.rewards.map((reward, index) => <p key={index}>{rewardStatusLabels[reward.status] || '状态待确认'}{reward.amount !== null ? ` · ${reward.amount} Carits币` : ''}</p>) : <p>尚无奖励记录</p>}

@@ -1,8 +1,9 @@
 import type { ContributionTask } from '@oi-manager/contracts'
+import { canExecuteContributorJob } from '../../problem/problem-contributor-background'
 import { prisma } from '../../../prisma'
 
-type TaskKey = { id: number; kind: 'generation' | 'hack'; createdAt: Date }
-const problemFields = { id: true, title: true, platform: true, problemId: true, status: true, visibility: true, libraryScope: true } as const
+type TaskKey = { id: number; kind: 'generation' | 'hack' | 'program'; createdAt: Date }
+const problemFields = { id: true, title: true, platform: true, problemId: true, status: true, visibility: true, libraryScope: true, organizationId: true, ownerId: true } as const
 
 export async function listMyContributionTasks(userId: string, pagination: { page: number; pageSize: number; problemId?: string }, selectedKeys?: TaskKey[]) {
   const skip = (pagination.page - 1) * pagination.pageSize
@@ -14,14 +15,18 @@ export async function listMyContributionTasks(userId: string, pagination: { page
       SELECT id, 'generation' AS kind, "createdAt" FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
       UNION ALL
       SELECT id, 'hack' AS kind, "createdAt" FROM "ProblemHackAttempt" WHERE "userId" = ${numericUserId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId})
+      UNION ALL
+      SELECT id, 'program' AS kind, "createdAt" FROM "ProblemJudgeProgramVersion" WHERE "createdBy" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}::text)
     ) AS tasks ORDER BY "createdAt" DESC, kind ASC, id DESC LIMIT ${pagination.pageSize} OFFSET ${skip}`,
     selectedKeys ? Promise.resolve([{ total: BigInt(selectedKeys.length) }]) : prisma.$queryRaw<Array<{ total: bigint }>>`SELECT (
       (SELECT COUNT(*) FROM "ProblemDataGenerationJob" WHERE "createdBy" = ${userId} AND contribution = true AND (${problemId}::text IS NULL OR "problemId" = ${problemId})) +
-      (SELECT COUNT(*) FROM "ProblemHackAttempt" WHERE "userId" = ${numericUserId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}))
+      (SELECT COUNT(*) FROM "ProblemHackAttempt" WHERE "userId" = ${numericUserId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId})) +
+      (SELECT COUNT(*) FROM "ProblemJudgeProgramVersion" WHERE "createdBy" = ${userId} AND (${problemId}::text IS NULL OR "problemId" = ${problemId}::text))
     ) AS total`,
   ])
   const generationIds = keys.filter(key => key.kind === 'generation').map(key => Number(key.id))
   const hackIds = keys.filter(key => key.kind === 'hack').map(key => Number(key.id))
+  const programIds = keys.filter(key => key.kind === 'program').map(key => Number(key.id))
   const [generation, hacks] = await Promise.all([
     prisma.problemDataGenerationJob.findMany({
       where: { id: { in: generationIds }, createdBy: userId, contribution: true },
@@ -32,12 +37,20 @@ export async function listMyContributionTasks(userId: string, pagination: { page
       select: { id: true, status: true, failureStage: true, createdAt: true, finishedAt: true, Problem: { select: problemFields }, ContributionOrganization: { select: { name: true } }, Candidate: { select: { id: true } } },
     }),
   ])
+  const programRows = await prisma.problemJudgeProgramVersion.findMany({
+    where: { id: { in: programIds }, createdBy: userId },
+    include: { Program: { include: { Problem: { select: problemFields } } },
+      Reviews: { include: { AttributionOrganization: { select: { name: true } } } },
+      VerificationJobs: { orderBy: { createdAt: 'desc' }, take: 1 } },
+  })
   const candidateIds = [...generation.flatMap(job => job.Cases.flatMap(item => item.candidateId ? [item.candidateId] : [])), ...hacks.flatMap(hack => hack.Candidate ? [hack.Candidate.id] : [])]
   const [candidates, events] = await Promise.all([
     prisma.testcaseCandidate.findMany({ where: { id: { in: candidateIds }, createdBy: userId }, select: { id: true, problemId: true, status: true, promotedAt: true, inputObjectId: true, outputObjectId: true } }),
     prisma.contributionEvent.findMany({
-      where: { actorUserId: Number(userId), sourceType: 'testcase_candidate', sourceId: { in: candidateIds } },
-      select: { id: true, sourceId: true, status: true, score: true, acceptedAt: true, revokedAt: true, RewardDelivery: { select: { status: true, userCarits: true, postedAt: true, reversedAt: true } } },
+      where: { actorUserId: Number(userId), OR: [{ sourceType: 'testcase_candidate', sourceId: { in: candidateIds } }, { sourceType: 'judge_program_version', sourceId: { in: programIds.map(String) } }] },
+      select: { id: true, sourceType: true, sourceId: true, status: true, score: true, acceptedAt: true, revokedAt: true, RewardDelivery: { select: { status: true, userCarits: true, postedAt: true, reversedAt: true,
+        Transaction: { select: { status: true, postedAt: true, Entries: { where: { Account: { ownerType: 'USER', userId: numericUserId } }, select: { amount: true } } } },
+      } } },
     }),
   ])
   const objectIds = [...new Set(candidates.flatMap(item => item.inputObjectId ? [item.inputObjectId] : []))]
@@ -55,15 +68,47 @@ export async function listMyContributionTasks(userId: string, pagination: { page
     if (current.some(item => item.slot === 'EVOLVING')) return 'evolving' as const
     return candidate.promotedAt ? 'retired' as const : 'not_adopted' as const
   }
-  const facts = (ids: string[]) => ({
+  const facts = (ids: string[], sourceType = 'testcase_candidate') => ({
     data: ids.map(id => { const row = candidates.find(item => item.id === id); return { status: row?.status || 'UNKNOWN', adoptedAt: row?.promotedAt?.toISOString() || null, usage: usageFor(row) } }),
-    recognition: events.filter(event => ids.includes(event.sourceId)).map(event => ({ status: event.status, score: event.status === 'accepted' && !event.revokedAt ? event.score : null })),
-    rewards: events.filter(event => ids.includes(event.sourceId)).map(event => ({ status: event.RewardDelivery?.status || 'not_created', amount: event.RewardDelivery?.status === 'posted' ? event.RewardDelivery.userCarits.toString() : null, postedAt: event.RewardDelivery?.postedAt?.toISOString() || null })),
+    recognition: events.filter(event => event.sourceType === sourceType && ids.includes(event.sourceId)).map(event => ({ status: event.status, score: event.status === 'accepted' && !event.revokedAt ? event.score : null })),
+    rewards: events.filter(event => event.sourceType === sourceType && ids.includes(event.sourceId)).map(event => {
+      const delivery = event.RewardDelivery
+      const transaction = delivery?.Transaction
+      const ledgerPosted = Boolean(delivery && transaction?.status === 'posted' && transaction.postedAt &&
+        transaction.Entries.length === 1 && transaction.Entries[0].amount === delivery.userCarits)
+      const status = !delivery ? 'not_created' : delivery.reversedAt ? 'reversed' : event.revokedAt && delivery.status === 'posted' ? 'reversing'
+        : delivery.status === 'posted' && !ledgerPosted ? 'unconfirmed' : delivery.status
+      const posted = status === 'posted' && ledgerPosted && event.status === 'accepted' && !event.revokedAt
+      return { status, amount: posted ? delivery!.userCarits.toString() : null, postedAt: posted ? transaction!.postedAt!.toISOString() : null }
+    }),
   })
-  const publicProblem = (problem: (typeof generation)[number]['Problem']) => problem.status === 'published' && problem.visibility === 'public' && problem.libraryScope === 'platform'
-    ? { id: String(problem.id), title: problem.title, platform: problem.platform, problemId: problem.problemId }
-    : null
+  const problemRows = [...generation.map(row => row.Problem), ...hacks.map(row => row.Problem), ...programRows.map(row => row.Program.Problem)]
+  const accessible = new Set<number>()
+  for (const problem of new Map(problemRows.map(problem => [problem.id, problem])).values()) {
+    if (await canExecuteContributorJob(prisma, numericUserId, problem.id, 'problem.view.contributor', { organizationId: problem.organizationId ?? undefined })) accessible.add(problem.id)
+  }
+  const publicProblem = (problem: (typeof generation)[number]['Problem']) => accessible.has(problem.id)
+    ? { id: String(problem.id), title: problem.title, platform: problem.platform, problemId: problem.problemId } : null
   const items = keys.flatMap<ContributionTask>(key => {
+    if (key.kind === 'program') {
+      const version = programRows.find(row => row.id === key.id)
+      if (!version) return []
+      const review = version.Reviews[0]
+      const verification = version.VerificationJobs[0]
+      const currentlyActive = version.Program.status === 'active' && version.lifecycleStatus === 'active' && version.Program.currentVersionId === String(version.id)
+      const programFacts = facts([String(version.id)], 'judge_program_version')
+      return [{ id: String(version.id), kind: 'program', createdAt: version.createdAt.toISOString(),
+        finishedAt: verification?.finishedAt?.toISOString() ?? null, technicalStatus: verification?.status ?? version.compileStatus,
+        problem: publicProblem(version.Program.Problem), organizationName: review?.AttributionOrganization?.name ?? null,
+        program: { name: version.Program.name, kind: version.Program.kind, compileStatus: version.compileStatus,
+          validationStatus: version.verifiedAt ? 'passed' : verification?.mode === 'preflight' ? verification.status : 'not_started',
+          reviewStatus: review?.status ?? 'not_submitted', currentlyActive,
+          everActivated: Boolean(version.activatedAt) || programFacts.recognition.length > 0 },
+        checks: [{ name: '程序编译', status: version.compileStatus, failureStage: null },
+          { name: '程序验证', status: version.verifiedAt ? 'passed' : verification?.mode === 'preflight' ? verification.status : 'not_started', failureStage: null }],
+        ...programFacts, data: [],
+      }]
+    }
     if (key.kind === 'generation') {
       const job = generation.find(item => item.id === key.id)
       if (!job) return []
@@ -77,14 +122,17 @@ export async function listMyContributionTasks(userId: string, pagination: { page
   return { items, total, page: pagination.page, pageSize: pagination.pageSize, totalPages: Math.ceil(total / pagination.pageSize) }
 }
 
-export async function getMyContributionTask(userId: string, kind: 'generation' | 'hack', id: string) {
-  const source = kind === 'generation'
+export async function getMyContributionTask(userId: string, kind: 'generation' | 'hack' | 'program', id: string) {
+  const source = kind === 'program'
+    ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(id), createdBy: userId }, select: { id: true, createdAt: true, source: true, language: true } })
+    : kind === 'generation'
     ? await prisma.problemDataGenerationJob.findFirst({ where: { id: Number(id), createdBy: userId, contribution: true }, select: { id: true, createdAt: true, config: true, Cases: { orderBy: { orderIndex: 'asc' }, select: { name: true, inputPreview: true, outputPreview: true, status: true } } } })
     : await prisma.problemHackAttempt.findFirst({ where: { id: Number(id), userId: Number(userId) }, select: { id: true, createdAt: true, inputData: true, generatorSource: true, generatorLanguage: true, hackSource: true, hackLanguage: true } })
   if (!source) return null
   const page = await listMyContributionTasks(userId, { page: 1, pageSize: 1 }, [{ id: Number(id), kind, createdAt: source.createdAt }])
   const task = page.items[0]
   if (!task) return null
+  if ('source' in source) return { task, programSource: source.source, programLanguage: source.language, inputData: null, generatorSource: null, generatorLanguage: null, hackSource: null, hackLanguage: null, cases: [] }
   if ('config' in source) {
     const config = source.config && typeof source.config === 'object' && !Array.isArray(source.config) ? source.config as Record<string, any> : {}
     const generator = config.generator && typeof config.generator === 'object' ? config.generator : {}

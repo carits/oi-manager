@@ -22,6 +22,30 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 | `GET` | `/api/assignments/:id/progress/export` | 按组织权限导出 UTF-8 BOM 中文作业进度 CSV |
 
 
+## 题库定向协作与教学设置
+
+| 方法 | 路径 | 权限及行为 |
+|---|---|---|
+| `GET` | `/api/problems/:id/contributor-grants/target` | 题目维护者精确查找有效授权账号，不返回联系方式 |
+| `POST` | `/api/contextual-learning-tags/teaching-settings` | 实际内容编辑者设置或移除 L，用原编辑基准和幂等键保护 |
+| `GET` | `/api/problems/contributor-grants/mine` | 当前仍可访问的本人授权，含定向草稿 |
+| `GET` | `/api/problems/:id/contributor-grants` | 维护者读取授权列表 |
+| `GET` | `/api/problems/:id/contributor-grants/audit-logs` | 维护者读取授权审计 |
+| `POST` | `/api/problems/:id/contributor-grants` | 维护者创建定向授权 |
+| `PATCH` | `/api/problems/:id/contributor-grants/:grantId` | 使用原版本更新授权 |
+| `POST` | `/api/problems/:id/contributor-grants/:grantId/revoke` | 撤销授权并追加审计 |
+| `GET` | `/api/problems/:id/judge-program-capabilities` | 当前程序操作能力 |
+| `GET` | `/api/problems/:id/judge-program-reviews` | 本人审核事实或维护者管理视图 |
+| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/review` | 本人已验证版本提交审核 |
+| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/approve` | 独立维护者条件通过 |
+| `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/reject` | 独立维护者条件拒绝 |
+| `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/clone` | 本人版本或管理者版本复制为新候选 |
+| `GET` | `/api/users/:userId/profile/overview` | 按档案隐私读取个人概览 |
+| `GET` | `/api/auth/profile/privacy` | 本人档案隐私设置 |
+| `PATCH` | `/api/auth/profile/privacy` | 修改本人档案隐私设置 |
+
+现有授权接口允许有效定向草稿协作，程序审核竞争决定返回 `409`。本人贡献任务增加 `kind=program`，审核、启用、认可、奖励分开表达。自动标签历史修复不暴露 HTTP 接口，只允许已登记离线任务；具体契约见[题目标签](../../architecture/modules/PROBLEM_TAGS.md)。
+
 # HTTP 接口清单
 
 本清单由服务端路由扫描生成。开发分支新增条目先记录真实契约；端点库存与授权由整体门禁核验，以下新增条目不代表已完成真实接口验收。校园业务必须带组织 URL 与有效成员关系；旧学生、教师、学校端点仅作为退役入口，不再承载业务。

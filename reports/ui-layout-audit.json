@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-25T03:54:44.907Z",
+  "generatedAt": "2026-10-25T08:50:45.070Z",
   "scope": "apps/web/src",
-  "fileCount": 749,
-  "findingCount": 136,
+  "fileCount": 787,
+  "findingCount": 140,
   "findings": [
     {
       "kind": "page-width",
@@ -521,6 +521,16 @@
     },
     {
       "kind": "page-width",
+      "file": "apps/web/src/features/problem/ui/ProblemTagFilters.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemTagFilters.tsx",
+      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/ProblemTagPanel.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
@@ -562,6 +572,11 @@
     {
       "kind": "page-width",
       "file": "apps/web/src/features/problem-selection/ui/ProblemReferenceSelector.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/problem-tags-admin/ui/Admin.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
@@ -648,6 +663,11 @@
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/training-session/ui/TrainingSetupDialog.tsx",
       "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/user-profile/ui/PersonalHomePage.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
       "kind": "page-width",

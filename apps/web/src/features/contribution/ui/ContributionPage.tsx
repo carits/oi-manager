@@ -1,5 +1,6 @@
 "use client";
 import { useAuth } from '@/features/auth'
+import { MyProblemCollaborations } from '@/features/problem'
 import { publicErrorMessage } from '@/lib/humanErrors'
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -87,10 +88,10 @@ function ContributionPageContent() {
       <div className={styles.stack}>
         <PageHeader
           title="我的贡献"
-          description="查看数据贡献与 Hack 的处理进度；数据采用、贡献认可和奖励结算分别记录。"
+          description="查看程序、数据贡献与 Hack 的处理进度；审核启用、贡献认可和奖励结算分别记录。"
         />
         <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => setTab('rewards')}>奖励记录</Button></div>
-        <div hidden={tab !== 'tasks'}><ContributionTasks active={tab === 'tasks'} /></div>
+        <div hidden={tab !== 'tasks'}><MyProblemCollaborations /><ContributionTasks active={tab === 'tasks'} /></div>
         <div hidden={tab !== 'rewards'}>
         <div className={styles.summary}>
           <article>
