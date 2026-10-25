@@ -27,7 +27,7 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 
 本次稳定发布的提交号、发布目录、数据库迁移状态、备份校验值、API/Web 构建身份和服务验收结果见 稳定状态记录。
 
-首次安装 Web 运行身份时，允许旧 runtime-identity.conf 不存在；发布会记录原配置是否存在。Web 金丝雀或健康检查失败时，恢复原身份配置的内容或缺省状态，并恢复原版本指针。
+Web 金丝雀及监控导出默认使用与发布构建一致的 Node 运行路径。首次安装 Web 运行身份时，允许旧 runtime-identity.conf 不存在；发布会记录原配置是否存在。Web 金丝雀或健康检查失败时，恢复原身份配置的内容或缺省状态，并恢复原版本指针。
 
 ## 启动时运行身份
 
