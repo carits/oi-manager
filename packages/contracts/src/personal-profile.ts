@@ -102,6 +102,7 @@ export const PersonalProfileContracts = {
   overview: defineApiEndpoint({
     key: 'identity.personalProfileOverview',
     method: 'GET',
+    query: z.object({}).strict(),
     scope: 'public',
     data: PersonalProfileOverviewSchema,
   }),

@@ -1,8 +1,19 @@
+---
+status: current
+audience: development
+last_verified: 2026-10-25
+source_of_truth: apps/web/src/features/user-profile, packages/contracts/src/personal-profile.ts
+---
+
 # 个人主页与学习活动总览
 
 ## 背景
 
 个人主页不是组织档案，也不是把所有提交、比赛和 Rating 混在一起的统计面板。它服务于三个问题：当前水平、近期活动、下一步学习。公开主页只展示用户主动公开或平台允许公开的信息；组织内实名资料、年级、教师备注、作业和训练上下文不进入公开接口。
+
+## 访问入口
+
+登录后展开左下角头像菜单，选择“个人主页”进入 `/profile/user/:userId`；此处的编号是当前账号 User.id，不是组织成员编号。该页面展示个人档案与学习活动，不是 `/personal` 工作区首页，也不是 `/account/profile` 资料编辑页。账号级普通用户与两类平台管理员均可进入，接口继续独立校验会话、资料可见性及隐私设置。总览 GET 使用严格空查询契约。
 
 ## 当前落地范围
 

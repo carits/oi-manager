@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Response } from 'express'
-import { AiGovernanceContracts, AssignmentContracts, AuthContracts, BlogManagementContracts, CaritsContracts, ChatContracts, ContributionContracts, DataMarketContracts, EvaluationCreditContracts, IdentityContracts, NotificationContracts, OjAccountContracts, OjFetcherContracts, OrganizationContracts, PlatformBindingContracts, ProblemContracts, ProblemListContracts, ProblemQualityContracts, RankingContracts, RatingLeaderboardContracts, SolutionReviewContracts, SubmissionContracts, TeamContracts, TelemetryContracts, TrainingContracts, WorkspaceContracts } from '@oi-manager/contracts'
+import { PersonalProfileContracts, AiGovernanceContracts, AssignmentContracts, AuthContracts, BlogManagementContracts, CaritsContracts, ChatContracts, ContributionContracts, DataMarketContracts, EvaluationCreditContracts, IdentityContracts, NotificationContracts, OjAccountContracts, OjFetcherContracts, OrganizationContracts, PlatformBindingContracts, ProblemContracts, ProblemListContracts, ProblemQualityContracts, RankingContracts, RatingLeaderboardContracts, SolutionReviewContracts, SubmissionContracts, TeamContracts, TelemetryContracts, TrainingContracts, WorkspaceContracts } from '@oi-manager/contracts'
 import {
   ApiContractError,
   parseContractBody,
@@ -146,6 +146,12 @@ describe('shared API contract adapter', () => {
       success: true,
       data: { avatar: '/api/files/avatar-1/public', fileId: 4 },
     })
+  })
+
+  it('个人档案总览接受实际 HTTP 空查询，拒绝额外作用域参数', () => {
+    expect(parseContractQuery(PersonalProfileContracts.overview, {})).toEqual({})
+    expect(() => parseContractQuery(PersonalProfileContracts.overview, { organizationId: '42' })).toThrowError(ApiContractError)
+    expect(() => parseContractQuery(PersonalProfileContracts.overview, { userId: '1' })).toThrowError(ApiContractError)
   })
 
   it('guards public profile type and organization projection', () => {

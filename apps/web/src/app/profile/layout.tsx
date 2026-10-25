@@ -4,7 +4,7 @@ import { RoleLayout } from '@/components/RoleLayout'
 export default function ProfileLayout({ children }: { children: ReactNode }) {
   return (
     <RoleLayout
-      allowedRoles={['student', 'teacher', 'school_principal', 'platform_admin', 'super_admin']}
+      allowedRoles={['user', 'student', 'teacher', 'school_principal', 'platform_admin', 'super_admin']}
       homePath="/"
     >
       {children}
