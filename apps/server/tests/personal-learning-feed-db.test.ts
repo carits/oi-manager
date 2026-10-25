@@ -1,0 +1,103 @@
+import request from 'supertest'
+import { createHash } from 'node:crypto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { PersonalLearningFeedSchema } from '@oi-manager/contracts'
+import { prisma } from '../src/prisma'
+import { getMyLearningTasks } from '../src/modules/dashboard/application/learning-feed.service'
+import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { createTestApp } from './helpers/testRequest'
+import { generateTestToken } from './helpers/testToken'
+
+type Fixture = Awaited<ReturnType<typeof createTestUser>>
+const app = createTestApp()
+let school: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
+let student: Fixture
+const future = () => new Date(Date.now() + 3600000)
+async function assignment(title: string, recipient = true, overrides: Record<string, unknown> = {}) {
+  return prisma.assignment.create({ data: {
+    title, organizationId: school.school.id, createdByMembershipId: school.principal.membershipId,
+    status: 'OPEN', openAt: new Date(Date.now() - 60000), dueAt: future(), closeAt: future(), ...overrides,
+    ...(recipient ? { Recipients: { create: { userId: student.user.id, membershipId: student.organization!.membershipId,
+      dueAtEffective: future(), closeAtEffective: future() } } } : {}),
+  } })
+}
+beforeEach(async () => {
+  school = await createTestSchoolWithPrincipal()
+  student = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
+})
+describe('个人学习任务真实数据库边界', () => {
+  it('只显示本人已分配且已发布作业；无需团队成员记录', async () => {
+    const visible = await assignment('本人作业')
+    await assignment('未分配', false)
+    await assignment('未来才发布', true, { status: 'SCHEDULED', publishAt: new Date(Date.now() + 600000), openAt: new Date(Date.now() + 1200000) })
+    await assignment('草稿', true, { status: 'DRAFT' })
+    const removed = await assignment('已移除')
+    await prisma.assignmentRecipient.updateMany({ where: { assignmentId: removed.id }, data: { status: 'REMOVED' } })
+    const data = await getMyLearningTasks(student.user.id)
+    expect(data.items.map(item => item.resourceId)).toEqual([visible.id])
+    expect(PersonalLearningFeedSchema.safeParse(data).success).toBe(true)
+    const other = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
+    expect((await getMyLearningTasks(other.user.id)).items).toEqual([])
+    const token = generateTestToken({ userId: student.user.id, username: student.user.username, accountRole: 'user', workspaceMode: 'work' })
+    const homeworks = await request(app).get('/api/me/homeworks').set('Cookie', 'oi_session=' + token).set('x-oi-organization-id', String(school.school.id))
+    expect(homeworks.status).toBe(200)
+    expect(homeworks.body.data.map((item: { id: number }) => item.id)).toEqual([visible.id])
+    const otherToken = generateTestToken({ userId: other.user.id, username: other.user.username, accountRole: 'user', workspaceMode: 'work' })
+    const denied = await request(app).get('/api/me/homeworks').set('Cookie', 'oi_session=' + otherToken).set('x-oi-organization-id', String(school.school.id))
+    expect(denied.body.data).toEqual([])
+  })
+  it('成员失效、组织停用及角色撤销后，旧分配不能泄露任务', async () => {
+    await assignment('旧分配')
+    await prisma.organizationMembership.update({ where: { id: student.organization!.membershipId }, data: { status: 'disabled' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+    await prisma.organizationMembership.update({ where: { id: student.organization!.membershipId }, data: { status: 'active' } })
+    await prisma.organizationMembershipRole.deleteMany({ where: { membershipId: student.organization!.membershipId } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+    await prisma.organizationMembershipRole.create({ data: { membershipId: student.organization!.membershipId, roleKey: 'student' } })
+    await prisma.organization.update({ where: { id: school.school.id }, data: { status: 'disabled' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+  })
+  it('订正独立于常规完成状态，保留原作业题目上下文且不包含他人订正', async () => {
+    const row = await assignment('待订正原作业', true, { status: 'REVIEWING' })
+    const problem = await prisma.problem.create({ data: { title: '题目', problemId: 'L1', platform: 'carits', status: 'published', ownerId: school.principal.userId } })
+    const ap = await prisma.assignmentProblem.create({ data: { assignmentId: row.id, problemId: problem.id, orderIndex: 0, judgeConfigSnapshot: '{}', judgeConfigHash: createHash('sha256').update('{}').digest('hex') } })
+    const recipient = await prisma.assignmentRecipient.findUniqueOrThrow({ where: { assignmentId_userId: { assignmentId: row.id, userId: student.user.id } } })
+    await prisma.assignmentRecipient.update({ where: { id: recipient.id }, data: { status: 'COMPLETED' } })
+    const correction = await prisma.assignmentCorrection.create({ data: { assignmentId: row.id, assignmentProblemId: ap.id,
+      recipientId: recipient.id, assignedBy: String(school.principal.userId), dueAt: future() } })
+    const data = await getMyLearningTasks(student.user.id)
+    expect(data.items).toEqual([expect.objectContaining({ kind: 'correction', resourceId: row.id, problemId: ap.id, organizationId: school.school.id })])
+    expect(JSON.stringify(data)).not.toContain('assignedBy')
+    await prisma.assignmentCorrection.update({ where: { id: correction.id }, data: { status: 'CORRECTED' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+  })
+  it('仅聚合当前已确认训练分组，撤权与未启动阶段不显示', async () => {
+    const session = await prisma.trainingSession.create({ data: { title: '当前训练', organizationId: school.school.id, createdBy: String(school.principal.userId) } })
+    const stage = await prisma.trainingSessionRound.create({ data: { sessionId: session.id, name: '阶段', orderIndex: 0, lifecycle: 'RUNNING', startedAt: new Date() } })
+    const group = await prisma.trainingSessionGroup.create({ data: { roundId: stage.id, name: '本人分组' } })
+    const participant = await prisma.trainingSessionParticipant.create({ data: { sessionId: session.id, userId: student.user.id } })
+    const member = await prisma.trainingRoundMember.create({ data: { roundId: stage.id, groupId: group.id, participantId: participant.id, status: 'confirmed' } })
+    await prisma.trainingSession.update({ where: { id: session.id }, data: { currentRoundId: stage.id } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([expect.objectContaining({ kind: 'training', stageId: stage.id, groupId: group.id })])
+    await prisma.trainingRoundMember.update({ where: { id: member.id }, data: { status: 'pending' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+    await prisma.trainingRoundMember.update({ where: { id: member.id }, data: { status: 'confirmed' } })
+    await prisma.trainingSessionRound.update({ where: { id: stage.id }, data: { lifecycle: 'PENDING' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+    await prisma.trainingSessionRound.update({ where: { id: stage.id }, data: { lifecycle: 'RUNNING' } })
+    await prisma.trainingSessionParticipant.update({ where: { id: participant.id }, data: { accessRevokedAt: new Date() } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+  })
+  it('端点只允许本人个人上下文，未经登录不能查询', async () => {
+    await assignment('本人作业')
+    const token = generateTestToken({ userId: student.user.id, username: student.user.username, accountRole: 'user', workspaceMode: 'personal' })
+    const response = await request(app).get('/api/me/learning-tasks').set('Cookie', 'oi_session=' + token)
+    expect(response.status).toBe(200)
+    expect(PersonalLearningFeedSchema.safeParse(response.body.data).success).toBe(true)
+    expect(response.body.data.items).toHaveLength(1)
+    expect((await request(app).get('/api/me/learning-tasks?organizationId=999').set('Cookie', 'oi_session=' + token)).status).toBe(422)
+    expect((await request(app).get('/api/me/learning-tasks')).status).toBe(401)
+    const work = generateTestToken({ userId: student.user.id, username: student.user.username, accountRole: 'user', workspaceMode: 'work' })
+    expect((await request(app).get('/api/me/learning-tasks').set('Cookie', 'oi_session=' + work).set('x-oi-organization-id', String(school.school.id))).status).toBe(403)
+  })
+})

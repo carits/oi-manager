@@ -1,4 +1,7 @@
 import { Router } from 'express'
+import { PersonalLearningContracts } from '@oi-manager/contracts'
+import { parseContractQuery, sendContractData } from '../lib/api-contract'
+import { getMyLearningTasks } from '../modules/dashboard/application/learning-feed.service'
 import {
   authenticate,
   getMembershipType,
@@ -24,6 +27,11 @@ function actor(user: NonNullable<Express.Request['user']>): DashboardActor {
     organizationId: user.organizationId,
   }
 }
+
+meRouter.get('/learning-tasks', authenticate, requirePersonalContext, asyncHandler(async (req, res) => {
+  parseContractQuery(PersonalLearningContracts.tasks, req.query)
+  sendContractData(res, PersonalLearningContracts.tasks, await getMyLearningTasks(req.user!.userId))
+}))
 
 meRouter.get('/homeworks', authenticate, requireOrganizationContext, asyncHandler(async (req, res) => {
   res.json({ success: true, data: await listMyHomeworks(actor(req.user!)) })

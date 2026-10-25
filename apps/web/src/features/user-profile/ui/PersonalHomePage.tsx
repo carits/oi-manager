@@ -19,6 +19,9 @@ import { toResourceState } from '@/lib/resource'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { getPersonalHomeDashboard, getPersonalProfileOverview } from '../api/userProfileApi'
 import { profileActivityDays, personalContestState } from '../model/personalHome'
+import { getPersonalLearningTasks } from '../api/userProfileApi'
+import { personalLearningTask } from '../model/learningTasks'
+import { compareDashboardTasks } from '@/lib/dashboardTasks'
 import { ProfileGrowth } from './ProfileGrowth'
 import styles from './PersonalHomePage.module.css'
 
@@ -62,6 +65,11 @@ export function PersonalHomePage() {
     { revalidateOnFocus: false, dedupingInterval: 30000, shouldRetryOnError: false },
   )
   const overview = profile.data
+  const learning = useSWR<Awaited<ReturnType<typeof getPersonalLearningTasks>>, ApiError>(
+    user ? ['personal-home-learning', user.userId, sessionKey] : null, getPersonalLearningTasks,
+    { revalidateOnFocus: true, dedupingInterval: 15000, shouldRetryOnError: false },
+  )
+  const [showAllTasks, setShowAllTasks] = useState(false)
   const activeDays = overview ? profileActivityDays(overview.activity, overview.checkedAt).filter(day => day.count > 0).length : null
   return (
     <PageFrame className={styles.home}>
@@ -90,6 +98,24 @@ export function PersonalHomePage() {
         {tab === 'overview' ? (
           <div className={styles.columns}>
             <div className={styles.mainColumn}>
+              <section className={styles.panel} aria-labelledby="personal-learning-heading">
+                <div className={styles.sectionHeading}><div><h2 id="personal-learning-heading">接下来要做</h2><p>作业、订正与当前训练；进入原任务后提交。</p></div></div>
+                <AsyncRegion state={toResourceState(learning, () => false)} onRetry={() => { void learning.mutate() }} skeletonRows={3}>
+                  {data => {
+                    const tasks = data.items.map(personalLearningTask).sort(compareDashboardTasks)
+                    return tasks.length === 0 ? <p className={styles.quietState}><CheckCircle2 size={16} aria-hidden="true" />暂无待处理的学习任务</p> : <>
+                      <ul className={styles.rows}>{(showAllTasks ? tasks : tasks.slice(0, 8)).map(item => <li key={item.id}>
+                        <Link className={styles.compactRow} href={item.href}>
+                          <strong>{item.title}</strong><span className={styles.meta}>{item.detail}{item.dueAt ? ' · 截止 ' + dateTime(item.dueAt) : ''}</span>
+                          <span className={styles.textLink}>{item.actionLabel}<ArrowRight size={14} aria-hidden="true" /></span>
+                        </Link>
+                      </li>)}</ul>
+                      {tasks.length > 8 && <Button variant="outline" size="sm" aria-expanded={showAllTasks} onClick={() => setShowAllTasks(value => !value)}>{showAllTasks ? '收起任务' : '展开更多任务'}</Button>}
+                      {data.hasMore && <p className={styles.muted}>待办较多，当前显示前 100 项；其余任务请进入对应组织查看。</p>}
+                    </>
+                  }}
+                </AsyncRegion>
+              </section>
               <AsyncRegion state={toResourceState(profile, () => false)} onRetry={() => { void profile.mutate() }} skeletonRows={5}>
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-submissions-heading">

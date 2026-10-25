@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, Send } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -355,7 +355,17 @@ const correctionLabel: Record<string, string> = { NONE: '无需订正', NEEDS_CO
 function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: Assignment; workspace: AssignmentWorkspacePayload; onSubmitted: () => void }) {
   const { user } = useAuth()
   const toast = useToast()
-  const [selected, setSelected] = useState<AssignmentProblem | null>(null)
+  const searchParams = useSearchParams()
+  const requestedProblem = searchParams.get('problem')
+  const [selected, setSelected] = useState<AssignmentProblem | null>(() =>
+    assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
+  const navigationKey = assignment.id + ':' + (requestedProblem || '')
+  const appliedProblemRequest = useRef(navigationKey)
+  useEffect(() => {
+    if (appliedProblemRequest.current === navigationKey) return
+    appliedProblemRequest.current = navigationKey
+    setSelected(assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
+  }, [assignment.Problems, navigationKey, requestedProblem])
   const [language, setLanguage] = useState('cpp17')
   const [code, setCode] = useState('')
   const [inputFilename, setInputFilename] = useState('')
@@ -469,7 +479,7 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
     setTransitioning(true)
     const result = await apiClient.post<Assignment>(`/api/assignments/${assignment.id}/${action}`, { expectedRevision: assignment.statusRevision })
     setTransitioning(false)
-    if (!result.success || !result.data) return console.error('Assignment status response:', result); toast.error('状态更新失败')
+    if (!result.success || !result.data) return toast.error('状态更新失败，请重试')
     onChange(result.data); toast.success('作业状态已更新')
   }
   const nextAction = assignment.status === 'OPEN' || assignment.status === 'OVERDUE'

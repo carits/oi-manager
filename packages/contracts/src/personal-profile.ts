@@ -91,6 +91,41 @@ export const PersonalProfilePrivacySchema = z.object({
 }).strict()
 export type PersonalProfilePrivacy = z.infer<typeof PersonalProfilePrivacySchema>
 
+const LearningTaskBaseSchema = z.object({
+  id: z.string().min(1),
+  resourceId: z.number().int().positive(),
+  title: z.string().min(1),
+  organizationId: z.number().int().positive().nullable(),
+  organizationName: z.string().nullable(),
+  problemId: z.number().int().positive().nullable(),
+  problemCount: z.number().int().nonnegative(),
+  actionAt: DateTimeWireSchema.nullable(),
+  dueAt: DateTimeWireSchema.nullable(),
+})
+export const PersonalLearningTaskSchema = z.discriminatedUnion('kind', [
+  LearningTaskBaseSchema.extend({
+    kind: z.literal('assignment'), organizationId: z.number().int().positive(),
+    status: z.enum(['SCHEDULED', 'OPEN', 'OVERDUE']),
+  }),
+  LearningTaskBaseSchema.extend({
+    kind: z.literal('correction'), organizationId: z.number().int().positive(),
+    problemId: z.number().int().positive(), status: z.literal('REVIEWING'),
+  }),
+  LearningTaskBaseSchema.extend({
+    kind: z.literal('training'), status: z.enum(['RUNNING', 'PAUSED']),
+    stageId: z.number().int().positive(), groupId: z.number().int().positive(),
+  }),
+])
+export type PersonalLearningTask = z.infer<typeof PersonalLearningTaskSchema>
+export const PersonalLearningFeedSchema = z.object({
+  items: z.array(PersonalLearningTaskSchema).max(100),
+  hasMore: z.boolean(), checkedAt: DateTimeWireSchema,
+})
+export const PersonalLearningContracts = {
+  tasks: defineApiEndpoint({ key: 'identity.personalLearningTasks', method: 'GET',
+    scope: 'account', query: z.object({}).strict(), data: PersonalLearningFeedSchema }),
+} as const
+
 export const PersonalProfileContracts = {
   privacy: defineApiEndpoint({
     key: 'identity.personalProfilePrivacy',
