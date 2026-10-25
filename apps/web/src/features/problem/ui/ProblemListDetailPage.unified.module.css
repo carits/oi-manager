@@ -82,11 +82,12 @@
   background: var(--bg-card);
   border-radius: 8px;
   border: 1px solid var(--border);
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .u13 {
   width: 100%;
+  min-width: var(--content-reading-width);
   border-collapse: collapse;
   font-size: 0.85rem;
   table-layout: fixed;

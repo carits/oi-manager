@@ -1,6 +1,6 @@
 const dimensions: Record<string, string> = { K: '知识', S: '问题结构', T: '解题技术', P: '思维模式', Q: '任务类型', L: '学习用途' }
 const statuses: Record<string, string> = { PROPOSED: '待审核', APPROVED: '已通过', REJECTED: '已拒绝' }
-const decisions: Record<string, string> = { APPROVED: '审核通过', REQUEST_CHANGES: '退回修改', REJECTED: '审核拒绝', MERGED: '标签合并', DEPRECATED: '标签废弃', RESUBMITTED: '重新提交' }
+const decisions: Record<string, string> = { APPROVED: '审核通过', REQUEST_CHANGES: '退回修改', REJECTED: '审核拒绝', MERGED: '标签合并', DEPRECATED: '标签废弃', RESUBMITTED: '重新提交', SET: '教师设置', REMOVED: '移除教学用途' }
 const roles: Record<string, string> = { PRIMARY: '主要', SECONDARY: '次要', REQUIRED: '必需知识', ALTERNATIVE: '替代解法', OPTIONAL: '可选' }
 export const tagDimensionLabel = (value: string) => dimensions[value] || '其他维度'
 export const tagStatusLabel = (value: string) => statuses[value] || '状态待确认'
