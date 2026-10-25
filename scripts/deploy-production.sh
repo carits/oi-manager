@@ -69,7 +69,7 @@ API_SLOT="/opt/oi-manager/slots/api-$CANDIDATE"
 mkdir -p /opt/oi-manager/slots
 CONFIG_BACKUP="/var/lib/oi-manager-runtime/deployments/$STAMP-config"
 mkdir -p "$CONFIG_BACKUP"
-cp -a /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
+deploy_backup_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
 OLD_API_TARGET="$(readlink -f "$API_SLOT" 2>/dev/null || true)"
 deploy_atomic_symlink "$RELEASE/apps/server" "$API_SLOT"
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity-api.json"
@@ -113,14 +113,15 @@ systemd-run --quiet --collect --unit="$CANARY_UNIT" --uid="${RUNTIME_USER:-oi-ma
   "${OI_MANAGER_NODE_BIN:-/usr/bin/node}" "$RELEASE/apps/web/node_modules/next/dist/bin/next" start -H 127.0.0.1 -p 3200
 if ! deploy_web_health http://127.0.0.1:3200 || ! deploy_readiness http://127.0.0.1:3200/api/readiness "$COMMIT"; then
   systemctl stop "$CANARY_UNIT" || true
-  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  deploy_restore_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
   systemctl daemon-reload
+  [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   deploy_fail "Web 金丝雀检查失败，保持原 Web"
 fi
 systemctl stop "$CANARY_UNIT"
 systemctl restart oi-manager-web.service
 deploy_web_health http://127.0.0.1:3000 || {
-  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  deploy_restore_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
   systemctl daemon-reload
   [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   systemctl restart oi-manager-web.service || true
