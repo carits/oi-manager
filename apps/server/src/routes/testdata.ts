@@ -142,7 +142,7 @@ testdataRouter.post('/problems/:id/testdata/stream', authenticate,
       res.json({ success: true, data: result })
     } catch (error) {
       logger.error('stream_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
-      res.status(409).json({ success: false, code: error instanceof Error ? error.message : 'JUDGE_DATA_UPLOAD_FAILED', message: '固定评测机数据上传失败' })
+      res.status(409).json({ success: false, code: error instanceof Error && /^JUDGE_[A-Z0-9_]+$/.test(error.message) ? error.message : 'JUDGE_DATA_UPLOAD_FAILED', message: '固定评测机数据上传失败' })
     }
   },
 )

@@ -27,7 +27,7 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
       relayUrl(judgeId)
       home = await tx.problemJudgeHome.upsert({
         where: { problemId }, update: {},
-        create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_numeric_parity', policyVersion: 'single-home-numeric-parity-v1' },
+        create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_numeric_parity', policyVersion: 'single-home-v1' },
         select: { judgeId: true, dataStatus: true },
       })
     }

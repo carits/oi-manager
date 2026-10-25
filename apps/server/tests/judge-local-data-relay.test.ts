@@ -24,7 +24,7 @@ describe('受权流式上传首次固定归属', () => {
     db.problem.findUnique.mockResolvedValue({ problemId })
     expect(await ensureJudgeLocalUploadHome(88, 'admin-1')).toMatchObject({ judgeId, dataStatus: 'PENDING' })
     expect(db.problemJudgeHome.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { problemId: 88 }, update: {}, create: expect.objectContaining({ judgeId, assignedBy: 'admin-1' }),
+      where: { problemId: 88 }, update: {}, create: expect.objectContaining({ judgeId, assignedBy: 'admin-1', policyVersion: 'single-home-v1' }),
     }))
   })
   it('已有归属不会因奇偶或重传改变', async () => {
