@@ -435,7 +435,7 @@ export async function replaceTestGraph(problemId: number, input: any) {
     return { ok: false as const, code, issues: errors.map(item => item.message), errors }
   }
 
-  const testcaseIds = [...new Set(subtasks.flatMap((subtask: any) => (subtask.groups || []).flatMap((group: any) => (group.cases || []).map((item: any) => item.testcaseId))))]
+  const testcaseIds = [...new Set(subtasks.flatMap((subtask: any) => (subtask.groups || []).flatMap((group: any) => (group.cases || []).map((item: any) => Number(item.testcaseId)))))]
   const testcaseCount = await prisma.problemTestcase.count({ where: { problemId, id: { in: testcaseIds as number[] } } })
   if (testcaseCount !== testcaseIds.length) return { ok: false as const, code: 'INVALID_TEST_GRAPH', issues: ['存在不属于当前题目的 Testcase'], errors: [{ path: 'subtasks', message: '存在不属于当前题目的 Testcase' }] }
 
