@@ -21,6 +21,8 @@ Server 数据库测试使用专用 PostgreSQL 测试库内的 `test` schema，�
 
 `authorization-boundary.test.ts` 只保留不读写数据库的边界断言；真实规范岗位回归移至 `authorization-normalized-db.test.ts` 并保留全部原断言。纯测试入口为 `vitest.pure.config.ts`，不得为运行纯测试导入通用清库 setup。
 
+`data-hack-boundaries-db.test.ts` 使用上述通用隔离守卫，覆盖贡献数据排队撤权/过期/重新授权、运行中及完成后撤权、额度释放/结算、重复终态、Hack 停用账号/归档题/失效组织关系、恢复队列 Reader 释放及后续任务不饥饿。程序和槽元数据为明确的前置夹具，执行结果注入只证明 Server 事务与权限边界，不代表真实编译、Judge 判题或成功 Hack 候选采用。对象清理仅针对核对后的隔离数字题目子目录，不触及生产或共享文件。
+
 # 单元与集成测试
 
 ## 数据库隔离

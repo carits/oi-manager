@@ -49,7 +49,8 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, 
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
-import { acquireProblemMutationLock, acquireTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { canExecuteHackJob } from '../modules/problem/problem-contributor-background'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -159,9 +160,21 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
       const attempt = await tx.problemHackAttempt.findUnique({ where: { id: candidate.id } })
       if (!attempt) continue
       const [problem, hackConfig] = await Promise.all([
-        tx.problem.findUnique({ where: { id: attempt.problemId }, select: { judgeConfig: true, testGraphRevision: true } }),
+        tx.problem.findUnique({ where: { id: attempt.problemId }, select: { id: true, libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true, testGraphRevision: true } }),
         tx.problemHackConfig.findUnique({ where: { problemId: attempt.problemId } }),
       ])
+      // 恢复排队任务也必须重查当前权限，不能把旧请求当作长期执行凭据。
+      if (!problem || !await canExecuteHackJob(tx, attempt.userId, problem)) {
+        const changed = await transitionHackAttempt(tx, {
+          id: attempt.id, from: 'queuing', to: 'stale',
+          data: { failureStage: 'assets', message: '当前账号或题目访问权限已失效，请重新获取权限后提交', finishedAt: new Date() },
+        })
+        if (changed.count === 1 && attempt.testSetReaderId) {
+          await releaseTestSetReaderTx(tx, attempt.testSetReaderId)
+          await updateHackAttemptMetadata(tx, { id: attempt.id, state: 'stale', data: { testSetReaderId: null } })
+        }
+        continue
+      }
       const reader = attempt.testSetReaderId
         ? await tx.problemTestSetReader.findUnique({ where: { id: attempt.testSetReaderId }, include: { Slot: true } })
         : null
