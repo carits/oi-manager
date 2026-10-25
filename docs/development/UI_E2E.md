@@ -225,6 +225,12 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 
 `e2e/live/problem-collaboration.spec.ts` 仅允许连接本机隔离 Web 3100，配套服务显式核对专用数据库及 `e2e` schema。三角色使用临时私有凭据，覆盖草稿授权、本人资产工作区、题单用途设置与移除、撤权拒绝访问；Chromium 和 Firefox 在 1440、800、390px 检查无页面横向溢出。截图不包含登录表单，不记录认证 trace；沙箱编译、数据执行、训练上下文和奖励结算必须分别记录证据，不能由页面入口可见代替。
 
+## 程序贡献等待与撤权浏览器回归
+
+`apps/server/tests/contribution-boundaries.browser.ts` 使用同一专用浏览器配置、隔离数据库、回环 API 和候选 Web。维护者、贡献者、普通用户随机凭据仅留进程内；双浏览器三种视口验证不能自审、待维护者启用、启用前无奖励、启用后状态、撤权隐藏草稿资料及本人程序仍可读。本人任务接口不能越权读取他人任务，管理员也不例外。
+
+键盘操作、弹窗关闭、无横向溢出、无未处理异常和截图人工复核分别记录；真实 HTTP 审核和启用不等于真实编译及沙箱执行。多视口流程只计一个集成测试，不将其数量冒充独立测试数。
+
 ## 学习闭环候选浏览器验收
 
 `apps/server/tests/personal-learning.browser.ts` 通过专用 `vitest.learning-browser.config.ts` 运行；仅连接已校验身份的 `oi_manager_quality_20261025/test` 隔离库、回环 API 3102 和候选 Web 3100，不启动生产 Judge 或调度器。候选构建目录必须为 `.next-quality-learning`，Cookie 凭据仅在测试进程内随机生成。

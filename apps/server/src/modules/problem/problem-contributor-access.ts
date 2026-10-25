@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canModifyProblem, canViewProblem } from './problem.authorization'
@@ -339,7 +339,16 @@ export async function submitProblemJudgeProgramReview(user: JwtPayload, problemI
   if (version.compileStatus !== 'passed' || version.lifecycleStatus !== 'verified') throw new ProblemContributorAccessError(409, 'PROGRAM_NOT_READY_FOR_REVIEW', '程序必须编译并完成协议预检后才能提交审核')
   const existing = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: version.id } })
   if (existing) throw new ProblemContributorAccessError(409, 'PROGRAM_REVIEW_EXISTS', '该程序版本已经提交过审核')
-  return prisma.problemJudgeProgramReview.create({ data: { problemId: context.problem.id, programId: program.id, versionId: version.id, requestedBy: user.userId, attributionOrganizationId: context.grant?.attributionOrganizationId ?? null } })
+  try {
+    return await prisma.problemJudgeProgramReview.create({ data: { problemId: context.problem.id, programId: program.id, versionId: version.id, requestedBy: user.userId, attributionOrganizationId: context.grant?.attributionOrganizationId ?? null } })
+  } catch (error) {
+    // 并发请求可能都通过前置读取；唯一约束竞争与顺序重试使用同一业务冲突。
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
+      && Array.isArray(error.meta?.target) && error.meta.target.includes('versionId')) {
+      throw new ProblemContributorAccessError(409, 'PROGRAM_REVIEW_EXISTS', '该程序版本已经提交过审核')
+    }
+    throw error
+  }
 }
 
 export async function decideProblemJudgeProgramReview(user: JwtPayload, problemId: string, reviewId: number, decision: 'approved' | 'rejected', note: string) {
