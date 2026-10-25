@@ -176,6 +176,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments/:id/publish` | 原子生成名单/进度并冻结作业 |
 | `POST` | `/api/assignments/:id/submit` | 动态取得 Stable Reader 并创建独立作业提交与 JudgeRun |
 | `GET` | `/api/assignments/:id/progress` | 管理者读取服务端成绩矩阵 |
+| `POST` | `/api/assignments/:id/corrections/batch` | 当前页明确名单的原题订正；版本、请求键、目标分及逐项创建/已有回执；非法对象整批回滚 |
+| `POST` | `/api/assignments/:id/consolidation-draft` | 创建所选学生的快照草稿；不复制旧成绩和题目，教师进入工作台选择新题并显式发布 |
 | `POST` | `/api/assignments/:id/progress/:progressId/manual-completion` | 管理者按版本 CAS 和必填原因设置或取消人工完成 |
 | `POST` | `/api/assignments/:id/corrections` | 原子创建订正事实和事件 |
 | `POST` | `/api/assignments/:id/feedback` | 原子创建学生可见或内部反馈 |

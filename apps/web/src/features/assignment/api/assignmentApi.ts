@@ -4,8 +4,18 @@ import {
   type AssignmentProgressData,
   type CreateAssignmentBody,
   type ManualCompletionBody,
+  type AssignmentBatchCorrectionBody,
+  type AssignmentConsolidationBody,
 } from '@oi-manager/contracts'
 import apiClient, { organizationClient } from '@/lib/apiClient'
+
+export function createAssignmentBatchCorrection(assignmentId: string, body: AssignmentBatchCorrectionBody) {
+  return apiClient.mutateContract(AssignmentContracts.batchCorrection, `/api/assignments/${encodeURIComponent(assignmentId)}/corrections/batch`, body)
+}
+
+export function createAssignmentConsolidation(assignmentId: string, body: AssignmentConsolidationBody) {
+  return apiClient.mutateContract(AssignmentContracts.consolidation, `/api/assignments/${encodeURIComponent(assignmentId)}/consolidation-draft`, body)
+}
 
 export function createAssignmentDraft(organizationId: string, body: CreateAssignmentBody) {
   return organizationClient(organizationId).mutateContract(

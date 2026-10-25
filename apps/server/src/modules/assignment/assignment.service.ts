@@ -1,4 +1,5 @@
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
+import { AssignmentBatchCorrectionBodySchema, AssignmentConsolidationBodySchema } from '@oi-manager/contracts'
 import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import { Prisma, type AssignmentStatus } from '@prisma/client'
@@ -1035,15 +1036,105 @@ export async function createAssignmentCorrection(userId: number, assignmentId: n
     ])
     if (!problem || !recipient) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '订正对象不属于当前作业')
     const requiredScore = boundedInteger(body?.requiredScore, 0, problem.maxScore, '订正目标分', problem.targetScore)
-    const active = await tx.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] } } })
-    if (active) throw new AssignmentError(409, 'ASSIGNMENT_CORRECTION_ACTIVE', '该学生在此题已有未完成的订正任务')
-    const correction = await tx.assignmentCorrection.create({ data: {
-      assignmentId, assignmentProblemId, recipientId, assignedBy: String(userId), reason, dueAt, requiredScore,
-    } })
-    await tx.assignmentProblemProgress.updateMany({ where: { assignmentProblemId, recipientId }, data: { correctionStatus: 'NEEDS_CORRECTION' } })
-    await appendEvent(tx, assignmentId, 'assignment.correction_assigned', userId, { correctionId: correction.id, assignmentProblemId, recipientId, requiredScore })
-    return correction
+    return (await assignCorrection(tx, userId, { assignmentId, assignmentProblemId, recipientId, reason, dueAt, requiredScore }, false)).correction
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+}
+
+/** 单人和批量入口共用同一订正写入，不能覆盖已有目标分、意见和历史。 */
+async function assignCorrection(tx: Prisma.TransactionClient, userId: number, data: {
+  assignmentId: number; assignmentProblemId: number; recipientId: number; reason: string | null; dueAt: Date | null; requiredScore: number
+}, skipActive: boolean) {
+  const { assignmentId, assignmentProblemId, recipientId, requiredScore } = data
+  const active = await tx.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] } } })
+  if (active) {
+    if (!skipActive) throw new AssignmentError(409, 'ASSIGNMENT_CORRECTION_ACTIVE', '该学生在此题已有未完成的订正任务')
+    return { correction: active, status: 'already_exists' as const }
+  }
+  const correction = await tx.assignmentCorrection.create({ data: { ...data, assignedBy: String(userId) } })
+  await tx.assignmentProblemProgress.updateMany({ where: { assignmentProblemId, recipientId }, data: { correctionStatus: 'NEEDS_CORRECTION' } })
+  await appendEvent(tx, assignmentId, 'assignment.correction_assigned', userId, { correctionId: correction.id, assignmentProblemId, recipientId, requiredScore })
+  return { correction, status: 'created' as const }
+}
+
+/** 利用既有追加式事件保留操作回执；相同请求重放不重复创建订正或作业。 */
+async function remediationTransaction<T extends Record<string, unknown>>(
+  userId: number, assignmentId: number, body: { requestKey: string; expectedRevision: number },
+  kind: 'corrections' | 'consolidation', apply: (tx: Prisma.TransactionClient, source: AssignmentShape) => Promise<T>,
+) {
+  await assertManage(userId, assignmentId)
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ userId, kind, body })).digest('hex')
+  try {
+    return await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment-review:${assignmentId}`}, 0)) IS NULL AS locked`
+      // 等锁期间权限可能被撤销；写入前再次调用同一资源级授权。
+      await assertManage(userId, assignmentId)
+      const previous = await tx.assignmentEvent.findFirst({ where: { assignmentId, type: 'assignment.remediation_created', payload: { path: ['requestKey'], equals: body.requestKey } } })
+      if (previous) {
+        const receipt = previous.payload as Prisma.JsonObject
+        if (receipt.requestHash !== requestHash) throw new AssignmentError(409, 'ASSIGNMENT_REQUEST_CONFLICT', '本次操作已处理，请刷新后重新选择')
+        return receipt.result as T
+      }
+      const source = await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE })
+      if (!source || source.statusRevision !== body.expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已变化，请刷新后重新选择学生')
+      if (['DRAFT', 'CANCELLED'].includes(source.status) || (kind === 'corrections' && source.status === 'ARCHIVED')) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能执行此操作')
+      const result = await apply(tx, source)
+      await appendEvent(tx, assignmentId, 'assignment.remediation_created', userId, { requestKey: body.requestKey, requestHash, kind, result: result as Prisma.InputJsonObject })
+      return result
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业正在被其他操作修改，请刷新后重试')
+    throw error
+  }
+}
+
+async function remediationRecipients(tx: Prisma.TransactionClient, source: AssignmentShape, ids: number[]) {
+  const rows = await tx.assignmentRecipient.findMany({ where: { id: { in: ids }, assignmentId: source.id, status: { not: 'REMOVED' } } })
+  if (rows.length !== ids.length) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '所选学生不属于当前作业，请重新选择')
+  const memberships = await tx.organizationMembership.findMany({ where: { organizationId: source.organizationId, userId: { in: rows.map(row => row.userId) }, status: 'active', memberRole: 'student', User: { status: 'active' } }, select: { id: true, userId: true } })
+  const byUser = new Map(memberships.map(row => [row.userId, row.id]))
+  if (rows.some(row => byUser.get(row.userId) !== row.membershipId)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '所选学生的组织身份已失效，请刷新名单')
+  if (source.teamId) {
+    const count = await tx.teamMember.count({ where: { teamId: source.teamId, userId: { in: rows.map(row => row.userId) }, status: 'active' } })
+    if (count !== rows.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '所选学生已不在当前团队，请刷新名单')
+  }
+  const byId = new Map(rows.map(row => [row.id, row]))
+  return ids.map(id => byId.get(id)!)
+}
+
+export async function createAssignmentBatchCorrection(userId: number, assignmentId: number, input: unknown) {
+  const body = AssignmentBatchCorrectionBodySchema.parse(input)
+  const dueAt = optionalDate(body.dueAt, '订正截止时间')
+  return remediationTransaction(userId, assignmentId, body, 'corrections', async (tx, source) => {
+    if (dueAt && dueAt <= new Date()) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_TIMELINE', '订正截止时间必须晚于当前时间')
+    const recipients = await remediationRecipients(tx, source, body.recipientIds)
+    const problem = source.Problems.find(row => row.id === body.assignmentProblemId)
+    if (!problem) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '订正题目不属于当前作业')
+    const requiredScore = boundedInteger(body.requiredScore, 0, problem.maxScore, '订正目标分')
+    const items = []
+    for (const recipient of recipients) {
+      const result = await assignCorrection(tx, userId, { assignmentId, assignmentProblemId: problem.id, recipientId: recipient.id, requiredScore, reason: body.reason, dueAt }, true)
+      items.push({ recipientId: recipient.id, status: result.status })
+    }
+    return { items }
+  })
+}
+
+export async function createAssignmentConsolidation(userId: number, assignmentId: number, input: unknown) {
+  const body = AssignmentConsolidationBodySchema.parse(input)
+  return remediationTransaction(userId, assignmentId, body, 'consolidation', async (tx, source) => {
+    const actor = await assertCreatePermission(userId, source.organizationId, source.teamId)
+    const recipients = await remediationRecipients(tx, source, body.recipientIds)
+    const data = assignmentCreateInput({ ...body, rosterMode: 'SNAPSHOT' })
+    const draft = await tx.assignment.create({ data: {
+      ...data as Prisma.AssignmentUncheckedCreateInput,
+      organizationId: source.organizationId, teamId: source.teamId, createdByMembershipId: actor.id, status: 'DRAFT', eventSeq: 1,
+    } })
+    await tx.assignmentRecipient.createMany({ data: recipients.map(row => ({ assignmentId: draft.id, userId: row.userId, membershipId: row.membershipId, source: 'explicit', dueAtEffective: draft.dueAt, closeAtEffective: draft.closeAt })) })
+    await tx.assignmentEvent.create({ data: { assignmentId: draft.id, seq: 1, type: 'assignment.created', actorUserId: String(userId), payload: { sourceAssignmentId: assignmentId, purpose: 'consolidation', recipientCount: recipients.length } } })
+    // 不复制旧题或成绩；教师在既有草稿工作台选择新题、检查并显式发布。
+    return { assignmentId: draft.id, status: 'DRAFT' as const, recipientCount: recipients.length }
+  })
 }
 
 export async function createAssignmentFeedback(userId: number, assignmentId: number, body: any) {
