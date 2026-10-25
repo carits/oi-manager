@@ -107,6 +107,7 @@ export function ContestProblemDetail({
         <div className={unifiedStyles.u21}>
           {(recordEditMode === 'edit' || recordEditMode === 'split') && (
             <Textarea
+              aria-label="比赛记录"
               value={recordContent}
               onChange={e => setRecordContent(e.target.value)}
               placeholder={hideProblemIdentity ? `在这里记录你的比赛心得...
@@ -157,6 +158,7 @@ B 题：...
         <div className={unifiedStyles.u21}>
           {(noteEditMode === 'edit' || noteEditMode === 'split') && (
             <Textarea
+              aria-label="解题思路"
               value={noteContent}
               onChange={e => setNoteContent(e.target.value)}
               placeholder={`在这里记录你的解题思路...

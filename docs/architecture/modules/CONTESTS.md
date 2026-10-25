@@ -7,6 +7,8 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 
 # 比赛领域
 
+比赛记录与训练思路编辑区分别提供明确的可访问名称；评测、来源可见性、编辑模式与内容保存逻辑保持原样，不以 placeholder 充当控件名称。
+
 ## 边界
 
 比赛由 Contest 聚合及其题目、参与关系、提交和排名事实独立承载，不复用 TrainingSession。

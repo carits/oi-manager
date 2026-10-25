@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { findUnlabeledControls } from './lib/ui-control-labels.mjs'
 
 const root = process.cwd()
 const src = path.join(root, 'apps/web/src')
@@ -31,7 +32,9 @@ for (const file of files) {
   if (/max-width\s*:\s*\d+px/.test(text) && !text.includes('PageFrame') && file.endsWith('.css')) findings.push({ kind: 'page-width', file: rel, message: '页面样式声明了局部最大宽度，需确认是否与统一容器重复' })
   if (/min-height\s*:\s*100vh|height\s*:\s*100vh/.test(text)) findings.push({ kind: 'full-height', file: rel, message: '页面样式声明了整页高度，需确认是否遮盖共享布局' })
   if (/width\s*:\s*100vw|position\s*:\s*fixed/.test(text) && file.endsWith('.css')) findings.push({ kind: 'overflow-risk', file: rel, message: '存在视口宽度或固定定位，需检查窄屏溢出' })
-  if (file.endsWith('.tsx') && /<(?:Select|Input|Textarea)\b/.test(text) && !text.includes('FormField') && !text.includes('aria-label=')) findings.push({ kind: 'unlabeled-filter', file: rel, message: '表单控件未发现 FormField 或 aria-label，请确认字段含义可见' })
+  if (file.endsWith('.tsx') && !/\.test\.tsx$/.test(file)) {
+    for (const control of findUnlabeledControls(text, rel)) findings.push({ kind: 'unlabeled-filter', file: rel, line: control.line, message: `${control.control} 未发现关联标签或可访问名称，请逐控件核实` })
+  }
   if (file.endsWith('.css') && /#[0-9a-fA-F]{3,8}\b|\brgb\(/.test(text)) findings.push({ kind: 'hardcoded-color', file: rel, message: '样式含硬编码颜色，优先使用设计令牌' })
 }
 const report = { generatedAt: new Date().toISOString(), scope: 'apps/web/src', fileCount: files.length, findingCount: findings.length, findings }

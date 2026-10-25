@@ -7,6 +7,12 @@ source_of_truth: apps/web/src
 
 # 前端架构
 
+## 控件标签与静态审计
+
+公告、评论和个人 PDF 上传使用持续可见的标签；比赛记录及解题思路编辑区提供独立可访问名称。布局审计逐个检查 Input/Select/Textarea 的嵌套 label、htmlFor/id、FormField.label 与 aria 名称，不再用“同文件有一个标签”代替全部字段。隐藏文件入口不当作可见字段。报告附具体控件与行号，仅标记需核实的静态风险；父级宽度、固定定位或全局色板声明不能直接当作缺陷机械删除。回归命令：`node --test scripts/lib/ui-control-labels.test.mjs`。
+
+原17处告警的核实、修复和剩余风险见[字段标签审计记录](../archive/history/development/UI_AUDIT_LABELS_20261026.md)，静态风险计数不能代替真实缺陷和页面验收结果。
+
 ## 管理列表筛选契约
 
 教师与学生管理统一使用 `ManagementToolbar filters`、`filterGrid` 和逐字段 `FormField`，不得直接把全宽 Input/Select 放入旧 Flex 工具栏。桌面按实际字段数分配列宽，1180px 以下两列、760px 以下单列；计数独立展示。布局审计会阻止缺少网格或可见标签的管理筛选；浏览器回归同时覆盖教师和学生，不能只验证其中一页。

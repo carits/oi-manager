@@ -130,7 +130,7 @@ export function UserProblemContentPanel({ problemId }: Props) {
       ) : (
         <div className={unifiedStyles.u8}>
           {current?.format === 'pdf' && current.fileUrl && <a href={current.fileUrl} target="_blank" rel="noreferrer" className={unifiedStyles.u9}>查看当前 PDF</a>}
-          <Input type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] || null)} />
+          <label>上传 PDF<Input type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] || null)} /></label>
           <div className={unifiedStyles.u10}>仅支持 PDF，最大 20MB。</div>
         </div>
       )}

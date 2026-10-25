@@ -7,6 +7,8 @@ source_of_truth: apps/server/src/modules/blog, apps/server/prisma/schema.prisma,
 
 # 博客与知识发布领域
 
+社区评论编辑区持续显示“评论内容”标签，并关联文本框；登录提示、回复对象、草稿内容和发表评论行为保持原样。
+
 ## 领域边界
 
 Blog 是题目、题解、比赛和 Rating 事实之上的知识叙事层，不是正式题解、评测事实或经济奖励来源。
