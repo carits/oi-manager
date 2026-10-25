@@ -1,0 +1,138 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { Server } from 'node:http'
+import { chromium, firefox, expect as browserExpect } from '@playwright/test'
+import { describe, expect, it } from 'vitest'
+import { prisma } from '../src/prisma'
+import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
+import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { generateTestToken } from './helpers/testToken'
+import { isolatedTestTarget } from './helpers/test-database-safety'
+import { ensureInitialTestSetSlots } from '../src/modules/problem/problem.testset-slot.service'
+import { syncTrainingEngineSubmission } from '../src/modules/training-engine/training-engine.service'
+
+describe('训练待办隔离浏览器闭环', () => {
+  it('双浏览器桌面、平板、手机进入原题并核对提交与结果归属', async () => {
+    if (process.env.LEARNING_BROWSER_DIST !== '.next-quality-learning') throw new Error('必须使用专用候选 Web 构建')
+    const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
+    const school = await createTestSchoolWithPrincipal('训练待办验收组织')
+    const password = randomBytes(20).toString('hex')
+    const learner = await createTestUser({ password, organization: { role: 'student', organizationId: school.school.id } })
+    const problem = await prisma.problem.create({ data: { title: '训练原题快照', platform: 'carits', problemId: 'TRAINLEARN1', ownerId: school.principal.userId,
+      status: 'published', visibility: 'public', libraryScope: 'platform', libraryKey: 'platform',
+      judgeConfig: 'mode: acm\ncases:\n  - input: 1.in\n    output: 1.out\n' } })
+    const directory = path.join(testdataRoot, String(problem.id))
+    let server: Server | undefined
+    let web: ReturnType<typeof spawn> | undefined
+    try {
+      await fs.promises.mkdir(directory, { recursive: true })
+      for (const [filename, content] of [['1.in', '1 2\n'], ['1.out', '3\n']]) {
+        await fs.promises.writeFile(path.join(directory, filename), content)
+        await prisma.testdataFile.create({ data: { problemId: problem.id, filename, size: Buffer.byteLength(content), md5: createHash('md5').update(content).digest('hex'), sha256: createHash('sha256').update(content).digest('hex') } })
+      }
+      await prisma.problemStatement.create({ data: { id: randomUUID(), problemId: problem.id, type: 'statement', format: 'markdown', language: 'zh-CN', content: '请在原训练中完成求和。', isVisible: true } })
+      await ensureInitialTestSetSlots(problem.id, String(school.principal.userId))
+      const app = createTestApp()
+      const teacher = createAuthenticatedRequest(app, generateTestToken({ userId: school.principal.userId, username: school.principal.username, accountRole: 'user', workspaceMode: 'work' }), { organizationId: String(school.school.id) })
+      const created = await teacher.post('/api/training-sessions').send({ title: '个人待办训练闭环', organizationId: String(school.school.id), startImmediately: true, idempotencyKey: randomUUID(),
+        stage: { name: '当前训练阶段', durationSeconds: 3600, groups: [{ name: '本人训练组', format: 'ACM', members: [{ userId: String(learner.user.id), requestedAction: 'DIRECT' }], problems: [{ problemId: String(problem.id), alias: '求和热身' }] }] } })
+      expect(created.status, created.body.message).toBe(201)
+      const sessionId = created.body.data.id as string
+      const stageId = created.body.data.currentRoundId as string
+      const stage = created.body.data.currentRound
+      const groupId = stage.Groups[0].id as string
+      const sessionProblemId = stage.Assignments[0].sessionProblemId as string
+      server = await new Promise<Server>((resolve, reject) => {
+        const instance = app.listen(3102, '127.0.0.1', () => resolve(instance))
+        instance.once('error', reject)
+      })
+      web = spawn(process.execPath, [require.resolve('next/dist/bin/next', { paths: [path.resolve(__dirname, '../../web')] }), 'start', '-H', '127.0.0.1', '-p', '3100'], {
+        cwd: path.resolve(__dirname, '../../web'), stdio: 'ignore',
+        env: { ...process.env, NODE_ENV: 'production', APP_ENV: 'test', BACKEND_URL: 'http://127.0.0.1:3102', NEXT_DIST_DIR: process.env.LEARNING_BROWSER_DIST },
+      })
+      const deadline = Date.now() + 20000
+      for (;;) {
+        if (web.exitCode !== null) throw new Error('候选 Web 启动失败')
+        try { if ((await fetch('http://127.0.0.1:3100/login', { signal: AbortSignal.timeout(1000) })).ok) break } catch { /* 有界等待候选服务 */ }
+        if (Date.now() >= deadline) throw new Error('候选 Web 就绪超时')
+        await new Promise(resolve => setTimeout(resolve, 200))
+      }
+      for (const [name, engine] of [['chromium', chromium], ['firefox', firefox]] as const) {
+        const browser = await engine.launch({ headless: true })
+        try {
+          const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
+          expect((await context.request.post('/api/auth/login', { data: { username: learner.user.username, password, workspaceMode: 'personal' } })).status()).toBe(200)
+          const page = await context.newPage()
+          const errors: string[] = []
+          page.on('pageerror', error => errors.push(error.name))
+          const font = process.env.LEARNING_BROWSER_FONT ? fs.readFileSync(process.env.LEARNING_BROWSER_FONT) : null
+          if (font) await context.route('**/__learning_test_font', route => route.fulfill({ contentType: 'font/ttf', body: font }))
+          for (const width of [1440, 800, 390]) {
+            await page.setViewportSize({ width, height: 900 })
+            await page.goto('/personal')
+            const link = page.getByRole('region', { name: '接下来要做', exact: true }).getByRole('link', { name: /进入训练/ })
+            const href = `/org/${school.school.id}/training-sessions/${sessionId}?problem=${sessionProblemId}&stage=${stageId}&group=${groupId}&tab=problems`
+            await browserExpect(link).toHaveAttribute('href', href)
+            await link.focus()
+            await page.keyboard.press('Enter')
+            await browserExpect(page).toHaveURL(url => url.pathname === `/org/${school.school.id}/training-sessions/${sessionId}` && url.searchParams.get('problem') === sessionProblemId && url.searchParams.get('stage') === stageId && url.searchParams.get('group') === groupId && url.searchParams.get('tab') === 'problems')
+            await browserExpect(page.getByText('请在原训练中完成求和。', { exact: true })).toBeVisible()
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            await page.getByRole('button', { name: '提交代码', exact: true }).click()
+            const dialog = page.getByRole('dialog')
+            const editor = dialog.locator('.cm-content')
+            await browserExpect(editor).toBeVisible()
+            await editor.fill('int main(){}')
+            const submitted = page.waitForResponse(response => response.url().endsWith(`/api/training-sessions/${sessionId}/submit`) && response.request().method() === 'POST')
+            await dialog.getByRole('button', { name: '提交评测', exact: true }).click()
+            const response = await submitted
+            expect(response.status()).toBe(201)
+            const id = (await response.json()).data.id as number
+            const stored = await prisma.submission.findUniqueOrThrow({ where: { id } })
+            expect(stored).toMatchObject({ userId: learner.user.id, submitScope: 'training_engine', organizationId: school.school.id, trainingSessionId: Number(sessionId), trainingSessionProblemId: Number(sessionProblemId), trainingRoundId: Number(stageId), assignmentId: null })
+            // 只模拟评测终态来检查界面投影，不声称执行过真实沙箱。
+            await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+            await syncTrainingEngineSubmission({ ...stored, result: 'accepted', score: 100 })
+            await page.keyboard.press('Escape')
+            await browserExpect(dialog).toHaveCount(0)
+            await page.getByRole('button', { name: '查看提交记录', exact: true }).click()
+            const record = page.getByRole('button', { name: '#' + id, exact: true })
+            await browserExpect(record).toBeVisible()
+            await browserExpect(record.locator('xpath=ancestor::tr')).toContainText('Accepted')
+            const counted = await prisma.submission.findFirstOrThrow({ where: { userId: learner.user.id, trainingSessionId: Number(sessionId), trainingSessionProblemId: Number(sessionProblemId), CurrentJudgeRun: { status: 'FINALIZED', result: 'accepted' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+            // ACM 沿用首次通过；后续重复通过不能冒充新的计分提交。
+            await browserExpect(page.getByRole('button', { name: '#' + counted.id, exact: true }).locator('xpath=ancestor::tr')).toContainText('计入当前成绩')
+            if (counted.id !== id) await browserExpect(record.locator('xpath=ancestor::tr')).not.toContainText('计入当前成绩')
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            if (font) {
+              await page.addStyleTag({ content: '@font-face { font-family: "学习验收字体"; src: url("/__learning_test_font"); } :root { --font-ui: "学习验收字体", sans-serif; } body, button { font-family: var(--font-ui); }' })
+              await page.evaluate(() => document.fonts.ready)
+              expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            }
+            if (process.env.LEARNING_BROWSER_SCREENSHOTS) {
+              fs.mkdirSync(process.env.LEARNING_BROWSER_SCREENSHOTS, { recursive: true })
+              await page.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-training-result-' + width + '.png'), fullPage: false })
+            }
+          }
+          expect(errors).toEqual([])
+          await context.request.post('/api/auth/logout')
+          await context.close()
+        } finally { await browser.close() }
+      }
+    } finally {
+      if (web && web.exitCode === null) {
+        const exited = new Promise<void>(resolve => web!.once('exit', () => resolve()))
+        web.kill('SIGTERM')
+        await exited
+      }
+      if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()))
+      // 不能沿符号链接删除文件，也不能删除隔离存储根目录。
+      if (path.dirname(directory) !== testdataRoot || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('训练浏览器夹具清理路径越界')
+      const [realRoot, realDirectory] = await Promise.all([fs.promises.realpath(testdataRoot), fs.promises.realpath(directory)])
+      if (realDirectory !== directory || !realDirectory.startsWith(realRoot + path.sep)) throw new Error('训练浏览器夹具存在符号链接或越界引用')
+      await fs.promises.rm(directory, { recursive: true, force: true })
+    }
+  })
+})

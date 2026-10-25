@@ -96,6 +96,10 @@ pnpm --filter server exec vitest run tests/security-boundaries.test.ts
 
 ## 训练容器与阶段测试矩阵
 
+`training-learning-flow.test.ts` 使用真实隔离 PostgreSQL 与 HTTP API 创建训练，覆盖本人待办、分组及未启动阶段隔离、题面快照、原训练提交与结果查询、重复通知、个人练习隔离、暂停/到时/结束、阶段切换历史只读、分组停用、训练撤权和组织成员/角色失效。文件写入与清理均使用已验证专用根目录和数字题目子路径；不借用正式测试数据。终态注入只验证归属和投影，不等于真实沙箱判题。
+
+结合 `training-submission-window.test.ts`、`training-effective-problems.test.ts` 和 `personal-learning-feed-db.test.ts` 检查共享有效题集与待办规则。纯时间和快照测试可以使用纯测试配置；实际接口测试必须使用数据库身份守卫，不得混入无数据库配置。
+
 测试必须覆盖创建期空名单与唯一“第 1 组”、空搜索不请求、团队头像和名称、团队成员明确加入当前组、多人移动、组级题目顺序和组级独立别名；同时覆盖稳定 SessionProblem、阶段 × 分组有效题集、题目移出后重加保持历史身份、待开始阶段对学员隐藏、显式切换、即时换组、暂停恢复计时、阶段延时、OI/IOI/ACM 动态排名，以及旧训练接口和设计器路由不存在。
 ## 2026-10-24 UI 一致性回归
 

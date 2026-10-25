@@ -1,0 +1,199 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { prisma } from '../src/prisma'
+import { ensureInitialTestSetSlots } from '../src/modules/problem/problem.testset-slot.service'
+import { syncTrainingEngineSubmission } from '../src/modules/training-engine/training-engine.service'
+import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
+import { createTestSchoolWithPrincipal, createTestUser } from './helpers/testUser'
+import { generateTestToken, generateTokenFromUser } from './helpers/testToken'
+import { isolatedTestTarget } from './helpers/test-database-safety'
+
+const app = createTestApp()
+const directories: string[] = []
+const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
+async function configuredProblem(ownerId: number, title: string) {
+  const problem = await prisma.problem.create({ data: { ownerId, title, platform: 'carits', problemId: `TL-${crypto.randomUUID().slice(0, 8)}`,
+    visibility: 'public', libraryScope: 'platform', libraryKey: 'platform', status: 'published',
+    judgeConfig: 'mode: acm\ncases:\n  - input: 1.in\n    output: 1.out\n' } })
+  const directory = path.join(testdataRoot, String(problem.id))
+  directories.push(directory)
+  await fs.promises.mkdir(directory, { recursive: true })
+  for (const [filename, content] of [['1.in', '1 2\n'], ['1.out', '3\n']]) {
+    await fs.promises.writeFile(path.join(directory, filename), content)
+    await prisma.testdataFile.create({ data: { problemId: problem.id, filename, size: Buffer.byteLength(content),
+      md5: crypto.createHash('md5').update(content).digest('hex'), sha256: crypto.createHash('sha256').update(content).digest('hex') } })
+  }
+  await prisma.problemStatement.create({ data: { id: crypto.randomUUID(), problemId: problem.id, type: 'statement', format: 'markdown', language: 'zh-CN', content: `# ${title}\n计算两个整数的和。`, isVisible: true } })
+  await ensureInitialTestSetSlots(problem.id, String(ownerId))
+  return problem
+}
+afterEach(async () => {
+  for (const directory of directories.splice(0)) {
+    // 只清理已确认隔离根目录下、本测试创建的数字题目目录。
+    if (path.dirname(directory) !== testdataRoot || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('训练夹具清理路径越界')
+    const [realRoot, realDirectory] = await Promise.all([fs.promises.realpath(testdataRoot), fs.promises.realpath(directory)])
+    if (realDirectory !== directory || !realDirectory.startsWith(realRoot + path.sep)) throw new Error('训练夹具存在符号链接或越界引用')
+    await fs.promises.rm(directory, { recursive: true, force: true })
+  }
+})
+let school: Awaited<ReturnType<typeof createTestSchoolWithPrincipal>>
+let student: Awaited<ReturnType<typeof createTestUser>>
+let peer: Awaited<ReturnType<typeof createTestUser>>
+let outsider: Awaited<ReturnType<typeof createTestUser>>
+let problem: Awaited<ReturnType<typeof configuredProblem>>
+let otherProblem: Awaited<ReturnType<typeof configuredProblem>>
+let sessionId: string
+let stageId: string
+let groupId: string
+let sessionProblemId: string
+let otherGroupId: string
+let otherSessionProblemId: string
+const studentRequest = () => createAuthenticatedRequest(app, generateTokenFromUser(student.user))
+const teacherRequest = () => createAuthenticatedRequest(app, generateTestToken({ userId: school.principal.userId, username: school.principal.username, accountRole: 'user', workspaceMode: 'work' }), { organizationId: String(school.school.id) })
+const submit = (id = sessionProblemId) => studentRequest().post(`/api/training-sessions/${sessionId}/submit`).send({ sessionProblemId: id, language: 'cpp17', code: 'int main(){}' })
+const group = (name: string, userId: number, problemId: number, requestedAction = 'DIRECT') => ({ name, format: 'ACM', members: [{ userId: String(userId), requestedAction }], problems: [{ problemId: String(problemId), alias: '求和热身' }] })
+async function workspace() {
+  const response = await studentRequest().get(`/api/training-sessions/${sessionId}`)
+  expect(response.status).toBe(200)
+  return response.body.data
+}
+async function command(type: string, payload = {}) {
+  const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
+  const response = await teacherRequest().post(`/api/training-sessions/${sessionId}/stages/${stageId}/commands`).send({ type, expectedRevision: current.statusRevision, payload })
+  expect(response.status, response.body.message).toBe(200)
+  return response.body.data
+}
+beforeEach(async () => {
+  school = await createTestSchoolWithPrincipal()
+  student = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
+  peer = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
+  outsider = await createTestUser({ organization: { role: 'student', organizationId: school.school.id } })
+  problem = await configuredProblem(school.principal.userId, '本人训练题')
+  otherProblem = await configuredProblem(school.principal.userId, '其他组训练题')
+  const created = await teacherRequest().post('/api/training-sessions').send({ title: '学习任务归属训练', organizationId: String(school.school.id),
+    stage: { name: '第一阶段', durationSeconds: 3600, groups: [group('本人组', student.user.id, problem.id), group('其他组', peer.user.id, otherProblem.id)] },
+    startImmediately: true, idempotencyKey: crypto.randomUUID() })
+  expect(created.status, created.body.message).toBe(201)
+  sessionId = created.body.data.id
+  stageId = created.body.data.currentRoundId
+  const stage = created.body.data.currentRound
+  groupId = stage.Groups[0].id
+  otherGroupId = stage.Groups[1].id
+  sessionProblemId = stage.Assignments.find((item: any) => item.groupId === groupId).sessionProblemId
+  otherSessionProblemId = stage.Assignments.find((item: any) => item.groupId === otherGroupId).sessionProblemId
+})
+describe('训练学习任务实际接口与归属', () => {
+  it('本人待办定位原阶段、分组及稳定题目，其他组和未启动阶段不泄露', async () => {
+    const token = generateTokenFromUser({ ...student.user, workspaceMode: 'personal' })
+    const feed = await createAuthenticatedRequest(app, token).get('/api/me/learning-tasks')
+    expect(feed.status).toBe(200)
+    expect(feed.body.data.items).toEqual([expect.objectContaining({ kind: 'training', resourceId: Number(sessionId), stageId: Number(stageId), groupId: Number(groupId), problemId: Number(sessionProblemId) })])
+    const current = await workspace()
+    expect(current.effectiveProblems.map((item: any) => item.id)).toEqual([sessionProblemId])
+    expect(current.session.Rounds[0].Groups.map((item: any) => item.id)).toEqual([groupId])
+    const content = await studentRequest().get(`/api/training-sessions/${sessionId}/problem-content`).query({ stageId, groupId, sessionProblemId })
+    expect(content.status).toBe(200)
+    expect(content.body.data.statements[0].content).toContain('本人训练题')
+    expect((await studentRequest().get(`/api/training-sessions/${sessionId}/problem-content`).query({ stageId, groupId: otherGroupId, sessionProblemId: otherSessionProblemId })).status).toBe(404)
+    expect((await createAuthenticatedRequest(app, generateTokenFromUser(outsider.user)).get(`/api/training-sessions/${sessionId}`)).status).toBe(404)
+    const future = await teacherRequest().post(`/api/training-sessions/${sessionId}/stages`).send({ expectedRevision: current.session.statusRevision,
+      stage: { name: '未启动保密阶段', durationSeconds: 3600, groups: [group('下一组', student.user.id, otherProblem.id, 'EXISTING')] }, idempotencyKey: crypto.randomUUID() })
+    expect(future.status, future.body.message).toBe(201)
+    expect(JSON.stringify(await workspace())).not.toContain('未启动保密阶段')
+  })
+  it('提交及完成结果保留原训练归属，重复回调和个人练习不串改进度', async () => {
+    const result = await submit()
+    expect(result.status, result.body.message).toBe(201)
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: result.body.data.id } })
+    expect(stored).toMatchObject({ submitScope: 'training_engine', trainingSessionId: Number(sessionId), trainingSessionProblemId: Number(sessionProblemId), trainingRoundId: Number(stageId), organizationId: school.school.id, assignmentId: null, assignmentProblemId: null, assignmentRecipientId: null })
+    expect(stored.trainingElapsedSeconds).toBeGreaterThanOrEqual(0)
+    expect((await submit(otherSessionProblemId)).status).toBe(403)
+    // 注入终态仅验证结果归属与投影，不冒充真实 Judge 执行。
+    await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    const payload = { ...stored, result: 'accepted', score: 100 }
+    await syncTrainingEngineSubmission(payload)
+    await syncTrainingEngineSubmission(payload)
+    const participant = await prisma.trainingSessionParticipant.findUniqueOrThrow({ where: { sessionId_userId: { sessionId: Number(sessionId), userId: student.user.id } } })
+    const progress = () => prisma.trainingSessionProblemProgress.findUniqueOrThrow({ where: { participantId_sessionProblemId: { participantId: participant.id, sessionProblemId: Number(sessionProblemId) } } })
+    const before = await progress()
+    expect(before).toMatchObject({ attemptCount: 1, bestScore: 100, status: 'COMPLETED' })
+    expect(await prisma.trainingSessionScoreEvent.count({ where: { submissionId: stored.id } })).toBe(1)
+    const ranking = await studentRequest().get(`/api/training-sessions/${sessionId}/peer-progress`).query({ stageId, groupId })
+    expect(ranking.status, ranking.body.message).toBe(200)
+    expect(ranking.body.data.viewerCells[0]).toMatchObject({ state: 'FULL', countedSubmissionId: stored.id, stageSubmissionCount: 1 })
+    const records = await studentRequest().get(`/api/training-sessions/${sessionId}/submissions`).query({ stageId, groupId })
+    expect(records.status, records.body.message).toBe(200)
+    expect(records.body.data.submissions).toEqual([expect.objectContaining({ id: stored.id, stageId, result: 'accepted' })])
+    expect((await studentRequest().get(`/api/training-sessions/${sessionId}/submissions/${stored.id}`)).status).toBe(200)
+    const practice = await studentRequest().post('/api/submit').send({ problemId: problem.problemId, oj: 'carits', language: 'cpp17', code: 'int main(){}', submitMethod: 'local' })
+    expect(practice.status).toBe(200)
+    const personal = await prisma.submission.findUniqueOrThrow({ where: { id: practice.body.data.submissionId } })
+    expect(personal).toMatchObject({ trainingSessionId: null, trainingSessionProblemId: null, trainingRoundId: null })
+    expect(personal.submitScope).toBe('problem')
+    await prisma.judgeRun.update({ where: { id: personal.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    await syncTrainingEngineSubmission({ ...personal, result: 'accepted', score: 100 })
+    expect(await progress()).toEqual(before)
+  })
+  it('暂停、到时及结束均拒绝提交，工作区不再展示可提交状态', async () => {
+    await command('PAUSE')
+    expect((await submit()).status).toBe(409)
+    expect((await workspace()).permissions[sessionProblemId].canSubmit).toBe(false)
+    await command('RESUME')
+    await prisma.trainingSessionRound.update({ where: { id: Number(stageId) }, data: { activeElapsedSeconds: 3600, runningSince: null } })
+    const expired = await submit()
+    expect(expired.status).toBe(409)
+    expect(expired.body.code).toBe('TRAINING_STAGE_TIME_REACHED')
+    expect((await workspace()).permissions[sessionProblemId].canSubmit).toBe(false)
+    await command('END')
+    expect((await submit()).status).toBe(409)
+    expect((await workspace()).permissions[sessionProblemId].canSubmit).toBe(false)
+    expect(await prisma.submission.count({ where: { trainingSessionId: Number(sessionId) } })).toBe(0)
+  })
+  it('切换阶段后旧题保持只读，新提交只归属于新的阶段', async () => {
+    const current = await workspace()
+    const added = await teacherRequest().post(`/api/training-sessions/${sessionId}/stages`).send({ expectedRevision: current.session.statusRevision,
+      stage: { name: '下一阶段', durationSeconds: 3600, groups: [group('下一组', student.user.id, otherProblem.id, 'EXISTING')] }, idempotencyKey: crypto.randomUUID() })
+    expect(added.status).toBe(201)
+    const next = added.body.data.session.Rounds.find((item: any) => item.name === '下一阶段')
+    await command('END_AND_START_NEXT', { nextStageId: next.id })
+    const refreshed = await workspace()
+    expect(refreshed.permissions[sessionProblemId]).toMatchObject({ canView: true, canEdit: false, canSubmit: false })
+    expect((await studentRequest().get(`/api/training-sessions/${sessionId}/problem-content`).query({ stageId, groupId, sessionProblemId })).status).toBe(200)
+    expect((await submit()).status).toBe(403)
+    const result = await submit(otherSessionProblemId)
+    expect(result.status).toBe(201)
+    expect(await prisma.submission.findUniqueOrThrow({ where: { id: result.body.data.id } })).toMatchObject({ trainingRoundId: Number(next.id), trainingSessionProblemId: Number(otherSessionProblemId) })
+  })
+  it('分组停用与显式撤销训练资格后不能沿用旧作答权限', async () => {
+    await prisma.trainingSessionGroup.update({ where: { id: Number(groupId) }, data: { status: 'disabled' } })
+    expect((await submit()).status).toBe(403)
+    expect((await workspace()).permissions[sessionProblemId].canSubmit).toBe(false)
+    await prisma.trainingSessionGroup.update({ where: { id: Number(groupId) }, data: { status: 'active' } })
+    await prisma.trainingSessionParticipant.update({ where: { sessionId_userId: { sessionId: Number(sessionId), userId: student.user.id } }, data: { accessRevokedAt: new Date() } })
+    expect((await studentRequest().get(`/api/training-sessions/${sessionId}`)).status).toBe(404)
+    expect((await submit()).status).toBe(404)
+    expect(await prisma.submission.count({ where: { trainingSessionId: Number(sessionId) } })).toBe(0)
+  })
+  it('离校或组织停用后保留已授权历史读取，但拒绝新的提交与草稿写入', async () => {
+    await prisma.organizationMembership.update({ where: { id: student.organization!.membershipId }, data: { status: 'disabled' } })
+    expect((await submit()).status).toBe(403)
+    expect((await workspace()).permissions[sessionProblemId].canSubmit).toBe(false)
+    expect((await submit()).status).toBe(403)
+    expect((await studentRequest().put(`/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`).send({ code: 'int main(){}', language: 'cpp17' })).status).toBe(403)
+    await prisma.organizationMembership.update({ where: { id: student.organization!.membershipId }, data: { status: 'active' } })
+    expect((await workspace()).permissions[sessionProblemId].canEdit).toBe(true)
+    await prisma.organizationMembershipRole.deleteMany({ where: { membershipId: student.organization!.membershipId } })
+    expect((await submit()).status).toBe(403)
+    expect((await studentRequest().post(`/api/training-sessions/${sessionId}/heartbeat`).send({ sessionProblemId, pageVisible: true, editorFocused: true })).status).toBe(403)
+    await prisma.organizationMembershipRole.create({ data: { membershipId: student.organization!.membershipId, roleKey: 'student', source: 'test_fixture' } })
+    const saved = await studentRequest().put(`/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`).send({ code: 'int main(){}', language: 'cpp17' })
+    expect(saved.status).toBe(200)
+    const peerDraft = await createAuthenticatedRequest(app, generateTokenFromUser(peer.user)).get(`/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`)
+    expect(peerDraft.status).toBe(403)
+    await prisma.organization.update({ where: { id: school.school.id }, data: { status: 'disabled' } })
+    expect((await submit()).status).toBe(403)
+    expect(await prisma.submission.count({ where: { trainingSessionId: Number(sessionId) } })).toBe(0)
+  })
+})

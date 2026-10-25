@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
+import { resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { prisma } from '../../prisma'
 
 type TrainingDb = Prisma.TransactionClient | typeof prisma
@@ -72,13 +73,27 @@ export async function resolveCurrentRoundMembership(
   participantId: number,
   client: TrainingDb = prisma,
 ) {
-  const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: { currentRoundId: true } })
+  const session = await client.trainingSession.findUnique({ where: { id: sessionId }, select: {
+    currentRoundId: true, organizationId: true, Team: { select: { organizationId: true } },
+  } })
   if (!session?.currentRoundId) return null
+  const participant = await client.trainingSessionParticipant.findFirst({
+    where: { id: participantId, sessionId, status: 'active', accessRevokedAt: null, User: { status: 'active' } },
+    select: { userId: true },
+  })
+  if (!participant) return null
+  const organizationId = session.organizationId ?? session.Team?.organizationId
+  if (organizationId) {
+    // 历史访问授权不变；当前作答资格必须重新核验组织和学员成员关系。
+    const authorization = await resolveOrganizationAuthorization(participant.userId, organizationId, client)
+    if (!authorization?.roleKeys.has('student')) return null
+  }
   return client.trainingRoundMember.findFirst({
     where: {
       roundId: session.currentRoundId,
       participantId,
       status: 'confirmed',
+      Group: { status: 'active' },
       Participant: { sessionId, status: 'active', accessRevokedAt: null },
     },
     select: { id: true, groupId: true, roundId: true, activeFrom: true },

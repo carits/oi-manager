@@ -197,6 +197,10 @@ function runningElapsed(value: { activeElapsedSeconds: number; runningSince?: Da
   return value.activeElapsedSeconds + (value.runningSince ? Math.max(0, Math.floor((now.getTime() - value.runningSince.getTime()) / 1000)) : 0)
 }
 
+function trainingStageHasTime(stage: { timeLimitSeconds?: number | null; activeElapsedSeconds: number; runningSince?: Date | null }, now = new Date()) {
+  return stage.timeLimitSeconds != null && runningElapsed(stage, now) < stage.timeLimitSeconds
+}
+
 export function assertTrainingSubmissionWindow(session: {
   currentRoundId: number | null
   Rounds: Array<{ id: number; lifecycle: string; timeLimitSeconds?: number | null; activeElapsedSeconds: number; runningSince?: Date | null }>
@@ -204,7 +208,7 @@ export function assertTrainingSubmissionWindow(session: {
   if (!session.currentRoundId) throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_RUNNING', '当前没有进行中的阶段')
   const stage = session.Rounds.find(item => item.id === session.currentRoundId)
   if (!stage || stage.lifecycle !== 'RUNNING') throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_RUNNING', '当前阶段没有开放提交')
-  if (stage.timeLimitSeconds == null || runningElapsed(stage, now) >= stage.timeLimitSeconds) {
+  if (!trainingStageHasTime(stage, now)) {
     throw new TrainingEngineError(409, 'TRAINING_STAGE_TIME_REACHED', '当前阶段时间已结束，不能继续提交')
   }
 }
@@ -665,7 +669,7 @@ export async function getTrainingWorkspace(userId: number, sessionId: number) {
     const currentVisible = effectiveIds.has(problem.id)
     return [problem.id, {
       canView: true,
-      canSubmit: Boolean(!manager && currentVisible && current?.lifecycle === 'RUNNING'),
+      canSubmit: Boolean(!manager && currentVisible && current?.lifecycle === 'RUNNING' && trainingStageHasTime(current)),
       canEdit: Boolean(manager || currentVisible),
       reason: currentVisible ? '当前阶段具有访问权' : '历史阶段只读',
     }]

@@ -11,9 +11,11 @@ source_of_truth: playwright.config.ts and e2e directory
 
 本人待办另有隔离专项 `apps/server/tests/personal-learning.browser.ts`，通过 `vitest.learning-browser.config.ts` 单独执行，不能混入普通纯测试。必须声明专用测试数据库身份，并先以 `NEXT_DIST_DIR=.next-quality-learning`、`BACKEND_URL=http://127.0.0.1:3102`、`APP_ENV=test` 构建候选 Web。运行时设置 `LEARNING_BROWSER_DIST=.next-quality-learning`；可用 `LEARNING_BROWSER_FONT` 和 `LEARNING_BROWSER_SCREENSHOTS` 指定临时字体与截图目录。
 
+同一配置的 `training-learning.browser.ts` 单独验证训练实际提交：随机账号从个人待办以键盘进入原组织训练、原阶段、分组及题目，桌面、平板、手机分别打开编辑器，经真实 API 提交并检查数据库归属，再注入完成状态核对原记录和成绩投影。Chromium、Firefox 共六组视口流程仍计为一个集成测试。只使用专用库、隔离文件目录和回环候选服务，不启动 Judge 或后台调度；不能把注入的 Accepted 结果声称为真实沙箱判题。
+
 同一隔离专项还包含教师章节弹窗：桌面、平板和手机选择章节、设置选做、核对实际预检载荷与未选章节排除，正式数据缺失时显示阻断且不创建作业或测试槽；取消修改必须经过共享未保存保护。成功创建及分类、顺序、权限、重复题目和事务回滚由 `problem-list-assignment-selection.test.ts` 在真实隔离 PostgreSQL 中覆盖；该组显式替换物理就绪适配器，不能冒充真实 Judge 端到端验收。
 
-专项在数据库身份核对后创建临时学员和原作业订正，只启动回环 3100/3102，不初始化 Judge、后台调度或连接生产库。两个浏览器覆盖五种视口、真实 Cookie 登录、原组织题目深链、键盘进入、局部失败与重试和无横向溢出；不提交代码、不触发评测。测试结束关闭候选进程并由专用数据库清理守卫回收夹具。测试凭据随机生成、仅保留内存，不启用认证 Trace。
+其中 `personal-learning.browser.ts` 在数据库身份核对后创建临时学员和原作业订正，只启动回环 3100/3102，不初始化 Judge、后台调度或连接生产库。两个浏览器覆盖五种视口、真实 Cookie 登录、原组织题目深链、键盘进入、局部失败与重试和无横向溢出；该文件不提交代码、不触发评测，与上述训练提交专项区分。测试结束关闭候选进程并由专用数据库清理守卫回收夹具。测试凭据随机生成、仅保留内存，不启用认证 Trace。
 
 `e2e/live/personal-profile-entry.spec.ts` 在 Chromium 和 Firefox 中串行检查两个工作区入口、五种视口、本人档案规范导航、菜单与移动抽屉关闭、Tab 键盘操作和局部失败重试。个人主页与成长记录均保存桌面、平板和手机截图；故障注入只在浏览器请求拦截层执行，不修改服务器数据。
 
