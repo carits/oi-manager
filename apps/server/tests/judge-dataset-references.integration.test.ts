@@ -1,7 +1,10 @@
 import crypto from 'node:crypto'
-import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
-import { createJudgeDatasetManifest, type JudgeDatasetReplicaInventoryEntry } from '@carits/oi-manager-judge-protocol'
+import path from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createJudgeDatasetManifest, parseDatasetReferenceSnapshot, type JudgeDatasetReplicaInventoryEntry } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
+import { createTestUser } from './helpers/testUser'
+import { assertConnectedTestIdentity, isolatedTestTarget } from './helpers/test-database-safety'
 import { collectDatasetReferences } from '../src/modules/judge/application/judge-dataset-references.service'
 import { recordDatasetExecutionClaim } from '../src/modules/judge/application/judge-task-pin-recovery.service'
 import { registerReplicaNode, reconcileReplicaInventory, disconnectReplicaNode } from '../src/modules/judge/application/judge-data-replica.service'
@@ -9,29 +12,29 @@ import { registerReplicaNode, reconcileReplicaInventory, disconnectReplicaNode }
 const judgeId = 'refs-home', connectionId = 'refs-session'
 const references = { connectionId, processBootId: crypto.randomUUID(), dataVolumeId: 'refs-volume', taskPins: [] }
 const hash = (letter: string) => letter.repeat(64)
-let tables = '', problemId: string, inventory: JudgeDatasetReplicaInventoryEntry[]
+let problemId: number, userId: number, inventory: JudgeDatasetReplicaInventoryEntry[]
 async function isolation() {
-  const [scope] = await prisma.$queryRaw<Array<{ database: string; schema: string }>>`SELECT current_database() AS database, current_schema() AS schema`
-  if (scope.database !== 'oi_manager_single_home_v3_test_20261008' || scope.schema !== 'e2e') throw new Error('禁止写入非隔离数据库')
+  const target = isolatedTestTarget(process.env, path.resolve(__dirname, '..'))
+  const [scope] = await prisma.$queryRaw<Array<{ database: string; account: string; schema: string }>>`SELECT current_database() AS database, current_user AS account, current_schema() AS schema`
+  assertConnectedTestIdentity(target.identity, scope)
 }
-beforeAll(async () => {
-  await isolation()
-  const names = await prisma.$queryRaw<Array<{ tablename: string }>>`SELECT tablename FROM pg_tables WHERE schemaname = 'e2e' AND tablename <> '_prisma_migrations'`
-  tables = names.map(row => '"e2e"."' + row.tablename.replaceAll('"', '""') + '"').join(', ')
-  if (!tables) throw new Error('缺少隔离 schema')
-})
 beforeEach(async () => {
-  await isolation(); await prisma.$executeRawUnsafe('TRUNCATE TABLE ' + tables + ' RESTART IDENTITY CASCADE')
-  problemId = crypto.randomUUID()
-  await prisma.user.create({ data: { id: problemId, username: problemId, role: 'user', passwordHash: 'isolation-only' } })
-  await prisma.problem.create({ data: { id: problemId, platform: 'carits', problemId, title: '引用保护夹具', ownerId: problemId } })
+  // 清理由全局 setup 在再次校验的隔离目标中统一负责，本文件不另建清库入口。
+  await isolation()
+  const actor = await createTestUser()
+  userId = actor.user.id
+  const problem = await prisma.problem.create({ data: {
+    platform: 'carits', problemId: crypto.randomUUID(), title: '引用保护元数据夹具', ownerId: userId,
+  } })
+  problemId = problem.id
+  // 以下槽、放置与终态仅用于控制面引用测试，不表示物理数据或真实执行已验收。
   await prisma.judgeNode.create({ data: { judgeId, connected: true, connectionId, processBootId: references.processBootId,
     capabilities: ['dataset_references_v1'], lastSeenAt: new Date(), capacityHealthy: true, capacityWritable: true,
     expectedDataVolumeId: references.dataVolumeId, reportedDataVolumeId: references.dataVolumeId,
     protocolVersion: 3, capacityReportSeq: 1n, capacityReportedAt: new Date(), reportedConnectionId: connectionId,
     reportedProcessBootId: references.processBootId, reportedDataMount: '/data', reportedTotalBytes: 100n,
     reportedAvailableBytes: 90n, reportedDatasetUsedBytes: 0n, reportedAvailableInodes: 1000n } })
-  await prisma.problemJudgeHome.create({ data: { problemId, judgeId, assignedBy: problemId, reason: '隔离引用测试' } })
+  await prisma.problemJudgeHome.create({ data: { problemId, judgeId, assignedBy: String(userId), reason: '隔离引用测试' } })
   inventory = []
   for (const slot of ['STABLE', 'EVOLVING'] as const) {
     const currentHash = hash(slot === 'STABLE' ? 'a' : 'c'), oldHash = hash(slot === 'STABLE' ? 'b' : 'd')
@@ -43,35 +46,49 @@ beforeEach(async () => {
         expectedObjectCount: 0, expectedBytes: 0n, homeEpoch: 1n, status: manifestHash === currentHash ? 'READY' : 'STALE',
         readyAt: new Date(), heartbeatAt: new Date(), readyConnectionId: connectionId,
         readyProcessBootId: references.processBootId, readyDataVolumeId: references.dataVolumeId } })
-      inventory.push({ replicaId: id, problemId, slot, manifestHash, status: manifestHash === currentHash ? 'ready' : 'stale' })
+      inventory.push({ replicaId: id, problemId: String(problemId), slot, manifestHash, status: manifestHash === currentHash ? 'ready' : 'stale' })
     }
   }
 })
-afterAll(async () => { await prisma.$disconnect() })
-const collect = (input: unknown = references, rows = inventory) => collectDatasetReferences(judgeId, connectionId, input, rows, 1)
+async function collect(input: unknown = references, rows = inventory) {
+  const result = await collectDatasetReferences(judgeId, connectionId, input, rows, 1)
+  expect(parseDatasetReferenceSnapshot(result)).toEqual(result)
+  return result
+}
+const originalHome = () => ({
+  homeJudgeId: judgeId, homeEpoch: '1', connectionId: 'old-session',
+  processBootId: 'old-boot', dataVolumeId: references.dataVolumeId,
+})
 async function queuedRun(manifestHash = hash('b')) {
-  const submission = await prisma.submission.create({ data: { userId: problemId, problemInternalId: problemId,
-    oj: 'carits', problemId, language: 'cpp17', code: 'code', codeLength: 4, submitMethod: 'local', submitScope: 'problem' } })
-  return prisma.judgeRun.create({ data: { id: crypto.randomUUID(), submissionId: submission.id, runNumber: 1, runType: 'NORMAL',
+  const submission = await prisma.submission.create({ data: { userId, problemInternalId: String(problemId),
+    oj: 'carits', problemId: String(problemId), language: 'cpp17', code: 'code', codeLength: 4, submitMethod: 'local', submitScope: 'problem' } })
+  return prisma.judgeRun.create({ data: { submissionId: submission.id, runNumber: 1, runType: 'NORMAL',
     testSetSlot: 'STABLE', testSetManifestHash: manifestHash } })
 }
 async function candidate(status: 'ADMITTED' | 'FAILED' = 'ADMITTED') {
-  return prisma.testcaseCandidate.create({ data: { id: crypto.randomUUID(), problemId, createdBy: problemId, status,
+  return prisma.testcaseCandidate.create({ data: { id: crypto.randomUUID(), problemId, createdBy: String(userId), status,
     baseSlot: 'EVOLVING', baseGraphHash: hash('2'), inputSha256: hash('8'), outputSha256: hash('9'),
     inputSize: 1, outputSize: 1, inputFileName: '1.in', outputFileName: '1.out' } })
 }
+async function stoppedSubmissionPin() {
+  const run = await queuedRun(hash('a'))
+  const home = originalHome()
+  const attempt = await prisma.judgeAttempt.create({ data: {
+    judgeRunId: run.id, attemptNumber: 1, state: 'SUCCEEDED',
+    fencingToken: crypto.randomUUID(), homeIdentity: home,
+  } })
+  await prisma.judgeRun.update({ where: { id: run.id }, data: { status: 'FINALIZED' } })
+  const pin = {
+    leaseId: crypto.randomUUID(), problemId: String(problemId), slot: 'STABLE' as const,
+    manifestHash: hash('a'), ownerStopped: true, sandboxGenerationId: hash('8'), pinDigest: hash('9'),
+    binding: { taskType: 'submission' as const, taskId: String(run.submissionId),
+      judgeAttemptId: String(attempt.id), fencingToken: attempt.fencingToken, home },
+  }
+  return { attempt, home, pin }
+}
 describe('实际 PostgreSQL 完整数据引用收集', () => {
   it('精确原领取授权可解除当前清单上的停止 pin，但不能删除当前清单', async () => {
-    const run = await queuedRun(hash('a'))
-    const home = { homeJudgeId: judgeId, homeEpoch: '1', connectionId: 'old-session',
-      processBootId: 'old-boot', dataVolumeId: references.dataVolumeId }
-    const binding = { taskType: 'submission' as const, taskId: String(run.submissionId), judgeAttemptId: 'original-attempt',
-      fencingToken: 'original-fence', home }
-    const pin = { leaseId: crypto.randomUUID(), problemId, slot: 'STABLE' as const, manifestHash: hash('a'),
-      ownerStopped: true, binding, sandboxGenerationId: hash('8'), pinDigest: hash('9') }
-    await prisma.judgeRun.update({ where: { id: run.id }, data: { status: 'FINALIZED' } })
-    await prisma.judgeAttempt.create({ data: { id: binding.judgeAttemptId, judgeRunId: run.id, attemptNumber: 1,
-      state: 'SUCCEEDED', fencingToken: binding.fencingToken, homeIdentity: home } })
+    const { attempt, home, pin } = await stoppedSubmissionPin()
     expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
     await prisma.$transaction(tx => recordDatasetExecutionClaim(tx, pin))
     const result = await collect({ ...references, taskPins: [pin] })
@@ -80,13 +97,102 @@ describe('实际 PostgreSQL 完整数据引用收集', () => {
       currentHome: { ...home, connectionId, processBootId: references.processBootId } }].map(({ ownerStopped, ...grant }) => grant))
     expect(result.protectedManifestHashes).toContain(hash('a'))
     expect(result.unreferencedManifestHashes).not.toContain(hash('a'))
-    await prisma.judgeAttempt.update({ where: { id: binding.judgeAttemptId }, data: { state: 'RUNNING' } })
+    await prisma.judgeAttempt.update({ where: { id: attempt.id }, data: { state: 'RUNNING' } })
     expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
-    await prisma.judgeAttempt.update({ where: { id: binding.judgeAttemptId }, data: { state: 'SUCCEEDED' } })
+    await prisma.judgeAttempt.update({ where: { id: attempt.id }, data: { state: 'SUCCEEDED' } })
     await prisma.problemTestSetReader.create({ data: { problemId, slot: 'STABLE', ownerType: 'fixture',
       ownerId: 'still-active', fencingToken: 2, expiresAt: new Date(0) } })
     expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
   })
+
+  it('原领取重复记录幂等，改题、清单或原 Home 冲突不会覆盖事实', async () => {
+    const { pin } = await stoppedSubmissionPin()
+    await prisma.$transaction(tx => recordDatasetExecutionClaim(tx, pin))
+    const before = await prisma.platformAuditLog.findMany({ where: { action: 'JUDGE_DATASET_EXECUTION_CLAIM' } })
+    expect(before).toHaveLength(1)
+    await prisma.$transaction(tx => recordDatasetExecutionClaim(tx, pin))
+    for (const changed of [
+      { ...pin, problemId: String(problemId + 1) },
+      { ...pin, manifestHash: hash('f') },
+      { ...pin, binding: { ...pin.binding, home: { ...pin.binding.home, dataVolumeId: 'other-volume' } } },
+    ]) {
+      await expect(prisma.$transaction(tx => recordDatasetExecutionClaim(tx, changed))).rejects.toThrow('DATASET_CLAIM_CONFLICT')
+    }
+    expect(await prisma.platformAuditLog.findMany({ where: { action: 'JUDGE_DATASET_EXECUTION_CLAIM' } })).toEqual(before)
+    expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toHaveLength(1)
+  })
+
+  it('带原领取身份但无审计事实的旧清单 pin 不回退到裸租约释放', async () => {
+    const { pin } = await stoppedSubmissionPin()
+    const stopped = { ...pin, manifestHash: hash('b') }
+    const result = await collect({ ...references, taskPins: [stopped] })
+    expect(result.releasedTaskPins).toEqual([])
+    expect(result.releasedTaskLeaseIds).toEqual([])
+    expect(result.protectedManifestHashes).toContain(hash('b'))
+    expect(result.unreferencedManifestHashes).not.toContain(hash('b'))
+    expect(await prisma.platformAuditLog.count({ where: { action: 'JUDGE_DATASET_EXECUTION_CLAIM' } })).toBe(0)
+  })
+
+  it.each(['hack', 'candidate_evaluation', 'quality_evaluation_verification'] as const)(
+    '辅助任务 %s 使用实际数据库身份，清空 fence 后仍须原审计及无活动 Reader', async taskType => {
+      const home = originalHome()
+      let taskId: string
+      if (taskType === 'hack') {
+        const task = await prisma.problemHackAttempt.create({ data: {
+          problemId, userId, inputMode: 'data', hackSource: 'code', hackLanguage: 'cpp17',
+          hackConfigRevision: 1, judgeConfigHash: hash('e'), baseSlot: 'STABLE', baseGraphHash: hash('2'),
+          status: 'accepted', homeIdentity: home, fencingToken: null,
+        } })
+        taskId = String(task.id)
+      } else if (taskType === 'candidate_evaluation') {
+        const item = await candidate('FAILED')
+        const task = await prisma.candidateEvaluationRun.create({ data: {
+          id: crypto.randomUUID(), candidateId: item.id, problemId: String(problemId), stage: 'l1',
+          status: 'succeeded', finishedAt: new Date(), homeIdentity: home, fencingToken: null,
+        } })
+        taskId = task.id
+      } else {
+        const corpus = await prisma.wrongCorpusRevision.create({ data: { problemId: String(problemId), revisionNumber: 1 } })
+        const task = await prisma.qualityEvaluationJob.create({ data: {
+          problemId, slot: 'STABLE', graphHash: hash('2'), corpusRevisionId: corpus.id,
+          qualityRuleVersion: 'fixture', ruleConfig: {}, inputSnapshot: { testSet: { datasetManifestHash: hash('b') } },
+          inputHash: hash('7'), featureSchemaHash: hash('e'), solutionProfileSchemaHash: hash('e'),
+          checkerHash: hash('e'), judgeConfigHash: hash('e'), createdBy: userId,
+          status: 'SUCCEEDED', finishedAt: new Date(), verificationStatus: 'complete',
+          verificationReport: { outcome: 'passed' }, verificationHomeIdentity: home, verificationFencingToken: null,
+        } })
+        taskId = String(task.id)
+      }
+      const slot = taskType === 'candidate_evaluation' ? 'EVOLVING' as const : 'STABLE' as const
+      const pin = {
+        leaseId: crypto.randomUUID(), problemId: String(problemId), slot,
+        manifestHash: hash(slot === 'EVOLVING' ? 'd' : 'b'), ownerStopped: true,
+        sandboxGenerationId: hash('8'), pinDigest: hash('9'),
+        binding: { taskType, taskId, fencingToken: 'original-fence', home },
+      }
+      expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+      await prisma.$transaction(tx => recordDatasetExecutionClaim(tx, pin))
+      expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([{
+        leaseId: pin.leaseId, problemId: pin.problemId, slot, manifestHash: pin.manifestHash,
+        binding: pin.binding, sandboxGenerationId: pin.sandboxGenerationId, pinDigest: pin.pinDigest,
+        currentHome: { ...home, connectionId, processBootId: references.processBootId },
+      }])
+      const reader = await prisma.problemTestSetReader.create({ data: {
+        problemId, slot, ownerType: 'fixture', ownerId: 'expired-but-active', fencingToken: 2, expiresAt: new Date(0),
+      } })
+      expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+      await prisma.problemTestSetReader.update({ where: { id: reader.id }, data: { status: 'RELEASED', releasedAt: new Date() } })
+      expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toHaveLength(1)
+      const changedHome = { ...home, connectionId: 'other-session' }
+      if (taskType === 'hack') {
+        await prisma.problemHackAttempt.update({ where: { id: Number(taskId) }, data: { homeIdentity: changedHome } })
+      } else if (taskType === 'candidate_evaluation') {
+        await prisma.candidateEvaluationRun.update({ where: { id: taskId }, data: { homeIdentity: changedHome } })
+      } else {
+        await prisma.qualityEvaluationJob.update({ where: { id: Number(taskId) }, data: { verificationHomeIdentity: changedHome } })
+      }
+      expect((await collect({ ...references, taskPins: [pin] })).releasedTaskPins).toEqual([])
+    })
 
   it('两槽 current 始终保留，仅明确旧库存进入 unreferenced', async () => {
     const result = await collect()
@@ -128,23 +234,23 @@ describe('实际 PostgreSQL 完整数据引用收集', () => {
     const item = await candidate()
     let result = await collect()
     expect(result.protectedManifestHashes).toContain(hash('d'))
-    expect(result.protectedObjects).toEqual([{ problemId, sha256: hash('8') }, { problemId, sha256: hash('9') }])
+    expect(result.protectedObjects).toEqual([{ problemId: String(problemId), sha256: hash('8') }, { problemId: String(problemId), sha256: hash('9') }])
     await prisma.testcaseCandidate.update({ where: { id: item.id }, data: { status: 'FAILED' } })
     expect((await collect()).unreferencedManifestHashes).toContain(hash('d'))
-    await prisma.candidateEvaluationRun.create({ data: { id: 'run', candidateId: item.id, problemId, stage: 'l1' } })
+    await prisma.candidateEvaluationRun.create({ data: { id: 'run', candidateId: item.id, problemId: String(problemId), stage: 'l1' } })
     expect((await collect()).protectedManifestHashes).toContain(hash('d'))
   })
   it('缺失候选关系不能生成“完整”清单', async () => {
-    await prisma.candidateEvaluationRun.create({ data: { id: 'orphan-run', candidateId: 'missing', problemId, stage: 'l1' } })
+    await prisma.candidateEvaluationRun.create({ data: { id: 'orphan-run', candidateId: 'missing', problemId: String(problemId), stage: 'l1' } })
     await expect(collect()).rejects.toThrow('DATA_GC_UNCERTAIN')
   })
   it('Writer 未注册 placement 的已捕获清单和对象仍受保护', async () => {
-    const manifest = await createJudgeDatasetManifest({ schemaVersion: 1, problemId, slot: 'EVOLVING', graphHash: hash('3'),
+    const manifest = await createJudgeDatasetManifest({ schemaVersion: 1, problemId: String(problemId), slot: 'EVOLVING', graphHash: hash('3'),
       judgeConfigHash: hash('e'), files: [{ logicalName: '1.in', objectSha256: hash('8'), size: 1, role: 'input' }] })
     const writer = await prisma.problemTestSetWriter.create({ data: { problemId, slot: 'EVOLVING', sourceType: 'fixture', requestHash: 'writer',
       status: 'REPLICATING', datasetManifestHash: manifest.manifestHash, datasetManifest: manifest as any } })
     expect((await collect()).protectedManifestHashes).toContain(manifest.manifestHash)
-    expect((await collect()).protectedObjects).toContainEqual({ problemId, sha256: hash('8') })
+    expect((await collect()).protectedObjects).toContainEqual({ problemId: String(problemId), sha256: hash('8') })
     await prisma.problemTestSetWriter.update({ where: { id: writer.id }, data: { status: 'SUCCEEDED' } })
     expect((await collect()).protectedManifestHashes).not.toContain(manifest.manifestHash)
   })
@@ -155,25 +261,25 @@ describe('实际 PostgreSQL 完整数据引用收集', () => {
     expect((await collect()).unreferencedManifestHashes).toContain(hash('d'))
   })
   it('比赛窗口结束但最终评测未完成时继续保留 Stable', async () => {
-    await prisma.contest.create({ data: { id: 'contest', title: '隔离比赛', contestDate: new Date(0), status: 'ended', finalizationStatus: 'JUDGING' } })
-    await prisma.contestProblem.create({ data: { id: 'contest-problem', contestId: 'contest', canonicalProblemId: problemId,
+    const contest = await prisma.contest.create({ data: { title: '隔离比赛', contestDate: new Date(0), status: 'ended', finalizationStatus: 'JUDGING' } })
+    await prisma.contestProblem.create({ data: { contestId: contest.id, canonicalProblemId: problemId,
       orderIndex: 0, testSetSlot: 'STABLE', testSetGraphHash: hash('2') } })
     expect((await collect()).protectedManifestHashes).toContain(hash('b'))
-    await prisma.contest.update({ where: { id: 'contest' }, data: { finalizationStatus: 'FINALIZED' } })
+    await prisma.contest.update({ where: { id: contest.id }, data: { finalizationStatus: 'FINALIZED' } })
     expect((await collect()).unreferencedManifestHashes).toContain(hash('b'))
   })
   it('Quality 快照、Hack 与生成任务分别保留原 graph', async () => {
-    await prisma.wrongCorpusRevision.create({ data: { id: 'corpus', problemId, revisionNumber: 1 } })
-    await prisma.qualityEvaluationJob.create({ data: { id: 'quality', problemId, slot: 'STABLE', graphHash: hash('2'),
-      corpusRevisionId: 'corpus', qualityRuleVersion: 'fixture', ruleConfig: {}, inputSnapshot: { testSet: { datasetManifestHash: hash('b') } },
-      inputHash: hash('7'), featureSchemaHash: hash('e'), solutionProfileSchemaHash: hash('e'), checkerHash: hash('e'), judgeConfigHash: hash('e'), createdBy: problemId } })
+    const corpus = await prisma.wrongCorpusRevision.create({ data: { problemId: String(problemId), revisionNumber: 1 } })
+    await prisma.qualityEvaluationJob.create({ data: { problemId, slot: 'STABLE', graphHash: hash('2'),
+      corpusRevisionId: corpus.id, qualityRuleVersion: 'fixture', ruleConfig: {}, inputSnapshot: { testSet: { datasetManifestHash: hash('b') } },
+      inputHash: hash('7'), featureSchemaHash: hash('e'), solutionProfileSchemaHash: hash('e'), checkerHash: hash('e'), judgeConfigHash: hash('e'), createdBy: userId } })
     expect((await collect()).protectedManifestHashes).toContain(hash('b'))
-    await prisma.problemHackAttempt.create({ data: { id: 'hack', problemId, userId: problemId, inputMode: 'data', hackSource: 'code', hackLanguage: 'cpp17',
+    const hack = await prisma.problemHackAttempt.create({ data: { problemId, userId, inputMode: 'data', hackSource: 'code', hackLanguage: 'cpp17',
       hackConfigRevision: 1, judgeConfigHash: hash('e'), baseGraphHash: hash('2'), baseSlot: 'EVOLVING', inputSha256: hash('8') } })
     expect((await collect()).protectedManifestHashes).toContain(hash('d'))
-    expect((await collect()).protectedObjects).toContainEqual({ problemId, sha256: hash('8') })
-    await prisma.problemHackAttempt.update({ where: { id: 'hack' }, data: { status: 'failed' } })
-    await prisma.problemDataGenerationJob.create({ data: { id: 'gen', problemId, createdBy: problemId,
+    expect((await collect()).protectedObjects).toContainEqual({ problemId: String(problemId), sha256: hash('8') })
+    await prisma.problemHackAttempt.update({ where: { id: hack.id }, data: { status: 'rejected' } })
+    await prisma.problemDataGenerationJob.create({ data: { problemId, createdBy: String(userId),
       standardVersionId: 'standard', validatorVersionId: 'validator', config: {}, baseTestSetGraphHash: hash('2') } })
     expect((await collect()).protectedManifestHashes).toContain(hash('d'))
   })
@@ -204,7 +310,7 @@ describe('实际 PostgreSQL 完整数据引用收集', () => {
     }
   })
   it('仅明确无引用且本地证明已停止的 pin 授予释放，运行中 pin 继续保留', async () => {
-    const leaseId = crypto.randomUUID(), pin = { leaseId, problemId, slot: 'STABLE' as const, manifestHash: hash('b'), ownerStopped: false }
+    const leaseId = crypto.randomUUID(), pin = { leaseId, problemId: String(problemId), slot: 'STABLE' as const, manifestHash: hash('b'), ownerStopped: false }
     const active = await collect({ ...references, taskPins: [pin] })
     expect(active.releasedTaskLeaseIds).toEqual([]); expect(active.protectedManifestHashes).toContain(hash('b'))
     const stopped = await collect({ ...references, taskPins: [{ ...pin, ownerStopped: true }] })
