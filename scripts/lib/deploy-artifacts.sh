@@ -10,7 +10,7 @@ deploy_build_artifacts() {
   deploy_safe_remove_generated "$DEPLOY_ROOT/packages/shared/dist" "$DEPLOY_ROOT/packages/shared/dist"
   deploy_safe_remove_generated "$DEPLOY_ROOT/packages/judge-protocol/dist" "$DEPLOY_ROOT/packages/judge-protocol/dist"
   cd "$DEPLOY_ROOT"
-  pnpm install --frozen-lockfile --prefer-offline --allow-build @prisma/client --allow-build @prisma/engines --allow-build esbuild --allow-build prisma --allow-build unrs-resolver
+  pnpm install --frozen-lockfile --prefer-offline
   pnpm workspace:check
   pnpm --filter @oi-manager/contracts build
   pnpm --filter @oi-manager/shared build
@@ -32,8 +32,12 @@ deploy_stage_release() {
   rsync -a "$DEPLOY_ROOT/packages/shared/dist/" "$release/packages/shared/dist/"
   rsync -a "$DEPLOY_ROOT/packages/judge-protocol/dist/" "$release/packages/judge-protocol/dist/"
   rsync -a "$DEPLOY_ROOT/apps/web/.next-candidate/" "$release/apps/web/.next-current/"
-  ln -s "$DEPLOY_ROOT/node_modules" "$release/node_modules"
-  ln -s "$DEPLOY_ROOT/apps/server/node_modules" "$release/apps/server/node_modules"
-  ln -s "$DEPLOY_ROOT/apps/web/node_modules" "$release/apps/web/node_modules"
+  # 制品携带本次安装的依赖和 Prisma Client，不依赖工作树中的可变链接。
+  cp -a "$DEPLOY_ROOT/node_modules" "$release/node_modules"
+  cp -a "$DEPLOY_ROOT/apps/server/node_modules" "$release/apps/server/node_modules"
+  cp -a "$DEPLOY_ROOT/apps/web/node_modules" "$release/apps/web/node_modules"
+  for package in contracts shared judge-protocol; do
+    cp -a "$DEPLOY_ROOT/packages/$package/node_modules" "$release/packages/$package/node_modules"
+  done
   export DEPLOY_RELEASE="$release"
 }

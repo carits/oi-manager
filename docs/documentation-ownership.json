@@ -62,6 +62,8 @@
         "apps/web/src/features/oj-account/**",
         "apps/web/src/features/solution-review/**",
         "packages/contracts/src/problem.ts",
+        "packages/contracts/src/problem-contributor.ts",
+        "packages/contracts/src/problem-tags.ts",
         "packages/contracts/src/problem-list.ts",
         "packages/contracts/src/problem-quality.ts",
         "packages/contracts/src/problem-testdata-pairs.ts",
@@ -121,6 +123,7 @@
         "apps/web/src/features/platform-binding/**",
         "packages/contracts/src/auth.ts",
         "packages/contracts/src/identity.ts",
+        "packages/contracts/src/personal-profile.ts",
         "packages/contracts/src/workspace.ts",
         "packages/contracts/src/platform-binding.ts"
       ],

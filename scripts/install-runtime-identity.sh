@@ -39,6 +39,15 @@ RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
 RUNTIME_NODE_BIN="${OI_MANAGER_NODE_BIN:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin/node}"
 id "$RUNTIME_USER" >/dev/null 2>&1 || { echo "运行用户不存在：$RUNTIME_USER"; exit 1; }
 install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-identities"
+START_ENV=""
+START_ARGS=""
+case "$COMPONENT" in
+  api) WORK_DIR="$ROOT/apps/server"; START_ENV="PORT=$INSTANCE API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true";;
+  worker|executor) WORK_DIR="$ROOT/apps/server";;
+  web) WORK_DIR="$ROOT/apps/web"; START_ARGS="start -H 0.0.0.0 -p 3000";;
+  judge) WORK_DIR="$ROOT";;
+esac
+[[ "$ENTRY" =~ ^[a-zA-Z0-9_./-]+$ ]] || { echo "非法入口"; exit 1; }
 DROPIN="/etc/systemd/system/$UNIT.d"
 install -d -o root -g root -m 0755 "$DROPIN"
 cat > "$DROPIN/runtime-identity.conf" <<EOF
@@ -49,9 +58,13 @@ Environment=RUNTIME_MANIFEST_PATH=$TRUSTED
 Environment=RUNTIME_MANIFEST_SHA256=$SHA
 Environment=RUNTIME_IDENTITY_FILE=$ROOT/.run/runtime-identities/$COMPONENT-$INSTANCE.json
 ExecStart=
-ExecStart=/usr/bin/env PORT=%i API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true $RUNTIME_NODE_BIN "$ROOT/scripts/start-with-runtime-identity.mjs" apps/server/dist/index.js
+WorkingDirectory=$WORK_DIR
+ExecStart=/usr/bin/env $START_ENV $RUNTIME_NODE_BIN "$ROOT/scripts/start-with-runtime-identity.mjs" $ENTRY $START_ARGS
 ReadWritePaths=$ROOT/.run/runtime-identities
 EOF
+if [[ "$COMPONENT" == web ]]; then
+  printf 'Environment=NEXT_DIST_DIR=.next-current\nReadWritePaths=%s/apps/web/.next-current\n' "$ROOT" >> "$DROPIN/runtime-identity.conf"
+fi
 chmod 0644 "$DROPIN/runtime-identity.conf"
 systemctl daemon-reload
 echo "已安装 $UNIT 的启动身份；尚未重启"

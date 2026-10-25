@@ -29,6 +29,18 @@ source_of_truth: scripts/deploy-production.sh, scripts/lib/*.sh, deploy/systemd/
 
 ## 启动时运行身份
 
+### BOE 环境差异
+
+BOE `120.48.150.34` 使用系统 Node 与 Docker PostgreSQL。统一发布入口支持显式设置 `OI_MANAGER_DB_CONTAINER=oi-postgres`：备份、归档验证和只读计数使用该容器内同版本客户端，通过标准输入输出保存到宿主机备份目录。不设置该变量时继续使用主机 PostgreSQL 客户端。数据库配置按受信任的环境文件加载，支持带引号的连接串，不把连接凭据写入发布日志。
+含已验证的字段迁移时，先完成候选构建，再执行迁移与切流，避免构建失败后只留下数据库变化。Web 在 3200 端口通过登录与 API 代理就绪检查后才重启正式实例；失败时恢复原 Web 身份配置。备份、迁移和切换仍由同一发布锁保护。
+
+
+BOE 发布时显式设置候选仓库的 `OI_MANAGER_ROOT`、现有 `OI_MANAGER_SERVER_ENV`、Router 实际使用的 `API_ACTIVE_UPSTREAM_FILE`，以及 `OI_MANAGER_NODE_DIR=/usr/bin`、`OI_MANAGER_NODE_BIN=/usr/bin/node`、`RUNTIME_USER=ecs-user`、`RUNTIME_GROUP=ecs-user`；仍只执行 `pnpm deploy:production`，不得复制其他服务器的目录或数据库配置。
+
+依赖安装使用锁文件与工作区中已登记的构建许可，不使用当前 pnpm 不支持的 `--allow-build` 参数。正式产物携带本次安装的依赖和 Prisma Client，不链接到工作树的可变依赖目录。API、Worker、Executor、Web 分别生成和安装身份清单；安装器按组件使用对应入口和工作目录，不能把所有组件启动成 API。
+
+发布前仍需验证最新备份恢复升级和空库安装路径；未通过时不迁移共享业务库、不切换服务。BOE 现有题目、测试文件和附件不属于部署清理范围。
+
 systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。先提交源码并构建，再运行 `node scripts/create-runtime-manifest.mjs <component> <relative-entry> <output> <artifact-path...>`。Server 输入包含应用 dist、Contract/Shared/协议 dist、schema 与锁文件；Web 输入包含实际 Next 发布目录（不含可变 cache）、配置、锁文件与入口；Judge 输入包含 dist、锁文件及入口。禁止将未知来源的旧构建标为当前提交。
 
 `sudo bash scripts/install-runtime-identity.sh <root> <component> <instance> <manifest>` 校验制品后安装 root 所有的 0444 清单到 `/etc/oi-manager/releases/<commit>/<component>.json`，并在实例 drop-in 固定摘要；不重启、不迁移。实例为 api/3302、api/3303、web/3000、worker/singleton、executor/1、judge/local。同一提交已有不同制品时拒绝覆盖清单。

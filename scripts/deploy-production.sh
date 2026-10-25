@@ -11,7 +11,14 @@ source "$ROOT_DIR/scripts/lib/deploy-health.sh"
 source "$ROOT_DIR/scripts/lib/deploy-cleanup.sh"
 [[ "$(id -u)" == 0 ]] || deploy_fail "生产发布必须使用 root"
 [[ "$ROOT_DIR" == /data/oi-manager/* ]] || deploy_fail "拒绝使用非生产目录"
-for command in git pnpm node curl rsync systemctl flock pg_isready pg_dump pg_restore psql; do deploy_require_command "$command"; done
+for command in git pnpm node curl rsync systemctl flock; do deploy_require_command "$command"; done
+if [[ -n "${OI_MANAGER_DB_CONTAINER:-}" ]]; then
+  deploy_require_command docker
+  [[ "$OI_MANAGER_DB_CONTAINER" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || deploy_fail "非法数据库容器名称"
+  [[ "$(docker inspect -f '{{.State.Running}}' "$OI_MANAGER_DB_CONTAINER")" == true ]] || deploy_fail "数据库容器未运行"
+else
+  for command in pg_isready pg_dump pg_restore psql; do deploy_require_command "$command"; done
+fi
 DRY_RUN=false
 CLEANUP=false
 for arg in "$@"; do
@@ -31,26 +38,41 @@ STAMP="$(date +%Y%m%d%H%M%S)"
 RELEASE="/opt/oi-manager/releases/main-$SHORT_COMMIT-$STAMP"
 mkdir -p /opt/oi-manager/releases/.staging
 deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN"
+if [[ "$DRY_RUN" != true ]]; then
+  # 新候选工作树需要先安装依赖，再调用 Prisma CLI。
+  pnpm install --frozen-lockfile --prefer-offline
+fi
 deploy_prisma_backup
-deploy_prisma_migrate
+# 先构建再执行已验证的迁移，避免构建失败时旧服务面对已移除字段。
 deploy_build_artifacts
+deploy_prisma_migrate
 deploy_stage_release "$RELEASE"
 if [[ "$DRY_RUN" != true ]]; then
-  node scripts/create-runtime-manifest.mjs api apps/server/dist/index.js "$RELEASE/apps/server/release-identity.json" apps/server/dist
+  SERVER_INPUTS=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist apps/server/prisma/schema.prisma pnpm-lock.yaml)
+  for component in api worker executor; do
+    case "$component" in api) entry=apps/server/dist/index.js;; worker) entry=apps/server/dist/background-worker.js;; executor) entry=apps/server/dist/background-executor.js;; esac
+    node scripts/create-runtime-manifest.mjs "$component" "$entry" "$RELEASE/apps/server/release-identity-$component.json" "${SERVER_INPUTS[@]}"
+  done
+  deploy_atomic_symlink "$ROOT_DIR/apps/web/.next-candidate" "$ROOT_DIR/apps/web/.next-current"
+  node scripts/create-runtime-manifest.mjs web apps/web/node_modules/next/dist/bin/next "$RELEASE/apps/web/release-identity-web.json" apps/web/.next-current apps/web/next.config.js pnpm-lock.yaml
 fi
 if [[ "$DRY_RUN" == true ]]; then
   deploy_cleanup_old_artifacts "$RELEASE"
   deploy_log "演练完成：未迁移、未重启、未切流、未删除"
   exit 0
 fi
-API_ACTIVE_FILE=/data/oi-manager/config/api-active-upstream
+API_ACTIVE_FILE="${API_ACTIVE_UPSTREAM_FILE:-/data/oi-manager/config/api-active-upstream}"
 CURRENT="$(tr -d '[:space:]' < "$API_ACTIVE_FILE" 2>/dev/null || true)"
 [[ "$CURRENT" == 3302 || "$CURRENT" == 3303 ]] || deploy_fail "API 活动槽位无效"
 if [[ "$CURRENT" == 3302 ]]; then CANDIDATE=3303; else CANDIDATE=3302; fi
 API_SLOT="/opt/oi-manager/slots/api-$CANDIDATE"
+mkdir -p /opt/oi-manager/slots
+CONFIG_BACKUP="/var/lib/oi-manager-runtime/deployments/$STAMP-config"
+mkdir -p "$CONFIG_BACKUP"
+cp -a /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
 OLD_API_TARGET="$(readlink -f "$API_SLOT" 2>/dev/null || true)"
 deploy_atomic_symlink "$RELEASE/apps/server" "$API_SLOT"
-"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity.json"
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity-api.json"
 systemctl restart "oi-manager-server@$CANDIDATE.service"
 deploy_wait_readiness "http://127.0.0.1:$CANDIDATE/api/readiness" "$COMMIT" || {
   [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
@@ -76,13 +98,30 @@ systemctl restart oi-manager-api-router.service
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || deploy_fail "Router 重启后 readiness 失败"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" worker singleton "$RELEASE/apps/server/release-identity-worker.json"
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" executor 1 "$RELEASE/apps/server/release-identity-executor.json"
 systemctl restart oi-manager-worker.service
 systemctl restart oi-manager-executor@1.service
 OLD_WEB_TARGET="$(readlink -f /opt/oi-manager/slots/web 2>/dev/null || true)"
 deploy_atomic_symlink "$RELEASE/apps/web" /opt/oi-manager/slots/web
 systemctl daemon-reload
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" web 3000 "$RELEASE/apps/web/release-identity-web.json"
+CANARY_UNIT="oi-manager-deploy-web-canary-$STAMP"
+systemd-run --quiet --collect --unit="$CANARY_UNIT" --uid="${RUNTIME_USER:-oi-manager}" --gid="${RUNTIME_GROUP:-${RUNTIME_USER:-oi-manager}}" \
+  --property="WorkingDirectory=$RELEASE/apps/web" --property=MemoryMax=768M \
+  --setenv=NODE_ENV=production --setenv=APP_ENV=development --setenv=CSP_MODE=off --setenv=NEXT_DIST_DIR=.next-current \
+  "${OI_MANAGER_NODE_BIN:-/usr/bin/node}" "$RELEASE/apps/web/node_modules/next/dist/bin/next" start -H 127.0.0.1 -p 3200
+if ! deploy_web_health http://127.0.0.1:3200 || ! deploy_readiness http://127.0.0.1:3200/api/readiness "$COMMIT"; then
+  systemctl stop "$CANARY_UNIT" || true
+  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  systemctl daemon-reload
+  deploy_fail "Web 金丝雀检查失败，保持原 Web"
+fi
+systemctl stop "$CANARY_UNIT"
 systemctl restart oi-manager-web.service
 deploy_web_health http://127.0.0.1:3000 || {
+  install -m 0644 "$CONFIG_BACKUP/web-runtime.conf" /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf
+  systemctl daemon-reload
   [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   systemctl restart oi-manager-web.service || true
   deploy_fail "Web 健康检查失败"

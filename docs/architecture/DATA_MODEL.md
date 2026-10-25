@@ -7,6 +7,8 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+三类组织的公共公告使用 `Organization.announcement`。正式迁移已将学校公告回填并移除 `School.announcement`；当前 Prisma Schema 与隔离库 seed 必须保持这一边界，生成 Client 后核验空库初始化和存量备份升级，不能保留已删除字段的客户端投影。
+
 当前数据库为 PostgreSQL，Prisma Schema 是模型和关系的唯一事实源。模型数量由架构门禁自动统计，不在手写文档中固定；完整逐模型清单见[自动生成的架构清单](generated/ARCHITECTURE_INVENTORY.md)。新增或删除模型后必须重新生成清单，并同步本页与[数据库参考](../reference/DATABASE_SCHEMA.md)中的领域说明。
 
 ## 组织成员、学员与教练归属

@@ -122,7 +122,10 @@ async function main() {
         data: { status: 'active', joinPolicy: 'invite_only' },
       })
     : await prisma.organization.create({
-        data: { name: '第一中学', type: 'school', status: 'active', joinPolicy: 'invite_only' },
+        data: {
+          name: '第一中学', type: 'school', status: 'active', joinPolicy: 'invite_only',
+          announcement: '# 欢迎来到第一中学\n\n这是一所信息学竞赛重点学校。',
+        },
       })
   ORGANIZATION_ID = organization.id
   SCHOOL_ID = organization.id
@@ -131,7 +134,6 @@ async function main() {
     update: { name: '第一中学', nameKey: '第一中学', status: 'active', directoryStatus: 'verified' },
     create: {
       id: SCHOOL_ID, name: '第一中学', nameKey: '第一中学', status: 'active', directoryStatus: 'verified',
-      announcement: '# 欢迎来到第一中学\n\n这是一所信息学竞赛重点学校。',
     },
   })
 

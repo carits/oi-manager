@@ -2958,7 +2958,6 @@ model School {
   nameKey                      String?       @unique
   shortName                    String?
   description                  String?
-  announcement                 String?
   region                       String?
   schoolType                   String?
   schoolNature                 String?

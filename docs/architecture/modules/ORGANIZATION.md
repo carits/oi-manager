@@ -7,6 +7,8 @@ source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/organ
 
 # 组织与学校领域
 
+公告统一存放于 `Organization.announcement`；`School` Prisma 模型及隔离库 seed 不再声明或写入已由正式迁移移除的学校公告字段。发布前须以重新生成的 Client 完成空库 seed 与备份恢复升级核验，不能绕过初始化失败。
+
 ## 边界与身份
 
 `User` 是平台账号，全局身份只应使用 `user | platform_admin | super_admin`。学生、教师和学校负责人是某个组织内的
