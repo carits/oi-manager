@@ -75,6 +75,38 @@ describe('独立 PostgreSQL 难度依据失效与外部刷新闭环', () => {
     await persistFetchedProblem('luogu', 'P1001', { ...input, statements: [{ ...input.statements![0], content: '改为大整数求和' }] })
     expect(await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).toMatchObject({ difficulty: 'D1', difficultyStatus: 'REVIEW_REQUIRED' })
   })
+  it('实际主来源刷新保留另一来源证据，附加绑定不能替代主身份', async () => {
+    const { problem, input } = await fixture()
+    const otherRating = { source: 'kattis', value: '3.4', observedAt: '2026-10-01T00:00:00.000Z',
+      observations: [{ source: 'kattis', value: '3.4', observedAt: '2026-10-01T00:00:00.000Z' }] }
+    // 第二来源作为既有证据夹具，不冒充系统具备附加绑定自动同步能力。
+    await prisma.problem.update({ where: { id: problem.id }, data: {
+      ojBindings: JSON.stringify([{ platform: 'luogu', problemId: 'P1001' }, { platform: 'kattis', problemId: 'sum' }]),
+      difficultyExternalRatings: { ...problem.difficultyExternalRatings as object, kattis: otherRating },
+    } })
+    for (const difficulty of ['普及-', '普及-']) await persistFetchedProblem('luogu', 'P1001', { ...input, difficulty })
+    const refreshed = await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })
+    expect(refreshed).toMatchObject({ difficulty: 'D1', difficultyStatus: 'CONFIRMED', difficultyRevision: 1 })
+    expect(refreshed.difficultyExternalRatings).toMatchObject({ kattis: otherRating, luogu: { value: '普及-', observations: [{ value: '入门' }, { value: '普及-' }] } })
+    const imported = await persistFetchedProblem('kattis', 'sum', { ...input, title: '另一来源的独立主题目', difficulty: '4.2',
+      source: { platform: 'kattis', problemId: 'sum', url: 'https://example.invalid/sum' } })
+    expect(imported.problemId).not.toBe(problem.id)
+    expect(await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).toEqual(refreshed)
+    const separate = await prisma.problem.findUniqueOrThrow({ where: { id: imported.problemId } })
+    expect(separate).toMatchObject({ platform: 'kattis', problemId: 'sum', difficultyStatus: 'PENDING', difficultyLegacy: '4.2' })
+    expect(separate.difficultyExternalRatings).toMatchObject({ kattis: { value: '4.2' } })
+    expect(separate.difficultyExternalRatings).not.toHaveProperty('luogu')
+  })
+  it('同题并发刷新不丢失不同评级观察，相同评级重放不重复追加', async () => {
+    const { problem, input } = await fixture()
+    await Promise.all(['普及-', '提高'].map(difficulty => persistFetchedProblem('luogu', 'P1001', { ...input, difficulty })))
+    const after = await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })
+    const rating = (after.difficultyExternalRatings as any).luogu
+    expect(rating.observations.map((observation: any) => observation.value).sort()).toEqual(['入门', '普及-', '提高'].sort())
+    expect(after).toMatchObject({ difficulty: 'D1', difficultyStatus: 'CONFIRMED', difficultyRevision: 1 })
+    await Promise.all(Array.from({ length: 3 }, () => persistFetchedProblem('luogu', 'P1001', { ...input, difficulty: rating.value })))
+    expect((await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).difficultyExternalRatings).toEqual(after.difficultyExternalRatings)
+  })
   it('事务回滚不留下难度失效的部分写入', async () => {
     const { problem } = await fixture()
     await expect(prisma.$transaction(async tx => {

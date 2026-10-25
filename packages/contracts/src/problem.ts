@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DateTimeWireSchema, PaginationQuerySchema, defineApiEndpoint } from "./http";
+import { ProblemDifficultyCodeSchema } from "./problem-difficulty";
 
 export const ProblemContentVersionSchema = z.object({
   id: z.string().optional(),
@@ -480,6 +481,10 @@ export const ProblemAdminListItemSchema = z.object({
 }).passthrough();
 
 export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
+  difficulty: ProblemDifficultyCodeSchema.optional(),
+  difficultyMin: ProblemDifficultyCodeSchema.optional(),
+  difficultyMax: ProblemDifficultyCodeSchema.optional(),
+  difficultyPending: z.union([z.boolean(), z.enum(['true', 'false'])]).optional(),
   tagProblemListId: z.coerce.number().int().positive().optional(),
   tagTrainingRoundId: z.coerce.number().int().positive().optional(),
   tagK: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),

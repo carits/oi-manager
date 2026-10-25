@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ProblemContracts } from '@oi-manager/contracts'
 import { assertNoDirectDifficultyMutation, difficultyFilter, externalDifficultyUpdate, publicDifficulty, publicDifficultyDto, withoutDifficultyEvidence } from '../src/modules/problem/problem-difficulty-policy'
 import { toContestProblemView } from '../src/modules/contest/contest-view'
 
@@ -6,12 +7,23 @@ describe('problem difficulty policy', () => {
   it('only exposes confirmed canonical levels, including D0', () => {
     for (let level = 0; level <= 14; level++) {
       expect(publicDifficulty({ difficulty: `D${level}`, difficultyStatus: 'CONFIRMED' })).toBe(`D${level}`)
-      expect(publicDifficulty({ difficulty: `D${level}`, difficultyStatus: 'PENDING' })).toBeNull()
+      for (const difficultyStatus of ['PENDING', 'SUGGESTED', 'REVIEW_REQUIRED']) {
+        expect(publicDifficulty({ difficulty: `D${level}`, difficultyStatus })).toBeNull()
+      }
     }
     for (const difficulty of ['easy', 'D15', 'D01', 'D1\n', '', null]) {
       expect(publicDifficulty({ difficulty, difficultyStatus: 'CONFIRMED' })).toBeNull()
     }
     expect(publicDifficulty({ difficulty: 'D3' })).toBeNull()
+  })
+
+  it('查询契约保留单档、区间与待评定，不接受未知等级及伪布尔值', () => {
+    for (const query of [{ difficulty: 'D0' }, { difficultyMin: 'D9', difficultyMax: 'D11' }, { difficultyPending: 'true' }, { difficultyPending: false }]) {
+      expect(ProblemContracts.listAdmin.query.parse(query)).toMatchObject(query)
+    }
+    for (const query of [{ difficulty: 'D15' }, { difficultyMin: 'D01' }, { difficultyMax: 'D7\n' }, { difficultyPending: 'yes' }]) {
+      expect(ProblemContracts.listAdmin.query.safeParse(query).success).toBe(false)
+    }
   })
 
   it('filters numerically rather than lexicographically', () => {

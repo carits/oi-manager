@@ -504,7 +504,8 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
   const legacyIo = legacySubmissionIoSuggestion(judgeConfig)
   return {
     ...withoutDifficultyEvidence(data),
-    difficulty: canEdit ? data.difficulty : publicDifficulty(data),
+    // 通用详情与题库统一；旧值和复核状态只由受权难度评定面板展示。
+    difficulty: publicDifficulty(data),
     judgeConfig: canEdit ? data.judgeConfig : null,
     solutionMarkdown: !contributorOnly && (canEdit || data.solutionVisible) ? data.solutionMarkdown : null,
     solutionPdfUrl: !contributorOnly && (canEdit || data.solutionVisible) ? data.solutionPdfUrl : null,

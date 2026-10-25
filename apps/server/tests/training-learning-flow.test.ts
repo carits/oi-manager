@@ -103,6 +103,22 @@ describe('训练学习任务实际接口与归属', () => {
     expect(future.status, future.body.message).toBe(201)
     expect(JSON.stringify(await workspace())).not.toContain('未启动保密阶段')
   })
+  it('教师及学员训练读取只展示已确认的十五档难度，旧等级及证据不外泄', async () => {
+    const states = [
+      ...(['PENDING', 'SUGGESTED', 'REVIEW_REQUIRED'] as const).map(difficultyStatus => ({ difficulty: 'D7', difficultyStatus, expected: null })),
+      ...Array.from({ length: 15 }, (_, level) => ({ difficulty: `D${level}`, difficultyStatus: 'CONFIRMED' as const, expected: `D${level}` })),
+    ]
+    for (const state of states) {
+      await prisma.problem.update({ where: { id: problem.id }, data: { difficulty: state.difficulty, difficultyStatus: state.difficultyStatus } })
+      for (const request of [studentRequest(), teacherRequest()]) {
+        const response = await request.get(`/api/training-sessions/${sessionId}`)
+        expect(response.status, response.body.message).toBe(200)
+        const visible = response.body.data.effectiveProblems.find((item: any) => item.id === sessionProblemId).Problem
+        expect(visible.difficulty).toBe(state.expected)
+        for (const key of ['difficultyStatus', 'difficultyLegacy', 'difficultyRevision', 'difficultyExternalRatings']) expect(visible).not.toHaveProperty(key)
+      }
+    }
+  })
   it('提交及完成结果保留原训练归属，重复回调和个人练习不串改进度', async () => {
     const result = await submit()
     expect(result.status, result.body.message).toBe(201)
