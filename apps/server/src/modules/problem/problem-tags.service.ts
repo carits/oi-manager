@@ -65,7 +65,7 @@ export async function listProblemTagTaxonomies(user: JwtPayload) {
 }
 export async function listProblemTagReviewQueue(user: JwtPayload, query: { page: number, pageSize: number }) {
   if (!platformManager(user)) fail(403, 'TAG_REVIEWER_REQUIRED', '仅标签审核人员可以查看审核队列')
-  const where = { status: ProblemTagAssignmentStatus.PROPOSED, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }
+  const where = { status: ProblemTagAssignmentStatus.PROPOSED, reviewedAt: null, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }
   const [total, rows] = await prisma.$transaction([
     prisma.problemTagAssignment.count({ where }),
     prisma.problemTagAssignment.findMany({ where, include: { Tag: true, Problem: { select: { id: true, title: true, platform: true, problemId: true } }, }, orderBy: { createdAt: 'asc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
@@ -215,6 +215,7 @@ export async function proposeProblemTag(user: JwtPayload, problemId: number, inp
     if (prior.assignmentId !== existing.id || prior.evaluatorUserId !== user.userId) fail(409, 'TAG_IDEMPOTENCY_CONFLICT', '此请求标识已用于其他操作')
     return mapAssignment(await prisma.problemTagAssignment.findUniqueOrThrow({ where: { id: existing.id }, include: { Tag: true } }))
   }
+  if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
   if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
   return prisma.$transaction(async tx => {
     const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role, source: input.source, confidence: input.confidence ?? null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null, updatedAt: nextRevision(existing.updatedAt) }, include: { Tag: true } })
@@ -227,7 +228,6 @@ export async function updateProblemTagAssignment(user: JwtPayload, problemId: nu
   const existing = await prisma.problemTagAssignment.findFirst({ where: { id: assignmentId, problemId }, include: { Tag: true } })
   if (!existing) fail(404, 'TAG_ASSIGNMENT_NOT_FOUND', '标签关联不存在')
   requireGlobalScope(existing)
-  if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
   if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
   const problem = await requireProblem(user, problemId, 'view')
   if (existing.proposedBy !== user.userId && !canModifyProblem(user, problem)) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修改自己提交的标签候选')
@@ -285,6 +285,7 @@ export async function evaluateProblemTag(user: JwtPayload, problemId: number, as
   const nextStatus = decision === ProblemTagEvaluationDecision.APPROVED ? ProblemTagAssignmentStatus.APPROVED : decision === ProblemTagEvaluationDecision.REQUEST_CHANGES ? ProblemTagAssignmentStatus.PROPOSED : ProblemTagAssignmentStatus.REJECTED
   const before = assignmentSnapshot(assignment)
   if (assignment.status !== 'PROPOSED') fail(409, 'TAG_ASSIGNMENT_REVIEWED', '该候选已处理，请刷新后核对')
+  if (assignment.reviewedAt !== null) fail(409, 'TAG_REVISION_REQUIRED', '候选已退回，请等待贡献者修订后重新审核')
   if (input.expectedUpdatedAt !== assignment.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVIEW', '候选已更新，请刷新后重新审核')
   const next = await prisma.$transaction(async tx => {
     const updated = await tx.problemTagAssignment.update({ where: { id: assignment.id, status: 'PROPOSED', updatedAt: assignment.updatedAt }, data: { status: nextStatus, reviewedBy: user.userId, reviewedAt: new Date(), updatedAt: nextRevision(assignment.updatedAt) }, include: { Tag: true } })

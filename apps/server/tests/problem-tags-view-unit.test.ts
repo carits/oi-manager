@@ -86,6 +86,10 @@ describe('标签评价读取与审核契约（完全模拟，不连接数据库�
   it('退回必须填写原因', async () => {
     await expect(evaluateProblemTag(user, 149, 4, { ...body(), decision: 'REQUEST_CHANGES', reason: '' })).rejects.toMatchObject({ code: 'TAG_REVIEW_REASON_REQUIRED' })
   })
+  it('退回后必须先修订，不能直接重新批准旧证据', async () => {
+    mock.assignment.mockResolvedValue({ ...assignment(), reviewedAt: now })
+    await expect(evaluateProblemTag(user, 149, 4, body())).rejects.toMatchObject({ code: 'TAG_REVISION_REQUIRED' })
+  })
   it('全局题目审核不读取或操作私有教学上下文', async () => {
     mock.assignment.mockResolvedValue({ ...assignment(), problemListEntryId: 'private-entry' })
     await expect(evaluateProblemTag(user, 149, 4, body())).rejects.toMatchObject({ code: 'TAG_CONTEXT_ENDPOINT_REQUIRED' })
