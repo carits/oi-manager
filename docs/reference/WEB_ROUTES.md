@@ -107,6 +107,8 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/platform-admin/oj-accounts` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/platform-bindings` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems` | 见页面权限布局 | 当前页面 |
+| `/platform-admin/problem-tags` | 平台管理员 | 标签字典、审核队列和变更历史 |
+| `/admin/problem-tags` | 超级管理员 | 标签字典、审核队列和变更历史 |
 | `/platform-admin/problems/[id]` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/[id]/edit` | 见页面权限布局 | 当前页面 |
 | `/platform-admin/problems/[id]/manage` | 平台管理员，题库归属再次校验 | 五分区题目管理 |

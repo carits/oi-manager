@@ -38,6 +38,8 @@ import { organizationCreationRouter } from './modules/organization-creation/orga
 import { organizationJoinRouter } from './modules/organization-join/organization-join.routes'
 import { problemsRouter } from './modules/problem/problem.routes'
 import { problemTagRouter } from './modules/problem/problem-tags.routes'
+import { problemTagAdminRouter } from './modules/problem/problem-tags-admin.routes'
+import { contextualLearningTagRouter } from './modules/problem/contextual-learning-tags.routes'
 import { problemSelectionRouter } from './modules/problem-selection/problem-selection.routes'
 import { platformBindingRouter } from './modules/platform-binding/platform-binding.routes'
 import { judgeProgramTemplateRouter } from './modules/problem/problem.judge-program.routes'
@@ -106,6 +108,8 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)
   routeRegistry.mount(app, '/api/problem-tags', problemTagRouter)
+  routeRegistry.mount(app, '/api/problem-tags-admin', problemTagAdminRouter)
+  routeRegistry.mount(app, '/api/contextual-learning-tags', contextualLearningTagRouter)
   routeRegistry.mount(app, '/api', problemSelectionRouter)
   routeRegistry.mount(app, '/api', judgeProgramTemplateRouter)
   routeRegistry.mount(app, '/api/oj-fetcher', authenticate, ojFetcherRouter)

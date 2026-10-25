@@ -10,7 +10,13 @@ export const tagReviewChecks = [
   ['dimensionCorrect', '维度归属正确'], ['definitionMatches', '符合标签定义'],
   ['evidenceSufficient', '证据充分'], ['noDuplicate', '不与相邻标签重复'],
   ['noDifficultyLeak', '不泄露难度或比赛信息'],
+  ['notAlternativeRequired', '不把替代解法误判为必需知识'],
+  ['patternComplete', '解题模式的触发、操作和边界证据完整'],
+  ['learningGoalClear', '学习用途与具体训练目标一致'],
 ] as const
+export function tagReviewChecksFor(dimension?: string) {
+  return tagReviewChecks.filter(([key]) => (key !== 'patternComplete' || dimension === 'P') && (key !== 'learningGoalClear' || dimension === 'L'))
+}
 export const tagEvidenceFields = [
   ['statement', '题面依据'], ['solution', '题解依据'], ['triggerCondition', '触发条件'],
   ['coreOperation', '核心操作'], ['applicabilityBoundary', '适用边界'],

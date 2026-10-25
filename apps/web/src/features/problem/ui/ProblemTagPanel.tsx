@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Select, Textarea } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
+import { createClientUUID } from '@/lib/uuid'
 import { listProblemTagDictionary, listProblemTagEvaluations, listProblemTags, proposeProblemTag } from '../api/problemTagsApi'
 import { ProblemTagAssignments, ProblemTagEvaluationHistory, type TagAssignment, type TagEvaluation } from './ProblemTagEvaluations'
 import { patternEvidenceFields, tagDimensionLabel } from '../model/problemTagPresentation'
@@ -50,7 +51,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     if (selectedTag?.dimension === 'P' ? patternEvidenceFields.some(([key]) => !pattern[key]?.trim()) : !evidence.trim()) { setMessage('请填写完整的标签证据'); return }
     setBusy(true)
     try {
-      await proposeProblemTag(problemId, { tagId: Number(tagId), role: role as 'PRIMARY' | 'SECONDARY' | 'REQUIRED' | 'ALTERNATIVE' | 'OPTIONAL', source: 'MANUAL', evidence: parsed })
+      await proposeProblemTag(problemId, { tagId: Number(tagId), role: role as 'PRIMARY' | 'SECONDARY' | 'REQUIRED' | 'ALTERNATIVE' | 'OPTIONAL', source: 'MANUAL', evidence: parsed, expectedUpdatedAt: assignments.find(item => item.tagId === Number(tagId))?.updatedAt as string | undefined, idempotencyKey: createClientUUID() })
       toast.success('标签候选已提交，等待审核')
       setMessage('')
       await load()

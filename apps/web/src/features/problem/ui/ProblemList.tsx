@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
 import collisionStyles from './ProblemList.collision.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -104,6 +105,13 @@ export function ProblemList({ role }: ProblemListProps) {
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
   if (ownerId) query.set('ownerId', ownerId)
+  for (const key of tagFilterKeys) {
+    if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
+  }
+  if (searchParams.get('includeDescendants') === 'false') query.set('includeDescendants', 'false')
+  for (const key of ['tagProblemListId', 'tagTrainingRoundId']) {
+    if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
+  }
   const resource = useResource<ProblemListResponse>(`/api/problems?${query}`, {
     sessionKey,
     isEmpty: data => data.data.length === 0,
@@ -158,7 +166,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const resetFilters = () => {
     setSearchInput('')
-    navigate({ keyword: null, platform: null, status: null, ownerId: null, page: null })
+    navigate({ keyword: null, platform: null, status: null, ownerId: null, page: null, includeDescendants: null, ...Object.fromEntries(tagFilterKeys.map(key => [key, null])) })
   }
 
   return (
@@ -213,10 +221,11 @@ export function ProblemList({ role }: ProblemListProps) {
           />
         </ToolbarGroup>
         <ToolbarGroup>
-          {(keyword || platform || status || ownerId) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
+          {(keyword || platform || status || ownerId || tagFilterKeys.some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
           <Button icon={<Search size={16} />} onClick={() => navigate({ keyword: searchInput.trim() || null, page: null })}>搜索</Button>
         </ToolbarGroup>
       </Toolbar>
+      <ProblemTagFilters query={searchParams.toString()} onChange={navigate} />
 
       <Table
         data={problems}

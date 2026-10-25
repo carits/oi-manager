@@ -8,13 +8,14 @@ type AssignmentSource = 'MANUAL' | 'IMPORTED' | 'AI_SUGGESTED'
 export const listProblemTagTaxonomies = () =>
   apiClient.queryContract(ProblemTagContracts.listTaxonomies, '/api/problem-tags/taxonomies')
 
-export const listProblemTagDictionary = (query = '') =>
-  apiClient.queryContract(ProblemTagContracts.listTags, `/api/problem-tags?page=1&pageSize=100&q=${encodeURIComponent(query)}`)
+export const listProblemTagDictionary = (query = '', page = 1) =>
+  apiClient.queryContract(ProblemTagContracts.listTags, `/api/problem-tags?page=${page}&pageSize=100&q=${encodeURIComponent(query)}`)
 
 export const listProblemTags = (problemId: string) =>
   apiClient.queryContract(ProblemTagContracts.listProblemTags, base(problemId))
 
 export const proposeProblemTag = (problemId: string, body: {
+  expectedUpdatedAt?: string
   tagId: number
   solutionVersionId?: number | null
   problemListEntryId?: string | null
@@ -22,6 +23,7 @@ export const proposeProblemTag = (problemId: string, body: {
   role: AssignmentRole
   source: AssignmentSource
   confidence?: number | null
+  idempotencyKey?: string
   evidence: Record<string, unknown>
 }) => apiClient.mutateContract(ProblemTagContracts.propose, `${base(problemId)}/proposals`, body)
 
@@ -42,6 +44,7 @@ export const listProblemTagEvaluations = (problemId: string) =>
   apiClient.queryContract(ProblemTagContracts.listEvaluations, `${base(problemId)}/evaluations`)
 
 export const evaluateProblemTag = (problemId: string, assignmentId: number, body: {
+  expectedUpdatedAt: string
   decision: 'APPROVED' | 'REQUEST_CHANGES' | 'REJECTED'
   checklist: Record<string, boolean>
   comment?: string

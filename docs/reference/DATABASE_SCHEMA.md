@@ -17,6 +17,12 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 | 模型 | 说明 |
 |---|---|
+| `ProblemTagTaxonomy` | 六维标签体系版本、定义快照与管理历史 |
+| `ProblemTag` | 标签字典、目录关系及废弃/合并状态 |
+| `ProblemTagAssignment` | 题目、题解和教学上下文中的候选或已通过关联 |
+| `ProblemTagSource` | 原始外部标签、映射规则与导入证据 |
+| `ProblemTagPrerequisite` | 与目录关系分离的 K 知识前置依赖 |
+| `ProblemTagEvaluationRecord` | 不可变评价、前后快照与幂等请求记录 |
 | `ChatPrivacySetting` | 账号级聊天发现隐私设置 |
 | `ChatReport` | 举报、有限上下文证据与审核状态 |
 | `ChatMaintenanceCursor` | 未读修复、消息 GC 和举报证据释放的持久扫描位置 |

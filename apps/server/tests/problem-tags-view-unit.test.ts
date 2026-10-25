@@ -21,7 +21,7 @@ const now = new Date('2026-10-25T04:00:00.000Z')
 const user = { userId: 2, accountRole: 'platform_admin' } as never
 const tag = { id: 3, code: 'K.DP', dimension: 'K', parentId: null, name: '动态规划', nameEn: null, definition: '使用状态转移解决问题', inclusionCriteria: '题解明确使用状态转移', exclusionCriteria: '不能仅依据题目难度判定', confusableWith: null, examples: null, status: 'ACTIVE', mergedIntoId: null, taxonomyId: 1, createdAt: now, updatedAt: now }
 const assignment = () => ({ id: 4, problemId: 149, tagId: 3, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null, scopeKey: 'problem', role: 'PRIMARY', source: 'MANUAL', confidence: null, evidence: { statement: '题面依据' }, status: 'PROPOSED', taxonomyId: 1, proposedBy: 1, reviewedBy: null, reviewedAt: null, createdAt: now, updatedAt: now, Tag: tag })
-const body = () => ({ decision: 'APPROVED', checklist: { dimensionCorrect: true, definitionMatches: true, evidenceSufficient: true, noDuplicate: true, noDifficultyLeak: true }, idempotencyKey: 'review-test-unique', comment: '证据完整', reason: '核对题面' })
+const body = () => ({ decision: 'APPROVED', expectedUpdatedAt: now.toISOString(), checklist: { dimensionCorrect: true, definitionMatches: true, evidenceSufficient: true, noDuplicate: true, noDifficultyLeak: true, notAlternativeRequired: true }, idempotencyKey: 'review-test-unique', comment: '证据完整', reason: '核对题面' })
 describe('标签评价读取与审核契约（完全模拟，不连接数据库）', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -65,10 +65,33 @@ describe('标签评价读取与审核契约（完全模拟，不连接数据库�
     expect(mock.create).toHaveBeenCalledOnce(); expect(mock.update).toHaveBeenCalledOnce()
   })
   it('相同幂等键重试不追加重复评价', async () => {
-    mock.evaluation.mockResolvedValue({ assignmentId: 4 })
+    mock.evaluation.mockResolvedValue({ assignmentId: 4, evaluatorUserId: 2, decision: 'APPROVED' })
     const prisma = (await import('../src/prisma')).prisma
     Object.assign(prisma.problemTagAssignment, { findUniqueOrThrow: vi.fn().mockResolvedValue({ ...assignment(), status: 'APPROVED' }) })
     await evaluateProblemTag(user, 149, 4, body())
     expect(mock.create).not.toHaveBeenCalled(); expect(mock.update).not.toHaveBeenCalled()
+  })
+  it('旧页面不能批准已经修订的候选', async () => {
+    await expect(evaluateProblemTag(user, 149, 4, { ...body(), expectedUpdatedAt: '2026-10-24T00:00:00.000Z' })).rejects.toMatchObject({ code: 'TAG_STALE_REVIEW' })
+    expect(mock.update).not.toHaveBeenCalled()
+  })
+  it('任意基础项不通过都不能批准', async () => {
+    for (const key of Object.keys(body().checklist)) {
+      await expect(evaluateProblemTag(user, 149, 4, { ...body(), checklist: { ...body().checklist, [key]: false } })).rejects.toMatchObject({ code: 'TAG_CHECKLIST_FAILED' })
+    }
+    expect(mock.update).not.toHaveBeenCalled()
+  })
+  it('退回必须填写原因', async () => {
+    await expect(evaluateProblemTag(user, 149, 4, { ...body(), decision: 'REQUEST_CHANGES', reason: '' })).rejects.toMatchObject({ code: 'TAG_REVIEW_REASON_REQUIRED' })
+  })
+  it('全局题目审核不读取或操作私有教学上下文', async () => {
+    mock.assignment.mockResolvedValue({ ...assignment(), problemListEntryId: 'private-entry' })
+    await expect(evaluateProblemTag(user, 149, 4, body())).rejects.toMatchObject({ code: 'TAG_CONTEXT_ENDPOINT_REQUIRED' })
+    expect(mock.update).not.toHaveBeenCalled()
+  })
+  it('历史查询明确排除题单、训练和题解上下文', async () => {
+    mock.evaluations.mockResolvedValue([])
+    await listProblemTagEvaluations(user, 149)
+    expect(mock.evaluations.mock.calls[0][0].where).toEqual({ problemId: 149, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null })
   })
 })

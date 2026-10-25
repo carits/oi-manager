@@ -1,4 +1,6 @@
 import { normalizeOjPlatformKey } from '@oi-manager/shared'
+import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
+import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
 import { problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
 import { getLocalJudgeReadiness } from '../problem.judge-readiness.service'
 import { ProblemIdentityError, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
@@ -176,6 +178,18 @@ export async function listProblems(input: {
   }
 
   const readinessById = new Map<number, 'ready' | 'not_ready' | 'pending'>()
+  try {
+    const learningVisibility = input.query.tagL ? await buildLearningTagFilterWhere(input.user, {
+      ...(input.query.tagProblemListId !== undefined ? { problemListId: Number(input.query.tagProblemListId) } : {}),
+      ...(input.query.tagTrainingRoundId !== undefined ? { trainingRoundId: Number(input.query.tagTrainingRoundId) } : {}),
+    }) : undefined
+    const tagFilters = await buildProblemTagFilter(prisma, input.query, learningVisibility)
+    if (tagFilters.length) where.AND = [...(where.AND || []), ...tagFilters]
+  } catch (error) {
+    if (error instanceof ContextualLearningTagError) fail(error.statusCode, error.code, error.message)
+    if (error instanceof ProblemTagFilterError) fail(400, 'TAG_FILTER_INVALID', '标签筛选无效，请重新选择')
+    throw error
+  }
   if (input.query.judgeReadiness !== undefined) {
     if (library !== 'platform' || personalWorkspace || !isPlatformManager(input.user.accountRole)) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
     if (!['ready', 'not_ready', 'pending'].includes(String(input.query.judgeReadiness))) fail(400, 'JUDGE_READINESS_FILTER_INVALID', '评测就绪筛选无效')

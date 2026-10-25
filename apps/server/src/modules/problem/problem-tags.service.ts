@@ -8,6 +8,11 @@ export class ProblemTagError extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message) }
 }
 function fail(statusCode: number, code: string, message: string): never { throw new ProblemTagError(statusCode, code, message) }
+function requireGlobalScope(input: { solutionVersionId?: unknown; problemListEntryId?: unknown; trainingRoundId?: unknown }) {
+  if (input.solutionVersionId != null || input.problemListEntryId != null || input.trainingRoundId != null) {
+    fail(422, 'TAG_CONTEXT_ENDPOINT_REQUIRED', '题解、题单和训练标签请在对应内容页面操作')
+  }
+}
 function platformManager(user: JwtPayload) { return user.accountRole === 'platform_admin' || user.accountRole === 'super_admin' }
 function object(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(422, 'TAG_EVIDENCE_INVALID', label + '必须是对象')
@@ -35,10 +40,10 @@ function validateContext(input: { tag: { dimension: ProblemTagDimension }, solut
   if (input.tag.dimension !== ProblemTagDimension.L && input.trainingRoundId !== null) fail(422, 'TAG_SCOPE_INVALID', '非学习用途标签不能绑定训练上下文')
   if (input.role === ProblemTagAssignmentRole.REQUIRED && !input.solutionVersionId) fail(422, 'REQUIRED_TAG_EVIDENCE_REQUIRED', '必需知识标签必须关联题解版本')
   if (input.tag.dimension === ProblemTagDimension.P && ['triggerCondition', 'coreOperation', 'applicabilityBoundary', 'solutionEvidence', 'migrationExample'].some(key => typeof input.evidence[key] !== 'string' || !String(input.evidence[key]).trim())) fail(422, 'PATTERN_EVIDENCE_REQUIRED', '思维模式标签证据不完整')
-  if (EVIDENCE_DIMENSIONS.includes(input.tag.dimension) && !input.solutionVersionId && typeof input.evidence.statement !== 'string' && typeof input.evidence.solution !== 'string') fail(422, 'TAG_EVIDENCE_REQUIRED', '该维度标签需要题面或题解证据')
+  if (EVIDENCE_DIMENSIONS.includes(input.tag.dimension) && !input.solutionVersionId && !['statement', 'solution'].some(key => typeof input.evidence[key] === 'string' && String(input.evidence[key]).trim())) fail(422, 'TAG_EVIDENCE_REQUIRED', '该维度标签需要题面或题解证据')
 }
 async function contributorContext(user: JwtPayload, problemId: number) {
-  try { return await requireProblemCapability(user, String(problemId), 'problem.view.contributor') }
+  try { return await requireProblemCapability(user, String(problemId), 'tag.propose') }
   catch (error) { if (error instanceof ProblemContributorAccessError) fail(error.statusCode, error.code, error.message); throw error }
 }
 function mapAssignment(row: any) {
@@ -53,7 +58,7 @@ export async function listProblemTagTaxonomies(user: JwtPayload) {
 }
 export async function listProblemTagReviewQueue(user: JwtPayload, query: { page: number, pageSize: number }) {
   if (!platformManager(user)) fail(403, 'TAG_REVIEWER_REQUIRED', '仅标签审核人员可以查看审核队列')
-  const where = { status: ProblemTagAssignmentStatus.PROPOSED }
+  const where = { status: ProblemTagAssignmentStatus.PROPOSED, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }
   const [total, rows] = await prisma.$transaction([
     prisma.problemTagAssignment.count({ where }),
     prisma.problemTagAssignment.findMany({ where, include: { Tag: true, Problem: { select: { id: true, title: true, platform: true, problemId: true } }, }, orderBy: { createdAt: 'asc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
@@ -142,7 +147,16 @@ export async function listProblemTagsForProblem(user: JwtPayload, problemId: num
   const managed = canModifyProblem(user, problem)
   const rows = await prisma.problemTagAssignment.findMany({ where: { problemId: problem.id, ...(managed ? {} : { status: ProblemTagAssignmentStatus.APPROVED }), solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }, include: { Tag: true }, orderBy: [{ Tag: { dimension: 'asc' } }, { Tag: { code: 'asc' } }] })
   const sources = await prisma.problemTagSource.findMany({ where: { problemId: problem.id }, orderBy: { importedAt: 'desc' } })
-  return { assignments: rows.map(mapAssignment), sources }
+  let canPropose = managed
+  if (!canPropose) {
+    try { await requireProblemCapability(user, String(problemId), 'tag.propose'); canPropose = true }
+    catch (error) { if (!(error instanceof ProblemContributorAccessError)) throw error }
+  }
+  const myProposals = canPropose ? await prisma.problemTagAssignment.findMany({
+    where: { problemId, proposedBy: user.userId, status: { not: 'APPROVED' }, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null },
+    include: { Tag: true }, orderBy: { createdAt: 'desc' },
+  }) : []
+  return { assignments: rows.map(mapAssignment), sources, canPropose, myProposals: myProposals.map(mapAssignment) }
 }
 async function checkReference(problemId: number, solutionVersionId: number | null, problemListEntryId: string | null, trainingRoundId: number | null) {
   if (solutionVersionId) {
@@ -159,7 +173,8 @@ async function checkReference(problemId: number, solutionVersionId: number | nul
   }
 }
 export async function proposeProblemTag(user: JwtPayload, problemId: number, input: any) {
-  await contributorContext(user, problemId)
+  requireGlobalScope(input)
+  const access = await contributorContext(user, problemId)
   const taxonomy = await activeTaxonomy()
   const tag = await prisma.problemTag.findUnique({ where: { id: input.tagId } })
   if (!tag || tag.taxonomyId !== taxonomy.id || tag.status !== ProblemTagStatus.ACTIVE) fail(404, 'TAG_NOT_FOUND', '标签不存在')
@@ -173,15 +188,30 @@ export async function proposeProblemTag(user: JwtPayload, problemId: number, inp
   const scopeKey = solutionVersionId ? 'solution:' + solutionVersionId : problemListEntryId ? 'list:' + problemListEntryId : trainingRoundId ? 'training:' + trainingRoundId : 'problem'
   const existing = await prisma.problemTagAssignment.findUnique({ where: { problemId_tagId_scopeKey: { problemId, tagId: tag.id, scopeKey } }, include: { Tag: true } })
   if (!existing) {
-    return prisma.problemTagAssignment.create({ data: { problemId, tagId: tag.id, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, taxonomyId: taxonomy.id, proposedBy: user.userId }, include: { Tag: true } }).then(mapAssignment)
+    return prisma.$transaction(async tx => {
+      const created = await tx.problemTagAssignment.create({ data: { problemId, tagId: tag.id, solutionVersionId, problemListEntryId, trainingRoundId, scopeKey, role: input.role, source: input.source, confidence: input.confidence ?? null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, taxonomyId: taxonomy.id, proposedBy: user.userId }, include: { Tag: true } })
+      await tx.problemTagEvaluationRecord.create({ data: {
+        assignmentId: created.id, problemId, tagId: tag.id, solutionVersionId, problemListEntryId, trainingRoundId,
+        taxonomyId: taxonomy.id, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: 'RESUBMITTED',
+        checklist: {}, evidenceSnapshot: evidence, beforeSnapshot: Prisma.JsonNull,
+        afterSnapshot: assignmentSnapshot(created) as Prisma.InputJsonValue, reason: '提交标签候选',
+        idempotencyKey: input.idempotencyKey || 'tag-proposal:' + created.id,
+      } })
+      return created
+    }).then(mapAssignment)
   }
   if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接重新提交')
+  if (existing.proposedBy !== user.userId && !access.manager) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修订自己提交的标签候选')
   const before = assignmentSnapshot(existing)
   const idempotencyKey = input.idempotencyKey || 'tag-resubmit:' + existing.id + ':' + existing.updatedAt.toISOString()
   const prior = await prisma.problemTagEvaluationRecord.findUnique({ where: { idempotencyKey } })
-  if (prior) return mapAssignment(await prisma.problemTagAssignment.findUniqueOrThrow({ where: { id: existing.id }, include: { Tag: true } }))
+  if (prior) {
+    if (prior.assignmentId !== existing.id || prior.evaluatorUserId !== user.userId) fail(409, 'TAG_IDEMPOTENCY_CONFLICT', '此请求标识已用于其他操作')
+    return mapAssignment(await prisma.problemTagAssignment.findUniqueOrThrow({ where: { id: existing.id }, include: { Tag: true } }))
+  }
+  if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
   return prisma.$transaction(async tx => {
-    const next = await tx.problemTagAssignment.update({ where: { id: existing.id }, data: { role: input.role, source: input.source, confidence: input.confidence || null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null }, include: { Tag: true } })
+    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role, source: input.source, confidence: input.confidence ?? null, evidence, status: ProblemTagAssignmentStatus.PROPOSED, reviewedBy: null, reviewedAt: null }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: { assignmentId: existing.id, problemId, tagId: tag.id, solutionVersionId: existing.solutionVersionId, problemListEntryId: existing.problemListEntryId, trainingRoundId: existing.trainingRoundId, taxonomyId: existing.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: ProblemTagEvaluationDecision.RESUBMITTED, checklist: {}, evidenceSnapshot: evidence, beforeSnapshot: before as Prisma.InputJsonValue, afterSnapshot: assignmentSnapshot(next) as Prisma.InputJsonValue, comment: null, reason: '标签候选重新提交', idempotencyKey } })
     return next
   }).then(mapAssignment)
@@ -190,47 +220,76 @@ export async function updateProblemTagAssignment(user: JwtPayload, problemId: nu
   await contributorContext(user, problemId)
   const existing = await prisma.problemTagAssignment.findFirst({ where: { id: assignmentId, problemId }, include: { Tag: true } })
   if (!existing) fail(404, 'TAG_ASSIGNMENT_NOT_FOUND', '标签关联不存在')
-  if (existing.proposedBy !== user.userId && !canModifyProblem(user, { id: problemId, status: 'published', visibility: 'public', libraryScope: 'platform', organizationId: null, ownerId: 0 })) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修改自己提交的标签候选')
+  requireGlobalScope(existing)
+  if (input.expectedUpdatedAt !== existing.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVISION', '候选已变更，请刷新后核对再修订')
+  const problem = await requireProblem(user, problemId, 'view')
+  if (existing.proposedBy !== user.userId && !canModifyProblem(user, problem)) fail(403, 'TAG_ASSIGNMENT_OWNER_REQUIRED', '只能修改自己提交的标签候选')
   if (existing.status === ProblemTagAssignmentStatus.APPROVED) fail(409, 'TAG_ASSIGNMENT_LOCKED', '已审核标签不能直接修改')
   const evidenceObject = input.evidence === undefined ? object(existing.evidence, 'evidence') : object(input.evidence, 'evidence')
   const solutionVersionId = input.solutionVersionId === undefined ? existing.solutionVersionId : input.solutionVersionId
   const problemListEntryId = input.problemListEntryId === undefined ? existing.problemListEntryId : input.problemListEntryId
   const trainingRoundId = input.trainingRoundId === undefined ? existing.trainingRoundId : input.trainingRoundId
+  if (solutionVersionId !== existing.solutionVersionId || problemListEntryId !== existing.problemListEntryId || trainingRoundId !== existing.trainingRoundId || input.tagId && input.tagId !== existing.tagId) fail(422, 'TAG_SCOPE_IMMUTABLE', '修订不能更换标签或作用范围，请另行提交候选')
   const evidence = evidenceObject as Prisma.InputJsonValue
   validateContext({ tag: existing.Tag, solutionVersionId, problemListEntryId, trainingRoundId, role: input.role || existing.role, evidence: evidenceObject })
-  return prisma.problemTagAssignment.update({ where: { id: existing.id }, data: { role: input.role || existing.role, confidence: input.confidence === undefined ? existing.confidence : input.confidence, evidence, source: input.source || existing.source }, include: { Tag: true } }).then(mapAssignment)
+  return prisma.$transaction(async tx => {
+    const next = await tx.problemTagAssignment.update({ where: { id: existing.id, updatedAt: existing.updatedAt, status: existing.status }, data: { role: input.role || existing.role, confidence: input.confidence === undefined ? existing.confidence : input.confidence, evidence, source: input.source || existing.source, status: 'PROPOSED', reviewedAt: null, reviewedBy: null }, include: { Tag: true } })
+    await tx.problemTagEvaluationRecord.create({ data: {
+      assignmentId: existing.id, problemId, tagId: existing.tagId, solutionVersionId, problemListEntryId, trainingRoundId,
+      taxonomyId: existing.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'contributor', decision: 'RESUBMITTED', checklist: {}, evidenceSnapshot: evidence,
+      beforeSnapshot: assignmentSnapshot(existing) as Prisma.InputJsonValue, afterSnapshot: assignmentSnapshot(next) as Prisma.InputJsonValue,
+      reason: '修订标签候选证据', idempotencyKey: 'tag-revision:' + existing.id + ':' + existing.updatedAt.toISOString(),
+    } })
+    return next
+  }).then(mapAssignment)
 }
 export async function evaluateProblemTag(user: JwtPayload, problemId: number, assignmentId: number, input: any) {
   await manager(user, problemId)
   const assignment = await prisma.problemTagAssignment.findFirst({ where: { id: assignmentId, problemId }, include: { Tag: true } })
   if (!assignment) fail(404, 'TAG_ASSIGNMENT_NOT_FOUND', '标签关联不存在')
+  requireGlobalScope(assignment)
   if (assignment.proposedBy === user.userId) fail(403, 'TAG_SELF_REVIEW_FORBIDDEN', '不能审核自己提交的标签')
   const checklistObject = object(input.checklist, '审核检查项')
   const checklist = checklistObject as Prisma.InputJsonValue
-  const required = ['dimensionCorrect', 'definitionMatches', 'evidenceSufficient', 'noDuplicate', 'noDifficultyLeak']
+  const required = ['dimensionCorrect', 'definitionMatches', 'evidenceSufficient', 'noDuplicate', 'noDifficultyLeak', 'notAlternativeRequired']
+  if (assignment.Tag.dimension === 'P') required.push('patternComplete')
+  if (assignment.Tag.dimension === 'L') required.push('learningGoalClear')
   if (required.some(key => typeof checklistObject[key] !== 'boolean')) fail(422, 'TAG_CHECKLIST_INCOMPLETE', '审核检查项未填写完整')
+  if (input.decision === 'APPROVED' && required.some(key => checklistObject[key] !== true)) fail(422, 'TAG_CHECKLIST_FAILED', '存在未通过的检查项，不能批准标签')
+  if (input.decision !== 'APPROVED' && !input.reason?.trim()) fail(422, 'TAG_REVIEW_REASON_REQUIRED', '退回或拒绝必须填写原因')
+  validateContext({ tag: assignment.Tag, solutionVersionId: assignment.solutionVersionId, problemListEntryId: assignment.problemListEntryId, trainingRoundId: assignment.trainingRoundId, role: assignment.role, evidence: object(assignment.evidence, '证据') })
   const assignmentEvidence = object(assignment.evidence, 'evidence')
   if (assignment.Tag.dimension === ProblemTagDimension.P && ['triggerCondition', 'coreOperation', 'applicabilityBoundary', 'solutionEvidence', 'migrationExample'].some(key => typeof assignmentEvidence[key] !== 'string' || !String(assignmentEvidence[key]).trim())) fail(422, 'PATTERN_EVIDENCE_REQUIRED', '思维模式标签证据不完整')
   if (assignment.role === ProblemTagAssignmentRole.REQUIRED && !assignment.solutionVersionId) fail(422, 'REQUIRED_TAG_EVIDENCE_REQUIRED', '必需知识标签必须关联题解版本')
+  if (input.decision === 'APPROVED' && assignment.role === 'REQUIRED') {
+    const version = await prisma.problemSolutionVersion.findFirst({
+      where: { id: assignment.solutionVersionId!, status: 'PUBLISHED', Solution: { problemId, status: 'PUBLISHED', OR: [{ primary: true }, { recommended: true }] } },
+      select: { id: true },
+    })
+    if (!version) fail(422, 'REQUIRED_TAG_EVIDENCE_REQUIRED', '必需知识必须关联已发布的标准或推荐代表题解')
+  }
   const decision = input.decision as ProblemTagEvaluationDecision
   if (decision === ProblemTagEvaluationDecision.MERGED) fail(422, 'TAG_MERGE_REQUIRED', 'use tag merge operation for merged decisions')
   const existingEvaluation = await prisma.problemTagEvaluationRecord.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
   if (existingEvaluation) {
-    if (existingEvaluation.assignmentId !== assignment.id) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', 'idempotency key belongs to another assignment')
+    if (existingEvaluation.assignmentId !== assignment.id || existingEvaluation.evaluatorUserId !== user.userId || existingEvaluation.decision !== decision) fail(409, 'TAG_EVALUATION_IDEMPOTENCY_CONFLICT', '此请求标识已用于其他评价')
     return mapAssignment(await prisma.problemTagAssignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { Tag: true } }))
   }
   const nextStatus = decision === ProblemTagEvaluationDecision.APPROVED ? ProblemTagAssignmentStatus.APPROVED : decision === ProblemTagEvaluationDecision.REQUEST_CHANGES ? ProblemTagAssignmentStatus.PROPOSED : ProblemTagAssignmentStatus.REJECTED
   const before = assignmentSnapshot(assignment)
+  if (assignment.status !== 'PROPOSED') fail(409, 'TAG_ASSIGNMENT_REVIEWED', '该候选已处理，请刷新后核对')
+  if (input.expectedUpdatedAt !== assignment.updatedAt.toISOString()) fail(409, 'TAG_STALE_REVIEW', '候选已更新，请刷新后重新审核')
   const next = await prisma.$transaction(async tx => {
+    const updated = await tx.problemTagAssignment.update({ where: { id: assignment.id, status: 'PROPOSED', updatedAt: assignment.updatedAt }, data: { status: nextStatus, reviewedBy: user.userId, reviewedAt: new Date() }, include: { Tag: true } })
     await tx.problemTagEvaluationRecord.create({ data: { assignmentId: assignment.id, problemId, tagId: assignment.tagId, solutionVersionId: assignment.solutionVersionId, problemListEntryId: assignment.problemListEntryId, trainingRoundId: assignment.trainingRoundId, taxonomyId: assignment.taxonomyId, evaluatorUserId: user.userId, evaluatorRole: 'problem_manager', decision, checklist, evidenceSnapshot: assignment.evidence as Prisma.InputJsonValue, beforeSnapshot: before as Prisma.InputJsonValue, afterSnapshot: { ...before, status: nextStatus } as Prisma.InputJsonValue, comment: input.comment || null, reason: input.reason || null, idempotencyKey: input.idempotencyKey } })
-    return tx.problemTagAssignment.update({ where: { id: assignment.id }, data: { status: nextStatus, reviewedBy: user.userId, reviewedAt: new Date() }, include: { Tag: true } })
+    return updated
   })
   return mapAssignment(next)
 }
 export async function listProblemTagEvaluations(user: JwtPayload, problemId: number) {
   await manager(user, problemId)
   const rows = await prisma.problemTagEvaluationRecord.findMany({
-    where: { problemId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    where: { problemId, solutionVersionId: null, problemListEntryId: null, trainingRoundId: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     include: { Evaluator: { select: { username: true } }, Tag: { select: { name: true, dimension: true } }, Taxonomy: { select: { version: true } } },
   })
   return rows.map(row => ({ ...row, evaluator: row.Evaluator, tag: row.Tag, taxonomyVersion: row.Taxonomy.version }))

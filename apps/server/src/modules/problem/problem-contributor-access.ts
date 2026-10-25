@@ -4,6 +4,7 @@ import { canModifyProblem, canViewProblem } from './problem.access'
 
 export type ProblemContributorCapability =
   | 'problem.view.contributor'
+  | 'tag.propose'
   | 'data.submit'
   | 'data.read.mine'
   | 'candidate.read.mine'
@@ -32,6 +33,7 @@ function numericProblemId(problemId: string) {
 }
 
 function presetAllows(preset: string, capability: ProblemContributorCapability) {
+  if (capability === 'tag.propose') return preset === 'data_contributor' || preset === 'asset_contributor'
   if (['program.activate', 'testgraph.manage', 'testset.manage', 'quality.manage', 'candidate.manage', 'program.review.manage'].includes(capability)) return false
   if (capability === 'data.submit' || capability === 'data.read.mine' || capability === 'candidate.read.mine') {
     return preset === 'data_contributor' || preset === 'asset_contributor'

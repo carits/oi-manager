@@ -7,7 +7,7 @@ import { Checkbox, Select, Textarea } from '@/components/ui/FormControls'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { createClientUUID } from '@/lib/uuid'
 import { evaluateProblemTag } from '../api/problemTagsApi'
-import { tagDecisionLabel, tagDimensionLabel, tagEvidenceSummary, tagReviewChecks, tagRoleLabel, tagSnapshotStatus, tagStatusLabel } from '../model/problemTagPresentation'
+import { tagDecisionLabel, tagDimensionLabel, tagEvidenceSummary, tagReviewChecks, tagReviewChecksFor, tagRoleLabel, tagSnapshotStatus, tagStatusLabel } from '../model/problemTagPresentation'
 import styles from './ProblemTagPanel.module.css'
 
 export type TagAssignment = EndpointData<typeof ProblemTagContracts.listProblemTags>['assignments'][number]
@@ -19,8 +19,9 @@ export function TagEvidence({ value }: { value: Record<string, unknown> }) {
 }
 
 function TagReview({ problemId, assignment, onSaved, onCancel }: { problemId: string; assignment: TagAssignment; onSaved: () => void; onCancel: () => void }) {
+  const applicableChecks = tagReviewChecksFor(assignment.Tag?.dimension)
   const [decision, setDecision] = useState<'APPROVED' | 'REQUEST_CHANGES' | 'REJECTED'>('APPROVED')
-  const [checks, setChecks] = useState<Record<string, boolean>>(Object.fromEntries(tagReviewChecks.map(([key]) => [key, false])))
+  const [checks, setChecks] = useState<Record<string, boolean>>(Object.fromEntries(applicableChecks.map(([key]) => [key, false])))
   const [comment, setComment] = useState('')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,9 +29,9 @@ function TagReview({ problemId, assignment, onSaved, onCancel }: { problemId: st
   const request = useRef<{ signature: string; key: string } | null>(null)
   const save = async () => {
     if (busy) return
-    if (decision === 'APPROVED' && !tagReviewChecks.every(([key]) => checks[key])) { setError('审核通过前，请确认全部检查项'); return }
+    if (decision === 'APPROVED' && !applicableChecks.every(([key]) => checks[key])) { setError('审核通过前，请确认全部检查项'); return }
     if (decision !== 'APPROVED' && !reason.trim()) { setError('请填写退回或拒绝的原因'); return }
-    const body = { decision, checklist: checks, comment: comment.trim(), reason: reason.trim() }
+    const body = { decision, checklist: checks, comment: comment.trim(), reason: reason.trim(), expectedUpdatedAt: String(assignment.updatedAt) }
     const signature = JSON.stringify(body)
     if (request.current?.signature !== signature) request.current = { signature, key: createClientUUID() }
     setBusy(true)
@@ -42,7 +43,7 @@ function TagReview({ problemId, assignment, onSaved, onCancel }: { problemId: st
     finally { setBusy(false) }
   }
   return <div className={styles.review} aria-label={`审核${assignment.Tag?.name || '标签'}`}>
-    <fieldset disabled={busy}><legend>审核检查</legend>{tagReviewChecks.map(([key, label]) => <Checkbox key={key} label={label} checked={checks[key]} onChange={event => setChecks({ ...checks, [key]: event.target.checked })} />)}</fieldset>
+    <fieldset disabled={busy}><legend>审核检查</legend>{applicableChecks.map(([key, label]) => <Checkbox key={key} label={label} checked={checks[key]} onChange={event => setChecks({ ...checks, [key]: event.target.checked })} />)}</fieldset>
     <label>审核结论<Select value={decision} onChange={event => setDecision(event.target.value as typeof decision)} disabled={busy}><option value="APPROVED">通过</option><option value="REQUEST_CHANGES">退回修改</option><option value="REJECTED">拒绝</option></Select></label>
     <label>审核意见<Textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={4000} disabled={busy} /></label>
     <label>变更原因{decision !== 'APPROVED' && '（必填）'}<Textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={4000} disabled={busy} /></label>
@@ -67,7 +68,7 @@ export function ProblemTagAssignments({ problemId, assignments, currentUserId, o
 export function ProblemTagEvaluationHistory({ records, error, onRetry }: { records: TagEvaluation[] | null; error: boolean; onRetry: () => void }) {
   return <section aria-label="评价历史"><h4>评价历史</h4>
     {error ? <div role="alert"><p className={styles.error}>评价记录暂时无法读取</p><Button variant="ghost" onClick={onRetry}>重试读取评价</Button></div> : records === null ? <p role="status" className={styles.muted}>正在读取评价记录…</p> : !records.length ? <p className={styles.muted}>暂无评价记录</p> : <ol className={styles.history}>{records.map(record => <li key={record.id}>
-      <div className={styles.rowHeading}><strong>{tagDecisionLabel(record.decision)} · {record.tag?.name || '标签'}</strong><time dateTime={String(record.createdAt)}>{new Date(record.createdAt).toLocaleString('zh-CN', { hour12: false })}</time></div>
+      <div className={styles.rowHeading}><strong>{record.decision === 'RESUBMITTED' && !record.beforeSnapshot ? '提交候选' : tagDecisionLabel(record.decision)} · {record.tag?.name || '标签'}</strong><time dateTime={String(record.createdAt)}>{new Date(record.createdAt).toLocaleString('zh-CN', { hour12: false })}</time></div>
       <p className={styles.muted}>{record.evaluator ? `@${record.evaluator.username}` : '评价人员'}{record.taxonomyVersion && ` · 标签体系 ${record.taxonomyVersion}`}</p>
       {(tagSnapshotStatus(record.beforeSnapshot) || tagSnapshotStatus(record.afterSnapshot)) && <p>{tagSnapshotStatus(record.beforeSnapshot) || '无先前状态'} → {tagSnapshotStatus(record.afterSnapshot) || '未注明状态'}</p>}
       {record.comment && <p className={styles.longText}>审核意见：{record.comment}</p>}{record.reason && <p className={styles.longText}>变更原因：{record.reason}</p>}

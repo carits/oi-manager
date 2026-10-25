@@ -477,6 +477,15 @@ export const ProblemAdminListItemSchema = z.object({
 }).passthrough();
 
 export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
+  tagProblemListId: z.coerce.number().int().positive().optional(),
+  tagTrainingRoundId: z.coerce.number().int().positive().optional(),
+  tagK: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  tagS: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  tagT: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  tagP: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  tagQ: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  tagL: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
+  includeDescendants: z.enum(['true', 'false']).optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
   library: z.enum(["platform", "school"]).optional(),
   visibility: z.enum(["public", "private"]).optional(),

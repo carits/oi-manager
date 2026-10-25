@@ -51,12 +51,14 @@ export const ProblemTagSourceSchema = z.object({
   mappedTagId: z.number().int().positive().nullable(), mappingStatus: z.string(), mappingRuleVersion: z.string().nullable(),
 })
 export const ProblemTagProposalInputSchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   tagId: z.number().int().positive(), solutionVersionId: z.number().int().positive().nullable().optional(),
   problemListEntryId: z.string().min(1).nullable().optional(), trainingRoundId: z.number().int().positive().nullable().optional(),
   role: ProblemTagAssignmentRoleSchema, source: z.enum(['MANUAL', 'IMPORTED', 'AI_SUGGESTED']).default('MANUAL'),
   confidence: z.number().min(0).max(1).nullable().optional(), evidence: JsonObjectSchema, idempotencyKey: z.string().trim().min(8).max(160).optional(),
 })
 export const ProblemTagEvaluationInputSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
   decision: z.enum(['APPROVED', 'REQUEST_CHANGES', 'REJECTED']), checklist: JsonObjectSchema,
   comment: z.string().trim().max(4000).nullable().optional(), reason: z.string().trim().max(4000).nullable().optional(),
   idempotencyKey: z.string().trim().min(8).max(160),
@@ -110,7 +112,7 @@ export const ProblemTagContracts = {
     }),
     data: ProblemTagSchema,
   }),
-  listProblemTags: defineApiEndpoint({ key: 'problem-tags.problem.list', method: 'GET', scope: 'context', data: z.object({ assignments: z.array(ProblemTagAssignmentSchema), sources: z.array(ProblemTagSourceSchema) }) }),
+  listProblemTags: defineApiEndpoint({ key: 'problem-tags.problem.list', method: 'GET', scope: 'context', data: z.object({ assignments: z.array(ProblemTagAssignmentSchema), sources: z.array(ProblemTagSourceSchema), canPropose: z.boolean().optional(), myProposals: z.array(ProblemTagAssignmentSchema).optional() }) }),
   propose: defineApiEndpoint({ key: 'problem-tags.problem.propose', method: 'POST', scope: 'context', body: ProblemTagProposalInputSchema, data: ProblemTagAssignmentSchema }),
   updateAssignment: defineApiEndpoint({ key: 'problem-tags.problem.assignment.update', method: 'PATCH', scope: 'context', body: ProblemTagProposalInputSchema.partial(), data: ProblemTagAssignmentSchema }),
   evaluate: defineApiEndpoint({ key: 'problem-tags.problem.assignment.evaluate', method: 'POST', scope: 'context', body: ProblemTagEvaluationInputSchema, data: ProblemTagAssignmentSchema }),
