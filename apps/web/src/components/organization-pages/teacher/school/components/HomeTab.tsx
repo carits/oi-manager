@@ -125,7 +125,8 @@ export default function HomeTab({ school, isPrincipal, onAnnouncementUpdate, onE
             </div>
             {editingAnnouncement ? (
               <div className={styles.announcementEditor}>
-                <Textarea value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder={'请输入' + terms.organization + '公告，支持 Markdown'} />
+                <label htmlFor="campus-announcement-content">公告内容</label>
+                <Textarea id="campus-announcement-content" value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder={'请输入' + terms.organization + '公告，支持 Markdown'} />
                 <div className={styles.editorActions}><Button onClick={saveAnnouncement} disabled={saving}>{saving ? '保存中...' : '保存公告'}</Button></div>
               </div>
             ) : school.announcement ? (

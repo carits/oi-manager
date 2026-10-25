@@ -102,7 +102,7 @@
     "incident:verify": "bash scripts/verify-incident-evidence.sh",
     "api:auth-audit": "node scripts/audit-api-auth.mjs",
     "api:anonymous-audit": "node scripts/check-api-anonymous.mjs",
-    "ui:state-check": "node scripts/ui-state-check.mjs && node scripts/ui-contract-check.mjs && node scripts/ui-language-check.mjs && pnpm ui:layout-audit",
+    "ui:state-check": "node --test scripts/lib/ui-control-labels.test.mjs && node scripts/ui-state-check.mjs && node scripts/ui-contract-check.mjs && node scripts/ui-language-check.mjs && pnpm ui:layout-audit",
     "ui:contract-baseline": "node scripts/ui-contract-check.mjs --update",
     "routes:audit": "node scripts/audit-web-navigation.mjs",
     "lint": "pnpm -r lint",

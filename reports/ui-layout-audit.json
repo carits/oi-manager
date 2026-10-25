@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-25T14:48:02.597Z",
+  "generatedAt": "2026-10-25T16:15:59.678Z",
   "scope": "apps/web/src",
-  "fileCount": 800,
-  "findingCount": 141,
+  "fileCount": 801,
+  "findingCount": 181,
   "findings": [
     {
       "kind": "page-width",
@@ -30,6 +30,18 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/app/admin/schools/page.tsx",
+      "line": 64,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/app/admin/schools/page.tsx",
+      "line": 70,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/app/admin/schools/page.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
@@ -58,6 +70,12 @@
       "kind": "full-height",
       "file": "apps/web/src/app/admin/users/new-platform-admin/page.unified.module.css",
       "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/app/admin/users/page.tsx",
+      "line": 156,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -93,6 +111,12 @@
       "kind": "page-width",
       "file": "apps/web/src/app/personal/personal.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/app/platform-admin/users/page.tsx",
+      "line": 142,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -175,24 +199,32 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/components/organization-pages/teacher/contests/page.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/components/organization-pages/teacher/school/components/CampusHome.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/components/organization-pages/teacher/school/components/HomeTab.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/components/organization-pages/teacher/school/components/TeamsTab.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/team-import/ImportPreview.tsx",
+      "line": 54,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/team-import/ImportPreview.tsx",
+      "line": 409,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/components/team-import/ImportPreview.tsx",
+      "line": 474,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -203,11 +235,6 @@
       "kind": "page-width",
       "file": "apps/web/src/components/ui/Drawer.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/components/ui/PasswordResetModal.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -265,14 +292,15 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/auth/ui/ProfileEditor.tsx",
+      "line": 124,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/auth/ui/ProfileEditor.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/blog/ui/BlogCommunityPanel.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -325,6 +353,24 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
+      "line": 671,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
+      "line": 679,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
+      "line": 688,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/contest/ui/ContestFormModal.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
@@ -340,19 +386,9 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/contest/ui/components/ContestContentEditorModal.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/contest/ui/components/ContestHackSyncAction.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/contest/ui/components/ContestProblemDetail.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -380,19 +416,9 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/data-market/ui/DataMarketResourcePickers.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/data-market/ui/DataMarketplace.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/data-market/ui/DataMarketplace.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -410,24 +436,38 @@
       "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.tsx",
+      "line": 437,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.tsx",
+      "line": 462,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.tsx",
+      "line": 473,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/oj-account/ui/OjAccountManagementPage.tsx",
+      "line": 606,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/organization-account/ui/OrganizationLearnerDetailPage.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/organization-account/ui/OrganizationLearnerDetailPage.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/organization-account/ui/PersonalOrganizationsPage.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/organization-account/ui/RegistrationInvitationManagement.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -440,14 +480,21 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/organization-branding/ui/OrganizationBrandingSettings.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/platform-binding/ui/PlatformBindingsPage.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/platform-binding/ui/PlatformBindingsPage.tsx",
+      "line": 283,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/platform-binding/ui/PlatformBindingsPage.tsx",
+      "line": 291,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -460,6 +507,108 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 372,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 372,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 379,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 379,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 379,
+      "message": "Select 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 379,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeProgramWizard.tsx",
+      "line": 379,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 688,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 694,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 840,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 856,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 870,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 889,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 900,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 916,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 940,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
+      "line": 946,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
@@ -470,9 +619,51 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/PlatformProblemManagementPage.tsx",
+      "line": 460,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/PlatformProblemManagementPage.tsx",
+      "line": 476,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/PlatformProblemManagementPage.tsx",
+      "line": 578,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/PlatformProblemManagementPage.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemAttachments.tsx",
+      "line": 46,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemContentVersions.tsx",
+      "line": 106,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemContentVersions.tsx",
+      "line": 123,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemContentVersions.tsx",
+      "line": 132,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -515,14 +706,86 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemHackPanel.tsx",
+      "line": 231,
+      "message": "Select 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemHackPanel.tsx",
+      "line": 235,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemHackPanel.tsx",
+      "line": 238,
+      "message": "Select 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/ProblemJudgeAssetsPanel.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemJudgeAssetsPanel.tsx",
+      "line": 730,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemJudgeAssetsPanel.tsx",
+      "line": 734,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
+      "line": 436,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
+      "line": 519,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
+      "line": 566,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
+      "line": 614,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
+      "line": 955,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemNote.tsx",
+      "line": 299,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
       "kind": "full-height",
       "file": "apps/web/src/features/problem/ui/ProblemNote.unified.module.css",
       "message": "页面样式声明了整页高度，需确认是否遮盖共享布局"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemPublishingSettings.tsx",
+      "line": 75,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -535,14 +798,21 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/problem/ui/ProblemTagFilters.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/ProblemTagPanel.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemTestGraphPanel.tsx",
+      "line": 548,
+      "message": "Select 未发现关联标签或可访问名称，请逐控件核实"
+    },
+    {
+      "kind": "unlabeled-filter",
+      "file": "apps/web/src/features/problem/ui/ProblemTestGraphPanel.tsx",
+      "line": 548,
+      "message": "Select 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -550,19 +820,9 @@
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/problem/ui/StatementVersionWorkspace.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
-    },
-    {
       "kind": "page-width",
       "file": "apps/web/src/features/problem/ui/StatementVersionWorkspace.unified.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/problem/ui/UserProblemContentPanel.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
@@ -641,13 +901,15 @@
     },
     {
       "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/team/ui/TeamEditModal.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+      "file": "apps/web/src/features/team/ui/TeamHeader.tsx",
+      "line": 107,
+      "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/team/ui/TeamInviteModal.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
+      "file": "apps/web/src/features/team/ui/TeamHeader.tsx",
+      "line": 164,
+      "message": "Textarea 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "page-width",
@@ -663,11 +925,6 @@
       "kind": "page-width",
       "file": "apps/web/src/features/training-session/ui/TrainingList.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
-    },
-    {
-      "kind": "unlabeled-filter",
-      "file": "apps/web/src/features/training-session/ui/TrainingSetupDialog.tsx",
-      "message": "表单控件未发现 FormField 或 aria-label，请确认字段含义可见"
     },
     {
       "kind": "page-width",
