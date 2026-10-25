@@ -14,6 +14,11 @@ export type ProblemContributorCapability =
   | 'program.review.submit'
   | 'program.review.read.mine'
   | 'program.review.manage'
+  | 'program.activate'
+  | 'testgraph.manage'
+  | 'testset.manage'
+  | 'quality.manage'
+  | 'candidate.manage'
 
 export class ProblemContributorAccessError extends Error {
   constructor(public statusCode: number, public code: string, message: string) {
@@ -27,10 +32,15 @@ function numericProblemId(problemId: string) {
 }
 
 function presetAllows(preset: string, capability: ProblemContributorCapability) {
+  if (['program.activate', 'testgraph.manage', 'testset.manage', 'quality.manage', 'candidate.manage', 'program.review.manage'].includes(capability)) return false
   if (capability === 'data.submit' || capability === 'data.read.mine' || capability === 'candidate.read.mine') {
     return preset === 'data_contributor' || preset === 'asset_contributor'
   }
   return preset === 'asset_contributor'
+}
+
+export function isProblemContributorPresetAllowed(preset: string, capability: ProblemContributorCapability) {
+  return presetAllows(preset, capability)
 }
 
 function visibleProblem(user: JwtPayload, problem: {

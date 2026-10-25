@@ -36,6 +36,10 @@ async function requireProgramAction(user: JwtPayload, problemId: string, capabil
   }
 }
 
+export async function requireProgramCapability(user: JwtPayload, problemId: string, capability: Parameters<typeof requireProblemCapability>[2]) {
+  return requireProgramAction(user, problemId, capability)
+}
+
 async function requireProgramOwner(user: JwtPayload, problemId: string, programId: number) {
   const context = await requireProgramAction(user, problemId, 'program.version.create')
   if (context.manager) return context
@@ -631,7 +635,7 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string }) {
-  await requireProgramProblem(input.user, input.problemId)
+  await requireProgramCapability(input.user, input.problemId, 'program.activate')
   const numericProblemId = Number(input.problemId)
   const numericProgramId = Number(input.programId)
   const numericVersionId = input.currentVersionId ? Number(input.currentVersionId) : null
@@ -643,6 +647,7 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   if (selected) {
     const review = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: selected.id }, select: { status: true } })
     if (review?.status === 'rejected') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REJECTED', '被拒绝的程序版本不能直接激活，请创建新版本后重新提交审核')
+    if (review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
   }
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`

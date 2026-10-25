@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateAndCompileSpec, ValidatorSpecError } from '../src/modules/problem/problem.validator-spec.service'
 import { compileJudgeProgram } from '../src/modules/problem/problem.judge-program.service'
+import { isProblemContributorPresetAllowed } from '../src/modules/problem/problem-contributor-access'
 
 describe('Validator DSL compiler', () => {
   it('compiles bounded arrays, EOF and declarative assertions', async () => {
@@ -31,5 +32,16 @@ describe('Validator DSL compiler', () => {
     ], assertions: [{ builtin: 'graph.isConnected', args: ['edges'] }], strictEof: true })
     expect(result.source).toContain('graph must be connected')
     expect(result.source).not.toContain('system(')
+  })
+})
+
+
+describe('problem contributor capability matrix', () => {
+  it('keeps data and asset contributor capabilities separate', () => {
+    expect(isProblemContributorPresetAllowed('data_contributor', 'data.submit')).toBe(true)
+    expect(isProblemContributorPresetAllowed('data_contributor', 'program.draft.create')).toBe(false)
+    expect(isProblemContributorPresetAllowed('asset_contributor', 'program.draft.create')).toBe(true)
+    expect(isProblemContributorPresetAllowed('asset_contributor', 'program.activate')).toBe(false)
+    expect(isProblemContributorPresetAllowed('asset_contributor', 'candidate.manage')).toBe(false)
   })
 })
