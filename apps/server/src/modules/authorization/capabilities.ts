@@ -18,6 +18,7 @@ export type OrganizationCapability =
   | 'problem.create'
   | 'problem.manage'
   | 'organization.finance.view'
+  | 'organization.finance.spend'
 
 export type TeamCapability = 'assignment.create' | 'assignment.manage' | 'contest.manage'
 
@@ -38,6 +39,7 @@ const ORGANIZATION_ROLE_CAPABILITIES: Readonly<Record<string, ReadonlySet<Organi
     'organization.finance.view',
   ]),
   organization_admin: new Set([
+    'organization.finance.spend',
     'organization.view',
     'membership.view.students',
     'membership.view.teachers',
@@ -53,6 +55,7 @@ const ORGANIZATION_ROLE_CAPABILITIES: Readonly<Record<string, ReadonlySet<Organi
     'organization.finance.view',
   ]),
   school_principal: new Set([
+    'organization.finance.spend',
     'organization.view',
     'membership.view.students',
     'membership.view.teachers',
@@ -110,6 +113,7 @@ export interface AuthorizationAccountSnapshot {
 }
 
 const ORGANIZATION_CAPABILITY_KEYS = new Set<OrganizationCapability>([
+  'organization.finance.spend',
   'organization.view',
   'membership.view.students',
   'membership.view.teachers',

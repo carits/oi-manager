@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { DataMarketContracts } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { DataLicenseType, DataProductGrade, DataProductUpdatePolicy, Prisma, type DataEntitlement, type TestSetQualityIncident } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -9,7 +10,7 @@ import { notificationService } from '../notification/notification.service'
 import { canModifyProblem, canViewProblem, isPlatformManager } from '../problem/problem.access'
 import { acquireTestSetReader, releaseTestSetReader } from '../problem/problem.testset-slot.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
-import { hasOrganizationCapability, resolveOrganizationAuthorizationsForUser } from '../authorization/capabilities'
+import { hasOrganizationCapability, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForUser } from '../authorization/capabilities'
 
 const LICENSES = Object.values(DataLicenseType)
 const UPDATE_POLICIES = Object.values(DataProductUpdatePolicy)
@@ -136,7 +137,8 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
   const grade = determineDataProductGrade(snapshot as GradeInput)
   if (!grade) policyFail(409, 'DATA_PRODUCT_QUALITY_INELIGIBLE', '质量快照尚未达到出售门槛')
   const sellerOrganizationId = problem.libraryScope === 'school' ? problem.organizationId : null
-  const product = await prisma.dataProduct.create({ data: {
+  return prisma.$transaction(async tx => {
+  const product = await tx.dataProduct.create({ data: {
     problemId, slot, graphHash: current.graphHash, qualitySnapshotId: snapshotId,
     sellerType: sellerOrganizationId ? 'ORGANIZATION' : 'USER', sellerUserId: user.userId, sellerOrganizationId,
     grade, updatePolicy, includes: normalizeIncludes(body?.includes),
@@ -145,7 +147,10 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
       return { licenseType, amountCarits, pricingVersion: PRICING_VERSION, pricingEvidence: { grade, licenseType, policyVersion: PRICING_VERSION, formula: 'grade_base_x_license_factor' } }
     }) },
   } })
-  return productDto(await includeProduct(product.id))
+  const loaded = await tx.dataProduct.findUniqueOrThrow({ where: { id: product.id }, include: productInclude })
+  // 提交前校验完整成功响应，契约错误必须与创建记录一起回滚。
+  return DataMarketContracts.createProduct.data.parse(productDto(loaded))
+  })
 }
 export async function listDataProducts(user: JwtPayload, query: Record<string, unknown> = {}) {
   const problemId = query.problemId === undefined ? undefined : Number(query.problemId)
@@ -162,7 +167,7 @@ async function purchaseScope(user: JwtPayload, licenseType: DataLicenseType, bod
   if (licenseType === 'ORGANIZATION') {
     const organizationId = Number(body?.organizationId)
     if (!Number.isSafeInteger(organizationId) || organizationId <= 0) policyFail(422, 'DATA_LICENSE_SCOPE_REQUIRED', '组织许可证必须指定 organizationId')
-    if (!await hasOrganizationCapability(user.userId, organizationId, 'contest.manage')) policyFail(403, 'DATA_LICENSE_SCOPE_FORBIDDEN', '当前身份无权购买组织许可证')
+    if (!await hasOrganizationCapability(user.userId, organizationId, 'organization.finance.spend', { requireMembership: true })) policyFail(403, 'DATA_LICENSE_SCOPE_FORBIDDEN', '当前身份没有组织资产支出权限，请联系组织负责人')
     return { buyerOrganizationId: organizationId, contestId: null, payer: { ownerType: 'ORGANIZATION' as const, organizationId } }
   }
   const publicContestId = String(body?.contestId ?? '')
@@ -185,11 +190,15 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
   const scope = await purchaseScope(user, licenseType, body)
   const fingerprint = requestFingerprint({ productId, licenseType, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId, contestId: scope.contestId })
   return prisma.$transaction(async tx => {
+    if (scope.buyerOrganizationId && licenseType === 'ORGANIZATION') {
+      const authorization = await resolveOrganizationAuthorization(user.userId, scope.buyerOrganizationId, tx)
+      if (!authorization?.capabilities.has('organization.finance.spend')) policyFail(403, 'DATA_LICENSE_SCOPE_FORBIDDEN', '当前身份没有组织资产支出权限，请联系组织负责人')
+    }
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-purchase:${idempotencyKey}`}, 0)) IS NULL AS locked`
     const existing = await tx.dataPurchase.findUnique({ where: { idempotencyKey }, include: { Entitlement: true } })
     if (existing) {
       if (existing.requestFingerprint !== fingerprint) policyFail(409, 'IDEMPOTENCY_KEY_REUSED', '同一幂等键不能用于不同购买请求')
-      return purchaseDto(existing)
+      return DataMarketContracts.purchase.data.parse(purchaseDto(existing))
     }
     const product = await tx.dataProduct.findUnique({ where: { id: productId }, include: productInclude })
     if (!product || !canViewProblem(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
@@ -218,7 +227,8 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
       id: crypto.randomUUID(), purchaseId: purchase.id, problemId: product.problemId, buyerUserId: user.userId, buyerOrganizationId: scope.buyerOrganizationId,
       contestId: scope.contestId, licenseType, updatesUntil: product.updatePolicy === 'UPDATE_90D' ? new Date(Date.now() + 90 * 86400_000) : null,
     } })
-    return purchaseDto({ ...purchase, Entitlement: entitlement })
+    // 写后响应未知可用原幂等键重试；不允许不合法 DTO 在扣款事务外才失败。
+    return DataMarketContracts.purchase.data.parse(purchaseDto({ ...purchase, Entitlement: entitlement }))
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 

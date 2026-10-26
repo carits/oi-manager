@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   AssignmentProgressDataSchema,
+  DataMarketContracts,
   ContestRatingParticipationSchema,
   ContestSubmissionListItemSchema,
   ContestTestSetUpdatePreviewSchema,
@@ -11,6 +12,28 @@ import {
 import { normalizeTrainingResponse } from '../src/modules/training-engine/training-engine.routes'
 
 describe('资源 ID 数字化后的响应契约', () => {
+  it('数据商品数字资源在既有文本边界规范序列化，授权仍保留字符串身份', () => {
+    const productId = DataMarketContracts.createProduct.data.shape.id
+    expect(productId.parse('17')).toBe('17')
+    for (const invalid of [17, '0', '-1', '1.2', 'uuid', '01']) {
+      expect(productId.safeParse(invalid).success).toBe(false)
+    }
+    const purchase = {
+      id: '1', dataProductId: '17', priceId: '2', qualitySnapshotId: '3',
+      caritsTransactionId: '4', licenseType: 'PERSONAL', amountCarits: '90',
+      purchasedGraphHash: 'graph', status: 'POSTED', createdAt: new Date('2026-10-26T00:00:00Z'),
+      Entitlement: {
+        id: 'e03dbd04-a34e-4f7c-a312-d79de390f327', problemId: '9',
+        licenseType: 'PERSONAL', downloadAllowed: true, importAllowed: true,
+      },
+    }
+    const parsed = DataMarketContracts.purchase.data.parse(purchase)
+    expect(parsed.createdAt).toBe('2026-10-26T00:00:00.000Z')
+    expect(parsed.Entitlement?.id).toBe(purchase.Entitlement.id)
+    expect(DataMarketContracts.purchase.data.safeParse({ ...purchase, amountCarits: 90 }).success).toBe(false)
+    expect(DataMarketContracts.purchase.data.safeParse({ id: '1' }).success).toBe(false)
+  })
+
   it('比赛提交列表保留数字用户与比赛题目 ID', () => {
     const row = ContestSubmissionListItemSchema.parse({
       id: 101, userId: 7, userName: '教师', username: 'teacher1', avatar: null,

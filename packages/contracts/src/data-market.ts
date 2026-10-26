@@ -3,19 +3,20 @@ import { DateTimeWireSchema, defineApiEndpoint } from './http'
 
 export const DataLicenseSchema = z.enum(['PERSONAL', 'ORGANIZATION', 'CONTEST'])
 export type DataLicense = z.infer<typeof DataLicenseSchema>
+const ResourceIdTextSchema = z.string().regex(/^[1-9]\d*$/)
 const SlotSchema = z.enum(['STABLE', 'EVOLVING'])
 const QualityCertificateSchema = z.object({
-  id: z.string().optional(), slot: SlotSchema, graphHash: z.string(), overallScore: z.number().nullable(),
+  id: ResourceIdTextSchema.optional(), slot: SlotSchema, graphHash: z.string(), overallScore: z.number().nullable(),
   correctnessScore: z.number(), discriminationScore: z.number(), coverageScore: z.number(),
   confidenceLevel: z.string(), maturityLevel: z.string(),
 }).passthrough()
 
 export const DataProductSchema = z.object({
-  id: z.string(), problemId: z.string(), slot: SlotSchema, graphHash: z.string(), qualitySnapshotId: z.string(),
+  id: ResourceIdTextSchema, problemId: ResourceIdTextSchema, slot: SlotSchema, graphHash: z.string(), qualitySnapshotId: ResourceIdTextSchema,
   grade: z.string(), updatePolicy: z.string(), status: z.string(), publishedAt: DateTimeWireSchema,
-  Problem: z.object({ id: z.string().optional(), problemId: z.string(), title: z.string() }).passthrough(),
+  Problem: z.object({ id: ResourceIdTextSchema.optional(), problemId: z.string(), title: z.string() }).passthrough(),
   QualitySnapshot: QualityCertificateSchema,
-  Prices: z.array(z.object({ id: z.string(), licenseType: DataLicenseSchema, amountCarits: z.string(), pricingVersion: z.number().int().optional() }).passthrough()),
+  Prices: z.array(z.object({ id: ResourceIdTextSchema, licenseType: DataLicenseSchema, amountCarits: z.string(), pricingVersion: z.number().int().optional() }).passthrough()),
 }).passthrough()
 export type DataProduct = z.infer<typeof DataProductSchema>
 
@@ -24,6 +25,21 @@ export const DataEntitlementSchema = z.object({
   Purchase: z.object({ Product: DataProductSchema.pick({ id: true, updatePolicy: true, Problem: true, slot: true, graphHash: true }) }).passthrough(),
 }).passthrough()
 export type DataEntitlement = z.infer<typeof DataEntitlementSchema>
+
+export const DataPurchaseSchema = z.object({
+  id: ResourceIdTextSchema,
+  dataProductId: ResourceIdTextSchema,
+  priceId: ResourceIdTextSchema,
+  qualitySnapshotId: ResourceIdTextSchema,
+  caritsTransactionId: ResourceIdTextSchema,
+  licenseType: DataLicenseSchema,
+  amountCarits: z.string().regex(/^\d+$/),
+  purchasedGraphHash: z.string(),
+  status: z.enum(['POSTED', 'REFUNDED']),
+  createdAt: DateTimeWireSchema,
+  Entitlement: DataEntitlementSchema.omit({ Purchase: true }).optional(),
+}).passthrough()
+export type DataPurchase = z.infer<typeof DataPurchaseSchema>
 
 export const TestSetQualityIncidentSchema = z.object({
   id: z.string(), problemId: z.string(), slot: SlotSchema, affectedGraphHash: z.string(), severity: z.string(),
@@ -46,7 +62,7 @@ export const DataMarketContracts = {
     allowedLicenses: z.array(DataLicenseSchema).min(1),
     includes: z.object({ testdata: z.boolean().optional(), checker: z.boolean().optional() }).passthrough(),
   }).passthrough() }),
-  purchase: defineApiEndpoint({ key: 'data-market.purchase', method: 'POST', scope: 'context', data: z.object({ id: z.string() }).passthrough(), body: z.object({
+  purchase: defineApiEndpoint({ key: 'data-market.purchase', method: 'POST', scope: 'context', data: DataPurchaseSchema, body: z.object({
     license: DataLicenseSchema, organizationId: z.string().optional(), contestId: z.number().int().positive().optional(),
   }).passthrough() }),
   entitlements: defineApiEndpoint({ key: 'data-market.entitlements', method: 'GET', scope: 'context', data: z.array(DataEntitlementSchema) }),
