@@ -40,8 +40,8 @@ dataMarketRouter.get('/data-products', authenticate, contractRoute(DataMarketCon
 dataMarketRouter.get('/data-products/:id', authenticate, route(req => getDataProduct(req.user!, Number(req.params.id))))
 dataMarketRouter.post('/problems/:problemId/data-products', authenticate, contractRoute(DataMarketContracts.createProduct, req => createDataProduct(req.user!, Number(req.params.problemId), parseContractBody(DataMarketContracts.createProduct, req.body)), 201))
 dataMarketRouter.post('/data-products/:id/purchase', authenticate, contractRoute(DataMarketContracts.purchase, req => purchaseDataProduct(req.user!, Number(req.params.id), parseContractBody(DataMarketContracts.purchase, req.body), String(req.header('Idempotency-Key') || '')), 201))
-dataMarketRouter.get('/data-purchases', authenticate, route(req => listDataPurchases(req.user!)))
-dataMarketRouter.get('/data-entitlements', authenticate, contractRoute(DataMarketContracts.entitlements, req => listDataEntitlements(req.user!)))
+dataMarketRouter.get('/data-purchases', authenticate, contractRoute(DataMarketContracts.purchases, req => listDataPurchases(req.user!, parseContractQuery(DataMarketContracts.purchases, req.query))))
+dataMarketRouter.get('/data-entitlements', authenticate, contractRoute(DataMarketContracts.entitlements, req => listDataEntitlements(req.user!, parseContractQuery(DataMarketContracts.entitlements, req.query))))
 dataMarketRouter.get('/data-entitlements/:id', authenticate, route(req => getDataEntitlement(req.user!, req.params.id)))
 dataMarketRouter.get('/data-entitlements/:id/manifest', authenticate, contractRoute(DataMarketContracts.manifest, req => getEntitlementManifest(req.user!, req.params.id)))
 dataMarketRouter.get('/data-entitlements/:id/objects/:objectId', authenticate, asyncHandler(async (req: AuthRequest, res) => {

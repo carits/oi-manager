@@ -89,15 +89,15 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/bootstrap-current-home` | 管理员明确确认当前题目清单、节点与原因；当前认证库存核验后按题导入，前一题未结算时阻止接纳 |
 | `POST` | `/api/admin/data/judge-nodes/:judgeId/contest-eligibility` | 平台管理员确认并审计节点的比赛资格；不变更现有 Home 或比赛成绩 |
 | `GET` | `/api/judge/datasets/current` | Judge 服务密钥与节点身份鉴权，按 slots 授权及本节点 placement 返回 current 同步计划 |
-| `GET` | `/api/data-products` | 读取当前 ACTIVE 数据商品及公开质量证书，不返回隐藏证据或测试数据 |
+| `GET` | `/api/data-products` | 按题目可见范围先过滤再分页读取可售当前数据商品及公开证书；page/pageSize，标准 items 分页包，不返回隐藏证据或测试数据 |
 | `GET` | `/api/data-products/:id` | 读取指定商品证书；已停售商品仍保留历史状态但不能购买 |
 | `POST` | `/api/problems/:problemId/data-products` | 题目管理员绑定当前 slot/graph 与质量快照发布商品；服务端自动定级定价 |
 | `POST` | `/api/data-products/:id/purchase` | 以 UUID Idempotency-Key 和服务端价格购买 PERSONAL/ORGANIZATION/CONTEST 许可证 |
-| `GET` | `/api/data-purchases` | 读取本人或本人可管理范围内的购买记录 |
-| `GET` | `/api/data-entitlements` | 读取本人或本人可管理范围内的固定版本授权 |
-| `GET` | `/api/data-entitlements/:id` | 读取当前授权及固定 graph 身份；越权统一返回 404 |
-| `GET` | `/api/data-entitlements/:id/manifest` | 按 includes 返回固定购买 graph 的安全数据清单与受控对象链接 |
-| `GET` | `/api/data-entitlements/:id/objects/:objectId` | 重验授权、固定 graph 与对象归属后流式下载单个对象 |
+| `GET` | `/api/data-purchases` | 在受益范围内服务端分页读取购买记录；page/pageSize，标准 items 分页包 |
+| `GET` | `/api/data-entitlements` | 在受益范围内服务端分页读取授权；page/pageSize，标准 items 分页包，历史承诺原值保留 |
+| `GET` | `/api/data-entitlements/:id` | 读取授权及购买时的审计身份；越权统一返回 404 |
+| `GET` | `/api/data-entitlements/:id/manifest` | 按 includes 返回当前可用数据清单与受控对象链接；跨请求一致性交付另行验收，不代表历史固定副本已交付 |
+| `GET` | `/api/data-entitlements/:id/objects/:objectId` | 重验授权与对象归属后下载单个对象，不允许凭对象编号绕过授权 |
 | `POST` | `/api/test-set-quality-incidents` | 题目管理员登记质量事故；Critical 会自动停售并通知买家 |
 | `GET` | `/api/problems/:problemId/test-set-quality-incidents` | 题目管理员读取事故历史 |
 | `POST` | `/api/test-set-quality-incidents/:id/confirm` | 确认非 Critical 事故 |

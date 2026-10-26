@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import type { JwtPayload, ProblemLibraryScope } from '@oi-manager/shared'
 import { requestHasOrganizationCapability, requestOrganizationCapabilityScope } from '../authorization/capabilities'
 
@@ -30,6 +31,26 @@ export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord): 
   if (!requestHasOrganizationCapability(user, 'problem.create')) return false
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
   return scope === 'all' || (scope === 'own' && problem.ownerId === user.userId) || problem.status === 'published'
+}
+
+/** 与单项可见性保持同一规则，供数据库在计数和分页前限制范围。 */
+export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
+  const branches: Prisma.ProblemWhereInput[] = []
+  if (isPlatformManager(accountRole(user))) branches.push({ libraryScope: 'platform' })
+  else if (!isOrganizationContext(user) || requestHasOrganizationCapability(user, 'problem.create')) {
+    branches.push({ libraryScope: 'platform', status: 'published' })
+  }
+  if (isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create')) {
+    const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
+    branches.push({
+      libraryScope: 'school', organizationId: user.organizationId,
+      ...(scope === 'all' ? {} : { OR: [
+        { status: 'published' }, ...(scope === 'own' ? [{ ownerId: user.userId }] : []),
+      ] }),
+    })
+  }
+  // 空 OR 在组合查询中可能被 Prisma 省略；使用不可命中的主键集合闭合权限。
+  return branches.length ? { OR: branches } : { id: { in: [] } }
 }
 
 export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {

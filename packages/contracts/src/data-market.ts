@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DateTimeWireSchema, defineApiEndpoint } from './http'
+import { DateTimeWireSchema, defineApiEndpoint, paginatedDataSchema, PaginationQuerySchema } from './http'
 
 export const DataLicenseSchema = z.enum(['PERSONAL', 'ORGANIZATION', 'CONTEST'])
 export type DataLicense = z.infer<typeof DataLicenseSchema>
@@ -57,7 +57,7 @@ const IncidentBody = z.object({
 })
 
 export const DataMarketContracts = {
-  products: defineApiEndpoint({ key: 'data-market.products', method: 'GET', scope: 'context', query: z.object({ problemId: z.string().optional() }), data: z.array(DataProductSchema) }),
+  products: defineApiEndpoint({ key: 'data-market.products', method: 'GET', scope: 'context', query: PaginationQuerySchema.extend({ problemId: ResourceIdTextSchema.optional() }), data: paginatedDataSchema(DataProductSchema) }),
   createProduct: defineApiEndpoint({ key: 'data-market.product.create', method: 'POST', scope: 'context', data: DataProductSchema, body: z.object({
     slot: SlotSchema.default('STABLE'), qualitySnapshotId: z.string().min(1),
     updatePolicy: z.literal('CURRENT_SLOT'),
@@ -67,7 +67,8 @@ export const DataMarketContracts = {
   purchase: defineApiEndpoint({ key: 'data-market.purchase', method: 'POST', scope: 'context', data: DataPurchaseSchema, body: z.object({
     license: DataLicenseSchema, organizationId: z.string().optional(), contestId: z.number().int().positive().optional(),
   }).passthrough() }),
-  entitlements: defineApiEndpoint({ key: 'data-market.entitlements', method: 'GET', scope: 'context', data: z.array(DataEntitlementSchema) }),
+  purchases: defineApiEndpoint({ key: 'data-market.purchases', method: 'GET', scope: 'context', query: PaginationQuerySchema, data: paginatedDataSchema(DataPurchaseSchema) }),
+  entitlements: defineApiEndpoint({ key: 'data-market.entitlements', method: 'GET', scope: 'context', query: PaginationQuerySchema, data: paginatedDataSchema(DataEntitlementSchema) }),
   manifest: defineApiEndpoint({ key: 'data-market.manifest', method: 'GET', scope: 'context', data: z.record(z.string(), z.unknown()) }),
   incidents: defineApiEndpoint({ key: 'data-market.incidents', method: 'GET', scope: 'context', data: z.array(TestSetQualityIncidentSchema) }),
   createIncident: defineApiEndpoint({ key: 'data-market.incident.create', method: 'POST', scope: 'context', data: TestSetQualityIncidentSchema, body: IncidentBody }),

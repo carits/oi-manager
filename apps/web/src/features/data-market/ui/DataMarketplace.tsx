@@ -8,13 +8,16 @@ import { useAuth } from '@/features/auth'
 import { useToast } from '@/components/ui/Toast'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Pagination } from '@/components/ui/Pagination'
+import { prepareDataPurchaseAttempt, completeDataPurchaseAttempt, readDataPurchaseAttempts } from '../model/data-purchase-recovery'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { FormDialog, DetailDialog } from '@/components/ui/Dialogs'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { ProblemSlotPicker, LicenseScopePicker } from './DataMarketResourcePickers'
 import styles from './DataMarketplace.module.css'
-import { buildDataPurchasePayload, canManageDataMarketplace, dataAccessPolicyDescription, dataPurchaseAttempt, type DataLicense } from '../model/data-market'
+import { buildDataPurchasePayload, canManageDataMarketplace, dataAccessPolicyDescription, type DataLicense } from '../model/data-market'
 import { confirmQualityIncident, createDataProduct as createDataProductRequest, createQualityIncident as createQualityIncidentRequest, getEntitlementManifest, listDataEntitlements, listDataProducts, listQualityIncidents, purchaseDataProduct, resolveQualityIncident } from '../api/dataMarketApi'
 import type { DataEntitlement as Entitlement, DataProduct as Product, TestSetQualityIncident as Incident } from '@oi-manager/contracts'
 
@@ -52,7 +55,14 @@ function ManifestSummary({ value }: { value: unknown }) {
 
 export function DataMarketplace() {
   const { user } = useAuth(), toast = useToast()
-  const pendingPurchases = useRef(new Map<string, string>())
+  const loadGeneration = useRef(0)
+  const activeActor = useRef(user?.userId)
+  activeActor.current = user?.userId
+  const [productPage, setProductPage] = useState(1), [entitlementPage, setEntitlementPage] = useState(1)
+  const [productMeta, setProductMeta] = useState({ total: 0, totalPages: 0 }), [entitlementMeta, setEntitlementMeta] = useState({ total: 0, totalPages: 0 })
+  const [productError, setProductError] = useState(false), [entitlementError, setEntitlementError] = useState(false)
+  const [pendingCount, setPendingCount] = useState(0)
+  const [recoveryBlocked, setRecoveryBlocked] = useState(false)
   const [tab, setTab] = useState<'market' | 'owned' | 'manage'>('market')
   const [products, setProducts] = useState<Product[]>([]), [entitlements, setEntitlements] = useState<Entitlement[]>([])
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false)
@@ -65,38 +75,60 @@ export function DataMarketplace() {
   const [incidents, setIncidents] = useState<Incident[]>([])
   const canManage = canManageDataMarketplace(user?.accountRole, user?.organizationRole)
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current
+    const actorId = user?.userId
+    if (!actorId) return
     setLoading(true)
     try {
       const [productsResult, entitlementsResult] = await Promise.allSettled([
-        listDataProducts(),
-        listDataEntitlements(),
+        listDataProducts(productPage),
+        listDataEntitlements(entitlementPage),
       ])
-      if (productsResult.status === 'fulfilled') setProducts(productsResult.value)
-      if (entitlementsResult.status === 'fulfilled') setEntitlements(entitlementsResult.value)
+      if (generation !== loadGeneration.current || activeActor.current !== actorId) return
+      setProductError(productsResult.status === 'rejected')
+      setEntitlementError(entitlementsResult.status === 'rejected')
+      if (productsResult.status === 'fulfilled') { setProducts(productsResult.value.items); setProductMeta(productsResult.value) }
+      if (entitlementsResult.status === 'fulfilled') { setEntitlements(entitlementsResult.value.items); setEntitlementMeta(entitlementsResult.value) }
       const failures = [productsResult, entitlementsResult].filter(result => result.status === 'rejected')
       if (failures.length === 2) toast.error('数据商品和授权均加载失败，请稍后重试')
       else if (productsResult.status === 'rejected') toast.warning('数据商品加载失败，已保留你的授权列表')
       else if (entitlementsResult.status === 'rejected') toast.warning('授权列表加载失败，数据商品仍可浏览')
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current && activeActor.current === actorId) setLoading(false)
     }
-  }, [toast])
-  useEffect(() => { void load() }, [load])
+  }, [toast, productPage, entitlementPage, user?.userId])
+  useEffect(() => { void load(); return () => { loadGeneration.current++ } }, [load])
+  useEffect(() => {
+    setProducts([]); setEntitlements([]); setProductPage(1); setEntitlementPage(1); setBuying(null)
+    setPendingCount(0); setRecoveryBlocked(false)
+    if (!user?.userId) return
+    try { setPendingCount(readDataPurchaseAttempts(window.sessionStorage, user.userId).size) }
+    catch { setRecoveryBlocked(true) }
+  }, [user?.userId])
 
   const buy = async () => {
-    if (!buying || !user || busy) return
+    if (!buying || !user || busy || recoveryBlocked) return
     const payload = buildDataPurchasePayload(license, organizationId, contestId)
-    const attempt = dataPurchaseAttempt(pendingPurchases.current, user.userId, buying.id, payload, createClientUUID)
+    if (license === 'ORGANIZATION' && !/^[1-9]\d*$/.test(organizationId)) return toast.warning('请选择购买范围内的组织')
+    if (license === 'CONTEST' && (!Number.isSafeInteger(Number(contestId)) || Number(contestId) <= 0)) return toast.warning('请选择购买范围内的比赛')
+    const actorId = user.userId
+    let prepared = false
     setBusy(true)
     try {
+      const attempt = prepareDataPurchaseAttempt(window.sessionStorage, actorId, buying.id, payload, createClientUUID)
+      prepared = true
+      setPendingCount(readDataPurchaseAttempts(window.sessionStorage, actorId).size)
       const result = await purchaseDataProduct(buying.id, payload, attempt.idempotencyKey)
+      if (activeActor.current !== actorId) return
       if (!result.ok) return toast.error(result.error.userMessage)
-      pendingPurchases.current.delete(attempt.fingerprint)
+      completeDataPurchaseAttempt(window.sessionStorage, actorId, attempt)
+      setPendingCount(readDataPurchaseAttempts(window.sessionStorage, actorId).size)
       toast.success('购买成功，评测数据授权已生成')
       setBuying(null)
       await load()
     } catch (error) {
-      toast.error(publicErrorMessage(error, '购买结果暂未确认，请保留当前页面并重试'))
+      if (!prepared && activeActor.current === actorId) { setRecoveryBlocked(true); return toast.error('无法安全保存购买进度，已暂停购买。请恢复浏览器存储权限后刷新，不要清除未确认记录。') }
+      if (activeActor.current === actorId) toast.error(publicErrorMessage(error, '购买结果暂未确认。同一商品和使用范围重试将继续原购买，请勿改换范围重复购买。'))
     } finally { setBusy(false) }
   }
   const createProduct = async () => { if (!publish.problemId || !publish.slot || !publish.qualitySnapshotId) return toast.warning('请选择有可用质量证书的评测数据'); setBusy(true); const result = await createDataProductRequest(publish.problemId, { slot: publish.slot, qualitySnapshotId: publish.qualitySnapshotId, updatePolicy: 'CURRENT_SLOT', allowedLicenses: ['PERSONAL', 'ORGANIZATION', 'CONTEST'], includes: { testdata: true, checker: true } }); setBusy(false); if (!result.ok) return toast.error(result.error.userMessage); toast.success('商品已按质量证书自动定级定价'); setPublishOpen(false); await load() }
@@ -106,11 +138,16 @@ export function DataMarketplace() {
   const viewManifest = async (item: Entitlement) => { setBusy(true); try { setManifest(await getEntitlementManifest(item.id)); setManifestTitle(`${item.Purchase.Product.Problem.title} · ${dataSetLabel(item.Purchase.Product.slot)}`) } catch (error) { toast.error(publicErrorMessage(error, '读取授权清单失败')) } finally { setBusy(false) } }
 
   return <PageFrame width="workbench"><PageHeader title="题目数据市场" description="购买经质量检查的评测数据授权。" actions={<Button variant="outline" icon={<RefreshCw size={16}/>} onClick={() => void load()}>刷新</Button>}/>
-    <div className={styles.tabs}><Button variant={tab === 'market' ? 'primary' : 'ghost'} onClick={() => setTab('market')}>数据商品</Button><Button variant={tab === 'owned' ? 'primary' : 'ghost'} onClick={() => setTab('owned')}>我的授权</Button>{canManage && <Button variant={tab === 'manage' ? 'primary' : 'ghost'} onClick={() => setTab('manage')}>发布与质量事故</Button>}</div>
-    {loading ? <div className={styles.empty}>正在加载…</div> : tab === 'market' ? <div className={styles.grid}>{products.length ? products.map(product => <article className={styles.card} key={product.id}><div className={styles.badges}><Badge variant="success">{gradeLabel[product.grade] || '等级待确认'}</Badge><Badge variant="neutral">{qualityConclusion(product.QualitySnapshot.overallScore)}</Badge></div><h2>{product.Problem.title}</h2><p className={styles.muted}>{product.Problem.problemId} · 已通过平台质量检查</p><div className={styles.actions}>{product.Prices.map(price => <Button size="sm" key={price.id} onClick={() => { setBuying(product); setLicense(price.licenseType); setOrganizationId(''); setContestId('') }}>{licenseLabel[price.licenseType]} {price.amountCarits} C</Button>)}<Button size="sm" variant="outline" onClick={() => setSelected(product)}>查看质量报告</Button></div></article>) : <div className={styles.empty}>暂无可售数据商品</div>}</div>
-    : tab === 'owned' ? <div className={styles.grid}>{entitlements.length ? entitlements.map(item => <article className={styles.card} key={item.id}><Badge>{licenseTypeLabel(item.licenseType)}</Badge><h2>{item.Purchase.Product.Problem.title}</h2><div className={styles.revision}><strong>已授权 {dataSetLabel(item.Purchase.Product.slot)}</strong><p className={styles.muted}>{dataAccessPolicyDescription(item.Purchase.Product.updatePolicy)}</p><Button size="sm" variant="outline" icon={<FileKey2 size={14}/>} onClick={() => void viewManifest(item)}>授权清单与下载</Button></div></article>) : <div className={styles.empty}>尚未购买数据授权</div>}</div>
+    <Tabs label="数据市场分区" value={tab} onChange={setTab} items={[{ value: 'market', label: '数据商品' }, { value: 'owned', label: '我的授权' }, ...(canManage ? [{ value: 'manage' as const, label: '发布与质量事故' }] : [])]}/>
+    {recoveryBlocked && <p role="alert">无法读取购买进度，已暂停购买。请恢复当前页面的浏览器存储权限后刷新；不要清除尚未确认的购买记录。</p>}
+    {pendingCount > 0 && <p role="status">有购买结果尚未确认。刷新不会发起新购买；再次选择原商品和使用范围并确认，将继续原购买请求。</p>}
+    {(tab === 'market' && productError) || (tab === 'owned' && entitlementError) ? <p role="alert">列表暂时无法更新，请点击刷新重试。下方已有内容可能不是最新结果。</p> : null}
+    {loading ? <div className={styles.empty}>正在加载…</div> : tab === 'market' ? <div className={styles.grid}>{products.length ? products.map(product => <article className={styles.card} key={product.id}><div className={styles.badges}><Badge variant="success">{gradeLabel[product.grade] || '等级待确认'}</Badge><Badge variant="neutral">{qualityConclusion(product.QualitySnapshot.overallScore)}</Badge></div><h2>{product.Problem.title}</h2><p className={styles.muted}>{product.Problem.problemId} · 已通过平台质量检查</p><div className={styles.actions}>{product.Prices.map(price => <Button size="sm" key={price.id} onClick={() => { setBuying(product); setLicense(price.licenseType); setOrganizationId(''); setContestId('') }}>{licenseLabel[price.licenseType]} {price.amountCarits} C</Button>)}<Button size="sm" variant="outline" onClick={() => setSelected(product)}>查看质量报告</Button></div></article>) : !productError && <div className={styles.empty}>暂无可售数据商品</div>}</div>
+    : tab === 'owned' ? <div className={styles.grid}>{entitlements.length ? entitlements.map(item => <article className={styles.card} key={item.id}><Badge>{licenseTypeLabel(item.licenseType)}</Badge><h2>{item.Purchase.Product.Problem.title}</h2><div className={styles.revision}><strong>已授权 {dataSetLabel(item.Purchase.Product.slot)}</strong><p className={styles.muted}>{dataAccessPolicyDescription(item.Purchase.Product.updatePolicy)}</p><Button size="sm" variant="outline" icon={<FileKey2 size={14}/>} onClick={() => void viewManifest(item)}>授权清单与下载</Button></div></article>) : !entitlementError && <div className={styles.empty}>尚未购买数据授权</div>}</div>
     : <div className={styles.grid}><section className={styles.panel}><Database/><h2>发布数据商品</h2><p>直接从已完成质量检查的题目中选择。</p><Button icon={<Plus size={16}/>} onClick={() => setPublishOpen(true)}>发布商品</Button></section><section className={styles.panel}><ShieldAlert/><h2>登记质量事故</h2><Button variant="danger" onClick={() => setIncidentOpen(true)}>登记事故</Button></section><section className={`${styles.panel} ${styles.wide}`}><h2>事故状态与修复</h2><ProblemSlotPicker problemId={incidentProblemId} slot={incident.slot} onProblemChange={setIncidentProblemId} onSlotChange={slot => setIncident(value => ({ ...value, slot: slot as 'STABLE' | 'EVOLVING' }))}/><Button variant="outline" disabled={!incidentProblemId} onClick={() => void loadIncidents()}>查询事故</Button>{incidents.map(item => <div className={styles.revision} key={item.id}><Badge variant={item.severity === 'CRITICAL' ? 'error' : 'neutral'}>{incidentSeverityLabel(item.severity)}</Badge><strong>{item.type || '质量问题'}</strong><span>{incidentStatusLabel(item.status)}</span><p>{item.description}</p>{item.status === 'OPEN' && <Button size="sm" onClick={() => void incidentAction(item.id, 'confirm')}>确认事故</Button>}{item.status !== 'RESOLVED' && <div className={styles.actions}><Button size="sm" onClick={() => void incidentAction(item.id, 'resolve')}>解决事故</Button></div>}</div>)}</section></div>}
 
+    {!loading && tab === 'market' && !productError && <Pagination currentPage={productPage} pageSize={20} total={productMeta.total} totalPages={productMeta.totalPages} onPageChange={setProductPage}/>}
+    {!loading && tab === 'owned' && !entitlementError && <Pagination currentPage={entitlementPage} pageSize={20} total={entitlementMeta.total} totalPages={entitlementMeta.totalPages} onPageChange={setEntitlementPage}/>}
     <DetailDialog isOpen={Boolean(selected)} onClose={() => setSelected(null)} title="数据质量报告">{selected && <><h3>{selected.Problem.title} · {qualityConclusion(selected.QualitySnapshot.overallScore)}</h3><p>该数据已经完成正确性、覆盖和区分能力检查。</p><details><summary>查看技术证书与评分细项</summary><div className={styles.certificate}><div><strong>{selected.QualitySnapshot.overallScore}/100</strong><span>综合评分</span></div><div><strong>{selected.QualitySnapshot.correctnessScore}/30</strong><span>正确性</span></div><div><strong>{selected.QualitySnapshot.discriminationScore}/25</strong><span>区分能力</span></div><div><strong>{selected.QualitySnapshot.coverageScore}/15</strong><span>覆盖</span></div><div><strong>{confidenceLabel(selected.QualitySnapshot.confidenceLevel)}</strong><span>依据充足度</span></div></div></details></>}</DetailDialog>
     <FormDialog isOpen={Boolean(buying)} onClose={() => setBuying(null)} onSubmit={() => void buy()} title="购买当前数据授权" submitText="确认购买" loading={busy}><div className={styles.form}><p>{dataAccessPolicyDescription('CURRENT_SLOT')}</p><label>使用范围<Select value={license} onChange={e => { setLicense(e.target.value as DataLicense); setOrganizationId(''); setContestId('') }}>{buying?.Prices.map(p => <option key={p.id} value={p.licenseType}>{licenseLabel[p.licenseType]} · {p.amountCarits} C</option>)}</Select></label><LicenseScopePicker license={license} organizationId={organizationId} contestId={contestId} onOrganizationChange={setOrganizationId} onContestChange={setContestId}/></div></FormDialog>
     <FormDialog isOpen={publishOpen} onClose={() => setPublishOpen(false)} onSubmit={() => void createProduct()} title="发布质量认证数据" submitText="发布" loading={busy} size="lg"><div className={styles.form}><ProblemSlotPicker problemId={publish.problemId} slot={publish.slot} onProblemChange={id => setPublish(v => ({ ...v, problemId: id, qualitySnapshotId: '' }))} onSlotChange={slot => setPublish(v => ({ ...v, slot: slot as 'STABLE' | 'EVOLVING', qualitySnapshotId: '' }))} onQualityChange={id => setPublish(v => ({ ...v, qualitySnapshotId: id }))} requireQuality/><p>{dataAccessPolicyDescription('CURRENT_SLOT')}</p></div></FormDialog>

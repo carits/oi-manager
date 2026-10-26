@@ -250,6 +250,6 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 
 `apps/server/tests/data-market.browser.ts` 由 `vitest.market-browser.config.ts` 独立运行。必须先核对专用数据库与 schema 身份，再使用 `NEXT_DIST_DIR=.next-quality-market`、`APP_ENV=test`、`BACKEND_URL=http://127.0.0.1:3102` 构建候选 Web。运行时显式提供 `MARKET_BROWSER_DIST=.next-quality-market` 和仅供测试的 `MARKET_BROWSER_FONT`；可通过 `MARKET_BROWSER_SCREENSHOTS` 保存证据。测试字体与截图不提交、不进入生产静态资源。
 
-流程在回环 API 3102、Web 3100 使用随机临时凭据，覆盖 Chromium/Firefox 的 1440、800、390px，检查购买弹窗与页面无溢出、当前访问说明以及发布入口不再提供旧承诺选项。关键故障注入是在真实购买事务完成后丢弃响应，再次点击确认时必须使用相同幂等键；验证订单、授权和扣款各仅一次，刷新后仍可读取授权。此处验证页内请求重试，不声称刷新后待确认请求可自动恢复。
+流程在回环 API 3102、Web 3100 使用随机临时凭据，覆盖 Chromium/Firefox 的 1440、800、390px，检查购买弹窗与页面无溢出、当前访问说明以及发布入口不再提供旧承诺选项。关键故障注入是在真实购买事务完成后丢弃响应，页面刷新后不得自动重发；用户重新选择原商品和使用范围并确认时必须使用相同幂等键。验证订单、授权和扣款各仅一次，成功后清除恢复记录且刷新仍可读取授权。会话存储不可用、损坏、账号及范围隔离由纯模型测试单独覆盖，不宣称关闭标签页或跨设备自动恢复。
 
 中文字体必须成功载入后再检查布局并人工复核截图；方框文字的截图不能用作中文视觉验收。多视口双浏览器整条链只计一个集成测试，不虚报为多份测试。Server 的实际并发和迁移测试单独运行，不能由浏览器成功替代，也不能将隔离验收当作已经上线。

@@ -178,7 +178,7 @@ Organization Header 才能选择当前组织内的学生/教师 Profile；链接
 聚合展示属于跨领域组合，不应被塞入 Team Contract 伪装成团队实体字段。
 
 数据商品、授权、购买和质量事故统一由 `features/data-market` 与 `packages/contracts/src/data-market.ts`
-管理；页面不得直接拼装价格或绕过 Contract。题目、版本和比赛选择属于跨领域读取，但必须由该 Feature
+管理；页面不得直接拼装价格或绕过 Contract。列表消费标准分页包并使用共享 Pagination；不同账号或翻页后的旧响应不得覆盖当前结果。购买前先保存并回读当前标签页的账号隔离恢复记录，未知结果跨刷新复用原键，不自动重发；存储失败时禁止继续购买。失败提示不能被空列表文案替代。题目、版本和比赛选择属于跨领域读取，但必须由该 Feature
 的 API 层集中适配，UI 不直接访问通用 Client。
 
 跨端 DTO 的事实源位于 `packages/contracts`。一个 Endpoint Contract 同时声明方法、作用域、请求、查询和成功

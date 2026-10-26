@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { DataMarketContracts } from '@oi-manager/contracts'
+import { DataMarketContracts, PaginationQuerySchema } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { DataLicenseType, DataProductGrade, Prisma, type DataEntitlement, type TestSetQualityIncident } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -7,7 +7,7 @@ import { prisma } from '../../prisma'
 import { findContestForLicense, listContestIdsForLicenseScopes } from '../contest/contest-query.facade'
 import { postCaritsTransaction } from '../carits/application/carits-ledger.service'
 import { notificationService } from '../notification/notification.service'
-import { canModifyProblem, canViewProblem, isPlatformManager } from '../problem/problem.access'
+import { canModifyProblem, canViewProblem, isPlatformManager, problemViewWhere } from '../problem/problem.access'
 import { acquireTestSetReader, releaseTestSetReader } from '../problem/problem.testset-slot.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { hasOrganizationCapability, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForUser } from '../authorization/capabilities'
@@ -154,8 +154,16 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
 }
 export async function listDataProducts(user: JwtPayload, query: Record<string, unknown> = {}) {
   const problemId = query.problemId === undefined ? undefined : Number(query.problemId)
-  const rows = await prisma.dataProduct.findMany({ where: { status: 'ACTIVE', updatePolicy: 'CURRENT_SLOT', ...(problemId ? { problemId } : {}) }, orderBy: { publishedAt: 'desc' }, include: productInclude })
-  return rows.filter(row => canViewProblem(user, row.Problem)).map(productDto)
+  const { page, pageSize } = PaginationQuerySchema.parse(query)
+  const where: Prisma.DataProductWhereInput = {
+    status: 'ACTIVE', updatePolicy: 'CURRENT_SLOT', Problem: problemViewWhere(user),
+    ...(problemId ? { problemId } : {}),
+  }
+  const [rows, total] = await prisma.$transaction([
+    prisma.dataProduct.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: productInclude }),
+    prisma.dataProduct.count({ where }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+  return { items: rows.map(productDto), page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
 }
 export async function getDataProduct(user: JwtPayload, id: number) {
   const product = await includeProduct(id)
@@ -291,13 +299,23 @@ function entitlementVisibilityWhere(user: JwtPayload, scopes: { organizations: n
   ] }
 }
 const purchaseInclude = { Entitlement: true, Product: { include: productInclude } } as const
-export async function listDataPurchases(user: JwtPayload) {
-  const scopes = await accessibleScopeIds(user)
-  return (await prisma.dataPurchase.findMany({ where: entitlementVisibilityWhere(user, scopes), orderBy: { createdAt: 'desc' }, include: purchaseInclude })).map(purchaseDto)
+export async function listDataPurchases(user: JwtPayload, query: Record<string, unknown> = {}) {
+  const { page, pageSize } = PaginationQuerySchema.parse(query)
+  const where = entitlementVisibilityWhere(user, await accessibleScopeIds(user))
+  const [rows, total] = await prisma.$transaction([
+    prisma.dataPurchase.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: purchaseInclude }),
+    prisma.dataPurchase.count({ where }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+  return { items: rows.map(purchaseDto), page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
 }
-export async function listDataEntitlements(user: JwtPayload) {
-  const scopes = await accessibleScopeIds(user)
-  return (await prisma.dataEntitlement.findMany({ where: entitlementVisibilityWhere(user, scopes), orderBy: { createdAt: 'desc' }, include: { Purchase: { include: { Product: { include: productInclude } } } } })).map(entitlementDto)
+export async function listDataEntitlements(user: JwtPayload, query: Record<string, unknown> = {}) {
+  const { page, pageSize } = PaginationQuerySchema.parse(query)
+  const where = entitlementVisibilityWhere(user, await accessibleScopeIds(user))
+  const [rows, total] = await prisma.$transaction([
+    prisma.dataEntitlement.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: { Purchase: { include: { Product: { include: productInclude } } } } }),
+    prisma.dataEntitlement.count({ where }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+  return { items: rows.map(entitlementDto), page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
 }
 export async function getDataEntitlement(user: JwtPayload, id: string) {
   const [entitlement, scopes] = await Promise.all([

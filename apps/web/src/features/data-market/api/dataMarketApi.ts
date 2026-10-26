@@ -6,8 +6,8 @@ export type DataMarketSlot = { problemId: number; slot: 'STABLE' | 'EVOLVING'; g
 export type DataMarketQuality = { id: string; slot: 'STABLE' | 'EVOLVING'; graphHash: string; overallScore: number | null; qualityStatus: string; criticalIssueCount: number }
 export type DataMarketContest = { id: string | number; title?: string; name?: string; status?: string }
 
-export const listDataProducts = () => apiClient.queryContract(DataMarketContracts.products, '/api/data-products')
-export const listDataEntitlements = () => apiClient.queryContract(DataMarketContracts.entitlements, '/api/data-entitlements')
+export const listDataProducts = (page = 1) => apiClient.queryContract(DataMarketContracts.products, `/api/data-products?page=${page}&pageSize=20`)
+export const listDataEntitlements = (page = 1) => apiClient.queryContract(DataMarketContracts.entitlements, `/api/data-entitlements?page=${page}&pageSize=20`)
 export const createDataProduct = (problemId: string, body: EndpointBody<typeof DataMarketContracts.createProduct>) =>
   apiClient.mutateContract(DataMarketContracts.createProduct, `/api/problems/${encodeURIComponent(problemId)}/data-products`, body)
 export const purchaseDataProduct = (productId: string, body: EndpointBody<typeof DataMarketContracts.purchase>, idempotencyKey: string) =>

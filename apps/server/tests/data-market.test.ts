@@ -6,6 +6,8 @@ import { postCarits, postCaritsTransaction } from '../src/modules/carits/applica
 import { createAuthenticatedRequest, createTestApp } from './helpers/testRequest'
 import { createTestProblem } from './helpers/problemListHelpers'
 import { createTestUser } from './helpers/testUser'
+import { canViewProblem, problemViewWhere } from '../src/modules/problem/problem.authorization'
+import type { JwtPayload } from '@oi-manager/shared'
 import { createDataProduct } from '../src/modules/data-market/data-market.service'
 import { generateTokenFromUser } from './helpers/testToken'
 
@@ -125,8 +127,8 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     }
     const listed = await client(buyer).get('/api/data-products')
     expect(listed.status).toBe(200)
-    expect(listed.body.data).toHaveLength(1)
-    expect(listed.body.data[0].updatePolicy).toBe('CURRENT_SLOT')
+    expect(listed.body.data.items).toHaveLength(1)
+    expect(listed.body.data.items[0].updatePolicy).toBe('CURRENT_SLOT')
   })
 
   it('uses server prices and grants one current-slot entitlement idempotently', async () => {
@@ -443,4 +445,82 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect(resolved.body.data).toMatchObject({ status: 'RESOLVED', fixedByGraphHash: fixedGraphHash })
     expect(await prisma.problemTestSetSlot.count({ where: { problemId } })).toBe(1)
   })
+  it('商品先过滤权限再分页，固定时间的记录按编号稳定排序并限制批量大小', async () => {
+    const originalId = problemId
+    const publishedAt = new Date('2026-01-01T00:00:00Z')
+    const visibleIds: number[] = [Number(productId)]
+    for (let index = 0; index < 6; index++) {
+      const problem = await createTestProblem({ ownerId: manager.user.id, title: `分页题目${index}` })
+      problemId = problem.id
+      const snapshot = await createQualitySlot(`paging-${index}`)
+      const product = await prisma.dataProduct.create({ data: {
+        problemId, slot: 'STABLE', graphHash: `paging-${index}`, qualitySnapshotId: snapshot.id,
+        sellerType: 'USER', sellerUserId: manager.user.id, grade: 'VERIFIED',
+        updatePolicy: 'CURRENT_SLOT', includes: { testdata: true }, publishedAt,
+      } })
+      if (index % 3 === 0) await prisma.problem.update({ where: { id: problemId }, data: { status: 'draft' } })
+      else visibleIds.push(product.id)
+    }
+    problemId = originalId
+    const actual: string[] = []
+    for (let page = 1; page <= 3; page++) {
+      const response = await client(buyer).get(`/api/data-products?page=${page}&pageSize=2`)
+      expect(response.status).toBe(200)
+      expect(response.body.data).toMatchObject({ page, pageSize: 2, total: 5, totalPages: 3 })
+      expect(response.body.data.items.length).toBeLessThanOrEqual(2)
+      actual.push(...response.body.data.items.map((item: { id: string }) => item.id))
+    }
+    expect(actual).toEqual([String(productId), ...visibleIds.slice(1).sort((x, y) => y - x).map(String)])
+    expect(new Set(actual).size).toBe(5)
+    expect((await client(manager).get('/api/data-products?pageSize=2')).body.data.total).toBe(7)
+    expect((await client(buyer).get('/api/data-products?pageSize=101')).status).toBe(422)
+    expect((await client(buyer).get('/api/data-products?page=0')).status).toBe(422)
+    const beyond = await client(buyer).get('/api/data-products?page=99&pageSize=2')
+    expect(beyond.body.data).toMatchObject({ items: [], total: 5, totalPages: 3 })
+  })
+
+  it('购买与授权采用同一可见范围和有界契约，不泄露其他人的总数', async () => {
+    expect((await client(buyer).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', crypto.randomUUID()).send({ license: 'PERSONAL' })).status).toBe(201)
+    for (const endpoint of ['data-purchases', 'data-entitlements']) {
+      const own = await client(buyer).get(`/api/${endpoint}?page=1&pageSize=1`)
+      expect(own.status).toBe(200)
+      expect(own.body.data).toMatchObject({ page: 1, pageSize: 1, total: 1, totalPages: 1 })
+      expect(own.body.data.items).toHaveLength(1)
+      const other = await client(outsider).get(`/api/${endpoint}?pageSize=1`)
+      expect(other.status).toBe(200)
+      expect(other.body.data).toMatchObject({ items: [], total: 0, totalPages: 0 })
+      expect((await client(buyer).get(`/api/${endpoint}?pageSize=101`)).status).toBe(422)
+    }
+  })
+
+  it('数据库可见性谓词与逐题策略在账号、组织和作者范围一致', async () => {
+    const organizationId = buyer.organization!.organizationId
+    const fixtures = []
+    for (const library of ['platform', 'school'] as const) {
+      for (const status of ['published', 'draft']) {
+        for (const own of [true, false]) {
+          const problem = await createTestProblem({ ownerId: own ? buyer.user.id : manager.user.id })
+          fixtures.push(await prisma.problem.update({ where: { id: problem.id }, data: {
+            libraryScope: library, libraryKey: library === 'platform' ? 'platform' : `organization:${organizationId}`,
+            organizationId: library === 'school' ? organizationId : null, status,
+          } }))
+        }
+      }
+    }
+    const base: JwtPayload = { userId: buyer.user.id, username: buyer.user.username, accountRole: 'user' }
+    const actors: JwtPayload[] = [
+      base,
+      { ...base, accountRole: 'platform_admin' },
+      { ...base, organizationId, organizationRole: 'student', organizationCapabilities: [] },
+      { ...base, organizationId, organizationRole: 'teacher', organizationCapabilities: ['problem.create', 'problem.manage'] },
+      { ...base, organizationId, organizationRole: 'school_principal', organizationCapabilities: ['problem.create', 'problem.manage'] },
+      { ...base, organizationId: outsider.organization!.organizationId, organizationRole: 'teacher', organizationCapabilities: ['problem.create', 'problem.manage'] },
+    ]
+    for (const actor of actors) {
+      const found = await prisma.problem.findMany({ where: { AND: [{ id: { in: fixtures.map(row => row.id) } }, problemViewWhere(actor)] }, select: { id: true } })
+      expect(found.map(row => row.id).sort()).toEqual(fixtures.filter(row => canViewProblem(actor, row)).map(row => row.id).sort())
+    }
+  })
+
 })
