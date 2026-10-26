@@ -93,6 +93,15 @@ export async function reconcileSelectedCandidateWriters(limit = 100) {
     if (writer.status === 'SUCCEEDED') {
       if (await finalizeSuccessfulWriter(candidate.id, writer.id, 'auto')) completed++
     } else if (writer.status === 'FAILED' || writer.status === 'CANCELLED') {
+      if (writer.errorCode === 'TEST_SET_SLOT_FENCE_CONFLICT') {
+        // 异步队列与同步写入采用相同的过期基准处理，不能停在后台不会再选取的 writer_failed。
+        await prisma.canonicalSelectionRun.updateMany({
+          where: { problemId: String(candidate.problemId), status: 'running', selectedCandidateIds: { array_contains: candidate.id } },
+          data: { status: 'cancelled', errorCode: 'EVOLVING_FENCE_CONFLICT', finishedAt: new Date() },
+        })
+        await requeueStaleCandidate(candidate)
+        continue
+      }
       await prisma.testcaseCandidate.updateMany({
         where: { id: candidate.id, status: 'SELECTED' },
         data: {

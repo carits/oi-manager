@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
 import { finalizeHackResult, type HackJudgeResultPayload } from '../src/modules/problem/problem.hack.service'
 import { maybeAutoSelectCandidate, reconcileSelectedCandidateWriters } from '../src/modules/problem/problem.candidate-selector.service'
-import { ensureInitialTestSetSlots, processTestSetWriters } from '../src/modules/problem/problem.testset-slot.service'
+import { acquireTestSetReader, ensureInitialTestSetSlots, processTestSetWriters, releaseTestSetReader } from '../src/modules/problem/problem.testset-slot.service'
 import { loadTestGraphWorkspace, replaceTestGraph } from '../src/modules/problem/problem.test-graph.service'
 import { persistOwnedSubmissionResult } from '../src/ws/judge'
 import {
@@ -243,9 +243,7 @@ describe('concurrent Hack promotion', () => {
       id: nextFixtureId(), problemId: String(context.problem.id),
       selectorMode: 'observe', updatedBy: String(context.owner.user.id),
     } })
-    // Production intentionally permits only one judging/finalizing Hack per
-    // problem. Build the eligible pool through that real sequential boundary,
-    // then race the independent Selector workers that can finish concurrently.
+    // 同题仅允许一个运行中的 Hack，先通过正式串行终态构造候选池，再并发运行独立选择器。
     const attempts = []
     for (let index = 0; index < 10; index += 1) {
       const attempt = await createAttempt(context)
@@ -256,15 +254,36 @@ describe('concurrent Hack promotion', () => {
     const candidates = await prisma.testcaseCandidate.findMany({ where: { problemId: context.problem.id }, orderBy: { createdAt: 'asc' } })
     expect(candidates).toHaveLength(10)
     await prisma.problemCandidatePolicy.update({ where: { problemId: String(context.problem.id) }, data: { selectorMode: 'auto' } })
+    // 读者屏障使十个选择器都真实排队，确定性覆盖异步写入的成功与 fencing 失败分支。
+    const held = await acquireTestSetReader({
+      problemId: context.problem.id, slot: 'EVOLVING', ownerType: 'JUDGE_RUN', ownerId: crypto.randomUUID(),
+    })
     const selections = await Promise.allSettled(candidates.map(candidate => maybeAutoSelectCandidate(candidate.id)))
     expect(selections.filter(item => item.status === 'rejected')).toEqual([])
-    // 并发调用可能只完成写入排队，按正式后台顺序处理写入和候选对账。
-    await processTestSetWriters({ problemId: context.problem.id, slot: 'EVOLVING' })
-    await reconcileSelectedCandidateWriters()
-    for (const candidate of candidates) await maybeAutoSelectCandidate(candidate.id)
-    expect(await prisma.problemTestSetWriter.count({ where: {
-      problemId: context.problem.id, slot: 'EVOLVING', status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] },
-    } })).toBe(0)
+    expect(await prisma.testcaseCandidate.count({ where: { problemId: context.problem.id, status: 'SELECTED' } })).toBe(10)
+    await releaseTestSetReader(held.reader.id)
+    // 单次扫描不是排空承诺；按正式后台的写入→候选对账顺序推进，最多允许每个队列成员一轮。
+    let activeWriters = 0
+    for (let sweep = 0; sweep <= candidates.length; sweep += 1) {
+      await processTestSetWriters({ problemId: context.problem.id, slot: 'EVOLVING' })
+      await reconcileSelectedCandidateWriters()
+      activeWriters = await prisma.problemTestSetWriter.count({ where: {
+        problemId: context.problem.id, slot: 'EVOLVING', status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] },
+      } })
+      if (activeWriters === 0) break
+    }
+    const writers = await prisma.problemTestSetWriter.findMany({ where: {
+      problemId: context.problem.id, slot: 'EVOLVING', sourceId: { in: candidates.map(item => item.id) },
+    }, select: { status: true, errorCode: true } })
+    expect(activeWriters, JSON.stringify(writers)).toBe(0)
+    expect(writers.filter(item => item.status === 'SUCCEEDED')).toHaveLength(1)
+    expect(writers.filter(item => item.status === 'FAILED' && item.errorCode === 'TEST_SET_SLOT_FENCE_CONFLICT')).toHaveLength(9)
+    const runs = await prisma.canonicalSelectionRun.findMany({ where: { problemId: String(context.problem.id) } })
+    expect(runs.filter(item => item.status === 'promoted')).toHaveLength(1)
+    expect(runs.filter(item => item.status === 'cancelled' && item.errorCode === 'EVOLVING_FENCE_CONFLICT')).toHaveLength(9)
+    expect(await reconcileSelectedCandidateWriters()).toMatchObject({ checked: 0, completed: 0 })
+    expect(await prisma.contributionEvent.count({ where: { sourceType: 'testcase_candidate' } })).toBe(1)
+    expect(await prisma.contributionRewardDelivery.count()).toBe(1)
 
     const rows = await prisma.problemHackAttempt.findMany({ where: { problemId: context.problem.id } })
     expect(rows.filter(row => row.status === 'accepted' && row.canonicalStatus === 'promoted')).toHaveLength(1)
