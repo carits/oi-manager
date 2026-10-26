@@ -5,6 +5,14 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 BOE 聊天容量与表情选择器发布
+
+- 应用已合并推送 main，实际运行提交 `4f9a74ed30d8a0b6846051e6bb0ac5d3a7d98068`，由 `pnpm deploy:production` 发布至 BOE `http://120.48.150.34`。回执 `/var/lib/oi-manager-runtime/deployments/20261026130049.json`，目录 `/opt/oi-manager/releases/main-4f9a74ed30d8-20261026130049`，API 活动槽 3303，Web BUILD_ID `jVQCeR-wWsY6ztc99GxgL`；文档后续提交不改变应用身份。
+- 默认全站 100 MiB、每位发送者 10 MiB，只计消息正文 UTF-8 字节。超限先清个人再清全站，最旧消息清至对应上限 90%；保留会话、联系人、序号和举报证据。平台私信举报页提供容量配置、用量与清理摘要；归档 UI 已移除。表情包已通过受鉴权发布流程更新为 `Carits 小狐` v2，共 80 张，原图不改。
+- 隔离空库安装与最新备份恢复升级均通过，结构签名 `38da8ee8379f24abcbe923d6848e2647e10fc47a8cff5e8ac68288a7a89f5767` 一致。正式追加迁移 `20261026150000_chat_storage_policy` 已成功应用，只创建配置、幂等墓碑及索引，没有在迁移 SQL 删除聊天内容。部署前备份 `/data/backups/oi-manager/automatic/oi_manager_20261026_130050.dump` 与旧产物保留。
+- 32 项真实 PostgreSQL/HTTP 聊天用例分两轮覆盖通过，44 项 Web 单测、12 项隔离浏览器检查、Server/Web 类型检查、正式构建、文档和差异检查通过。桌面 1440×900、手机 390×844 的真实组件截图验证表情四列/三列、可读名称、内部滚动、无横向溢出；清理与重同步不合并过期响应、不覆盖输入草稿。
+- 发布后可信 API 运行身份与上述提交一致，Web、Worker、Executor 均 active。超级管理员真实登录后容量 API 返回默认 100/10，正文用量 0；正式管理页面桌面及手机截图清晰可见，未发现页面异常。该账号无现成聊天会话，未伪造生产发送或容量超限；表情显示与清理竞态以隔离专项结果为依据。未混入并行 F05 市场和教学改动。
+
 ## 2026-10-26 BOE 数据市场第二批自动部署
 
 - 已合并推送 main；实际运行提交 `044e44f9252335c51edd6d7337553f5227ac68f9`，由 `pnpm deploy:production` 发布至 BOE `http://120.48.150.34`。回执 `/var/lib/oi-manager-runtime/deployments/20261026113247.json`，目录 `/opt/oi-manager/releases/main-044e44f92523-20261026113247`，API 活动槽3302，Web BUILD_ID `680vtflI6wR1YVmtLIDal`。后续文档提交不改变运行应用身份。
