@@ -15,11 +15,13 @@ import {
 } from './application/chat.service'
 import { getStickerContent, listActiveStickerPacks, listStickerPacksForAdmin, publishStickerImport, retireStickerPack, stageStickerImport } from './application/chat-sticker.service'
 
+import { getChatStorageAdmin, updateChatStorageAdmin } from './application/chat-storage.service'
 export const chatRouter = Router()
 export const chatReportAdminRouter = Router()
 export const chatStickerAdminRouter = Router()
 const stickerUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024, files: 1 } })
 
+export const chatStorageAdminRouter = Router()
 function endpoint(label: string, handler: (req: AuthRequest, res: Response) => Promise<unknown>) {
   return asyncHandler(async (req: AuthRequest, res: Response) => {
     try { await handler(req, res) }
@@ -126,6 +128,13 @@ chatReportAdminRouter.post('/:id/dismiss', endpoint('驳回聊天举报失败', 
   const body = parseContractBody(ChatContracts.reviewReportAdmin, req.body)
   return sendContractData(res, ChatContracts.reviewReportAdmin, await reviewReport(req.user!.userId, Number(req.params.id), 'dismissed', body.note))
 }))
+
+chatStorageAdminRouter.use(authenticate, authorize('super_admin', 'platform_admin'))
+chatStorageAdminRouter.get('/', endpoint('获取聊天容量失败', async (_req, res) =>
+  sendContractData(res, ChatContracts.getStorageAdmin, await getChatStorageAdmin())))
+chatStorageAdminRouter.patch('/', endpoint('保存聊天容量失败', async (req, res) =>
+  sendContractData(res, ChatContracts.updateStorageAdmin, await updateChatStorageAdmin(req.user!.userId,
+    parseContractBody(ChatContracts.updateStorageAdmin, req.body)))))
 
 chatStickerAdminRouter.use(authenticate, authorize('super_admin'))
 chatStickerAdminRouter.post('/chat-sticker-imports', stickerUpload.single('archive'), endpoint('导入聊天表情包失败', async (req, res) => {

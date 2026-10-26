@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../prisma'
 import { ChatError, fail } from './chat-errors'
+import { lockChatStorage } from './chat-storage.service'
 
 export async function createReport(userId: number, body: any) {
   const messageId = Number(body.messageId)
@@ -9,6 +10,7 @@ export async function createReport(userId: number, body: any) {
   if (!Number.isSafeInteger(messageId) || !reason) fail(422, 'INVALID_CHAT_REPORT', '请选择举报原因')
   try {
     return await prisma.$transaction(async tx => {
+      await lockChatStorage(tx)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`chat-report:${userId}`}, 0))`
       if (await tx.chatReport.count({ where: { reporterUserId: userId, createdAt: { gte: new Date(Date.now() - 86400000) } } }) >= 10) fail(429, 'CHAT_REPORT_RATE_LIMITED', '举报提交过于频繁')
       const message = await tx.directMessage.findUnique({ where: { id: messageId }, include: { Conversation: true } })

@@ -7,6 +7,12 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## 聊天双重容量
+
+`ChatStoragePolicy` 仅有主键为 1 的一条配置，保存全站/发送者正文字节上限与 revision；默认 100 MiB/10 MiB，数据库约束单人不超过全站且范围为 1 KiB～1 GiB。正式迁移 `20261026150000_chat_storage_policy` 只建配置、幂等墓碑与最旧消息扫描索引，不在迁移 SQL 删除消息。删除由受控聊天服务在发送、配置变更和 Worker 维护事务内执行。`ChatMessageTombstone` 使用会话、发送者和客户端消息键的复合主键，不保存正文，防止已清理消息被重试复活。
+容量回收不删除会话/成员，不复用历史序号；举报外键置空时独立证据快照保留。配置变更和清理数量/字节复用 `PlatformAuditLog`，不把私信复制进审计。具体清理和授权规则统一见 [私信域](DIRECT_CHAT.md#双重容量上限)。
+
+
 ## 标签教学设置与依据审计
 
 标签来源枚举增加 `TEACHER_SET`，评价动作增加 `SET/REMOVED`，由正式迁移 `20261025162000_context_teaching_settings` 追加，不重写已有候选。教学设置仅属题单条目或训练阶段，审核人为空。自动标签依赖原文摘要和生成评价确认归属，失效追加评价而不删除关联；程序审核只接受待审核状态的单次条件更新，不增加测试数据副本或历史版本模型。

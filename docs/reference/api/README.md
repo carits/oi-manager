@@ -219,6 +219,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/platform/chat-reports/:id` | 填写原因并审计读取举报证据 |
 | `POST` | `/api/platform/chat-reports/:id/resolve` | 确认处理举报 |
 | `POST` | `/api/platform/chat-reports/:id/dismiss` | 驳回举报 |
+| `GET` | `/api/platform/chat-storage` | 平台管理者读取双重容量配置、全站正文用量与最近清理摘要；不返回消息正文 |
+| `PATCH` | `/api/platform/chat-storage` | 按 revision 更新全站/发送者字节上限并事务内清理最旧消息至90%，记录审计 |
 | `POST` | `/api/platform/chat-sticker-imports` | 超管上传 ZIP 并获得表情包检查报告及 reportHash |
 | `POST` | `/api/platform/chat-sticker-imports/:id/publish` | 超管按 reportHash 原子发布已检查表情包 |
 | `GET` | `/api/platform/chat-sticker-packs` | 超管查询全部表情包版本和状态 |

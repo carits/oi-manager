@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-09-06
+last_verified: 2026-10-26
 source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages, apps/server/prisma/schema.prisma
 ---
 
@@ -20,8 +20,8 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 - 会话按有序用户对唯一；消息使用会话内递增 `seq` 和发送者级 `clientMessageId` 幂等。
 - 联系申请创建/处理、移除联系人、拉黑和解除拉黑对同一有序用户对使用数据库事务 advisory lock；接受申请与拉黑并发时，拉黑完成后不得遗留 active 联系关系。
 - 无游标消息读取返回当前用户可见的最新页，`beforeSeq` 加载历史，`afterSeq` 补偿实时增量；V2 返回游标元数据，旧数组响应在蓝绿兼容期保留。
-- 会话使用 `lastActivityAt + id` opaque cursor 分页，active 与 archived 列表分离。
-- 发送事务先锁定发送者消息额度，再锁定会话和双方成员；同时写消息、摘要、接收方未读投影和 `ChatUserEvent`。事件和成员写入始终按用户 ID 排序，瞬态死锁/序列化冲突只对完整幂等事务做最多三次重试。
+- 会话使用 `lastActivityAt + id` opaque cursor 分页；普通界面固定查询 `scope=all`，不再提供归档入口，已归档历史会话仍可见。
+- 发送事务先锁定全站容量，再锁定发送者消息额度、会话和双方成员；同时写消息、摘要、接收方未读投影和 `ChatUserEvent`。事件和成员写入始终按用户 ID 排序，瞬态死锁/序列化冲突只对完整幂等事务做最多三次重试。
 - 消息、联系申请和举报的硬限流在数据库事务内按操作者串行计数，多实例和并发请求不能穿透上限。
 - `lastReadSeq` 是事实，`unreadCount` 是可修复投影；已读、清空和归档先锁定会话，与新消息按同一顺序串行。Worker 每小时执行一致性修复。
 - 每个浏览器标签页由 `ChatProvider` 维护一条 SSE；页头和消息页订阅 Provider，不重复连接。Cursor 保存于用户级 sessionStorage，事件在 100ms 窗口合并并按类型局部刷新。
@@ -36,6 +36,17 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 - 单方清空推进自己的 `clearedThroughSeq`。双方均清空且超过 30 天后，未被举报引用的消息由 Worker 清理。
 - Pending 举报持续保全证据；终态举报满一年后将证据最小化为哈希摘要并释放原消息引用，使其重新服从双方清空后的 GC 规则。
 - 未读修复、消息 GC 和证据释放使用持久 keyset cursor，正确记录也推进扫描位置，不会被前 500 条长期阻塞。
+### 双重容量上限
+
+- `ChatStoragePolicy` 是唯一配置，默认全站 100 MiB、发送者 10 MiB，1 MiB = 1048576 字节；API 单位为字节，范围 1 KiB～1 GiB，单人不得超过全站。管理界面按 MB 输入，默认 100/10，不向普通聊天用户显示管理信息。
+- 仅统计持久消息正文的 UTF-8 字节，不是 PostgreSQL 表、索引、WAL 或备份的物理硬盘配额；表情资源共享且不重复计入，举报快照继续按举报保全规则保存。
+- 超限先按发送者处理，再按全站处理，按 `createdAt,id` 从旧到新删除至对应上限的 90% 或以下。接收消息不占接收者额度；清理是双方永久删除，不是单方隐藏。联系人、会话、消息序号和清空/已读位置保留。
+- 发送与设置保存时立即检查，Worker 小时维护补偿；持有容量锁后才取会话锁，防并发穿透或相反锁序死锁。正文删除、摘要重算、未读重算、`conversation_retained` 双方刷新事件和 `chat_storage_cleaned` 审计在同一事务提交。
+- 审计仅保存配置版本、数量、释放字节及剩余字节，不复制消息正文。保存配置按 revision 乐观锁并记录操作者及前后值；降额度需要确认，失败整体回滚，过期配置不得覆盖新配置。
+- 容量删除前将会话、发送者和客户端幂等键写入 `ChatMessageTombstone`，不保留正文；旧消息重试返回 410，不重新写入或挤掉较新消息。该最小幂等元数据不计入正文额度，也不宣称整个数据库大小有固定上限。
+- 所有持久事件在分配 ID 前取得提交顺序锁，避免高编号先提交导致 SSE 游标跳过容量清理通知；先取完会话锁，再分配通知事件，不反向等待会话锁。
+- 平台私信举报页承载容量设置、全站正文用量和最近清理摘要，不展示其他用户私信；普通成员访问容量 API 返回 403。
+
 
 ## 平台表情包
 
@@ -48,12 +59,12 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 ## 产品边界
 
 - 后端维护已读位置以保证未读一致性，但不向联系人展示对方已读回执。
-- UI 提供归档、恢复、单方清空、移除联系人和拉黑；`mutedUntil` 仍是预留字段，不宣称支持静音。
+- UI 提供单方清空、移除联系人和拉黑，不再提供归档/恢复；已有归档字段和端点不在本轮做破坏性删除，普通界面查询全部本人会话。`mutedUntil` 仍是预留字段，不宣称支持静音。
 - 当前支持纯文本和平台内置表情包；用户表情上传、Unicode Emoji 选择器、附件、引用、撤回、编辑、在线状态和聊天处罚不属于本轮能力。
 
 ## 接口
 
-账号端统一使用 `/api/chat`；举报审核使用 `/api/platform/chat-reports`。消息和会话分页新客户端携带 `pagination=v2`，部署兼容期内旧调用仍返回数组。
+账号端统一使用 `/api/chat`；举报审核使用 `/api/platform/chat-reports`。容量查询和设置使用 `GET/PATCH /api/platform/chat-storage`，仅超级管理员/平台管理员可调用，PATCH 要求完整双重额度和当前 revision。消息和会话分页新客户端携带 `pagination=v2`，部署兼容期内旧调用仍返回数组。
 
 ## 验证与发布门禁
 
