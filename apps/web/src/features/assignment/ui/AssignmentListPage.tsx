@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { toLocalDateTimeInput as localInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { ArrowRight, CalendarClock, History, ListChecks, Plus, Users } from 'lucide-react'
@@ -22,10 +23,6 @@ import { type AssignmentListPayload, type AssignmentStatus, assignmentStatusMeta
 
 type Filter = 'active' | 'draft' | 'finished' | 'all'
 
-function localInput(date: Date) {
-  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return shifted.toISOString().slice(0, 16)
-}
 
 function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { open: boolean; organizationId: string; onClose: () => void; onCreated: (assignment: { id: string }) => void }) {
   const toast = useToast()
@@ -43,7 +40,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
 
   const submit = async () => {
     setSaving(true)
-    const result = await createAssignmentDraft(organizationId, { organizationId, title, description, publishAt: publishAt || null, openAt, dueAt, closeAt, latePolicy: latePolicy as 'DISALLOW' | 'ALLOW_MARK_LATE' | 'ALLOW_NO_PENALTY' | 'ALLOW_WITH_PENALTY', latePenaltyPercent: latePolicy === 'ALLOW_WITH_PENALTY' ? latePenaltyPercent : null })
+    const result = await createAssignmentDraft(organizationId, { organizationId, title, description, publishAt: publishAt ? localDateTimeToIso(publishAt) : null, openAt: localDateTimeToIso(openAt), dueAt: localDateTimeToIso(dueAt), closeAt: localDateTimeToIso(closeAt), latePolicy: latePolicy as 'DISALLOW' | 'ALLOW_MARK_LATE' | 'ALLOW_NO_PENALTY' | 'ALLOW_WITH_PENALTY', latePenaltyPercent: latePolicy === 'ALLOW_WITH_PENALTY' ? latePenaltyPercent : null })
     setSaving(false)
     if (!result.ok) return toast.error(result.error.userMessage)
     toast.success('作业已创建，请继续选择题目和学生')
@@ -55,6 +52,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
       <div className={styles.full}><FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></FormField></div>
       <FormField label="截止时间" required><Input type="datetime-local" value={dueAt} onChange={event => { setDueAt(event.target.value); if (!advancedOpen) setCloseAt(event.target.value) }} /></FormField>
       <div className={styles.full}><Button variant="secondary" onClick={() => setAdvancedOpen(value => !value)} aria-expanded={advancedOpen}>{advancedOpen ? '收起高级设置' : '展开高级设置'}</Button></div>
+      <p className={styles.full}>{localDateTimeZoneLabel()}</p>
       {advancedOpen && <>
       <div className={styles.full}><FormField label="作业说明"><Textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={10000} /></FormField></div>
       <FormField label="发布时间" hint="留空表示发布后立即可见"><Input type="datetime-local" value={publishAt} onChange={event => setPublishAt(event.target.value)} /></FormField>

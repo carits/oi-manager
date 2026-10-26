@@ -242,7 +242,6 @@ export class ApiClient {
           : body ? JSON.stringify(body) : undefined
       })
 
-      clearTimeout(timeoutId)
       const parsed = await parseApiResponse<T>(res)
       if (
         parsed.status === 401 &&
@@ -267,9 +266,8 @@ export class ApiClient {
       }
       return parsed
     } catch (error) {
-      clearTimeout(timeoutId)
-      // AbortError 需要抛出让调用方处理
-      if (error instanceof Error && error.name === 'AbortError') {
+      // 取消原因可能不是 AbortError；以组合信号保留超时与主动取消的区别。
+      if (combinedSignal.aborted || (error instanceof Error && error.name === 'AbortError')) {
         // 区分是用户主动取消还是超时
         if (timeoutController.signal.aborted && !signal?.aborted) {
           return {
@@ -294,6 +292,8 @@ export class ApiClient {
         status: 0,
         errorKind: 'network',
       }
+    } finally {
+      clearTimeout(timeoutId)
     }
   }
 

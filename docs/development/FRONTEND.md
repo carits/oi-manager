@@ -7,6 +7,8 @@ source_of_truth: apps/web/src
 
 # 前端架构
 
+API 请求超时覆盖响应头及完整正文读取，统一在 finally 清理定时器；外部取消与超时分别反馈，不因为超时自动重试写请求。详情页的局部保存错误不得替换整个编辑区或丢弃输入。
+
 ## 控件标签与静态审计
 
 公告、评论和个人 PDF 上传使用持续可见的标签；比赛记录及解题思路编辑区提供独立可访问名称。布局审计逐个检查 Input/Select/Textarea 的嵌套 label、htmlFor/id、FormField.label 与 aria 名称，不再用“同文件有一个标签”代替全部字段。隐藏文件入口不当作可见字段。报告附具体控件与行号，仅标记需核实的静态风险；父级宽度、固定定位或全局色板声明不能直接当作缺陷机械删除。回归命令：`node --test scripts/lib/ui-control-labels.test.mjs`。

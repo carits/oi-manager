@@ -8,6 +8,35 @@ afterEach(() => {
 })
 
 describe('parseApiResponse', () => {
+  it('keeps the deadline active while a response body is stalled', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) => new Response(new ReadableStream({
+      start(controller) {
+        options?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')), { once: true })
+      },
+    }), { status: 200 }))
+    const result = await apiClient.get('/slow-body', { timeout: 20 })
+    expect(result).toMatchObject({ success: false, errorKind: 'timeout' })
+  })
+
+  it('distinguishes external cancellation during body reading and never retries writes', async () => {
+    const controller = new AbortController()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) => new Response(new ReadableStream({
+      start(stream) {
+        options?.signal?.addEventListener('abort', () => stream.error(options.signal?.reason), { once: true })
+      },
+    }), { status: 200 }))
+    const pending = apiClient.mutate('/write', 'POST', { requestKey: 'unchanged' }, { signal: controller.signal, timeout: 1000 })
+    await new Promise(resolve => setTimeout(resolve, 1))
+    controller.abort(new Error('navigation'))
+    expect(await pending).toMatchObject({ ok: false, error: { kind: 'cancelled' } })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('successfully reads a complete body within its deadline', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true, data: { id: 1 } }), { status: 200 }))
+    expect(await apiClient.get('/complete-body', { timeout: 1000 })).toMatchObject({ success: true, data: { id: 1 } })
+  })
+
   it('validates successful payloads against the shared endpoint contract', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       success: true,
