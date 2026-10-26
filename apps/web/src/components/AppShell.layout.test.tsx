@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type AnchorHTMLAttributes } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,6 +18,16 @@ vi.mock('@/features/chat', () => ({ ChatButton: () => createElement('button', { 
 vi.mock('@/features/notification', () => ({ NotificationBell: () => createElement('button', { 'data-notification-trigger': true }, 'Notifications') }))
 vi.mock('@/components/navigation/UnsavedChangesProvider', () => ({ useNavigationGuard: () => ({ requestAction: () => undefined }) }))
 vi.mock('@/components/user/UserAvatar', () => ({ UserAvatar: () => null }))
+
+describe('账号菜单入口', () => {
+  it('从个人信息开始，不重复提供个人主页入口', () => {
+    const source = readFileSync(new URL('./AppShell.tsx', import.meta.url), 'utf8')
+    const items = [...source.matchAll(/role="menuitem"[^>]*>([\s\S]*?)<\/(?:Link|button)>/g)]
+    expect(items[0]?.[1]).toContain('个人信息')
+    expect(items.some(item => item[1].includes('个人主页'))).toBe(false)
+    expect(source).toContain('href={accountPaths.profile}')
+  })
+})
 
 describe('AppShell server first frame', () => {
   it.each([true, false])('serializes the resolved desktop preference (%s) without an effect correction', expanded => {
