@@ -8,7 +8,7 @@ import { findContestForLicense, listContestIdsForLicenseScopes } from '../contes
 import { postCaritsTransaction } from '../carits/application/carits-ledger.service'
 import { notificationService } from '../notification/notification.service'
 import { canModifyProblem, canViewProblem, isPlatformManager, problemViewWhere } from '../problem/problem.access'
-import { acquireTestSetReader, releaseTestSetReader } from '../problem/problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReader, releaseTestSetReader, TestSetSlotBusyError } from '../problem/problem.testset-slot.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { hasOrganizationCapability, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForUser } from '../authorization/capabilities'
 
@@ -333,45 +333,100 @@ async function requireEntitlement(user: JwtPayload, entitlementId: string) {
   if (!entitlement || !entitlementVisible(user, entitlement, scopes) || entitlement.revokedAt) policyFail(404, 'DATA_ENTITLEMENT_NOT_FOUND', '数据授权不存在')
   return { entitlement, product: entitlement.Purchase.Product }
 }
+const DELIVERY_TTL_MS = 15 * 60_000
+const DELIVERY_READ_TIMEOUT_MS = 30_000
+const DELIVERY_RETAIN_GRACE_MS = 2 * 60_000
+const DELIVERY_MAX_OBJECT_BYTES = 64 * 1024 * 1024
+const DELIVERY_MAX_CASES = 10_000
+
 export async function getEntitlementManifest(user: JwtPayload, entitlementId: string) {
   const { entitlement, product } = await requireEntitlement(user, entitlementId)
-  const held = await acquireTestSetReader({ problemId: product.problemId, slot: product.slot, ownerType: 'DATA_EXPORT', ownerId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 5 * 60_000) })
+  const includes = product.includes as Record<string, boolean>
+  if (!entitlement.downloadAllowed || !includes.testdata) policyFail(403, 'DATA_ENTITLEMENT_DOWNLOAD_FORBIDDEN', '当前授权不允许下载测试数据')
+  if (!await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: product.problemId, slot: product.slot } }, select: { problemId: true } })) {
+    policyFail(409, 'DATA_DELIVERY_NOT_READY', '当前评测数据尚未配置，请联系题目维护者')
+  }
+  const held = await acquireTestSetReader({ problemId: product.problemId, slot: product.slot, ownerType: 'DATA_EXPORT', ownerId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60_000) })
+    .catch(error => { if (error instanceof TestSetSlotBusyError) policyFail(409, 'DATA_DELIVERY_UPDATING', '评测数据正在更新，请稍后重新打开授权清单'); throw error })
   try {
-    const includes = product.includes as Record<string, boolean>
-    const [cases, groupCases, quality] = await Promise.all([
-      prisma.problemTestSetSlotCase.findMany({ where: { problemId: product.problemId, slot: product.slot }, orderBy: { orderIndex: 'asc' }, include: { InputObject: true, OutputObject: true } }),
-      prisma.problemTestSetSlotGroupCase.findMany({ where: { problemId: product.problemId, slot: product.slot }, orderBy: [{ groupId: 'asc' }, { orderIndex: 'asc' }], include: { InputObject: true, OutputObject: true, Group: { include: { Subtask: true } } } }),
-      prisma.testSetQualitySnapshot.findFirst({ where: { problemId: product.problemId, slot: product.slot, graphHash: held.slot.graphHash, qualityStatus: 'READY' }, orderBy: { createdAt: 'desc' } }),
-    ])
-    const objectRef = (object: { id: number; sha256: string; size: number }) => ({ id: object.id, sha256: object.sha256, size: object.size, downloadHref: `/api/data-entitlements/${entitlementId}/objects/${object.id}` })
-    const manifestCases = cases.length
-      ? cases.map(item => ({ orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
-      : groupCases.map(item => ({ subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
-    return {
-      manifestVersion: 2, entitlementId, licenseType: entitlement.licenseType,
-      problem: { id: product.Problem.id, problemId: product.Problem.problemId, title: product.Problem.title },
-      testSet: { slot: product.slot, graphHash: held.slot.graphHash, mode: held.slot.mode, judgeConfigHash: held.slot.judgeConfigHash, fencingToken: held.slot.fencingToken },
-      qualityCertificate: publicSnapshot(quality), includes, judgeConfig: includes.checker ? held.slot.judgeConfig : undefined,
-      cases: includes.testdata ? manifestCases : [],
-    }
+    return await prisma.$transaction(async tx => {
+      // 同一经办人限量创建窗口；对象引用必须在释放槽 Reader 前持久化。
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-delivery:${user.userId}`}, 0)) IS NULL AS locked`
+      await acquireProblemMutationLock(tx, product.problemId)
+      const now = new Date()
+      const existing = await tx.dataDeliveryWindow.findFirst({ where: { actorId: user.userId, entitlementId, expiresAt: { gt: now } }, orderBy: { createdAt: 'desc' } })
+      if (existing) {
+        const saved = DataMarketContracts.manifest.data.parse(existing.manifest)
+        if (saved.testSet.fencingToken === held.slot.fencingToken && saved.testSet.graphHash === held.slot.graphHash) return saved
+      }
+      if (await tx.dataDeliveryWindow.count({ where: { actorId: user.userId, expiresAt: { gt: now } } }) >= 10) {
+        policyFail(429, 'DATA_DELIVERY_LIMIT', '同时下载的数据批次过多，请完成已有下载或稍后重试')
+      }
+      const [cases, groupCases, quality] = await Promise.all([
+        tx.problemTestSetSlotCase.findMany({ where: { problemId: product.problemId, slot: product.slot }, orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }], take: DELIVERY_MAX_CASES + 1, include: { InputObject: true, OutputObject: true } }),
+        tx.problemTestSetSlotGroupCase.findMany({ where: { problemId: product.problemId, slot: product.slot }, orderBy: [{ groupId: 'asc' }, { orderIndex: 'asc' }, { id: 'asc' }], take: DELIVERY_MAX_CASES + 1, include: { InputObject: true, OutputObject: true, Group: { include: { Subtask: true } } } }),
+        tx.testSetQualitySnapshot.findFirst({ where: { problemId: product.problemId, slot: product.slot, graphHash: held.slot.graphHash, qualityStatus: 'READY' }, orderBy: { createdAt: 'desc' } }),
+      ])
+      const selected = held.slot.mode === 'acm' ? cases : groupCases
+      if (selected.length > DELIVERY_MAX_CASES) policyFail(422, 'DATA_DELIVERY_TOO_LARGE', '本批测试数据过多，暂不能在线下载，请联系题目维护者')
+      const objects = new Map<number, { id: number; sha256: string; size: number; storageKey: string }>()
+      for (const item of selected) for (const object of [item.InputObject, item.OutputObject]) {
+        if (object.storageKey.startsWith('judge-local/')) policyFail(503, 'DATA_DELIVERY_STORAGE_UNAVAILABLE', '当前评测存储尚不支持数据下载，请联系维护者')
+        if (!Number.isSafeInteger(object.size) || object.size < 0 || object.size > DELIVERY_MAX_OBJECT_BYTES) policyFail(422, 'DATA_DELIVERY_TOO_LARGE', '单个测试文件超过在线下载范围，请联系题目维护者')
+        objects.set(object.id, object)
+      }
+      const deliveryId = crypto.randomUUID(), expiresAt = new Date(now.getTime() + DELIVERY_TTL_MS)
+      const objectRef = (object: { id: number; sha256: string; size: number }) => ({ id: object.id, sha256: object.sha256, size: object.size, downloadHref: `/api/data-entitlements/${entitlementId}/objects/${object.id}?deliveryId=${deliveryId}` })
+      const manifestCases = held.slot.mode === 'acm'
+        ? cases.map(item => ({ orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
+        : groupCases.map(item => ({ subtaskId: item.Group.Subtask.subtaskId, groupKey: item.Group.key, orderIndex: item.orderIndex, inputName: item.inputName, outputName: item.outputName, input: objectRef(item.InputObject), output: objectRef(item.OutputObject) }))
+      const manifest = DataMarketContracts.manifest.data.parse({
+        manifestVersion: 3, deliveryId, expiresAt: expiresAt.toISOString(), entitlementId, licenseType: entitlement.licenseType,
+        problem: { id: product.Problem.id, problemId: product.Problem.problemId, title: product.Problem.title },
+        testSet: { slot: product.slot, graphHash: held.slot.graphHash, mode: held.slot.mode, judgeConfigHash: held.slot.judgeConfigHash, fencingToken: held.slot.fencingToken },
+        qualityCertificate: publicSnapshot(quality), includes, judgeConfig: includes.checker ? held.slot.judgeConfig : undefined,
+        cases: manifestCases,
+      })
+      const encoded = JSON.stringify(manifest)
+      if (Buffer.byteLength(encoded) > 8 * 1024 * 1024) policyFail(422, 'DATA_DELIVERY_TOO_LARGE', '下载清单过大，请联系题目维护者')
+      await tx.dataDeliveryWindow.create({ data: {
+        id: deliveryId, actorId: user.userId, entitlementId, expiresAt,
+        retainUntil: new Date(expiresAt.getTime() + DELIVERY_RETAIN_GRACE_MS), manifest: JSON.parse(encoded),
+        Objects: { create: [...objects.values()].map(object => ({ objectId: object.id, sha256: object.sha256, size: object.size, storageKey: object.storageKey })) },
+      } })
+      return manifest
+    }, { timeout: 30_000 })
   } finally { await releaseTestSetReader(held.reader.id) }
 }
-export async function readEntitlementObject(user: JwtPayload, entitlementId: string, objectId: number) {
+export async function readEntitlementObject(user: JwtPayload, entitlementId: string, objectId: number, deliveryId: string) {
   if (!Number.isSafeInteger(objectId) || objectId <= 0) policyFail(404, 'DATA_OBJECT_NOT_FOUND', '数据对象不存在')
   const { entitlement, product } = await requireEntitlement(user, entitlementId)
   const includes = product.includes as Record<string, boolean>
   if (!entitlement.downloadAllowed || !includes.testdata) policyFail(403, 'DATA_ENTITLEMENT_DOWNLOAD_FORBIDDEN', '当前授权不允许下载测试数据')
-  const held = await acquireTestSetReader({ problemId: product.problemId, slot: product.slot, ownerType: 'DATA_EXPORT_OBJECT', ownerId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 5 * 60_000) })
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deliveryId)) policyFail(422, 'DATA_DELIVERY_REQUIRED', '请重新打开授权清单后下载')
+  const window = await prisma.dataDeliveryWindow.findFirst({ where: { id: deliveryId, entitlementId, actorId: user.userId } })
+  if (!window) policyFail(404, 'DATA_DELIVERY_NOT_FOUND', '下载批次不存在，请重新打开授权清单')
+  if (window.expiresAt.getTime() <= Date.now()) policyFail(410, 'DATA_DELIVERY_EXPIRED', '下载批次已过期，请重新打开授权清单')
+  const object = await prisma.dataDeliveryObject.findUnique({ where: { windowId_objectId: { windowId: deliveryId, objectId } }, include: { Object: { select: { problemId: true } } } })
+  if (!object || object.Object.problemId !== product.problemId) policyFail(404, 'DATA_OBJECT_NOT_ENTITLED', '该文件不属于当前下载批次')
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const object = await prisma.testdataObject.findFirst({ where: { id: objectId, problemId: product.problemId } })
-    if (!object) policyFail(404, 'DATA_OBJECT_NOT_FOUND', '数据对象不存在')
-    const [acmUse, groupUse] = await Promise.all([
-      prisma.problemTestSetSlotCase.count({ where: { problemId: product.problemId, slot: product.slot, OR: [{ inputObjectId: objectId }, { outputObjectId: objectId }] } }),
-      prisma.problemTestSetSlotGroupCase.count({ where: { problemId: product.problemId, slot: product.slot, OR: [{ inputObjectId: objectId }, { outputObjectId: objectId }] } }),
+    const content = await Promise.race([
+      getTestdataBlobStore().get(problemBlobKey(String(product.problemId), object.storageKey), { maxBytes: object.size, signal: controller.signal }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new DataMarketError(504, 'DATA_DELIVERY_TIMEOUT', '文件读取超时，请在有效期内重试')); controller.abort() }, DELIVERY_READ_TIMEOUT_MS) }),
     ])
-    if (!acmUse && !groupUse) policyFail(404, 'DATA_OBJECT_NOT_ENTITLED', '该对象不属于当前授权数据槽')
-    return { content: await getTestdataBlobStore().get(problemBlobKey(String(product.problemId), object.storageKey)), sha256: object.sha256, fileName: `${object.id}.bin` }
-  } finally { await releaseTestSetReader(held.reader.id) }
+    if (content.length !== object.size || crypto.createHash('sha256').update(content).digest('hex') !== object.sha256) {
+      policyFail(409, 'DATA_DELIVERY_INTEGRITY_FAILED', '测试文件校验失败，请联系题目维护者，不要使用本次文件')
+    }
+    // 下载窗口不替代实时授权；读取期间撤销或移除成员也不得交付。
+    const latest = await requireEntitlement(user, entitlementId)
+    if (!latest.entitlement.downloadAllowed || !(latest.product.includes as Record<string, boolean>).testdata) policyFail(403, 'DATA_ENTITLEMENT_DOWNLOAD_FORBIDDEN', '当前授权不允许下载测试数据')
+    return { content, sha256: object.sha256, fileName: 'testdata.bin' }
+  } catch (error) {
+    if (error instanceof DataMarketError) throw error
+    policyFail(503, 'DATA_DELIVERY_STORAGE_UNAVAILABLE', '测试文件暂时无法读取，请稍后重试')
+  } finally { if (timer) clearTimeout(timer); controller.abort() }
 }
 export async function upgradeDataEntitlement(user: JwtPayload, id: string, _body: any) {
   await getDataEntitlement(user, id)

@@ -282,3 +282,7 @@ Organization 保存跨类型公共资料（包括公告）；School、Organizati
 `20261026121000_data_entitlement_beneficiary_slot` 从购买商品回填 `DataEntitlement.slot`，不新建历史测试数据或副本。迁移先锁定并核对完整购买归属、有效授权重复和范围；有异常立即回滚，不能自动删除重复权益或改写历史承诺。
 有效 PERSONAL、ORGANIZATION、CONTEST 分别使用 `(problemId, slot, beneficiary)` 部分唯一索引，谓词包含类型与 `revokedAt IS NULL`；该约束无法用普通 Prisma `@@unique` 等价表达，SQL 迁移是唯一来源。购买/商品/受益范围绑定触发器阻止新增或修改时错配，撤销字段仍可合法更新。预检 SQL 为只读汇总，空历史结果不是非空回填证明。
 当前只完成静态语法检查，未执行新迁移；正式发布仍须双路径完整结构签名、历史摘要与非空迁移拒绝/回滚验证。
+
+## 数据交付窗口
+
+DataDeliveryWindow保存经办人、授权、十五分钟有效期、带两分钟宽限的引用保留期及冻结清单；DataDeliveryObject以窗口和对象为联合主键，保存对象身份、摘要、长度及存储键的短期证据，并通过Restrict外键保护对象。窗口关联授权和用户，期满元数据清理通过窗口级联释放引用。两张表不复制文件、不作为历史TestSet版本，也不承载购买或奖励历史；生命周期及访问约束见[贡献经济](CARITS_AND_CONTRIBUTION.md#数据市场有期限一致性交付)和[文件存储](FILE_STORAGE.md#短期交付引用与有界读取)。

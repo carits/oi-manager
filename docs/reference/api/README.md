@@ -96,8 +96,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/data-purchases` | 在受益范围内服务端分页读取购买记录；page/pageSize，标准 items 分页包 |
 | `GET` | `/api/data-entitlements` | 在受益范围内服务端分页读取授权；page/pageSize，标准 items 分页包，历史承诺原值保留 |
 | `GET` | `/api/data-entitlements/:id` | 读取授权及购买时的审计身份；越权统一返回 404 |
-| `GET` | `/api/data-entitlements/:id/manifest` | 按 includes 返回当前可用数据清单与受控对象链接；跨请求一致性交付另行验收，不代表历史固定副本已交付 |
-| `GET` | `/api/data-entitlements/:id/objects/:objectId` | 重验授权与对象归属后下载单个对象，不允许凭对象编号绕过授权 |
+| `GET` | `/api/data-entitlements/:id/manifest` | 返回第三版十五分钟一致性清单和带deliveryId的对象链接；同一当前槽可复用窗口，不代表历史固定副本 |
+| `GET` | `/api/data-entitlements/:id/objects/:objectId` | 必须携带deliveryId；重验账号、实时授权、窗口及对象归属后校验摘要下载。过期410，越权404，校验失败409；不允许仅凭对象编号下载 |
 | `POST` | `/api/test-set-quality-incidents` | 题目管理员登记质量事故；Critical 会自动停售并通知买家 |
 | `GET` | `/api/problems/:problemId/test-set-quality-incidents` | 题目管理员读取事故历史 |
 | `POST` | `/api/test-set-quality-incidents/:id/confirm` | 确认非 Critical 事故 |

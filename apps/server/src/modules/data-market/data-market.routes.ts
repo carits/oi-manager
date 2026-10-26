@@ -46,7 +46,8 @@ dataMarketRouter.get('/data-entitlements/:id', authenticate, route(req => getDat
 dataMarketRouter.get('/data-entitlements/:id/manifest', authenticate, contractRoute(DataMarketContracts.manifest, req => getEntitlementManifest(req.user!, req.params.id)))
 dataMarketRouter.get('/data-entitlements/:id/objects/:objectId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
-    const object = await readEntitlementObject(req.user!, req.params.id, Number(req.params.objectId))
+    const object = await readEntitlementObject(req.user!, req.params.id, Number(req.params.objectId), parseContractQuery(DataMarketContracts.objectDownload, req.query).deliveryId)
+    res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Content-Type', 'application/octet-stream')
     res.setHeader('Content-Disposition', `attachment; filename="${object.fileName}"`)
     res.setHeader('ETag', `"${object.sha256}"`)

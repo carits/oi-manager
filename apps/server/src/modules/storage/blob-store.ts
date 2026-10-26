@@ -9,9 +9,14 @@ export interface PutBlobOptions {
   contentType?: string
 }
 
+export interface BlobReadOptions {
+  maxBytes?: number
+  signal?: AbortSignal
+}
+
 export interface BlobStore {
   put(key: string, content: BlobContent, options?: PutBlobOptions): Promise<void>
-  get(key: string): Promise<Buffer>
+  get(key: string, options?: BlobReadOptions): Promise<Buffer>
   exists(key: string): Promise<boolean>
   delete(key: string): Promise<void>
   materialize(key: string, target: string): Promise<void>
@@ -46,8 +51,8 @@ export class LocalBlobStore implements BlobStore {
     }
   }
 
-  get(key: string) {
-    return fs.promises.readFile(this.resolve(key))
+  get(key: string, options: BlobReadOptions = {}) {
+    return toBuffer(fs.createReadStream(this.resolve(key), { signal: options.signal }), options)
   }
 
   async exists(key: string) {
@@ -81,17 +86,37 @@ export class LocalBlobStore implements BlobStore {
  */
 export interface ObjectStorageAdapter {
   putObject(key: string, content: BlobContent, options?: PutBlobOptions): Promise<void>
-  getObject(key: string): Promise<Buffer | Uint8Array | Readable>
+  getObject(key: string, options?: BlobReadOptions): Promise<Buffer | Uint8Array | Readable>
   headObject(key: string): Promise<boolean>
   deleteObject(key: string): Promise<void>
 }
 
-async function toBuffer(value: Buffer | Uint8Array | Readable) {
-  if (Buffer.isBuffer(value)) return value
-  if (value instanceof Uint8Array) return Buffer.from(value)
-  const chunks: Buffer[] = []
-  for await (const chunk of value) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-  return Buffer.concat(chunks)
+async function toBuffer(value: Buffer | Uint8Array | Readable, options: BlobReadOptions = {}) {
+  const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('文件读取上限无效')
+  const check = (size: number) => {
+    if (options.signal?.aborted) throw new Error('文件读取已取消')
+    if (size > maxBytes) throw new Error('文件超过读取上限')
+  }
+  if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    check(value.byteLength)
+    return Buffer.from(value)
+  }
+  const abort = () => { value.destroy(new Error('文件读取已取消')) }
+  if (options.signal?.aborted) { value.destroy(); throw new Error('文件读取已取消') }
+  options.signal?.addEventListener('abort', abort, { once: true })
+  try {
+    const chunks: Buffer[] = []
+    let size = 0
+    for await (const chunk of value) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += bytes.length
+      check(size)
+      chunks.push(bytes)
+    }
+    check(size)
+    return Buffer.concat(chunks, size)
+  } finally { options.signal?.removeEventListener('abort', abort) }
 }
 
 abstract class RemoteBlobStore implements BlobStore {
@@ -106,8 +131,8 @@ abstract class RemoteBlobStore implements BlobStore {
     return this.adapter.putObject(this.key(key), content, options)
   }
 
-  async get(key: string) {
-    return toBuffer(await this.adapter.getObject(this.key(key)))
+  async get(key: string, options: BlobReadOptions = {}) {
+    return toBuffer(await this.adapter.getObject(this.key(key), options), options)
   }
 
   exists(key: string) {

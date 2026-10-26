@@ -49,6 +49,23 @@ export const TestSetQualityIncidentSchema = z.object({
 }).passthrough()
 export type TestSetQualityIncident = z.infer<typeof TestSetQualityIncidentSchema>
 
+const DeliveryObjectSchema = z.object({
+  id: z.number().int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/), size: z.number().int().nonnegative().max(64 * 1024 * 1024), downloadHref: z.string(),
+})
+export const DataDeliveryManifestSchema = z.object({
+  manifestVersion: z.literal(3), deliveryId: z.uuid(), expiresAt: DateTimeWireSchema, entitlementId: z.string(), licenseType: DataLicenseSchema,
+  problem: z.object({ id: z.number().int().positive(), problemId: z.string(), title: z.string() }),
+  testSet: z.object({ slot: SlotSchema, graphHash: z.string(), mode: z.string(), judgeConfigHash: z.string(), fencingToken: z.number().int() }),
+  qualityCertificate: QualityCertificateSchema.optional(),
+  includes: z.object({ testdata: z.boolean(), checker: z.boolean() }),
+  judgeConfig: z.string().optional(),
+  cases: z.array(z.object({
+    orderIndex: z.number().int(), inputName: z.string(), outputName: z.string(),
+    subtaskId: z.number().int().optional(), groupKey: z.string().optional(),
+    input: DeliveryObjectSchema, output: DeliveryObjectSchema,
+  })).max(10_000),
+})
+
 const EmptyBody = z.object({}).default({})
 const IncidentBody = z.object({
   problemId: z.string().min(1), slot: SlotSchema.default('STABLE'), severity: z.enum(['INFO', 'MINOR', 'MAJOR', 'CRITICAL']),
@@ -69,7 +86,8 @@ export const DataMarketContracts = {
   }).passthrough() }),
   purchases: defineApiEndpoint({ key: 'data-market.purchases', method: 'GET', scope: 'context', query: PaginationQuerySchema, data: paginatedDataSchema(DataPurchaseSchema) }),
   entitlements: defineApiEndpoint({ key: 'data-market.entitlements', method: 'GET', scope: 'context', query: PaginationQuerySchema, data: paginatedDataSchema(DataEntitlementSchema) }),
-  manifest: defineApiEndpoint({ key: 'data-market.manifest', method: 'GET', scope: 'context', data: z.record(z.string(), z.unknown()) }),
+  manifest: defineApiEndpoint({ key: 'data-market.manifest', method: 'GET', scope: 'context', data: DataDeliveryManifestSchema }),
+  objectDownload: defineApiEndpoint({ key: 'data-market.object-download', method: 'GET', scope: 'context', query: z.object({ deliveryId: z.uuid() }), data: z.unknown() }),
   incidents: defineApiEndpoint({ key: 'data-market.incidents', method: 'GET', scope: 'context', data: z.array(TestSetQualityIncidentSchema) }),
   createIncident: defineApiEndpoint({ key: 'data-market.incident.create', method: 'POST', scope: 'context', data: TestSetQualityIncidentSchema, body: IncidentBody }),
   confirmIncident: defineApiEndpoint({ key: 'data-market.incident.confirm', method: 'POST', scope: 'context', data: TestSetQualityIncidentSchema, body: EmptyBody }),

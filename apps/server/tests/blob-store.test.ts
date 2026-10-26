@@ -37,4 +37,17 @@ describe('LocalBlobStore', () => {
     await expect(store.put('/absolute', 'x')).rejects.toThrow(/Invalid blob key/)
     await expect(store.put('a\\..\\outside', 'x')).rejects.toThrow(/Invalid blob key/)
   })
+  it('有界读取超出上限立即拒绝，取消信号不会返回部分文件', async () => {
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'oi-blob-'))
+    roots.push(root)
+    const store = new LocalBlobStore(root)
+    await store.put('bounded', Buffer.alloc(256_000, 42))
+    await expect(store.get('bounded', { maxBytes: 1024 })).rejects.toThrow('文件超过读取上限')
+    expect((await store.get('bounded', { maxBytes: 256_000 })).length).toBe(256_000)
+    const controller = new AbortController()
+    controller.abort()
+    await expect(store.get('bounded', { signal: controller.signal })).rejects.toThrow()
+    expect(await store.exists('bounded')).toBe(true)
+  })
+
 })

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { DataMarketContracts } from '@oi-manager/contracts'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../src/prisma'
 import { postCarits, postCaritsTransaction } from '../src/modules/carits/application/carits-ledger.service'
 import { createAuthenticatedRequest, createTestApp } from './helpers/testRequest'
@@ -9,6 +9,9 @@ import { createTestUser } from './helpers/testUser'
 import { canViewProblem, problemViewWhere } from '../src/modules/problem/problem.authorization'
 import type { JwtPayload } from '@oi-manager/shared'
 import { createDataProduct } from '../src/modules/data-market/data-market.service'
+import { ingestTestdataObject, replaceTestSetSlot } from '../src/modules/problem/problem.testset-slot.service'
+import { getTestdataBlobStore, problemBlobKey } from '../src/modules/storage/blob-store'
+import { collectOrphanTestdataObjects } from '../src/lib/testdata-object-gc'
 import { generateTokenFromUser } from './helpers/testToken'
 
 const app = createTestApp()
@@ -521,6 +524,129 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       const found = await prisma.problem.findMany({ where: { AND: [{ id: { in: fixtures.map(row => row.id) } }, problemViewWhere(actor)] }, select: { id: true } })
       expect(found.map(row => row.id).sort()).toEqual(fixtures.filter(row => canViewProblem(actor, row)).map(row => row.id).sort())
     }
+  })
+
+  async function buyForDelivery() {
+    const purchased = await client(buyer).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', crypto.randomUUID()).send({ license: 'PERSONAL' })
+    expect(purchased.status).toBe(201)
+    return purchased.body.data.Entitlement.id as string
+  }
+  async function deliveryCase(input: string, output: string) {
+    const i = await ingestTestdataObject(problemId, Buffer.from(input))
+    const o = await ingestTestdataObject(problemId, Buffer.from(output))
+    return { inputName: '1.in', outputName: '1.out', inputObjectId: i.id, outputObjectId: o.id, source: 'official' }
+  }
+  async function publishDeliveryCase(item: Awaited<ReturnType<typeof deliveryCase>>) {
+    const writer = await replaceTestSetSlot({
+      problemId, slot: 'STABLE', source: 'admin_edit', requestedBy: String(manager.user.id),
+      baseConfigText: 'mode: acm', spec: { mode: 'acm', cases: [item] },
+    })
+    expect(writer.status).toBe('SUCCEEDED')
+  }
+
+  it('下载清单在槽更新后仍交付原文件，期间无长 Reader 且回收器保护引用', async () => {
+    const entitlementId = await buyForDelivery()
+    await prisma.problemTestSetSlot.update({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, data: { writerGateClosed: true } })
+    const busy = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(busy.status).toBe(409)
+    expect(busy.body.code).toBe('DATA_DELIVERY_UPDATING')
+    await prisma.problemTestSetSlot.update({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, data: { writerGateClosed: false } })
+    const first = await deliveryCase('1 2\n', '3\n')
+    await publishDeliveryCase(first)
+    const manifest = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(manifest.status).toBe(200)
+    const frozen = manifest.body.data
+    expect(frozen.manifestVersion).toBe(3)
+    expect(frozen.cases).toHaveLength(1)
+    expect(frozen.cases[0].input.downloadHref).toContain(frozen.deliveryId)
+    expect(await prisma.problemTestSetReader.count({ where: { problemId, status: 'ACTIVE' } })).toBe(0)
+    // 同一批次重复打开不会无界增加窗口。
+    expect((await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)).body.data.deliveryId).toBe(frozen.deliveryId)
+    const second = await deliveryCase('7 8\n', '15\n')
+    await publishDeliveryCase(second)
+    await collectOrphanTestdataObjects({ olderThanMs: 0 })
+    expect(await prisma.testdataObject.findUnique({ where: { id: first.inputObjectId } })).not.toBeNull()
+    const downloaded = await client(buyer).get(frozen.cases[0].input.downloadHref)
+    expect(downloaded.status).toBe(200)
+    expect(Buffer.from(downloaded.body).toString()).toBe('1 2\n')
+    expect(downloaded.headers['cache-control']).toBe('private, no-store')
+    const fresh = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(fresh.status).toBe(200)
+    expect(fresh.body.data.deliveryId).not.toBe(frozen.deliveryId)
+    expect(fresh.body.data.cases[0].input.id).toBe(second.inputObjectId)
+    expect((await client(buyer).get(`/api/data-entitlements/${entitlementId}/objects/${second.inputObjectId}?deliveryId=${frozen.deliveryId}`)).status).toBe(404)
+    await prisma.dataDeliveryWindow.update({ where: { id: frozen.deliveryId }, data: { expiresAt: new Date(Date.now() - 180_000), retainUntil: new Date(Date.now() - 60_000) } })
+    expect((await client(buyer).get(frozen.cases[0].input.downloadHref)).status).toBe(410)
+    await collectOrphanTestdataObjects({ olderThanMs: 0 })
+    expect(await prisma.testdataObject.findUnique({ where: { id: first.inputObjectId } })).toBeNull()
+    expect(await prisma.testdataObject.findUnique({ where: { id: second.inputObjectId } })).not.toBeNull()
+  })
+
+  it('短期窗口不绕过实时授权、账号范围和文件完整性检查', async () => {
+    const entitlementId = await buyForDelivery()
+    await publishDeliveryCase(await deliveryCase('a\n', 'b\n'))
+    const manifest = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(manifest.status).toBe(200)
+    const href = manifest.body.data.cases[0].input.downloadHref
+    expect((await client(outsider).get(href)).status).toBe(404)
+    expect((await client(buyer).get(href.split('?')[0])).status).toBe(422)
+    const object = await prisma.testdataObject.findUniqueOrThrow({ where: { id: manifest.body.data.cases[0].input.id } })
+    const store = getTestdataBlobStore()
+    const original = await store.get(problemBlobKey(String(problemId), object.storageKey))
+    const corrupt = vi.spyOn(store, 'get').mockResolvedValueOnce(Buffer.from('damaged'))
+    try {
+      const result = await client(buyer).get(href)
+      expect(result.status).toBe(409)
+      expect(result.body.code).toBe('DATA_DELIVERY_INTEGRITY_FAILED')
+      expect(JSON.stringify(result.body)).not.toContain(object.storageKey)
+    } finally { corrupt.mockRestore() }
+    const missing = vi.spyOn(store, 'get').mockRejectedValueOnce(new Error('private-internal-path'))
+    try {
+      const result = await client(buyer).get(href)
+      expect(result.status).toBe(503)
+      expect(result.body.code).toBe('DATA_DELIVERY_STORAGE_UNAVAILABLE')
+      expect(JSON.stringify(result.body)).not.toContain('private-internal-path')
+    } finally { missing.mockRestore() }
+    expect((await client(buyer).get(href)).status).toBe(200)
+    expect(original.toString()).toBe('a\n')
+    await prisma.dataEntitlement.update({ where: { id: entitlementId }, data: { revokedAt: new Date() } })
+    expect((await client(buyer).get(href)).status).toBe(404)
+    expect(await prisma.dataDeliveryObject.count({ where: { windowId: manifest.body.data.deliveryId } })).toBe(2)
+  })
+
+  it('读取期间撤权拒绝交付，并拒绝超限批次而不残留 Reader', async () => {
+    const entitlementId = await buyForDelivery()
+    await publishDeliveryCase(await deliveryCase('c\n', 'd\n'))
+    const manifest = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(manifest.status).toBe(200)
+    const href = manifest.body.data.cases[0].input.downloadHref
+    const store = getTestdataBlobStore(), get = store.get.bind(store)
+    const duringRead = vi.spyOn(store, 'get').mockImplementationOnce(async key => {
+      const bytes = await get(key)
+      await prisma.dataEntitlement.update({ where: { id: entitlementId }, data: { revokedAt: new Date() } })
+      return bytes
+    })
+    try { expect((await client(buyer).get(href)).status).toBe(404) } finally { duringRead.mockRestore() }
+    await prisma.dataEntitlement.update({ where: { id: entitlementId }, data: { revokedAt: null } })
+    const disabled = vi.spyOn(store, 'get').mockImplementationOnce(async key => {
+      const bytes = await get(key)
+      await prisma.dataEntitlement.update({ where: { id: entitlementId }, data: { downloadAllowed: false } })
+      return bytes
+    })
+    try { expect((await client(buyer).get(href)).status).toBe(403) } finally { disabled.mockRestore() }
+    await prisma.dataEntitlement.update({ where: { id: entitlementId }, data: { downloadAllowed: true } })
+    const window = await prisma.dataDeliveryWindow.findUniqueOrThrow({ where: { id: manifest.body.data.deliveryId } })
+    for (let i = 0; i < 9; i++) await prisma.dataDeliveryWindow.create({ data: {
+      id: crypto.randomUUID(), actorId: buyer.user.id, entitlementId,
+      expiresAt: window.expiresAt, retainUntil: window.retainUntil, manifest: window.manifest!,
+    } })
+    await publishDeliveryCase(await deliveryCase('e\n', 'f\n'))
+    const limited = await client(buyer).get(`/api/data-entitlements/${entitlementId}/manifest`)
+    expect(limited.status).toBe(429)
+    expect(limited.body.code).toBe('DATA_DELIVERY_LIMIT')
+    expect(await prisma.dataDeliveryWindow.count({ where: { actorId: buyer.user.id } })).toBe(10)
+    expect(await prisma.problemTestSetReader.count({ where: { problemId, status: 'ACTIVE' } })).toBe(0)
   })
 
 })

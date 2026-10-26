@@ -45,6 +45,7 @@ function ManifestSummary({ value }: { value: unknown }) {
       <div><dt>评测数据</dt><dd>{dataSetLabel(String(testSet.slot || ''))}</dd></div>
       <div><dt>内容</dt><dd>{includes.testdata ? `${cases.length} 组测试数据` : '不含测试数据'}{includes.checker ? ' · 包含答案校验配置' : ''}</dd></div>
     </dl>
+    <p className={styles.muted}>本次下载批次保留十五分钟，文件来自同一批数据；过期请重新打开授权清单。授权撤销后立即停止新下载。</p>
     {cases.length > 0 && <details><summary>下载测试数据（{cases.length}）</summary>{cases.map((item, index) => {
       const input = item.input && typeof item.input === 'object' ? item.input as Record<string, unknown> : {}
       const output = item.output && typeof item.output === 'object' ? item.output as Record<string, unknown> : {}

@@ -205,3 +205,9 @@ Web 的 `contribution-contract.test.ts` 使用同源运行时契约验证数字�
 `judge-replica-writer.integration.test.ts` 与 `judge-writer-pg-crash.integration.test.ts` 使用通用双重身份守卫和统一清理入口，文件位于工作树按测试库/schema 隔离的目录；不复用退役专用库，不在用例中另建 TRUNCATE，也不递归删除统一根目录。专项副本配置 `vitest.replica-writer.integration.config.ts` 复用默认 setup，仍必须同时声明显式连接和独立身份。迁移校验按冻结 Baseline 与后续正式 SQL 逐项核对，不更新历史校验和或固定为旧演练库的总摘要。
 
 Writer 崩溃子进程同样在连接前与连接后核对目标、实际账号和 schema，检查测试目录真实路径及符号链接，Linux 限制保留。六个 SIGKILL 时点、真实事务/rename/flock、并发恢复器、活租约、掉线补偿与未知 APPLYING 的原断言全部保留。副本报告携带完整题目与槽上下文，避免在归属校验提前失败冒充就绪完整性检查；错误节点、过期心跳、会话和原 attempt 不重复断言不得删除。这类本机控制面与恢复测试不能冒充跨机传输、真实沙箱或生产严格准入验收。
+
+## 数据市场交付一致性回归
+
+data-market.test.ts使用经过身份核对的隔离库，构造非空对象并通过正式槽Writer切换数据；验证旧清单在有效期内交付原字节、没有长期Reader、GC不删除有交付引用的对象、过期后拒绝及清理、未授权/撤权/读取中撤权、完整性错误、存储失败和窗口上限。blob-store.test.ts覆盖读取上限、取消及不返回部分文件。以上是验收用例定义，不代表每次分支已运行通过；实际结果记录在固定执行记录。
+
+浏览器专项复用真实认证、购买响应丢失和跨刷新原键恢复闭环，在Chromium/Firefox三种视口打开非空清单并实际下载校验原始字节。新迁移仍必须执行官方空库及最新生产备份恢复升级的完整结构签名对照，不用测试库migrate成功替代。

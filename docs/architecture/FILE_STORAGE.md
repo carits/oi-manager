@@ -104,3 +104,11 @@ Candidate、程序源码、Kill vector 和 Feature fingerprint 使用全局 `Blo
   迁入私有目录；必须先执行 `--dry-run`并备份数据库和存储根目录。
 - 删除或替换个人 PDF 会软删除原文件；已经复制到活动快照的文件继续保留。删除活动时，
   其 `training_content` 快照文件进入现有软删除流程。
+
+## 短期交付引用与有界读取
+
+数据市场通过DataDeliveryWindow/DataDeliveryObject保存短期清单和对象引用，不复制测试数据字节。引用在当前槽Reader释放前写入；槽切换后原对象仍因交付引用受到保护。对象GC的零引用条件包括SlotCaseInputs、SlotCaseOutputs、SlotGroupInputs、SlotGroupOutputs、CandidateInputs、CandidateOutputs和DeliveryObjects；查询用Prisma生成类型约束，防止旧关系名在展开对象中漏过编译检查而运行失败。
+
+GC每轮最多清理五百个retainUntil已到期的窗口，连带释放交付引用；尚有引用的对象不参与删除。十五分钟窗口另加两分钟留存宽限，覆盖最多三十秒的在途读取，不为下载长期占用槽Reader。该清理仅面向临时交付元数据，不清除授权、购买与审计。
+
+BlobStore.get支持可选maxBytes及AbortSignal；本地使用分块读取，超限或取消立即拒绝并关闭读取，不返回部分文件。远端适配器应传递相同选项；缓冲区和流均在组装前校验上限。业务下载还必须核对完整长度及内容摘要，并以实时业务权限控制返回；对象引用本身不授予访问权限。

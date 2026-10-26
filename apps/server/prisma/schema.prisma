@@ -2243,6 +2243,7 @@ model DataEntitlement {
   Purchase            DataPurchase    @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
   Problem             Problem         @relation(fields: [problemId], references: [id], onDelete: Restrict)
   BuyerUser           User            @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  DeliveryWindows     DataDeliveryWindow[]
   BuyerOrganization   Organization?   @relation(fields: [buyerOrganizationId], references: [id], onDelete: Restrict)
   Contest             Contest?        @relation(fields: [contestId], references: [id], onDelete: Restrict)
 
@@ -2252,6 +2253,36 @@ model DataEntitlement {
   @@index([contestId, revokedAt])
 }
 
+
+// 有期限的交付元数据，不是可恢复的历史测试数据版本。
+model DataDeliveryWindow {
+  id            String   @id
+  entitlementId String
+  actorId       Int
+  expiresAt     DateTime
+  retainUntil   DateTime
+  manifest      Json
+  createdAt     DateTime @default(now())
+  Entitlement   DataEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  Actor         User @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  Objects       DataDeliveryObject[]
+
+  @@index([actorId, expiresAt])
+  @@index([retainUntil])
+}
+
+model DataDeliveryObject {
+  windowId   String
+  objectId   Int
+  sha256     String
+  size       Int
+  storageKey String
+  Window     DataDeliveryWindow @relation(fields: [windowId], references: [id], onDelete: Cascade)
+  Object     TestdataObject @relation(fields: [objectId], references: [id], onDelete: Restrict)
+
+  @@id([windowId, objectId])
+  @@index([objectId])
+}
 model TestSetQualityIncident {
   id                 Int                            @id @default(autoincrement())
   problemId          Int
@@ -4007,6 +4038,7 @@ model TestdataObject {
   SlotGroupOutputs ProblemTestSetSlotGroupCase[] @relation("SlotGroupCaseOutputObject")
   CandidateInputs  TestcaseCandidate[]           @relation("CandidateInputObject")
   CandidateOutputs TestcaseCandidate[]           @relation("CandidateOutputObject")
+  DeliveryObjects  DataDeliveryObject[]
 
   @@unique([problemId, sha256])
   @@index([problemId])
@@ -5211,6 +5243,7 @@ model User {
   CreatedDataProducts                      DataProduct[]                     @relation("DataProductSellerUser")
   DataPurchases                            DataPurchase[]
   DataEntitlements                         DataEntitlement[]
+  DataDeliveryWindows                      DataDeliveryWindow[]
   DiscoveredQualityIncidents               TestSetQualityIncident[]          @relation("QualityIncidentDiscoverer")
   ConfirmedQualityIncidents                TestSetQualityIncident[]          @relation("QualityIncidentConfirmer")
   ResolvedQualityIncidents                 TestSetQualityIncident[]          @relation("QualityIncidentResolver")

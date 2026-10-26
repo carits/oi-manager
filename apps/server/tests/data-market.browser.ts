@@ -9,6 +9,7 @@ import { prisma } from '../src/prisma'
 import { createTestApp } from './helpers/testRequest'
 import { createTestUser } from './helpers/testUser'
 import { createTestProblem } from './helpers/problemListHelpers'
+import { ingestTestdataObject } from '../src/modules/problem/problem.testset-slot.service'
 import { createDataProduct } from '../src/modules/data-market/data-market.service'
 import { postCarits } from '../src/modules/carits/application/carits-ledger.service'
 
@@ -24,6 +25,12 @@ describe('数据市场隔离浏览器闭环', () => {
       problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'market-browser',
       judgeConfig: 'mode: acm', judgeConfigHash, graphHash,
       materializedPath: path.join(process.env.TESTDATA_DIR!, 'market-browser'),
+    } })
+    const input = await ingestTestdataObject(problem.id, Buffer.from('1 2\n'))
+    const output = await ingestTestdataObject(problem.id, Buffer.from('3\n'))
+    await prisma.problemTestSetSlotCase.create({ data: {
+      id: randomUUID(), problemId: problem.id, slot: 'STABLE', orderIndex: 0,
+      inputObjectId: input.id, outputObjectId: output.id, inputName: '1.in', outputName: '1.out',
     } })
     const corpus = await prisma.wrongCorpusRevision.create({ data: {
       problemId: String(problem.id), revisionNumber: 1, status: 'active',
@@ -140,6 +147,20 @@ describe('数据市场隔离浏览器闭环', () => {
           if (process.env.MARKET_BROWSER_SCREENSHOTS) {
             mkdirSync(process.env.MARKET_BROWSER_SCREENSHOTS, { recursive: true })
             await page.screenshot({ path: path.join(process.env.MARKET_BROWSER_SCREENSHOTS, name + '-market-owned-390.png'), fullPage: true })
+          }
+          for (const width of [1440, 800, 390]) {
+            await page.setViewportSize({ width, height: 900 })
+            await page.getByRole('button', { name: '授权清单与下载', exact: true }).click()
+            const delivery = page.getByRole('dialog')
+            await browserExpect(delivery.getByText(/本次下载批次保留十五分钟/)).toBeVisible()
+            await delivery.locator('summary').click()
+            const [download] = await Promise.all([
+              page.waitForEvent('download'), delivery.getByRole('link', { name: '1.in', exact: true }).click(),
+            ])
+            expect(readFileSync((await download.path())!, 'utf8')).toBe('1 2\n')
+            expect(await delivery.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false)
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            await page.keyboard.press('Escape')
           }
           await context.request.post('/api/auth/logout')
           expect((await context.request.post('/api/auth/login', { data: { username: manager.user.username, password } })).status()).toBe(200)

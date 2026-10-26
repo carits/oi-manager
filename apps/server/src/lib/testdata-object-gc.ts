@@ -1,20 +1,28 @@
 import fs from 'fs'
 import path from 'path'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../prisma'
 import { acquireProblemMutationLock } from '../modules/problem/problem.testset-slot.service'
 
 const TESTDATA_ROOT = path.resolve(process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata'))
 
 const unreferenced = {
-  AcmInputs: { none: {} },
-  AcmOutputs: { none: {} },
-  GroupInputs: { none: {} },
-  GroupOutputs: { none: {} },
+  SlotCaseInputs: { none: {} },
+  SlotCaseOutputs: { none: {} },
+  SlotGroupInputs: { none: {} },
+  SlotGroupOutputs: { none: {} },
   CandidateInputs: { none: {} },
   CandidateOutputs: { none: {} },
-}
+  DeliveryObjects: { none: {} },
+} satisfies Prisma.TestdataObjectWhereInput
 
 export async function collectOrphanTestdataObjects(options: { olderThanMs?: number; limit?: number } = {}) {
+  // 只清理过期交付元数据。额外保留两分钟，覆盖最多三十秒的在途读取。
+  const expired = await prisma.dataDeliveryWindow.findMany({
+    where: { retainUntil: { lte: new Date() } }, orderBy: [{ retainUntil: 'asc' }, { id: 'asc' }],
+    take: 500, select: { id: true },
+  })
+  if (expired.length) await prisma.dataDeliveryWindow.deleteMany({ where: { id: { in: expired.map(item => item.id) }, retainUntil: { lte: new Date() } } })
   const olderThanMs = options.olderThanMs ?? 24 * 60 * 60 * 1000
   const limit = Math.min(Math.max(options.limit ?? 500, 1), 2_000)
   const candidates = await prisma.testdataObject.findMany({

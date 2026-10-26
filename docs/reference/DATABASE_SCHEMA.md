@@ -19,6 +19,8 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 | 模型 | 说明 |
 |---|---|
+| `DataDeliveryWindow` | 有期限的授权交付清单；十五分钟下载窗口及两分钟在途读取宽限，不是历史测试数据副本 |
+| `DataDeliveryObject` | 窗口与不可变对象的联合引用及摘要、长度证据，期满释放，阻止在用对象被GC |
 | `ProblemContributorGrant` | 题目范围贡献授权、预设和到期撤销状态 |
 | `ProblemContributorGrantAuditLog` | 贡献授权创建、变更和撤销的不可变审计 |
 | `ProblemJudgeProgramReview` | 程序版本独立审核、决定和意见 |
