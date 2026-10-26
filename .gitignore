@@ -4,6 +4,7 @@ node_modules
 .next
 .next-dev
 .next-e2e
+apps/web/.next-quality-market/
 dist
 build
 *.tsbuildinfo

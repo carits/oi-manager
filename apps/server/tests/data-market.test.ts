@@ -2,10 +2,11 @@ import crypto from 'node:crypto'
 import { DataMarketContracts } from '@oi-manager/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
-import { postCarits } from '../src/modules/carits/application/carits-ledger.service'
+import { postCarits, postCaritsTransaction } from '../src/modules/carits/application/carits-ledger.service'
 import { createAuthenticatedRequest, createTestApp } from './helpers/testRequest'
 import { createTestProblem } from './helpers/problemListHelpers'
 import { createTestUser } from './helpers/testUser'
+import { createDataProduct } from '../src/modules/data-market/data-market.service'
 import { generateTokenFromUser } from './helpers/testToken'
 
 const app = createTestApp()
@@ -22,12 +23,12 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
   const client = (user: Awaited<ReturnType<typeof createTestUser>>) =>
     createAuthenticatedRequest(app, generateTokenFromUser({ ...user.user, workspaceMode: 'personal' }))
 
-  async function createQualitySlot(nextGraphHash: string, competition = false) {
+  async function createQualitySlot(nextGraphHash: string, competition = false, slot: 'STABLE' | 'EVOLVING' = 'STABLE') {
     const judgeConfigHash = `judge-${nextGraphHash}`
     await prisma.problemTestSetSlot.upsert({
-      where: { problemId_slot: { problemId, slot: 'STABLE' } },
+      where: { problemId_slot: { problemId, slot } },
       create: {
-        problemId, slot: 'STABLE', mode: 'acm', source: 'market-test',
+        problemId, slot, mode: 'acm', source: 'market-test',
         judgeConfig: 'mode: acm', judgeConfigHash, graphHash: nextGraphHash,
         materializedPath: `/market/${nextGraphHash}`,
       },
@@ -38,12 +39,12 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       },
     })
     const corpus = await prisma.wrongCorpusRevision.create({ data: {
-      problemId: String(problemId), revisionNumber: competition ? 2 : 1, status: 'active',
+      problemId: String(problemId), revisionNumber: await prisma.wrongCorpusRevision.count({ where: { problemId: String(problemId) } }) + 1, status: 'active',
       sampleCount: 20, clusterCount: 8, evaluationCount: 5, holdoutCount: 3,
       corpusHash: `corpus-${nextGraphHash}`, createdBy: String(manager.user.id),
     } })
     const job = await prisma.qualityEvaluationJob.create({ data: {
-      problemId, slot: 'STABLE', graphHash: nextGraphHash,
+      problemId, slot, graphHash: nextGraphHash,
       corpusRevisionId: corpus.id, qualityRuleVersion: 'QUALITY_RULE_V1',
       ruleConfig: {}, inputSnapshot: {}, inputHash: crypto.randomUUID(),
       featureSchemaHash: 'features', solutionProfileSchemaHash: 'solutions',
@@ -51,7 +52,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       createdBy: manager.user.id, finishedAt: new Date(),
     } })
     const snapshot = await prisma.testSetQualitySnapshot.create({ data: {
-      problemId, slot: 'STABLE', graphHash: nextGraphHash,
+      problemId, slot, graphHash: nextGraphHash,
       corpusRevisionId: corpus.id, evaluationJobId: job.id,
       qualityRuleVersion: 'QUALITY_RULE_V1', inputHash: job.inputHash,
       correctnessScore: 30, discriminationScore: competition ? 24 : 22,
@@ -84,7 +85,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       ],
     })
     const created = await client(manager).post(`/api/problems/${problemId}/data-products`).send({
-      slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'UPDATE_90D',
+      slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'CURRENT_SLOT',
       allowedLicenses: ['PERSONAL', 'ORGANIZATION', 'CONTEST'], includes: { checker: false },
     })
     expect(created.status).toBe(201)
@@ -94,8 +95,38 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect(created.body.data.Problem.id).toBe(String(problemId))
     expect(created.body.data.QualitySnapshot.id).toBe(String(snapshotId))
     for (const price of created.body.data.Prices) expect(price.id).toMatch(/^[1-9]\d*$/)
-    expect(created.body.data).toMatchObject({ slot: 'STABLE', graphHash, grade: 'VERIFIED' })
+    expect(created.body.data).toMatchObject({ slot: 'STABLE', graphHash, grade: 'VERIFIED', updatePolicy: 'CURRENT_SLOT' })
     productId = created.body.data.id
+  })
+
+  it('拒绝新售旧版承诺，历史商品记录仍可核对且没有扣款', async () => {
+    const base = await prisma.dataProduct.findUniqueOrThrow({ where: { id: Number(productId) } })
+    for (const policy of ['SNAPSHOT', 'UPDATE_90D', 'LIFETIME_UPDATES'] as const) {
+      const body = { slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: policy, allowedLicenses: ['PERSONAL'], includes: { checker: false } }
+      const rejected = await client(manager).post(`/api/problems/${problemId}/data-products`).send(body)
+      expect(rejected.status).toBe(422)
+      await expect(createDataProduct({ userId: manager.user.id, username: manager.user.username, accountRole: 'platform_admin' }, problemId, body))
+        .rejects.toMatchObject({ statusCode: 422, code: 'DATA_MARKET_FIELD_INVALID' })
+      // 仅测试库构造历史记录；迁移和应用均不得重写既有承诺。
+      const legacy = await prisma.dataProduct.create({ data: {
+        problemId, slot: base.slot, graphHash, qualitySnapshotId: snapshotId,
+        sellerType: base.sellerType, sellerUserId: manager.user.id, grade: base.grade,
+        updatePolicy: policy, includes: base.includes!,
+      } })
+      expect((await client(manager).get(`/api/data-products/${legacy.id}`)).body.data.updatePolicy).toBe(policy)
+      const key = crypto.randomUUID()
+      const denied = await client(buyer).post(`/api/data-products/${legacy.id}/purchase`)
+        .set('Idempotency-Key', key).send({ license: 'PERSONAL' })
+      expect(denied.status).toBe(409)
+      expect(denied.body.code).toBe('DATA_PRODUCT_POLICY_RETIRED')
+      expect(await prisma.dataPurchase.count({ where: { idempotencyKey: key } })).toBe(0)
+      expect(await prisma.caritsTransaction.count({ where: { idempotencyKey: `data-purchase:${key}` } })).toBe(0)
+      expect((await prisma.dataProduct.findUniqueOrThrow({ where: { id: legacy.id } })).updatePolicy).toBe(policy)
+    }
+    const listed = await client(buyer).get('/api/data-products')
+    expect(listed.status).toBe(200)
+    expect(listed.body.data).toHaveLength(1)
+    expect(listed.body.data[0].updatePolicy).toBe('CURRENT_SLOT')
   })
 
   it('uses server prices and grants one current-slot entitlement idempotently', async () => {
@@ -110,6 +141,11 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect(purchased.status).toBe(201)
     expect(purchased.body.data).toMatchObject({ amountCarits: '90', purchasedGraphHash: graphHash })
     expect(purchased.body.data.Entitlement).not.toHaveProperty('Revisions')
+    expect(purchased.body.data.Entitlement.slot).toBe('STABLE')
+    const { slot: _slot, ...missingSlot } = purchased.body.data.Entitlement
+    expect(DataMarketContracts.purchase.data.safeParse({ ...purchased.body.data, Entitlement: missingSlot }).success).toBe(false)
+    expect(DataMarketContracts.purchase.data.safeParse({ ...purchased.body.data, Entitlement: { ...missingSlot, slot: 'UNKNOWN' } }).success).toBe(false)
+    expect(purchased.body.data.Entitlement.updatesUntil).toBeNull()
     const entitlementId = purchased.body.data.Entitlement.id as string
 
     const replay = await client(buyer).post(`/api/data-products/${productId}/purchase`)
@@ -135,6 +171,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
   })
 
   it('商品响应契约失效时回滚创建记录及价格', async () => {
+    const newSnapshot = await createQualitySlot('response-contract-new-graph', true)
     const schema = DataMarketContracts.createProduct.data
     const parse = schema.parse
     const beforeProducts = await prisma.dataProduct.count()
@@ -142,7 +179,7 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     schema.parse = (() => { throw new Error('injected invalid product response') }) as typeof parse
     try {
       const failed = await client(manager).post(`/api/problems/${problemId}/data-products`).send({
-        slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'SNAPSHOT',
+        slot: 'STABLE', qualitySnapshotId: String(newSnapshot.id), updatePolicy: 'CURRENT_SLOT',
         allowedLicenses: ['PERSONAL'], includes: { checker: false },
       })
       expect(failed.status).toBe(500)
@@ -189,11 +226,123 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
       scope: 'personal', organizationId: null, teamId: team.id, contestDate: startAt, startAt,
       endAt: new Date(Date.now() + 3600_000), status: 'upcoming', createdBy: String(buyer.user.id),
     } })
+    await prisma.teamMember.create({ data: {
+      id: crypto.randomUUID(), teamId: team.id, userId: outsider.user.id,
+      userType: 'student', role: 'admin', status: 'active',
+    } })
+    await postCarits({
+      type: 'test_funding', idempotencyKey: `contest-scope-fund:${crypto.randomUUID()}`,
+      referenceType: 'test', referenceId: String(outsider.user.id), operatorUserId: manager.user.id,
+      entries: [
+        { owner: { ownerType: 'SYSTEM', systemKey: 'TEST_MARKET_TREASURY' }, amount: -1000n, allowNegative: true },
+        { owner: { ownerType: 'USER', userId: outsider.user.id }, amount: 1000n },
+      ],
+    })
+    const purchased = await Promise.all([buyer, outsider].map(actor => client(actor)
+      .post(`/api/data-products/${productId}/purchase`).set('Idempotency-Key', crypto.randomUUID())
+      .send({ license: 'CONTEST', contestId: contest.id })))
+    expect(purchased.map(result => result.status).sort()).toEqual([201, 409])
+    expect(purchased.find(result => result.status === 201)!.body.data).toMatchObject({ licenseType: 'CONTEST', purchasedGraphHash: graphHash })
+    expect(purchased.find(result => result.status === 409)!.body.code).toBe('DATA_PRODUCT_ALREADY_OWNED')
+    expect(await prisma.dataEntitlement.count({ where: { contestId: contest.id, slot: 'STABLE', revokedAt: null } })).toBe(1)
+    const wallets = await prisma.caritsAccount.findMany({ where: { userId: { in: [buyer.user.id, outsider.user.id] } } })
+    expect(wallets.map(row => row.balance).sort()).toEqual([1000n, 730n])
+
+  })
+
+
+  it('同组织不同经办人并发采购只扣一次，撤销后允许重新购买', async () => {
+    const first = await createTestUser({ organization: { role: 'teacher' } })
+    const organizationId = first.organization!.organizationId
+    const second = await createTestUser({ organization: { role: 'teacher', organizationId } })
+    for (const actor of [first, second]) await prisma.organizationMembershipCapability.create({ data: {
+      membershipId: actor.organization!.membershipId, capabilityKey: 'organization.finance.spend', source: 'test_fixture',
+    } })
+    await postCarits({
+      type: 'test_funding', idempotencyKey: `org-scope-fund:${crypto.randomUUID()}`,
+      referenceType: 'test', referenceId: String(organizationId), operatorUserId: manager.user.id,
+      entries: [
+        { owner: { ownerType: 'SYSTEM', systemKey: 'TEST_MARKET_TREASURY' }, amount: -1000n, allowNegative: true },
+        { owner: { ownerType: 'ORGANIZATION', organizationId }, amount: 1000n },
+      ],
+    })
+    const scope = { license: 'ORGANIZATION', organizationId: String(organizationId) }
+    for (let round = 0; round < 3; round += 1) {
+      const keys = [crypto.randomUUID(), crypto.randomUUID()]
+      const results = await Promise.all([first, second].map((actor, index) => client(actor)
+        .post(`/api/data-products/${productId}/purchase`).set('Idempotency-Key', keys[index]).send(scope)))
+      expect(results.map(result => result.status).sort()).toEqual([201, 409])
+      expect(results.find(result => result.status === 409)!.body.code).toBe('DATA_PRODUCT_ALREADY_OWNED')
+      expect(await prisma.dataEntitlement.count({ where: { problemId, slot: 'STABLE', buyerOrganizationId: organizationId, revokedAt: null } })).toBe(1)
+      expect(await prisma.dataPurchase.count({ where: { buyerOrganizationId: organizationId } })).toBe(round + 1)
+      expect((await prisma.caritsAccount.findUniqueOrThrow({ where: { organizationId } })).balance).toBe(1000n - BigInt(round + 1) * 180n)
+      const active = await prisma.dataEntitlement.findFirstOrThrow({ where: { problemId, buyerOrganizationId: organizationId, revokedAt: null } })
+      // 只构造隔离库撤销场景，不删除订单、账本或原授权事实。
+      if (round < 2) await prisma.dataEntitlement.update({ where: { id: active.id }, data: { revokedAt: new Date(), revokeReason: 'test_fixture' } })
+    }
+    expect(await prisma.dataEntitlement.count({ where: { problemId, buyerOrganizationId: organizationId } })).toBe(3)
+  })
+
+  it('数据库阻止绕过服务创建重复权益，并回滚同事务扣款', async () => {
+    const key = crypto.randomUUID()
     const purchased = await client(buyer).post(`/api/data-products/${productId}/purchase`)
-      .set('Idempotency-Key', crypto.randomUUID())
-      .send({ license: 'CONTEST', contestId: contest.id })
+      .set('Idempotency-Key', key).send({ license: 'PERSONAL' })
     expect(purchased.status).toBe(201)
-    expect(purchased.body.data).toMatchObject({ licenseType: 'CONTEST', purchasedGraphHash: graphHash })
+    const existing = await prisma.dataPurchase.findUniqueOrThrow({ where: { id: Number(purchased.body.data.id) } })
+    const entitlement = await prisma.dataEntitlement.findUniqueOrThrow({ where: { purchaseId: existing.id } })
+    const duplicateKey = crypto.randomUUID()
+    const balance = (await prisma.caritsAccount.findUniqueOrThrow({ where: { userId: buyer.user.id } })).balance
+    await expect(prisma.$transaction(async tx => {
+      const transaction = await postCaritsTransaction(tx, {
+        type: 'data_product_purchase', idempotencyKey: `data-purchase:${duplicateKey}`,
+        referenceType: 'test', referenceId: duplicateKey, operatorUserId: buyer.user.id,
+        entries: [
+          { owner: { ownerType: 'USER', userId: buyer.user.id }, amount: -90n },
+          { owner: { ownerType: 'SYSTEM', systemKey: 'RESOURCE_SINK' }, amount: 90n, allowNegative: true },
+        ],
+      })
+      const duplicate = await tx.dataPurchase.create({ data: {
+        dataProductId: existing.dataProductId, priceId: existing.priceId,
+        buyerUserId: existing.buyerUserId, licenseType: existing.licenseType,
+        purchasedGraphHash: existing.purchasedGraphHash, qualitySnapshotId: existing.qualitySnapshotId,
+        amountCarits: existing.amountCarits, idempotencyKey: duplicateKey, requestFingerprint: existing.requestFingerprint,
+        caritsTransactionId: transaction.id, qualityCertificateSnapshot: {},
+      } })
+      await tx.dataEntitlement.create({ data: {
+        id: crypto.randomUUID(), purchaseId: duplicate.id, problemId, slot: 'STABLE',
+        buyerUserId: buyer.user.id, licenseType: 'PERSONAL',
+      } })
+    })).rejects.toMatchObject({ code: 'P2002' })
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: duplicateKey } })).toBe(0)
+    expect(await prisma.caritsTransaction.count({ where: { idempotencyKey: `data-purchase:${duplicateKey}` } })).toBe(0)
+    expect((await prisma.caritsAccount.findUniqueOrThrow({ where: { userId: buyer.user.id } })).balance).toBe(balance)
+    await expect(prisma.dataEntitlement.update({ where: { id: entitlement.id }, data: { slot: 'EVOLVING' } }))
+      .rejects.toThrow('DataEntitlement purchase binding is immutable')
+  })
+
+  it('同一人的正式与演进数据分别授权，不同个人互不占用权益', async () => {
+    const evolving = await createQualitySlot('graph-evolving-1', false, 'EVOLVING')
+    const created = await client(manager).post(`/api/problems/${problemId}/data-products`).send({
+      slot: 'EVOLVING', qualitySnapshotId: String(evolving.id), updatePolicy: 'CURRENT_SLOT',
+      allowedLicenses: ['PERSONAL'], includes: { checker: false },
+    })
+    expect(created.status).toBe(201)
+    for (const id of [productId, created.body.data.id]) {
+      expect((await client(buyer).post(`/api/data-products/${id}/purchase`)
+        .set('Idempotency-Key', crypto.randomUUID()).send({ license: 'PERSONAL' })).status).toBe(201)
+    }
+    expect((await prisma.dataEntitlement.findMany({ where: { problemId, buyerUserId: buyer.user.id } })).map(row => row.slot).sort())
+      .toEqual(['EVOLVING', 'STABLE'])
+    await postCarits({
+      type: 'test_funding', idempotencyKey: `personal-scope-fund:${crypto.randomUUID()}`,
+      referenceType: 'test', referenceId: String(outsider.user.id), operatorUserId: manager.user.id,
+      entries: [
+        { owner: { ownerType: 'SYSTEM', systemKey: 'TEST_MARKET_TREASURY' }, amount: -1000n, allowNegative: true },
+        { owner: { ownerType: 'USER', userId: outsider.user.id }, amount: 1000n },
+      ],
+    })
+    expect((await client(outsider).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', crypto.randomUUID()).send({ license: 'PERSONAL' })).status).toBe(201)
   })
 
   it('restricts organization entitlements to authorized organization managers', async () => {

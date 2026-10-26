@@ -3,6 +3,8 @@ import { DateTimeWireSchema, defineApiEndpoint } from './http'
 
 export const DataLicenseSchema = z.enum(['PERSONAL', 'ORGANIZATION', 'CONTEST'])
 export type DataLicense = z.infer<typeof DataLicenseSchema>
+// 旧承诺仅用于历史响应；新发布入口只接受当前数据访问权。
+export const DataProductUpdatePolicySchema = z.enum(['CURRENT_SLOT', 'SNAPSHOT', 'UPDATE_90D', 'LIFETIME_UPDATES'])
 const ResourceIdTextSchema = z.string().regex(/^[1-9]\d*$/)
 const SlotSchema = z.enum(['STABLE', 'EVOLVING'])
 const QualityCertificateSchema = z.object({
@@ -13,7 +15,7 @@ const QualityCertificateSchema = z.object({
 
 export const DataProductSchema = z.object({
   id: ResourceIdTextSchema, problemId: ResourceIdTextSchema, slot: SlotSchema, graphHash: z.string(), qualitySnapshotId: ResourceIdTextSchema,
-  grade: z.string(), updatePolicy: z.string(), status: z.string(), publishedAt: DateTimeWireSchema,
+  grade: z.string(), updatePolicy: DataProductUpdatePolicySchema, status: z.string(), publishedAt: DateTimeWireSchema,
   Problem: z.object({ id: ResourceIdTextSchema.optional(), problemId: z.string(), title: z.string() }).passthrough(),
   QualitySnapshot: QualityCertificateSchema,
   Prices: z.array(z.object({ id: ResourceIdTextSchema, licenseType: DataLicenseSchema, amountCarits: z.string(), pricingVersion: z.number().int().optional() }).passthrough()),
@@ -21,7 +23,7 @@ export const DataProductSchema = z.object({
 export type DataProduct = z.infer<typeof DataProductSchema>
 
 export const DataEntitlementSchema = z.object({
-  id: z.string(), problemId: z.string(), licenseType: DataLicenseSchema, downloadAllowed: z.boolean(), importAllowed: z.boolean(),
+  id: z.string(), problemId: ResourceIdTextSchema, slot: SlotSchema, licenseType: DataLicenseSchema, downloadAllowed: z.boolean(), importAllowed: z.boolean(),
   Purchase: z.object({ Product: DataProductSchema.pick({ id: true, updatePolicy: true, Problem: true, slot: true, graphHash: true }) }).passthrough(),
 }).passthrough()
 export type DataEntitlement = z.infer<typeof DataEntitlementSchema>
@@ -58,7 +60,7 @@ export const DataMarketContracts = {
   products: defineApiEndpoint({ key: 'data-market.products', method: 'GET', scope: 'context', query: z.object({ problemId: z.string().optional() }), data: z.array(DataProductSchema) }),
   createProduct: defineApiEndpoint({ key: 'data-market.product.create', method: 'POST', scope: 'context', data: DataProductSchema, body: z.object({
     slot: SlotSchema.default('STABLE'), qualitySnapshotId: z.string().min(1),
-    updatePolicy: z.enum(['SNAPSHOT', 'UPDATE_90D', 'LIFETIME_UPDATES']),
+    updatePolicy: z.literal('CURRENT_SLOT'),
     allowedLicenses: z.array(DataLicenseSchema).min(1),
     includes: z.object({ testdata: z.boolean().optional(), checker: z.boolean().optional() }).passthrough(),
   }).passthrough() }),

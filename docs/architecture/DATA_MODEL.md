@@ -271,3 +271,14 @@ erDiagram
 
 `Problem` 保留原 difficulty，并增加 difficultyStatus、difficultyRevision、difficultyLegacy、difficultyExternalRatings。正式迁移只保留旧值与来源，不自动确认任何 D 等级。`ProblemDifficultyStandard` 保存版本完整定义及发布证据；`ProblemDifficultyEvaluation` 保存操作者、理由、代表解法、内容基准、前后快照和幂等键。评价禁止修改或删除，已发布标准不可修改，题目与账号历史引用使用 RESTRICT。该迁移不写 Submission、JudgeRun、Rating 或教学成绩。发布前必须通过隔离库演练，生产迁移状态不能由源码存在推定。
 Organization 保存跨类型公共资料（包括公告）；School、OrganizationInstitutionProfile、OrganizationCoachStudioProfile 保存各自专属字段。资料接口返回 organizationType 与判别联合 profile，避免用学校字段承载培训机构或工作室资料。学校历史公告迁移到 Organization.announcement，不再从 School.announcement 读取。\n
+## 数据市场当前访问方式（第二批分支，待迁移演练）
+
+`DataProductUpdatePolicy` 追加 `CURRENT_SLOT`，新商品默认该策略；旧 `SNAPSHOT`、`UPDATE_90D`、`LIFETIME_UPDATES` 作为历史承诺保持原值，不批量转换订单或权益。
+迁移 `20261026120000_data_product_current_slot_policy` 只添加枚举值，下一条 `20261026120100_data_product_current_slot_default` 才更改默认值，避免 PostgreSQL 未提交枚举值使用错误。两条均不重写业务行、不删除旧标签、不修改不可变证书绑定。
+须完成官方空库安装与生产备份恢复升级完整结构签名、历史商品及购买计数/摘要核对；目前仅有源码，不代表已迁移或上线。新售与历史保留的长期规则见[贡献与经济边界](CARITS_AND_CONTRIBUTION.md#新商品当前数据访问权第二批分支实现待验证)。
+
+## 数据授权受益范围（第二批分支，待迁移演练）
+
+`20261026121000_data_entitlement_beneficiary_slot` 从购买商品回填 `DataEntitlement.slot`，不新建历史测试数据或副本。迁移先锁定并核对完整购买归属、有效授权重复和范围；有异常立即回滚，不能自动删除重复权益或改写历史承诺。
+有效 PERSONAL、ORGANIZATION、CONTEST 分别使用 `(problemId, slot, beneficiary)` 部分唯一索引，谓词包含类型与 `revokedAt IS NULL`；该约束无法用普通 Prisma `@@unique` 等价表达，SQL 迁移是唯一来源。购买/商品/受益范围绑定触发器阻止新增或修改时错配，撤销字段仍可合法更新。预检 SQL 为只读汇总，空历史结果不是非空回填证明。
+当前只完成静态语法检查，未执行新迁移；正式发布仍须双路径完整结构签名、历史摘要与非空迁移拒绝/回滚验证。
