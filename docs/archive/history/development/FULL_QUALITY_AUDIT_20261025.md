@@ -471,3 +471,17 @@ Web 新增数字证据契约正反例，严格拒绝文本、非法及溢出数�
 回执位于私有审计目录：`engineering-server-boundary-70`、`-71`、`-72` 的日志及 JSON。JSON SHA-256 依次为 `bb0ccf5e800686b9e5ab6af78aea98f55d037ba3e2c097607f894082306e8cef`、`589f80c06cf2b2e9cba7e1921be7fb808a39dc782d983b93527511f5d1b9b24f`、`4494b188aaa6c79736e0ce9d2932397a8f50e41343f09c7ad7eaf875ce663abc`。最终崩溃测试 SHA-256 为 `7676d149877e7ac4ca1b5c6d178c9e6de1823da632f633c46e77ccc6cd5355ce`；副本测试为 `8b302c4b526d900b8321966709cbdef5db7bbca9d224faca919eda35b6b3f3ec`；专项配置为 `01680d00c5a88bc9e0023776ca826c4118f9c8da63149d30b6893d16dc97d019`。三份已跟踪测试/配置相对基线的差异摘要为 `cc28581c1f9350b12ff1ed89a176e1e9428ccd20bceaec6eda1237dcc2161c22`。
 
 本批不改应用源码、依赖或应用构建配置，复用第二十二批 Server 构建与 Prisma Client 生成证据，不伪称重建 Web、类型检查全部测试文件或浏览器验收。工作树依赖、文档影响、完整文档/架构及差异门禁均通过，日志为 `engineering-infrastructure-gates-72.log`。全仓尚未复跑；领取公平性、单归属容量/执行等旧专项入口仍有隔离与夹具待修，不能按本批数量折算失败清零。校验器编译依赖、shellcheck、布局存量及生产 Judge 准入差距继续保留。
+
+## 合并与自动发布验收（2026-10-26）
+
+本节记录用户新授权后的发布事实，不改写上文各批编码与隔离测试时的边界。质量分支的 20 个提交已快进合入远端 main，实际部署源码为 `2f71209ada3422aabe8eb392abf964656e797370`；仅 BOE，通过统一 `pnpm deploy:production` 完成，不手工迁移或复制生成产物。
+
+最新生产备份 `quality-release-20261026/oi_manager_20261026_091122.dump` 经真实恢复验证，SHA-256 为 `876068646a1dfd5fec9ad080053b36606c17d6aa9777ca88ea01ad878d7d49e8`。官方双路径脚本使用其新建的独立空库和恢复库，验证后回收本次临时库：两库均 218 表，空库 96 条 Baseline 加 39 条后续迁移共 135 条，恢复库保留 20279 个用户及 147 条迁移历史记录，完整结构签名均为 `28e0dcb555610b6674b30a49a0175bd7bf550634725970bcb451c860638c1682`。没有改写历史迁移、冻结模板或结构签名范围。脚本正式发布另创建并校验备份 `oi_manager_20261026_091621.dump`，SHA-256 为 `8de4a32db7df97ce3531123589a33bc0a46744fc02d481ad29f3905a1ae05385`；正式新增商品绑定守卫迁移成功，未完成且未回滚迁移为零。
+
+发布回执 `/var/lib/oi-manager-runtime/deployments/20261026091620.json` 为 succeeded；实际目录 `/opt/oi-manager/releases/main-2f71209ada34-20261026091620`，API 活动槽 3302，Web BUILD_ID `ThM7-IFLXgHuplalJrATW`。API/Web/Worker/Executor 的可信运行身份提交、各自发布摘要和 PID 与 systemd 实际进程一致。Router 与独立 Judge 继续 active，本轮没有重建或重启 Judge、启用 strict/enforce/replicated，不能把主应用 identity loaded 当作 Judge 准入已补齐。
+
+主线依赖、文档影响、完整文档/架构及 UI 状态门禁通过，布局审计保留 181 项；自动脚本重新构建全部应用组件并生成 Prisma Client，Web 保留 106 行既有警告。公网登录、health/readiness 及 6 个静态资源为 200。真实账号通过登录、工作区切换及题库、训练、作业、组织比赛列表、榜单、既有评测详情、个人概览/比赛列表，共 11 次流程请求均为 200。首轮探针误把个人概览放在工作上下文而得到预期 403，并请求不存在的通用比赛列表地址得到 404；修正为实际客户端路径和个人上下文后通过，原回执保留，不把探针路径错误当作产品修复。除正常登录审计外，没有创建、编辑或删除正式业务内容，没有提交新程序或重评历史。
+
+120 次 Router 就绪抽样全部为 200/ready，覆盖旧与新运行提交，不声称绝对零中断。用户、题目、提交、文件及数据槽计数前后均为 20279/178/1221/104/156。发布后日志抽查未检出 Prisma 类型错误、响应契约无效或周期任务失败类别；不等于长期运行无任何错误。原始回执保存在私有审计目录的 `release-backup-20261026.log`、`release-install-paths-20261026.log`、`release-main-gates-20261026.log`、`release-production-20261026.log`、`release-readiness-monitor-20261026.jsonl`、`release-auth-probes-20261026.json`、`release-auth-probes-final-20261026.json` 和前后计数 JSON；不记录凭据、Cookie 或源码。
+
+本次保留旧制品及备份用于回退，不执行清理，不删除业务数据。全仓尚未复跑，其他旧专项入口、testlib.h/shellcheck、布局存量和生产 Judge 严格准入仍按清单保留；难度及全部校准材料均继续为草案。后续仅更新本次发布文档的提交不改变实际运行源码身份。

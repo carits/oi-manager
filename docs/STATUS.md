@@ -5,6 +5,14 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 BOE 质量审计修复自动发布
+
+- 用户授权后，质量审计分支的 20 个提交快进合入并推送 `main`；实际运行源码为 `2f71209ada3422aabe8eb392abf964656e797370`。仅 BOE（120.48.150.34）通过 `pnpm deploy:production` 发布，回执为 `/var/lib/oi-manager-runtime/deployments/20261026091620.json`，发布目录为 `/opt/oi-manager/releases/main-2f71209ada34-20261026091620`，活动 API 槽为 3302，Web BUILD_ID 为 `ThM7-IFLXgHuplalJrATW`。后续发布文档提交不改变运行源码身份。
+- 新生产备份经实际恢复验证；官方空库安装与备份恢复升级双路径通过，均为 218 张表，完整结构签名为 `28e0dcb555610b6674b30a49a0175bd7bf550634725970bcb451c860638c1682`。正式追加 `20261026045000_data_product_slot_binding_guard` 成功，未修改历史迁移或冻结基线。脚本发布备份 `oi_manager_20261026_091621.dump` 已校验，SHA-256 为 `8de4a32db7df97ce3531123589a33bc0a46744fc02d481ad29f3905a1ae05385`。
+- Contracts、Shared、Judge Protocol、Prisma Client 及 Server/Web 生产构建通过；主线工作树依赖、文档影响、完整文档/架构及 UI 状态门禁通过，构建保留 106 行既有警告，布局仍有 181 项静态发现。API、Web、Worker、Executor 的可信运行身份提交及 PID 与实际 systemd 进程一致。Router 与独立 Judge 为 active，本轮没有重新发布 Judge 或切换严格准入模式。
+- 公网登录页、健康/就绪接口及抽查的 6 个静态资源均为 200；真实账号登录、工作区切换及题库、训练、作业、组织比赛列表、比赛榜单、既有评测详情、个人概览/比赛列表共 11 次认证流程请求均为 200。120 次 Router 就绪抽样全部正常，不声称绝对零中断。用户/题目/提交/文件/数据槽计数前后均为 20279/178/1221/104/156，未重评历史提交。
+- 旧代码产物和备份保留用于回退；没有清理业务数据。全仓复跑、其他旧基础设施入口、缺少 testlib.h/shellcheck、布局存量和 Judge 严格准入仍未完成；难度标准及全部校准资料继续保持草案。详细证据见[全面质量审计](archive/history/development/FULL_QUALITY_AUDIT_20261025.md#合并与自动发布验收2026-10-26)。
+
 ## 2026-10-25 BOE 统一题目难度发布
 ## 2026-10-26 BOE 质量审计与字段名称修复发布
 
