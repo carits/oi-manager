@@ -5,6 +5,15 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 BOE 数据市场第二批自动部署
+
+- 已合并推送 main；实际运行提交 `044e44f9252335c51edd6d7337553f5227ac68f9`，由 `pnpm deploy:production` 发布至 BOE `http://120.48.150.34`。回执 `/var/lib/oi-manager-runtime/deployments/20261026113247.json`，目录 `/opt/oi-manager/releases/main-044e44f92523-20261026113247`，API 活动槽3302，Web BUILD_ID `680vtflI6wR1YVmtLIDal`。后续文档提交不改变运行应用身份。
+- 新售统一当前数据访问权；共享授权按受益主体与实际槽位去重，未知购买响应在当前页面复用原请求。三条正式追加迁移全部应用，138个迁移目录无待执行项；没有转换历史承诺、生产购买、重评或删除业务数据。
+- 自动发布的新备份 `oi_manager_20261026_113248.dump` 已校验，SHA-256 `284d5e5eb55ee3c0799ba2cdb205ed6fdd11c518cce6fcc3f907c95e231f7629`，大小70658767字节、218张表。生产结构签名 `6c2642a51d1f5c91c9ab4cd267b0ac1387e362e523a78d783bc30d51b866a032` 与此前同一 Schema/迁移字节的空库和恢复升级演练一致；旧产物及备份保留。
+- 合并后服务端HTTP/PostgreSQL及旧结构迁移14项、Web模型4项通过，文档影响、完整文档/架构、UI状态/契约/语言/布局及差异检查通过；自动脚本重新生成客户端并完成Server/Web生产构建。当前扫描809文件、181项存量布局发现，构建106行既有警告，均未清零。
+- API、Web、Worker、Executor的可信启动清单、实际systemd PID及目录提交一致；Router和独立Judge运行。325次Router就绪抽样均200；公网登录页/就绪、管理员真实登录和市场等10次认证请求、6个静态资源均通过。迁移前后用户/题目/提交/文件/数据槽计数为20279/178/1221/104/156；市场授权、重复、错配和非法范围审计均为0。抽查发布后日志未发现Prisma转换、响应契约或未处理异常，不代替全角色生产写入测试。
+- 全部审查尚未完成：F05一致性交付、T01服务端分页、未知购买跨刷新恢复、BOE1的F07/P01/P02/P06及后续批次仍待实现。新Ops协议的Web `/ops-version` 在发布前后均为503/missing，不与现有可信启动身份混为一谈，也未在本批修复。详见[第二批发布回执](archive/history/development/PRODUCT_TECH_REVIEW_20261026.md#第二批合并与-boe-自动部署回执)。下方未合并/未部署段落为此前阶段记录。
+
 ## 2026-10-26 BOE 教学与数据市场首批修复发布
 
 - 本次仅发布已验证的第一批：作业时区与免做判定、完整响应读取超时、学员资料失败恢复、个人组织入口名称，以及组织消费权限和数据市场事务内响应校验。完整审查尚未完成，F07/P01/P02/P06、F03/F04/F05/T01继续独立跟踪。
