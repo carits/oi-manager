@@ -31,7 +31,7 @@ import { assignmentRouter } from './modules/assignment/assignment.routes'
 import { blogRouter } from './modules/blog/blog.routes'
 import { caritsRouter } from './modules/carits/carits.routes'
 import { resourceRouter } from './modules/carits/resource.routes'
-import { chatReportAdminRouter, chatRouter, chatStickerAdminRouter } from './modules/chat/chat.routes'
+import { chatReportAdminRouter, chatRouter, chatStickerAdminRouter, chatStorageAdminRouter } from './modules/chat/chat.routes'
 import { contributionRouter, platformContributionRouter } from './modules/contribution/contribution.routes'
 import { dataMarketRouter } from './modules/data-market/data-market.routes'
 import { notificationRouter } from './modules/notification/notification.routes'
@@ -148,6 +148,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/workspaces', workspaceRouter)
   routeRegistry.mount(app, '/api/chat', chatRouter)
   routeRegistry.mount(app, '/api/platform/chat-reports', chatReportAdminRouter)
+  routeRegistry.mount(app, '/api/platform/chat-storage', chatStorageAdminRouter)
   routeRegistry.mount(app, '/api/platform', chatStickerAdminRouter)
   routeRegistry.mount(app, '/api/admin/demo-scenario', demoScenarioRouter)
 

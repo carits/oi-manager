@@ -17,6 +17,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 新增 Contract 时必须登记文档归属，并核对唯一领域主文档；不能因并行任务的文件进入 main 而漏登记。BOE 验证和其他服务器的结果分别记录，禁止跨环境复用数据库迁移、启动或发布成功证据。
 
+文档路由前缀表登记 `chatStorageAdminRouter → /api/platform/chat-storage`，与组合根实际挂载保持一致；GET/PATCH 容量管理只归平台管理员，不把账号聊天权限当作管理权限。聊天容量迁移按空库安装和备份升级双路径演练，正文清理行为使用专用测试库，不在正式库制造超限消息。
+
 组织品牌 Feature 的文档归属已登记到 `docs/documentation-ownership.json`，唯一领域主文档是 `docs/architecture/modules/ORGANIZATION.md`。新增入口或素材字段时，同时核对认证上下文、文件生命周期、API 契约和变更记录，不能只修改页面品牌图。
 
 ## 运行身份脚本归属

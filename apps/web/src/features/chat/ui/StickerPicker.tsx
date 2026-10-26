@@ -20,8 +20,9 @@ function PickerContent({ packs, recentIds, sending, onSelect }: { packs: ChatSti
       {packs.map(pack => <Button variant="ghost" role="tab" aria-selected={tab === pack.id} key={pack.id} onClick={() => setTab(pack.id)}>{pack.name}</Button>)}
     </div>
     <div className={styles.grid} role="tabpanel">
-      {stickers.map(sticker => <Button variant="ghost" iconOnly className={styles.stickerButton} aria-label={`发送表情：${sticker.label}`} title={sticker.label} disabled={Boolean(sending)} key={sticker.id} onClick={async () => { if (await onSelect(sticker)) close() }}>
-        <picture><source media="(prefers-reduced-motion: reduce)" srcSet={sticker.posterUrl} /><img src={sticker.assetUrl} alt="" width={sticker.width} height={sticker.height} loading="lazy" /></picture>
+      {stickers.map(sticker => <Button variant="ghost" className={styles.stickerButton} aria-label={`发送表情：${sticker.label}`} title={sticker.label} disabled={Boolean(sending)} key={sticker.id} onClick={async () => { if (await onSelect(sticker)) close() }}>
+        <picture className={styles.preview}><source media="(prefers-reduced-motion: reduce)" srcSet={sticker.posterUrl} /><img src={sticker.assetUrl} alt="" width={sticker.width} height={sticker.height} loading="lazy" /></picture>
+        <span className={styles.label}>{sticker.label}</span>
         {sending === sticker.id && <span className={styles.sending}>发送中</span>}
       </Button>)}
     </div>

@@ -5222,6 +5222,7 @@ model User {
   HighDirectConversations                  DirectConversation[]              @relation("DirectConversationHighUser")
   DirectConversationMembers                DirectConversationMember[]
   SentDirectMessages                       DirectMessage[]
+  ChatMessageTombstones                    ChatMessageTombstone[]
   ChatUserEvents                           ChatUserEvent[]
   ChatReportsFiled                         ChatReport[]                      @relation("ChatReportReporter")
   ChatReportsAgainst                       ChatReport[]                      @relation("ChatReportTarget")
@@ -5340,6 +5341,7 @@ model DirectConversation {
   HighUser           User                       @relation("DirectConversationHighUser", fields: [userHighId], references: [id], onDelete: Restrict)
   Members            DirectConversationMember[]
   Messages           DirectMessage[]
+  Tombstones         ChatMessageTombstone[]
   Reports            ChatReport[]
 
   @@unique([userLowId, userHighId])
@@ -5383,6 +5385,7 @@ model DirectMessage {
   @@unique([conversationId, seq])
   @@unique([conversationId, senderUserId, clientMessageId])
   @@index([senderUserId, createdAt])
+  @@index([createdAt, id])
   @@index([stickerId])
 }
 
@@ -5493,6 +5496,24 @@ model ChatReport {
   @@index([reporterUserId, createdAt])
   @@index([targetUserId, createdAt])
   @@index([messageId, reporterUserId, status])
+}
+
+model ChatMessageTombstone {
+  conversationId  Int
+  senderUserId    Int
+  clientMessageId String
+  Conversation    DirectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  Sender          User               @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
+
+  @@id([conversationId, senderUserId, clientMessageId])
+}
+
+model ChatStoragePolicy {
+  id                Int      @id @default(1)
+  globalLimitBytes  Int      @default(104857600)
+  perUserLimitBytes Int      @default(10485760)
+  revision          Int      @default(1)
+  updatedAt         DateTime @default(now()) @updatedAt
 }
 
 model ChatMaintenanceCursor {

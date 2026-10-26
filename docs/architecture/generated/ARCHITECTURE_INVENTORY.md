@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 217 |
+| Prisma 模型 | 219 |
 | Prisma 枚举 | 82 |
 | Legacy route adapters | 19 |
 | Module route adapters | 59 |
@@ -148,11 +148,13 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `CaritsLedgerEntry`
 - `CaritsTransaction`
 - `ChatMaintenanceCursor`
+- `ChatMessageTombstone`
 - `ChatPrivacySetting`
 - `ChatReport`
 - `ChatSticker`
 - `ChatStickerImport`
 - `ChatStickerPack`
+- `ChatStoragePolicy`
 - `ChatUserEvent`
 - `Contest`
 - `ContestInvitation`

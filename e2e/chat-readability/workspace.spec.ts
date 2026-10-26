@@ -1,0 +1,83 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+const control = async (request: APIRequestContext, command: Record<string, unknown>) => { expect((await request.post('/__harness/control', { data: command })).ok()).toBe(true) }
+const stats = async (request: APIRequestContext) => (await request.get('/__harness/stats')).json()
+async function open(page: Page) {
+  await page.goto('/workspace')
+  await page.evaluate(() => document.fonts.ready)
+  await expect.poll(async () => (await stats(page.request)).clients).toBe(1)
+  await page.getByLabel('会话列表').getByRole('button').filter({ hasText: '测试联系人' }).click()
+  await expect(page.getByLabel('消息内容')).toBeEnabled()
+}
+test.beforeEach(async ({ request }) => control(request, { op: 'reset' }))
+test('工作台表情边界与菜单，不隐藏历史归档会话', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  await expect(page.locator('article').getByText('旧消息 159', { exact: true })).toBeVisible()
+  const trigger = page.getByRole('button', { name: '选择表情', exact: true })
+  await trigger.click()
+  const panel = page.getByLabel('选择表情', { exact: true }).filter({ has: page.getByRole('tabpanel') })
+  await expect(panel).toBeVisible()
+  await panel.locator('img').first().evaluate((image: HTMLImageElement) => image.decode())
+  const screenshots = path.resolve('test-results/chat-readability/screenshots')
+  fs.mkdirSync(screenshots, { recursive: true })
+  await page.screenshot({ path: path.join(screenshots, `workspace-picker-${info.project.name}.png`), fullPage: true })
+  const box = await panel.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  const image = panel.locator('img').first()
+  expect((await image.boundingBox())!.width).toBeGreaterThanOrEqual(info.project.name === 'desktop' ? 90 : 80)
+  expect(await image.evaluate(element => { const box = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) })).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await page.getByRole('button', { name: '会话操作', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '清空聊天记录' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '移除联系人' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '拉黑', exact: true })).toBeVisible()
+  await expect(page.getByText(/归档|恢复会话|查看归档/)).toHaveCount(0)
+  await page.screenshot({ path: path.join(screenshots, `workspace-menu-${info.project.name}.png`), fullPage: true })
+  expect((await stats(page.request)).calls.filter((call: { endpoint: string }) => call.endpoint === 'conversations').every((call: { scope: string }) => call.scope === 'all')).toBe(true)
+  expect(errors).toEqual([])
+})
+for (const mode of ['initial', 'incremental', 'older'] as const) {
+  test(`真实 SSE 清理丢弃旧 ${mode} 响应并保留草稿`, async ({ page }, info) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    if (mode === 'initial') await control(page.request, { op: 'hold', mode })
+    await open(page)
+    await page.getByLabel('消息内容').fill('清理期间保留的输入草稿')
+    if (mode !== 'initial') {
+      await expect(page.locator('article').getByText('旧消息 159', { exact: true })).toBeVisible()
+      await control(page.request, { op: 'hold', mode })
+      if (mode === 'incremental') await control(page.request, { op: 'new' })
+      else await page.getByRole('button', { name: '加载更早消息' }).click()
+    }
+    await expect.poll(async () => (await stats(page.request)).held).toContain(mode)
+    await control(page.request, { op: 'retain' })
+    await expect(page.locator('article').getByText('清理后保留的最新消息', { exact: true })).toBeVisible()
+    const release = mode === 'initial' ? undefined : page.waitForResponse(response => response.url().includes('/__harness/api/messages') && response.url().includes(mode === 'older' ? 'beforeSeq=' : 'afterSeq='))
+    await control(page.request, { op: 'release' })
+    if (release) await (await release).finished()
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await expect(page.locator('article')).toHaveCount(1)
+    await expect(page.locator('article').getByText(/旧消息|待清理的迟到增量/)).toHaveCount(0)
+    await expect(page.getByLabel('消息内容')).toHaveValue('清理期间保留的输入草稿')
+    await expect(page.getByRole('button', { name: '加载更早消息' })).toHaveCount(0)
+    if (mode === 'incremental') await page.screenshot({ path: path.resolve(`test-results/chat-readability/screenshots/workspace-retained-${info.project.name}.png`), fullPage: true })
+    expect(errors).toEqual([])
+  })
+}
+test('真实 resync_required 重取最新页，不合并离线前已清理消息', async ({ page }) => {
+  await open(page)
+  await expect(page.locator('article').getByText('旧消息 159', { exact: true })).toBeVisible()
+  await page.getByLabel('消息内容').fill('离线重同步保留草稿')
+  await control(page.request, { op: 'resync' })
+  await expect(page.locator('article').getByText('清理后保留的最新消息', { exact: true })).toBeVisible()
+  await expect(page.locator('article')).toHaveCount(1)
+  await expect(page.getByLabel('消息内容')).toHaveValue('离线重同步保留草稿')
+  const calls = (await stats(page.request)).calls.filter((call: { endpoint: string }) => call.endpoint === 'messages')
+  expect(calls.at(-1).mode).toBe('initial')
+})

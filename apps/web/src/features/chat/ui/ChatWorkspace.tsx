@@ -30,7 +30,6 @@ import { UserAvatar } from '@/components/user/UserAvatar'
 import { StickerPicker } from './StickerPicker'
 import { StickerMessage } from './StickerMessage'
 import {
-  archiveChatConversation,
   blockChatUser,
   clearChatConversation,
   createChatConversation,
@@ -50,7 +49,6 @@ import {
   sendChatStickerMessage,
   sendChatTextMessage,
   unblockChatUser,
-  unarchiveChatConversation,
   updateChatPrivacy,
 } from '../api/chatApi'
 import styles from './ChatWorkspace.module.css'
@@ -58,7 +56,7 @@ import styles from './ChatWorkspace.module.css'
 const contactRequestStatusLabel = (status: string) => ({ pending: '待处理', accepted: '已接受', rejected: '已拒绝', cancelled: '已撤销' } as Record<string, string>)[status] || '状态待确认'
 
 type Tab = 'messages' | 'contacts' | 'requests' | 'blocks'
-type ConfirmAction = 'clear' | 'archive' | 'remove' | 'block' | null
+type ConfirmAction = 'clear' | 'remove' | 'block' | null
 
 const mergeMessages = (current: ChatMessage[], incoming: ChatMessage[]) => [...new Map([...current, ...incoming].map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq)
 const eventConversationId = (data: string): number | undefined => {
@@ -115,7 +113,6 @@ export default function ChatWorkspace() {
   const { refreshUnread, subscribe } = useChat()
   const toast = useToast()
   const [tab, setTab] = useState<Tab>('messages')
-  const [scope, setScope] = useState<'active' | 'archived'>('active')
   const [conversations, setConversations] = useState<ChatConversation[]>([])
   const [conversationsLoading, setConversationsLoading] = useState(true)
   const [conversationsError, setConversationsError] = useState<string>()
@@ -206,11 +203,11 @@ export default function ChatWorkspace() {
     element.style.height = `${Math.min(element.scrollHeight, 140)}px`
   }, [draft, selectedId])
 
-  const loadConversations = useCallback(async (nextScope: 'active' | 'archived', append = false, cursor?: string | null) => {
+  const loadConversations = useCallback(async (append = false, cursor?: string | null) => {
     if (!append) setConversationsLoading(true)
     setConversationsError(undefined)
     try {
-      const page = await listChatConversations({ scope: nextScope, cursor })
+      const page = await listChatConversations({ scope: 'all', cursor })
       setConversations(current => append ? [...current, ...page.items.filter(item => !current.some(existing => existing.id === item.id))] : page.items)
       setConversationCursor(page.nextCursor || null)
     } catch {
@@ -250,8 +247,8 @@ export default function ChatWorkspace() {
   useEffect(() => {
     setConversations([])
     setConversationCursor(null)
-    void loadConversations(scope)
-  }, [loadConversations, scope])
+    void loadConversations()
+  }, [loadConversations])
   useEffect(() => { void loadRelations() }, [loadRelations])
   useEffect(() => {
     void listChatStickerPacks().then(packs => {
@@ -298,12 +295,13 @@ export default function ChatWorkspace() {
 
   const loadNewMessages = useCallback(async (conversationId: number) => {
     if (selectedRef.current !== conversationId) return
+    const version = loadVersion.current
     try {
       let afterSeq = messagesRef.current.at(-1)?.seq || 0
       const collected: ChatMessage[] = []
       for (let page = 0; page < 20; page += 1) {
         const response = await listChatMessages(conversationId, { pageSize: 100, afterSeq })
-        if (selectedRef.current !== conversationId) return
+        if (selectedRef.current !== conversationId || version !== loadVersion.current) return
         collected.push(...response.items)
         afterSeq = response.page.newestSeq || afterSeq
         if (!response.page.hasMoreAfter) break
@@ -317,31 +315,47 @@ export default function ChatWorkspace() {
     } catch { /* the next durable event or fallback refresh resumes from the last sequence */ }
   }, [markVisibleRead, user?.userId])
 
+  const reloadSelectedMessages = useCallback(() => {
+    if (!selectedRef.current) return
+    // 立即使旧请求失效，再由选中会话的 effect 重取最新页；不改动输入草稿。
+    loadVersion.current += 1
+    messagesRef.current = []
+    setMessages([])
+    setHasMoreBefore(false)
+    setLoadingBefore(false)
+    setNewMessageCount(0)
+    setMessagesLoading(true)
+    setMessagesReloadKey(value => value + 1)
+  }, [])
+
   useEffect(() => subscribe(events => {
     const types = new Set(events.map(event => event.type))
-    if (types.has('resync_required')) { void loadRelations(); void loadConversations(scope); if (selectedRef.current) void loadNewMessages(selectedRef.current) }
+    const reloadCurrent = types.has('resync_required') || events.some(event => event.type === 'conversation_retained' && eventConversationId(event.data) === selectedRef.current)
+    if (reloadCurrent) reloadSelectedMessages()
+    if (types.has('resync_required')) { void loadRelations(); void loadConversations() }
     if (types.has('message_created')) {
-      void loadConversations(scope)
-      if (selectedRef.current && events.some(event => event.type === 'message_created' && eventConversationId(event.data) === selectedRef.current)) void loadNewMessages(selectedRef.current)
+      void loadConversations()
+      if (!reloadCurrent && selectedRef.current && events.some(event => event.type === 'message_created' && eventConversationId(event.data) === selectedRef.current)) void loadNewMessages(selectedRef.current)
     }
-    if ([...types].some(type => type.startsWith('friend_request_') || type === 'friendship_removed' || type === 'block_updated')) { void loadRelations(); void loadConversations(scope) }
-    if ([...types].some(type => type.startsWith('conversation_'))) void loadConversations(scope)
-  }), [loadConversations, loadNewMessages, loadRelations, scope, subscribe])
+    if ([...types].some(type => type.startsWith('friend_request_') || type === 'friendship_removed' || type === 'block_updated')) { void loadRelations(); void loadConversations() }
+    if ([...types].some(type => type.startsWith('conversation_'))) void loadConversations()
+  }), [loadConversations, loadNewMessages, loadRelations, reloadSelectedMessages, subscribe])
 
   const loadOlder = async () => {
     const oldestSeq = messagesRef.current[0]?.seq
     if (!selectedId || !oldestSeq || loadingBefore) return
+    const version = loadVersion.current
     const element = messageListRef.current
     const previousHeight = element?.scrollHeight || 0
     setLoadingBefore(true)
     try {
       const response = await listChatMessages(selectedId, { pageSize: 50, beforeSeq: oldestSeq })
-      if (selectedRef.current !== selectedId) return
+      if (selectedRef.current !== selectedId || version !== loadVersion.current) return
       setMessages(current => mergeMessages(response.items, current))
       setHasMoreBefore(response.page.hasMoreBefore)
       requestAnimationFrame(() => { if (element) element.scrollTop += element.scrollHeight - previousHeight })
-    } catch { toast.error('更早消息加载失败') }
-    finally { setLoadingBefore(false) }
+    } catch { if (version === loadVersion.current) toast.error('更早消息加载失败') }
+    finally { if (version === loadVersion.current) setLoadingBefore(false) }
   }
 
   const search = async () => {
@@ -364,12 +378,13 @@ export default function ChatWorkspace() {
   const openFriend = async (friend: ChatFriend) => {
     const response = await createChatConversation(friend.user.id)
     if (!response.ok) return toast.error(response.error.userMessage || '无法创建会话')
-    setScope('active'); await loadConversations('active'); setSelectedId(Number(response.data.id)); setTab('messages')
+    await loadConversations(); setSelectedId(Number(response.data.id)); setTab('messages')
   }
   const send = async () => {
     const conversationId = selectedId
     const content = conversationId ? drafts[conversationId]?.trim() : ''
     if (!conversationId || !content || sendingRef.current) return
+    const version = loadVersion.current
     const pending = pendingSendRef.current[conversationId]
     const clientMessageId = pending?.content === content ? pending.clientMessageId : createClientUUID()
     pendingSendRef.current[conversationId] = { content, clientMessageId }
@@ -380,11 +395,11 @@ export default function ChatWorkspace() {
       if (!response.ok) return toast.error(response.error.userMessage || '发送失败')
       delete pendingSendRef.current[conversationId]
       setDrafts(current => ({ ...current, [conversationId]: '' }))
-      if (selectedRef.current === conversationId) {
+      if (selectedRef.current === conversationId && version === loadVersion.current) {
         setMessages(current => mergeMessages(current, [response.data]))
         requestAnimationFrame(() => { if (messageListRef.current) messageListRef.current.scrollTop = messageListRef.current.scrollHeight })
       }
-      await loadConversations(scope)
+      await loadConversations()
     } catch {
       toast.error('发送失败，请稍后重试')
     } finally {
@@ -395,6 +410,7 @@ export default function ChatWorkspace() {
   const sendSticker = async (sticker: ChatSticker) => {
     const conversationId = selectedId
     if (!conversationId || sendingRef.current) return false
+    const version = loadVersion.current
     const pending = pendingStickerRef.current[conversationId]
     const clientMessageId = pending?.stickerId === String(sticker.id) ? pending.clientMessageId : createClientUUID()
     pendingStickerRef.current[conversationId] = { stickerId: String(sticker.id), clientMessageId }
@@ -404,14 +420,14 @@ export default function ChatWorkspace() {
       const response = await sendChatStickerMessage(conversationId, sticker, clientMessageId)
       if (!response.ok) { toast.error(response.error.userMessage || '表情发送失败'); return false }
       delete pendingStickerRef.current[conversationId]
-      if (selectedRef.current === conversationId) {
+      if (selectedRef.current === conversationId && version === loadVersion.current) {
         setMessages(current => mergeMessages(current, [response.data]))
         requestAnimationFrame(() => { if (messageListRef.current) messageListRef.current.scrollTop = messageListRef.current.scrollHeight })
       }
       const nextRecent = [sticker.id, ...recentStickerIds.filter(id => id !== sticker.id)].slice(0, 24)
       setRecentStickerIds(nextRecent)
       try { localStorage.setItem(`chat-recent-stickers:${user?.userId || 'anonymous'}`, JSON.stringify(nextRecent)) } catch { /* storage unavailable */ }
-      await loadConversations(scope)
+      await loadConversations()
       return true
     } catch { toast.error('表情发送失败，请稍后重试'); return false }
     finally { sendingRef.current = false; setSendingStickerId(undefined) }
@@ -427,15 +443,12 @@ export default function ChatWorkspace() {
 
   const runConversationAction = async () => {
     const target = actionTarget || selected?.other
-    if ((confirmAction === 'clear' || confirmAction === 'archive') && !selected) return
+    if (confirmAction === 'clear' && !selected) return
     if ((confirmAction === 'remove' || confirmAction === 'block') && !target) return
     setBusy(true)
     let failure: string | undefined
     if (confirmAction === 'clear') {
       const result = await clearChatConversation(selected!.id)
-      if (!result.ok) failure = result.error.userMessage
-    } else if (confirmAction === 'archive') {
-      const result = selected!.archivedAt ? await unarchiveChatConversation(selected!.id) : await archiveChatConversation(selected!.id)
       if (!result.ok) failure = result.error.userMessage
     } else if (confirmAction === 'remove') {
       const result = await removeChatFriend(target!.id)
@@ -447,18 +460,15 @@ export default function ChatWorkspace() {
     setBusy(false)
     if (failure) return toast.error(failure || '操作失败')
     if (confirmAction === 'clear') { setMessages([]); setHasMoreBefore(false); await refreshUnread() }
-    if (confirmAction === 'archive') setSelectedId(undefined)
-    setConfirmAction(null); setActionTarget(undefined); await loadRelations(); await loadConversations(scope)
+    setConfirmAction(null); setActionTarget(undefined); await loadRelations(); await loadConversations()
   }
 
   const pending = requests.filter(item => item.status === 'pending')
   const confirmation = confirmAction === 'clear'
     ? { title: '清空聊天记录？', message: '只会隐藏你看到的现有历史，不影响对方；后续新消息仍会显示。', text: '清空记录' }
-    : confirmAction === 'archive'
-      ? { title: selected?.archivedAt ? '恢复归档会话？' : '归档会话？', message: selected?.archivedAt ? '会话将回到最近会话列表。' : '会话将移入归档列表，新消息到达时会自动恢复。', text: selected?.archivedAt ? '恢复会话' : '归档会话' }
-      : confirmAction === 'remove'
-        ? { title: '移除联系人？', message: '聊天历史会保留，但双方无法继续发送消息；以后可以重新建立联系。', text: '移除联系人' }
-        : { title: '拉黑联系人？', message: '将解除联系人关系，并阻止搜索、联系申请和消息。解除拉黑不会自动恢复关系。', text: '确认拉黑' }
+    : confirmAction === 'remove'
+      ? { title: '移除联系人？', message: '聊天历史会保留，但双方无法继续发送消息；以后可以重新建立联系。', text: '移除联系人' }
+      : { title: '拉黑联系人？', message: '将解除联系人关系，并阻止搜索、联系申请和消息。解除拉黑不会自动恢复关系。', text: '确认拉黑' }
 
   return <PageFrame width="workbench">
     <PageHeader title="联系人与私信" description="私聊属于平台账号空间，不随当前学校身份变化。" actions={<Switch label="允许完整用户名找到我" description="默认关闭；共享学校或团队成员不受此项影响。" checked={privacy} disabled={relationsLoading} onChange={async checked => { try { const response = await updateChatPrivacy({ allowExactUsernameDiscovery: checked }); if (response.ok) setPrivacy(checked); else toast.error(response.error.userMessage || '设置失败') } catch { toast.error('设置保存失败，请稍后重试') } }} />} />
@@ -466,14 +476,14 @@ export default function ChatWorkspace() {
 
     {tab === 'messages' && <div className={styles.workspace}>
       <aside className={`${styles.panel} ${selectedId ? styles.mobileHidden : ''}`} aria-label="会话列表">
-        <div className={styles.panelHeader}><h2>{scope === 'active' ? '最近会话' : '归档会话'}</h2><Button variant="ghost" onClick={() => { setSelectedId(undefined); setScope(current => current === 'active' ? 'archived' : 'active') }}>{scope === 'active' ? '查看归档' : '返回最近'}</Button></div>
-        {conversationsError && conversations.length > 0 && <div className={styles.actions} role="alert"><span>{conversationsError}</span><Button variant="ghost" onClick={() => void loadConversations(scope)}>重试</Button></div>}
-        {conversationsError && conversations.length === 0 ? <Empty title="会话加载失败" description={conversationsError} action={<Button onClick={() => void loadConversations(scope)}>重新加载</Button>} /> : conversationsLoading && conversations.length === 0 ? <div className={styles.chatEmpty} role="status">正在加载会话…</div> : conversations.length === 0 ? <Empty title={scope === 'active' ? '暂无会话' : '暂无归档会话'} description={scope === 'active' ? '从联系人列表选择联系人开始聊天。' : '归档后的会话会显示在这里。'} /> : conversations.map(item => <Button key={item.id} variant="ghost" className={`${styles.conversation} ${item.id === selectedId ? styles.active : ''}`} aria-pressed={item.id === selectedId} onClick={() => setSelectedId(item.id)}><UserAvatar avatar={item.other.avatar} username={item.other.username} decorative /><span className={styles.conversationBody}><span className={styles.conversationTop}><strong>{item.other.username}</strong><time>{formatConversationTime(item.lastMessageAt)}</time></span><span className={styles.conversationBottom}><span>{item.lastMessagePreview || '尚无消息'}</span>{item.unreadCount > 0 && <b aria-label={`${item.unreadCount} 条未读消息`}>{item.unreadCount}</b>}</span></span></Button>)}
-        {conversationCursor && <Button variant="secondary" className={styles.loadMore} onClick={() => void loadConversations(scope, true, conversationCursor)}>加载更多会话</Button>}
+        <div className={styles.panelHeader}><h2>最近会话</h2></div>
+        {conversationsError && conversations.length > 0 && <div className={styles.actions} role="alert"><span>{conversationsError}</span><Button variant="ghost" onClick={() => void loadConversations()}>重试</Button></div>}
+        {conversationsError && conversations.length === 0 ? <Empty title="会话加载失败" description={conversationsError} action={<Button onClick={() => void loadConversations()}>重新加载</Button>} /> : conversationsLoading && conversations.length === 0 ? <div className={styles.chatEmpty} role="status">正在加载会话…</div> : conversations.length === 0 ? <Empty title="暂无会话" description="从联系人列表选择联系人开始聊天。" /> : conversations.map(item => <Button key={item.id} variant="ghost" className={`${styles.conversation} ${item.id === selectedId ? styles.active : ''}`} aria-pressed={item.id === selectedId} onClick={() => setSelectedId(item.id)}><UserAvatar avatar={item.other.avatar} username={item.other.username} decorative /><span className={styles.conversationBody}><span className={styles.conversationTop}><strong>{item.other.username}</strong><time>{formatConversationTime(item.lastMessageAt)}</time></span><span className={styles.conversationBottom}><span>{item.lastMessagePreview || '尚无消息'}</span>{item.unreadCount > 0 && <b aria-label={`${item.unreadCount} 条未读消息`}>{item.unreadCount}</b>}</span></span></Button>)}
+        {conversationCursor && <Button variant="secondary" className={styles.loadMore} onClick={() => void loadConversations(true, conversationCursor)}>加载更多会话</Button>}
       </aside>
       <section className={`${styles.chat} ${!selectedId ? styles.mobileHiddenDetail : ''}`}>
         {!selected ? <div className={styles.chatEmpty}><Empty icon={<MessageCircle size={30} />} title="选择一个会话" description="消息内容只对会话双方可见。" /></div> : <>
-          <header className={styles.chatHeader}><Button variant="ghost" className={styles.back} onClick={() => setSelectedId(undefined)}>返回</Button><UserAvatar avatar={selected.other.avatar} username={selected.other.username} decorative /><div className={styles.peerSummary}><strong>{selected.other.username}</strong><span>@{selected.other.username} · {selected.canSend ? '联系人' : '当前不是联系人，无法发送'}</span></div><Menu trigger={<IconButton variant="ghost" aria-label="会话操作"><MoreHorizontal size={18} /></IconButton>} items={[{ key: 'archive', label: selected.archivedAt ? '恢复归档' : '归档会话', onSelect: () => setConfirmAction('archive') }, { key: 'clear', label: '清空聊天记录', danger: true, onSelect: () => setConfirmAction('clear') }, { key: 'remove', label: '移除联系人', danger: true, disabled: !selected.canSend, onSelect: () => setConfirmAction('remove') }, { key: 'block', label: '拉黑', danger: true, onSelect: () => setConfirmAction('block') }]} /></header>
+          <header className={styles.chatHeader}><Button variant="ghost" className={styles.back} onClick={() => setSelectedId(undefined)}>返回</Button><UserAvatar avatar={selected.other.avatar} username={selected.other.username} decorative /><div className={styles.peerSummary}><strong>{selected.other.username}</strong><span>@{selected.other.username} · {selected.canSend ? '联系人' : '当前不是联系人，无法发送'}</span></div><Menu trigger={<IconButton variant="ghost" aria-label="会话操作"><MoreHorizontal size={18} /></IconButton>} items={[{ key: 'clear', label: '清空聊天记录', danger: true, onSelect: () => setConfirmAction('clear') }, { key: 'remove', label: '移除联系人', danger: true, disabled: !selected.canSend, onSelect: () => setConfirmAction('remove') }, { key: 'block', label: '拉黑', danger: true, onSelect: () => setConfirmAction('block') }]} /></header>
           <div className={styles.messageList} ref={messageListRef} onScroll={event => { const element = event.currentTarget; nearBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; if (nearBottomRef.current) { setNewMessageCount(0); void markVisibleRead(selected.id, messagesRef.current.at(-1)?.seq) } }}>
             <div className={`${styles.messageFlow} ${messages.length === 0 ? styles.emptyFlow : ''}`}>
               {hasMoreBefore && <Button variant="ghost" loading={loadingBefore} onClick={() => void loadOlder()}>加载更早消息</Button>}
@@ -500,6 +510,6 @@ export default function ChatWorkspace() {
 
     <FormDialog isOpen={Boolean(requestTarget)} onClose={() => setRequestTarget(undefined)} onSubmit={() => void sendRequest()} title={`添加 ${requestTarget?.username || ''} 为联系人`} submitText="发送申请" loading={busy} dirty={Boolean(requestMessage)}><label className={styles.field}>申请附言（可选）<Textarea value={requestMessage} maxLength={500} rows={4} onChange={event => setRequestMessage(event.target.value)} /></label></FormDialog>
     <FormDialog isOpen={Boolean(reportMessage)} onClose={() => setReportMessage(undefined)} onSubmit={() => void submitReport()} title="举报消息" description="平台管理员只能在举报审核中查看有限上下文，所有查看都会记录审计。" submitText="提交举报" danger loading={busy}><label className={styles.field}>举报原因<Input value={reportReason} maxLength={100} onChange={event => setReportReason(event.target.value)} /></label></FormDialog>
-    <ConfirmDialog isOpen={Boolean(confirmAction)} onClose={() => { setConfirmAction(null); setActionTarget(undefined) }} onConfirm={() => void runConversationAction()} title={confirmation.title} message={confirmation.message} confirmText={confirmation.text} danger={confirmAction !== 'archive'} loading={busy} />
+    <ConfirmDialog isOpen={Boolean(confirmAction)} onClose={() => { setConfirmAction(null); setActionTarget(undefined) }} onConfirm={() => void runConversationAction()} title={confirmation.title} message={confirmation.message} confirmText={confirmation.text} danger loading={busy} />
   </PageFrame>
 }

@@ -1,5 +1,6 @@
 import {
   ChatContracts,
+  type EndpointBody,
   type ChatConversationPage,
   type ChatMessage,
   type ChatMessagePage,
@@ -58,6 +59,13 @@ export const getChatUnread = () => accountClient.queryContract(ChatContracts.get
 export const createChatReport = (messageId: number, reason: string) => accountClient.mutateContract(ChatContracts.createReport, `${chatPath}/reports`, { messageId, reason })
 
 const chatReportAdminPath = '/api/platform/chat-reports'
+const chatStorageAdminPath = '/api/platform/chat-storage'
+
+export const getPlatformChatStorage = (signal?: AbortSignal) =>
+  platformClient.queryContract(ChatContracts.getStorageAdmin, chatStorageAdminPath, { signal })
+
+export const updatePlatformChatStorage = (body: EndpointBody<typeof ChatContracts.updateStorageAdmin>) =>
+  platformClient.mutateContract(ChatContracts.updateStorageAdmin, chatStorageAdminPath, body)
 
 export function listPlatformChatReports(status: ChatReportStatus, page = 1, pageSize = 20): Promise<ChatReportList> {
   const query = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize) })

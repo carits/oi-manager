@@ -195,7 +195,26 @@ const MessageListQuerySchema = z.object({
   message: 'beforeSeq 与 afterSeq 不能同时使用',
 })
 
+const ChatStoragePolicySchema = z.object({
+  globalLimitBytes: z.number().int().min(1024).max(1073741824),
+  perUserLimitBytes: z.number().int().min(1024).max(1073741824),
+  revision: z.number().int().positive(),
+}).refine(value => value.perUserLimitBytes <= value.globalLimitBytes, { message: '单人容量不得超过全站容量' })
+export const ChatStorageAdminSchema = z.object({
+  policy: ChatStoragePolicySchema,
+  usageBytes: z.number().int().nonnegative(),
+  lastCleanup: z.object({ createdAt: DateTimeWireSchema, deletedMessages: z.number().int().nonnegative(), freedBytes: z.number().int().nonnegative() }).nullable(),
+})
+export type ChatStorageAdmin = z.infer<typeof ChatStorageAdminSchema>
+
 export const ChatContracts = {
+  getStorageAdmin: defineApiEndpoint({
+    key: 'chat.storage.admin.get', method: 'GET', scope: 'platform', data: ChatStorageAdminSchema,
+  }),
+  updateStorageAdmin: defineApiEndpoint({
+    key: 'chat.storage.admin.update', method: 'PATCH', scope: 'platform', data: ChatStorageAdminSchema,
+    body: ChatStoragePolicySchema,
+  }),
   getPrivacy: defineApiEndpoint({
     key: 'chat.privacy.get', method: 'GET', scope: 'account', data: ChatPrivacySchema,
   }),

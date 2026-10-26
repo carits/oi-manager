@@ -36,6 +36,8 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `ChatPrivacySetting` | 账号级聊天发现隐私设置 |
 | `ChatReport` | 举报、有限上下文证据与审核状态 |
 | `ChatMaintenanceCursor` | 未读修复、消息 GC 和举报证据释放的持久扫描位置 |
+| `ChatStoragePolicy` | 全站与发送者正文容量上限的唯一配置及并发版本；清理审计复用 PlatformAuditLog |
+| `ChatMessageTombstone` | 容量删除后的最小消息幂等键，不保留正文；同键重试返回 410 |
 | `ChatUserEvent` | 支持 SSE 补偿的七天持久事件 |
 | `DirectConversation` | 有序用户对唯一的一对一会话 |
 | `DirectConversationMember` | 用户侧已读、未读、归档和清空位置 |

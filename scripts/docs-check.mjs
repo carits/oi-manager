@@ -284,6 +284,7 @@ const routerPrefixes = {
   chatRouter: '/api/chat',
   chatReportAdminRouter: '/api/platform/chat-reports',
   chatStickerAdminRouter: '/api/platform',
+  chatStorageAdminRouter: '/api/platform/chat-storage',
   platformOrganizationRouter: '/api/platform/organizations',
   demoScenarioRouter: '/api/admin/demo-scenario',
   telemetryRouter: '/api/telemetry',

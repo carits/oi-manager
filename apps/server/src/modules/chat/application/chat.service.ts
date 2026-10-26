@@ -4,9 +4,10 @@ import { prisma } from '../../../prisma'
 import { chatMetrics } from '../chat-metrics'
 import { ChatError, fail } from './chat-errors'
 import { resolveSendableSticker, serializeChatMessage } from './chat-sticker.service'
+import { notifyChatUsers as notify } from './chat-event.service'
+import { enforceChatStorage, lockChatStorage, requireMessageFitsStorage } from './chat-storage.service'
 export { ChatError, fail } from './chat-errors'
 const ordered = (a: number, b: number) => a < b ? [a, b] as const : [b, a] as const
-const eventExpiry = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 const requestExpiry = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 const safeUser = (user: { id: number; username: string; avatar: string | null }) => ({ id: user.id, username: user.username, avatar: user.avatar })
 
@@ -37,16 +38,6 @@ function decodeConversationCursor(value: unknown): ConversationCursor | undefine
     return parsed
   } catch {
     fail(422, 'CHAT_INVALID_CURSOR', '会话游标无效')
-  }
-}
-
-async function notify(tx: Prisma.TransactionClient, userIds: number[], eventType: string, conversationId?: number, messageId?: number, payload?: Prisma.InputJsonValue) {
-  // Always acquire user foreign-key/index locks in a deterministic order.
-  // This matters when two participants send concurrently: the two transactions
-  // must never insert their per-user events in opposite orders.
-  for (const userId of [...new Set(userIds)].sort()) {
-    const event = await tx.chatUserEvent.create({ data: { userId, eventType, conversationId: conversationId == null ? null : String(conversationId), messageId: messageId == null ? null : String(messageId), payload, expiresAt: eventExpiry() } })
-    await tx.$executeRaw`SELECT pg_notify('chat_user_events', ${JSON.stringify({ userId, eventId: event.id.toString() })})`
   }
 }
 
@@ -339,24 +330,42 @@ async function sendMessageImpl(userId: number, conversationId: number, body: any
     if (!samePayload(existingBeforeLimit)) fail(409, 'CHAT_IDEMPOTENCY_CONFLICT', '同一消息标识不能用于不同内容')
     return serializeChatMessage(existingBeforeLimit)
   }
+  if (await prisma.chatMessageTombstone.findUnique({ where: { conversationId_senderUserId_clientMessageId: { conversationId, senderUserId: userId, clientMessageId } } })) {
+    fail(410, 'CHAT_MESSAGE_EXPIRED', '这条消息已因容量限制清理，不能重新发送')
+  }
   const sticker = stickerId ? await resolveSendableSticker(stickerId) : null
   if (messageType === 'sticker' && !sticker) fail(422, 'STICKER_NOT_SENDABLE', '该表情已停用或不存在')
   const content = textContent || `[表情：${sticker!.label}]`
   const preview = messageType === 'sticker' ? '[表情]' : content.slice(0, 120)
   try {
     return await prisma.$transaction(async tx => {
+      await lockChatStorage(tx)
       await lockChatActorBudget(tx, 'message', userId)
       const existing = await tx.directMessage.findUnique({ where: { conversationId_senderUserId_clientMessageId: { conversationId, senderUserId: userId, clientMessageId } }, include: { Sticker: { select: { id: true, label: true, width: true, height: true, frameCount: true } } } })
+      if (await tx.chatMessageTombstone.findUnique({ where: { conversationId_senderUserId_clientMessageId: { conversationId, senderUserId: userId, clientMessageId } } })) {
+        fail(410, 'CHAT_MESSAGE_EXPIRED', '这条消息已因容量限制清理，不能重新发送')
+      }
       if (existing) {
         if (!samePayload(existing)) fail(409, 'CHAT_IDEMPOTENCY_CONFLICT', '同一消息标识不能用于不同内容')
         return serializeChatMessage(existing)
       }
+      await requireMessageFitsStorage(tx, content)
       const now = new Date()
-      const [minuteCount, hourCount, conversationCount] = await Promise.all([
-        tx.directMessage.count({ where: { senderUserId: userId, createdAt: { gte: new Date(now.getTime() - 60000) } } }),
-        tx.directMessage.count({ where: { senderUserId: userId, createdAt: { gte: new Date(now.getTime() - 3600000) } } }),
-        tx.directMessage.count({ where: { senderUserId: userId, conversationId, createdAt: { gte: new Date(now.getTime() - 10000) } } }),
-      ])
+      // 已清理正文仍有七天持久事件，不能靠容量回收重置发送限流。
+      const [budget] = await tx.$queryRaw<Array<{ minuteCount: bigint; hourCount: bigint; conversationCount: bigint }>>`
+        WITH sent AS (
+          SELECT id::text AS id, "conversationId"::text AS conversation_id, "createdAt"
+          FROM "DirectMessage" WHERE "senderUserId" = ${userId} AND "createdAt" >= ${new Date(now.getTime() - 3600000)}
+          UNION
+          SELECT "messageId" AS id, "conversationId" AS conversation_id, "createdAt"
+          FROM "ChatUserEvent" WHERE "userId" = ${userId} AND "eventType" = 'message_created'
+            AND payload->>'senderUserId' = ${String(userId)} AND "createdAt" >= ${new Date(now.getTime() - 3600000)}
+        )
+        SELECT COUNT(DISTINCT id) FILTER (WHERE "createdAt" >= ${new Date(now.getTime() - 60000)}) AS "minuteCount",
+          COUNT(DISTINCT id) AS "hourCount",
+          COUNT(DISTINCT id) FILTER (WHERE conversation_id = ${String(conversationId)} AND "createdAt" >= ${new Date(now.getTime() - 10000)}) AS "conversationCount"
+        FROM sent`
+      const { minuteCount, hourCount, conversationCount } = budget
       if (minuteCount >= 20 || hourCount >= 300 || conversationCount >= 10) fail(429, 'CHAT_RATE_LIMITED', '消息发送过于频繁，请稍后再试')
       const locked = await tx.$queryRaw<Array<{ id: number; userLowId: number; userHighId: number; lastMessageSeq: number }>>`SELECT id, "userLowId", "userHighId", "lastMessageSeq" FROM "DirectConversation" WHERE id=${conversationId} FOR UPDATE`
       const conversation = locked[0]
@@ -384,9 +393,10 @@ async function sendMessageImpl(userId: number, conversationId: number, body: any
         if (memberId === otherId) await tx.directConversationMember.update({ where: otherMember, data: { unreadCount: { increment: 1 }, archivedAt: null } })
         else await tx.directConversationMember.update({ where: senderMember, data: { archivedAt: null } })
       }
-      await notify(tx, [userId, otherId], 'message_created', conversationId, message.id, { seq })
+      await enforceChatStorage(tx)
+      await notify(tx, [userId, otherId], 'message_created', conversationId, message.id, { seq, senderUserId: userId })
       return serializeChatMessage(message)
-    })
+    }, { timeout: 60_000 })
   } catch (error: any) {
     if (error?.code === 'P2002') {
       const existing = await prisma.directMessage.findUnique({ where: { conversationId_senderUserId_clientMessageId: { conversationId, senderUserId: userId, clientMessageId } }, include: { Sticker: { select: { id: true, label: true, width: true, height: true, frameCount: true } } } })

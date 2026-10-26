@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { prisma } from '../../../prisma'
 import { chatMetrics } from '../chat-metrics'
+import { lockChatStorage, runChatStorageMaintenance } from './chat-storage.service'
 
 async function readCursor(name: string) {
   return (await prisma.chatMaintenanceCursor.findUnique({ where: { name }, select: { cursor: true } }))?.cursor || null
@@ -65,7 +66,10 @@ async function collectClearedMessages(now: Date) {
   for (const conversation of conversations) {
     if (conversation.Members.length !== 2) continue
     const throughSeq = Math.min(...conversation.Members.map(member => member.clearedThroughSeq))
-    const removed = await prisma.directMessage.deleteMany({ where: { conversationId: conversation.id, seq: { lte: throughSeq }, createdAt: { lt: thirtyDaysAgo }, Reports: { none: {} } } })
+    const removed = await prisma.$transaction(async tx => {
+      await lockChatStorage(tx)
+      return tx.directMessage.deleteMany({ where: { conversationId: conversation.id, seq: { lte: throughSeq }, createdAt: { lt: thirtyDaysAgo }, Reports: { none: {} } } })
+    })
     deleted += removed.count
   }
   await advanceCursor('message_gc', conversations.map(conversation => String(conversation.id)), batchSize)
@@ -76,12 +80,13 @@ export async function runChatMaintenance() {
   try {
     const now = new Date()
     const expiredEvents = await prisma.chatUserEvent.deleteMany({ where: { expiresAt: { lte: now } } })
+    const storage = await runChatStorageMaintenance()
     const expiredRequests = await prisma.friendRequest.updateMany({ where: { status: 'pending', expiresAt: { lte: now } }, data: { status: 'expired', respondedAt: now } })
     const unread = await repairUnreadProjection()
     const releasedEvidence = await releaseExpiredReportEvidence(now)
     const messages = await collectClearedMessages(now)
     chatMetrics.maintenance(unread.scanned + messages.scanned + releasedEvidence, true)
-    return { expiredEvents: expiredEvents.count, expiredRequests: expiredRequests.count, repairedUnread: unread.repaired, scannedUnread: unread.scanned, releasedEvidence, deletedMessages: messages.deleted, scannedConversations: messages.scanned }
+    return { expiredEvents: expiredEvents.count, expiredRequests: expiredRequests.count, repairedUnread: unread.repaired, scannedUnread: unread.scanned, releasedEvidence, deletedMessages: messages.deleted, scannedConversations: messages.scanned, storage }
   } catch (error) {
     chatMetrics.maintenance(0, false)
     throw error

@@ -1,14 +1,17 @@
 import crypto from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import express from 'express'
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { chatRouter, chatReportAdminRouter } from '../src/modules/chat/chat.routes'
+import { chatRouter, chatReportAdminRouter, chatStorageAdminRouter } from '../src/modules/chat/chat.routes'
 import { chatStickerAdminRouter } from '../src/modules/chat/chat.routes'
 import yazl from 'yazl'
 import sharp from 'sharp'
 import { chatRealtimeHub } from '../src/modules/chat/chat-realtime'
 import { resolveEventCursor } from '../src/modules/chat/application/chat.service'
+import { notifyChatUsers, eventBacklog } from '../src/modules/chat/application/chat-event.service'
 import { runChatMaintenance } from '../src/modules/chat/application/chat-maintenance.service'
+import { enforceChatStorage, lockChatStorage, runChatStorageMaintenance } from '../src/modules/chat/application/chat-storage.service'
 import { prisma } from '../src/prisma'
 import { generateTestToken } from './helpers/testToken'
 
@@ -16,6 +19,7 @@ const app = express()
 app.use(express.json())
 app.use('/api/chat', chatRouter)
 app.use('/api/platform/chat-reports', chatReportAdminRouter)
+app.use('/api/platform/chat-storage', chatStorageAdminRouter)
 app.use('/api/platform', chatStickerAdminRouter)
 
 const auth = (token: string) => ({ Cookie: `oi_session=${token}` })
@@ -53,6 +57,191 @@ async function stickerArchive() {
   for await (const chunk of zip.outputStream) chunks.push(Buffer.from(chunk))
   return Buffer.concat(chunks)
 }
+
+describe('聊天双重容量上限', () => {
+  async function limits(globalLimitBytes: number, perUserLimitBytes: number) {
+    await prisma.chatStoragePolicy.upsert({ where: { id: 1 }, create: { id: 1, globalLimitBytes, perUserLimitBytes }, update: { globalLimitBytes, perUserLimitBytes, revision: 1 } })
+  }
+  async function conversation() {
+    const [userLowId, userHighId] = [alice.id, bob.id].sort((a, b) => a - b)
+    return prisma.directConversation.create({ data: { userLowId, userHighId, Members: { create: [{ id: crypto.randomUUID(), userId: alice.id }, { id: crypto.randomUUID(), userId: bob.id }] } } })
+  }
+  async function seed(conversationId: number, senders: number[], content: string) {
+    const base = Date.now() - 100_000
+    const messages = []
+    for (const [index, senderUserId] of senders.entries()) {
+      messages.push(await prisma.directMessage.create({ data: { conversationId, senderUserId, seq: index + 1, content, clientMessageId: crypto.randomUUID(), createdAt: new Date(base + index) } }))
+    }
+    await prisma.directConversation.update({ where: { id: conversationId }, data: { lastMessageSeq: senders.length, lastMessagePreview: content.slice(0, 120), lastMessageAt: new Date(base + senders.length) } })
+    return messages
+  }
+
+  it('真实应用先挂载容量路由，平台管理员不会被表情超管中间件拒绝', () => {
+    const source = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8')
+    expect(source.indexOf("routeRegistry.mount(app, '/api/platform/chat-storage', chatStorageAdminRouter)")).toBeGreaterThan(-1)
+    expect(source.indexOf("routeRegistry.mount(app, '/api/platform/chat-storage', chatStorageAdminRouter)")).toBeLessThan(source.indexOf("routeRegistry.mount(app, '/api/platform', chatStickerAdminRouter)"))
+  })
+
+  it('已清理消息重试返回410，不复活正文或删除较新消息', async () => {
+    await limits(10240, 1024)
+    await befriend()
+    const conv = await conversation()
+    const [old] = await seed(conv.id, [alice.id, alice.id], 'a'.repeat(800))
+    await runChatStorageMaintenance()
+    const before = await prisma.directMessage.findMany({ orderBy: { seq: 'asc' } })
+    const retry = await request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(aliceToken)).send({ content: old.content, clientMessageId: old.clientMessageId })
+    expect(retry.status).toBe(410)
+    expect(retry.body.code).toBe('CHAT_MESSAGE_EXPIRED')
+    expect(await prisma.directMessage.findMany({ orderBy: { seq: 'asc' } })).toEqual(before)
+    expect(await prisma.chatMessageTombstone.count()).toBe(1)
+    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_storage_cleaned' } })).toBe(1)
+  })
+
+  it('单条消息超过个人配额时拒绝，不返回已被清理的发送成功', async () => {
+    await limits(10240, 1024)
+    await befriend()
+    const conv = await conversation()
+    const result = await request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(aliceToken)).send({ content: 'x'.repeat(1500), clientMessageId: crypto.randomUUID() })
+    expect(result.status).toBe(422)
+    expect(result.body.code).toBe('CHAT_MESSAGE_EXCEEDS_STORAGE')
+    expect(await prisma.directMessage.count()).toBe(0)
+    expect(await prisma.chatUserEvent.count({ where: { eventType: 'message_created' } })).toBe(0)
+  })
+
+  it('事件分配按提交串行，较大游标不能跳过尚未提交的清理事件', async () => {
+    let signalFirst!: () => void, releaseFirst!: () => void, signalSecond!: () => void
+    const firstAllocated = new Promise<void>(resolve => { signalFirst = resolve })
+    const firstMayCommit = new Promise<void>(resolve => { releaseFirst = resolve })
+    const secondStarted = new Promise<void>(resolve => { signalSecond = resolve })
+    const first = prisma.$transaction(async tx => {
+      await notifyChatUsers(tx, [alice.id], 'conversation_retained')
+      signalFirst()
+      await firstMayCommit
+    })
+    await firstAllocated
+    let secondAllocated = false
+    const second = prisma.$transaction(async tx => {
+      signalSecond()
+      await notifyChatUsers(tx, [alice.id], 'message_read')
+      secondAllocated = true
+    })
+    try {
+      await secondStarted
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(secondAllocated).toBe(false)
+      expect(await eventBacklog(alice.id, 0n)).toEqual([])
+    } finally {
+      releaseFirst()
+      await Promise.all([first, second])
+    }
+    const events = await eventBacklog(alice.id, 0n)
+    expect(events.map(event => event.eventType)).toEqual(['conversation_retained', 'message_read'])
+    expect((await eventBacklog(alice.id, events[0].id)).map(event => event.eventType)).toEqual(['message_read'])
+  })
+
+  it('仅平台管理者可读写，校验双重额度和并发版本', async () => {
+    expect((await request(app).get('/api/platform/chat-storage')).status).toBe(401)
+    expect((await request(app).get('/api/platform/chat-storage').set(auth(aliceToken))).status).toBe(403)
+    const initial = await request(app).get('/api/platform/chat-storage').set(auth(adminToken))
+    expect(initial.status).toBe(200)
+    expect(initial.body.data).toEqual({ policy: { globalLimitBytes: 104857600, perUserLimitBytes: 10485760, revision: 1 }, usageBytes: 0, lastCleanup: null })
+    const body = { globalLimitBytes: 2097152, perUserLimitBytes: 1048576, revision: 1 }
+    expect((await request(app).patch('/api/platform/chat-storage').set(auth(aliceToken)).send(body)).status).toBe(403)
+    expect((await request(app).patch('/api/platform/chat-storage').set(auth(adminToken)).send({ ...body, perUserLimitBytes: 3145728 })).status).toBe(422)
+    const results = await Promise.all([1, 2].map(() => request(app).patch('/api/platform/chat-storage').set(auth(adminToken)).send(body)))
+    expect(results.map(result => result.status).sort()).toEqual([200, 409])
+    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_storage_policy_updated' } })).toBe(1)
+  })
+
+  it('发送超出个人容量时只删除本人的最早消息，保留其他发送者、会话和单调序号', async () => {
+    await limits(10240, 1024)
+    await befriend()
+    const conv = await conversation()
+    const messages = await seed(conv.id, [alice.id, alice.id, bob.id], 'x'.repeat(600))
+    const id = crypto.randomUUID()
+    const sent = await request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(aliceToken)).send({ content: 'y'.repeat(600), clientMessageId: id })
+    expect(sent.status).toBe(201)
+    expect(sent.body.data.seq).toBe(4)
+    expect((await prisma.directMessage.findMany({ where: { conversationId: conv.id }, orderBy: { seq: 'asc' } })).map(row => row.seq)).toEqual([3, 4])
+    expect(await prisma.directMessage.findUnique({ where: { id: messages[2].id } })).not.toBeNull()
+    expect((await request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(aliceToken)).send({ content: 'y'.repeat(600), clientMessageId: id })).body.data.id).toBe(sent.body.data.id)
+    expect(await prisma.directConversation.count()).toBe(1)
+    expect(await prisma.friendship.count({ where: { status: 'active' } })).toBe(1)
+    expect(await prisma.chatUserEvent.count({ where: { eventType: 'conversation_retained' } })).toBe(2)
+  })
+
+  it('先清个人，再按全站时间清到90%，不重复清理或重复记审计', async () => {
+    await limits(3072, 2048)
+    const conv = await conversation()
+    await seed(conv.id, [alice.id, alice.id, alice.id, bob.id, bob.id], 'a'.repeat(900))
+    expect(await runChatStorageMaintenance()).toEqual({ deletedMessages: 2, freedBytes: 1800 })
+    expect((await prisma.directMessage.findMany({ orderBy: { seq: 'asc' } })).map(row => row.seq)).toEqual([3, 4, 5])
+    expect(await runChatStorageMaintenance()).toEqual({ deletedMessages: 0, freedBytes: 0 })
+    const audit = await prisma.platformAuditLog.findMany({ where: { action: 'chat_storage_cleaned' } })
+    expect(audit).toHaveLength(1)
+    expect(audit[0].metadata).toEqual({ deletedMessages: 2, freedBytes: 1800, remainingBytes: 2700, policyRevision: 1 })
+    expect(JSON.stringify(audit)).not.toContain('a'.repeat(100))
+  })
+
+  it('全站超限按最早发送时间清理，个人未超限也会纳入', async () => {
+    await limits(2048, 1024)
+    const conv = await conversation()
+    await seed(conv.id, [alice.id, bob.id, outsider.id], 'a'.repeat(900))
+    expect(await runChatStorageMaintenance()).toEqual({ deletedMessages: 1, freedBytes: 900 })
+    expect((await prisma.directMessage.findMany({ orderBy: { seq: 'asc' } })).map(row => row.seq)).toEqual([2, 3])
+  })
+
+  it('按UTF-8字节计量，清空后摘要未读归零而举报证据和序号保留', async () => {
+    await limits(10240, 1024)
+    const conv = await conversation()
+    const messages = await seed(conv.id, [alice.id, alice.id], '题'.repeat(333))
+    await prisma.directConversationMember.updateMany({ where: { conversationId: conv.id, userId: bob.id }, data: { unreadCount: 2 } })
+    const evidence = [{ id: messages[0].id, content: messages[0].content }]
+    const report = await prisma.chatReport.create({ data: { conversationId: conv.id, messageId: messages[0].id, reporterUserId: bob.id, targetUserId: alice.id, reason: '测试', evidenceSnapshot: evidence } })
+    expect(await runChatStorageMaintenance()).toEqual({ deletedMessages: 2, freedBytes: 1998 })
+    expect(await prisma.directConversation.findUnique({ where: { id: conv.id } })).toMatchObject({ lastMessageSeq: 2, lastMessageAt: null, lastMessagePreview: null })
+    expect(await prisma.directConversationMember.findFirst({ where: { conversationId: conv.id, userId: bob.id } })).toMatchObject({ unreadCount: 0, lastReadSeq: 0 })
+    expect(await prisma.chatReport.findUnique({ where: { id: report.id } })).toMatchObject({ messageId: null, evidenceSnapshot: evidence })
+  })
+
+  it('容量清理不能重置发送者的发送限流事实', async () => {
+    await limits(10240, 1024)
+    const conv = await conversation()
+    await seed(conv.id, [alice.id, alice.id], 'a'.repeat(800))
+    await runChatStorageMaintenance()
+    await befriend()
+    await prisma.chatUserEvent.createMany({ data: Array.from({ length: 20 }, (_, index) => ({ userId: alice.id, eventType: 'message_created', conversationId: String(conv.id), messageId: String(100000 + index), payload: { senderUserId: alice.id }, expiresAt: new Date(Date.now() + 86400000) })) })
+    const response = await request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(aliceToken)).send({ content: 'test', clientMessageId: crypto.randomUUID() })
+    expect(response.status).toBe(429)
+    expect(response.body.code).toBe('CHAT_RATE_LIMITED')
+  })
+
+  it('事务失败不留下半清理、错误摘要、审计或通知', async () => {
+    await limits(10240, 1024)
+    const conv = await conversation()
+    await seed(conv.id, [alice.id, alice.id], 'a'.repeat(800))
+    await expect(prisma.$transaction(async tx => {
+      await lockChatStorage(tx)
+      await enforceChatStorage(tx)
+      throw new Error('rollback')
+    })).rejects.toThrow('rollback')
+    expect(await prisma.directMessage.count()).toBe(2)
+    expect(await prisma.chatMessageTombstone.count()).toBe(0)
+    expect(await prisma.chatUserEvent.count()).toBe(0)
+    expect(await prisma.platformAuditLog.count({ where: { action: 'chat_storage_cleaned' } })).toBe(0)
+  })
+
+  it('并发发送不能穿透容量，未读投影与剩余消息一致', async () => {
+    await limits(3072, 2048)
+    await befriend()
+    const conv = await conversation()
+    const responses = await Promise.all([aliceToken, bobToken, aliceToken, bobToken].map(token => request(app).post(`/api/chat/conversations/${conv.id}/messages`).set(auth(token)).send({ content: 'x'.repeat(1000), clientMessageId: crypto.randomUUID() })))
+    expect(responses.map(response => response.status)).toEqual([201, 201, 201, 201])
+    expect(await prisma.directMessage.count()).toBe(2)
+    const members = await prisma.directConversationMember.findMany({ where: { conversationId: conv.id } })
+    for (const member of members) expect(member.unreadCount).toBe(await prisma.directMessage.count({ where: { conversationId: conv.id, senderUserId: { not: member.userId } } }))
+  })
+})
 
 describe('account direct chat', () => {
   it('imports, publishes, sends and retires an immutable platform sticker pack', async () => {
