@@ -84,6 +84,37 @@ describe('训练待办隔离浏览器闭环', () => {
             const dialog = page.getByRole('dialog')
             const editor = dialog.locator('.cm-content')
             await browserExpect(editor).toBeVisible()
+            // 不保存到服务器，刷新后完整恢复本地代码、语言、IO 和原题作用域。
+            await dialog.locator('select').first().selectOption('python3')
+            await editor.fill('print(3) # 未保存的本地修改')
+            await dialog.locator('select').nth(1).selectOption('file')
+            await dialog.getByLabel('输入文件名', { exact: true }).fill('sum.in')
+            await dialog.locator('select').nth(2).selectOption('file')
+            await dialog.getByLabel('输出文件名', { exact: true }).fill('sum.out')
+            await page.keyboard.press('Escape')
+            const draftPath = `**/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`
+            let releaseDraft = () => {}
+            const resumeDraft = new Promise<void>(resolve => { releaseDraft = resolve })
+            await page.route(draftPath, async route => {
+              const older = await route.fetch()
+              await resumeDraft
+              await route.fulfill({ response: older })
+            })
+            await page.reload()
+            await browserExpect(page).toHaveURL(url => url.searchParams.get('problem') === sessionProblemId && url.searchParams.get('stage') === stageId && url.searchParams.get('group') === groupId && url.searchParams.get('tab') === 'problems')
+            await page.getByRole('button', { name: '提交代码', exact: true }).click()
+            await browserExpect(editor).toHaveText('print(3) # 未保存的本地修改')
+            const loadedDraft = page.waitForResponse(response => response.url().endsWith(`/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`) && response.request().method() === 'GET')
+            releaseDraft()
+            await loadedDraft
+            await page.unroute(draftPath)
+            await browserExpect(dialog.locator('select').first()).toHaveValue('python3')
+            await browserExpect(dialog.getByLabel('输入文件名', { exact: true })).toHaveValue('sum.in')
+            await browserExpect(dialog.getByLabel('输出文件名', { exact: true })).toHaveValue('sum.out')
+            await browserExpect(editor).toHaveText('print(3) # 未保存的本地修改')
+            await dialog.locator('select').first().selectOption('cpp17')
+            await dialog.locator('select').nth(1).selectOption('standard')
+            await dialog.locator('select').nth(2).selectOption('standard')
             await editor.fill('int main(){}')
             const submitted = page.waitForResponse(response => response.url().endsWith(`/api/training-sessions/${sessionId}/submit`) && response.request().method() === 'POST')
             await dialog.getByRole('button', { name: '提交评测', exact: true }).click()

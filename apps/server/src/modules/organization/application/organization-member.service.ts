@@ -8,6 +8,7 @@ import { createContestTx } from '../../contest/contest-command.service'
 import { materializeContestParticipantIntents, notifyContestInvitees, validateContestParticipantIntents, type ContestParticipantIntent } from '../../contest/application/contest-roster.service'
 import { syncOrganizationMembershipBaseRole } from '../../authorization/membership-role-assignment'
 import { normalizeSchoolName } from './school-creation.service'
+import { getLearnerTeachingActivities } from './learner-teaching-query'
 import { isOrganizationV3Enabled } from './organization-rollout'
 import type { OrganizationCapability } from '../../authorization/capabilities'
 import type { Prisma } from '@prisma/client'
@@ -567,12 +568,9 @@ export async function getOrganizationLearnerDetail(actor: OrganizationActor, pro
     include: { Membership: { include: { User: { select: { id: true, username: true, avatar: true, status: true }, }, Organization: { select: { type: true } } } } },
   })
   if (!profile) notFound('学生档案不存在')
-  const [assignmentPage, teamCount, assignmentCount, trainingCount, submissionCount, auditEvents] = await Promise.all([
+  const [assignmentPage, teaching, auditEvents] = await Promise.all([
     listLearnerCoachAssignments(actor, profile.membershipId),
-    prisma.teamMember.count({ where: { userId: profile.Membership.userId, status: 'active', Team: { organizationId: numericId(actor.organizationId, '组织') } } }),
-    prisma.assignmentRecipient.count({ where: { userId: profile.Membership.userId, Assignment: { organizationId: numericId(actor.organizationId, '组织') } } }),
-    prisma.trainingSessionParticipant.count({ where: { userId: profile.Membership.userId, Session: { organizationId: numericId(actor.organizationId, '组织') } } }),
-    prisma.submission.count({ where: { userId: profile.Membership.userId, organizationId: numericId(actor.organizationId, '组织') } }),
+    getLearnerTeachingActivities(numericId(actor.userId, '账号'), numericId(actor.organizationId, '组织'), profile.Membership.userId),
     prisma.organizationAuditLog.findMany({
       where: { organizationId: numericId(actor.organizationId, '组织'), OR: [
         { targetUserId: String(profile.Membership.userId) },
@@ -594,7 +592,9 @@ export async function getOrganizationLearnerDetail(actor: OrganizationActor, pro
     headTeacherMembershipId: profile.headTeacherMembershipId, coachAssignmentVersion: profile.coachAssignmentVersion,
     headTeacher: null, user: profile.Membership.User, organizationType: profile.Membership.Organization.type,
     targetContest: profile.targetContest, tags, notes: profile.notes, assignments: assignmentPage.items,
-    summary: { teamCount, assignmentCount, trainingCount, submissionCount, auditEvents: auditEvents.map(item => ({ ...item, createdAt: item.createdAt.toISOString() })) },
+    joinedAt: profile.Membership.joinedAt?.toISOString() ?? null,
+    canManageCoaches: canManageAllStudents(actor),
+    summary: { ...teaching, auditEvents: auditEvents.map(item => ({ ...item, createdAt: item.createdAt.toISOString() })) },
   }
 }
 

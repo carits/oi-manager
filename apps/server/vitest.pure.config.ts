@@ -16,6 +16,7 @@ export default defineConfig({
       'tests/contest-numeric-id.test.ts',
       'tests/user-numeric-id.test.ts',
       'tests/authorization-boundary.test.ts',
+      'tests/learner-teaching-query-unit.test.ts',
       'tests/api-contract-layer.test.ts',
       'tests/resource-id-response-contracts.test.ts',
       'tests/contest-submission-avatar.test.ts',
