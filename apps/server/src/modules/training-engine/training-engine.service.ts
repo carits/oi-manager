@@ -412,7 +412,7 @@ async function upsertSessionProblems(tx: Prisma.TransactionClient, sessionId: nu
   }
   return result
 }
-async function validateStageInput(userId: number, session: { id?: number; organizationId: number | null; teamId: number | null }, input: StageInput) {
+async function validateStageInput(userId: number, session: { id?: number; organizationId: number | null; teamId: number | null }, input: StageInput, requireComplete = false) {
   boundedText(input.name, 200, '阶段名称', 1)
   boundedInteger(input.durationSeconds, 60, 7 * 24 * 3600, '阶段时长')
   if (!input.groups.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_REQUIRED', '阶段至少需要一个分组')
@@ -424,14 +424,29 @@ async function validateStageInput(userId: number, session: { id?: number; organi
     if (groupNames.has(normalized)) throw new TrainingEngineError(422, 'TRAINING_GROUP_DUPLICATED', '阶段分组名称不能重复')
     groupNames.add(normalized)
     if (!['OI', 'IOI', 'ACM'].includes(group.format)) throw new TrainingEngineError(422, 'TRAINING_FORMAT_INVALID', '分组赛制只支持 OI、IOI 或 ACM')
-    if (!group.members.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_MEMBER_REQUIRED', `分组“${name}”至少需要一名学生或待邀请学生`)
-    if (!group.problems.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_REQUIRED', `分组“${name}”至少需要一道题`)
+    if (requireComplete && !group.members.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_MEMBER_REQUIRED', `分组“${name}”至少需要一名学生或待邀请学生`)
+    if (requireComplete && !group.problems.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_REQUIRED', `分组“${name}”至少需要一道题`)
     const problemIds = group.problems.map(item => item.problemId)
     if (new Set(problemIds).size !== problemIds.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_DUPLICATED', `分组“${name}”不能重复添加同一道题`)
     allMembers.push(...group.members)
   }
-  if (!allMembers.length) throw new TrainingEngineError(422, 'TRAINING_MEMBER_REQUIRED', '阶段至少需要一名学生')
-  await validateTrainingStageMembers(userId, session, allMembers)
+  if (requireComplete && !allMembers.length) throw new TrainingEngineError(422, 'TRAINING_MEMBER_REQUIRED', '阶段至少需要一名学生')
+  if (allMembers.length) await validateTrainingStageMembers(userId, session, allMembers)
+}
+/** 待开始阶段允许不完整保存；开课和原子切换统一检查实际保存的安排。 */
+async function assertStageArrangementComplete(tx: Prisma.TransactionClient, stageId: number) {
+  const groups = await tx.trainingSessionGroup.findMany({
+    where: { roundId: stageId, status: 'active' },
+    select: { name: true, _count: { select: {
+      Members: { where: { status: { in: ['confirmed', 'pending'] } } },
+      Assignments: { where: { active: true } },
+    } } },
+  })
+  if (!groups.length) throw new TrainingEngineError(422, 'TRAINING_GROUP_REQUIRED', '阶段至少需要一个分组')
+  for (const group of groups) {
+    if (!group._count.Members) throw new TrainingEngineError(422, 'TRAINING_GROUP_MEMBER_REQUIRED', `请先为“${group.name}”添加学生`)
+    if (!group._count.Assignments) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_REQUIRED', `请先为“${group.name}”添加题目`)
+  }
 }
 async function materializeStage(
   tx: Prisma.TransactionClient,
@@ -480,6 +495,7 @@ async function materializeStage(
     }
   }
   if (startImmediately) {
+    await assertStageArrangementComplete(tx, stage.id)
     if (!confirmedCount) throw new TrainingEngineError(422, 'TRAINING_STAGE_CONFIRMED_MEMBER_REQUIRED', '至少需要一名已确认学生才能开始阶段')
     const now = new Date()
     await tx.trainingSessionRound.update({ where: { id: stage.id }, data: { lifecycle: 'RUNNING', startedAt: now, runningSince: now } })
@@ -549,7 +565,7 @@ export async function createTrainingSession(userId: number, body: any) {
   const title = boundedText(body.title, 200, '训练名称', 1)
   const description = body.description ? boundedText(body.description, 5000, '训练说明') : null
   const stage = body.stage as StageInput
-  await validateStageInput(userId, scope, stage)
+  await validateStageInput(userId, scope, stage, Boolean(body.startImmediately))
   const createdId = await prisma.$transaction(async tx => {
     const created = await tx.trainingSession.create({
       data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: String(userId), requestKey: String(body.idempotencyKey) },
@@ -867,7 +883,7 @@ export async function createTrainingStage(userId: number, sessionId: number, bod
   const existing = await prisma.trainingSessionRound.findUnique({ where: { requestKey: String(body.idempotencyKey) } })
   if (existing) return getTrainingWorkspace(userId, sessionId)
   const input = body.stage as StageInput
-  await validateStageInput(userId, managed, input)
+  await validateStageInput(userId, managed, input, Boolean(body.startImmediately))
   await prisma.$transaction(async tx => {
     const locked = await lockTrainingSession(tx, sessionId, body.expectedRevision)
     if (body.startImmediately && locked.currentRoundId) throw new TrainingEngineError(409, 'TRAINING_STAGE_ALREADY_RUNNING', '已有进行中或暂停中的阶段')
@@ -887,6 +903,7 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
     await lockTrainingSession(tx, sessionId, body.expectedRevision)
     const stage = await tx.trainingSessionRound.findFirst({ where: { id: stageId, sessionId }, include: { Groups: true } })
     if (!stage || stage.lifecycle === 'ENDED') throw new TrainingEngineError(409, 'TRAINING_STAGE_NOT_EDITABLE', '已结束阶段不能修改')
+    if (stage.lifecycle !== 'PENDING') await validateStageInput(userId, managed, input, true)
     if (stage.lifecycle !== 'PENDING' && stage.timeLimitSeconds !== input.durationSeconds) {
       throw new TrainingEngineError(409, 'TRAINING_STAGE_DURATION_LOCKED', '进行中或暂停中的阶段只能通过延时操作增加时长')
     }
@@ -1112,6 +1129,7 @@ export async function executeTrainingStageCommand(userId: number, sessionId: num
         select: { id: true },
       })
       if (unfinishedEarlier) throw new TrainingEngineError(409, 'TRAINING_STAGE_ORDER_INVALID', '请先完成前面的阶段')
+      await assertStageArrangementComplete(tx, stageId)
       if (!stage.Members.length) throw new TrainingEngineError(422, 'TRAINING_STAGE_CONFIRMED_MEMBER_REQUIRED', '至少需要一名已确认学生才能开始阶段')
       await tx.trainingSessionRound.update({ where: { id: stageId }, data: { lifecycle: 'RUNNING', startedAt: now, runningSince: now } })
       await tx.trainingRoundMember.updateMany({ where: { roundId: stageId, status: 'confirmed' }, data: { activeFrom: now } })
@@ -1143,6 +1161,7 @@ export async function executeTrainingStageCommand(userId: number, sessionId: num
       if (!nextInOrder || nextInOrder.id !== nextStageId || nextInOrder.lifecycle !== 'PENDING') {
         throw new TrainingEngineError(409, 'TRAINING_NEXT_STAGE_INVALID', '下一阶段不存在、顺序不正确或已经开始')
       }
+      await assertStageArrangementComplete(tx, nextInOrder.id)
       if (!nextInOrder.Members.length) {
         throw new TrainingEngineError(422, 'TRAINING_STAGE_CONFIRMED_MEMBER_REQUIRED', '下一阶段至少需要一名已确认学生')
       }

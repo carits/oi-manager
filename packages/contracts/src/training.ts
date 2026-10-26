@@ -32,7 +32,7 @@ export const TrainingStageGroupInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   format: TrainingStageFormatSchema,
   members: z.array(TrainingStageMemberInputSchema).max(5000),
-  problems: z.array(TrainingProblemReferenceInputSchema).min(1).max(200),
+  problems: z.array(TrainingProblemReferenceInputSchema).max(200),
 })
 
 export const TrainingStageInputSchema = z.object({

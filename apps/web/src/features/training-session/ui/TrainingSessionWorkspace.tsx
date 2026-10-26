@@ -227,7 +227,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
-  const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup), [blockedByGroup, groups])
+  const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
   const stageValidation = stageValidationResult.message
   const stageDirty = Boolean(stageOpen && (
     trainingStageDraftFingerprint(stageName, durationMinutes, groups) !== stageBaseline
@@ -605,7 +605,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     if (!data || stageReadOnly || stageBaseRevision === undefined) return
     setStageAttempted(true)
     const metadataError = !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
-    const error = metadataError || stageValidation
+    const error = metadataError || getTrainingGroupValidation(groups, blockedByGroup, startImmediately || activeStageStructureLocked ? 'start' : 'draft').message
     if (error) {
       toast.error(error)
       return
@@ -946,7 +946,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       isOpen={stageOpen}
       onClose={() => setStageOpen(false)}
       title={stageReadOnly ? '查看阶段' : editingStageId ? '设置阶段' : '添加阶段'}
-      description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : editingStage?.lifecycle === 'PENDING' ? '保存后，本阶段仍保持未开始。' : editingStageId ? '保存后应用于本阶段。' : '保存只会建立阶段，不会结束或切换当前阶段。'}
+      description={stageReadOnly ? '本阶段已结束，以下为保存的历史安排。' : editingStage?.lifecycle === 'PENDING' ? '可先保存不完整安排，补齐学生和题目后才能开始。' : editingStageId ? '保存后应用于本阶段。' : '保存只会建立阶段，不会结束或切换当前阶段。'}
       size="wide"
       dirty={!stageReadOnly && stageDirty}
       loading={busy === 'stage-save'}

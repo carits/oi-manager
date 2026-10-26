@@ -63,7 +63,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const isOpenRef = useRef(isOpen)
   isOpenRef.current = isOpen
 
-  const groupValidation = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup), [blockedByGroup, groups])
+  const groupValidation = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, 'draft'), [blockedByGroup, groups])
   const groupError = groupValidation.message
   const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog), [catalog, durationMinutes, groups, stageName])
   const summary = useMemo(() => summarizeTrainingStage(groups), [groups])
@@ -155,7 +155,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     if (submitting) return
     setAttempted(true)
     const metadataError = !title.trim() ? '请填写训练名称' : !organizationId && !scopeTeamId ? '请选择训练团队' : !stageName.trim() ? '请填写阶段名称' : !Number.isFinite(durationMinutes) || durationMinutes < 1 ? '阶段时长至少为 1 分钟' : durationMinutes > 10080 ? '阶段时长不能超过 7 天' : ''
-    const error = metadataError || groupError
+    const error = metadataError || getTrainingGroupValidation(groups, blockedByGroup, action === 'start' ? 'start' : 'draft').message
     if (error) {
       toast.error(error)
       return
@@ -190,13 +190,13 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     isOpen={isOpen}
     onClose={close}
     title="创建训练"
-    description="填写训练名称和说明，然后设置第一阶段。"
+    description="先保存备课草稿，学生和题目可以稍后补齐；开始前需完成全部安排。"
     size="wide"
     loading={Boolean(submitting)}
     dirty={dirty}
     footer={requestClose => <>
       <Button variant="secondary" onClick={requestClose} disabled={Boolean(submitting)}>取消</Button>
-      <Button variant="outline" icon={<Plus size={16} />} onClick={() => void create('save')} loading={submitting === 'save'} disabled={Boolean(submitting)}>保存</Button>
+      <Button variant="outline" icon={<Plus size={16} />} onClick={() => void create('save')} loading={submitting === 'save'} disabled={Boolean(submitting)}>保存草稿</Button>
       <Button icon={<Play size={16} />} onClick={() => void create('start')} loading={submitting === 'start'} disabled={Boolean(submitting)}>保存并开始</Button>
     </>}
   >

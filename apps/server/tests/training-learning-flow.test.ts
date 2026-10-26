@@ -212,4 +212,70 @@ describe('训练学习任务实际接口与归属', () => {
     expect((await submit()).status).toBe(403)
     expect(await prisma.submission.count({ where: { trainingSessionId: Number(sessionId) } })).toBe(0)
   })
+  it('空备课可保存并恢复，补齐安排前不能开课或原子推进', async () => {
+    const emptyGroup = { name: '备课组', format: 'ACM', members: [], problems: [] }
+    const draft = await teacherRequest().post('/api/training-sessions').send({
+      title: '未完成备课', organizationId: String(school.school.id),
+      stage: { name: '待备课阶段', durationSeconds: 3600, groups: [emptyGroup] },
+      startImmediately: false, idempotencyKey: crypto.randomUUID(),
+    })
+    expect(draft.status, draft.body.message).toBe(201)
+    const id = draft.body.data.id
+    const loaded = await teacherRequest().get(`/api/training-sessions/${id}`)
+    expect(loaded.status, loaded.body.message).toBe(200)
+    const pending = loaded.body.data.session.Rounds[0]
+    expect(pending.lifecycle).toBe('PENDING')
+    expect(pending.Groups).toHaveLength(1)
+    expect(pending.Assignments).toHaveLength(0)
+    expect((await studentRequest().get(`/api/training-sessions/${id}`)).status).toBe(404)
+    const start = async () => {
+      const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(id) } })
+      return teacherRequest().post(`/api/training-sessions/${id}/stages/${pending.id}/commands`)
+        .send({ type: 'START', expectedRevision: current.statusRevision })
+    }
+    expect((await start()).status).toBe(422)
+    const save = async (members: any[], problems: any[]) => {
+      const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(id) } })
+      return teacherRequest().put(`/api/training-sessions/${id}/stages/${pending.id}`).send({
+        expectedRevision: current.statusRevision,
+        stage: { name: '待备课阶段', durationSeconds: 3600, groups: [{ ...emptyGroup, id: pending.Groups[0].id, members, problems }] },
+      })
+    }
+    const members = [{ userId: String(student.user.id), requestedAction: 'DIRECT' }]
+    const problems = [{ problemId: String(problem.id) }]
+    const membersSaved = await save(members, [])
+    expect(membersSaved.status, membersSaved.body.message).toBe(200)
+    const missingProblem = await start()
+    expect(missingProblem.status).toBe(422)
+    expect(missingProblem.body.code).toBe('TRAINING_GROUP_PROBLEM_REQUIRED')
+    const problemsSaved = await save([], problems)
+    expect(problemsSaved.status, problemsSaved.body.message).toBe(200)
+    expect((await start()).status).toBe(422)
+    const complete = await save(members, problems)
+    expect(complete.status, complete.body.message).toBe(200)
+    const started = await start()
+    expect(started.status, started.body.message).toBe(200)
+    expect(started.body.data.session.currentRoundId).toBe(pending.id)
+
+    const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(id) } })
+    const next = await teacherRequest().post(`/api/training-sessions/${id}/stages`).send({
+      expectedRevision: current.statusRevision, idempotencyKey: crypto.randomUUID(),
+      stage: { name: '下一空阶段', durationSeconds: 3600, groups: [emptyGroup] },
+    })
+    expect(next.status, next.body.message).toBe(201)
+    const nextStage = next.body.data.session.Rounds.find((item: any) => item.name === '下一空阶段')
+    const advance = await teacherRequest().post(`/api/training-sessions/${id}/stages/${pending.id}/commands`).send({
+      type: 'END_AND_START_NEXT', expectedRevision: next.body.data.session.statusRevision, payload: { nextStageId: nextStage.id },
+    })
+    expect(advance.status).toBe(422)
+    const after = await prisma.trainingSessionRound.findUniqueOrThrow({ where: { id: Number(pending.id) } })
+    expect(after.lifecycle).toBe('RUNNING')
+    const invalidImmediate = await teacherRequest().post('/api/training-sessions').send({
+      title: '不可直接开课', organizationId: String(school.school.id),
+      stage: { name: '空阶段', durationSeconds: 3600, groups: [emptyGroup] },
+      startImmediately: true, idempotencyKey: crypto.randomUUID(),
+    })
+    expect(invalidImmediate.status).toBe(422)
+  })
+
 })

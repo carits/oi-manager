@@ -10,6 +10,7 @@ import {
   referencesForTrainingGroup,
   replaceTrainingGroupProblems,
   validateTrainingGroups,
+  getTrainingGroupValidation,
   type TrainingSetupParticipant,
 } from './trainingSetupState'
 
@@ -119,4 +120,18 @@ describe('training stage grouping state', () => {
     expect(validateTrainingGroups([{ ...first }, { ...empty, members: [participant('u1')], problemIds: ['p1'] }], {})).toContain('不能同时属于')
     expect(validateTrainingGroups([first], { [first.clientKey]: true })).toContain('完成')
   })
+  it('允许保存缺少学生或题目的草稿，但开课仍完整校验', () => {
+    const empty = initialTrainingGroups()
+    expect(getTrainingGroupValidation(empty, {}, 'draft').message).toBe('')
+    expect(getTrainingGroupValidation(empty, {}, 'start').message).toContain('添加学生')
+    const membersOnly = initialTrainingGroups([participant('u1')])
+    expect(getTrainingGroupValidation(membersOnly, {}, 'draft').message).toBe('')
+    expect(getTrainingGroupValidation(membersOnly, {}, 'start').message).toContain('添加题目')
+    const problemsOnly = [{ ...empty[0], problemIds: ['p1'] }]
+    expect(getTrainingGroupValidation(problemsOnly, {}, 'draft').message).toBe('')
+    expect(getTrainingGroupValidation(problemsOnly, {}, 'start').message).toContain('添加学生')
+    expect(getTrainingGroupValidation(empty, { [empty[0].clientKey]: true }, 'draft').message).toContain('完成')
+    expect(getTrainingGroupValidation([{ ...empty[0], name: '' }], {}, 'draft').message).toContain('名称')
+  })
+
 })

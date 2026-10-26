@@ -182,7 +182,7 @@ export type TrainingGroupValidation = {
   groupKey?: string
 }
 
-export function getTrainingGroupValidation(groups: CreateTrainingGroup[], blockedByGroup: Record<string, boolean>): TrainingGroupValidation {
+export function getTrainingGroupValidation(groups: CreateTrainingGroup[], blockedByGroup: Record<string, boolean>, purpose: 'draft' | 'start' = 'start'): TrainingGroupValidation {
   if (!groups.length) return { message: '阶段至少需要一个分组' }
   if (groups.length > 50) return { message: '每个阶段最多设置 50 个分组' }
   const names = new Set<string>()
@@ -193,17 +193,17 @@ export function getTrainingGroupValidation(groups: CreateTrainingGroup[], blocke
     const normalized = name.toLocaleLowerCase()
     if (names.has(normalized)) return { message: '分组名称不能重复', groupKey: group.clientKey }
     names.add(normalized)
-    if (!group.members.length) return { message: `请为“${name}”添加学生或移除空分组`, groupKey: group.clientKey }
+    if (purpose === 'start' && !group.members.length) return { message: `请为“${name}”添加学生或移除空分组`, groupKey: group.clientKey }
     if (group.members.length > 5000) return { message: `“${name}”最多安排 5000 名学生`, groupKey: group.clientKey }
     if (group.problemIds.length > 200) return { message: `“${name}”最多设置 200 道题`, groupKey: group.clientKey }
-    if (!group.problemIds.length) return { message: `请为“${name}”添加题目`, groupKey: group.clientKey }
+    if (purpose === 'start' && !group.problemIds.length) return { message: `请为“${name}”添加题目`, groupKey: group.clientKey }
     if (blockedByGroup[group.clientKey]) return { message: `请先完成“${name}”中的题目设置`, groupKey: group.clientKey }
     for (const member of group.members) {
       if (users.has(member.userId)) return { message: '同一学生不能同时属于多个分组', groupKey: group.clientKey }
       users.add(member.userId)
     }
   }
-  if (!users.size) return { message: '阶段至少需要一名学生' }
+  if (purpose === 'start' && !users.size) return { message: '阶段至少需要一名学生' }
   return { message: '' }
 }
 
