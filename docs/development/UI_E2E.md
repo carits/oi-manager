@@ -11,6 +11,10 @@ source_of_truth: playwright.config.ts and e2e directory
 
 `pnpm exec playwright test --config=e2e/teaching-correctness/playwright.config.ts` 在桌面与 390px Chromium 中运行真实学员详情组件及共享未保存保护。仅身份/路由适配器和 API 被隔离替换，不访问数据库。断言非法输入无写入、503 后输入保留、写入成功但读取失败时只重读、取消恢复原值及确认保护；不将组件专项视为真实账号权限或全站 E2E 通过。
 
+## 作业专项回归
+
+作业专项独立使用 `apps/server/vitest.assignment-browser.config.ts`，不启动其他业务测试。先以 `NEXT_DIST_DIR=.next-candidate`、`BACKEND_URL=http://127.0.0.1:3102`、`APP_ENV=test` 构建本工作树候选；设置 `MARKET_BROWSER_DIST=.next-candidate`、`MARKET_BROWSER_FONT`、`MARKET_BROWSER_SCREENSHOTS`，并通过专用数据库身份守卫后执行。双浏览器覆盖1440×900、1920×1080、390×844的完成情况/题目切换、空名单、真实零分、按需勾选、固定选择列、公共提交详情、草稿保留和自动进度；截图在忽略的证据目录保存，同时检查面板与按钮边界，避免祖先裁切掩盖溢出。评测终态注入只证明进度投影，不代表真实沙箱判题。
+
 ## 个人主页回归
 
 本人待办另有隔离专项 `apps/server/tests/personal-learning.browser.ts`，通过 `vitest.learning-browser.config.ts` 单独执行，不能混入普通纯测试。必须声明专用测试数据库身份，并先以 `NEXT_DIST_DIR=.next-quality-learning`、`BACKEND_URL=http://127.0.0.1:3102`、`APP_ENV=test` 构建候选 Web。运行时设置 `LEARNING_BROWSER_DIST=.next-quality-learning`；可用 `LEARNING_BROWSER_FONT` 和 `LEARNING_BROWSER_SCREENSHOTS` 指定临时字体与截图目录。

@@ -100,10 +100,10 @@ export const assignmentStatusMeta: Record<AssignmentStatus, { label: string; var
   SCHEDULED: { label: '待开放', variant: 'info' },
   OPEN: { label: '进行中', variant: 'success' },
   OVERDUE: { label: '迟交期', variant: 'warning' },
-  CLOSED: { label: '已关闭', variant: 'neutral' },
-  REVIEWING: { label: '批改中', variant: 'warning' },
-  RELEASED: { label: '已发布成绩', variant: 'success' },
-  ARCHIVED: { label: '已归档', variant: 'neutral' },
+  CLOSED: { label: '已结束', variant: 'neutral' },
+  REVIEWING: { label: '已结束', variant: 'neutral' },
+  RELEASED: { label: '已结束', variant: 'neutral' },
+  ARCHIVED: { label: '已结束', variant: 'neutral' },
   CANCELLED: { label: '已取消', variant: 'error' },
 }
 

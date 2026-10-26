@@ -17,7 +17,7 @@ describe('教师补救入口的明确范围', () => {
   })
   it('没有明确选择时两条写入口均禁用，不暗示全体操作', () => {
     const result = html([])
-    expect(result).toContain('仅处理本页明确勾选的学生')
+    expect(result.replace(/<!-- -->/g, '')).toContain('已选 0 人')
     expect((result.match(/disabled=""/g) || []).length).toBe(2)
     expect(result).not.toContain('全部通过')
   })

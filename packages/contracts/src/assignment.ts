@@ -37,6 +37,8 @@ export const AssignmentProgressCellSchema = z.looseObject({
   latestSubmissionId: z.number().nullable().optional(),
   firstSubmittedAt: DateTimeWireSchema.nullable().optional(),
   lastSubmittedAt: DateTimeWireSchema.nullable().optional(),
+  hasSubmitted: z.boolean().optional(),
+  submissionStatus: z.enum(['submitted', 'judging', 'syncing']).nullable().optional(),
   manualCompletionVersion: z.number().int().min(0).default(0),
   manualCompletedAt: DateTimeWireSchema.nullable().optional(),
   manualCompletionReason: z.string().nullable().optional(),
@@ -61,10 +63,16 @@ export const AssignmentProgressDataSchema = z.object({
   recipients: z.array(AssignmentProgressRecipientSchema),
   problems: z.array(AssignmentProblemContractSchema),
   statusCounts: z.record(z.string(), z.number()).optional(),
+  participationCounts: z.object({
+    total: z.number().int().nonnegative(),
+    submitted: z.number().int().nonnegative(),
+    unsubmitted: z.number().int().nonnegative(),
+  }),
   pagination: PaginationMetaSchema.optional(),
 })
 
 export const AssignmentProgressQuerySchema = PaginationQuerySchema.extend({
+  participation: z.enum(['all', 'submitted', 'unsubmitted']).optional(),
   q: z.string().trim().max(100).optional(),
   problemId: z.string().optional(),
   state: z.string().max(300).optional(),
