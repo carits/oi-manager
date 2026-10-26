@@ -23,7 +23,7 @@ function render(type: 'contest' | 'homework', mode: 'edit' | 'preview' | 'split'
     recordContent: '未保存的比赛记录', setRecordContent: vi.fn(), recordSaving: false,
     recordLastSaved: null, recordEditMode: mode, setRecordEditMode: vi.fn(),
     editModeActive: true, setEditModeActive: vi.fn(), trainingStatus: 'ongoing',
-    onSubmitClick: vi.fn(), onManageContentClick: vi.fn(), onEditStatement: vi.fn(),
+    onSubmitClick: vi.fn(), onManageContentClick: vi.fn(), onConfigureIo: vi.fn(), onEditStatement: vi.fn(),
     onGoToAttachments: vi.fn(), saveNoteNow: vi.fn(), saveRecordNow: vi.fn(),
   }
   return renderToStaticMarkup(<ContestProblemDetail {...props} />)

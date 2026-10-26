@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: [
+      'tests/submission-io.test.ts',
       'tests/assignment-grading.test.ts',
       'tests/assignment-time-input.test.ts',
       'tests/test-database-safety.test.ts',

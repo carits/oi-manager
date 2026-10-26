@@ -4,9 +4,34 @@ import {
   normalizeSubmissionIo,
   resolveSubmissionIoSnapshot,
   SubmissionIoError,
+  requireStandardSubmissionIo,
+  resolveNewContestSubmissionIo,
 } from '../src/modules/judge/domain/submission-io'
 
 describe('submission IO domain', () => {
+  it('新练习、训练及作业只允许标准 IO，不把旧配置作为默认值', () => {
+    expect(requireStandardSubmissionIo({})).toEqual({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
+    for (const input of [{ inputFilename: 'a.in' }, { outputFilename: 'a.out' }, { inputFilename: 'a.in', outputFilename: 'a.out' }]) {
+      expect(() => requireStandardSubmissionIo(input)).toThrow('仅限 OI 比赛')
+    }
+  })
+  it.each(['ioi', 'icpc'])('%s 比赛不能携带文件 IO', format => {
+    expect(() => resolveNewContestSubmissionIo(format, { inputFilename: 'old.in', outputFilename: 'old.out' }, { inputFilename: 'a.in' })).toThrow(SubmissionIoError)
+    expect(resolveNewContestSubmissionIo(format, { inputFilename: 'old.in', outputFilename: 'old.out' }, {})).toMatchObject({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
+  })
+  it.each([
+    { inputFilename: null, outputFilename: null },
+    { inputFilename: 'a.in', outputFilename: null },
+    { inputFilename: null, outputFilename: 'a.out' },
+    { inputFilename: 'a.in', outputFilename: 'a.out' },
+  ])('OI 使用服务端配置而非客户端自选：%j', configured => {
+    expect(resolveNewContestSubmissionIo('oi', configured, {})).toEqual({ ...configured, ioAdapterVersion: 1 })
+    expect(resolveNewContestSubmissionIo('oi', configured, configured)).toEqual({ ...configured, ioAdapterVersion: 1 })
+    expect(() => resolveNewContestSubmissionIo('oi', configured, { inputFilename: configured.inputFilename ? null : 'forged.in' })).toThrow('不一致')
+  })
+  it('OI 的非标准题型不能因比赛设置绕过已有沙箱限制', () => {
+    expect(() => resolveNewContestSubmissionIo('oi', { inputFilename: 'a.in', outputFilename: null }, {}, 'interactive')).toThrow('不支持')
+  })
   it('supports all independent stdin/stdout and file combinations', () => {
     expect(normalizeSubmissionIo({})).toEqual({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
     expect(normalizeSubmissionIo({ inputFilename: 'travel.in' })).toMatchObject({ inputFilename: 'travel.in', outputFilename: null })

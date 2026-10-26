@@ -14,7 +14,7 @@ import {
   createQueuedSubmissionWithRun,
   rejudgeSubmissionWithRun,
 } from '../../judge/application/judge-run.service'
-import { normalizeSubmissionIo, SubmissionIoError } from '../../judge/domain/submission-io'
+import { normalizeSubmissionIo, requireStandardSubmissionIo, SubmissionIoError } from '../../judge/domain/submission-io'
 
 export interface SubmissionCommandContext {
   userId: number
@@ -105,6 +105,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
       input.idempotencyKey || null,
       fingerprint,
       async () => {
+        requireStandardSubmissionIo(submissionIo)
         const readiness = await getLocalJudgeReadiness(problem.id, stable.fencingToken)
         if (!readiness.ready) throw new SubmissionCommandError(409, readiness.pending ? 'TEST_SET_UPDATE_PENDING' : 'LOCAL_JUDGE_NOT_CONFIGURED', readiness.pending ? '评测数据正在安全更新，请稍后再提交' : '当前配置或正式测试文件尚未准备完整，请联系题目管理员')
         return createQueuedSubmissionWithRun({
@@ -129,6 +130,9 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
       },
     )
   } catch (error) {
+    if (error instanceof SubmissionIoError) {
+      throw new SubmissionCommandError(422, error.code, error.message)
+    }
     if (error instanceof IdempotencyConflictError) {
       throw new SubmissionCommandError(409, 'IDEMPOTENCY_CONFLICT', error.message)
     }

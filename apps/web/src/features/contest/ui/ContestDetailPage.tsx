@@ -28,7 +28,7 @@ import { useContestDetail } from '../api/useContestDetail'
 import { useContestRank } from '../api/useContestRank'
 import { useContestSubmissions } from '../api/useContestSubmissions'
 import { useContestActions } from '../api/useContestActions'
-import { createContestMakeupHomework, listContestSubmissionUsers } from '../api/contestApi'
+import { createContestMakeupHomework, listContestSubmissionUsers, updateContestSubmissionIo } from '../api/contestApi'
 
 import { ContestRejudgeModal } from './components/ContestRejudgeModal'
 import { ContestRankingSubmissionsModal } from './components/ContestRankingSubmissionsModal'
@@ -41,7 +41,7 @@ import { useToast } from '@/components/ui/Toast'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { SubmissionIoFields, SubmissionCodeEditor, clearSubmissionDraft } from '@/features/submission'
+import { SubmissionIoFields, SubmissionCodeEditor } from '@/features/submission'
 import styles from './ContestDetail.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 
@@ -123,6 +123,9 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const [makeupEndTime, setMakeupEndTime] = useState('')
   const [makeupLoading, setMakeupLoading] = useState(false)
   const [showRejudgeModal, setShowRejudgeModal] = useState(false)
+  const [ioSettingsProblemId, setIoSettingsProblemId] = useState<string | null>(null)
+  const [ioSettings, setIoSettings] = useState({ inputFilename: null as string | null, outputFilename: null as string | null })
+  const [ioSaving, setIoSaving] = useState(false)
   const [showContentSelectionModal, setShowContentSelectionModal] = useState(false)
   const [editingContestContent, setEditingContestContent] = useState<EditableContestContent | null>(null)
   const [rejudgeUsers, setRejudgeUsers] = useState<Array<{ id: string; username: string; displayName?: string }>>([])
@@ -202,7 +205,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
 
   const actions = useContestActions(
     contestId, contest, basePath, teamId,
-    selectedProblemId, problems, activeTab, problemDetail?.legacyIoSuggestion,
+    selectedProblemId, problems, activeTab,
   )
 
   const solutionsResource = useResource<Record<string, {
@@ -276,7 +279,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   // Wire submit code → set detail submission id
   const handleSubmitCode = async () => {
     const submissionId = await actions.handleSubmitCode()
-    if (submissionId && selectedProblem) clearSubmissionDraft(`${user?.userId || 'account'}:contest:${contestId}:${selectedProblem.id}`, actions.submitLanguage)
     if (submissionId != null) {
       if (activeTab === 'submissions') {
         sub.setSubmissionsPage(1)
@@ -437,6 +439,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             trainingStatus={contest.status as 'upcoming' | 'ongoing' | 'finished'}
             onSubmitClick={() => actions.setShowSubmitModal(true)}
             onManageContentClick={() => setShowContentSelectionModal(true)}
+            onConfigureIo={() => {
+              setIoSettings(problemDetail?.submissionIo || { inputFilename: null, outputFilename: null })
+              setIoSettingsProblemId(selectedProblemId)
+            }}
             onEditStatement={statement => selectedProblem && setEditingContestContent({
               kind: 'statement', contestProblemId: selectedProblem.id,
               label: statement.name || selectedProblem.alias || '当前题面', format: statement.format,
@@ -616,8 +622,16 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           </div>
 
           <SubmissionCodeEditor value={actions.submitCode} onChange={actions.setSubmitCode} language={actions.submitLanguage} draftKey={`${user?.userId || 'account'}:contest:${contestId}:${selectedProblem?.id || 'none'}`} minHeight={360} />
-          <SubmissionIoFields value={actions.submissionIo} onChange={actions.setSubmissionIo} legacySuggested={Boolean(problemDetail?.legacyIoSuggestion)} />
+          {contest.format === 'oi' && problemDetail?.submissionIo && (
+            <dl aria-label="比赛题目输入输出">
+              <dt>输入</dt><dd>{problemDetail.submissionIo.inputFilename || '标准输入（stdin）'}</dd>
+              <dt>输出</dt><dd>{problemDetail.submissionIo.outputFilename || '标准输出（stdout）'}</dd>
+            </dl>
+          )}
 
+          {contest.format === 'oi' && !problemDetail?.submissionIo && (
+            <p role="status">输入输出配置暂不可用，请联系比赛管理员</p>
+          )}
           {/* Submit button */}
           <div className={unifiedStyles.u7}>
             <span className={unifiedStyles.u8}>
@@ -625,7 +639,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             </span>
             <Button variant="primary"
               onClick={handleSubmitCode}
-              disabled={actions.submitting || !actions.submitCode.trim() || actions.submissionIo.inputFilename === '' || actions.submissionIo.outputFilename === ''}
+              disabled={actions.submitting || !actions.submitCode.trim() || (contest.format === 'oi' && !problemDetail?.submissionIo)}
             >
               {actions.submitting ? '提交中...' : '提交'}
             </Button>
@@ -634,6 +648,29 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       )}
 
       {/* Edit Contest Modal */}
+      <FormDialog
+        isOpen={ioSettingsProblemId !== null}
+        onClose={() => setIoSettingsProblemId(null)}
+        title="题目输入输出设置"
+        loading={ioSaving}
+        submitDisabled={ioSettings.inputFilename === '' || ioSettings.outputFilename === ''}
+        onSubmit={() => {
+          if (!ioSettingsProblemId || ioSaving) return
+          setIoSaving(true)
+          void updateContestSubmissionIo(contestId, ioSettingsProblemId, ioSettings)
+            .then(async response => {
+              if (!response.ok) throw response.error
+              setIoSettingsProblemId(null)
+              await retryProblemDetail()
+              toast.success('输入输出设置已保存')
+            })
+            .catch(error => toast.error(publicErrorMessage(error, '输入输出设置保存失败')))
+            .finally(() => setIoSaving(false))
+        }}
+      >
+        <SubmissionIoFields value={ioSettings} onChange={setIoSettings} disabled={ioSaving} />
+      </FormDialog>
+
       <ContestFormModal
         isOpen={actions.showEditModal}
         onClose={() => actions.setShowEditModal(false)}

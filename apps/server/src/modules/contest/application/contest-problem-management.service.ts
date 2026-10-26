@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid'
+import type { SubmissionIo } from '../../judge/domain/submission-io'
 import { prisma } from '../../../prisma'
 import { findAccessibleProblem } from '../../problem/problem.access'
 import { buildContestProblemData } from '../contest.helpers'
@@ -69,11 +70,17 @@ export async function reorderManagedContestProblems(contestId: number, orders: A
 export async function updateManagedContestProblem(
   contestId: number,
   contestProblemId: number,
-  patch: { alias?: string | null; points?: number | null },
+  patch: { alias?: string | null; points?: number | null; submissionIo?: SubmissionIo },
 ) {
   const result = await prisma.$transaction(tx => updateContestProblemTx(
     tx, contestId, contestProblemId, patch,
   ))
+  if (result.conflict === 'io_format') {
+    throw new ContestProblemManagementError(422, 'SUBMISSION_IO_UNSUPPORTED', '只有 OI 比赛允许设置文件输入输出')
+  }
+  if (result.conflict === 'io_locked') {
+    throw new ContestProblemManagementError(409, 'CONTEST_IO_LOCKED', '比赛已开始、已有提交或已固定评测数据，不能修改输入输出配置')
+  }
   if (result.conflict || !result.problem) {
     throw new ContestProblemManagementError(403, 'INVALID_PROBLEM_SCOPE', '题目不属于该比赛')
   }

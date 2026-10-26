@@ -28,7 +28,8 @@ import { createQueuedContestSubmission } from './contest.submission.service'
 import { ContestRejudgeBarrierError } from './contest-command.service'
 import { getContestRuntimeStatus, shouldHideContestProblemSource } from './contest.visibility'
 import { createRejudgeBatch } from '../judge/application/judge-run.service'
-import { normalizeSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
+import { normalizeSubmissionIo, resolveNewContestSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
+import { getContestSubmissionIo, ContestSubmissionIoUnavailableError } from './contest-submission-io'
 import {
   getSubmissionDetail,
   SubmissionQueryError,
@@ -113,9 +114,17 @@ contestSubmissionsRouter.post('/contests/:id/submit', authenticate, asyncHandler
         `contest-submit:${userId}:${id}`,
         idempotencyKey,
         fingerprint,
-        () => createQueuedContestSubmission({ userId, contest, contestProblem, language, code, submitMethod: method, ...submissionIo }),
+        async () => {
+          const configured = await getContestSubmissionIo(contest.format, Number(contestProblem.id))
+          const config = yaml.load(judgeConfig || '{}') as any
+          const io = resolveNewContestSubmissionIo(contest.format, configured || { inputFilename: null, outputFilename: null }, { inputFilename, outputFilename }, config?.type)
+          return createQueuedContestSubmission({ userId, contest, contestProblem, language, code, submitMethod: method, ...io })
+        },
       )
     } catch (error) {
+      if (error instanceof SubmissionIoError || error instanceof ContestSubmissionIoUnavailableError) {
+        return res.status(error instanceof SubmissionIoError ? 422 : error.statusCode).json({ success: false, code: error.code, message: error.message })
+      }
       if (error instanceof IdempotencyConflictError) {
         return res.status(409).json({
           success: false,

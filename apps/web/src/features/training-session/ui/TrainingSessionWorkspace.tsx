@@ -14,7 +14,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
-import { SubmissionCodeEditor, SubmissionDetailModal, SubmissionIoFields, type SubmissionIoValue } from '@/features/submission'
+import { SubmissionCodeEditor, SubmissionDetailModal } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
   ActivityContentTabs,
@@ -186,7 +186,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const draftIdentityRef = useRef('')
   const draftDirtyRef = useRef(false)
   const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
-  const [io, setIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [stageOpen, setStageOpen] = useState(false)
   const [editingStageId, setEditingStageId] = useState('')
   const [activeStageStructureLocked, setActiveStageStructureLocked] = useState(false)
@@ -486,7 +485,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     setCode(cached?.code || '')
     setLanguage(cached?.language || 'cpp17')
     setDraftRevision(undefined)
-    setIo(cached?.io || { inputFilename: null, outputFilename: null })
     if (!identity) return
     let active = true
     void getTrainingDraft(sessionId, selectedProblemId).then(draft => {
@@ -495,7 +493,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       if (draftDirtyRef.current) return
       setCode(draft?.code || '')
       setLanguage(draft?.language || 'cpp17')
-      setIo({ inputFilename: draft?.inputFilename || null, outputFilename: draft?.outputFilename || null })
     }).catch(error => {
       if (active && draftIdentityRef.current === identity) toast.error(publicErrorMessage(error, '代码草稿加载失败'))
     })
@@ -510,16 +507,12 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     draftDirtyRef.current = true
   }
   const changeCode = (value: string) => {
-    rememberDraft({ code: value, language, io })
+    rememberDraft({ code: value, language })
     setCode(value)
   }
   const changeLanguage = (value: string) => {
-    rememberDraft({ code, language: value, io })
+    rememberDraft({ code, language: value })
     setLanguage(value)
-  }
-  const changeIo = (value: SubmissionIoValue) => {
-    rememberDraft({ code, language, io: value })
-    setIo(value)
   }
 
   useEffect(() => {
@@ -655,13 +648,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const saveDraft = async () => {
     if (!selected || !canEditDraft) return
     const identity = draftIdentityRef.current
-    const sent = { code, language, io: { ...io } }
+    const sent = { code, language }
     await run('draft', async () => {
       const saved = await saveTrainingDraft(sessionId, selected.id, {
         code: sent.code,
         language: sent.language,
-        inputFilename: sent.io.inputFilename,
-        outputFilename: sent.io.outputFilename,
         expectedRevision: draftRevision,
         editorFocused: true,
       })
@@ -672,8 +663,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         const unchanged = latest
           && latest.code === sent.code
           && latest.language === sent.language
-          && latest.io.inputFilename === sent.io.inputFilename
-          && latest.io.outputFilename === sent.io.outputFilename
         if (unchanged) {
           delete draftMemoryRef.current[identity]
           clearSavedTrainingLocalDraft(trainingDraftStorage(), identity, sent)
@@ -689,7 +678,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     setBusy('submit')
     try {
       const response = await submitTrainingSolution(sessionId, {
-        sessionProblemId: selected.id, code, language, inputFilename: io.inputFilename, outputFilename: io.outputFilename,
+        sessionProblemId: selected.id, code, language,
       })
       if (!response.ok) throw response.error
       setRecentSubmission({ id: response.data.id, sessionProblemId: selected.id })
@@ -1075,7 +1064,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           readOnly={!canEditDraft}
           minHeight={360}
         />
-        <SubmissionIoFields value={io} onChange={changeIo} disabled={!canEditDraft} />
         <div className={styles.workspaceActions}>
           <Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'} disabled={!canEditDraft}>保存草稿</Button>
           <Button onClick={() => void submit()} disabled={!canSubmit || !code.trim()} loading={busy === 'submit'}>提交评测</Button>

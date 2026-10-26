@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import yaml from 'js-yaml'
+import { resolveSubmissionIoSnapshot } from '../domain/submission-io'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from './judge-home-execution.service'
 import { replicatedJudgeData, replicaFreshAfter } from './judge-data-replica.service'
@@ -520,6 +522,14 @@ async function queueRejudgeRun(
   ) return false
   if (submission.CurrentJudgeRun && ['QUEUED', 'RUNNING'].includes(submission.CurrentJudgeRun.status)) return false
 
+  // 重评只继承原评测的 IO；不能从更新后的题库配置推导历史文件名。
+  const originalRun = submission.CurrentJudgeRun
+  const originalIo = originalRun || submission
+  if (originalIo.ioAdapterVersion < 1 && !originalRun?.judgeConfigSnapshot) {
+    throw new Error('历史评测缺少输入输出配置快照，不能安全重新评测')
+  }
+  const preservedIo = resolveSubmissionIoSnapshot(originalIo, yaml.load(originalRun?.judgeConfigSnapshot || '{}'))
+
   const latest = await tx.judgeRun.aggregate({ where: { submissionId }, _max: { runNumber: true } })
   const readerOwnerId = crypto.randomUUID()
   const acquired = await resolveSubmissionTestSet({
@@ -543,9 +553,9 @@ async function queueRejudgeRun(
       testSetReaderId: acquired.reader.id,
       judgeConfigHash: acquired.slot.judgeConfigHash,
       judgeConfigSnapshot: acquired.slot.judgeConfig,
-      inputFilename: submission.inputFilename,
-      outputFilename: submission.outputFilename,
-      ioAdapterVersion: submission.ioAdapterVersion,
+      inputFilename: preservedIo.inputFile,
+      outputFilename: preservedIo.outputFile,
+      ioAdapterVersion: 1,
       rejudgeBatchId: input.rejudgeBatchId || null,
       requestedBy: input.requestedBy,
     },

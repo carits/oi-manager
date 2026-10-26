@@ -1,7 +1,6 @@
 export type TrainingLocalDraft = {
   code: string
   language: string
-  io: { inputFilename: string | null; outputFilename: string | null }
 }
 type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const storageKey = (identity: string) => `training-local-draft:v1:${identity}`
@@ -16,12 +15,9 @@ export function readTrainingLocalDraft(storage: DraftStorage | undefined, identi
     if (!raw) return
     const value: unknown = JSON.parse(raw)
     if (!value || typeof value !== 'object' || !('code' in value) || typeof value.code !== 'string'
-      || !('language' in value) || !['cpp17', 'python3'].includes(String(value.language))
-      || !('io' in value) || !value.io || typeof value.io !== 'object') return
-    const io = value.io
-    if (!('inputFilename' in io) || (io.inputFilename !== null && typeof io.inputFilename !== 'string')
-      || !('outputFilename' in io) || (io.outputFilename !== null && typeof io.outputFilename !== 'string')) return
-    return { code: value.code, language: String(value.language), io: { inputFilename: io.inputFilename, outputFilename: io.outputFilename } }
+      || !('language' in value) || !['cpp17', 'python3'].includes(String(value.language))) return
+    // 保留旧草稿的代码和语言，不恢复已停用的文件 IO。
+    return { code: value.code, language: String(value.language) }
   } catch {
     // 本地存储失败不影响编辑或服务器草稿保存。
     return
@@ -37,8 +33,7 @@ export function clearSavedTrainingLocalDraft(storage: DraftStorage | undefined, 
   if (!storage || !identity) return
   try {
     const current = readTrainingLocalDraft(storage, identity)
-    if (current && current.code === saved.code && current.language === saved.language
-      && current.io.inputFilename === saved.io.inputFilename && current.io.outputFilename === saved.io.outputFilename) {
+    if (current && current.code === saved.code && current.language === saved.language) {
       storage.removeItem(storageKey(identity))
     }
   } catch { /* 清理失败不能把已保存操作报告成失败。 */ }

@@ -12,7 +12,7 @@ import {
   resolveOrganizationAuthorizationsForUser,
 } from '../authorization/capabilities'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
-import { normalizeSubmissionIo } from '../judge/domain/submission-io'
+import { requireStandardSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
 import { calculateAssignmentGrade, judgeMaxScoreFromSnapshot, mapJudgeScore } from './assignment-grading'
 import { canManageAssignmentResource, isAssignmentVisibleToRecipient, requireAssignmentReadScope, requireAssignmentManagementScope } from './assignment.policy'
 import { CURRENT_JUDGE_RUN_SELECT, projectSubmissionJudgeResult } from '../judge/application/judge-read-projection'
@@ -691,6 +691,13 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   const submissionPhase = correction ? 'CORRECTION' : now > recipient.dueAtEffective ? 'LATE' : 'ORIGINAL'
   if (submissionPhase === 'LATE' && assignment.latePolicy === 'DISALLOW') throw new AssignmentError(409, 'ASSIGNMENT_LATE_SUBMISSION_DISALLOWED', '本作业不允许迟交')
   const language = boundedText(body?.language, 30, '语言', 1)
+  let io
+  try {
+    io = requireStandardSubmissionIo(body || {})
+  } catch (error) {
+    if (error instanceof SubmissionIoError) throw new AssignmentError(422, error.code, error.message)
+    throw error
+  }
   const choices = await resolveAssignmentLanguages(problem.problemId, problem.Problem.allowedLanguages)
   if (!choices.languages.includes(language)) {
     throw new AssignmentError(choices.reason === 'judge_unavailable' ? 503 : 422, 'ASSIGNMENT_LANGUAGE_NOT_AVAILABLE',
@@ -698,8 +705,6 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   }
   const code = String(body?.code || '')
   if (!code.trim() || Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new AssignmentError(422, 'INVALID_SUBMISSION_CODE', '代码不能为空且不能超过 1 MiB')
-  const config = yaml.load(problem.judgeConfigSnapshot) as any
-  const io = normalizeSubmissionIo({ inputFilename: body?.inputFilename, outputFilename: body?.outputFilename, problemType: config?.type })
   const created = await createQueuedSubmissionWithRun({
     userId, workspaceScope: 'campus', organizationId: assignment.organizationId,
     oj: problem.Problem.platform, problemId: String(problem.Problem.problemId), language, code,

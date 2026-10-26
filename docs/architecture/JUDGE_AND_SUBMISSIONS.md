@@ -285,10 +285,16 @@ OI 赛中脱敏，不能通过切换 URL 绕过活动规则。OI 隐藏响应固
 
 ## 提交级文件 IO Adapter
 
-传统 `freopen` 程序的文件名属于一次提交的执行意图，不属于 Stable/Evolving 测试数据槽。题库提交、
-活动提交和 Hack 证明程序都可独立选择标准输入/文件输入与标准输出/文件输出；四种组合均由同一
-IO Adapter 执行。`Submission` 固化用户选择，创建 `JudgeRun` 时再次复制，任务领取后只读取
-`JudgeRun` 快照；重新评测沿用原 Submission 的 IO，不允许改变历史执行意图。
+新普通练习、训练（包括 OI/IOI/ACM 分组）、作业及订正、IOI/ICPC 比赛只允许标准输入输出；
+提交文件名时在创建 Submission、JudgeRun 和队列任务前拒绝，不消耗提交额度。不检测或改写源码中的 `freopen`。
+仅 OI 比赛可由管理者在赛前配置每道题的输入输出，四种标准/文件组合继续由同一 IO Adapter 执行。
+`ContestProblem.submissionIo` 独立于题库配置；赛前、无提交且无 Reader 时才能修改。题面（含 PDF）
+与提交弹窗读取同一只读描述，新提交由服务端复制该配置，客户端不能自选或伪造覆盖。
+现有空配置只从仍匹配冻结摘要及 fencing 的原槽位推导；不可用时明确报错，不使用实时题库前缀兜底。
+
+历史 Submission、已排队/运行的 JudgeRun 及其结果、代码和文件名不回写；重试沿用原 Run 快照。
+重新评测把原 Run 的 IO 固定到新 Run（版本零从原配置快照解析），不从最新题库重新推导。
+缺少可恢复的历史配置时拒绝重评，不猜测文件名。复制历史代码后重新提交仍受当前新提交规则约束。
 
 文件名只允许 1～128 位 ASCII 字母、数字、点、下划线和连字符，禁止路径、`..`、输入输出同名以及
 `main`、`stdin`、`stdout`、`stderr` 等沙箱保留文件。交互、通信、提交答案和客观题传入文件名会返回
@@ -303,6 +309,12 @@ IO Adapter 执行。`Submission` 固化用户选择，创建 `JudgeRun` 时再�
 历史 `judgeConfig.filename` 仅供 `ioAdapterVersion=0` 的旧任务兜底。超级管理员通过
 `GET/POST /api/admin/submission-io/migration` 检查并幂等回填旧 Submission/JudgeRun；新任务为 version 1，
 完全忽略旧题目级文件名前缀。迁移不修改活动快照、历史结果、成绩或排行榜。
+
+本轮追加迁移只增加可空 JSONB 列，不回填比赛或提交。受控演练入口为
+`apps/server/scripts/verify-submission-io-migration.ts`（参数 `--apply`），须显式配置 `OI_MANAGER_SERVER_ENV`、
+`OI_MANAGER_DB_CONTAINER` 与绝对路径 `SUBMISSION_IO_AUDIT_DIR`；先备份及落盘摘要验证，再恢复独立库升级，
+逐表数量与历史摘要对账，并与官方 baseline 空库初始化的结构签名比较。来源库始终只读；正式迁移仅由
+自动部署入口执行。专项接口测试的终态注入不等于真实沙箱评测；实际 IO Adapter 须另验标准及文件 IO。
 
 ## 比赛远程提交 ID 可见性
 

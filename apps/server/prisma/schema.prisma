@@ -790,6 +790,7 @@ model ContestProblem {
   testSetFencingToken    Int?
   testSetReaderId        Int?                       @unique
   orderIndex             Int
+  submissionIo           Json?
   alias                  String?
   title                  String?
   description            String?

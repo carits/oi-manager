@@ -36,7 +36,7 @@ import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
-import { SubmissionDetailModal, SubmissionIoFields, SubmissionCodeEditor, submitProblem, type SubmissionIoValue } from '@/features/submission'
+import { SubmissionDetailModal, SubmissionCodeEditor, submitProblem } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
@@ -89,7 +89,6 @@ interface Problem {
     canContributeData?: boolean
   }
   hack?: { enabled: boolean; acceptedCount: number; canHack: boolean; mode: 'acm' | 'oi' }
-  legacyIoSuggestion?: SubmissionIoValue | null
   // 多版本字段
   statements: Statement[]
   solutions: Statement[]
@@ -178,7 +177,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [submitLanguage, setSubmitLanguage] = useState('cpp')
   const [submitOpen, setSubmitOpen] = useState(false)
   const [statementManagerOpen, setStatementManagerOpen] = useState(false)
-  const [submissionIo, setSubmissionIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [submitCode, setSubmitCode] = useState('')
   const [submitLoading, setSubmitLoading] = useState(false)
   const submitKeyRef = useRef<string | null>(null)
@@ -222,10 +220,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     fetchProblem()
     fetchAttachments()  // 同时获取附件数据，用于气泡显示
   }, [problemId])
-
-  useEffect(() => {
-    setSubmissionIo(problem?.legacyIoSuggestion || { inputFilename: null, outputFilename: null })
-  }, [problem?.id, problem?.legacyIoSuggestion?.inputFilename, problem?.legacyIoSuggestion?.outputFilename])
 
   useEffect(() => {
     const requested = searchParams.get('tab')
@@ -329,14 +323,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         language: submitLanguage,
         code: submitCode,
         submitMethod: 'local',
-        inputFilename: submissionIo.inputFilename || null,
-        outputFilename: submissionIo.outputFilename || null,
       }, submitKeyRef.current)
 
       if (result.ok && result.data?.submissionId) {
         submitKeyRef.current = null
         setSubmitOpen(false)
-        toast.success('提交成功，代码和文件 IO 设置已保留，可继续修改')
+        toast.success('提交成功，代码已保留，可继续修改')
         if (submissionPage === 1) void fetchProblemSubmissions(1)
         else setSubmissionPage(1)
         setDetailSubmissionId(result.data.submissionId)
@@ -971,13 +963,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           })()}
         </div>
         <SubmissionCodeEditor value={submitCode} onChange={setSubmitCode} language={submitLanguage} draftKey={`${user?.userId || 'account'}:problem:${problem.id}`} minHeight={360} />
-        <details>
-          <summary>文件输入输出设置</summary>
-          <SubmissionIoFields value={submissionIo} onChange={setSubmissionIo} legacySuggested={Boolean(problem.legacyIoSuggestion)} />
-        </details>
         <div className={unifiedStyles.u63}>
           <span className={unifiedStyles.u64}>代码会使用本站当前正式数据评测；失败时草稿仍会保留。</span>
-          <Button variant="primary" onClick={handleSubmitCode} disabled={submitLoading || !submitCode.trim() || submissionIo.inputFilename === '' || submissionIo.outputFilename === ''}>{submitLoading ? '提交中...' : '提交评测'}</Button>
+          <Button variant="primary" onClick={handleSubmitCode} disabled={submitLoading || !submitCode.trim()}>{submitLoading ? '提交中...' : '提交评测'}</Button>
         </div>
       </DetailDialog>
 

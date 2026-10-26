@@ -1,3 +1,4 @@
+export type SubmissionIo = { inputFilename: string | null; outputFilename: string | null }
 const SAFE_FILENAME = /^[A-Za-z0-9_.-]{1,128}$/
 const RESERVED_FILENAMES = new Set([
   '.', '..', 'main', 'main.c', 'main.cpp', 'main.py', 'stdin', 'stdout', 'stderr', 'checker', 'answer', 'user_out',
@@ -42,6 +43,27 @@ export function normalizeSubmissionIo(input: {
     throw new SubmissionIoError('SUBMISSION_IO_UNSUPPORTED', '当前题型不支持提交级文件输入输出')
   }
   return { inputFilename, outputFilename, ioAdapterVersion: 1 as const }
+}
+
+export function requireStandardSubmissionIo(input: { inputFilename?: unknown; outputFilename?: unknown }) {
+  const io = normalizeSubmissionIo(input)
+  if (io.inputFilename || io.outputFilename) {
+    throw new SubmissionIoError('SUBMISSION_IO_UNSUPPORTED', '当前提交仅支持标准输入输出，文件输入输出仅限 OI 比赛')
+  }
+  return io
+}
+
+export function resolveNewContestSubmissionIo(format: string, configured: SubmissionIo, input: {
+  inputFilename?: unknown; outputFilename?: unknown
+}, problemType?: unknown) {
+  if (format !== 'oi') return requireStandardSubmissionIo(input)
+  const expected = normalizeSubmissionIo({ ...configured, problemType })
+  const requested = normalizeSubmissionIo({ ...input, problemType })
+  if ((input.inputFilename !== undefined && requested.inputFilename !== expected.inputFilename)
+    || (input.outputFilename !== undefined && requested.outputFilename !== expected.outputFilename)) {
+    throw new SubmissionIoError('INVALID_SUBMISSION_IO', '提交的输入输出方式与比赛题目设置不一致，请刷新题目后重试')
+  }
+  return expected
 }
 
 export function legacySubmissionIoSuggestion(config: any) {

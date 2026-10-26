@@ -7,6 +7,10 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## 比赛题目输入输出配置
+
+`ContestProblem.submissionIo` 是可空 JSON，仅保存比赛管理者设置的 `inputFilename / outputFilename`。正式迁移 `20261026210000_contest_problem_submission_io` 只追加该列，不回填旧比赛、不修改历史提交和评测。仅 OI 比赛的新提交使用该配置；普通练习、训练、作业及非 OI 比赛的新提交固定标准输入输出。原有 Submission 和 JudgeRun 的文件名及 IO 版本继续保留，重试和重评沿用原快照。旧比赛空值只有在原槽位摘要仍完全匹配时才可解析默认值，不能用当前题库猜测。管理权限、赛前锁定与描述展示规则见[比赛领域](modules/CONTESTS.md)。
+
 ## 聊天双重容量
 
 `ChatStoragePolicy` 仅有主键为 1 的一条配置，保存全站/发送者正文字节上限与 revision；默认 100 MiB/10 MiB，数据库约束单人不超过全站且范围为 1 KiB～1 GiB。正式迁移 `20261026150000_chat_storage_policy` 只建配置、幂等墓碑与最旧消息扫描索引，不在迁移 SQL 删除消息。删除由受控聊天服务在发送、配置变更和 Worker 维护事务内执行。`ChatMessageTombstone` 使用会话、发送者和客户端消息键的复合主键，不保存正文，防止已清理消息被重试复活。

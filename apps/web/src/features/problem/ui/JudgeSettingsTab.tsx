@@ -922,10 +922,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           {/* FileIO */}
           {problemType === 'default' && (
             <div className={unifiedStyles.settingsCard}>
-              <div className={unifiedStyles.sectionHeading}>提交级文件 IO</div>
-              <div className={unifiedStyles.u18}>{fileioPrefix
-                ? <span>旧配置 <strong>{fileioPrefix}.in / {fileioPrefix}.out</strong> 仅用于历史迁移和提交框预填；新评测由每次提交自行选择。</span>
-                : <span>文件名由每次提交单独配置；题目和测试版本只保存标准 input / answer。</span>}
+              <div className={unifiedStyles.sectionHeading}>输入输出</div>
+              <div className={unifiedStyles.u18}>普通练习、训练和作业使用标准输入输出；文件输入输出仅在 OI 比赛中按题目设置，历史提交保留原配置。
               </div>
             </div>
           )}

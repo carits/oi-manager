@@ -30,10 +30,13 @@ import {
   getContestProblemStatusData,
   listContestProblems,
 } from './application/contest-problem-query.service'
-import yaml from 'js-yaml'
-import { legacySubmissionIoSuggestion } from '../judge/domain/submission-io'
+import { SubmissionIoError } from '../judge/domain/submission-io'
+import { getContestSubmissionIo, parseContestSubmissionIo, ContestSubmissionIoUnavailableError } from './contest-submission-io'
 
 function sendManagementError(error: unknown, res: any) {
+  if (error instanceof SubmissionIoError || error instanceof ContestSubmissionIoUnavailableError) {
+    return res.status(error instanceof SubmissionIoError ? 422 : error.statusCode).json({ success: false, code: error.code, message: error.message })
+  }
   if (!(error instanceof ContestProblemManagementError)) throw error
   return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
 }
@@ -282,7 +285,7 @@ contestProblemsRouter.put('/contests/:id/problems/reorder', authenticate, asyncH
 contestProblemsRouter.put('/contests/:id/problems/:problemId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
     const id = parseContestId(req.params.id), problemId = Number(req.params.problemId)
     const userId = req.user!.userId
-    const { alias, points } = req.body
+    const { alias, points, submissionIo } = req.body
 
     const contest = await findContestForProblemAccess(id)
     if (!contest) {
@@ -294,7 +297,12 @@ contestProblemsRouter.put('/contests/:id/problems/:problemId', authenticate, asy
     }
 
     let updated
-    try { updated = await updateManagedContestProblem(id, problemId, { alias, points }) }
+    try {
+      updated = await updateManagedContestProblem(id, problemId, {
+        alias, points,
+        ...(submissionIo !== undefined ? { submissionIo: parseContestSubmissionIo(submissionIo) } : {}),
+      })
+    }
     catch (error) { return sendManagementError(error, res) }
 
     res.json({ success: true, data: updated })
@@ -350,7 +358,12 @@ contestProblemsRouter.get('/contests/:id/problems/:problemId/detail', authentica
     const detail = await getContestProblemDetailData(id, problemId, userId, userType)
     if (!detail) return res.status(403).json({ success: false, message: '题目不属于该训练' })
     const { contestProblem, note } = detail
-    const legacyIo = legacySubmissionIoSuggestion(yaml.load(contestProblem.judgeConfig || '{}') as any)
+    let submissionIo = null
+    try { submissionIo = await getContestSubmissionIo(contest.format, problemId) }
+    catch (error) {
+      // 旧快照缺失只阻止新提交，不阻断已授权题面的阅读。
+      if (!(error instanceof ContestSubmissionIoUnavailableError)) return sendManagementError(error, res)
+    }
     const hideProblemIdentity = shouldHideContestProblemSource(contest, isAdmin)
     const problem = contestProblem.Problem
     const contestStatement = contestProblem.statementMarkdown ? [{
@@ -383,7 +396,7 @@ contestProblemsRouter.get('/contests/:id/problems/:problemId/detail', authentica
         noteContent: note?.content ?? '',
         contentRevision: null,
         contentSource: contestProblem.statementType !== 'none' ? 'contest' : 'canonical',
-        legacyIoSuggestion: legacyIo ? { inputFilename: legacyIo.inputFilename, outputFilename: legacyIo.outputFilename } : null,
+        submissionIo,
         ...(isAdmin && defaultStatement?.authorUsername ? { authorUsername: defaultStatement.authorUsername } : {}),
         ...(!hideProblemIdentity && {
           alias: contestProblem.alias,

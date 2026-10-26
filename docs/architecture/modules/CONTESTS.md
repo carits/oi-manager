@@ -7,6 +7,13 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 
 # 比赛领域
 
+## 题目输入输出
+
+仅 OI 比赛允许管理者在题面侧进入“输入输出设置”，保存独立的 `ContestProblem.submissionIo`。
+比赛已开始、已有提交或已获得数据 Reader 后服务端拒绝修改；参赛者不能配置。题面和提交弹窗统一展示
+只读的输入、输出及文件名（Markdown/PDF 均可见），提交接口以服务端配置为准。IOI/ICPC 新提交只用标准 IO。
+历史快照、迁移与重评规则见 [评测与提交](../JUDGE_AND_SUBMISSIONS.md#提交级文件-io-adapter)。
+
 比赛记录与训练思路编辑区分别提供明确的可访问名称；评测、来源可见性、编辑模式与内容保存逻辑保持原样，不以 placeholder 充当控件名称。
 
 ## 边界

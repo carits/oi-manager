@@ -54,6 +54,7 @@ interface ContestProblemDetailProps {
   trainingStatus: 'upcoming' | 'ongoing' | 'finished'
   onSubmitClick: () => void
   onManageContentClick: () => void
+  onConfigureIo: () => void
   onEditStatement: (statement: ProblemDetail['statements'][number]) => void
   onGoToAttachments: () => void
   saveNoteNow: () => Promise<void>
@@ -88,6 +89,7 @@ export function ContestProblemDetail({
   trainingStatus,
   onSubmitClick,
   onManageContentClick,
+  onConfigureIo,
   onEditStatement,
   onGoToAttachments,
   saveNoteNow,
@@ -265,6 +267,9 @@ B 题：...
 
   const renderActionButtons = () => (
     <div className={unifiedStyles.u27}>
+      {contest.isAdmin && contest.format === 'oi' && trainingStatus === 'upcoming' && problemDetail?.submissionIo && (
+        <Button variant="outline" onClick={onConfigureIo}>输入输出设置</Button>
+      )}
       <Button variant="primary" fullWidth
         onClick={onSubmitClick}
         disabled={trainingStatus !== 'ongoing'}
@@ -321,6 +326,10 @@ B 题：...
       ...(problemDetail?.points != null ? [{ label: '分值', value: problemDetail.points }] : []),
       { label: '时间限制', value: problemDetail?.timeLimit == null ? '未设置' : `${problemDetail.timeLimit} ms` },
       { label: '空间限制', value: problemDetail?.memoryLimit == null ? '未设置' : `${problemDetail.memoryLimit} MB` },
+      ...(contest.format === 'oi' && problemDetail?.submissionIo ? [
+        { label: '输入', value: problemDetail.submissionIo.inputFilename || '标准输入（stdin）' },
+        { label: '输出', value: problemDetail.submissionIo.outputFilename || '标准输出（stdout）' },
+      ] : []),
     ]}
     statements={statements.length ? statements.map(item => ({
       id: item.id,

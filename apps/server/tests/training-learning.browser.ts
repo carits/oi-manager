@@ -12,6 +12,7 @@ import { generateTestToken } from './helpers/testToken'
 import { isolatedTestTarget } from './helpers/test-database-safety'
 import { ensureInitialTestSetSlots } from '../src/modules/problem/problem.testset-slot.service'
 import { syncTrainingEngineSubmission } from '../src/modules/training-engine/training-engine.service'
+import { createContestProblemTx } from '../src/modules/contest/contest-command.service'
 
 describe('训练待办隔离浏览器闭环', () => {
   it('双浏览器桌面、平板、手机进入原题并核对提交与结果归属', async () => {
@@ -84,13 +85,15 @@ describe('训练待办隔离浏览器闭环', () => {
             const dialog = page.getByRole('dialog')
             const editor = dialog.locator('.cm-content')
             await browserExpect(editor).toBeVisible()
-            // 不保存到服务器，刷新后完整恢复本地代码、语言、IO 和原题作用域。
+            // 不保存到服务器，旧草稿只恢复代码、语言及作用域，不恢复文件 IO。
             await dialog.locator('select').first().selectOption('python3')
             await editor.fill('print(3) # 未保存的本地修改')
-            await dialog.locator('select').nth(1).selectOption('file')
-            await dialog.getByLabel('输入文件名', { exact: true }).fill('sum.in')
-            await dialog.locator('select').nth(2).selectOption('file')
-            await dialog.getByLabel('输出文件名', { exact: true }).fill('sum.out')
+            await browserExpect(dialog.locator('select')).toHaveCount(1)
+            await page.evaluate(() => {
+              const key = Object.keys(localStorage).find(item => item.startsWith('training-local-draft:v1:'))!
+              const old = JSON.parse(localStorage.getItem(key)!)
+              localStorage.setItem(key, JSON.stringify({ ...old, io: { inputFilename: 'sum.in', outputFilename: 'sum.out' } }))
+            })
             await page.keyboard.press('Escape')
             const draftPath = `**/api/training-sessions/${sessionId}/drafts/${sessionProblemId}`
             let releaseDraft = () => {}
@@ -109,12 +112,10 @@ describe('训练待办隔离浏览器闭环', () => {
             await loadedDraft
             await page.unroute(draftPath)
             await browserExpect(dialog.locator('select').first()).toHaveValue('python3')
-            await browserExpect(dialog.getByLabel('输入文件名', { exact: true })).toHaveValue('sum.in')
-            await browserExpect(dialog.getByLabel('输出文件名', { exact: true })).toHaveValue('sum.out')
+            await browserExpect(dialog.getByLabel('输入文件名', { exact: true })).toHaveCount(0)
+            await browserExpect(dialog.getByLabel('输出文件名', { exact: true })).toHaveCount(0)
             await browserExpect(editor).toHaveText('print(3) # 未保存的本地修改')
             await dialog.locator('select').first().selectOption('cpp17')
-            await dialog.locator('select').nth(1).selectOption('standard')
-            await dialog.locator('select').nth(2).selectOption('standard')
             await editor.fill('int main(){}')
             const submitPath = `**/api/training-sessions/${sessionId}/submit`
             await page.route(submitPath, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: '提交暂时不可用' } }) }))
@@ -139,6 +140,7 @@ describe('训练待办隔离浏览器闭环', () => {
             if (font) {
               await page.addStyleTag({ content: '@font-face { font-family: "学习验收字体"; src: url("/__learning_test_font"); } :root { --font-ui: "学习验收字体", sans-serif; } body, button { font-family: var(--font-ui); }' })
               await page.evaluate(() => document.fonts.ready)
+              await browserExpect(dialog.getByRole('region', { name: '源代码', exact: true })).toContainText('int main(){}')
             }
             if (process.env.LEARNING_BROWSER_SCREENSHOTS) {
               fs.mkdirSync(process.env.LEARNING_BROWSER_SCREENSHOTS, { recursive: true })
@@ -154,8 +156,7 @@ describe('训练待办隔离浏览器闭环', () => {
             await page.getByRole('button', { name: '提交代码', exact: true }).click()
             await browserExpect(editor).toHaveText('int main(){}')
             await browserExpect(dialog.locator('select').first()).toHaveValue('cpp17')
-            await browserExpect(dialog.locator('select').nth(1)).toHaveValue('standard')
-            await browserExpect(dialog.locator('select').nth(2)).toHaveValue('standard')
+            await browserExpect(dialog.locator('select')).toHaveCount(1)
             await page.keyboard.press('Escape')
             await browserExpect(dialog).toHaveCount(0)
             await page.getByRole('button', { name: '查看提交记录', exact: true }).click()
@@ -209,6 +210,7 @@ describe('训练待办隔离浏览器闭环', () => {
           await context.request.post('/api/auth/logout')
           await context.close()
           const teacherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
+          if (font) await teacherContext.route('**/__learning_test_font', route => route.fulfill({ contentType: 'font/ttf', body: font }))
           expect((await teacherContext.request.post('/api/auth/login', { data: { username: school.principal.username, password: 'test123456' } })).status()).toBe(200)
           const teacherPage = await teacherContext.newPage()
           await teacherPage.goto(`/org/${school.school.id}/training-sessions/${sessionId}`)
@@ -237,6 +239,47 @@ describe('训练待办隔离浏览器闭环', () => {
           if (process.env.LEARNING_BROWSER_SCREENSHOTS) {
             await teacherPage.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-training-locked-format.png') })
           }
+          await teacherPage.keyboard.press('Escape')
+          const start = new Date(Date.now() + 3600000)
+          const ioContest = await prisma.contest.create({ data: { title: 'OI 文件 IO 验收', organizationId: school.school.id,
+            createdBy: String(school.principal.userId), type: 'judged', scope: 'campus', status: 'upcoming', format: 'oi',
+            contestDate: start, startAt: start, endAt: new Date(start.getTime() + 3600000),
+          } })
+          const ioProblem = await prisma.$transaction(tx => createContestProblemTx(tx, ioContest.id, { problemId: problem.id, alias: 'OI 求和' }))
+          const ioUrl = `/org/${school.school.id}/contests/${ioContest.id}?tab=problems&problem=${ioProblem.problem!.id}`
+          await teacherPage.goto(ioUrl)
+          await teacherPage.getByRole('button', { name: '输入输出设置', exact: true }).click()
+          const ioDialog = teacherPage.getByRole('dialog')
+          await ioDialog.locator('select').nth(0).selectOption('file')
+          await ioDialog.getByLabel('输入文件名', { exact: true }).fill('sum.in')
+          await ioDialog.locator('select').nth(1).selectOption('file')
+          await ioDialog.getByLabel('输出文件名', { exact: true }).fill('sum.out')
+          await ioDialog.getByRole('button', { name: '保存', exact: true }).click()
+          await browserExpect(ioDialog).toHaveCount(0)
+          await browserExpect(teacherPage.getByText('sum.in', { exact: true })).toBeVisible()
+          await browserExpect(teacherPage.getByText('sum.out', { exact: true })).toBeVisible()
+          await prisma.contest.update({ where: { id: ioContest.id }, data: { startAt: new Date(Date.now() - 60000), status: 'ongoing' } })
+          for (const width of [1440, 390]) {
+            await teacherPage.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+            await teacherPage.reload()
+            await browserExpect(teacherPage.getByText('sum.in', { exact: true })).toBeVisible()
+            await browserExpect(teacherPage.getByRole('button', { name: '输入输出设置', exact: true })).toHaveCount(0)
+            await teacherPage.getByRole('button', { name: /提交代码/ }).click()
+            const oiSubmit = teacherPage.getByRole('dialog')
+            await browserExpect(oiSubmit.getByRole('definition')).toHaveText(['sum.in', 'sum.out'])
+            await browserExpect(oiSubmit.locator('select')).toHaveCount(1)
+            await browserExpect(oiSubmit.getByLabel('输入文件名', { exact: true })).toHaveCount(0)
+            expect(await teacherPage.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            if (font) {
+              await teacherPage.addStyleTag({ content: '@font-face { font-family: "学习验收字体"; src: url("/__learning_test_font"); } body, button { font-family: "学习验收字体", sans-serif; }' })
+              await teacherPage.evaluate(() => document.fonts.ready)
+            }
+            if (process.env.LEARNING_BROWSER_SCREENSHOTS) await teacherPage.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-oi-io-readonly-' + width + '.png') })
+            await teacherPage.keyboard.press('Escape')
+          }
+          await teacherPage.goto(`/org/${school.school.id}/problems/${problem.id}`)
+          await teacherPage.getByRole('button', { name: '提交代码', exact: true }).click()
+          await browserExpect(teacherPage.getByRole('dialog').getByRole('region', { name: '程序输入输出方式' })).toHaveCount(0)
           await teacherContext.close()
         } finally { await browser.close() }
       }

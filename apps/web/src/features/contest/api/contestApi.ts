@@ -56,6 +56,14 @@ function contestProblemPath(contestId: string, contestProblemId: string) {
   return `/api/contests/${encodeURIComponent(contestId)}/problems/${encodeURIComponent(contestProblemId)}`
 }
 
+export function updateContestSubmissionIo(
+  contestId: string,
+  contestProblemId: string,
+  submissionIo: { inputFilename: string | null; outputFilename: string | null },
+) {
+  return apiClient.mutate(contestProblemPath(contestId, contestProblemId), 'PUT', { submissionIo })
+}
+
 export function getContestContentOptions(contestId: string, contestProblemId: string) {
   return apiClient.queryContract(ContestContracts.contentOptions, `${contestProblemPath(contestId, contestProblemId)}/content-options`)
 }

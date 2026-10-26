@@ -85,6 +85,39 @@ beforeEach(async () => {
   otherSessionProblemId = stage.Assignments.find((item: any) => item.groupId === otherGroupId).sessionProblemId
 })
 describe('训练学习任务实际接口与归属', () => {
+  it('三种训练赛制拒绝新文件 IO，旧草稿只恢复代码和语言', async () => {
+    const url = `/api/training-sessions/${sessionId}`
+    for (const format of ['OI', 'IOI', 'ACM'] as const) {
+      await prisma.trainingSessionGroup.update({ where: { id: Number(groupId) }, data: { format } })
+      const before = { submissions: await prisma.submission.count(), runs: await prisma.judgeRun.count() }
+      for (const io of [{ inputFilename: 'sum.in' }, { outputFilename: 'sum.out' }]) {
+        const rejected = await studentRequest().post(url + '/submit').send({ sessionProblemId, language: 'cpp17', code: 'int main(){}', ...io })
+        expect(rejected.status, rejected.body.message).toBe(422)
+        expect(rejected.body.code).toBe('SUBMISSION_IO_UNSUPPORTED')
+      }
+      expect(await prisma.submission.count()).toBe(before.submissions)
+      expect(await prisma.judgeRun.count()).toBe(before.runs)
+    }
+    const old = await prisma.trainingSessionProblemDraft.create({ data: {
+      sessionId: Number(sessionId), userId: String(student.user.id), sessionProblemId: Number(sessionProblemId),
+      language: 'python3', code: 'print(3)', inputFilename: 'sum.in', outputFilename: 'sum.out',
+    } })
+    const read = await studentRequest().get(url + '/drafts/' + sessionProblemId)
+    expect(read.status).toBe(200)
+    expect(read.body.data).toMatchObject({ code: 'print(3)', language: 'python3', inputFilename: null, outputFilename: null })
+    expect(await prisma.trainingSessionProblemDraft.findUnique({ where: { id: old.id } })).toEqual(old)
+    const denied = await studentRequest().put(url + '/drafts/' + sessionProblemId).send({ code: 'new', language: 'python3', inputFilename: 'sum.in' })
+    expect(denied.status).toBe(422)
+    expect(await prisma.trainingSessionProblemDraft.findUnique({ where: { id: old.id } })).toEqual(old)
+    const practice = await studentRequest().post('/api/submit').send({ problemId: problem.problemId, oj: 'carits', language: 'cpp17', code: 'int main(){}', inputFilename: 'sum.in' })
+    expect(practice.status, practice.body.message).toBe(422)
+    expect(practice.body.code).toBe('SUBMISSION_IO_UNSUPPORTED')
+    const standard = await submit()
+    expect(standard.status, standard.body.message).toBe(201)
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: standard.body.data.id }, include: { CurrentJudgeRun: true } })
+    expect(stored).toMatchObject({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
+    expect(stored.CurrentJudgeRun).toMatchObject({ inputFilename: null, outputFilename: null, ioAdapterVersion: 1 })
+  })
   it('开课及暂停后拒绝修改赛制或省略组编号重建新赛制，其他设置仍可保存', async () => {
     const save = async (groups: any[]) => {
       const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })

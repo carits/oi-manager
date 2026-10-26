@@ -4,7 +4,7 @@ import { prisma } from '../../prisma'
 import { organizationCapabilityScope, resolveOrganizationAuthorization } from '../authorization/capabilities'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
-import { normalizeSubmissionIo } from '../judge/domain/submission-io'
+import { requireStandardSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
 import {
   CURRENT_JUDGE_RUN_SELECT,
   currentJudgeResultWhere,
@@ -1293,6 +1293,15 @@ export async function actOnTrainingInvitation(userId: number, invitationId: stri
     return result
   })
 }
+function standardTrainingIo(body: any) {
+  try {
+    return requireStandardSubmissionIo(body)
+  } catch (error) {
+    if (error instanceof SubmissionIoError) throw new TrainingEngineError(422, error.code, error.message)
+    throw error
+  }
+}
+
 export async function saveTrainingDraft(userId: number, sessionId: number, sessionProblemId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
   const problem = session.Problems.find(item => item.id === sessionProblemId)
@@ -1302,14 +1311,15 @@ export async function saveTrainingDraft(userId: number, sessionId: number, sessi
     if (!(await resolveEffectiveSessionProblems(sessionId, participant.id)).some(item => item.id === sessionProblemId)) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_EFFECTIVE', '该题当前不在你的训练题集中')
   }
   const code = String(body.code || '')
+  const io = standardTrainingIo(body)
   if (Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new TrainingEngineError(422, 'TRAINING_DRAFT_TOO_LARGE', '代码不能超过 1 MiB')
   const key = { sessionId_userId_sessionProblemId: { sessionId, userId: String(userId), sessionProblemId } }
   const existing = await prisma.trainingSessionProblemDraft.findUnique({ where: key })
   if (body.expectedRevision && existing && existing.revision !== Number(body.expectedRevision)) throw new TrainingEngineError(409, 'TRAINING_DRAFT_CONFLICT', '草稿已被其他页面更新')
   return prisma.trainingSessionProblemDraft.upsert({
     where: key,
-    update: { language: body.language, code, inputFilename: body.inputFilename || null, outputFilename: body.outputFilename || null, editorFocused: Boolean(body.editorFocused), revision: { increment: 1 } },
-    create: { sessionId, userId: String(userId), sessionProblemId, language: body.language, code, inputFilename: body.inputFilename || null, outputFilename: body.outputFilename || null, editorFocused: Boolean(body.editorFocused) },
+    update: { language: body.language, code, inputFilename: io.inputFilename, outputFilename: io.outputFilename, editorFocused: Boolean(body.editorFocused), revision: { increment: 1 } },
+    create: { sessionId, userId: String(userId), sessionProblemId, language: body.language, code, inputFilename: io.inputFilename, outputFilename: io.outputFilename, editorFocused: Boolean(body.editorFocused) },
   })
 }
 export async function getTrainingDraft(userId: number, sessionId: number, sessionProblemId: number) {
@@ -1325,7 +1335,8 @@ export async function getTrainingDraft(userId: number, sessionId: number, sessio
       .some((stage: any) => stage.Assignments.some((assignment: any) => assignment.sessionProblemId === sessionProblemId))
     if (!visible) throw new TrainingEngineError(403, 'TRAINING_PROBLEM_NOT_VISIBLE', '该题不属于你参加过的阶段')
   }
-  return prisma.trainingSessionProblemDraft.findUnique({ where: { sessionId_userId_sessionProblemId: { sessionId, userId: String(userId), sessionProblemId } } })
+  const draft = await prisma.trainingSessionProblemDraft.findUnique({ where: { sessionId_userId_sessionProblemId: { sessionId, userId: String(userId), sessionProblemId } } })
+  return draft ? { ...draft, inputFilename: null, outputFilename: null } : null
 }
 export async function recordHeartbeat(userId: number, sessionId: number, body: any) {
   const session = await assertAccess(userId, sessionId)
@@ -1359,7 +1370,7 @@ export async function submitTrainingSolution(userId: number, sessionId: number, 
   const language = boundedText(body.language, 30, '语言', 1)
   const code = String(body.code || '')
   if (!code.trim() || Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new TrainingEngineError(422, 'INVALID_SUBMISSION_CODE', '代码不能为空且不能超过 1 MiB')
-  const io = normalizeSubmissionIo({ inputFilename: body.inputFilename, outputFilename: body.outputFilename, problemType: null })
+  const io = standardTrainingIo(body)
   const submission = await createQueuedSubmissionWithRun({
     userId, workspaceScope: session.organizationId ? 'campus' : 'personal', organizationId: session.organizationId,
     oj: sessionProblem.Problem.platform, problemId: sessionProblem.Problem.problemId, language, code,

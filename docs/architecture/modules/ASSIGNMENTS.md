@@ -7,6 +7,8 @@ source_of_truth: apps/server/src/modules/assignment, apps/server/prisma/schema.p
 
 # 独立作业领域
 
+新作业与订正提交只允许标准输入输出；服务端在入队前拒绝文件名，不改变原有提交阶段、语言准入、授权和成绩计算。已使用的文件 IO 提交和评测保持原样，历史重试与重评保留原执行 IO，不重新解释为标准输入输出。
+
 ## 边界
 
 作业只由 `Assignment` 聚合承载，不创建或读取 `Training(type=homework)`。历史 Training 作业行仅作为不再参与运行时查询的归档数据保留，不改历史评测结果。

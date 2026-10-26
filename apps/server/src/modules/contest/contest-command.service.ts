@@ -1,4 +1,7 @@
 import { publicDifficulty } from '../problem/problem-difficulty-policy'
+import yaml from 'js-yaml'
+import { legacySubmissionIoSuggestion, normalizeSubmissionIo, type SubmissionIo } from '../judge/domain/submission-io'
+import { ContestSubmissionIoUnavailableError, parseContestSubmissionIo } from './contest-submission-io'
 import type { Prisma } from '@prisma/client'
 import crypto from 'node:crypto'
 import logger from '../../lib/logger'
@@ -176,7 +179,7 @@ export async function createContestProblemTx(
   await lockContest(tx, publicId)
   const contest = await tx.contest.findUnique({
     where: { id: publicId },
-    select: { id: true, solutionVisible: true },
+    select: { id: true, solutionVisible: true, format: true },
   })
   if (!contest) {
     reportMissingContest(publicId, 'problem_create')
@@ -186,6 +189,8 @@ export async function createContestProblemTx(
   if (!problem) return { conflict: 'problem' as const, problem: null }
   const stable = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
   if (!stable) return { conflict: 'test_set' as const, problem: null }
+  const legacyIo = contest.format === 'oi' ? legacySubmissionIoSuggestion(yaml.load(stable.judgeConfig || '{}')) : null
+  const submissionIo = { inputFilename: legacyIo?.inputFilename || null, outputFilename: legacyIo?.outputFilename || null }
   const maxOrder = await tx.contestProblem.aggregate({
     where: { contestId: contest.id },
     _max: { orderIndex: true },
@@ -199,6 +204,7 @@ export async function createContestProblemTx(
       testSetGraphHash: stable.graphHash,
       testSetJudgeConfigHash: stable.judgeConfigHash,
       testSetFencingToken: stable.fencingToken,
+      submissionIo,
       orderIndex: (maxOrder._max.orderIndex ?? -1) + 1,
       alias: data.alias ?? null,
       title: data.title || problem.title,
@@ -250,20 +256,40 @@ export async function updateContestProblemTx(
   tx: Prisma.TransactionClient,
   publicId: number,
   contestProblemId: number,
-  patch: { alias?: string | null; points?: number | null },
+  patch: { alias?: string | null; points?: number | null; submissionIo?: SubmissionIo },
 ) {
   await lockContest(tx, publicId)
-  const contest = await tx.contest.findUnique({ where: { id: publicId }, select: { id: true } })
+  const contest = await tx.contest.findUnique({
+    where: { id: publicId },
+    select: { id: true, format: true, status: true, startAt: true, contestDate: true },
+  })
   if (!contest) return { conflict: 'scope' as const, problem: null }
   const existing = await tx.contestProblem.findFirst({
     where: { id: contestProblemId, contestId: contest.id },
   })
   if (!existing) return { conflict: 'scope' as const, problem: null }
+  if (patch.submissionIo !== undefined) {
+    if (contest.format !== 'oi') return { conflict: 'io_format' as const, problem: null }
+    if (contest.status !== 'upcoming' || Date.now() >= (contest.startAt || contest.contestDate).getTime()
+      || existing.testSetReaderId || await tx.submission.count({ where: { canonicalContestId: contest.id } })) {
+      return { conflict: 'io_locked' as const, problem: null }
+    }
+    const slot = existing.canonicalProblemId ? await tx.problemTestSetSlot.findUnique({
+      where: { problemId_slot: { problemId: existing.canonicalProblemId, slot: existing.testSetSlot } },
+    }) : null
+    if (!slot || slot.fencingToken !== existing.testSetFencingToken
+      || slot.graphHash !== existing.testSetGraphHash || slot.judgeConfigHash !== existing.testSetJudgeConfigHash) {
+      throw new ContestSubmissionIoUnavailableError()
+    }
+    const config = yaml.load(slot.judgeConfig || '{}') as any
+    normalizeSubmissionIo({ ...parseContestSubmissionIo(patch.submissionIo), problemType: config?.type })
+  }
   const problem = await tx.contestProblem.update({
     where: { id: contestProblemId },
     data: {
       ...(patch.alias !== undefined && { alias: patch.alias }),
       ...(patch.points !== undefined && { points: patch.points }),
+      ...(patch.submissionIo !== undefined && { submissionIo: parseContestSubmissionIo(patch.submissionIo) }),
       updatedAt: new Date(),
     },
     include: { CanonicalProblem: true, ContestResource: true },
