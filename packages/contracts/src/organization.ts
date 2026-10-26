@@ -330,10 +330,17 @@ export const OrganizationLearnerCoachAssignmentSchema = z.object({
 export type OrganizationLearnerCoachAssignment = z.infer<typeof OrganizationLearnerCoachAssignmentSchema>
 const OrganizationLearnerDetailSchema = OrganizationStudentSchema.extend({
   organizationType: z.string().min(1), targetContest: NullableTextSchema, tags: z.array(z.string()), notes: NullableTextSchema,
+  joinedAt: DateTimeWireSchema.nullable(),
+  canManageCoaches: z.boolean(),
   assignments: z.array(OrganizationLearnerCoachAssignmentSchema),
   summary: z.object({
-    teamCount: z.number().int().nonnegative(), assignmentCount: z.number().int().nonnegative(),
-    trainingCount: z.number().int().nonnegative(), submissionCount: z.number().int().nonnegative(),
+    assignments: z.array(z.object({
+      id: NumericIdSchema, title: z.string(), status: z.string(), learnerStatus: z.string(), dueAt: DateTimeWireSchema,
+    })),
+    trainings: z.array(z.object({
+      id: NumericIdSchema, title: z.string(), stageId: NumericIdSchema, stageName: z.string(),
+      stageStatus: z.string(), groupId: NumericIdSchema,
+    })),
     auditEvents: z.array(z.object({ id: NumericIdSchema, action: z.string(), sourceType: NullableTextSchema, createdAt: DateTimeWireSchema })),
   }),
 })

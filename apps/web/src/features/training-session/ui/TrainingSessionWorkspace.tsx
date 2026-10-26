@@ -48,6 +48,7 @@ import {
   type TrainingProblemCatalog,
   type TrainingSetupParticipant,
 } from '../model/trainingSetupState'
+import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
 import {
   TrainingAttachmentPanel,
@@ -186,7 +187,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [draftRevision, setDraftRevision] = useState<number>()
   const draftIdentityRef = useRef('')
   const draftDirtyRef = useRef(false)
-  const draftMemoryRef = useRef<Record<string, { code: string; language: string; io: SubmissionIoValue }>>({})
+  const draftMemoryRef = useRef<Record<string, TrainingLocalDraft>>({})
   const [io, setIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
   const [stageOpen, setStageOpen] = useState(false)
   const [editingStageId, setEditingStageId] = useState('')
@@ -478,7 +479,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       ? `${user?.userId || sessionKey || 'account'}:${data?.session.organizationId || 'personal'}:${sessionId}:${selectedProblemId}`
       : ''
     draftIdentityRef.current = identity
-    const cached = identity ? draftMemoryRef.current[identity] : undefined
+    const cached = identity ? draftMemoryRef.current[identity] || readTrainingLocalDraft(trainingDraftStorage(), identity) : undefined
+    if (cached) draftMemoryRef.current[identity] = cached
     draftDirtyRef.current = Boolean(cached)
     setCode(cached?.code || '')
     setLanguage(cached?.language || 'cpp17')
@@ -499,8 +501,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     return () => { active = false }
   }, [data?.manager, data?.session.organizationId, selectedProblemId, sessionId, sessionKey, toast, user?.userId])
 
-  const rememberDraft = (next: { code: string; language: string; io: SubmissionIoValue }) => {
-    if (draftIdentityRef.current) draftMemoryRef.current[draftIdentityRef.current] = next
+  const rememberDraft = (next: TrainingLocalDraft) => {
+    if (draftIdentityRef.current) {
+      draftMemoryRef.current[draftIdentityRef.current] = next
+      writeTrainingLocalDraft(trainingDraftStorage(), draftIdentityRef.current, next)
+    }
     draftDirtyRef.current = true
   }
   const changeCode = (value: string) => {
@@ -670,6 +675,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           && latest.io.outputFilename === sent.io.outputFilename
         if (unchanged) {
           delete draftMemoryRef.current[identity]
+          clearSavedTrainingLocalDraft(trainingDraftStorage(), identity, sent)
           draftDirtyRef.current = false
         }
       }
@@ -1064,6 +1070,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           language={language}
           draftKey={`${user?.userId || sessionKey || 'account'}:${data.session.organizationId || 'personal'}:training:${sessionId}:${selected.id}:${language}`}
           onChange={changeCode}
+          onLocalDraftRestore={value => {
+            // 完整本地草稿优先，旧编辑器缓存不能覆盖语言或文件 IO 对应的代码。
+            if (!draftDirtyRef.current) changeCode(value)
+          }}
           readOnly={!canEditDraft}
           minHeight={360}
         />

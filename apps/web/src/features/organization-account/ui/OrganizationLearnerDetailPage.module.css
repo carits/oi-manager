@@ -20,12 +20,14 @@
 .editActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @media (max-width: 720px) { .formGrid { grid-template-columns: 1fr; } .formGrid .full { grid-column: auto; } }
 
-.metricRow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.metricRow div { display: grid; gap: 3px; padding: 14px; background: var(--bg-muted); border-radius: var(--radius-md); }
-.metricRow strong { font-size: 22px; color: var(--primary); }
-.metricRow span { color: var(--text-muted); font-size: 13px; }
+.teachingHeading { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
+.teachingList { list-style: none; margin: 0; padding: 0; }
+.teachingList li { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.teachingList li:last-child { border-bottom: 0; }
+.teachingList a, .teachingLink { color: var(--primary); overflow-wrap: anywhere; }
+.teachingLink { display: inline-block; margin-top: 12px; }
+.teachingList span { color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .auditList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .auditList li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .auditList li:last-child { border-bottom: 0; }
 .auditList time { color: var(--text-muted); font-size: 13px; }
-@media (max-width: 720px) { .metricRow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

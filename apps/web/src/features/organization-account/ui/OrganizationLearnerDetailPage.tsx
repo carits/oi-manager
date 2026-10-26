@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { learnerProfileDraft, learnerProfileErrors } from '../model/learner-profile-draft'
+import { learnerAssignmentHref, learnerAssignmentStatus, learnerCoachManagementHref, learnerStageStatus, learnerTrainingHref } from '../model/learner-teaching'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, UserRound, UsersRound, ShieldCheck } from 'lucide-react'
@@ -151,17 +152,27 @@ export default function OrganizationLearnerDetailPage() {
             <dl className={styles.details}>
               <div><dt>成员状态</dt><dd>{statusLabels[detail.membershipStatus] || '未知'}</dd></div>
               <div><dt>档案状态</dt><dd>{statusLabels[detail.profileStatus] || '未知'}</dd></div>
-              <div><dt>成员编号</dt><dd>{detail.membershipId}</dd></div>
-              <div><dt>加入时间</dt><dd>以组织成员记录为准</dd></div>
+              <div><dt>加入时间</dt><dd>{detail.joinedAt ? <time dateTime={detail.joinedAt}>{new Date(detail.joinedAt).toLocaleString('zh-CN')}</time> : '未记录'}</dd></div>
             </dl>
           </section>
           <section className={styles.card} aria-labelledby="learner-coaches">
             <h2 id="learner-coaches"><UsersRound size={18} aria-hidden="true" />教练归属</h2>
             {detail.assignments.length ? <ul className={styles.assignmentList}>{detail.assignments.map(item => <li key={item.id}><span>{item.coach?.name || '未知教练'}</span><span>{assignmentLabels[item.assignmentType] || '协作教练'} · {item.status === 'active' ? '有效' : '已结束'}</span></li>)}</ul> : <p className={styles.muted}>暂未分配教练</p>}
+            {detail.canManageCoaches && <Link className={styles.teachingLink} href={learnerCoachManagementHref(organizationId, detail.user.username)}>管理教练归属</Link>}
           </section>
           <section className={styles.card} aria-labelledby="learner-activity">
             <h2 id="learner-activity">教学与活动</h2>
-            <div className={styles.metricRow}><div><strong>{detail.summary.teamCount}</strong><span>有效团队</span></div><div><strong>{detail.summary.assignmentCount}</strong><span>作业记录</span></div><div><strong>{detail.summary.trainingCount}</strong><span>训练记录</span></div><div><strong>{detail.summary.submissionCount}</strong><span>组织内提交</span></div></div>
+            <h3 className={styles.teachingHeading}>近期作业</h3>
+            {detail.summary.assignments.length ? <ul className={styles.teachingList}>{detail.summary.assignments.map(item => <li key={item.id}>
+              <Link href={learnerAssignmentHref(organizationId, item.id)}>{item.title}</Link>
+              <span>{learnerAssignmentStatus(item.status, item.learnerStatus)}</span>
+              <span>截止：<time dateTime={item.dueAt}>{new Date(item.dueAt).toLocaleString('zh-CN')}</time></span>
+            </li>)}</ul> : <p className={styles.muted}>暂无可查看的近期作业</p>}
+            <h3 className={styles.teachingHeading}>近期训练</h3>
+            {detail.summary.trainings.length ? <ul className={styles.teachingList}>{detail.summary.trainings.map(item => <li key={item.id}>
+              <Link href={learnerTrainingHref(organizationId, item)}>{item.title}</Link>
+              <span>{item.stageName} · {learnerStageStatus(item.stageStatus)}</span>
+            </li>)}</ul> : <p className={styles.muted}>暂无可查看的近期训练</p>}
           </section>
           <section className={styles.card} aria-labelledby="learner-audit">
             <h2 id="learner-audit">操作记录</h2>
