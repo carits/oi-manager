@@ -5,6 +5,15 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 BOE 全局审查余项收口与自动发布
+
+- 本轮F01–F10、P01–P06及T01–T04已按[审查执行记录](archive/history/development/PRODUCT_TECH_REVIEW_20261026.md)逐项收口；不是全仓缺陷清零。剩余市场一致性交付、跨刷新购买恢复、权限内分页、作业异步结果和动态语言、训练草稿、学员行动与有界矩阵已合并推送main，保留已有聊天及历史数据。
+- 仅BOE通过 `pnpm deploy:production` 发布；实际运行提交 `e7321e0e52a5b9a86867c9fe7efa1475d4435597`，回执 `/var/lib/oi-manager-runtime/deployments/20261026144313.json`，发布目录 `/opt/oi-manager/releases/main-e7321e0e52a5-20261026144313`，API3302，Web BUILD_ID `wYigHCTxX0BnEAk8TRQSV`。后续回执文档提交不改变应用身份。
+- 正式追加交付窗口迁移成功，140个迁移目录up-to-date。生产与空库/备份恢复升级完整结构签名均为 `6c8c129e812fcb8268bf8f66f97dc34177329c6093bb7dda936ccd3f57978ac0`。迁移前备份 `oi_manager_20261026_143410.dump` 及重试发布备份 `oi_manager_20261026_144315.dump` 均已校验保留，未删除业务数据或进行生产购买、批改、重评。
+- 受影响数据库/策略73项、Web模型19项与训练共享10项、三个双浏览器三视口集成链通过；类型、全新生产构建、UI、架构、文档及差异检查通过。181项存量布局发现及既有构建警告仍保留，不宣称全仓测试通过；受控Judge终态夹具不是实际沙箱评测。
+- API/Web/Worker/Executor身份与实际PID、提交一致，Router与独立Judge正常。Web `/ops-version` 公网200且loaded，修复前的missing不再作为现状。20次最终认证核心/登录/静态资源探针均200；迁移前后用户/题目/提交/文件/数据槽20279/178/1221/104/156一致，发布后日志抽样未见Prisma转换、响应契约或未处理异常。
+- 首轮实际发布因未传BOE指针路径在切流前停止；按部署文档补齐环境参数后完整脚本重跑成功。两轮就绪抽样360+180次，其中切换时1次连接失败、539次200，后续130次新版本全部200，不宣称零中断。旧代码产物和备份保留；Judge严格准入、外部灾备及旧UI存量不属于本轮已关闭项。
+
 ## 2026-10-26 BOE 聊天容量与表情选择器发布
 
 - 应用已合并推送 main，实际运行提交 `4f9a74ed30d8a0b6846051e6bb0ac5d3a7d98068`，由 `pnpm deploy:production` 发布至 BOE `http://120.48.150.34`。回执 `/var/lib/oi-manager-runtime/deployments/20261026130049.json`，目录 `/opt/oi-manager/releases/main-4f9a74ed30d8-20261026130049`，API 活动槽 3303，Web BUILD_ID `jVQCeR-wWsY6ztc99GxgL`；文档后续提交不改变应用身份。
