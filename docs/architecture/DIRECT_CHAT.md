@@ -61,3 +61,11 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 - 隔离 Playwright 使用独立 `chat_sender/chat_receiver/chat_outsider`，两个 BrowserContext 完成申请、接受、发送、SSE 接收、已读和回复，不复用 teacher1/teacher2。
 - Chromium 核心闭环进入每次 PR；Firefox、紧凑视口、响应丢失和幂等重试进入发布前测试。
 - 生产 Web 提升前后均使用两个无组织关系的专用探针账号执行消息闭环；候选失败阻止提升，提升后失败自动恢复上一构建。探针双方清空本轮历史，凭据只保存在权限为 0600 的 `.run/chat-probe.env`。
+
+## BOE 一次性聊天数据清理
+
+受控离线任务登记为 `boe-all-chat-clear-20261026`，入口 `apps/server/scripts/clear-boe-chat.mjs`。仅用于用户明确授权的BOE全站聊天记录和表情清理，不是通用修库接口，不修改聊天功能、账号、联系人、会话、组织或业务数据。存在举报保全记录时阻止执行，不删除审计证据。
+
+先等待自动发布完成，持有同一发布锁并暂停API和Worker写入。任务默认只读预览，应用必须绑定数据库身份、操作者、预览摘要、已验证完整数据库备份摘要与 `BOE_ALL_CHAT` 确认；使用当前运行版本的 `--runtime-root` 加载其Prisma客户端，不读取其他工作树Contract。事务内再次校验预览，清空消息、事件、表情和导入，释放表情专属Blob引用，清空摘要/未读并推进清空位置；保留消息递增序列、会话与成员。共享Blob不删除，无引用表情媒体按原有30天GC回收，回滚备份仍保留，不直接删除共享存储文件。
+
+执行后核对目标归零、受保护对象计数不变、平台审计及0600回执；恢复服务并验证聊天接口。恢复依据为清理前完整数据库备份及未物理删除的Blob，恢复必须另行停写并对账，不在运行中自动覆盖数据库。
