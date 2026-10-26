@@ -264,4 +264,4 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 
 `pnpm exec playwright test --config=e2e/workspace-matrix-ui/playwright.config.ts` 使用真实 IdentityChooser、AssignmentWorkspace、共享控件和 CSS；仅替换认证/路由适配与 HTTP 读取响应，端口为回环3195，不连接数据库或正式服务。Chromium/Firefox 覆盖1440、1280、1100、800、390px，验证组织/个人图片、键盘进入、矩阵仅内部横向滚动、固定身份列、可访问勾选、筛选清空选择及实际批改弹窗。可设置 WORKSPACE_MATRIX_FONT 加载仅测试使用的中文字体，截图写入 test-results/workspace-matrix-ui；该组件专项不代表真实账号鉴权、批改写入、Judge或生产验收。
 
-2026-10-26 执行：相关6个单元测试文件31项通过；两种浏览器各执行工作区、矩阵两条流程共4项通过，五种视口均无页面横向溢出，并人工复核中文截图。UI状态/契约/中文、布局、路由、架构和文档门禁通过；布局历史181项未放宽。首轮Web构建通过，最终手机列宽及图片回退补丁的生产构建因BOE根盘满暂停，清理本次743MB可再生候选后仍只有约1.1GiB可用；不据此宣称最终构建或上线已完成。
+2026-10-26 执行：相关6个单元测试文件31项通过；两种浏览器各执行工作区、矩阵两条流程共4项通过，五种视口均无页面横向溢出，并人工复核中文截图。最终Web类型检查、UI状态/契约/中文、布局、路由、架构和文档门禁通过；布局历史181项未放宽。最终手机列宽及图片回退补丁曾因BOE根盘满暂停构建；受控释放旧发布产物、可用空间恢复约35GiB后，已串行使用.next-workspace-matrix完成最终Web生产构建。构建成功不代表已合并或部署，尚未进行公网真实账号验收。
