@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { DataMarketContracts } from '@oi-manager/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../src/prisma'
 import { postCarits } from '../src/modules/carits/application/carits-ledger.service'
@@ -133,6 +134,47 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect((await client(outsider).get(`/api/data-entitlements/${entitlementId}/manifest`)).status).toBe(404)
   })
 
+  it('商品响应契约失效时回滚创建记录及价格', async () => {
+    const schema = DataMarketContracts.createProduct.data
+    const parse = schema.parse
+    const beforeProducts = await prisma.dataProduct.count()
+    const beforePrices = await prisma.dataProductPrice.count()
+    schema.parse = (() => { throw new Error('injected invalid product response') }) as typeof parse
+    try {
+      const failed = await client(manager).post(`/api/problems/${problemId}/data-products`).send({
+        slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'SNAPSHOT',
+        allowedLicenses: ['PERSONAL'], includes: { checker: false },
+      })
+      expect(failed.status).toBe(500)
+    } finally { schema.parse = parse }
+    expect(await prisma.dataProduct.count()).toBe(beforeProducts)
+    expect(await prisma.dataProductPrice.count()).toBe(beforePrices)
+  })
+
+  it('购买响应契约失效时回滚扣款与授权，原请求可安全重试', async () => {
+    const key = crypto.randomUUID()
+    const schema = DataMarketContracts.purchase.data
+    const parse = schema.parse
+    const beforeBalance = await prisma.caritsAccount.findFirstOrThrow({ where: { ownerType: 'USER', userId: buyer.user.id } })
+    schema.parse = (() => { throw new Error('injected invalid purchase response') }) as typeof parse
+    try {
+      const failed = await client(buyer).post(`/api/data-products/${productId}/purchase`)
+        .set('Idempotency-Key', key).send({ license: 'PERSONAL' })
+      expect(failed.status).toBe(500)
+    } finally { schema.parse = parse }
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: key } })).toBe(0)
+    expect(await prisma.caritsTransaction.count({ where: { idempotencyKey: `data-purchase:${key}` } })).toBe(0)
+    expect((await prisma.caritsAccount.findUniqueOrThrow({ where: { id: beforeBalance.id } })).balance).toBe(beforeBalance.balance)
+    const success = await client(buyer).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', key).send({ license: 'PERSONAL' })
+    expect(success.status).toBe(201)
+    const replay = await client(buyer).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', key).send({ license: 'PERSONAL' })
+    expect(replay.status).toBe(201)
+    expect(replay.body.data.id).toBe(success.body.data.id)
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: key } })).toBe(1)
+  })
+
   it('binds contest licenses through the Contest aggregate', async () => {
     const team = await prisma.team.create({ data: {
       name: 'Licensed contest team', scope: 'personal', isPublic: false,
@@ -168,12 +210,34 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
         { owner: { ownerType: 'ORGANIZATION', organizationId }, amount: 500n },
       ],
     })
+    const deniedKey = crypto.randomUUID()
+    const denied = await client(teacher).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', deniedKey)
+      .send({ license: 'ORGANIZATION', organizationId: String(organizationId) })
+    expect(denied.status).toBe(403)
+    expect(denied.body.code).toBe('DATA_LICENSE_SCOPE_FORBIDDEN')
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: deniedKey } })).toBe(0)
+    expect(await prisma.caritsTransaction.count({ where: { idempotencyKey: `data-purchase:${deniedKey}` } })).toBe(0)
+
+    await prisma.organizationMembershipCapability.create({ data: {
+      membershipId: teacher.organization!.membershipId,
+      capabilityKey: 'organization.finance.spend', source: 'test_fixture',
+    } })
     const purchased = await client(teacher).post(`/api/data-products/${productId}/purchase`)
       .set('Idempotency-Key', crypto.randomUUID())
       .send({ license: 'ORGANIZATION', organizationId: String(organizationId) })
     expect(purchased.status).toBe(201)
     const entitlementId = purchased.body.data.Entitlement.id as string
     expect((await client(student).get(`/api/data-entitlements/${entitlementId}`)).status).toBe(404)
+    await prisma.organizationMembershipCapability.delete({ where: {
+      membershipId_capabilityKey: { membershipId: teacher.organization!.membershipId, capabilityKey: 'organization.finance.spend' },
+    } })
+    const revokedKey = crypto.randomUUID()
+    const revoked = await client(teacher).post(`/api/data-products/${productId}/purchase`)
+      .set('Idempotency-Key', revokedKey)
+      .send({ license: 'ORGANIZATION', organizationId: String(organizationId) })
+    expect(revoked.status).toBe(403)
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: revokedKey } })).toBe(0)
   })
 
   it('拒绝改写已发布商品的证书绑定，保留合法状态更新', async () => {

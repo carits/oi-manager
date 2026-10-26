@@ -32,6 +32,10 @@ describe('authorization boundary', () => {
       'problem.manage',
     ]))
     expect(capabilitiesForOrganizationRole('teacher')).not.toContain('organization.settings')
+    expect(capabilitiesForOrganizationRole('teacher')).not.toContain('organization.finance.spend')
+    expect(capabilitiesForOrganizationRole('school_principal')).toContain('organization.finance.spend')
+    expect(capabilitiesForOrganizationRole('organization_admin')).toContain('organization.finance.spend')
+    expect(capabilitiesForOrganizationRole('student')).not.toContain('organization.finance.spend')
     expect(capabilitiesForOrganizationRole('school_principal')).toEqual(expect.arrayContaining([
       'membership.view.teachers',
       'assignment.create',
