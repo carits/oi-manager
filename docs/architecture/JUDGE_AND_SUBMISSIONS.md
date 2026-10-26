@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-24
+last_verified: 2026-10-26
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
@@ -545,3 +545,7 @@ single_home_local 的受认证、题目管理权限校验后的流式上传，�
 ## BOE 只读准入复核（2026-10-25）
 
 当前库 178 道题、92 条 Home、96 条放置、86 道未分配，不能继续引用旧 1359 数值代表现状。物理核验 156 清单和 2068 个去重对象全部通过，但唯一节点的卷标识、容量上报和运行身份仍不足以证明严格准入；没有导入记录或启用严格模式。数据库资源编号进入物理清单核验前规范为十进制文本。完整证据与差距见[全面质量审计](../archive/history/development/FULL_QUALITY_AUDIT_20261025.md)。
+
+## 市场交付与有界对象读取
+
+数据市场通过短期交付窗口和对象引用固定一次清单，复用底层内容寻址对象，不保留全量历史副本或长期占用数据槽 Reader。对象读取在开始前和流处理中响应取消，超时及已取消请求不会继续创建无消费者的读取任务；数据大小、摘要、授权和窗口有效性仍分别校验。该路径不改变 Judge 评分或数据放置准入，生命周期与上限见[文件存储](FILE_STORAGE.md)及[贡献经济](CARITS_AND_CONTRIBUTION.md)。

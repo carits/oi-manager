@@ -20,6 +20,8 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 | `POST` | `/api/problem-selection/readiness` | 按题目选择场景批量检查 Stable 题目就绪状态，最多 100 道题 |
 | `POST` | `/api/problem-lists/:id/assignment-preflight` | 组织题单创建作业前只读预检，逐题返回阻断原因 |
 | `GET` | `/api/assignments/:id/progress/export` | 按组织权限导出 UTF-8 BOM 中文作业进度 CSV |
+| `GET` | `/api/assignments/:id/submission-activity` | 只读聚合本人或管理范围内待评测和待投影数量，不返回源码 |
+| `GET` | `/api/assignments/:id/problems/:assignmentProblemId/languages` | 原资源权限内题目与当前连接节点的可用语言交集 |
 
 
 ## 题库定向协作与教学设置

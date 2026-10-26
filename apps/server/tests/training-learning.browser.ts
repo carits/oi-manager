@@ -15,7 +15,7 @@ import { syncTrainingEngineSubmission } from '../src/modules/training-engine/tra
 
 describe('训练待办隔离浏览器闭环', () => {
   it('双浏览器桌面、平板、手机进入原题并核对提交与结果归属', async () => {
-    if (process.env.LEARNING_BROWSER_DIST !== '.next-quality-learning') throw new Error('必须使用专用候选 Web 构建')
+    if (!['.next-quality-learning', '.next-quality-market'].includes(process.env.LEARNING_BROWSER_DIST || '')) throw new Error('必须使用专用候选 Web 构建')
     const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
     const school = await createTestSchoolWithPrincipal('训练待办验收组织')
     const password = randomBytes(20).toString('hex')

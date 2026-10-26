@@ -20,7 +20,7 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
     if (process.env.MARKET_BROWSER_DIST !== '.next-quality-market') throw new Error('必须使用专用候选 Web 构建')
     const root = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
     const password = randomBytes(20).toString('hex')
-    const teacher = await createTestUser({ password, organization: { role: 'teacher' } })
+    const teacher = await createTestUser({ password, organization: { role: 'school_principal' } })
     const organizationId = teacher.organization!.organizationId
     const learner = await createTestUser({ password, organization: { role: 'student', organizationId } })
     const problem = await prisma.problem.create({ data: {
@@ -130,6 +130,8 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
               expect(await active.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
             }
             await page.keyboard.press('Escape')
+            await browserExpect(page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })).toBeVisible()
+            await page.getByRole('button', { name: '放弃修改', exact: true }).click()
             await browserExpect(dialog).toHaveCount(0)
             await browserExpect(page.getByText(new RegExp('得分 ' + score + ' · 提交 ' + sequence + ' 次'))).toBeVisible()
             if (process.env.MARKET_BROWSER_SCREENSHOTS) {
@@ -138,6 +140,16 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
                 await active.screenshot({ path: path.join(process.env.MARKET_BROWSER_SCREENSHOTS, name + '-assignment-' + role + '-' + width + '.png'), fullPage: false })
               }
             }
+            await manager.goto('/org/' + organizationId + '/learners/' + learner.organization!.membershipId)
+            await browserExpect(manager.getByRole('heading', { name: '教学与活动', exact: true })).toBeVisible()
+            const action = manager.getByRole('link', { name: '自动同步验收作业', exact: true })
+            await browserExpect(action).toHaveAttribute('href', url)
+            expect(await manager.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            if (process.env.MARKET_BROWSER_SCREENSHOTS) {
+              await manager.screenshot({ path: path.join(process.env.MARKET_BROWSER_SCREENSHOTS, name + '-learner-actions-' + width + '.png'), fullPage: false })
+            }
+            await action.focus(); await manager.keyboard.press('Enter')
+            await browserExpect(manager.getByText('批改矩阵', { exact: true })).toBeVisible()
           }
           expect(errors).toEqual([])
           await studentContext.close(); await teacherContext.close()

@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-08
+last_verified: 2026-10-26
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
@@ -148,3 +148,7 @@ API 启动时从实际挂载的 Express Router 生成方法与路径模板目录
 ## 难度契约出口
 
 公共 Contract 出口增加 problem-difficulty。它只描述 D0–D14 字典、状态、证据和只读历史，与现有标签、质量、Rating、Judge 协议分离；不新增后台任务或重算流程。
+
+## 自动发布与 Web 运行身份
+
+`pnpm deploy:production` 继续负责本次发布的备份、客户端生成、构建、迁移和切换。Web `/ops-version` 复用受信启动桥捕获的冻结身份，不从可变工作树或其他组件身份推断版本；仍校验组件与实际进程，缺失或不合法时明确不可用。公开探针只返回最小运行状态，不暴露私有文件路径；发布成功须核对 API/Web/Worker/Executor 的真实进程和发布提交，不能只看 Git 主线。详见[部署](../operations/DEPLOYMENT.md)。
