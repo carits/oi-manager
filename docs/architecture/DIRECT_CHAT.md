@@ -69,3 +69,9 @@ source_of_truth: apps/server/src/modules/chat, apps/web/src/app/account/messages
 先等待自动发布完成，持有同一发布锁并暂停API和Worker写入。任务默认只读预览，应用必须绑定数据库身份、操作者、预览摘要、已验证完整数据库备份摘要与 `BOE_ALL_CHAT` 确认；使用当前运行版本的 `--runtime-root` 加载其Prisma客户端，不读取其他工作树Contract。事务内再次校验预览，清空消息、事件、表情和导入，释放表情专属Blob引用，清空摘要/未读并推进清空位置；保留消息递增序列、会话与成员。共享Blob不删除，无引用表情媒体按原有30天GC回收，回滚备份仍保留，不直接删除共享存储文件。
 
 执行后核对目标归零、受保护对象计数不变、平台审计及0600回执；恢复服务并验证聊天接口。恢复依据为清理前完整数据库备份及未物理删除的Blob，恢复必须另行停写并对账，不在运行中自动覆盖数据库。
+
+### 2026-10-26 执行回执
+
+用户明确确认后，于北京时间11:46完成。删除637条消息、1个表情包/5张表情、1个导入、230条历史实时事件及10条表情Blob引用；重启后目标计数、未读与摘要均为0，新增1条平台审计。20279账号、3联系人、3会话/6成员、178题目、1221提交、989团队、4948组织、1训练和11作业计数不变。完整备份及预览/回执保存在服务器0700目录 `/data/backups/oi-manager/chat-clear-20261026T034545482Z/`；`before.dump` SHA-256为 `1663f79837fc0eba2abe493a02a9da505f079c8e3ca0e3c961e5af208dfa22ea`。备份可读，未物理删除共享媒体。
+
+此前在仅本任务使用的 `e2e_chat_cleanup_20261026` 数据库恢复备份，执行 `CHAT_CLEANUP_TEST_URL=<隔离连接> CHAT_RUNTIME_ROOT=<已部署版本> node --test apps/server/scripts/clear-boe-chat.test.mjs`，过期预览拒绝、举报保全拒绝、删除范围/序列/关系保留及重跑共4项通过；脚本语法、文档与差异检查通过。正式执行持发布互斥并暂停API/Worker，结束后恢复原活动服务；公网登录200、API ready/loaded，Web/Worker/Executor/Router均active。应用仍为 `044e44f9`，没有Schema、应用代码或前端变更，不重新部署或重评。
