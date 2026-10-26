@@ -67,7 +67,7 @@ export function AssignmentRemediationActions({ assignment, recipientIds, disable
   const start = (next: 'correction' | 'consolidation') => { setError(''); setMode(next) }
   return <>
     <div className={styles.actions}>
-      <span className={styles.muted}>已选 {recipientIds.length} 人，仅处理本页明确勾选的学生</span>
+      <span className={styles.muted}>已选 {recipientIds.length} 人</span>
       <Button variant="secondary" disabled={unavailable || !recipientIds.length || assignment.status === 'ARCHIVED'} onClick={() => start('correction')}>布置原题订正</Button>
       <Button disabled={unavailable || !recipientIds.length} onClick={() => start('consolidation')}>创建巩固草稿</Button>
     </div>

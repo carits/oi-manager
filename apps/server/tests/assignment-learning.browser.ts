@@ -17,7 +17,7 @@ import { syncAssignmentSubmission } from '../src/modules/assignment/assignment.s
 
 describe('作业异步进度与语言隔离浏览器闭环', () => {
   it('双浏览器三视口保留源码并自动刷新学生进度和教师矩阵', async () => {
-    if (process.env.MARKET_BROWSER_DIST !== '.next-quality-market') throw new Error('必须使用专用候选 Web 构建')
+    if (process.env.MARKET_BROWSER_DIST !== '.next-candidate') throw new Error('必须使用专用候选 Web 构建')
     const root = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
     const password = randomBytes(20).toString('hex')
     const teacher = await createTestUser({ password, organization: { role: 'school_principal' } })
@@ -88,13 +88,30 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
           if (!font) throw new Error('缺少中文验收字体')
           for (const context of [studentContext, teacherContext]) await context.route('**/__assignment_test_font', route => route.fulfill({ contentType: 'font/ttf', body: font }))
           const url = '/org/' + organizationId + '/homeworks/' + id
-          for (const width of [1440, 800, 390]) {
+          for (const width of [1440, 1920, 390]) {
             sequence += 1
             // 每轮刷新节点心跳；实际提交使用真实 API，评测终态只作为投影夹具，不冒充真实沙箱。
             await prisma.judgeNode.update({ where: { judgeId }, data: { lastSeenAt: new Date() } })
-            await page.setViewportSize({ width, height: 900 }); await manager.setViewportSize({ width, height: 900 })
+            await page.setViewportSize({ width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 }); await manager.setViewportSize({ width, height: width === 390 ? 844 : width === 1920 ? 1080 : 900 })
             await manager.goto(url)
-            await browserExpect(manager.getByText('批改矩阵', { exact: true })).toBeVisible()
+            await browserExpect(manager.getByRole('heading', { name: '完成情况', exact: true })).toBeVisible()
+            await browserExpect(manager.getByText('作业控制', { exact: true })).toHaveCount(0)
+            await browserExpect(manager.getByText('进入批改', { exact: true })).toHaveCount(0)
+            if (sequence === 1) {
+              await browserExpect(manager.getByText('暂无学生提交', { exact: true })).toBeVisible()
+              await browserExpect(manager.getByRole('table', { name: '学生完成情况', exact: true })).toHaveCount(0)
+              await manager.getByRole('button', { name: '查看未提交学生', exact: true }).click()
+              const roster = manager.getByRole('table', { name: '学生完成情况', exact: true })
+              await browserExpect(roster).toBeVisible()
+              await browserExpect(roster.getByRole('cell', { name: '未开始', exact: true })).toHaveCount(0)
+              await browserExpect(roster.getByRole('checkbox')).toHaveCount(0)
+              await manager.getByRole('tab', { name: /^已提交/ }).click()
+            }
+            await manager.getByRole('tab', { name: '题目', exact: true }).click()
+            await manager.getByRole('button', { name: '查看题目', exact: true }).click()
+            await browserExpect(manager.getByRole('dialog').getByText('计算两个整数的和，并在当前作业提交。', { exact: true })).toBeVisible()
+            await manager.keyboard.press('Escape')
+            await manager.getByRole('tab', { name: '完成情况', exact: true }).click()
             await page.goto(url + '?problem=' + assignmentProblemId)
             const dialog = page.getByRole('dialog')
             await browserExpect(dialog.getByText('计算两个整数的和，并在当前作业提交。', { exact: true })).toBeVisible()
@@ -115,15 +132,38 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
             const stored = await prisma.submission.findUniqueOrThrow({ where: { id: submissionId } })
             expect(stored).toMatchObject({ userId: learner.user.id, submitScope: 'assignment', assignmentId: id, assignmentProblemId })
             await browserExpect(page.getByText('评测中，结果将自动更新到作业', { exact: true })).toBeVisible({ timeout: 10000 })
-            const score = sequence * 10
+            const score = (sequence - 1) * 10
             await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! },
               data: { status: 'FINALIZED', result: 'wrong_answer', score, finalizedAt: new Date() } })
             await browserExpect(page.getByText('评测已结束，正在记入作业进度', { exact: true })).toBeVisible({ timeout: 10000 })
             await syncAssignmentSubmission(stored)
-            await browserExpect(page.getByText('评测进度已同步', { exact: true })).toBeVisible({ timeout: 10000 })
+            await browserExpect(page.getByText('评测已结束，正在记入作业进度', { exact: true })).toHaveCount(0, { timeout: 10000 })
+            // 窄屏点击底部提交后编辑区可能离开可见区域，先滚回再核对虚拟渲染的代码。
+            await dialog.locator('.cm-content').scrollIntoViewIfNeeded()
             await browserExpect(dialog.locator('.cm-content')).toHaveText(code)
-            await browserExpect(manager.getByRole('button', { name: score + ' 分', exact: true })).toBeVisible({ timeout: 25000 })
+            const scoreButton = manager.getByRole('button', { name: new RegExp(' A ' + score + ' 分$') })
+            await browserExpect(scoreButton).toBeVisible({ timeout: 25000 })
+            await scoreButton.click()
+            await browserExpect(manager.getByRole('button', { name: '保存反馈', exact: true })).toHaveCount(0)
+            await manager.getByRole('button', { name: '查看提交 #' + submissionId, exact: true }).click()
+            await browserExpect(manager.getByRole('dialog')).toHaveCount(1)
+            await browserExpect(manager.getByRole('dialog').getByText(code, { exact: false }).first()).toBeVisible()
+            await manager.keyboard.press('Escape')
+            await manager.getByRole('button', { name: '批量操作', exact: true }).click()
+            await browserExpect(manager.getByRole('table').getByRole('checkbox')).toHaveCount(2)
+            await manager.getByRole('checkbox', { name: '选择本页学生', exact: true }).check()
+            await browserExpect(manager.getByRole('button', { name: '布置原题订正', exact: true })).toBeEnabled()
+            const selectionWidth = await manager.getByRole('table').locator('thead th').first().evaluate(element => element.getBoundingClientRect().width)
+            expect(selectionWidth).toBeLessThanOrEqual(48)
+            await manager.getByRole('button', { name: '退出批量操作', exact: true }).click()
+            await browserExpect(manager.getByRole('table').getByRole('checkbox')).toHaveCount(0)
             // 打开弹窗期间及关闭后均不得产生页面横向溢出。
+            const batchBounds = await manager.getByRole('button', { name: '批量操作', exact: true }).boundingBox()
+            expect(batchBounds).not.toBeNull()
+            expect(batchBounds!.x + batchBounds!.width).toBeLessThanOrEqual(width)
+            const scrollBounds = await manager.getByRole('region', { name: '学生完成情况表格', exact: true }).boundingBox()
+            expect(scrollBounds).not.toBeNull()
+            expect(scrollBounds!.x + scrollBounds!.width).toBeLessThanOrEqual(width)
             for (const active of [page, manager]) {
               await active.addStyleTag({ content: '@font-face { font-family: "作业验收字体"; src: url("/__assignment_test_font"); } :root { --font-ui: "作业验收字体", sans-serif; } body, button { font-family: var(--font-ui); }' })
               await active.evaluate(() => document.fonts.ready)
@@ -133,7 +173,7 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
             await browserExpect(page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })).toBeVisible()
             await page.getByRole('button', { name: '放弃修改', exact: true }).click()
             await browserExpect(dialog).toHaveCount(0)
-            await browserExpect(page.getByText(new RegExp('得分 ' + score + ' · 提交 ' + sequence + ' 次'))).toBeVisible()
+            await browserExpect(page.getByText(score + ' 分', { exact: true })).toBeVisible()
             if (process.env.MARKET_BROWSER_SCREENSHOTS) {
               fs.mkdirSync(process.env.MARKET_BROWSER_SCREENSHOTS, { recursive: true })
               for (const [role, active] of [['student', page], ['teacher', manager]] as const) {
@@ -149,7 +189,7 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
               await manager.screenshot({ path: path.join(process.env.MARKET_BROWSER_SCREENSHOTS, name + '-learner-actions-' + width + '.png'), fullPage: false })
             }
             await action.focus(); await manager.keyboard.press('Enter')
-            await browserExpect(manager.getByText('批改矩阵', { exact: true })).toBeVisible()
+            await browserExpect(manager.getByRole('heading', { name: '完成情况', exact: true })).toBeVisible()
           }
           expect(errors).toEqual([])
           await studentContext.close(); await teacherContext.close()

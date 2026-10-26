@@ -30,6 +30,10 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
   const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(query.pageSize || '40'), 10) || 40))
   const search = String(query.q || '').trim().toLocaleLowerCase().slice(0, 120)
   const problemId = query.problemId == null || query.problemId === '' ? null : Number(query.problemId)
+  const participation = String(query.participation || 'all')
+  if (!['all', 'submitted', 'unsubmitted'].includes(participation)) {
+    throw new AssignmentError(422, 'ASSIGNMENT_PROGRESS_FILTER_INVALID', '提交范围筛选无效')
+  }
   const requestedStates = String(query.state || '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
   if (requestedStates.some(value => !ASSIGNMENT_PROGRESS_STATES.includes(value as AssignmentProgressState))) {
     throw new AssignmentError(422, 'ASSIGNMENT_PROGRESS_FILTER_INVALID', '进度状态筛选无效')
@@ -50,9 +54,16 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
     const stateFilter = requestedStates.length
       ? Prisma.sql`WHERE ${Prisma.join(requestedStates.map(state => Prisma.sql`${Prisma.raw('"' + state + '"')} = true`), ' OR ')}`
       : Prisma.empty
-    const [selection] = await tx.$queryRaw<Array<{ ids: number[]; total: bigint; counts: Record<AssignmentProgressState, number> }>>(Prisma.sql`
+    const participationFilter = participation === 'all' ? Prisma.empty
+      : Prisma.sql`WHERE "HAS_SUBMISSION" = ${participation === 'submitted'}`
+    const [selection] = await tx.$queryRaw<Array<{ ids: number[]; total: bigint; counts: Record<AssignmentProgressState, number>; participation: { total: number; submitted: number; unsubmitted: number } }>>(Prisma.sql`
       WITH matched AS (
         SELECT r.id, r."assignedAt",
+          EXISTS (
+            SELECT 1 FROM "Submission" s WHERE s."assignmentId" = ${assignmentId}
+              AND s."assignmentRecipientId" = r.id
+              ${problemId === null ? Prisma.empty : Prisma.sql`AND s."assignmentProblemId" = ${problemId}`}
+          ) AS "HAS_SUBMISSION",
           coalesce(bool_or(ap.id IS NOT NULL AND (p.id IS NULL OR p."attemptCount" = 0)), false) AS "NOT_STARTED",
           coalesce(bool_or(p."attemptCount" > 0 AND coalesce(p."finalScore", p."bestScore", 0) < ap."targetScore"), false) AS "BELOW_TARGET",
           coalesce(bool_or(p."timelinessStatus" = 'LATE'), false) AS "LATE",
@@ -68,10 +79,16 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
         WHERE r."assignmentId" = ${assignmentId}
           AND (${search} = '' OR strpos(lower(u.username), ${search}) > 0 OR strpos(lower(coalesce(nullif(trim(sp.name), ''), u.username)), ${search}) > 0)
         GROUP BY r.id, r."assignedAt"
-      ), filtered AS (SELECT * FROM matched ${stateFilter}),
+      ), participation_matched AS (SELECT * FROM matched ${participationFilter}),
+      filtered AS (SELECT * FROM participation_matched ${stateFilter}),
       page AS (SELECT id, "assignedAt" FROM filtered ORDER BY "assignedAt", id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize})
       SELECT (SELECT coalesce(array_agg(id ORDER BY "assignedAt", id), ARRAY[]::integer[]) FROM page) AS ids,
         (SELECT count(*) FROM filtered) AS total,
+        (SELECT jsonb_build_object(
+          'total', count(*),
+          'submitted', count(*) FILTER (WHERE "HAS_SUBMISSION"),
+          'unsubmitted', count(*) FILTER (WHERE NOT "HAS_SUBMISSION")
+        ) FROM matched) AS participation,
         (SELECT jsonb_build_object(
           'NOT_STARTED', count(*) FILTER (WHERE "NOT_STARTED"),
           'BELOW_TARGET', count(*) FILTER (WHERE "BELOW_TARGET"),
@@ -80,9 +97,18 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
           'CORRECTED', count(*) FILTER (WHERE "CORRECTED"),
           'MANUAL_PENDING', count(*) FILTER (WHERE "MANUAL_PENDING"),
           'COMPLETED', count(*) FILTER (WHERE "COMPLETED")
-        ) FROM matched) AS counts
+        ) FROM participation_matched) AS counts
     `)
     const recipientIds = selection.ids
+    // 仅取当前页每格最新提交；排队也算有提交，不依赖异步完成的成绩投影。
+    const latestSubmissions = recipientIds.length ? await tx.$queryRaw<Array<{ id: number; assignmentRecipientId: number; assignmentProblemId: number; status: string | null }>>(Prisma.sql`
+      SELECT DISTINCT ON (s."assignmentRecipientId", s."assignmentProblemId")
+        s.id, s."assignmentRecipientId", s."assignmentProblemId", j.status::text AS status
+      FROM "Submission" s LEFT JOIN "JudgeRun" j ON j.id = s."currentJudgeRunId"
+      WHERE s."assignmentId" = ${assignmentId} AND s."assignmentRecipientId" IN (${Prisma.join(recipientIds)})
+      ORDER BY s."assignmentRecipientId", s."assignmentProblemId", s."createdAt" DESC, s.id DESC
+    `) : []
+    const latestByCell = new Map(latestSubmissions.map(item => [`${item.assignmentRecipientId}:${item.assignmentProblemId}`, item]))
     const [recipients, progress, adjustments] = await Promise.all([
       tx.assignmentRecipient.findMany({ where: { assignmentId, id: { in: recipientIds } }, include: ASSIGNMENT_INCLUDE.Recipients.include, orderBy: [{ assignedAt: 'asc' }, { id: 'asc' }] }),
       tx.assignmentProblemProgress.findMany({ where: { assignmentId, recipientId: { in: recipientIds } }, orderBy: { updatedAt: 'desc' } }),
@@ -96,7 +122,12 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
     const matrixRows = summary.recipients.map(recipient => {
       const cells = assignment.Problems.map(problem => {
         const item = progressByCell.get(`${recipient.id}:${problem.id}`)
+        const latest = latestByCell.get(`${recipient.id}:${problem.id}`)
+        const submissionStatus = !latest ? null : latest.status === 'RUNNING' ? 'judging' as const
+          : !latest.status || latest.status === 'QUEUED' ? 'submitted' as const
+            : item?.latestSubmissionId !== latest.id ? 'syncing' as const : null
         return {
+          hasSubmitted: Boolean(latest), submissionStatus,
           id: item?.id || null,
           assignmentProblemId: problem.id,
           learningStatus: item?.learningStatus || 'NOT_STARTED',
@@ -108,7 +139,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
           finalScore: item?.finalScore ?? null,
           firstSubmissionId: item?.firstSubmissionId ?? null,
           bestSubmissionId: item?.bestSubmissionId ?? null,
-          latestSubmissionId: item?.latestSubmissionId ?? null,
+          latestSubmissionId: latest?.id ?? item?.latestSubmissionId ?? null,
           firstSubmittedAt: item?.firstSubmittedAt ?? null,
           lastSubmittedAt: item?.lastSubmittedAt ?? null,
           manualCompletionVersion: item?.manualCompletionVersion || 0,
@@ -124,6 +155,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
     return {
       assignment: { id: assignment.id, title: assignment.title, status: assignment.status, statusRevision: assignment.statusRevision },
       problems: summary.problems, recipients: matrixRows, statusCounts: selection.counts,
+      participationCounts: selection.participation,
       pagination: { page, pageSize, total: Number(selection.total), totalPages: Math.ceil(Number(selection.total) / pageSize) },
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 })

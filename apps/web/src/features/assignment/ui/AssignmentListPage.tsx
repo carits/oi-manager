@@ -81,11 +81,11 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
     <PageHeader title="作业" description={canManage ? '创建、布置和批改学生作业。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
-    <Tabs label="作业状态" value={filter} onChange={value => { setFilter(value as Filter); setPage(1) }} items={[
+    <div className={styles.listFilters}><Tabs label="作业状态" value={filter} onChange={value => { setFilter(value as Filter); setPage(1) }} items={[
       { value: 'active', label: '进行中', count: activeCount },
+      { value: 'finished', label: '已结束', count: finishedCount },
       ...(canManage ? [{ value: 'draft' as const, label: '草稿', count: counts.DRAFT || 0 }] : []),
-      { value: 'finished', label: '已结束', count: finishedCount }, { value: 'all', label: '全部', count: allCount },
-    ]} />
+    ]} /><Select aria-label="作业范围" value={filter === 'all' ? 'all' : 'grouped'} onChange={event => { setFilter(event.target.value === 'all' ? 'all' : 'active'); setPage(1) }}><option value="grouped">按状态查看</option><option value="all">全部作业（{allCount}）</option></Select></div>
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="当前没有作业" skeletonRows={5}>
       {() => visible.length ? <><div className={styles.list}>{visible.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]

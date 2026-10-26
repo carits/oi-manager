@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, testing, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-27
 source_of_truth: apps/server/src/modules/assignment, apps/server/prisma/schema.prisma, apps/web/src/features/assignment
 ---
 
@@ -40,7 +40,7 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
                                   RELEASED → ARCHIVED
 ```
 
-`DRAFT/SCHEDULED/OPEN/OVERDUE` 允许按规则取消。后台单例调度器只负责按时间推进，手工关闭、进入批改、发布成绩和归档均使用显式状态接口。
+`DRAFT/SCHEDULED/OPEN/OVERDUE` 允许按规则取消。后台单例调度器只负责按时间推进；Web 不再提供进入批改和归档流程。结束状态统一显示“已结束”，已取消仍明确显示取消。公布成绩直接使用 CLOSED/REVIEWING 到 RELEASED 的既有接口，不需要先进入批改；历史归档保留只读约束，不重写状态或成绩。截止不等于关闭，有迟交窗口时仍按原策略接收。
 
 - DRAFT 使用 `statusRevision` 乐观锁和作业级 PostgreSQL advisory transaction lock。
 - 题目加入时只保存 canonical Problem 和作业评分配置；提交时动态取得该题当前 Stable。
@@ -71,7 +71,7 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
 
 主要接口为 `/api/assignments`，以及 `/:id` 下的 `workspace`、`problems`、`roster`、`validate`、`publish`、`submit`、`progress`、`corrections`、`feedback`、`score-adjustments`、`progress/:progressId/manual-completion` 和状态转换接口。题单通过 `POST /api/problem-lists/:id/create-assignment` 创建草稿；活动补题兼容路由仍使用 `POST /api/contests/:id/create-makeup-homework`，但返回的也是 Assignment 身份。
 
-组织端 `/org/:organizationId/homeworks` 使用独立作业列表。列表按进行中、草稿、已结束和全部由服务端分组筛选、计数并分页；学生默认进入进行中，当前无任务时可显式进入历史作业。教师在草稿工作台分别保存发布时间、开放/截止/关闭时间、评分策略、题目清单和学生名单，运行发布检查后冻结；每道题可显式配置类别、作业满分、目标分、权重和完成策略。学生在同一路径查看题目并提交；发布后教师看到服务端成绩矩阵。所有写接口都重新执行资源级权限、状态和 TestSet 槽校验，前端隐藏按钮不是授权边界。
+组织端 `/org/:organizationId/homeworks` 使用独立作业列表。进行中、已结束、草稿和全部仍由服务端分组筛选、计数并分页；界面将全部收进范围筛选，草稿仅向教师展示。学生默认进入进行中，当前无任务时可显式进入历史作业。教师在草稿工作台分别保存发布时间、开放/截止/关闭时间、评分策略、题目清单和学生名单，运行发布检查后冻结；每道题可显式配置类别、作业满分、目标分、权重和完成策略。学生在同一路径查看题目并提交；发布后教师查看完成情况。所有写接口都重新执行资源级权限、状态和 TestSet 槽校验，前端隐藏按钮不是授权边界。
 
 草稿使用单页独立保存：基本信息、题目、学生名单分别提交，保留可展开的高级设置，不恢复步骤向导。发布检查和最终发布拒绝仍有本地修改的状态，避免界面与发布事务读取的数据不一致。
 
@@ -79,7 +79,7 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
 
 `COMPLETED` 与 `EXEMPT` 共用必做要求满足判定；学生下一步不再推荐免做题。“实际完成”和“免做”分别统计，不把免做伪装为完成题数或未完成任务。
 
-管理进度接口统一返回服务端分页的学生×题目矩阵、状态计数和显式 `NOT_STARTED` 单元格；无参数时默认第一页、每页40人，不再加载全班摘要。题目筛选同时限定服务端收件人集合和矩阵题目列，而不是只筛学生后仍展示全题矩阵。布置订正始终提交当前输入框的实际 `requiredScore`；从题目单元格进入时以该题配置目标分初始化。MANUAL 完成必须存在首次提交，确认与撤销均携带 `manualCompletionVersion` 和原因。
+管理进度接口统一返回服务端分页的学生×题目矩阵、状态计数和显式 `NOT_STARTED` 单元格；Web 将未作答格留空，不改变接口事实。无参数时默认第一页、每页40人；Web 显式请求已提交范围，不加载全班摘要。题目筛选同时限定服务端收件人集合和矩阵题目列，而不是只筛学生后仍展示全题矩阵。布置订正始终提交当前输入框的实际 `requiredScore`；从题目单元格进入时以该题配置目标分初始化。MANUAL 完成必须存在首次提交，确认与撤销均携带 `manualCompletionVersion` 和原因。
 进度矩阵中的收件人、用户与作业题目 ID 使用数字资源 ID；进度记录 ID 仍是独立字符串身份。前端比较、筛选和表格键必须区分两者，不能把数字 ID 当作旧字符串身份。
 
 ## 历史迁移
@@ -109,6 +109,14 @@ DRAFT → SCHEDULED → OPEN → OVERDUE → CLOSED → REVIEWING
 个人主页只聚合本人已发布分配和未过期订正；完成常规作业不等于订正已经解决。旧首页作业查询复用 `listAssignments` 的管理/分配/发布时间校验，未入团队但被实际分配的学员仍可看到作业，普通团队成员不会因此获得未分配作业。
 
 作业链接的 `problem` 参数表示当前作业中的 AssignmentProblem 编号。学生工作台只在已获授权的作业快照中查找并打开该题；未知参数不打开其他题目，不转到个人练习。评测继续走原作业提交接口，个人提交不能改变作业进度。状态推进、发布检查、发布和取消失败保留页面并显示提示；成功不再同时弹出失败提示。学生选择器使用文本选项身份，数字用户编号在草稿入口显式转换，避免已保存名单显示为未选择。
+
+## 简化后的作业工作台
+
+列表主导航为进行中、已结束、草稿（仅教师），全部收进范围筛选。详情以紧凑元信息取代四张摘要卡；教师只保留完成情况、题目两个视图，提前结束、公布成绩和取消收进更多操作并确认。不新增数据库模型，不改变发布冻结、权限、评分、迟交和订正事实。
+
+完成情况默认请求 `participation=submitted`，可切换 unsubmitted/all；不带参数的既有进度读取和导出仍为全名单。提交范围根据真实 Submission 存在性判定，不用异步进度 attemptCount 推测；按当前题目、姓名范围，在状态过滤和分页前返回 participationCounts。排队、运行中和终态待投影分别展示，未作答格留空，真实零分保留，免做、迟交、待订正和人工确认不隐藏。完成数与得分仍来自既有服务端投影。
+
+学生列显示固定头像、组织姓名与用户名；题目表头使用 A…Z、AA… 并可查看固定题面。结果详情复用公共提交详情，打开前关闭完成详情以避免叠窗。批量勾选默认隐藏，仅批量模式展示固定40px选择列，选中后显示原有补救操作；筛选、页码和作业版本变化清空选择，普通轮询不清空。历史只读作业不提供新的修改入口。
 
 已完成常规作业的收件人仅能提交当前题目的有效订正，不因此重新开放常规提交。已过期、已完成或已免除的订正不允许重开提交；名单被移除或免做仍拒绝。工作台按当前本人名单、有效时间和状态展示入口；客户端只控制展示，服务端重新检查订正、作业状态和原始三项归属。
 

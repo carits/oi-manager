@@ -30,12 +30,19 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)')
     expect(workspace).toContain('requiredScore: correctionRequiredScore')
     expect(workspace).toContain('const matrixProblems = problemFilter')
-    expect(workspace).toContain('...matrixProblems.map(problem =>')
+    expect(workspace).toContain('matrixProblems.map(problem =>')
   })
 
   it('renders an explicit student-by-problem matrix and manual completion action', () => {
-    expect(workspace).toContain('caption="学生题目批改矩阵"')
-    expect(workspace).toContain('className: styles.matrixSticky')
+    expect(workspace).toContain('>学生完成情况</caption>')
+    expect(workspace).toContain('className={styles.matrixSticky}')
+    expect(workspace).toContain('label: \'完成情况\'')
+    expect(workspace).toContain("useState<'submitted' | 'unsubmitted' | 'all'>('submitted')")
+    expect(workspace).toContain('batchMode && !readOnly')
+    expect(workspace).toContain('UserAvatar')
+    expect(workspace).toContain('SubmissionDetailModal')
+    expect(workspace).not.toContain('title="作业控制"')
+    expect(workspace).not.toContain('进入批改')
     expect(workspace).toContain('等待学生首次提交后')
     expect(workspace).toContain('manualCompletionVersion')
     expect(workspace).toContain('撤销确认')
@@ -43,7 +50,7 @@ describe('assignment productization contract', () => {
 
   it('uses the shared code editor and gives the student a next action', () => {
     expect(workspace).toContain('<SubmissionCodeEditor')
-    expect(workspace).toContain('下一步行动')
+    expect(workspace).toContain('title="待完成"')
     expect(workspace).toContain('待订正')
     expect(workspace).toContain('statementsSnapshot')
     expect(workspace).toContain('<MarkdownRenderer')
