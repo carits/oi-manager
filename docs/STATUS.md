@@ -5,6 +5,13 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 BOE 教学与数据市场首批修复发布
+
+- 本次仅发布已验证的第一批：作业时区与免做判定、完整响应读取超时、学员资料失败恢复、个人组织入口名称，以及组织消费权限和数据市场事务内响应校验。完整审查尚未完成，F07/P01/P02/P06、F03/F04/F05/T01继续独立跟踪。
+- `main` 已合并推送；实际应用提交为 `0851803ba6ffce87c3bbf3ddbf3152f6c246c8bf`，经 `pnpm deploy:production` 发布到 BOE `http://120.48.150.34`。回执 `/var/lib/oi-manager-runtime/deployments/20261026102611.json`，目录 `/opt/oi-manager/releases/main-0851803ba6ff-20261026102611`，API 活动槽3303，Web BUILD_ID `Sg2mwi3tN0uz1-U6smcYV`。后续文档提交不改变应用运行身份。
+- Server/Web生产构建、受影响Web34项和Server25项、学员真实组件桌面/窄屏浏览器2项及文档门禁通过。API、Web、Worker、Executor的运行提交与systemd PID一致，Router正常；公网登录页、健康/就绪、真实登录及账号/工作区/数据市场只读接口均为200。组件浏览器测试使用模拟API，不代替真实组织账号写入或完整E2E。
+- 135个迁移目录无待执行项，本批不含Schema变化。备份 `oi_manager_20261026_102612.dump` 已验证，SHA-256为 `db4f63fa423afbc2a84a54c07d3fdaf2655a1fbbcc6bcc3965e0cd70d0592cb9`；旧产物、备份和业务数据保留，没有重评或执行正式购买。证据与未完成项见[教学正确性记录](archive/history/development/TEACHING_CORRECTNESS_20261026.md)。
+
 ## 2026-10-26 BOE 质量审计修复自动发布
 
 - 用户授权后，质量审计分支的 20 个提交快进合入并推送 `main`；实际运行源码为 `2f71209ada3422aabe8eb392abf964656e797370`。仅 BOE（120.48.150.34）通过 `pnpm deploy:production` 发布，回执为 `/var/lib/oi-manager-runtime/deployments/20261026091620.json`，发布目录为 `/opt/oi-manager/releases/main-2f71209ada34-20261026091620`，活动 API 槽为 3302，Web BUILD_ID 为 `ThM7-IFLXgHuplalJrATW`。后续发布文档提交不改变运行源码身份。

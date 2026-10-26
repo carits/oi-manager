@@ -34,3 +34,11 @@ Server构建及Web类型检查在第一批源码上通过；后续微小修复�
 本记录初始提交时没有正式数据写入、合并或部署；发布完成后另补准确提交、回执和运行身份。F07/P01/P02/P06仍未关闭，BOE2第二批仍独立开发，不声称完整审查闭环。
 
 复现日志在服务器 `/tmp/teaching-{server-tests,web-tests,browser}.log`；截图位于当前工作树 `test-results/teaching-correctness/browser`，不提交测试产物或认证信息。
+
+## 第一批合并与自动部署
+
+BOE1 `114d8408` 与BOE2第一批 `5db22395` 已合入并推送main；应用提交 `0851803ba6ffce87c3bbf3ddbf3152f6c246c8bf`。合并候选Web34项、Server25项、文档影响及完整文档门禁通过。自动部署重新执行Server/Web生产构建，135个迁移目录无待执行项；未混入BOE2第二批未验证的Schema变化。
+
+自动发布于2026-10-26 10:31:45完成，回执 `/var/lib/oi-manager-runtime/deployments/20261026102611.json` 为succeeded，目录 `/opt/oi-manager/releases/main-0851803ba6ff-20261026102611`，API槽3303，Web BUILD_ID `Sg2mwi3tN0uz1-U6smcYV`。备份为 `/data/backups/oi-manager/automatic/oi_manager_20261026_102612.dump`，已验证并保留；日志 `/tmp/teaching-production-deploy-20261026.log`。
+
+部署后API及Web代理readiness均为ready/loaded且运行提交正确；API/Web/Worker/Executor身份PID与systemd一致，Router为active。公网登录页、health、readiness、真实账号登录、auth/me、workspaces、data-products、data-purchases、data-entitlements均为200。只读探针未创建商品、购买或修改学员；没有可用于组织写入实测的账号成员关系，不声称完成真实组织写入E2E。F07/P01/P02/P06与BOE2后续批次仍待完成，不能把本次上线等同于完整审查关闭。
