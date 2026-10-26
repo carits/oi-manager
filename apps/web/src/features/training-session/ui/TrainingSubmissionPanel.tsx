@@ -31,6 +31,7 @@ export function TrainingSubmissionPanel({
   problems,
   initialProblemId,
   initialUserId,
+  initialHistoryScope = 'stage',
   resetKey,
   onOpen,
 }: {
@@ -40,6 +41,7 @@ export function TrainingSubmissionPanel({
   problems: Array<{ id: string; orderIndex: number; alias?: string | null; title: string }>
   initialProblemId?: string
   initialUserId?: string
+  initialHistoryScope?: 'stage' | 'through-stage'
   resetKey?: number
   onOpen: (id: number) => void
 }) {
@@ -49,7 +51,7 @@ export function TrainingSubmissionPanel({
   const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [result, setResult] = useState('')
   const [language, setLanguage] = useState('')
-  const [historyScope, setHistoryScope] = useState<'stage' | 'through-stage'>('stage')
+  const [historyScope, setHistoryScope] = useState<'stage' | 'through-stage'>(initialHistoryScope)
   const [page, setPage] = useState(1)
   const [data, setData] = useState<SubmissionData>()
   const [loading, setLoading] = useState(true)

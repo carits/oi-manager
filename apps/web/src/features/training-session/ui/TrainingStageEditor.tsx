@@ -166,6 +166,7 @@ export function TrainingStageEditor(props: Props) {
 
   const updateActive = (patch: Partial<CreateTrainingGroup>) => {
     if (!activeGroup || readOnly) return
+    if (activeStructureLocked && patch.format !== undefined) return
     commitGroups(groupsRef.current.map(group => group.clientKey === activeGroup.clientKey ? { ...group, ...patch } : group))
   }
 
@@ -294,7 +295,7 @@ export function TrainingStageEditor(props: Props) {
           <div className={styles.compactGrid}>
             {readOnly
               ? <><div className={styles.readOnlyField}><span>组名</span><strong>{activeGroup.name}</strong></div><div className={styles.readOnlyField}><span>赛制</span><strong>{activeGroup.format}</strong></div></>
-              : <><label className={styles.field}>组名<Input value={activeGroup.name} maxLength={100} onChange={event => updateActive({ name: event.target.value })} /></label><label className={styles.field}>赛制<Select disabled={activeStructureLocked && Boolean(activeGroup.id)} value={activeGroup.format} onChange={event => updateActive({ format: event.target.value as TrainingStageFormat })}><option value="OI">OI</option><option value="IOI">IOI</option><option value="ACM">ACM</option></Select></label></>}
+              : <><label className={styles.field}>组名<Input value={activeGroup.name} maxLength={100} onChange={event => updateActive({ name: event.target.value })} /></label>{activeStructureLocked ? <div className={styles.readOnlyField}><span>赛制</span><strong>{activeGroup.format}</strong></div> : <label className={styles.field}>赛制<Select value={activeGroup.format} onChange={event => updateActive({ format: event.target.value as TrainingStageFormat })}><option value="OI">OI</option><option value="IOI">IOI</option><option value="ACM">ACM</option></Select></label>}</>}
           </div>
 
           <div className={styles.stageMemberHeader}>

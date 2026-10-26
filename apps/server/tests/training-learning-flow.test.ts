@@ -85,6 +85,58 @@ beforeEach(async () => {
   otherSessionProblemId = stage.Assignments.find((item: any) => item.groupId === otherGroupId).sessionProblemId
 })
 describe('训练学习任务实际接口与归属', () => {
+  it('开课及暂停后拒绝修改赛制或省略组编号重建新赛制，其他设置仍可保存', async () => {
+    const save = async (groups: any[]) => {
+      const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
+      return teacherRequest().put(`/api/training-sessions/${sessionId}/stages/${stageId}`).send({
+        expectedRevision: current.statusRevision, idempotencyKey: crypto.randomUUID(),
+        stage: { name: '调整后的阶段', durationSeconds: 3600, groups },
+      })
+    }
+    const groups = [
+      { ...group('本人组', student.user.id, problem.id, 'EXISTING'), id: groupId },
+      { ...group('其他组', peer.user.id, otherProblem.id, 'EXISTING'), id: otherGroupId },
+    ]
+    for (const lifecycle of ['RUNNING', 'PAUSED']) {
+      if (lifecycle === 'PAUSED') await command('PAUSE')
+      for (const changed of [
+        [{ ...groups[0], format: 'OI' }, groups[1]],
+        [{ ...groups[0], id: undefined, format: 'IOI' }, groups[1]],
+        [...groups, { ...group('新组', outsider.user.id, problem.id), format: 'OI' }],
+      ]) {
+        const before = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
+        const response = await save(changed)
+        expect(response.status, response.body.message).toBe(409)
+        expect(response.body.code).toBe('TRAINING_STAGE_FORMAT_LOCKED')
+        expect((await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })).statusRevision).toBe(before.statusRevision)
+        expect((await prisma.trainingSessionGroup.findMany({ where: { roundId: Number(stageId), status: 'active' } })).map(item => item.format)).toEqual(['ACM', 'ACM'])
+      }
+      const unchanged = await save(groups)
+      expect(unchanged.status, unchanged.body.message).toBe(200)
+    }
+    const inherited = await save([...groups, group('沿用赛制新组', outsider.user.id, problem.id)])
+    expect(inherited.status, inherited.body.message).toBe(200)
+    await command('END')
+    expect((await save([{ ...groups[0], format: 'OI' }, groups[1]])).status).toBe(409)
+  })
+
+  it('待开始阶段仍可修改赛制，不改变当前阶段赛制', async () => {
+    const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(sessionId) } })
+    const created = await teacherRequest().post(`/api/training-sessions/${sessionId}/stages`).send({
+      expectedRevision: current.statusRevision, idempotencyKey: crypto.randomUUID(),
+      stage: { name: '可调整阶段', durationSeconds: 3600, groups: [{ name: '备课组', format: 'OI', members: [], problems: [] }] },
+    })
+    expect(created.status, created.body.message).toBe(201)
+    const pending = created.body.data.session.Rounds.find((item: any) => item.name === '可调整阶段')
+    const saved = await teacherRequest().put(`/api/training-sessions/${sessionId}/stages/${pending.id}`).send({
+      expectedRevision: created.body.data.session.statusRevision, idempotencyKey: crypto.randomUUID(),
+      stage: { name: '可调整阶段', durationSeconds: 3600, groups: [{ id: pending.Groups[0].id, name: '备课组', format: 'IOI', members: [], problems: [] }] },
+    })
+    expect(saved.status, saved.body.message).toBe(200)
+    expect((await prisma.trainingSessionGroup.findUniqueOrThrow({ where: { id: Number(pending.Groups[0].id) } })).format).toBe('IOI')
+    expect((await prisma.trainingSessionGroup.findUniqueOrThrow({ where: { id: Number(groupId) } })).format).toBe('ACM')
+  })
+
   it('本人待办定位原阶段、分组及稳定题目，其他组和未启动阶段不泄露', async () => {
     const token = generateTokenFromUser({ ...student.user, workspaceMode: 'personal' })
     const feed = await createAuthenticatedRequest(app, token).get('/api/me/learning-tasks')

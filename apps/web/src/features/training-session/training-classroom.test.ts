@@ -4,6 +4,28 @@ import { describe, expect, it } from 'vitest'
 const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('训练课堂教师工作区', () => {
+  it('已开始阶段所有分组赛制只读，待开始阶段保留选择', () => {
+    const editor = read('./ui/TrainingStageEditor.tsx')
+    expect(editor).toContain('if (activeStructureLocked && patch.format !== undefined) return')
+    expect(editor).toContain('activeStructureLocked ? <div className={styles.readOnlyField}><span>赛制</span><strong>{activeGroup.format}</strong>')
+    expect(editor).not.toContain('activeStructureLocked && Boolean(activeGroup.id)')
+    expect(editor).toContain('<option value="OI">OI</option>')
+    expect(editor).toContain('<option value="IOI">IOI</option>')
+    expect(editor).toContain('<option value="ACM">ACM</option>')
+  })
+
+  it('排名和最近提交就地查看，使用相同训练鉴权详情且不叠加弹窗', () => {
+    const workspace = read('./ui/TrainingSessionWorkspace.tsx')
+    expect(workspace).toContain('setRankingSubmissionContext({')
+    expect(workspace).toContain('rankingSubmissionContext?.scopeKey === submissionScopeKey')
+    expect(workspace).toContain('initialHistoryScope="through-stage"')
+    expect(workspace).toContain('setRankingSubmissionContext(null)\n          setSubmissionDetailId(id)')
+    expect(workspace).toContain('onClick={() => setSubmissionDetailId(visibleRecentSubmission.id)}')
+    expect(workspace).toContain('<SubmissionDetailModal')
+    expect(workspace).toContain("activity={{ kind: 'training', id: sessionId }}")
+    expect(workspace).not.toContain('recentSubmissionHref')
+  })
+
   it('uses one stage and group scope for both problem content and progress', () => {
     const workspace = read('./ui/TrainingSessionWorkspace.tsx')
     const tabs = read('../activity-content/model.ts')

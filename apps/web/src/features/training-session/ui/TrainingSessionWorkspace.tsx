@@ -2,7 +2,6 @@
 
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Clock3, Edit3, Focus, Layers3, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -15,7 +14,6 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
-import { resourceHref } from '@/features/workspace/model/workspaceRouting'
 import { SubmissionCodeEditor, SubmissionDetailModal, SubmissionIoFields, type SubmissionIoValue } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
@@ -226,6 +224,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   useEffect(() => { submitOpenRef.current = submitOpen }, [submitOpen])
   const [submissionFilter, setSubmissionFilter] = useState<{ userId?: string; sessionProblemId?: string; scopeKey?: string; key: number }>({ key: 0 })
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
+  const [rankingSubmissionContext, setRankingSubmissionContext] = useState<{ scopeKey: string; userId: string; userName: string; problemId: string; problemTitle: string } | null>(null)
   const [recentSubmission, setRecentSubmission] = useState<{ id: number; sessionProblemId: string }>()
 
   const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
@@ -337,9 +336,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const selectedProblemId = selected?.id || ''
   const submissionScopeKey = `${viewStageId}:${viewGroupId}`
   const activeSubmissionFilter: typeof submissionFilter = submissionFilter.scopeKey === submissionScopeKey ? submissionFilter : { key: 0 }
+  const activeRankingSubmission = rankingSubmissionContext?.scopeKey === submissionScopeKey ? rankingSubmissionContext : null
 
   useEffect(() => {
     setSubmissionFilter({ key: 0 })
+    setRankingSubmissionContext(null)
     setRankingKeyword('')
     setRankingPage(1)
   }, [viewStageId, viewGroupId])
@@ -723,9 +724,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     setFocusOpen(true)
   }
 
-  const submissionHref = (submissionId: number) => resourceHref('submission', data.session.organizationId
-    ? { workspace: 'organization', organizationId: data.session.organizationId, accountRole: 'user' }
-    : { workspace: 'personal', accountRole: 'user' }, submissionId)
   const hasStartedStage = data.session.Rounds.some(stage => stage.lifecycle !== 'PENDING')
   const idleStateLabel = hasStartedStage ? '当前无运行阶段' : '第 1 阶段待开始'
   const persistedRecentSubmission = data.recentSubmissions.find(item => item.sessionProblemId === selected?.id)
@@ -735,7 +733,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const visibleRecentSubmission = persistedRecentSubmission && (!localRecentSubmission || persistedRecentSubmission.id === localRecentSubmission.id)
     ? persistedRecentSubmission
     : localRecentSubmission || persistedRecentSubmission
-  const recentSubmissionHref = visibleRecentSubmission ? submissionHref(visibleRecentSubmission.id) : null
 
   return <PageFrame>
     <PageHeader
@@ -882,8 +879,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             icon={<Focus size={16} />}
             onClick={() => openFocus(problem.sessionProblemId)}
           >聚焦本组</Button>}
-          {recentSubmissionHref && visibleRecentSubmission?.sessionProblemId === problem.sessionProblemId && <p className={styles.stageEditorNotice}>
-            最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Link href={recentSubmissionHref}>查看 #{visibleRecentSubmission.id}</Link>
+          {visibleRecentSubmission?.sessionProblemId === problem.sessionProblemId && <p className={styles.stageEditorNotice}>
+            最近提交：{trainingSubmissionStatus(visibleRecentSubmission.status, visibleRecentSubmission.result)} · <Button variant="text" onClick={() => setSubmissionDetailId(visibleRecentSubmission.id)}>查看 #{visibleRecentSubmission.id}</Button>
           </p>}
         </>}
       />}
@@ -931,14 +928,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         }}
         onPageChange={setRankingPage}
         onOpenCell={(entry, problem) => {
-          setSubmissionFilter({
+          setRankingSubmissionContext({
             scopeKey: submissionScopeKey,
             userId: entry.user.id,
-            sessionProblemId: problem.sessionProblemId,
-            key: Date.now(),
+            userName: entry.user.displayName || entry.user.username,
+            problemId: problem.sessionProblemId,
+            problemTitle: problem.alias || problem.title,
           })
-          setClassroomTab('submissions')
-          navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
         }}
         onSelectProblem={problem => {
           setSelectedId(problem.sessionProblemId)
@@ -1083,6 +1079,30 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           <Button onClick={() => void submit()} disabled={!canSubmit || !code.trim()} loading={busy === 'submit'}>提交评测</Button>
         </div>
       </>}
+    </DetailDialog>
+
+    <DetailDialog
+      isOpen={Boolean(activeRankingSubmission)}
+      onClose={() => setRankingSubmissionContext(null)}
+      title={activeRankingSubmission ? `${activeRankingSubmission.userName} 在 ${activeRankingSubmission.problemTitle} 的提交记录` : '提交记录'}
+      size="xl"
+    >
+      {activeRankingSubmission && displayedStage && displayedGroup && <TrainingSubmissionPanel
+        key={`${submissionScopeKey}:${activeRankingSubmission.userId}:${activeRankingSubmission.problemId}`}
+        sessionId={sessionId}
+        stageId={displayedStage.id}
+        groupId={displayedGroup.id}
+        problems={displayedStage.Assignments.filter(item => item.active && item.groupId === displayedGroup.id).map(item => ({
+          id: item.sessionProblemId, orderIndex: item.orderIndex, alias: item.alias, title: item.SessionProblem.titleSnapshot,
+        }))}
+        initialProblemId={activeRankingSubmission.problemId}
+        initialUserId={activeRankingSubmission.userId}
+        initialHistoryScope="through-stage"
+        onOpen={id => {
+          setRankingSubmissionContext(null)
+          setSubmissionDetailId(id)
+        }}
+      />}
     </DetailDialog>
 
     <SubmissionDetailModal
