@@ -5,6 +5,10 @@ last_verified: 2026-10-26
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
+## 活动资料专项
+
+使用 `pnpm --filter server exec tsx scripts/test-activity-materials.ts <可信环境文件>` 验证比赛、训练资料权限与文件闭环。`scripts/test-activity-materials-ui.ts` 创建专用隔离库并通过 `playwright.activity-materials.config.ts` 在 3110/3112 验证真实上传、下载、撤下和配套文件，保留 1440×900、390×844 截图。两个入口均自行创建和清理独立数据库；不得将正式库仅切换 schema 后用于测试。
+
 ## 训练课堂专项
 
 训练文件编号、报告范围及邀请查询通过 `vitest.pure.config.ts` 的专项用例验证，不导入数据库清理 setup；题目编辑空尾行及报告弹窗由 Web 单元测试覆盖。离线引用修复使用 `node --test scripts/lib/training-file-repair.test.mjs`，真实 PostgreSQL 演练只允许显式核对的专用库与新建独占 schema，禁止重置生产或共享数据。
