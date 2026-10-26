@@ -51,7 +51,8 @@ export class LocalBlobStore implements BlobStore {
     }
   }
 
-  get(key: string, options: BlobReadOptions = {}) {
+  async get(key: string, options: BlobReadOptions = {}) {
+    validateReadOptions(options)
     return toBuffer(fs.createReadStream(this.resolve(key), { signal: options.signal }), options)
   }
 
@@ -91,6 +92,12 @@ export interface ObjectStorageAdapter {
   deleteObject(key: string): Promise<void>
 }
 
+function validateReadOptions(options: BlobReadOptions) {
+  const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('文件读取上限无效')
+  if (options.signal?.aborted) throw new Error('文件读取已取消')
+}
+
 async function toBuffer(value: Buffer | Uint8Array | Readable, options: BlobReadOptions = {}) {
   const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('文件读取上限无效')
@@ -103,7 +110,12 @@ async function toBuffer(value: Buffer | Uint8Array | Readable, options: BlobRead
     return Buffer.from(value)
   }
   const abort = () => { value.destroy(new Error('文件读取已取消')) }
-  if (options.signal?.aborted) { value.destroy(); throw new Error('文件读取已取消') }
+  if (options.signal?.aborted) {
+    // 适配器可能在 await 期间已取消；接住销毁时排队的流错误，不留下未处理异常。
+    value.once('error', () => {})
+    value.destroy()
+    throw new Error('文件读取已取消')
+  }
   options.signal?.addEventListener('abort', abort, { once: true })
   try {
     const chunks: Buffer[] = []
@@ -132,6 +144,7 @@ abstract class RemoteBlobStore implements BlobStore {
   }
 
   async get(key: string, options: BlobReadOptions = {}) {
+    validateReadOptions(options)
     return toBuffer(await this.adapter.getObject(this.key(key), options), options)
   }
 

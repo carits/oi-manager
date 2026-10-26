@@ -326,3 +326,9 @@ CI 宿主实际 ImageOS/ImageVersion、glibc runtime、Node/pnpm/协议与锁摘
 生产数据库只执行 prisma migrate deploy，禁止执行 prisma db push 和 prisma migrate dev。迁移前通过系统 PostgreSQL 生成 custom-format 备份，并使用 pg_restore --list 验证。备份、迁移、Prisma Client 生成或构建失败时不得切换流量；代码回滚不代表数据库回滚。
 
 每次发布使用 /opt/oi-manager/releases/main-提交号-时间 创建独立产物。API 实际活动指针固定为 /data/oi-manager/config/api-active-upstream，Web 只读取 .next-current。发布清单和状态写入 /var/lib/oi-manager-runtime/deployments。旧发布目录仅在所有 API、Web、Scheduler 和 Executor 槽位解除引用后清理，禁止直接删除发布根目录或数据库备份目录。
+
+## Web 启动身份接线
+
+可信自动启动器已经验证并冻结的运行清单，可通过进程内固定 Symbol 传给 Web 的启动身份捕获；捕获必须同时匹配当前 PID、web组件及正式身份契约。可变对象、错误PID、错误组件或不受支持清单均闭合为不可用，不退回另一个来源冒充成功。没有进程桥时保留原受保护文件路径；每个进程只在启动时捕获一次，不按请求刷新或从环境变量伪造提交。
+
+单元回归不能代替部署验收。正式发布后应同时核对 /ops-version、实际 systemd PID、发布清单提交和 BUILD_ID，缺失仍视为未接线；不得手工复制其他组件身份使接口转绿。

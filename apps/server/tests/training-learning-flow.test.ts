@@ -237,8 +237,8 @@ describe('训练学习任务实际接口与归属', () => {
     const save = async (members: any[], problems: any[]) => {
       const current = await prisma.trainingSession.findUniqueOrThrow({ where: { id: Number(id) } })
       return teacherRequest().put(`/api/training-sessions/${id}/stages/${pending.id}`).send({
-        expectedRevision: current.statusRevision,
-        stage: { name: '待备课阶段', durationSeconds: 3600, groups: [{ ...emptyGroup, id: pending.Groups[0].id, members, problems }] },
+        expectedRevision: current.statusRevision, idempotencyKey: crypto.randomUUID(),
+        stage: { name: '待备课阶段', durationSeconds: 3600, groups: [{ ...emptyGroup, id: String(pending.Groups[0].id), members, problems }] },
       })
     }
     const members = [{ userId: String(student.user.id), requestedAction: 'DIRECT' }]
@@ -251,7 +251,7 @@ describe('训练学习任务实际接口与归属', () => {
     const problemsSaved = await save([], problems)
     expect(problemsSaved.status, problemsSaved.body.message).toBe(200)
     expect((await start()).status).toBe(422)
-    const complete = await save(members, problems)
+    const complete = await save(members.map(member => ({ ...member, requestedAction: 'EXISTING' })), problems)
     expect(complete.status, complete.body.message).toBe(200)
     const started = await start()
     expect(started.status, started.body.message).toBe(200)

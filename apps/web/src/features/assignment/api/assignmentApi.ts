@@ -51,3 +51,19 @@ export function setAssignmentManualCompletion(
     body,
   )
 }
+
+export function getAssignmentSubmissionActivity(assignmentId: string, signal?: AbortSignal) {
+  return apiClient.queryContract(
+    AssignmentContracts.submissionActivity,
+    `/api/assignments/${encodeURIComponent(assignmentId)}/submission-activity`,
+    { signal, retry: false },
+  )
+}
+
+export function getAssignmentProblemLanguages(assignmentId: string, problemId: string, signal?: AbortSignal) {
+  return apiClient.queryContract(
+    AssignmentContracts.languages,
+    `/api/assignments/${encodeURIComponent(assignmentId)}/problems/${encodeURIComponent(problemId)}/languages`,
+    { signal },
+  )
+}

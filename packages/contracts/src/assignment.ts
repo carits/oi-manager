@@ -128,7 +128,27 @@ export const AssignmentConsolidationBodySchema = AssignmentRemediationSelectionS
 export type AssignmentBatchCorrectionBody = z.infer<typeof AssignmentBatchCorrectionBodySchema>
 export type AssignmentConsolidationBody = z.infer<typeof AssignmentConsolidationBodySchema>
 
+export const AssignmentSubmissionActivitySchema = z.object({
+  pending: z.number().int().nonnegative(),
+  awaitingProjection: z.number().int().nonnegative(),
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+})
+export type AssignmentSubmissionActivity = z.infer<typeof AssignmentSubmissionActivitySchema>
+
+export const AssignmentLanguagesSchema = z.object({
+  languages: z.array(z.string().min(1).max(30)).max(100),
+  defaultLanguage: z.string().nullable(),
+  reason: z.enum(['configuration_invalid', 'no_common_language', 'judge_unavailable']).nullable(),
+}).refine(value => value.defaultLanguage === null ? value.languages.length === 0 : value.languages.includes(value.defaultLanguage), '默认语言必须可用')
+
 export const AssignmentContracts = {
+  languages: defineApiEndpoint({
+    key: 'assignment.languages', method: 'GET', scope: 'organization', data: AssignmentLanguagesSchema,
+  }),
+  submissionActivity: defineApiEndpoint({
+    key: 'assignment.submission-activity', method: 'GET', scope: 'organization',
+    data: AssignmentSubmissionActivitySchema,
+  }),
   batchCorrection: defineApiEndpoint({
     key: 'assignment.batch-correction', method: 'POST', scope: 'organization',
     body: AssignmentBatchCorrectionBodySchema,

@@ -12,6 +12,19 @@ export function captureWebIdentity(directory: string): WebBoot {
   let identityStatus: RuntimeProcessIdentity['identityStatus'] = 'missing'
   let fd: number | null = null
   try {
+    // 自动发布启动器已在同一进程验证清单和制品；只接受被冻结且属于本 PID 的启动事实。
+    const startup = Object.getOwnPropertyDescriptor(globalThis, Symbol.for('oi-manager.runtime-identity'))?.value
+    if (startup !== undefined) {
+      if (!Object.isFrozen(startup) || startup.supported !== true || startup.component !== 'web' || startup.pid !== process.pid) {
+        throw new Error('Web 启动身份未验证')
+      }
+      const identity = LoadedReleaseIdentitySchema.parse({
+        schemaVersion: 1, component: 'web', releaseId: startup.releaseId, commit: startup.commit,
+      })
+      releaseId = identity.releaseId
+      commit = identity.commit
+      identityStatus = 'loaded'
+    } else {
     const file = path.join(fs.realpathSync(directory), 'release-identity.json')
     const previous = fs.lstatSync(file)
     if (!previous.isFile() || previous.isSymbolicLink() || previous.nlink !== 1 || previous.size > 4096 || process.platform === 'linux' && previous.mode & 0o022) throw new Error('Web 运行清单不安全')
@@ -31,6 +44,7 @@ export function captureWebIdentity(directory: string): WebBoot {
     releaseId = identity.releaseId
     commit = identity.commit
     identityStatus = 'loaded'
+    }
   } catch (error) { identityStatus = (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'invalid' }
   finally { if (fd !== null) fs.closeSync(fd) }
   let kernelBootId: string | null = null, processStartTicks: string | null = null

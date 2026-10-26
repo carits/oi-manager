@@ -29,6 +29,9 @@ import {
   validateAssignmentStructure,
 } from './assignment.service'
 
+import { getAssignmentProblemLanguages } from './assignment-language.service'
+import { getAssignmentSubmissionActivity } from './assignment-activity.service'
+
 export const assignmentRouter = Router()
 
 function numericParam(value: string | undefined, name: string) {
@@ -82,6 +85,22 @@ assignmentRouter.use('/assignments/:id', asyncHandler(async (req: AuthRequest, r
 assignmentRouter.get('/assignments/:id', asyncHandler(async (req: AuthRequest, res) => {
   try { return res.json({ success: true, data: await getAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID')) }) }
   catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/problems/:assignmentProblemId/languages', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store')
+    return sendContractData(res, AssignmentContracts.languages, await getAssignmentProblemLanguages(
+      req.user!.userId, numericParam(req.params.id, '作业编号'), numericParam(req.params.assignmentProblemId, '题目编号')))
+  } catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/submission-activity', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store')
+    return sendContractData(res, AssignmentContracts.submissionActivity,
+      await getAssignmentSubmissionActivity(req.user!.userId, numericParam(req.params.id, '作业编号')))
+  } catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.get('/assignments/:id/workspace', asyncHandler(async (req: AuthRequest, res) => {

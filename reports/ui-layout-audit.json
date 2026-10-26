@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-10-26T04:35:50.407Z",
+  "generatedAt": "2026-10-26T05:59:43.493Z",
   "scope": "apps/web/src",
-  "fileCount": 811,
+  "fileCount": 818,
   "findingCount": 181,
   "findings": [
     {

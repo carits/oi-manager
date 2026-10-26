@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { JUDGE_CAPABILITIES } from '@carits/oi-manager-judge-protocol'
+import { registerReplicaNode, disconnectReplicaNode } from '../src/modules/judge/application/judge-data-replica.service'
 import { prisma } from '../src/prisma'
 import { ensureInitialTestSetSlots } from '../src/modules/problem/problem.testset-slot.service'
 import { processDueAssignments, syncAssignmentSubmission } from '../src/modules/assignment/assignment.service'
@@ -12,6 +14,7 @@ import { isolatedTestTarget } from './helpers/test-database-safety'
 
 const app = createTestApp()
 const directories: string[] = []
+const judgeConnections: Array<{ judgeId: string; connectionId: string }> = []
 const testdataRoot = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
 
 async function configuredProblem(ownerId: number) {
@@ -38,6 +41,7 @@ async function configuredProblem(ownerId: number) {
 }
 
 afterEach(async () => {
+  for (const node of judgeConnections.splice(0)) await disconnectReplicaNode(node.judgeId, node.connectionId)
   for (const directory of directories.splice(0)) {
     // 只能清理本测试创建的数字题目子目录，不能删除根目录或沿符号链接越界。
     if (path.dirname(directory) !== testdataRoot || !/^[1-9]\d*$/.test(path.basename(directory))) throw new Error('作业夹具清理路径越界')
@@ -60,6 +64,10 @@ describe('independent assignment domain', () => {
     outsider = await createTestUser({ organization: { role: 'student' } })
     organizationId = teacher.organization!.organizationId
     problem = await configuredProblem(teacher.user.id)
+    const judgeId = 'assignment-test-' + crypto.randomUUID()
+    const connectionId = await registerReplicaNode({ judgeId, judgeVersion: '3.0.6', protocolVersion: 3,
+      processBootId: crypto.randomUUID(), capabilities: [...JUDGE_CAPABILITIES], languages: ['cpp17', 'cpp20', 'c11', 'python3'] }, () => {})
+    judgeConnections.push({ judgeId, connectionId })
   })
 
   it('creates a draft and publishes a recipient snapshot without pinning test data', async () => {
@@ -159,6 +167,168 @@ describe('independent assignment domain', () => {
     expect(workspace.body.data.assignment.Recipients[0]).not.toHaveProperty('Membership')
     expect((await prisma.user.findUniqueOrThrow({ where: { id: student.user.id } })).username).toBe(student.user.username)
     expect((await createAuthenticatedRequest(app, generateTokenFromUser(outsider.user)).get(`/api/assignments/${id}/progress?page=1`)).status).toBe(403)
+  })
+
+
+
+  it('paginates a 122-person matrix in the database and batches automatic corrections without changing filters', async () => {
+    const key = crypto.randomUUID().slice(0, 8)
+    const hash = (await prisma.user.findUniqueOrThrow({ where: { id: student.user.id } })).passwordHash
+    const names = Array.from({ length: 121 }, (_, index) => `matrix_${key}_${index}`)
+    await prisma.user.createMany({ data: names.map(username => ({ username, passwordHash: hash, role: 'user', status: 'active' })) })
+    const users = await prisma.user.findMany({ where: { username: { in: names } }, select: { id: true } })
+    await prisma.organizationMembership.createMany({ data: users.map(user => ({ organizationId, userId: user.id, memberRole: 'student', relationType: 'student', status: 'active' })) })
+    const memberships = await prisma.organizationMembership.findMany({ where: { organizationId, userId: { in: users.map(user => user.id) } }, select: { id: true } })
+    await prisma.organizationStudentProfile.createMany({ data: memberships.map((membership, index) => ({ membershipId: membership.id, name: `矩阵学员${index}` })) })
+    const secondProblem = await configuredProblem(teacher.user.id)
+    const request = createAuthenticatedRequest(app, generateTokenFromUser(teacher.user))
+    const now = Date.now()
+    const created = await request.post('/api/assignments').send({
+      organizationId: String(organizationId), title: '规模矩阵作业', correctionPolicy: 'NON_AC',
+      openAt: new Date(now - 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
+    })
+    expect(created.status).toBe(201)
+    const id = created.body.data.id
+    expect((await request.put(`/api/assignments/${id}/problems`).send({ expectedRevision: 0, problems: [
+      { problemId: problem.id, maxScore: 100, targetScore: 100 },
+      { problemId: secondProblem.id, maxScore: 100, targetScore: 100, completionPolicy: 'MANUAL' },
+    ] })).status).toBe(200)
+    expect((await request.put(`/api/assignments/${id}/roster`).send({ expectedRevision: 1, userIds: [student.user.id, ...users.map(user => user.id)] })).status).toBe(200)
+    expect((await request.post(`/api/assignments/${id}/publish`).send({ expectedRevision: 2 })).status).toBe(200)
+    const recipients = await prisma.assignmentRecipient.findMany({ where: { assignmentId: id }, orderBy: [{ assignedAt: 'asc' }, { id: 'asc' }] })
+    const problems = await prisma.assignmentProblem.findMany({ where: { assignmentId: id }, orderBy: { orderIndex: 'asc' } })
+    await prisma.assignmentProblemProgress.updateMany({ where: { assignmentId: id, assignmentProblemId: problems[0].id, recipientId: { in: recipients.slice(0, 2).map(row => row.id) } }, data: { attemptCount: 1, bestScore: 100, finalScore: 100, bestVerdict: 'accepted', learningStatus: 'COMPLETED' } })
+    await prisma.assignmentProblemProgress.updateMany({ where: { assignmentId: id, assignmentProblemId: problems[0].id, recipientId: recipients[2].id }, data: { timelinessStatus: 'LATE' } })
+    // 缺失进度单元格仍为未开始；不是只有显式写入的零次数记录才匹配。
+    await prisma.assignmentProblemProgress.deleteMany({ where: { assignmentId: id, recipientId: recipients[3].id, assignmentProblemId: problems[0].id } })
+    await prisma.assignmentCorrection.createMany({ data: [recipients[0], recipients[121]].map(row => ({
+      assignmentId: id, recipientId: row.id, assignmentProblemId: problems[0].id, assignedBy: String(teacher.user.id),
+    })) })
+    const first = await request.get(`/api/assignments/${id}/progress?page=1&pageSize=40`)
+    const second = await request.get(`/api/assignments/${id}/progress?page=2&pageSize=40`)
+    const last = await request.get(`/api/assignments/${id}/progress?page=4&pageSize=40`)
+    expect(first.status).toBe(200); expect(second.status).toBe(200); expect(last.status).toBe(200)
+    expect(first.body.data.pagination).toMatchObject({ total: 122, totalPages: 4, pageSize: 40 })
+    expect(first.body.data.recipients).toHaveLength(40)
+    expect(last.body.data.recipients).toHaveLength(2)
+    expect(new Set([...first.body.data.recipients, ...second.body.data.recipients].map(row => row.id)).size).toBe(80)
+    const workspace = await request.get(`/api/assignments/${id}/workspace`)
+    expect(workspace.status).toBe(200)
+    expect(workspace.body.data.assignment.Recipients).toHaveLength(40)
+    expect(workspace.body.data.assignment.recipientCount).toBe(122)
+    expect(workspace.body.data.corrections.map((row: any) => row.recipientId)).toEqual([recipients[0].id])
+    expect(first.body.data.statusCounts).toMatchObject({ NOT_STARTED: 122, COMPLETED: 2, LATE: 1 })
+    const filtered = await request.get(`/api/assignments/${id}/progress?pageSize=100&problemId=${problems[0].id}&state=COMPLETED,LATE`)
+    expect(filtered.status).toBe(200)
+    expect(filtered.body.data.pagination.total).toBe(3)
+    expect(filtered.body.data.statusCounts).toMatchObject({ NOT_STARTED: 120, COMPLETED: 2, LATE: 1 })
+    expect((await request.get(`/api/assignments/${id}/progress?problemId=999999`)).status).toBe(422)
+    const csv = await request.get(`/api/assignments/${id}/progress/export?format=csv`)
+    expect(csv.status).toBe(200)
+    expect(csv.text.trim().split('\r\n')).toHaveLength(123)
+    await processDueAssignments(new Date(now + 3_600_001))
+    expect(await prisma.assignmentCorrection.count({ where: { assignmentId: id, source: 'policy' } })).toBe(242)
+    const total = await prisma.assignmentCorrection.count({ where: { assignmentId: id } })
+    await processDueAssignments(new Date(now + 3_600_002))
+    expect(await prisma.assignmentCorrection.count({ where: { assignmentId: id } })).toBe(total)
+    expect(await prisma.assignmentProblemProgress.count({ where: { assignmentId: id, correctionStatus: 'NEEDS_CORRECTION' } })).toBe(242)
+  })
+
+  it('tracks delayed judge completion and projection with a private bounded aggregate', async () => {
+    const second = await createTestUser({ organization: { role: 'student', organizationId } })
+    const request = createAuthenticatedRequest(app, generateTokenFromUser(teacher.user))
+    const learner = createAuthenticatedRequest(app, generateTokenFromUser(student.user))
+    const otherLearner = createAuthenticatedRequest(app, generateTokenFromUser(second.user))
+    const now = Date.now()
+    const created = await request.post('/api/assignments').send({
+      organizationId: String(organizationId), title: '延迟评测作业',
+      openAt: new Date(now - 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
+    })
+    expect(created.status).toBe(201)
+    const id = created.body.data.id
+    expect((await learner.get(`/api/assignments/${id}/submission-activity`)).status).toBe(404)
+    const problems = await request.put(`/api/assignments/${id}/problems`).send({
+      expectedRevision: 0, problems: [{ problemId: problem.id, maxScore: 100, targetScore: 100 }],
+    })
+    expect(problems.status).toBe(200)
+    const assignmentProblemId = problems.body.data.Problems[0].id
+    expect((await request.put(`/api/assignments/${id}/roster`).send({
+      expectedRevision: 1, userIds: [student.user.id, second.user.id],
+    })).status).toBe(200)
+    expect((await request.post(`/api/assignments/${id}/publish`).send({ expectedRevision: 2 })).status).toBe(200)
+    const submit = (actor: typeof learner) => actor.post(`/api/assignments/${id}/submit`).send({
+      assignmentProblemId, language: 'cpp17', code: 'int main(){return 0;}',
+    })
+    const unavailable = await learner.post(`/api/assignments/${id}/submit`).send({ assignmentProblemId, language: 'rust', code: 'fn main(){}' })
+    expect(unavailable.status).toBe(422)
+    expect(unavailable.body.code).toBe('ASSIGNMENT_LANGUAGE_NOT_AVAILABLE')
+    const first = await submit(learner)
+    expect(first.status, first.body.message).toBe(201)
+    expect((await submit(otherLearner)).status).toBe(201)
+    const activity = () => learner.get(`/api/assignments/${id}/submission-activity`)
+    const queued = await activity()
+    expect(queued.status).toBe(200)
+    expect(queued.headers['cache-control']).toBe('private, no-store')
+    expect(queued.body.data).toMatchObject({ pending: 1, awaitingProjection: 0 })
+    expect(JSON.stringify(queued.body.data)).not.toContain('int main')
+    expect((await request.get(`/api/assignments/${id}/submission-activity`)).body.data.pending).toBe(2)
+    const row = await prisma.submission.findUniqueOrThrow({ where: { id: first.body.data.id } })
+    await prisma.judgeRun.update({ where: { id: row.currentJudgeRunId! },
+      data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
+    const projecting = await activity()
+    expect(projecting.status).toBe(200)
+    expect(projecting.body.data).toMatchObject({ pending: 0, awaitingProjection: 1 })
+    expect(projecting.body.data.version).not.toBe(queued.body.data.version)
+    await syncAssignmentSubmission(row)
+    const completed = await activity()
+    expect(completed.status).toBe(200)
+    expect(completed.body.data).toMatchObject({ pending: 0, awaitingProjection: 0 })
+    const progressBefore = await prisma.assignmentProblemProgress.findFirstOrThrow({ where: { assignmentId: id, recipientId: row.assignmentRecipientId! } })
+    await activity()
+    const progressAfter = await prisma.assignmentProblemProgress.findUniqueOrThrow({ where: { id: progressBefore.id } })
+    expect(progressAfter).toEqual(progressBefore)
+    expect(progressAfter.attemptCount).toBe(1)
+    // 同一提交重测时数量不变，仍应发现结果尚未重新投影。
+    await new Promise(resolve => setTimeout(resolve, 5))
+    await prisma.judgeRun.update({ where: { id: row.currentJudgeRunId! }, data: { result: 'wrong_answer', score: 0 } })
+    expect((await activity()).body.data.awaitingProjection).toBe(1)
+    await syncAssignmentSubmission(row)
+    expect((await activity()).body.data.awaitingProjection).toBe(0)
+    const denied = createAuthenticatedRequest(app, generateTokenFromUser(outsider.user))
+    expect((await denied.get(`/api/assignments/${id}/submission-activity`)).status).toBe(404)
+  })
+
+
+  it('offers the current judge and problem language intersection and fails closed for stale capabilities', async () => {
+    const request = createAuthenticatedRequest(app, generateTokenFromUser(teacher.user))
+    const now = Date.now()
+    const created = await request.post('/api/assignments').send({
+      organizationId: String(organizationId), title: '语言交集作业',
+      openAt: new Date(now - 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
+    })
+    const id = created.body.data.id
+    const problems = await request.put(`/api/assignments/${id}/problems`).send({
+      expectedRevision: 0, problems: [{ problemId: problem.id, maxScore: 100, targetScore: 100 }],
+    })
+    expect(problems.status).toBe(200)
+    const assignmentProblemId = problems.body.data.Problems[0].id
+    const endpoint = `/api/assignments/${id}/problems/${assignmentProblemId}/languages`
+    await prisma.problem.update({ where: { id: problem.id }, data: { allowedLanguages: JSON.stringify(['cpp20', 'rust']) } })
+    const choices = await request.get(endpoint)
+    expect(choices.status, choices.body.message).toBe(200)
+    expect(choices.body.data).toEqual({ languages: ['cpp20'], defaultLanguage: 'cpp20', reason: null })
+    expect((await createAuthenticatedRequest(app, generateTokenFromUser(student.user)).get(endpoint)).status).toBe(404)
+    await prisma.problem.update({ where: { id: problem.id }, data: { allowedLanguages: '{broken' } })
+    expect((await request.get(endpoint)).body.data).toEqual({ languages: [], defaultLanguage: null, reason: 'configuration_invalid' })
+    await prisma.problem.update({ where: { id: problem.id }, data: { allowedLanguages: JSON.stringify(['rust']) } })
+    expect((await request.get(endpoint)).body.data.reason).toBe('no_common_language')
+    await prisma.problem.update({ where: { id: problem.id }, data: { allowedLanguages: null } })
+    expect((await request.get(endpoint)).body.data.languages).toEqual(['c11', 'cpp17', 'cpp20', 'python3'])
+    const node = judgeConnections[0]
+    await prisma.judgeNode.update({ where: { judgeId: node.judgeId }, data: { connectionId: crypto.randomUUID() } })
+    expect((await request.get(endpoint)).body.data).toEqual({ languages: [], defaultLanguage: null, reason: 'judge_unavailable' })
+    await prisma.judgeNode.update({ where: { judgeId: node.judgeId }, data: { connectionId: node.connectionId, lastSeenAt: new Date(Date.now() - 61_000) } })
+    expect((await request.get(endpoint)).body.data.reason).toBe('judge_unavailable')
   })
 
   it('supports personal assignments and creator access outside an organization context', async () => {

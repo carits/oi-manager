@@ -25,6 +25,9 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
+import { getLanguageLabel } from '@/lib/judge-constants'
+import { useAssignmentLanguages } from '../model/useAssignmentLanguages'
+import { useAssignmentActivity } from '../model/useAssignmentActivity'
 import styles from './Assignment.module.css'
 import { type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
 import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
@@ -357,7 +360,7 @@ const learningLabel: Record<string, string> = { NOT_STARTED: '未开始', IN_PRO
 const correctionLabel: Record<string, string> = { NONE: '无需订正', NEEDS_CORRECTION: '待订正', CORRECTING: '订正中', CORRECTED: '已订正', WAIVED: '已免除', EXPIRED: '已过期' }
 
 function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: Assignment; workspace: AssignmentWorkspacePayload; onSubmitted: () => void }) {
-  const { user } = useAuth()
+  const { user, sessionKey } = useAuth()
   const toast = useToast()
   const searchParams = useSearchParams()
   const requestedProblem = searchParams.get('problem')
@@ -370,13 +373,26 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     appliedProblemRequest.current = navigationKey
     setSelected(assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
   }, [assignment.Problems, navigationKey, requestedProblem])
-  const [language, setLanguage] = useState('cpp17')
+  const [language, setLanguage] = useState('')
   const [code, setCode] = useState('')
   const [inputFilename, setInputFilename] = useState('')
   const [outputFilename, setOutputFilename] = useState('')
   const [sending, setSending] = useState(false)
+  const choices = useAssignmentLanguages(String(assignment.id), selected ? String(selected.id) : null, sessionKey)
+  const availableLanguages = choices.data?.languages || []
+  useEffect(() => {
+    if (choices.data && (!language || !code) && !choices.data.languages.includes(language)) {
+      setLanguage(choices.data.defaultLanguage || '')
+    }
+  }, [choices.data, language, code])
+  const languageMessage = choices.loading ? '正在查询当前可用语言'
+    : choices.error ? '语言选项加载失败，请重试'
+    : choices.data?.reason === 'configuration_invalid' ? '该题语言配置无效，请联系题目维护者'
+    : choices.data?.reason === 'no_common_language' ? '题目允许语言与当前评测节点没有交集，请联系教师'
+    : choices.data?.reason === 'judge_unavailable' ? '评测节点暂不可用，请稍后重试'
+    : language && !availableLanguages.includes(language) ? '当前语言已不可用，请更换语言；源码草稿仍保留' : null
   const submit = async () => {
-    if (!selected) return
+    if (!selected || !availableLanguages.includes(language)) return
     setSending(true)
     const result = await apiClient.mutate<{ id: number }>(`/api/assignments/${assignment.id}/submit`, 'POST', { assignmentProblemId: selected.id, language, code, inputFilename: inputFilename || null, outputFilename: outputFilename || null })
     setSending(false)
@@ -435,7 +451,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       submitText={selectedCanSubmit ? '提交评测' : '当前不可提交'}
       loading={sending}
       dirty={selectedCanSubmit && Boolean(code)}
-      submitDisabled={!selectedCanSubmit || !code.trim()}
+      submitDisabled={!selectedCanSubmit || choices.loading || !availableLanguages.includes(language) || !code.trim()}
       size="xl"
     >
       <div className={styles.stack}>
@@ -451,8 +467,14 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
         </section>
         {selectedCanSubmit ? <>
           <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected?.id || 0)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>
-          <FormField label="语言"><Select value={language} onChange={event => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(event.target.value) }}><option value="cpp17">C++17</option><option value="c11">C11</option><option value="python3">Python3</option></Select></FormField>
-          <FormField label="源码" required><SubmissionCodeEditor value={code} onChange={setCode} language={language} draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected?.id || 'none'}`} /></FormField>
+          <FormField label="语言" hint={languageMessage || '仅显示题目允许且当前评测节点支持的语言'}>
+            <Select value={language} disabled={choices.loading || !availableLanguages.length} onChange={event => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(event.target.value) }}>
+              {!availableLanguages.includes(language) && <option value={language}>{language ? '当前语言不可用' : '请选择可用语言'}</option>}
+              {availableLanguages.map(value => <option key={value} value={value}>{getLanguageLabel(value)}</option>)}
+            </Select>
+          </FormField>
+          {languageMessage && !choices.loading && <Button variant="secondary" onClick={choices.retry}>重新查询语言</Button>}
+          <FormField label="源码" required>{language ? <SubmissionCodeEditor value={code} onChange={setCode} language={language} draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected?.id || 'none'}`} /> : <p className={styles.muted}>请选择可用语言后编写代码。</p>}</FormField>
           <div className={styles.settingsGrid}><FormField label="输入文件名" hint="留空表示标准输入"><Input value={inputFilename} onChange={event => setInputFilename(event.target.value)} placeholder="例如 travel.in" /></FormField><FormField label="输出文件名" hint="留空表示标准输出"><Input value={outputFilename} onChange={event => setOutputFilename(event.target.value)} placeholder="例如 travel.out" /></FormField></div>
         </> : <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p>}
       </div>
@@ -460,7 +482,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   </>
 }
 
-function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assignment: Assignment; progress: ProgressPayload | null; onChange: (assignment: Assignment) => void; onRefresh: () => void }) {
+function ManagerWorkspace({ assignment, progress, onChange, onRefresh, activityVersion }: { assignment: Assignment; progress: ProgressPayload | null; onChange: (assignment: Assignment) => void; onRefresh: () => void; activityVersion: string }) {
   const { sessionKey } = useAuth()
   const toast = useToast()
   const [transitioning, setTransitioning] = useState(false)
@@ -481,6 +503,9 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh }: { assig
   const [page, setPage] = useState(1)
   const matrixUrl = `/api/assignments/${assignment.id}/progress?page=${page}&pageSize=40&q=${encodeURIComponent(query)}&problemId=${encodeURIComponent(problemFilter)}&state=${encodeURIComponent(stateFilter)}`
   const matrix = useResource<ProgressPayload>(matrixUrl, { sessionKey, isEmpty: () => false, keepPreviousData: false })
+  const matrixRefresh = useRef(matrix.retry)
+  matrixRefresh.current = matrix.retry
+  useEffect(() => { if (activityVersion) void matrixRefresh.current() }, [activityVersion])
   const displayed = matrix.data
   const selectionKey = `${assignment.id}:${assignment.statusRevision}:${matrixUrl}`
   const [selection, setSelection] = useState<{ key: string; ids: number[] }>({ key: '', ids: [] })
@@ -598,6 +623,16 @@ export function AssignmentWorkspace() {
   useEffect(() => { if (resource.data) setLocal(resource.data.assignment) }, [resource.data])
   const assignment = local || resource.data?.assignment
   const canManage = resource.data?.canManage ?? false
+  const activity = useAssignmentActivity(
+    assignment && !['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status) ? String(assignment.id) : null,
+    sessionKey, canManage, () => { void resource.retry() },
+  )
+  const activityMessage = {
+    checking: '正在查询评测进度', judging: '评测中，结果将自动更新到作业',
+    projecting: '评测已结束，正在记入作业进度', settled: '评测进度已同步',
+    retrying: '暂时无法同步评测进度，正在重试', paused: '自动同步已暂停，可继续查询',
+    unavailable: '当前无法查询评测进度，请刷新确认访问权限',
+  }[activity.state]
   const status = assignment ? assignmentStatusMeta[assignment.status] : null
   const facts = useMemo(() => assignment ? [{ label: '开放', value: formatAssignmentTime(assignment.openAt) }, { label: '截止', value: formatAssignmentTime(assignment.dueAt) }, { label: '题目', value: `${assignment.problemCount} 道` }, { label: '名单', value: `${assignment.recipientCount} 人` }] : [], [assignment])
   const canCancel = Boolean(canManage && assignment && ['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status))
@@ -617,7 +652,10 @@ export function AssignmentWorkspace() {
       {() => assignment && <div className={styles.stack}>
         <div className={styles.summaryGrid}>{facts.map(item => <div className={styles.summaryItem} key={item.label}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>
         {status && <div><StatusBadge variant={status.variant}>{status.label}</StatusBadge></div>}
-        {canManage && assignment.status === 'DRAFT' ? <DraftEditor assignment={assignment} onChange={setLocal} /> : canManage ? <ManagerWorkspace assignment={assignment} progress={resource.data?.managerProgress || null} onChange={setLocal} onRefresh={() => void resource.retry()} /> : resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => void resource.retry()} /> : null}
+        {!['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status) && <div role="status" aria-live="polite">
+          <span>{activityMessage}</span>{['paused', 'retrying', 'unavailable'].includes(activity.state) && <Button variant="secondary" onClick={activity.resume}>重新同步</Button>}
+        </div>}
+        {canManage && assignment.status === 'DRAFT' ? <DraftEditor assignment={assignment} onChange={setLocal} /> : canManage ? <ManagerWorkspace assignment={assignment} progress={resource.data?.managerProgress || null} onChange={setLocal} onRefresh={() => void resource.retry()} activityVersion={activity.version} /> : resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
       </div>}
     </AsyncRegion>
     <ConfirmDialog isOpen={confirmCancel} onClose={() => setConfirmCancel(false)} onConfirm={() => void cancel()} loading={cancelling} danger title="取消这份作业？" message="取消后将立即停止提交，已选题目、学生名单和历史成绩仍会保留。此状态不可撤销。" confirmText="确认取消" />
