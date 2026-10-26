@@ -21,7 +21,7 @@ async function data<T = any>(response: APIResponse): Promise<T> {
 }
 
 async function problemFileFixture(fileName: string) {
-  // Never import the Prisma singleton until the independently supplied target is verified.
+  // 先验证独立测试库身份，再加载 Prisma 单例。
   const target = isolatedTestTarget({
     TEST_DATABASE_URL: process.env.E2E_DATABASE_URL,
     TEST_DATABASE_IDENTITY: process.env.TEST_DATABASE_IDENTITY,
@@ -52,7 +52,7 @@ async function problemFileFixture(fileName: string) {
   return async () => {
     await checkIdentity()
     await prisma.problemAttachment.deleteMany({ where: { id: attachment.id, problemId: ids.problem } })
-    // The dedicated UI runner owns the disposable database and storage lifecycle.
+    // 隔离运行器负责临时数据库和文件的生命周期。
     await prisma.$disconnect()
   }
 }
@@ -82,7 +82,7 @@ async function createActivity(kind: 'contest' | 'training', principal: APIReques
     } }))
     for (const problem of problems) await data(await principal.post(`/api/contests/${created.id}/problems`, { data: { ...problem, points: 100 } }))
     return { id: String(created.id), manager: principal,
-      url: `/org/${organizationId}/teams/${ids.team}/contests/${created.id}`,
+      url: `/org/${organizationId}/contests/${created.id}`,
       materials: `/api/contests/${created.id}/materials`,
       start: async () => { await data(await principal.post(`/api/contests/${created.id}/start`)) },
     }
@@ -94,7 +94,7 @@ async function createActivity(kind: 'contest' | 'training', principal: APIReques
   } }))
   const workspace = await data(await principal.get(`/api/training-sessions/${created.id}`))
   const stage = workspace.session.Rounds[0]
-  // The principal performs the direct assignment; the teacher remains the creator/manager.
+  // 负责人直接安排学生，教师仍为创建者和管理者。
   await data(await principal.put(`/api/training-sessions/${created.id}/stages/${stage.id}`, { data: {
     expectedRevision: workspace.session.statusRevision, idempotencyKey: randomUUID(), startImmediately: false,
     stage: { name: stage.name, durationSeconds: stage.timeLimitSeconds, groups: [{
@@ -211,7 +211,7 @@ test.describe('活动资料真实浏览器专项', () => {
         })
         const tabs = studentPage.getByRole('tablist', { name: kind === 'contest' ? '比赛内容' : '训练内容' })
         await tabs.getByRole('tab', { name: '题目列表', exact: true }).click()
-        await studentPage.getByRole('button', { name: '配套文件题', exact: true }).click()
+        await studentPage.getByRole('button', { name: kind === 'contest' ? 'E2E A Plus B' : '配套文件题', exact: true }).click()
         const reader = studentPage.getByTestId('activity-problem-reader')
         const files = studentPage.getByRole('region', { name: '配套文件', exact: true })
         await expect(reader).toBeVisible()
@@ -233,7 +233,7 @@ test.describe('活动资料真实浏览器专项', () => {
           }
         }
         await tabs.getByRole('tab', { name: '题目列表', exact: true }).click()
-        await studentPage.getByRole('button', { name: '无配套文件题', exact: true }).click()
+        await studentPage.getByRole('button', { name: kind === 'contest' ? 'E2E Sequence' : '无配套文件题', exact: true }).click()
         await expect(reader).toBeVisible()
         await expect(files).toHaveCount(0)
         await expect(studentPage.getByRole('button', { name: '提交代码', exact: true })).toBeVisible()
