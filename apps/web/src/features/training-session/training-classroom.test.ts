@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest'
 const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('训练课堂教师工作区', () => {
+  it('提交成功关闭编辑器并立即打开本次公共详情，失败不切换或清空输入', () => {
+    const workspace = read('./ui/TrainingSessionWorkspace.tsx')
+    const submit = workspace.slice(workspace.indexOf('  const submit = async () => {'), workspace.indexOf('  if (loading) return'))
+    const success = submit.slice(submit.indexOf('if (!response.ok) throw response.error'), submit.indexOf('} catch (error)'))
+    expect(success).toContain('setSubmitOpen(false)')
+    expect(success).toContain('setSubmissionDetailId(response.data.id)')
+    expect(success.indexOf('setSubmitOpen(false)')).toBeLessThan(success.indexOf('setSubmissionDetailId(response.data.id)'))
+    expect(success).toContain('void refresh(true)')
+    expect(success).not.toContain('await refresh(true)')
+    expect(submit.slice(submit.indexOf('} catch (error)'))).not.toContain('setSubmitOpen')
+    expect(submit).not.toContain('setCode(')
+    expect(submit).not.toContain('setIo(')
+    expect(submit).not.toContain('setLanguage(')
+  })
   it('已开始阶段所有分组赛制只读，待开始阶段保留选择', () => {
     const editor = read('./ui/TrainingStageEditor.tsx')
     expect(editor).toContain('if (activeStructureLocked && patch.format !== undefined) return')

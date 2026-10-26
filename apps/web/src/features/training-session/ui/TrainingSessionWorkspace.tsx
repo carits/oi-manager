@@ -693,8 +693,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       })
       if (!response.ok) throw response.error
       setRecentSubmission({ id: response.data.id, sessionProblemId: selected.id })
+      setSubmitOpen(false)
+      setSubmissionDetailId(response.data.id)
       toast.success('提交已进入评测队列')
-      await refresh(true)
+      void refresh(true)
     } catch (error) {
       toast.error(publicErrorMessage(error, '提交失败'))
     } finally {

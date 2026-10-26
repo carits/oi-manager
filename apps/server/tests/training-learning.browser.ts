@@ -116,16 +116,46 @@ describe('训练待办隔离浏览器闭环', () => {
             await dialog.locator('select').nth(1).selectOption('standard')
             await dialog.locator('select').nth(2).selectOption('standard')
             await editor.fill('int main(){}')
+            const submitPath = `**/api/training-sessions/${sessionId}/submit`
+            await page.route(submitPath, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: '提交暂时不可用' } }) }))
+            const failed = page.waitForResponse(response => response.url().endsWith(`/api/training-sessions/${sessionId}/submit`) && response.status() === 503)
+            await dialog.getByRole('button', { name: '提交评测', exact: true }).click()
+            await failed
+            await browserExpect(dialog).toHaveCount(1)
+            await browserExpect(editor).toHaveText('int main(){}')
+            await browserExpect(dialog.getByRole('button', { name: '提交评测', exact: true })).toBeEnabled()
+            await browserExpect(dialog.getByRole('region', { name: '源代码', exact: true })).toHaveCount(0)
+            await page.unroute(submitPath)
             const submitted = page.waitForResponse(response => response.url().endsWith(`/api/training-sessions/${sessionId}/submit`) && response.request().method() === 'POST')
             await dialog.getByRole('button', { name: '提交评测', exact: true }).click()
             const response = await submitted
             expect(response.status()).toBe(201)
             const id = (await response.json()).data.id as number
+            await browserExpect(dialog).toHaveCount(1)
+            await browserExpect(dialog.getByRole('region', { name: '源代码', exact: true })).toContainText('int main(){}')
+            await browserExpect(dialog.getByRole('button', { name: '提交评测', exact: true })).toHaveCount(0)
+            await browserExpect(dialog).toContainText('#' + id)
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+            if (font) {
+              await page.addStyleTag({ content: '@font-face { font-family: "学习验收字体"; src: url("/__learning_test_font"); } :root { --font-ui: "学习验收字体", sans-serif; } body, button { font-family: var(--font-ui); }' })
+              await page.evaluate(() => document.fonts.ready)
+            }
+            if (process.env.LEARNING_BROWSER_SCREENSHOTS) {
+              fs.mkdirSync(process.env.LEARNING_BROWSER_SCREENSHOTS, { recursive: true })
+              await page.screenshot({ path: path.join(process.env.LEARNING_BROWSER_SCREENSHOTS, name + '-training-auto-detail-' + width + '.png') })
+            }
             const stored = await prisma.submission.findUniqueOrThrow({ where: { id } })
             expect(stored).toMatchObject({ userId: learner.user.id, submitScope: 'training_engine', organizationId: school.school.id, trainingSessionId: Number(sessionId), trainingSessionProblemId: Number(sessionProblemId), trainingRoundId: Number(stageId), assignmentId: null })
             // 只模拟评测终态来检查界面投影，不声称执行过真实沙箱。
             await prisma.judgeRun.update({ where: { id: stored.currentJudgeRunId! }, data: { status: 'FINALIZED', result: 'accepted', score: 100, finalizedAt: new Date() } })
             await syncTrainingEngineSubmission({ ...stored, result: 'accepted', score: 100 })
+            await page.keyboard.press('Escape')
+            await browserExpect(dialog).toHaveCount(0)
+            await page.getByRole('button', { name: '提交代码', exact: true }).click()
+            await browserExpect(editor).toHaveText('int main(){}')
+            await browserExpect(dialog.locator('select').first()).toHaveValue('cpp17')
+            await browserExpect(dialog.locator('select').nth(1)).toHaveValue('standard')
+            await browserExpect(dialog.locator('select').nth(2)).toHaveValue('standard')
             await page.keyboard.press('Escape')
             await browserExpect(dialog).toHaveCount(0)
             await page.getByRole('button', { name: '查看提交记录', exact: true }).click()
