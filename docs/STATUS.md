@@ -5,6 +5,12 @@ last_verified: 2026-10-26
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-26 数据市场第二批隔离验收（未合并、未部署）
+
+- 本批新售只接受当前数据访问权；历史三种承诺停售但保留原商品、订单、期限和审计，不自动改写。共享授权按个人、组织或比赛受益主体及 Stable/Evolving 实际范围去重，新增正式回填迁移和数据库唯一性/绑定守卫；历史重复或错配会整体停止，不自动删除。
+- Server/Contracts/Shared/Judge Protocol 构建、Prisma 生成、Web 类型与生产构建通过；服务端 HTTP/PostgreSQL/迁移夹具 17 项、Web 模型 4 项及中文字体下双浏览器三视口链 1 项通过。扣款后响应丢失再原键重试没有第二笔扣款。官方空库与最新备份恢复升级完整结构一致，均为 218 张表；文档、架构、UI 和差异门禁通过。仍有 106 行既有构建警告和 181 项存量布局发现，不声称清零。
+- 本批仅在独立树和隔离库验证，不包含在 BOE1 第一批应用 `0851803b` 的部署回执中；生产迁移和服务未改动。F05 一致性交付、T01 分页及未知购买请求跨刷新恢复仍未完成。完整日志、结构签名、失败复测及发布边界见[审查执行记录](archive/history/development/PRODUCT_TECH_REVIEW_20261026.md#2026-10-26-验证补记与发布边界)。
+
 ## 2026-10-26 BOE 质量审计修复自动发布
 
 - 用户授权后，质量审计分支的 20 个提交快进合入并推送 `main`；实际运行源码为 `2f71209ada3422aabe8eb392abf964656e797370`。仅 BOE（120.48.150.34）通过 `pnpm deploy:production` 发布，回执为 `/var/lib/oi-manager-runtime/deployments/20261026091620.json`，发布目录为 `/opt/oi-manager/releases/main-2f71209ada34-20261026091620`，活动 API 槽为 3302，Web BUILD_ID 为 `ThM7-IFLXgHuplalJrATW`。后续发布文档提交不改变运行源码身份。

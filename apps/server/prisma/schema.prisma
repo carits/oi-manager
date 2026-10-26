@@ -440,6 +440,7 @@ enum DataProductUpdatePolicy {
   SNAPSHOT
   UPDATE_90D
   LIFETIME_UPDATES
+  CURRENT_SLOT
 }
 
 enum DataPurchaseStatus {
@@ -2151,7 +2152,7 @@ model DataProduct {
   sellerUserId         Int
   sellerOrganizationId Int?
   grade                DataProductGrade
-  updatePolicy         DataProductUpdatePolicy @default(SNAPSHOT)
+  updatePolicy         DataProductUpdatePolicy @default(CURRENT_SLOT)
   status               DataProductStatus       @default(ACTIVE)
   includes             Json
   publishedAt          DateTime                @default(now())
@@ -2228,6 +2229,7 @@ model DataEntitlement {
   id                  String          @id
   purchaseId          Int             @unique
   problemId           Int
+  slot                ProblemTestSetSlotKind
   buyerUserId         Int
   buyerOrganizationId Int?
   contestId           Int?
