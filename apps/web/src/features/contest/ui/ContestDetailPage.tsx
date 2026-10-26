@@ -186,8 +186,8 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     setSelectedProblemId(target)
   }, [contest, loading, problems, searchParams, setSelectedProblemId])
 
-  const selectProblem = (problemId: string) => {
-    const problem = problems.find(item => String(item.id) === problemId)
+  const selectProblem = (problemId: string | number) => {
+    const problem = problems.find(item => String(item.id) === String(problemId))
     if (!problem) return
     setSelectedProblemId(problem.id)
     navigateContent('problems', String(problem.id))

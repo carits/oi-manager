@@ -115,7 +115,7 @@ async function createActivity(kind: 'contest' | 'training', principal: APIReques
 }
 
 test.describe('活动资料真实浏览器专项', () => {
-  test.describe.configure({ mode: 'serial' })
+
   for (const kind of ['contest', 'training'] as const) {
     test(`${kind === 'contest' ? '比赛' : '训练'}资料管理、配套文件分离和两尺寸排版`, async ({ browser }, testInfo) => {
       test.setTimeout(120_000)
