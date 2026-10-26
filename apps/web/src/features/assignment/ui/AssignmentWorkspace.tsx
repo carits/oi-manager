@@ -34,6 +34,7 @@ import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/U
 import { StudentPicker } from '@/features/organization-account'
 import { setAssignmentManualCompletion } from '@/features/assignment/api/assignmentApi'
 import { AssignmentRemediationActions } from './AssignmentRemediationActions'
+import { AssignmentProgressTable, assignmentCellStatus as statusText } from './AssignmentProgressTable'
 import type {
   AssignmentProgressCell as ContractProgressCell,
   AssignmentProgressData as ContractProgressData,
@@ -569,30 +570,23 @@ function ManagerWorkspace({ assignment, progress, onChange, onRefresh, activityV
     ['', '全部状态'], ['NOT_STARTED', '未开始'], ['BELOW_TARGET', '低于目标'], ['LATE', '迟交'],
     ['NEEDS_CORRECTION', '待订正'], ['CORRECTED', '已订正'], ['MANUAL_PENDING', '待人工确认'], ['COMPLETED', '已完成'],
   ]
-  const statusText = (cell: ProgressItem, problem: AssignmentProblem) => {
-    if (!cell.attemptCount) return problem.completionPolicy === 'MANUAL' ? '等待学生提交' : '未开始'
-    if (cell.learningStatus === 'COMPLETED') return problem.completionPolicy === 'AC' ? 'AC' : '已完成'
-    if (cell.bestVerdict === 'Accepted') return 'AC'
-    if (cell.finalScore !== null && cell.finalScore !== undefined) return `${cell.finalScore} 分`
-    return '已提交'
-  }
   const matrixProblems = problemFilter
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
     <Section title="作业控制" description="在这里推进作业状态；所有操作都会保留记录。" actions={nextAction ? <Button loading={transitioning} onClick={() => void transition(nextAction.action)}>{nextAction.label}</Button> : undefined}><p className={styles.muted}>当前状态：{assignmentStatusMeta[assignment.status].label}。题目和学生名单已经固定。</p></Section>
     <Section title="批改矩阵" description="按学生和题目直接定位未开始、低于目标、迟交、待订正与待人工确认。">
-      <div className={styles.matrixToolbar}><Input aria-label="搜索用户名" placeholder="搜索用户名" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /><Select aria-label="筛选题目" value={problemFilter} onChange={event => { setProblemFilter(event.target.value); setPage(1) }}><option value="">全部题目</option>{assignment.Problems.map(problem => <option key={problem.id} value={problem.id}>{problem.Problem.problemId}</option>)}</Select><Select aria-label="筛选进度状态" value={stateFilter} onChange={event => { setStateFilter(event.target.value); setPage(1) }}>{stateOptions.map(([value, label]) => <option key={value} value={value}>{label}{value && displayed?.statusCounts?.[value] !== undefined ? `（${displayed.statusCounts[value]}）` : ''}</option>)}</Select></div>
+      <div className={styles.matrixToolbar}>
+        <FormField label="搜索学生"><Input placeholder="姓名或用户名" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /></FormField>
+        <FormField label="题目"><Select value={problemFilter} onChange={event => { setProblemFilter(event.target.value); setPage(1) }}><option value="">全部题目</option>{assignment.Problems.map(problem => <option key={problem.id} value={problem.id}>{problem.Problem.problemId}</option>)}</Select></FormField>
+        <FormField label="进度状态"><Select value={stateFilter} onChange={event => { setStateFilter(event.target.value); setPage(1) }}>{stateOptions.map(([value, label]) => <option key={value} value={value}>{label}{value && displayed?.statusCounts?.[value] !== undefined ? `（${displayed.statusCounts[value]}）` : ''}</option>)}</Select></FormField>
+      </div>
       <AsyncRegion state={matrix.state} onRetry={() => void matrix.retry()}>{() => <>
+      <div className={styles.matrixBatchBar}>
       <Checkbox label="选择本页学生" checked={Boolean(displayed?.recipients.length && displayed.recipients.every(row => selectedIds.includes(row.id)))} disabled={matrixUnavailable || !displayed?.recipients.length} onChange={event => select(event.target.checked ? (displayed?.recipients.map(row => row.id) || []) : [])} />
       <AssignmentRemediationActions key={selectionKey} assignment={assignment} recipientIds={selectedIds} disabled={matrixUnavailable} onComplete={() => { select([]); onRefresh(); void matrix.retry() }} />
-      <div className={styles.matrixScroll}><Table data={displayed?.recipients || []} rowKey={recipient => String(recipient.id)} caption="学生题目批改矩阵" columns={[
-        { key: 'selection', label: '选择', render: recipient => <Checkbox label={`选择 ${recipient.user.displayName}`} checked={selectedIds.includes(recipient.id)} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? [...selectedIds, recipient.id] : selectedIds.filter(id => id !== recipient.id))} /> },
-        { key: 'user.username', label: '学生', width: '160px', className: styles.matrixSticky, render: recipient => <div><strong>{recipient.user.displayName}</strong><div className={styles.muted}>@{recipient.user.username}</div></div> },
-        ...matrixProblems.map(problem => ({ key: String(problem.id), label: `${problem.Problem.problemId} · ${problem.targetScore}/${problem.maxScore}`, render: (recipient: ProgressRecipient) => { const cell: ProgressItem = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === Number(problem.id)) || { assignmentProblemId: Number(problem.id), learningStatus: 'NOT_STARTED', timelinessStatus: 'ON_TIME', correctionStatus: 'NONE', attemptCount: 0, manualCompletionVersion: 0, states: [] }; return <Button variant="ghost" className={styles.matrixCell} onClick={() => openCell(recipient, cell)}><strong>{statusText(cell, problem)}</strong><span>{cell.timelinessStatus === 'LATE' ? '迟交' : ''}{['NEEDS_CORRECTION', 'CORRECTING'].includes(cell.correctionStatus) ? ' · 待订正' : cell.correctionStatus === 'CORRECTED' ? ' · 已订正' : ''}{cell.states?.includes('MANUAL_PENDING') ? ' · 待确认' : ''}</span></Button> } })),
-        { key: 'score', label: '汇总', render: recipient => <><strong>{recipient.score} 分</strong><small>{recipient.completedProblems}/{assignment.Problems.length} 完成 · {recipient.lateProblems} 迟交 · {recipient.correctionProblems} 待订正</small></> },
-      ]} /></div>
-      {!displayed?.recipients.length && <p className={styles.muted}>当前筛选下没有学生进度。</p>}
+      </div>
+      <AssignmentProgressTable recipients={displayed?.recipients || []} problems={matrixProblems} totalProblems={assignment.Problems.length} selectedIds={selectedIds} disabled={matrixUnavailable} onSelect={select} onOpenCell={openCell} />
       {displayed?.pagination && <Pagination currentPage={displayed.pagination.page} totalPages={displayed.pagination.totalPages} total={displayed.pagination.total} pageSize={displayed.pagination.pageSize} onPageChange={setPage} showQuickJumper={false} />}
       </>}</AsyncRegion>
     </Section>

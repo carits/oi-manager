@@ -1,0 +1,2 @@
+.fixture { min-width: 0; padding: var(--space-5); }
+@media (min-width: 1100px) { .fixture { margin-left: 232px; } }

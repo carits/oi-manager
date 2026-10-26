@@ -38,21 +38,37 @@
 .reviewItem { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .reviewItem span { color: var(--text-secondary); font-size: var(--text-sm); }
 .reviewItem p { margin: var(--space-1) 0 0; white-space: pre-wrap; }
-.matrixToolbar { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(150px, .5fr) minmax(170px, .5fr); gap: var(--space-2); margin-bottom: var(--space-3); }
-.matrixScroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.progressMatrix { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; background: var(--bg-card); }
-.progressMatrix th, .progressMatrix td { min-width: 132px; padding: var(--space-2); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.progressMatrix tr:last-child th, .progressMatrix tr:last-child td { border-bottom: 0; }
-.progressMatrix th:last-child, .progressMatrix td:last-child { border-right: 0; }
-.progressMatrix thead th { background: var(--bg-muted); color: var(--text-secondary); font-size: var(--text-sm); }
-.progressMatrix th small, .progressMatrix td small { display: block; margin-top: var(--space-1); color: var(--text-secondary); font-weight: 400; }
-.matrixSticky { position: sticky; left: 0; z-index: 1; min-width: 150px !important; background: var(--bg-card) !important; }
-.progressMatrix thead .matrixSticky, .matrixScroll thead .matrixSticky { z-index: 2; background: var(--bg-muted) !important; }
-.matrixCell { width: 100%; padding: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.matrixToolbar { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.matrixToolbar > * { min-width: 0; }
+.matrixBatchBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); background: var(--bg-muted); border-radius: var(--radius-md); }
+.matrixRemediation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.matrixSelectionCount { display: grid; gap: var(--space-1); margin-right: var(--space-2); color: var(--text-primary); font-size: var(--text-sm); }
+.matrixSelectionHint { color: var(--text-secondary); font-size: var(--text-xs); }
+.matrixScroll { --assignment-selection-width: 48px; --assignment-student-width: 200px; --assignment-summary-width: 200px; min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.matrixScroll:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.matrixScroll > div { overflow: visible; border: 0; border-radius: 0; }
+.matrixScroll table { width: 100%; min-width: calc(var(--assignment-selection-width) + var(--assignment-student-width) + var(--assignment-summary-width) + var(--assignment-problem-columns-width)); table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.matrixScroll th, .matrixScroll td { padding: var(--space-3); vertical-align: middle; }
+.matrixScroll th { height: auto; white-space: pre-line; }
+.matrixSelection, .matrixSticky { position: sticky; z-index: 1; background: var(--bg-card); }
+.matrixScroll .matrixSelection { left: 0; padding: var(--space-1); text-align: center; }
+.matrixSticky { left: var(--assignment-selection-width); border-right: 1px solid var(--border); }
+.matrixScroll thead .matrixSelection, .matrixScroll thead .matrixSticky { z-index: 2; background: var(--bg-muted); }
+.matrixCheckbox { display: inline-flex; gap: 0; padding: var(--space-1); }
+.matrixCheckbox > span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.matrixStudent { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.matrixStudent span { color: var(--text-secondary); font-size: var(--text-sm); }
+.matrixProblem { text-align: center; }
+.matrixSummary > div { display: grid; gap: var(--space-1); font-variant-numeric: tabular-nums; }
+.matrixSummary span, .matrixSummary small { color: var(--text-secondary); white-space: nowrap; font-size: var(--text-xs); }
+.matrixCell { display: grid; justify-items: center; gap: var(--space-1); width: 100%; min-height: 40px; padding: var(--space-2); white-space: normal; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: inherit; text-align: center; }
 .matrixCell:hover { border-color: var(--primary); background: var(--primary-light); }
 .matrixCell:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.matrixCell strong, .matrixCell span { display: block; }
-.matrixCell span { min-height: 18px; margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); }
+.matrixCell span { color: var(--text-secondary); font-size: var(--text-xs); }
+@media (max-width: 1100px) {
+  .matrixToolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .matrixToolbar > :first-child { grid-column: 1 / -1; }
+}
 .cellDetail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .cellDetail > div { padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-muted); }
 .cellDetail span, .cellDetail strong { display: block; }
@@ -73,6 +89,10 @@
   .dialogGrid, .settingsGrid, .summaryGrid { grid-template-columns: 1fr; }
   .problemRow, .problemControls { grid-template-columns: 1fr; }
   .matrixToolbar, .cellDetail { grid-template-columns: 1fr; }
+  .matrixScroll { --assignment-selection-width: 40px; --assignment-student-width: 128px; --assignment-summary-width: 176px; }
+  .matrixRemediation { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .matrixSelectionCount { grid-column: 1 / -1; margin-right: 0; }
+  .matrixRemediation button { white-space: normal; }
   .nextAction { align-items: flex-start; flex-direction: column; }
   .designSteps { display: grid; grid-template-columns: 1fr 1fr; }
   .problemIdentity { grid-column: 1 / -1; }

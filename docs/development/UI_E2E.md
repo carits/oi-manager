@@ -259,3 +259,9 @@ SCHOOL_FORM_BROWSER_TEST=true pnpm --filter web exec vitest run src/app/admin/sc
 专用配置 `apps/server/vitest.assignment-browser.config.ts` 运行 assignment-learning.browser.ts，使用带明确隔离身份的数据库及 .next-quality-market 新生产候选构建，后端3102、Web3100；不得连接正式存储或把旧产物当新结果。Chromium/Firefox覆盖1440、800、390px，原作业原题深链、语言交集、刷新后源码保留、学生评测中→待投影→已同步与教师矩阵自动更新，并断言无页面横向溢出、无未处理异常，保存中文字体截图。
 
 浏览器通过实际提交API创建归属正确的提交，再注入受控JudgeRun终态检查异步投影；该项不是实际编译或沙箱判题证明。执行结果、失败和重跑须写入审查执行记录，不能因已有用例文件便宣称已通过。数据市场浏览器继续单独核对购买未知结果恢复、非空清单实际下载及字节一致性。
+
+## 工作区头像与批改矩阵视觉回归
+
+`pnpm exec playwright test --config=e2e/workspace-matrix-ui/playwright.config.ts` 使用真实 IdentityChooser、AssignmentWorkspace、共享控件和 CSS；仅替换认证/路由适配与 HTTP 读取响应，端口为回环3195，不连接数据库或正式服务。Chromium/Firefox 覆盖1440、1280、1100、800、390px，验证组织/个人图片、键盘进入、矩阵仅内部横向滚动、固定身份列、可访问勾选、筛选清空选择及实际批改弹窗。可设置 WORKSPACE_MATRIX_FONT 加载仅测试使用的中文字体，截图写入 test-results/workspace-matrix-ui；该组件专项不代表真实账号鉴权、批改写入、Judge或生产验收。
+
+2026-10-26 执行：相关6个单元测试文件31项通过；两种浏览器各执行工作区、矩阵两条流程共4项通过，五种视口均无页面横向溢出，并人工复核中文截图。UI状态/契约/中文、布局、路由、架构和文档门禁通过；布局历史181项未放宽。首轮Web构建通过，最终手机列宽及图片回退补丁的生产构建因BOE根盘满暂停，清理本次743MB可再生候选后仍只有约1.1GiB可用；不据此宣称最终构建或上线已完成。

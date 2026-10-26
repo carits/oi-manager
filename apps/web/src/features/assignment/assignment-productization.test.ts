@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 describe('assignment productization contract', () => {
   const workspace = fs.readFileSync(new URL('./ui/AssignmentWorkspace.tsx', import.meta.url), 'utf8')
+  const table = fs.readFileSync(new URL('./ui/AssignmentProgressTable.tsx', import.meta.url), 'utf8')
 
   it('uses explicit draft section saves with advanced settings kept optional', () => {
     expect(workspace).toContain('保存基本信息</Button>')
@@ -30,12 +31,13 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)')
     expect(workspace).toContain('requiredScore: correctionRequiredScore')
     expect(workspace).toContain('const matrixProblems = problemFilter')
-    expect(workspace).toContain('...matrixProblems.map(problem =>')
+    expect(workspace).toContain('problems={matrixProblems}')
+    expect(table).toContain('...problems.map(problem =>')
   })
 
   it('renders an explicit student-by-problem matrix and manual completion action', () => {
-    expect(workspace).toContain('caption="学生题目批改矩阵"')
-    expect(workspace).toContain('className: styles.matrixSticky')
+    expect(table).toContain('caption="学生题目批改矩阵"')
+    expect(table).toContain('className: styles.matrixSticky')
     expect(workspace).toContain('等待学生首次提交后')
     expect(workspace).toContain('manualCompletionVersion')
     expect(workspace).toContain('撤销确认')

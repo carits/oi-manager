@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Building2, ChevronRight, ShieldCheck, UserRound } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import type { AuthUser } from '@/features/auth'
 import type { WorkspaceSummary } from '@oi-manager/contracts'
 import { organizationUnavailableMessage, workspaceHref } from '../model/workspaceRouting'
@@ -10,6 +10,7 @@ import { useWorkspaceDirectory } from '../model/useWorkspaceDirectory'
 import { workspaceSubtitle, workspaceTitle } from '../model/workspacePresentation'
 import { getRoleHome } from '@/lib/roleAccess'
 import { isGlobalAdministrator } from '@/lib/capabilities'
+import { WorkspaceAvatar } from './WorkspaceAvatar'
 import styles from './IdentityChooser.module.css'
 
 export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; unavailableReason?: string }) {
@@ -48,10 +49,9 @@ export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; u
       {directory.error && <div className={styles.error} role="alert"><p>{directory.error.userMessage}</p><Button variant="secondary" onClick={() => void directory.retry()}>重新加载</Button></div>}
       {!workspaces && !directory.error && <p className={styles.loading} role="status">正在加载可进入的工作区…</p>}
       {workspaces && <div className={styles.list}>{workspaces.map(workspace => {
-        const Icon = workspace.type === 'platform' ? ShieldCheck : workspace.type === 'personal' ? UserRound : Building2
         return <Button variant="ghost" key={workspace.organizationId || workspace.type} type="button" className={styles.item} onClick={() => enter(workspace)} disabled={entering !== null}>
-          <span className={styles.icon}><Icon size={20} /></span>
-          <span><strong>{workspaceTitle(workspace)}</strong><small>{workspaceSubtitle(workspace, user.username)}</small></span><ChevronRight size={18} />
+          <span className={styles.icon} aria-hidden="true"><WorkspaceAvatar workspace={workspace} avatar={user.avatar} username={user.username} /></span>
+          <span className={styles.identity}><strong>{workspaceTitle(workspace)}</strong><small>{workspaceSubtitle(workspace, user.username)}</small></span><ChevronRight size={18} />
         </Button>
       })}</div>}
       {workspaces && !workspaces.length && !directory.error && <div className={styles.error} role="status"><p>暂时没有可进入的工作区。</p><Button variant="secondary" onClick={() => void directory.retry()}>重新加载</Button></div>}
