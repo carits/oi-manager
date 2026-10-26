@@ -185,3 +185,25 @@ source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/sch
 ## 待开始草稿与开课门槛
 
 待开始阶段允许先保存空学生组或未选题组；现有题目、成员、分组、时间及权限校验不放宽。启动阶段与“结束当前并开始下一阶段”必须重新检查每组至少一名学员和一道有效题；不完整时整个动作拒绝，不能先结束当前阶段。草稿保存不创建缺失数据槽、不发布题面或开放学员访问。运行中阶段沿用原有完整性要求与历史身份。
+
+## 双角色课堂可用性修复（开发分支，待浏览器及发布验收）
+
+教师的当前运行阶段直接显示暂停、继续、延时和结束控制；没有运行阶段时优先展示下一个待开始阶段，其余阶段保留折叠时间轴。学员尚无可见阶段时只显示等待说明，不伪造空分组和赛制。训练列表独立显示本人、未过期且作用域成员有效的邀请，接受/拒绝沿用现有接口；邀请单独分页，切换查询范围时不展示旧范围邀请，不能因收到邀请就获得课堂或题目访问权。
+
+`GET /api/training-sessions/:id/report` 仅供维护者读取。`groups` 列出全部阶段的有效组、已确认人数、题数和原赛制；`stageId`、`groupId` 必须成对指定。逐人 `ranking` 使用 `keyword`、`page`、`pageSize` 独立分页，最多每页 100 人，`total` 是整组人数，不能把前 50 人或单组当成全课堂汇总。教师在课堂“查看训练报告”选择范围，并可跳转该阶段、该组的题目和学员提交。不同组/赛制不混排名。
+
+连续输入题号生成的完全空白尾行不计入保存阻断；部分填写、正在解析、重复、失败、批量文本未确认及保存失败仍阻断。题目阅读区使用命名 section，页面只保留 AppShell 的一个 main。
+
+### 注册受控任务：training-file-resource-ids
+
+运行入口为 `node scripts/repair-training-file-references.mjs`。不做 UUID 在线兼容，不将附件记录编号当成 File 编号。下载入口在访问 Prisma 前拒绝非规范十进制 Int；新冻结快照发现旧文件地址时明确拒绝加入，等待源数据修复。
+
+默认只读预览，必须提供 `--env-file`、`--identity-file`、`--preview`。身份 JSON 的字段为 `database`、`username`、`schema`、`address`、`port`，必须与实际数据库查询匹配，不能从环境名称猜测。预览仅输出统计，完整内容写入独占创建、权限 0600 的文件，不进 Git。
+
+修复范围为 Problem 的正文/旧题解字段、ProblemStatement 的正文/文件地址、ProblemAttachment.fileUrl、TrainingSessionProblem.statementsSnapshot 中精确的站内相对下载地址。只使用 ResourceIdMigrationMap 中 modelName=File 的唯一映射，并验证 File 存在；保留附件编号、外部题号、课堂归属、成绩和历史顺序。不修改不可变 ProblemSolutionVersion；发现该类旧引用即列为阻断，另走领域迁移，不直接重算摘要或绕过触发器。
+
+生产应用必须单独授权并暂停相关写入，先生成自定义格式的实际 PostgreSQL 备份。应用参数另外要求 `--apply --maintenance-approved --expected-preview-sha <预览SHA256> --database-backup <dump路径> --receipt-dir <0700目录>`。宿主机没有 PostgreSQL 工具且数据库使用容器时，显式传入 `--pg-container <实际容器名>`，仅通过标准输入调用该容器的 pg_restore，不复制数据库文件。脚本验证 pg_restore 清单、备份摘要和行级备份回读；在 SERIALIZABLE 事务和 5 秒锁等待上限内锁定白名单表，重算数据库身份/映射/基准内容与行数，任何变化整批拒绝。全部更新后逐行回读并重新扫描对账，失败回滚；成功保存独立应用回执。重复应用旧预览拒绝，重新预览无改动时不能生成第二次修复。
+
+代码合并、代码发布、存量纠正和真实浏览器验收分别记录；单测通过不能代替已恢复下载的线上证据。
+
+隔离数据库演练入口：`node scripts/test-training-file-repair-pg.mjs <源配置路径> <受限产物目录> [PostgreSQL容器名]`，须串行持有测试库锁。仅连接 `oi_manager_quality_20261025` 并创建独占 schema，不重置已有 test/public 数据；使用合成最小表验证预览、应用、JSON 编号保持、重放拒绝、预览过期及缺映射阻断。测试 schema 与回执保留供核对，不能把这项演练当作业务全量 PG 验收。

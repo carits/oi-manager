@@ -292,7 +292,14 @@ trainingEngineRouter.get('/training-sessions/:id/coach-dashboard', authenticate,
   try { sendTrainingData(res, TrainingContracts.getCoachDashboard, await getCoachDashboard(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/report', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-  try { sendTrainingData(res, TrainingContracts.getReport, await getTrainingReport(req.user!.userId, sessionParam(req))) } catch (error) { return sendError(error, res) }
+  try {
+    const query = parseContractQuery(TrainingContracts.getReport, req.query)
+    sendTrainingData(res, TrainingContracts.getReport, await getTrainingReport(req.user!.userId, sessionParam(req), {
+      ...query,
+      stageId: optionalNumeric(query.stageId),
+      groupId: optionalNumeric(query.groupId),
+    }))
+  } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.get('/training-sessions/:id/peer-progress', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {

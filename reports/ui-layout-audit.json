@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-10-26T06:07:37.530Z",
+  "generatedAt": "2026-10-26T18:08:03.253Z",
   "scope": "apps/web/src",
-  "fileCount": 822,
+  "fileCount": 826,
   "findingCount": 181,
   "findings": [
     {
@@ -355,19 +355,19 @@
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 671,
+      "line": 708,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 679,
+      "line": 716,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 688,
+      "line": 725,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
@@ -599,13 +599,13 @@
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
-      "line": 940,
+      "line": 938,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/problem/ui/JudgeSettingsTab.tsx",
-      "line": 946,
+      "line": 944,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {

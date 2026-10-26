@@ -18,6 +18,7 @@ import {
   type TrainingJoinAction,
 } from './application/training-roster.service'
 import { TrainingEngineError } from './training-engine.errors'
+import { assertTrainingFileReferences, trainingFileId } from './training-file-reference'
 import {
   reconcileParticipantCurrentProblem,
   resolveCurrentRoundMembership,
@@ -140,7 +141,7 @@ function createTrainingContentSnapshot(problem: any): TrainingContentSnapshot {
       visibility: problem.solutionVisible ? 'PUBLIC' : 'MANAGER_ONLY',
     })
   }
-  return {
+  const snapshot: TrainingContentSnapshot = {
     version: 1,
     statements,
     solutions: [...publishedSolutions, ...fallbackSolutions],
@@ -152,6 +153,8 @@ function createTrainingContentSnapshot(problem: any): TrainingContentSnapshot {
       description: item.description || null,
     })),
   }
+  assertTrainingFileReferences(snapshot)
+  return snapshot
 }
 
 function readTrainingContentSnapshot(value: unknown): TrainingContentSnapshot {
@@ -628,7 +631,34 @@ export async function listTrainingSessions(userId: number, query: any, activeOrg
   ])
   const stateCounts = { IDLE: 0, RUNNING: 0, PAUSED: 0 }
   for (const item of allStates) stateCounts[containerState(item)]++
-  return { items: items.map(summary), stateCounts, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
+  const invitationPageSize = 10
+  const invitationWhere: Prisma.TrainingInvitationWhereInput = {
+    inviteeUserId: userId,
+    status: 'pending',
+    expiresAt: { gt: new Date() },
+    Inviter: { status: 'active' },
+    Session: { AND: [scopeWhere, { OR: [
+      { Organization: { Membership: { some: { userId, status: 'active' } } } },
+      { organizationId: null, Team: { TeamMember: { some: { userId, status: 'active' } } } },
+    ] }] },
+  }
+  const invitationTotal = await prisma.trainingInvitation.count({ where: invitationWhere })
+  const invitationTotalPages = Math.ceil(invitationTotal / invitationPageSize)
+  const invitationPage = Math.min(Math.max(1, Number(query.invitationPage || 1)), Math.max(1, invitationTotalPages))
+  const invitations = await prisma.trainingInvitation.findMany({
+    where: invitationWhere,
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    skip: (invitationPage - 1) * invitationPageSize,
+    take: invitationPageSize,
+    select: { id: true, sessionId: true, expiresAt: true, Session: { select: { title: true } } },
+  })
+  return {
+    items: items.map(summary), stateCounts, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    invitations: {
+      items: invitations.map(item => ({ id: item.id, sessionId: item.sessionId, expiresAt: item.expiresAt, title: item.Session.title })),
+      page: invitationPage, pageSize: invitationPageSize, total: invitationTotal, totalPages: invitationTotalPages,
+    },
+  }
 }
 function visibleRounds(
   session: any,
@@ -863,6 +893,7 @@ export async function downloadTrainingProblemFile(
   fileId: string,
   query: { stageId: number; groupId: number; sessionProblemId: number },
 ) {
+  const numericFileId = trainingFileId(fileId)
   const content = await getTrainingProblemContent(userId, sessionId, query)
   const expectedUrl = `/api/files/${fileId}/download`
   const scopedMarker = `/problem-files/${encodeURIComponent(fileId)}?`
@@ -873,7 +904,7 @@ export async function downloadTrainingProblemFile(
     throw new TrainingEngineError(404, 'TRAINING_PROBLEM_FILE_NOT_FOUND', '训练题目文件不存在')
   }
   return {
-    ...await fileService.download(Number(fileId)),
+    ...await fileService.download(numericFileId),
     disposition: attachment ? 'attachment' as const : 'inline' as const,
   }
 }
@@ -1887,12 +1918,30 @@ export async function getCoachDashboard(userId: number, sessionId: number) {
   })
   return { session: summary(session), participants: rows, summary: { total: rows.length, working: rows.filter(item => item.completed < item.total).length, completed: rows.filter(item => item.total > 0 && item.completed === item.total).length } }
 }
-export async function getTrainingReport(userId: number, sessionId: number) {
+export async function getTrainingReport(
+  userId: number,
+  sessionId: number,
+  query: { stageId?: number; groupId?: number; keyword?: string; page?: number; pageSize?: number } = {},
+) {
   const session = await assertManage(userId, sessionId)
   const groupChanges = await prisma.trainingSessionGroupChange.findMany({ where: { sessionId }, orderBy: { createdAt: 'asc' } })
-  const latest = [...session.Rounds].reverse().find(stage => stage.Groups.length)
-  const ranking = latest ? await rankingRows(userId, sessionId, latest.id, latest.Groups[0].id) : null
-  return { session: summary(session), rounds: session.Rounds.map(publicTrainingRound), groupChanges, ranking }
+  const groups = session.Rounds.flatMap(stage => stage.Groups.filter(group => group.status === 'active').map(group => ({
+    stageId: stage.id,
+    stageName: stage.name,
+    lifecycle: stage.lifecycle,
+    groupId: group.id,
+    groupName: group.name,
+    format: group.format,
+    participantCount: group.Members.filter(member => member.status === 'confirmed' && member.Participant).length,
+    problemCount: stage.Assignments.filter(item => item.groupId === group.id && item.active).length,
+  })))
+  // 汇总列出全部阶段/组，逐人明细独立分页，不把第一页当成整份报告。
+  const selected = query.stageId || query.groupId
+    ? groups.find(group => group.stageId === query.stageId && group.groupId === query.groupId)
+    : groups.find(group => group.stageId === groups[groups.length - 1]?.stageId)
+  if ((query.stageId || query.groupId) && !selected) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '报告分组不存在')
+  const ranking = selected ? await rankingRows(userId, sessionId, selected.stageId, selected.groupId, query) : null
+  return { session: summary(session), rounds: session.Rounds.map(publicTrainingRound), groups, groupChanges, ranking }
 }
 export async function listTrainingEvents(userId: number, sessionId: number, after: number) {
   const session = await assertAccess(userId, sessionId)

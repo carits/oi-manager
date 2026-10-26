@@ -275,6 +275,12 @@
   width: 224px;
 }
 
+@media (max-width: 760px) {
+  .rankStickyParticipant {
+    position: static;
+  }
+}
+
 .rankUser {
   width: 100%;
   min-width: 0;

@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth'
 import { OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { resolveProblemSelection } from '../api/problemSelectionApi'
 import { parseProblemReferenceImport } from '../model/problemReferenceImport'
+import { problemEditorHasBlockingRows } from '../model/problemEditorDraft'
 import {
   orderProblemSelectionResults,
   prepareProblemSelection,
@@ -162,8 +163,8 @@ export function ProblemListEditor({
   }, [externalSignature, scope])
 
   useEffect(() => {
-    onBlockingChange?.(rows.some(row => row.status !== 'ready'))
-  }, [onBlockingChange, rows])
+    onBlockingChange?.(textMode || textBusy || Boolean(businessError) || problemEditorHasBlockingRows(rows))
+  }, [businessError, onBlockingChange, rows, textBusy, textMode])
 
   const clearRowWork = (clientKey: string) => {
     const timer = timers.current.get(clientKey)
@@ -430,7 +431,7 @@ export function ProblemListEditor({
         <Button type="button" variant="secondary" size="sm" disabled={disabled || textMode || textBusy} onClick={addRow}>＋ 添加一道题目</Button>
         <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>编辑</Button>
       </div>
-      <span className={styles.count}>{rows.length} 道</span>
+      <span className={styles.count}>{rows.filter(row => row.status === 'ready').length} 道已确认</span>
     </div>
 
     {textMode ? <div className={styles.textMode}>

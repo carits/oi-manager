@@ -12,7 +12,7 @@ export function ActivityProblemLayout({
 }) {
   return <div className={styles.problemLayout}>
     <nav className={styles.problemNavigation} aria-label="题目列表">{navigation}</nav>
-    <main className={styles.problemContent}>{content}</main>
+    <section className={styles.problemContent} aria-label="题目内容">{content}</section>
     <aside className={styles.problemActions} aria-label="题目操作">{actions}</aside>
   </div>
 }

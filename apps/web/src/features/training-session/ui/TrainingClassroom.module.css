@@ -19,6 +19,18 @@
   scrollbar-width: thin;
 }
 
+.reportScope {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-block: var(--space-3);
+}
+
+.reportScope select {
+  width: 100%;
+  min-width: 0;
+}
+
 .classroomTabs {
   display: flex;
   gap: 4px;
@@ -57,6 +69,7 @@
 
 .rankToolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
@@ -64,11 +77,24 @@
 
 .rankToolbar input {
   width: min(320px, 100%);
+  min-width: 0;
 }
 
 .rankToolbar span {
   margin-left: auto;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .rankToolbar input {
+    width: 100%;
+  }
+
+  .rankToolbar span {
+    margin-left: 0;
+    margin-right: auto;
+  }
 }
 
 .noSubmitterList {

@@ -61,7 +61,7 @@ export function ActivityRankTable({
   onOpenProblem?: (problem: ActivityRankProblem) => void
   onOpenCell?: (row: ActivityRankRow, problem: ActivityRankProblem, cell: ActivityRankCell) => void
 }) {
-  return <div className={styles.rankScroll}>
+  return <div className={styles.rankScroll} role="region" aria-label={`${caption}，可横向滚动`} tabIndex={0}>
     <TableRoot className={styles.rankTable}>
       <caption className="sr-only">{caption}</caption>
       <TableHead><TableRow>

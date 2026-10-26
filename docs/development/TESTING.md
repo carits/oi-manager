@@ -5,6 +5,14 @@ last_verified: 2026-10-26
 source_of_truth: Vitest configs, apps/server/tests, package scripts
 ---
 
+## 训练课堂专项
+
+训练文件编号、报告范围及邀请查询通过 `vitest.pure.config.ts` 的专项用例验证，不导入数据库清理 setup；题目编辑空尾行及报告弹窗由 Web 单元测试覆盖。离线引用修复使用 `node --test scripts/lib/training-file-repair.test.mjs`，真实 PostgreSQL 演练只允许显式核对的专用库与新建独占 schema，禁止重置生产或共享数据。
+
+浏览器覆盖教师、参与学生与未参与用户，检查邀请接受/拒绝、阶段启停和报告阶段/分组跳转。窄屏排名矩阵不能只断言无页面溢出：必须真实点击横向滚动后的末列成绩按钮，确认姓名固定列不遮挡点击，并核对提交记录的阶段、分组。回归用例位于 `e2e/tests/training-engine-flow.spec.ts`；独立候选环境验收与整套 E2E 的执行范围应分别记录，不将新增用例等同于已执行全套。
+
+历史引用映射完整不代表原文件存在。受控修复应分别保存数据库映射预览/应用回执和物理文件存在性、大小及摘要检查结果；缺失原件不能标记为已恢复。
+
 ## 题库协作专项
 
 `pnpm --filter server exec vitest run --config vitest.collaboration.config.ts` 覆盖授权、保守标签、教学设置及任务/组织归因。真实 PostgreSQL 使用独立 `vitest.collaboration-db.config.ts`，必须先核对本机、专用库名、账号和 `e2e` schema；测试在连接前及库内分别断言身份，不运行通用清库 setup，不允许指向正式库。

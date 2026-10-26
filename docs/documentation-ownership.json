@@ -13,7 +13,10 @@
       "paths": [
         "apps/server/src/modules/training-engine/**",
         "apps/web/src/features/training-session/**",
-        "packages/contracts/src/training.ts"
+        "packages/contracts/src/training.ts",
+        "scripts/repair-training-file-references.mjs",
+        "scripts/test-training-file-repair-pg.mjs",
+        "scripts/lib/training-file-repair*"
       ],
       "primaryDoc": "docs/architecture/modules/TRAININGS.md",
       "relatedDocs": [

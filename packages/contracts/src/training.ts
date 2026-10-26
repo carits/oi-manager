@@ -232,6 +232,7 @@ export const TrainingSessionListQuerySchema = z.object({
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
   filterTeamId: z.string().optional(),
+  invitationPage: z.coerce.number().int().positive().optional(),
   state: TrainingContainerStateSchema.optional(),
   keyword: z.string().max(200).optional(),
   page: z.coerce.number().int().positive().optional(),
@@ -240,6 +241,13 @@ export const TrainingSessionListQuerySchema = z.object({
 
 export const TrainingSessionListSchema = z.object({
   items: z.array(TrainingSessionSummarySchema),
+  invitations: z.object({
+    items: z.array(z.object({ id: z.string(), sessionId: z.string(), title: z.string(), expiresAt: DateTimeWireSchema })),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
   stateCounts: z.record(z.string(), z.number().int()),
   pagination: z.object({
     page: z.number().int(),
@@ -545,9 +553,27 @@ export const TrainingCoachDashboardSchema = z.object({
   }),
 })
 
+export const TrainingReportQuerySchema = z.object({
+  stageId: z.string().regex(/^[1-9]\d*$/).optional(),
+  groupId: z.string().regex(/^[1-9]\d*$/).optional(),
+  keyword: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+}).refine(value => Boolean(value.stageId) === Boolean(value.groupId), { message: '请同时选择阶段和分组' })
+
 export const TrainingReportSchema = z.object({
   session: TrainingSessionSummarySchema,
   rounds: z.array(TrainingRoundSchema),
+  groups: z.array(z.object({
+    stageId: z.string(),
+    stageName: z.string(),
+    lifecycle: TrainingStageLifecycleSchema,
+    groupId: z.string(),
+    groupName: z.string(),
+    format: TrainingStageFormatSchema,
+    participantCount: z.number().int().nonnegative(),
+    problemCount: z.number().int().nonnegative(),
+  })),
   groupChanges: z.array(z.object({
     id: z.string(),
     participantId: z.string(),
@@ -581,7 +607,7 @@ export const TrainingContracts = {
   getProblemSubmissions: defineApiEndpoint({ key: 'training.problem-submissions', method: 'GET', scope: 'organization', query: TrainingProblemSubmissionsQuerySchema, data: TrainingProblemSubmissionsSchema }),
   getProblemNonSubmitters: defineApiEndpoint({ key: 'training.problem-non-submitters', method: 'GET', scope: 'organization', query: TrainingProblemNonSubmittersQuerySchema, data: TrainingProblemNonSubmittersSchema }),
   getCoachDashboard: defineApiEndpoint({ key: 'training.coach-dashboard', method: 'GET', scope: 'organization', data: TrainingCoachDashboardSchema }),
-  getReport: defineApiEndpoint({ key: 'training.report', method: 'GET', scope: 'organization', data: TrainingReportSchema }),
+  getReport: defineApiEndpoint({ key: 'training.report', method: 'GET', scope: 'organization', query: TrainingReportQuerySchema, data: TrainingReportSchema }),
 } as const
 
 export type TrainingWorkspace = z.infer<typeof TrainingWorkspaceSchema>

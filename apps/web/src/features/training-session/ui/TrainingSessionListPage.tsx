@@ -15,9 +15,10 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Empty } from '@/components/ui/Empty'
 import { LoadError } from '@/components/ui/LoadError'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
+import { publicErrorMessage } from '@/lib/humanErrors'
 import { useFeatureResource } from '@/hooks/data/useFeatureResource'
 import { useListScrollRestoration } from '@/hooks/useListScrollRestoration'
-import { listAllManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
+import { actOnTrainingInvitation, listAllManagedTrainingTeams, listTrainingSessions } from '../api/trainingSessionApi'
 import { buildTrainingListQuery, resolveTrainingListTeamId, type TrainingListStatus } from '../model/trainingListScope'
 import { readTrainingListLocation, updateTrainingListLocation, type TrainingListLocation } from '../model/trainingListLocation'
 import { TrainingSetupDialog, type TrainingSetupTeam } from './TrainingSetupDialog'
@@ -28,13 +29,8 @@ type Session = {
   id: string; title: string; description?: string | null; state: TrainingListStatus; statusRevision?: number;
   problemCount?: number; participantCount?: number; stageCount?: number; currentRound?: { name: string } | null; teamId?: string | null; teamName?: string | null; createdAt?: string;
 }
-type SessionListPayload = {
-  items: Session[];
-  stateCounts: Record<TrainingListStatus, number>;
-  pagination: { page: number; pageSize: number; total: number; totalPages: number }
-}
+type SessionListPayload = Awaited<ReturnType<typeof listTrainingSessions>>
 type Team = TrainingSetupTeam
-const emptyCounts: Record<TrainingListStatus, number> = { RUNNING: 0, PAUSED: 0, IDLE: 0 }
 const statusVariant = (state: TrainingListStatus) => state === 'RUNNING' ? 'success' : state === 'PAUSED' ? 'warning' : 'neutral'
 const stateLabel = (state: TrainingListStatus) => state === 'RUNNING' ? '进行中' : state === 'PAUSED' ? '已暂停' : '等待阶段'
 
@@ -48,6 +44,10 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const listTeamId = resolveTrainingListTeamId(teamId, prefix ? location.teamId : searchParams.get('teamId'))
   const [keywordDraft, setKeywordDraft] = useState(location.keyword)
   const [setupOpen, setSetupOpen] = useState(false)
+  const [invitationPage, setInvitationPage] = useState(1)
+  const [invitationBusy, setInvitationBusy] = useState('')
+  const [invitationError, setInvitationError] = useState('')
+  const invitationBusyRef = useRef(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const busyRef = useRef(false)
   const canViewTrainingManagement = Boolean(organizationId && (user?.organizationRole === 'teacher' || user?.organizationRole === 'school_principal' || user?.organizationRole === 'organization_admin'))
@@ -59,10 +59,9 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
   const managerView = canCreateTraining
   const listFilter = location.status
   const query = buildTrainingListQuery({ organizationId, fixedTeamId: teamId, selectedTeamId: listTeamId, state: listFilter, page: location.page, pageSize: 20, keyword: location.keyword })
-  const queryKey = `training:list:${JSON.stringify(query)}`
+  const queryKey = `training:list:${JSON.stringify(query)}:${invitationPage}`
   const resource = useFeatureResource<SessionListPayload>(queryKey, sessionKey, async () => {
-    const result = await listTrainingSessions(query) as Session[] | SessionListPayload
-    return Array.isArray(result) ? { items: result, stateCounts: emptyCounts, pagination: { page: 1, pageSize: 20, total: result.length, totalPages: 1 } } : result
+    return listTrainingSessions({ ...query, invitationPage: String(invitationPage) })
   })
   const rememberPosition = useListScrollRestoration(`${sessionKey}:${pathname}:${queryKey}`, Boolean(resource.data) && !resource.showingPreviousQuery)
   const updateLocation = useCallback((patch: Partial<TrainingListLocation>, replace = false) => {
@@ -105,6 +104,22 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
     router.push(`${organizationId ? `/org/${organizationId}` : '/personal'}/training-sessions/${item.id}`)
   }
   const actionLabel = (item: Session) => item.state === 'RUNNING' || item.state === 'PAUSED' ? '进入课堂' : '查看训练'
+  const invitationAction = async (id: string, action: 'ACCEPT' | 'REJECT') => {
+    if (invitationBusyRef.current) return
+    invitationBusyRef.current = true
+    setInvitationBusy(id)
+    setInvitationError('')
+    try {
+      const result = await actOnTrainingInvitation(id, { action })
+      if (!result.ok) throw result.error
+      await resource.retry()
+    } catch (error) {
+      setInvitationError(publicErrorMessage(error, '邀请处理未完成，请刷新列表确认状态后再试'))
+    } finally {
+      invitationBusyRef.current = false
+      setInvitationBusy('')
+    }
+  }
   const sessionFacts = (item: Session) => `${item.teamName || (organizationId ? '校级训练' : '个人团队')} · 共 ${item.participantCount || 0} 名参与学生`
   const sessionProgress = (item: Session) => item.currentRound
     ? `当前阶段：${item.currentRound.name} · 训练共 ${item.problemCount || 0} 道不同题目`
@@ -112,6 +127,21 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
 
   return <PageFrame className={styles.trainingListFrame}>
     <PageHeader title="训练" description={managerView ? '管理和布置学生训练。' : '查看老师安排的训练并继续练习。'} actions={canCreateTraining ? <Button icon={<Plus size={17} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
+    {invitationError && <LoadError compact message={invitationError} onRetry={() => void resource.retry()} />}
+    {!resource.showingPreviousQuery && Boolean(resource.data?.invitations.total) && <Section title="待接受的训练邀请" description="接受后才能进入课堂；拒绝不会加入训练。">
+      <div className={styles.sessionGrid}>{resource.data!.invitations.items.map(invitation => <article className={styles.sessionCard} key={invitation.id}>
+        <h3>{invitation.title}</h3>
+        <div className={styles.actions}>
+          <Button disabled={Boolean(invitationBusy) || resource.showingPreviousQuery} loading={invitationBusy === invitation.id} onClick={() => void invitationAction(invitation.id, 'ACCEPT')}>接受邀请</Button>
+          <Button variant="outline" disabled={Boolean(invitationBusy) || resource.showingPreviousQuery} onClick={() => void invitationAction(invitation.id, 'REJECT')}>拒绝</Button>
+        </div>
+      </article>)}</div>
+      {resource.data!.invitations.totalPages > 1 && <div className={styles.pagination}>
+        <span>共 {resource.data!.invitations.total} 个邀请 · 第 {resource.data!.invitations.page} 页</span>
+        <Button variant="secondary" disabled={resource.data!.invitations.page <= 1 || Boolean(invitationBusy) || resource.showingPreviousQuery} onClick={() => setInvitationPage(resource.data!.invitations.page - 1)}>上一页邀请</Button>
+        <Button variant="secondary" disabled={resource.data!.invitations.page >= resource.data!.invitations.totalPages || Boolean(invitationBusy) || resource.showingPreviousQuery} onClick={() => setInvitationPage(resource.data!.invitations.page + 1)}>下一页邀请</Button>
+      </div>}
+    </Section>}
     <Tabs label={managerView ? '训练状态' : '我的训练状态'} value={listFilter} onChange={value => updateLocation({ status: value as TrainingListStatus })} items={filterItems} />
     <div className={listStyles.filters} role="search" aria-label="筛选训练">
       <FormField label="搜索训练"><Input type="search" aria-label="搜索训练" placeholder="搜索训练" value={keywordDraft} maxLength={200} onChange={event => setKeywordDraft(event.target.value)} /></FormField>

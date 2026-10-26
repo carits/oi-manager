@@ -7,6 +7,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: [
+      'tests/training-file-reference-unit.test.ts',
+      'tests/training-report-unit.test.ts',
       'tests/submission-io.test.ts',
       'tests/assignment-grading.test.ts',
       'tests/assignment-time-input.test.ts',

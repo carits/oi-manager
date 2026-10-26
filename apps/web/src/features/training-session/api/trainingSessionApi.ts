@@ -94,8 +94,8 @@ export const submitTrainingSolution = (sessionId: string | number, body: Endpoin
 export const getTrainingCoachDashboard = (sessionId: string | number) =>
   apiClient.queryContract(TrainingContracts.getCoachDashboard, `${sessionPath(sessionId)}/coach-dashboard`)
 
-export const getTrainingReport = (sessionId: string | number) =>
-  apiClient.queryContract(TrainingContracts.getReport, `${sessionPath(sessionId)}/report`)
+export const getTrainingReport = (sessionId: string | number, query: { stageId?: string; groupId?: string; keyword?: string; page?: number; pageSize?: number } = {}) =>
+  apiClient.queryContract(TrainingContracts.getReport, `${sessionPath(sessionId)}/report?${trainingQueryParams(query)}`)
 
 type TrainingSubmissionQuery = {
   stageId: string

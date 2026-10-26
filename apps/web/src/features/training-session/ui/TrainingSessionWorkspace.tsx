@@ -56,6 +56,7 @@ import {
 import { TrainingProblemList } from './TrainingProblemList'
 import { TrainingSubmissionPanel } from './TrainingSubmissionPanel'
 import { TrainingProgressMatrix } from './TrainingProgressMatrix'
+import { TrainingReportDialog } from './TrainingReportDialog'
 import styles from './TrainingEngine.module.css'
 import classroomStyles from './TrainingClassroom.module.css'
 
@@ -155,6 +156,7 @@ function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | u
 }
 
 export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
+  const [reportOpen, setReportOpen] = useState(false)
   const toast = useToast()
   const router = useRouter()
   const pathname = usePathname()
@@ -716,6 +718,23 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }
 
   const hasStartedStage = data.session.Rounds.some(stage => stage.lifecycle !== 'PENDING')
+  const controlStage = currentStage || data.session.Rounds.find(stage => stage.lifecycle === 'PENDING')
+  const otherStages = data.session.Rounds.filter(stage => stage.id !== controlStage?.id)
+  const renderStageControl = (stage: TrainingStage) => <article className={styles.stageTimelineItem} key={stage.id}>
+    <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
+    <div className={styles.stageActions}>
+      <Button size="sm" variant="outline" icon={<Edit3 size={15} />} onClick={() => void openStageEditor(stage)}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
+      {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId) || Boolean(busy)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
+      {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
+      {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
+      {['RUNNING', 'PAUSED'].includes(stage.lifecycle) && <>
+        <Button size="sm" variant="outline" icon={<Clock3 size={15} />} disabled={Boolean(busy)} onClick={() => setExtendStageId(stage.id)}>延时</Button>
+        {stage.id === currentStage?.id && nextStage && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(busy)} onClick={() => setAdvanceStageId(stage.id)}>切换到下一阶段</Button>}
+        <Button size="sm" variant="danger" icon={<Square size={15} />} disabled={Boolean(busy)} onClick={() => setEndStageId(stage.id)}>结束阶段</Button>
+      </>}
+      {stage.lifecycle === 'PENDING' && <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setDeleteStageId(stage.id)}>删除</Button>}
+    </div>
+  </article>
   const idleStateLabel = hasStartedStage ? '当前无运行阶段' : '第 1 阶段待开始'
   const persistedRecentSubmission = data.recentSubmissions.find(item => item.sessionProblemId === selected?.id)
   const localRecentSubmission = recentSubmission && selected?.id === recentSubmission.sessionProblemId
@@ -729,9 +748,32 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     <PageHeader
       title={data.session.title}
       description={[currentStage?.name, currentStage ? stageStatusText[currentStage.lifecycle] : '当前没有运行中的阶段'].filter(Boolean).join(' · ')}
-      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge><Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
+      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>{data.manager && <Button variant="outline" onClick={() => setReportOpen(true)}>查看训练报告</Button>}<Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
     />
 
+    {reportOpen && <TrainingReportDialog sessionId={sessionId} onClose={() => setReportOpen(false)}
+      onOpenCell={(reportRanking, entry, problem) => {
+        setReportOpen(false)
+        viewStageIdRef.current = reportRanking.stageId
+        viewGroupIdRef.current = reportRanking.groupId
+        setViewStageId(reportRanking.stageId)
+        setViewGroupId(reportRanking.groupId)
+        setSelectedId(problem.sessionProblemId)
+        setClassroomTab('submissions')
+        setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, userId: entry.user.id, scopeKey: `${reportRanking.stageId}:${reportRanking.groupId}`, key: Date.now() })
+        navigateActivity({ stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'submissions' })
+      }}
+      onSelectProblem={(reportRanking, problem) => {
+        setReportOpen(false)
+        viewStageIdRef.current = reportRanking.stageId
+        viewGroupIdRef.current = reportRanking.groupId
+        setViewStageId(reportRanking.stageId)
+        setViewGroupId(reportRanking.groupId)
+        setSelectedId(problem.sessionProblemId)
+        setClassroomTab('problems')
+        navigateActivity({ stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'problems' })
+      }}
+    />}
     {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
 
     {currentStage && <Section className={styles.runtimeStrip}>
@@ -740,26 +782,16 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </Section>}
 
     {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方分组标签统一控制题目和排名的查看范围。" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
-      <details className={styles.stageManagement}>
-        <summary>管理全部阶段（{data.session.Rounds.length}）</summary>
+      {controlStage && renderStageControl(controlStage)}
+      {Boolean(otherStages.length) && <details className={styles.stageManagement}>
+        <summary>其他阶段（{otherStages.length}）</summary>
         <div className={styles.stageTimeline}>
-        {data.session.Rounds.map(stage => <article className={styles.stageTimelineItem} key={stage.id}>
-          <div><strong>{stage.name}</strong><span>{stageStatusText[stage.lifecycle]} · {Math.round(Number(stage.timeLimitSeconds || 0) / 60)} 分钟 · {stage.Groups.length} 组</span></div>
-          <div className={styles.stageActions}>
-            <Button size="sm" variant="outline" icon={<Edit3 size={15} />} onClick={() => void openStageEditor(stage)}>{stage.lifecycle === 'ENDED' ? '查看' : '设置'}</Button>
-            {stage.lifecycle === 'PENDING' && <Button size="sm" icon={<Play size={15} />} disabled={Boolean(data.session.currentRoundId)} onClick={() => void stageCommand(stage.id, 'START')}>开始</Button>}
-            {stage.lifecycle === 'RUNNING' && <Button size="sm" variant="outline" icon={<Pause size={15} />} onClick={() => void stageCommand(stage.id, 'PAUSE')}>暂停</Button>}
-            {stage.lifecycle === 'PAUSED' && <Button size="sm" icon={<Play size={15} />} onClick={() => void stageCommand(stage.id, 'RESUME')}>继续</Button>}
-            {['RUNNING', 'PAUSED'].includes(stage.lifecycle) && <Button size="sm" variant="outline" icon={<Clock3 size={15} />} onClick={() => setExtendStageId(stage.id)}>延时</Button>}
-            {['RUNNING', 'PAUSED'].includes(stage.lifecycle) && stage.id === currentStage?.id && nextStage && <Button size="sm" icon={<Play size={15} />} onClick={() => setAdvanceStageId(stage.id)}>切换到下一阶段</Button>}
-            {['RUNNING', 'PAUSED'].includes(stage.lifecycle) && <Button size="sm" variant="danger" icon={<Square size={15} />} onClick={() => setEndStageId(stage.id)}>结束阶段</Button>}
-            {stage.lifecycle === 'PENDING' && <Button size="sm" variant="ghost" onClick={() => setDeleteStageId(stage.id)}>删除</Button>}
-          </div>
-        </article>)}
+        {otherStages.map(renderStageControl)}
         </div>
-      </details>
+      </details>}
     </Section>}
 
+    {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="老师开始阶段后，这里会显示你的分组、题目和提交入口。无需重复加入训练。">{null}</Section> : <>
     <Section>
       <div className={classroomStyles.scopeBar}>
         <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'} / {displayedGroup?.format || '暂无赛制'}</strong>
@@ -821,6 +853,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         }}
       />
     </div>
+
+    </>}
 
     {displayedStage && displayedGroup ? <>
       {classroomTab === 'problemList' && <TrainingProblemList
@@ -933,7 +967,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           navigateActivity({ tab: 'problems', problem: problem.sessionProblemId })
         }}
       /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
-    </> : <p className={styles.muted}>{data.manager ? '当前没有可查看的阶段。' : '等待教师开始包含你的阶段。'}</p>}
+    </> : data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
     <FormDialog
       isOpen={stageOpen}
