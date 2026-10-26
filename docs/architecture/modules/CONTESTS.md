@@ -7,6 +7,16 @@ source_of_truth: apps/server/src/modules/contest, apps/web/src/features/contest,
 
 # 比赛领域
 
+已有无提交比赛仍可按原规则删除；在同一删除事务中清除资料归属引用，保留私有 File 和上传审计，旧领域与通用下载链接随活动消失而失效，不物理删除文件内容。
+
+## 比赛资料与题目配套文件
+
+原附件 Tab 改名为“比赛资料”，只展示整场比赛独立上传的资料；题目文件改在当前题目右侧“配套文件”展示，无文件时隐藏。普通题目详情、AI、提交及计分不变。比赛题目继续实时读取题库附件，并保留已有比赛题目专用文件；来源用带前缀的身份区分，文件大小取托管文件事实，说明不得丢失。隐藏题目来源时，汇总、单题及下载文件名统一脱敏，并隐藏可能泄露来源的说明。
+
+`/api/contests/:id/materials` 提供 GET 列表和 POST multipart 上传，单条 `/:materialId` 提供 PATCH 说明及 DELETE 撤下，`/:materialId/download` 鉴权下载。列表返回 items、canManage、available；赛前非管理者只得到 unavailable 与空集合，不返回文件名。管理者始终可上传、改说明和撤下，普通参与者开始后按既有比赛权限读取，结束后仍可读取。上传必须携带 requestKey，重复请求不能重复建资料；操作者、比赛及文件归属不接受客户端覆盖。
+
+资料使用独立 ContestMaterial 与私有 File，撤下是状态变化，不物理删除；上传、修改、撤下追加 PlatformAuditLog。通用下载、公开文件和元信息入口不能绕过比赛时机、工作区或撤权。迁移只处理未绑定题目的普通 ContestResource，保留原记录和映射；题面、题解及绑定单题的资源不动，无法验证文件/操作者/归属则阻止迁移。
+
 ## 题目输入输出
 
 仅 OI 比赛允许管理者在题面侧进入“输入输出设置”，保存独立的 `ContestProblem.submissionIo`。

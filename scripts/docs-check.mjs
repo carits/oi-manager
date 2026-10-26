@@ -256,6 +256,8 @@ const routerPrefixes = {
   testdataRouter: '/api',
   contestRouter: '/api',
   trainingEngineRouter: '/api',
+  trainingMaterialRouter: '/api',
+  contestMaterialRouter: '/api',
   assignmentRouter: '/api',
   dataMarketRouter: '/api',
   blogRouter: '/api',

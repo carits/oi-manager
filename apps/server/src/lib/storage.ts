@@ -21,6 +21,8 @@ import type { JwtPayload } from '@oi-manager/shared'
 import { canModifyProblem, canReadProblem } from '../modules/problem/problem.access'
 import { canAccessContest } from '../modules/contest/contest.helpers'
 import { resolveStoragePath, validateMimeForExtension, validateUploadedFileContent } from './file-security'
+import { requireContestMaterialAccess } from '../modules/contest/application/contest-material-access'
+import { requireTrainingMaterialAccess } from '../modules/training-engine/application/training-material-access'
 
 // ==================== 类型定义 ====================
 
@@ -402,6 +404,21 @@ class FileService {
 
     if (!file || file.status !== 'active') {
       return false
+    }
+
+    // 整场资料始终走领域授权，不能被通用下载或错误的公开标志绕过。
+    if (file.ownerType === 'contest_material' || file.ownerType === 'training_material') {
+      try {
+        if (file.deletedAt || file.isPublic) return false
+        if (file.ownerType === 'contest_material') {
+          const material = await prisma.contestMaterial.findUnique({ where: { fileId }, select: { contestId: true, withdrawnAt: true } })
+          return Boolean(material && !material.withdrawnAt && material.contestId === Number(file.ownerId)
+            && (await requireContestMaterialAccess(user, material.contestId)).available)
+        }
+        const material = await prisma.trainingSessionMaterial.findUnique({ where: { fileId }, select: { sessionId: true, withdrawnAt: true } })
+        return Boolean(material && !material.withdrawnAt && material.sessionId === Number(file.ownerId)
+          && (await requireTrainingMaterialAccess(user, material.sessionId)).available)
+      } catch { return false }
     }
 
     // 公开文件允许访问

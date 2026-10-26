@@ -6,6 +6,15 @@ import {
   type ContestSubmissionListQuery,
 } from '@oi-manager/contracts'
 import apiClient from '@/lib/apiClient'
+import type { Attachment } from '../model/types'
+
+export function getContestProblemAttachments(contestId: string, problemId: string, signal?: AbortSignal) {
+  return apiClient.query<Attachment[]>(`${contestProblemPath(contestId, problemId)}/attachments`, { signal })
+}
+
+export function downloadContestAttachment(url: string) {
+  return apiClient.download(url)
+}
 
 export function listTeamContests(teamId: string) {
   const query = ContestContracts.listTeam.query.parse({ type: 'contest' })

@@ -30,7 +30,8 @@
         "apps/server/src/modules/contest/**",
         "apps/web/src/features/contest/**",
         "apps/web/src/features/contest-rating/**",
-        "packages/contracts/src/contest.ts"
+        "packages/contracts/src/contest.ts",
+        "packages/contracts/src/activity-materials.ts"
       ],
       "primaryDoc": "docs/architecture/modules/CONTESTS.md",
       "relatedDocs": [

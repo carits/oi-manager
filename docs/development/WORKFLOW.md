@@ -34,6 +34,8 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 ## 工作树依赖来源
 
+活动资料的 Contract 登记在比赛领域文档归属中，独立比赛和训练资料 Router 均登记 `/api` 文档前缀并逐路由声明认证。附件权限回归使用 `apps/server/scripts/test-activity-materials.ts <可信环境文件>` 创建并清理专用隔离测试库；迁移另外执行空库安装和备份恢复升级对账，不在正式库运行测试初始化。
+
 每个工作树必须在自身目录执行 `pnpm install --frozen-lockfile`，允许复用包缓存，但禁止将根目录或应用的 `node_modules` 指向另一工作树。Contract、Shared 的 workspace 链接必须落在当前工作树；Server 的类型与运行时使用本树编译产物，Web 与 Vitest 的源码别名也必须指向本树。
 
 `pnpm workspace:check` 校验依赖目录与 workspace 链接，Server/Web 构建前执行该校验。发现旧包来源时修复依赖拓扑，不允许以反复重建掩盖跨树解析。应用源码、依赖或构建配置改变后候选失效；只有这些输入未变时才能复用同一候选。

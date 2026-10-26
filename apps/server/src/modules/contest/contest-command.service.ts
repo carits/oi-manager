@@ -167,6 +167,7 @@ export async function deleteContestTx(
   await tx.ratingBatch.deleteMany({ where: { contestId: contest.id } })
   await tx.contestStandingSnapshot.deleteMany({ where: { contestId: contest.id } })
   await tx.contestRatingConfig.deleteMany({ where: { contestId: contest.id } })
+  await tx.contestMaterial.deleteMany({ where: { contestId: contest.id } })
   await tx.contest.delete({ where: { id: contest.id } })
   return { conflict: null }
 }

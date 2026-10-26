@@ -15,10 +15,10 @@ import { LANGUAGE_OPTIONS } from '@/lib/judge-constants'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { useAuth } from '@/features/auth'
 import { contestProblemSource } from './problem-label'
-import type { Attachment } from '../model/types'
 import {
   ACTIVITY_CONTENT_TABS,
   ActivityContentTabs,
+  ActivityMaterialsPanel,
   type ActivityContentTab,
 } from '@/features/activity-content'
 import { typeLabel, formatLabel as formatLabelFn } from '../model/types'
@@ -66,10 +66,6 @@ const ContestSubmissionPanel = dynamic(
 const ContestSolutionPanel = dynamic(
   () => import('./components/ContestSolutionPanel').then(module => module.ContestSolutionPanel),
   { loading: () => <SkeletonRegion rows={5} /> },
-)
-const ContestAttachmentPanel = dynamic(
-  () => import('./components/ContestAttachmentPanel').then(module => module.ContestAttachmentPanel),
-  { loading: () => <SkeletonRegion rows={4} /> },
 )
 const SubmissionDetailModal = dynamic(
   () => import('@/features/submission').then(module => module.SubmissionDetailModal),
@@ -214,10 +210,6 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
     format?: string; snapshotId?: string
   }>>(
     activeTab === 'solutions' ? `/api/contests/${contestId}/solutions` : null,
-    { dedupingInterval: 30000, isEmpty: () => false, sessionKey },
-  )
-  const attachmentsResource = useResource<Record<string, Attachment[]>>(
-    activeTab === 'attachments' ? `/api/contests/${contestId}/attachments` : null,
     { dedupingInterval: 30000, isEmpty: () => false, sessionKey },
   )
 
@@ -385,7 +377,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
             onRetry={refresh}
           />
         )}
-        {hideContent ? (
+        {hideContent && activeTab !== 'attachments' ? (
           <div className={styles.locked}>
             <div className={styles.lockedInner}><LockKeyhole size={36} aria-hidden="true" />
             <h2 className={unifiedStyles.u1}>{tl}尚未开始</h2>
@@ -448,7 +440,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
               label: statement.name || selectedProblem.alias || '当前题面', format: statement.format,
               content: statement.content, fileUrl: statement.fileUrl,
             })}
-            onGoToAttachments={() => selectTab('attachments')}
+            scopeKey={`${sessionKey}:${organizationId || 'personal'}`}
             saveNoteNow={saveNoteNow}
             saveRecordNow={saveRecordNow}
           />
@@ -499,15 +491,8 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         )}
 
         {activeTab === 'attachments' && (
-          <AsyncRegion state={attachmentsResource.state} onRetry={attachmentsResource.retry}>
-            {(allAttachments) => (
-              <ContestAttachmentPanel
-                problems={problems}
-                allAttachments={allAttachments}
-                onDownload={actions.handleDownloadAttachment}
-              />
-            )}
-          </AsyncRegion>
+          <ActivityMaterialsPanel kind="contest" id={contestId}
+            scopeKey={`${sessionKey}:${organizationId || 'personal'}`} refreshKey={contest.status} />
         )}
 
         {activeTab === 'ranking' && canViewRanking && (

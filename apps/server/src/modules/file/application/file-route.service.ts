@@ -119,7 +119,7 @@ export async function downloadAuthorizedFile(user: JwtPayload, fileId: number) {
 
 export async function downloadPublicFile(fileId: number) {
   const file = await fileService.getFile(fileId)
-  if (!file?.isPublic || file.ownerType === 'problem') throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
+  if (!file?.isPublic || ['problem', 'contest_material', 'training_material'].includes(file.ownerType)) throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
   if (file.status !== 'active') throw new FileRouteError(410, 'FILE_UNAVAILABLE', '文件已不可用')
   return fileService.download(fileId)
 }

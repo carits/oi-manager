@@ -6,6 +6,7 @@ import { ContestProblemDetail } from './ContestProblemDetail'
 vi.mock('@/features/activity-content', () => ({ ActivityProblemReader: () => null }))
 vi.mock('@/components/ui/MarkdownRenderer', () => ({ MarkdownRenderer: () => null }))
 vi.mock('./ContestHackSyncAction', () => ({ ContestHackSyncAction: () => null }))
+vi.mock('./ContestProblemFiles', () => ({ ContestProblemFiles: () => null }))
 
 function render(type: 'contest' | 'homework', mode: 'edit' | 'preview' | 'split' = 'edit') {
   const props: ComponentProps<typeof ContestProblemDetail> = {
@@ -24,7 +25,7 @@ function render(type: 'contest' | 'homework', mode: 'edit' | 'preview' | 'split'
     recordLastSaved: null, recordEditMode: mode, setRecordEditMode: vi.fn(),
     editModeActive: true, setEditModeActive: vi.fn(), trainingStatus: 'ongoing',
     onSubmitClick: vi.fn(), onManageContentClick: vi.fn(), onConfigureIo: vi.fn(), onEditStatement: vi.fn(),
-    onGoToAttachments: vi.fn(), saveNoteNow: vi.fn(), saveRecordNow: vi.fn(),
+    saveNoteNow: vi.fn(), saveRecordNow: vi.fn(),
   }
   return renderToStaticMarkup(<ContestProblemDetail {...props} />)
 }

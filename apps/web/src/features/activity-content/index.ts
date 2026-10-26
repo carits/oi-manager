@@ -1,4 +1,6 @@
 export { ActivityContentTabs } from './ActivityContentTabs'
+export { ActivityFileList, ActivityProblemFiles, type ActivityFile } from './ActivityFileList'
+export { ActivityMaterialsPanel } from './ActivityMaterialsPanel'
 export { ActivityProblemLayout } from './ActivityProblemLayout'
 export { ActivityProblemReader } from './ActivityProblemReader'
 export { ActivityDocument, ProblemReadingHeader, ProblemReadingSurface, type ActivityStatement } from './ProblemReadingSurface'

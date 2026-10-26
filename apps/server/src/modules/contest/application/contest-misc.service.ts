@@ -1,4 +1,6 @@
 import { prisma } from '../../../prisma'
+import type { Prisma } from '@prisma/client'
+import path from 'node:path'
 import { fileService } from '../../../lib/storage'
 import { getAdapter, getSupportedPlatforms } from '../../../oj-adapters'
 import {
@@ -238,6 +240,44 @@ export async function getContestSolutions(id: number, userId: string) {
   return solutions
 }
 
+type AttachmentProblem = Prisma.ContestProblemGetPayload<{
+  include: { ContestResource: true; CanonicalProblem: { include: { ProblemAttachment: true } } }
+}>
+
+async function contestProblemFiles(contestId: number, problems: AttachmentProblem[], hideIdentity: boolean) {
+  const ids = problems.flatMap(problem => [
+    ...problem.ContestResource.map(file => extractManagedFileId(file.fileUrl)),
+    ...(problem.CanonicalProblem?.ProblemAttachment || []).map(file => extractManagedFileId(file.fileUrl)),
+  ]).filter((id): id is string => Boolean(id && /^[1-9]\d*$/.test(id)))
+  const files = await prisma.file.findMany({ where: { id: { in: ids.map(Number) }, status: 'active', deletedAt: null, category: { not: 'testdata' } },
+    select: { id: true, originalName: true, fileSize: true } })
+  const byId = new Map(files.map(file => [String(file.id), file]))
+  return Object.fromEntries(problems.map(problem => {
+    const entries = [
+      ...problem.ContestResource.filter(file => !['statement', 'solution'].includes(file.fileType)).map(file => ({
+        id: `contest-resource:${file.id}`, fileName: file.fileName, fileUrl: file.fileUrl, description: null as string | null,
+        uploadedAt: file.uploadedAt.toISOString(), uploadedBy: file.uploadedBy, knownSize: null as number | null,
+      })),
+      ...(problem.CanonicalProblem?.ProblemAttachment || []).map(file => ({
+        id: `problem-attachment:${file.id}`, fileName: file.fileName, fileUrl: file.fileUrl, description: file.description,
+        uploadedAt: file.uploadedAt.toISOString(), uploadedBy: '', knownSize: file.fileSize,
+      })),
+    ]
+    entries.sort((left, right) => right.uploadedAt.localeCompare(left.uploadedAt) || left.id.localeCompare(right.id))
+    return [problem.id, entries.flatMap((entry, index) => {
+      const managedId = extractManagedFileId(entry.fileUrl)
+      const file = managedId ? byId.get(managedId) : null
+      if (managedId && !file) return []
+      if (!file && entry.knownSize === null) fail(409, 'CONTEST_FILE_METADATA_MISSING', '配套文件信息不完整，请联系比赛管理者')
+      return [{ id: entry.id,
+        fileName: hideIdentity ? `配套文件 ${index + 1}${path.extname(entry.fileName)}` : entry.fileName,
+        fileUrl: contestFileUrl(contestId, problem.id, entry.fileUrl),
+        fileSize: file?.fileSize ?? entry.knownSize!, description: hideIdentity ? null : entry.description,
+        uploadedAt: entry.uploadedAt, uploadedBy: entry.uploadedBy }]
+    })]
+  }))
+}
+
 export async function getContestAttachments(id: number, userId: string) {
   const numericUserId = Number(userId)
   const contest = await requireAccessibleContest(id, numericUserId)
@@ -255,17 +295,7 @@ export async function getContestAttachments(id: number, userId: string) {
   })
   const isAdmin = await canManageContest(numericUserId, contest)
   const hideIdentity = shouldHideContestProblemSource(contest, isAdmin)
-  return Object.fromEntries(problems.map(item => [item.id, [
-    ...item.ContestResource.map((file, index) => ({
-      id: file.id, fileName: hideIdentity ? `比赛附件 ${index + 1}` : file.fileName,
-      fileUrl: contestFileUrl(id, item.id, file.fileUrl), fileSize: 0,
-      uploadedBy: file.uploadedBy, uploadedAt: file.uploadedAt.toISOString(),
-    })),
-    ...(item.CanonicalProblem?.ProblemAttachment || []).map((file, index) => ({
-      ...file, fileName: hideIdentity ? `比赛附件 ${item.ContestResource.length + index + 1}` : file.fileName,
-      fileUrl: contestFileUrl(id, item.id, file.fileUrl), uploadedBy: '', uploadedAt: file.uploadedAt.toISOString(),
-    })),
-  ]]))
+  return contestProblemFiles(id, problems, hideIdentity)
 }
 
 export async function getContestProblemSolution(id: number, contestProblemId: string, userId: string) {
@@ -315,10 +345,8 @@ export async function getContestProblemAttachments(id: number, contestProblemId:
     include: { ContestResource: { where: { fileType: { notIn: ['statement', 'solution'] } } }, CanonicalProblem: { include: { ProblemAttachment: { orderBy: { uploadedAt: 'desc' } } } } },
   })
   if (!item) return []
-  return [
-    ...item.ContestResource.map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, numericContestProblemId, file.fileUrl), fileSize: 0, uploadedAt: file.uploadedAt.toISOString() })),
-    ...(item.CanonicalProblem?.ProblemAttachment || []).map(file => ({ id: file.id, fileName: file.fileName, fileUrl: contestFileUrl(id, numericContestProblemId, file.fileUrl), fileSize: file.fileSize, uploadedAt: file.uploadedAt.toISOString() })),
-  ]
+  const isAdmin = await canManageContest(numericUserId, contest)
+  return (await contestProblemFiles(id, [item], shouldHideContestProblemSource(contest, isAdmin)))[item.id] || []
 }
 
 export async function downloadContestProblemFile(params: { contestId: number; contestProblemId: string; fileId: string; userId: string }) {
@@ -336,7 +364,7 @@ export async function downloadContestProblemFile(params: { contestId: number; co
     },
   }) : null
   const file = await fileService.getFile(Number(params.fileId))
-  if (!item?.canonicalProblemId || !file || file.status !== 'active' || file.category === 'testdata') fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
+  if (!item || !file || file.status !== 'active' || file.category === 'testdata') fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
   const isAdmin = await canManageContest(numericUserId, contest)
   const showSolution = isAdmin || contest.solutionVisible || contest.status === 'finished' || new Date() > contest.endTime
   const allowedIds = new Set<string>()
@@ -358,5 +386,11 @@ export async function downloadContestProblemFile(params: { contestId: number; co
   }
   if (!allowedIds.has(params.fileId)) fail(404, 'RESOURCE_NOT_FOUND', '资源不存在')
   const download = await fileService.download(Number(params.fileId))
+  if (shouldHideContestProblemSource(contest, isAdmin)) {
+    const attachments = (await contestProblemFiles(params.contestId, [item], true))[item.id] || []
+    const attachment = attachments.find(entry => extractManagedFileId(entry.fileUrl) === params.fileId
+      || entry.fileUrl === `/api/contests/${params.contestId}/problems/${item.id}/files/${params.fileId}`)
+    download.originalName = attachment?.fileName || `题目文件${path.extname(download.originalName)}`
+  }
   return { ...download, disposition: file.category === 'attachment' ? 'attachment' : 'inline' }
 }

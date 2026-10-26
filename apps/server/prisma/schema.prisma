@@ -683,6 +683,7 @@ model AiGenerationRequest {
 }
 
 model Contest {
+  Materials             ContestMaterial[]
   id                    Int                        @id @default(autoincrement())
   createdBy             String?
   organizationId        Int?
@@ -854,6 +855,7 @@ model ContestRecord {
 }
 
 model ContestResource {
+  Material         ContestMaterial?
   id               Int             @id @default(autoincrement())
   contestId        Int
   contestProblemId Int?
@@ -866,6 +868,38 @@ model ContestResource {
   uploadedAt       DateTime        @default(now())
   Contest          Contest         @relation(fields: [contestId], references: [id], onDelete: Cascade)
   ContestProblem   ContestProblem? @relation(fields: [contestProblemId], references: [id], onDelete: Cascade)
+}
+
+model ContestMaterial {
+  id               Int              @id @default(autoincrement())
+  contestId        Int
+  fileId           Int              @unique
+  legacyResourceId Int?             @unique
+  description      String?          @db.Text
+  uploadedBy       Int
+  uploadedAt       DateTime         @default(now())
+  withdrawnAt      DateTime?
+  requestKey       String           @unique
+  Contest          Contest          @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  File             File             @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  LegacyResource   ContestResource? @relation(fields: [legacyResourceId], references: [id], onDelete: Restrict)
+
+  @@index([contestId, withdrawnAt, uploadedAt])
+}
+
+model TrainingSessionMaterial {
+  id          Int             @id @default(autoincrement())
+  sessionId   Int
+  fileId      Int             @unique
+  description String?         @db.Text
+  uploadedBy  Int
+  uploadedAt  DateTime        @default(now())
+  withdrawnAt DateTime?
+  requestKey  String          @unique
+  Session     TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  File        File            @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, withdrawnAt, uploadedAt])
 }
 
 model ContestResult {
@@ -1096,6 +1130,8 @@ model RatingRebuildJob {
 }
 
 model File {
+  ContestMaterial ContestMaterial?
+  TrainingSessionMaterial TrainingSessionMaterial?
   id           Int       @id @default(autoincrement())
   storageType  String    @default("local")
   disk         String    @default("default")
@@ -4517,6 +4553,7 @@ enum TrainingEngineProgressStatus {
 }
 
 model TrainingSession {
+  Materials      TrainingSessionMaterial[]
   id             Int                           @id @default(autoincrement())
   title          String
   description    String?                       @db.Text

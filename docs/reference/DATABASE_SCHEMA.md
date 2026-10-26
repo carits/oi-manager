@@ -19,6 +19,8 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 
 | 模型 | 说明 |
 |---|---|
+| `ContestMaterial` | 整场比赛的独立私有资料、说明、上传幂等键、撤下状态及旧资源映射 |
+| `TrainingSessionMaterial` | 整场训练的独立私有资料；与阶段、分组和题目附件分离 |
 | `DataDeliveryWindow` | 有期限的授权交付清单；十五分钟下载窗口及两分钟在途读取宽限，不是历史测试数据副本 |
 | `DataDeliveryObject` | 窗口与不可变对象的联合引用及摘要、长度证据，期满释放，阻止在用对象被GC |
 | `ProblemContributorGrant` | 题目范围贡献授权、预设和到期撤销状态 |

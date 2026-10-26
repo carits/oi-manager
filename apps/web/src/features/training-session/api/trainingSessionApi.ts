@@ -48,9 +48,10 @@ type TrainingProblemScope = { stageId: string | number; groupId: string | number
 export const getTrainingGroupContent = (
   sessionId: string,
   query: { stageId: string; groupId: string },
+  signal?: AbortSignal,
 ) => {
   const params = new URLSearchParams(Object.fromEntries(Object.entries(query).map(([key, value]) => [key, String(value)])))
-  return apiClient.queryContract(TrainingContracts.getGroupContent, `${sessionPath(sessionId)}/group-content?${params}`)
+  return apiClient.queryContract(TrainingContracts.getGroupContent, `${sessionPath(sessionId)}/group-content?${params}`, { signal })
 }
 
 export const getTrainingProblemContent = (

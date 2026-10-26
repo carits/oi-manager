@@ -9,11 +9,9 @@ import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { saveBlobDownload } from '@/lib/download'
 import {
-  ActivityAttachmentPanel,
+  ActivityProblemFiles,
   ActivityProblemReader,
   ActivitySolutionPanel,
-  activityProblemLabel,
-  type ActivityAttachment,
   type ActivitySolution,
 } from '@/features/activity-content'
 import {
@@ -36,17 +34,17 @@ function useTrainingGroupContent(sessionId: string | number, stageId: string | n
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   useEffect(() => {
-    let current = true
+    const controller = new AbortController()
     setData(undefined)
     setError('')
-    void getTrainingGroupContent(String(sessionId), { stageId: String(stageId), groupId: String(groupId) })
+    void getTrainingGroupContent(String(sessionId), { stageId: String(stageId), groupId: String(groupId) }, controller.signal)
       .then(value => {
-        if (current) setData(value)
+        if (!controller.signal.aborted) setData(value)
       })
       .catch(reason => {
-        if (current) setError(publicErrorMessage(reason, '训练内容加载失败'))
+        if (!controller.signal.aborted) setError(publicErrorMessage(reason, '训练内容加载失败'))
       })
-    return () => { current = false }
+    return () => controller.abort()
   }, [groupId, revision, sessionId, stageId])
   return { data, error, retry: () => setRevision(value => value + 1) }
 }
@@ -138,6 +136,7 @@ export function TrainingProblemPanel({
     actions={<>
       {readOnlyLabel && <p className={styles.muted}>{readOnlyLabel}</p>}
       {actions(selected)}
+      <TrainingProblemFiles key={selected.sessionProblemId} sessionId={sessionId} content={selected} />
     </>}
   />
 }
@@ -177,56 +176,24 @@ export function TrainingSolutionPanel({
   />
 }
 
-export function TrainingAttachmentPanel({
-  sessionId,
-  stageId,
-  groupId,
-}: {
-  sessionId: string | number
-  stageId: string | number
-  groupId: string | number
-}) {
+function TrainingProblemFiles({ sessionId, content }: { sessionId: string | number; content: ProblemContent }) {
   const toast = useToast()
-  const resource = useTrainingGroupContent(sessionId, stageId, groupId)
-  if (resource.error) return <LoadError compact message={resource.error} onRetry={resource.retry} />
-  if (!resource.data) return <SkeletonRegion rows={4} label="附件正在准备" />
-  const source = new Map<string, { content: ProblemContent; attachment: ProblemContent['attachments'][number] }>()
-  const attachments: ActivityAttachment[] = resource.data.items.flatMap(problem =>
-    problem.attachments.map(attachment => {
-      const id = `${problem.sessionProblemId}:${attachment.id}`
-      source.set(id, { content: problem, attachment })
-      return {
-        id,
-        problem: {
-          id: problem.sessionProblemId,
-          orderIndex: problem.orderIndex,
-          alias: problem.alias,
-          title: problem.title,
-        },
-        fileName: attachment.fileName,
-        fileSize: attachment.fileSize,
-        description: attachment.description,
-      }
-    }),
-  )
-  const download = async (item: ActivityAttachment) => {
-    const original = source.get(String(item.id))
-    if (!original) return
+  const download = async (attachment: ProblemContent['attachments'][number]) => {
     try {
-      const fileId = original.attachment.fileUrl.match(/^\/api\/files\/([^/]+)\/download$/)?.[1]
+      const fileId = attachment.fileUrl.match(/^\/api\/files\/([^/]+)\/download$/)?.[1]
       if (fileId) {
         const result = await downloadTrainingProblemFile(String(sessionId), fileId, {
-          stageId,
-          groupId,
-          sessionProblemId: original.content.sessionProblemId,
+          stageId: content.stageId,
+          groupId: content.groupId,
+          sessionProblemId: content.sessionProblemId,
         })
-        saveBlobDownload(result.blob, original.attachment.fileName)
+        saveBlobDownload(result.blob, attachment.fileName)
       } else {
-        window.open(externalFileUrl(original.attachment.fileUrl), '_blank', 'noopener,noreferrer')
+        window.open(scopedFileUrl(sessionId, content, attachment.fileUrl), '_blank', 'noopener,noreferrer')
       }
     } catch (reason) {
-      toast.error(publicErrorMessage(reason, '附件下载失败'))
+      toast.error(publicErrorMessage(reason, '配套文件下载失败'))
     }
   }
-  return <ActivityAttachmentPanel attachments={attachments} onDownload={item => void download(item)} />
+  return <ActivityProblemFiles files={content.attachments} onDownload={item => void download(item)} />
 }

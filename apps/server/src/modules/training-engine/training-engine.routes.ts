@@ -12,6 +12,7 @@ import { SubmissionContracts, TrainingContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import { resolveTrainingEventStreamOrganizationId } from './training-engine.event-stream'
 import { trainingMetrics } from './training-metrics'
+import { trainingMaterialRouter } from './training-material.routes'
 import {
   getSubmissionDetail,
   SubmissionQueryError,
@@ -48,6 +49,7 @@ import {
 } from './training-engine.service'
 
 export const trainingEngineRouter = Router()
+trainingEngineRouter.use(trainingMaterialRouter)
 
 function sendError(error: unknown, res: Response) {
   if (sendContractError(error, res)) return

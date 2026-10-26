@@ -15,6 +15,8 @@ source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma 
 
 ## 产品与领域边界
 
+比赛资料与训练资料分别由所属活动领域鉴权，使用独立数字资源引用私有 File；通用文件读取同样校验活动开放时间、有效参与关系和撤下状态。题目配套文件不与整场资料混排：比赛实时读取题库文件，训练沿用已授权阶段、分组中的文件快照。这一拆分不进入 Judge 任务或成绩计算。
+
 OI Manager 是面向 OI 教学与竞赛训练的一体化管理与评测平台，保持“模块化单体 Server + 独立 Judge Runtime”：
 
 ```text

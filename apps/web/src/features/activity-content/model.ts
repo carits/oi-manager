@@ -5,7 +5,7 @@ export const ACTIVITY_CONTENT_TABS: ReadonlyArray<{ value: ActivityContentTab; l
   { value: 'problems', label: '题目' },
   { value: 'submissions', label: '提交记录' },
   { value: 'solutions', label: '题解' },
-  { value: 'attachments', label: '附件' },
+  { value: 'attachments', label: '比赛资料' },
   { value: 'ranking', label: '排名' },
 ]
 

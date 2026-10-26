@@ -18,7 +18,7 @@ export type AccessLevel = 'public' | 'private' | 'protected'
 export type FileCategory = 'pdf' | 'attachment' | 'avatar' | 'image' | 'testdata'
 
 // 业务归属类型
-export type OwnerType = 'problem' | 'contest' | 'user' | 'team' | 'attachment' | 'organization_branding_draft' | 'organization'
+export type OwnerType = 'problem' | 'contest' | 'user' | 'team' | 'attachment' | 'organization_branding_draft' | 'organization' | 'contest_material' | 'training_material'
 
 // 目录配置
 export const STORAGE_DIRS = {

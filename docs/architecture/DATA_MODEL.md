@@ -7,6 +7,10 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## 比赛与训练资料
+
+`ContestMaterial`、`TrainingSessionMaterial` 分别关联所属比赛/训练和独占 File，使用数字主键、requestKey 唯一约束以及撤下时间。比赛资料可保留 legacyResourceId 唯一映射，升级不删除原 ContestResource。资料使用私有文件，活动归属、操作者和审计由服务端写入；撤下不物理删除文件。正式迁移 `20261027090000_activity_materials` 对未绑定题目的普通比赛资源校验文件、上传账号、唯一归属和私有存储，任何无法映射的记录都中止整笔事务。训练内容快照、提交、评测和排名不改写。
+
 ## 比赛题目输入输出配置
 
 `ContestProblem.submissionIo` 是可空 JSON，仅保存比赛管理者设置的 `inputFilename / outputFilename`。正式迁移 `20261026210000_contest_problem_submission_io` 只追加该列，不回填旧比赛、不修改历史提交和评测。仅 OI 比赛的新提交使用该配置；普通练习、训练、作业及非 OI 比赛的新提交固定标准输入输出。原有 Submission 和 JudgeRun 的文件名及 IO 版本继续保留，重试和重评沿用原快照。旧比赛空值只有在原槽位摘要仍完全匹配时才可解析默认值，不能用当前题库猜测。管理权限、赛前锁定与描述展示规则见[比赛领域](modules/CONTESTS.md)。

@@ -10,6 +10,7 @@ import type { ResourceState } from '@/lib/resource'
 import type { ContestInfo, ContestProblem, ProblemDetail } from '../../model/types'
 import { contestProblemTitle } from '../problem-label'
 import { ContestHackSyncAction } from './ContestHackSyncAction'
+import { ContestProblemFiles } from './ContestProblemFiles'
 import { ActivityProblemReader, type ActivityMetadataItem } from '@/features/activity-content'
 
 const STATEMENT_LANGUAGE_LABELS: Record<string, string> = {
@@ -56,7 +57,7 @@ interface ContestProblemDetailProps {
   onManageContentClick: () => void
   onConfigureIo: () => void
   onEditStatement: (statement: ProblemDetail['statements'][number]) => void
-  onGoToAttachments: () => void
+  scopeKey?: string
   saveNoteNow: () => Promise<void>
   saveRecordNow: () => Promise<void>
 }
@@ -91,7 +92,7 @@ export function ContestProblemDetail({
   onManageContentClick,
   onConfigureIo,
   onEditStatement,
-  onGoToAttachments,
+  scopeKey = '',
   saveNoteNow,
   saveRecordNow,
 }: ContestProblemDetailProps) {
@@ -292,14 +293,7 @@ B 题：...
           {contest.type === 'contest' ? '比赛未开始' : '训练未开始'}
         </div>
       )}
-      {(selectedProblem?.attachmentCount ?? 0) > 0 && (trainingStatus !== 'upcoming' || contest.isAdmin) && (
-        <Button variant="ghost"
-          onClick={onGoToAttachments}
-          className={unifiedStyles.u30}
-        >
-          题目资料 ({selectedProblem?.attachmentCount ?? 0})
-        </Button>
-      )}
+
     </div>
   )
 
@@ -364,6 +358,9 @@ B 题：...
         onClick={() => setEditModeActive(true)}
       >比赛记录</Button>}
       {renderActionButtons()}
+      {selectedProblemId && (trainingStatus !== 'upcoming' || contest.isAdmin) && <ContestProblemFiles
+        contestId={String(contest.id)} problemId={selectedProblemId} scopeKey={scopeKey}
+      />}
     </>}
   />
 

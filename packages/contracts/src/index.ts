@@ -1,5 +1,6 @@
 export * from './problem-difficulty'
 export * from './auth'
+export * from './activity-materials'
 export * from './ai-governance'
 export * from './assignment'
 export * from './blog'

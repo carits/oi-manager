@@ -23,6 +23,10 @@ source_of_truth: storage config, BlobStore implementations, TestSet slot service
 
 # 文件存储
 
+## 活动资料文件
+
+比赛与训练资料使用专属业务上传接口，File.ownerType 为 contest_material / training_material，ownerId 由当前比赛/训练确定，isPublic 固定为 false。普通通用上传不接受这两种归属，客户端不能绑定任意已有 File。单文件沿用 attachment 的 50 MB、MIME/扩展名及真实内容校验，临时上传在失败或幂等重试后清理。撤下只改变资料状态，保留物理文件和审计；通用下载、元信息和匿名 public 也须阻断赛前、撤下与撤权访问，不因错误公开标志放行。具体参与资格见比赛/训练领域文档。
+
 ## 根目录
 
 `STORAGE_ROOT` 决定所有运行时文件位置；未设置时默认为 Server 的 `uploads` 目录。

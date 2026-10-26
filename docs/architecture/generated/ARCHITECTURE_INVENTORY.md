@@ -13,10 +13,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 221 |
+| Prisma 模型 | 223 |
 | Prisma 枚举 | 82 |
 | Legacy route adapters | 19 |
-| Module route adapters | 59 |
+| Module route adapters | 61 |
 | systemd 单元 | 8 |
 | Referenced environment keys | 575 |
 
@@ -55,6 +55,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/contest/contest.content.routes.ts`
 - `apps/server/src/modules/contest/contest.crud.routes.ts`
 - `apps/server/src/modules/contest/contest.hack-sync.routes.ts`
+- `apps/server/src/modules/contest/contest.material.routes.ts`
 - `apps/server/src/modules/contest/contest.misc.routes.ts`
 - `apps/server/src/modules/contest/contest.notes.routes.ts`
 - `apps/server/src/modules/contest/contest.problems.routes.ts`
@@ -105,6 +106,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/team/team.routes.ts`
 - `apps/server/src/modules/telemetry/telemetry.routes.ts`
 - `apps/server/src/modules/training-engine/training-engine.routes.ts`
+- `apps/server/src/modules/training-engine/training-material.routes.ts`
 
 ## Prisma 模型
 
@@ -158,6 +160,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ChatUserEvent`
 - `Contest`
 - `ContestInvitation`
+- `ContestMaterial`
 - `ContestParticipant`
 - `ContestProblem`
 - `ContestProblemScore`
@@ -311,6 +314,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TrainingSessionEvent`
 - `TrainingSessionGroup`
 - `TrainingSessionGroupChange`
+- `TrainingSessionMaterial`
 - `TrainingSessionOverlay`
 - `TrainingSessionParticipant`
 - `TrainingSessionProblem`

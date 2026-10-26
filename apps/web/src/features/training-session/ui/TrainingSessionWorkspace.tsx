@@ -18,6 +18,7 @@ import { SubmissionCodeEditor, SubmissionDetailModal } from '@/features/submissi
 import { useAuth } from '@/features/auth'
 import {
   ActivityContentTabs,
+  ActivityMaterialsPanel,
   type ActivityContentTab,
 } from '@/features/activity-content'
 import {
@@ -49,7 +50,6 @@ import {
 import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
 import {
-  TrainingAttachmentPanel,
   TrainingProblemPanel,
   TrainingSolutionPanel,
 } from './TrainingActivityContent'
@@ -845,6 +845,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     <div className={classroomStyles.classroomTabs}>
       <ActivityContentTabs
         label="训练内容"
+        materialsLabel="训练资料"
         problemListVisible
         value={classroomTab}
         onChange={tab => {
@@ -855,6 +856,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     </div>
 
     </>}
+
+    {classroomTab === 'attachments' && <ActivityMaterialsPanel kind="training" id={sessionId}
+      scopeKey={`${sessionKey}:${pathname}`}
+      refreshKey={String(data.session.statusRevision)} />}
 
     {displayedStage && displayedGroup ? <>
       {classroomTab === 'problemList' && <TrainingProblemList
@@ -876,6 +881,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         }}
       />}
       {classroomTab === 'problems' && <TrainingProblemPanel
+        key={`${sessionKey}:${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
@@ -931,12 +937,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       />}
 
       {classroomTab === 'solutions' && <TrainingSolutionPanel
-        sessionId={sessionId}
-        stageId={displayedStage.id}
-        groupId={displayedGroup.id}
-      />}
-
-      {classroomTab === 'attachments' && <TrainingAttachmentPanel
+        key={`${sessionKey}:${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
         groupId={displayedGroup.id}
@@ -967,7 +968,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           navigateActivity({ tab: 'problems', problem: problem.sessionProblemId })
         }}
       /> : <p className={styles.muted}>{rankingError || '当前阶段没有组内排名。'}</p>)}
-    </> : data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
+    </> : classroomTab !== 'attachments' && data.manager ? <p className={styles.muted}>当前没有可查看的阶段。</p> : null}
 
     <FormDialog
       isOpen={stageOpen}

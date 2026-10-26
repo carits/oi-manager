@@ -6,6 +6,7 @@ import { contestNotesRouter } from './contest.notes.routes'
 import { contestSubmissionsRouter } from './contest.submissions.routes'
 import { contestRankingRouter } from './contest.ranking.routes'
 import { contestMiscRouter } from './contest.misc.routes'
+import { contestMaterialRouter } from './contest.material.routes'
 import { contestRecordRouter } from './contest.record.routes'
 import { contestContentRouter } from './contest.content.routes'
 import { contestStatementManagementRouter } from './contest.statement-management.routes'
@@ -58,3 +59,4 @@ contestRouter.use(contestRecordRouter)
 contestRouter.use(contestSubmissionsRouter)
 contestRouter.use(contestRankingRouter)
 contestRouter.use(contestMiscRouter)
+contestRouter.use(contestMaterialRouter)

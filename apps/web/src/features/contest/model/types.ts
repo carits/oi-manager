@@ -110,9 +110,10 @@ export interface SubmissionRow {
 }
 
 export interface Attachment {
-  id: string
+  id: string | number
   fileName: string
   fileSize: number
+  description?: string | null
   fileUrl: string
   uploadedBy: string
   uploadedAt: string
