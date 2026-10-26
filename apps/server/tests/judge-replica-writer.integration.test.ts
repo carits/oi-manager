@@ -1,10 +1,10 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
-import { beforeAll, beforeEach, afterEach, afterAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { JUDGE_CAPABILITIES } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
+import { assertConnectedTestIdentity, isolatedTestTarget } from './helpers/test-database-safety'
 import {
   acquireTestSetReader, releaseTestSetReader, ingestTestdataObject, replaceTestSetSlot,
   processTestSetWriters, TestSetSlotBusyError, type TestSetSlotSpec,
@@ -15,25 +15,18 @@ import {
 } from '../src/modules/judge/application/judge-data-replica.service'
 import { createQueuedSubmissionWithRun, claimNextQueuedSubmission } from '../src/modules/judge/application/judge-run.service'
 
-const databaseName = 'oi_replica_v2_tests_20261008'
 const migrationName = '20261008183000_judge_dataset_replicas'
-const rehearsalHistorySha256 = '3bbdf1b6f14e5f7f3444f02f30ef26978c21134ea094360ad78199b8e6d2b37e'
-const testdataRoot = process.env.REPLICA_WRITER_TEST_ROOT || ''
-const url = new URL(process.env.DATABASE_URL || 'postgresql://invalid')
-if (url.pathname !== '/' + databaseName || url.searchParams.get('schema') !== 'e2e' ||
-    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-    path.dirname(testdataRoot) !== os.tmpdir() || !path.basename(testdataRoot).startsWith('oi-replica-v2-writer-') ||
-    process.env.TESTDATA_DIR !== testdataRoot) {
-  throw new Error('必须使用独立 vitest.replica-writer.integration.config.ts 和显式隔离测试库')
-}
-let tables = ''
-let migrationsVerified = false
+const target = isolatedTestTarget(process.env, path.resolve(__dirname, '..'))
+const testdataRoot = target.storage.TESTDATA_DIR
 const sessions: Array<{ judgeId: string; connectionId: string }> = []
-
 async function assertIsolation() {
-  const [scope] = await prisma.$queryRawUnsafe<Array<{ database: string; schema: string }>>(
-    'SELECT current_database() AS database, current_schema() AS schema')
-  if (scope.database !== databaseName || scope.schema !== 'e2e') throw new Error('数据库作用域错误，禁止清理或写入')
+  const [scope] = await prisma.$queryRaw<Array<{ database: string; account: string; schema: string }>>`SELECT current_database() AS database, current_user AS account, current_schema() AS schema`
+  assertConnectedTestIdentity(target.identity, scope)
+  if (process.env.DATABASE_URL !== target.url || process.env.TESTDATA_DIR !== testdataRoot)
+    throw new Error('副本专项连接或目录与隔离目标不一致')
+  await fs.mkdir(testdataRoot, { recursive: true })
+  if (await fs.realpath(testdataRoot) !== testdataRoot || (await fs.lstat(testdataRoot)).isSymbolicLink())
+    throw new Error('副本专项隔离目录身份不匹配')
 }
 beforeAll(async () => {
   await assertIsolation()
@@ -53,42 +46,28 @@ beforeAll(async () => {
   expect(sha256(snapshot)).toBe(manifest.snapshotSha256)
   expect(manifest.migrations).toHaveLength(manifest.migrationCount)
   const applied = new Map(migrations.filter(row => row.finished_at && !row.rolled_back_at).map(row => [row.migration_name, row]))
-  // 可信演练快照保留生产既有 checksum，不重写为当前仓库历史文件的 checksum。
-  const history = migrations.map(row => [row.migration_name, row.checksum, !!row.finished_at, !!row.rolled_back_at])
-    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-  expect(sha256(JSON.stringify(history))).toBe(rehearsalHistorySha256)
+  // 对照当前正式 baseline 与后续迁移逐项核对，不固定旧演练库的总摘要，也不改写迁移记录。
   expect(migrations.filter(row => row.finished_at && !row.rolled_back_at)).toHaveLength(applied.size)
-  for (const baseline of manifest.migrations) expect(applied.has(baseline.name)).toBe(true)
+  for (const baseline of manifest.migrations) expect(applied.get(baseline.name)?.checksum).toBe(baseline.checksum)
+  const baselineChecksums = new Map(manifest.migrations.map(row => [row.name, row.checksum]))
   const directories = await fs.readdir(path.join(prismaRoot, 'migrations'), { withFileTypes: true })
   let repositoryMigrationCount = 0
   for (const directory of directories.filter(entry => entry.isDirectory())) {
     const sql = await fs.readFile(path.join(prismaRoot, 'migrations', directory.name, 'migration.sql'), 'utf8')
     expect(applied.has(directory.name)).toBe(true)
     expect(applied.get(directory.name)?.checksum).toMatch(/^[a-f0-9]{64}$/)
-    if (directory.name === migrationName) expect(applied.get(directory.name)?.checksum).toBe(sha256(sql))
+    expect(applied.get(directory.name)?.checksum).toBe(baselineChecksums.get(directory.name) ?? sha256(sql))
     repositoryMigrationCount += 1
   }
   expect(applied.size).toBe(repositoryMigrationCount)
-  const names = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
-    "SELECT tablename FROM pg_tables WHERE schemaname = 'e2e' AND tablename <> '_prisma_migrations' ORDER BY tablename")
-  tables = names.map(row => '"e2e"."' + row.tablename.replaceAll('"', '""') + '"').join(', ')
-  if (!tables) throw new Error('测试 schema 为空，禁止把未执行迁移视为测试通过')
-  migrationsVerified = true
 })
 beforeEach(async () => {
-  if (!migrationsVerified) throw new Error('测试迁移未验证')
   await assertIsolation()
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE ' + tables + ' RESTART IDENTITY CASCADE')
   process.env.JUDGE_DATA_MODE = 'replicated'
+  process.env.JUDGE_HOME_MODE = 'observe'
 })
 afterEach(async () => {
-  if (!migrationsVerified) return
   for (const session of sessions.splice(0)) await disconnectReplicaNode(session.judgeId, session.connectionId)
-})
-afterAll(async () => {
-  await prisma.$disconnect()
-  // 只删除本套件新建的临时数据，不删除数据库或演练备份。
-  await fs.rm(testdataRoot, { recursive: true, force: true })
 })
 
 async function register(judgeId = 'writer-node-' + crypto.randomUUID()) {
@@ -102,11 +81,11 @@ async function register(judgeId = 'writer-node-' + crypto.randomUUID()) {
   return { judgeId, connectionId, messages }
 }
 async function fixture() {
-  const userId = crypto.randomUUID(), problemId = crypto.randomUUID()
-  await prisma.user.create({ data: { id: userId, username: 'replica-' + userId, passwordHash: 'fixture', role: 'user', status: 'active' } })
+  const user = await prisma.user.create({ data: { username: 'replica-' + crypto.randomUUID(), passwordHash: 'fixture', role: 'user', status: 'active' } })
+  const userId = user.id, problemId = crypto.randomInt(10_000_000, 2_000_000_000)
   const config = 'mode: acm\nchecker_type: default\n'
   await prisma.problem.create({ data: {
-    id: problemId, platform: 'carits', problemId, title: '副本 Writer 隔离夹具',
+    id: problemId, platform: 'carits', problemId: String(problemId), title: '副本 Writer 隔离夹具',
     ownerId: userId, ownerType: 'user', visibility: 'private', status: 'published', judgeConfig: config,
   } })
   const input = await ingestTestdataObject(problemId, Buffer.from('1 2\n'))
@@ -129,14 +108,14 @@ async function fixture() {
     problemId, slot: 'STABLE', source: 'admin_edit', sourceId: crypto.randomUUID(),
     baseConfigText: oldSlot.judgeConfig, spec: nextSpec, expectedFencingToken: oldSlot.fencingToken,
   })
-  return { userId, problemId, node, oldSlot, slot, reader, start, directory: path.join(testdataRoot, problemId, oldSlot.materializedPath) }
+  return { userId, problemId, node, oldSlot, slot, reader, start, directory: path.join(testdataRoot, String(problemId), oldSlot.materializedPath) }
 }
 async function planned(writerId: string, judgeId: string) {
   return prisma.problemTestSetReplica.findFirstOrThrow({ where: { writerId, judgeId } })
 }
 async function reportReady(node: Awaited<ReturnType<typeof register>>, replica: Awaited<ReturnType<typeof planned>>) {
   return acceptReplicaStatus(node.judgeId, node.connectionId, {
-    replicaId: replica.id, problemId: replica.problemId, slot: replica.slot, manifestHash: replica.manifestHash,
+    replicaId: replica.id, problemId: String(replica.problemId), slot: replica.slot, manifestHash: replica.manifestHash,
     status: 'ready', transferredBytes: 0, verifiedObjectCount: replica.expectedObjectCount,
   })
 }
@@ -177,7 +156,7 @@ describe('真实隔离 PostgreSQL 的副本 Writer 与任务领取', () => {
     const final = await f.slot()
     expect(final).toMatchObject({ writerGateClosed: false, activeReaderCount: 0, fencingToken: f.oldSlot.fencingToken + 1, datasetManifestHash: writer.datasetManifestHash })
     expect((await writerState(writer.id)).status).toBe('SUCCEEDED')
-    expect(await fs.readFile(path.join(testdataRoot, f.problemId, final.materializedPath, '1.out'), 'utf8')).toBe('4\n')
+    expect(await fs.readFile(path.join(testdataRoot, String(f.problemId), final.materializedPath, '1.out'), 'utf8')).toBe('4\n')
     const current = await f.reader()
     expect(current.slot.datasetManifestHash).toBe(writer.datasetManifestHash)
     await releaseTestSetReader(current.reader.id)
@@ -200,7 +179,7 @@ describe('真实隔离 PostgreSQL 的副本 Writer 与任务领取', () => {
   it('非 READY、过期心跳和错误节点不 claim；READY claim 复用原 attempt', async () => {
     const f = await fixture()
     const submission = await createQueuedSubmissionWithRun({
-      userId: f.userId, oj: 'carits', problemId: f.problemId, problemInternalId: f.problemId,
+      userId: f.userId, oj: 'carits', problemId: String(f.problemId), problemInternalId: String(f.problemId),
       language: 'cpp17', code: 'int main(){}', codeLength: 12, submitMethod: 'local', submitScope: 'problem',
     })
     const run = await prisma.judgeRun.findUniqueOrThrow({ where: { id: submission.currentJudgeRunId! } })
@@ -235,13 +214,13 @@ describe('真实隔离 PostgreSQL 的副本 Writer 与任务领取', () => {
     const f = await fixture(), writer = await f.start(), replica = await planned(writer.id, f.node.judgeId), other = await register()
     await expect(register(f.node.judgeId)).rejects.toThrow('JUDGE_ID_ALREADY_CONNECTED')
     await expect(acceptReplicaStatus(other.judgeId, other.connectionId, {
-      replicaId: replica.id, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount,
+      replicaId: replica.id, problemId: String(replica.problemId), slot: replica.slot, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount,
     })).rejects.toThrow('REPLICA_NOT_OWNED')
     await expect(acceptReplicaStatus(f.node.judgeId, 'wrong-session', {
-      replicaId: replica.id, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount,
+      replicaId: replica.id, problemId: String(replica.problemId), slot: replica.slot, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount,
     })).rejects.toThrow('REPLICA_SESSION_STALE')
     await expect(acceptReplicaStatus(f.node.judgeId, f.node.connectionId, {
-      replicaId: replica.id, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount - 1,
+      replicaId: replica.id, problemId: String(replica.problemId), slot: replica.slot, manifestHash: replica.manifestHash, status: 'ready', verifiedObjectCount: replica.expectedObjectCount - 1,
     })).rejects.toThrow('REPLICA_READY_INCOMPLETE')
     expect((await replicaState(replica.id)).status).toBe('PLANNED')
   })
@@ -252,7 +231,7 @@ describe('真实隔离 PostgreSQL 的副本 Writer 与任务领取', () => {
     const current = await register(f.node.judgeId)
     await expect(reportReady(f.node, replica)).rejects.toThrow('REPLICA_SESSION_STALE')
     await reconcileReplicaInventory(current.judgeId, current.connectionId, { complete: true, replicas: [{
-      replicaId: replica.id, problemId: f.problemId, slot: 'STABLE', manifestHash: replica.manifestHash,
+      replicaId: replica.id, problemId: String(f.problemId), slot: 'STABLE', manifestHash: replica.manifestHash,
       status: 'ready', verifiedObjectCount: replica.expectedObjectCount, transferredBytes: 0,
     }] })
     expect((await replicaState(replica.id)).status).toBe('READY')

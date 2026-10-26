@@ -199,3 +199,9 @@ Web 的 `contribution-contract.test.ts` 使用同源运行时契约验证数字�
 `problem-candidate-api.test.ts` 用当前数字程序、版本和任务夹具及完整测试文件验证直接数据、生成器清单、重复任务、活动版本和管理入口边界。组织归因通过受权 Grant API 建立，不恢复客户端自选归因；非成员组织授权拒绝、覆盖冻结归因返回冲突且不留任务，无授权的公开贡献不得采信伪造组织。已可见题目的非管理者访问管理池返回 403 且无池数据，不要求用 404 代替现行权限错误。
 
 上述数据库与文件回归不能代替实际 C++ 编译、Judge 沙箱或生产验收。`validator-spec.test.ts` 保留真实编译断言；执行环境缺少 `testlib.h` 时应如实记录未进入编译，不创建伪造头文件或跳过断言以取得通过。
+
+## 副本与 Writer 崩溃集成入口
+
+`judge-replica-writer.integration.test.ts` 与 `judge-writer-pg-crash.integration.test.ts` 使用通用双重身份守卫和统一清理入口，文件位于工作树按测试库/schema 隔离的目录；不复用退役专用库，不在用例中另建 TRUNCATE，也不递归删除统一根目录。专项副本配置 `vitest.replica-writer.integration.config.ts` 复用默认 setup，仍必须同时声明显式连接和独立身份。迁移校验按冻结 Baseline 与后续正式 SQL 逐项核对，不更新历史校验和或固定为旧演练库的总摘要。
+
+Writer 崩溃子进程同样在连接前与连接后核对目标、实际账号和 schema，检查测试目录真实路径及符号链接，Linux 限制保留。六个 SIGKILL 时点、真实事务/rename/flock、并发恢复器、活租约、掉线补偿与未知 APPLYING 的原断言全部保留。副本报告携带完整题目与槽上下文，避免在归属校验提前失败冒充就绪完整性检查；错误节点、过期心跳、会话和原 attempt 不重复断言不得删除。这类本机控制面与恢复测试不能冒充跨机传输、真实沙箱或生产严格准入验收。

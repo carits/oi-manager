@@ -1,41 +1,29 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { JudgeDatasetManifest } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../src/prisma'
+import { assertConnectedTestIdentity, isolatedTestTarget } from './helpers/test-database-safety'
 import {
   acquireTestSetReader, releaseTestSetReaderTx, ingestTestdataObject, replaceTestSetSlot,
   processTestSetWriters, recoverInterruptedTestSetWriters, type TestSetSlotSpec,
 } from '../src/modules/problem/problem.testset-slot.service'
 
-const databaseName = 'oi_manager_single_home_v3_test_20261008'
-const root = process.env.WRITER_CRASH_TEST_ROOT || ''
-const url = new URL(process.env.TEST_DATABASE_URL || 'postgresql://invalid')
-if (!['postgresql:', 'postgres:'].includes(url.protocol)
-  || !['127.0.0.1', 'localhost'].includes(url.hostname) || url.pathname !== '/' + databaseName
-  || url.searchParams.get('schema') !== 'e2e' || process.env.DATABASE_URL !== url.toString()
-  || path.dirname(root) !== os.tmpdir() || !path.basename(root).startsWith('oi-v3-writer-crash-')
-  || process.env.TESTDATA_DIR !== root || process.platform !== 'linux') {
-  throw new Error('必须显式使用指定隔离PG/e2e和新建Linux临时目录')
-}
 const serverRoot = path.resolve(__dirname, '..')
-let tables = ''
+const target = isolatedTestTarget(process.env, serverRoot)
+const root = target.storage.TESTDATA_DIR
+if (process.env.DATABASE_URL !== target.url || process.env.TESTDATA_DIR !== root || process.platform !== 'linux') {
+  throw new Error('必须使用受保护的隔离数据库与 Linux 测试文件目录')
+}
 const workers = new Set<Worker>()
 async function assertIsolation() {
-  const [scope] = await prisma.$queryRawUnsafe<Array<{ database: string; schema: string }>>(
-    'SELECT current_database() AS database, current_schema() AS schema')
-  if (scope.database !== databaseName || scope.schema !== 'e2e') throw new Error('禁止写入非指定隔离库')
-  if (await fs.realpath(root) !== root || !(await fs.lstat(root)).isDirectory())
+  const [scope] = await prisma.$queryRaw<Array<{ database: string; account: string; schema: string }>>`SELECT current_database() AS database, current_user AS account, current_schema() AS schema`
+  assertConnectedTestIdentity(target.identity, scope)
+  await fs.mkdir(root, { recursive: true })
+  if (await fs.realpath(root) !== root || (await fs.lstat(root)).isSymbolicLink())
     throw new Error('隔离目录身份不匹配')
-}
-async function clearFixtures() {
-  await assertIsolation()
-  if (!tables) throw new Error('禁止清理未核验schema')
-  // 整个指定隔离schema串行占用；保留迁移表，不禁用生产约束或伪造预留结算。
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE ' + tables + ' RESTART IDENTITY CASCADE')
 }
 beforeAll(async () => {
   await assertIsolation()
@@ -54,26 +42,14 @@ beforeAll(async () => {
     const sql = await fs.readFile(path.join(serverRoot, 'prisma/migrations', name, 'migration.sql'))
     expect(row!.checksum).toBe(crypto.createHash('sha256').update(sql).digest('hex'))
   }
-  const names = await prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
-    "SELECT tablename FROM pg_tables WHERE schemaname = 'e2e' AND tablename <> '_prisma_migrations'")
-  tables = names.map(row => '"e2e"."' + row.tablename.replaceAll('"', '""') + '"').join(', ')
-  if (!tables) throw new Error('隔离迁移schema为空')
 })
 beforeEach(async () => {
-  await clearFixtures()
+  await assertIsolation()
   process.env.JUDGE_DATA_MODE = 'legacy_local'
   process.env.JUDGE_HOME_MODE = 'observe'
 })
 afterEach(async () => {
   for (const worker of [...workers]) await worker.kill()
-})
-afterAll(async () => {
-  try { if (tables) await clearFixtures() }
-  finally {
-    await prisma.$disconnect()
-    // 失败现场保留到日志核查；不自动回收目录，调用者核验后仅清理本轮临时目录。
-    console.info('[writer-pg] isolated-root=' + root)
-  }
 })
 
 type CrashPoint = 'before-marker' | 'after-marker' | 'after-backup' | 'after-install' | 'before-commit' | 'after-commit'
@@ -87,6 +63,10 @@ type Worker = {
 const workerSource = String.raw`
 const fs = require('node:fs');
 const path = require('node:path');
+const { isolatedTestTarget, assertConnectedTestIdentity } = require('./tests/helpers/test-database-safety.ts');
+const target = isolatedTestTarget(process.env, process.cwd());
+if (process.env.DATABASE_URL !== target.url || process.env.TESTDATA_DIR !== target.storage.TESTDATA_DIR)
+  throw new Error('子进程连接或目录与隔离目标不一致');
 const { prisma } = require('./src/prisma.ts');
 const service = require('./src/modules/problem/problem.testset-slot.service.ts');
 const spec = JSON.parse(process.env.WRITER_CRASH_OPERATION);
@@ -95,16 +75,10 @@ async function checkpoint(stage) {
   await new Promise(resolve => process.once('message', resolve));
 }
 (async () => {
-  const url = new URL(process.env.DATABASE_URL);
-  if (url.pathname !== '/oi_manager_single_home_v3_test_20261008'
-    || url.searchParams.get('schema') !== 'e2e' || !['127.0.0.1', 'localhost'].includes(url.hostname))
-    throw new Error('子进程隔离库错误');
-  const [scope] = await prisma.$queryRawUnsafe('SELECT current_database() AS database, current_schema() AS schema');
-  if (scope.database !== 'oi_manager_single_home_v3_test_20261008' || scope.schema !== 'e2e')
-    throw new Error('子进程真实DB作用域错误');
-  const root = process.env.WRITER_CRASH_TEST_ROOT;
-  if (fs.realpathSync(root) !== root || path.dirname(root) !== require('node:os').tmpdir()
-    || !path.basename(root).startsWith('oi-v3-writer-crash-') || process.env.TESTDATA_DIR !== root)
+  const [scope] = await prisma.$queryRawUnsafe('SELECT current_database() AS database, current_user AS account, current_schema() AS schema');
+  assertConnectedTestIdentity(target.identity, scope);
+  const root = target.storage.TESTDATA_DIR;
+  if (fs.realpathSync(root) !== root || fs.lstatSync(root).isSymbolicLink())
     throw new Error('子进程隔离目录错误');
   if (spec.mode === 'recover') {
     const result = await service.recoverInterruptedTestSetWriters();
@@ -156,7 +130,7 @@ async function checkpoint(stage) {
 });
 `
 
-function worker(spec: { mode: 'apply'; problemId: string; writerId: string; point: CrashPoint } | { mode: 'recover' }): Worker {
+function worker(spec: { mode: 'apply'; problemId: number; writerId: string; point: CrashPoint } | { mode: 'recover' }): Worker {
   const child = spawn(process.execPath, ['--import', 'tsx', '-e', workerSource], {
     cwd: serverRoot, shell: false, env: { ...process.env, WRITER_CRASH_OPERATION: JSON.stringify(spec) },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -213,11 +187,11 @@ async function recoverInProcess() {
 }
 const writerState = (id: string) => prisma.problemTestSetWriter.findUniqueOrThrow({ where: { id } })
 async function fixture() {
-  const userId = crypto.randomUUID(), problemId = crypto.randomUUID()
-  await prisma.user.create({ data: { id: userId, username: 'crash-' + userId, passwordHash: 'test-only', role: 'user', status: 'active' } })
+  const user = await prisma.user.create({ data: { username: 'crash-' + crypto.randomUUID(), passwordHash: 'test-only', role: 'user', status: 'active' } })
+  const userId = user.id, problemId = crypto.randomInt(10_000_000, 2_000_000_000)
   const config = 'mode: acm\nchecker_type: default\n'
   await prisma.problem.create({ data: {
-    id: problemId, platform: 'carits', problemId, title: 'Writer真实PG崩溃隔离夹具',
+    id: problemId, platform: 'carits', problemId: String(problemId), title: 'Writer真实PG崩溃隔离夹具',
     ownerId: userId, ownerType: 'user', visibility: 'private', status: 'published', judgeConfig: config,
   } })
   const input = await ingestTestdataObject(problemId, Buffer.from('1 2\n'))
@@ -243,8 +217,8 @@ async function fixture() {
   return {
     problemId, id: pending.id, oldSlot, oldProblem, slot, pending,
     dataset: pending.datasetManifest as unknown as JudgeDatasetManifest,
-    final: path.join(root, problemId, oldSlot.materializedPath),
-    staging: path.join(root, problemId, pending.stagingPath!),
+    final: path.join(root, String(problemId), oldSlot.materializedPath),
+    staging: path.join(root, String(problemId), pending.stagingPath!),
   }
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>
