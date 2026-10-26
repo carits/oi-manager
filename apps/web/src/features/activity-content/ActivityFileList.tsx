@@ -36,7 +36,7 @@ export function ActivityFileList<T extends ActivityFile>({
         {file.uploadedAt && <time dateTime={file.uploadedAt}>{new Date(file.uploadedAt).toLocaleString('zh-CN')}</time>}
       </div>
       <div className={styles.fileActions}>
-        <Button size="sm" variant="ghost" aria-label={`下载 ${file.fileName}`} title={`下载 ${file.fileName}`} icon={<Download size={16} />} onClick={() => onDownload(file)} />
+        <Button size="sm" variant="ghost" iconOnly aria-label={`下载 ${file.fileName}`} title={`下载 ${file.fileName}`} icon={<Download size={16} />} onClick={() => onDownload(file)} />
         {actions?.(file)}
       </div>
     </li>)}

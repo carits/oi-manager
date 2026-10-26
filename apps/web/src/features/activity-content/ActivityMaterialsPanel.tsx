@@ -145,10 +145,10 @@ function MaterialsPanel({ kind, id, refreshKey }: Props) {
     </div>}
     {operationError && !editor && !withdrawItem && <p role="alert" className={styles.error}>{operationError}</p>}
     {items.length ? <ActivityFileList files={items} onDownload={item => void download(item)} actions={data.canManage ? item => <>
-      <Button size="sm" variant="ghost" icon={<Pencil size={16} />} title={`编辑说明 ${item.fileName}`} aria-label={`编辑说明 ${item.fileName}`} onClick={() => {
+      <Button size="sm" variant="ghost" iconOnly icon={<Pencil size={16} />} title={`编辑说明 ${item.fileName}`} aria-label={`编辑说明 ${item.fileName}`} onClick={() => {
         closeEditor(); setDescription(item.description || ''); setEditor({ kind: 'edit', item })
       }} />
-      <Button size="sm" variant="ghost" icon={<Trash2 size={16} />} title={`撤下 ${item.fileName}`} aria-label={`撤下 ${item.fileName}`} onClick={() => { setOperationError(''); setWithdrawItem(item) }} />
+      <Button size="sm" variant="ghost" iconOnly icon={<Trash2 size={16} />} title={`撤下 ${item.fileName}`} aria-label={`撤下 ${item.fileName}`} onClick={() => { setOperationError(''); setWithdrawItem(item) }} />
     </> : undefined} /> : <p className={styles.state}>暂无{label}</p>}
     <FormDialog isOpen={Boolean(editor)} title={editor?.kind === 'edit' ? '编辑资料说明' : '上传资料'} onClose={closeEditor}
       onSubmit={() => void save()} dirty={dirty} loading={busy} submitText={editor?.kind === 'edit' ? '保存' : '上传'} submitDisabled={editor?.kind === 'upload' && !file}>

@@ -21,7 +21,8 @@
 .fileInfo small, .fileInfo time { color: var(--text-secondary); font-size: var(--text-xs); }
 .fileInfo p { margin: 0; font-size: var(--text-sm); white-space: pre-wrap; }
 .fileActions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.fileActions > button { width: 32px; min-width: 32px; height: 32px; padding: 0; }
+.fileActions > button[data-size] { width: 32px; min-width: 32px; height: 32px; padding: 0; }
+.fileActions > button svg { flex-shrink: 0; }
 .problemFiles { min-width: 0; margin-top: var(--space-3); border-top: 1px solid var(--border); }
 .problemFiles h4 { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
 .state { color: var(--text-secondary); text-align: center; padding: var(--space-5); }
