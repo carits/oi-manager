@@ -43,7 +43,10 @@ const ASSIGNMENT_INCLUDE = {
   },
   Recipients: {
     orderBy: { assignedAt: 'asc' as const },
-    include: { User: { select: { id: true, username: true, avatar: true } } },
+    include: {
+      User: { select: { id: true, username: true, avatar: true } },
+      Membership: { select: { organizationId: true, StudentProfile: { select: { name: true, avatar: true } } } },
+    },
   },
 } satisfies Prisma.AssignmentInclude
 
@@ -91,6 +94,16 @@ function assignmentProblemSnapshotSettings(
   return { ...record, titleSnapshot: title, statementsSnapshot: statements, statementCapturedAt: new Date().toISOString() } as Prisma.InputJsonValue
 }
 
+function assignmentRecipientIdentity(recipient: AssignmentShape['Recipients'][number], organizationId: number) {
+  // 组织姓名仅用于本次教学展示，不覆盖平台账号，也不读取其他组织的档案。
+  const profile = recipient.Membership?.organizationId === organizationId ? recipient.Membership.StudentProfile : null
+  return {
+    ...recipient.User,
+    displayName: profile?.name.trim() || recipient.User.username,
+    avatar: profile?.avatar || recipient.User.avatar,
+  }
+}
+
 function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' | number = 'all') {
   const visibleRecipients = recipients === 'all' ? item.Recipients : recipients === 'none' ? [] : item.Recipients.filter(recipient => recipient.userId === recipients)
   return {
@@ -100,7 +113,9 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
       ...readAssignmentProblemSnapshot(settings, problem.Problem.title),
       Problem: publicDifficultyDto(problem.Problem),
     })),
-    Recipients: visibleRecipients,
+    Recipients: visibleRecipients.map(({ Membership: _membership, ...recipient }) => ({
+      ...recipient, User: assignmentRecipientIdentity({ ...recipient, Membership: _membership }, item.organizationId),
+    })),
     editable: item.status === 'DRAFT',
     problemCount: item.Problems.length,
     recipientCount: item.Recipients.filter(recipient => recipient.status !== 'REMOVED').length,
@@ -426,7 +441,7 @@ function summarizeAssignmentProgress(
       const rawScore = grade.rawScore
       const adjustment = adjustmentsByRecipient.get(recipient.id) || 0
       return {
-        id: recipient.id, user: recipient.User, status: recipient.status,
+        id: recipient.id, user: assignmentRecipientIdentity(recipient, assignment.organizationId), status: recipient.status,
         dueAtEffective: recipient.dueAtEffective, closeAtEffective: recipient.closeAtEffective,
         score: Math.max(0, rawScore + adjustment), rawScore, maxScore: grade.maxScore, gradeComponents: grade.components, adjustment,
         completedProblems: items.filter(item => item.learningStatus === 'COMPLETED').length,
@@ -929,7 +944,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
       })
       return { ...recipient, cells }
     })
-    const searched = matrixRows.filter(row => !search || row.user.username.toLocaleLowerCase().includes(search))
+    const searched = matrixRows.filter(row => !search || row.user.username.toLocaleLowerCase().includes(search) || row.user.displayName.toLocaleLowerCase().includes(search))
     const counts = Object.fromEntries(ASSIGNMENT_PROGRESS_STATES.map(state => [state, searched.filter(row => selectedProblems.some(problem => row.cells.find(cell => cell.assignmentProblemId === problem.id)?.states.includes(state))).length]))
     const filtered = requestedStates.length
       ? searched.filter(row => selectedProblems.some(problem => {
@@ -959,7 +974,7 @@ export async function exportAssignmentProgressCsv(userId: number, assignmentId: 
   const rows = [
     ['姓名', '用户名', '状态', '得分', '已完成题目', '待订正题目'],
     ...data.recipients.map(recipient => [
-      recipient.user.username,
+      recipient.user.displayName,
       recipient.user.username,
       recipient.status,
       String(recipient.score),

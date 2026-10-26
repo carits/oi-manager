@@ -30,7 +30,7 @@ export interface AssignmentRecipient {
   status: string
   dueAtEffective: string
   closeAtEffective: string
-  User: { id: string; username: string; avatar?: string | null }
+  User: { id: string; username: string; displayName: string; avatar?: string | null }
 }
 
 export interface Assignment {

@@ -110,6 +110,57 @@ describe('independent assignment domain', () => {
     expect(peerList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(false)
   })
 
+
+  it('uses only the assignment organization name in review, search and CSV without changing the account', async () => {
+    const membership = await prisma.organizationMembership.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId, userId: student.user.id } },
+    })
+    await prisma.organizationStudentProfile.update({
+      where: { membershipId: membership.id }, data: { name: '本组织学员', avatar: '/local-avatar.png' },
+    })
+    const otherMembership = await prisma.organizationMembership.create({ data: {
+      organizationId: outsider.organization!.organizationId, userId: student.user.id,
+      memberRole: 'student', relationType: 'student', status: 'active', joinedAt: new Date(),
+    } })
+    await prisma.organizationStudentProfile.create({ data: { membershipId: otherMembership.id, name: '另一组织姓名' } })
+    const token = generateTokenFromUser(teacher.user)
+    const request = createAuthenticatedRequest(app, token)
+    const now = Date.now()
+    const created = await request.post('/api/assignments').send({
+      organizationId: String(organizationId), title: '组织姓名作业',
+      openAt: new Date(now - 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
+    })
+    expect(created.status).toBe(201)
+    const id = created.body.data.id
+    expect((await request.put(`/api/assignments/${id}/problems`).send({
+      expectedRevision: 0, problems: [{ problemId: problem.id, maxScore: 100, targetScore: 100 }],
+    })).status).toBe(200)
+    expect((await request.put(`/api/assignments/${id}/roster`).send({
+      expectedRevision: 1, userIds: [student.user.id],
+    })).status).toBe(200)
+    expect((await request.post(`/api/assignments/${id}/publish`).send({ expectedRevision: 2 })).status).toBe(200)
+    const matrix = await request.get(`/api/assignments/${id}/progress?q=${encodeURIComponent('本组织学员')}&page=1&pageSize=1`)
+    expect(matrix.status).toBe(200)
+    expect(matrix.body.data.pagination.total).toBe(1)
+    expect(matrix.body.data.recipients[0].user).toMatchObject({
+      username: student.user.username, displayName: '本组织学员', avatar: '/local-avatar.png',
+    })
+    const wrongName = await request.get(`/api/assignments/${id}/progress?q=${encodeURIComponent('另一组织姓名')}&page=1`)
+    expect(wrongName.status).toBe(200)
+    expect(wrongName.body.data.pagination.total).toBe(0)
+    const csv = await request.get(`/api/assignments/${id}/progress/export?format=csv`)
+    expect(csv.status).toBe(200)
+    expect(csv.text).toContain('本组织学员')
+    expect(csv.text).toContain(student.user.username)
+    expect(csv.text).not.toContain('另一组织姓名')
+    const workspace = await request.get(`/api/assignments/${id}/workspace`)
+    expect(workspace.status).toBe(200)
+    expect(workspace.body.data.assignment.Recipients[0].User.displayName).toBe('本组织学员')
+    expect(workspace.body.data.assignment.Recipients[0]).not.toHaveProperty('Membership')
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: student.user.id } })).username).toBe(student.user.username)
+    expect((await createAuthenticatedRequest(app, generateTokenFromUser(outsider.user)).get(`/api/assignments/${id}/progress?page=1`)).status).toBe(403)
+  })
+
   it('supports personal assignments and creator access outside an organization context', async () => {
     const token = generateTokenFromUser(teacher.user)
     const personal = createAuthenticatedRequest(app, token)

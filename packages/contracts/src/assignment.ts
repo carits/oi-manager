@@ -46,7 +46,7 @@ export const AssignmentProgressCellSchema = z.looseObject({
 
 export const AssignmentProgressRecipientSchema = z.looseObject({
   id: z.coerce.number().int().positive(),
-  user: z.looseObject({ id: z.coerce.number().int().positive(), username: z.string() }),
+  user: z.looseObject({ id: z.coerce.number().int().positive(), username: z.string(), displayName: z.string(), avatar: z.string().nullable() }),
   score: z.number(),
   rawScore: z.number(),
   adjustment: z.number(),
