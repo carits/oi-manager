@@ -1,9 +1,20 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-27
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-10-27 BOE 训练双角色修复、自动发布与文件引用纠正
+
+- 应用已合并推送 main，实际运行提交 `99ec67b7487b90b022be2e2e2798596e12c72bca`，仅发布 BOE `120.48.150.34`。通过 `pnpm deploy:production --cleanup` 完整备份、Prisma 状态检查/迁移/生成、构建、候选检查及切流；本批无新增结构迁移。回执 `/var/lib/oi-manager-runtime/deployments/20261027023505.json`，目录 `/opt/oi-manager/releases/main-99ec67b7487b-20261027023505`，API3302，Web BUILD_ID `wDooZ1DtJqNLIvrzVTS4_`。后续仅文档提交不改变应用身份。
+- 交付教师跨阶段/分组报告和分页、可见的阶段操作、学员待接受邀请、空白选题尾行保存、等待状态及窄屏成绩按钮。报告不合并不同赛制名次；邀请不替代课堂权限；文件接口只接受规范数字资源编号，不增加 UUID 在线兼容。
+- Server22项纯单测、Web44项定向测试、离线工具4项纯测试及6项独立PostgreSQL演练断言通过；候选双浏览器五视口32项、邀请/阶段/保存4项实际交互通过。生产双浏览器覆盖1440/1280/1100/800/390宽度，34项页面检查及34项HTTP探针通过，含4次教师/学生真实附件下载和跨组/未参与/非法编号拒绝。新增完整E2E回归用例但未执行整套共享清库E2E，不把单项验收等同全模块所有动作完成。
+- 受控修复经过人类授权，2026-10-27 02:41:54–02:42:19停写25秒；确认无在途评测后停止API及后台写入，另建并校验备份 `oi_manager_training_refs_20261027_024155.dump`，SHA256 `d8235af2c1d9291f5a97097cd0b4a20a57aca12ded1cf8e0aa9496dd74d9659d`。重新预览摘要 `0b74ceec8079b856ae928c3b82720f6f3b8e036adc39bfde16d2f433767dfaac` 绑定应用，SERIALIZABLE事务纠正28条附件和1条训练快照引用；复扫0改动/0异常。
+- 行级原值及应用回执位于 `/data/oi-manager-training-audit-20261027/production-repair-receipts/training-files-1793040132043-eebfdbaf-b7f2-4402-8ace-94389993df67.json` 及 `.applied`。18张相关表的行数及受保护内容摘要一致：Submission1233、JudgeRun1238、JudgeAttempt2918、TrainingSession6、TrainingSessionProblem8、File104、Problem178、ProblemAttachment88；未删除文件、提交、成绩、课堂或题面历史。
+- 映射有效不等于原文件存在：28个目标中20个物理文件大小/摘要一致，8个原件在BOE当前及旧目录缺失。已按用户接受遗失的决定记录，不伪造恢复、不删除历史元数据；库存证据为 `physical-file-inventory.json`。这8个附件不属于已恢复下载的结论。
+- API/Web/Worker/Executor身份和实际槽位均指向本次发布，独立Judge正常。发布探针974次均正常（旧版919、新版55），不包含单独授权的25秒维护窗口；恢复后日志抽样未见Prisma类型转换、响应契约或未处理异常。旧release已清理，只剩当前版本与空暂存目录，备份保留，磁盘可用约31GB。
+- 首轮自动发布在切流前因默认运行用户不存在停止，旧线上保持健康；完整重跑显式使用BOE实际 `RUNTIME_USER=ecs-user RUNTIME_GROUP=ecs-user`、Node `/usr/bin`、`OI_MANAGER_DB_CONTAINER=oi-postgres` 及实际 `API_ACTIVE_UPSTREAM_FILE=/data/oi-manager-response-refactor/.run/api-active-upstream`。完整生产构建和类型检查、架构/文档/差异检查通过。合入的既有main作业页面使UI契约检查出现nativeButton/nativeInput/nativeTable三类失败，已保留失败日志，未放宽基线或改动作业；构建既有警告及全站旧UI发现不宣称清零。
 
 ## 2026-10-26 BOE 全局审查余项收口与自动发布
 
