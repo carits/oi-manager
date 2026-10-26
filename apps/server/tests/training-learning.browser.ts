@@ -33,7 +33,7 @@ describe('训练待办隔离浏览器闭环', () => {
         await fs.promises.writeFile(path.join(directory, filename), content)
         await prisma.testdataFile.create({ data: { problemId: problem.id, filename, size: Buffer.byteLength(content), md5: createHash('md5').update(content).digest('hex'), sha256: createHash('sha256').update(content).digest('hex') } })
       }
-      await prisma.problemStatement.create({ data: { id: randomUUID(), problemId: problem.id, type: 'statement', format: 'markdown', language: 'zh-CN', content: '请在原训练中完成求和。', isVisible: true } })
+      await prisma.problemStatement.create({ data: { id: randomUUID(), problemId: problem.id, type: 'statement', format: 'markdown', language: 'zh', content: '请在原训练中完成求和。', isVisible: true } })
       await ensureInitialTestSetSlots(problem.id, String(school.principal.userId))
       const app = createTestApp()
       const teacher = createAuthenticatedRequest(app, generateTestToken({ userId: school.principal.userId, username: school.principal.username, accountRole: 'user', workspaceMode: 'work' }), { organizationId: String(school.school.id) })
