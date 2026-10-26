@@ -7,7 +7,7 @@ source_of_truth: Vitest configs, apps/server/tests, package scripts
 
 ## 活动资料专项
 
-使用 `pnpm --filter server exec tsx scripts/test-activity-materials.ts <可信环境文件>` 验证比赛、训练资料权限与文件闭环。`scripts/test-activity-materials-ui.ts` 创建专用隔离库并通过 `playwright.activity-materials.config.ts` 在 3110/3112 验证真实上传、下载、撤下和配套文件，保留 1440×900、390×844 截图。两个入口均自行创建和清理独立数据库；不得将正式库仅切换 schema 后用于测试。
+使用 `pnpm --filter server exec tsx scripts/test-activity-materials.ts <可信环境文件>` 验证比赛、训练资料权限与文件闭环。`apps/server/scripts/test-activity-materials-ui.ts` 创建专用隔离库并通过 `playwright.activity-materials.config.ts` 在 3110/3112 验证真实上传、下载、撤下和配套文件，保留 1440×900、390×844 截图。两个入口均自行创建和清理独立数据库；不得将正式库仅切换 schema 后用于测试。仅测试脚本变化且应用源码、依赖和配置均未改变时，可设置 `ACTIVITY_MATERIALS_REUSE_UI_BUILD=true` 复用同一隔离候选构建；否则必须重新构建。
 
 ## 训练课堂专项
 

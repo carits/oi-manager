@@ -211,7 +211,9 @@ test.describe('活动资料真实浏览器专项', () => {
         })
         const tabs = studentPage.getByRole('tablist', { name: kind === 'contest' ? '比赛内容' : '训练内容' })
         await tabs.getByRole('tab', { name: '题目列表', exact: true }).click()
+        await expect(studentPage).toHaveURL(/[?&]tab=problemList(?:&|$)/)
         await studentPage.getByRole('button', { name: kind === 'contest' ? 'E2E A Plus B' : '配套文件题', exact: true }).click()
+        await expect(studentPage).toHaveURL(/[?&]tab=problems(?:&|$)/)
         const reader = studentPage.getByTestId('activity-problem-reader')
         const files = studentPage.getByRole('region', { name: '配套文件', exact: true })
         await expect(reader).toBeVisible()
@@ -233,7 +235,9 @@ test.describe('活动资料真实浏览器专项', () => {
           }
         }
         await tabs.getByRole('tab', { name: '题目列表', exact: true }).click()
+        await expect(studentPage).toHaveURL(/[?&]tab=problemList(?:&|$)/)
         await studentPage.getByRole('button', { name: kind === 'contest' ? 'E2E Sequence' : '无配套文件题', exact: true }).click()
+        await expect(studentPage).toHaveURL(/[?&]tab=problems(?:&|$)/)
         await expect(reader).toBeVisible()
         await expect(files).toHaveCount(0)
         await expect(studentPage.getByRole('button', { name: '提交代码', exact: true })).toBeVisible()
