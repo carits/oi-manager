@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint, FieldIssueSchema, PaginationMetaSchema, PaginationQuerySchema } from './http'
 
+/** 免做满足完成条件，但不计入实际完成题数。 */
+export function isAssignmentRequirementSatisfied(status: string | null | undefined) {
+  return status === 'COMPLETED' || status === 'EXEMPT'
+}
+
 export const AssignmentProblemContractSchema = z.looseObject({
   id: z.coerce.number().int().positive(),
   orderIndex: z.number(),
@@ -76,6 +81,8 @@ export const AssignmentValidationDataSchema = z.object({
   issues: z.array(FieldIssueSchema.extend({ problemId: z.number().int().positive().optional(), problemIndex: z.number().int().nonnegative().optional() })),
 })
 
+export const AssignmentDateTimeInputSchema = z.iso.datetime({ offset: true })
+
 export const CreateAssignmentBodySchema = z.object({
   organizationId: z.string().min(1).optional(),
   title: z.string().trim().min(1).max(200),
@@ -83,11 +90,11 @@ export const CreateAssignmentBodySchema = z.object({
   learningObjectives: z.string().max(10_000).optional(),
   rosterMode: z.enum(['SNAPSHOT', 'DYNAMIC']).optional(),
   gradingPolicy: z.enum(['BEST_BEFORE_DUE', 'BEST', 'LATEST', 'FIRST_TARGET_MET', 'MANUAL']).optional(),
-  publishAt: z.string().trim().min(1).max(64).nullable().optional(),
-  openAt: z.string().trim().min(1).max(64),
-  dueAt: z.string().trim().min(1).max(64),
-  closeAt: z.string().trim().min(1).max(64),
-  correctionDueAt: z.string().trim().min(1).max(64).nullable().optional(),
+  publishAt: AssignmentDateTimeInputSchema.nullable().optional(),
+  openAt: AssignmentDateTimeInputSchema,
+  dueAt: AssignmentDateTimeInputSchema,
+  closeAt: AssignmentDateTimeInputSchema,
+  correctionDueAt: AssignmentDateTimeInputSchema.nullable().optional(),
   latePolicy: z.enum(['DISALLOW', 'ALLOW_MARK_LATE', 'ALLOW_NO_PENALTY', 'ALLOW_WITH_PENALTY']).default('DISALLOW'),
   latePenaltyPercent: z.number().int().min(0).max(100).nullable().optional(),
   correctionPolicy: z.enum(['NONE', 'BELOW_TARGET', 'NON_AC', 'TEACHER_ASSIGNED', 'ALL_INCOMPLETE']).optional(),

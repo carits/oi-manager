@@ -1,4 +1,5 @@
 import { AssignmentError } from './assignment.error'
+import { AssignmentDateTimeInputSchema } from '@oi-manager/contracts'
 
 export const PROBLEM_CATEGORIES = new Set(['REQUIRED', 'OPTIONAL', 'CHALLENGE'])
 export const COMPLETION_POLICIES = new Set(['AC', 'TARGET_SCORE', 'ATTEMPT', 'MANUAL'])
@@ -31,7 +32,10 @@ export function boundedInteger(value: unknown, min: number, max: number, field: 
 }
 
 function requiredDate(value: unknown, field: string) {
-  const date = new Date(String(value ?? ''))
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(String(value ?? ''))
+  if (!(value instanceof Date) && !AssignmentDateTimeInputSchema.safeParse(value).success) {
+    throw new AssignmentError(422, 'INVALID_ASSIGNMENT', `${field}必须包含明确时区`)
+  }
   if (!Number.isFinite(date.getTime())) throw new AssignmentError(422, 'INVALID_ASSIGNMENT', `${field}不是合法时间`)
   return date
 }

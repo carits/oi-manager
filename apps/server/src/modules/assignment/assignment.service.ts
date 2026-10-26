@@ -1,3 +1,4 @@
+import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { AssignmentBatchCorrectionBodySchema, AssignmentConsolidationBodySchema } from '@oi-manager/contracts'
 import crypto from 'node:crypto'
@@ -203,7 +204,7 @@ async function recomputeRecipientCompletion(tx: Prisma.TransactionClient, assign
   const progressByProblem = new Map(progress.map(item => [item.assignmentProblemId, item]))
   const completed = requiredProblems.length > 0 && requiredProblems.every(problem => {
     const item = progressByProblem.get(problem.id)
-    return Boolean(item && ['COMPLETED', 'EXEMPT'].includes(item.learningStatus))
+    return isAssignmentRequirementSatisfied(item?.learningStatus)
   })
   if (completed && recipient.status !== 'COMPLETED') {
     await tx.assignmentRecipient.update({ where: { id: recipient.id }, data: { status: 'COMPLETED', completedAt: new Date() } })

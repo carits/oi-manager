@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { toLocalDateTimeInput as toLocalInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
+import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
 import { useParams, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, Send } from 'lucide-react'
 import { useAuth } from '@/features/auth'
@@ -66,7 +68,6 @@ interface AssignmentWorkspacePayload {
   gradeSnapshots: AssignmentGradeSnapshotItem[]
 }
 
-const toLocalInput = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : ''
 
 function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChange: (value: Assignment) => void }) {
   const { organizationId } = useParams<{ organizationId: string }>()
@@ -122,8 +123,9 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   }
 
   const basicPayload = () => ({
-    expectedRevision: assignment.statusRevision, title, description, learningObjectives, publishAt: publishAt || null, openAt, dueAt, closeAt,
-    correctionDueAt: correctionDueAt || null, rosterMode, gradingPolicy, latePolicy,
+    expectedRevision: assignment.statusRevision, title, description, learningObjectives,
+    publishAt: publishAt ? localDateTimeToIso(publishAt) : null, openAt: localDateTimeToIso(openAt), dueAt: localDateTimeToIso(dueAt), closeAt: localDateTimeToIso(closeAt),
+    correctionDueAt: correctionDueAt ? localDateTimeToIso(correctionDueAt) : null, rosterMode, gradingPolicy, latePolicy,
     baseScoreMax, optionalScoringPolicy, optionalBestCount: optionalScoringPolicy === 'BEST_N' ? optionalBestCount : null,
     optionalBonusMax: optionalScoringPolicy === 'NONE' ? 0 : optionalBonusMax,
     challengeScoringPolicy, challengeBonusMax: challengeScoringPolicy === 'NONE' ? 0 : challengeBonusMax,
@@ -173,7 +175,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   const validateBasics = () => {
     if (!title.trim()) return '请填写作业名称'
     if (!openAt || !dueAt || !closeAt) return '请填写开放、截止和关闭时间'
-    if (new Date(dueAt) < new Date(openAt)) return '截止时间不能早于开放时间'
+    if (new Date(dueAt) <= new Date(openAt)) return '截止时间必须晚于开放时间'
     if (new Date(closeAt) < new Date(dueAt)) return '关闭时间不能早于截止时间'
     if (publishAt && new Date(publishAt) > new Date(openAt)) return '发布时间不能晚于开放时间'
     return null
@@ -263,6 +265,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
       actions={<Button variant="secondary" loading={saving === 'basic'} disabled={!basicsDirty || Boolean(saving)} onClick={() => void saveBasicsChecked()}>保存基本信息</Button>}
     >
       <div className={styles.settingsGrid}>
+        <p className={styles.full}>{localDateTimeZoneLabel()}</p>
         <FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} /></FormField>
         <FormField label="截止时间" required><Input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} /></FormField>
         <div className={styles.full}><FormField label="作业说明"><Textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} /></FormField></div>
@@ -392,7 +395,9 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   // 完成常规作业后仅开放当前题目的有效订正，不重新开放整份作业。
   const canSubmitProblem = (assignmentProblemId: number | string) => normalSubmissionOpen || (correctionSubmissionOpen && correctionProblemIds.has(Number(assignmentProblemId)))
   const requiredProblems = assignment.Problems.filter(item => item.category === 'REQUIRED')
-  const incompleteRequired = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus !== 'COMPLETED')
+  const incompleteRequired = requiredProblems.filter(item => !isAssignmentRequirementSatisfied(progressByProblem.get(String(item.id))?.learningStatus))
+  const completedRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'COMPLETED').length
+  const exemptRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'EXEMPT').length
   const nextProblem = problemById.get(String(pendingCorrections[0]?.assignmentProblemId || '')) || incompleteRequired[0]
   const selectedCanSubmit = selected ? canSubmitProblem(selected.id) : false
   const selectedStatement = selected?.statementsSnapshot.find(statement => statement.format === 'markdown' && statement.language?.toLowerCase().startsWith('zh'))
@@ -400,7 +405,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     || selected?.statementsSnapshot[0]
   return <>
     <Section title="下一步行动" description={`最近截止：${formatAssignmentTime(assignment.dueAt)}`} actions={nextProblem && canSubmitProblem(nextProblem.id) ? <Button onClick={() => setSelected(nextProblem)}>继续处理</Button> : undefined}>
-      <div className={styles.nextAction}><strong>{pendingCorrections.length ? `先完成 ${pendingCorrections.length} 项订正` : incompleteRequired.length ? `继续完成 ${incompleteRequired[0].Problem.problemId} · ${incompleteRequired[0].titleSnapshot}` : '必做题已完成'}</strong><span>必做完成 {requiredProblems.length - incompleteRequired.length}/{requiredProblems.length} · 待订正 {pendingCorrections.length}</span></div>
+      <div className={styles.nextAction}><strong>{pendingCorrections.length ? `先完成 ${pendingCorrections.length} 项订正` : incompleteRequired.length ? `继续完成 ${incompleteRequired[0].Problem.problemId} · ${incompleteRequired[0].titleSnapshot}` : '必做要求已满足'}</strong><span>必做完成 {completedRequiredCount}/{requiredProblems.length} · 免做 {exemptRequiredCount} · 待订正 {pendingCorrections.length}</span></div>
     </Section>
     {latestGrade && <Section title="已发布成绩" description={`发布于 ${formatAssignmentTime(latestGrade.createdAt)}`}><div className={styles.gradeSummary}><strong>{latestGrade.totalScore}</strong><span>/ {latestGrade.maxScore} 分</span></div></Section>}
     <Section title="题目" description={normalSubmissionOpen ? '先阅读题面，再在同一工作台提交代码。系统会自动记录最好成绩。' : pendingCorrections.length ? '常规提交已关闭，目前仅可提交待订正题目；所有题面仍可查看。' : assignment.status === 'SCHEDULED' ? '作业尚未开放提交，题面仍可查看。' : '当前作业已经停止接收提交，题面仍可查看。'}>
