@@ -59,13 +59,17 @@ export async function getProblemListEntryStatement(user: AuthUser, listId: numbe
       content: rewriteProblemListFileUrls(listId, entry.id, statement.content),
       fileUrl: problemListFileUrl(listId, entry.id, statement.fileUrl),
     })),
-    attachments: problem.ProblemAttachment.map(attachment => ({
+    attachments: await Promise.all(problem.ProblemAttachment.map(async attachment => ({
       id: attachment.id,
       fileName: attachment.fileName,
       fileSize: attachment.fileSize,
       description: attachment.description,
       fileUrl: problemListFileUrl(listId, entry.id, attachment.fileUrl),
-    })),
+      available: Boolean(
+        extractManagedProblemFileId(attachment.fileUrl)
+        && await fileService.isPhysicallyAvailable(Number(extractManagedProblemFileId(attachment.fileUrl)!)),
+      ),
+    }))),
   }
 }
 
