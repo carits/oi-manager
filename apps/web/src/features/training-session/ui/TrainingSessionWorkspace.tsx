@@ -686,7 +686,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setRecentSubmission({ id: response.data.id, sessionProblemId: selected.id })
       setSubmitOpen(false)
       setSubmissionDetailId(response.data.id)
-      toast.success('提交已进入评测队列')
+      toast.success('提交成功，评测详情已打开')
       void refresh(true)
     } catch (error) {
       toast.error(publicErrorMessage(error, '提交失败'))
