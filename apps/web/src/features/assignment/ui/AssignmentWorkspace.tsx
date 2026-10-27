@@ -378,6 +378,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const [language, setLanguage] = useState('')
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
+  const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
   const choices = useAssignmentLanguages(String(assignment.id), selected ? String(selected.id) : null, sessionKey)
   const availableLanguages = choices.data?.languages || []
   useEffect(() => {
@@ -397,7 +398,9 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     const result = await apiClient.mutate<{ id: number }>(`/api/assignments/${assignment.id}/submit`, 'POST', { assignmentProblemId: selected.id, language, code })
     setSending(false)
     if (!result.ok) return toast.error(result.error.userMessage)
-    toast.success(`提交 #${result.data.id} 已进入评测队列`)
+    setSelected(null)
+    setSubmissionDetailId(result.data.id)
+    toast.success('提交成功，评测详情已打开')
     onSubmitted()
   }
   const progressByProblem = new Map(workspace.progress.map(item => [String(item.assignmentProblemId), item]))
@@ -478,6 +481,12 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
         </> : <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p>}
       </div>
     </FormDialog>
+    <SubmissionDetailModal
+      isOpen={submissionDetailId !== null}
+      onClose={() => setSubmissionDetailId(null)}
+      submissionId={submissionDetailId}
+      onSubmissionUpdated={onSubmitted}
+    />
   </>
 }
 
