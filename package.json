@@ -64,6 +64,7 @@
     "test": "pnpm --filter @carits/oi-manager-judge-protocol test && pnpm --filter server test && pnpm --filter web test",
     "test:problem-markdown": "node --test scripts/lib/problem-markdown-format.test.mjs",
     "problems:markdown": "node scripts/repair-carits-markdown.mjs",
+    "problem:files:audit": "node scripts/audit-problem-files.mjs",
     "test:ui:prepare": "pnpm --filter server exec tsx scripts/e2e/reset.ts",
     "test:ui": "pnpm test:ui:prepare && playwright test",
     "test:ui:smoke": "pnpm test:ui:prepare && playwright test --project=chromium-desktop --project=firefox-smoke --grep @smoke",
