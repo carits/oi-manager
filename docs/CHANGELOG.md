@@ -1,9 +1,14 @@
 ---
 status: reference
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-27
 source_of_truth: Git history
 ---
+
+## 2026-10-27 评测测试槽完整性校验
+
+- Judge 提交派发现在校验槽位 fencing、graph hash、Judge Config hash 和 dataset manifest hash；本地物化数据还必须通过 manifest、对象及输入输出文件 SHA-256 校验，异常任务会回收重试。
+- 一本通历史快照确认的 13 道异常题目继续分为数据/答案绑定问题与标程越界、性能、多解判定问题，未将失败提交误判为统一的题目配置错误。
 
 ## 2026-10-27 训练提交反馈统一
 
