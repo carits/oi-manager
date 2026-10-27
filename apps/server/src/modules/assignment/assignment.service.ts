@@ -138,13 +138,7 @@ async function loadPersonalAssignmentProgress(userId: number, assignmentIds: num
     const completedRequired = [...required].filter(problemId => isAssignmentRequirementSatisfied(progressMap.get(problemId))).length
     const requiredCount = required.size
     const isComplete = requiredCount > 0 && completedRequired === requiredCount
-    result.set(assignmentId, {
-      status: recipient.status,
-      completedRequired,
-      requiredCount,
-      completionPercent: requiredCount ? Math.round(completedRequired / requiredCount * 100) : 0,
-      isComplete,
-    })
+    result.set(assignmentId, { status: recipient.status, completedRequired, requiredCount, completionPercent: requiredCount ? Math.round(completedRequired / requiredCount * 100) : 0, isComplete })
   }
   return result
 }
