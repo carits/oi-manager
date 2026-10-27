@@ -1,4 +1,6 @@
 export { SubmissionCodeEditor, clearSubmissionDraft, persistSubmissionDraft } from './ui/SubmissionCodeEditor'
+export { SubmissionCodeDialog } from './ui/SubmissionCodeDialog'
+export type { SubmissionCodeDialogProps, SubmissionLanguageOption } from './ui/SubmissionCodeDialog'
 export { SubmissionIoFields } from './ui/SubmissionIoFields'
 export type { SubmissionIoValue } from './ui/SubmissionIoFields'
 export { SubmissionDetailModal } from './ui/SubmissionDetailModal'

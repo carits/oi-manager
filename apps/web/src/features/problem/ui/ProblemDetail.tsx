@@ -36,7 +36,7 @@ import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
-import { SubmissionDetailModal, SubmissionCodeEditor, submitProblem } from '@/features/submission'
+import { SubmissionDetailModal, SubmissionCodeDialog, submitProblem } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
@@ -934,40 +934,27 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         </div>
       </div>{/* /flex container */}
 
-      <DetailDialog
+      <SubmissionCodeDialog
         isOpen={submitOpen}
         onClose={() => setSubmitOpen(false)}
         title={`提交代码 · ${ojPlatformDisplayName(problem.platform)} ${problem.problemId}`}
-        size="xl"
-      >
-        <div className={unifiedStyles.u61}>
-          <label htmlFor="problem-submit-language">语言</label>
-          {(() => {
-            const platformLangs: PlatformLanguage[] = problem.allowedLanguages
-              ? JSON.parse(problem.allowedLanguages)
-              : []
-            const langs = platformLangs.length > 0
-              ? platformLangs
-              : LANGUAGE_OPTIONS.filter(o => o.value).map(o => ({ id: o.value, name: o.label }))
-            return (
-              <Select id="problem-submit-language"
-                value={submitLanguage}
-                onChange={e => setSubmitLanguage(e.target.value)}
-                className={unifiedStyles.u62}
-              >
-                {langs.map(l => (
-                  <option key={l.id} value={l.id}>{l.name}</option>
-                ))}
-              </Select>
-            )
-          })()}
-        </div>
-        <SubmissionCodeEditor value={submitCode} onChange={setSubmitCode} language={submitLanguage} draftKey={`${user?.userId || 'account'}:problem:${problem.id}`} minHeight={360} />
-        <div className={unifiedStyles.u63}>
-          <span className={unifiedStyles.u64}>代码会使用本站当前正式数据评测；失败时草稿仍会保留。</span>
-          <Button variant="primary" onClick={handleSubmitCode} disabled={submitLoading || !submitCode.trim()}>{submitLoading ? '提交中...' : '提交评测'}</Button>
-        </div>
-      </DetailDialog>
+        description="代码会使用本站当前正式数据评测；失败时草稿仍会保留。"
+        language={submitLanguage}
+        languageOptions={(() => {
+          const platformLangs: PlatformLanguage[] = problem.allowedLanguages
+            ? JSON.parse(problem.allowedLanguages)
+            : []
+          return (platformLangs.length > 0
+            ? platformLangs.map(language => ({ value: language.id, label: language.name }))
+            : LANGUAGE_OPTIONS.filter(option => option.value).map(option => ({ value: option.value, label: option.label })))
+        })()}
+        onLanguageChange={setSubmitLanguage}
+        code={submitCode}
+        onCodeChange={setSubmitCode}
+        draftKey={`${user?.userId || 'account'}:problem:${problem.id}`}
+        submitLoading={submitLoading}
+        onSubmit={() => void handleSubmitCode()}
+      />
 
       {/* 翻译弹窗 */}
       {showTranslateModal && (

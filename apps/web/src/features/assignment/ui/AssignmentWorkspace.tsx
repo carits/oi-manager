@@ -16,7 +16,7 @@ import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
-import { SubmissionCodeEditor, SubmissionDetailModal } from '@/features/submission'
+import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { activityProblemLabel } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { assignmentProgressLabel, assignmentProgressNotes } from '../model/progressPresentation'
@@ -445,42 +445,35 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
       {workspace.feedback.map(item => <div className={styles.reviewItem} key={item.id}><strong>教师反馈{item.assignmentProblemId ? ` · ${problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}` : ''}</strong><span>{formatAssignmentTime(item.createdAt)}</span><p>{item.content}</p></div>)}
     </div></Section>}
-    <FormDialog
-      isOpen={Boolean(selected)}
+    {selected && <SubmissionCodeDialog
+      isOpen
       onClose={() => setSelected(null)}
+      title={`${selected.Problem.problemId} · ${selected.titleSnapshot}`}
+      description="题面在发布时固定；提交成功后会自动打开评测详情。"
+      language={language}
+      languageOptions={availableLanguages.map(value => ({ value, label: getLanguageLabel(value) }))}
+      onLanguageChange={(value: string) => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(value) }}
+      code={code}
+      onCodeChange={setCode}
+      draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected.id}`}
+      showEditor={selectedCanSubmit}
+      readOnly={!selectedCanSubmit}
+      languageMessage={languageMessage && !choices.loading ? <><span>{languageMessage}</span><Button variant="secondary" onClick={choices.retry}>重新查询语言</Button></> : undefined}
+      beforeEditor={<section className={styles.statementPanel} aria-labelledby="assignment-statement-title">
+        <h3 id="assignment-statement-title">题目内容</h3>
+        {selectedStatement?.content
+          ? selectedStatement.format === 'markdown'
+            ? <MarkdownRenderer content={selectedStatement.content} />
+            : <pre className={styles.statementText}>{selectedStatement.content}</pre>
+          : selectedStatement?.fileUrl
+            ? <a href={getAssetUrl(selectedStatement.fileUrl)} target="_blank" rel="noreferrer">打开固定题面文件</a>
+            : <p className={styles.muted}>该作业发布时没有可展示的题面正文，请联系教师补充。</p>}
+      </section>}
+      afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p> : <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected.id)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>}
+      submitLoading={sending}
+      submitDisabled={choices.loading || !availableLanguages.includes(language)}
       onSubmit={() => void submit()}
-      title={selected ? `${selected.Problem.problemId} · ${selected.titleSnapshot}` : '作业题目'}
-      description="题面在发布时固定；每次提交使用当时可用的评测数据。"
-      submitText={selectedCanSubmit ? '提交评测' : '当前不可提交'}
-      loading={sending}
-      dirty={selectedCanSubmit && Boolean(code)}
-      submitDisabled={!selectedCanSubmit || choices.loading || !availableLanguages.includes(language) || !code.trim()}
-      size="xl"
-    >
-      <div className={styles.stack}>
-        <section className={styles.statementPanel} aria-labelledby="assignment-statement-title">
-          <h3 id="assignment-statement-title">题目内容</h3>
-          {selectedStatement?.content
-            ? selectedStatement.format === 'markdown'
-              ? <MarkdownRenderer content={selectedStatement.content} />
-              : <pre className={styles.statementText}>{selectedStatement.content}</pre>
-            : selectedStatement?.fileUrl
-              ? <a href={getAssetUrl(selectedStatement.fileUrl)} target="_blank" rel="noreferrer">打开固定题面文件</a>
-              : <p className={styles.muted}>该作业发布时没有可展示的题面正文，请联系教师补充。</p>}
-        </section>
-        {selectedCanSubmit ? <>
-          <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected?.id || 0)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>
-          <FormField label="语言" hint={languageMessage || '仅显示题目允许且当前评测节点支持的语言'}>
-            <Select value={language} disabled={choices.loading || !availableLanguages.length} onChange={event => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(event.target.value) }}>
-              {!availableLanguages.includes(language) && <option value={language}>{language ? '当前语言不可用' : '请选择可用语言'}</option>}
-              {availableLanguages.map(value => <option key={value} value={value}>{getLanguageLabel(value)}</option>)}
-            </Select>
-          </FormField>
-          {languageMessage && !choices.loading && <Button variant="secondary" onClick={choices.retry}>重新查询语言</Button>}
-          <FormField label="源码" required>{language ? <SubmissionCodeEditor value={code} onChange={setCode} language={language} draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected?.id || 'none'}`} /> : <p className={styles.muted}>请选择可用语言后编写代码。</p>}</FormField>
-        </> : <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p>}
-      </div>
-    </FormDialog>
+    />}
     <SubmissionDetailModal
       isOpen={submissionDetailId !== null}
       onClose={() => setSubmissionDetailId(null)}

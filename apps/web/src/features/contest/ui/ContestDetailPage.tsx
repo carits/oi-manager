@@ -41,7 +41,7 @@ import { useToast } from '@/components/ui/Toast'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { SubmissionIoFields, SubmissionCodeEditor } from '@/features/submission'
+import { SubmissionIoFields, SubmissionCodeDialog } from '@/features/submission'
 import styles from './ContestDetail.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 
@@ -577,60 +577,34 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
       />
 
       {/* Submit Code Modal */}
-      {actions.showSubmitModal && contest.status === 'ongoing' && (
-        <DetailDialog
-          isOpen={true}
-          onClose={() => actions.setShowSubmitModal(false)}
-          title={(() => {
-            const trainingFinished = (contest.status as string) === 'finished' || new Date() > new Date(contest.endTime)
-            const hideProblemId = !contest.problemIdVisible && !trainingFinished && !contest.isAdmin
-            const platformPrefix = selectedProblem?.platform ? `${ojPlatformDisplayName(selectedProblem.platform)} ` : ''
-            const problemIdPart = hideProblemId ? '' : (selectedProblem?.platformProblemId || '')
-            return `${platformPrefix}${problemIdPart} - ${selectedProblem?.alias || selectedProblem?.problemTitle || ''}`
-          })()}
-          size="xl"
-        >
-          <div className={unifiedStyles.u4}>
-            代码将使用本场活动发布时固定的测试数据评测，提交结果只计入当前活动。
-          </div>
-
-          <div className={unifiedStyles.u5}>
-            <Select aria-label="选择"
-              value={actions.submitLanguage}
-              onChange={e => actions.setSubmitLanguage(e.target.value)}
-              className={unifiedStyles.u6}
-            >
-              {LANGUAGE_OPTIONS.filter(o => o.value).map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </Select>
-          </div>
-
-          <SubmissionCodeEditor value={actions.submitCode} onChange={actions.setSubmitCode} language={actions.submitLanguage} draftKey={`${user?.userId || 'account'}:contest:${contestId}:${selectedProblem?.id || 'none'}`} minHeight={360} />
-          {contest.format === 'oi' && problemDetail?.submissionIo && (
-            <dl aria-label="比赛题目输入输出">
-              <dt>输入</dt><dd>{problemDetail.submissionIo.inputFilename || '标准输入（stdin）'}</dd>
-              <dt>输出</dt><dd>{problemDetail.submissionIo.outputFilename || '标准输出（stdout）'}</dd>
-            </dl>
-          )}
-
-          {contest.format === 'oi' && !problemDetail?.submissionIo && (
-            <p role="status">输入输出配置暂不可用，请联系比赛管理员</p>
-          )}
-          {/* Submit button */}
-          <div className={unifiedStyles.u7}>
-            <span className={unifiedStyles.u8}>
-              本地评测 · 题目来源：{ojPlatformDisplayName(selectedProblem?.platform)}
-            </span>
-            <Button variant="primary"
-              onClick={handleSubmitCode}
-              disabled={actions.submitting || !actions.submitCode.trim() || (contest.format === 'oi' && !problemDetail?.submissionIo)}
-            >
-              {actions.submitting ? '提交中...' : '提交'}
-            </Button>
-          </div>
-        </DetailDialog>
-      )}
+      {actions.showSubmitModal && contest.status === 'ongoing' && <SubmissionCodeDialog
+        isOpen
+        onClose={() => actions.setShowSubmitModal(false)}
+        title={(() => {
+          const trainingFinished = (contest.status as string) === 'finished' || new Date() > new Date(contest.endTime)
+          const hideProblemId = !contest.problemIdVisible && !trainingFinished && !contest.isAdmin
+          const platformPrefix = selectedProblem?.platform ? `${ojPlatformDisplayName(selectedProblem.platform)} ` : ''
+          const problemIdPart = hideProblemId ? '' : (selectedProblem?.platformProblemId || '')
+          return `${platformPrefix}${problemIdPart} - ${selectedProblem?.alias || selectedProblem?.problemTitle || ''}`
+        })()}
+        description="代码将使用本场活动发布时固定的测试数据评测，提交结果只计入当前活动。"
+        language={actions.submitLanguage}
+        languageOptions={LANGUAGE_OPTIONS.filter(option => Boolean(option.value)).map(option => ({ value: option.value, label: option.label }))}
+        onLanguageChange={actions.setSubmitLanguage}
+        code={actions.submitCode}
+        onCodeChange={actions.setSubmitCode}
+        draftKey={`${user?.userId || 'account'}:contest:${contestId}:${selectedProblem?.id || 'none'}`}
+        afterEditor={contest.format === 'oi' && problemDetail?.submissionIo ? <dl aria-label="比赛题目输入输出">
+          <dt>输入</dt><dd>{problemDetail.submissionIo.inputFilename || '标准输入（stdin）'}</dd>
+          <dt>输出</dt><dd>{problemDetail.submissionIo.outputFilename || '标准输出（stdout）'}</dd>
+        </dl> : undefined}
+        languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : undefined}
+        submissionHint={`本地评测 · 题目来源：${ojPlatformDisplayName(selectedProblem?.platform)}`}
+        submitLoading={actions.submitting}
+        submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
+        submitLabel="提交评测"
+        onSubmit={() => void handleSubmitCode()}
+      />}
 
       {/* Edit Contest Modal */}
       <FormDialog

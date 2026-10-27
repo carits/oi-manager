@@ -83,8 +83,27 @@ export function ActivitySubmissionTable({
         <colgroup>{columns.map(column => <col key={column.key} width={column.width} />)}</colgroup>
         <TableHead><TableRow>{columns.map(column => <TableHeaderCell key={column.key} scope="col">{column.label}</TableHeaderCell>)}</TableRow></TableHead>
         <TableBody>
-          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => <TableRow key={row.id}>
-            <TableCell><Button variant="ghost" onClick={() => onOpen(row.id)} disabled={row.canViewDetail === false}>#{row.id}</Button></TableCell>
+          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => {
+            const canOpen = row.canViewDetail !== false
+            const openDetail = () => { if (canOpen) onOpen(row.id) }
+            return <TableRow
+              key={row.id}
+              className={canOpen ? styles.submissionRow : undefined}
+              tabIndex={canOpen ? 0 : undefined}
+              role={canOpen ? 'button' : undefined}
+              aria-label={canOpen ? `查看评测详情 #${row.id}` : undefined}
+              onClick={event => {
+                if (!canOpen || (event.target as HTMLElement).closest('button,a')) return
+                openDetail()
+              }}
+              onKeyDown={event => {
+                if (canOpen && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault()
+                  openDetail()
+                }
+              }}
+            >
+            <TableCell><Button variant="ghost" aria-label={`查看评测详情 #${row.id}`} onClick={openDetail} disabled={!canOpen}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
               <span className={styles.problemIdentity}>
                 {onOpenProblem && row.problemId != null
@@ -105,7 +124,8 @@ export function ActivitySubmissionTable({
               ? <Button variant="ghost" onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
             <TableCell>{submissionTime(row.createdAt)}</TableCell>
-          </TableRow>)}
+          </TableRow>
+          })}
         </TableBody>
       </TableRoot>
     </div>

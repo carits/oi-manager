@@ -528,6 +528,8 @@
 .numericCell { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .submissionTable tbody tr:last-child td { border-bottom: 0; }
 .submissionTable tbody tr:hover { background: var(--bg-hover); }
+.submissionTable tbody tr.submissionRow { cursor: pointer; }
+.submissionTable tbody tr.submissionRow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .submissionTable td button { padding: 0; min-height: 28px; font-size: 14px; }
 .submissionTable .problemLink {
   display: block;

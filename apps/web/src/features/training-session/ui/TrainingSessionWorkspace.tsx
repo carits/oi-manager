@@ -14,7 +14,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
-import { SubmissionCodeEditor, SubmissionDetailModal } from '@/features/submission'
+import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
   ActivityContentTabs,
@@ -1074,37 +1074,30 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       </div>}
     </FormDialog>
 
-    <DetailDialog
-      isOpen={submitOpen && Boolean(selected)}
+    {selected && <SubmissionCodeDialog
+      isOpen={submitOpen}
       onClose={() => setSubmitOpen(false)}
-      title={selected ? `提交 · ${selected.alias || selected.Problem.title}` : '提交代码'}
-      description="代码只会提交到当前训练题目；提交不会清空编辑区或自动保存草稿。"
-      size="xl"
-    >
-      {selected && <>
-        <label className={styles.field}>语言<Select disabled={!canEditDraft} value={language} onChange={event => changeLanguage(event.target.value)}>
-          <option value="cpp17">C++ 17</option>
-          <option value="python3">Python 3</option>
-        </Select></label>
-        <SubmissionCodeEditor
-          key={selected.id}
-          value={code}
-          language={language}
-          draftKey={`${user?.userId || sessionKey || 'account'}:${data.session.organizationId || 'personal'}:training:${sessionId}:${selected.id}:${language}`}
-          onChange={changeCode}
-          onLocalDraftRestore={value => {
-            // 完整本地草稿优先，旧编辑器缓存不能覆盖语言或文件 IO 对应的代码。
-            if (!draftDirtyRef.current) changeCode(value)
-          }}
-          readOnly={!canEditDraft}
-          minHeight={360}
-        />
-        <div className={styles.workspaceActions}>
-          <Button variant="outline" onClick={() => void saveDraft()} loading={busy === 'draft'} disabled={!canEditDraft}>保存草稿</Button>
-          <Button onClick={() => void submit()} disabled={!canSubmit || !code.trim()} loading={busy === 'submit'}>提交评测</Button>
-        </div>
-      </>}
-    </DetailDialog>
+      title={`提交 · ${selected.alias || selected.Problem.title}`}
+      description="代码只会提交到当前训练题目；提交成功后会自动打开评测详情。"
+      language={language}
+      languageOptions={[{ value: 'cpp17', label: 'C++ 17' }, { value: 'python3', label: 'Python 3' }]}
+      onLanguageChange={(value: string) => changeLanguage(value)}
+      code={code}
+      onCodeChange={changeCode}
+      draftKey={`${user?.userId || sessionKey || 'account'}:${data.session.organizationId || 'personal'}:training:${sessionId}:${selected.id}:${language}`}
+      editorKey={selected.id}
+      onLocalDraftRestore={value => {
+        // 完整本地草稿优先，旧编辑器缓存不能覆盖语言对应的代码。
+        if (!draftDirtyRef.current) changeCode(value)
+      }}
+      readOnly={!canEditDraft}
+      saveDraftLoading={busy === 'draft'}
+      saveDraftDisabled={!canEditDraft}
+      onSaveDraft={() => void saveDraft()}
+      submitLoading={busy === 'submit'}
+      submitDisabled={!canSubmit}
+      onSubmit={() => void submit()}
+    />}
 
     <DetailDialog
       isOpen={Boolean(activeRankingSubmission)}
