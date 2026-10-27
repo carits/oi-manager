@@ -225,6 +225,11 @@ beforeAll(async () => {
 
 afterEach(async () => {
   if (!cleanupTableList) throw new Error('Test cleanup table list was not initialized')
+  // The PostgreSQL collaboration suite intentionally keeps its beforeAll
+  // fixture across ordered cases so it can verify revocation, freshness and
+  // history after the same draft is mutated. It opts in explicitly; all other
+  // tests retain the default per-test truncation.
+  if (process.env.COLLABORATION_TEST_PRESERVE_FIXTURE === '1') return
   // One multi-table TRUNCATE resolves all foreign-key relationships together.
   // The old per-table CASCADE loop repeatedly traversed the same 66-table graph
   // and added roughly 4.5 seconds to every test, including pure unit tests.
