@@ -29,6 +29,7 @@ export function ContestAttachmentPanel({ problems, allAttachments, onDownload }:
         },
         fileName: attachment.fileName,
         fileSize: attachment.fileSize,
+        available: attachment.available,
         description: attachment.description,
       }
     }),
