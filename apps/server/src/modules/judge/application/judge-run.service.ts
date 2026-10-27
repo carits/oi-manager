@@ -34,6 +34,7 @@ export interface ClaimedSubmissionLifecycle {
   testSetGraphHash: string | null
   testSetManifestHash: string | null
   testSetReaderId: number | null
+  judgeConfigHash: string | null
   judgeConfigSnapshot: string | null
   code: string
   language: string
@@ -256,10 +257,11 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
         testSetFencingToken: true,
         testSetGraphHash: true,
         testSetManifestHash: true,
+        judgeConfigHash: true,
         judgeConfigSnapshot: true,
         code: true,
         language: true,
-        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
+        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigHash: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
       },
     })
     if (!submission.problemInternalId) throw new Error('Queued local submission has no internal problem')
@@ -273,6 +275,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       testSetGraphHash: submission.CurrentJudgeRun?.testSetGraphHash || submission.testSetGraphHash,
       testSetManifestHash: submission.CurrentJudgeRun?.testSetManifestHash || submission.testSetManifestHash,
       testSetReaderId: submission.CurrentJudgeRun?.testSetReaderId || null,
+      judgeConfigHash: submission.CurrentJudgeRun?.judgeConfigHash || submission.judgeConfigHash || null,
       judgeConfigSnapshot: submission.CurrentJudgeRun?.judgeConfigSnapshot || submission.judgeConfigSnapshot || null,
       code: submission.code,
       language: submission.language,
