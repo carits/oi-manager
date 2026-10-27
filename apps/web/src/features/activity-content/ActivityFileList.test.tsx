@@ -17,6 +17,14 @@ describe('当前题目配套文件', () => {
     expect(html).not.toContain('contest:123')
     expect(html).not.toContain('456')
   })
+  it('物理文件缺失时保留元数据但不提供无效下载按钮', () => {
+    const html = renderToStaticMarkup(<ActivityProblemFiles files={[
+      { id: 'missing:1', fileName: '历史资料.zip', fileSize: 42, available: false },
+    ]} onDownload={vi.fn()} />)
+    expect(html).toContain('历史资料.zip')
+    expect(html).toContain('文件暂不可用')
+    expect(html).not.toContain('下载 历史资料.zip')
+  })
   it('文件名自然换行，保留三栏和手机正文后的操作区', () => {
     const css = readFileSync(new URL('./ActivityFiles.module.css', import.meta.url), 'utf8')
     expect(css).toContain('minmax(0, 1fr)')
