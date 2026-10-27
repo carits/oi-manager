@@ -102,7 +102,7 @@ interface ContextProblem {
   description: string | null
   statementPdfUrl: string | null
   statements: Array<{ id: string; format: string; language: string | null; content: string | null; fileUrl: string | null }>
-  attachments: Array<{ id: string; fileName: string; fileSize: number; description: string | null; fileUrl: string | null }>
+  attachments: Array<{ id: string; fileName: string; fileSize: number; description: string | null; fileUrl: string | null; available?: boolean }>
 }
 
 interface OjBindingSummary { platform?: string }
@@ -676,9 +676,11 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                 <h3 className={unifiedStyles.u60}>附件</h3>
                 <div className={unifiedStyles.u61}>
                   {contextProblem.attachments.map(attachment => (
-                    <a key={attachment.id} href={getAssetUrl(attachment.fileUrl)} target="_blank" rel="noreferrer">
-                      {attachment.fileName}
-                    </a>
+                    attachment.available === false
+                      ? <span key={attachment.id}>{attachment.fileName}（文件暂不可用）</span>
+                      : <a key={attachment.id} href={getAssetUrl(attachment.fileUrl)} target="_blank" rel="noreferrer">
+                          {attachment.fileName}
+                        </a>
                   ))}
                 </div>
               </section>

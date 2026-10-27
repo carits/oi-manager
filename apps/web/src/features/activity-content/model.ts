@@ -50,5 +50,6 @@ export type ActivityAttachment = {
   problem: ActivityProblemSummary
   fileName: string
   fileSize: number
+  available?: boolean
   description?: string | null
 }

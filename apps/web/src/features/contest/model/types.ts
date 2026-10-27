@@ -113,6 +113,7 @@ export interface Attachment {
   id: string | number
   fileName: string
   fileSize: number
+  available?: boolean
   description?: string | null
   fileUrl: string
   uploadedBy: string

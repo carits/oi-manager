@@ -364,6 +364,19 @@ class FileService {
   }
 
   /**
+   * 数据库记录存在不代表磁盘对象仍然存在。读取型页面用这个方法区分
+   * “有历史元数据但文件已丢失”，不修改文件记录，也不暴露物理路径。
+   */
+  async isPhysicallyAvailable(fileId: number): Promise<boolean> {
+    const file = await prisma.file.findUnique({
+      where: { id: fileId },
+      select: { status: true, relativePath: true, fileName: true },
+    })
+    if (!file || file.status !== 'active') return false
+    return this.provider.exists(file.relativePath, file.fileName)
+  }
+
+  /**
    * 根据业务对象获取文件列表
    */
   async getFilesByOwner(ownerType: OwnerType, ownerId: string, category?: FileCategory) {
@@ -403,6 +416,9 @@ class FileService {
     })
 
     if (!file || file.status !== 'active') {
+      return false
+    }
+    if (!await this.isPhysicallyAvailable(fileId)) {
       return false
     }
 

@@ -79,7 +79,21 @@ type TrainingContentSnapshot = {
   version: 1
   statements: TrainingContentItem[]
   solutions: TrainingContentItem[]
-  attachments: Array<{ id: string; fileName: string; fileSize: number; fileUrl: string; description?: string | null }>
+  attachments: Array<{ id: string; fileName: string; fileSize: number; fileUrl: string; available?: boolean; description?: string | null }>
+}
+
+async function withAttachmentAvailability(
+  attachments: TrainingContentSnapshot['attachments'],
+) {
+  return Promise.all(attachments.map(async attachment => {
+    const match = attachment.fileUrl.match(/^\/api\/files\/([1-9]\d*)\/download$/)
+    return {
+      ...attachment,
+      available: match
+        ? await fileService.isPhysicallyAvailable(Number(match[1]))
+        : /^https?:\/\//.test(attachment.fileUrl),
+    }
+  }))
 }
 
 function contentLabel(kind: '题面' | '题解', format: string, language?: string | null) {
@@ -807,7 +821,7 @@ export async function getTrainingProblemContent(userId: number, sessionId: numbe
       content: scopeTrainingMarkdown(item.content, sessionId, query),
     })),
     solutions,
-    attachments: snapshot.attachments,
+    attachments: await withAttachmentAvailability(snapshot.attachments),
     canViewSolutions,
   }
 }
@@ -846,9 +860,9 @@ export async function getTrainingGroupContent(
     .filter(item => item.groupId === group.id && item.active)
     .sort((left, right) => left.orderIndex - right.orderIndex)
   const canViewSolutions = manager
-  const items = assignments.flatMap(assignment => {
+  const items = await Promise.all(assignments.map(async assignment => {
     const sessionProblem = session.Problems.find(item => item.id === assignment.sessionProblemId)
-    if (!sessionProblem) return []
+    if (!sessionProblem) return null
     const scopedQuery = {
       stageId: stage.id,
       groupId: group.id,
@@ -880,10 +894,10 @@ export async function getTrainingGroupContent(
           ...item,
           content: scopeTrainingMarkdown(item.content, sessionId, scopedQuery),
         })),
-      attachments: snapshot.attachments,
+      attachments: await withAttachmentAvailability(snapshot.attachments),
       canViewSolutions,
     }]
-  })
+  })).then(items => items.filter((item): item is NonNullable<typeof item> => Boolean(item)))
   return { stageId: stage.id, groupId: group.id, items }
 }
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=Audit OI Manager problem attachment files every six hours
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=6h
+AccuracySec=5min
+RandomizedDelaySec=5min
+Persistent=true
+Unit=oi-manager-operations@audit-problem-files.service
+
+[Install]
+WantedBy=timers.target

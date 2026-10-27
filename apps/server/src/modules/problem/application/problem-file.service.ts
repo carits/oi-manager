@@ -95,7 +95,16 @@ export async function uploadLegacyProblemPdf(
 export async function listProblemAttachments(user: AuthUser, id: string) {
   const problem = await findAccessibleProblem(user, Number(id), 'view')
   if (!problem) fail(404, '题目不存在')
-  return prisma.problemAttachment.findMany({ where: { problemId: Number(id) }, orderBy: { uploadedAt: 'desc' } })
+  const attachments = await prisma.problemAttachment.findMany({
+    where: { problemId: Number(id) },
+    orderBy: { uploadedAt: 'desc' },
+  })
+  return Promise.all(attachments.map(async attachment => ({
+    ...attachment,
+    available: managedFileId(attachment.fileUrl)
+      ? await fileService.isPhysicallyAvailable(managedFileId(attachment.fileUrl)!)
+      : /^https?:\/\//.test(attachment.fileUrl),
+  })))
 }
 
 export async function uploadProblemAttachment(
