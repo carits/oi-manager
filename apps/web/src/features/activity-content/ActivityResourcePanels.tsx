@@ -67,7 +67,9 @@ export function ActivityAttachmentPanel({
             <strong>{attachment.fileName}</strong>
             <small>{formatBytes(attachment.fileSize)}{attachment.description ? ` · ${attachment.description}` : ''}</small>
           </span>
-          <Button size="sm" variant="outline" icon={<Download size={15} />} onClick={() => onDownload(attachment)}>下载</Button>
+          {attachment.available === false
+            ? <small role="status" className={styles.unavailable}>文件暂不可用</small>
+            : <Button size="sm" variant="outline" icon={<Download size={15} />} onClick={() => onDownload(attachment)}>下载</Button>}
         </div>)}
       </div>
     </section>)}
