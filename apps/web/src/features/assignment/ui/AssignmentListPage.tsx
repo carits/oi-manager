@@ -38,7 +38,19 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
+  const scheduleError = (() => {
+    const open = new Date(localDateTimeToIso(openAt)).getTime()
+    const due = new Date(localDateTimeToIso(dueAt)).getTime()
+    const close = new Date(localDateTimeToIso(closeAt)).getTime()
+    if (![open, due, close].every(Number.isFinite)) return '请填写有效的时间'
+    if (open > due) return '开放时间不能晚于截止时间'
+    if (due > close) return '关闭时间不能早于截止时间'
+    if (publishAt && new Date(localDateTimeToIso(publishAt)).getTime() > open) return '发布时间不能晚于开放时间'
+    return null
+  })()
+
   const submit = async () => {
+    if (scheduleError) return toast.error(scheduleError)
     setSaving(true)
     const result = await createAssignmentDraft(organizationId, { organizationId, title, description, publishAt: publishAt ? localDateTimeToIso(publishAt) : null, openAt: localDateTimeToIso(openAt), dueAt: localDateTimeToIso(dueAt), closeAt: localDateTimeToIso(closeAt), latePolicy: latePolicy as 'DISALLOW' | 'ALLOW_MARK_LATE' | 'ALLOW_NO_PENALTY' | 'ALLOW_WITH_PENALTY', latePenaltyPercent: latePolicy === 'ALLOW_WITH_PENALTY' ? latePenaltyPercent : null })
     setSaving(false)
@@ -47,18 +59,18 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     onCreated({ id: String(result.data.id) })
   }
 
-  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="创建作业" description="先填写作业名称和截止时间，随后选择题目和学生。" submitText="创建并继续" loading={saving} dirty={Boolean(title || description)} submitDisabled={!title.trim()} size="lg">
+  return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="创建作业" description="先填写作业名称和截止时间，随后选择题目和学生。" submitText="创建并继续" loading={saving} dirty={Boolean(title || description)} submitDisabled={!title.trim() || Boolean(scheduleError)} size="lg">
     <div className={styles.dialogGrid}>
       <div className={styles.full}><FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></FormField></div>
-      <FormField label="截止时间" required><Input type="datetime-local" value={dueAt} onChange={event => { setDueAt(event.target.value); if (!advancedOpen) setCloseAt(event.target.value) }} /></FormField>
+      <FormField label="截止时间" required hint="不允许迟交时，关闭时间会自动跟随截止时间" error={scheduleError && scheduleError.includes('截止') ? scheduleError : undefined}><Input type="datetime-local" value={dueAt} onChange={event => { setDueAt(event.target.value); if (latePolicy === 'DISALLOW') setCloseAt(event.target.value) }} /></FormField>
       <div className={styles.full}><Button variant="secondary" onClick={() => setAdvancedOpen(value => !value)} aria-expanded={advancedOpen}>{advancedOpen ? '收起高级设置' : '展开高级设置'}</Button></div>
       <p className={styles.full}>{localDateTimeZoneLabel()}</p>
       {advancedOpen && <>
       <div className={styles.full}><FormField label="作业说明"><Textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={10000} /></FormField></div>
       <FormField label="发布时间" hint="留空表示发布后立即可见"><Input type="datetime-local" value={publishAt} onChange={event => setPublishAt(event.target.value)} /></FormField>
       <FormField label="开放时间" required><Input type="datetime-local" value={openAt} onChange={event => setOpenAt(event.target.value)} /></FormField>
-      <FormField label="关闭时间" required hint="关闭后不再接收提交"><Input type="datetime-local" value={closeAt} onChange={event => setCloseAt(event.target.value)} /></FormField>
-      <FormField label="迟交策略"><Select value={latePolicy} onChange={event => setLatePolicy(event.target.value)}><option value="DISALLOW">不允许迟交</option><option value="ALLOW_MARK_LATE">允许并标记迟交</option><option value="ALLOW_NO_PENALTY">允许且不扣分</option><option value="ALLOW_WITH_PENALTY">允许并按比例扣分</option></Select></FormField>
+      <FormField label="关闭时间" required hint={latePolicy === 'DISALLOW' ? '不允许迟交，关闭时间自动等于截止时间' : '关闭后不再接收提交'}><Input type="datetime-local" value={closeAt} disabled={latePolicy === 'DISALLOW'} onChange={event => setCloseAt(event.target.value)} /></FormField>
+      <FormField label="迟交策略"><Select value={latePolicy} onChange={event => { const next = event.target.value; setLatePolicy(next); if (next === 'DISALLOW') setCloseAt(dueAt) }}><option value="DISALLOW">不允许迟交</option><option value="ALLOW_MARK_LATE">允许并标记迟交</option><option value="ALLOW_NO_PENALTY">允许且不扣分</option><option value="ALLOW_WITH_PENALTY">允许并按比例扣分</option></Select></FormField>
       {latePolicy === 'ALLOW_WITH_PENALTY' && <FormField label="迟交扣分比例" required hint="0～100%"><Input type="number" min={0} max={100} value={latePenaltyPercent} onChange={event => setLatePenaltyPercent(Number(event.target.value))} /></FormField>}
       </>}
     </div>
@@ -73,7 +85,7 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const [creating, setCreating] = useState(false)
   const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20`, { sessionKey, isEmpty: () => false, dedupingInterval: 15000 })
   const assignments = resource.data?.items || []
-  const visible = assignments
+  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true)
   const counts = resource.data?.statusCounts || {}
   const activeCount = (counts.SCHEDULED || 0) + (counts.OPEN || 0) + (counts.OVERDUE || 0)
   const finishedCount = (counts.CLOSED || 0) + (counts.REVIEWING || 0) + (counts.RELEASED || 0) + (counts.ARCHIVED || 0) + (counts.CANCELLED || 0)
@@ -89,8 +101,9 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="当前没有作业" skeletonRows={5}>
       {() => visible.length ? <><div className={styles.list}>{visible.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]
+        const progress = item.personalProgress
         return <Link key={item.id} href={`${base}/${item.id}`} className={styles.card}>
-          <span className={styles.cardMain}><span className={styles.cardTitle}>{item.title}</span><span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span><span><Users size={15} />{item.recipientCount} 人</span></span></span>
+          <span className={styles.cardMain}><span className={styles.cardTitle}>{item.title}</span><span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span> : null}</span></span>
           <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span>
         </Link>
       })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => setPage(value => value + 1)}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => { setFilter('finished'); setPage(1) }}>查看历史作业</Button>}</div>}

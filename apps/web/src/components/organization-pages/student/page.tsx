@@ -15,7 +15,7 @@ import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
 import { compareDashboardTasks, resolveLearningFeedAvailability, type LearningTask } from '@/lib/dashboardTasks'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 
-interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number }
+interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean } }
 interface AssignmentPayload { items: TaskItem[]; pagination: { total: number }; statusCounts?: Record<string, number> }
 interface SubmissionItem { id: number; problemId: string; result: string; submittedAt: string }
 interface SubmissionPayload { submissions?: SubmissionItem[]; total?: number }
@@ -44,13 +44,16 @@ export default function StudentPage() {
   const contestResource = useResource<ContestItem[]>(organizationId ? `/api/organizations/${organizationId}/members/activities/contests` : null, { sessionKey, dedupingInterval: 30000 })
   const submissionResource = useResource<SubmissionPayload>('/api/submissions?page=1&pageSize=5', { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 15000 })
   const homeworks = homeworkResource.data?.items || []
-  const activeCount = homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
+  const hasPersonalProgress = homeworks.some(task => task.personalProgress !== undefined)
+  const activeCount = hasPersonalProgress
+    ? homeworks.filter(task => !task.personalProgress?.isComplete && taskStatus(task).label !== '已结束').length
+    : homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
   const personalMode = isPersonalPath(pathname)
   const now = Date.now()
-  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束').map(task => ({
+  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true).map(task => ({
     id: `assignment-${task.id}`, type: 'assignment', title: task.title, status: task.status,
     href: `${pathPrefix}/homeworks/${task.id}`, actionLabel: task.status === 'SCHEDULED' ? '作业即将开始' : task.status === 'OVERDUE' ? '作业迟交期' : '继续作业',
-    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount, detail: `${task.problemCount} 道题 · 截止 ${deadline(task.dueAt)}`,
+    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount, detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题 · ` : ''}截止 ${deadline(task.dueAt)}`,
   }))
   const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => ({
     id: `training-${item.id}`, type: 'training', title: item.title, status: item.state,
@@ -75,9 +78,11 @@ export default function StudentPage() {
   const learningAllFailed = learningFeed.status === 'error'
   const learningIncomplete = learningFeed.status === 'partial'
   const retryLearningFeed = () => { void homeworkResource.retry(); void trainingResource.retry(); void contestResource.retry() }
-  const assignmentPendingCount = homeworkResource.data?.statusCounts
-    ? ['SCHEDULED', 'OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
-    : assignmentTasks.length
+  const assignmentPendingCount = hasPersonalProgress
+    ? assignmentTasks.length
+    : homeworkResource.data?.statusCounts
+      ? ['SCHEDULED', 'OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
+      : assignmentTasks.length
   const pendingTaskCount = assignmentPendingCount + trainingTasks.length + contestTasks.length
   const homeworkCountKnown = homeworkResource.data !== undefined || ['ready', 'empty'].includes(homeworkResource.state.state)
   const activeCountDisplay = homeworkCountKnown ? activeCount : '—'
