@@ -244,15 +244,32 @@ type AttachmentProblem = Prisma.ContestProblemGetPayload<{
   include: { ContestResource: true; CanonicalProblem: { include: { ProblemAttachment: true } } }
 }>
 
-async function contestProblemFiles(contestId: number, problems: AttachmentProblem[], hideIdentity: boolean) {
+type ContestProblemFile = {
+  id: string
+  fileName: string
+  fileUrl: string | null
+  fileSize: number
+  description: string | null
+  uploadedAt: string
+  uploadedBy: string
+  available: boolean
+}
+
+async function contestProblemFiles(
+  contestId: number,
+  problems: AttachmentProblem[],
+  hideIdentity: boolean,
+): Promise<Record<number, ContestProblemFile[]>> {
   const ids = problems.flatMap(problem => [
     ...problem.ContestResource.map(file => extractManagedFileId(file.fileUrl)),
     ...(problem.CanonicalProblem?.ProblemAttachment || []).map(file => extractManagedFileId(file.fileUrl)),
   ]).filter((id): id is string => Boolean(id && /^[1-9]\d*$/.test(id)))
-  const files = await prisma.file.findMany({ where: { id: { in: ids.map(Number) }, status: 'active', deletedAt: null, category: { not: 'testdata' } },
-    select: { id: true, originalName: true, fileSize: true } })
+  const files = await prisma.file.findMany({
+    where: { id: { in: ids.map(Number) }, category: { not: 'testdata' } },
+    select: { id: true, originalName: true, fileSize: true, status: true, deletedAt: true },
+  })
   const byId = new Map(files.map(file => [String(file.id), file]))
-  return Object.fromEntries(problems.map(problem => {
+  return Object.fromEntries(await Promise.all(problems.map(async problem => {
     const entries = [
       ...problem.ContestResource.filter(file => !['statement', 'solution'].includes(file.fileType)).map(file => ({
         id: `contest-resource:${file.id}`, fileName: file.fileName, fileUrl: file.fileUrl, description: null as string | null,
@@ -264,18 +281,25 @@ async function contestProblemFiles(contestId: number, problems: AttachmentProble
       })),
     ]
     entries.sort((left, right) => right.uploadedAt.localeCompare(left.uploadedAt) || left.id.localeCompare(right.id))
-    return [problem.id, entries.flatMap((entry, index) => {
+    return [problem.id, (await Promise.all(entries.map(async (entry, index) => {
       const managedId = extractManagedFileId(entry.fileUrl)
       const file = managedId ? byId.get(managedId) : null
-      if (managedId && !file) return []
       if (!file && entry.knownSize === null) fail(409, 'CONTEST_FILE_METADATA_MISSING', '配套文件信息不完整，请联系比赛管理者')
-      return [{ id: entry.id,
+      const available = managedId
+        ? Boolean(
+          file
+          && file.status === 'active'
+          && !file.deletedAt
+          && await fileService.isPhysicallyAvailable(file.id),
+        )
+        : Boolean(entry.fileUrl)
+      return { id: entry.id,
         fileName: hideIdentity ? `配套文件 ${index + 1}${path.extname(entry.fileName)}` : entry.fileName,
         fileUrl: contestFileUrl(contestId, problem.id, entry.fileUrl),
         fileSize: file?.fileSize ?? entry.knownSize!, description: hideIdentity ? null : entry.description,
-        uploadedAt: entry.uploadedAt, uploadedBy: entry.uploadedBy }]
-    })]
-  }))
+        uploadedAt: entry.uploadedAt, uploadedBy: entry.uploadedBy, available }
+    }))).filter(Boolean)]
+  })))
 }
 
 export async function getContestAttachments(id: number, userId: string) {
