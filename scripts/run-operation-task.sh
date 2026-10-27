@@ -28,6 +28,9 @@ case "$task" in
     export ASSET_DB_BACKUP_DIR="${ASSET_DB_BACKUP_DIR:-/data/backups/oi-manager/automatic}"
     exec "$ROOT_DIR/scripts/verify-assets-restore.sh"
     ;;
+  audit-problem-files)
+    exec "$ROOT_DIR/scripts/audit-problem-file-integrity.sh"
+    ;;
   security-baseline)
     export SECURITY_BASELINE_DIR="${SECURITY_BASELINE_DIR:-/data/backups/oi-manager/security-baseline}"
     exec "$ROOT_DIR/scripts/run-security-baseline.sh"
