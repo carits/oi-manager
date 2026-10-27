@@ -261,7 +261,7 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
         judgeConfigSnapshot: true,
         code: true,
         language: true,
-        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
+        CurrentJudgeRun: { select: { inputFilename: true, outputFilename: true, ioAdapterVersion: true, judgeConfigHash: true, judgeConfigSnapshot: true, testSetReaderId: true, testSetManifestHash: true, testSetSlot: true, testSetGraphHash: true, testSetFencingToken: true } },
       },
     })
     if (!submission.problemInternalId) throw new Error('Queued local submission has no internal problem')
