@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/FormControls'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 
-type Attachment = { id: number; fileName: string; fileSize: number }
+type Attachment = { id: number; fileName: string; fileSize: number; available?: boolean }
 type RemoteAttachment = { filename: string; downloadLink: string }
 
 type Props = {
@@ -68,7 +68,10 @@ export function ProblemAttachments({
                   <Paperclip aria-hidden="true" size={20} />
                   <div>
                     <div className={unifiedStyles.u15}>{attachment.fileName}</div>
-                    <div className={unifiedStyles.u10}>{formatFileSize(attachment.fileSize)}</div>
+                    <div className={unifiedStyles.u10}>
+                      {formatFileSize(attachment.fileSize)}
+                      {attachment.available === false && ' · 文件暂不可用'}
+                    </div>
                   </div>
                 </div>
                 <Button variant="outline" size="sm" type="button" onClick={() => onDelete(attachment.id)} className={unifiedStyles.u42}>
