@@ -686,7 +686,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setRecentSubmission({ id: response.data.id, sessionProblemId: selected.id })
       setSubmitOpen(false)
       setSubmissionDetailId(response.data.id)
-      toast.success('提交成功，代码已保留，可继续修改')
+      toast.success('提交成功，评测详情已打开')
       void refresh(true)
     } catch (error) {
       toast.error(publicErrorMessage(error, '提交失败'))
