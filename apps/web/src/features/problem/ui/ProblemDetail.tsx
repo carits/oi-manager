@@ -106,6 +106,7 @@ interface Attachment {
   fileName: string
   fileSize: number
   fileUrl: string
+  available: boolean
   description: string | null
   uploadedAt: string
 }
@@ -379,6 +380,10 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
 
   // 处理附件下载（需要认证）
   const handleDownload = async (attachment: Attachment) => {
+    if (!attachment.available) {
+      toast.error('文件暂不可用')
+      return
+    }
     try {
       // 如果是新格式的 File API URL
       if (attachment.fileUrl.startsWith('/api/files/')) {
