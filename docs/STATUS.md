@@ -1,11 +1,18 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-27
+last_verified: 2026-10-28
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
-- 2026-10-27: 评测派发新增测试槽完整性门禁：校验 Judge Config/graph/manifest 哈希、fencing token 以及本地槽目录中每个输入输出文件的内容哈希；不一致任务回收重试。一本通历史快照中的异常题目已按数据/答案绑定与标程问题分层记录，未据失败提交直接改写分值或正式数据。
+## 2026-10-28 BOE 任务进度与通知可靠性修复
+
+- 应用提交 `14e10c241f6bc5f4a545016672cb6cfd385c17f0` 已在 BOE `120.48.150.34` 通过统一自动发布入口构建并切换。Prisma 迁移状态为 142 个迁移全部已应用，客户端重新生成，Contracts、Shared、Judge Protocol、Server、Web 构建和类型检查通过。
+- 通知中心改为按请求序号忽略过期响应，追加列表去重；加载失败显示局部错误和重试，不再误显示为空列表；操作按钮有进行中状态，避免重复处理。
+- Assignment 列表补充个人必做题进度和完成状态，学生视图过滤已完成任务；创建表单校验开放/截止/结束时间关系，并在禁止迟交时锁定结束时间。
+- 发布后 API readiness 返回 `ready`，运行身份提交号与本批一致；API Router、3302/3303、Web、Worker、Executor、Judge、Agent 均处于 active，`/login` 返回 200。旧代码发布目录已按白名单清理，仅保留当前活动发布和空暂存目录；数据库备份独立保留。
+- 本批没有声称全站业务和 F01–F14 全部完成。Judge 严格准入审计仍为 blocked：当前 `JUDGE_DATA_MODE=legacy_local`、`JUDGE_HOME_MODE=observe`，且未配置 replicated 数据同步、SHA-256 校验和数据卷来源；这些需要先完成基础设施与数据准入配置，不能由应用发布脚本伪造通过。
+- 统一自动发布脚本在同一提交重复执行 `--cleanup` 时按制品清单守卫拒绝覆盖；随后使用白名单清理函数完成旧产物清理，未删除当前活动版本或数据库备份。后续应使用新提交发布，或先复用已有发布清单，避免同一提交产生不同制品。
 
 ## 2026-10-27 BOE 训练双角色修复、自动发布与文件引用纠正
 

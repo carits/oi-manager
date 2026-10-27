@@ -1,18 +1,16 @@
 ---
 status: reference
 audience: development, operations
-last_verified: 2026-10-27
+last_verified: 2026-10-28
 source_of_truth: Git history
 ---
 
-## 2026-10-27 评测测试槽完整性校验
+## 2026-10-28 任务进度、通知中心与自动发布收口
 
-- Judge 提交派发现在校验槽位 fencing、graph hash、Judge Config hash 和 dataset manifest hash；本地物化数据还必须通过 manifest、对象及输入输出文件 SHA-256 校验，异常任务会回收重试。
-- 一本通历史快照确认的 13 道异常题目继续分为数据/答案绑定问题与标程越界、性能、多解判定问题，未将失败提交误判为统一的题目配置错误。
-
-## 2026-10-27 训练提交反馈统一
-
-- 训练提交成功后的提示与普通题库一致，统一显示“提交成功，代码已保留，可继续修改”，并继续自动打开本次评测详情。
+- Assignment 学生列表展示本人必做题完成进度，已完成任务不再出现在待办筛选；创建时间字段增加顺序校验，禁止迟交时结束时间与截止时间保持一致。
+- 通知中心请求具备过期响应保护，追加通知按 ID 去重；请求失败显示可重试的局部错误，批量操作期间按钮禁用并反馈进行中状态。
+- 通过 `pnpm deploy:production` 发布 BOE，提交 `14e10c24` 的 Prisma 生成、迁移状态检查、全量构建、API/Web 切换及健康验收均通过。发布后 readiness 为 ready，旧代码产物已清理，数据库备份未纳入代码清理。
+- Judge 严格生产准入尚未关闭：数据仍为 legacy_local、主目录仍为 observe，缺少 replicated 同步和数据卷校验配置；因此本条不把 Judge 运行中等同于严格准入完成。
 
 ## 2026-10-27 训练双角色修复与 BOE 自动发布
 
