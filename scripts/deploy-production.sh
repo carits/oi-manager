@@ -19,7 +19,7 @@ if [[ -n "${OI_MANAGER_DB_CONTAINER:-}" ]]; then
   [[ "$OI_MANAGER_DB_CONTAINER" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || deploy_fail "非法数据库容器名称"
   [[ "$(docker inspect -f '{{.State.Running}}' "$OI_MANAGER_DB_CONTAINER")" == true ]] || deploy_fail "数据库容器未运行"
 else
-  for command in pg_isready pg_dump pg_restore psql; do deploy_require_command "$command"; done
+  for command in pg_dump pg_restore psql; do deploy_require_command "$command"; done
 fi
 DRY_RUN=false
 CLEANUP=false

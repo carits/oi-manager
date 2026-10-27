@@ -17,7 +17,14 @@ deploy_prisma_backup() {
   local stamp backup tmp manifest; stamp="$(date +%Y%m%d_%H%M%S)"; backup="$backup_dir/oi_manager_$stamp.dump"; tmp="$backup.tmp.$$"; manifest="$backup.manifest.json"
   export DEPLOY_BACKUP_FILE="$backup"
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then deploy_log "演练：生成并验证 PostgreSQL 备份 $backup"; return; fi
-  deploy_pg pg_isready -d "$pg_url" >/dev/null || deploy_fail "PostgreSQL 不可用"
+  # Some production images ship libpq client tools without pg_isready.
+  # Use the same DATABASE_URL through psql as a semantic readiness probe;
+  # do not turn a missing convenience binary into a false deployment outage.
+  if command -v pg_isready >/dev/null 2>&1; then
+    deploy_pg pg_isready -d "$pg_url" >/dev/null || deploy_fail "PostgreSQL 不可用"
+  else
+    deploy_pg psql "$pg_url" -v ON_ERROR_STOP=1 -tAc 'select 1' >/dev/null || deploy_fail "PostgreSQL 不可用"
+  fi
   # 使用标准流，容器不需要挂载或复制宿主机备份目录。
   deploy_pg pg_dump --dbname="$pg_url" --format=custom > "$tmp"
   [[ -s "$tmp" ]] || deploy_fail "数据库备份为空"
