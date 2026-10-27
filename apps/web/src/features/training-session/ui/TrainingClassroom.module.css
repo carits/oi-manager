@@ -108,6 +108,12 @@
   gap: var(--space-2);
 }
 
+.noSubmitterPager {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 .activityProblemNav {
   display: grid;
   gap: var(--space-1);

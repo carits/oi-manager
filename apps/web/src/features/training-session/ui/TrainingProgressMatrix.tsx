@@ -81,6 +81,8 @@ export function TrainingProgressMatrix({
   const [query, setQuery] = useState('')
   const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
   const [nonSubmitterError, setNonSubmitterError] = useState('')
+  const [nonSubmitterPage, setNonSubmitterPage] = useState(1)
+  const [nonSubmitterReload, setNonSubmitterReload] = useState(0)
 
   const entryById = useMemo(() => new Map(ranking.entries.map(entry => [entry.user.id, entry])), [ranking.entries])
   const problemById = useMemo(() => new Map(ranking.problems.map(problem => [problem.sessionProblemId, problem])), [ranking.problems])
@@ -119,6 +121,7 @@ export function TrainingProgressMatrix({
       stageId: ranking.stageId,
       groupId: ranking.groupId,
       sessionProblemId: problem.sessionProblemId,
+      page: nonSubmitterPage,
       pageSize: 50,
     }).then(value => {
       if (current) setNonSubmitters(value)
@@ -126,7 +129,7 @@ export function TrainingProgressMatrix({
       if (current) setNonSubmitterError(publicErrorMessage(error, '未提交名单加载失败'))
     })
     return () => { current = false }
-  }, [manager, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
+  }, [manager, nonSubmitterPage, nonSubmitterReload, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
 
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
@@ -154,7 +157,10 @@ export function TrainingProgressMatrix({
       rows={rows}
       canOpenUser={manager}
       onOpenUser={row => setSelectedStudentId(row.id)}
-      onOpenProblem={problem => setSelectedProblemId(problem.id)}
+      onOpenProblem={problem => {
+        setNonSubmitterPage(1)
+        setSelectedProblemId(problem.id)
+      }}
       onOpenCell={(row, problem) => {
         const entry = entryById.get(String(row.id))
         const sourceProblem = problemById.get(String(problem.id))
@@ -198,9 +204,9 @@ export function TrainingProgressMatrix({
     >
       {selectedProblem && <>
         {nonSubmitterError && <LoadError compact message={nonSubmitterError} onRetry={() => {
-          const id = selectedProblemId
-          setSelectedProblemId('')
-          setTimeout(() => setSelectedProblemId(id), 0)
+          setNonSubmitterError('')
+          setNonSubmitters(undefined)
+          setNonSubmitterReload(value => value + 1)
         }} />}
         {!manager ? <p className={styles.muted}>未提交名单仅训练管理者可见。</p> : !nonSubmitters
           ? <p className={styles.muted}>正在加载未提交名单…</p>
@@ -211,7 +217,11 @@ export function TrainingProgressMatrix({
                 <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
                 <span>{user.displayName} <small>@{user.username}</small></span>
               </div>)}
-              <small>共 {nonSubmitters.total} 人未提交</small>
+              <small>共 {nonSubmitters.total} 人未提交 · 第 {nonSubmitters.page} / {Math.max(1, nonSubmitters.pageCount)} 页</small>
+              {nonSubmitters.pageCount > 1 && <div className={styles.noSubmitterPager}>
+                <Button variant="secondary" disabled={nonSubmitters.page <= 1} onClick={() => setNonSubmitterPage(page => Math.max(1, page - 1))}>上一页</Button>
+                <Button variant="secondary" disabled={nonSubmitters.page >= nonSubmitters.pageCount} onClick={() => setNonSubmitterPage(page => Math.min(nonSubmitters.pageCount, page + 1))}>下一页</Button>
+              </div>}
             </div>}
       </>}
     </DetailDialog>
