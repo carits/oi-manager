@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-27
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
@@ -28,6 +28,10 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 题目评测配置通过 YAML 的 `mode` 字段选择赛制：`acm` 为通过制，`oi` 为分数制。未设置该字段时，含有子任务的历史配置按 OI 解释，其余按 ACM 解释。
 
 ACM 模式按测试点串行执行；首个非 Accepted 结果后，尚未开始的测试点返回 `Skipped`，题目总分为全通过 100 分，否则 0 分。编译失败不产生测试点，System Error 终止整题。
+
+提交派发会同时校验 Run 保存的槽位、fencing token、graph hash、Judge Config hash 和 dataset manifest hash；
+本地物化模式还会读取 `.slot-manifest.json`，逐个核对输入/答案文件与内容对象的 SHA-256。任何槽位记录、
+manifest 或文件字节不一致都会回收任务重试，不会回退到题目可变数据目录。
 
 OI 模式保留子任务、依赖及 `min`、`max`、`sum` 计分语义。当前阶段不启用题目级测试点并发。
 

@@ -5,6 +5,8 @@ last_verified: 2026-10-27
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+- 2026-10-27: 评测派发新增测试槽完整性门禁：校验 Judge Config/graph/manifest 哈希、fencing token 以及本地槽目录中每个输入输出文件的内容哈希；不一致任务回收重试。一本通历史快照中的异常题目已按数据/答案绑定与标程问题分层记录，未据失败提交直接改写分值或正式数据。
+
 ## 2026-10-27 BOE 训练双角色修复、自动发布与文件引用纠正
 
 - 应用已合并推送 main，实际运行提交 `99ec67b7487b90b022be2e2e2798596e12c72bca`，仅发布 BOE `120.48.150.34`。通过 `pnpm deploy:production --cleanup` 完整备份、Prisma 状态检查/迁移/生成、构建、候选检查及切流；本批无新增结构迁移。回执 `/var/lib/oi-manager-runtime/deployments/20261027023505.json`，目录 `/opt/oi-manager/releases/main-99ec67b7487b-20261027023505`，API3302，Web BUILD_ID `wDooZ1DtJqNLIvrzVTS4_`。后续仅文档提交不改变应用身份。

@@ -49,7 +49,7 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, 
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
-import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, assertTestSetSlotIntegrity, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
 import { canExecuteHackJob } from '../modules/problem/problem-contributor-background'
 
 // 简单的随机 ID 生成（替代 nanoid）
@@ -386,9 +386,11 @@ class JudgeConsumer {
       const slot = await prisma.problemTestSetSlot.findUnique({
         where: { problemId_slot: { problemId: Number(claimed.problemInternalId), slot: claimed.testSetSlot } },
       })
-      if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash) {
+      if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash
+        || slot.judgeConfigHash !== claimed.judgeConfigHash || slot.datasetManifestHash !== claimed.testSetManifestHash) {
         throw new Error('JudgeRun 的测试数据槽已失效')
       }
+      if (!replicatedJudgeData() && !judgeLocalDataMode()) await assertTestSetSlotIntegrity(Number(claimed.problemInternalId), slot)
       const rawConfig = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
       const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)
