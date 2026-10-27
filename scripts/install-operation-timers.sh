@@ -20,6 +20,7 @@ required_units=(
   oi-manager-backup-assets.timer
   oi-manager-verify-db.timer
   oi-manager-verify-assets.timer
+  oi-manager-problem-file-audit.timer
   oi-manager-security-baseline.timer
   oi-manager-log-archive.timer
 )
@@ -29,6 +30,7 @@ enabled_timers=(
   oi-manager-backup-assets.timer
   oi-manager-verify-db.timer
   oi-manager-verify-assets.timer
+  oi-manager-problem-file-audit.timer
   oi-manager-security-baseline.timer
 )
 
