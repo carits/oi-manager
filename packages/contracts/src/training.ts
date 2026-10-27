@@ -107,6 +107,7 @@ export const TrainingProblemAttachmentSchema = z.object({
   fileName: z.string(),
   fileSize: z.number().int().nonnegative(),
   fileUrl: z.string(),
+  available: z.boolean().default(true),
   description: z.string().nullable().optional(),
 })
 
