@@ -93,6 +93,11 @@ deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || {
 systemctl kill --signal=SIGUSR2 "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 sleep 2
 systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+# The inactive blue/green slot is intentionally drained during a successful
+# cutover. systemd records SIGUSR2 as a failed result even though the service
+# performed a clean graceful shutdown; clear that stale state so monitoring
+# does not report a healthy deployment as a failed API slot.
+systemctl reset-failed "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router

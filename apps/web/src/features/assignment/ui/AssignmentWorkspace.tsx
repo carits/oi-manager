@@ -27,6 +27,7 @@ import { Section } from '@/components/ui/Section'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
+import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, TableCaption } from '@/components/ui/TablePrimitives'
 import { getLanguageLabel } from '@/lib/judge-constants'
 import { useAssignmentLanguages } from '../model/useAssignmentLanguages'
 import { useAssignmentActivity } from '../model/useAssignmentActivity'
@@ -581,26 +582,26 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
       </div>
       <AsyncRegion state={matrix.state} onRetry={() => void matrix.retry()}>{() => <>
       {batchMode && !readOnly && selectedIds.length > 0 && <AssignmentRemediationActions key={selectionKey} assignment={assignment} recipientIds={selectedIds} disabled={matrixUnavailable} onComplete={() => { select([]); onRefresh(); void matrix.retry() }} />}
-      {displayed?.recipients.length ? <div className={styles.matrixScroll} tabIndex={0} role="region" aria-label="学生完成情况表格"><table className={styles.progressMatrix}>
-        <caption className={styles.srOnly}>学生完成情况</caption>
-        <thead><tr>
-          {batchMode && !readOnly && <th className={styles.selectionColumn} scope="col"><input type="checkbox" aria-label="选择本页学生" checked={displayed.recipients.every(row => selectedIds.includes(row.id))} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? displayed.recipients.map(row => row.id) : [])} /></th>}
-          <th scope="col" className={styles.matrixSticky}>学生</th>
-          {matrixProblems.map(problem => <th scope="col" key={problem.id}><button className={styles.problemHeading} onClick={() => setProblemPreview(problem)} title={`${problem.titleSnapshot || problem.Problem.title}；目标 ${problem.targetScore} / ${problem.maxScore} 分`}>{activityProblemLabel(assignment.Problems.indexOf(problem))}</button></th>)}
-          <th scope="col">汇总</th>
-        </tr></thead>
-        <tbody>{displayed.recipients.map(recipient => <tr key={recipient.id}>
-          {batchMode && !readOnly && <td className={styles.selectionColumn}><input type="checkbox" aria-label={`选择 ${recipient.user.displayName}`} checked={selectedIds.includes(recipient.id)} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? [...selectedIds, recipient.id] : selectedIds.filter(id => id !== recipient.id))} /></td>}
-          <th scope="row" className={styles.matrixSticky}><div className={styles.studentIdentity}><UserAvatar avatar={recipient.user.avatar} username={recipient.user.username} name={recipient.user.displayName} size="sm" decorative /><div><strong>{recipient.user.displayName}</strong><small>@{recipient.user.username}</small></div></div></th>
+      {displayed?.recipients.length ? <div className={styles.matrixScroll} tabIndex={0} role="region" aria-label="学生完成情况表格"><TableRoot className={styles.progressMatrix}>
+        <TableCaption className={styles.srOnly}>学生完成情况</TableCaption>
+        <TableHead><TableRow>
+          {batchMode && !readOnly && <TableHeaderCell className={styles.selectionColumn} scope="col"><Input type="checkbox" aria-label="选择本页学生" checked={displayed.recipients.every(row => selectedIds.includes(row.id))} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? displayed.recipients.map(row => row.id) : [])} /></TableHeaderCell>}
+          <TableHeaderCell scope="col" className={styles.matrixSticky}>学生</TableHeaderCell>
+          {matrixProblems.map(problem => <TableHeaderCell scope="col" key={problem.id}><Button variant="ghost" size="sm" className={styles.problemHeading} onClick={() => setProblemPreview(problem)} title={`${problem.titleSnapshot || problem.Problem.title}；目标 ${problem.targetScore} / ${problem.maxScore} 分`}>{activityProblemLabel(assignment.Problems.indexOf(problem))}</Button></TableHeaderCell>)}
+          <TableHeaderCell scope="col">汇总</TableHeaderCell>
+        </TableRow></TableHead>
+        <TableBody>{displayed.recipients.map(recipient => <TableRow key={recipient.id}>
+          {batchMode && !readOnly && <TableCell className={styles.selectionColumn}><Input type="checkbox" aria-label={`选择 ${recipient.user.displayName}`} checked={selectedIds.includes(recipient.id)} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? [...selectedIds, recipient.id] : selectedIds.filter(id => id !== recipient.id))} /></TableCell>}
+          <TableHeaderCell scope="row" className={styles.matrixSticky}><div className={styles.studentIdentity}><UserAvatar avatar={recipient.user.avatar} username={recipient.user.username} name={recipient.user.displayName} size="sm" decorative /><div><strong>{recipient.user.displayName}</strong><small>@{recipient.user.username}</small></div></div></TableHeaderCell>
           {matrixProblems.map(problem => {
             const cell = (recipient.cells || recipient.progress).find(item => item.assignmentProblemId === Number(problem.id))
             const label = cell ? assignmentProgressLabel(cell) : ''
             const notes = cell ? assignmentProgressNotes(cell) : ''
-            return <td key={problem.id}>{cell && label && <button className={styles.matrixCell} onClick={() => openCell(recipient, cell)} aria-label={`${recipient.user.displayName} ${activityProblemLabel(assignment.Problems.indexOf(problem))} ${label}`}><strong>{cell.learningStatus === 'COMPLETED' && <CheckCircle2 size={14} aria-label="已完成" />}{label}</strong>{notes && <span>{notes}</span>}</button>}</td>
+            return <TableCell key={problem.id}>{cell && label && <Button variant="ghost" fullWidth className={styles.matrixCell} onClick={() => openCell(recipient, cell)} aria-label={`${recipient.user.displayName} ${activityProblemLabel(assignment.Problems.indexOf(problem))} ${label}`}><strong>{cell.learningStatus === 'COMPLETED' && <CheckCircle2 size={14} aria-label="已完成" />}{label}</strong>{notes && <span>{notes}</span>}</Button>}</TableCell>
           })}
-          <td className={styles.scoreSummary}>{recipient.progress.some(cell => cell.finalScore != null || cell.bestScore != null) || recipient.adjustment !== 0 ? <strong>{recipient.score} 分</strong> : null}<small>{recipient.completedProblems}/{assignment.Problems.length} 完成</small>{recipient.lateProblems > 0 && <small>{recipient.lateProblems} 迟交</small>}{recipient.correctionProblems > 0 && <small>{recipient.correctionProblems} 待订正</small>}</td>
-        </tr>)}</tbody>
-      </table></div> : <div className={styles.emptyProgress}><p>{participation === 'submitted' && !query && !problemFilter && !stateFilter ? '暂无学生提交' : '当前筛选下没有学生'}</p>{participation === 'submitted' && <Button variant="secondary" onClick={() => { setParticipation('unsubmitted'); setStateFilter(''); setPage(1) }}>查看未提交学生</Button>}</div>}
+          <TableCell className={styles.scoreSummary}>{recipient.progress.some(cell => cell.finalScore != null || cell.bestScore != null) || recipient.adjustment !== 0 ? <strong>{recipient.score} 分</strong> : null}<small>{recipient.completedProblems}/{assignment.Problems.length} 完成</small>{recipient.lateProblems > 0 && <small>{recipient.lateProblems} 迟交</small>}{recipient.correctionProblems > 0 && <small>{recipient.correctionProblems} 待订正</small>}</TableCell>
+        </TableRow>)}</TableBody>
+      </TableRoot></div> : <div className={styles.emptyProgress}><p>{participation === 'submitted' && !query && !problemFilter && !stateFilter ? '暂无学生提交' : '当前筛选下没有学生'}</p>{participation === 'submitted' && <Button variant="secondary" onClick={() => { setParticipation('unsubmitted'); setStateFilter(''); setPage(1) }}>查看未提交学生</Button>}</div>}
       {displayed?.pagination && <Pagination currentPage={displayed.pagination.page} totalPages={displayed.pagination.totalPages} total={displayed.pagination.total} pageSize={displayed.pagination.pageSize} onPageChange={setPage} showQuickJumper={false} />}
       </>}</AsyncRegion>
     </Section>

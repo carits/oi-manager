@@ -6,6 +6,7 @@ import { ContestProblemFiles } from '../contest/ui/components/ContestProblemFile
 import { TrainingProblemPanel } from '../training-session/ui/TrainingActivityContent'
 import { getContestProblemAttachments } from '../contest/api/contestApi'
 import { downloadTrainingProblemFile, getTrainingGroupContent, getTrainingProblemContent } from '../training-session/api/trainingSessionApi'
+import { Button } from '@/components/ui/Button'
 
 vi.mock('@/features/activity-content', async () => ({
   ActivityProblemFiles: (await import('./ActivityFileList')).ActivityProblemFiles,
@@ -52,7 +53,7 @@ describe('配套文件的活动适配', () => {
     })
     vi.mocked(getTrainingGroupContent).mockResolvedValueOnce({ stageId: '20', groupId: '30', items: [problem('1', true), problem('2', false)] })
     const panel = (selectedId: string) => <TrainingProblemPanel sessionId="12" stageId="20" groupId="30" selectedId={selectedId}
-      onSelect={vi.fn()} difficultyValues={{}} actions={() => <><button>AI</button><button>提交代码</button></>} />
+      onSelect={vi.fn()} difficultyValues={{}} actions={() => <><Button>AI</Button><Button>提交代码</Button></>} />
     await render(panel('1'))
     expect(host.textContent).toContain('配套样例.zip')
     expect(host.textContent).toContain('额外样例')

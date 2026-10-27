@@ -88,6 +88,7 @@
     "judge:slo:check": "pnpm --filter server exec tsx scripts/check-judge-slo.ts --enforce",
     "judge:projection:audit": "pnpm --filter server exec tsx scripts/audit-judge-projection.ts",
     "judge:projection:check": "pnpm --filter server exec tsx scripts/audit-judge-projection.ts --enforce",
+    "judge:admission:audit": "node scripts/audit-judge-admission-config.mjs",
     "contest:aggregate:audit": "pnpm --filter server exec tsx scripts/audit-contest-aggregate.ts",
     "contest:aggregate:check": "pnpm --filter server exec tsx scripts/audit-contest-aggregate.ts --enforce",
     "training:consistency": "pnpm --filter server training:consistency",
