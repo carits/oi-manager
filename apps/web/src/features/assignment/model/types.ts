@@ -63,8 +63,17 @@ export interface Assignment {
   editable: boolean
   problemCount: number
   recipientCount: number
+  personalProgress?: AssignmentPersonalProgress
   Problems: AssignmentProblem[]
   Recipients: AssignmentRecipient[]
+}
+
+export interface AssignmentPersonalProgress {
+  status: string
+  completedRequired: number
+  requiredCount: number
+  completionPercent: number
+  isComplete: boolean
 }
 
 export interface AssignmentListPayload {

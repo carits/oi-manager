@@ -100,6 +100,55 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
   }
 }
 
+
+async function loadPersonalAssignmentProgress(userId: number, assignmentIds: number[]) {
+  if (!assignmentIds.length) return new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean }>()
+  const recipients = await prisma.assignmentRecipient.findMany({
+    where: { assignmentId: { in: assignmentIds }, userId, status: { not: 'REMOVED' } },
+    select: { id: true, assignmentId: true, status: true },
+  })
+  if (!recipients.length) return new Map()
+  const recipientByAssignment = new Map(recipients.map(item => [item.assignmentId, item]))
+  const [requiredProblems, progress] = await Promise.all([
+    prisma.assignmentProblem.findMany({
+      where: { assignmentId: { in: recipients.map(item => item.assignmentId) }, category: 'REQUIRED' },
+      select: { id: true, assignmentId: true },
+    }),
+    prisma.assignmentProblemProgress.findMany({
+      where: { recipientId: { in: recipients.map(item => item.id) } },
+      select: { recipientId: true, assignmentProblemId: true, learningStatus: true },
+    }),
+  ])
+  const requiredByAssignment = new Map<number, Set<number>>()
+  for (const problem of requiredProblems) {
+    const set = requiredByAssignment.get(problem.assignmentId) || new Set<number>()
+    set.add(problem.id)
+    requiredByAssignment.set(problem.assignmentId, set)
+  }
+  const progressByRecipient = new Map<number, Map<number, string>>()
+  for (const item of progress) {
+    const map = progressByRecipient.get(item.recipientId) || new Map<number, string>()
+    map.set(item.assignmentProblemId, item.learningStatus)
+    progressByRecipient.set(item.recipientId, map)
+  }
+  const result = new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean }>()
+  for (const [assignmentId, recipient] of recipientByAssignment) {
+    const required = requiredByAssignment.get(assignmentId) || new Set<number>()
+    const progressMap = progressByRecipient.get(recipient.id) || new Map<number, string>()
+    const completedRequired = [...required].filter(problemId => isAssignmentRequirementSatisfied(progressMap.get(problemId))).length
+    const requiredCount = required.size
+    const isComplete = requiredCount > 0 && completedRequired === requiredCount
+    result.set(assignmentId, {
+      status: recipient.status,
+      completedRequired,
+      requiredCount,
+      completionPercent: requiredCount ? Math.round(completedRequired / requiredCount * 100) : 0,
+      isComplete,
+    })
+  }
+  return result
+}
+
 async function globalAccount(userId: number) {
   return prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
 }
@@ -355,8 +404,13 @@ export async function listAssignments(userId: number, query: any) {
     prisma.assignment.findMany({ where, include: { ...ASSIGNMENT_INCLUDE, Problems: { ...ASSIGNMENT_INCLUDE.Problems, where: { id: -1 } }, Recipients: { ...ASSIGNMENT_INCLUDE.Recipients, where: { id: -1 } }, _count: { select: { Problems: true, Recipients: { where: { status: { not: 'REMOVED' } } } } } }, orderBy: [{ openAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
     prisma.assignment.groupBy({ by: ['status'], where: baseWhere, _count: { _all: true } }),
   ])
+  const personalProgress = await loadPersonalAssignmentProgress(userId, rows.map(row => row.id))
   return {
-    items: rows.map(row => serializeAssignment(row, 'none')),
+    items: rows.map(row => {
+      const item = serializeAssignment(row, 'none')
+      const progress = personalProgress.get(row.id)
+      return progress ? { ...item, personalProgress: progress } : item
+    }),
     pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     statusCounts: Object.fromEntries(statusGroups.map(item => [item.status, item._count._all])),
   }
