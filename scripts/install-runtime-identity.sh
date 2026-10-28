@@ -36,7 +36,12 @@ fi
 SHA="$(sha256sum "$TRUSTED" | cut -d' ' -f1)"
 RUNTIME_USER="${RUNTIME_USER:-oi-manager}"
 RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
-RUNTIME_NODE_BIN="${OI_MANAGER_NODE_BIN:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin/node}"
+if [[ -n "${OI_MANAGER_NODE_BIN:-}" ]]; then
+  RUNTIME_NODE_BIN="$OI_MANAGER_NODE_BIN"
+else
+  RUNTIME_NODE_BIN="$(command -v node || true)"
+fi
+[[ -n "$RUNTIME_NODE_BIN" && -x "$RUNTIME_NODE_BIN" ]] || { echo "找不到可执行的 Node" >&2; exit 1; }
 id "$RUNTIME_USER" >/dev/null 2>&1 || { echo "运行用户不存在：$RUNTIME_USER"; exit 1; }
 install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run"
 install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-identities"

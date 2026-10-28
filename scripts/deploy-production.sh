@@ -4,7 +4,18 @@ set -Eeuo pipefail
 umask 022
 ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager/governance}"
 RUNTIME_NODE_DIR="${OI_MANAGER_NODE_DIR:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin}"
-export PATH="$RUNTIME_NODE_DIR:$PATH"
+if [[ -n "${OI_MANAGER_NODE_BIN:-}" ]]; then
+  [[ -x "$OI_MANAGER_NODE_BIN" ]] || { echo "配置的 Node 路径不可执行：$OI_MANAGER_NODE_BIN" >&2; exit 1; }
+else
+  if [[ -x "$RUNTIME_NODE_DIR/node" ]]; then
+    OI_MANAGER_NODE_BIN="$RUNTIME_NODE_DIR/node"
+  else
+    OI_MANAGER_NODE_BIN="$(command -v node || true)"
+  fi
+  [[ -n "$OI_MANAGER_NODE_BIN" && -x "$OI_MANAGER_NODE_BIN" ]] || { echo "找不到可执行的 Node" >&2; exit 1; }
+  export OI_MANAGER_NODE_BIN
+fi
+export PATH="$(dirname "$OI_MANAGER_NODE_BIN"):$PATH"
 export OI_MANAGER_ROOT="$ROOT_DIR"
 source "$ROOT_DIR/scripts/lib/deploy-common.sh"
 source "$ROOT_DIR/scripts/lib/deploy-prisma.sh"
