@@ -1,4 +1,11 @@
 ---
+
+## 2026-10-28 — 提交编辑器本机草稿状态
+
+- 共享提交编辑器显示本机草稿保存中、已保存和失败状态；存储异常不会清空用户正在编辑的代码。
+- 修正训练课堂静态契约测试，使用当前 `SubmissionCodeDialog` 和 `editorKey` 接口。
+- `11c51a6a` 已通过 `pnpm deploy:production` 发布到 BOE；readiness、登录页和 systemd 服务验收通过。
+
 status: reference
 audience: development, operations
 last_verified: 2026-10-28

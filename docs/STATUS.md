@@ -509,6 +509,16 @@ PID、当前蓝绿槽或统计数量。
 - `pnpm docs:impact-check` 负责代码到唯一归属文档的影响检查；`pnpm docs:check` 继续检查归属覆盖、���权、路由、模型、API 与架构库存。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
+
+### 2026-10-28 提交编辑器本机草稿状态发布
+
+- 提交编辑器新增本机草稿状态提示：保存中、已保存和保存失败；浏览器存储不可用时保留编辑能力，并提示用户复制代码。
+- 修正训练课堂与共享提交编辑器静态契约，使其与当前 `SubmissionCodeDialog` 入口一致；定向 Web 契约测试 11/11 通过。
+- main 提交 `11c51a6a39b7719d31430b339f4e1506b4b2caac` 已通过 `pnpm deploy:production` 发布到 BOE；Web/API/Worker/Executor 运行身份与本次提交一致，`/api/readiness` HTTP 200/ready，登录页 HTTP 200。
+- 旧代码产物已按白名单清理，仅保留当前发布和 `.staging`；数据库备份保留在独立备份目录。
+- Judge 严格生产准入仍未完成，当前仍为 `legacy_local`，不将本次发布视为 Judge 数据复制准入完成。
+
+
 ## 最近发布
 
 - **2026-10-08 Dataset V2 同机拆分部署**：2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。 主应用 `/data/oi-manager-response-refactor`、Judge `/data/oi-manager-judge`。正式迁移及 96 槽/784 对象元数据登记完成，1218 条提交、1222 条 JudgeRun 校验值不变；没有重评、迁移测试文件或新建正式测试提交。Server 构建、23 项单测、6 项真实数据库集成，Judge 98 项测试/10 项运维、严格双安装路径、文档与架构检查通过。集群无告警、节点审计/监控及沙箱冒烟通过，HTTPS/API 健康；Web 保留 `GnDaBhC2KwWDYQQmzVhdc`。浏览器 E2E 未执行、GitHub Documentation 仍有缺 TypeScript 的基线问题；replicated 未启用，启用前须发布匹配契约的 Web 并验收。两处旧质量触发器风险保留，未宣称该流程或跨机全面验收。
