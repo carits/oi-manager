@@ -739,7 +739,10 @@ export function AssignmentWorkspace() {
   const canClose = Boolean(canManage && assignment && ['OPEN', 'OVERDUE'].includes(assignment.status))
   const canRelease = Boolean(canManage && assignment && ['CLOSED', 'REVIEWING'].includes(assignment.status))
   const canCancel = Boolean(canManage && assignment && ['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status))
-  const canEditProblems = Boolean(canManage && assignment?.problemsEditable)
+  // Older workspace payloads may omit the derived flag even though the server
+  // allows published problem-list edits. Keep the UI aligned with the same
+  // status policy used by ManagerWorkspace until the payload is refreshed.
+  const canEditProblems = Boolean(canManage && assignment && (assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status)))
   const openProblemEditor = () => {
     if (!assignment) return
     router.replace(`/org/${params.organizationId}/homeworks/${assignment.id}?edit=problems`)
