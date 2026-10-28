@@ -37,3 +37,5 @@ export * from './problem-contributor'
 export * from './problem-tags'
 export * from './problem-tags-admin'
 export * from './contextual-learning-tags'
+
+export * from './guardian'

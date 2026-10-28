@@ -1,0 +1,54 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import useSWR from 'swr'
+import { GuardianContracts, type GuardianChildOverview, type GuardianLink } from '@oi-manager/contracts'
+import { PageFrame } from '@/components/ui/PageFrame'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Button } from '@/components/ui/Button'
+import { FormField } from '@/components/ui/FormField'
+import { Input } from '@/components/ui/FormControls'
+import { AsyncRegion } from '@/components/ui/AsyncRegion'
+import { apiClient } from '@/lib/apiClient'
+import { toResourceState } from '@/lib/resource'
+import styles from './GuardianPage.module.css'
+
+const date = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+
+export function GuardianPage() {
+  const links = useSWR('guardian-links', () => apiClient.queryContract(GuardianContracts.links, '/api/guardian/links', { accountScoped: true }), { revalidateOnFocus: false })
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const selected = useMemo(() => links.data?.items.find(item => item.id === selectedId) || links.data?.items.find(item => item.status === 'active') || null, [links.data, selectedId])
+  const overview = useSWR<GuardianChildOverview>(selected ? ['guardian-overview', selected.id] : null, () => apiClient.queryContract(GuardianContracts.overview, `/api/guardian/links/${selected!.id}/overview`, { accountScoped: true }), { revalidateOnFocus: false })
+  const [organizationId, setOrganizationId] = useState('')
+  const [learnerUsername, setLearnerUsername] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const request = async () => {
+    const organization = Number(organizationId)
+    if (!Number.isSafeInteger(organization) || organization < 1 || !learnerUsername.trim()) { setMessage('请填写组织编号和学生用户名'); return }
+    setSaving(true); setMessage('')
+    const result = await apiClient.mutateContract(GuardianContracts.request, '/api/guardian/links', { organizationId: organization, learnerUsername: learnerUsername.trim(), verificationMethod: 'guardian_request' }, { accountScoped: true })
+    setSaving(false)
+    if (!result.ok) { setMessage(result.error.userMessage); return }
+    setMessage('申请已提交，等待组织负责人确认。'); setOrganizationId(''); setLearnerUsername(''); void links.mutate()
+  }
+  return <PageFrame className={styles.page}>
+    <PageHeader title="家长中心" description="只查看已确认孩子的学习进度、作业状态和教师反馈，不展示代码、私聊、同学或排名。" />
+    <div className={styles.grid}>
+      <section className={styles.panel} aria-labelledby="guardian-links-heading">
+        <div className={styles.heading}><div><h2 id="guardian-links-heading">孩子关系</h2><p>关系由组织负责人确认后才会显示学习数据。</p></div><Button variant="secondary" size="sm" onClick={() => void links.mutate()}>刷新</Button></div>
+        <AsyncRegion state={toResourceState(links, () => false)} onRetry={() => { void links.mutate() }}>
+          {data => data.items.length ? <div className={styles.links}>{data.items.map(link => <button key={link.id} type="button" className={styles.link} data-active={selected?.id === link.id} onClick={() => setSelectedId(link.id)}><strong>{link.learner.displayName}</strong><span>{link.organizationName}</span><em data-status={link.status}>{({ pending: '待确认', active: '已确认', revoked: '已撤销', expired: '已过期' } as Record<string, string>)[link.status]}</em></button>)}</div> : <p className={styles.empty}>还没有孩子关系，请在下方提交申请。</p>}
+        </AsyncRegion>
+        <div className={styles.requestBox}><h3>申请关联孩子</h3><div className={styles.form}><FormField label="组织编号"><Input value={organizationId} inputMode="numeric" onChange={event => setOrganizationId(event.target.value)} placeholder="例如 42" /></FormField><FormField label="学生用户名"><Input value={learnerUsername} onChange={event => setLearnerUsername(event.target.value)} placeholder="输入学生用户名" /></FormField><Button loading={saving} onClick={() => void request()}>提交申请</Button></div>{message && <p className={styles.message} role="status">{message}</p>}</div>
+      </section>
+      <section className={styles.panel} aria-labelledby="guardian-overview-heading">
+        <div className={styles.heading}><div><h2 id="guardian-overview-heading">学习概览</h2><p>{selected ? `${selected.learner.displayName} · ${selected.organizationName}` : '选择一条已确认关系查看概览'}</p></div></div>
+        {selected?.status !== 'active' ? <p className={styles.empty}>只有“已确认”的关系可以查看学习概览。</p> : <AsyncRegion state={toResourceState(overview, () => false)} onRetry={() => { void overview.mutate() }}>
+          {data => <div className={styles.overview}><div className={styles.stats}><div><strong>{data.assignments.filter(item => !item.isComplete).length}</strong><span>未完成作业</span></div><div><strong>{data.training.activeSessions}</strong><span>进行中训练</span></div><div><strong>{data.training.completedStages}</strong><span>已完成阶段</span></div></div><h3>作业进度</h3>{data.assignments.length ? <ul className={styles.assignmentList}>{data.assignments.map(item => <li key={item.id}><div><strong>{item.title}</strong><span>{item.completedRequired}/{item.requiredCount} 个必做题 · 截止 {date(item.dueAt)}</span></div><b>{item.completionPercent}%</b></li>)}</ul> : <p className={styles.empty}>当前没有可展示的作业。</p>}<h3>教师反馈</h3>{data.recentFeedback.length ? <ul className={styles.feedback}>{data.recentFeedback.map(item => <li key={item.id}><strong>{item.assignmentTitle}</strong><p>{item.content}</p><time>{date(item.createdAt)}</time></li>)}</ul> : <p className={styles.empty}>暂时没有新的教师反馈。</p>}</div>}
+        </AsyncRegion>}
+      </section>
+    </div>
+  </PageFrame>
+}

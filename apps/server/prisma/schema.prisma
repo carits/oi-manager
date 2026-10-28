@@ -3142,6 +3142,7 @@ model Organization {
   LearnerCoachAssignments  OrganizationLearnerCoachAssignment[]
   ContributorGrantAttributions   ProblemContributorGrant[]             @relation("ContributorGrantAttributionOrganization")
   JudgeProgramReviewAttributions ProblemJudgeProgramReview[]           @relation("JudgeProgramReviewAttributionOrganization")
+  GuardianLinks             GuardianLink[]
 
   @@index([type, status])
 }
@@ -5293,6 +5294,9 @@ model User {
   RevokedProblemContributorGrants          ProblemContributorGrant[]            @relation("ProblemContributorRevoker")
   ProblemContributorGrantAuditLogs         ProblemContributorGrantAuditLog[]    @relation("ProblemContributorGrantAuditor")
   ProblemContributorTargetAudits           ProblemContributorGrantAuditLog[]    @relation("ProblemContributorTargetAudit")
+  GuardianLinksAsGuardian                  GuardianLink[]                       @relation("GuardianLinkGuardian")
+  GuardianLinksAsLearner                   GuardianLink[]                       @relation("GuardianLinkLearner")
+  VerifiedGuardianLinks                    GuardianLink[]                       @relation("GuardianLinkVerifier")
   RequestedJudgeProgramReviews             ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewRequester")
   ReviewedJudgeProgramReviews              ProblemJudgeProgramReview[]          @relation("JudgeProgramReviewReviewer")
 
@@ -5353,6 +5357,31 @@ model Friendship {
   @@unique([userLowId, userHighId])
   @@index([userLowId, status])
   @@index([userHighId, status])
+}
+
+model GuardianLink {
+  id                Int          @id @default(autoincrement())
+  guardianUserId    Int
+  learnerUserId     Int
+  organizationId    Int
+  status            String       @default("pending")
+  verificationMethod String?
+  verifiedByUserId  Int?
+  verifiedAt        DateTime?
+  expiresAt         DateTime?
+  revokedAt         DateTime?
+  revokeReason      String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  Guardian          User         @relation("GuardianLinkGuardian", fields: [guardianUserId], references: [id], onDelete: Restrict)
+  Learner           User         @relation("GuardianLinkLearner", fields: [learnerUserId], references: [id], onDelete: Restrict)
+  Organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  VerifiedBy        User?        @relation("GuardianLinkVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([guardianUserId, learnerUserId, organizationId])
+  @@index([guardianUserId, status, updatedAt])
+  @@index([learnerUserId, organizationId, status])
+  @@index([organizationId, status, updatedAt])
 }
 
 model UserBlock {

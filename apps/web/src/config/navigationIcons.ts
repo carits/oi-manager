@@ -12,7 +12,7 @@ const labelIcons: Record<string, LucideIcon> = {
   '账号管理': Users, '团队': UsersRound, '我的团队': UsersRound, '组织': School, '学校': School,
   '作业': ClipboardList, '比赛': Trophy, '训练': Dumbbell, '题单': ListChecks, '题库': Library,
   '题库管理': Library, '排名': Activity, '评测记录': BookOpen, 'OJ账号': Link2, '平台绑定': Link2,
-  '贡献': Activity, '钱包': WalletCards, '贡献审计': ShieldCheck, 'AI Token': WalletCards,
+  '贡献': Activity, '钱包': WalletCards, '我的组织': School, '家长中心': Users, '贡献审计': ShieldCheck, 'AI Token': WalletCards,
   '私信举报': ShieldCheck, '博客治理': ShieldCheck, '知识广场': BookOpen, '我的文章': PenLine, '数据市场': Database,
   '标签与评价': ListChecks,
 }
