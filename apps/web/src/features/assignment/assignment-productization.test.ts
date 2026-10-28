@@ -6,6 +6,10 @@ describe('assignment productization contract', () => {
 
   it('uses explicit draft section saves with advanced settings kept optional', () => {
     expect(workspace).toContain('保存基本信息</Button>')
+    expect(workspace).toContain('保存草稿</Button>')
+    expect(workspace).toContain('saveAllDraft')
+    expect(workspace).toContain('保存并检查</Button>')
+    expect(workspace).toContain('assignmentValidationMessage(issue)')
     expect(workspace).toContain('保存题目</Button>')
     expect(workspace).toContain('保存学生名单</Button>')
     expect(workspace).toContain('saveBasicsChecked')
@@ -34,7 +38,7 @@ describe('assignment productization contract', () => {
   })
 
   it('renders an explicit student-by-problem matrix and manual completion action', () => {
-    expect(workspace).toContain('>学生完成情况</caption>')
+    expect(workspace).toContain('学生完成情况</TableCaption>')
     expect(workspace).toContain('className={styles.matrixSticky}')
     expect(workspace).toContain('label: \'完成情况\'')
     expect(workspace).toContain("useState<'submitted' | 'unsubmitted' | 'all'>('submitted')")
@@ -49,7 +53,7 @@ describe('assignment productization contract', () => {
   })
 
   it('uses the shared code editor and gives the student a next action', () => {
-    expect(workspace).toContain('<SubmissionCodeEditor')
+    expect(workspace).toContain('<SubmissionCodeDialog')
     expect(workspace).toContain('title="待完成"')
     expect(workspace).toContain('待订正')
     expect(workspace).toContain('statementsSnapshot')

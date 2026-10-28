@@ -43,7 +43,8 @@ import type {
   AssignmentProgressRecipient as ContractProgressRecipient,
 } from '@oi-manager/contracts'
 
-interface ValidationResult { valid: boolean; issues: Array<{ path: string; code: string; message: string }> }
+interface ValidationIssue { path: string; code: string; message: string; problemId?: number; problemIndex?: number }
+interface ValidationResult { valid: boolean; issues: ValidationIssue[] }
 
 const ASSIGNMENT_VALIDATION_MESSAGES: Record<string, string> = {
   PROBLEMS_REQUIRED: '请至少添加一道题目。',
@@ -53,10 +54,18 @@ const ASSIGNMENT_VALIDATION_MESSAGES: Record<string, string> = {
   CHALLENGE_PROBLEM_REQUIRED: '已启用挑战题加分，请至少设置一道挑战题。',
   RECIPIENTS_REQUIRED: '请至少选择一名学生。',
   TIMELINE_INVALID: '请检查开放、截止和关闭时间。',
+  ASSIGNMENT_PROBLEM_NOT_READY: '该题暂不可用于发布，请先补齐可用评测数据。',
+  ASSIGNMENT_READINESS_STALE: '该题的正式评测数据已变化，请重新保存题目后再检查。',
 }
 
-function assignmentValidationMessage(code: string) {
-  return ASSIGNMENT_VALIDATION_MESSAGES[code] || '有一项发布条件尚未满足，请检查当前设置。'
+function assignmentValidationMessage(issue: ValidationIssue) {
+  const message = ASSIGNMENT_VALIDATION_MESSAGES[issue.code] || '请检查该区域并重新运行发布检查。'
+  const scope = issue.problemIndex != null ? `第 ${issue.problemIndex + 1} 道题`
+    : issue.path.startsWith('roster') ? '学生名单'
+      : issue.path.startsWith('timeline') || issue.code === 'TIMELINE_INVALID' ? '时间设置'
+        : issue.path.startsWith('problems') ? '题目设置'
+          : '基本信息'
+  return `${scope}：${message}`
 }
 type ProgressItem = ContractProgressCell
 type ProgressRecipient = ContractProgressRecipient
@@ -151,6 +160,48 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     return saved
   }
 
+  const saveAllDraft = async () => {
+    if (!hasUnsavedChanges || saving) return true
+    setSaving('all')
+    try {
+      let revision = assignment.statusRevision
+      let latest = assignment
+      let changed = false
+      const reportFailure = (message: string) => {
+        if (changed) {
+          onChange(latest)
+          setValidation(null)
+          toast.warning(`部分草稿已保存：${message} 其余修改仍保留在当前页面。`)
+        } else toast.error(message)
+        return false
+      }
+      if (basicsDirty) {
+        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}`, 'PATCH', { ...basicPayload(), expectedRevision: revision })
+        if (!result.ok) return reportFailure(result.error.userMessage)
+        changed = true
+        latest = result.data; revision = result.data.statusRevision
+      }
+      if (problemsDirty) {
+        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}/problems`, 'PUT', { expectedRevision: revision, problems: problemRows(problemDraft) })
+        if (!result.ok) return reportFailure(result.error.userMessage)
+        changed = true; latest = result.data; revision = result.data.statusRevision
+      }
+      if (rosterDirty) {
+        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}/roster`, 'PUT', { expectedRevision: revision, userIds: [...rosterDraft] })
+        if (!result.ok) return reportFailure(result.error.userMessage)
+        changed = true; latest = result.data; revision = result.data.statusRevision
+      }
+      onChange(latest)
+      setProblemDraft(latest.Problems)
+      setRosterDraft(new Set(assignmentRosterUserIds(latest.Recipients)))
+      setValidation(null)
+      toast.success('草稿已保存')
+      return true
+    } finally {
+      setSaving(null)
+    }
+  }
+
   const basicsDirty = title !== assignment.title
     || description !== (assignment.description || '')
     || learningObjectives !== (assignment.learningObjectives || '')
@@ -241,13 +292,16 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   }
 
   const runValidation = async () => {
-    if (hasUnsavedChanges) return toast.warning('有尚未保存的修改，请先保存对应配置区域。')
+    if (!(await saveAllDraft())) return
     setSaving('validate')
-    const result = await apiClient.post<ValidationResult>(`/api/assignments/${assignment.id}/validate`)
-    setSaving(null)
-    if (!result.success || !result.data) return toast.error('发布检查失败，请重试')
-    setValidation(result.data)
-    result.data.valid ? toast.success('发布检查通过') : toast.warning('请先修复发布检查中的问题')
+    try {
+      const result = await apiClient.post<ValidationResult>(`/api/assignments/${assignment.id}/validate`)
+      if (!result.success || !result.data) return toast.error('发布检查失败，请重试')
+      setValidation(result.data)
+      result.data.valid ? toast.success('发布检查通过') : toast.warning('请按下方提示修复后再发布')
+    } finally {
+      setSaving(null)
+    }
   }
 
   const publish = async () => {
@@ -263,7 +317,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   }
 
   return <div className={styles.stack}>
-    <p className={styles.draftNotice}>当前为草稿。基本信息、题目和学生名单可以独立修改并保存；发布前需保存全部修改并运行检查。</p>
+    <div className={styles.draftNotice}><span>当前为草稿。修改会暂存，发布前将自动保存并重新检查。</span><Button variant="secondary" size="sm" loading={saving === 'all'} disabled={!hasUnsavedChanges || Boolean(saving)} onClick={() => void saveAllDraft()}>保存草稿</Button></div>
 
     <Section
       title="基本信息"
@@ -350,9 +404,9 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     <Section
       title="发布检查"
       description="所有区域保存后，检查题目、时间和学生名单是否完整。"
-      actions={<><Button variant="secondary" loading={saving === 'validate'} onClick={() => void runValidation()}>运行检查</Button><Button icon={<CheckCircle2 size={16} />} onClick={() => setConfirmPublish(true)}>发布作业</Button></>}
+      actions={<><Button variant="secondary" loading={saving === 'validate' || saving === 'all'} onClick={() => void runValidation()}>保存并检查</Button><Button icon={<CheckCircle2 size={16} />} disabled={!validation?.valid || Boolean(saving)} onClick={() => setConfirmPublish(true)}>发布作业</Button></>}
     >
-      {!validation ? <p className={styles.muted}>尚未运行发布检查。</p> : validation.valid ? <p>所有检查均已通过，可以发布。</p> : <ul className={styles.validationList}>{validation.issues.map(issue => <li key={`${issue.path}:${issue.code}`}>{assignmentValidationMessage(issue.code)}</li>)}</ul>}
+      {!validation ? <p className={styles.muted}>尚未运行发布检查。</p> : validation.valid ? <p>所有检查均已通过，可以发布。</p> : <ul className={styles.validationList}>{validation.issues.map(issue => <li key={`${issue.path}:${issue.code}`}>{assignmentValidationMessage(issue)}</li>)}</ul>}
     </Section>
 
     <ConfirmDialog isOpen={confirmPublish} onClose={() => setConfirmPublish(false)} onConfirm={() => void publish()} loading={saving === 'publish'} title="发布并冻结作业？" message={`发布后将固定 ${problemDraft.length} 道题和${rosterMode === 'DYNAMIC' ? '发布时生成的学生名单' : ` ${rosterDraft.size} 名学生`}，不能再修改结构。请确认各配置区域均已保存。`} confirmText="确认发布" />
