@@ -18,7 +18,7 @@ import type { ApiError } from '@/lib/apiClient'
 import { toResourceState } from '@/lib/resource'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { getPersonalHomeDashboard, getPersonalProfileOverview } from '../api/userProfileApi'
-import { profileActivityDays, personalContestState } from '../model/personalHome'
+import { lastPracticeHref, profileActivityDays, personalContestState } from '../model/personalHome'
 import { getPersonalLearningTasks } from '../api/userProfileApi'
 import { personalLearningTask } from '../model/learningTasks'
 import { compareDashboardTasks } from '@/lib/dashboardTasks'
@@ -119,7 +119,7 @@ export function PersonalHomePage() {
               <AsyncRegion state={toResourceState(profile, () => false)} onRetry={() => { void profile.mutate() }} skeletonRows={5}>
                 {data => <>
                   <section className={styles.panel} aria-labelledby="personal-submissions-heading">
-                    <div className={styles.sectionHeading}><h2 id="personal-submissions-heading">最近提交</h2><Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></div>
+                    <div className={styles.sectionHeading}><div><h2 id="personal-submissions-heading">最近提交</h2><p className={styles.muted}>从上次练习继续</p></div><span className={styles.headingActions}>{data.recentSubmissions[0] && <Link className={styles.textLink} href={lastPracticeHref(data.recentSubmissions[0])}>继续上次练习<ArrowRight size={14} aria-hidden="true" /></Link>}<Link className={styles.textLink} href="/personal/submissions">全部记录<ArrowRight size={14} aria-hidden="true" /></Link></span></div>
                     {data.recentSubmissions.length === 0 ? (
                       <div className={styles.empty}><Code2 size={20} aria-hidden="true" /><p>还没有个人练习记录</p><Link className={styles.textLink} href="/personal/problems">去题库开始第一题<ArrowRight size={14} aria-hidden="true" /></Link></div>
                     ) : <ul className={styles.rows}>{data.recentSubmissions.slice(0, 5).map(item => (

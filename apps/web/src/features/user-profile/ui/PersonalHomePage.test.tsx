@@ -5,7 +5,7 @@ import type { PersonalProfileOverview } from '@oi-manager/contracts'
 import { ApiError } from '@/lib/apiClient'
 import { PersonalHomePage } from './PersonalHomePage'
 import { ProfileGrowth } from './ProfileGrowth'
-import { personalHomeHref, personalContestState, profileActivityDays, ratingTrackLabel } from '../model/personalHome'
+import { lastPracticeHref, personalHomeHref, personalContestState, profileActivityDays, ratingTrackLabel } from '../model/personalHome'
 
 const fixture = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, dashboard: {} as Record<string, unknown>, learning: {} as Record<string, unknown> }))
 vi.mock('next/link', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }))
@@ -63,11 +63,16 @@ describe('个人首页与个人档案统一', () => {
     expect(html).toContain('比赛安排')
     expect(html).toContain('团队邀请')
     expect(html).toContain('href="/personal/submissions/18"')
+    expect(html).toContain('继续上次练习')
+    expect(html).toContain('href="/personal/problems?platform=luogu&amp;keyword=P1001"')
     expect(html).toContain('洛谷')
     expect(html).toContain('Accepted')
     expect(html.indexOf('id="personal-submissions-heading"')).toBeLessThan(html.indexOf('id="personal-activity-heading"'))
     expect(html).not.toContain('当前名次')
     expect(html).not.toContain('value="undefined"')
+  })
+  it('最近练习入口使用平台和题号回到题库检索', () => {
+    expect(lastPracticeHref({ platform: 'luogu', problemId: 'P1001' })).toBe('/personal/problems?platform=luogu&keyword=P1001')
   })
   it('首次加载保留标题和编辑操作，只在内容区等待', () => {
     fixture.profile = { isValidating: true, mutate: vi.fn() }
