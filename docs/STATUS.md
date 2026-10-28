@@ -510,6 +510,13 @@ PID、当前蓝绿槽或统计数量。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
 
+### 2026-10-28 作业教师完成情况默认视图发布
+
+- 教师打开作业“完成情况”时默认展示全部学生，不再只显示已提交学生；“已提交 / 未提交 / 全部”筛选、分页、批量操作和权限行为保持不变。
+- 作业定向契约测试 5/5、Web TypeScript 检查和差异检查通过。
+- main 提交 `a8ca6cedf3789a8135e38b3a087e1d327c28a803` 已通过 `pnpm deploy:production` 发布到 BOE；发布目录 `/opt/oi-manager/releases/main-a8ca6cedf378-20261028100852`，API readiness HTTP 200/ready，6 个核心服务 active，旧产物已按白名单清理。
+- Judge 严格生产准入仍未完成，当前基线仍为 `legacy_local`；本次仅涉及 Web 视图默认值，不改变评测数据策略。
+
 ### 2026-10-28 提交编辑器本机草稿状态发布
 
 - 提交编辑器新增本机草稿状态提示：保存中、已保存和保存失败；浏览器存储不可用时保留编辑能力，并提示用户复制代码。
