@@ -45,16 +45,28 @@ export default function StudentPage() {
   const submissionResource = useResource<SubmissionPayload>('/api/submissions?page=1&pageSize=5', { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 15000 })
   const homeworks = homeworkResource.data?.items || []
   const hasPersonalProgress = homeworks.some(task => task.personalProgress !== undefined)
+  const isActionableAssignment = (task: TaskItem) =>
+    ['OPEN', 'OVERDUE'].includes(task.status)
+      && (task.personalProgress?.isComplete !== true || (task.personalProgress?.activeCorrectionCount || 0) > 0)
+  const activeAssignments = homeworks.filter(isActionableAssignment)
   const activeCount = hasPersonalProgress
-    ? homeworks.filter(task => (!task.personalProgress?.isComplete && taskStatus(task).label !== '已结束') || (task.personalProgress?.activeCorrectionCount || 0) > 0).length
-    : homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
+    ? activeAssignments.length
+    : homeworkResource.data?.statusCounts
+      ? ['OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
+      : activeAssignments.length
   const personalMode = isPersonalPath(pathname)
   const now = Date.now()
-  const assignmentTasks: LearningTask[] = homeworks.filter(task => (taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true) || (task.personalProgress?.activeCorrectionCount || 0) > 0).map(task => assignmentDashboardTask({
+  const assignmentTasks: LearningTask[] = homeworks.filter(isActionableAssignment).map(task => assignmentDashboardTask({
     id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
     actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
     completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
     detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题${(task.personalProgress.activeCorrectionCount || 0) > 0 ? ` · 待订正 ${task.personalProgress.activeCorrectionCount} 项` : ''} · ` : ''}${taskStatus(task).label === '已结束' ? '作业已结束 · ' : ''}截止 ${deadline(task.dueAt)}`,
+  }))
+  const upcomingAssignmentTasks: LearningTask[] = homeworks.filter(task => task.status === 'SCHEDULED').map(task => assignmentDashboardTask({
+    id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
+    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
+    completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
+    detail: `${task.problemCount} 道题 · ${deadline(task.openAt)} 开始`, actionLabel: '作业即将开始',
   }))
   const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => trainingDashboardTask({
     id: `training-${item.id}`, title: item.title, status: item.state, href: `${pathPrefix}/training-sessions/${item.id}`,
@@ -77,11 +89,7 @@ export default function StudentPage() {
   const learningAllFailed = learningFeed.status === 'error'
   const learningIncomplete = learningFeed.status === 'partial'
   const retryLearningFeed = () => { void homeworkResource.retry(); void trainingResource.retry(); void contestResource.retry() }
-  const assignmentPendingCount = hasPersonalProgress
-    ? assignmentTasks.length
-    : homeworkResource.data?.statusCounts
-      ? ['SCHEDULED', 'OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
-      : assignmentTasks.length
+  const assignmentPendingCount = assignmentTasks.length
   const pendingTaskCount = assignmentPendingCount + trainingTasks.length + contestTasks.length
   const homeworkCountKnown = homeworkResource.data !== undefined || ['ready', 'empty'].includes(homeworkResource.state.state)
   const activeCountDisplay = homeworkCountKnown ? activeCount : '—'
@@ -122,6 +130,11 @@ export default function StudentPage() {
             ) : learningFeed.status === 'ready' ? <div className={styles.inlineEmpty}>当前没有待处理任务</div> : null}
           </>}
         </section>
+
+        {upcomingAssignmentTasks.length > 0 && <section className={styles.section}>
+          <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>即将开始</h2><span className={styles.sectionHint}>不计入当前待完成任务</span></div>
+          <div className={styles.list}>{upcomingAssignmentTasks.slice(0, 5).map(task => <Link className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}>{task.detail}</span></span><span className={styles.listEnd}><StatusBadge variant="info">即将开始</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>)}</div>
+        </section>}
 
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>常用入口</h2></div>
