@@ -529,7 +529,7 @@ export function ProblemListEditor({
               }}
             />}
             <span className={styles.identity}>{row.platform} · {row.problemId}</span>
-            <span className={styles.title}><span className={styles.ok}>✓</span><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
+            <span className={styles.title}><span className={styles.ok}>✓ 已发布</span><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
             {reference && renderTrailing?.(reference, index)}
           </>}
           {row.status === 'ready' ? <span className={styles.rowActions}>

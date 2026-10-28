@@ -197,3 +197,12 @@ Baekjoon | 28057 | 1 | AN
   })
 
 })
+
+
+describe('published assignment selection presentation', () => {
+  it('labels ready rows as published instead of exposing an ambiguous check mark', async () => {
+    const fs = await import('node:fs')
+    const source = fs.readFileSync(new URL('./ui/ProblemListEditor.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('✓ 已发布')
+  })
+})
