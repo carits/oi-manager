@@ -73,6 +73,7 @@ describe('个人首页与个人档案统一', () => {
   })
   it('最近练习入口使用平台和题号回到题库检索', () => {
     expect(lastPracticeHref({ platform: 'luogu', problemId: 'P1001' })).toBe('/personal/problems?platform=luogu&keyword=P1001')
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', problemResourceId: 77 })).toBe('/personal/problems/77')
   })
   it('首次加载保留标题和编辑操作，只在内容区等待', () => {
     fixture.profile = { isValidating: true, mutate: vi.fn() }

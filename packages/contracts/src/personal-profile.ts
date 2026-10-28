@@ -50,6 +50,7 @@ const ActivityDaySchema = z.object({
 const RecentSubmissionSchema = z.object({
   id: z.number().int().positive(),
   problemId: z.string().min(1),
+  problemResourceId: z.number().int().positive().nullable(),
   platform: z.string().min(1),
   result: z.string().nullable(),
   score: z.number().nullable(),

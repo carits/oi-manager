@@ -197,6 +197,7 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     recentSubmissions: visibleSubmissions ? submissions.slice(0, 8).map(submission => ({
       id: submission.id,
       problemId: submission.problemId,
+      problemResourceId: safeProblemId(submission.problemInternalId),
       platform: submission.oj,
       result: submission.CurrentJudgeRun?.result || null,
       score: submission.CurrentJudgeRun?.score ?? null,

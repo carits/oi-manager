@@ -60,7 +60,7 @@ const ASSIGNMENT_VALIDATION_MESSAGES: Record<string, string> = {
 }
 
 function assignmentValidationMessage(issue: ValidationIssue) {
-  const message = ASSIGNMENT_VALIDATION_MESSAGES[issue.code] || '请检查该区域并重新运行发布检查。'
+  const message = ASSIGNMENT_VALIDATION_MESSAGES[issue.code] || issue.message || '请检查该区域并重新运行发布检查。'
   const scope = issue.problemIndex != null ? `第 ${issue.problemIndex + 1} 道题`
     : issue.path.startsWith('roster') ? '学生名单'
       : issue.path.startsWith('timeline') || issue.code === 'TIMELINE_INVALID' ? '时间设置'
@@ -236,9 +236,10 @@ function DraftEditor({ assignment, onChange, published = false }: { assignment: 
 
   const validateBasics = () => {
     if (!title.trim()) return '请填写作业名称'
-    if (!openAt || !dueAt || !closeAt) return '请填写开放、截止和关闭时间'
+    const effectiveCloseAt = latePolicy === 'DISALLOW' ? dueAt : closeAt
+    if (!openAt || !dueAt || !effectiveCloseAt) return '请填写开放、截止和关闭时间'
     if (new Date(dueAt) <= new Date(openAt)) return '截止时间必须晚于开放时间'
-    if (new Date(closeAt) < new Date(dueAt)) return '关闭时间不能早于截止时间'
+    if (new Date(effectiveCloseAt) < new Date(dueAt)) return '关闭时间不能早于截止时间'
     if (publishAt && new Date(publishAt) > new Date(openAt)) return '发布时间不能晚于开放时间'
     return null
   }
@@ -628,7 +629,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
-    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。' : '这份作业已结束或成绩已公布，题目结构保持只读。'}</span></div>}
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。' : '这份作业已结束或成绩已公布，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
     <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已发布）' : '题目' }]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>

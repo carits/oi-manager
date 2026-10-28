@@ -25,7 +25,8 @@ export function personalHomeHref(userId: number | string, globalAdministrator: b
 export function ratingTrackLabel(track: string) {
   return ({ OI: 'OI', IOI: 'IOI', ACM: 'ACM' } as Record<string, string>)[track] || '赛道待确认'
 }
-export function lastPracticeHref(item: { platform: string; problemId: string }) {
+export function lastPracticeHref(item: { platform: string; problemId: string; problemResourceId?: number | null }) {
+  if (item.problemResourceId) return `/personal/problems/${item.problemResourceId}`
   const query = new URLSearchParams({ platform: item.platform, keyword: item.problemId })
   return '/personal/problems?' + query.toString()
 }
