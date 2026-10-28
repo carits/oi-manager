@@ -1,9 +1,27 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const serverEnvPath = path.resolve(process.env.RUNTIME_SERVER_ENV || path.join(root, 'apps/server/.env'))
+
+function resolveExpectedServiceUid() {
+  if (process.env.RUNTIME_SERVICE_UID) {
+    if (!/^\d+$/.test(process.env.RUNTIME_SERVICE_UID)) {
+      throw new Error('RUNTIME_SERVICE_UID must be a numeric uid')
+    }
+    return Number(process.env.RUNTIME_SERVICE_UID)
+  }
+  if (process.env.RUNTIME_SERVICE_USER) {
+    const uid = execFileSync('id', ['-u', process.env.RUNTIME_SERVICE_USER], { encoding: 'utf8' }).trim()
+    if (!/^\d+$/.test(uid)) throw new Error('RUNTIME_SERVICE_USER does not resolve to a numeric uid')
+    return Number(uid)
+  }
+  return typeof process.getuid === 'function' ? process.getuid() : null
+}
+
+const expectedServiceUid = resolveExpectedServiceUid()
 
 function parseEnv(file) {
   const values = {}
@@ -29,7 +47,7 @@ function inspectFile(file) {
     path: path.relative(root, file) || '.',
     resolvedInsideRepository: resolved === root || resolved.startsWith(`${root}${path.sep}`),
     mode: mode.toString(8).padStart(3, '0'),
-    ownerIsCurrentUser: typeof process.getuid !== 'function' || stat.uid === process.getuid(),
+    ownerIsExpectedServiceUser: expectedServiceUid == null || stat.uid === expectedServiceUid,
     safePermissions: (mode & 0o007) === 0 && (mode & 0o020) === 0,
   }
 }
@@ -64,7 +82,7 @@ for (const [name, state] of Object.entries(secrets)) {
 if (!secrets.ACCOUNT_ENCRYPT_KEY.validHexKey) violations.push('ACCOUNT_ENCRYPT_KEY must contain exactly 64 hexadecimal characters')
 if (new Set(secretValues).size !== secretValues.length) violations.push('Runtime secrets must be mutually distinct')
 if (!serverFile.safePermissions) violations.push('Runtime env files must not be group-writable or world-accessible')
-if (!serverFile.ownerIsCurrentUser) violations.push('Runtime env files must be owned by the service user')
+if (!serverFile.ownerIsExpectedServiceUser) violations.push('Runtime env files must be owned by the expected service user')
 if (origins.some(origin => origin === '*' || origin.includes('*'))) violations.push('CORS_ORIGINS must not contain wildcards')
 if (origins.length === 0) warnings.push('CORS_ORIGINS is empty; cross-origin requests remain blocked')
 if (server.COOKIE_SECURE !== 'true') warnings.push('COOKIE_SECURE is not true; enable it together with HTTPS')
