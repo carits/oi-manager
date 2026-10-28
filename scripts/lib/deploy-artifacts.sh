@@ -31,7 +31,7 @@ deploy_build_artifacts() {
   deploy_reset_prisma_client
   pnpm --filter server exec prisma generate --schema prisma/schema.prisma
   pnpm --filter server build
-  APP_ENV=development CSP_MODE=off NODE_ENV=production NEXT_DIST_DIR=.next-candidate pnpm --filter web build
+  APP_ENV=development CSP_MODE=off NODE_ENV=production NEXT_DIST_DIR=.next-candidate NEXT_BUILD_ID="$COMMIT" pnpm --filter web build
   [[ -f "$web/.next-candidate/BUILD_ID" ]] || deploy_fail "Web BUILD_ID 缺失"
   [[ -f "$DEPLOY_ROOT/apps/server/dist/index.js" ]] || deploy_fail "Server dist/index.js 缺失"
 }

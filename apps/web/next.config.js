@@ -14,6 +14,9 @@ function createNextConfig(phase) {
     distDir:
       process.env.NEXT_DIST_DIR ||
       (phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next'),
+    // Keep release artifacts reproducible so the runtime manifest can prove
+    // that a repeated build of the same commit is the same web package.
+    generateBuildId: async () => process.env.NEXT_BUILD_ID || null,
     compress: true,
     poweredByHeader: false,
     reactStrictMode: false,
