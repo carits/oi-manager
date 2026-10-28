@@ -15,7 +15,7 @@ import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
 import { assignmentDashboardTask, compareDashboardTasks, contestDashboardTask, resolveLearningFeedAvailability, trainingDashboardTask, type LearningTask } from '@/lib/dashboardTasks'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 
-interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean } }
+interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean; activeCorrectionCount?: number } }
 interface AssignmentPayload { items: TaskItem[]; pagination: { total: number }; statusCounts?: Record<string, number> }
 interface SubmissionItem { id: number; problemId: string; result: string; submittedAt: string }
 interface SubmissionPayload { submissions?: SubmissionItem[]; total?: number }
@@ -46,15 +46,15 @@ export default function StudentPage() {
   const homeworks = homeworkResource.data?.items || []
   const hasPersonalProgress = homeworks.some(task => task.personalProgress !== undefined)
   const activeCount = hasPersonalProgress
-    ? homeworks.filter(task => !task.personalProgress?.isComplete && taskStatus(task).label !== '已结束').length
+    ? homeworks.filter(task => (!task.personalProgress?.isComplete && taskStatus(task).label !== '已结束') || (task.personalProgress?.activeCorrectionCount || 0) > 0).length
     : homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
   const personalMode = isPersonalPath(pathname)
   const now = Date.now()
-  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true).map(task => assignmentDashboardTask({
+  const assignmentTasks: LearningTask[] = homeworks.filter(task => (taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true) || (task.personalProgress?.activeCorrectionCount || 0) > 0).map(task => assignmentDashboardTask({
     id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
     actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
     completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
-    detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题 · ` : ''}截止 ${deadline(task.dueAt)}`,
+    detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题${(task.personalProgress.activeCorrectionCount || 0) > 0 ? ` · 待订正 ${task.personalProgress.activeCorrectionCount} 项` : ''} · ` : ''}${taskStatus(task).label === '已结束' ? '作业已结束 · ' : ''}截止 ${deadline(task.dueAt)}`,
   }))
   const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => trainingDashboardTask({
     id: `training-${item.id}`, title: item.title, status: item.state, href: `${pathPrefix}/training-sessions/${item.id}`,
@@ -127,7 +127,7 @@ export default function StudentPage() {
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>常用入口</h2></div>
           <div className={styles.actionList}>
             <Link className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span><span className={styles.actionHint}>查看团队训练与成员</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span><span className={styles.actionHint}>继续上次的练习</span></span><ArrowRight size={16} /></Link>
+            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span><span className={styles.actionHint}>浏览我的题单</span></span><ArrowRight size={16} /></Link>
             <Link className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span><span className={styles.actionHint}>检查提交结果与代码</span></span><ArrowRight size={16} /></Link>
             {!personalMode && <Link className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span><span className={styles.actionHint}>按状态浏览组织任务</span></span><ArrowRight size={16} /></Link>}
           </div>

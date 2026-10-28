@@ -107,14 +107,14 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
 
 
 async function loadPersonalAssignmentProgress(userId: number, assignmentIds: number[]) {
-  if (!assignmentIds.length) return new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean }>()
+  if (!assignmentIds.length) return new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean; activeCorrectionCount: number }>()
   const recipients = await prisma.assignmentRecipient.findMany({
     where: { assignmentId: { in: assignmentIds }, userId, status: { not: 'REMOVED' } },
     select: { id: true, assignmentId: true, status: true },
   })
   if (!recipients.length) return new Map()
   const recipientByAssignment = new Map(recipients.map(item => [item.assignmentId, item]))
-  const [requiredProblems, progress] = await Promise.all([
+  const [requiredProblems, progress, activeCorrections] = await Promise.all([
     prisma.assignmentProblem.findMany({
       where: { assignmentId: { in: recipients.map(item => item.assignmentId) }, category: 'REQUIRED', removedAt: null },
       select: { id: true, assignmentId: true },
@@ -122,6 +122,10 @@ async function loadPersonalAssignmentProgress(userId: number, assignmentIds: num
     prisma.assignmentProblemProgress.findMany({
       where: { recipientId: { in: recipients.map(item => item.id) } },
       select: { recipientId: true, assignmentProblemId: true, learningStatus: true },
+    }),
+    prisma.assignmentCorrection.findMany({
+      where: { assignmentId: { in: assignmentIds }, recipientId: { in: recipients.map(item => item.id) }, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] }, OR: [{ dueAt: null }, { dueAt: { gte: new Date() } }] },
+      select: { assignmentId: true, recipientId: true },
     }),
   ])
   const requiredByAssignment = new Map<number, Set<number>>()
@@ -136,14 +140,15 @@ async function loadPersonalAssignmentProgress(userId: number, assignmentIds: num
     map.set(item.assignmentProblemId, item.learningStatus)
     progressByRecipient.set(item.recipientId, map)
   }
-  const result = new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean }>()
+  const result = new Map<number, { status: string; completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean; activeCorrectionCount: number }>()
   for (const [assignmentId, recipient] of recipientByAssignment) {
     const required = requiredByAssignment.get(assignmentId) || new Set<number>()
     const progressMap = progressByRecipient.get(recipient.id) || new Map<number, string>()
     const completedRequired = [...required].filter(problemId => isAssignmentRequirementSatisfied(progressMap.get(problemId))).length
     const requiredCount = required.size
-    const isComplete = requiredCount > 0 && completedRequired === requiredCount
-    result.set(assignmentId, { status: recipient.status, completedRequired, requiredCount, completionPercent: requiredCount ? Math.round(completedRequired / requiredCount * 100) : 0, isComplete })
+    const activeCorrectionCount = activeCorrections.filter(item => item.recipientId === recipient.id).length
+    const isComplete = requiredCount > 0 && completedRequired === requiredCount && activeCorrectionCount === 0
+    result.set(assignmentId, { status: recipient.status, completedRequired, requiredCount, completionPercent: requiredCount ? Math.round(completedRequired / requiredCount * 100) : 0, isComplete, activeCorrectionCount })
   }
   return result
 }

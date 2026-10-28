@@ -83,6 +83,7 @@ export interface AssignmentPersonalProgress {
   requiredCount: number
   completionPercent: number
   isComplete: boolean
+  activeCorrectionCount?: number
 }
 
 export interface AssignmentListPayload {

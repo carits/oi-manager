@@ -85,7 +85,7 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const [creating, setCreating] = useState(false)
   const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20`, { sessionKey, isEmpty: () => false, dedupingInterval: 15000 })
   const assignments = resource.data?.items || []
-  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true)
+  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true || (item.personalProgress?.activeCorrectionCount || 0) > 0)
   const counts = resource.data?.statusCounts || {}
   const activeCount = (counts.SCHEDULED || 0) + (counts.OPEN || 0) + (counts.OVERDUE || 0)
   const finishedCount = (counts.CLOSED || 0) + (counts.REVIEWING || 0) + (counts.RELEASED || 0) + (counts.ARCHIVED || 0) + (counts.CANCELLED || 0)
@@ -105,7 +105,7 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
         return <div key={item.id} className={styles.card}>
           <Link href={`${base}/${item.id}`} className={styles.cardMain}>
             <span className={styles.cardTitle}>{item.title}</span>
-            <span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span> : null}</span>
+            <span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <><span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span>{(progress.activeCorrectionCount || 0) > 0 && <span><ListChecks size={15} />待订正 {progress.activeCorrectionCount} 项</span>}</> : null}</span>
           </Link>
           <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge>{canManage && item.problemsEditable && <Link className={styles.cardAction} href={`${base}/${item.id}?edit=problems`}>编辑题目</Link>}<Link aria-label={`打开作业：${item.title}`} href={`${base}/${item.id}`}><ArrowRight size={17} /></Link></span>
         </div>
