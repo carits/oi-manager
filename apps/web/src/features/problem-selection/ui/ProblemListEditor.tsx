@@ -337,6 +337,16 @@ export function ProblemListEditor({
     void commitProjection(next)
   }
 
+  const moveRow = (index: number, offset: -1 | 1) => {
+    const target = index + offset
+    if (disabled || target < 0 || target >= rowsRef.current.length) return
+    const next = [...rowsRef.current]
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    replaceRows(next)
+    void commitProjection(next)
+  }
+
   const beginTextEdit = () => {
     setTextValue(rowsRef.current.filter(row => row.problemId.trim()).map(row =>
       [row.platform, row.problemId, row.alias].filter((_, index) => index < 2 || row.alias.trim()).join(' | ')
@@ -425,11 +435,20 @@ export function ProblemListEditor({
     }
   }
 
+  const textSummary = useMemo(() => {
+    if (!textMode || !textValue.trim()) return null
+    const parsed = parseProblemReferenceImport(textValue)
+    if (parsed.error || parsed.validRows.some(row => row.error)) return null
+    const current = new Set(rows.filter(row => row.problemId.trim()).map(row => `${normalizeOjPlatformKey(row.platform)}|${row.problemId.trim()}`))
+    const next = new Set(parsed.validRows.map(row => `${row.platform}|${row.problemId}`))
+    return { added: [...next].filter(key => !current.has(key)).length, kept: [...next].filter(key => current.has(key)).length, removed: [...current].filter(key => !next.has(key)).length }
+  }, [rows, textMode, textValue])
+
   return <section className={styles.root} data-testid="problem-list-editor">
     <div className={styles.toolbar}>
       <div className={styles.toolbarActions}>
         <Button type="button" variant="secondary" size="sm" disabled={disabled || textMode || textBusy} onClick={addRow}>＋ 添加一道题目</Button>
-        <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>编辑</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>批量编辑题号</Button>
       </div>
       <span className={styles.count}>{rows.filter(row => row.status === 'ready').length} 道已确认</span>
     </div>
@@ -443,7 +462,8 @@ export function ProblemListEditor({
         placeholder={'QOJ | 9422 | A\nQOJ | 9423 | B\n洛谷 | P1177 | C'}
         onChange={event => { setTextValue(event.target.value); setTextError('') }}
       />
-      <div className={styles.textHint}>每行：平台 | 题号 | 别名（可选）</div>
+      <div className={styles.textHint}>每行：平台 | 题号 | 别名（可选）。确认后会替换整份题目列表。</div>
+      {textSummary && <p className={styles.textSummary} role="status">将新增 {textSummary.added} 道，保留 {textSummary.kept} 道，移除 {textSummary.removed} 道</p>}
       {textError && <p className={styles.error} role="alert">{textError}</p>}
       <div className={styles.textActions}>
         <Button type="button" variant="secondary" onClick={() => setTextMode(false)} disabled={textBusy}>取消</Button>
@@ -512,7 +532,11 @@ export function ProblemListEditor({
             <span className={styles.title}><span className={styles.ok}>✓</span><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
             {reference && renderTrailing?.(reference, index)}
           </>}
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>
+          {row.status === 'ready' ? <span className={styles.rowActions}>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled || index === 0} onClick={() => moveRow(index, -1)} aria-label={`上移第 ${index + 1} 题`}>↑</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled || index === rows.length - 1} onClick={() => moveRow(index, 1)} aria-label={`下移第 ${index + 1} 题`}>↓</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>
+          </span> : <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>}
         </div>
       })}
     </div>}
