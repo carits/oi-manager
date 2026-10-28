@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/FormControls'
 import {
+  ActivityRankPanel,
   ActivityRankTable,
   type ActivityRankCell,
   type ActivityRankProblem,
@@ -161,14 +162,12 @@ export function ContestRankTable({
     }),
   }))
 
-  return <div className={styles.surface}>
-    <div className={styles.rankIntro}>
-      <div><strong>实时排名</strong></div>
-      <div className={styles.rankSummary}><span><strong>{ranking.length}</strong> 人参赛</span><span>·</span><span><strong>{problems.length}</strong> 道题</span>{currentRank > 0 && <><span>·</span><span>我的排名 <strong>{currentRank}</strong></span></>}</div>
-    </div>
-    <div className={styles.rankToolbar}>
-      <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索参赛者" />
-    </div>
+  return <ActivityRankPanel
+    participantCount={ranking.length}
+    problemCount={problems.length}
+    currentRank={currentRank}
+    toolbar={<Input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索姓名或用户名" aria-label="搜索参赛者" />}
+  >
     <ActivityRankTable
       caption="比赛排名"
       summaryHeaders={format === 'icpc' ? ['通过', '罚时'] : ['总分']}
@@ -182,5 +181,5 @@ export function ContestRankTable({
         problemAlias: problem.alias || problem.title,
       })}
     />
-  </div>
+  </ActivityRankPanel>
 }

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import {
+  ActivityRankPanel,
   ActivityRankTable,
   type ActivityRankCell,
   type ActivityRankProblem,
@@ -134,8 +135,16 @@ export function TrainingProgressMatrix({
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
 
+  const currentRank = currentUserId === undefined
+    ? 0
+    : ranking.entries.find(entry => String(entry.user.id) === String(currentUserId))?.rank || 0
+
   return <>
-    <div className={styles.rankToolbar}>
+    <ActivityRankPanel
+      participantCount={ranking.total}
+      problemCount={ranking.problems.length}
+      currentRank={currentRank}
+      toolbar={<>
       <Input
         value={query}
         onChange={event => {
@@ -149,8 +158,9 @@ export function TrainingProgressMatrix({
       <span>{ranking.matchedCount} 人 · 第 {ranking.page} / {Math.max(1, ranking.pageCount)} 页</span>
       <Button variant="secondary" disabled={ranking.page <= 1} onClick={() => onPageChange(ranking.page - 1)}>上一页</Button>
       <Button variant="secondary" disabled={ranking.page >= ranking.pageCount} onClick={() => onPageChange(ranking.page + 1)}>下一页</Button>
-    </div>
-    <ActivityRankTable
+      </>}
+    >
+      <ActivityRankTable
       caption={`${ranking.groupName}逐人逐题排名与进度`}
       summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
       problems={rankProblems}
@@ -166,7 +176,8 @@ export function TrainingProgressMatrix({
         const sourceProblem = problemById.get(String(problem.id))
         if (entry && sourceProblem) onOpenCell(entry, sourceProblem)
       }}
-    />
+      />
+    </ActivityRankPanel>
 
     <DetailDialog
       isOpen={Boolean(selectedStudent)}
