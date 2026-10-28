@@ -93,7 +93,7 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const allCount = Object.values(counts).reduce((sum, count) => sum + (count || 0), 0)
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
-    <PageHeader title="作业" description={canManage ? '创建、布置和批改学生作业。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
+    <PageHeader title="作业" description={canManage ? '创建、布置作业，查看完成情况并安排订正。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
     <div className={styles.listFilters}><Tabs label="作业状态" value={filter} onChange={value => { setFilter(value as Filter); setPage(1) }} items={[
       { value: 'active', label: '进行中', count: activeCount },
       { value: 'upcoming', label: '即将开始', count: upcomingCount },
