@@ -41,7 +41,7 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('学生完成情况</TableCaption>')
     expect(workspace).toContain('className={styles.matrixSticky}')
     expect(workspace).toContain('label: \'完成情况\'')
-    expect(workspace).toContain("useState<'submitted' | 'unsubmitted' | 'all'>('submitted')")
+    expect(workspace).toContain("useState<'submitted' | 'unsubmitted' | 'all'>('all')")
     expect(workspace).toContain('batchMode && !readOnly')
     expect(workspace).toContain('UserAvatar')
     expect(workspace).toContain('SubmissionDetailModal')

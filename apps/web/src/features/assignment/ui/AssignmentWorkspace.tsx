@@ -545,7 +545,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
   const [view, setView] = useState<'progress' | 'problems'>('progress')
-  const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('submitted')
+  const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
