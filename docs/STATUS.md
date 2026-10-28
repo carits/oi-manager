@@ -517,6 +517,13 @@ PID、当前蓝绿槽或统计数量。
 - main 提交 `a8ca6cedf3789a8135e38b3a087e1d327c28a803` 已通过 `pnpm deploy:production` 发布到 BOE；发布目录 `/opt/oi-manager/releases/main-a8ca6cedf378-20261028100852`，API readiness HTTP 200/ready，6 个核心服务 active，旧产物已按白名单清理。
 - Judge 严格生产准入仍未完成，当前基线仍为 `legacy_local`；本次仅涉及 Web 视图默认值，不改变评测数据策略。
 
+### 2026-10-28 题单批量编辑与排序发布
+
+- 题单编辑入口明确为“批量编辑题号”，文本替换前展示新增、保留和移除摘要；就绪题目支持上移、下移，移动端操作区保持可访问。
+- 题目选择定向测试 12/12、Web TypeScript 检查和差异检查通过。
+- main 提交 `3f1d9c04793ffae0ee60a6ee9fa395c3fd24c611` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧产物已清理。
+- Judge 严格生产准入仍未完成，legacy_local 基线保持不变。
+
 ### 2026-10-28 提交编辑器本机草稿状态发布
 
 - 提交编辑器新增本机草稿状态提示：保存中、已保存和保存失败；浏览器存储不可用时保留编辑能力，并提示用户复制代码。
