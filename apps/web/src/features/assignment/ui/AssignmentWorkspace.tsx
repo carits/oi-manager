@@ -545,17 +545,18 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const { sessionKey } = useAuth()
   const toast = useToast()
   const { requestAction } = useNavigationGuard()
+  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING'].includes(assignment.status)
   const [reviewing, setReviewing] = useState<ProgressRecipient | null>(null)
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
-  const [view, setView] = useState<'progress' | 'problems'>('progress')
+  // 负责布置作业的教师首先需要看到题目清单和编辑入口；成绩矩阵仍可从 Tab 进入。
+  const [view, setView] = useState<'progress' | 'problems'>(problemsEditable ? 'problems' : 'progress')
   const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
-  const [problemEditorOpen, setProblemEditorOpen] = useState(false)
-  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING'].includes(assignment.status)
+  const [problemEditorOpen, setProblemEditorOpen] = useState(problemsEditable)
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
@@ -667,7 +668,11 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={problemsEditable ? (['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加或移除题目；删除只移出当前作业，历史提交和评测记录会保留。') : '以下为作业发布时固定的题面快照。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '收起编辑' : '编辑题目'}</Button> : undefined}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />{problemEditorOpen && problemsEditable && <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />}</Section>}
+    {view === 'problems' && <Section title="题目" description={problemsEditable ? (['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '成绩已公布或作业已归档，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '查看题目清单' : '编辑题目（可添加）'}</Button> : undefined}>
+      {problemEditorOpen && problemsEditable
+        ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />
+        : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />}
+    </Section>}
     <DetailDialog isOpen={Boolean(problemPreview)} onClose={() => setProblemPreview(null)} title={problemPreview ? `${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}` : '题目'} size="xl">
       {problemPreview && <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />}
     </DetailDialog>
