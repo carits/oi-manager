@@ -40,7 +40,7 @@ export { getAssignmentProgress } from './assignment-progress.service'
 
 type ValidationIssue = { path: string; code: string; message: string; problemId?: number; problemIndex?: number }
 
-const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING'])
+const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'])
 
 type AssignmentStatementSnapshot = {
   id: string

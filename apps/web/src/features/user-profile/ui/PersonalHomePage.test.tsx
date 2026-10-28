@@ -19,7 +19,7 @@ function overview(): PersonalProfileOverview {
     viewer: { isSelf: true, visibility: 'public' },
     ratings: [], practice: { submissionCount: 8, attemptedProblemCount: 3, passedProblemCount: 2, difficultyDistribution: [] },
     activity: [{ date: '2026-10-25', submissionCount: 2 }],
-    recentContests: [], recentSubmissions: [{ id: 18, platform: 'luogu', problemId: 'P1001', result: 'accepted', score: 100, submittedAt: '2026-10-25T04:00:00Z' }],
+    recentContests: [], recentSubmissions: [{ id: 18, problemResourceId: null, platform: 'luogu', problemId: 'P1001', result: 'accepted', score: 100, submittedAt: '2026-10-25T04:00:00Z' }],
     checkedAt: '2026-10-25T05:00:00Z',
   }
 }

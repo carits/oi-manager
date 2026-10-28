@@ -28,6 +28,8 @@ describe('assignment productization contract', () => {
   it('shows who assigned the work in both list cards and the workspace header', () => {
     const list = fs.readFileSync(new URL('./ui/AssignmentListPage.tsx', import.meta.url), 'utf8')
     expect(list).toContain('布置人：{item.creator.displayName}')
+    expect(list).toContain('编辑题目')
+    expect(list).toContain('item.problemsEditable')
     expect(workspace).toContain('布置人：{assignment.creator.displayName}')
   })
 
@@ -46,12 +48,13 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('AssignmentProblemCatalog')
     expect(workspace).toContain('ActiveAssignmentProblemEditor')
     expect(workspace).toContain('problemsEditable')
-    expect(workspace).toContain("'CLOSED', 'REVIEWING'")
+    expect(workspace).toContain("'CLOSED', 'REVIEWING', 'RELEASED'")
     expect(workspace).toContain('编辑题目')
     expect(workspace).toContain('AssignmentProblemReader')
     expect(workspace).not.toContain('题目已固定')
     expect(workspace).not.toContain('不能再添加、删除或调整')
     expect(workspace).toContain('只能添加已发布且具备正式评测数据的题目')
+    expect(workspace).toContain('成绩已经公布；仍可修订题目清单')
     expect(workspace).toContain('String(problem.Problem.id) === reference.problem.id')
   })
 

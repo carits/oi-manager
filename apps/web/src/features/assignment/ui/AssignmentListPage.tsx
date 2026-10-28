@@ -102,10 +102,13 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
       {() => visible.length ? <><div className={styles.list}>{visible.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]
         const progress = item.personalProgress
-        return <Link key={item.id} href={`${base}/${item.id}`} className={styles.card}>
-          <span className={styles.cardMain}><span className={styles.cardTitle}>{item.title}</span><span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span> : null}</span></span>
-          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span>
-        </Link>
+        return <div key={item.id} className={styles.card}>
+          <Link href={`${base}/${item.id}`} className={styles.cardMain}>
+            <span className={styles.cardTitle}>{item.title}</span>
+            <span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span> : null}</span>
+          </Link>
+          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge>{canManage && item.problemsEditable && <Link className={styles.cardAction} href={`${base}/${item.id}?edit=problems`}>编辑题目</Link>}<Link aria-label={`打开作业：${item.title}`} href={`${base}/${item.id}`}><ArrowRight size={17} /></Link></span>
+        </div>
       })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => setPage(value => value + 1)}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => { setFilter('finished'); setPage(1) }}>查看历史作业</Button>}</div>}
     </AsyncRegion>
     <CreateAssignmentDialog open={creating} organizationId={organizationId} onClose={() => setCreating(false)} onCreated={item => { setCreating(false); window.location.assign(`${base}/${item.id}`) }} />
