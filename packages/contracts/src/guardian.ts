@@ -47,7 +47,7 @@ const GuardianDecisionBodySchema = z.object({
 
 export const GuardianContracts = {
   links: defineApiEndpoint({ key: 'guardian.links', method: 'GET', scope: 'account', query: z.object({}).strict(), data: z.object({ items: z.array(GuardianLinkSchema), checkedAt: DateTimeWireSchema }) }),
-  managerLinks: defineApiEndpoint({ key: 'guardian.managerLinks', method: 'GET', scope: 'organization', query: z.object({ organizationId: Id }).strict(), data: z.object({ items: z.array(GuardianManagerLinkSchema), checkedAt: DateTimeWireSchema }) }),
+  managerLinks: defineApiEndpoint({ key: 'guardian.managerLinks', method: 'GET', scope: 'organization', query: z.object({ organizationId: z.coerce.number().int().positive() }).strict(), data: z.object({ items: z.array(GuardianManagerLinkSchema), checkedAt: DateTimeWireSchema }) }),
   request: defineApiEndpoint({ key: 'guardian.request', method: 'POST', scope: 'account', body: GuardianRequestBodySchema, data: GuardianLinkSchema }),
   decide: defineApiEndpoint({ key: 'guardian.decide', method: 'PATCH', scope: 'account', body: GuardianDecisionBodySchema, data: GuardianLinkSchema }),
   overview: defineApiEndpoint({ key: 'guardian.overview', method: 'GET', scope: 'account', query: z.object({}).strict(), data: ChildOverviewSchema }),
