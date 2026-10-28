@@ -541,7 +541,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   </>
 }
 
-function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignment: Assignment; onRefresh: () => void; activityVersion: string }) {
+function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditProblems = false }: { assignment: Assignment; onRefresh: () => void; activityVersion: string; initialEditProblems?: boolean }) {
   const { sessionKey } = useAuth()
   const toast = useToast()
   const { requestAction } = useNavigationGuard()
@@ -550,13 +550,13 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
   // 负责布置作业的教师首先需要看到题目清单和编辑入口；成绩矩阵仍可从 Tab 进入。
-  const [view, setView] = useState<'progress' | 'problems'>(problemsEditable ? 'problems' : 'progress')
+  const [view, setView] = useState<'progress' | 'problems'>(initialEditProblems || problemsEditable ? 'problems' : 'progress')
   const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
-  const [problemEditorOpen, setProblemEditorOpen] = useState(problemsEditable)
+  const [problemEditorOpen, setProblemEditorOpen] = useState(problemsEditable || initialEditProblems)
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
@@ -695,6 +695,8 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
 export function AssignmentWorkspace() {
   const params = useParams<{ organizationId: string; assignmentId?: string; segments?: string[] }>()
   const id = params.assignmentId || params.segments?.[0] || ''
+  const searchParams = useSearchParams()
+  const initialEditProblems = searchParams.get('edit') === 'problems'
   const { sessionKey } = useAuth()
   const resource = useResource<AssignmentWorkspacePayload>(id ? `/api/assignments/${id}/workspace` : null, { sessionKey, isEmpty: () => false })
   const [local, setLocal] = useState<Assignment | null>(null)
@@ -748,7 +750,7 @@ export function AssignmentWorkspace() {
         {!['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status) && !['checking', 'settled'].includes(activity.state) && <div role="status" aria-live="polite">
           <span>{activityMessage}</span>{['paused', 'retrying', 'unavailable'].includes(activity.state) && <Button variant="secondary" onClick={activity.resume}>重新同步</Button>}
         </div>}
-        {canManage && assignment.status === 'DRAFT' ? <DraftEditor assignment={assignment} onChange={setLocal} /> : canManage ? <ManagerWorkspace assignment={assignment} onRefresh={() => void resource.retry()} activityVersion={activity.version} /> : resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
+        {canManage && assignment.status === 'DRAFT' ? <DraftEditor assignment={assignment} onChange={setLocal} /> : canManage ? <ManagerWorkspace assignment={assignment} onRefresh={() => void resource.retry()} activityVersion={activity.version} initialEditProblems={initialEditProblems} /> : resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
       </div>}
     </AsyncRegion>
     <ConfirmDialog isOpen={confirmCancel} onClose={() => setConfirmCancel(false)} onConfirm={() => void cancel()} loading={cancelling} danger title="取消这份作业？" message="取消后将立即停止提交，已选题目、学生名单和历史成绩仍会保留。此状态不可撤销。" confirmText="确认取消" />

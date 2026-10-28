@@ -24,6 +24,11 @@ export function GuardianPage() {
   const [learnerUsername, setLearnerUsername] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const revoke = async (id: number) => {
+    const result = await apiClient.mutateContract(GuardianContracts.decide, `/api/guardian/links/${id}`, { status: 'revoked', reason: '家长主动撤销' }, { accountScoped: true })
+    if (!result.ok) { setMessage(result.error.userMessage); return }
+    setMessage('监护关系已撤销。'); setSelectedId(null); void links.mutate()
+  }
   const request = async () => {
     const organization = Number(organizationId)
     if (!Number.isSafeInteger(organization) || organization < 1 || !learnerUsername.trim()) { setMessage('请填写组织编号和学生用户名'); return }
@@ -39,7 +44,7 @@ export function GuardianPage() {
       <section className={styles.panel} aria-labelledby="guardian-links-heading">
         <div className={styles.heading}><div><h2 id="guardian-links-heading">孩子关系</h2><p>关系由组织负责人确认后才会显示学习数据。</p></div><Button variant="secondary" size="sm" onClick={() => void links.mutate()}>刷新</Button></div>
         <AsyncRegion state={toResourceState(links, () => false)} onRetry={() => { void links.mutate() }}>
-          {data => data.items.length ? <div className={styles.links}>{data.items.map(link => <button key={link.id} type="button" className={styles.link} data-active={selected?.id === link.id} onClick={() => setSelectedId(link.id)}><strong>{link.learner.displayName}</strong><span>{link.organizationName}</span><em data-status={link.status}>{({ pending: '待确认', active: '已确认', revoked: '已撤销', expired: '已过期' } as Record<string, string>)[link.status]}</em></button>)}</div> : <p className={styles.empty}>还没有孩子关系，请在下方提交申请。</p>}
+          {data => data.items.length ? <div className={styles.links}>{data.items.map(link => <button key={link.id} type="button" className={styles.link} data-active={selected?.id === link.id} onClick={() => setSelectedId(link.id)}><strong>{link.learner.displayName}</strong><span>{link.organizationName}</span><em data-status={link.status}>{({ pending: '待确认', active: '已确认', revoked: '已撤销', expired: '已过期' } as Record<string, string>)[link.status]}</em>{(link.status === 'pending' || link.status === 'active') && <span className={styles.linkAction} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); void revoke(link.id) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); void revoke(link.id) } }}>撤销</span>}</button>)}</div> : <p className={styles.empty}>还没有孩子关系，请在下方提交申请。</p>}
         </AsyncRegion>
         <div className={styles.requestBox}><h3>申请关联孩子</h3><div className={styles.form}><FormField label="组织编号"><Input value={organizationId} inputMode="numeric" onChange={event => setOrganizationId(event.target.value)} placeholder="例如 42" /></FormField><FormField label="学生用户名"><Input value={learnerUsername} onChange={event => setLearnerUsername(event.target.value)} placeholder="输入学生用户名" /></FormField><Button loading={saving} onClick={() => void request()}>提交申请</Button></div>{message && <p className={styles.message} role="status">{message}</p>}</div>
       </section>

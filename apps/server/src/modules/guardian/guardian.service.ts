@@ -59,6 +59,16 @@ export async function listGuardianLinks(userId: number) {
   return { items: links.map(serialize), checkedAt: new Date().toISOString() }
 }
 
+export async function listOrganizationGuardianLinks(actorUserId: number, organizationId: number) {
+  const canManage = await hasOrganizationCapability(actorUserId, organizationId, 'membership.manage.students', { requireMembership: true })
+  if (!canManage) fail(403, 'GUARDIAN_LINK_FORBIDDEN', '无权查看当前组织的监护关系')
+  await expireLinks()
+  const links = await prisma.guardianLink.findMany({
+    where: { organizationId }, include: { ...linkInclude, Guardian: { select: { id: true, username: true } } }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+  })
+  return { items: links.map(link => ({ ...serialize(link), guardian: { id: link.Guardian.id, username: link.Guardian.username } })), checkedAt: new Date().toISOString() }
+}
+
 export async function requestGuardianLink(userId: number, body: { organizationId: number; learnerUsername: string; verificationMethod: string }) {
   const organization = await prisma.organization.findFirst({ where: { id: body.organizationId, status: 'active' }, select: { id: true } })
   if (!organization) fail(404, 'GUARDIAN_ORGANIZATION_NOT_FOUND', '组织不存在或已停用')
