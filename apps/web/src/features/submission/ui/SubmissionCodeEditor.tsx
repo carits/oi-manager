@@ -11,6 +11,7 @@ export interface SubmissionCodeEditorProps {
   value: string
   onChange: (value: string) => void
   onLocalDraftRestore?: (value: string) => void
+  onLocalDraftStatus?: (status: 'saving' | 'saved' | 'error') => void
   language: string
   draftKey: string
   readOnly?: boolean
@@ -50,6 +51,7 @@ export function SubmissionCodeEditor({
   value,
   onChange,
   onLocalDraftRestore,
+  onLocalDraftStatus,
   language,
   draftKey,
   readOnly = false,
@@ -65,14 +67,21 @@ export function SubmissionCodeEditor({
   const view = useRef<EditorViewType | null>(null)
   const onChangeRef = useRef(onChange)
   const onLocalDraftRestoreRef = useRef(onLocalDraftRestore)
+  const onLocalDraftStatusRef = useRef(onLocalDraftStatus)
   const activeDraftKey = useRef<string | null>(null)
   const valueRef = useRef(value)
   const applyingExternalValue = useRef(false)
   const [fallback, setFallback] = useState(false)
+  const [draftStatus, setDraftStatus] = useState<'saving' | 'saved' | 'error'>('saved')
 
   valueRef.current = value
   useEffect(() => { onChangeRef.current = onChange }, [onChange])
   useEffect(() => { onLocalDraftRestoreRef.current = onLocalDraftRestore }, [onLocalDraftRestore])
+  useEffect(() => { onLocalDraftStatusRef.current = onLocalDraftStatus }, [onLocalDraftStatus])
+  const updateDraftStatus = (status: 'saving' | 'saved' | 'error') => {
+    setDraftStatus(status)
+    onLocalDraftStatusRef.current?.(status)
+  }
   useEffect(() => {
     const nextKey = storageKey(draftKey, language)
     try {
@@ -81,14 +90,18 @@ export function SubmissionCodeEditor({
       if (nextValue !== valueRef.current) (onLocalDraftRestoreRef.current || onChangeRef.current)(nextValue)
     } catch {
       activeDraftKey.current = nextKey
+      updateDraftStatus('error')
     }
   }, [draftKey, language])
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      updateDraftStatus('saving')
       try {
         if (value) window.localStorage.setItem(storageKey(draftKey, language), value)
         else window.localStorage.removeItem(storageKey(draftKey, language))
+        updateDraftStatus('saved')
       } catch {
+        updateDraftStatus('error')
         // The editor remains usable when browser storage is unavailable.
       }
     }, 500)
@@ -157,6 +170,11 @@ export function SubmissionCodeEditor({
   }, [value])
 
   const heightClass = minHeight >= 420 ? styles.height420 : minHeight >= 360 ? styles.height360 : styles.height300
-  if (fallback) return <Textarea id={id} className={`${styles.fallback} ${heightClass} ${className || ''}`.trim()} value={value} onChange={event => onChange(event.target.value)} readOnly={readOnly} spellCheck={false} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid} />
-  return <div ref={host} className={`${styles.editor} ${heightClass} ${className || ''}`.trim()} data-language={language} />
+  const statusLabel = draftStatus === 'saving' ? '正在保存到本机…' : draftStatus === 'error' ? '本机草稿保存失败，可继续编辑并复制代码' : '已保存到本机'
+  return <div className={styles.wrapper}>
+    {fallback
+      ? <Textarea id={id} className={`${styles.fallback} ${heightClass} ${className || ''}`.trim()} value={value} onChange={event => onChange(event.target.value)} readOnly={readOnly} spellCheck={false} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid} />
+      : <div ref={host} className={`${styles.editor} ${heightClass} ${className || ''}`.trim()} data-language={language} />}
+    <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">{statusLabel}</p>
+  </div>
 }

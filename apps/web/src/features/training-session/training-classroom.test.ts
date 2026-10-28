@@ -75,7 +75,7 @@ describe('训练课堂教师工作区', () => {
     expect(reader).not.toContain('<ActivityAttachmentPanel')
     expect(reader).not.toContain('getTrainingProblemContent')
     expect(reader).toContain('downloadTrainingProblemFile')
-    expect(read('./ui/TrainingSessionWorkspace.tsx')).toContain('key={selected.id}')
+    expect(read('./ui/TrainingSessionWorkspace.tsx')).toContain('editorKey={selected.id}')
     expect(matrix).toContain('未提交')
     expect(matrix).toContain('评测中')
     expect(matrix).toContain('沿用 · 本阶段')
