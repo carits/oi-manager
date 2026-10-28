@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { Input, Select } from '@/components/ui/FormControls'
-import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
+import { ProblemListEditor, ProblemReferenceSelector, type SelectedProblemReference } from '@/features/problem-selection'
 import { useToast } from '@/components/ui/Toast'
 import { replaceAssignmentProblems } from '@/features/assignment/api/assignmentApi'
 import type { Assignment, AssignmentProblem } from '../model/types'
@@ -62,6 +62,34 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
     return { acceptedIds: references.map(reference => reference.problem.id) }
   }
 
+  const addReferences = (references: SelectedProblemReference[]) => {
+    const existing = new Set(draft.map(item => String(item.problemId)))
+    const additions = references.filter(reference => !existing.has(reference.problem.id) && reference.problem.stableData).map((reference, offset) => ({
+      id: `draft-${reference.problem.id}-${Date.now()}-${offset}`,
+      problemId: Number(reference.problem.id),
+      orderIndex: draft.length + offset,
+      category: 'REQUIRED' as const,
+      required: true,
+      maxScore: 100,
+      judgeMaxScore: 100,
+      targetScore: 100,
+      weight: 100,
+      completionPolicy: reference.problem.stableData?.mode === 'acm' ? 'AC' as const : 'TARGET_SCORE' as const,
+      titleSnapshot: reference.problem.title,
+      statementsSnapshot: [],
+      Problem: {
+        id: Number(reference.problem.id),
+        platform: reference.problem.platform,
+        problemId: reference.problem.problemId,
+        title: reference.problem.title,
+        difficulty: reference.problem.difficulty,
+        allowedLanguages: null,
+      },
+    }))
+    if (additions.length) setDraft(current => [...current, ...additions])
+    return { acceptedIds: additions.map(item => String(item.problemId)), rejected: references.filter(reference => !additions.some(item => String(item.problemId) === reference.problem.id)).map(reference => ({ id: reference.problem.id, message: existing.has(reference.problem.id) ? '该题已在当前作业中' : '该题暂无正式评测数据' })) }
+  }
+
   const save = async () => {
     if (blocked) return toast.warning('请先修正题目输入')
     if (!draft.length) return toast.warning('作业至少需要保留一道题目')
@@ -77,6 +105,13 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
   }
 
   return <div className={styles.stack} data-testid="active-assignment-problem-editor">
+    <ProblemReferenceSelector
+      label="从题库或题单添加"
+      existingProblemIds={draft.map(item => String(item.problemId))}
+      dataRequirement="stable"
+      allowTextEdit={false}
+      onAdd={async (references) => addReferences(references)}
+    />
     <ProblemListEditor
       references={draft.map(item => ({ problem: {
         id: String(item.Problem.id), platform: item.Problem.platform, problemId: item.Problem.problemId,
