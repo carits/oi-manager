@@ -527,6 +527,14 @@ PID、当前蓝绿槽或统计数量。
 - main 提交 `c5e006671ac93deec5f501ad7912335c76016caa` 已通过 `pnpm deploy:production` 发布到 BOE；`/api/readiness` HTTP 200/ready，6 个核心 systemd 服务 active。
 - 旧代码产物按白名单清理，仅保留当前发布和 `.staging`；数据库备份仍独立保留。
 
+
+### 2026-10-28 作业草稿保存与发布检查收口
+
+- 作业草稿新增统一“保存草稿”入口；“保存并检查”会先按当前脏区域顺序保存基本信息、题目和学生名单，再执行服务端发布检查。
+- 多接口编排失败时明确提示部分草稿已保存，未保存输入继续保留；发布检查按时间、名单、题目和具体题目序号展示可执行提示，不透出内部诊断。
+- 作业定向契约测试 5/5、Web TypeScript 检查通过。
+- main 提交 `0d9b48c89e53291befd16a6dd2edfe8969867de2` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，核心服务 active，旧产物已清理。
+
 ## 最近发布
 
 - **2026-10-08 Dataset V2 同机拆分部署**：2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。 主应用 `/data/oi-manager-response-refactor`、Judge `/data/oi-manager-judge`。正式迁移及 96 槽/784 对象元数据登记完成，1218 条提交、1222 条 JudgeRun 校验值不变；没有重评、迁移测试文件或新建正式测试提交。Server 构建、23 项单测、6 项真实数据库集成，Judge 98 项测试/10 项运维、严格双安装路径、文档与架构检查通过。集群无告警、节点审计/监控及沙箱冒烟通过，HTTPS/API 健康；Web 保留 `GnDaBhC2KwWDYQQmzVhdc`。浏览器 E2E 未执行、GitHub Documentation 仍有缺 TypeScript 的基线问题；replicated 未启用，启用前须发布匹配契约的 Web 并验收。两处旧质量触发器风险保留，未宣称该流程或跨机全面验收。
