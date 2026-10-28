@@ -510,6 +510,13 @@ PID、当前蓝绿槽或统计数量。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
 
+### 2026-10-28 作业草稿请求归回 Feature API
+
+- 将作业草稿的基本信息、题目替换、学生名单保存和发布检查请求统一收口到 `features/assignment/api`，页面不再直接拼接业务接口；保存草稿行为和版本校验不变。
+- 作业定向契约测试 5/5、Web TypeScript、架构边界检查和 `docs:check` 通过。
+- main 提交 `e0b877f9ef97ff51a5d248a1459ad2cfda6b1501` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧产物已清理。
+- Judge 严格生产准入仍为 blocked（`legacy_local` / `observe`），本次不改变该状态。
+
 ### 2026-10-28 作业教师完成情况默认视图发布
 
 - 教师打开作业“完成情况”时默认展示全部学生，不再只显示已提交学生；“已提交 / 未提交 / 全部”筛选、分页、批量操作和权限行为保持不变。
