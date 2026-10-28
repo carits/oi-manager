@@ -13,6 +13,99 @@ export interface LearningTask {
   problemCount?: number
 }
 
+export interface AssignmentDashboardTaskInput {
+  id: string | number
+  title: string
+  status: string
+  href: string
+  actionAt?: string | null
+  dueAt?: string | null
+  problemCount?: number
+  completedRequired?: number | null
+  requiredCount?: number | null
+  organizationName?: string | null
+  detail?: string
+  actionLabel?: string
+}
+
+export function assignmentDashboardTask(input: AssignmentDashboardTaskInput): LearningTask {
+  const progress = input.completedRequired != null && input.requiredCount != null
+    ? `已完成 ${input.completedRequired}/${input.requiredCount} 道必做题`
+    : null
+  const detail = input.detail ?? [
+    input.organizationName,
+    `${input.problemCount ?? 0} 道题`,
+    progress,
+    input.dueAt ? `截止 ${new Date(input.dueAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : null,
+  ].filter(Boolean).join(' · ')
+  return {
+    id: String(input.id),
+    type: 'assignment',
+    title: input.title,
+    status: input.status,
+    href: input.href,
+    actionLabel: input.actionLabel ?? (input.status === 'SCHEDULED' ? '作业即将开始' : input.status === 'OVERDUE' ? '作业迟交期' : '继续作业'),
+    actionAt: input.actionAt,
+    dueAt: input.dueAt,
+    problemCount: input.problemCount,
+    detail,
+  }
+}
+
+export interface TrainingDashboardTaskInput {
+  id: string | number
+  title: string
+  status: string
+  href: string
+  actionAt?: string | null
+  dueAt?: string | null
+  problemCount?: number
+  detail: string
+  actionLabel?: string
+}
+
+export function trainingDashboardTask(input: TrainingDashboardTaskInput): LearningTask {
+  return {
+    id: String(input.id),
+    type: 'training',
+    title: input.title,
+    status: input.status,
+    href: input.href,
+    actionLabel: input.actionLabel ?? (input.status === 'IDLE' ? '等待下一阶段' : input.status === 'PAUSED' ? '阶段已暂停' : '继续训练'),
+    actionAt: input.actionAt,
+    dueAt: input.dueAt,
+    problemCount: input.problemCount,
+    detail: input.detail,
+  }
+}
+
+export interface ContestDashboardTaskInput {
+  id: string | number
+  title: string
+  status: string
+  href: string
+  actionAt?: string | null
+  dueAt?: string | null
+  problemCount?: number
+  detail: string
+  actionLabel?: string
+}
+
+export function contestDashboardTask(input: ContestDashboardTaskInput): LearningTask {
+  return {
+    id: String(input.id),
+    type: 'contest',
+    title: input.title,
+    status: input.status,
+    href: input.href,
+    actionLabel: input.actionLabel ?? (input.status === 'ONGOING' ? '进入比赛' : '比赛即将开始'),
+    actionAt: input.actionAt,
+    dueAt: input.dueAt,
+    problemCount: input.problemCount,
+    detail: input.detail,
+  }
+}
+
 function timestamp(value?: string | null) {
   const parsed = value ? new Date(value).getTime() : Number.POSITIVE_INFINITY
   return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY

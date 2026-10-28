@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import styles from '@/components/Dashboard.module.css'
 import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
-import { compareDashboardTasks, resolveLearningFeedAvailability, type LearningTask } from '@/lib/dashboardTasks'
+import { assignmentDashboardTask, compareDashboardTasks, contestDashboardTask, resolveLearningFeedAvailability, trainingDashboardTask, type LearningTask } from '@/lib/dashboardTasks'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 
 interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean } }
@@ -50,20 +50,19 @@ export default function StudentPage() {
     : homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
   const personalMode = isPersonalPath(pathname)
   const now = Date.now()
-  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true).map(task => ({
-    id: `assignment-${task.id}`, type: 'assignment', title: task.title, status: task.status,
-    href: `${pathPrefix}/homeworks/${task.id}`, actionLabel: task.status === 'SCHEDULED' ? '作业即将开始' : task.status === 'OVERDUE' ? '作业迟交期' : '继续作业',
-    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount, detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题 · ` : ''}截止 ${deadline(task.dueAt)}`,
+  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true).map(task => assignmentDashboardTask({
+    id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
+    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
+    completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
+    detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题 · ` : ''}截止 ${deadline(task.dueAt)}`,
   }))
-  const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => ({
-    id: `training-${item.id}`, type: 'training', title: item.title, status: item.state,
-    href: `${pathPrefix}/training-sessions/${item.id}`, actionLabel: item.state === 'IDLE' ? '等待下一阶段' : item.state === 'PAUSED' ? '阶段已暂停' : '继续训练',
+  const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => trainingDashboardTask({
+    id: `training-${item.id}`, title: item.title, status: item.state, href: `${pathPrefix}/training-sessions/${item.id}`,
     problemCount: item.problemCount,
     detail: item.currentRound ? `${item.currentRound.name} · ${item.problemCount || 0} 道训练题` : `${item.stageCount || 0} 个阶段 · 等待教师开始`,
   }))
-  const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => ({
-    id: `contest-${item.id}`, type: 'contest', title: item.title, status: new Date(item.startTime).getTime() <= now ? 'ONGOING' : 'SCHEDULED',
-    href: `${pathPrefix}/contests/${item.id}`, actionLabel: new Date(item.startTime).getTime() <= now ? '进入比赛' : '比赛即将开始',
+  const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => contestDashboardTask({
+    id: `contest-${item.id}`, title: item.title, status: new Date(item.startTime).getTime() <= now ? 'ONGOING' : 'SCHEDULED', href: `${pathPrefix}/contests/${item.id}`,
     actionAt: item.startTime, dueAt: item.endTime, problemCount: item.problemCount,
     detail: `${item.problemCount} 道题 · ${deadline(item.startTime)} 开始`,
   }))
