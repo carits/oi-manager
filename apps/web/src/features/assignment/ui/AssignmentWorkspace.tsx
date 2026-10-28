@@ -94,7 +94,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   const [publishAt, setPublishAt] = useState(toLocalInput(assignment.publishAt))
   const [openAt, setOpenAt] = useState(toLocalInput(assignment.openAt))
   const [dueAt, setDueAt] = useState(toLocalInput(assignment.dueAt))
-  const [closeAt, setCloseAt] = useState(toLocalInput(assignment.closeAt))
+  const [closeAt, setCloseAt] = useState(toLocalInput(assignment.latePolicy === 'DISALLOW' ? assignment.dueAt : assignment.closeAt))
   const [correctionDueAt, setCorrectionDueAt] = useState(toLocalInput(assignment.correctionDueAt))
   const [rosterMode, setRosterMode] = useState(assignment.rosterMode)
   const [gradingPolicy, setGradingPolicy] = useState(assignment.gradingPolicy)
@@ -143,7 +143,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
 
   const basicPayload = () => ({
     expectedRevision: assignment.statusRevision, title, description, learningObjectives,
-    publishAt: publishAt ? localDateTimeToIso(publishAt) : null, openAt: localDateTimeToIso(openAt), dueAt: localDateTimeToIso(dueAt), closeAt: localDateTimeToIso(closeAt),
+    publishAt: publishAt ? localDateTimeToIso(publishAt) : null, openAt: localDateTimeToIso(openAt), dueAt: localDateTimeToIso(dueAt), closeAt: localDateTimeToIso(latePolicy === 'DISALLOW' ? dueAt : closeAt),
     correctionDueAt: correctionDueAt ? localDateTimeToIso(correctionDueAt) : null, rosterMode, gradingPolicy, latePolicy,
     baseScoreMax, optionalScoringPolicy, optionalBestCount: optionalScoringPolicy === 'BEST_N' ? optionalBestCount : null,
     optionalBonusMax: optionalScoringPolicy === 'NONE' ? 0 : optionalBonusMax,
@@ -331,13 +331,13 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
       <div className={styles.settingsGrid}>
         <p className={styles.full}>{localDateTimeZoneLabel()}</p>
         <FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} /></FormField>
-        <FormField label="截止时间" required><Input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} /></FormField>
+        <FormField label="截止时间" required><Input type="datetime-local" value={dueAt} onChange={event => { setDueAt(event.target.value); if (latePolicy === 'DISALLOW') setCloseAt(event.target.value) }} /></FormField>
         <div className={styles.full}><FormField label="作业说明"><Textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} /></FormField></div>
         <div className={styles.full}><Button variant="secondary" onClick={() => setAdvancedOpen(value => !value)} aria-expanded={advancedOpen}>{advancedOpen ? '收起高级设置' : '展开高级设置'}</Button></div>
         {advancedOpen && <>
           <FormField label="发布时间" hint="留空表示发布后立即可见；不能晚于开放时间"><Input type="datetime-local" value={publishAt} onChange={event => setPublishAt(event.target.value)} /></FormField>
           <FormField label="开放时间" required><Input type="datetime-local" value={openAt} onChange={event => setOpenAt(event.target.value)} /></FormField>
-          <FormField label="关闭时间" required><Input type="datetime-local" value={closeAt} onChange={event => setCloseAt(event.target.value)} /></FormField>
+          <FormField label="关闭时间" required hint={latePolicy === 'DISALLOW' ? '不允许迟交，关闭时间自动等于截止时间' : '关闭后不再接收提交'}><Input type="datetime-local" value={closeAt} disabled={latePolicy === 'DISALLOW'} onChange={event => setCloseAt(event.target.value)} /></FormField>
           <FormField label="订正截止时间" hint="留空表示不单独限制"><Input type="datetime-local" value={correctionDueAt} onChange={event => setCorrectionDueAt(event.target.value)} /></FormField>
           <FormField label="学生名单"><Select value={rosterMode} onChange={event => setRosterMode(event.target.value as Assignment['rosterMode'])}><option value="SNAPSHOT">手动选择学生</option><option value="DYNAMIC">发布时选择学校或团队中的学生</option></Select></FormField>
           <FormField label="评分策略"><Select value={gradingPolicy} onChange={event => setGradingPolicy(event.target.value)}><option value="BEST_BEFORE_DUE">截止前最好成绩</option><option value="BEST">全部提交最好成绩</option><option value="LATEST">最后一次成绩</option><option value="FIRST_TARGET_MET">首次达标成绩</option></Select></FormField>
@@ -347,7 +347,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
           {optionalScoringPolicy !== 'NONE' && <FormField label="选做题加分上限" required><Input type="number" min={1} max={1000} value={optionalBonusMax} onChange={event => setOptionalBonusMax(Number(event.target.value))} /></FormField>}
           <FormField label="挑战题计分"><Select value={challengeScoringPolicy} onChange={event => setChallengeScoringPolicy(event.target.value as Assignment['challengeScoringPolicy'])}><option value="NONE">不计入成绩</option><option value="EXTRA_CREDIT">按权重计额外加分</option></Select></FormField>
           {challengeScoringPolicy === 'EXTRA_CREDIT' && <FormField label="挑战题加分上限" required><Input type="number" min={1} max={1000} value={challengeBonusMax} onChange={event => setChallengeBonusMax(Number(event.target.value))} /></FormField>}
-          <FormField label="迟交策略"><Select value={latePolicy} onChange={event => setLatePolicy(event.target.value)}><option value="DISALLOW">不允许迟交</option><option value="ALLOW_MARK_LATE">允许并标记迟交</option><option value="ALLOW_NO_PENALTY">允许且不扣分</option><option value="ALLOW_WITH_PENALTY">允许并按比例扣分</option></Select></FormField>
+          <FormField label="迟交策略"><Select value={latePolicy} onChange={event => { const next = event.target.value; setLatePolicy(next); if (next === 'DISALLOW') setCloseAt(dueAt) }}><option value="DISALLOW">不允许迟交</option><option value="ALLOW_MARK_LATE">允许并标记迟交</option><option value="ALLOW_NO_PENALTY">允许且不扣分</option><option value="ALLOW_WITH_PENALTY">允许并按比例扣分</option></Select></FormField>
           {latePolicy === 'ALLOW_WITH_PENALTY' && <FormField label="迟交扣分比例" required hint="0～100%"><Input type="number" min={0} max={100} value={latePenaltyPercent} onChange={event => setLatePenaltyPercent(Number(event.target.value))} /></FormField>}
           <FormField label="订正策略"><Select value={correctionPolicy} onChange={event => setCorrectionPolicy(event.target.value)}><option value="NONE">不自动要求订正</option><option value="BELOW_TARGET">未达目标分需订正</option><option value="NON_AC">未 AC 需订正</option><option value="TEACHER_ASSIGNED">仅教师指定</option></Select></FormField>
           <FormField label="题解开放"><Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value)}><option value="NEVER">不开放</option><option value="AFTER_DUE">截止后</option><option value="AFTER_CLOSE">关闭后</option><option value="AFTER_RELEASE">发布成绩后</option></Select></FormField>

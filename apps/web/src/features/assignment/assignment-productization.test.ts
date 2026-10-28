@@ -19,6 +19,12 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('发布后立即可见')
   })
 
+  it('keeps close time visible and linked to due time when late work is disabled', () => {
+    expect(workspace).toContain('关闭时间自动等于截止时间')
+    expect(workspace).toContain("if (latePolicy === 'DISALLOW') setCloseAt(event.target.value)")
+    expect(workspace).toContain("closeAt: localDateTimeToIso(latePolicy === 'DISALLOW' ? dueAt : closeAt)")
+  })
+
   it('edits problem references as one replaceable table without restoring step navigation', () => {
     expect(workspace).toContain('ProblemListEditor')
     expect(workspace).toContain('onReplace={replaceProblems}')
