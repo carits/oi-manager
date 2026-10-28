@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toLocalDateTimeInput as toLocalInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
-import { useParams, useSearchParams } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CheckCircle2, MoreHorizontal, Send, UserRound } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -557,6 +557,12 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
   const [problemEditorOpen, setProblemEditorOpen] = useState(problemsEditable || initialEditProblems)
+  useEffect(() => {
+    if (initialEditProblems) {
+      setView('problems')
+      setProblemEditorOpen(true)
+    }
+  }, [initialEditProblems])
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
@@ -696,6 +702,7 @@ export function AssignmentWorkspace() {
   const params = useParams<{ organizationId: string; assignmentId?: string; segments?: string[] }>()
   const id = params.assignmentId || params.segments?.[0] || ''
   const searchParams = useSearchParams()
+  const router = useRouter()
   const initialEditProblems = searchParams.get('edit') === 'problems'
   const { sessionKey } = useAuth()
   const resource = useResource<AssignmentWorkspacePayload>(id ? `/api/assignments/${id}/workspace` : null, { sessionKey, isEmpty: () => false })
@@ -732,6 +739,11 @@ export function AssignmentWorkspace() {
   const canClose = Boolean(canManage && assignment && ['OPEN', 'OVERDUE'].includes(assignment.status))
   const canRelease = Boolean(canManage && assignment && ['CLOSED', 'REVIEWING'].includes(assignment.status))
   const canCancel = Boolean(canManage && assignment && ['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status))
+  const canEditProblems = Boolean(canManage && assignment?.problemsEditable)
+  const openProblemEditor = () => {
+    if (!assignment) return
+    router.replace(`/org/${params.organizationId}/homeworks/${assignment.id}?edit=problems`)
+  }
   const cancel = async () => {
     if (!assignment) return
     setCancelling(true)
@@ -743,7 +755,7 @@ export function AssignmentWorkspace() {
     toast.success('作业已取消')
   }
   return <PageFrame>
-    <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{(canCancel || canClose || canRelease) && <details className={styles.moreMenu}><summary aria-label="更多操作" title="更多操作"><MoreHorizontal size={18} /></summary><div>{canClose && <Button variant="ghost" onClick={() => setStatusAction('close')}>提前结束</Button>}{canRelease && <Button variant="ghost" onClick={() => setStatusAction('release')}>公布成绩</Button>}{canCancel && <Button variant="ghost" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</div></details>}</>} />
+    <PageHeader title={assignment?.title || '作业'} description={assignment?.description || undefined} actions={<><Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation(`/org/${params.organizationId}/homeworks`)}>返回列表</Button>{canEditProblems && <Button onClick={openProblemEditor}>编辑题目</Button>}{(canCancel || canClose || canRelease) && <details className={styles.moreMenu}><summary aria-label="更多操作" title="更多操作"><MoreHorizontal size={18} /></summary><div>{canClose && <Button variant="ghost" onClick={() => setStatusAction('close')}>提前结束</Button>}{canRelease && <Button variant="ghost" onClick={() => setStatusAction('release')}>公布成绩</Button>}{canCancel && <Button variant="ghost" onClick={() => setConfirmCancel(true)}>取消作业</Button>}</div></details>}</>} />
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="作业不存在" skeletonRows={6}>
       {() => assignment && <div className={styles.stack}>
         <div className={styles.assignmentMeta}>{status && <StatusBadge variant={status.variant}>{status.label}</StatusBadge>}{assignment.creator && <span><UserRound size={15} />布置人：{assignment.creator.displayName}</span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>截止 {formatAssignmentTime(assignment.dueAt)}</span>{assignment.closeAt !== assignment.dueAt && <span>停止接收 {formatAssignmentTime(assignment.closeAt)}</span>}<span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
