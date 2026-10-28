@@ -5,6 +5,13 @@ last_verified: 2026-10-28
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-28 BOE 训练未提交名单分页发布
+
+- 训练进度矩阵的未提交学生名单现在使用已有分页契约，显示总人数、当前页码并提供上一页/下一页；加载失败支持原地重试，不再固定只展示前 50 人。
+- 提交 `d4cdd618695768657c76bd1bc6d71f9d10842069` 已通过 `pnpm deploy:production` 发布到 BOE。回执 `/var/lib/oi-manager-runtime/deployments/20261028085025.json`，发布目录 `/opt/oi-manager/releases/main-d4cdd6186957-20261028085025`，API 活动槽 3303，Web BUILD_ID `UIa3JJYOVfLRgnLbNl0jG`；Prisma 142 个迁移已是最新，客户端和全量构建成功。
+- 发布验收：API readiness HTTP 200 且 `status=ready`、运行身份提交号为 `d4cdd618`，登录页 HTTP 200；API Router、3302/3303、Web、Worker、Executor、Judge、Agent 均 active。旧代码产物已清理，仅保留当前发布和空暂存目录，数据库备份 `/data/backups/oi-manager/automatic/oi_manager_20261028_085026.dump` 独立保留。
+- Judge 严格准入仍未完成，审计继续为 blocked（legacy_local/observe，缺少 replicated 同步、SHA-256 校验和数据卷来源配置）。本次发布不改变该基础设施结论。
+
 ## 2026-10-28 BOE 任务进度与通知可靠性修复
 
 - 应用提交 `14e10c241f6bc5f4a545016672cb6cfd385c17f0` 已在 BOE `120.48.150.34` 通过统一自动发布入口构建并切换。Prisma 迁移状态为 142 个迁移全部已应用，客户端重新生成，Contracts、Shared、Judge Protocol、Server、Web 构建和类型检查通过。
