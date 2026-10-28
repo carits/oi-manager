@@ -96,6 +96,17 @@ if [[ "$DRY_RUN" != true ]]; then
   done
   deploy_atomic_symlink "$ROOT_DIR/apps/web/.next-candidate" "$ROOT_DIR/apps/web/.next-current"
   node scripts/create-runtime-manifest.mjs web apps/web/node_modules/next/dist/bin/next "$RELEASE/apps/web/release-identity-web.json" apps/web/.next-current apps/web/next.config.js pnpm-lock.yaml
+  # Fail before changing any slot or systemd unit when this commit already has
+  # a different artifact manifest. This prevents a partial deployment where
+  # API/worker are switched but Web identity installation aborts later.
+  for component in api worker executor web; do
+    trusted="/etc/oi-manager/releases/$COMMIT/$component.json"
+    candidate="$RELEASE/apps/server/release-identity-$component.json"
+    [[ "$component" == web ]] && candidate="$RELEASE/apps/web/release-identity-web.json"
+    if [[ -f "$trusted" ]] && ! cmp -s "$trusted" "$candidate"; then
+      deploy_fail "该提交已有不同的 $component 制品清单；拒绝在切流后失败"
+    fi
+  done
 fi
 if [[ "$DRY_RUN" == true ]]; then
   deploy_cleanup_old_artifacts "$RELEASE"
