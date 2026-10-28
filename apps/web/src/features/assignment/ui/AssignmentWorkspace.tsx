@@ -35,7 +35,7 @@ import styles from './Assignment.module.css'
 import { type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
 import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { StudentPicker } from '@/features/organization-account'
-import { setAssignmentManualCompletion } from '@/features/assignment/api/assignmentApi'
+import { replaceAssignmentProblems, replaceAssignmentRoster, setAssignmentManualCompletion, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
 import { AssignmentRemediationActions } from './AssignmentRemediationActions'
 import type {
   AssignmentProgressCell as ContractProgressCell,
@@ -126,7 +126,11 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   const mutate = async (endpoint: string, method: 'PATCH' | 'PUT' | 'POST', body: unknown, key: string) => {
     setSaving(key)
     try {
-      const result = await apiClient.mutate<Assignment>(endpoint, method, body)
+      const result = endpoint.endsWith('/problems')
+        ? await replaceAssignmentProblems<Assignment>(String(assignment.id), body)
+        : endpoint.endsWith('/roster')
+          ? await replaceAssignmentRoster<Assignment>(String(assignment.id), body)
+          : await updateAssignmentDraft<Assignment>(String(assignment.id), body)
       if (!result.ok) { toast.error(result.error.userMessage); return null }
       setValidation(null)
       onChange(result.data)
@@ -176,18 +180,18 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
         return false
       }
       if (basicsDirty) {
-        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}`, 'PATCH', { ...basicPayload(), expectedRevision: revision })
+        const result = await updateAssignmentDraft<Assignment>(String(assignment.id), { ...basicPayload(), expectedRevision: revision })
         if (!result.ok) return reportFailure(result.error.userMessage)
         changed = true
         latest = result.data; revision = result.data.statusRevision
       }
       if (problemsDirty) {
-        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}/problems`, 'PUT', { expectedRevision: revision, problems: problemRows(problemDraft) })
+        const result = await replaceAssignmentProblems<Assignment>(String(assignment.id), { expectedRevision: revision, problems: problemRows(problemDraft) })
         if (!result.ok) return reportFailure(result.error.userMessage)
         changed = true; latest = result.data; revision = result.data.statusRevision
       }
       if (rosterDirty) {
-        const result = await apiClient.mutate<Assignment>(`/api/assignments/${assignment.id}/roster`, 'PUT', { expectedRevision: revision, userIds: [...rosterDraft] })
+        const result = await replaceAssignmentRoster<Assignment>(String(assignment.id), { expectedRevision: revision, userIds: [...rosterDraft] })
         if (!result.ok) return reportFailure(result.error.userMessage)
         changed = true; latest = result.data; revision = result.data.statusRevision
       }
@@ -295,7 +299,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     if (!(await saveAllDraft())) return
     setSaving('validate')
     try {
-      const result = await apiClient.post<ValidationResult>(`/api/assignments/${assignment.id}/validate`)
+      const result = await validateAssignmentDraft<ValidationResult>(String(assignment.id))
       if (!result.success || !result.data) return toast.error('发布检查失败，请重试')
       setValidation(result.data)
       result.data.valid ? toast.success('发布检查通过') : toast.warning('请按下方提示修复后再发布')

@@ -40,6 +40,23 @@ export async function getAssignmentProgress(
   )
 }
 
+
+export function updateAssignmentDraft<T = unknown>(assignmentId: string, body: unknown) {
+  return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}`, 'PATCH', body)
+}
+
+export function replaceAssignmentProblems<T = unknown>(assignmentId: string, body: unknown) {
+  return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/problems`, 'PUT', body)
+}
+
+export function replaceAssignmentRoster<T = unknown>(assignmentId: string, body: unknown) {
+  return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/roster`, 'PUT', body)
+}
+
+export function validateAssignmentDraft<T = unknown>(assignmentId: string) {
+  return apiClient.post<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/validate`)
+}
+
 export function setAssignmentManualCompletion(
   assignmentId: string,
   progressId: string,

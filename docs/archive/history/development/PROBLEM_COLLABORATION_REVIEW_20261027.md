@@ -1,3 +1,10 @@
+---
+status: archived
+audience: development, operations
+last_verified: 2026-10-27
+source_of_truth: git history, quality database audit, Judge admission audit
+---
+
 # 2026-10-27 题库协作与 Judge 准入复核
 
 ## 结论
