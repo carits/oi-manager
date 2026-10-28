@@ -46,6 +46,7 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('AssignmentProblemCatalog')
     expect(workspace).toContain('ActiveAssignmentProblemEditor')
     expect(workspace).toContain('problemsEditable')
+    expect(workspace).toContain("'CLOSED', 'REVIEWING'")
     expect(workspace).toContain('编辑题目')
     expect(workspace).toContain('AssignmentProblemReader')
     expect(workspace).not.toContain('题目已固定')

@@ -555,7 +555,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
   const [problemEditorOpen, setProblemEditorOpen] = useState(false)
-  const problemsEditable = ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status)
+  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING'].includes(assignment.status)
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
@@ -629,7 +629,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
-    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。' : '这份作业已结束或成绩已公布，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (['CLOSED', 'REVIEWING'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '成绩已公布或作业已归档，这份作业的题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
     <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已发布）' : '题目' }]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
@@ -667,7 +667,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={problemsEditable ? '可以添加或移除题目；删除只移出当前作业，历史提交和评测记录会保留。' : '以下为作业发布时固定的题面快照。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '收起编辑' : '编辑题目'}</Button> : undefined}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />{problemEditorOpen && problemsEditable && <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />}</Section>}
+    {view === 'problems' && <Section title="题目" description={problemsEditable ? (['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加或移除题目；删除只移出当前作业，历史提交和评测记录会保留。') : '以下为作业发布时固定的题面快照。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '收起编辑' : '编辑题目'}</Button> : undefined}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />{problemEditorOpen && problemsEditable && <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />}</Section>}
     <DetailDialog isOpen={Boolean(problemPreview)} onClose={() => setProblemPreview(null)} title={problemPreview ? `${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}` : '题目'} size="xl">
       {problemPreview && <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />}
     </DetailDialog>
