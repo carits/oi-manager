@@ -149,6 +149,10 @@ systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 # does not report a healthy deployment as a failed API slot.
 systemctl reset-failed "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
+# Keep the drained blue/green slot's systemd pointer aligned too. It is not
+# restarted here, but cleanup must never remove a release still referenced by
+# its drop-in because a later restart would otherwise resurrect a dead path.
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CURRENT" "$RELEASE/apps/server/release-identity-api.json"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
 systemctl restart oi-manager-api-router.service
