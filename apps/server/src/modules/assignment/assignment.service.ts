@@ -353,7 +353,7 @@ export async function listAssignments(userId: number, query: any) {
   if (rawStatus && !ASSIGNMENT_STATUSES.has(rawStatus)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STATUS', '作业状态筛选不受支持')
   const status = rawStatus as AssignmentStatus | undefined
   const statusGroup = query?.statusGroup ? String(query.statusGroup).toLowerCase() : undefined
-  if (statusGroup && !['active', 'draft', 'finished', 'all'].includes(statusGroup)) {
+  if (statusGroup && !['active', 'upcoming', 'draft', 'finished', 'all'].includes(statusGroup)) {
     throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STATUS_GROUP', '作业状态分组不受支持')
   }
   if (status && statusGroup && statusGroup !== 'all') {
@@ -391,8 +391,10 @@ export async function listAssignments(userId: number, query: any) {
     }),
   }
   const groupedStatuses: AssignmentStatus[] | undefined = statusGroup === 'active'
-    ? ['SCHEDULED', 'OPEN', 'OVERDUE']
-    : statusGroup === 'draft'
+    ? ['OPEN', 'OVERDUE']
+    : statusGroup === 'upcoming'
+      ? ['SCHEDULED']
+      : statusGroup === 'draft'
       ? ['DRAFT']
       : statusGroup === 'finished'
         ? ['CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED', 'CANCELLED']
