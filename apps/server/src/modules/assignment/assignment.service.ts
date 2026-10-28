@@ -34,7 +34,7 @@ import {
 export { AssignmentError } from './assignment.error'
 
 import { resolveAssignmentLanguages } from './assignment-language.service'
-import { ASSIGNMENT_INCLUDE, assignmentRecipientIdentity, summarizeAssignmentProgress, type AssignmentShape } from './assignment-read-model'
+import { ASSIGNMENT_INCLUDE, assignmentCreatorIdentity, assignmentRecipientIdentity, summarizeAssignmentProgress, type AssignmentShape } from './assignment-read-model'
 import { getAssignmentProgress } from './assignment-progress.service'
 export { getAssignmentProgress } from './assignment-progress.service'
 
@@ -85,6 +85,7 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
   const visibleRecipients = recipients === 'all' ? item.Recipients : recipients === 'none' ? [] : item.Recipients.filter(recipient => recipient.userId === recipients)
   return {
     ...item,
+    creator: assignmentCreatorIdentity(item.CreatorMembership),
     _count: undefined,
     Problems: item.Problems.map(({ judgeConfigSnapshot: _judgeConfigSnapshot, settings, ...problem }) => ({
       ...problem,

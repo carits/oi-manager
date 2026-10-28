@@ -25,6 +25,12 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain("closeAt: localDateTimeToIso(latePolicy === 'DISALLOW' ? dueAt : closeAt)")
   })
 
+  it('shows who assigned the work in both list cards and the workspace header', () => {
+    const list = fs.readFileSync(new URL('./ui/AssignmentListPage.tsx', import.meta.url), 'utf8')
+    expect(list).toContain('布置人：{item.creator.displayName}')
+    expect(workspace).toContain('布置人：{assignment.creator.displayName}')
+  })
+
   it('edits problem references as one replaceable table without restoring step navigation', () => {
     expect(workspace).toContain('ProblemListEditor')
     expect(workspace).toContain('onReplace={replaceProblems}')

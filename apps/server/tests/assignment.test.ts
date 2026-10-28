@@ -127,6 +127,7 @@ describe('independent assignment domain', () => {
       openAt: new Date(now + 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
     })
     expect(created.status).toBe(201)
+    expect(created.body.data.creator).toMatchObject({ displayName: 'Test teacher', username: teacher.user.username })
     const assignmentId = created.body.data.id
     const withProblems = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({
       expectedRevision: 0,
@@ -149,6 +150,7 @@ describe('independent assignment domain', () => {
     expect(dashboardList.status).toBe(200)
     expect(dashboardList.body.data.statusCounts.SCHEDULED).toBeGreaterThanOrEqual(1)
     expect(dashboardList.body.data.pagination.total).toBeGreaterThanOrEqual(1)
+    expect(dashboardList.body.data.items.find((item: any) => item.id === assignmentId).creator).toMatchObject({ displayName: 'Test teacher', username: teacher.user.username })
     const activeList = await createAuthenticatedRequest(app, token).get(`/api/assignments?organizationId=${organizationId}&statusGroup=active&pageSize=1`)
     expect(activeList.status).toBe(200)
     expect(activeList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(true)

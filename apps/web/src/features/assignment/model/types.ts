@@ -33,6 +33,13 @@ export interface AssignmentRecipient {
   User: { id: string; username: string; displayName: string; avatar?: string | null }
 }
 
+export interface AssignmentCreator {
+  displayName: string
+  username: string
+  title?: string | null
+  avatar?: string | null
+}
+
 export interface Assignment {
   id: string
   organizationId: string
@@ -63,6 +70,7 @@ export interface Assignment {
   editable: boolean
   problemCount: number
   recipientCount: number
+  creator: AssignmentCreator | null
   personalProgress?: AssignmentPersonalProgress
   Problems: AssignmentProblem[]
   Recipients: AssignmentRecipient[]
