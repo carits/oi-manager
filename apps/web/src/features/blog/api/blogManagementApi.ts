@@ -24,8 +24,8 @@ export function publishBlogPost(postId: string, body: EndpointBody<typeof BlogMa
   return accountClient.mutateContract(BlogManagementContracts.publish, '/api/blogs/' + encode(postId) + '/publish', body)
 }
 
-export function archiveBlogPost(postId: string) {
-  return accountClient.mutateContract(BlogManagementContracts.archive, '/api/blogs/' + encode(postId) + '/archive', undefined)
+export function deleteBlogPost(postId: string) {
+  return accountClient.mutateContract(BlogManagementContracts.delete, '/api/blogs/' + encode(postId), {})
 }
 
 export function listBlogVersions(postId: string) {

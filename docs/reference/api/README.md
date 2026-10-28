@@ -667,11 +667,11 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `PUT` | `/api/contests/:id/problems/:contestProblemId/content-selection` | 选择活动题面与题解并追加不可变快照 |
 | `GET` | `/api/contests/:id/problems/:contestProblemId/content/:kind/file` | 读取活动当前 PDF 快照 |
 | `POST` | `/api/blogs` | 创建可覆盖编辑的知识文章草稿 |
-| `GET` | `/api/blogs` | 分页查询本人博客、草稿和归档 |
+| `GET` | `/api/blogs` | 分页查询本人文章和草稿；已删除文章不进入普通列表 |
 | `GET` | `/api/blogs/:id` | 按当前版本可见范围读取博客；作者额外获取草稿 |
 | `PATCH` | `/api/blogs/:id/draft` | 使用 expectedRevision CAS 更新正文、结构化引用、系列和标签草稿 |
 | `POST` | `/api/blogs/:id/publish` | 解析固定引用、执行可见性 fail-closed 检查并发布不可变新版本 |
-| `POST` | `/api/blogs/:id/archive` | 作者归档文章，保留已发布版本与引用 |
+| `DELETE` | `/api/blogs/:id` | 作者删除文章；文章从列表和公开页面移除，已发布版本与审计记录保留 |
 | `GET` | `/api/blogs/:id/versions` | 仅列出当前读者有权读取的历史版本 |
 | `GET` | `/api/blogs/:id/versions/:versionId` | 按该版本发布时固定可见范围读取不可变内容 |
 | `GET` | `/api/blogs/:id/references` | 读取当前可见版本的结构化事实引用 |

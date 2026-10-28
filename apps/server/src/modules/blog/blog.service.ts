@@ -548,6 +548,7 @@ const referenceInclude = {
 } satisfies Prisma.BlogReferenceInclude
 
 async function canReadPost(user: JwtPayload | undefined, post: any, direct: boolean) {
+  if (post.status === 'REMOVED') return false
   if (user && post.authorUserId === user.userId) return true
   if (post.status !== 'PUBLISHED' || !post.currentVersionId) return false
   if (post.visibility === 'PUBLIC') return true
@@ -727,12 +728,27 @@ export async function publishBlogPost(user: JwtPayload, postId: number, body: an
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).then(post => postDto(post, true))
 }
 
-export async function archiveBlogPost(user: JwtPayload, postId: number) {
-  const post = await prisma.blogPost.findUnique({ where: { id: postId } })
-  if (!post || post.authorUserId !== user.userId) fail(404, 'BLOG_NOT_FOUND', '博客不存在')
-  if (post.status === 'ARCHIVED') return post
-  if (post.status === 'REMOVED') fail(409, 'BLOG_ARCHIVE_INVALID', '已移除博客不能归档')
-  return prisma.blogPost.update({ where: { id: postId }, data: { status: 'ARCHIVED', archivedAt: new Date() } })
+export async function deleteBlogPost(user: JwtPayload, postId: number) {
+  return prisma.$transaction(async tx => {
+    await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "blog:" + postId)
+    const post = await tx.blogPost.findUnique({ where: { id: postId } })
+    if (!post || post.authorUserId !== user.userId) fail(404, 'BLOG_NOT_FOUND', '博客不存在')
+    if (post.status === 'REMOVED') return { id: post.id, status: 'REMOVED' as const }
+
+    const seriesEntries = await tx.blogSeriesEntry.findMany({ where: { postId }, select: { seriesId: true } })
+    await tx.blogSeriesEntry.deleteMany({ where: { postId } })
+    for (const entry of seriesEntries) {
+      await tx.blogSeries.update({ where: { id: entry.seriesId }, data: { revision: { increment: 1 } } })
+    }
+    await tx.blogFeature.updateMany({ where: { postId, status: 'active' }, data: { status: 'retired', retiredAt: new Date() } })
+    await tx.blogPost.update({ where: { id: postId }, data: { status: 'REMOVED', visibility: 'PRIVATE', archivedAt: new Date() } })
+    await tx.platformAuditLog.create({ data: {
+      actorUserId: user.userId,
+      action: 'blog_post_removed', targetType: 'blog_post', targetId: String(postId),
+      metadata: { previousStatus: post.status, seriesCount: seriesEntries.length },
+    } })
+    return { id: post.id, status: 'REMOVED' as const }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
 export async function getBlogPost(user: JwtPayload, postId: number) {

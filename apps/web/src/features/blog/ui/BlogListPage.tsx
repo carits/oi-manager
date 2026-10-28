@@ -19,7 +19,7 @@ import styles from './BlogWorkspace.module.css'
 
 function statusBadge(status: string) {
   if (status === 'PUBLISHED') return <StatusBadge variant="success">已发布</StatusBadge>
-  if (status === 'ARCHIVED') return <StatusBadge variant="neutral">已归档</StatusBadge>
+  if (status === 'ARCHIVED') return <StatusBadge variant="neutral">不可见</StatusBadge>
   if (status === 'MODERATION_HOLD') return <StatusBadge variant="warning">审核保留</StatusBadge>
   if (status === 'REMOVED') return <StatusBadge variant="error">已移除</StatusBadge>
   return <StatusBadge variant="pending">草稿</StatusBadge>
@@ -51,7 +51,7 @@ export function BlogListPage() {
   return <PageFrame width="reading"><div className={styles.stack}>
     <PageHeader title="知识文章" description="以不可变版本发布 Markdown、LaTeX 与代码；结构化引用在发布时固定。" actions={<><Button variant="outline" icon={<Library size={16} />} onClick={() => router.push('/personal/blogs/series')}>管理系列</Button><Button icon={<Plus size={16} />} onClick={() => router.push('/personal/blogs/new')}>新建文章</Button></>} />
     <div className={styles.toolbar}>
-      <Select aria-label="文章状态" value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">全部状态</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option><option value="ARCHIVED">已归档</option></Select>
+      <Select aria-label="文章状态" value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">全部状态</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option></Select>
       <Button variant="outline" loading={loading} onClick={() => void load()}>刷新</Button>
     </div>
     {error && <div className={styles.error} role="alert"><span>{error}</span><Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div>}
