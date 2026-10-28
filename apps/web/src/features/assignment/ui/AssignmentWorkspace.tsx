@@ -15,12 +15,10 @@ import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
 import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { activityProblemLabel } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { assignmentProgressLabel, assignmentProgressNotes } from '../model/progressPresentation'
-import { getAssetUrl } from '@/lib/assets'
 import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { Pagination } from '@/components/ui/Pagination'
 import { Section } from '@/components/ui/Section'
@@ -38,6 +36,8 @@ import { StudentPicker } from '@/features/organization-account'
 import { replaceAssignmentProblems, replaceAssignmentRoster, setAssignmentManualCompletion, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
 import { AssignmentRemediationActions } from './AssignmentRemediationActions'
 import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
+import { ActiveAssignmentProblemEditor } from './ActiveAssignmentProblemEditor'
+import { AssignmentProblemReader } from './AssignmentProblemReader'
 import type {
   AssignmentProgressCell as ContractProgressCell,
   AssignmentProgressData as ContractProgressData,
@@ -85,7 +85,7 @@ interface AssignmentWorkspacePayload {
 }
 
 
-function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChange: (value: Assignment) => void }) {
+function DraftEditor({ assignment, onChange, published = false }: { assignment: Assignment; onChange: (value: Assignment) => void; published?: boolean }) {
   const { organizationId } = useParams<{ organizationId: string }>()
   const toast = useToast()
   const [saving, setSaving] = useState<string | null>(null)
@@ -322,8 +322,10 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
   }
 
   return <div className={styles.stack}>
-    <div className={styles.draftNotice}><span>当前为草稿。修改会暂存，发布前将自动保存并重新检查。</span><Button variant="secondary" size="sm" loading={saving === 'all'} disabled={!hasUnsavedChanges || Boolean(saving)} onClick={() => void saveAllDraft()}>保存草稿</Button></div>
+    {published && <div className={styles.readOnlyNotice} role="status"><strong>已发布作业可编辑题目</strong><span>已有提交和成绩会保留；新增题目会为现有学生创建待完成进度。作业结束或成绩公布后将恢复只读。</span></div>}
+    {!published && <div className={styles.draftNotice}><span>当前为草稿。修改会暂存，发布前将自动保存并重新检查。</span><Button variant="secondary" size="sm" loading={saving === 'all'} disabled={!hasUnsavedChanges || Boolean(saving)} onClick={() => void saveAllDraft()}>保存草稿</Button></div>}
 
+    {!published && <>
     <Section
       title="基本信息"
       description="名称、时间和评分规则可以直接配置，不需要按步骤逐页填写。"
@@ -357,9 +359,11 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
       </div>
     </Section>
 
+    </>}
+
     <Section
-      title="选择题目"
-      description="只能添加已发布且具备正式评测数据的题目；未发布或数据未就绪的题目会显示具体原因。"
+      title={published ? "编辑题目" : "选择题目"}
+      description={published ? "作业已发布；可以添加、删除或调整题目，历史提交和成绩记录会保留。新增题目必须已发布且具备正式评测数据。" : "只能添加已发布且具备正式评测数据的题目；未发布或数据未就绪的题目会显示具体原因。"}
       actions={<Button variant="secondary" loading={saving === 'problems'} disabled={!problemsDirty || Boolean(saving)} onClick={() => void saveProblemsChecked()}>保存题目</Button>}
     >
       <div className={styles.stack}>
@@ -397,6 +401,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
       </div>
     </Section>
 
+    {!published && <>
     <Section
       title="学生名单"
       description={rosterMode === 'DYNAMIC' ? '发布时自动选择当前学校或团队中的有效学生。' : `已选 ${rosterDraft.size} 人；发布后名单保持不变，之后的成员变化不会改写本次作业。`}
@@ -415,6 +420,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
     </Section>
 
     <ConfirmDialog isOpen={confirmPublish} onClose={() => setConfirmPublish(false)} onConfirm={() => void publish()} loading={saving === 'publish'} title="发布并冻结作业？" message={`发布后将固定 ${problemDraft.length} 道题和${rosterMode === 'DYNAMIC' ? '发布时生成的学生名单' : ` ${rosterDraft.size} 名学生`}，不能再修改结构。请确认各配置区域均已保存。`} confirmText="确认发布" />
+    </>}
   </div>
 }
 
@@ -478,9 +484,6 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const exemptRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'EXEMPT').length
   const nextProblem = problemById.get(String(pendingCorrections[0]?.assignmentProblemId || '')) || incompleteRequired[0]
   const selectedCanSubmit = selected ? canSubmitProblem(selected.id) : false
-  const selectedStatement = selected?.statementsSnapshot.find(statement => statement.format === 'markdown' && statement.language?.toLowerCase().startsWith('zh'))
-    || selected?.statementsSnapshot.find(statement => statement.format === 'markdown')
-    || selected?.statementsSnapshot[0]
   return <>
     {(pendingCorrections.length > 0 || (nextProblem && canSubmitProblem(nextProblem.id))) && <Section title="待完成" actions={nextProblem && canSubmitProblem(nextProblem.id) ? <Button onClick={() => setSelected(nextProblem)}>继续完成</Button> : undefined}>
       <div className={styles.nextAction}><strong>{pendingCorrections.length ? `先完成 ${pendingCorrections.length} 项订正` : incompleteRequired.length ? `继续完成 ${incompleteRequired[0].Problem.problemId} · ${incompleteRequired[0].titleSnapshot}` : '必做要求已满足'}</strong><span>必做完成 {completedRequiredCount}/{requiredProblems.length} · 免做 {exemptRequiredCount} · 待订正 {pendingCorrections.length}</span></div>
@@ -522,16 +525,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       showEditor={selectedCanSubmit}
       readOnly={!selectedCanSubmit}
       languageMessage={languageMessage && !choices.loading ? <><span>{languageMessage}</span><Button variant="secondary" onClick={choices.retry}>重新查询语言</Button></> : undefined}
-      beforeEditor={<section className={styles.statementPanel} aria-labelledby="assignment-statement-title">
-        <h3 id="assignment-statement-title">题目内容</h3>
-        {selectedStatement?.content
-          ? selectedStatement.format === 'markdown'
-            ? <MarkdownRenderer content={selectedStatement.content} />
-            : <pre className={styles.statementText}>{selectedStatement.content}</pre>
-          : selectedStatement?.fileUrl
-            ? <a href={getAssetUrl(selectedStatement.fileUrl)} target="_blank" rel="noreferrer">打开固定题面文件</a>
-            : <p className={styles.muted}>该作业发布时没有可展示的题面正文，请联系教师补充。</p>}
-      </section>}
+      beforeEditor={<AssignmentProblemReader problem={selected} title={`${activityProblemLabel(assignment.Problems.indexOf(selected))} - ${selected.titleSnapshot}`} />}
       afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p> : <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected.id)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>}
       submitLoading={sending}
       submitDisabled={choices.loading || !availableLanguages.includes(language)}
@@ -559,6 +553,8 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
+  const [problemEditorOpen, setProblemEditorOpen] = useState(false)
+  const problemsEditable = ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status)
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
@@ -631,12 +627,9 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const matrixProblems = problemFilter
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
-  const previewStatement = problemPreview?.statementsSnapshot.find(statement => statement.format === 'markdown' && statement.language?.toLowerCase().startsWith('zh'))
-    || problemPreview?.statementsSnapshot.find(statement => statement.format === 'markdown')
-    || problemPreview?.statementsSnapshot[0]
   return <div className={styles.stack}>
-    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已固定</strong><span>这份作业已经发布，题目、题面版本和学生名单不能再添加、删除或调整。需要补充题目时，请新建一份作业。</span></div>}
-    <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已固定）' : '题目' }]} />
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。' : '这份作业已结束或成绩已公布，题目结构保持只读。'}</span></div>}
+    <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已发布）' : '题目' }]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
       <div className={styles.progressFilters}>
@@ -673,9 +666,9 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={structureFrozen ? '以下为发布时固定的题目快照；如需增加题目，请新建作业。' : '草稿中的题目可在上方编辑区添加、删除和调整。'}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} /></Section>}
+    {view === 'problems' && <Section title="题目" description={problemsEditable ? '可以添加或移除题目；删除只移出当前作业，历史提交和评测记录会保留。' : '以下为作业发布时固定的题面快照。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '收起编辑' : '编辑题目'}</Button> : undefined}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />{problemEditorOpen && problemsEditable && <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />}</Section>}
     <DetailDialog isOpen={Boolean(problemPreview)} onClose={() => setProblemPreview(null)} title={problemPreview ? `${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}` : '题目'} size="xl">
-      {previewStatement?.content ? previewStatement.format === 'markdown' ? <MarkdownRenderer content={previewStatement.content} /> : <pre className={styles.statementText}>{previewStatement.content}</pre> : previewStatement?.fileUrl ? <a href={getAssetUrl(previewStatement.fileUrl)} target="_blank" rel="noreferrer">打开固定题面文件</a> : <p className={styles.muted}>暂无可展示的题面正文。</p>}
+      {problemPreview && <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />}
     </DetailDialog>
     <SubmissionDetailModal isOpen={submissionId !== null} onClose={() => setSubmissionId(null)} submissionId={submissionId} viewRole="teacher" />
     <FormDialog isOpen={Boolean(reviewing && reviewingCell)} onClose={closeCell} dirty={Boolean(reviewContent.trim())} loading={savingReview} title={reviewing && reviewingCell ? `${reviewing.user.displayName} · ${activityProblemLabel(assignment.Problems.findIndex(problem => problem.id === reviewingCell.assignmentProblemId))}` : '完成详情'} size="lg" footer={requestClose => <><Button variant="secondary" onClick={requestClose}>关闭</Button>{!readOnly && <Button onClick={() => setReviewEditorOpen(value => !value)}>{reviewEditorOpen ? '收起反馈' : '反馈与订正'}</Button>}</>}>

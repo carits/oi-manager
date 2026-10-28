@@ -42,12 +42,14 @@ describe('assignment productization contract', () => {
     expect(workspace).not.toContain('当前步骤已自动保存')
   })
 
-  it('makes published assignment structure explicit and reuses one problem catalog for viewing', () => {
+  it('allows active assignments to edit problems while reusing the shared reader', () => {
     expect(workspace).toContain('AssignmentProblemCatalog')
-    expect(workspace).toContain('题目已固定')
-    expect(workspace).toContain('不能再添加、删除或调整')
-    expect(workspace).toContain('题目（已固定）')
-    expect(workspace).toContain('题面按作业发布时的版本展示')
+    expect(workspace).toContain('ActiveAssignmentProblemEditor')
+    expect(workspace).toContain('problemsEditable')
+    expect(workspace).toContain('编辑题目')
+    expect(workspace).toContain('AssignmentProblemReader')
+    expect(workspace).not.toContain('题目已固定')
+    expect(workspace).not.toContain('不能再添加、删除或调整')
     expect(workspace).toContain('只能添加已发布且具备正式评测数据的题目')
     expect(workspace).toContain('String(problem.Problem.id) === reference.problem.id')
   })
@@ -79,7 +81,7 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('title="待完成"')
     expect(workspace).toContain('待订正')
     expect(workspace).toContain('statementsSnapshot')
-    expect(workspace).toContain('<MarkdownRenderer')
+    expect(workspace).toContain('<AssignmentProblemReader')
     expect(workspace).toContain('查看并提交')
     expect(workspace).toContain('源码草稿会保留')
     expect(workspace).toContain("toast.success('提交成功，评测详情已打开')")

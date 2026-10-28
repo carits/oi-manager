@@ -68,6 +68,7 @@ export interface Assignment {
   closeAt: string
   correctionDueAt?: string | null
   editable: boolean
+  problemsEditable: boolean
   problemCount: number
   recipientCount: number
   creator: AssignmentCreator | null

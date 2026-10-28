@@ -4987,6 +4987,7 @@ model AssignmentProblem {
   stableGraphHash     String?
   stableManifestHash  String?
   settings            Json?
+  removedAt           DateTime?
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
   Assignment          Assignment                  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
@@ -4997,8 +4998,9 @@ model AssignmentProblem {
   ScoreAdjustments    AssignmentScoreAdjustment[]
   Submissions         Submission[]
 
-  @@unique([assignmentId, problemId])
-  @@unique([assignmentId, orderIndex])
+  @@index([assignmentId, problemId])
+  @@index([assignmentId, orderIndex])
+  @@index([assignmentId, removedAt])
   @@index([problemId])
 }
 

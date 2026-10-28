@@ -74,7 +74,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
         FROM "AssignmentRecipient" r JOIN "User" u ON u.id = r."userId"
         LEFT JOIN "OrganizationMembership" m ON m.id = r."membershipId" AND m."organizationId" = ${assignment.organizationId}
         LEFT JOIN "OrganizationStudentProfile" sp ON sp."membershipId" = m.id
-        LEFT JOIN "AssignmentProblem" ap ON ap."assignmentId" = r."assignmentId" ${problemId === null ? Prisma.empty : Prisma.sql`AND ap.id = ${problemId}`}
+        LEFT JOIN "AssignmentProblem" ap ON ap."assignmentId" = r."assignmentId" AND ap."removedAt" IS NULL ${problemId === null ? Prisma.empty : Prisma.sql`AND ap.id = ${problemId}`}
         LEFT JOIN "AssignmentProblemProgress" p ON p."assignmentId" = r."assignmentId" AND p."recipientId" = r.id AND p."assignmentProblemId" = ap.id
         WHERE r."assignmentId" = ${assignmentId}
           AND (${search} = '' OR strpos(lower(u.username), ${search}) > 0 OR strpos(lower(coalesce(nullif(trim(sp.name), ''), u.username)), ${search}) > 0)

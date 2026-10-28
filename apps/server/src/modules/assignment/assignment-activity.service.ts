@@ -19,6 +19,7 @@ export async function getAssignmentSubmissionActivity(userId: number, assignment
         max(j."updatedAt") AS latest
       FROM "Submission" s
       JOIN "AssignmentRecipient" r ON r.id = s."assignmentRecipientId" AND r."assignmentId" = s."assignmentId"
+      JOIN "AssignmentProblem" ap ON ap.id = s."assignmentProblemId" AND ap."removedAt" IS NULL
       LEFT JOIN "JudgeRun" j ON j.id = s."currentJudgeRunId" AND j."submissionId" = s.id
       WHERE s."assignmentId" = ${assignmentId} AND r.status <> 'REMOVED' ${scope}
       GROUP BY s."assignmentProblemId", s."assignmentRecipientId"

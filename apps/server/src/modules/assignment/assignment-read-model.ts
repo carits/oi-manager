@@ -14,6 +14,7 @@ export const ASSIGNMENT_INCLUDE = {
     },
   },
   Problems: {
+    where: { removedAt: null },
     orderBy: { orderIndex: 'asc' as const },
     include: {
       Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, allowedLanguages: true } },
