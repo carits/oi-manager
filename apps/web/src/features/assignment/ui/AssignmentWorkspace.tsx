@@ -37,6 +37,7 @@ import { useNavigationGuard, useUnsavedChanges } from '@/components/navigation/U
 import { StudentPicker } from '@/features/organization-account'
 import { replaceAssignmentProblems, replaceAssignmentRoster, setAssignmentManualCompletion, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
 import { AssignmentRemediationActions } from './AssignmentRemediationActions'
+import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
 import type {
   AssignmentProgressCell as ContractProgressCell,
   AssignmentProgressData as ContractProgressData,
@@ -358,7 +359,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
 
     <Section
       title="选择题目"
-      description="添加系统题库中可用于作业的题目；“编辑”可以直接修改整份题目列表。"
+      description="只能添加已发布且具备正式评测数据的题目；未发布或数据未就绪的题目会显示具体原因。"
       actions={<Button variant="secondary" loading={saving === 'problems'} disabled={!problemsDirty || Boolean(saving)} onClick={() => void saveProblemsChecked()}>保存题目</Button>}
     >
       <div className={styles.stack}>
@@ -377,7 +378,7 @@ function DraftEditor({ assignment, onChange }: { assignment: Assignment; onChang
           aliasLabel={null}
           onBlockingChange={setProblemEditorBlocked}
           renderTrailing={(reference) => {
-            const item = problemDraft.find(problem => String(problem.problemId) === reference.problem.id)
+            const item = problemDraft.find(problem => String(problem.Problem.id) === reference.problem.id)
             if (!item) return null
             return <div className={styles.problemInlineControls}>
               <Select aria-label={`${item.Problem.title} 类别`} value={item.category} onChange={event => setProblemDraft(current => current.map(row => row.id === item.id ? { ...row, category: event.target.value as AssignmentProblem['category'], required: event.target.value === 'REQUIRED' } : row))}><option value="REQUIRED">必做</option><option value="OPTIONAL">选做</option><option value="CHALLENGE">挑战</option></Select>
@@ -485,19 +486,23 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       <div className={styles.nextAction}><strong>{pendingCorrections.length ? `先完成 ${pendingCorrections.length} 项订正` : incompleteRequired.length ? `继续完成 ${incompleteRequired[0].Problem.problemId} · ${incompleteRequired[0].titleSnapshot}` : '必做要求已满足'}</strong><span>必做完成 {completedRequiredCount}/{requiredProblems.length} · 免做 {exemptRequiredCount} · 待订正 {pendingCorrections.length}</span></div>
     </Section>}
     {latestGrade && <Section title="已发布成绩" description={`发布于 ${formatAssignmentTime(latestGrade.createdAt)}`}><div className={styles.gradeSummary}><strong>{latestGrade.totalScore}</strong><span>/ {latestGrade.maxScore} 分</span></div></Section>}
-    <Section title="题目">
-      <div className={styles.problemCards}>{assignment.Problems.map((item, index) => {
-        const progress = progressByProblem.get(String(item.id))
-        const canSubmit = canSubmitProblem(item.id)
-        const actionLabel = canSubmit
-          ? correctionProblemIds.has(Number(item.id)) && !normalSubmissionOpen ? '查看并提交订正' : '查看并提交'
-          : '查看题目'
-        return <div className={styles.problemCard} key={item.id}>
-          <span className={styles.problemOrder}>{activityProblemLabel(index)}</span>
-          <span className={styles.problemIdentity}><strong>{item.Problem.problemId} - {item.titleSnapshot}</strong><span>目标 {item.targetScore}/{item.maxScore}</span>{progress && assignmentProgressLabel(progress) && <span>{assignmentProgressLabel(progress)}{assignmentProgressNotes(progress) ? ` · ${assignmentProgressNotes(progress)}` : ''}</span>}</span>
-          <Button icon={canSubmit ? <Send size={16} /> : undefined} variant={canSubmit ? 'primary' : 'secondary'} onClick={() => setSelected(item)}>{actionLabel}</Button>
-        </div>
-      })}</div>
+    <Section title="题目" description="题面按作业发布时的版本展示；提交和进度在每道题右侧操作。">
+      <AssignmentProblemCatalog
+        problems={assignment.Problems}
+        renderMeta={item => {
+          const progress = progressByProblem.get(String(item.id))
+          return progress && assignmentProgressLabel(progress)
+            ? <span>{assignmentProgressLabel(progress)}{assignmentProgressNotes(progress) ? ` · ${assignmentProgressNotes(progress)}` : ''}</span>
+            : null
+        }}
+        renderAction={item => {
+          const canSubmit = canSubmitProblem(item.id)
+          const actionLabel = canSubmit
+            ? correctionProblemIds.has(Number(item.id)) && !normalSubmissionOpen ? '查看并提交订正' : '查看并提交'
+            : '查看题目'
+          return <Button icon={canSubmit ? <Send size={16} /> : undefined} variant={canSubmit ? 'primary' : 'secondary'} onClick={() => setSelected(item)}>{actionLabel}</Button>
+        }}
+      />
     </Section>
     {(workspace.corrections.length > 0 || workspace.feedback.length > 0) && <Section title="订正与教师反馈" description="只显示与你本人有关的批改事实。"><div className={styles.reviewFeed}>
       {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
@@ -555,6 +560,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
   const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
+  const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
   const [reviewContent, setReviewContent] = useState('')
   useUnsavedChanges(`assignment-feedback:${assignment.id}`, Boolean(reviewing && reviewContent.trim()), reviewContent)
@@ -629,7 +635,8 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
     || problemPreview?.statementsSnapshot.find(statement => statement.format === 'markdown')
     || problemPreview?.statementsSnapshot[0]
   return <div className={styles.stack}>
-    <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: '题目' }]} />
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已固定</strong><span>这份作业已经发布，题目、题面版本和学生名单不能再添加、删除或调整。需要补充题目时，请新建一份作业。</span></div>}
+    <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已固定）' : '题目' }]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
       <div className={styles.progressFilters}>
@@ -666,7 +673,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion }: { assignme
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目"><div className={styles.problemCards}>{assignment.Problems.map((problem, index) => <div key={problem.id} className={styles.problemCard}><span className={styles.problemOrder}>{activityProblemLabel(index)}</span><div className={styles.problemIdentity}><strong>{problem.titleSnapshot || problem.Problem.title}</strong><span>{problem.Problem.platform} {problem.Problem.problemId} · 目标 {problem.targetScore} / {problem.maxScore} 分</span></div><Button variant="secondary" onClick={() => setProblemPreview(problem)}>查看题目</Button></div>)}</div></Section>}
+    {view === 'problems' && <Section title="题目" description={structureFrozen ? '以下为发布时固定的题目快照；如需增加题目，请新建作业。' : '草稿中的题目可在上方编辑区添加、删除和调整。'}><AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} /></Section>}
     <DetailDialog isOpen={Boolean(problemPreview)} onClose={() => setProblemPreview(null)} title={problemPreview ? `${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}` : '题目'} size="xl">
       {previewStatement?.content ? previewStatement.format === 'markdown' ? <MarkdownRenderer content={previewStatement.content} /> : <pre className={styles.statementText}>{previewStatement.content}</pre> : previewStatement?.fileUrl ? <a href={getAssetUrl(previewStatement.fileUrl)} target="_blank" rel="noreferrer">打开固定题面文件</a> : <p className={styles.muted}>暂无可展示的题面正文。</p>}
     </DetailDialog>

@@ -42,6 +42,16 @@ describe('assignment productization contract', () => {
     expect(workspace).not.toContain('当前步骤已自动保存')
   })
 
+  it('makes published assignment structure explicit and reuses one problem catalog for viewing', () => {
+    expect(workspace).toContain('AssignmentProblemCatalog')
+    expect(workspace).toContain('题目已固定')
+    expect(workspace).toContain('不能再添加、删除或调整')
+    expect(workspace).toContain('题目（已固定）')
+    expect(workspace).toContain('题面按作业发布时的版本展示')
+    expect(workspace).toContain('只能添加已发布且具备正式评测数据的题目')
+    expect(workspace).toContain('String(problem.Problem.id) === reference.problem.id')
+  })
+
   it('submits the displayed correction target and narrows filtered matrix columns', () => {
     expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)')
     expect(workspace).toContain('requiredScore: correctionRequiredScore')
