@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { Modal } from '@/components/ui/Modal'
 import { Pagination } from '@/components/ui/Pagination'
 import type { OjFetchJob, ProblemAdminListItem } from '@oi-manager/contracts'
 import {
@@ -24,6 +25,7 @@ import {
   listOjFetchJobs,
   listPlatformManagedProblems,
   retryOjFetchJob,
+  completeManualOjFetchJob,
   updateOjPlatformConfig,
 } from '../api/platformProblemAdminApi'
 import { hasAccountCapability } from '@/lib/capabilities'
@@ -45,6 +47,7 @@ const JOB_STATUS_OPTIONS = [
   { value: 'fetching', label: '拉取中' },
   { value: 'success', label: '成功' },
   { value: 'failed', label: '失败' },
+  { value: 'waiting_user', label: '待上传题面' },
   { value: 'duplicate', label: '已存在' },
 ]
 
@@ -56,6 +59,15 @@ export function PlatformProblemManagementPage() {
   const { user } = useAuth()
   const canManageCredentials = hasAccountCapability(user?.accountRole, 'manage-platform-secrets')
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
+
+  const [manualJob, setManualJob] = useState<FetchJob | null>(null)
+  const [manualTitle, setManualTitle] = useState('')
+  const [manualContent, setManualContent] = useState('')
+  const [manualLanguage, setManualLanguage] = useState<'zh' | 'en'>('zh')
+  const [manualTimeLimit, setManualTimeLimit] = useState('')
+  const [manualMemoryLimit, setManualMemoryLimit] = useState('')
+  const [manualSourceUrl, setManualSourceUrl] = useState('')
+  const [manualSubmitting, setManualSubmitting] = useState(false)
 
   // 平台题库统一管理，导入记录作为次级入口。
   const [activeTab, setActiveTab] = useState<'fetch' | 'public'>(
@@ -219,6 +231,61 @@ export function PlatformProblemManagementPage() {
     }
   }
 
+  const openManualUpload = (job: FetchJob) => {
+    setManualJob(job)
+    setManualTitle(job.problemId)
+    setManualContent('')
+    setManualLanguage('zh')
+    setManualTimeLimit('')
+    setManualMemoryLimit('')
+    setManualSourceUrl('')
+  }
+
+  const closeManualUpload = () => {
+    if (!manualSubmitting) setManualJob(null)
+  }
+
+  const handleManualUpload = async () => {
+    if (!manualJob) return
+    const title = manualTitle.trim()
+    const content = manualContent.trim()
+    if (!title || !content) {
+      toast.warning('请填写题目标题和完整题面')
+      return
+    }
+    const parsePositiveInt = (value: string, label: string) => {
+      if (!value.trim()) return undefined
+      const parsed = Number(value)
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        toast.warning(label + '必须是正整数')
+        throw new Error(label + '无效')
+      }
+      return parsed
+    }
+    try {
+      const timeLimit = parsePositiveInt(manualTimeLimit, '时间限制')
+      const memoryLimit = parsePositiveInt(manualMemoryLimit, '内存限制')
+      setManualSubmitting(true)
+      const result = await completeManualOjFetchJob(manualJob.id, {
+        title,
+        content,
+        language: manualLanguage,
+        ...(timeLimit === undefined ? {} : { timeLimit }),
+        ...(memoryLimit === undefined ? {} : { memoryLimit }),
+        ...(manualSourceUrl.trim() ? { sourceUrl: manualSourceUrl.trim() } : {}),
+      })
+      if (!result.ok) throw result.error
+      toast.success('题面已上传，任务已完成')
+      setManualJob(null)
+      fetchJobs()
+    } catch (error) {
+      console.error('Failed to upload manual statement:', error)
+      if (!(error instanceof Error && /无效/.test(error.message))) toast.error('上传题面失败')
+    } finally {
+      setManualSubmitting(false)
+    }
+  }
+
   // 重试任务
   const handleRetry = async (jobId: string) => {
     try {
@@ -319,6 +386,7 @@ export function PlatformProblemManagementPage() {
       fetching: '🔄 拉取中',
       success: '成功',
       failed: '失败',
+      waiting_user: '待上传题面',
       duplicate: '已存在',
     }
     return <span className={unifiedStyles.statusText} data-status={status}>{map[status] || '状态待确认'}</span>
@@ -535,11 +603,14 @@ export function PlatformProblemManagementPage() {
                         <TableCell className={unifiedStyles.u7}>{job.problemId}</TableCell>
                         <TableCell className={unifiedStyles.u7}>{renderStatus(job.status)}</TableCell>
                         <TableCell className={unifiedStyles.u7}>{renderAttachmentColumn(job)}</TableCell>
-                        <TableCell className={unifiedStyles.u34}>{job.message ? '任务需要处理，请重试' : '-'}</TableCell>
+                        <TableCell className={unifiedStyles.u34}>{job.message || '-'}</TableCell>
                         <TableCell className={unifiedStyles.u7}>
                           <div className={unifiedStyles.u10}>
                             {job.createdProblemId && (
                               <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${job.createdProblemId}`)}>查看</Button>
+                            )}
+                            {(job.status === 'waiting_user' || job.status === 'failed') && (
+                              <Button variant="primary" size="sm" onClick={() => openManualUpload(job)}>上传题面</Button>
                             )}
                             <Button variant={job.status === 'failed' || job.status === 'duplicate' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
                               {job.status === 'failed' || job.status === 'duplicate' ? '重试' : '重新拉取'}
@@ -596,6 +667,33 @@ export function PlatformProblemManagementPage() {
 
 
       </div>
+
+      <Modal
+        isOpen={!!manualJob}
+        onClose={closeManualUpload}
+        title={manualJob ? '上传题面：' + ojPlatformDisplayName(manualJob.platform) + ' / ' + manualJob.problemId : '上传题面'}
+        description="自动抓取失败的任务可以在这里补充题面。提交后会创建平台题库题目并将任务标记为成功。"
+        size="lg"
+        busy={manualSubmitting}
+        closeOnOverlay={!manualSubmitting}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeManualUpload} disabled={manualSubmitting}>取消</Button>
+            <Button variant="primary" onClick={() => void handleManualUpload()} loading={manualSubmitting}>提交题面</Button>
+          </>
+        }
+      >
+        <div style={{ display: 'grid', gap: 12 }}>
+          <label>题目标题<Input value={manualTitle} onChange={event => setManualTitle(event.target.value)} maxLength={300} disabled={manualSubmitting} /></label>
+          <label>题面语言<Select value={manualLanguage} onChange={event => setManualLanguage(event.target.value as 'zh' | 'en')} disabled={manualSubmitting}><option value="zh">中文</option><option value="en">英文</option></Select></label>
+          <label>题面内容（支持 Markdown）<Textarea rows={16} value={manualContent} onChange={event => setManualContent(event.target.value)} maxLength={2000000} disabled={manualSubmitting} placeholder="粘贴完整题面，至少包含题目描述、输入、输出和样例。" /></label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label>时间限制（毫秒，可选）<Input inputMode="numeric" value={manualTimeLimit} onChange={event => setManualTimeLimit(event.target.value)} disabled={manualSubmitting} /></label>
+            <label>内存限制（MB，可选）<Input inputMode="numeric" value={manualMemoryLimit} onChange={event => setManualMemoryLimit(event.target.value)} disabled={manualSubmitting} /></label>
+          </div>
+          <label>来源链接（可选）<Input type="url" value={manualSourceUrl} onChange={event => setManualSourceUrl(event.target.value)} disabled={manualSubmitting} placeholder="https://..." /></label>
+        </div>
+      </Modal>
 
       <ConfirmModal
         isOpen={!!confirmState}
