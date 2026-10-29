@@ -31,6 +31,14 @@ vi.mock('../src/prisma', () => ({
     problem: {
       findMany: vi.fn(async () => state.existingProblems),
     },
+    $queryRaw: vi.fn(async () => state.existingProblems.some((problem: any) => Boolean(
+      problem.description?.trim() || problem.statementPdfUrl ||
+      problem.ProblemStatement?.some((statement: any) => statement.content?.trim() || statement.fileUrl),
+    )) ? [{ id: 'job-1', createdProblemId: 42 }] : []),
+    $queryRawUnsafe: vi.fn(async () => state.existingProblems.some((problem: any) => Boolean(
+      problem.description?.trim() || problem.statementPdfUrl ||
+      problem.ProblemStatement?.some((statement: any) => statement.content?.trim() || statement.fileUrl),
+    )) ? [{ id: 'job-1', createdProblemId: 42 }] : []),
     $transaction: vi.fn(async (callback: any) => callback({
       ojFetchJob: {
         updateMany: async ({ where, data }: any) => {
