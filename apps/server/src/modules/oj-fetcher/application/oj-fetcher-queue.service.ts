@@ -112,55 +112,36 @@ export async function updateOjFetchAttachmentStatus(id: string, status: string, 
  */
 export async function reconcileExistingOjFetchJobs(limit = 200) {
   const safeLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 1)))
-  const jobs = await prisma.ojFetchJob.findMany({
-    where: { status: 'pending' },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    take: safeLimit,
-    select: { id: true, platform: true, problemId: true },
-  })
-  if (!jobs.length) return { scanned: 0, reconciled: 0 }
-
-  const problems = await prisma.problem.findMany({
-    where: {
-      OR: jobs.map(job => ({
-        libraryScope: 'platform',
-        platform: job.platform,
-        problemId: job.problemId,
-      })),
-    },
-    select: {
-      id: true,
-      platform: true,
-      problemId: true,
-      description: true,
-      statementPdfUrl: true,
-      ProblemStatement: { select: { content: true, fileUrl: true } },
-    },
-  })
-  const byKey = new Map(problems.map(problem => [
-    problem.platform + ':' + problem.problemId,
-    problem,
-  ]))
-  const matched = jobs
-    .map(job => ({ job, problem: byKey.get(job.platform + ':' + job.problemId) }))
-    .filter((row): row is { job: typeof jobs[number]; problem: typeof problems[number] } => {
-      if (!row.problem) return false
-      return Boolean(
-        row.problem.description?.trim()
-        || row.problem.statementPdfUrl
-        || row.problem.ProblemStatement.some(statement => statement.content?.trim() || statement.fileUrl),
-      )
-    })
-  if (!matched.length) return { scanned: jobs.length, reconciled: 0 }
+  const sql = [
+    'SELECT j.id, p.id AS "createdProblemId"',
+    'FROM "OjFetchJob" j',
+    'JOIN "Problem" p ON p.platform = j.platform',
+    '  AND p."problemId" = j."problemId"',
+    '  AND p."libraryScope" = \'platform\'',
+    'WHERE j.status = \'pending\'',
+    '  AND (',
+    '    COALESCE(BTRIM(p.description), \'\') <> \'\'',
+    '    OR p."statementPdfUrl" IS NOT NULL',
+    '    OR EXISTS (',
+    '      SELECT 1 FROM "ProblemStatement" s',
+    '      WHERE s."problemId" = p.id',
+    '        AND (COALESCE(BTRIM(s.content), \'\') <> \'\' OR s."fileUrl" IS NOT NULL)',
+    '    )',
+    '  )',
+    'ORDER BY j."createdAt" ASC, j.id ASC',
+    'LIMIT $1',
+  ].join('\\n')
+  const matches = await prisma.$queryRawUnsafe<Array<{ id: string; createdProblemId: number }>>(sql, safeLimit)
+  if (!matches.length) return { scanned: 0, reconciled: 0 }
 
   let reconciled = 0
   await prisma.$transaction(async tx => {
-    for (const { job, problem } of matched) {
+    for (const match of matches) {
       const result = await tx.ojFetchJob.updateMany({
-        where: { id: job.id, status: 'pending' },
+        where: { id: match.id, status: 'pending' },
         data: {
           status: 'duplicate',
-          createdProblemId: String(problem.id),
+          createdProblemId: String(match.createdProblemId),
           message: '题面已存在，拉取任务已终止',
           updatedAt: new Date(),
         },
@@ -168,7 +149,7 @@ export async function reconcileExistingOjFetchJobs(limit = 200) {
       reconciled += result.count
     }
   })
-  return { scanned: jobs.length, reconciled }
+  return { scanned: matches.length, reconciled }
 }
 
 function statementRows(problemId: number, problemData: OjProblem) {
