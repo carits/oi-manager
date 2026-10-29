@@ -110,6 +110,13 @@ export async function getGuardianOverview(actorUserId: number, linkId: number) {
   const link = await prisma.guardianLink.findFirst({ where: { id: linkId, guardianUserId: actorUserId, status: 'active', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, include: linkInclude })
   if (!link) throw new GuardianApplicationError(403, 'GUARDIAN_OVERVIEW_FORBIDDEN', '监护关系未确认或已失效')
   if (!link.Organization) fail(403, 'GUARDIAN_OVERVIEW_FORBIDDEN', '组织不存在')
+  const learnerMembership = await prisma.organizationMembership.findFirst({
+    where: { organizationId: link.organizationId, userId: link.learnerUserId, status: 'active', memberRole: 'student' },
+    select: { id: true },
+  })
+  if (link.Organization.status !== 'active' || !learnerMembership) {
+    fail(403, 'GUARDIAN_OVERVIEW_FORBIDDEN', '孩子已不在当前组织中，暂时无法查看学习概览')
+  }
   const recipientRows = await prisma.assignmentRecipient.findMany({ where: { userId: link.learnerUserId, Assignment: { organizationId: link.organizationId, status: { notIn: ['DRAFT', 'CANCELLED'] as any } } }, include: { Assignment: { select: { id: true, title: true, status: true, dueAt: true, closeAt: true, Problems: { where: { removedAt: null }, select: { id: true, required: true } } } } }, orderBy: { Assignment: { dueAt: 'desc' } }, take: 30 })
   const assignments = await Promise.all(recipientRows.map(async row => {
     const requiredIds = row.Assignment.Problems.filter(p => p.required).map(p => p.id)

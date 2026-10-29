@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestApp, createAuthenticatedRequest } from './helpers/testRequest'
 import { createTestSchool, createTestUser } from './helpers/testUser'
 import { generateTokenFromUser } from './helpers/testToken'
+import { prisma } from '../src/prisma'
 
 const app = createTestApp()
 
@@ -85,6 +86,19 @@ describe('guardian link workflow', () => {
     expect(revoked.status).toBe(200)
     expect(revoked.body.data.status).toBe('revoked')
 
+    const overview = await createAuthenticatedRequest(app, auth(guardian)).get(`/api/guardian/links/${requested.body.data.id}/overview`)
+    expect(overview.status).toBe(403)
+    expect(overview.body.code).toBe('GUARDIAN_OVERVIEW_FORBIDDEN')
+  })
+
+  it('blocks overview after the learner leaves the organization', async () => {
+    const requested = await createAuthenticatedRequest(app, auth(guardian)).post('/api/guardian/links')
+      .send({ organizationId, learnerUsername: learner.user.username })
+    const approved = await createAuthenticatedRequest(app, auth(manager)).patch(`/api/guardian/links/${requested.body.data.id}`)
+      .send({ status: 'active', expectedUpdatedAt: requested.body.data.updatedAt })
+    expect(approved.status).toBe(200)
+
+    await prisma.organizationMembership.updateMany({ where: { organizationId, userId: learner.user.id }, data: { status: 'inactive' } })
     const overview = await createAuthenticatedRequest(app, auth(guardian)).get(`/api/guardian/links/${requested.body.data.id}/overview`)
     expect(overview.status).toBe(403)
     expect(overview.body.code).toBe('GUARDIAN_OVERVIEW_FORBIDDEN')
