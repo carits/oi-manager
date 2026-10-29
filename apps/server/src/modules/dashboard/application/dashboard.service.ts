@@ -59,7 +59,7 @@ export async function listMyHomeworks(actor: DashboardActor) {
   for (let page = 2; page <= first.pagination.totalPages; page++) {
     assignments.push(...(await listAssignments(actor.userId, { ...query, page })).items)
   }
-  return assignments.filter(item => !['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(item.status)).map(assignment => ({
+  return assignments.filter(item => !['DRAFT', 'CANCELLED'].includes(item.status)).map(assignment => ({
     id: assignment.id,
     title: assignment.title,
     description: assignment.description,
