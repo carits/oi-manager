@@ -12,22 +12,32 @@ export interface BackgroundServicesHandle {
 
 export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<void> {
   let stopped = false
-  let running = false
+  let tickRunning = false
+  const runningPlatforms = new Map<string, Promise<void>>()
   const tick = async () => {
-    if (stopped || running) return
-    running = true
+    if (stopped || tickRunning) return
+    tickRunning = true
     try {
       const recovered = await recoverStaleOjFetchJobs()
       if (recovered) logger.warn('oj_fetch_queue_stale_jobs_recovered', { action: 'oj_fetch', metadata: { recovered } })
       const platforms = await listPendingOjFetchPlatforms()
       if (!platforms.length) return
       const { processOjFetchQueue } = await import('../modules/oj-fetcher/application/oj-fetcher-worker.service')
-      await Promise.all(platforms.map(platform => processOjFetchQueue(platform)))
+      for (const platform of platforms) {
+        if (runningPlatforms.has(platform)) continue
+        let task!: Promise<void>
+        task = processOjFetchQueue(platform)
+          .catch(error => logger.error('oj_fetch_queue_platform_failed', error, {
+            action: 'oj_fetch', metadata: { platform },
+          }))
+          .finally(() => {
+            if (runningPlatforms.get(platform) === task) runningPlatforms.delete(platform)
+          })
+        runningPlatforms.set(platform, task)
+      }
     } catch (error) {
       logger.error('oj_fetch_queue_tick_failed', error, { action: 'oj_fetch' })
-    } finally {
-      running = false
-    }
+    } finally { tickRunning = false }
   }
   let inFlight: Promise<void> | null = null
   const run = () => {

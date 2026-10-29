@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   startAutoVerify: vi.fn(),
   listPendingPlatforms: vi.fn(),
   recoverStaleJobs: vi.fn(),
+  processOjFetchQueue: vi.fn(),
 }))
 
 vi.mock('../src/lib/cron-tasks', () => ({
@@ -20,8 +21,11 @@ vi.mock('../src/modules/oj-fetcher/application/oj-fetcher-queue.service', () => 
   listPendingOjFetchPlatforms: mocks.listPendingPlatforms.mockResolvedValue([]),
   recoverStaleOjFetchJobs: mocks.recoverStaleJobs.mockResolvedValue(0),
 }))
+vi.mock('../src/modules/oj-fetcher/application/oj-fetcher-worker.service', () => ({
+  processOjFetchQueue: mocks.processOjFetchQueue,
+}))
 
-import { startExecutorServices, startSchedulerServices } from '../src/lib/background-services'
+import { startExecutorServices, startOjFetchQueueScheduler, startSchedulerServices } from '../src/lib/background-services'
 
 describe('singleton background service orchestration', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -71,5 +75,19 @@ describe('singleton background service orchestration', () => {
     await Promise.resolve(); expect(drained).toBe(false)
     expect(mocks.stopCron).toHaveBeenCalledTimes(1); expect(mocks.stopAutoVerify).toHaveBeenCalledTimes(1)
     release(); await first; expect(drained).toBe(true)
+  })
+
+  it('does not block stale recovery behind a long-running platform queue', async () => {
+    let release!: () => void
+    const platformJob = new Promise<void>(resolve => { release = resolve })
+    mocks.listPendingPlatforms.mockResolvedValueOnce(['qoj']).mockResolvedValue([])
+    mocks.processOjFetchQueue.mockReturnValueOnce(platformJob)
+
+    const stop = startOjFetchQueueScheduler(10)
+    await new Promise(resolve => setTimeout(resolve, 35))
+    expect(mocks.recoverStaleJobs.mock.calls.length).toBeGreaterThan(1)
+
+    release()
+    await stop()
   })
 })
