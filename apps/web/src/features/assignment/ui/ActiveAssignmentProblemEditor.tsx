@@ -83,6 +83,7 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
         title: item.Problem.title, difficulty: item.Problem.difficulty,
       } }))}
       onReplace={replace}
+      showBatchEdit={false}
       dataRequirement="stable"
       aliasLabel={null}
       onBlockingChange={setBlocked}

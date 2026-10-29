@@ -674,7 +674,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已公布，仍可修订题目清单；历史提交与成绩保留，新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '作业已取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '查看题目清单' : '编辑题目（可添加）'}</Button> : undefined}>
+    {view === 'problems' && <Section title="题目" description={problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已公布，仍可修订题目清单；历史提交与成绩保留，新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '作业已取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '取消编辑' : '编辑题目（可添加）'}</Button> : undefined}>
       {problemEditorOpen && problemsEditable
         ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />
         : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />}

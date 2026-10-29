@@ -47,6 +47,7 @@ export interface ProblemListEditorProps {
   onBlockingChange?: (blocked: boolean) => void
   renderTrailing?: (reference: SelectedProblemReference, index: number) => ReactNode
   emptyText?: string
+  showBatchEdit?: boolean
 }
 
 let rowCounter = 0
@@ -96,6 +97,7 @@ export function ProblemListEditor({
   onBlockingChange,
   renderTrailing,
   emptyText = '还没有题目',
+  showBatchEdit = true,
 }: ProblemListEditorProps) {
   const { user, sessionKey } = useAuth()
   const pathname = usePathname()
@@ -449,7 +451,7 @@ export function ProblemListEditor({
     <div className={styles.toolbar}>
       <div className={styles.toolbarActions}>
         <Button type="button" variant="secondary" size="sm" disabled={disabled || textMode || textBusy} onClick={addRow}>＋ 添加一道题目</Button>
-        <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>批量编辑题号</Button>
+        {showBatchEdit && <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>批量编辑题号</Button>}
       </div>
       <span className={styles.count}>{rows.filter(row => row.status === 'ready').length} 道已确认</span>
     </div>

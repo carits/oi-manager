@@ -68,6 +68,8 @@ describe('assignment productization contract', () => {
     expect(editor).not.toContain('✓ 已发布')
     expect(catalog).toContain('className={styles.problemLinkButton}')
     expect(catalog).not.toContain('查看题目</Button>')
+    expect(fs.readFileSync(new URL('./ui/ActiveAssignmentProblemEditor.tsx', import.meta.url), 'utf8')).toContain('showBatchEdit={false}')
+    expect(workspace).toContain("problemEditorOpen ? '取消编辑'")
   })
 
   it('submits the displayed correction target and narrows filtered matrix columns', () => {
