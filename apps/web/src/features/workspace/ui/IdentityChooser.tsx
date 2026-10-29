@@ -13,10 +13,10 @@ import { isGlobalAdministrator } from '@/lib/capabilities'
 import styles from './IdentityChooser.module.css'
 
 function WorkspaceIcon({ workspace }: { workspace: WorkspaceSummary }) {
-  const [logoFailed, setLogoFailed] = useState(false)
+  const [avatarFailed, setAvatarFailed] = useState(false)
 
-  if (workspace.type === 'organization' && workspace.logoUrl && !logoFailed) {
-    return <img className={styles.workspaceLogo} src={workspace.logoUrl} alt="" onError={() => setLogoFailed(true)} />
+  if (workspace.type === 'organization' && workspace.avatarUrl && !avatarFailed) {
+    return <img className={styles.workspaceLogo} src={workspace.avatarUrl} alt="" onError={() => setAvatarFailed(true)} />
   }
   if (workspace.type === 'platform') return <ShieldCheck size={20} />
   if (workspace.type === 'personal') return <UserRound size={20} />
