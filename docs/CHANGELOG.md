@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-10-30 — 隔离回归入口修复
+
+- 修复 assignment 隔离测试脚本未导出 `TEST_DATABASE_IDENTITY`、默认 schema 不符合安全门禁的问题。
+- 当前 schema 回归使用独立数据库与 `test_assignment_*` schema；生产数据库不会作为测试目标。
+- `c5e42269` 已通过统一自动部署入口发布 BOE，readiness 和 Web 健康检查通过。
+
 ## 2026-10-30 — 训练进度信息精简与自动发布
 
 - 训练进度矩阵移除重复的“本阶段 N 次”、训练页不再显示不适用的“计入当前成绩”和成绩型摘要；保留训练提交状态与必要的最新评测入口。

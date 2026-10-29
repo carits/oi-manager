@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 隔离回归入口修复与发布
+
+- 提交 `c5e42269` 修复 `run-assignment-isolated-test.sh`：导出 `TEST_DATABASE_IDENTITY`，默认使用符合安全门禁的 `test_assignment_*` schema；当前 Prisma schema 测试不会连接生产 schema。
+- 独立测试库通过当前 schema 建库、Prisma Client 生成和清理流程；历史迁移链仍保留为单独的迁移演练路径，不把不可重放的旧迁移伪装成通过。
+- BOE 已由统一自动部署入口发布：`/opt/oi-manager/releases/main-c5e422693829-20261030071959`，回执 `/var/lib/oi-manager-runtime/deployments/20261030071959.json`，API readiness HTTP 200，Web HTTP 200。
+
 ## 2026-10-30 训练进度展示精简与 UI 收口
 
 - 应用提交 `6a74a53b` 已移除训练进度矩阵中重复的“本阶段 N 次”、训练场景无意义的“计入当前成绩”和成绩型摘要；训练页现在只保留训练进度、提交状态与必要的最新评测信息，评测详情仍可从提交记录打开。
