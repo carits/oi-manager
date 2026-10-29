@@ -61,6 +61,15 @@ describe('assignment productization contract', () => {
     expect(activeEditor).not.toContain('ProblemReferenceSelector')
   })
 
+  it('keeps problem rows compact and opens the title directly', () => {
+    const editor = fs.readFileSync(new URL('../problem-selection/ui/ProblemListEditor.tsx', import.meta.url), 'utf8')
+    const catalog = fs.readFileSync(new URL('./ui/AssignmentProblemCatalog.tsx', import.meta.url), 'utf8')
+    expect(editor).toContain('activityProblemLabel(index)')
+    expect(editor).not.toContain('✓ 已发布')
+    expect(catalog).toContain('className={styles.problemLinkButton}')
+    expect(catalog).not.toContain('查看题目</Button>')
+  })
+
   it('submits the displayed correction target and narrows filtered matrix columns', () => {
     expect(workspace).toContain('setCorrectionRequiredScore(assignment.Problems.find(problem => Number(problem.id) === cell.assignmentProblemId)?.targetScore || 0)')
     expect(workspace).toContain('requiredScore: correctionRequiredScore')

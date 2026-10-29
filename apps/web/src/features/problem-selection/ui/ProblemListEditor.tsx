@@ -6,8 +6,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { activityProblemLabel } from '@/features/activity-content'
 import { useAuth } from '@/features/auth'
-import { OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
+import { getOjPlatformLabel, OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { resolveProblemSelection } from '../api/problemSelectionApi'
 import { parseProblemReferenceImport } from '../model/problemReferenceImport'
 import { problemEditorHasBlockingRows } from '../model/problemEditorDraft'
@@ -481,7 +482,7 @@ export function ProblemListEditor({
           onDrop={() => dropRow(index)}
         >
           <span className={styles.handle} title={row.status === 'ready' ? '拖动调整顺序' : undefined} draggable={!disabled && row.status === 'ready'} onDragStart={() => { dragging.current = index }}>{row.status === 'ready' ? '⋮⋮' : '+'}</span>
-          <span className={styles.order}>{index + 1}</span>
+          <span className={styles.order}>{activityProblemLabel(index)}</span>
           {editable ? <>
             <Select aria-label={`第 ${index + 1} 题平台`} value={row.platform} disabled={disabled} onChange={event => updateIdentity(row.clientKey, { platform: event.target.value })}>
               {OJ_PLATFORMS_NO_ALL.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -528,8 +529,8 @@ export function ProblemListEditor({
                 commitAlias(true)
               }}
             />}
-            <span className={styles.identity}>{row.platform} · {row.problemId}</span>
-            <span className={styles.title}><span className={styles.ok}>✓ 已发布</span><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
+            <span className={styles.identity}>{getOjPlatformLabel(row.platform)} {row.problemId}</span>
+            <span className={styles.title}><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
             {reference && renderTrailing?.(reference, index)}
           </>}
           {row.status === 'ready' ? <span className={styles.rowActions}>

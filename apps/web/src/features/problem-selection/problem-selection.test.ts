@@ -200,9 +200,10 @@ Baekjoon | 28057 | 1 | AN
 
 
 describe('published assignment selection presentation', () => {
-  it('labels ready rows as published instead of exposing an ambiguous check mark', async () => {
+  it('keeps ready rows focused on the problem instead of repeating a publish state', async () => {
     const fs = await import('node:fs')
     const source = fs.readFileSync(new URL('./ui/ProblemListEditor.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('✓ 已发布')
+    expect(source).toContain('activityProblemLabel(index)')
+    expect(source).not.toContain('✓ 已发布')
   })
 })

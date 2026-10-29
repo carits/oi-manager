@@ -24,7 +24,6 @@
 .title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .title > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowActions { display: inline-flex; align-items: center; gap: 2px; }
-.ok { color: var(--success-text); font-weight: 700; }
 .state { min-width: 0; color: var(--text-secondary); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .problemState { color: var(--warning-text); }
 .pending { color: var(--text-muted); font-size: 1.2rem; line-height: 1; }
