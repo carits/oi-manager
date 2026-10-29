@@ -393,6 +393,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/me/homeworks` | 见对应路由实现 |
 | `GET` | `/api/me/overview` | 见对应路由实现 |
 | `GET` | `/api/me/learning-tasks` | 本人个人上下文私有待办：已发布分配、待订正和当前已确认训练；严格空查询，最多 100 项并标记还有更多，不修改业务数据 |
+| `GET` | `/api/me/organization-learning-tasks` | 当前组织范围的同一学习任务投影；仅允许当前组织上下文和本人有效成员关系 |
 | `GET` | `/api/notifications` | 见对应路由实现 |
 | `GET` | `/api/organizations` | 登录用户搜索 `verified` 公开学校及当前关系 |
 | `GET` | `/api/me/organizations` | 当前用户的成员、申请与邀请 |

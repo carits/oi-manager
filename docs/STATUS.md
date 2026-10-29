@@ -5,6 +5,14 @@ last_verified: 2026-10-29
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-29 三角色学习任务投影与家长中心收口
+
+- 学生个人待办与组织学生首页现在复用同一学习任务聚合服务；个人上下文返回全部授权组织，组织上下文通过 `/api/me/organization-learning-tasks` 只返回当前组织。必做题全部完成后普通作业从待办移除，有效订正仍独立保留。
+- 家长中心已提供孩子近况、学习周报、老师消息三个受限页签；监护关系、组织成员有效性、组织停用和撤销后的访问均由服务端重新校验，不返回代码、私信、同学名单或排名。
+- 隔离 PostgreSQL 学习任务回归 6/6、监护关系回归 5/5；Contracts、Server、Web 类型检查和生产构建通过。此前未提交的用户测试改动未纳入提交。
+- `28159dd6` 及其后主线修复 `8fd4993a` 已通过 `pnpm deploy:production --cleanup` 发布到 BOE。回执 `/var/lib/oi-manager-runtime/deployments/20261029225801.json`，发布目录 `/opt/oi-manager/releases/main-8fd4993a6cb6-20261029225801`，API 活动槽 3303，Web/API 运行提交一致，`/api/readiness` HTTP 200 且数据库 ready；备份 `/data/backups/oi-manager/automatic/oi_manager_20261029_225801.dump` 独立保留。
+- 本机/BOE 当前没有可用 Chromium/Firefox 可执行文件，因此本轮没有把真实浏览器三角色矩阵冒充为已通过；代码、隔离数据库和线上 readiness 已核验。Judge 严格生产准入仍按既有记录保持 blocked，不由本轮应用变更伪造关闭。
+
 ## 2026-10-28 BOE 训练未提交名单分页发布
 
 - 训练进度矩阵的未提交学生名单现在使用已有分页契约，显示总人数、当前页码并提供上一页/下一页；加载失败支持原地重试，不再固定只展示前 50 人。
