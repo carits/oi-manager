@@ -13,6 +13,7 @@ import {
   OJ_ERROR_HTTP_STATUS,
 } from '../oj-adapters'
 import {
+  completeManualOjFetchJob,
   createOjFetchJobs,
   deleteOjFetchJob,
   getOjPlatformConfig,
@@ -81,6 +82,12 @@ ojFetcherRouter.post('/jobs/batch', ...adminOnly, adminEndpoint(async (req, res)
   const body = parseContractBody(OjFetcherContracts.createBatch, req.body)
   const result = await createOjFetchJobs(body.platform, body.problemIds)
   return sendContractData(res, OjFetcherContracts.createBatch, result.data)
+}))
+
+ojFetcherRouter.post('/jobs/:id/manual-statement', ...adminOnly, adminEndpoint(async (req, res) => {
+  const body = parseContractBody(OjFetcherContracts.completeManualStatement, req.body)
+  const result = await completeManualOjFetchJob(req.params.id, body)
+  return sendContractData(res, OjFetcherContracts.completeManualStatement, result)
 }))
 
 ojFetcherRouter.post('/jobs/:id/retry', ...adminOnly, adminEndpoint(async (req, res) => {
