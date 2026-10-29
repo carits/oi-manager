@@ -5,11 +5,17 @@ last_verified: 2026-10-30
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-10-30 — 训练进度信息精简与自动发布
+
+- 训练进度矩阵移除重复的“本阶段 N 次”、训练页不再显示不适用的“计入当前成绩”和成绩型摘要；保留训练提交状态与必要的最新评测入口。
+- `6a74a53b` 通过 Web 定向训练回归、TypeScript、生产构建、UI 中文与契约检查，并由 `pnpm deploy:production --cleanup` 发布到 BOE。
+- Chromium 五视口检查已通过；Firefox 因执行环境缺少可用浏览器未执行，Judge 严格生产准入仍单独保持未达标。
+
 ## 2026-10-30 — UI/文档门禁收口与自动发布
 
 - 修复作业题目目录的原生按钮契约回归，统一使用共享 Button；提交结果统一走中文展示适配器，未知结果不再把内部值直接显示给用户。
 - 补齐 `GET /api/assignments/:id/submissions` API 文档；UI 契约、中文边界、文档覆盖、架构检查和 Web 生产构建通过。
-- `8cba7469` 已通过 `pnpm deploy:production --cleanup` 发布 BOE；真实浏览器矩阵和 Judge 严格准入仍单独标注为未完成。
+- `8cba7469` 已通过 `pnpm deploy:production --cleanup` 发布 BOE；真实浏览器矩阵和 Judge 严格准入仍单独标注为未完成。后续训练 UI 精简由 `6a74a53b` 发布。
 
 ## 2026-10-29 — 三角色学习任务与家长中心运行收口
 

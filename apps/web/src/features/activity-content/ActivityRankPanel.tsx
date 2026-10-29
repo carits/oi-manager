@@ -20,7 +20,7 @@ export function ActivityRankPanel({
   title?: string
   showSummary?: boolean
 }) {
-  return <section className={styles.rankSurface} aria-label="实时排名">
+  return <section className={styles.rankSurface} aria-label={title}>
     <div className={styles.rankIntro}>
       <strong>{title}</strong>
       {showSummary && <div className={styles.rankSummary}>

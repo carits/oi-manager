@@ -5,11 +5,19 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练进度展示精简与 UI 收口
+
+- 应用提交 `6a74a53b` 已移除训练进度矩阵中重复的“本阶段 N 次”、训练场景无意义的“计入当前成绩”和成绩型摘要；训练页现在只保留训练进度、提交状态与必要的最新评测信息，评测详情仍可从提交记录打开。
+- Web 定向训练回归 6/6，Web TypeScript 检查和生产构建通过；UI 中文边界（578 个源文件）与 UI 契约检查通过。
+- BOE 已由 `pnpm deploy:production --cleanup` 发布：发布目录 `/opt/oi-manager/releases/main-6a74a53bc9fc-20261030061112`，回执 `/var/lib/oi-manager-runtime/deployments/20261030061112.json`，API 活动槽 3302，Web/API 运行身份与提交号一致，readiness HTTP 200，数据库备份独立保留。
+- Chromium 已完成学生、教师、家长相关页面的五种视口检查；家长已建立并清理临时监护关系，五种视口均无横向溢出。Firefox 可执行文件在本环境不可用，因此不声称 Firefox 已验收。
+- Judge 严格生产准入仍按既有记录保持未达标；该基础设施结论与训练 UI 发布分开记录。
+
 ## 2026-10-30 UI/文档门禁与自动发布收口
 
-- 最新主线提交 `8cba7469` 修复作业题目目录的共享 Button 契约回归、提交结果原始值回退，并补齐作业提交列表接口文档。
+- 最新主线提交 `6a74a53b` 在 `8cba7469` 基础上修复训练进度矩阵的重复信息；此前提交修复作业题目目录的共享 Button 契约回归、提交结果原始值回退，并补齐作业提交列表接口文档。
 - UI 契约、中文边界、文档覆盖、架构检查、Web 生产构建和作业/训练定向回归均通过；BOE 已由 `pnpm deploy:production --cleanup` 发布并通过 readiness。
-- 真实 Chromium/Firefox 三角色五视口矩阵仍未在本环境执行；Judge 严格生产准入继续按既有记录保持未达标。
+- Chromium 五视口已执行；Firefox 三角色矩阵因本环境没有可用 Firefox 可执行文件尚未执行。Judge 严格生产准入继续按既有记录保持未达标。
 
 ## 2026-10-30 学生、教师、家长流程方案对账
 
