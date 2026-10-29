@@ -25,7 +25,27 @@ export function personalHomeHref(userId: number | string, globalAdministrator: b
 export function ratingTrackLabel(track: string) {
   return ({ OI: 'OI', IOI: 'IOI', ACM: 'ACM' } as Record<string, string>)[track] || '赛道待确认'
 }
-export function lastPracticeHref(item: { platform: string; problemId: string; problemResourceId?: number | null }) {
+type LastPracticeItem = {
+  platform: string
+  problemId: string
+  problemResourceId?: number | null
+  organizationId?: number | null
+  assignmentId?: number | null
+  assignmentProblemId?: number | null
+  trainingSessionId?: number | null
+  trainingSessionProblemId?: number | null
+}
+
+export function lastPracticeHref(item: LastPracticeItem) {
+  if (item.organizationId && item.assignmentId && item.assignmentProblemId) {
+    const query = new URLSearchParams({ problem: String(item.assignmentProblemId) })
+    return `/org/${item.organizationId}/homeworks/${item.assignmentId}?${query}`
+  }
+  if (item.trainingSessionId && item.trainingSessionProblemId) {
+    const base = item.organizationId ? `/org/${item.organizationId}` : '/personal'
+    const query = new URLSearchParams({ problem: String(item.trainingSessionProblemId), tab: 'problems' })
+    return `${base}/training-sessions/${item.trainingSessionId}?${query}`
+  }
   if (item.problemResourceId) return `/personal/problems/${item.problemResourceId}`
   const query = new URLSearchParams({ platform: item.platform, keyword: item.problemId })
   return '/personal/problems?' + query.toString()

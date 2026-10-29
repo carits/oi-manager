@@ -71,7 +71,9 @@ describe('个人首页与个人档案统一', () => {
     expect(html).not.toContain('当前名次')
     expect(html).not.toContain('value="undefined"')
   })
-  it('最近练习入口使用平台和题号回到题库检索', () => {
+  it('最近练习入口优先恢复作业或训练上下文，缺少上下文才回题库', () => {
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', organizationId: 42, assignmentId: 7, assignmentProblemId: 19 })).toBe('/org/42/homeworks/7?problem=19')
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', organizationId: 42, trainingSessionId: 8, trainingSessionProblemId: 21 })).toBe('/org/42/training-sessions/8?problem=21&tab=problems')
     expect(lastPracticeHref({ platform: 'luogu', problemId: 'P1001' })).toBe('/personal/problems?platform=luogu&keyword=P1001')
     expect(lastPracticeHref({ platform: 'carits', problemId: '1001', problemResourceId: 77 })).toBe('/personal/problems/77')
   })

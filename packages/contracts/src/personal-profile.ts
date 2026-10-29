@@ -55,6 +55,11 @@ const RecentSubmissionSchema = z.object({
   result: z.string().nullable(),
   score: z.number().nullable(),
   submittedAt: DateTimeWireSchema,
+  organizationId: z.number().int().positive().nullable().optional(),
+  assignmentId: z.number().int().positive().nullable().optional(),
+  assignmentProblemId: z.number().int().positive().nullable().optional(),
+  trainingSessionId: z.number().int().positive().nullable().optional(),
+  trainingSessionProblemId: z.number().int().positive().nullable().optional(),
 })
 
 const RecentContestSchema = z.object({
