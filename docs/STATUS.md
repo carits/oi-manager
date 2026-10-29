@@ -1,9 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-29
+last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-10-30 学生、教师、家长流程方案对账
+
+- 当前 `main`（应用提交 `bc98de0f`）已对应实现方案 F01–F14 的代码交付：个人待办按本人要求过滤；作业列表显示进度、正常/补交截止和布置人；截止时间与迟交设置联动；保存草稿与发布检查按区域定位问题；提交后就地打开评测详情；教师完成情况默认可切换全体/未提交；题库/题单共享选题器支持批量编辑和无拖拽上下移；通知中心区分失败、空态和刷新并保护过期响应；训练未提交名单分页；本机草稿状态可见；个人主页提供学习进展；继续练习保留原作业/训练上下文；个人与组织首页复用学习任务投影。
+- 家长中心已提供孩子近况、学习周报、老师消息，监护关系和当前组织成员关系由服务端实时校验；不返回代码、私信、同学名单、排名或教师内部备注。
+- 当前回归证据：Web 定向 12 个文件 81/81；训练与合同隔离 PostgreSQL 回归 4 个文件 62/62；本批 Contracts/Server/Web 构建和类型检查通过。训练待开始阶段允许先保存成员、后补题目，但首次创建和开课/推进仍保持完整性校验。
+- 生产已通过 `pnpm deploy:production --cleanup` 发布到 BOE，readiness、Web/API 运行身份、Prisma 迁移状态和旧产物清理均通过；用户原有 7 个未提交测试文件已恢复且未纳入提交。
+- 真实 Chromium/Firefox 三角色五视口矩阵仍未在本环境执行，因此不把上述代码与隔离回归证据冒充成完整浏览器验收；Judge 严格生产准入仍按既有记录保持未达标，不由应用发布伪造关闭。
 
 ## 2026-10-29 三角色学习任务投影与家长中心收口
 
