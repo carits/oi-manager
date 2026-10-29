@@ -12,11 +12,57 @@ export interface BackgroundServicesHandle {
 
 const DEFAULT_OJ_FETCH_CONCURRENCY = 3
 const MAX_OJ_FETCH_CONCURRENCY = 8
+const DEFAULT_MAX_ACTIVE_OJ_FETCH_PLATFORMS = 4
+const MAX_ACTIVE_OJ_FETCH_PLATFORMS = 8
+const SLOW_OJ_FETCH_PLATFORMS = new Set(['codeforces', 'gym', 'ybt', 'szkopul', 'eolymp', 'nowcoder'])
+let ojFetchPlatformCursor = 0
 
 function getOjFetchConcurrency() {
   const configured = Number(process.env.OJ_FETCH_CONCURRENCY || DEFAULT_OJ_FETCH_CONCURRENCY)
   if (!Number.isFinite(configured)) return DEFAULT_OJ_FETCH_CONCURRENCY
   return Math.min(MAX_OJ_FETCH_CONCURRENCY, Math.max(1, Math.floor(configured)))
+}
+
+function getMaxActiveOjFetchPlatforms() {
+  const configured = Number(process.env.OJ_FETCH_MAX_ACTIVE_PLATFORMS || DEFAULT_MAX_ACTIVE_OJ_FETCH_PLATFORMS)
+  if (!Number.isFinite(configured)) return DEFAULT_MAX_ACTIVE_OJ_FETCH_PLATFORMS
+  return Math.min(MAX_ACTIVE_OJ_FETCH_PLATFORMS, Math.max(1, Math.floor(configured)))
+}
+
+function chooseOjFetchPlatforms(candidates: string[], count: number) {
+  const unique = [...new Set(candidates)]
+  if (!unique.length || count <= 0) return []
+  const start = ojFetchPlatformCursor % unique.length
+  const rotated = unique.slice(start).concat(unique.slice(0, start))
+  ojFetchPlatformCursor = (start + Math.min(count, unique.length)) % unique.length
+  return rotated.slice(0, count)
+}
+
+function isSlowOjFetchPlatform(platform: string) {
+  return SLOW_OJ_FETCH_PLATFORMS.has(platform)
+}
+
+function selectOjFetchPlatforms(platforms: string[], running: Map<string, Promise<void>>) {
+  const available = [...new Set(platforms)].filter(platform => !running.has(platform))
+  const slots = Math.max(0, getMaxActiveOjFetchPlatforms() - running.size)
+  if (!available.length || slots === 0) return []
+
+  const slow = available.filter(isSlowOjFetchPlatform)
+  const normal = available.filter(platform => !isSlowOjFetchPlatform(platform))
+  // 保留一个慢源槽位；其余槽位优先服务其他平台。
+  const reservedSlowSlots = slow.length ? 1 : 0
+  const selected = chooseOjFetchPlatforms(normal, Math.max(0, slots - reservedSlowSlots))
+  if (reservedSlowSlots) selected.push(...chooseOjFetchPlatforms(slow, 1))
+
+  if (selected.length < slots) {
+    const remaining = available.filter(platform => !selected.includes(platform))
+    selected.push(...chooseOjFetchPlatforms(remaining, slots - selected.length))
+  }
+  return selected
+}
+
+function getOjFetchPlatformConcurrency(platform: string) {
+  return isSlowOjFetchPlatform(platform) ? 1 : getOjFetchConcurrency()
 }
 
 export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<void> {
@@ -32,10 +78,10 @@ export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<vo
       const platforms = await listPendingOjFetchPlatforms()
       if (!platforms.length) return
       const { processOjFetchQueue } = await import('../modules/oj-fetcher/application/oj-fetcher-worker.service')
-      for (const platform of platforms) {
-        if (runningPlatforms.has(platform)) continue
+      const selectedPlatforms = selectOjFetchPlatforms(platforms, runningPlatforms)
+      for (const platform of selectedPlatforms) {
         let task!: Promise<void>
-        task = processOjFetchQueue(platform, getOjFetchConcurrency())
+        task = processOjFetchQueue(platform, getOjFetchPlatformConcurrency(platform))
           .catch(error => logger.error('oj_fetch_queue_platform_failed', error, {
             action: 'oj_fetch', metadata: { platform },
           }))
@@ -43,6 +89,14 @@ export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<vo
             if (runningPlatforms.get(platform) === task) runningPlatforms.delete(platform)
           })
         runningPlatforms.set(platform, task)
+        logger.info('oj_fetch_queue_dispatch', {
+          action: 'oj_fetch',
+          metadata: {
+            platform,
+            concurrency: getOjFetchPlatformConcurrency(platform),
+            activePlatforms: runningPlatforms.size,
+          },
+        })
       }
     } catch (error) {
       logger.error('oj_fetch_queue_tick_failed', error, { action: 'oj_fetch' })

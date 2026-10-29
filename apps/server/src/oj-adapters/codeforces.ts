@@ -6,12 +6,12 @@
  * 主站 URL: https://codeforces.com/problemset/problem/{contestId}/{letter}
  * 镜像 URL: https://mirror.codeforces.com/problemset/problem/{contestId}/{letter}
  *
- * 兜底机制：主站/镜像都失败时，从洛谷拉取 CF{contestId}{letter}
+ * 数据源策略：优先使用洛谷的 CF 汇总页，失败后再访问 Codeforces 镜像；两者都失败才报错。
  *
  * 限流配置：
  * - REQS_PER_SEC: 1.0
  * - JITTER_SEC: 0.5-1.5
- * - MAX_RETRIES: 3
+ * - MAX_RETRIES: 2（镜像快速失败，避免单个任务占住队列）
  */
 
 import { OjAdapter, OjProblem, OjFetchError, OjErrorCode, OjStatement } from './types'
@@ -35,7 +35,9 @@ export class CodeforcesAdapter implements OjAdapter {
   // 限流配置
   protected static REQS_PER_SEC = 1.0
   protected static JITTER_SEC: [number, number] = [0.5, 1.5]
-  protected static MAX_RETRIES = 3
+  protected static MAX_RETRIES = 2
+  protected static REQUEST_TIMEOUT_MS = 10_000
+  protected static LUOGU_PRIMARY_TIMEOUT_MS = 12_000
   protected static lastRequestTime = 0
 
   rateLimitConfig = {
@@ -48,21 +50,44 @@ export class CodeforcesAdapter implements OjAdapter {
     if (!this.isValidProblemId(problemId)) {
       throw new OjFetchError(
         OjErrorCode.INVALID_PROBLEM_ID,
-        `无效的 Codeforces 题号: ${problemId}。格式应为 2A、1450E 等。`
+        '无效的 Codeforces 题号: ' + problemId + '。格式应为 2A、1450E 等。'
       )
     }
 
-    let lastError: Error | null = null
+    const { contestId, index } = this.parseProblemId(problemId)
+
+    // Codeforces 镜像当前经常在 Cloudflare/网络超时后才返回，
+    // 先尝试洛谷的 CF 汇总页，避免每道题白等 2×30 秒再进入兜底。
+    let primaryError: Error | null = null
+    try {
+      const luoguProblem = await this.fetchLuoguWithTimeout(
+        problemId,
+        CodeforcesAdapter.LUOGU_PRIMARY_TIMEOUT_MS
+      )
+      logger.info('cf_adapter_luogu_primary_success', {
+        action: 'cf_adapter',
+        metadata: { problemId, source: 'luogu' },
+      })
+      return this.withCodeforcesSource(luoguProblem, problemId, contestId, index)
+    } catch (error) {
+      primaryError = error as Error
+      logger.info('cf_adapter_luogu_primary_failed', {
+        action: 'cf_adapter',
+        metadata: {
+          problemId,
+          error: primaryError.message,
+        },
+      })
+    }
+
+    let lastError: Error | null = primaryError
 
     for (let attempt = 1; attempt <= CodeforcesAdapter.MAX_RETRIES; attempt++) {
       try {
         await this.rateLimit()
-
-        const { contestId, index } = this.parseProblemId(problemId)
         const url = this.buildMirrorUrl(contestId, index)
         const html = await this.fetchPage(url)
 
-        // 检测 Cloudflare 拦截页
         if (this.isCloudflareBlock(html)) {
           throw new Error('CLOUDFLARE_BLOCKED: Codeforces 返回了 Cloudflare 拦截页')
         }
@@ -76,54 +101,68 @@ export class CodeforcesAdapter implements OjAdapter {
           continue
         }
 
-        if (this.isClientError(error)) {
-          if (this.isNotFoundError(error)) {
-            // 404 不重试，但可以兜底
-            break
-          }
-          break
-        }
-
-        // Cloudflare 拦截，直接跳到兜底
-        if (this.isCloudflareError(error)) {
-          break
-        }
-
-        if (error instanceof OjFetchError) {
-          // 解析错误，不重试
+        if (this.isClientError(error) || this.isCloudflareError(error) || error instanceof OjFetchError) {
           break
         }
       }
     }
 
-    // 兜底：从洛谷拉取
+    // 镜像也失败时再给洛谷一次短时机会，覆盖首次请求的瞬时失败。
     try {
-      logger.info('cf_adapter_fallback_to_luogu', { action: 'cf_adapter', metadata: { problemId: `CF${problemId}` } })
-      const luoguAdapter = new LuoguAdapter()
-      const luoguProblem = await luoguAdapter.fetch(`CF${problemId}`)
-
-      // 覆盖 source 为 codeforces
-      const { contestId, index } = this.parseProblemId(problemId)
-      luoguProblem.source = {
-        platform: 'codeforces',
+      logger.info('cf_adapter_fallback_to_luogu', {
+        action: 'cf_adapter',
+        metadata: { problemId: 'CF' + problemId },
+      })
+      const luoguProblem = await this.fetchLuoguWithTimeout(
         problemId,
-        url: `https://codeforces.com/problemset/problem/${contestId}/${index}`,
-      }
-
-      return luoguProblem
+        CodeforcesAdapter.LUOGU_PRIMARY_TIMEOUT_MS
+      )
+      return this.withCodeforcesSource(luoguProblem, problemId, contestId, index)
     } catch (fallbackError) {
-      console.error('[CF Adapter] Luogu fallback also failed:', fallbackError)
+      logger.info('cf_adapter_luogu_fallback_failed', {
+        action: 'cf_adapter',
+        metadata: {
+          problemId,
+          error: (fallbackError as Error).message,
+        },
+      })
     }
 
-    // 兜底也失败，抛出原始错误
     if (lastError instanceof OjFetchError) {
       throw lastError
     }
     throw new OjFetchError(
       OjErrorCode.NETWORK_ERROR,
-      `Codeforces 拉取失败（含洛谷兜底）: ${lastError?.message}`,
+      'Codeforces 拉取失败（含洛谷兜底）: ' + (lastError?.message || ''),
       lastError || undefined
     )
+  }
+
+  private async fetchLuoguWithTimeout(problemId: string, timeoutMs: number): Promise<OjProblem> {
+    const adapterPromise = new LuoguAdapter().fetch('CF' + problemId)
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+    const timeoutPromise = new Promise<OjProblem>((_resolve, reject) => {
+      timeoutHandle = setTimeout(() => reject(new Error('洛谷请求超过' + timeoutMs + 'ms')), timeoutMs)
+    })
+    try {
+      return await Promise.race([adapterPromise, timeoutPromise])
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle)
+    }
+  }
+
+  private withCodeforcesSource(
+    problem: OjProblem,
+    problemId: string,
+    contestId: string,
+    index: string,
+  ): OjProblem {
+    problem.source = {
+      platform: 'codeforces',
+      problemId,
+      url: 'https://codeforces.com/problemset/problem/' + contestId + '/' + index,
+    }
+    return problem
   }
 
   /**
@@ -204,7 +243,7 @@ export class CodeforcesAdapter implements OjAdapter {
     const response = await fetch(url, {
       headers,
       redirect: 'follow',
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(CodeforcesAdapter.REQUEST_TIMEOUT_MS),
     })
 
     if (!response.ok) {

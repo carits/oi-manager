@@ -18,11 +18,16 @@ import {
   processMarkdownImages,
 } from './oj-fetcher-remote-assets.service'
 
+const MAX_JOBS_PER_QUEUE_RUN = 20
+
 export async function processOjFetchQueue(platform: string, workerCount = 1) {
   const cookies = await getOjFetchCookies(platform)
   const concurrency = Math.min(8, Math.max(1, Math.floor(Number(workerCount) || 1)))
+  let claimedJobs = 0
   const processOne = async () => {
     while (true) {
+      if (claimedJobs >= MAX_JOBS_PER_QUEUE_RUN) return
+      claimedJobs += 1
       const job = await claimNextOjFetchJob(platform)
       if (!job) return
       const heartbeat = setInterval(() => {
