@@ -105,6 +105,72 @@ export async function updateOjFetchAttachmentStatus(id: string, status: string, 
   })
 }
 
+/**
+ * A statement can be uploaded through the problem-management API without going
+ * through the OJ worker. Reconcile those rows so the corresponding fetch job
+ * does not remain pending forever or get fetched a second time.
+ */
+export async function reconcileExistingOjFetchJobs(limit = 200) {
+  const safeLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 1)))
+  const jobs = await prisma.ojFetchJob.findMany({
+    where: { status: 'pending' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: safeLimit,
+    select: { id: true, platform: true, problemId: true },
+  })
+  if (!jobs.length) return { scanned: 0, reconciled: 0 }
+
+  const problems = await prisma.problem.findMany({
+    where: {
+      OR: jobs.map(job => ({
+        libraryScope: 'platform',
+        platform: job.platform,
+        problemId: job.problemId,
+      })),
+    },
+    select: {
+      id: true,
+      platform: true,
+      problemId: true,
+      description: true,
+      statementPdfUrl: true,
+      ProblemStatement: { select: { content: true, fileUrl: true } },
+    },
+  })
+  const byKey = new Map(problems.map(problem => [
+    problem.platform + ':' + problem.problemId,
+    problem,
+  ]))
+  const matched = jobs
+    .map(job => ({ job, problem: byKey.get(job.platform + ':' + job.problemId) }))
+    .filter((row): row is { job: typeof jobs[number]; problem: typeof problems[number] } => {
+      if (!row.problem) return false
+      return Boolean(
+        row.problem.description?.trim()
+        || row.problem.statementPdfUrl
+        || row.problem.ProblemStatement.some(statement => statement.content?.trim() || statement.fileUrl),
+      )
+    })
+  if (!matched.length) return { scanned: jobs.length, reconciled: 0 }
+
+  let reconciled = 0
+  await prisma.$transaction(async tx => {
+    for (const { job, problem } of matched) {
+      const result = await tx.ojFetchJob.updateMany({
+        where: { id: job.id, status: 'pending' },
+        data: {
+          status: 'duplicate',
+          createdProblemId: String(problem.id),
+          message: '题面已存在，拉取任务已终止',
+          updatedAt: new Date(),
+        },
+      })
+      reconciled += result.count
+    }
+  })
+  return { scanned: jobs.length, reconciled }
+}
+
 function statementRows(problemId: number, problemData: OjProblem) {
   return (problemData.statements || []).map(statement => ({
     id: crypto.randomUUID(),

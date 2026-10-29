@@ -138,7 +138,7 @@ export async function completeManualOjFetchJob(id: string, input: {
 }) {
   const job = await prisma.ojFetchJob.findUnique({ where: { id } })
   if (!job) fail(404, '任务不存在')
-  if (!['waiting_user', 'failed'].includes(job.status)) fail(409, '当前任务不需要人工补题面')
+  if (!['pending', 'fetching', 'waiting_user', 'failed'].includes(job.status)) fail(409, '当前任务不需要人工补题面')
   if (Buffer.byteLength(input.content, 'utf8') > 2_000_000) fail(400, '题面不能超过 2 MB')
   const canonicalPlatform = normalizeOjPlatformKey(job.platform)
   if (!canonicalPlatform) fail(400, '任务平台无效')
@@ -160,7 +160,7 @@ export async function completeManualOjFetchJob(id: string, input: {
   })
 
   const updated = await prisma.ojFetchJob.updateMany({
-    where: { id, status: { in: ['waiting_user', 'failed'] } },
+    where: { id, status: { in: ['pending', 'fetching', 'waiting_user', 'failed'] } },
     data: {
       status: 'success',
       createdProblemId: String(persisted.problemId),

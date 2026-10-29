@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   status: 'pending',
   findCalls: 0,
   updateCalls: 0,
+  existingProblems: [] as any[],
 }))
 
 vi.mock('../src/prisma', () => ({
@@ -15,6 +16,9 @@ vi.mock('../src/prisma', () => ({
           ? { id: 'job-1', platform: 'luogu', problemId: 'P1000', status: state.status, createdAt: new Date(0) }
           : null
       }),
+      findMany: vi.fn(async () => state.status === 'pending'
+        ? [{ id: 'job-1', platform: 'luogu', problemId: 'P1000' }]
+        : []),
       updateMany: vi.fn(async ({ where, data }: any) => {
         state.updateCalls += 1
         if (where.id === 'job-1' && where.status === 'pending' && state.status === 'pending') {
@@ -24,6 +28,21 @@ vi.mock('../src/prisma', () => ({
         return { count: 0 }
       }),
     },
+    problem: {
+      findMany: vi.fn(async () => state.existingProblems),
+    },
+    $transaction: vi.fn(async (callback: any) => callback({
+      ojFetchJob: {
+        updateMany: async ({ where, data }: any) => {
+          state.updateCalls += 1
+          if (where.id === 'job-1' && where.status === 'pending' && state.status === 'pending') {
+            state.status = data.status
+            return { count: 1 }
+          }
+          return { count: 0 }
+        },
+      },
+    })),
   },
 }))
 vi.mock('../src/modules/problem/problem.access', () => ({
@@ -31,13 +50,17 @@ vi.mock('../src/modules/problem/problem.access', () => ({
   canViewProblem: vi.fn(),
 }))
 
-import { claimNextOjFetchJob } from '../src/modules/oj-fetcher/application/oj-fetcher-queue.service'
+import {
+  claimNextOjFetchJob,
+  reconcileExistingOjFetchJobs,
+} from '../src/modules/oj-fetcher/application/oj-fetcher-queue.service'
 
 describe('OJ fetch queue database claim', () => {
   beforeEach(() => {
     state.status = 'pending'
     state.findCalls = 0
     state.updateCalls = 0
+    state.existingProblems = []
   })
 
   it('allows exactly one claimant across concurrent workers', async () => {
@@ -45,5 +68,34 @@ describe('OJ fetch queue database claim', () => {
     expect(claims.filter(Boolean)).toHaveLength(1)
     expect(claims.find(Boolean)).toMatchObject({ id: 'job-1', status: 'fetching' })
     expect(state.status).toBe('fetching')
+  })
+})
+
+
+describe('OJ fetch queue reconciliation', () => {
+  it('terminates a pending job when a statement already exists', async () => {
+    state.existingProblems = [{
+      id: 42,
+      platform: 'luogu',
+      problemId: 'P1000',
+      description: '已有题面',
+      statementPdfUrl: null,
+      ProblemStatement: [],
+    }]
+    await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 1, reconciled: 1 })
+    expect(state.status).toBe('duplicate')
+  })
+
+  it('keeps pending when the existing problem has no statement content', async () => {
+    state.existingProblems = [{
+      id: 42,
+      platform: 'luogu',
+      problemId: 'P1000',
+      description: null,
+      statementPdfUrl: null,
+      ProblemStatement: [],
+    }]
+    await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 1, reconciled: 0 })
+    expect(state.status).toBe('pending')
   })
 })

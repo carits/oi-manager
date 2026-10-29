@@ -4,6 +4,7 @@ import logger from './logger'
 import {
   listPendingOjFetchPlatforms,
   recoverStaleOjFetchJobs,
+  reconcileExistingOjFetchJobs,
 } from '../modules/oj-fetcher/application/oj-fetcher-queue.service'
 
 export interface BackgroundServicesHandle {
@@ -75,6 +76,13 @@ export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<vo
     try {
       const recovered = await recoverStaleOjFetchJobs()
       if (recovered) logger.warn('oj_fetch_queue_stale_jobs_recovered', { action: 'oj_fetch', metadata: { recovered } })
+      const reconciled = await reconcileExistingOjFetchJobs()
+      if (reconciled.reconciled) {
+        logger.info('oj_fetch_queue_existing_problems_reconciled', {
+          action: 'oj_fetch',
+          metadata: reconciled,
+        })
+      }
       const platforms = await listPendingOjFetchPlatforms()
       if (!platforms.length) return
       const { processOjFetchQueue } = await import('../modules/oj-fetcher/application/oj-fetcher-worker.service')
