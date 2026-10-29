@@ -156,7 +156,9 @@ export function TrainingSubmissionPanel({
       showProblem
       showUser={Boolean(data?.capabilities.canViewOtherUsers)}
       showScore={Boolean(data?.capabilities.canViewScore)}
-      showPerformance={Boolean(data?.capabilities.canViewPerformance)}
+      // 时间、内存等性能指标放在评测详情里；列表只保留筛选和决策所需信息，
+      // 避免训练弹窗在平板和手机上被迫横向滚动。
+      showPerformance={false}
       onOpen={id => onOpen(Number(id))}
       page={data?.page || page}
       pageCount={data?.pageCount || 0}

@@ -78,9 +78,11 @@ describe('训练课堂教师工作区', () => {
     expect(read('./ui/TrainingSessionWorkspace.tsx')).toContain('editorKey={selected.id}')
     expect(matrix).toContain('未提交')
     expect(matrix).toContain('评测中')
-    expect(matrix).toContain('沿用 · 本阶段')
     expect(matrix).toContain('getTrainingProblemNonSubmitters')
     expect(matrix).not.toContain('noSubmissionUsers')
+    expect(matrix).not.toContain('本阶段 ${cell.stageSubmissionCount} 次')
+    expect(matrix).not.toContain('stageSubmittedCount}/${ranking.total}')
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showPerformance={false}')
   })
 
   it('binds focus to a group or the current-stage group intersection', () => {

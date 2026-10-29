@@ -39,11 +39,6 @@ function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCe
   return {
     problemId: cell.sessionProblemId,
     primary,
-    secondary: cell.carriedFromPreviousStage
-      ? `沿用 · 本阶段 ${cell.stageSubmissionCount} 次`
-      : cell.stageSubmissionCount
-        ? `本阶段 ${cell.stageSubmissionCount} 次`
-        : null,
     tertiary: cell.latestStatus && cell.latestStatus !== 'FINALIZED' ? '最新：评测中' : null,
     tone: cell.state === 'NO_SUBMISSION'
       ? 'empty'
@@ -92,7 +87,6 @@ export function TrainingProgressMatrix({
     orderIndex: problem.orderIndex,
     alias: problem.alias,
     title: problem.title,
-    secondary: `${problem.stageSubmittedCount}/${ranking.total} 人提交`,
   }))
   const rows: ActivityRankRow[] = ranking.entries.map(entry => ({
     id: entry.user.id,
@@ -194,7 +188,7 @@ export function TrainingProgressMatrix({
             setSelectedStudentId('')
             onOpenCell(selectedStudent, problem)
           }}>
-            <span><strong>{problem.alias || problem.title}</strong><small>{presentation.secondary}</small></span>
+            <span><strong>{problem.alias || problem.title}</strong></span>
             <span>{presentation.primary}</span>
           </Button>
         })}
