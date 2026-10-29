@@ -77,6 +77,16 @@ export function getAssignmentSubmissionActivity(assignmentId: string, signal?: A
   )
 }
 
+export function listAssignmentSubmissions(assignmentId: string, query: Record<string, string | number | undefined>, signal?: AbortSignal) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value))
+  return apiClient.queryContract(
+    AssignmentContracts.submissions,
+    `/api/assignments/${encodeURIComponent(assignmentId)}/submissions?${params}`,
+    { signal },
+  )
+}
+
 export function getAssignmentProblemLanguages(assignmentId: string, problemId: string, signal?: AbortSignal) {
   return apiClient.queryContract(
     AssignmentContracts.languages,

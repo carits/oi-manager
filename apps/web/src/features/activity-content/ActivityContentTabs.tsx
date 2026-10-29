@@ -15,7 +15,7 @@ export function ActivityContentTabs({
   onChange: (value: ActivityContentTab) => void
   rankingVisible?: boolean
   problemListVisible?: boolean
-  materialsLabel?: '比赛资料' | '训练资料'
+  materialsLabel?: '比赛资料' | '训练资料' | '作业资料'
   label?: string
 }) {
   const items = ACTIVITY_CONTENT_TABS.filter(item =>

@@ -143,6 +143,45 @@ export const AssignmentSubmissionActivitySchema = z.object({
 })
 export type AssignmentSubmissionActivity = z.infer<typeof AssignmentSubmissionActivitySchema>
 
+export const AssignmentSubmissionListItemSchema = z.object({
+  id: z.number().int().positive(),
+  assignmentProblemId: z.number().int().positive(),
+  orderIndex: z.number().int().nonnegative(),
+  problemTitle: z.string(),
+  problemId: z.string(),
+  user: z.object({
+    id: z.number().int().positive(),
+    displayName: z.string(),
+    username: z.string(),
+    avatar: z.string().nullable(),
+  }).nullable(),
+  result: z.string().nullable(),
+  score: z.number().nullable(),
+  timeUsed: z.number().nullable(),
+  memoryUsed: z.number().nullable(),
+  codeLength: z.number().int().nonnegative(),
+  language: z.string(),
+  createdAt: DateTimeWireSchema,
+})
+
+export const AssignmentSubmissionListQuerySchema = PaginationQuerySchema.extend({
+  problemId: z.string().optional(),
+  username: z.string().trim().max(100).optional(),
+  result: z.string().trim().max(100).optional(),
+  language: z.string().trim().max(100).optional(),
+})
+
+export const AssignmentSubmissionListSchema = z.object({
+  submissions: z.array(AssignmentSubmissionListItemSchema),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+})
+
+export type AssignmentSubmissionListItem = z.infer<typeof AssignmentSubmissionListItemSchema>
+export type AssignmentSubmissionList = z.infer<typeof AssignmentSubmissionListSchema>
+
 export const AssignmentLanguagesSchema = z.object({
   languages: z.array(z.string().min(1).max(30)).max(100),
   defaultLanguage: z.string().nullable(),
@@ -156,6 +195,10 @@ export const AssignmentContracts = {
   submissionActivity: defineApiEndpoint({
     key: 'assignment.submission-activity', method: 'GET', scope: 'organization',
     data: AssignmentSubmissionActivitySchema,
+  }),
+  submissions: defineApiEndpoint({
+    key: 'assignment.submissions', method: 'GET', scope: 'organization',
+    query: AssignmentSubmissionListQuerySchema, data: AssignmentSubmissionListSchema,
   }),
   batchCorrection: defineApiEndpoint({
     key: 'assignment.batch-correction', method: 'POST', scope: 'organization',

@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { toLocalDateTimeInput as toLocalInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
-import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, MoreHorizontal, Send, UserRound } from 'lucide-react'
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { ArrowLeft, CheckCircle2, MoreHorizontal, UserRound } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import apiClient from '@/lib/apiClient'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog, DetailDialog, FormDialog } from '@/components/ui/Dialogs'
+import { ConfirmDialog, FormDialog } from '@/components/ui/Dialogs'
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
 import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -38,6 +38,8 @@ import { AssignmentRemediationActions } from './AssignmentRemediationActions'
 import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
 import { ActiveAssignmentProblemEditor } from './ActiveAssignmentProblemEditor'
 import { AssignmentProblemReader } from './AssignmentProblemReader'
+import { AssignmentProblemWorkspace } from './AssignmentProblemWorkspace'
+import { AssignmentSubmissionPanel } from './AssignmentSubmissionPanel'
 import type {
   AssignmentProgressCell as ContractProgressCell,
   AssignmentProgressData as ContractProgressData,
@@ -430,22 +432,21 @@ const correctionLabel: Record<string, string> = { NONE: '无需订正', NEEDS_CO
 function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: Assignment; workspace: AssignmentWorkspacePayload; onSubmitted: () => void }) {
   const { user, sessionKey } = useAuth()
   const toast = useToast()
+  const router = useRouter()
   const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const requestedTab = searchParams.get('tab')
   const requestedProblem = searchParams.get('problem')
-  const [selected, setSelected] = useState<AssignmentProblem | null>(() =>
-    assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
-  const navigationKey = assignment.id + ':' + (requestedProblem || '')
-  const appliedProblemRequest = useRef(navigationKey)
-  useEffect(() => {
-    if (appliedProblemRequest.current === navigationKey) return
-    appliedProblemRequest.current = navigationKey
-    setSelected(assignment.Problems.find(item => String(item.id) === requestedProblem) || null)
-  }, [assignment.Problems, navigationKey, requestedProblem])
+  const tabs = ['problemList', 'problems', 'submissions'] as const
+  type StudentTab = typeof tabs[number]
+  const activeTab: StudentTab = tabs.includes(requestedTab as StudentTab) ? requestedTab as StudentTab : 'problemList'
+  const selectedProblem = assignment.Problems.find(item => String(item.id) === requestedProblem) || assignment.Problems[0] || null
+  const [selectedForSubmit, setSelectedForSubmit] = useState<AssignmentProblem | null>(null)
   const [language, setLanguage] = useState('')
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
-  const choices = useAssignmentLanguages(String(assignment.id), selected ? String(selected.id) : null, sessionKey)
+  const choices = useAssignmentLanguages(String(assignment.id), selectedForSubmit ? String(selectedForSubmit.id) : null, sessionKey)
   const availableLanguages = choices.data?.languages || []
   useEffect(() => {
     if (choices.data && (!language || !code) && !choices.data.languages.includes(language)) {
@@ -459,12 +460,11 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     : choices.data?.reason === 'judge_unavailable' ? '评测节点暂不可用，请稍后重试'
     : language && !availableLanguages.includes(language) ? '当前语言已不可用，请更换语言；源码草稿仍保留' : null
   const submit = async () => {
-    if (!selected || !availableLanguages.includes(language)) return
+    if (!selectedForSubmit || !availableLanguages.includes(language)) return
     setSending(true)
-    const result = await apiClient.mutate<{ id: number }>(`/api/assignments/${assignment.id}/submit`, 'POST', { assignmentProblemId: selected.id, language, code })
+    const result = await apiClient.mutate<{ id: number }>(`/api/assignments/${assignment.id}/submit`, 'POST', { assignmentProblemId: selectedForSubmit.id, language, code })
     setSending(false)
     if (!result.ok) return toast.error(result.error.userMessage)
-    setSelected(null)
     setSubmissionDetailId(result.data.id)
     toast.success('提交成功，评测详情已打开')
     onSubmitted()
@@ -484,50 +484,79 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const completedRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'COMPLETED').length
   const exemptRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'EXEMPT').length
   const nextProblem = problemById.get(String(pendingCorrections[0]?.assignmentProblemId || '')) || incompleteRequired[0]
-  const selectedCanSubmit = selected ? canSubmitProblem(selected.id) : false
+  const selectedCanSubmit = selectedForSubmit ? canSubmitProblem(selectedForSubmit.id) : false
+  const navigate = (tab: StudentTab, problemId?: number | string) => {
+    const next = new URLSearchParams(searchParams.toString())
+    next.set('tab', tab)
+    if (problemId == null) next.delete('problem')
+    else next.set('problem', String(problemId))
+    router.push(`${pathname}?${next.toString()}`, { scroll: false })
+  }
+  const openProblem = (problem: AssignmentProblem) => navigate('problems', problem.id)
+  const openSubmit = (problem: AssignmentProblem) => {
+    navigate('problems', problem.id)
+    setSelectedForSubmit(problem)
+  }
   return <>
-    {(pendingCorrections.length > 0 || (nextProblem && canSubmitProblem(nextProblem.id))) && <Section title="待完成" actions={nextProblem && canSubmitProblem(nextProblem.id) ? <Button onClick={() => setSelected(nextProblem)}>继续完成</Button> : undefined}>
+    {(pendingCorrections.length > 0 || (nextProblem && canSubmitProblem(nextProblem.id))) && <Section title="待完成" actions={nextProblem && canSubmitProblem(nextProblem.id) ? <Button onClick={() => openSubmit(nextProblem)}>继续完成</Button> : undefined}>
       <div className={styles.nextAction}><strong>{pendingCorrections.length ? `先完成 ${pendingCorrections.length} 项订正` : incompleteRequired.length ? `继续完成 ${incompleteRequired[0].Problem.problemId} · ${incompleteRequired[0].titleSnapshot}` : '必做要求已满足'}</strong><span>必做完成 {completedRequiredCount}/{requiredProblems.length} · 免做 {exemptRequiredCount} · 待订正 {pendingCorrections.length}</span></div>
     </Section>}
     {latestGrade && <Section title="已发布成绩" description={`发布于 ${formatAssignmentTime(latestGrade.createdAt)}`}><div className={styles.gradeSummary}><strong>{latestGrade.totalScore}</strong><span>/ {latestGrade.maxScore} 分</span></div></Section>}
-    <Section title="题目" description="题面按作业发布时的版本展示；提交和进度在每道题右侧操作。">
+    <div className={styles.assignmentActivityTabs}>
+      <Tabs label="作业内容" value={activeTab} onChange={value => navigate(value as StudentTab)} items={[
+        { value: 'problemList', label: '题目列表' },
+        { value: 'problems', label: '题目' },
+        { value: 'submissions', label: '提交记录' },
+      ]} />
+    </div>
+    {activeTab === 'problemList' && <Section title="题目列表" description="点击题目标题进入题面；题面、提交和进度都在同一作业工作台中。">
       <AssignmentProblemCatalog
         problems={assignment.Problems}
+        onOpen={openProblem}
         renderMeta={item => {
           const progress = progressByProblem.get(String(item.id))
           return progress && assignmentProgressLabel(progress)
             ? <span>{assignmentProgressLabel(progress)}{assignmentProgressNotes(progress) ? ` · ${assignmentProgressNotes(progress)}` : ''}</span>
             : null
         }}
-        renderAction={item => {
-          const canSubmit = canSubmitProblem(item.id)
-          const actionLabel = canSubmit
-            ? correctionProblemIds.has(Number(item.id)) && !normalSubmissionOpen ? '查看并提交订正' : '查看并提交'
-            : '查看题目'
-          return <Button icon={canSubmit ? <Send size={16} /> : undefined} variant={canSubmit ? 'primary' : 'secondary'} onClick={() => setSelected(item)}>{actionLabel}</Button>
-        }}
       />
-    </Section>
+    </Section>}
+    {activeTab === 'problems' && <AssignmentProblemWorkspace
+      problems={assignment.Problems}
+      selectedProblemId={selectedProblem?.id || null}
+      progressByProblem={progressByProblem}
+      onSelect={openProblem}
+      onSubmit={openSubmit}
+      onOpenSubmissions={problem => navigate('submissions', problem.id)}
+      canSubmit={problem => canSubmitProblem(problem.id)}
+      submitLabel={problem => correctionProblemIds.has(Number(problem.id)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}
+    />}
+    {activeTab === 'submissions' && <AssignmentSubmissionPanel
+      assignmentId={String(assignment.id)}
+      problems={assignment.Problems}
+      onOpen={id => setSubmissionDetailId(id)}
+      onOpenProblem={id => navigate('problems', id)}
+    />}
     {(workspace.corrections.length > 0 || workspace.feedback.length > 0) && <Section title="订正与教师反馈" description="只显示与你本人有关的批改事实。"><div className={styles.reviewFeed}>
       {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
       {workspace.feedback.map(item => <div className={styles.reviewItem} key={item.id}><strong>教师反馈{item.assignmentProblemId ? ` · ${problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}` : ''}</strong><span>{formatAssignmentTime(item.createdAt)}</span><p>{item.content}</p></div>)}
     </div></Section>}
-    {selected && <SubmissionCodeDialog
+    {selectedForSubmit && <SubmissionCodeDialog
       isOpen
-      onClose={() => setSelected(null)}
-      title={`${selected.Problem.problemId} · ${selected.titleSnapshot}`}
+      onClose={() => setSelectedForSubmit(null)}
+      title={`${selectedForSubmit.Problem.problemId} · ${selectedForSubmit.titleSnapshot}`}
       description="题面在发布时固定；提交成功后会自动打开评测详情。"
       language={language}
       languageOptions={availableLanguages.map(value => ({ value, label: getLanguageLabel(value) }))}
       onLanguageChange={(value: string) => { if (!code || window.confirm('切换后会保存当前语言草稿，并加载目标语言自己的草稿。是否切换？')) setLanguage(value) }}
       code={code}
       onCodeChange={setCode}
-      draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selected.id}`}
+      draftKey={`${user?.userId || 'account'}:assignment:${assignment.id}:${selectedForSubmit.id}`}
       showEditor={selectedCanSubmit}
       readOnly={!selectedCanSubmit}
       languageMessage={languageMessage && !choices.loading ? <><span>{languageMessage}</span><Button variant="secondary" onClick={choices.retry}>重新查询语言</Button></> : undefined}
-      beforeEditor={<AssignmentProblemReader problem={selected} title={`${activityProblemLabel(assignment.Problems.indexOf(selected))} - ${selected.titleSnapshot}`} />}
-      afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p> : <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selected.id)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>}
+      beforeEditor={undefined}
+      afterEditor={!selectedCanSubmit ? <p className={styles.readOnlyNotice}>当前作业不接收这道题的新提交，你仍可查看发布时固定的题面。</p> : <div className={styles.submissionDivider}><strong>{correctionProblemIds.has(Number(selectedForSubmit.id)) && !normalSubmissionOpen ? '提交订正' : '提交代码'}</strong><span>提交成功后源码草稿会保留，可继续修改。</span></div>}
       submitLoading={sending}
       submitDisabled={choices.loading || !availableLanguages.includes(language)}
       onSubmit={() => void submit()}
@@ -536,6 +565,8 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       isOpen={submissionDetailId !== null}
       onClose={() => setSubmissionDetailId(null)}
       submissionId={submissionDetailId}
+      activity={{ kind: 'assignment', id: String(assignment.id) }}
+      viewRole="student"
       onSubmissionUpdated={onSubmitted}
     />
   </>
@@ -549,17 +580,16 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
   const [reviewing, setReviewing] = useState<ProgressRecipient | null>(null)
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
-  // 负责布置作业的教师首先需要看到题目清单和编辑入口；成绩矩阵仍可从 Tab 进入。
-  const [view, setView] = useState<'progress' | 'problems'>(initialEditProblems || problemsEditable ? 'problems' : 'progress')
+  const [view, setView] = useState<'progress' | 'problemList' | 'problems' | 'submissions'>(initialEditProblems ? 'problemList' : 'progress')
   const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
-  const [problemEditorOpen, setProblemEditorOpen] = useState(problemsEditable || initialEditProblems)
+  const [problemEditorOpen, setProblemEditorOpen] = useState(initialEditProblems)
   useEffect(() => {
     if (initialEditProblems) {
-      setView('problems')
+      setView('problemList')
       setProblemEditorOpen(true)
     }
   }, [initialEditProblems])
@@ -636,8 +666,13 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
-    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已经公布；仍可修订题目清单，历史提交、已公布成绩和学生名单不会被删除或重算。新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '作业已取消，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
-    <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已发布）' : '题目' }]} />
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已经公布；仍可修订题目清单，历史提交、已公布成绩和学生名单不会被删除或重算。新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '作业已取消，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problemList'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
+    <Tabs label="作业内容" value={view} onChange={setView} items={[
+      { value: 'progress', label: '完成情况' },
+      { value: 'problemList', label: '题目列表' },
+      { value: 'problems', label: '题目' },
+      { value: 'submissions', label: '提交记录' },
+    ]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
       <div className={styles.progressFilters}>
@@ -655,7 +690,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
         <TableHead><TableRow>
           {batchMode && !readOnly && <TableHeaderCell className={styles.selectionColumn} scope="col"><Input type="checkbox" aria-label="选择本页学生" checked={displayed.recipients.every(row => selectedIds.includes(row.id))} disabled={matrixUnavailable} onChange={event => select(event.target.checked ? displayed.recipients.map(row => row.id) : [])} /></TableHeaderCell>}
           <TableHeaderCell scope="col" className={styles.matrixSticky}>学生</TableHeaderCell>
-          {matrixProblems.map(problem => <TableHeaderCell scope="col" key={problem.id}><Button variant="ghost" size="sm" className={styles.problemHeading} onClick={() => setProblemPreview(problem)} title={`${problem.titleSnapshot || problem.Problem.title}；目标 ${problem.targetScore} / ${problem.maxScore} 分`}>{activityProblemLabel(assignment.Problems.indexOf(problem))}</Button></TableHeaderCell>)}
+          {matrixProblems.map(problem => <TableHeaderCell scope="col" key={problem.id}><Button variant="ghost" size="sm" className={styles.problemHeading} onClick={() => { setProblemPreview(problem); setView('problems') }} title={`${problem.titleSnapshot || problem.Problem.title}；目标 ${problem.targetScore} / ${problem.maxScore} 分`}>{activityProblemLabel(assignment.Problems.indexOf(problem))}</Button></TableHeaderCell>)}
           <TableHeaderCell scope="col">汇总</TableHeaderCell>
         </TableRow></TableHead>
         <TableBody>{displayed.recipients.map(recipient => <TableRow key={recipient.id}>
@@ -674,15 +709,23 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已公布，仍可修订题目清单；历史提交与成绩保留，新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '作业已取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '取消编辑' : '编辑题目（可添加）'}</Button> : undefined}>
+    {view === 'problemList' && <Section title="题目列表" description={problemsEditable ? '可以添加、删除或调整题目；历史提交和评测记录会保留。' : '作业已取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '取消编辑' : '编辑题目'}</Button> : undefined}>
       {problemEditorOpen && problemsEditable
         ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />
-        : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />}
+        : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={problem => { setProblemPreview(problem); setView('problems') }} />}
     </Section>}
-    <DetailDialog isOpen={Boolean(problemPreview)} onClose={() => setProblemPreview(null)} title={problemPreview ? `${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}` : '题目'} size="xl">
-      {problemPreview && <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />}
-    </DetailDialog>
-    <SubmissionDetailModal isOpen={submissionId !== null} onClose={() => setSubmissionId(null)} submissionId={submissionId} viewRole="teacher" />
+    {view === 'problems' && <Section title="题目" description="题面按作业发布时的版本展示；切换题目不会离开作业。">
+      {problemPreview
+        ? <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />
+        : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={problem => { setProblemPreview(problem); setView('problems') }} />}
+    </Section>}
+    {view === 'submissions' && <AssignmentSubmissionPanel
+      assignmentId={String(assignment.id)}
+      problems={assignment.Problems}
+      onOpen={id => setSubmissionId(id)}
+      onOpenProblem={id => { const problem = assignment.Problems.find(item => Number(item.id) === id); if (problem) { setProblemPreview(problem); setView('problems') } }}
+    />}
+    <SubmissionDetailModal isOpen={submissionId !== null} onClose={() => setSubmissionId(null)} submissionId={submissionId} activity={{ kind: 'assignment', id: String(assignment.id) }} viewRole="teacher" />
     <FormDialog isOpen={Boolean(reviewing && reviewingCell)} onClose={closeCell} dirty={Boolean(reviewContent.trim())} loading={savingReview} title={reviewing && reviewingCell ? `${reviewing.user.displayName} · ${activityProblemLabel(assignment.Problems.findIndex(problem => problem.id === reviewingCell.assignmentProblemId))}` : '完成详情'} size="lg" footer={requestClose => <><Button variant="secondary" onClick={requestClose}>关闭</Button>{!readOnly && <Button onClick={() => setReviewEditorOpen(value => !value)}>{reviewEditorOpen ? '收起反馈' : '反馈与订正'}</Button>}</>}>
       {reviewingCell && <div className={styles.submissionLinks}>{[...new Set([reviewingCell.latestSubmissionId, reviewingCell.bestSubmissionId].filter((id): id is number => id != null))].map(id => <Button key={id} variant="secondary" onClick={() => requestAction(() => { closeCell(); setSubmissionId(id) })}>查看提交 #{id}</Button>)}</div>}
       {reviewingCell && <div className={styles.cellDetail}><div><span>主状态</span><strong>{statusText(reviewingCell, assignment.Problems.find(problem => problem.id === reviewingCell.assignmentProblemId)!)}</strong></div><div><span>提交次数</span><strong>{reviewingCell.attemptCount || 0}</strong></div><div><span>最好成绩</span><strong>{reviewingCell.bestScore ?? '—'}</strong></div><div><span>最终成绩</span><strong>{reviewingCell.finalScore ?? '—'}</strong></div><div><span>时间状态</span><strong>{reviewingCell.timelinessStatus === 'LATE' ? '迟交' : '按时'}</strong></div><div><span>订正状态</span><strong>{correctionLabel[reviewingCell.correctionStatus] || '订正状态待确认'}</strong></div></div>}
