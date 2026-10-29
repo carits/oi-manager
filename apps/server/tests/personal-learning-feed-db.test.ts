@@ -46,6 +46,16 @@ describe('个人学习任务真实数据库边界', () => {
     const denied = await request(app).get('/api/me/homeworks').set('Cookie', 'oi_session=' + otherToken).set('x-oi-organization-id', String(school.school.id))
     expect(denied.body.data).toEqual([])
   })
+  it('开放作业完成全部必做后从个人待办移除，订正仍单独保留', async () => {
+    const row = await assignment('已完成作业')
+    const problem = await prisma.problem.create({ data: { title: '已完成题', problemId: 'DONE1', platform: 'carits', status: 'published', ownerId: school.principal.userId } })
+    const assignmentProblem = await prisma.assignmentProblem.create({ data: { assignmentId: row.id, problemId: problem.id, orderIndex: 0, judgeConfigSnapshot: '{}', judgeConfigHash: createHash('sha256').update('{}').digest('hex') } })
+    const recipient = await prisma.assignmentRecipient.findUniqueOrThrow({ where: { assignmentId_userId: { assignmentId: row.id, userId: student.user.id } } })
+    await prisma.assignmentProblemProgress.create({ data: { assignmentId: row.id, assignmentProblemId: assignmentProblem.id, recipientId: recipient.id, learningStatus: 'COMPLETED', completedAt: new Date() } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+    await prisma.assignmentCorrection.create({ data: { assignmentId: row.id, assignmentProblemId: assignmentProblem.id, recipientId: recipient.id, assignedBy: String(school.principal.userId), dueAt: future() } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([expect.objectContaining({ kind: 'correction', resourceId: row.id })])
+  })
   it('成员失效、组织停用及角色撤销后，旧分配不能泄露任务', async () => {
     await assignment('旧分配')
     await prisma.organizationMembership.update({ where: { id: student.organization!.membershipId }, data: { status: 'disabled' } })

@@ -36,7 +36,7 @@ export async function getMyLearningTasks(userId: number) {
         Recipient: recipientWhere,
         Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'RELEASED'] } } },
       orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: LIMIT + 1,
-      select: { id: true, assignmentProblemId: true, dueAt: true, createdAt: true,
+      select: { id: true, recipientId: true, assignmentProblemId: true, dueAt: true, createdAt: true,
         Recipient: { select: { Membership: { select: { organizationId: true } } } },
         AssignmentProblem: { select: { assignmentId: true } },
         Assignment: { select: { id: true, title: true, organizationId: true, Organization: { select: { name: true } } } } },
@@ -57,11 +57,15 @@ export async function getMyLearningTasks(userId: number) {
     }),
   ])
   const items: PersonalLearningTask[] = []
+  const correctionRecipients = new Set(corrections.map(item => item.recipientId))
   for (const recipient of recipients) {
     const assignment = recipient.Assignment
     if (recipient.Membership.organizationId !== assignment.organizationId) continue
     const completed = new Set(recipient.Progress.filter(item => ['COMPLETED', 'EXEMPT'].includes(item.learningStatus)).map(item => item.assignmentProblemId))
-    const next = assignment.Problems.find(item => item.category === 'REQUIRED' && !completed.has(item.id))
+    const requiredProblems = assignment.Problems.filter(item => item.category === 'REQUIRED')
+    const hasCorrection = correctionRecipients.has(recipient.id)
+    if (hasCorrection || (requiredProblems.length > 0 && requiredProblems.every(item => completed.has(item.id)))) continue
+    const next = requiredProblems.find(item => !completed.has(item.id))
     items.push({ id: 'assignment:' + assignment.id, kind: 'assignment', resourceId: assignment.id,
       title: assignment.title, organizationId: assignment.organizationId, organizationName: assignment.Organization.name,
       status: assignment.status as 'SCHEDULED' | 'OPEN' | 'OVERDUE', problemId: next?.id ?? null,
