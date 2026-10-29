@@ -31,9 +31,6 @@ describe('教师补救入口的明确范围', () => {
   it('筛选加载、失败或刷新期间禁止写入', () => {
     expect((html([8], true).match(/disabled=""/g) || []).length).toBe(2)
   })
-  it('归档只允许以历史来源创建新草稿，不再布置原题订正', () => {
-    expect((html([8], false, 'ARCHIVED').match(/disabled=""/g) || []).length).toBe(1)
-  })
   it('取消的作业不提供有效补救动作', () => {
     expect((html([8], false, 'CANCELLED').match(/disabled=""/g) || []).length).toBe(2)
   })

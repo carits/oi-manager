@@ -596,9 +596,15 @@ PID、当前蓝绿槽或统计数量。
 - 定向 Web 测试 25/25、Web TypeScript、架构进度/数据库基线和差异检查通过。
 - main 提交 `35ed0450e12bfba7974e7aa7f3f5e5111b4e93e8` 已通过 `pnpm deploy:production` 发布到 BOE，release `main-35ed0450e12b-20261028121928`；数据库无待迁移，Prisma Client 已重新生成，readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧代码产物已按白名单清理。F14 统一任务投影、家长端最小入口及 Judge 严格生产准入仍未完成。
 
+## 2026-10-29 作业生命周期收口（待发布）
+
+- 移除作业归档操作与归档筛选；历史 ARCHIVED 记录在迁移时统一为“成绩已发布（RELEASED）”，不删除提交、成绩、事件或题目。
+- 作业题目清单在已结束/成绩发布后仍可维护；取消作业保持只读。
+- 本批次代码尚未部署，需通过自动部署入口完成迁移、构建、切换与健康验收。
+
 ## 2026-10-29 作业题目编辑与学生任务口径（已发布）
 
-- 作业工作区对 SCHEDULED、OPEN、OVERDUE、CLOSED、REVIEWING、RELEASED 允许校正题目清单；ARCHIVED、CANCELLED 保持只读。
+- 作业工作区对 SCHEDULED、OPEN、OVERDUE、CLOSED、REVIEWING、RELEASED 允许校正题目清单；CANCELLED 保持只读。
 - 已发布作业题目编辑器接入统一题库/题单选择器，新增题目仍执行正式评测数据检查，历史提交与成绩不被改写。
 - 学生首页和作业列表分离“进行中”与“即将开始”，并按本人必做进度和有效订正过滤待办；教师入口明确显示布置人和编辑题目。
 - 通知中心区分首次加载、空数据、刷新失败和旧数据保留，避免网络失败误显示为空。

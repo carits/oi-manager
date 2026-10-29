@@ -8,9 +8,9 @@ source_of_truth: Git history, deployment records and release evidence
 ## 2026-10-29 — 学生任务口径与已发布作业题目编辑收口
 
 - 学生待办排除尚未开放作业；即将开始作业单独展示，作业列表补充本人必做进度、有效订正和正常/补交截止时间。
-- 教师作业列表和工作区在接口字段缺失时按状态保留“编辑题目”入口；已发布、已结束及历史归档作业均可通过共享题目选择器添加、删除和调整题目，取消作业仍只读；页面统一显示“已结束”，不再把归档作为教学阻断。
+- 教师作业列表和工作区在接口字段缺失时按状态保留“编辑题目”入口；已发布及已结束作业均可通过共享题目选择器添加、删除和调整题目，取消作业仍只读；页面统一显示“已结束”，作业不再提供归档生命周期。
 - 通知中心区分初次加载失败、成功空态和刷新失败，保留旧数据并提供重试。
-- `0142ad35`、`4eac99cb`、`1906fd2e`、`e422f73f` 已通过 `pnpm deploy:production --cleanup` 发布到 BOE。
+- 相关修复已由自动部署入口发布到 BOE。
 
 ---
 
@@ -35,7 +35,7 @@ source_of_truth: Git history, deployment records and release evidence
 
 - 共享提交编辑器显示本机草稿保存中、已保存和失败状态；存储异常不会清空用户正在编辑的代码。
 - 修正训练课堂静态契约测试，使用当前 `SubmissionCodeDialog` 和 `editorKey` 接口。
-- `11c51a6a` 已通过 `pnpm deploy:production` 发布到 BOE；readiness、登录页和 systemd 服务验收通过。
+- 相关修复已由自动部署入口发布到 BOE。
 
 status: reference
 audience: development, operations
@@ -964,7 +964,7 @@ source_of_truth: Git history
 
 - 题目选择器增加从已有题单批量选择题目的入口；选择结果继续经过统一身份解析、去重、权限和数据就绪检查。
 - 个人成长页增加基于既有练习统计的学习进展摘要，不新增掌握度推断。
-- 定向 Web 测试 25/25、TypeScript、架构进度、数据库基线和差异检查通过。main 提交 `35ed0450e12bfba7974e7aa7f3f5e5111b4e93e8` 已通过 `pnpm deploy:production` 发布到 BOE，release `main-35ed0450e12b-20261028121928`，readiness HTTP 200/ready，旧代码产物已按白名单清理。
+- 相关修复已由自动部署入口发布到 BOE。
 
 ## 2026-10-29
 

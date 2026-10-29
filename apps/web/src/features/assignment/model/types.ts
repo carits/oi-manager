@@ -1,4 +1,4 @@
-export type AssignmentStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'OVERDUE' | 'CLOSED' | 'REVIEWING' | 'RELEASED' | 'ARCHIVED' | 'CANCELLED'
+export type AssignmentStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'OVERDUE' | 'CLOSED' | 'REVIEWING' | 'RELEASED' | 'CANCELLED'
 
 export interface AssignmentStatementSnapshot {
   id: string
@@ -110,7 +110,7 @@ export function assignmentSubmissionAccess(
     normal: Boolean(normalRecipient && opened && ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status)
       && now <= new Date(recipient.closeAtEffective).getTime()
       && (now <= new Date(recipient.dueAtEffective).getTime() || assignment.latePolicy !== 'DISALLOW')),
-    correction: Boolean(correctionRecipient && opened && !['DRAFT', 'CANCELLED', 'RELEASED', 'ARCHIVED'].includes(assignment.status)),
+    correction: Boolean(correctionRecipient && opened && !['DRAFT', 'CANCELLED', 'RELEASED'].includes(assignment.status)),
   }
 }
 
@@ -122,7 +122,6 @@ export const assignmentStatusMeta: Record<AssignmentStatus, { label: string; var
   CLOSED: { label: '已结束', variant: 'neutral' },
   REVIEWING: { label: '已结束', variant: 'neutral' },
   RELEASED: { label: '已结束', variant: 'neutral' },
-  ARCHIVED: { label: '已结束', variant: 'neutral' },
   CANCELLED: { label: '已取消', variant: 'error' },
 }
 

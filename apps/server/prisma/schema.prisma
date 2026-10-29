@@ -106,7 +106,6 @@ enum AssignmentStatus {
   CLOSED
   REVIEWING
   RELEASED
-  ARCHIVED
   CANCELLED
 }
 

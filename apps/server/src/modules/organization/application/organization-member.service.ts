@@ -223,7 +223,7 @@ export async function listOrganizationActivities(actor: OrganizationActor, type:
     where: {
       organizationId: numericId(actor.organizationId, '组织'),
       teamId: { in: teamIds },
-      status: { notIn: ['DRAFT', 'CANCELLED', 'ARCHIVED'] },
+      status: { notIn: ['DRAFT', 'CANCELLED'] },
     },
     orderBy: { openAt: 'desc' },
     select: { id: true, title: true, description: true, openAt: true, dueAt: true, status: true, teamId: true, createdAt: true, _count: { select: { Problems: true } } },

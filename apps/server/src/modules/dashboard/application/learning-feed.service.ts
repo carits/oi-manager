@@ -34,7 +34,7 @@ export async function getMyLearningTasks(userId: number) {
       where: { status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] },
         OR: [{ dueAt: null }, { dueAt: { gte: now } }],
         Recipient: recipientWhere,
-        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'ARCHIVED', 'RELEASED'] } } },
+        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'RELEASED'] } } },
       orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: LIMIT + 1,
       select: { id: true, assignmentProblemId: true, dueAt: true, createdAt: true,
         Recipient: { select: { Membership: { select: { organizationId: true } } } },

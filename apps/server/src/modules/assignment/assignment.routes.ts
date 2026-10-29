@@ -199,7 +199,7 @@ assignmentRouter.post('/assignments/:id/score-adjustments/:adjustmentId/reverse'
   catch (error) { return sendError(error, res) }
 }))
 
-function lifecycle(action: 'close' | 'review' | 'release' | 'archive' | 'cancel') {
+function lifecycle(action: 'close' | 'review' | 'release' | 'cancel') {
   return asyncHandler(async (req: AuthRequest, res) => {
     try { return res.json({ success: true, data: await transitionAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), action, Number(req.body?.expectedRevision)) }) }
     catch (error) { return sendError(error, res) }
@@ -209,5 +209,4 @@ function lifecycle(action: 'close' | 'review' | 'release' | 'archive' | 'cancel'
 assignmentRouter.post('/assignments/:id/close', lifecycle('close'))
 assignmentRouter.post('/assignments/:id/review', lifecycle('review'))
 assignmentRouter.post('/assignments/:id/release', lifecycle('release'))
-assignmentRouter.post('/assignments/:id/archive', lifecycle('archive'))
 assignmentRouter.post('/assignments/:id/cancel', lifecycle('cancel'))

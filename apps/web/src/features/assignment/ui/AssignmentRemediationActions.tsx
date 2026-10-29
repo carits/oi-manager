@@ -68,7 +68,7 @@ export function AssignmentRemediationActions({ assignment, recipientIds, disable
   return <>
     <div className={styles.actions}>
       <span className={styles.muted}>已选 {recipientIds.length} 人</span>
-      <Button variant="secondary" disabled={unavailable || !recipientIds.length || assignment.status === 'ARCHIVED'} onClick={() => start('correction')}>布置原题订正</Button>
+      <Button variant="secondary" disabled={unavailable || !recipientIds.length} onClick={() => start('correction')}>布置原题订正</Button>
       <Button disabled={unavailable || !recipientIds.length} onClick={() => start('consolidation')}>创建巩固草稿</Button>
     </div>
     <FormDialog isOpen={Boolean(mode)} onClose={() => setMode(null)} onSubmit={() => void submit()} title={mode === 'correction' ? '布置原题订正' : '创建巩固草稿'} description={mode === 'correction' ? `为所选 ${recipientIds.length} 人布置同一道原题；已有未完成订正保持不变。` : `保留所选 ${recipientIds.length} 人的名单；进入草稿后选择新题，检查通过再发布。不会复制旧成绩或自动发布。`} submitText={mode === 'correction' ? '确认布置订正' : '创建并选择新题'} loading={saving} dirty={Boolean(reason || mode === 'consolidation')} submitDisabled={!valid}>

@@ -40,7 +40,7 @@ export { getAssignmentProgress } from './assignment-progress.service'
 
 type ValidationIssue = { path: string; code: string; message: string; problemId?: number; problemIndex?: number }
 
-const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'])
+const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'])
 
 type AssignmentStatementSnapshot = {
   id: string
@@ -397,7 +397,7 @@ export async function listAssignments(userId: number, query: any) {
       : statusGroup === 'draft'
       ? ['DRAFT']
       : statusGroup === 'finished'
-        ? ['CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED', 'CANCELLED']
+        ? ['CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED']
         : undefined
   const where: Prisma.AssignmentWhereInput = {
     AND: [
@@ -724,7 +724,6 @@ const MANUAL_TRANSITIONS: Record<string, { from: AssignmentStatus[]; to: Assignm
   close: { from: ['OPEN', 'OVERDUE'], to: 'CLOSED' },
   review: { from: ['CLOSED'], to: 'REVIEWING' },
   release: { from: ['CLOSED', 'REVIEWING'], to: 'RELEASED' },
-  archive: { from: ['RELEASED'], to: 'ARCHIVED' },
   cancel: { from: ['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE'], to: 'CANCELLED' },
 }
 
@@ -740,7 +739,7 @@ export async function transitionAssignment(userId: number, assignmentId: number,
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业状态已变化，请刷新')
     if (!transition.from.includes(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_TRANSITION_INVALID', `当前状态 ${current.status} 不能执行该操作`)
     const now = new Date()
-    const timestamps = transition.to === 'CLOSED' ? { closedAt: now } : transition.to === 'RELEASED' ? { releasedAt: now } : transition.to === 'ARCHIVED' ? { archivedAt: now } : transition.to === 'CANCELLED' ? { cancelledAt: now } : {}
+    const timestamps = transition.to === 'CLOSED' ? { closedAt: now } : transition.to === 'RELEASED' ? { releasedAt: now } : transition.to === 'CANCELLED' ? { cancelledAt: now } : {}
     await tx.assignment.update({ where: { id: assignmentId }, data: { status: transition.to, ...timestamps, statusRevision: { increment: 1 } } })
     if (transition.to === 'CLOSED') {
       await evaluateAutomaticCorrections(tx, assignmentId, 'CLOSE', userId)
@@ -765,8 +764,8 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   const correction = await prisma.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId: recipient.id, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] }, OR: [{ dueAt: null }, { dueAt: { gte: now } }] }, orderBy: { createdAt: 'desc' } })
   if (recipient.status === 'COMPLETED' && !correction) throw new AssignmentError(403, 'ASSIGNMENT_RECIPIENT_REQUIRED', '作业已完成，当前没有可提交的订正任务')
   if (correction) {
-    if (['RELEASED', 'ARCHIVED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '成绩已发布，订正提交已关闭')
-  } else if (['CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'].includes(assignment.status) || now > recipient.closeAtEffective) {
+    if (['RELEASED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '成绩已发布，订正提交已关闭')
+  } else if (['CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status) || now > recipient.closeAtEffective) {
     throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '作业已关闭提交')
   }
   const submissionPhase = correction ? 'CORRECTION' : now > recipient.dueAtEffective ? 'LATE' : 'ORIGINAL'
@@ -909,7 +908,7 @@ export async function exportAssignmentProgressCsv(userId: number, assignmentId: 
 
 export async function setManualAssignmentProblemCompletion(userId: number, assignmentId: number, progressId: string, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status)) {
+  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) {
     throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能人工确认完成情况')
   }
   const completed = body?.completed
@@ -961,7 +960,7 @@ export async function setManualAssignmentProblemCompletion(userId: number, assig
 
 export async function createAssignmentCorrection(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能布置订正')
+  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能布置订正')
   const assignmentProblemId = Number(body?.assignmentProblemId)
   const recipientId = Number(body?.recipientId)
   const dueAt = optionalDate(body?.dueAt, '订正截止时间')
@@ -1015,7 +1014,7 @@ async function remediationTransaction<T extends Record<string, unknown>>(
       }
       const source = await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE })
       if (!source || source.statusRevision !== body.expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已变化，请刷新后重新选择学生')
-      if (['DRAFT', 'CANCELLED'].includes(source.status) || (kind === 'corrections' && source.status === 'ARCHIVED')) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能执行此操作')
+      if (['DRAFT', 'CANCELLED'].includes(source.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能执行此操作')
       const result = await apply(tx, source)
       await appendEvent(tx, assignmentId, 'assignment.remediation_created', userId, { requestKey: body.requestKey, requestHash, kind, result: result as Prisma.InputJsonObject })
       return result
@@ -1077,7 +1076,7 @@ export async function createAssignmentConsolidation(userId: number, assignmentId
 
 export async function createAssignmentFeedback(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能创建反馈')
+  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能创建反馈')
   const recipientId = Number(body?.recipientId)
   const assignmentProblemId = body?.assignmentProblemId ? Number(body.assignmentProblemId) : null
   const visibility = enumValue(body?.visibility, new Set(['RECIPIENT', 'INTERNAL']), 'RECIPIENT', '反馈可见性').toLowerCase()
@@ -1099,7 +1098,7 @@ export async function createAssignmentFeedback(userId: number, assignmentId: num
 
 export async function adjustAssignmentScore(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能人工调分')
+  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能人工调分')
   const recipientId = Number(body?.recipientId)
   if (!await prisma.assignmentRecipient.findFirst({ where: { id: recipientId, assignmentId, status: { not: 'REMOVED' } } })) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '调分对象不属于当前作业')
   const assignmentProblemId = body?.assignmentProblemId ? Number(body.assignmentProblemId) : null

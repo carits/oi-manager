@@ -545,7 +545,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
   const { sessionKey } = useAuth()
   const toast = useToast()
   const { requestAction } = useNavigationGuard()
-  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'].includes(assignment.status)
+  const problemsEditable = assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status)
   const [reviewing, setReviewing] = useState<ProgressRecipient | null>(null)
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
@@ -563,7 +563,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
       setProblemEditorOpen(true)
     }
   }, [initialEditProblems])
-  const readOnly = ['ARCHIVED', 'CANCELLED'].includes(assignment.status)
+  const readOnly = ['CANCELLED'].includes(assignment.status)
   const structureFrozen = assignment.status !== 'DRAFT'
   const [reviewProblemId, setReviewProblemId] = useState('')
   const [reviewContent, setReviewContent] = useState('')
@@ -636,7 +636,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
   return <div className={styles.stack}>
-    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已经公布；仍可修订题目清单，历史提交、已公布成绩和学生名单不会被删除或重算。新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING', 'ARCHIVED'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '作业已归档或取消，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
+    {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已经公布；仍可修订题目清单，历史提交、已公布成绩和学生名单不会被删除或重算。新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '作业已取消，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problems'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
     <Tabs label="作业内容" value={view} onChange={setView} items={[{ value: 'progress', label: '完成情况' }, { value: 'problems', label: structureFrozen ? '题目（已发布）' : '题目' }]} />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
@@ -674,7 +674,7 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
       </>}</AsyncRegion>
     </Section>
     </div>
-    {view === 'problems' && <Section title="题目" description={problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已公布，仍可修订题目清单；历史提交与成绩保留，新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING', 'ARCHIVED'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '作业已归档或取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '查看题目清单' : '编辑题目（可添加）'}</Button> : undefined}>
+    {view === 'problems' && <Section title="题目" description={problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已公布，仍可修订题目清单；历史提交与成绩保留，新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '可校正题目清单；不会重新开放提交，历史提交和评测记录会保留。' : '可以添加、删除或调整题目；历史提交和评测记录会保留。') : '作业已取消，题目清单为只读。'} actions={problemsEditable ? <Button onClick={() => setProblemEditorOpen(value => !value)}>{problemEditorOpen ? '查看题目清单' : '编辑题目（可添加）'}</Button> : undefined}>
       {problemEditorOpen && problemsEditable
         ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onRefresh() }} />
         : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={setProblemPreview} />}
@@ -717,7 +717,7 @@ export function AssignmentWorkspace() {
   const assignment = local || resource.data?.assignment
   const canManage = resource.data?.canManage ?? false
   const activity = useAssignmentActivity(
-    assignment && !['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status) ? String(assignment.id) : null,
+    assignment && !['DRAFT', 'CANCELLED'].includes(assignment.status) ? String(assignment.id) : null,
     sessionKey, canManage, () => { void resource.retry() },
   )
   const activityMessage = {
@@ -742,7 +742,7 @@ export function AssignmentWorkspace() {
   // Older workspace payloads may omit the derived flag even though the server
   // allows published problem-list edits. Keep the UI aligned with the same
   // status policy used by ManagerWorkspace until the payload is refreshed.
-  const canEditProblems = Boolean(canManage && assignment && (assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'].includes(assignment.status)))
+  const canEditProblems = Boolean(canManage && assignment && (assignment.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status)))
   const openProblemEditor = () => {
     if (!assignment) return
     router.replace(`/org/${params.organizationId}/homeworks/${assignment.id}?edit=problems`)
@@ -762,7 +762,7 @@ export function AssignmentWorkspace() {
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="作业不存在" skeletonRows={6}>
       {() => assignment && <div className={styles.stack}>
         <div className={styles.assignmentMeta}>{status && <StatusBadge variant={status.variant}>{status.label}</StatusBadge>}{assignment.creator && <span><UserRound size={15} />布置人：{assignment.creator.displayName}</span>}{assignment.status === 'SCHEDULED' && <span>开放 {formatAssignmentTime(assignment.openAt)}</span>}<span>截止 {formatAssignmentTime(assignment.dueAt)}</span>{assignment.closeAt !== assignment.dueAt && <span>停止接收 {formatAssignmentTime(assignment.closeAt)}</span>}<span>{assignment.problemCount} 道题</span><span>{assignment.recipientCount} 人</span>{assignment.status === 'RELEASED' && <span>成绩已公布</span>}</div>
-        {!['DRAFT', 'CANCELLED', 'ARCHIVED'].includes(assignment.status) && !['checking', 'settled'].includes(activity.state) && <div role="status" aria-live="polite">
+        {!['DRAFT', 'CANCELLED'].includes(assignment.status) && !['checking', 'settled'].includes(activity.state) && <div role="status" aria-live="polite">
           <span>{activityMessage}</span>{['paused', 'retrying', 'unavailable'].includes(activity.state) && <Button variant="secondary" onClick={activity.resume}>重新同步</Button>}
         </div>}
         {canManage && assignment.status === 'DRAFT' ? <DraftEditor assignment={assignment} onChange={setLocal} /> : canManage ? <ManagerWorkspace assignment={assignment} onRefresh={() => void resource.retry()} activityVersion={activity.version} initialEditProblems={initialEditProblems} /> : resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}

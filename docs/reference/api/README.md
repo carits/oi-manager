@@ -198,7 +198,6 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments/:id/close` | 手工关闭作业并生成成绩快照 |
 | `POST` | `/api/assignments/:id/review` | 进入批改状态 |
 | `POST` | `/api/assignments/:id/release` | 发布最终成绩快照 |
-| `POST` | `/api/assignments/:id/archive` | 归档已发布成绩的作业 |
 | `POST` | `/api/assignments/:id/cancel` | 取消尚未进入终态的作业 |
 | `GET` | `/api/chat/privacy` | 读取账号的跨关系完整用户名发现设置 |
 | `PATCH` | `/api/chat/privacy` | 修改账号的跨关系完整用户名发现设置 |

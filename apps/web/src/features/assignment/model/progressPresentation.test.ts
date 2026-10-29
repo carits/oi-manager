@@ -29,7 +29,7 @@ describe('作业完成情况的真实状态展示', () => {
     expect(assignmentProgressLabel(cell({ learningStatus: 'COMPLETED' }))).toBe('已完成')
   })
   it('内部结束阶段统一展示，取消仍有独立语义', () => {
-    for (const status of ['CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED'] as const) expect(assignmentStatusMeta[status].label).toBe('已结束')
+    for (const status of ['CLOSED', 'REVIEWING', 'RELEASED'] as const) expect(assignmentStatusMeta[status].label).toBe('已结束')
     expect(assignmentStatusMeta.CANCELLED.label).toBe('已取消')
   })
 })
