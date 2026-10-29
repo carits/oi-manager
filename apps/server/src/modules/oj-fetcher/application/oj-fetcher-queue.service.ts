@@ -130,7 +130,7 @@ export async function reconcileExistingOjFetchJobs(limit = 200) {
     '  )',
     'ORDER BY j."createdAt" ASC, j.id ASC',
     'LIMIT $1',
-  ].join('\\n')
+  ].join('\n')
   const matches = await prisma.$queryRawUnsafe<Array<{ id: string; createdProblemId: number }>>(sql, safeLimit)
   if (!matches.length) return { scanned: 0, reconciled: 0 }
 
