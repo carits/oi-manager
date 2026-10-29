@@ -30,6 +30,8 @@ if [[ -z "$DATABASE_URL_VALUE" ]]; then
 fi
 
 TEST_DATABASE_URL="$(DATABASE_URL="$DATABASE_URL_VALUE" TEST_SCHEMA="$TEST_SCHEMA" node -e 'const url = new URL(process.env.DATABASE_URL); url.searchParams.set("schema", process.env.TEST_SCHEMA); process.stdout.write(url.toString())')"
+TEST_DATABASE_IDENTITY="$(TEST_DATABASE_URL="$TEST_DATABASE_URL" node -e 'const url = new URL(process.env.TEST_DATABASE_URL); process.stdout.write(JSON.stringify({ host: url.hostname, port: url.port || "5432", database: decodeURIComponent(url.pathname.slice(1)), account: decodeURIComponent(url.username), schema: url.searchParams.get("schema") || "" }))')"
+export TEST_DATABASE_URL TEST_DATABASE_IDENTITY
 ADMIN_DATABASE_URL="$(DATABASE_URL="$DATABASE_URL_VALUE" node -e 'const url = new URL(process.env.DATABASE_URL); url.searchParams.delete("schema"); process.stdout.write(url.toString())')"
 
 cleanup() {
