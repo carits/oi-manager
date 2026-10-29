@@ -23,6 +23,7 @@ import {
   canManageSession,
   loadSession,
 } from '../../training-engine/training-engine.service'
+import { requireAssignmentReadScope } from '../../assignment/assignment.policy'
 
 export interface SubmissionQueryContext {
   userId: number
@@ -186,6 +187,7 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
 export type SubmissionActivityRef =
   | { kind: 'contest'; id: number }
   | { kind: 'training'; id: number }
+  | { kind: 'assignment'; id: number }
 
 async function requireVisibleSubmission(
   context: SubmissionQueryContext,
@@ -266,7 +268,17 @@ async function requireVisibleSubmission(
   } else if (expectedActivity?.kind === 'training') {
     throw notFound()
   }
-  if (activityPublicId === null && !submission.trainingSessionId && !context.isGlobalAdmin) {
+  let hasAssignmentManagerAccess = false
+  const expectedAssignmentId = expectedActivity?.kind === 'assignment' ? expectedActivity.id : undefined
+  if (expectedAssignmentId !== undefined) {
+    const assignmentAccess = await requireAssignmentReadScope(context.userId, expectedAssignmentId)
+    if (submission.assignmentId !== expectedAssignmentId) throw notFound()
+    hasAssignmentManagerAccess = assignmentAccess.manager
+    if (!hasAssignmentManagerAccess && submission.userId !== context.userId) {
+      throw new SubmissionQueryError(403, 'SUBMISSION_FORBIDDEN', '无权查看他人评测记录')
+    }
+  }
+  if (activityPublicId === null && !submission.trainingSessionId && expectedAssignmentId === undefined && !context.isGlobalAdmin) {
     if (
       submission.workspaceScope !== context.workspaceScope
       || (context.workspaceScope === 'campus' && submission.organizationId !== context.organizationId)
@@ -290,6 +302,7 @@ async function requireVisibleSubmission(
     trainingSession,
     hasContestManagerAccess,
     hasTrainingManagerAccess,
+    hasAssignmentManagerAccess,
   }
 }
 
@@ -329,6 +342,29 @@ export async function getSubmissionDetail(
     problemJudgeConfig = problem?.judgeConfig || null
     sourcePlatform = problem?.platform || sourcePlatform
     sourceProblemId = problem?.problemId || sourceProblemId
+  }
+
+  if (submission.assignmentProblemId) {
+    const assignmentProblem = await prisma.assignmentProblem.findUnique({
+      where: { id: submission.assignmentProblemId },
+      select: {
+        assignmentId: true,
+        orderIndex: true,
+        judgeConfigSnapshot: true,
+        settings: true,
+        Problem: { select: { platform: true, problemId: true, title: true } },
+      },
+    })
+    if (assignmentProblem && (!submission.assignmentId || assignmentProblem.assignmentId === submission.assignmentId)) {
+      const settings = assignmentProblem.settings && typeof assignmentProblem.settings === 'object' && !Array.isArray(assignmentProblem.settings)
+        ? assignmentProblem.settings as Record<string, unknown>
+        : null
+      problemTitle = typeof settings?.titleSnapshot === 'string' ? settings.titleSnapshot : assignmentProblem.Problem.title
+      problemOrderIndex = assignmentProblem.orderIndex
+      problemJudgeConfig = assignmentProblem.judgeConfigSnapshot || problemJudgeConfig
+      sourcePlatform = assignmentProblem.Problem.platform || sourcePlatform
+      sourceProblemId = assignmentProblem.Problem.problemId || sourceProblemId
+    }
   }
 
   if (submission.canonicalContestId && access.training) {
@@ -421,8 +457,8 @@ export async function getSubmissionDetail(
   const hideProblemIdentity = access.training
     ? shouldHideContestProblemSource(access.training, access.hasContestManagerAccess)
     : false
-  const isActivitySubmission = Boolean(access.training || access.trainingSession)
-  const hasActivityManagerAccess = access.hasContestManagerAccess || access.hasTrainingManagerAccess
+  const isActivitySubmission = Boolean(access.training || access.trainingSession || submission.assignmentId)
+  const hasActivityManagerAccess = access.hasContestManagerAccess || access.hasTrainingManagerAccess || access.hasAssignmentManagerAccess
   const canViewCode = !isActivitySubmission
     || submission.userId === context.userId
     || hasActivityManagerAccess

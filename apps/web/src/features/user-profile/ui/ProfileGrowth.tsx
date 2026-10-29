@@ -27,8 +27,20 @@ export function ProfileGrowth({ overview }: { overview: PersonalProfileOverview 
   const points = history.map((point, index) => (10 + index * 580 / Math.max(1, history.length - 1)) + ',' + (150 - (point.ratingAfter - min) / range * 130)).join(' ')
   const difficulties = overview.practice.difficultyDistribution
   const maxDifficulty = Math.max(1, ...difficulties.map(item => item.problemCount))
+  const progressItems = [
+    ['已通过题目', overview.practice.passedProblemCount],
+    ['尝试题目', overview.practice.attemptedProblemCount],
+    ['累计提交', overview.practice.submissionCount],
+  ] as const
   return (
     <div className={styles.growth}>
+      <section className={styles.panel} aria-labelledby="personal-learning-progress-heading">
+        <div className={styles.sectionHeading}><div><h2 id="personal-learning-progress-heading">学习进展</h2><p>只根据已有练习记录展示，不把提交次数推断成掌握程度。</p></div></div>
+        <dl className={styles.progressMetrics}>{progressItems.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+        {difficulties.length === 0 ? <p className={styles.muted}>完成带有难度信息的练习后，这里会补充难度分布。</p> : <p className={styles.muted}>已记录 {difficulties.reduce((sum, item) => sum + item.problemCount, 0)} 道题的难度信息；难度记录不等同于知识点掌握。</p>}
+        <h3 className={styles.subheading}>练习过的知识点</h3>
+        {overview.practice.knowledgeEvidence.length ? <ul className={styles.knowledgeList}>{overview.practice.knowledgeEvidence.map(item => <li key={item.name}><span>{item.name}</span><strong>{item.problemCount} 题有练习证据</strong></li>)}</ul> : <p className={styles.muted}>暂无已审核的知识点练习证据。</p>}
+      </section>
       <section className={styles.panel} aria-labelledby="personal-rating-heading">
         <div className={styles.sectionHeading}>
           <div><h2 id="personal-rating-heading">Rating 与成长</h2><p>各赛道和范围独立记录，不合并为一个分数。</p></div>

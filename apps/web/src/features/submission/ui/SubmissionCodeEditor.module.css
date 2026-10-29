@@ -1,3 +1,4 @@
+.wrapper { display: grid; gap: var(--space-1); }
 .editor { min-height: var(--editor-min-height); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .height300 { --editor-min-height: 300px; }
 .height360 { --editor-min-height: 360px; }
@@ -9,3 +10,11 @@
 .editor :global(.cm-activeLine), .editor :global(.cm-activeLineGutter) { background: var(--primary-light); }
 .editor :global(.cm-focused) { outline: none; }
 .fallback { min-height: var(--editor-min-height); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; }
+
+.draftStatus {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.draftStatus[data-status="error"] { color: var(--danger); }
+.draftStatus[data-status="saving"] { color: var(--text-secondary); }

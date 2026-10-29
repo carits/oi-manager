@@ -74,6 +74,7 @@ export const personalNav: NavConfig = { role: 'user', items: [
   { label: '我的文章', href: '/personal/blogs', group: '社区' },
   { label: '排名', href: '/personal/rankings', group: '社区' },
   { label: '我的组织', href: '/personal/organizations', group: '资源' },
+  { label: '家长中心', href: '/personal/guardian', group: '资源' },
   { label: '贡献', href: '/personal/contributions', group: '资源' },
   { label: '数据市场', href: '/personal/data-market', group: '资源' },
   { label: '钱包', href: '/account/wallet', scope: 'global', group: '资源' },

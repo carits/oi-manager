@@ -6,11 +6,14 @@ import { resolveOrganizationAuthorizationsForUser } from '../../authorization/ca
 const LIMIT = 100
 
 /** 仅聚合本人业务事实；跳转后仍由原作业或训练服务重新鉴权。 */
-export async function getMyLearningTasks(userId: number) {
+export async function getMyLearningTasks(userId: number, organizationId?: number) {
   const now = new Date()
   const authorizations = await resolveOrganizationAuthorizationsForUser(userId)
-  const organizationIds = authorizations.map(item => item.organizationId)
-  const membershipIds = authorizations.map(item => item.membershipId)
+  const scopedAuthorizations = organizationId === undefined
+    ? authorizations
+    : authorizations.filter(item => item.organizationId === organizationId)
+  const organizationIds = scopedAuthorizations.map(item => item.organizationId)
+  const membershipIds = scopedAuthorizations.map(item => item.membershipId)
   const recipientWhere: Prisma.AssignmentRecipientWhereInput = {
     userId, membershipId: { in: membershipIds }, status: { notIn: ['REMOVED', 'EXEMPT'] },
   }
@@ -34,9 +37,9 @@ export async function getMyLearningTasks(userId: number) {
       where: { status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] },
         OR: [{ dueAt: null }, { dueAt: { gte: now } }],
         Recipient: recipientWhere,
-        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'ARCHIVED', 'RELEASED'] } } },
+        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'RELEASED'] } } },
       orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: LIMIT + 1,
-      select: { id: true, assignmentProblemId: true, dueAt: true, createdAt: true,
+      select: { id: true, recipientId: true, assignmentProblemId: true, dueAt: true, createdAt: true,
         Recipient: { select: { Membership: { select: { organizationId: true } } } },
         AssignmentProblem: { select: { assignmentId: true } },
         Assignment: { select: { id: true, title: true, organizationId: true, Organization: { select: { name: true } } } } },
@@ -57,11 +60,15 @@ export async function getMyLearningTasks(userId: number) {
     }),
   ])
   const items: PersonalLearningTask[] = []
+  const correctionRecipients = new Set(corrections.map(item => item.recipientId))
   for (const recipient of recipients) {
     const assignment = recipient.Assignment
     if (recipient.Membership.organizationId !== assignment.organizationId) continue
     const completed = new Set(recipient.Progress.filter(item => ['COMPLETED', 'EXEMPT'].includes(item.learningStatus)).map(item => item.assignmentProblemId))
-    const next = assignment.Problems.find(item => item.category === 'REQUIRED' && !completed.has(item.id))
+    const requiredProblems = assignment.Problems.filter(item => item.category === 'REQUIRED')
+    const hasCorrection = correctionRecipients.has(recipient.id)
+    if (hasCorrection || (requiredProblems.length > 0 && requiredProblems.every(item => completed.has(item.id)))) continue
+    const next = requiredProblems.find(item => !completed.has(item.id))
     items.push({ id: 'assignment:' + assignment.id, kind: 'assignment', resourceId: assignment.id,
       title: assignment.title, organizationId: assignment.organizationId, organizationName: assignment.Organization.name,
       status: assignment.status as 'SCHEDULED' | 'OPEN' | 'OVERDUE', problemId: next?.id ?? null,

@@ -51,6 +51,7 @@ import { healthRouter } from './modules/system/health.routes'
 import { judgeDatasetRouter } from './modules/judge/transport/judge-dataset.routes'
 import { trainingEngineRouter } from './modules/training-engine/training-engine.routes'
 import { contestRouter } from './modules/contest/contest.routes'
+import { guardianRouter } from './modules/guardian/guardian.routes'
 import { teamImportRouter } from './modules/team-import/team-import.routes'
 import { getCorsOptions } from './config/cors'
 import { isProduction } from './config/env'
@@ -132,6 +133,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api', ratingDomainRouter)
   routeRegistry.mount(app, '/api/me', meRouter)
   routeRegistry.mount(app, '/api/notifications', authenticate, notificationRouter)
+  routeRegistry.mount(app, '/api/guardian', authenticate, guardianRouter)
   routeRegistry.mount(app, '/api', organizationJoinRouter)
   routeRegistry.mount(app, '/api', organizationCreationRouter)
   routeRegistry.mount(app, '/api/carits', authenticate, caritsRouter)

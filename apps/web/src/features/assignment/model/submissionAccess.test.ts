@@ -17,9 +17,9 @@ describe('学生作业提交入口与名单状态', () => {
     }
     expect(assignmentSubmissionAccess(assignment, undefined, now)).toEqual({ normal: false, correction: false })
   })
-  it('作业关闭后仅保留有效订正，成绩发布和归档后关闭全部提交', () => {
+  it('作业关闭后仅保留有效订正，成绩发布后关闭全部提交', () => {
     expect(assignmentSubmissionAccess({ ...assignment, status: 'CLOSED' }, recipient, now)).toEqual({ normal: false, correction: true })
-    for (const status of ['DRAFT', 'CANCELLED', 'RELEASED', 'ARCHIVED'] as const) {
+    for (const status of ['DRAFT', 'CANCELLED', 'RELEASED'] as const) {
       expect(assignmentSubmissionAccess({ ...assignment, status }, recipient, now)).toEqual({ normal: false, correction: false })
     }
   })

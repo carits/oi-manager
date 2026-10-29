@@ -57,6 +57,11 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
         problemInternalId: true,
         oj: true,
         createdAt: true,
+        organizationId: true,
+        assignmentId: true,
+        assignmentProblemId: true,
+        trainingSessionId: true,
+        trainingSessionProblemId: true,
         CurrentJudgeRun: { select: { result: true, score: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -108,6 +113,30 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     if (!difficulty || difficultyProblemKeys.has(key)) continue
     difficultyProblemKeys.add(key)
     difficultyCounts.set(difficulty, (difficultyCounts.get(difficulty) || 0) + 1)
+  }
+
+  // Only approved public knowledge tags are used as evidence. This is a practice signal,
+  // never a mastery claim, and follows the same profile privacy gate as the other practice metrics.
+  const knowledgeEvidence = problemInternalIds.size
+    ? await prisma.problemTagAssignment.findMany({
+        where: {
+          problemId: { in: [...problemInternalIds] },
+          status: 'APPROVED',
+          solutionVersionId: null,
+          problemListEntryId: null,
+          trainingRoundId: null,
+          Tag: { dimension: 'K', status: 'ACTIVE', Taxonomy: { status: 'ACTIVE' } },
+        },
+        select: { problemId: true, Tag: { select: { name: true } } },
+      })
+    : []
+  const knowledgeByName = new Map<string, Set<number>>()
+  for (const assignment of knowledgeEvidence) {
+    const name = assignment.Tag.name.trim()
+    if (!name) continue
+    const problemsForTag = knowledgeByName.get(name) || new Set<number>()
+    problemsForTag.add(assignment.problemId)
+    knowledgeByName.set(name, problemsForTag)
   }
 
   const ratings = await Promise.all(accounts.map(async account => {
@@ -181,7 +210,11 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
       difficultyDistribution: [...difficultyCounts.entries()]
         .map(([difficulty, problemCount]) => ({ difficulty, problemCount }))
         .sort((left, right) => right.problemCount - left.problemCount),
-    } : { submissionCount: 0, attemptedProblemCount: 0, passedProblemCount: 0, difficultyDistribution: [] },
+      knowledgeEvidence: [...knowledgeByName.entries()]
+        .map(([name, problemSet]) => ({ name, problemCount: problemSet.size }))
+        .sort((left, right) => right.problemCount - left.problemCount || left.name.localeCompare(right.name))
+        .slice(0, 8),
+    } : { submissionCount: 0, attemptedProblemCount: 0, passedProblemCount: 0, difficultyDistribution: [], knowledgeEvidence: [] },
     activity: visibleActivity ? [...activity.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .slice(-180)
@@ -197,10 +230,16 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     recentSubmissions: visibleSubmissions ? submissions.slice(0, 8).map(submission => ({
       id: submission.id,
       problemId: submission.problemId,
+      problemResourceId: safeProblemId(submission.problemInternalId),
       platform: submission.oj,
       result: submission.CurrentJudgeRun?.result || null,
       score: submission.CurrentJudgeRun?.score ?? null,
       submittedAt: submission.createdAt,
+      organizationId: isSelf ? submission.organizationId : null,
+      assignmentId: isSelf ? submission.assignmentId : null,
+      assignmentProblemId: isSelf ? submission.assignmentProblemId : null,
+      trainingSessionId: isSelf ? submission.trainingSessionId : null,
+      trainingSessionProblemId: isSelf ? submission.trainingSessionProblemId : null,
     })) : [],
     checkedAt: new Date(),
   }

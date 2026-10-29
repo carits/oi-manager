@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-26T18:08:03.253Z",
+  "generatedAt": "2026-10-29T11:04:52.806Z",
   "scope": "apps/web/src",
-  "fileCount": 826,
-  "findingCount": 181,
+  "fileCount": 849,
+  "findingCount": 184,
   "findings": [
     {
       "kind": "page-width",
@@ -258,6 +258,11 @@
     },
     {
       "kind": "page-width",
+      "file": "apps/web/src/features/activity-content/ActivityFiles.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
       "file": "apps/web/src/features/ai-governance/AiGovernance.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
@@ -294,7 +299,7 @@
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/auth/ui/ProfileEditor.tsx",
-      "line": 124,
+      "line": 111,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
@@ -355,19 +360,19 @@
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 708,
+      "line": 667,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 716,
+      "line": 675,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
       "kind": "unlabeled-filter",
       "file": "apps/web/src/features/contest/ui/ContestDetailPage.tsx",
-      "line": 725,
+      "line": 684,
       "message": "Input 未发现关联标签或可访问名称，请逐控件核实"
     },
     {
@@ -418,6 +423,11 @@
     {
       "kind": "page-width",
       "file": "apps/web/src/features/data-market/ui/DataMarketplace.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/guardian/ui/GuardianPage.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {
@@ -862,6 +872,11 @@
     {
       "kind": "page-width",
       "file": "apps/web/src/features/solution-review/ui/SolutionEditorialPanel.module.css",
+      "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
+    },
+    {
+      "kind": "page-width",
+      "file": "apps/web/src/features/submission/ui/SubmissionCodeDialog.module.css",
       "message": "页面样式声明了局部最大宽度，需确认是否与统一容器重复"
     },
     {

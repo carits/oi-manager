@@ -46,7 +46,11 @@ submissionsRouter.get('/', authenticate, async (req, res) => {
 
 submissionsRouter.get('/:id', authenticate, async (req, res) => {
   try {
-    const data = await getSubmissionDetail(contextOf(req), Number(req.params.id))
+    const assignmentId = req.query.assignmentId ? Number(req.query.assignmentId) : undefined
+    const activity = Number.isSafeInteger(assignmentId) && assignmentId && assignmentId > 0
+      ? { kind: 'assignment' as const, id: assignmentId }
+      : undefined
+    const data = await getSubmissionDetail(contextOf(req), Number(req.params.id), activity)
     return sendContractData(res, SubmissionContracts.detail, data)
   } catch (error) {
     return sendError(res, error, 'submission_detail_error', '查询失败')

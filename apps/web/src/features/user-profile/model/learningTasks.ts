@@ -1,5 +1,5 @@
 import type { PersonalLearningTask } from '@oi-manager/contracts'
-import type { LearningTask } from '@/lib/dashboardTasks'
+import { assignmentDashboardTask, trainingDashboardTask, type LearningTask } from '@/lib/dashboardTasks'
 
 export function personalLearningTask(item: PersonalLearningTask): LearningTask {
   const base = item.organizationId ? '/org/' + item.organizationId : '/personal'
@@ -14,9 +14,16 @@ export function personalLearningTask(item: PersonalLearningTask): LearningTask {
   const status = item.kind === 'correction' ? '待订正' : item.kind === 'training'
     ? item.status === 'PAUSED' ? '训练已暂停' : '正在训练'
     : item.status === 'SCHEDULED' ? '尚未开放' : item.status === 'OVERDUE' ? '已逾期' : '待完成'
-  return { id: item.id, type: item.kind === 'training' ? 'training' : 'assignment',
-    title: item.title, status: item.status, href: base + path + item.resourceId + (query.size ? '?' + query : ''),
-    actionLabel: item.kind === 'correction' ? '继续订正' : item.kind === 'training' ? '进入训练' : '查看作业',
-    actionAt: item.actionAt, dueAt: item.dueAt, problemCount: item.problemCount,
-    detail: (item.organizationName || '个人训练') + ' · ' + status }
+  const href = base + path + item.resourceId + (query.size ? '?' + query : '')
+  if (item.kind === 'training') {
+    return trainingDashboardTask({
+      id: item.id, title: item.title, status: item.status, href, actionAt: item.actionAt, dueAt: item.dueAt,
+      problemCount: item.problemCount, actionLabel: '进入训练', detail: (item.organizationName || '个人训练') + ' · ' + status,
+    })
+  }
+  return assignmentDashboardTask({
+    id: item.id, title: item.title, status: item.status, href, actionAt: item.actionAt, dueAt: item.dueAt,
+    problemCount: item.problemCount, organizationName: item.organizationName, actionLabel: item.kind === 'correction' ? '继续订正' : '查看作业',
+    detail: (item.organizationName || '个人训练') + ' · ' + status,
+  })
 }

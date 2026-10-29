@@ -5,7 +5,7 @@ import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import type { JwtPayload } from '@oi-manager/shared'
 import {
-  archiveBlogPost,
+  deleteBlogPost,
   BlogDomainError,
   convertBlogVersionToSolutionContribution,
   createBlogFromContest,
@@ -129,11 +129,11 @@ blogRouter.get('/blogs', authenticate, asyncHandler(async (req: AuthRequest, res
 blogRouter.get('/blogs/:id', authenticate, endpoint(req => getBlogPost(req.user, numericParam(req.params.id, 'id')), 200, BlogManagementContracts.detail))
 blogRouter.patch('/blogs/:id/draft', authenticate, endpoint(req => updateBlogDraft(req.user, numericParam(req.params.id, 'id'), parseContractBody(BlogManagementContracts.updateDraft, req.body)), 200, BlogManagementContracts.updateDraft))
 blogRouter.post('/blogs/:id/publish', authenticate, endpoint(req => publishBlogPost(req.user, numericParam(req.params.id, 'id'), parseContractBody(BlogManagementContracts.publish, req.body)), 200, BlogManagementContracts.publish))
-blogRouter.post('/blogs/:id/archive', authenticate, endpoint(async req => {
-  parseContractBody(BlogManagementContracts.archive, req.body)
-  const post = await archiveBlogPost(req.user, numericParam(req.params.id, 'id'))
-  return { id: String(post.id), status: 'ARCHIVED' as const }
-}, 200, BlogManagementContracts.archive))
+blogRouter.delete('/blogs/:id', authenticate, endpoint(async req => {
+  parseContractBody(BlogManagementContracts.delete, req.body)
+  const post = await deleteBlogPost(req.user, numericParam(req.params.id, 'id'))
+  return { id: String(post.id), status: 'REMOVED' as const }
+}, 200, BlogManagementContracts.delete))
 blogRouter.get('/blogs/:id/versions', authenticate, endpoint(req => listBlogVersions(req.user, numericParam(req.params.id, 'id')), 200, BlogManagementContracts.versions))
 blogRouter.get('/blogs/:id/versions/:versionId', authenticate, endpoint(req => getBlogVersion(req.user, numericParam(req.params.id, 'id'), numericParam(req.params.versionId, 'versionId')), 200, BlogManagementContracts.versionDetail))
 blogRouter.get('/blogs/:id/references', authenticate, endpoint(req => getBlogReferences(req.user, numericParam(req.params.id, 'id'))))

@@ -5,6 +5,16 @@ last_verified: 2026-10-24
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
+## 监护关系与受限家长概览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/guardian/links` | 当前账号的监护关系与状态 |
+| `GET` | `/api/guardian/organization-links` | 组织管理者查看组织内监护关系 |
+| `POST` | `/api/guardian/links` | 申请或创建监护关系 |
+| `PATCH` | `/api/guardian/links/:id` | 通过、拒绝或撤销监护关系 |
+| `GET` | `/api/guardian/links/:id/overview` | 受限孩子的学习概览，不返回代码、私信和敏感资料 |
+
 ## 组织学员管理接口
 
 | 方法 | 路径 | 说明 |
@@ -188,7 +198,6 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments/:id/close` | 手工关闭作业并生成成绩快照 |
 | `POST` | `/api/assignments/:id/review` | 进入批改状态 |
 | `POST` | `/api/assignments/:id/release` | 发布最终成绩快照 |
-| `POST` | `/api/assignments/:id/archive` | 归档已发布成绩的作业 |
 | `POST` | `/api/assignments/:id/cancel` | 取消尚未进入终态的作业 |
 | `GET` | `/api/chat/privacy` | 读取账号的跨关系完整用户名发现设置 |
 | `PATCH` | `/api/chat/privacy` | 修改账号的跨关系完整用户名发现设置 |
@@ -384,6 +393,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `GET` | `/api/me/homeworks` | 见对应路由实现 |
 | `GET` | `/api/me/overview` | 见对应路由实现 |
 | `GET` | `/api/me/learning-tasks` | 本人个人上下文私有待办：已发布分配、待订正和当前已确认训练；严格空查询，最多 100 项并标记还有更多，不修改业务数据 |
+| `GET` | `/api/me/organization-learning-tasks` | 当前组织范围的同一学习任务投影；仅允许当前组织上下文和本人有效成员关系 |
 | `GET` | `/api/notifications` | 见对应路由实现 |
 | `GET` | `/api/organizations` | 登录用户搜索 `verified` 公开学校及当前关系 |
 | `GET` | `/api/me/organizations` | 当前用户的成员、申请与邀请 |
@@ -667,11 +677,11 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `PUT` | `/api/contests/:id/problems/:contestProblemId/content-selection` | 选择活动题面与题解并追加不可变快照 |
 | `GET` | `/api/contests/:id/problems/:contestProblemId/content/:kind/file` | 读取活动当前 PDF 快照 |
 | `POST` | `/api/blogs` | 创建可覆盖编辑的知识文章草稿 |
-| `GET` | `/api/blogs` | 分页查询本人博客、草稿和归档 |
+| `GET` | `/api/blogs` | 分页查询本人文章和草稿；已删除文章不进入普通列表 |
 | `GET` | `/api/blogs/:id` | 按当前版本可见范围读取博客；作者额外获取草稿 |
 | `PATCH` | `/api/blogs/:id/draft` | 使用 expectedRevision CAS 更新正文、结构化引用、系列和标签草稿 |
 | `POST` | `/api/blogs/:id/publish` | 解析固定引用、执行可见性 fail-closed 检查并发布不可变新版本 |
-| `POST` | `/api/blogs/:id/archive` | 作者归档文章，保留已发布版本与引用 |
+| `DELETE` | `/api/blogs/:id` | 作者删除文章；文章从列表和公开页面移除，已发布版本与审计记录保留 |
 | `GET` | `/api/blogs/:id/versions` | 仅列出当前读者有权读取的历史版本 |
 | `GET` | `/api/blogs/:id/versions/:versionId` | 按该版本发布时固定可见范围读取不可变内容 |
 | `GET` | `/api/blogs/:id/references` | 读取当前可见版本的结构化事实引用 |

@@ -2,7 +2,7 @@ import { resourceHref } from '@/features/workspace/model/workspaceRouting'
 
 const assignmentLabels: Record<string, string> = {
   SCHEDULED: '待开始', OPEN: '进行中', OVERDUE: '已到截止时间', CLOSED: '已关闭',
-  REVIEWING: '批阅中', RELEASED: '已公布', ARCHIVED: '已归档', CANCELLED: '已取消',
+  REVIEWING: '批阅中', RELEASED: '已公布', CANCELLED: '已取消',
 }
 const learnerLabels: Record<string, string> = { ASSIGNED: '待完成', ACTIVE: '进行中', COMPLETED: '已完成', EXEMPT: '已免除' }
 const stageLabels: Record<string, string> = { PENDING: '待开始', RUNNING: '进行中', PAUSED: '已暂停', ENDED: '已结束' }

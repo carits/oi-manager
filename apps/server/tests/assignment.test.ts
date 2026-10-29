@@ -127,6 +127,7 @@ describe('independent assignment domain', () => {
       openAt: new Date(now + 60_000), dueAt: new Date(now + 3_600_000), closeAt: new Date(now + 7_200_000),
     })
     expect(created.status).toBe(201)
+    expect(created.body.data.creator).toMatchObject({ displayName: 'Test teacher', username: teacher.user.username })
     const assignmentId = created.body.data.id
     const withProblems = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({
       expectedRevision: 0,
@@ -149,16 +150,28 @@ describe('independent assignment domain', () => {
     expect(dashboardList.status).toBe(200)
     expect(dashboardList.body.data.statusCounts.SCHEDULED).toBeGreaterThanOrEqual(1)
     expect(dashboardList.body.data.pagination.total).toBeGreaterThanOrEqual(1)
-    const activeList = await createAuthenticatedRequest(app, token).get(`/api/assignments?organizationId=${organizationId}&statusGroup=active&pageSize=1`)
+    expect(dashboardList.body.data.items.find((item: any) => item.id === assignmentId).creator).toMatchObject({ displayName: 'Test teacher', username: teacher.user.username })
+    const activeList = await createAuthenticatedRequest(app, token).get(`/api/assignments?organizationId=${organizationId}&statusGroup=active&pageSize=20`)
     expect(activeList.status).toBe(200)
-    expect(activeList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(true)
+    expect(activeList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(false)
+    const upcomingList = await createAuthenticatedRequest(app, token).get(`/api/assignments?organizationId=${organizationId}&statusGroup=upcoming&pageSize=20`)
+    expect(upcomingList.status).toBe(200)
+    expect(upcomingList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(true)
     const draftList = await createAuthenticatedRequest(app, token).get(`/api/assignments?organizationId=${organizationId}&statusGroup=draft&pageSize=20`)
     expect(draftList.status).toBe(200)
     expect(draftList.body.data.items.some((item: any) => item.id === assignmentId)).toBe(false)
     expect(await prisma.assignmentProblemProgress.count({ where: { assignmentId } })).toBe(1)
-    const frozen = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({ expectedRevision: 3, problems: [] })
-    expect(frozen.status).toBe(409)
-    expect(frozen.body.code).toBe('ASSIGNMENT_FROZEN')
+    const secondProblem = await configuredProblem(teacher.user.id)
+    const addedAfterPublish = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({ expectedRevision: 3, problems: [problem, secondProblem].map(item => ({ problemId: item.id, maxScore: 100, targetScore: 100 })) })
+    expect(addedAfterPublish.status).toBe(200)
+    expect(addedAfterPublish.body.data.Problems).toHaveLength(2)
+    expect(await prisma.assignmentProblemProgress.count({ where: { assignmentId } })).toBe(2)
+    const removedAfterPublish = await createAuthenticatedRequest(app, token).put(`/api/assignments/${assignmentId}/problems`).send({ expectedRevision: 4, problems: [{ problemId: secondProblem.id, maxScore: 100, targetScore: 100 }] })
+    expect(removedAfterPublish.status).toBe(200)
+    expect(removedAfterPublish.body.data.Problems).toHaveLength(1)
+    const removedProblem = await prisma.assignmentProblem.findFirstOrThrow({ where: { assignmentId, problemId: problem.id } })
+    expect(removedProblem.removedAt).not.toBeNull()
+    expect(await prisma.assignmentProblemProgress.count({ where: { assignmentProblemId: removedProblem.id } })).toBe(1)
     expect((await createAuthenticatedRequest(app, generateTokenFromUser(student.user)).get(`/api/assignments/${assignmentId}`)).status).toBe(200)
     expect((await createAuthenticatedRequest(app, generateTokenFromUser(outsider.user)).get(`/api/assignments/${assignmentId}`)).status).toBe(404)
     const peerTeacher = await createTestUser({ organization: { role: 'teacher', organizationId: teacher.organization!.organizationId } })
@@ -726,6 +739,28 @@ describe('independent assignment domain', () => {
     expect(corrections[0]).toMatchObject({ source: 'policy', policyCode: 'BELOW_TARGET', assignedBy: 'system', status: 'NEEDS_CORRECTION' })
     await processDueAssignments()
     expect(await prisma.assignmentCorrection.count({ where: { assignmentId } })).toBe(1)
+  })
+
+  it('allows question-list maintenance after grades are released', async () => {
+    const token = generateTokenFromUser(teacher.user)
+    const now = Date.now()
+    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
+      organizationId: String(organizationId), title: '成绩发布后修订题目', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000),
+    })
+    const assignmentId = created.body.data.id
+    const first = await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/problems').send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })
+    expect(first.status).toBe(200)
+    await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/roster').send({ expectedRevision: 1, userIds: [student.user.id] })
+    await createAuthenticatedRequest(app, token).post('/api/assignments/' + assignmentId + '/publish').send({ expectedRevision: 2 })
+    await prisma.assignment.update({ where: { id: assignmentId }, data: { status: 'RELEASED', releasedAt: new Date() } })
+    const secondProblem = await configuredProblem(teacher.user.id)
+    const edited = await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/problems').send({
+      expectedRevision: 3,
+      problems: [{ problemId: secondProblem.id }],
+    })
+    expect(edited.status).toBe(200)
+    expect(edited.body.data.problemsEditable).toBe(true)
+    expect(edited.body.data.Problems.map((row: { problemId: number }) => row.problemId)).toEqual([secondProblem.id])
   })
 
 })

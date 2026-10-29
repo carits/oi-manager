@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import {
+  ActivityRankPanel,
   ActivityRankTable,
   type ActivityRankCell,
   type ActivityRankProblem,
@@ -38,11 +39,6 @@ function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCe
   return {
     problemId: cell.sessionProblemId,
     primary,
-    secondary: cell.carriedFromPreviousStage
-      ? `沿用 · 本阶段 ${cell.stageSubmissionCount} 次`
-      : cell.stageSubmissionCount
-        ? `本阶段 ${cell.stageSubmissionCount} 次`
-        : null,
     tertiary: cell.latestStatus && cell.latestStatus !== 'FINALIZED' ? '最新：评测中' : null,
     tone: cell.state === 'NO_SUBMISSION'
       ? 'empty'
@@ -81,6 +77,8 @@ export function TrainingProgressMatrix({
   const [query, setQuery] = useState('')
   const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
   const [nonSubmitterError, setNonSubmitterError] = useState('')
+  const [nonSubmitterPage, setNonSubmitterPage] = useState(1)
+  const [nonSubmitterReload, setNonSubmitterReload] = useState(0)
 
   const entryById = useMemo(() => new Map(ranking.entries.map(entry => [entry.user.id, entry])), [ranking.entries])
   const problemById = useMemo(() => new Map(ranking.problems.map(problem => [problem.sessionProblemId, problem])), [ranking.problems])
@@ -89,7 +87,6 @@ export function TrainingProgressMatrix({
     orderIndex: problem.orderIndex,
     alias: problem.alias,
     title: problem.title,
-    secondary: `${problem.stageSubmittedCount}/${ranking.total} 人提交`,
   }))
   const rows: ActivityRankRow[] = ranking.entries.map(entry => ({
     id: entry.user.id,
@@ -119,6 +116,7 @@ export function TrainingProgressMatrix({
       stageId: ranking.stageId,
       groupId: ranking.groupId,
       sessionProblemId: problem.sessionProblemId,
+      page: nonSubmitterPage,
       pageSize: 50,
     }).then(value => {
       if (current) setNonSubmitters(value)
@@ -126,13 +124,21 @@ export function TrainingProgressMatrix({
       if (current) setNonSubmitterError(publicErrorMessage(error, '未提交名单加载失败'))
     })
     return () => { current = false }
-  }, [manager, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
+  }, [manager, nonSubmitterPage, nonSubmitterReload, problemById, ranking.groupId, ranking.stageId, selectedProblemId, sessionId])
 
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
 
+  const currentRank = currentUserId === undefined
+    ? 0
+    : ranking.entries.find(entry => String(entry.user.id) === String(currentUserId))?.rank || 0
+
   return <>
-    <div className={styles.rankToolbar}>
+    <ActivityRankPanel
+      participantCount={ranking.total}
+      problemCount={ranking.problems.length}
+      currentRank={currentRank}
+      toolbar={<>
       <Input
         value={query}
         onChange={event => {
@@ -146,21 +152,26 @@ export function TrainingProgressMatrix({
       <span>{ranking.matchedCount} 人 · 第 {ranking.page} / {Math.max(1, ranking.pageCount)} 页</span>
       <Button variant="secondary" disabled={ranking.page <= 1} onClick={() => onPageChange(ranking.page - 1)}>上一页</Button>
       <Button variant="secondary" disabled={ranking.page >= ranking.pageCount} onClick={() => onPageChange(ranking.page + 1)}>下一页</Button>
-    </div>
-    <ActivityRankTable
+      </>}
+    >
+      <ActivityRankTable
       caption={`${ranking.groupName}逐人逐题排名与进度`}
       summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
       problems={rankProblems}
       rows={rows}
       canOpenUser={manager}
       onOpenUser={row => setSelectedStudentId(row.id)}
-      onOpenProblem={problem => setSelectedProblemId(problem.id)}
+      onOpenProblem={problem => {
+        setNonSubmitterPage(1)
+        setSelectedProblemId(problem.id)
+      }}
       onOpenCell={(row, problem) => {
         const entry = entryById.get(String(row.id))
         const sourceProblem = problemById.get(String(problem.id))
         if (entry && sourceProblem) onOpenCell(entry, sourceProblem)
       }}
-    />
+      />
+    </ActivityRankPanel>
 
     <DetailDialog
       isOpen={Boolean(selectedStudent)}
@@ -177,7 +188,7 @@ export function TrainingProgressMatrix({
             setSelectedStudentId('')
             onOpenCell(selectedStudent, problem)
           }}>
-            <span><strong>{problem.alias || problem.title}</strong><small>{presentation.secondary}</small></span>
+            <span><strong>{problem.alias || problem.title}</strong></span>
             <span>{presentation.primary}</span>
           </Button>
         })}
@@ -198,9 +209,9 @@ export function TrainingProgressMatrix({
     >
       {selectedProblem && <>
         {nonSubmitterError && <LoadError compact message={nonSubmitterError} onRetry={() => {
-          const id = selectedProblemId
-          setSelectedProblemId('')
-          setTimeout(() => setSelectedProblemId(id), 0)
+          setNonSubmitterError('')
+          setNonSubmitters(undefined)
+          setNonSubmitterReload(value => value + 1)
         }} />}
         {!manager ? <p className={styles.muted}>未提交名单仅训练管理者可见。</p> : !nonSubmitters
           ? <p className={styles.muted}>正在加载未提交名单…</p>
@@ -211,7 +222,11 @@ export function TrainingProgressMatrix({
                 <UserAvatar avatar={user.avatar} username={user.username} name={user.displayName} size="xs" decorative />
                 <span>{user.displayName} <small>@{user.username}</small></span>
               </div>)}
-              <small>共 {nonSubmitters.total} 人未提交</small>
+              <small>共 {nonSubmitters.total} 人未提交 · 第 {nonSubmitters.page} / {Math.max(1, nonSubmitters.pageCount)} 页</small>
+              {nonSubmitters.pageCount > 1 && <div className={styles.noSubmitterPager}>
+                <Button variant="secondary" disabled={nonSubmitters.page <= 1} onClick={() => setNonSubmitterPage(page => Math.max(1, page - 1))}>上一页</Button>
+                <Button variant="secondary" disabled={nonSubmitters.page >= nonSubmitters.pageCount} onClick={() => setNonSubmitterPage(page => Math.min(nonSubmitters.pageCount, page + 1))}>下一页</Button>
+              </div>}
             </div>}
       </>}
     </DetailDialog>

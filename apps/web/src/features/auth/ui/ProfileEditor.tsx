@@ -10,6 +10,7 @@ import { useAuth } from '../model/AuthProvider'
 import { loadProfilePrivacy, updateAccountProfile, updateProfilePrivacy, uploadAccountAvatar } from '../api/authApi'
 import { getAssetUrl } from '@/lib/assets'
 import { useToast } from '@/components/ui/Toast'
+import { OrganizationImageEditor } from '@/features/organization-branding/ui/OrganizationImageEditor'
 
 export function ProfileEditor() {
   const { user, refreshUser } = useAuth()
@@ -18,6 +19,7 @@ export function ProfileEditor() {
   const [saving, setSaving] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [privacySaving, setPrivacySaving] = useState(false)
+  const [avatarSelection, setAvatarSelection] = useState<File | null>(null)
   const [privacy, setPrivacy] = useState({ profile: true, rating: true, practice: true, activity: true, contests: true, submissions: true })
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -67,26 +69,11 @@ export function ProfileEditor() {
     fileInputRef.current?.click()
   }
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-
-    setUploadingAvatar(true)
-    try {
-      const result = await uploadAccountAvatar(file)
-      if (result.success) {
-        refreshUser?.()
-      } else {
-        console.error('Avatar upload response:', result); toast.error('上传失败')
-      }
-    } catch (error) {
-      toast.error('上传失败')
-    } finally {
-      setUploadingAvatar(false)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-    }
+    setAvatarSelection(file)
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   if (loading) {
@@ -119,7 +106,7 @@ export function ProfileEditor() {
             onClick={handleAvatarClick}
             disabled={uploadingAvatar}
           >
-            {uploadingAvatar ? '上传中...' : '更换头像'}
+            更换头像
           </Button>
           <Input
             ref={fileInputRef}
@@ -129,10 +116,34 @@ export function ProfileEditor() {
             className={unifiedStyles.u5}
           />
           <p className={unifiedStyles.u6}>
-            支持 JPG、PNG 格式，建议尺寸 200x200
+            选择图片后可调整位置、缩放并预览；确认后上传。头像输出为 512×512。
           </p>
         </div>
       </div>
+
+      {avatarSelection && <OrganizationImageEditor
+        kind="avatar"
+        file={avatarSelection}
+        saveActionLabel="保存头像"
+        onClose={() => setAvatarSelection(null)}
+        uploadFile={async file => {
+          setUploadingAvatar(true)
+          try {
+            const result = await uploadAccountAvatar(file)
+            if (!result.success) throw new Error(result.message || '头像上传失败')
+            const fileId = (result.data as { fileId?: unknown }).fileId
+            if (typeof fileId !== 'number' || !Number.isSafeInteger(fileId) || fileId <= 0) throw new Error('头像上传响应无效')
+            return { id: fileId }
+          } finally {
+            setUploadingAvatar(false)
+          }
+        }}
+        onUploaded={() => {
+          setAvatarSelection(null)
+          refreshUser?.()
+          toast.success('头像已更新')
+        }}
+      />}
 
       {/* 表单区域 */}
       <form onSubmit={handleSubmit} className={unifiedStyles.u7}>

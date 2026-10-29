@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useParams, usePathname } from 'next/navigation'
+import type { PersonalLearningFeed } from '@oi-manager/contracts'
 import { ArrowRight, BookOpenCheck, ClipboardList, ListChecks, Trophy, UsersRound } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -12,10 +13,11 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import styles from '@/components/Dashboard.module.css'
 import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
-import { compareDashboardTasks, resolveLearningFeedAvailability, type LearningTask } from '@/lib/dashboardTasks'
+import { assignmentDashboardTask, compareDashboardTasks, contestDashboardTask, resolveLearningFeedAvailability, trainingDashboardTask, type LearningTask } from '@/lib/dashboardTasks'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
+import { personalLearningTask } from '@/features/user-profile/model/learningTasks'
 
-interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean } }
+interface TaskItem { id: string; title: string; openAt: string; dueAt: string; closeAt: string; status: string; problemCount: number; personalProgress?: { completedRequired: number; requiredCount: number; completionPercent: number; isComplete: boolean; activeCorrectionCount?: number } }
 interface AssignmentPayload { items: TaskItem[]; pagination: { total: number }; statusCounts?: Record<string, number> }
 interface SubmissionItem { id: number; problemId: string; result: string; submittedAt: string }
 interface SubmissionPayload { submissions?: SubmissionItem[]; total?: number }
@@ -41,35 +43,58 @@ export default function StudentPage() {
   const pathPrefix = currentWorkspacePrefix(pathname, '/personal')
   const homeworkResource = useResource<AssignmentPayload>(organizationId ? `/api/assignments?organizationId=${organizationId}&pageSize=100` : null, { sessionKey, dedupingInterval: 30000 })
   const trainingResource = useResource<TrainingPayload>(organizationId ? `/api/training-sessions?organizationId=${organizationId}` : null, { sessionKey, dedupingInterval: 30000 })
+  const organizationLearningResource = useResource<PersonalLearningFeed>(organizationId ? '/api/me/organization-learning-tasks' : null, { sessionKey, dedupingInterval: 15000 })
   const contestResource = useResource<ContestItem[]>(organizationId ? `/api/organizations/${organizationId}/members/activities/contests` : null, { sessionKey, dedupingInterval: 30000 })
   const submissionResource = useResource<SubmissionPayload>('/api/submissions?page=1&pageSize=5', { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 15000 })
   const homeworks = homeworkResource.data?.items || []
+  const organizationTasks = organizationLearningResource.data?.items.map(personalLearningTask) || []
+  const hasOrganizationLearningFeed = organizationLearningResource.data !== undefined
   const hasPersonalProgress = homeworks.some(task => task.personalProgress !== undefined)
-  const activeCount = hasPersonalProgress
-    ? homeworks.filter(task => !task.personalProgress?.isComplete && taskStatus(task).label !== '已结束').length
-    : homeworkResource.data?.statusCounts?.OPEN ?? homeworks.filter(task => taskStatus(task).label === '进行中').length
+  const isActionableAssignment = (task: TaskItem) =>
+    ['OPEN', 'OVERDUE'].includes(task.status)
+      && (task.personalProgress?.isComplete !== true || (task.personalProgress?.activeCorrectionCount || 0) > 0)
+  const activeAssignments = homeworks.filter(isActionableAssignment)
+  const activeFeedAssignments = organizationTasks.filter(task => task.type === 'assignment' && ['OPEN', 'OVERDUE', 'REVIEWING'].includes(task.status))
+  const activeCount = hasOrganizationLearningFeed
+    ? activeFeedAssignments.length
+    : hasPersonalProgress
+    ? activeAssignments.length
+    : homeworkResource.data?.statusCounts
+      ? ['OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
+      : activeAssignments.length
   const personalMode = isPersonalPath(pathname)
   const now = Date.now()
-  const assignmentTasks: LearningTask[] = homeworks.filter(task => taskStatus(task).label !== '已结束' && task.personalProgress?.isComplete !== true).map(task => ({
-    id: `assignment-${task.id}`, type: 'assignment', title: task.title, status: task.status,
-    href: `${pathPrefix}/homeworks/${task.id}`, actionLabel: task.status === 'SCHEDULED' ? '作业即将开始' : task.status === 'OVERDUE' ? '作业迟交期' : '继续作业',
-    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount, detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题 · ` : ''}截止 ${deadline(task.dueAt)}`,
+  const assignmentTasks: LearningTask[] = hasOrganizationLearningFeed
+    ? activeFeedAssignments
+    : homeworks.filter(isActionableAssignment).map(task => assignmentDashboardTask({
+    id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
+    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
+    completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
+    detail: `${task.problemCount} 道题 · ${task.personalProgress ? `已完成 ${task.personalProgress.completedRequired}/${task.personalProgress.requiredCount} 道必做题${(task.personalProgress.activeCorrectionCount || 0) > 0 ? ` · 待订正 ${task.personalProgress.activeCorrectionCount} 项` : ''} · ` : ''}${taskStatus(task).label === '已结束' ? '作业已结束 · ' : ''}截止 ${deadline(task.dueAt)}`,
   }))
-  const trainingTasks: LearningTask[] = (trainingResource.data?.items || []).map(item => ({
-    id: `training-${item.id}`, type: 'training', title: item.title, status: item.state,
-    href: `${pathPrefix}/training-sessions/${item.id}`, actionLabel: item.state === 'IDLE' ? '等待下一阶段' : item.state === 'PAUSED' ? '阶段已暂停' : '继续训练',
+  const upcomingAssignmentTasks: LearningTask[] = hasOrganizationLearningFeed
+    ? organizationTasks.filter(task => task.type === 'assignment' && task.status === 'SCHEDULED')
+    : homeworks.filter(task => task.status === 'SCHEDULED').map(task => assignmentDashboardTask({
+    id: `assignment-${task.id}`, title: task.title, status: task.status, href: `${pathPrefix}/homeworks/${task.id}`,
+    actionAt: task.openAt, dueAt: task.dueAt, problemCount: task.problemCount,
+    completedRequired: task.personalProgress?.completedRequired, requiredCount: task.personalProgress?.requiredCount,
+    detail: `${task.problemCount} 道题 · ${deadline(task.openAt)} 开始`, actionLabel: '作业即将开始',
+  }))
+  const trainingTasks: LearningTask[] = hasOrganizationLearningFeed
+    ? organizationTasks.filter(task => task.type === 'training')
+    : (trainingResource.data?.items || []).map(item => trainingDashboardTask({
+    id: `training-${item.id}`, title: item.title, status: item.state, href: `${pathPrefix}/training-sessions/${item.id}`,
     problemCount: item.problemCount,
     detail: item.currentRound ? `${item.currentRound.name} · ${item.problemCount || 0} 道训练题` : `${item.stageCount || 0} 个阶段 · 等待教师开始`,
   }))
-  const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => ({
-    id: `contest-${item.id}`, type: 'contest', title: item.title, status: new Date(item.startTime).getTime() <= now ? 'ONGOING' : 'SCHEDULED',
-    href: `${pathPrefix}/contests/${item.id}`, actionLabel: new Date(item.startTime).getTime() <= now ? '进入比赛' : '比赛即将开始',
+  const contestTasks: LearningTask[] = (contestResource.data || []).filter(item => new Date(item.endTime).getTime() >= now).map(item => contestDashboardTask({
+    id: `contest-${item.id}`, title: item.title, status: new Date(item.startTime).getTime() <= now ? 'ONGOING' : 'SCHEDULED', href: `${pathPrefix}/contests/${item.id}`,
     actionAt: item.startTime, dueAt: item.endTime, problemCount: item.problemCount,
     detail: `${item.problemCount} 道题 · ${deadline(item.startTime)} 开始`,
   }))
   const pendingTasks = [...assignmentTasks, ...trainingTasks, ...contestTasks].sort((a, b) => compareDashboardTasks(a, b, now))
   const displayedTasks = pendingTasks.slice(0, 5)
-  const learningResources = [homeworkResource, trainingResource, contestResource]
+  const learningResources = [organizationLearningResource, contestResource]
   const learningFeed = resolveLearningFeedAvailability(learningResources.map(resource => ({
     state: resource.state.state,
     hasData: resource.data !== undefined,
@@ -77,17 +102,13 @@ export default function StudentPage() {
   const learningPending = learningFeed.status === 'loading'
   const learningAllFailed = learningFeed.status === 'error'
   const learningIncomplete = learningFeed.status === 'partial'
-  const retryLearningFeed = () => { void homeworkResource.retry(); void trainingResource.retry(); void contestResource.retry() }
-  const assignmentPendingCount = hasPersonalProgress
-    ? assignmentTasks.length
-    : homeworkResource.data?.statusCounts
-      ? ['SCHEDULED', 'OPEN', 'OVERDUE'].reduce((sum, status) => sum + (homeworkResource.data?.statusCounts?.[status] || 0), 0)
-      : assignmentTasks.length
+  const retryLearningFeed = () => { void organizationLearningResource.retry(); void homeworkResource.retry(); void trainingResource.retry(); void contestResource.retry() }
+  const assignmentPendingCount = assignmentTasks.length
   const pendingTaskCount = assignmentPendingCount + trainingTasks.length + contestTasks.length
-  const homeworkCountKnown = homeworkResource.data !== undefined || ['ready', 'empty'].includes(homeworkResource.state.state)
+  const homeworkCountKnown = hasOrganizationLearningFeed || homeworkResource.data !== undefined || ['ready', 'empty'].includes(homeworkResource.state.state)
   const activeCountDisplay = homeworkCountKnown ? activeCount : '—'
   const pendingTaskCountDisplay = learningFeed.status === 'ready'
-    ? ((trainingResource.data?.items.length || 0) >= 100 ? `${pendingTaskCount}+` : pendingTaskCount)
+    ? ((organizationLearningResource.data?.hasMore || (trainingResource.data?.items.length || 0) >= 100) ? `${pendingTaskCount}+` : pendingTaskCount)
     : pendingTaskCount > 0 ? `${pendingTaskCount}+` : '—'
 
   return (
@@ -115,7 +136,8 @@ export default function StudentPage() {
             {displayedTasks.length > 0 ? (
               <div className={styles.list}>
                 {displayedTasks.map(task => {
-                  const label = task.type === 'assignment' ? taskStatus(homeworks.find(item => `assignment-${item.id}` === task.id)!).label : task.actionLabel
+                  const homework = task.type === 'assignment' ? homeworks.find(item => `assignment-${item.id}` === task.id) : undefined
+                  const label = task.type === 'assignment' && homework ? taskStatus(homework).label : task.actionLabel
                   const variant = task.status === 'ONGOING' || task.status === 'RUNNING' ? 'success' as const : task.status === 'OVERDUE' ? 'warning' as const : 'info' as const
                   return <Link className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}><span>{task.type === 'assignment' ? '作业' : task.type === 'training' ? '训练' : '比赛'}</span><span>{task.detail}</span></span></span><span className={styles.listEnd}><StatusBadge variant={variant}>{label}</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>
                 })}
@@ -124,11 +146,16 @@ export default function StudentPage() {
           </>}
         </section>
 
+        {upcomingAssignmentTasks.length > 0 && <section className={styles.section}>
+          <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>即将开始</h2><span className={styles.sectionHint}>不计入当前待完成任务</span></div>
+          <div className={styles.list}>{upcomingAssignmentTasks.slice(0, 5).map(task => <Link className={styles.listItem} key={task.id} href={task.href}><span className={styles.listMain}><span className={styles.listTitle}>{task.title}</span><span className={styles.listMeta}>{task.detail}</span></span><span className={styles.listEnd}><StatusBadge variant="info">即将开始</StatusBadge><ArrowRight size={16} aria-hidden="true" /></span></Link>)}</div>
+        </section>}
+
         <section className={styles.section}>
           <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>常用入口</h2></div>
           <div className={styles.actionList}>
             <Link className={styles.actionLink} href={pathPrefix + '/teams'}><span className={styles.actionIcon}><UsersRound size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>我的团队</span><span className={styles.actionHint}>查看团队训练与成员</span></span><ArrowRight size={16} /></Link>
-            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span><span className={styles.actionHint}>继续上次的练习</span></span><ArrowRight size={16} /></Link>
+            <Link className={styles.actionLink} href={pathPrefix + '/problem-lists'}><span className={styles.actionIcon}><ListChecks size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>题单</span><span className={styles.actionHint}>浏览我的题单</span></span><ArrowRight size={16} /></Link>
             <Link className={styles.actionLink} href={pathPrefix + '/submissions'}><span className={styles.actionIcon}><BookOpenCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>评测记录</span><span className={styles.actionHint}>检查提交结果与代码</span></span><ArrowRight size={16} /></Link>
             {!personalMode && <Link className={styles.actionLink} href={pathPrefix + '/homeworks'}><span className={styles.actionIcon}><ClipboardList size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>全部作业</span><span className={styles.actionHint}>按状态浏览组织任务</span></span><ArrowRight size={16} /></Link>}
           </div>

@@ -4,8 +4,17 @@ import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { calculateAssignmentGrade } from './assignment-grading'
 
 export const ASSIGNMENT_INCLUDE = {
-  CreatorMembership: { select: { id: true, userId: true, memberRole: true } },
+  CreatorMembership: {
+    select: {
+      id: true,
+      userId: true,
+      memberRole: true,
+      User: { select: { username: true, avatar: true } },
+      TeacherProfile: { select: { name: true, title: true, avatar: true } },
+    },
+  },
   Problems: {
+    where: { removedAt: null },
     orderBy: { orderIndex: 'asc' as const },
     include: {
       Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, allowedLanguages: true } },
@@ -21,6 +30,16 @@ export const ASSIGNMENT_INCLUDE = {
 } satisfies Prisma.AssignmentInclude
 
 export type AssignmentShape = Prisma.AssignmentGetPayload<{ include: typeof ASSIGNMENT_INCLUDE }> & { _count?: { Recipients: number; Problems?: number } }
+
+export function assignmentCreatorIdentity(creator: AssignmentShape['CreatorMembership']) {
+  const displayName = creator.TeacherProfile?.name.trim() || creator.User.username
+  return {
+    displayName,
+    username: creator.User.username,
+    title: creator.TeacherProfile?.title || null,
+    avatar: creator.TeacherProfile?.avatar || creator.User.avatar,
+  }
+}
 export function assignmentRecipientIdentity(recipient: AssignmentShape['Recipients'][number], organizationId: number) {
   // 组织姓名仅用于本次教学展示，不覆盖平台账号，也不读取其他组织的档案。
   const profile = recipient.Membership?.organizationId === organizationId ? recipient.Membership.StudentProfile : null

@@ -3,7 +3,7 @@
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { activityStatusLabel } from '@/lib/humanPresentation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowLeft, BookOpenCheck, FolderPlus, History, Save, Send } from 'lucide-react'
+import { ArrowLeft, BookOpenCheck, FolderPlus, History, Save, Send, Trash2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import type { WorkspaceSummary } from '@oi-manager/contracts'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -38,7 +38,7 @@ import styles from './BlogWorkspace.module.css'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { listWorkspaces } from '@/features/workspace'
 import {
-  archiveBlogPost,
+  deleteBlogPost,
   createBlogPost,
   createBlogSeries as createBlogSeriesRequest,
   getBlogPost,
@@ -122,7 +122,7 @@ export function BlogWorkspace({ postId }: { postId?: string }) {
   const [loading, setLoading] = useState(Boolean(postId))
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
-  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [seriesDialogOpen, setSeriesDialogOpen] = useState(false)
   const [seriesTitle, setSeriesTitle] = useState('')
   const [seriesDescription, setSeriesDescription] = useState('')
@@ -220,12 +220,12 @@ export function BlogWorkspace({ postId }: { postId?: string }) {
     }
   }
 
-  const archive = async () => {
+  const remove = async () => {
     if (!post) return
     setSaving(true)
-    const result = await archiveBlogPost(post.id)
-    setSaving(false); setArchiveOpen(false)
-    if (result.ok) { toast.success('文章已归档'); requestNavigation('/personal/blogs') } else toast.error(result.error.userMessage)
+    const result = await deleteBlogPost(post.id)
+    setSaving(false); setDeleteOpen(false)
+    if (result.ok) { toast.success('文章已删除'); requestNavigation('/personal/blogs') } else toast.error(result.error.userMessage)
   }
 
   const createSeries = async () => {
@@ -262,7 +262,7 @@ export function BlogWorkspace({ postId }: { postId?: string }) {
   const editable = isAuthor && (!post || Boolean(post.draft))
 
   return <PageFrame width="reading"><div className={styles.stack}>
-    <PageHeader title={post?.currentVersion?.title || draft.title || '新建知识文章'} description={post ? `/${post.slug} · ${BLOG_TYPE_LABELS[post.type]}` : '草稿不会公开；发布时才解析引用并执行可见范围校验。'} breadcrumbs={[{ label: '知识文章', href: '/personal/blogs' }, { label: post ? '文章' : '新建' }]} actions={<><Button variant="outline" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation('/personal/blogs')}>返回列表</Button>{post && isAuthor && <Button variant="danger" icon={<Archive size={16} />} onClick={() => setArchiveOpen(true)}>归档</Button>}</>} />
+    <PageHeader title={post?.currentVersion?.title || draft.title || '新建知识文章'} description={post ? `/${post.slug} · ${BLOG_TYPE_LABELS[post.type]}` : '草稿不会公开；发布时才解析引用并执行可见范围校验。'} breadcrumbs={[{ label: '知识文章', href: '/personal/blogs' }, { label: post ? '文章' : '新建' }]} actions={<><Button variant="outline" icon={<ArrowLeft size={16} />} onClick={() => requestNavigation('/personal/blogs')}>返回列表</Button>{post && isAuthor && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeleteOpen(true)}>删除文章</Button>}</>} />
     {post && <Tabs value={tab} onChange={setTab} items={[{ value: 'published', label: '当前版本', disabled: !post.currentVersion }, { value: 'draft', label: '编辑草稿', disabled: !editable }, { value: 'versions', label: '版本历史', count: versions.length }]} />}
 
     {tab === 'draft' && editable && <>
@@ -314,7 +314,7 @@ export function BlogWorkspace({ postId }: { postId?: string }) {
       <div className={styles.versionList}>{versions.map(version => <Button key={version.id} variant={historyVersion?.id === version.id ? 'secondary' : 'ghost'} onClick={() => void openVersion(version.id)}><History size={15} />第 {version.version} 版 · {version.title} · {activityStatusLabel(version.status)}</Button>)}</div>
       <article className={styles.reader}>{historyVersion ? <><header><StatusBadge variant={historyVersion.status === 'CURRENT' ? 'success' : 'neutral'}>第 {historyVersion.version} 版 · {activityStatusLabel(historyVersion.status)}</StatusBadge><time>{new Date(historyVersion.publishedAt).toLocaleString('zh-CN')}</time></header><BlogClassificationView classification={historyVersion.classification} /><MarkdownRenderer content={historyVersion.contentMarkdown} securityProfile="knowledge" /><div className={styles.referenceSection}><h2>该版本的固定引用</h2><BlogReferenceCards references={historyVersion.references} /></div></> : <div className={styles.historyEmpty}><BookOpenCheck size={28} /><p>选择一个版本查看当时发布的正文和引用。</p></div>}</article>
     </section>}
-    <ConfirmDialog isOpen={archiveOpen} onClose={() => setArchiveOpen(false)} onConfirm={() => void archive()} title="归档这篇文章？" message="归档后不会出现在反向索引中，固定版本仍保留用于审计。" confirmText="确认归档" danger loading={saving} />
+    <ConfirmDialog isOpen={deleteOpen} onClose={() => setDeleteOpen(false)} onConfirm={() => void remove()} title="删除这篇文章？" message="删除后文章将从文章列表和公开页面移除，已发布版本和操作记录仍保留。" confirmText="删除文章" danger loading={saving} />
     <FormDialog isOpen={seriesDialogOpen} onClose={() => setSeriesDialogOpen(false)} onSubmit={() => void createSeries()} title="新建博客系列" description="系列与文章使用相同归属和可见范围，防止目录泄露。" submitText="创建并选中" loading={saving} dirty={Boolean(seriesTitle || seriesDescription)} submitDisabled={!seriesTitle.trim()}><div className={styles.formGrid}><FormField label="系列名称" required><Input value={seriesTitle} onChange={event => setSeriesTitle(event.target.value)} maxLength={120} /></FormField><FormField label="可见范围"><Select value={seriesVisibility} onChange={event => setSeriesVisibility(event.target.value as BlogVisibility)}>{(organizationId ? ['PRIVATE', 'ORGANIZATION'] : ['PRIVATE', 'UNLISTED', 'PLATFORM', 'PUBLIC']).map(item => <option key={item} value={item}>{BLOG_VISIBILITY_LABELS[item as BlogVisibility]}</option>)}</Select></FormField><FormField label="系列说明"><Textarea value={seriesDescription} onChange={event => setSeriesDescription(event.target.value)} rows={4} maxLength={1000} /></FormField></div></FormDialog>
   </div></PageFrame>
 }

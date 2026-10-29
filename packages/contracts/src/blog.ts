@@ -374,9 +374,9 @@ export const BlogManagementContracts = {
     body: z.object({ expectedDraftRevision: z.number().int().positive(), visibility: BlogVisibilitySchema }),
     data: BlogManagementPostSchema,
   }),
-  archive: defineApiEndpoint({
-    key: 'blog.management.archive', method: 'POST', scope: 'account',
-    body: z.undefined(), data: z.object({ id: z.string(), status: z.literal('ARCHIVED') }),
+  delete: defineApiEndpoint({
+    key: 'blog.management.delete', method: 'DELETE', scope: 'account',
+    body: z.object({}).default({}), data: z.object({ id: z.string(), status: z.literal('REMOVED') }),
   }),
   versions: defineApiEndpoint({
     key: 'blog.management.versions', method: 'GET', scope: 'account',

@@ -50,6 +50,7 @@ export function ActivitySubmissionTable({
   showScore = true,
   showPerformance = true,
   showCodeLength = false,
+  showCounted = true,
   onOpen,
   onOpenProblem,
   onOpenLanguage,
@@ -66,6 +67,8 @@ export function ActivitySubmissionTable({
   showScore?: boolean
   showPerformance?: boolean
   showCodeLength?: boolean
+  /** Whether to repeat the score-accounting label below the result badge. */
+  showCounted?: boolean
   onOpen: (id: string | number) => void
   onOpenProblem?: (id: string | number) => void
   onOpenLanguage?: (id: string | number) => void
@@ -83,8 +86,27 @@ export function ActivitySubmissionTable({
         <colgroup>{columns.map(column => <col key={column.key} width={column.width} />)}</colgroup>
         <TableHead><TableRow>{columns.map(column => <TableHeaderCell key={column.key} scope="col">{column.label}</TableHeaderCell>)}</TableRow></TableHead>
         <TableBody>
-          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => <TableRow key={row.id}>
-            <TableCell><Button variant="ghost" onClick={() => onOpen(row.id)} disabled={row.canViewDetail === false}>#{row.id}</Button></TableCell>
+          {!rows.length ? <TableRow><TableCell colSpan={columnCount} className={styles.emptyCell}><span className={styles.submissionEmpty}>{emptyMessage}</span></TableCell></TableRow> : rows.map(row => {
+            const canOpen = row.canViewDetail !== false
+            const openDetail = () => { if (canOpen) onOpen(row.id) }
+            return <TableRow
+              key={row.id}
+              className={canOpen ? styles.submissionRow : undefined}
+              tabIndex={canOpen ? 0 : undefined}
+              role={canOpen ? 'button' : undefined}
+              aria-label={canOpen ? `查看评测详情 #${row.id}` : undefined}
+              onClick={event => {
+                if (!canOpen || (event.target as HTMLElement).closest('button,a')) return
+                openDetail()
+              }}
+              onKeyDown={event => {
+                if (canOpen && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault()
+                  openDetail()
+                }
+              }}
+            >
+            <TableCell><Button variant="ghost" aria-label={`查看评测详情 #${row.id}`} onClick={openDetail} disabled={!canOpen}>#{row.id}</Button></TableCell>
             {showProblem && <TableCell>
               <span className={styles.problemIdentity}>
                 {onOpenProblem && row.problemId != null
@@ -97,7 +119,7 @@ export function ActivitySubmissionTable({
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
               <span className={styles.userText}><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
             </span>}</TableCell>}
-            <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
+            <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{showCounted && row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
             {showScore && <TableCell className={styles.numericCell}>{row.score ?? '-'}</TableCell>}
             {showPerformance && <><TableCell className={styles.numericCell}>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell className={styles.numericCell}>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
             {showCodeLength && <TableCell className={styles.numericCell}>{row.codeLength == null ? '-' : `${row.codeLength} B`}</TableCell>}
@@ -105,7 +127,8 @@ export function ActivitySubmissionTable({
               ? <Button variant="ghost" onClick={() => onOpenLanguage(row.id)}>{row.languageLabel}</Button>
               : row.languageLabel}</TableCell>
             <TableCell>{submissionTime(row.createdAt)}</TableCell>
-          </TableRow>)}
+          </TableRow>
+          })}
         </TableBody>
       </TableRoot>
     </div>

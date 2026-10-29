@@ -18,6 +18,13 @@ export const filesRouter = Router()
 
 function userOf(req: any) { return req.user as JwtPayload }
 
+function parseFileId(value: string): number {
+  if (!/^[1-9]\d*$/.test(value)) throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
+  const id = Number(value)
+  if (!Number.isSafeInteger(id)) throw new FileRouteError(404, 'FILE_NOT_FOUND', '文件不存在')
+  return id
+}
+
 function sendFileError(res: any, error: unknown, action: string) {
   if (error instanceof FileRouteError) {
     return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
@@ -58,7 +65,7 @@ filesRouter.get('/by-owner/:ownerType/:ownerId', authenticate, async (req, res) 
 
 filesRouter.get('/:id/download', authenticate, async (req, res) => {
   try {
-    const file = await downloadAuthorizedFile(userOf(req), Number(req.params.id))
+    const file = await downloadAuthorizedFile(userOf(req), parseFileId(req.params.id))
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalName)}`)
     res.setHeader('Content-Length', file.buffer.length)
@@ -71,7 +78,7 @@ filesRouter.get('/:id/download', authenticate, async (req, res) => {
 
 filesRouter.get('/:id/public', async (req, res) => {
   try {
-    const file = await downloadPublicFile(Number(req.params.id))
+    const file = await downloadPublicFile(parseFileId(req.params.id))
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('Content-Length', file.buffer.length)
     res.setHeader('Cache-Control', 'public, max-age=31536000')
@@ -83,7 +90,7 @@ filesRouter.get('/:id/public', async (req, res) => {
 
 filesRouter.get('/:id', authenticate, async (req, res) => {
   try {
-    return res.json({ success: true, data: await getAuthorizedFile(userOf(req), Number(req.params.id)) })
+    return res.json({ success: true, data: await getAuthorizedFile(userOf(req), parseFileId(req.params.id)) })
   } catch (error) {
     return sendFileError(res, error, 'get_file_info_error')
   }
@@ -91,7 +98,7 @@ filesRouter.get('/:id', authenticate, async (req, res) => {
 
 filesRouter.delete('/:id', authenticate, async (req, res) => {
   try {
-    const file = await deleteAuthorizedFile(userOf(req), Number(req.params.id))
+    const file = await deleteAuthorizedFile(userOf(req), parseFileId(req.params.id))
     logger.audit('file_deleted', {
       userId: String(userOf(req).userId),
       action: 'delete_file',

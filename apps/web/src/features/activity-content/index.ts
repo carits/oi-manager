@@ -12,6 +12,7 @@ export {
   type ActivityRankProblem,
   type ActivityRankRow,
 } from './ActivityRankTable'
+export { ActivityRankPanel } from './ActivityRankPanel'
 export { ActivityAttachmentPanel, ActivitySolutionPanel } from './ActivityResourcePanels'
 export {
   ACTIVITY_CONTENT_TABS,

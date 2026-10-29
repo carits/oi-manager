@@ -121,6 +121,9 @@
     "identity_access": {
       "description": "登录、授权、账号、身份与工作区",
       "paths": [
+        "apps/server/src/modules/guardian/**",
+        "apps/web/src/features/guardian/**",
+        "packages/contracts/src/guardian.ts",
         "apps/server/src/modules/auth/**",
         "apps/server/src/modules/authorization/**",
         "apps/server/src/modules/user/**",

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { toLocalDateTimeInput as localInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowRight, CalendarClock, History, ListChecks, Plus, Users } from 'lucide-react'
+import { ArrowRight, CalendarClock, History, ListChecks, Plus, UserRound, Users } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
@@ -21,7 +21,7 @@ import styles from './Assignment.module.css'
 import { createAssignmentDraft } from '../api/assignmentApi'
 import { type AssignmentListPayload, type AssignmentStatus, assignmentStatusMeta, formatAssignmentTime } from '../model/types'
 
-type Filter = 'active' | 'draft' | 'finished' | 'all'
+type Filter = 'active' | 'upcoming' | 'draft' | 'finished' | 'all'
 
 
 function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { open: boolean; organizationId: string; onClose: () => void; onCreated: (assignment: { id: string }) => void }) {
@@ -85,16 +85,18 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const [creating, setCreating] = useState(false)
   const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20`, { sessionKey, isEmpty: () => false, dedupingInterval: 15000 })
   const assignments = resource.data?.items || []
-  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true)
+  const visible = canManage || filter !== 'active' ? assignments : assignments.filter(item => item.personalProgress?.isComplete !== true || (item.personalProgress?.activeCorrectionCount || 0) > 0)
   const counts = resource.data?.statusCounts || {}
-  const activeCount = (counts.SCHEDULED || 0) + (counts.OPEN || 0) + (counts.OVERDUE || 0)
-  const finishedCount = (counts.CLOSED || 0) + (counts.REVIEWING || 0) + (counts.RELEASED || 0) + (counts.ARCHIVED || 0) + (counts.CANCELLED || 0)
+  const activeCount = (counts.OPEN || 0) + (counts.OVERDUE || 0)
+  const upcomingCount = counts.SCHEDULED || 0
+  const finishedCount = (counts.CLOSED || 0) + (counts.REVIEWING || 0) + (counts.RELEASED || 0) + (counts.CANCELLED || 0)
   const allCount = Object.values(counts).reduce((sum, count) => sum + (count || 0), 0)
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
-    <PageHeader title="作业" description={canManage ? '创建、布置和批改学生作业。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
+    <PageHeader title="作业" description={canManage ? '创建、布置作业，查看完成情况并安排订正。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
     <div className={styles.listFilters}><Tabs label="作业状态" value={filter} onChange={value => { setFilter(value as Filter); setPage(1) }} items={[
       { value: 'active', label: '进行中', count: activeCount },
+      { value: 'upcoming', label: '即将开始', count: upcomingCount },
       { value: 'finished', label: '已结束', count: finishedCount },
       ...(canManage ? [{ value: 'draft' as const, label: '草稿', count: counts.DRAFT || 0 }] : []),
     ]} /><Select aria-label="作业范围" value={filter === 'all' ? 'all' : 'grouped'} onChange={event => { setFilter(event.target.value === 'all' ? 'all' : 'active'); setPage(1) }}><option value="grouped">按状态查看</option><option value="all">全部作业（{allCount}）</option></Select></div>
@@ -102,11 +104,14 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
       {() => visible.length ? <><div className={styles.list}>{visible.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]
         const progress = item.personalProgress
-        return <Link key={item.id} href={`${base}/${item.id}`} className={styles.card}>
-          <span className={styles.cardMain}><span className={styles.cardTitle}>{item.title}</span><span className={styles.cardMeta}><span><CalendarClock size={15} />{formatAssignmentTime(item.openAt)} 至 {formatAssignmentTime(item.closeAt)}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span> : null}</span></span>
-          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span>
-        </Link>
-      })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => setPage(value => value + 1)}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => { setFilter('finished'); setPage(1) }}>查看历史作业</Button>}</div>}
+        return <div key={item.id} className={styles.card}>
+          <Link href={`${base}/${item.id}`} className={styles.cardMain}>
+            <span className={styles.cardTitle}>{item.title}</span>
+            <span className={styles.cardMeta}><span><CalendarClock size={15} />{item.status === 'SCHEDULED' ? `开始 ${formatAssignmentTime(item.openAt)}` : `截止 ${formatAssignmentTime(item.dueAt)}`}{item.closeAt !== item.dueAt && ` · 补交至 ${formatAssignmentTime(item.closeAt)}`}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <><span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span>{(progress.activeCorrectionCount || 0) > 0 && <span><ListChecks size={15} />待订正 {progress.activeCorrectionCount} 项</span>}</> : null}</span>
+          </Link>
+          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge>{canManage && (item.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(item.status)) && <Link className={styles.cardAction} href={`${base}/${item.id}?edit=problems`}>编辑题目</Link>}<Link aria-label={`打开作业：${item.title}`} href={`${base}/${item.id}`}><ArrowRight size={17} /></Link></span>
+        </div>
+      })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => setPage(value => value + 1)}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : filter === 'upcoming' ? '当前没有即将开始的作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => { setFilter('finished'); setPage(1) }}>查看历史作业</Button>}</div>}
     </AsyncRegion>
     <CreateAssignmentDialog open={creating} organizationId={organizationId} onClose={() => setCreating(false)} onCreated={item => { setCreating(false); window.location.assign(`${base}/${item.id}`) }} />
   </PageFrame>

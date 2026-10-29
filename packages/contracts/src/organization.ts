@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint, PaginationQuerySchema } from './http'
+import { PersonalLearningFeedSchema } from './personal-profile'
 
 const NullableTextSchema = z.string().nullable()
 const NumericIdSchema = z.number().int().positive()
@@ -483,6 +484,10 @@ const OrganizationInboxSchema = z.object({
 })
 
 export const OrganizationContracts = {
+  learningTasks: defineApiEndpoint({
+    key: 'organization.learningTasks', method: 'GET', scope: 'organization',
+    query: z.object({}).strict(), data: PersonalLearningFeedSchema,
+  }),
   brandingUpload: defineApiEndpoint({
     key: 'organization.branding.upload', method: 'POST', scope: 'account',
     data: z.object({ id: NumericIdSchema, kind: z.enum(['avatar', 'logo', 'banner']), previewUrl: z.string() }),

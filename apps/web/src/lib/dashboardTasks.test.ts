@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareDashboardTasks, resolveLearningFeedAvailability, taskUrgency, type LearningTask } from './dashboardTasks'
+import { assignmentDashboardTask, compareDashboardTasks, contestDashboardTask, resolveLearningFeedAvailability, taskUrgency, trainingDashboardTask, type LearningTask } from './dashboardTasks'
 
 const base: LearningTask = { id: 'x', type: 'assignment', title: '任务', status: 'OPEN', href: '/', actionLabel: '继续', detail: '' }
 
@@ -21,6 +21,23 @@ describe('dashboard task priority', () => {
     const sooner = { ...base, id: 'sooner', dueAt: '2026-09-14T09:00:00Z' }
     expect(compareDashboardTasks(sooner, later, now)).toBeLessThan(0)
     expect(taskUrgency({ ...base, dueAt: '2026-09-12T07:00:00Z' }, now)).toBe(0)
+  })
+})
+
+describe('shared learning task projections', () => {
+  it('keeps assignment progress and deadline in the shared detail', () => {
+    const task = assignmentDashboardTask({
+      id: 42, title: '函数练习', status: 'OPEN', href: '/org/7/homeworks/42',
+      dueAt: '2026-09-13T07:00:00Z', problemCount: 5, completedRequired: 2, requiredCount: 4,
+    })
+    expect(task).toMatchObject({ id: '42', type: 'assignment', status: 'OPEN', actionLabel: '继续作业' })
+    expect(task.detail).toContain('已完成 2/4 道必做题')
+    expect(task.detail).toContain('截止')
+  })
+
+  it('uses one status-to-action mapping for training and contests', () => {
+    expect(trainingDashboardTask({ id: 't1', title: '阶段训练', status: 'PAUSED', href: '/training-sessions/t1', detail: '阶段 1' }).actionLabel).toBe('阶段已暂停')
+    expect(contestDashboardTask({ id: 9, title: '校内赛', status: 'ONGOING', href: '/contests/9', detail: '3 道题' }).actionLabel).toBe('进入比赛')
   })
 })
 

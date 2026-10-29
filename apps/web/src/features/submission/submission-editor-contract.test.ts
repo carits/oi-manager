@@ -11,6 +11,8 @@ describe('shared submission editor product contract', () => {
     expect(editor).toContain("import('@codemirror/view')")
     expect(editor).toContain('setFallback(true)')
     expect(editor).toContain('<Textarea')
+    expect(editor).toContain('正在保存到本机')
+    expect(editor).toContain('本机草稿保存失败')
   })
 
   it('isolates language drafts and clears them after a successful submission', () => {
@@ -48,10 +50,9 @@ describe('shared submission editor product contract', () => {
   })
 
   it('keeps Training Engine submission IO beside the shared editor and preserves iterative drafts after submission', () => {
-    expect(trainingEngine).toContain('<SubmissionCodeEditor')
-    expect(trainingEngine).toContain('<SubmissionIoFields')
-    expect(trainingEngine).toContain('inputFilename: io.inputFilename')
-    expect(trainingEngine).toContain('outputFilename: io.outputFilename')
+    expect(trainingEngine).toContain('<SubmissionCodeDialog')
+    expect(trainingEngine).toContain('draftKey=')
+    expect(trainingEngine).toContain('onLocalDraftRestore=')
     expect(trainingEngine).toContain('saveTrainingDraft')
     expect(trainingEngine).toContain('setCode')
     expect(trainingEngine).not.toContain('clearSubmissionDraft')

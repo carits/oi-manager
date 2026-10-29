@@ -65,7 +65,11 @@ function issueToken(res: Response, payload: SessionJwtPayload) {
 
 authRouter.post('/captcha', async (req, res) => {
   try {
-    const input = CaptchaRequestSchema.parse(req.body || {})
+    const parsed = CaptchaRequestSchema.safeParse(req.body || {})
+    if (!parsed.success) {
+      return res.status(422).json({ success: false, code: 'INVALID_CAPTCHA_REQUEST', message: '验证码请求参数无效' })
+    }
+    const input = parsed.data
     await enforceAuthRate('captcha-network', clientNetwork(req), 100, 10 * 60_000)
     const organizationId = input.slug ? (await registrationOrganization(input.slug)).id : null
     res.setHeader('Cache-Control', 'no-store')

@@ -31,6 +31,7 @@ import {
 
 import { getAssignmentProblemLanguages } from './assignment-language.service'
 import { getAssignmentSubmissionActivity } from './assignment-activity.service'
+import { listAssignmentSubmissions } from './assignment-submission-query.service'
 
 export const assignmentRouter = Router()
 
@@ -100,6 +101,18 @@ assignmentRouter.get('/assignments/:id/submission-activity', asyncHandler(async 
     res.setHeader('Cache-Control', 'private, no-store')
     return sendContractData(res, AssignmentContracts.submissionActivity,
       await getAssignmentSubmissionActivity(req.user!.userId, numericParam(req.params.id, '作业编号')))
+  } catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/submissions', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const query = parseContractQuery(AssignmentContracts.submissions, req.query)
+    return sendContractData(res, AssignmentContracts.submissions,
+      await listAssignmentSubmissions(
+        req.user!.userId,
+        numericParam(req.params.id, '作业编号'),
+        query as unknown as Record<string, string | undefined>,
+      ))
   } catch (error) { return sendError(error, res) }
 }))
 
@@ -199,7 +212,7 @@ assignmentRouter.post('/assignments/:id/score-adjustments/:adjustmentId/reverse'
   catch (error) { return sendError(error, res) }
 }))
 
-function lifecycle(action: 'close' | 'review' | 'release' | 'archive' | 'cancel') {
+function lifecycle(action: 'close' | 'review' | 'release' | 'cancel') {
   return asyncHandler(async (req: AuthRequest, res) => {
     try { return res.json({ success: true, data: await transitionAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), action, Number(req.body?.expectedRevision)) }) }
     catch (error) { return sendError(error, res) }
@@ -209,5 +222,4 @@ function lifecycle(action: 'close' | 'review' | 'release' | 'archive' | 'cancel'
 assignmentRouter.post('/assignments/:id/close', lifecycle('close'))
 assignmentRouter.post('/assignments/:id/review', lifecycle('review'))
 assignmentRouter.post('/assignments/:id/release', lifecycle('release'))
-assignmentRouter.post('/assignments/:id/archive', lifecycle('archive'))
 assignmentRouter.post('/assignments/:id/cancel', lifecycle('cancel'))

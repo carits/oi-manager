@@ -109,6 +109,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OrganizationCoachStudioProfile` | 教练工作室组织的公开资料与治理状态 |
 | `OrganizationInstitutionProfile` | 培训机构组织的教育与目录资料 |
 | `OrganizationLearnerCoachAssignment` | 学员与主教练/协作教练的当前及历史归属、版本与审计依据 |
+| `GuardianLink` | 经过确认的监护人与孩子关系、组织范围、状态和撤销审计 |
 | `Organization` | 以 Prisma schema 为准 |
 | `OrganizationContributionAttribution` | 以 Prisma schema 为准 |
 | `OrganizationMembership` | 以 Prisma schema 为准 |

@@ -188,4 +188,22 @@ Baekjoon | 28057 | 1 | AN
   })
 
 
+  it('offers a题单 picker without removing the explicit platform and problem-id path', () => {
+    const selector = read('./ui/ProblemReferenceSelector.tsx')
+    expect(selector).toContain('从题单选择')
+    expect(selector).toContain("listProblemLists({ tab: 'all'")
+    expect(selector).toContain('加入已选题目')
+    expect(selector).toContain('prepareProblemSelection')
+  })
+
+})
+
+
+describe('published assignment selection presentation', () => {
+  it('keeps ready rows focused on the problem instead of repeating a publish state', async () => {
+    const fs = await import('node:fs')
+    const source = fs.readFileSync(new URL('./ui/ProblemListEditor.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('activityProblemLabel(index)')
+    expect(source).not.toContain('✓ 已发布')
+  })
 })

@@ -33,8 +33,8 @@ export interface ClaimedSubmissionLifecycle {
   testSetFencingToken: number | null
   testSetGraphHash: string | null
   testSetManifestHash: string | null
-  judgeConfigHash: string | null
   testSetReaderId: number | null
+  judgeConfigHash: string | null
   judgeConfigSnapshot: string | null
   code: string
   language: string
@@ -274,8 +274,8 @@ export async function claimNextQueuedSubmission(judgeId: string, session?: Judge
       testSetFencingToken: submission.CurrentJudgeRun?.testSetFencingToken || submission.testSetFencingToken,
       testSetGraphHash: submission.CurrentJudgeRun?.testSetGraphHash || submission.testSetGraphHash,
       testSetManifestHash: submission.CurrentJudgeRun?.testSetManifestHash || submission.testSetManifestHash,
-        judgeConfigHash: submission.CurrentJudgeRun?.judgeConfigHash || submission.judgeConfigHash,
       testSetReaderId: submission.CurrentJudgeRun?.testSetReaderId || null,
+      judgeConfigHash: submission.CurrentJudgeRun?.judgeConfigHash || submission.judgeConfigHash || null,
       judgeConfigSnapshot: submission.CurrentJudgeRun?.judgeConfigSnapshot || submission.judgeConfigSnapshot || null,
       code: submission.code,
       language: submission.language,

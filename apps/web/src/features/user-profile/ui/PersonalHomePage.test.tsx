@@ -5,7 +5,7 @@ import type { PersonalProfileOverview } from '@oi-manager/contracts'
 import { ApiError } from '@/lib/apiClient'
 import { PersonalHomePage } from './PersonalHomePage'
 import { ProfileGrowth } from './ProfileGrowth'
-import { personalHomeHref, personalContestState, profileActivityDays, ratingTrackLabel } from '../model/personalHome'
+import { lastPracticeHref, personalHomeHref, personalContestState, profileActivityDays, ratingTrackLabel } from '../model/personalHome'
 
 const fixture = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, dashboard: {} as Record<string, unknown>, learning: {} as Record<string, unknown> }))
 vi.mock('next/link', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }))
@@ -17,9 +17,9 @@ function overview(): PersonalProfileOverview {
   return {
     user: { id: 319, username: 'learner', bio: '学习记录', avatar: null },
     viewer: { isSelf: true, visibility: 'public' },
-    ratings: [], practice: { submissionCount: 8, attemptedProblemCount: 3, passedProblemCount: 2, difficultyDistribution: [] },
+    ratings: [], practice: { submissionCount: 8, attemptedProblemCount: 3, passedProblemCount: 2, difficultyDistribution: [], knowledgeEvidence: [] },
     activity: [{ date: '2026-10-25', submissionCount: 2 }],
-    recentContests: [], recentSubmissions: [{ id: 18, platform: 'luogu', problemId: 'P1001', result: 'accepted', score: 100, submittedAt: '2026-10-25T04:00:00Z' }],
+    recentContests: [], recentSubmissions: [{ id: 18, problemResourceId: null, platform: 'luogu', problemId: 'P1001', result: 'accepted', score: 100, submittedAt: '2026-10-25T04:00:00Z' }],
     checkedAt: '2026-10-25T05:00:00Z',
   }
 }
@@ -63,11 +63,19 @@ describe('个人首页与个人档案统一', () => {
     expect(html).toContain('比赛安排')
     expect(html).toContain('团队邀请')
     expect(html).toContain('href="/personal/submissions/18"')
+    expect(html).toContain('继续上次练习')
+    expect(html).toContain('href="/personal/problems?platform=luogu&amp;keyword=P1001"')
     expect(html).toContain('洛谷')
     expect(html).toContain('Accepted')
     expect(html.indexOf('id="personal-submissions-heading"')).toBeLessThan(html.indexOf('id="personal-activity-heading"'))
     expect(html).not.toContain('当前名次')
     expect(html).not.toContain('value="undefined"')
+  })
+  it('最近练习入口优先恢复作业或训练上下文，缺少上下文才回题库', () => {
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', organizationId: 42, assignmentId: 7, assignmentProblemId: 19 })).toBe('/org/42/homeworks/7?problem=19')
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', organizationId: 42, trainingSessionId: 8, trainingSessionProblemId: 21 })).toBe('/org/42/training-sessions/8?problem=21&tab=problems')
+    expect(lastPracticeHref({ platform: 'luogu', problemId: 'P1001' })).toBe('/personal/problems?platform=luogu&keyword=P1001')
+    expect(lastPracticeHref({ platform: 'carits', problemId: '1001', problemResourceId: 77 })).toBe('/personal/problems/77')
   })
   it('首次加载保留标题和编辑操作，只在内容区等待', () => {
     fixture.profile = { isValidating: true, mutate: vi.fn() }

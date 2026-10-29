@@ -4,7 +4,30 @@ set -Eeuo pipefail
 umask 022
 ROOT_DIR="${OI_MANAGER_ROOT:-/data/oi-manager/governance}"
 RUNTIME_NODE_DIR="${OI_MANAGER_NODE_DIR:-/opt/oi-manager-ops/runtime/node-v24.21.0-linux-x64/bin}"
-export PATH="$RUNTIME_NODE_DIR:$PATH"
+# BOE uses the systemd service account and runtime tree; discover them when the
+# caller does not provide an override so the single production entry point is
+# sufficient on a fresh host.
+if [[ -z "${RUNTIME_USER:-}" ]]; then
+  RUNTIME_USER="$(systemctl show -p User --value oi-manager-web.service 2>/dev/null || true)"
+  RUNTIME_USER="${RUNTIME_USER:-ecs-user}"
+fi
+if [[ -z "${RUNTIME_GROUP:-}" ]]; then
+  RUNTIME_GROUP="$(id -gn "$RUNTIME_USER" 2>/dev/null || true)"
+  RUNTIME_GROUP="${RUNTIME_GROUP:-$RUNTIME_USER}"
+fi
+export RUNTIME_USER RUNTIME_GROUP
+if [[ -n "${OI_MANAGER_NODE_BIN:-}" ]]; then
+  [[ -x "$OI_MANAGER_NODE_BIN" ]] || { echo "配置的 Node 路径不可执行：$OI_MANAGER_NODE_BIN" >&2; exit 1; }
+else
+  if [[ -x "$RUNTIME_NODE_DIR/node" ]]; then
+    OI_MANAGER_NODE_BIN="$RUNTIME_NODE_DIR/node"
+  else
+    OI_MANAGER_NODE_BIN="$(command -v node || true)"
+  fi
+  [[ -n "$OI_MANAGER_NODE_BIN" && -x "$OI_MANAGER_NODE_BIN" ]] || { echo "找不到可执行的 Node" >&2; exit 1; }
+  export OI_MANAGER_NODE_BIN
+fi
+export PATH="$(dirname "$OI_MANAGER_NODE_BIN"):$PATH"
 export OI_MANAGER_ROOT="$ROOT_DIR"
 source "$ROOT_DIR/scripts/lib/deploy-common.sh"
 source "$ROOT_DIR/scripts/lib/deploy-prisma.sh"
@@ -44,6 +67,22 @@ if [[ "$DRY_RUN" != true ]]; then
   # 新候选工作树需要先安装依赖，再调用 Prisma CLI。
   pnpm install --frozen-lockfile --prefer-offline
 fi
+if [[ -z "${OI_MANAGER_SERVER_ENV:-}" ]]; then
+  if [[ -f /data/oi-manager/config/server.env ]]; then
+    OI_MANAGER_SERVER_ENV=/data/oi-manager/config/server.env
+  elif [[ -f /data/oi-manager-response-refactor/apps/server/.env ]]; then
+    OI_MANAGER_SERVER_ENV=/data/oi-manager-response-refactor/apps/server/.env
+  fi
+fi
+export OI_MANAGER_SERVER_ENV
+if [[ -z "${API_ACTIVE_UPSTREAM_FILE:-}" ]]; then
+  if [[ -f /data/oi-manager/config/api-active-upstream ]]; then
+    API_ACTIVE_UPSTREAM_FILE=/data/oi-manager/config/api-active-upstream
+  elif [[ -f /data/oi-manager-response-refactor/.run/api-active-upstream ]]; then
+    API_ACTIVE_UPSTREAM_FILE=/data/oi-manager-response-refactor/.run/api-active-upstream
+  fi
+fi
+export API_ACTIVE_UPSTREAM_FILE
 deploy_prisma_backup
 # 先构建再执行已验证的迁移，避免构建失败时旧服务面对已移除字段。
 deploy_build_artifacts
@@ -57,6 +96,17 @@ if [[ "$DRY_RUN" != true ]]; then
   done
   deploy_atomic_symlink "$ROOT_DIR/apps/web/.next-candidate" "$ROOT_DIR/apps/web/.next-current"
   node scripts/create-runtime-manifest.mjs web apps/web/node_modules/next/dist/bin/next "$RELEASE/apps/web/release-identity-web.json" apps/web/.next-current apps/web/next.config.js pnpm-lock.yaml
+  # Fail before changing any slot or systemd unit when this commit already has
+  # a different artifact manifest. This prevents a partial deployment where
+  # API/worker are switched but Web identity installation aborts later.
+  for component in api worker executor web; do
+    trusted="/etc/oi-manager/releases/$COMMIT/$component.json"
+    candidate="$RELEASE/apps/server/release-identity-$component.json"
+    [[ "$component" == web ]] && candidate="$RELEASE/apps/web/release-identity-web.json"
+    if [[ -f "$trusted" ]] && ! cmp -s "$trusted" "$candidate"; then
+      deploy_fail "该提交已有不同的 $component 制品清单；拒绝在切流后失败"
+    fi
+  done
 fi
 if [[ "$DRY_RUN" == true ]]; then
   deploy_cleanup_old_artifacts "$RELEASE"
@@ -99,6 +149,10 @@ systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 # does not report a healthy deployment as a failed API slot.
 systemctl reset-failed "oi-manager-server@$CURRENT.service" 2>/dev/null || true
 deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
+# Keep the drained blue/green slot's systemd pointer aligned too. It is not
+# restarted here, but cleanup must never remove a release still referenced by
+# its drop-in because a later restart would otherwise resurrect a dead path.
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CURRENT" "$RELEASE/apps/server/release-identity-api.json"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
 systemctl restart oi-manager-api-router.service

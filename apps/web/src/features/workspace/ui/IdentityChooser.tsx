@@ -12,6 +12,17 @@ import { getRoleHome } from '@/lib/roleAccess'
 import { isGlobalAdministrator } from '@/lib/capabilities'
 import styles from './IdentityChooser.module.css'
 
+function WorkspaceIcon({ workspace }: { workspace: WorkspaceSummary }) {
+  const [avatarFailed, setAvatarFailed] = useState(false)
+
+  if (workspace.type === 'organization' && workspace.avatarUrl && !avatarFailed) {
+    return <img className={styles.workspaceLogo} src={workspace.avatarUrl} alt="" onError={() => setAvatarFailed(true)} />
+  }
+  if (workspace.type === 'platform') return <ShieldCheck size={20} />
+  if (workspace.type === 'personal') return <UserRound size={20} />
+  return <Building2 size={20} />
+}
+
 export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; unavailableReason?: string }) {
   const isGlobalAdmin = isGlobalAdministrator(user.accountRole)
   const directory = useWorkspaceDirectory(String(user.userId), !isGlobalAdmin)
@@ -48,9 +59,8 @@ export function IdentityChooser({ user, unavailableReason }: { user: AuthUser; u
       {directory.error && <div className={styles.error} role="alert"><p>{directory.error.userMessage}</p><Button variant="secondary" onClick={() => void directory.retry()}>重新加载</Button></div>}
       {!workspaces && !directory.error && <p className={styles.loading} role="status">正在加载可进入的工作区…</p>}
       {workspaces && <div className={styles.list}>{workspaces.map(workspace => {
-        const Icon = workspace.type === 'platform' ? ShieldCheck : workspace.type === 'personal' ? UserRound : Building2
         return <Button variant="ghost" key={workspace.organizationId || workspace.type} type="button" className={styles.item} onClick={() => enter(workspace)} disabled={entering !== null}>
-          <span className={styles.icon}><Icon size={20} /></span>
+          <span className={styles.icon}><WorkspaceIcon workspace={workspace} /></span>
           <span><strong>{workspaceTitle(workspace)}</strong><small>{workspaceSubtitle(workspace, user.username)}</small></span><ChevronRight size={18} />
         </Button>
       })}</div>}

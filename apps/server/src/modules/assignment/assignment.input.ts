@@ -3,7 +3,7 @@ import { AssignmentDateTimeInputSchema } from '@oi-manager/contracts'
 
 export const PROBLEM_CATEGORIES = new Set(['REQUIRED', 'OPTIONAL', 'CHALLENGE'])
 export const COMPLETION_POLICIES = new Set(['AC', 'TARGET_SCORE', 'ATTEMPT', 'MANUAL'])
-export const ASSIGNMENT_STATUSES = new Set(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'ARCHIVED', 'CANCELLED'])
+export const ASSIGNMENT_STATUSES = new Set(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED'])
 
 const ROSTER_MODES = new Set(['SNAPSHOT', 'DYNAMIC'])
 const GRADING_POLICIES = new Set(['BEST_BEFORE_DUE', 'BEST', 'LATEST', 'FIRST_TARGET_MET', 'MANUAL'])

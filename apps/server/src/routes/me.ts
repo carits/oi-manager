@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { PersonalLearningContracts } from '@oi-manager/contracts'
+import { OrganizationContracts, PersonalLearningContracts } from '@oi-manager/contracts'
 import { parseContractQuery, sendContractData } from '../lib/api-contract'
 import { getMyLearningTasks } from '../modules/dashboard/application/learning-feed.service'
 import {
@@ -31,6 +31,11 @@ function actor(user: NonNullable<Express.Request['user']>): DashboardActor {
 meRouter.get('/learning-tasks', authenticate, requirePersonalContext, asyncHandler(async (req, res) => {
   parseContractQuery(PersonalLearningContracts.tasks, req.query)
   sendContractData(res, PersonalLearningContracts.tasks, await getMyLearningTasks(req.user!.userId))
+}))
+
+meRouter.get('/organization-learning-tasks', authenticate, requireOrganizationContext, asyncHandler(async (req, res) => {
+  parseContractQuery(OrganizationContracts.learningTasks, req.query)
+  sendContractData(res, OrganizationContracts.learningTasks, await getMyLearningTasks(req.user!.userId, req.user!.organizationId!))
 }))
 
 meRouter.get('/homeworks', authenticate, requireOrganizationContext, asyncHandler(async (req, res) => {

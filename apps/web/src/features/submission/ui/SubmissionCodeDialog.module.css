@@ -1,0 +1,58 @@
+.root {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.languageField {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 360px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.message {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.emptyEditor {
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.hint {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .actions,
+  .buttons {
+    width: 100%;
+  }
+
+  .buttons > button {
+    flex: 1;
+  }
+}

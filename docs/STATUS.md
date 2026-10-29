@@ -1,9 +1,24 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-28
+last_verified: 2026-10-29
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-10-29 三角色学习任务投影与家长中心收口
+
+- 学生个人待办与组织学生首页现在复用同一学习任务聚合服务；个人上下文返回全部授权组织，组织上下文通过 `/api/me/organization-learning-tasks` 只返回当前组织。必做题全部完成后普通作业从待办移除，有效订正仍独立保留。
+- 家长中心已提供孩子近况、学习周报、老师消息三个受限页签；监护关系、组织成员有效性、组织停用和撤销后的访问均由服务端重新校验，不返回代码、私信、同学名单或排名。
+- 隔离 PostgreSQL 学习任务回归 6/6、监护关系回归 5/5；Contracts、Server、Web 类型检查和生产构建通过。此前未提交的用户测试改动未纳入提交。
+- `28159dd6` 及其后主线修复 `8fd4993a` 已通过 `pnpm deploy:production --cleanup` 发布到 BOE。回执 `/var/lib/oi-manager-runtime/deployments/20261029225801.json`，发布目录 `/opt/oi-manager/releases/main-8fd4993a6cb6-20261029225801`，API 活动槽 3303，Web/API 运行提交一致，`/api/readiness` HTTP 200 且数据库 ready；备份 `/data/backups/oi-manager/automatic/oi_manager_20261029_225801.dump` 独立保留。
+- 本机/BOE 当前没有可用 Chromium/Firefox 可执行文件，因此本轮没有把真实浏览器三角色矩阵冒充为已通过；代码、隔离数据库和线上 readiness 已核验。Judge 严格生产准入仍按既有记录保持 blocked，不由本轮应用变更伪造关闭。
+
+## 2026-10-28 BOE 训练未提交名单分页发布
+
+- 训练进度矩阵的未提交学生名单现在使用已有分页契约，显示总人数、当前页码并提供上一页/下一页；加载失败支持原地重试，不再固定只展示前 50 人。
+- 提交 `d4cdd618695768657c76bd1bc6d71f9d10842069` 已通过 `pnpm deploy:production` 发布到 BOE。回执 `/var/lib/oi-manager-runtime/deployments/20261028085025.json`，发布目录 `/opt/oi-manager/releases/main-d4cdd6186957-20261028085025`，API 活动槽 3303，Web BUILD_ID `UIa3JJYOVfLRgnLbNl0jG`；Prisma 142 个迁移已是最新，客户端和全量构建成功。
+- 发布验收：API readiness HTTP 200 且 `status=ready`、运行身份提交号为 `d4cdd618`，登录页 HTTP 200；API Router、3302/3303、Web、Worker、Executor、Judge、Agent 均 active。旧代码产物已清理，仅保留当前发布和空暂存目录，数据库备份 `/data/backups/oi-manager/automatic/oi_manager_20261028_085026.dump` 独立保留。
+- Judge 严格准入仍未完成，审计继续为 blocked（legacy_local/observe，缺少 replicated 同步、SHA-256 校验和数据卷来源配置）。本次发布不改变该基础设施结论。
 
 ## 2026-10-28 BOE 任务进度与通知可靠性修复
 
@@ -502,6 +517,60 @@ PID、当前蓝绿槽或统计数量。
 - `pnpm docs:impact-check` 负责代码到唯一归属文档的影响检查；`pnpm docs:check` 继续检查归属覆盖、���权、路由、模型、API 与架构库存。
 - 架构迁移进度和债务数量以 [architecture-progress.json](architecture-progress.json) 的生成结果为准。
 
+
+### 2026-10-28 作业草稿请求归回 Feature API
+
+- 将作业草稿的基本信息、题目替换、学生名单保存和发布检查请求统一收口到 `features/assignment/api`，页面不再直接拼接业务接口；保存草稿行为和版本校验不变。
+- 作业定向契约测试 5/5、Web TypeScript、架构边界检查和 `docs:check` 通过。
+- main 提交 `e0b877f9ef97ff51a5d248a1459ad2cfda6b1501` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧产物已清理。
+- Judge 严格生产准入仍为 blocked（`legacy_local` / `observe`），本次不改变该状态。
+
+### 2026-10-28 作业教师完成情况默认视图发布
+
+- 教师打开作业“完成情况”时默认展示全部学生，不再只显示已提交学生；“已提交 / 未提交 / 全部”筛选、分页、批量操作和权限行为保持不变。
+- 作业定向契约测试 5/5、Web TypeScript 检查和差异检查通过。
+- main 提交 `a8ca6cedf3789a8135e38b3a087e1d327c28a803` 已通过 `pnpm deploy:production` 发布到 BOE；发布目录 `/opt/oi-manager/releases/main-a8ca6cedf378-20261028100852`，API readiness HTTP 200/ready，6 个核心服务 active，旧产物已按白名单清理。
+- Judge 严格生产准入仍未完成，当前基线仍为 `legacy_local`；本次仅涉及 Web 视图默认值，不改变评测数据策略。
+
+### 2026-10-28 题单批量编辑与排序发布
+
+- 题单编辑入口明确为“批量编辑题号”，文本替换前展示新增、保留和移除摘要；就绪题目支持上移、下移，移动端操作区保持可访问。
+- 题目选择定向测试 12/12、Web TypeScript 检查和差异检查通过。
+- main 提交 `3f1d9c04793ffae0ee60a6ee9fa395c3fd24c611` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧产物已清理。
+- Judge 严格生产准入仍未完成，legacy_local 基线保持不变。
+
+### 2026-10-28 提交编辑器本机草稿状态发布
+
+- 提交编辑器新增本机草稿状态提示：保存中、已保存和保存失败；浏览器存储不可用时保留编辑能力，并提示用户复制代码。
+- 修正训练课堂与共享提交编辑器静态契约，使其与当前 `SubmissionCodeDialog` 入口一致；定向 Web 契约测试 11/11 通过。
+- main 提交 `11c51a6a39b7719d31430b339f4e1506b4b2caac` 已通过 `pnpm deploy:production` 发布到 BOE；Web/API/Worker/Executor 运行身份与本次提交一致，`/api/readiness` HTTP 200/ready，登录页 HTTP 200。
+- 旧代码产物已按白名单清理，仅保留当前发布和 `.staging`；数据库备份保留在独立备份目录。
+- Judge 严格生产准入仍未完成，当前仍为 `legacy_local`，不将本次发布视为 Judge 数据复制准入完成。
+
+
+
+### 2026-10-28 个人主页继续练习入口发布
+
+- 个人主页“最近提交”增加“继续上次练习”入口，使用原平台与题号回到个人题库检索，不创建新的练习记录，也不改变题目权限。
+- 个人主页定向测试 12/12、Web TypeScript 检查和差异检查通过。
+- main 提交 `c5e006671ac93deec5f501ad7912335c76016caa` 已通过 `pnpm deploy:production` 发布到 BOE；`/api/readiness` HTTP 200/ready，6 个核心 systemd 服务 active。
+- 旧代码产物按白名单清理，仅保留当前发布和 `.staging`；数据库备份仍独立保留。
+
+
+### 2026-10-28 个人与组织学习任务投影统一
+
+- 个人主页与组织学生页现在复用同一组作业、训练、比赛任务投影函数，统一任务类型、状态动作、截止时间和作业必做题进度展示。
+- 组织学生页继续按本人 `personalProgress.isComplete` 排除已完成作业；未完成作业显示完成进度和截止时间，任务排序继续使用统一优先级。
+- 定向 Web 测试：共享任务投影 8/8、个人任务映射 3/3；Web TypeScript 检查和生产构建通过。
+- 待发布提交：当前变更需经 `pnpm deploy:production` 发布后，补充 BOE readiness、Web BUILD_ID 和服务状态回执。
+
+### 2026-10-28 作业草稿保存与发布检查收口
+
+- 作业草稿新增统一“保存草稿”入口；“保存并检查”会先按当前脏区域顺序保存基本信息、题目和学生名单，再执行服务端发布检查。
+- 多接口编排失败时明确提示部分草稿已保存，未保存输入继续保留；发布检查按时间、名单、题目和具体题目序号展示可执行提示，不透出内部诊断。
+- 作业定向契约测试 5/5、Web TypeScript 检查通过。
+- main 提交 `0d9b48c89e53291befd16a6dd2edfe8969867de2` 已通过 `pnpm deploy:production` 发布到 BOE；readiness HTTP 200/ready，核心服务 active，旧产物已清理。
+
 ## 最近发布
 
 - **2026-10-08 Dataset V2 同机拆分部署**：2026-10-08 已在 `47.99.222.76` 同机部署：主平台 PR #18 合并提交 `ab5076fe`，独立 Judge PR #1 合并提交 `1b55d1f`，运行版本 `1.1.0`、协议包 `2.0.0`、WS `2`；保持 `legacy_local`。 主应用 `/data/oi-manager-response-refactor`、Judge `/data/oi-manager-judge`。正式迁移及 96 槽/784 对象元数据登记完成，1218 条提交、1222 条 JudgeRun 校验值不变；没有重评、迁移测试文件或新建正式测试提交。Server 构建、23 项单测、6 项真实数据库集成，Judge 98 项测试/10 项运维、严格双安装路径、文档与架构检查通过。集群无告警、节点审计/监控及沙箱冒烟通过，HTTPS/API 健康；Web 保留 `GnDaBhC2KwWDYQQmzVhdc`。浏览器 E2E 未执行、GitHub Documentation 仍有缺 TypeScript 的基线问题；replicated 未启用，启用前须发布匹配契约的 Web 并验收。两处旧质量触发器风险保留，未宣称该流程或跨机全面验收。
@@ -527,3 +596,24 @@ PID、当前蓝绿槽或统计数量。
 
 已完成公共组织公告字段、三类组织资料 Contract、服务端判别资料返回、资料首页/编辑页类型化字段及共享入口文案。待发布批次仍需执行完整构建、静态门禁和三类组织浏览器验收。\n
 - 2026-10-25：题单与作业新增统一题目就绪检查、Stable 数据身份快照、题单作业预检和进度 CSV 导出；个人题单可保存待准备题目，组织教学场景严格拦截。
+
+### 2026-10-28 题单选题与个人学习进展收口（已发布）
+
+- 题目选择器新增“从题单选择”入口；读取用户有权限的题单后，仍通过现有题目身份解析、权限和评测数据就绪检查，不绕过业务校验。
+- 个人主页成长记录新增“学习进展”摘要，展示已通过题目、尝试题目和累计提交；明确不把提交次数推断为掌握程度。
+- 定向 Web 测试 25/25、Web TypeScript、架构进度/数据库基线和差异检查通过。
+- main 提交 `35ed0450e12bfba7974e7aa7f3f5e5111b4e93e8` 已通过 `pnpm deploy:production` 发布到 BOE，release `main-35ed0450e12b-20261028121928`；数据库无待迁移，Prisma Client 已重新生成，readiness HTTP 200/ready，API、Web、Worker、Executor、Judge、Agent 均 active，旧代码产物已按白名单清理。F14 统一任务投影、家长端最小入口及 Judge 严格生产准入仍未完成。
+
+## 2026-10-29 作业生命周期收口（已发布）
+
+- 移除作业归档操作与归档筛选；历史 ARCHIVED 记录在迁移时统一为“成绩已发布（RELEASED）”，不删除提交、成绩、事件或题目。
+- 作业题目清单在已结束/成绩发布后仍可维护；取消作业保持只读。
+- 9cb8ca4a 已通过自动部署入口发布到 BOE；迁移、Prisma 生成、构建、切换及健康验收通过，数据库中 ARCHIVED 作业数量为 0。
+
+## 2026-10-29 作业题目编辑与学生任务口径（已发布）
+
+- 作业工作区对 SCHEDULED、OPEN、OVERDUE、CLOSED、REVIEWING、RELEASED 允许校正题目清单；CANCELLED 保持只读。
+- 已发布作业题目编辑器接入统一题库/题单选择器，新增题目仍执行正式评测数据检查，历史提交与成绩不被改写。
+- 学生首页和作业列表分离“进行中”与“即将开始”，并按本人必做进度和有效订正过滤待办；教师入口明确显示布置人和编辑题目。
+- 通知中心区分首次加载、空数据、刷新失败和旧数据保留，避免网络失败误显示为空。
+- BOE 当前部署提交：`e422f73f`，release `main-e422f73f2554-20261029083745`；通过 `pnpm deploy:production --cleanup`，readiness HTTP 200/ready，API、Web、Worker、Executor active。

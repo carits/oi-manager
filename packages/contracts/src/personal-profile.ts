@@ -40,6 +40,10 @@ const PracticeSummarySchema = z.object({
     difficulty: z.string().min(1),
     problemCount: z.number().int().nonnegative(),
   })),
+  knowledgeEvidence: z.array(z.object({
+    name: z.string().min(1),
+    problemCount: z.number().int().nonnegative(),
+  })),
 })
 
 const ActivityDaySchema = z.object({
@@ -50,10 +54,16 @@ const ActivityDaySchema = z.object({
 const RecentSubmissionSchema = z.object({
   id: z.number().int().positive(),
   problemId: z.string().min(1),
+  problemResourceId: z.number().int().positive().nullable(),
   platform: z.string().min(1),
   result: z.string().nullable(),
   score: z.number().nullable(),
   submittedAt: DateTimeWireSchema,
+  organizationId: z.number().int().positive().nullable().optional(),
+  assignmentId: z.number().int().positive().nullable().optional(),
+  assignmentProblemId: z.number().int().positive().nullable().optional(),
+  trainingSessionId: z.number().int().positive().nullable().optional(),
+  trainingSessionProblemId: z.number().int().positive().nullable().optional(),
 })
 
 const RecentContestSchema = z.object({
@@ -121,6 +131,7 @@ export const PersonalLearningFeedSchema = z.object({
   items: z.array(PersonalLearningTaskSchema).max(100),
   hasMore: z.boolean(), checkedAt: DateTimeWireSchema,
 })
+export type PersonalLearningFeed = z.infer<typeof PersonalLearningFeedSchema>
 export const PersonalLearningContracts = {
   tasks: defineApiEndpoint({ key: 'identity.personalLearningTasks', method: 'GET',
     scope: 'account', query: z.object({}).strict(), data: PersonalLearningFeedSchema }),
