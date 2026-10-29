@@ -55,6 +55,23 @@ export const retryOjFetchJob = (jobId: string) =>
     {},
   )
 
+export const completeManualOjFetchJob = (
+  jobId: string,
+  input: {
+    title: string
+    content: string
+    language?: 'zh' | 'en' | null
+    timeLimit?: number
+    memoryLimit?: number
+    sourceUrl?: string
+  },
+) =>
+  apiClient.mutateContract(
+    OjFetcherContracts.completeManualStatement,
+    '/api/oj-fetcher/jobs/' + encodeURIComponent(jobId) + '/manual-statement',
+    input,
+  )
+
 export const deleteOjFetchJob = (jobId: string) =>
   apiClient.mutateContract(
     OjFetcherContracts.deleteJob,
