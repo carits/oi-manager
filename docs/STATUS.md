@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 UI/文档门禁与自动发布收口
+
+- 最新主线提交 `8cba7469` 修复作业题目目录的共享 Button 契约回归、提交结果原始值回退，并补齐作业提交列表接口文档。
+- UI 契约、中文边界、文档覆盖、架构检查、Web 生产构建和作业/训练定向回归均通过；BOE 已由 `pnpm deploy:production --cleanup` 发布并通过 readiness。
+- 真实 Chromium/Firefox 三角色五视口矩阵仍未在本环境执行；Judge 严格生产准入继续按既有记录保持未达标。
+
 ## 2026-10-30 学生、教师、家长流程方案对账
 
 - 当前 `main`（应用提交 `bc98de0f`）已对应实现方案 F01–F14 的代码交付：个人待办按本人要求过滤；作业列表显示进度、正常/补交截止和布置人；截止时间与迟交设置联动；保存草稿与发布检查按区域定位问题；提交后就地打开评测详情；教师完成情况默认可切换全体/未提交；题库/题单共享选题器支持批量编辑和无拖拽上下移；通知中心区分失败、空态和刷新并保护过期响应；训练未提交名单分页；本机草稿状态可见；个人主页提供学习进展；继续练习保留原作业/训练上下文；个人与组织首页复用学习任务投影。

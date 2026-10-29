@@ -1,9 +1,15 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-29
+last_verified: 2026-10-30
 source_of_truth: Git history, deployment records and release evidence
 ---
+
+## 2026-10-30 — UI/文档门禁收口与自动发布
+
+- 修复作业题目目录的原生按钮契约回归，统一使用共享 Button；提交结果统一走中文展示适配器，未知结果不再把内部值直接显示给用户。
+- 补齐 `GET /api/assignments/:id/submissions` API 文档；UI 契约、中文边界、文档覆盖、架构检查和 Web 生产构建通过。
+- `8cba7469` 已通过 `pnpm deploy:production --cleanup` 发布 BOE；真实浏览器矩阵和 Judge 严格准入仍单独标注为未完成。
 
 ## 2026-10-29 — 三角色学习任务与家长中心运行收口
 
