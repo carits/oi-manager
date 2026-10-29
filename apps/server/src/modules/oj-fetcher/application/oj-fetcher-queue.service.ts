@@ -74,7 +74,7 @@ export async function listPendingOjFetchPlatforms() {
 export async function failOjFetchJob(id: string, message: string) {
   await prisma.ojFetchJob.updateMany({
     where: { id, status: 'fetching' },
-    data: { status: 'failed', message, updatedAt: new Date() },
+    data: { status: 'waiting_user', message: '自动抓取失败，请上传题面：' + message, updatedAt: new Date() },
   })
 }
 
