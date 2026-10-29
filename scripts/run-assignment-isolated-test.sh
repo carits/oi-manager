@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # authoritative runtime connection. `.env.production` is a legacy local file
 # and may contain retired credentials; callers can still pass an explicit file.
 ENV_FILE="${1:-$ROOT_DIR/apps/server/.env}"
-TEST_SCHEMA="${ASSIGNMENT_TEST_SCHEMA:-assignment_test_$(date +%s)}"
+TEST_SCHEMA="${ASSIGNMENT_TEST_SCHEMA:-test_assignment_$(date +%s)}"
 BASE_SCHEMA="${ASSIGNMENT_BASE_SCHEMA:-}"
 TEST_SCOPE="${ASSIGNMENT_TEST_SCOPE:-assignment}"
 # Historical migrations intentionally preserve several retired bootstrap paths
