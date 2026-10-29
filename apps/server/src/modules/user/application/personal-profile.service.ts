@@ -115,6 +115,30 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
     difficultyCounts.set(difficulty, (difficultyCounts.get(difficulty) || 0) + 1)
   }
 
+  // Only approved public knowledge tags are used as evidence. This is a practice signal,
+  // never a mastery claim, and follows the same profile privacy gate as the other practice metrics.
+  const knowledgeEvidence = problemInternalIds.size
+    ? await prisma.problemTagAssignment.findMany({
+        where: {
+          problemId: { in: [...problemInternalIds] },
+          status: 'APPROVED',
+          solutionVersionId: null,
+          problemListEntryId: null,
+          trainingRoundId: null,
+          Tag: { dimension: 'K', status: 'ACTIVE', Taxonomy: { status: 'ACTIVE' } },
+        },
+        select: { problemId: true, Tag: { select: { name: true } } },
+      })
+    : []
+  const knowledgeByName = new Map<string, Set<number>>()
+  for (const assignment of knowledgeEvidence) {
+    const name = assignment.Tag.name.trim()
+    if (!name) continue
+    const problemsForTag = knowledgeByName.get(name) || new Set<number>()
+    problemsForTag.add(assignment.problemId)
+    knowledgeByName.set(name, problemsForTag)
+  }
+
   const ratings = await Promise.all(accounts.map(async account => {
     const history = await prisma.ratingChange.findMany({
       where: {
@@ -186,7 +210,11 @@ export async function getPersonalProfileOverview(actor: UserActor | null, rawUse
       difficultyDistribution: [...difficultyCounts.entries()]
         .map(([difficulty, problemCount]) => ({ difficulty, problemCount }))
         .sort((left, right) => right.problemCount - left.problemCount),
-    } : { submissionCount: 0, attemptedProblemCount: 0, passedProblemCount: 0, difficultyDistribution: [] },
+      knowledgeEvidence: [...knowledgeByName.entries()]
+        .map(([name, problemSet]) => ({ name, problemCount: problemSet.size }))
+        .sort((left, right) => right.problemCount - left.problemCount || left.name.localeCompare(right.name))
+        .slice(0, 8),
+    } : { submissionCount: 0, attemptedProblemCount: 0, passedProblemCount: 0, difficultyDistribution: [], knowledgeEvidence: [] },
     activity: visibleActivity ? [...activity.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .slice(-180)

@@ -40,6 +40,10 @@ const PracticeSummarySchema = z.object({
     difficulty: z.string().min(1),
     problemCount: z.number().int().nonnegative(),
   })),
+  knowledgeEvidence: z.array(z.object({
+    name: z.string().min(1),
+    problemCount: z.number().int().nonnegative(),
+  })),
 })
 
 const ActivityDaySchema = z.object({

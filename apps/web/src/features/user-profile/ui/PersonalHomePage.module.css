@@ -100,3 +100,9 @@
   .ratingMetrics dd { font-size: var(--text-xl); }
   .ratingHistoryRow { align-items: flex-start; gap: var(--space-2); }
 }
+
+.knowledgeList { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.knowledgeList li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+.knowledgeList li span { color: var(--text-primary); min-width: 0; overflow-wrap: anywhere; }
+.knowledgeList li strong { color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
+@media (max-width: 640px) { .knowledgeList li { align-items: flex-start; flex-direction: column; gap: var(--space-1); } }
