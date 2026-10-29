@@ -86,6 +86,7 @@ describe('singleton background service orchestration', () => {
     const stop = startOjFetchQueueScheduler(10)
     await new Promise(resolve => setTimeout(resolve, 35))
     expect(mocks.recoverStaleJobs.mock.calls.length).toBeGreaterThan(1)
+    expect(mocks.processOjFetchQueue).toHaveBeenCalledWith('qoj', 3)
 
     release()
     await stop()

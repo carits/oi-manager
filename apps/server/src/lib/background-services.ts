@@ -10,6 +10,15 @@ export interface BackgroundServicesHandle {
   stop(): Promise<void>
 }
 
+const DEFAULT_OJ_FETCH_CONCURRENCY = 3
+const MAX_OJ_FETCH_CONCURRENCY = 8
+
+function getOjFetchConcurrency() {
+  const configured = Number(process.env.OJ_FETCH_CONCURRENCY || DEFAULT_OJ_FETCH_CONCURRENCY)
+  if (!Number.isFinite(configured)) return DEFAULT_OJ_FETCH_CONCURRENCY
+  return Math.min(MAX_OJ_FETCH_CONCURRENCY, Math.max(1, Math.floor(configured)))
+}
+
 export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<void> {
   let stopped = false
   let tickRunning = false
@@ -26,7 +35,7 @@ export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<vo
       for (const platform of platforms) {
         if (runningPlatforms.has(platform)) continue
         let task!: Promise<void>
-        task = processOjFetchQueue(platform)
+        task = processOjFetchQueue(platform, getOjFetchConcurrency())
           .catch(error => logger.error('oj_fetch_queue_platform_failed', error, {
             action: 'oj_fetch', metadata: { platform },
           }))
