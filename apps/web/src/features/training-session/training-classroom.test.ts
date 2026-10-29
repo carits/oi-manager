@@ -83,6 +83,7 @@ describe('训练课堂教师工作区', () => {
     expect(matrix).not.toContain('本阶段 ${cell.stageSubmissionCount} 次')
     expect(matrix).not.toContain('stageSubmittedCount}/${ranking.total}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showPerformance={false}')
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showCounted={false}')
   })
 
   it('binds focus to a group or the current-stage group intersection', () => {

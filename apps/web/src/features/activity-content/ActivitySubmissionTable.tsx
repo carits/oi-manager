@@ -50,6 +50,7 @@ export function ActivitySubmissionTable({
   showScore = true,
   showPerformance = true,
   showCodeLength = false,
+  showCounted = true,
   onOpen,
   onOpenProblem,
   onOpenLanguage,
@@ -66,6 +67,8 @@ export function ActivitySubmissionTable({
   showScore?: boolean
   showPerformance?: boolean
   showCodeLength?: boolean
+  /** Whether to repeat the score-accounting label below the result badge. */
+  showCounted?: boolean
   onOpen: (id: string | number) => void
   onOpenProblem?: (id: string | number) => void
   onOpenLanguage?: (id: string | number) => void
@@ -116,7 +119,7 @@ export function ActivitySubmissionTable({
               <UserAvatar avatar={row.user.avatar} username={row.user.username} name={row.user.displayName} size="sm" decorative className={styles.submissionAvatar} />
               <span className={styles.userText}><strong title={row.user.displayName}>{row.user.displayName}</strong><small title={`@${row.user.username}`}>@{row.user.username}</small></span>
             </span>}</TableCell>}
-            <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
+            <TableCell><JudgeResultBadge result={row.result || row.resultLabel} label={row.resultLabel} variant={row.resultTone ? resultToneVariant[row.resultTone] : undefined} />{showCounted && row.counted && <small className={styles.counted}>计入当前成绩</small>}</TableCell>
             {showScore && <TableCell className={styles.numericCell}>{row.score ?? '-'}</TableCell>}
             {showPerformance && <><TableCell className={styles.numericCell}>{row.timeUsed == null ? '-' : `${row.timeUsed} ms`}</TableCell><TableCell className={styles.numericCell}>{row.memoryUsed == null ? '-' : `${(row.memoryUsed / 1024).toFixed(2)} MB`}</TableCell></>}
             {showCodeLength && <TableCell className={styles.numericCell}>{row.codeLength == null ? '-' : `${row.codeLength} B`}</TableCell>}
