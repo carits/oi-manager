@@ -45,6 +45,7 @@ describe('assignment productization contract', () => {
   })
 
   it('allows active assignments to edit problems while reusing the shared reader', () => {
+    const activeEditor = fs.readFileSync(new URL('./ui/ActiveAssignmentProblemEditor.tsx', import.meta.url), 'utf8')
     expect(workspace).toContain('AssignmentProblemCatalog')
     expect(workspace).toContain('ActiveAssignmentProblemEditor')
     expect(workspace).toContain('problemsEditable')
@@ -56,6 +57,8 @@ describe('assignment productization contract', () => {
     expect(workspace).toContain('只能添加已发布且具备正式评测数据的题目')
     expect(workspace).toContain('成绩已经公布；仍可修订题目清单')
     expect(workspace).toContain('String(problem.Problem.id) === reference.problem.id')
+    expect(activeEditor).toContain('ProblemListEditor')
+    expect(activeEditor).not.toContain('ProblemReferenceSelector')
   })
 
   it('submits the displayed correction target and narrows filtered matrix columns', () => {
