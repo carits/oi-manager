@@ -215,6 +215,13 @@ function ReferenceEditor({
 
   const loadProblemBank = async () => {
     if (disabled || bankLoading) return
+    const keyword = bankKeyword.trim()
+    if (!keyword) {
+      setBankProblems([])
+      setBankSelected([])
+      setBankError('请输入题号或标题后搜索。')
+      return
+    }
     setBankLoading(true)
     setBankError('')
     try {
@@ -223,7 +230,7 @@ function ReferenceEditor({
         status: 'published',
         page: 1,
         pageSize: 50,
-        keyword: bankKeyword.trim() || undefined,
+        keyword,
         platform: bankPlatform || undefined,
         difficulty: (bankDifficulty || undefined) as Parameters<typeof listProblems>[0]['difficulty'],
       })
@@ -240,7 +247,7 @@ function ReferenceEditor({
     setBankOpen(true)
     setBankSelected([])
     setBankError('')
-    void loadProblemBank()
+    setBankProblems([])
   }
 
   const addFromProblemBank = async () => {
@@ -476,16 +483,16 @@ function ReferenceEditor({
         <div className={styles.pickerEntries} aria-label="题单题目">{pickerEntries.length ? pickerEntries.map(entry => { const id = entry.id; const checked = pickerSelected.includes(id); return <label key={id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setPickerSelected(current => event.target.checked ? [...current, id] : current.filter(value => value !== id))} /><span><strong>{entry.Problem?.title || entry.Problem?.problemId || entry.problemId}</strong><small>{entry.Problem?.platform || '平台题目'} · {entry.Problem?.problemId || entry.problemId}{entry.alias ? ` · ${entry.alias}` : ''}</small></span></label> }) : <p className={styles.pickerState}>选择题单后显示题目。</p>}</div>
       </div>}
     </DetailDialog>
-    <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" description="按来源、平台、难度或题号筛选已发布题目；加入前仍会按当前业务场景重新检查。" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
+    <DetailDialog isOpen={bankOpen} onClose={() => { if (!bankLoading) setBankOpen(false) }} title="从题库选择" description="输入题号或标题后搜索已发布题目；加入前仍会按当前业务场景重新检查。" size="lg" footer={<><Button variant="secondary" onClick={() => setBankOpen(false)} disabled={bankLoading}>取消</Button><Button onClick={() => void addFromProblemBank()} loading={bankLoading} disabled={!bankSelected.length}>加入已选题目（{bankSelected.length}）</Button></>}>
       <div className={styles.bankFilters}>
         <label><span>题库来源</span><Select aria-label="题库来源" value={bankLibrary} onChange={event => { setBankLibrary(event.target.value as 'platform' | 'school'); setBankSelected([]) }}><option value="platform">平台题库</option><option value="school">校内题库</option></Select></label>
-        <label><span>关键词或题号</span><Input aria-label="题库关键词" value={bankKeyword} onChange={event => setBankKeyword(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void loadProblemBank() } }} placeholder="搜索题号或标题" /></label>
+        <label><span>关键词或题号</span><Input aria-label="题库关键词" value={bankKeyword} onChange={event => { setBankKeyword(event.target.value); setBankError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void loadProblemBank() } }} placeholder="输入题号或标题后搜索" /></label>
         <label><span>平台</span><Select aria-label="题库平台" value={bankPlatform} onChange={event => setBankPlatform(event.target.value)}><option value="">全部平台</option>{OJ_PLATFORMS_NO_ALL.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></label>
         <label><span>难度</span><Select aria-label="题库难度" value={bankDifficulty} onChange={event => setBankDifficulty(event.target.value)}><option value="">全部难度</option>{ProblemDifficultyLevels.map(item => <option key={item.code} value={item.code}>{formatProblemDifficulty(item.code)}</option>)}</Select></label>
-        <Button type="button" variant="secondary" onClick={() => void loadProblemBank()} disabled={bankLoading}>筛选</Button>
+        <Button type="button" variant="secondary" onClick={() => void loadProblemBank()} disabled={bankLoading || !bankKeyword.trim()}>搜索</Button>
       </div>
       {bankError && <p className={styles.error} role="alert">{bankError}</p>}
-      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>没有符合条件的已发布题目。</p>}
+      {bankLoading && !bankProblems.length ? <p className={styles.pickerState}>正在加载题库…</p> : bankProblems.length ? <div className={styles.bankResults} aria-label="题库题目">{bankProblems.map(problem => { const checked = bankSelected.includes(problem.id); return <label key={problem.id} className={styles.pickerEntry}><Input type="checkbox" checked={checked} onChange={event => setBankSelected(current => event.target.checked ? [...current, problem.id] : current.filter(id => id !== problem.id))} /><span><strong>{problem.title}</strong><small>{problem.platform} · {problem.problemId}{problem.difficulty ? ` · ${formatProblemDifficulty(problem.difficulty)}` : ''}</small></span></label> })}</div> : <p className={styles.pickerState}>{bankKeyword.trim() ? '没有符合条件的已发布题目。' : '输入题号或标题后搜索。'}</p>}
     </DetailDialog>
   </section>
 }
