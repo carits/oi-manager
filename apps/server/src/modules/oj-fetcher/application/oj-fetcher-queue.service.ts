@@ -52,6 +52,13 @@ export async function recoverStaleOjFetchJobs(maxAgeMs = 15 * 60_000) {
   return recovered.count
 }
 
+export async function touchOjFetchJob(id: string) {
+  await prisma.ojFetchJob.updateMany({
+    where: { id, status: 'fetching' },
+    data: { updatedAt: new Date() },
+  })
+}
+
 export async function listPendingOjFetchPlatforms() {
   const rows = await prisma.ojFetchJob.findMany({
     where: { status: 'pending' },
