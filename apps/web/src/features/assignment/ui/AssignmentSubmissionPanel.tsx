@@ -10,16 +10,10 @@ import { listAssignmentSubmissions } from '../api/assignmentApi'
 import type { AssignmentSubmissionList } from '@oi-manager/contracts'
 import type { AssignmentProblem } from '../model/types'
 import styles from './Assignment.module.css'
-
-const RESULT_LABELS: Record<string, string> = {
-  accepted: 'Accepted', wa: 'Wrong Answer', tle: 'Time Limit Exceeded', mle: 'Memory Limit Exceeded',
-  re: 'Runtime Error', ce: 'Compilation Error', pe: 'Presentation Error', ole: 'Output Limit Exceeded',
-  queued: 'Submitted', judging: 'Judging', pending_review: 'Judging', judge_failed: 'Judge Error',
-}
+import { judgeResultLabel } from '@/lib/judge-constants'
 
 function resultLabel(value?: string | null) {
-  if (!value) return 'Submitted'
-  return RESULT_LABELS[value.toLowerCase()] || value
+  return value ? judgeResultLabel(value) : '已提交'
 }
 
 function resultTone(value?: string | null): ActivitySubmissionRow['resultTone'] {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { activityProblemLabel } from '@/features/activity-content'
 import { getOjPlatformLabel } from '@/lib/oj-platforms'
+import { Button } from '@/components/ui/Button'
 import type { AssignmentProblem } from '../model/types'
 import styles from './Assignment.module.css'
 
@@ -21,7 +22,7 @@ export function AssignmentProblemCatalog({ problems, onOpen, renderAction, rende
       return <div className={styles.problemCard} key={problem.id}>
         <span className={styles.problemIdentity}>
           {onOpen
-            ? <button type="button" className={styles.problemLinkButton} onClick={open} title="打开题目"><strong>{activityProblemLabel(index)} - {title}</strong></button>
+            ? <Button variant="text" type="button" className={styles.problemLinkButton} onClick={open} title="打开题目"><strong>{activityProblemLabel(index)} - {title}</strong></Button>
             : <strong>{activityProblemLabel(index)} - {title}</strong>}
           <span>{getOjPlatformLabel(problem.Problem.platform)} {problem.Problem.problemId} · 目标 {problem.targetScore}/{problem.maxScore}</span>
           {renderMeta?.(problem, index)}
