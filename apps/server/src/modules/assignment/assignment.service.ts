@@ -86,8 +86,9 @@ function assignmentProblemSnapshotSettings(
 function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' | number = 'all') {
   const visibleRecipients = recipients === 'all' ? item.Recipients : recipients === 'none' ? [] : item.Recipients.filter(recipient => recipient.userId === recipients)
   const problemsEditable = ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(item.status)
+  const { archivedAt: _archivedAt, ...publicItem } = item
   return {
-    ...item,
+    ...publicItem,
     creator: assignmentCreatorIdentity(item.CreatorMembership),
     _count: undefined,
     Problems: item.Problems.map(({ judgeConfigSnapshot: _judgeConfigSnapshot, settings, ...problem }) => ({
