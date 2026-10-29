@@ -6,11 +6,14 @@ import { resolveOrganizationAuthorizationsForUser } from '../../authorization/ca
 const LIMIT = 100
 
 /** 仅聚合本人业务事实；跳转后仍由原作业或训练服务重新鉴权。 */
-export async function getMyLearningTasks(userId: number) {
+export async function getMyLearningTasks(userId: number, organizationId?: number) {
   const now = new Date()
   const authorizations = await resolveOrganizationAuthorizationsForUser(userId)
-  const organizationIds = authorizations.map(item => item.organizationId)
-  const membershipIds = authorizations.map(item => item.membershipId)
+  const scopedAuthorizations = organizationId === undefined
+    ? authorizations
+    : authorizations.filter(item => item.organizationId === organizationId)
+  const organizationIds = scopedAuthorizations.map(item => item.organizationId)
+  const membershipIds = scopedAuthorizations.map(item => item.membershipId)
   const recipientWhere: Prisma.AssignmentRecipientWhereInput = {
     userId, membershipId: { in: membershipIds }, status: { notIn: ['REMOVED', 'EXEMPT'] },
   }

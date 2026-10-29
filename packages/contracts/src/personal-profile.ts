@@ -131,6 +131,7 @@ export const PersonalLearningFeedSchema = z.object({
   items: z.array(PersonalLearningTaskSchema).max(100),
   hasMore: z.boolean(), checkedAt: DateTimeWireSchema,
 })
+export type PersonalLearningFeed = z.infer<typeof PersonalLearningFeedSchema>
 export const PersonalLearningContracts = {
   tasks: defineApiEndpoint({ key: 'identity.personalLearningTasks', method: 'GET',
     scope: 'account', query: z.object({}).strict(), data: PersonalLearningFeedSchema }),
