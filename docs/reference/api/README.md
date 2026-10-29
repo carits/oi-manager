@@ -5,6 +5,16 @@ last_verified: 2026-10-24
 source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/generate-architecture-inventory.mjs
 ---
 
+## 监护关系与受限家长概览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/guardian/links` | 当前账号的监护关系与状态 |
+| `GET` | `/api/guardian/organization-links` | 组织管理者查看组织内监护关系 |
+| `POST` | `/api/guardian/links` | 申请或创建监护关系 |
+| `PATCH` | `/api/guardian/links/:id` | 通过、拒绝或撤销监护关系 |
+| `GET` | `/api/guardian/links/:id/overview` | 受限孩子的学习概览，不返回代码、私信和敏感资料 |
+
 ## 组织学员管理接口
 
 | 方法 | 路径 | 说明 |

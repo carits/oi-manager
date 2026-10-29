@@ -54,6 +54,7 @@ export const routePatterns = [
   '/personal/contests/[id]',
   '/personal/contests/[id]/statements',
   '/personal/contributions',
+  '/personal/guardian',
   '/personal/data-market',
   '/personal/knowledge',
   '/personal/knowledge/[id]',

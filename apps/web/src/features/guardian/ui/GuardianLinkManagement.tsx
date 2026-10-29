@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { GuardianContracts, type GuardianManagerLink } from '@oi-manager/contracts'
-import { apiClient } from '@/lib/apiClient'
+import type { GuardianManagerLink } from '@oi-manager/contracts'
+import { decideGuardianLink, listOrganizationGuardianLinks } from '../api/guardianApi'
 import { Button } from '@/components/ui/Button'
 import { LoadError } from '@/components/ui/LoadError'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -17,7 +17,7 @@ export function GuardianLinkManagement({ organizationId }: { organizationId: str
   const load = async () => {
     setLoading(true); setError('')
     try {
-      const result = await apiClient.queryContract(GuardianContracts.managerLinks, `/api/guardian/organization-links?organizationId=${encodeURIComponent(organizationId)}`, { accountScoped: true })
+      const result = await listOrganizationGuardianLinks(organizationId)
       setItems(result.items)
     } catch (error) {
       setError(error instanceof Error ? error.message : '监护关系加载失败')
@@ -27,7 +27,7 @@ export function GuardianLinkManagement({ organizationId }: { organizationId: str
   useEffect(() => { void load() }, [organizationId])
   const decide = async (item: GuardianManagerLink, status: 'active' | 'revoked') => {
     setBusy(item.id)
-    const result = await apiClient.mutateContract(GuardianContracts.decide, `/api/guardian/links/${item.id}`, { status, expectedUpdatedAt: item.updatedAt, reason: status === 'revoked' ? '组织负责人撤销' : undefined }, { accountScoped: true })
+    const result = await decideGuardianLink(item.id, { status, expectedUpdatedAt: item.updatedAt, reason: status === 'revoked' ? '组织负责人撤销' : undefined })
     setBusy(null)
     if (!result.ok) { setError(result.error.userMessage); return }
     await load()

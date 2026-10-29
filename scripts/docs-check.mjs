@@ -259,6 +259,7 @@ const routerPrefixes = {
   trainingMaterialRouter: '/api',
   contestMaterialRouter: '/api',
   assignmentRouter: '/api',
+  guardianRouter: '/api/guardian',
   dataMarketRouter: '/api',
   blogRouter: '/api',
   ratingDomainRouter: '/api',

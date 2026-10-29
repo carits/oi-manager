@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 223 |
+| Prisma 模型 | 224 |
 | Prisma 枚举 | 82 |
 | Legacy route adapters | 19 |
-| Module route adapters | 61 |
+| Module route adapters | 62 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 576 |
+| Referenced environment keys | 578 |
 
 ## HTTP 适配器归属
 
@@ -66,6 +66,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/contest/contest.submissions.routes.ts`
 - `apps/server/src/modules/contribution/contribution.routes.ts`
 - `apps/server/src/modules/data-market/data-market.routes.ts`
+- `apps/server/src/modules/guardian/guardian.routes.ts`
 - `apps/server/src/modules/judge/transport/judge-dataset.routes.ts`
 - `apps/server/src/modules/notification/notification.routes.ts`
 - `apps/server/src/modules/organization-creation/organization-creation.routes.ts`
@@ -191,6 +192,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `File`
 - `FriendRequest`
 - `Friendship`
+- `GuardianLink`
 - `JudgeAttempt`
 - `JudgeNode`
 - `JudgeRun`
@@ -905,6 +907,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `RUNTIME_NODE_BIN`
 - `RUNTIME_NODE_DIR`
 - `RUNTIME_SERVER_ENV`
+- `RUNTIME_SERVICE_UID`
+- `RUNTIME_SERVICE_USER`
 - `RUNTIME_USER`
 - `RUN_DIR`
 - `SANDBOX_HOST`

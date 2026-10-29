@@ -2,30 +2,30 @@
 
 import { useMemo, useState } from 'react'
 import useSWR from 'swr'
-import { GuardianContracts, type GuardianChildOverview, type GuardianLink } from '@oi-manager/contracts'
+import type { GuardianChildOverview } from '@oi-manager/contracts'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import { Input } from '@/components/ui/FormControls'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
-import { apiClient } from '@/lib/apiClient'
+import { decideGuardianLink, getGuardianOverview, listGuardianLinks, requestGuardianLink } from '../api/guardianApi'
 import { toResourceState } from '@/lib/resource'
 import styles from './GuardianPage.module.css'
 
 const date = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
 export function GuardianPage() {
-  const links = useSWR('guardian-links', () => apiClient.queryContract(GuardianContracts.links, '/api/guardian/links', { accountScoped: true }), { revalidateOnFocus: false })
+  const links = useSWR('guardian-links', () => listGuardianLinks(), { revalidateOnFocus: false })
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const selected = useMemo(() => links.data?.items.find(item => item.id === selectedId) || links.data?.items.find(item => item.status === 'active') || null, [links.data, selectedId])
-  const overview = useSWR<GuardianChildOverview>(selected ? ['guardian-overview', selected.id] : null, () => apiClient.queryContract(GuardianContracts.overview, `/api/guardian/links/${selected!.id}/overview`, { accountScoped: true }), { revalidateOnFocus: false })
+  const overview = useSWR<GuardianChildOverview>(selected ? ['guardian-overview', selected.id] : null, () => getGuardianOverview(selected!.id), { revalidateOnFocus: false })
   const [organizationId, setOrganizationId] = useState('')
   const [learnerUsername, setLearnerUsername] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const revoke = async (id: number) => {
-    const result = await apiClient.mutateContract(GuardianContracts.decide, `/api/guardian/links/${id}`, { status: 'revoked', reason: '家长主动撤销' }, { accountScoped: true })
+    const result = await decideGuardianLink(id, { status: 'revoked', reason: '家长主动撤销' })
     if (!result.ok) { setMessage(result.error.userMessage); return }
     setMessage('监护关系已撤销。'); setSelectedId(null); void links.mutate()
   }
@@ -33,7 +33,7 @@ export function GuardianPage() {
     const organization = Number(organizationId)
     if (!Number.isSafeInteger(organization) || organization < 1 || !learnerUsername.trim()) { setMessage('请填写组织编号和学生用户名'); return }
     setSaving(true); setMessage('')
-    const result = await apiClient.mutateContract(GuardianContracts.request, '/api/guardian/links', { organizationId: organization, learnerUsername: learnerUsername.trim(), verificationMethod: 'guardian_request' }, { accountScoped: true })
+    const result = await requestGuardianLink({ organizationId: organization, learnerUsername: learnerUsername.trim(), verificationMethod: 'guardian_request' })
     setSaving(false)
     if (!result.ok) { setMessage(result.error.userMessage); return }
     setMessage('申请已提交，等待组织负责人确认。'); setOrganizationId(''); setLearnerUsername(''); void links.mutate()

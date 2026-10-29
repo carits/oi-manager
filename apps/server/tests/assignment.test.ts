@@ -741,4 +741,26 @@ describe('independent assignment domain', () => {
     expect(await prisma.assignmentCorrection.count({ where: { assignmentId } })).toBe(1)
   })
 
+  it('allows question-list maintenance after an assignment is archived', async () => {
+    const token = generateTokenFromUser(teacher.user)
+    const now = Date.now()
+    const created = await createAuthenticatedRequest(app, token).post('/api/assignments').send({
+      organizationId: String(organizationId), title: '归档后修订题目', openAt: new Date(now - 60_000), dueAt: new Date(now + 60_000), closeAt: new Date(now + 120_000),
+    })
+    const assignmentId = created.body.data.id
+    const first = await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/problems').send({ expectedRevision: 0, problems: [{ problemId: problem.id }] })
+    expect(first.status).toBe(200)
+    await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/roster').send({ expectedRevision: 1, userIds: [student.user.id] })
+    await createAuthenticatedRequest(app, token).post('/api/assignments/' + assignmentId + '/publish').send({ expectedRevision: 2 })
+    await prisma.assignment.update({ where: { id: assignmentId }, data: { status: 'ARCHIVED', archivedAt: new Date() } })
+    const secondProblem = await configuredProblem(teacher.user.id)
+    const edited = await createAuthenticatedRequest(app, token).put('/api/assignments/' + assignmentId + '/problems').send({
+      expectedRevision: 3,
+      problems: [{ problemId: secondProblem.id }],
+    })
+    expect(edited.status).toBe(200)
+    expect(edited.body.data.problemsEditable).toBe(true)
+    expect(edited.body.data.Problems.map((row: { problemId: number }) => row.problemId)).toEqual([secondProblem.id])
+  })
+
 })

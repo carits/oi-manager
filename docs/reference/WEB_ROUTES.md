@@ -73,6 +73,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/personal/contests/[id]` | 见页面权限布局 | 当前页面 |
 | `/personal/contests/[id]/statements` | 活动管理员 | 活动多题面矩阵管理 |
 | `/personal/contributions` | 见页面权限布局 | 当前页面 |
+| `/personal/guardian` | 已登录账号（已确认监护关系或可管理关系） | 家长/监护关系与受限孩子概览 |
 | `/personal/data-market` | 已登录账号 | 数据商品、质量证书、许可证购买与本人可管理授权 |
 | `/personal/problem-lists` | 见页面权限布局 | 当前页面 |
 | `/personal/problem-lists/[id]` | 见页面权限布局 | 当前页面 |
