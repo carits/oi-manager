@@ -40,12 +40,13 @@ async function renderImage(sourceUrl: string, kind: Kind, mode: 'crop' | 'contai
   return blob
 }
 
-export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveActionLabel }: {
+export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveActionLabel, uploadFile }: {
   kind: Kind
   file: File
   onClose: () => void
   onUploaded: (kind: Kind, id: number) => void
   saveActionLabel: string
+  uploadFile?: (file: File) => Promise<{ id: number }>
 }) {
   const [sourceUrl] = useState(() => URL.createObjectURL(file))
   const [mode, setMode] = useState<'crop' | 'contain'>(kind === 'avatar' ? 'crop' : 'contain')
@@ -101,8 +102,10 @@ export function OrganizationImageEditor({ kind, file, onClose, onUploaded, saveA
     if (!previewBlob) return
     setBusy(true); setError('')
     try {
-      const result = await uploadOrganizationBrandingDraft(kind,
-        new File([previewBlob], `organization-${kind}.webp`, { type: 'image/webp' }))
+      const outputFile = new File([previewBlob], `organization-${kind}.webp`, { type: 'image/webp' })
+      const result = uploadFile
+        ? await uploadFile(outputFile)
+        : await uploadOrganizationBrandingDraft(kind, outputFile)
       onUploaded(kind, result.id)
       onClose()
     } catch (cause) { setError(publicErrorMessage(cause, '图片上传失败，请重试')) }
