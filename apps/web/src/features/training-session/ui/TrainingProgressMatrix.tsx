@@ -129,15 +129,12 @@ export function TrainingProgressMatrix({
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
 
-  const currentRank = currentUserId === undefined
-    ? 0
-    : ranking.entries.find(entry => String(entry.user.id) === String(currentUserId))?.rank || 0
-
   return <>
     <ActivityRankPanel
       participantCount={ranking.total}
       problemCount={ranking.problems.length}
-      currentRank={currentRank}
+      title="训练进度"
+      showSummary={false}
       toolbar={<>
       <Input
         value={query}
@@ -155,7 +152,7 @@ export function TrainingProgressMatrix({
       </>}
     >
       <ActivityRankTable
-      caption={`${ranking.groupName}逐人逐题排名与进度`}
+      caption={`${ranking.groupName}逐人逐题训练进度`}
       summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
       problems={rankProblems}
       rows={rows}
@@ -199,7 +196,7 @@ export function TrainingProgressMatrix({
       isOpen={Boolean(selectedProblem)}
       onClose={() => setSelectedProblemId('')}
       title={selectedProblem ? selectedProblem.alias || selectedProblem.title : '题目统计'}
-      description={selectedProblem ? `本阶段已提交 ${selectedProblem.stageSubmittedCount} / ${ranking.total} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人 · 当前计分满分 ${selectedProblem.currentFullCount} 人` : undefined}
+      description={selectedProblem ? `本阶段提交 ${selectedProblem.stageSubmittedCount} / ${ranking.total} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人` : undefined}
       size="lg"
       footer={selectedProblem ? <Button onClick={() => {
         const problem = selectedProblem
