@@ -11,6 +11,7 @@ import {
 
 const MAX_REMOTE_ATTACHMENT_BYTES = 50 * 1024 * 1024
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024
+const REMOTE_FETCH_TIMEOUT_MS = 30_000
 
 export class OjRemoteAssetError extends Error {
   constructor(public readonly statusCode: number, message: string) { super(message) }
@@ -104,7 +105,11 @@ async function downloadRemote(url: string, headers: Record<string, string>, plat
     if (visited.has(current)) throw new OjRemoteAssetError(502, '远程下载发生循环重定向')
     visited.add(current)
     const parsed = await validateRemoteUrlAsync(current)
-    const response = await fetch(current, { headers: safeHeaders(headers, parsed, platform), redirect: 'manual' })
+    const response = await fetch(current, {
+      headers: safeHeaders(headers, parsed, platform),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS),
+    })
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location')
       if (!location || redirects === 5) throw new OjRemoteAssetError(502, '远程下载重定向失败')
