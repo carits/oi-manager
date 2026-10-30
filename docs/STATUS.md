@@ -5,6 +5,13 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练 UI 与文档最终发布
+
+- 主线提交 `8790eb3e` 包含训练运行条重复信息收口，以及作业资料、题解接口和 `AssignmentMaterial` 文档对齐。
+- `ui:state-check`、`ui:layout-audit --strict`（851 文件、184 条发现）、架构检查、文档检查和 API 鉴权审计通过；文档门禁当前覆盖 64 份活动文档、225 个 Prisma 模型与 705 个 HTTP 端点。
+- BOE 使用 `OI_MANAGER_DB_CONTAINER=oi-postgres bash scripts/deploy-production.sh --cleanup` 发布：`/opt/oi-manager/releases/main-8790eb3e4bc1-20261030234448`；`/api/readiness` HTTP 200/ready，数据库 ready，Web、Worker、Executor active，Web 登录页 HTTP 200。
+- 发布使用自动备份与 Prisma 迁移流程，146 个迁移无待应用；旧代码产物按清理策略处理，数据库备份独立保留。运行身份提交号与 `8790eb3e` 一致。
+
 ## 2026-10-30 训练运行条重复信息收口
 
 - 提交 `7626a4fa` 移除训练课堂运行条中重复的“全部分组 · 赛制”摘要；当前阶段和分组信息统一由当前查看范围与分组标签承载，避免同一上下文在页面顶部重复出现。
