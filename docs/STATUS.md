@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练学生称谓发布
+
+- 应用提交 `864cbed1` 将训练进度排名的参与者列和搜索无障碍名称改为“学生”；比赛页面继续使用“参赛者”，训练与比赛语义不再混用。
+- 训练课堂定向回归 6/6、Web TypeScript 检查和生产构建通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-864cbed1c922-20261030134731`；API readiness HTTP 200/ready，数据库 ready，Web、Worker、Executor active。
+
 ## 2026-10-30 训练排名称谓与精简 UI 发布
 
 - 应用提交 `e3ab35f2` 让共享排名表支持参与者称谓；训练进度明确显示“学生”，比赛页面继续显示“参赛者”，避免训练页面沿用比赛术语。
