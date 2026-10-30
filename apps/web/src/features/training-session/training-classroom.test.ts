@@ -33,6 +33,7 @@ describe('训练课堂教师工作区', () => {
     expect(workspace).toContain('setRankingSubmissionContext({')
     expect(workspace).toContain('rankingSubmissionContext?.scopeKey === submissionScopeKey')
     expect(workspace).toContain('initialHistoryScope="through-stage"')
+    expect(workspace).toContain('lockContext')
     expect(workspace).toContain('setRankingSubmissionContext(null)\n          setSubmissionDetailId(id)')
     expect(workspace).toContain('onClick={() => setSubmissionDetailId(visibleRecentSubmission.id)}')
     expect(workspace).toContain('<SubmissionDetailModal')
@@ -91,6 +92,11 @@ describe('训练课堂教师工作区', () => {
     expect(matrix).not.toContain('当前计分满分')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showPerformance={false}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showCounted={false}')
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('lockContext?: boolean')
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("!lockContext && <label>学生")
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("!lockContext && <label>历史范围")
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showProblem={!lockContext}')
+    expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showScore={Boolean(data?.capabilities.canViewScore) && !lockContext}')
   })
 
   it('binds focus to a group or the current-stage group intersection', () => {

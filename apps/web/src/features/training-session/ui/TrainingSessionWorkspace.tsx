@@ -1118,6 +1118,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         initialProblemId={activeRankingSubmission.problemId}
         initialUserId={activeRankingSubmission.userId}
         initialHistoryScope="through-stage"
+        lockContext
         onOpen={id => {
           setRankingSubmissionContext(null)
           setSubmissionDetailId(id)
