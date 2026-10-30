@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 224 |
+| Prisma 模型 | 225 |
 | Prisma 枚举 | 82 |
 | Legacy route adapters | 19 |
 | Module route adapters | 62 |
@@ -121,6 +121,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `AssignmentEvent`
 - `AssignmentFeedback`
 - `AssignmentGradeSnapshot`
+- `AssignmentMaterial`
 - `AssignmentProblem`
 - `AssignmentProblemProgress`
 - `AssignmentRecipient`
