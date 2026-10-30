@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练运行条重复信息收口
+
+- 提交 `7626a4fa` 移除训练课堂运行条中重复的“全部分组 · 赛制”摘要；当前阶段和分组信息统一由当前查看范围与分组标签承载，避免同一上下文在页面顶部重复出现。
+- 训练课堂定向回归 6/6、Web 生产构建和 TypeScript 检查通过；BOE 已由 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-7626a4fa15f3-20261030225932`。
+- 发布后 `/api/readiness` HTTP 200/ready，数据库 ready，Web、Worker、Executor active；运行身份提交号与 `7626a4fa` 一致，Prisma 146 个迁移无待应用。
+
 ## 2026-10-30 训练进度状态色修复
 
 - 提交 `95c02474` 修复训练进度矩阵中部分/失败状态的无效 CSS 颜色表达式，统一使用 `warning-light` 与 `error-light` 语义 Token，避免状态背景退回默认样式。
