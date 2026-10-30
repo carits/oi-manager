@@ -794,8 +794,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="老师开始阶段后，这里会显示你的分组、题目和提交入口。无需重复加入训练。">{null}</Section> : <>
     <Section>
       <div className={classroomStyles.scopeBar}>
-        <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'} / {displayedGroup?.format || '暂无赛制'}</strong>
-        {displayedStage && <span>{stageStatusText[displayedStage.lifecycle]}{historicalReadOnly ? ' · 历史内容只读' : ''}</span>}
+        <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'}</strong>
+        {displayedGroup?.format && <span>{displayedGroup.format}{historicalReadOnly ? ' · 只读' : ''}</span>}
       </div>
       {visibleStages.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="训练阶段">
         {visibleStages.map(stage => <Button
@@ -805,6 +805,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           size="sm"
           role="tab"
           aria-selected={stage.id === displayedStage?.id}
+          title={stageStatusText[stage.lifecycle]}
           onClick={() => {
             const nextGroupId = stage.Groups[0]?.id || ''
             const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
@@ -818,7 +819,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             setSubmissionDetailId(null)
             navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
           }}
-        >{stage.name} · {stageStatusText[stage.lifecycle]}</Button>)}
+        >{stage.name}</Button>)}
       </div>}
       {displayedStage && displayedStage.Groups.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="查看分组">
         {displayedStage.Groups.map(group => <Button
@@ -828,6 +829,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           size="sm"
           role="tab"
           aria-selected={group.id === displayedGroup?.id}
+          title={group.format}
           onClick={() => {
             const nextProblemId = stageProblems(displayedStage, group.id)[0]?.id || ''
             viewGroupIdRef.current = group.id
@@ -838,7 +840,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             setSubmissionDetailId(null)
             navigateActivity({ stage: displayedStage.id, group: group.id, problem: nextProblemId })
           }}
-        >{group.name} · {group.format}</Button>)}
+        >{group.name}</Button>)}
       </div>}
     </Section>
 

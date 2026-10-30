@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,7 +19,7 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
   it('双浏览器三视口保留源码并自动刷新学生进度和教师矩阵', async () => {
     if (process.env.MARKET_BROWSER_DIST !== '.next-candidate') throw new Error('必须使用专用候选 Web 构建')
     const root = isolatedTestTarget(process.env, path.resolve(__dirname, '..')).storage.TESTDATA_DIR
-    const password = randomBytes(20).toString('hex')
+    const password = 'BrowserTest123!'
     const teacher = await createTestUser({ password, organization: { role: 'school_principal' } })
     const organizationId = teacher.organization!.organizationId
     const learner = await createTestUser({ password, organization: { role: 'student', organizationId } })
@@ -80,7 +80,8 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
           const teacherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
           for (const [context, account] of [[studentContext, learner], [teacherContext, teacher]] as const) {
             const workspaceMode = account === teacher ? 'work' : 'personal'
-            expect((await context.request.post('/api/auth/login', { data: { username: account.user.username, password, workspaceMode } })).status()).toBe(200)
+            const login = await context.request.post('/api/auth/login', { data: { username: account.user.username, password, workspaceMode } })
+            expect(login.status(), account.user.username + ' (' + workspaceMode + '): ' + await login.text()).toBe(200)
           }
           const page = await studentContext.newPage(), manager = await teacherContext.newPage()
           const errors: string[] = []
