@@ -87,6 +87,7 @@ describe('训练课堂教师工作区', () => {
     expect(matrix).toContain('title="训练进度"')
     expect(matrix).toContain('showSummary={false}')
     expect(matrix).toContain('participantLabel="学生"')
+    expect(matrix).toContain('aria-label="搜索学生"')
     expect(matrix).not.toContain('当前计分满分')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showPerformance={false}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showCounted={false}')

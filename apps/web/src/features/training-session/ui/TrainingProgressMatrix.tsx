@@ -145,7 +145,7 @@ export function TrainingProgressMatrix({
           onSearch(value)
         }}
         placeholder="搜索姓名或用户名"
-        aria-label="搜索参赛者"
+        aria-label="搜索学生"
       />
       <span>{ranking.matchedCount} 人 · 第 {ranking.page} / {Math.max(1, ranking.pageCount)} 页</span>
       <Button variant="secondary" disabled={ranking.page <= 1} onClick={() => onPageChange(ranking.page - 1)}>上一页</Button>
