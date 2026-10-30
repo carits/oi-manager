@@ -3,7 +3,7 @@
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Clock3, Edit3, Focus, Layers3, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
+import { Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -778,7 +778,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
 
     {currentStage && <Section className={styles.runtimeStrip}>
       <div><Clock3 size={18} /><span>正在运行</span><strong>{currentStage.name}</strong><RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.runningSince} limit={currentStage.timeLimitSeconds} /></div>
-      <div><Layers3 size={18} /><span>{currentStage.Groups.map(group => group.name + ' · ' + group.format).join(' / ')}</span></div>
     </Section>}
 
     {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方分组标签统一控制题目和排名的查看范围。" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>

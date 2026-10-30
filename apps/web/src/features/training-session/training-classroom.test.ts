@@ -54,6 +54,7 @@ describe('训练课堂教师工作区', () => {
     expect(workspace).toContain('materialsLabel="训练资料"')
     expect(workspace).not.toContain('{stage.name} · {stageStatusText[stage.lifecycle]}')
     expect(workspace).not.toContain('{group.name} · {group.format}')
+    expect(workspace).not.toContain("currentStage.Groups.map(group => group.name + ' · ' + group.format)")
     expect(workspace).toContain('<ActivityMaterialsPanel kind="training"')
     expect(tabs).toContain("{ value: 'ranking', label: '排名' }")
     expect(workspace).toContain('<TrainingProblemList')
