@@ -39,7 +39,7 @@ interface LuoguProblemData {
     memory?: number[]
   }
   difficulty?: number
-  attachments?: Array<{ filename: string; downloadLink: string }>
+  attachments?: Array<{ filename?: string; downloadLink?: string }>
 }
 
 /**
@@ -346,12 +346,16 @@ export class LuoguAdapter implements OjAdapter {
     const difficulty = data.difficulty === undefined || data.difficulty === null ? undefined : String(data.difficulty)
 
     // 处理附件
-    const attachments = data.attachments?.map(att => ({
-      filename: att.filename,
-      downloadLink: att.downloadLink.startsWith('http')
-        ? att.downloadLink
-        : `https://www.luogu.com.cn${att.downloadLink}`
-    }))
+    const attachments = data.attachments?.flatMap(att => {
+      const rawLink = typeof att?.downloadLink === 'string' ? att.downloadLink.trim() : ''
+      if (!rawLink) return []
+      return [{
+        filename: typeof att?.filename === 'string' && att.filename.trim() ? att.filename : '附件',
+        downloadLink: rawLink.startsWith('http')
+          ? rawLink
+          : `https://www.luogu.com.cn${rawLink}`,
+      }]
+    })
 
     // 构建多语言 statements 数组
     const statements: import('./types').OjStatement[] = []
@@ -487,10 +491,13 @@ export class LuoguAdapter implements OjAdapter {
       parts.push(`## ${headers.attachments}`)
       parts.push('')
       data.attachments.forEach((attachment) => {
-        const url = attachment.downloadLink.startsWith('http')
-          ? attachment.downloadLink
-          : `https://www.luogu.com.cn${attachment.downloadLink}`
-        parts.push(`- [${attachment.filename}](${url})`)
+        const rawLink = typeof attachment?.downloadLink === 'string' ? attachment.downloadLink.trim() : ''
+        if (!rawLink) return
+        const url = rawLink.startsWith('http')
+          ? rawLink
+          : `https://www.luogu.com.cn${rawLink}`
+        const filename = typeof attachment?.filename === 'string' && attachment.filename.trim() ? attachment.filename : '附件'
+        parts.push(`- [${filename}](${url})`)
       })
       parts.push('')
     }
