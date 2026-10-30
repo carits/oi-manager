@@ -29,7 +29,7 @@ export function ActivityMaterialsPanel(props: Props) {
 
 function MaterialsPanel({ kind, id, refreshKey }: Props) {
   const scope = { kind, id }
-  const label = kind === 'contest' ? '比赛资料' : '训练资料'
+  const label = kind === 'contest' ? '比赛资料' : kind === 'training' ? '训练资料' : '作业资料'
   const [data, setData] = useState<ActivityMaterialList>()
   const [loadError, setLoadError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -137,7 +137,7 @@ function MaterialsPanel({ kind, id, refreshKey }: Props) {
 
   if (loadError) return <LoadError compact message={loadError} onRetry={() => setRevision(value => value + 1)} />
   if (!data) return <SkeletonRegion rows={4} label={`${label}正在加载`} />
-  if (!data.available) return <p className={styles.state}>{kind === 'contest' ? '比赛开始后可查看资料' : '训练开始后可查看资料'}</p>
+  if (!data.available) return <p className={styles.state}>{kind === 'contest' ? '比赛开始后可查看资料' : kind === 'training' ? '训练开始后可查看资料' : '作业开放后可查看资料'}</p>
   const items = [...data.items].sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) || b.id - a.id)
   return <section className={styles.panel} aria-label={label}>
     {data.canManage && <div className={styles.toolbar}>

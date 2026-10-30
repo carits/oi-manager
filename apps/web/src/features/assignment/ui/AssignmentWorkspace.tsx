@@ -16,7 +16,7 @@ import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
-import { activityProblemLabel } from '@/features/activity-content'
+import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { assignmentProgressLabel, assignmentProgressNotes } from '../model/progressPresentation'
 import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
@@ -37,7 +37,6 @@ import { replaceAssignmentProblems, replaceAssignmentRoster, setAssignmentManual
 import { AssignmentRemediationActions } from './AssignmentRemediationActions'
 import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
 import { ActiveAssignmentProblemEditor } from './ActiveAssignmentProblemEditor'
-import { AssignmentProblemReader } from './AssignmentProblemReader'
 import { AssignmentProblemWorkspace } from './AssignmentProblemWorkspace'
 import { AssignmentSubmissionPanel } from './AssignmentSubmissionPanel'
 import type {
@@ -437,7 +436,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const pathname = usePathname()
   const requestedTab = searchParams.get('tab')
   const requestedProblem = searchParams.get('problem')
-  const tabs = ['problemList', 'problems', 'submissions'] as const
+  const tabs = ['problemList', 'problems', 'submissions', 'solutions', 'attachments'] as const
   type StudentTab = typeof tabs[number]
   const activeTab: StudentTab = tabs.includes(requestedTab as StudentTab) ? requestedTab as StudentTab : 'problemList'
   const selectedProblem = assignment.Problems.find(item => String(item.id) === requestedProblem) || assignment.Problems[0] || null
@@ -446,6 +445,10 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
   const [submissionDetailId, setSubmissionDetailId] = useState<number | null>(null)
+  const solutionsResource = useResource<{ visible: boolean; solutions: ActivitySolution[] }>(
+    activeTab === 'solutions' ? `/api/assignments/${assignment.id}/solutions` : null,
+    { sessionKey, isEmpty: () => false },
+  )
   const choices = useAssignmentLanguages(String(assignment.id), selectedForSubmit ? String(selectedForSubmit.id) : null, sessionKey)
   const availableLanguages = choices.data?.languages || []
   useEffect(() => {
@@ -485,7 +488,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
   const exemptRequiredCount = requiredProblems.filter(item => progressByProblem.get(String(item.id))?.learningStatus === 'EXEMPT').length
   const nextProblem = problemById.get(String(pendingCorrections[0]?.assignmentProblemId || '')) || incompleteRequired[0]
   const selectedCanSubmit = selectedForSubmit ? canSubmitProblem(selectedForSubmit.id) : false
-  const navigate = (tab: StudentTab, problemId?: number | string) => {
+  const navigate = (tab: ActivityContentTab, problemId?: number | string) => {
     const next = new URLSearchParams(searchParams.toString())
     next.set('tab', tab)
     if (problemId == null) next.delete('problem')
@@ -503,11 +506,14 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     </Section>}
     {latestGrade && <Section title="已发布成绩" description={`发布于 ${formatAssignmentTime(latestGrade.createdAt)}`}><div className={styles.gradeSummary}><strong>{latestGrade.totalScore}</strong><span>/ {latestGrade.maxScore} 分</span></div></Section>}
     <div className={styles.assignmentActivityTabs}>
-      <Tabs label="作业内容" value={activeTab} onChange={value => navigate(value as StudentTab)} items={[
-        { value: 'problemList', label: '题目列表' },
-        { value: 'problems', label: '题目' },
-        { value: 'submissions', label: '提交记录' },
-      ]} />
+      <ActivityContentTabs
+        label="作业内容"
+        value={activeTab}
+        onChange={value => navigate(value as StudentTab)}
+        rankingVisible={false}
+        problemListVisible
+        materialsLabel="作业资料"
+      />
     </div>
     {activeTab === 'problemList' && <Section title="题目列表" description="点击题目标题进入题面；题面、提交和进度都在同一作业工作台中。">
       <AssignmentProblemCatalog
@@ -536,6 +542,19 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       problems={assignment.Problems}
       onOpen={id => setSubmissionDetailId(id)}
       onOpenProblem={id => navigate('problems', id)}
+    />}
+    {activeTab === 'solutions' && <AsyncRegion state={solutionsResource.state} onRetry={solutionsResource.retry}>
+      {(data) => <ActivitySolutionPanel
+        solutions={data.solutions}
+        unavailableMessage={!data.visible ? '题解暂未开放' : undefined}
+        emptyMessage="暂无题解"
+      />}
+    </AsyncRegion>}
+    {activeTab === 'attachments' && <ActivityMaterialsPanel
+      kind="assignment"
+      id={assignment.id}
+      scopeKey={`${sessionKey}:assignment:${assignment.id}`}
+      refreshKey={String(assignment.statusRevision)}
     />}
     {(workspace.corrections.length > 0 || workspace.feedback.length > 0) && <Section title="订正与教师反馈" description="只显示与你本人有关的批改事实。"><div className={styles.reviewFeed}>
       {workspace.corrections.map(item => <div className={styles.reviewItem} key={item.id}><strong>订正 · {problemById.get(String(item.assignmentProblemId))?.Problem.problemId || '题目'}</strong><span>{correctionLabel[item.status] || '订正状态待确认'}{item.requiredScore !== null && item.requiredScore !== undefined ? ` · 要求达到 ${item.requiredScore} 分` : ''}{item.dueAt ? ` · 截止 ${formatAssignmentTime(item.dueAt)}` : ''}</span>{item.reason && <p>{item.reason}</p>}</div>)}
@@ -580,13 +599,18 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
   const [reviewing, setReviewing] = useState<ProgressRecipient | null>(null)
   const [reviewingCell, setReviewingCell] = useState<ProgressItem | null>(null)
   const [reviewKind, setReviewKind] = useState<'feedback' | 'correction' | 'adjustment'>('feedback')
-  const [view, setView] = useState<'progress' | 'problemList' | 'problems' | 'submissions'>(initialEditProblems ? 'problemList' : 'progress')
+  type ManagerView = 'progress' | ActivityContentTab
+  const [view, setView] = useState<ManagerView>(initialEditProblems ? 'problemList' : 'progress')
   const [participation, setParticipation] = useState<'submitted' | 'unsubmitted' | 'all'>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [reviewEditorOpen, setReviewEditorOpen] = useState(false)
   const [submissionId, setSubmissionId] = useState<number | null>(null)
   const [problemPreview, setProblemPreview] = useState<AssignmentProblem | null>(null)
   const [problemEditorOpen, setProblemEditorOpen] = useState(initialEditProblems)
+  const solutionsResource = useResource<{ visible: boolean; solutions: ActivitySolution[] }>(
+    view === 'solutions' ? `/api/assignments/${assignment.id}/solutions` : null,
+    { sessionKey, isEmpty: () => false },
+  )
   useEffect(() => {
     if (initialEditProblems) {
       setView('problemList')
@@ -667,12 +691,15 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
     : assignment.Problems
   return <div className={styles.stack}>
     {structureFrozen && <div className={styles.readOnlyNotice} role="status"><strong>题目已发布</strong><span>{problemsEditable ? (assignment.status === 'RELEASED' ? '成绩已经公布；仍可修订题目清单，历史提交、已公布成绩和学生名单不会被删除或重算。新增题目只影响后续教学进度。' : ['CLOSED', 'REVIEWING'].includes(assignment.status) ? '作业已结束，但仍可校正题目清单；历史提交和已产生的成绩记录会保留，修改不会重新开放提交。' : '作业开始后仍可添加或移除题目；题面快照、学生进度和历史提交会保留。') : '作业已取消，题目结构保持只读。'}</span>{problemsEditable && <Button size="sm" onClick={() => { setView('problemList'); setProblemEditorOpen(true) }}>编辑作业题目</Button>}</div>}
-    <Tabs label="作业内容" value={view} onChange={setView} items={[
-      { value: 'progress', label: '完成情况' },
-      { value: 'problemList', label: '题目列表' },
-      { value: 'problems', label: '题目' },
-      { value: 'submissions', label: '提交记录' },
-    ]} />
+    <ActivityContentTabs
+      label="作业内容"
+      value={view}
+      onChange={value => setView(value as ManagerView)}
+      extraItems={[{ value: 'progress', label: '完成情况' }]}
+      rankingVisible={false}
+      problemListVisible
+      materialsLabel="作业资料"
+    />
     <div hidden={view !== 'progress'}>
     <Section title="完成情况" actions={!readOnly && displayed?.recipients.length ? <Button variant="secondary" aria-pressed={batchMode} onClick={() => { setBatchMode(value => !value); select([]) }}>{batchMode ? '退出批量操作' : '批量操作'}</Button> : undefined}>
       <div className={styles.progressFilters}>
@@ -715,15 +742,31 @@ function ManagerWorkspace({ assignment, onRefresh, activityVersion, initialEditP
         : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={problem => { setProblemPreview(problem); setView('problems') }} />}
     </Section>}
     {view === 'problems' && <Section title="题目" description="题面按作业发布时的版本展示；切换题目不会离开作业。">
-      {problemPreview
-        ? <AssignmentProblemReader problem={problemPreview} title={`${activityProblemLabel(assignment.Problems.indexOf(problemPreview))} - ${problemPreview.titleSnapshot || problemPreview.Problem.title}`} />
-        : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={problem => { setProblemPreview(problem); setView('problems') }} />}
+      <AssignmentProblemWorkspace
+        problems={assignment.Problems}
+        selectedProblemId={problemPreview?.id || assignment.Problems[0]?.id || null}
+        progressByProblem={new Map()}
+        onSelect={problem => setProblemPreview(problem)}
+        onSubmit={() => undefined}
+        onOpenSubmissions={problem => { setProblemPreview(problem); setView('submissions') }}
+        canSubmit={() => false}
+        submitLabel={() => '提交代码'}
+      />
     </Section>}
     {view === 'submissions' && <AssignmentSubmissionPanel
       assignmentId={String(assignment.id)}
       problems={assignment.Problems}
       onOpen={id => setSubmissionId(id)}
       onOpenProblem={id => { const problem = assignment.Problems.find(item => Number(item.id) === id); if (problem) { setProblemPreview(problem); setView('problems') } }}
+    />}
+    {view === 'solutions' && <AsyncRegion state={solutionsResource.state} onRetry={solutionsResource.retry}>
+      {(data) => <ActivitySolutionPanel solutions={data.solutions} unavailableMessage={!data.visible ? '题解暂未开放' : undefined} emptyMessage="暂无题解" />}
+    </AsyncRegion>}
+    {view === 'attachments' && <ActivityMaterialsPanel
+      kind="assignment"
+      id={assignment.id}
+      scopeKey={`manager:assignment:${assignment.id}`}
+      refreshKey={String(assignment.statusRevision)}
     />}
     <SubmissionDetailModal isOpen={submissionId !== null} onClose={() => setSubmissionId(null)} submissionId={submissionId} activity={{ kind: 'assignment', id: String(assignment.id) }} viewRole="teacher" />
     <FormDialog isOpen={Boolean(reviewing && reviewingCell)} onClose={closeCell} dirty={Boolean(reviewContent.trim())} loading={savingReview} title={reviewing && reviewingCell ? `${reviewing.user.displayName} · ${activityProblemLabel(assignment.Problems.findIndex(problem => problem.id === reviewingCell.assignmentProblemId))}` : '完成详情'} size="lg" footer={requestClose => <><Button variant="secondary" onClick={requestClose}>关闭</Button>{!readOnly && <Button onClick={() => setReviewEditorOpen(value => !value)}>{reviewEditorOpen ? '收起反馈' : '反馈与订正'}</Button>}</>}>

@@ -1,10 +1,10 @@
 import { ActivityMaterialContracts, type ActivityMaterial } from '@oi-manager/contracts'
 import apiClient, { ApiError } from '@/lib/apiClient'
 
-export type ActivityMaterialScope = { kind: 'contest' | 'training'; id: string | number }
+export type ActivityMaterialScope = { kind: 'contest' | 'training' | 'assignment'; id: string | number }
 
 function materialsPath(scope: ActivityMaterialScope) {
-  const resource = scope.kind === 'contest' ? 'contests' : 'training-sessions'
+  const resource = scope.kind === 'contest' ? 'contests' : scope.kind === 'training' ? 'training-sessions' : 'assignments'
   return `/api/${resource}/${encodeURIComponent(scope.id)}/materials`
 }
 

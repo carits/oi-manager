@@ -46,12 +46,15 @@ describe('assignment productization contract', () => {
 
   it('allows active assignments to edit problems while reusing the shared reader', () => {
     const activeEditor = fs.readFileSync(new URL('./ui/ActiveAssignmentProblemEditor.tsx', import.meta.url), 'utf8')
+    const reader = fs.readFileSync(new URL('./ui/AssignmentProblemWorkspace.tsx', import.meta.url), 'utf8')
     expect(workspace).toContain('AssignmentProblemCatalog')
     expect(workspace).toContain('ActiveAssignmentProblemEditor')
     expect(workspace).toContain('problemsEditable')
     expect(workspace).toContain("'CLOSED', 'REVIEWING', 'RELEASED'")
     expect(workspace).toContain('编辑题目')
-    expect(workspace).toContain('AssignmentProblemReader')
+    expect(reader).toContain('ActivityProblemReader')
+    expect(workspace).toContain('ActivityContentTabs')
+    expect(workspace).toContain('materialsLabel="作业资料"')
     expect(workspace).not.toContain('题目已固定')
     expect(workspace).not.toContain('不能再添加、删除或调整')
     expect(workspace).toContain('只能添加已发布且具备正式评测数据的题目')

@@ -1,5 +1,5 @@
 import { Router, type Response } from 'express'
-import { AssignmentContracts } from '@oi-manager/contracts'
+import { ActivityMaterialContracts, AssignmentContracts } from '@oi-manager/contracts'
 import type { AuthRequest } from '../../middleware/auth'
 import { authenticate } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
@@ -15,6 +15,7 @@ import {
   createAssignment,
   getAssignment,
   getAssignmentProgress,
+  getAssignmentSolutions,
   exportAssignmentProgressCsv,
   getAssignmentWorkspace,
   listAssignments,
@@ -32,6 +33,14 @@ import {
 import { getAssignmentProblemLanguages } from './assignment-language.service'
 import { getAssignmentSubmissionActivity } from './assignment-activity.service'
 import { listAssignmentSubmissions } from './assignment-submission-query.service'
+import { cleanupMaterialUpload, materialUpload } from '../storage/material-upload'
+import {
+  downloadAssignmentMaterial,
+  listAssignmentMaterials,
+  uploadAssignmentMaterial,
+  updateAssignmentMaterial,
+  withdrawAssignmentMaterial,
+} from './assignment-material.service'
 
 export const assignmentRouter = Router()
 
@@ -119,6 +128,48 @@ assignmentRouter.get('/assignments/:id/submissions', asyncHandler(async (req: Au
 assignmentRouter.get('/assignments/:id/workspace', asyncHandler(async (req: AuthRequest, res) => {
   try { return res.json({ success: true, data: await getAssignmentWorkspace(req.user!.userId, numericParam(req.params.id, '作业 ID')) }) }
   catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/solutions', asyncHandler(async (req: AuthRequest, res) => {
+  try { return res.json({ success: true, data: await getAssignmentSolutions(req.user!.userId, numericParam(req.params.id, '作业 ID')) }) }
+  catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/materials', asyncHandler(async (req: AuthRequest, res) => {
+  try { return sendContractData(res, ActivityMaterialContracts.list, await listAssignmentMaterials(req.user!, numericParam(req.params.id, '作业编号'))) }
+  catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.post('/assignments/:id/materials', materialUpload, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const input = parseContractBody(ActivityMaterialContracts.upload, req.body)
+    return sendContractData(res, ActivityMaterialContracts.upload, await uploadAssignmentMaterial(req.user!, numericParam(req.params.id, '作业编号'), req.file, input), 201)
+  } catch (error) { return sendError(error, res) }
+  finally { cleanupMaterialUpload(req.file) }
+}))
+
+assignmentRouter.patch('/assignments/:id/materials/:materialId', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const input = parseContractBody(ActivityMaterialContracts.update, req.body)
+    return sendContractData(res, ActivityMaterialContracts.update, await updateAssignmentMaterial(req.user!, numericParam(req.params.id, '作业编号'), numericParam(req.params.materialId, '资料编号'), input.description))
+  } catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.delete('/assignments/:id/materials/:materialId', asyncHandler(async (req: AuthRequest, res) => {
+  try { return sendContractData(res, ActivityMaterialContracts.withdraw, await withdrawAssignmentMaterial(req.user!, numericParam(req.params.id, '作业编号'), numericParam(req.params.materialId, '资料编号'))) }
+  catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.get('/assignments/:id/materials/:materialId/download', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const file = await downloadAssignmentMaterial(req.user!, numericParam(req.params.id, '作业编号'), numericParam(req.params.materialId, '资料编号'))
+    res.setHeader('Content-Type', file.mimeType)
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalName)}`)
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('Content-Length', file.buffer.length)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    return res.send(file.buffer)
+  } catch (error) { return sendError(error, res) }
 }))
 
 assignmentRouter.post('/assignments/:id/corrections/batch', asyncHandler(async (req: AuthRequest, res) => {
