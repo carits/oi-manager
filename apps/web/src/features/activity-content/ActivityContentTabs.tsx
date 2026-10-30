@@ -10,16 +10,21 @@ export function ActivityContentTabs({
   problemListVisible = false,
   materialsLabel = '比赛资料',
   label = '活动内容',
+  extraItems = [],
 }: {
-  value: ActivityContentTab
+  value: ActivityContentTab | string
   onChange: (value: ActivityContentTab) => void
   rankingVisible?: boolean
   problemListVisible?: boolean
   materialsLabel?: '比赛资料' | '训练资料' | '作业资料'
   label?: string
+  extraItems?: ReadonlyArray<{ value: string; label: string }>
 }) {
   const items = ACTIVITY_CONTENT_TABS.filter(item =>
     (rankingVisible || item.value !== 'ranking') && (problemListVisible || item.value !== 'problemList'),
   )
-  return <Tabs label={label} value={value} onChange={onChange} items={items.map(item => item.value === 'attachments' ? { ...item, label: materialsLabel } : item)} />
+  return <Tabs label={label} value={value} onChange={next => onChange(next as ActivityContentTab)} items={[
+    ...extraItems,
+    ...items.map(item => item.value === 'attachments' ? { ...item, label: materialsLabel } : item),
+  ]} />
 }

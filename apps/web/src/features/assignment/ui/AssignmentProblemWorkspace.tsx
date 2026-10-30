@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ActivityProblemLayout, ProblemReadingSurface, activityProblemLabel, type ActivityStatement } from '@/features/activity-content'
+import { ActivityProblemReader, activityProblemLabel, type ActivityStatement } from '@/features/activity-content'
 import { getAssetUrl } from '@/lib/assets'
 import type { AssignmentProgressCell } from '@oi-manager/contracts'
 import type { AssignmentProblem } from '../model/types'
@@ -52,38 +52,26 @@ export function AssignmentProblemWorkspace({
   const progress = selected ? progressByProblem.get(String(selected.id)) : undefined
   const selectedIndex = selected ? problems.findIndex(problem => problem.id === selected.id) : -1
 
-  return <ActivityProblemLayout
-    navigation={<div className={activityStyles.readerNavigation} aria-label="作业题目导航">
-      {problems.map((problem, index) => {
-        const itemProgress = progressByProblem.get(String(problem.id))
-        return <Button
-          key={problem.id}
-          size="sm"
-          variant="ghost"
-          aria-pressed={problem.id === selected?.id}
-          className={`${activityStyles.readerProblem} ${styles.assignmentReaderProblem}`}
-          title={`${activityProblemLabel(index)} - ${problem.titleSnapshot || problem.Problem.title}`}
-          onClick={() => onSelect(problem)}
-        >
-          <strong>{activityProblemLabel(index)}</strong>
-          <small>{statusLabel(itemProgress)}</small>
-        </Button>
-      })}
-    </div>}
-    content={<ProblemReadingSurface
-      testId="assignment-problem-reader"
-      title={selected ? `${activityProblemLabel(selectedIndex)} - ${selected.titleSnapshot || selected.Problem.title}` : undefined}
-      source={selected ? { label: '来源', value: `${selected.Problem.platform} · ${selected.Problem.problemId}` } : undefined}
-      metadata={selected ? [
-        { label: '作业满分', value: selected.maxScore },
-        { label: '达标分', value: selected.targetScore },
-        { label: '完成条件', value: selected.completionPolicy === 'AC' ? '必须 AC' : selected.completionPolicy === 'ATTEMPT' ? '有提交即可' : selected.completionPolicy === 'MANUAL' ? '教师确认' : '达到目标分' },
-      ] : []}
-      statements={statements}
-      selectedStatementId={selectedStatementId}
-      onSelectStatement={setSelectedStatementId}
-      resourceUrl={getAssetUrl}
-    />}
+  return <ActivityProblemReader
+    problems={problems.map((problem, index) => ({
+      id: problem.id, orderIndex: index, title: problem.titleSnapshot || problem.Problem.title,
+    }))}
+    selectedId={selected?.id || null}
+    onSelect={id => {
+      const problem = problems.find(item => String(item.id) === String(id))
+      if (problem) onSelect(problem)
+    }}
+    title={selected?.titleSnapshot || selected?.Problem.title || '题目'}
+    source={selected ? { label: '来源', value: `${selected.Problem.platform} · ${selected.Problem.problemId}` } : undefined}
+    metadata={selected ? [
+      { label: '作业满分', value: selected.maxScore },
+      { label: '达标分', value: selected.targetScore },
+      { label: '完成条件', value: selected.completionPolicy === 'AC' ? '必须 AC' : selected.completionPolicy === 'ATTEMPT' ? '有提交即可' : selected.completionPolicy === 'MANUAL' ? '教师确认' : '达到目标分' },
+    ] : []}
+    statements={statements}
+    selectedStatementId={selectedStatementId}
+    onSelectStatement={setSelectedStatementId}
+    resourceUrl={getAssetUrl}
     actions={<div className={activityStyles.readerActions}>
       {selected && <div className={styles.assignmentActionSummary}>
         <strong>{statusLabel(progress)}</strong>
