@@ -5,6 +5,11 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练进度状态色修复
+
+- 提交 `95c02474` 修复训练进度矩阵中部分/失败状态的无效 CSS 颜色表达式，统一使用 `warning-light` 与 `error-light` 语义 Token，避免状态背景退回默认样式。
+- 训练课堂定向回归 6/6、`git diff --check`、Web 生产构建通过；BOE 已由 `pnpm deploy:production --cleanup` 发布：`/opt/oi-manager/releases/main-95c0247454a6-20261030224118`，API readiness HTTP 200/ready，Web、Worker、Executor active。
+
 ## 2026-10-30 训练提交弹窗上下文精简与订正入口修复
 
 - 提交 `392a9f10` 将从训练排名单元格打开的提交列表改为上下文锁定视图：不再重复显示已确定的题目、学生、历史范围和分数列，只保留结果、语言、提交时间等必要信息；普通提交记录页仍保留完整筛选。
