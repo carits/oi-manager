@@ -5,6 +5,13 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练课堂冗余信息收口与作业浏览器夹具修复
+
+- 应用提交 `e822f62d` 收口训练课堂的上下文展示：阶段和分组标签只显示名称；赛制保留在当前范围摘要，阶段状态和分组赛制保留为悬浮提示，避免在每个切换标签中重复显示。训练进度矩阵和训练评测列表继续隐藏“本阶段 N 次”“最新：评测中”“计入当前成绩”等重复信息，评测详情仍可进入。
+- Web 定向训练回归 3 个文件、13/13 通过（训练课堂、训练报告、活动评测表）；`git diff --check` 通过；Web 生产构建通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：发布目录 `/opt/oi-manager/releases/main-e822f62dd490-20261030130905`，回执以 `/var/lib/oi-manager-runtime/deployments/` 最新 `e822f62d` 记录为准；API readiness HTTP 200/ready，数据库 ready，API/Web 运行身份均为 `e822f62d`，登录页 HTTP 200；旧发布目录已清理，仅保留当前发布和空暂存目录。
+- 作业双浏览器隔离回归已完成创建、题目保存、名单、发布步骤；学生登录夹具仍返回 401“用户名或密码错误”，因此不把该项记为通过。测试只使用专用临时数据库，已自动清理，未连接生产业务数据。
+
 ## 2026-10-30 隔离回归入口修复与发布
 
 - 提交 `c5e42269` 修复 `run-assignment-isolated-test.sh`：导出 `TEST_DATABASE_IDENTITY`，默认使用符合安全门禁的 `test_assignment_*` schema；当前 Prisma schema 测试不会连接生产 schema。
