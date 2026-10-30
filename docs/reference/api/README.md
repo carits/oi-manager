@@ -181,6 +181,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments` | 教师或负责人创建校园作业草稿 |
 | `GET` | `/api/assignments/:id` | 读取按角色裁剪的作业、固定题目版本和本人名单 |
 | `GET` | `/api/assignments/:id/workspace` | 读取学生本人或管理者的进度、订正、反馈和成绩快照 |
+| `GET` | `/api/assignments/:id/solutions` | 按作业范围和当前读者权限读取可见题解 |
 | `PATCH` | `/api/assignments/:id` | 以 revision CAS 修改 DRAFT 基本信息 |
 | `PUT` | `/api/assignments/:id/problems` | 保存题目顺序和评分目标；不 pin TestSet |
 | `PUT` | `/api/assignments/:id/roster` | 保存 DRAFT 学生名单快照 |

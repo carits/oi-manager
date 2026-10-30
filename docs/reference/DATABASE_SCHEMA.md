@@ -55,6 +55,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `AiTokenLedgerEntry` | 充值、预占、结算、释放和人工调整的幂等不可变流水 |
 | `AiGenerationRequest` | Validator/翻译/格式化 AI 请求、父修复链、真实用量与编译结果 |
 | `Assignment` | 独立作业聚合根，保存学校/团队范围、生命周期、版本化必做/选做/挑战计分策略和乐观锁 revision |
+| `AssignmentMaterial` | 作业范围内的私有资料文件、说明、上传幂等键与撤下状态；下载按作业可见性和组织权限校验 |
 | `AssignmentCorrection` | 教师布置的逐学生逐题订正事实及达标分数 |
 | `AssignmentEvent` | 作业内单调、追加式审计事件 |
 | `AssignmentFeedback` | 学生可见或教师内部的不可变作业反馈 |
