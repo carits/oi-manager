@@ -5,6 +5,17 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练提交弹窗上下文精简与订正入口修复
+
+- 提交 `392a9f10` 将从训练排名单元格打开的提交列表改为上下文锁定视图：不再重复显示已确定的题目、学生、历史范围和分数列，只保留结果、语言、提交时间等必要信息；普通提交记录页仍保留完整筛选。
+- 训练课堂定向回归 6/6、Web TypeScript 检查和生产构建通过；BOE 已由 `pnpm deploy:production --cleanup` 发布，API readiness HTTP 200/ready，Web、Worker、Executor active。
+
+## 2026-10-30 已结束作业订正入口修复
+
+- 提交 `330c75ba` 修复个人学习任务投影：已结束（`RELEASED`）作业只要订正仍在有效期内，学生仍可从个人入口进入；草稿和已取消作业继续排除，订正完成或过期后移除。
+- 隔离 PostgreSQL 回归 7/7 通过，新增已结束作业订正场景；数据库测试使用专用质量库临时 schema，执行后自动清理。
+- BOE 已由统一自动部署发布：`/opt/oi-manager/releases/main-330c75ba117b-20261030181706`，运行提交号与 readiness 一致，Prisma 146 个迁移已是最新，数据库备份独立保留。
+
 ## 2026-10-30 训练学生称谓发布
 
 - 应用提交 `864cbed1` 将训练进度排名的参与者列和搜索无障碍名称改为“学生”；比赛页面继续使用“参赛者”，训练与比赛语义不再混用。
