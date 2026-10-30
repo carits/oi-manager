@@ -84,6 +84,18 @@ describe('个人学习任务真实数据库边界', () => {
     await prisma.assignmentCorrection.update({ where: { id: correction.id }, data: { status: 'CORRECTED' } })
     expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
   })
+  it('已结束作业仍保留有效订正入口，订正完成后才移除', async () => {
+    const past = new Date(Date.now() - 60000)
+    const row = await assignment('已结束但需订正', true, { status: 'RELEASED', dueAt: past, closeAt: past })
+    const recipient = await prisma.assignmentRecipient.findUniqueOrThrow({ where: { assignmentId_userId: { assignmentId: row.id, userId: student.user.id } } })
+    await prisma.assignmentRecipient.update({ where: { id: recipient.id }, data: { status: 'COMPLETED', dueAtEffective: past, closeAtEffective: past } })
+    const problem = await prisma.problem.create({ data: { title: '结束后订正题', problemId: 'RELEASED-CORRECTION', platform: 'carits', status: 'published', ownerId: school.principal.userId } })
+    const assignmentProblem = await prisma.assignmentProblem.create({ data: { assignmentId: row.id, problemId: problem.id, orderIndex: 0, judgeConfigSnapshot: '{}', judgeConfigHash: createHash('sha256').update('{}').digest('hex') } })
+    const correction = await prisma.assignmentCorrection.create({ data: { assignmentId: row.id, assignmentProblemId: assignmentProblem.id, recipientId: recipient.id, assignedBy: String(school.principal.userId), dueAt: future() } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([expect.objectContaining({ kind: 'correction', resourceId: row.id, problemId: assignmentProblem.id })])
+    await prisma.assignmentCorrection.update({ where: { id: correction.id }, data: { status: 'CORRECTED' } })
+    expect((await getMyLearningTasks(student.user.id)).items).toEqual([])
+  })
   it('仅聚合当前已确认训练分组，撤权与未启动阶段不显示', async () => {
     const session = await prisma.trainingSession.create({ data: { title: '当前训练', organizationId: school.school.id, createdBy: String(school.principal.userId) } })
     const stage = await prisma.trainingSessionRound.create({ data: { sessionId: session.id, name: '阶段', orderIndex: 0, lifecycle: 'RUNNING', startedAt: new Date() } })

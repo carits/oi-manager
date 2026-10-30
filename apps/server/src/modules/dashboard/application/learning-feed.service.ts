@@ -37,7 +37,10 @@ export async function getMyLearningTasks(userId: number, organizationId?: number
       where: { status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] },
         OR: [{ dueAt: null }, { dueAt: { gte: now } }],
         Recipient: recipientWhere,
-        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED', 'RELEASED'] } } },
+        // A released/closed assignment can still have an active correction.
+        // Keep it reachable until the correction is completed or expires;
+        // only drafts and cancelled assignments are ineligible for follow-up.
+        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED'] } } },
       orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: LIMIT + 1,
       select: { id: true, recipientId: true, assignmentProblemId: true, dueAt: true, createdAt: true,
         Recipient: { select: { Membership: { select: { organizationId: true } } } },
