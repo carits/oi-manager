@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
+## 2026-10-30 训练排名称谓与精简 UI 发布
+
+- 应用提交 `e3ab35f2` 让共享排名表支持参与者称谓；训练进度明确显示“学生”，比赛页面继续显示“参赛者”，避免训练页面沿用比赛术语。
+- 训练课堂定向回归 6/6 通过；Web 生产构建、Prisma 迁移状态和运行身份检查通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-e3ab35f21f90-20261030133451`；API readiness HTTP 200/ready，数据库 ready，Web、Worker、Executor active；旧代码产物按策略清理。
+
 ## 2026-10-30 训练课堂冗余信息收口与作业浏览器夹具修复
 
 - 应用提交 `e822f62d` 收口训练课堂的上下文展示：阶段和分组标签只显示名称；赛制保留在当前范围摘要，阶段状态和分组赛制保留为悬浮提示，避免在每个切换标签中重复显示。训练进度矩阵和训练评测列表继续隐藏“本阶段 N 次”“最新：评测中”“计入当前成绩”等重复信息，评测详情仍可进入。
