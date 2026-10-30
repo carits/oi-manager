@@ -641,3 +641,44 @@
 
 .submissionFilterActions > button[data-size='sm'] { width: 32px; height: 32px; padding: 0; }
 .submissionFilterActions > button > svg { width: 16px; height: 16px; flex: none; }
+
+.problemListTable { table-layout: fixed; }
+.problemListWithSource { min-width: 760px; }
+.problemListWithoutSource { min-width: 620px; }
+.problemListTable th { height: 44px; }
+.problemListTable td { height: 64px; padding-block: 10px; }
+.problemStatusColumn { width: 160px; }
+.problemSequenceColumn { width: 64px; text-align: center !important; }
+.problemSourceColumn { width: 160px; }
+.problemTitleCell { min-width: 300px; }
+.problemTitleButton,
+.problemTitleText {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problemTitleButton { cursor: pointer; }
+.problemTitleButton:hover { color: var(--primary); }
+.problemSourceText {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problemSourceLink { color: var(--primary); text-decoration: none; }
+.problemSourceLink:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .problemListTable { min-width: 600px; }
+}

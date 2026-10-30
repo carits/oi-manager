@@ -1,9 +1,6 @@
-'use client'
-
-import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
-import { Button } from '@/components/ui/Button'
+import { ActivityProblemList } from '@/features/activity-content'
 import type { ContestInfo, ProblemListEntry } from '../../model/types'
-import { contestProblemCode, contestProblemSource, contestProblemTitle } from '../problem-label'
+import { contestProblemSource, contestProblemTitle } from '../problem-label'
 import styles from '../ContestWorkspace.module.css'
 
 const RESULT_LABEL_MAP: Record<string, string> = {
@@ -24,20 +21,20 @@ function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
   if (!problem.hasSubmitted) return null
   if (contest.format === 'oi') {
     if (contest.runtimeStatus !== 'finished' && !contest.isAdmin) {
-      return <span className={`${styles.problemStatus} ${styles.problemStatusSubmitted}`}>Submitted</span>
+      return <span className={[styles.problemStatus, styles.problemStatusSubmitted].join(' ')}>Submitted</span>
     }
     const score = problem.bestScore ?? 0
     const max = problem.points ?? 100
-    return <span className={`${styles.problemScore} ${scoreClass(score, max)}`}>{score} / {max}</span>
+    return <span className={[styles.problemScore, scoreClass(score, max)].join(' ')}>{score} / {max}</span>
   }
   if (contest.format === 'ioi') {
     const status = problem.displayStatus || problem.latestResult || problem.bestResult
     if (status === 'judging' || status === 'queuing') {
-      return <span className={`${styles.problemStatus} ${styles.problemStatusSubmitted}`}>Judging</span>
+      return <span className={[styles.problemStatus, styles.problemStatusSubmitted].join(' ')}>Judging</span>
     }
     const score = problem.bestScore ?? 0
     const max = problem.points ?? 100
-    return <span className={`${styles.problemScore} ${scoreClass(score, max)}`}>{score} / {max}</span>
+    return <span className={[styles.problemScore, scoreClass(score, max)].join(' ')}>{score} / {max}</span>
   }
   const status = problem.displayStatus || (problem.hasAccepted ? 'accepted' : problem.latestResult || problem.bestResult || 'submitted')
   const label = RESULT_LABEL_MAP[status] || 'Status Pending'
@@ -46,7 +43,7 @@ function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
     : status === 'submitted' || status === 'queuing' || status === 'judging'
       ? styles.problemStatusSubmitted
       : styles.problemStatusFailed
-  return <span className={`${styles.problemStatus} ${tone}`}>{label}</span>
+  return <span className={[styles.problemStatus, tone].join(' ')}>{label}</span>
 }
 
 interface ContestProblemListProps {
@@ -64,9 +61,6 @@ export function ContestProblemList({
   canViewCanonicalProblems,
   onSelectProblem,
 }: ContestProblemListProps) {
-  const openProblem = (id: string) => {
-    onSelectProblem(id)
-  }
   const sourceVisible = !problemListData.some(problem => problem.problemSourceHidden || problem.problemIdentityHidden)
   const renderSource = (problem: ProblemListEntry) => {
     const source = contestProblemSource(problem, basePath, canViewCanonicalProblems)
@@ -77,47 +71,15 @@ export function ContestProblemList({
     return <span className={styles.problemSource}>{source.value}</span>
   }
 
-  return (
-    <div className={styles.surface}>
-      <div className={styles.scroll}>
-        <TableRoot className={`${styles.table} ${styles.problemListTable} ${sourceVisible ? styles.problemListWithSource : styles.problemListWithoutSource}`}>
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell className={styles.problemStatusColumn}>状态</TableHeaderCell>
-              <TableHeaderCell className={styles.problemSequenceColumn}>序号</TableHeaderCell>
-              {sourceVisible && <TableHeaderCell className={styles.problemSourceColumn}>来源</TableHeaderCell>}
-              <TableHeaderCell>标题</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {problemListData.length === 0 && (
-              <TableRow><TableCell colSpan={sourceVisible ? 4 : 3} className={styles.empty}>暂无题目</TableCell></TableRow>
-            )}
-            {problemListData.map(problem => {
-              const title = contestProblemTitle(problem)
-              return (
-                <TableRow key={problem.id}>
-                  <TableCell className={styles.problemStatusColumn}>{renderStatus(problem, contest)}</TableCell>
-                  <TableCell className={styles.problemSequenceColumn}>
-                    <span className={styles.problemCode}>{contestProblemCode(problem.orderIndex)}</span>
-                  </TableCell>
-                  {sourceVisible && <TableCell className={styles.problemSourceColumn}>{renderSource(problem)}</TableCell>}
-                  <TableCell className={styles.problemTitleCell}>
-                    <Button variant="ghost"
-                      type="button"
-                      className={styles.problemTitleButton}
-                      onClick={() => openProblem(problem.id)}
-                      title={title}
-                    >
-                      {title}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </TableRoot>
-      </div>
-    </div>
-  )
+  return <ActivityProblemList
+    problems={problemListData.map(problem => ({
+      id: problem.id,
+      orderIndex: problem.orderIndex,
+      title: contestProblemTitle(problem),
+      status: renderStatus(problem, contest),
+      source: renderSource(problem),
+    }))}
+    sourceVisible={sourceVisible}
+    onSelect={id => onSelectProblem(String(id))}
+  />
 }
