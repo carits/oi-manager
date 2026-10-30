@@ -157,6 +157,7 @@ export function TrainingProgressMatrix({
       summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
       problems={rankProblems}
       rows={rows}
+      participantLabel="学生"
       canOpenUser={manager}
       onOpenUser={row => setSelectedStudentId(row.id)}
       onOpenProblem={problem => {

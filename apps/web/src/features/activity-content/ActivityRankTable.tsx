@@ -47,6 +47,7 @@ export function ActivityRankTable({
   summaryHeaders,
   problems,
   rows,
+  participantLabel = '参赛者',
   canOpenUser = false,
   onOpenUser,
   onOpenProblem,
@@ -56,6 +57,7 @@ export function ActivityRankTable({
   summaryHeaders: string[]
   problems: ActivityRankProblem[]
   rows: ActivityRankRow[]
+  participantLabel?: string
   canOpenUser?: boolean
   onOpenUser?: (row: ActivityRankRow) => void
   onOpenProblem?: (problem: ActivityRankProblem) => void
@@ -66,7 +68,7 @@ export function ActivityRankTable({
       <caption className="sr-only">{caption}</caption>
       <TableHead><TableRow>
         <TableHeaderCell className={styles.rankStickyPosition}>#</TableHeaderCell>
-        <TableHeaderCell className={styles.rankStickyParticipant}>参赛者</TableHeaderCell>
+        <TableHeaderCell className={styles.rankStickyParticipant}>{participantLabel}</TableHeaderCell>
         {summaryHeaders.map(header => <TableHeaderCell key={header}>{header}</TableHeaderCell>)}
         {problems.map(problem => <TableHeaderCell key={problem.id}>
           <Button variant="ghost" className={styles.rankProblemHeader} onClick={() => onOpenProblem?.(problem)}>
