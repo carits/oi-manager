@@ -79,7 +79,8 @@ describe('作业异步进度与语言隔离浏览器闭环', () => {
           const studentContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
           const teacherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
           for (const [context, account] of [[studentContext, learner], [teacherContext, teacher]] as const) {
-            expect((await context.request.post('/api/auth/login', { data: { username: account.user.username, password, workspaceMode: 'personal' } })).status()).toBe(200)
+            const workspaceMode = account === teacher ? 'work' : 'personal'
+            expect((await context.request.post('/api/auth/login', { data: { username: account.user.username, password, workspaceMode } })).status()).toBe(200)
           }
           const page = await studentContext.newPage(), manager = await teacherContext.newPage()
           const errors: string[] = []
