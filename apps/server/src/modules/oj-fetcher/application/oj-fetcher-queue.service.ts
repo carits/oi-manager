@@ -294,7 +294,7 @@ export async function replaceProblemAttachment(
     })
     return {
       attachment,
-      oldFileId: existing?.fileUrl.startsWith('/api/files/') ? existing.fileUrl.split('/')[3] : null,
+      oldFileId: existing?.fileUrl?.startsWith('/api/files/') ? existing.fileUrl.split('/')[3] : null,
     }
   })
 }

@@ -40,6 +40,11 @@ vi.mock('../src/prisma', () => ({
       problem.ProblemStatement?.some((statement: any) => statement.content?.trim() || statement.fileUrl),
     )) ? [{ id: 'job-1', createdProblemId: 42 }] : []),
     $transaction: vi.fn(async (callback: any) => callback({
+      problemAttachment: {
+        findFirst: vi.fn(async () => ({ id: 'old-file', fileUrl: null })),
+        delete: vi.fn(async () => undefined),
+        create: vi.fn(async ({ data }: any) => ({ id: 'new-file', ...data })),
+      },
       ojFetchJob: {
         updateMany: async ({ where, data }: any) => {
           state.updateCalls += 1
@@ -61,6 +66,7 @@ vi.mock('../src/modules/problem/problem.access', () => ({
 import {
   claimNextOjFetchJob,
   reconcileExistingOjFetchJobs,
+  replaceProblemAttachment,
 } from '../src/modules/oj-fetcher/application/oj-fetcher-queue.service'
 
 describe('OJ fetch queue database claim', () => {
@@ -92,6 +98,12 @@ describe('OJ fetch queue reconciliation', () => {
     }]
     await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 1, reconciled: 1 })
     expect(state.status).toBe('duplicate')
+  })
+
+  it('handles an existing attachment without a file URL', async () => {
+    await expect(
+      replaceProblemAttachment(42, 'statement.pdf', 10, '/api/files/new-file', '题面'),
+    ).resolves.toMatchObject({ oldFileId: null })
   })
 
   it('keeps pending when the existing problem has no statement content', async () => {
