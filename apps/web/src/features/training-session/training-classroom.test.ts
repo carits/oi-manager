@@ -71,6 +71,7 @@ describe('训练课堂教师工作区', () => {
   it('renders complete snapshot content and explicit matrix states', () => {
     const reader = read('./ui/TrainingActivityContent.tsx')
     const matrix = read('./ui/TrainingProgressMatrix.tsx')
+    const classroomStyles = read('./ui/TrainingClassroom.module.css')
     expect(reader).toContain('getTrainingGroupContent')
     expect(reader).toContain('<ActivityProblemReader')
     expect(reader).toContain('<ActivitySolutionPanel')
@@ -97,6 +98,10 @@ describe('训练课堂教师工作区', () => {
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain("!lockContext && <label>历史范围")
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showProblem={!lockContext}')
     expect(read('./ui/TrainingSubmissionPanel.tsx')).toContain('showScore={Boolean(data?.capabilities.canViewScore) && !lockContext}')
+    expect(classroomStyles).toContain("background: var(--warning-light)")
+    expect(classroomStyles).toContain("background: var(--error-light)")
+    expect(classroomStyles).not.toContain('var(--bg-card)8e6')
+    expect(classroomStyles).not.toContain('var(--bg-card)1f0')
   })
 
   it('binds focus to a group or the current-stage group intersection', () => {
