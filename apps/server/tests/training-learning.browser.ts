@@ -64,7 +64,8 @@ describe('训练待办隔离浏览器闭环', () => {
         const browser = await engine.launch({ headless: true })
         try {
           const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' })
-          expect((await context.request.post('/api/auth/login', { data: { username: learner.user.username, password, workspaceMode: 'personal' } })).status()).toBe(200)
+          const learnerLogin = await context.request.post('/api/auth/login', { data: { username: learner.user.username, password, workspaceMode: 'work' } })
+          expect(learnerLogin.status(), await learnerLogin.text()).toBe(200)
           const page = await context.newPage()
           const errors: string[] = []
           page.on('pageerror', error => errors.push(error.name))
@@ -160,12 +161,13 @@ describe('训练待办隔离浏览器闭环', () => {
             await page.keyboard.press('Escape')
             await browserExpect(dialog).toHaveCount(0)
             await page.getByRole('button', { name: '查看提交记录', exact: true }).click()
-            const record = page.getByRole('button', { name: '#' + id, exact: true })
+            const record = page.locator('button[aria-label="查看评测详情 #' + id + '"]').first()
             await browserExpect(record).toBeVisible()
             await browserExpect(record.locator('xpath=ancestor::tr')).toContainText('Accepted')
             const counted = await prisma.submission.findFirstOrThrow({ where: { userId: learner.user.id, trainingSessionId: Number(sessionId), trainingSessionProblemId: Number(sessionProblemId), CurrentJudgeRun: { status: 'FINALIZED', result: 'accepted' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
             // ACM 沿用首次通过；后续重复通过不能冒充新的计分提交。
-            await browserExpect(page.getByRole('button', { name: '#' + counted.id, exact: true }).locator('xpath=ancestor::tr')).toContainText('计入当前成绩')
+            // 训练列表只展示评测结果；“计入当前成绩”属于内部计分事实，不重复放在列表中。
+            await browserExpect(page.locator('button[aria-label="查看评测详情 #' + counted.id + '"]').first().locator('xpath=ancestor::tr')).not.toContainText('计入当前成绩')
             if (counted.id !== id) await browserExpect(record.locator('xpath=ancestor::tr')).not.toContainText('计入当前成绩')
             expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
             await record.click()
@@ -179,9 +181,9 @@ describe('训练待办隔离浏览器闭环', () => {
             const submissionsDialog = page.getByRole('dialog')
             await browserExpect(submissionsDialog).toHaveCount(1)
             await browserExpect(submissionsDialog).toContainText('求和热身')
-            await browserExpect(submissionsDialog.getByRole('button', { name: '#' + id, exact: true })).toBeVisible()
+            await browserExpect(submissionsDialog.locator('button[aria-label="查看评测详情 #' + id + '"]').first()).toBeVisible()
             expect(page.url()).toBe(rankingUrl)
-            await submissionsDialog.getByRole('button', { name: '#' + id, exact: true }).click()
+            await submissionsDialog.locator('button[aria-label="查看评测详情 #' + id + '"]').first().click()
             await browserExpect(page.getByRole('dialog')).toHaveCount(1)
             await browserExpect(page.getByRole('dialog').getByRole('region', { name: '源代码', exact: true })).toContainText('int main(){}')
             expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
@@ -221,7 +223,7 @@ describe('训练待办隔离浏览器闭环', () => {
           const teacherSubmissions = teacherPage.getByRole('dialog')
           await browserExpect(teacherSubmissions).toHaveCount(1)
           expect(teacherPage.url()).toBe(teacherRankingUrl)
-          await teacherSubmissions.getByRole('button', { name: /^#\d+$/ }).first().click()
+          await teacherSubmissions.locator('button[aria-label^="查看评测详情 #"]').first().click()
           await browserExpect(teacherPage.getByRole('dialog')).toHaveCount(1)
           await browserExpect(teacherPage.getByRole('dialog').getByRole('region', { name: '源代码', exact: true })).toContainText('int main(){}')
           if (process.env.LEARNING_BROWSER_SCREENSHOTS) {
@@ -229,7 +231,6 @@ describe('训练待办隔离浏览器闭环', () => {
           }
           await teacherPage.keyboard.press('Escape')
           await browserExpect(teacherPage.getByRole('dialog')).toHaveCount(0)
-          await teacherPage.getByText('管理全部阶段（1）', { exact: true }).click()
           await teacherPage.getByRole('button', { name: '设置', exact: true }).click()
           const stageDialog = teacherPage.getByRole('dialog')
           await browserExpect(stageDialog).toContainText('赛制')

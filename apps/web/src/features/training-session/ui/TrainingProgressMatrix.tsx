@@ -39,7 +39,8 @@ function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCe
   return {
     problemId: cell.sessionProblemId,
     primary,
-    tertiary: cell.latestStatus && cell.latestStatus !== 'FINALIZED' ? '最新：评测中' : null,
+    // 评测中的主状态已经直接显示“评测中”；不要再重复渲染一条次级状态。
+    tertiary: null,
     tone: cell.state === 'NO_SUBMISSION'
       ? 'empty'
       : cell.state === 'JUDGING'
