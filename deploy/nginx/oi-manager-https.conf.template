@@ -8,6 +8,10 @@ server {
     listen [::]:80;
     server_name __DOMAIN__;
 
+    # Keep the HTTP redirect path capable of forwarding large streamed uploads.
+    # Otherwise Nginx's 1 MiB default rejects the request before the 308.
+    client_max_body_size 256m;
+
     location ^~ /.well-known/acme-challenge/ {
         root __ACME_ROOT__;
         default_type text/plain;
@@ -31,7 +35,7 @@ server {
     ssl_session_timeout 1d;
     ssl_session_tickets off;
 
-    client_max_body_size 25m;
+    client_max_body_size 256m;
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;

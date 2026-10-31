@@ -46,7 +46,7 @@ scripts/render-tls-config.sh \
   --output /tmp/oi-manager-https.conf
 ```
 
-生成配置包含 HTTP 308 跳转、TLS 1.2/1.3、HSTS、25 MiB 上传上限、Web/API 代理头和 WebSocket upgrade。CSP 由 Web middleware 生成，Nginx 不重复添加 CSP，避免同一响应出现冲突策略。
+生成配置包含 HTTP 308 跳转、TLS 1.2/1.3、HSTS、256 MiB 上传上限（HTTP 重定向和 HTTPS 入口一致）、Web/API 代理头和 WebSocket upgrade。CSP 由 Web middleware 生成，Nginx 不重复添加 CSP，避免同一响应出现冲突策略。
 
 ## CSP 发布阶段
 
