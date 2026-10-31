@@ -2226,6 +2226,8 @@ model DataProductPrice {
   licenseType     DataLicenseType
   amountCarits    BigInt
   pricingVersion  Int             @default(1)
+  difficultyLevel String?
+  difficultyRevision Int?
   pricingEvidence Json
   validFrom       DateTime        @default(now())
   supersededAt    DateTime?

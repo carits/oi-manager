@@ -13,7 +13,7 @@ import {
   listPlatformContributionEvents,
 } from './application/contribution.service'
 import { acceptContribution, ContributionRewardError, getContributionEvidence, listContributionAudit, rejectContribution, retryContributionReward, revokeContribution } from './application/contribution-reward.service'
-import { acceptDataContributionWorkByManager, submitDataContributionWork, getDataContributionSummaryForUser, DataContributionV2Error } from './application/data-contribution-v2.service'
+import { acceptDataContributionWorkByManager, submitDataContributionWork, getDataContributionSummaryForUser, submitDataUploadBatch, DataContributionV2Error } from './application/data-contribution-v2.service'
 import { ProblemContributorAccessError } from '../problem/problem-contributor-access'
 
 export const contributionRouter = Router()
@@ -30,6 +30,12 @@ function requireOrganization(req: any, res: any) {
 
 contributionRouter.get('/me/summary', asyncHandler(async (req, res) => {
   sendContractData(res, ContributionContracts.summary, await getContributionSummary(req.user!.userId))
+}))
+
+contributionRouter.post('/data-upload-batches', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataUploadBatchCreate, req.body ?? {})
+  const created = await submitDataUploadBatch(req.user!, body)
+  sendContractData(res, ContributionContracts.dataUploadBatchCreate, created, 201)
 }))
 
 contributionRouter.post('/data-works', authenticate, asyncHandler(async (req, res) => {

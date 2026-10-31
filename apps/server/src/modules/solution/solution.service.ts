@@ -16,6 +16,7 @@ import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.se
 import { normalizeSubmissionIo } from '../judge/domain/submission-io'
 import { canModifyProblem, canViewProblem } from '../problem/problem.access'
 import { resolveContributionOrganization } from '../contribution/application/contribution.service'
+import { CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT } from '../contribution/application/contribution-reward.service'
 import { compareSolutionFingerprints, createSolutionContentFingerprint, similarityRisk, type SolutionContentFingerprint } from './solution-similarity'
 import { requestHasOrganizationCapability, requestOrganizationCapabilityScope } from '../authorization/capabilities'
 
@@ -721,30 +722,34 @@ export async function publishSolutionContribution(user: JwtPayload, contribution
           status: 'PUBLISHED', visibilityPolicy: visibility,
         } })
         await tx.solutionContribution.update({ where: { id: contributionId }, data: { status: 'PUBLISHED', publishedAt: new Date() } })
-        const reward = rewardFor(current.type)
-        const event = await tx.contributionEvent.create({ data: {
-          actorUserId: current.authorUserId, type: 'solution_published',
-          sourceType: 'problem_solution_version', sourceId: String(version.id), score: reward.score,
-          ruleCode: RULE_CODE, ruleVersion: RULE_VERSION,
-          dedupeKey: `solution-contribution-revision:${revision.id}:published`, status: 'accepted',
-          occurredAt: version.publishedAt, acceptedAt: version.publishedAt,
-          evidence: {
-            problemId: current.problemId, solutionId: solution.id, versionId: version.id,
-            solutionType: current.type, verificationId: revision.Verification.id,
-            verifiedTestSetSlot: revision.targetTestSetSlot,
-          verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
-            reviewerUserId: approval.reviewerUserId, publishedByUserId: user.userId,
-            rewardCarits: reward.carits.toString(), organizationRewardCarits: '0',
-          },
-        } })
-        await tx.contributionRewardDelivery.create({ data: {
-          contributionId: event.id, policyCode: RULE_CODE,
-          policyVersion: RULE_VERSION, userCarits: reward.carits,
-        } })
-        if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
-          contributionId: event.id, organizationId: current.organizationId,
-          reason: 'solution_contributor_selected_at_submission', evidence: { versionId: version.id },
-        } })
+        // V2 records publication as a solution fact, but no longer grants an
+        // automatic Carits reward. Historical publications keep their V1 reward.
+        if (version.publishedAt < CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT) {
+          const reward = rewardFor(current.type)
+          const event = await tx.contributionEvent.create({ data: {
+            actorUserId: current.authorUserId, type: 'solution_published',
+            sourceType: 'problem_solution_version', sourceId: String(version.id), score: reward.score,
+            ruleCode: RULE_CODE, ruleVersion: RULE_VERSION,
+            dedupeKey: `solution-contribution-revision:${revision.id}:published`, status: 'accepted',
+            occurredAt: version.publishedAt, acceptedAt: version.publishedAt,
+            evidence: {
+              problemId: current.problemId, solutionId: solution.id, versionId: version.id,
+              solutionType: current.type, verificationId: revision.Verification.id,
+              verifiedTestSetSlot: revision.targetTestSetSlot,
+              verifiedTestSetGraphHash: revision.targetTestSetGraphHash,
+              reviewerUserId: approval.reviewerUserId, publishedByUserId: user.userId,
+              rewardCarits: reward.carits.toString(), organizationRewardCarits: '0',
+            },
+          } })
+          await tx.contributionRewardDelivery.create({ data: {
+            contributionId: event.id, policyCode: RULE_CODE,
+            policyVersion: RULE_VERSION, userCarits: reward.carits,
+          } })
+          if (current.organizationId) await tx.organizationContributionAttribution.create({ data: {
+            contributionId: event.id, organizationId: current.organizationId,
+            reason: 'solution_contributor_selected_at_submission', evidence: { versionId: version.id },
+          } })
+        }
         return version
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
     } catch (error) {

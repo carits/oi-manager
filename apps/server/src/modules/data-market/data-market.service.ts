@@ -1,6 +1,8 @@
 import crypto from 'node:crypto'
 import { DataMarketContracts, PaginationQuerySchema } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
+import { automaticPriceCarits, DATA_MARKET_PRICING_POLICY_VERSION } from './data-market-pricing'
+export { automaticPriceCarits } from './data-market-pricing'
 import { DataLicenseType, DataProductGrade, Prisma, type DataEntitlement, type TestSetQualityIncident } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
@@ -16,7 +18,7 @@ const LICENSES = Object.values(DataLicenseType)
 const SALE_UPDATE_POLICIES = ['CURRENT_SLOT'] as const
 const INCIDENT_SEVERITIES = ['INFO', 'MINOR', 'MAJOR', 'CRITICAL'] as const
 const SYSTEM_RESOURCE_SINK = 'RESOURCE_SINK'
-const PRICING_VERSION = 1
+const PRICING_VERSION = DATA_MARKET_PRICING_POLICY_VERSION
 
 export class DataMarketError extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message) }
@@ -47,10 +49,6 @@ export function determineDataProductGrade(snapshot: GradeInput): DataProductGrad
   if (snapshot.overallScore >= 70 && confidenceRank[snapshot.confidenceLevel] >= confidenceRank.MEDIUM) return 'COMMUNITY'
   return null
 }
-export function automaticPriceCarits(grade: DataProductGrade, license: DataLicenseType) {
-  const base = grade === 'COMMUNITY' ? 50n : grade === 'VERIFIED' ? 90n : 150n
-  return base * (license === 'PERSONAL' ? 1n : license === 'ORGANIZATION' ? 2n : 3n)
-}
 function publicSnapshot(snapshot: any) {
   if (!snapshot) return undefined
   return {
@@ -79,7 +77,7 @@ function productDto(product: any) {
     qualitySnapshotId: String(product.qualitySnapshotId), grade: product.grade, updatePolicy: product.updatePolicy,
     status: product.status, includes: product.includes, publishedAt: product.publishedAt, suspendedAt: product.suspendedAt,
     suspensionReason: product.suspensionReason, Problem: publicProblem(product.Problem),
-    Prices: product.Prices?.map((price: any) => ({ id: String(price.id), licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion, validFrom: price.validFrom, supersededAt: price.supersededAt })),
+    Prices: product.Prices?.map((price: any) => ({ id: String(price.id), licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion, difficultyLevel: price.difficultyLevel, difficultyRevision: price.difficultyRevision, validFrom: price.validFrom, supersededAt: price.supersededAt })),
     QualitySnapshot: publicSnapshot(product.QualitySnapshot),
   }
 }
@@ -143,8 +141,9 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
     sellerType: sellerOrganizationId ? 'ORGANIZATION' : 'USER', sellerUserId: user.userId, sellerOrganizationId,
     grade, updatePolicy, includes: normalizeIncludes(body?.includes),
     Prices: { create: requestedLicenses.map(licenseType => {
-      const amountCarits = automaticPriceCarits(grade, licenseType)
-      return { licenseType, amountCarits, pricingVersion: PRICING_VERSION, pricingEvidence: { grade, licenseType, policyVersion: PRICING_VERSION, formula: 'grade_base_x_license_factor' } }
+      const difficultyLevel = publicDifficultyDto(problem).difficulty
+      const amountCarits = automaticPriceCarits(grade, licenseType, difficultyLevel)
+      return { licenseType, amountCarits, pricingVersion: PRICING_VERSION, difficultyLevel, difficultyRevision: problem.difficultyRevision, pricingEvidence: { grade, licenseType, difficultyLevel, difficultyRevision: problem.difficultyRevision, policyVersion: PRICING_VERSION, formula: 'grade_base_x_license_factor_x_difficulty_multiplier_round_5' } }
     }) },
   } })
   const loaded = await tx.dataProduct.findUniqueOrThrow({ where: { id: product.id }, include: productInclude })
@@ -238,8 +237,11 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
         const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: product.problemId, slot: product.slot } } })
         if (!current || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的数据槽已更新，请由发布者重新认证并发布')
         if (product.QualitySnapshot.qualityStatus !== 'READY' || product.QualitySnapshot.criticalIssueCount > 0) policyFail(409, 'DATA_PRODUCT_CERTIFICATE_INVALID', '商品质量证书当前不可用于购买')
-        const price = product.Prices.find(item => item.licenseType === licenseType && item.supersededAt === null)
-        if (!price) policyFail(422, 'DATA_PRODUCT_LICENSE_UNAVAILABLE', '该商品未开放所选许可证')
+        // Lock the active price row, then re-read it. Difficulty confirmation can rotate
+        // prices concurrently; a purchase must debit exactly the version it locked.
+        const lockedPriceRows = await tx.$queryRaw<Array<{ id: number }>>`SELECT "id" FROM "DataProductPrice" WHERE "dataProductId" = ${product.id} AND "licenseType" = ${licenseType}::"DataLicenseType" AND "supersededAt" IS NULL FOR UPDATE`
+        const price = lockedPriceRows[0] ? await tx.dataProductPrice.findUnique({ where: { id: lockedPriceRows[0].id } }) : null
+        if (!price || price.supersededAt !== null) policyFail(422, 'DATA_PRODUCT_LICENSE_UNAVAILABLE', '该商品未开放所选许可证')
         const beneficiary = licenseType === 'PERSONAL' ? user.userId : licenseType === 'ORGANIZATION' ? scope.buyerOrganizationId : scope.contestId
         const scopeLock = `data-entitlement:${licenseType}:${beneficiary}:${product.problemId}:${product.slot}`
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scopeLock}, 0)) IS NULL AS locked`
