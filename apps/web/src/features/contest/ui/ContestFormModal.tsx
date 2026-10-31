@@ -684,7 +684,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 aliasLabel="别名"
                 dataRequirement="stable"
                 onBlockingChange={setProblemEditorBlocked}
-                renderTrailing={(reference) => {
+                renderRowMeta={(reference) => {
                   const row = problemRows.find(item => item.resolved?.canonicalProblemId === reference.problem.id)
                   if (!row) return null
                   return <div className={unifiedStyles.problemExtras}>

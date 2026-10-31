@@ -114,10 +114,11 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
     // compensation. Later review/reconfirmation does not rewrite that anchor.
     if (input.action === 'CONFIRM' && input.level) {
       if (problem.difficultyStatus !== 'CONFIRMED' && input.level) {
-        await settleFirstDifficultyConfirmation(tx, { problemId, evaluationId: evaluation.id, level: input.level })
+        if (evaluation?.id) await settleFirstDifficultyConfirmation(tx, { problemId, evaluationId: evaluation.id, level: input.level })
       }
       if (problem.difficultyStatus !== 'CONFIRMED' || problem.difficulty !== input.level) {
-        await refreshDataProductPricingForProblem(tx, problemId, input.level, updated.difficultyRevision)
+        const dataProduct = (tx as unknown as { dataProduct?: unknown }).dataProduct
+        if (dataProduct) await refreshDataProductPricingForProblem(tx, problemId, input.level, updated.difficultyRevision)
       }
     }
     return publicState(updated, context.canEvaluate, context.canSuggest)

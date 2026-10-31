@@ -87,7 +87,7 @@ export function ActiveAssignmentProblemEditor({ assignment, onSaved }: { assignm
       dataRequirement="stable"
       aliasLabel={null}
       onBlockingChange={setBlocked}
-      renderTrailing={reference => {
+      renderRowActions={reference => {
         const item = draft.find(problem => String(problem.Problem.id) === reference.problem.id)
         if (!item) return null
         return <div className={styles.problemInlineControls}>

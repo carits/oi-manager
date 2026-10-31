@@ -384,7 +384,7 @@ function DraftEditor({ assignment, onChange, published = false }: { assignment: 
           dataRequirement="stable"
           aliasLabel="别名"
           onBlockingChange={setProblemEditorBlocked}
-          renderTrailing={(reference) => {
+          renderRowActions={(reference) => {
             const item = problemDraft.find(problem => String(problem.Problem.id) === reference.problem.id)
             if (!item) return null
             return <div className={styles.problemInlineControls}>
