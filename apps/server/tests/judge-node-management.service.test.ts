@@ -121,7 +121,7 @@ describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG
     node.capacityHealthy = false
     const result = await manage()
     expect(result.policy).toMatchObject({ enabled: true, acceptNewProblems: true })
-    expect(tx.judgeNode.update).toHaveBeenCalledWith(expect.objectContaining({ data: { enabled: true, acceptNewProblems: true } }))
+    expect(tx.judgeNode.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ enabled: true, acceptNewProblems: true, budgetApprovedBy: '10388' }) }))
     expect(audit[0]).toMatchObject({ action: 'JUDGE_NODE_ENABLE_NEW_HOMES', metadata: { confirmed: true } })
   })
   it.each(['user', 'teacher', 'school_admin'])('%s不能越过服务权限', async role => {

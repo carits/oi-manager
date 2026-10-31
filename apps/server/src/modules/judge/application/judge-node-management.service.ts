@@ -77,6 +77,11 @@ function fixedLocalAdmissionAvailable(node: JudgeNode, now: Date) {
     && !!node.lastSeenAt && now.getTime() - node.lastSeenAt.getTime() >= 0
     && now.getTime() - node.lastSeenAt.getTime() <= 60_000
 }
+function hasNoCapacityMetadata(node: JudgeNode) {
+  return node.expectedDataVolumeId === null && node.expectedDataMount === null
+    && node.datasetBudgetBytes === null && node.runtimeScratchReserveBytes === null
+    && node.physicalReserveBytes === null && node.effectiveJudgeSlots === null
+}
 
 async function retryHomeSync(tx: Prisma.TransactionClient, node: JudgeNode,
   input: Extract<JudgeNodeManagementCommand, { action: 'RETRY_HOME_SYNC' }>, now: Date) {
@@ -146,7 +151,15 @@ export async function manageJudgeNode(input: JudgeNodeManagementCommand, now = n
       // 只请求停止新领取；不声称 active task/sandbox 已排空，也不关闭 WS 或重置结果身份。
       updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: { draining: true, acceptNewProblems: false } })
     } else if (input.action === 'ENABLE_NEW_HOMES' && fixedLocalAdmissionAvailable(node, now)) {
-      updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: { enabled: true, acceptNewProblems: true } })
+      if (!hasNoCapacityMetadata(node) && (!node.budgetApprovedAt || !node.budgetApprovedBy))
+        throw new Error('JUDGE_NODE_FIXED_LOCAL_NOT_AVAILABLE')
+      // Legacy fixed-local 没有 replicated 容量报告；仍记录管理员审批时间和身份，
+      // 由数据库约束区分这条受限路径与完整容量策略，禁止无审计地打开接纳。
+      updated = await tx.judgeNode.update({ where: { judgeId: node.judgeId }, data: {
+        enabled: true, acceptNewProblems: true,
+        budgetApprovedAt: node.budgetApprovedAt ?? now,
+        budgetApprovedBy: node.budgetApprovedBy ?? input.actorUserId,
+      } })
     } else if (input.action === 'ENABLE_NEW_HOMES'
       && process.env.JUDGE_DATA_MODE === 'single_home_local' && process.env.JUDGE_FIXED_HOME_MODE === 'strict') {
       throw new Error('JUDGE_NODE_FIXED_LOCAL_NOT_AVAILABLE')
