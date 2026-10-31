@@ -5,36 +5,36 @@ import Link from 'next/link'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './page.unified.module.css'
 import { Button } from '@/components/ui/Button'
-import { useParams, useSearchParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import { Pagination } from '@/components/ui/Pagination'
 import { PageLoadingFrame } from '@/components/ui/PageLoadingFrame'
 import { getPlatformSchool, getPlatformSchoolStudents, getPlatformSchoolTeachers, type PlatformSchool as School, type PlatformSchoolStudent as Student, type PlatformSchoolTeacher as Teacher } from '@/features/platform-organization'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 
 export default function AdminSchoolDetailPage() {
   const params = useParams()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const { searchParams, updateQuery } = useUrlQuery()
   const [school, setSchool] = useState<School | null>(null)
   const [students, setStudents] = useState<Student[]>([])
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [studentTotal, setStudentTotal] = useState(0)
   const [teacherTotal, setTeacherTotal] = useState(0)
-  const [studentPage, setStudentPage] = useState(1)
-  const [teacherPage, setTeacherPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const studentPageValue = Number(searchParams.get('studentPage'))
+  const teacherPageValue = Number(searchParams.get('teacherPage'))
+  const pageSizeValue = Number(searchParams.get('pageSize'))
+  const studentPage = Number.isSafeInteger(studentPageValue) && studentPageValue > 0 ? studentPageValue : 1
+  const teacherPage = Number.isSafeInteger(teacherPageValue) && teacherPageValue > 0 ? teacherPageValue : 1
+  const pageSize = Number.isSafeInteger(pageSizeValue) && pageSizeValue > 0 ? pageSizeValue : 20
+  const setStudentPage = (value: number) => updateQuery({ studentPage: value > 1 ? String(value) : null })
+  const setTeacherPage = (value: number) => updateQuery({ teacherPage: value > 1 ? String(value) : null })
+  const setPageSize = (value: number) => updateQuery({ pageSize: value === 20 ? null : String(value), studentPage: null, teacherPage: null })
   const [loading, setLoading] = useState(true)
   type TabType = 'info' | 'teachers' | 'students'
   const VALID_TABS: TabType[] = ['info', 'teachers', 'students']
-  const [activeTab, setActiveTab] = useState<TabType>(
-    VALID_TABS.includes(searchParams.get('tab') as TabType) ? (searchParams.get('tab') as TabType) : 'info'
-  )
+  const requestedTab = searchParams.get('tab') as TabType | null
+  const activeTab: TabType = requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'info'
 
   const schoolId = params.id as string
-
-  useEffect(() => {
-    const tab = searchParams.get('tab') as TabType
-    if (VALID_TABS.includes(tab)) setActiveTab(tab)
-  }, [searchParams])
 
   useEffect(() => {
     if (schoolId) {
@@ -115,21 +115,21 @@ export default function AdminSchoolDetailPage() {
             <div className={unifiedStyles.u8}>
               <div className={unifiedStyles.u9}>
                 <Button variant="text"
-                  onClick={() => { setActiveTab('info'); router.push(`/admin/schools/${schoolId}?tab=info`, { scroll: false }) }}
+                  onClick={() => updateQuery({ tab: null, studentPage: null, teacherPage: null })}
                   className={unifiedStyles.tabButton}
                   aria-selected={activeTab === 'info'}
                 >
                   主页
                 </Button>
                 <Button variant="text"
-                  onClick={() => { setActiveTab('teachers'); router.push(`/admin/schools/${schoolId}?tab=teachers`, { scroll: false }) }}
+                  onClick={() => updateQuery({ tab: 'teachers', teacherPage: null })}
                   className={unifiedStyles.tabButton}
                   aria-selected={activeTab === 'teachers'}
                 >
                   教师
                 </Button>
                 <Button variant="text"
-                  onClick={() => { setActiveTab('students'); router.push(`/admin/schools/${schoolId}?tab=students`, { scroll: false }) }}
+                  onClick={() => updateQuery({ tab: 'students', studentPage: null })}
                   className={unifiedStyles.tabButton}
                   aria-selected={activeTab === 'students'}
                 >

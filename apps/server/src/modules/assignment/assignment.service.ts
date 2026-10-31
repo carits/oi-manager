@@ -558,9 +558,11 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
     if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
     const maxScore = boundedInteger(row.maxScore, 1, 1000, `第 ${index + 1} 道题满分`, 100)
     const targetScore = boundedInteger(row.targetScore, 0, maxScore, `第 ${index + 1} 道题目标分`, maxScore)
+    const rawAlias = row.alias == null ? '' : String(row.alias).trim()
     return {
       id: row.id ? Number(row.id) : null,
       problemId: problem.id,
+      alias: rawAlias ? boundedText(rawAlias, 50, `第 ${index + 1} 道题别名`) : null,
       orderIndex: index,
       category: enumValue(row.category, PROBLEM_CATEGORIES, 'REQUIRED', '题目分类'),
       required: row.required === undefined ? String(row.category || 'REQUIRED').toUpperCase() === 'REQUIRED' : Boolean(row.required),
@@ -581,8 +583,17 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
     const current = await tx.assignment.findUnique({ where: { id: assignmentId }, select: { status: true, statusRevision: true } })
     if (!current || !ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业已取消，不能修改题目')
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
-    const existing = await tx.assignmentProblem.findMany({ where: { assignmentId, removedAt: null }, select: { id: true, problemId: true } })
+    const existing = await tx.assignmentProblem.findMany({ where: { assignmentId, removedAt: null }, select: { id: true, problemId: true, category: true, required: true, maxScore: true, targetScore: true, weight: true, completionPolicy: true } })
     const existingByProblem = new Map(existing.map(item => [item.problemId, item.id]))
+    if (current.status !== 'DRAFT' && current.status !== 'SCHEDULED') {
+      for (const row of normalized) {
+        const id = row.id && existing.some(item => item.id === row.id) ? row.id : existingByProblem.get(row.problemId)
+        const previous = id ? existing.find(item => item.id === id) : undefined
+        if (previous && (previous.category !== row.category || previous.required !== row.required || previous.maxScore !== row.maxScore || previous.targetScore !== row.targetScore || previous.weight !== row.weight || previous.completionPolicy !== row.completionPolicy)) {
+          throw new AssignmentError(409, 'ASSIGNMENT_PROBLEM_CONFIG_LOCKED', '作业已开始，已有题目的评分和完成条件不能修改；可以调整题目顺序、别名或增删题目')
+        }
+      }
+    }
     const kept = new Set<number>()
     if (existing.length) await tx.assignmentProblem.updateMany({ where: { assignmentId, removedAt: null }, data: { orderIndex: { increment: 10_000 } } })
     const newProblemIds: number[] = []
@@ -626,7 +637,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
 
 export async function replaceAssignmentRoster(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (assignment.status !== 'DRAFT') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业发布后不能修改名单')
+  if (!['DRAFT', 'SCHEDULED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业开始后不能修改名单')
   const expectedRevision = clientRevision(body)
   const userIds: number[] = [...new Set<number>((Array.isArray(body?.userIds) ? body.userIds : []).map((id: unknown) => Number(id)).filter(Number.isSafeInteger))]
   if (!userIds.length || userIds.length > 5000) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '作业名单必须包含 1～5000 名成员')
@@ -640,7 +651,7 @@ export async function replaceAssignmentRoster(userId: number, assignmentId: numb
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
     const current = await tx.assignment.findUnique({ where: { id: assignmentId }, select: { status: true, statusRevision: true } })
-    if (!current || current.status !== 'DRAFT') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业发布后不能修改名单')
+    if (!current || !['DRAFT', 'SCHEDULED'].includes(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业开始后不能修改名单')
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
     const existing = await tx.assignmentRecipient.findMany({ where: { assignmentId }, select: { id: true, userId: true } })
     const existingByUser = new Map(existing.map(item => [item.userId, item.id]))
@@ -654,6 +665,82 @@ export async function replaceAssignmentRoster(userId: number, assignmentId: numb
     await tx.assignment.update({ where: { id: assignmentId }, data: { statusRevision: { increment: 1 } } })
     await appendEvent(tx, assignmentId, 'assignment.roster_replaced', userId, { recipientCount: userIds.length })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  return serializeAssignment((await loadAssignment(assignmentId))!)
+}
+
+/**
+ * The assignment editor is deliberately one server boundary. The legacy
+ * endpoints remain available for old clients, but new clients cannot leave a
+ * partially saved basic/problem/roster edit behind.
+ */
+export async function updateAssignmentEditor(userId: number, assignmentId: number, body: any) {
+  const assignment = await assertManage(userId, assignmentId)
+  if (assignment.status === 'CANCELLED') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '已取消的作业不能编辑')
+  const expectedRevision = clientRevision(body)
+  const basic = body?.basic || {}
+  const schedule = body?.schedule || {}
+  const rules = body?.rules || {}
+  const flat = { ...basic, ...schedule, ...rules }
+  const started = !['DRAFT', 'SCHEDULED'].includes(assignment.status)
+  if (started) {
+    const lockedFields = ['publishAt', 'openAt', 'rosterMode', 'gradingPolicy', 'latePolicy', 'correctionPolicy', 'solutionReleasePolicy', 'latePenaltyPercent', 'baseScoreMax', 'optionalScoringPolicy', 'optionalBestCount', 'optionalBonusMax', 'challengeScoringPolicy', 'challengeBonusMax']
+    for (const field of lockedFields) {
+      if (flat[field] !== undefined && String(flat[field] ?? '') !== String((assignment as any)[field] ?? '')) {
+        throw new AssignmentError(409, 'ASSIGNMENT_FIELD_LOCKED', '作业已开始，评分规则和开放方式不能修改')
+      }
+    }
+    for (const field of ['dueAt', 'closeAt', 'correctionDueAt']) {
+      if (flat[field] === undefined || flat[field] === null || flat[field] === '') continue
+      const next = new Date(String(flat[field])).getTime()
+      const previous = (assignment as any)[field] ? new Date((assignment as any)[field]).getTime() : null
+      if (!Number.isFinite(next) || (previous != null && next < previous)) {
+        throw new AssignmentError(409, 'ASSIGNMENT_TIME_LOCKED', '作业已开始，截止、关闭和订正时间只能向后延长')
+      }
+    }
+    if (body?.roster !== undefined) throw new AssignmentError(409, 'ASSIGNMENT_ROSTER_LOCKED', '作业已开始，学生名单不能替换')
+  }
+  const merged = assignmentCreateInput({
+    title: flat.title ?? assignment.title,
+    description: flat.description === undefined ? assignment.description : flat.description,
+    learningObjectives: flat.learningObjectives === undefined ? assignment.learningObjectives : flat.learningObjectives,
+    rosterMode: flat.rosterMode ?? assignment.rosterMode,
+    gradingPolicy: flat.gradingPolicy ?? assignment.gradingPolicy,
+    latePolicy: flat.latePolicy ?? assignment.latePolicy,
+    correctionPolicy: flat.correctionPolicy ?? assignment.correctionPolicy,
+    solutionReleasePolicy: flat.solutionReleasePolicy ?? assignment.solutionReleasePolicy,
+    latePenaltyPercent: flat.latePenaltyPercent ?? assignment.latePenaltyPercent,
+    baseScoreMax: flat.baseScoreMax ?? assignment.baseScoreMax,
+    optionalScoringPolicy: flat.optionalScoringPolicy ?? assignment.optionalScoringPolicy,
+    optionalBestCount: flat.optionalBestCount ?? assignment.optionalBestCount,
+    optionalBonusMax: flat.optionalBonusMax ?? assignment.optionalBonusMax,
+    challengeScoringPolicy: flat.challengeScoringPolicy ?? assignment.challengeScoringPolicy,
+    challengeBonusMax: flat.challengeBonusMax ?? assignment.challengeBonusMax,
+    publishAt: flat.publishAt === undefined ? assignment.publishAt : flat.publishAt,
+    openAt: flat.openAt ?? assignment.openAt,
+    dueAt: flat.dueAt ?? assignment.dueAt,
+    closeAt: flat.closeAt ?? assignment.closeAt,
+    correctionDueAt: flat.correctionDueAt === undefined ? assignment.correctionDueAt : flat.correctionDueAt,
+  })
+  const hasBasicChanges = Object.entries(merged as Record<string, unknown>).some(([key, value]) => String(value ?? '') !== String((assignment as any)[key] ?? ''))
+  let revision = expectedRevision
+  let latest = assignment
+  if (hasBasicChanges) {
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
+      const updated = await tx.assignment.updateMany({ where: { id: assignmentId, status: assignment.status, statusRevision: revision }, data: { ...merged as any, statusRevision: { increment: 1 } } })
+      if (updated.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新后重试')
+      await appendEvent(tx, assignmentId, 'assignment.editor_updated', userId, { sections: Object.keys(body || {}).filter(key => key !== 'expectedRevision') })
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+    latest = (await loadAssignment(assignmentId))!
+    revision = latest.statusRevision
+  }
+  if (Array.isArray(body?.problems)) {
+    await replaceAssignmentProblems(userId, assignmentId, { expectedRevision: revision, problems: body.problems })
+    revision = ((await loadAssignment(assignmentId))!).statusRevision
+  }
+  if (body?.roster && Array.isArray(body.roster.userIds)) {
+    await replaceAssignmentRoster(userId, assignmentId, { expectedRevision: revision, userIds: body.roster.userIds })
+  }
   return serializeAssignment((await loadAssignment(assignmentId))!)
 }
 

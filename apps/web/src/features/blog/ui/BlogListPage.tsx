@@ -4,6 +4,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { useCallback, useEffect, useState } from 'react'
 import { BookOpenText, Library, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import Link from 'next/link'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -27,9 +28,10 @@ function statusBadge(status: string) {
 
 export function BlogListPage() {
   const router = useRouter()
+  const { searchParams, updateQuery } = useUrlQuery()
   const [items, setItems] = useState<MyBlogListItem[]>([])
-  const [status, setStatus] = useState('')
-  const [page, setPage] = useState(1)
+  const status = searchParams.get('blogStatus') || ''
+  const page = Math.max(1, Number(searchParams.get('blogPage') || 1) || 1)
   const [payload, setPayload] = useState<MyBlogList | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -51,7 +53,7 @@ export function BlogListPage() {
   return <PageFrame width="reading"><div className={styles.stack}>
     <PageHeader title="知识文章" description="以不可变版本发布 Markdown、LaTeX 与代码；结构化引用在发布时固定。" actions={<><Button variant="outline" icon={<Library size={16} />} onClick={() => router.push('/personal/blogs/series')}>管理系列</Button><Button icon={<Plus size={16} />} onClick={() => router.push('/personal/blogs/new')}>新建文章</Button></>} />
     <div className={styles.toolbar}>
-      <Select aria-label="文章状态" value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">全部状态</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option></Select>
+      <Select aria-label="文章状态" value={status} onChange={event => updateQuery({ blogStatus: event.target.value, blogPage: null })}><option value="">全部状态</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option></Select>
       <Button variant="outline" loading={loading} onClick={() => void load()}>刷新</Button>
     </div>
     {error && <div className={styles.error} role="alert"><span>{error}</span><Button size="sm" variant="outline" onClick={() => void load()}>重试</Button></div>}
@@ -65,6 +67,6 @@ export function BlogListPage() {
         <div className={styles.cardMeta}><span>{BLOG_VISIBILITY_LABELS[item.visibility]}</span><span>{item.currentVersion ? `V${item.currentVersion.version}` : '草稿'}</span><time>{new Date(item.updatedAt).toLocaleString('zh-CN')}</time></div>
       </Link>
     })}</div>}
-    {payload && payload.totalPages > 1 && <Pagination currentPage={payload.page} totalPages={payload.totalPages} total={payload.total} pageSize={payload.pageSize} onPageChange={setPage} />}
+    {payload && payload.totalPages > 1 && <Pagination currentPage={payload.page} totalPages={payload.totalPages} total={payload.total} pageSize={payload.pageSize} onPageChange={nextPage => updateQuery({ blogPage: nextPage <= 1 ? null : String(nextPage) })} />}
   </div></PageFrame>
 }

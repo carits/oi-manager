@@ -26,18 +26,29 @@ import { LifecycleDialog, type LifecycleAction } from './LifecycleDialog'
 import { HistoryView, Summary } from './HistoryView'
 import styles from './Admin.module.css'
 import { TagDetails } from './TagDetails'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 
 export function ProblemTagsAdminPage() {
   const { sessionKey, user } = useAuth()
   const allowed = user?.accountRole === 'platform_admin' || user?.accountRole === 'super_admin'
-  const [tab, setTab] = useState<'dictionary' | 'review' | 'history'>('dictionary')
-  const [taxonomyId, setTaxonomyId] = useState<number | null>(null)
-  const [q, setQ] = useState('')
-  const [dimension, setDimension] = useState<TagAdminTag['dimension'] | ''>('')
-  const [status, setStatus] = useState<TagAdminTag['status'] | ''>('')
-  const [page, setPage] = useState(1)
-  const [queuePage, setQueuePage] = useState(1)
-  const [historyPage, setHistoryPage] = useState(1)
+  const { searchParams, updateQuery } = useUrlQuery()
+  const requestedTab = searchParams.get('tagTab')
+  const tab: 'dictionary' | 'review' | 'history' = requestedTab === 'review' || requestedTab === 'history' ? requestedTab : 'dictionary'
+  const taxonomyValue = Number(searchParams.get('taxonomy'))
+  const taxonomyId = Number.isSafeInteger(taxonomyValue) && taxonomyValue > 0 ? taxonomyValue : null
+  const q = searchParams.get('tagQ') || ''
+  const dimension = (searchParams.get('tagDimension') || '') as TagAdminTag['dimension'] | ''
+  const status = (searchParams.get('tagStatus') || '') as TagAdminTag['status'] | ''
+  const pageValue = Number(searchParams.get('tagPage'))
+  const queuePageValue = Number(searchParams.get('tagQueuePage'))
+  const historyPageValue = Number(searchParams.get('tagHistoryPage'))
+  const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1
+  const queuePage = Number.isSafeInteger(queuePageValue) && queuePageValue > 0 ? queuePageValue : 1
+  const historyPage = Number.isSafeInteger(historyPageValue) && historyPageValue > 0 ? historyPageValue : 1
+  const setTab = (value: 'dictionary' | 'review' | 'history') => updateQuery({ tagTab: value === 'dictionary' ? null : value })
+  const setPage = (value: number) => updateQuery({ tagPage: value > 1 ? String(value) : null })
+  const setQueuePage = (value: number) => updateQuery({ tagQueuePage: value > 1 ? String(value) : null })
+  const setHistoryPage = (value: number) => updateQuery({ tagHistoryPage: value > 1 ? String(value) : null })
   const [historyTag, setHistoryTag] = useState<TagAdminTag | null>(null)
   const [editor, setEditor] = useState<{ tag?: TagAdminTag } | null>(null)
   const [taxonomyEditor, setTaxonomyEditor] = useState<{ taxonomy?: TagAdminTaxonomy } | null>(null)
@@ -54,7 +65,7 @@ export function ProblemTagsAdminPage() {
   const history = useFeatureResource('tag-admin-history:' + JSON.stringify(historyQuery), sessionKey, () => api.history(historyQuery), { enabled: allowed && Boolean(current) && tab === 'history', keepPreviousData: false })
   const refresh = () => { void taxonomies.retry(); if (tab === 'dictionary') void tags.retry(); if (tab === 'history') void history.retry(); void queue.retry() }
   const saved = () => { setEditor(null); setTaxonomyEditor(null); setLifecycle(null); setGraph(null); refresh() }
-  const selectTaxonomy = (value: string) => { setTaxonomyId(Number(value)); setPage(1); setHistoryPage(1); setHistoryTag(null) }
+  const selectTaxonomy = (value: string) => { updateQuery({ taxonomy: value || null, tagPage: null, tagHistoryPage: null }); setHistoryTag(null) }
   const pageControl = (currentPage: number, total: number, onChange: (value: number) => void) => <Pagination currentPage={currentPage} totalPages={Math.max(1, Math.ceil(total / 20))} total={total} pageSize={20} onPageChange={onChange} />
   if (user && !allowed) return <PageFrame><PageHeader title="题目标签" /><p role="alert">当前账号不能管理标签体系</p></PageFrame>
   return <PageFrame width="workbench" className={styles.page}>
@@ -82,9 +93,9 @@ export function ProblemTagsAdminPage() {
     </section>}
     {tab === 'dictionary' && <>
       <div className={styles.filters}>
-        <FormField label="搜索标签"><Input value={q} maxLength={100} onChange={event => { setQ(event.target.value); setPage(1) }} /></FormField>
-        <FormField label="维度"><Select value={dimension} onChange={event => { setDimension(event.target.value as typeof dimension); setPage(1) }}><option value="">全部维度</option>{dimensions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></FormField>
-        <FormField label="标签状态"><Select value={status} onChange={event => { setStatus(event.target.value as typeof status); setPage(1) }}><option value="">全部状态</option>{statuses.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></FormField>
+        <FormField label="搜索标签"><Input value={q} maxLength={100} onChange={event => updateQuery({ tagQ: event.target.value || null, tagPage: null })} /></FormField>
+        <FormField label="维度"><Select value={dimension} onChange={event => updateQuery({ tagDimension: event.target.value || null, tagPage: null })}><option value="">全部维度</option>{dimensions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></FormField>
+        <FormField label="标签状态"><Select value={status} onChange={event => updateQuery({ tagStatus: event.target.value || null, tagPage: null })}><option value="">全部状态</option>{statuses.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></FormField>
         <Button icon={<Plus size={16} />} onClick={() => setEditor({})} disabled={!writable}>新建标签</Button>
       </div>
       {!current && !taxonomies.isLoading && !taxonomies.error ? <Empty compact title="尚未创建标签体系" /> : <Table data={tags.data?.items || []} loading={tags.isLoading} error={tags.error?.userMessage} onRetry={() => void tags.retry()} refreshing={tags.refreshing} emptyText="没有符合条件的标签" emptyCompact columns={[
