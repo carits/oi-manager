@@ -90,7 +90,7 @@ adminDataRouter.post('/contests/:contestId/infrastructure-readiness', endpoint(r
 
 function nodeAction(action: JudgeNodeManagementCommand['action']) {
   return endpoint(req => manageJudgeNode({
-    ...req.body, action, judgeId: String(req.params.judgeId), actorUserId: req.user.userId,
+    ...req.body, action, judgeId: String(req.params.judgeId), actorUserId: String(req.user.userId),
   }), true)
 }
 adminDataRouter.post('/judge-nodes/:judgeId/enable-new-homes', nodeAction('ENABLE_NEW_HOMES'))
