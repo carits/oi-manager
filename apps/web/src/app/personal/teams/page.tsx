@@ -1,23 +1,24 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { createTeam as createTeamRequest, listMyTeamInvitations, respondToTeamInvitation, TeamListPage, type Invitation, type TeamItem } from '@/features/team'
 import { useAuth } from '@/features/auth'
 import { useTeams, type Team } from '@/features/team'
 import { useToast } from '@/components/ui/Toast'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 
 type TeamTab = 'mine' | 'all'
 type InvitationPayload = Omit<Invitation, 'type'>
 
 export default function PersonalTeamsPage() {
   const { sessionKey } = useAuth()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const { searchParams, updateQuery } = useUrlQuery()
   const toast = useToast()
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(12)
-  const [activeTab, setActiveTab] = useState<TeamTab>(searchParams.get('tab') === 'all' ? 'all' : 'mine')
+  const pageValue = Number(searchParams.get('page'))
+  const pageSizeValue = Number(searchParams.get('pageSize'))
+  const page = Number.isSafeInteger(pageValue) && pageValue > 0 ? pageValue : 1
+  const pageSize = Number.isSafeInteger(pageSizeValue) && pageSizeValue > 0 ? pageSizeValue : 12
+  const activeTab: TeamTab = searchParams.get('tab') === 'all' ? 'all' : 'mine'
   const [invitations, setInvitations] = useState<Invitation[]>([])
   const [loadingInvitations, setLoadingInvitations] = useState(true)
   const [processingInvitation, setProcessingInvitation] = useState<string | null>(null)
@@ -93,9 +94,7 @@ export default function PersonalTeamsPage() {
   }
 
   const changeTab = (tab: TeamTab) => {
-    setActiveTab(tab)
-    setPage(1)
-    router.replace(`/personal/teams${tab === 'all' ? '?tab=all' : ''}`, { scroll: false })
+    updateQuery({ tab: tab === 'all' ? 'all' : null, page: null })
   }
 
   return (
@@ -109,8 +108,8 @@ export default function PersonalTeamsPage() {
       pageSize={pageSize}
       total={resource.data?.total || 0}
       totalPages={resource.data?.totalPages || 1}
-      onPageChange={setPage}
-      onPageSizeChange={size => { setPageSize(size); setPage(1) }}
+      onPageChange={value => updateQuery({ page: value > 1 ? String(value) : null })}
+      onPageSizeChange={size => updateQuery({ pageSize: size === 12 ? null : String(size), page: null })}
       activeTab={activeTab}
       onTabChange={changeTab}
       invitations={invitations}

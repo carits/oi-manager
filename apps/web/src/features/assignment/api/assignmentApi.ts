@@ -45,6 +45,10 @@ export function updateAssignmentDraft<T = unknown>(assignmentId: string, body: u
   return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}`, 'PATCH', body)
 }
 
+export function updateAssignmentEditor<T = unknown>(assignmentId: string, body: unknown) {
+  return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/editor`, 'PATCH', body)
+}
+
 export function replaceAssignmentProblems<T = unknown>(assignmentId: string, body: unknown) {
   return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/problems`, 'PUT', body)
 }

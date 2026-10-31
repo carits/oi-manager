@@ -9,6 +9,7 @@ export function isAssignmentRequirementSatisfied(status: string | null | undefin
 export const AssignmentProblemContractSchema = z.looseObject({
   id: z.coerce.number().int().positive(),
   orderIndex: z.number(),
+  alias: z.string().nullable().optional(),
   category: z.string(),
   maxScore: z.number(),
   targetScore: z.number(),
@@ -76,6 +77,15 @@ export const AssignmentProgressQuerySchema = PaginationQuerySchema.extend({
   q: z.string().trim().max(100).optional(),
   problemId: z.string().optional(),
   state: z.string().max(300).optional(),
+})
+
+export const AssignmentEditorBodySchema = z.looseObject({
+  expectedRevision: z.coerce.number().int().nonnegative(),
+  basic: z.looseObject({}).optional(),
+  schedule: z.looseObject({}).optional(),
+  rules: z.looseObject({}).optional(),
+  roster: z.looseObject({ userIds: z.array(z.coerce.number().int().positive()).max(5000) }).optional(),
+  problems: z.array(z.looseObject({ problemId: z.coerce.number().int().positive() })).max(100).optional(),
 })
 
 export const ManualCompletionBodySchema = z.object({
@@ -189,6 +199,11 @@ export const AssignmentLanguagesSchema = z.object({
 }).refine(value => value.defaultLanguage === null ? value.languages.length === 0 : value.languages.includes(value.defaultLanguage), '默认语言必须可用')
 
 export const AssignmentContracts = {
+  editor: defineApiEndpoint({
+    key: 'assignment.editor', method: 'PATCH', scope: 'organization',
+    body: AssignmentEditorBodySchema,
+    data: z.looseObject({ id: z.coerce.number().int().positive() }),
+  }),
   languages: defineApiEndpoint({
     key: 'assignment.languages', method: 'GET', scope: 'organization', data: AssignmentLanguagesSchema,
   }),

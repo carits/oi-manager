@@ -12,6 +12,7 @@ export interface AssignmentProblem {
   id: number | string
   problemId: number | string
   orderIndex: number
+  alias?: string | null
   category: 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'
   required: boolean
   maxScore: number
@@ -22,6 +23,10 @@ export interface AssignmentProblem {
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
   Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
+}
+
+export function assignmentProblemTitle(problem: AssignmentProblem) {
+  return problem.alias?.trim() || problem.titleSnapshot || problem.Problem.title
 }
 
 export interface AssignmentRecipient {

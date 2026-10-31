@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
@@ -161,6 +162,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const { updateQuery } = useUrlQuery()
   const pendingNavigationQuery = useRef<string | null>(null)
   const appliedNavigationQuery = useRef<string | null>(null)
   const skipNavigationWrite = useRef(false)
@@ -179,8 +181,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const activeFocusRef = useRef(false)
   const focusIdentityRef = useRef('')
   const [rankingError, setRankingError] = useState('')
-  const [rankingKeyword, setRankingKeyword] = useState('')
-  const [rankingPage, setRankingPage] = useState(1)
+  const rankingKeyword = searchParams.get('rankingQ') || ''
+  const rankingPageValue = Number(searchParams.get('rankingPage'))
+  const rankingPage = Number.isSafeInteger(rankingPageValue) && rankingPageValue > 0 ? rankingPageValue : 1
+  const setRankingKeyword = (value: string) => updateQuery({ rankingQ: value || null, rankingPage: null })
+  const setRankingPage = (value: number) => updateQuery({ rankingPage: value > 1 ? String(value) : null })
   const [selectedId, setSelectedId] = useState(() => searchParams.get('problem') || '')
   const [code, setCode] = useState('')
   const [language, setLanguage] = useState('cpp17')
@@ -342,8 +347,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     setSubmissionFilter({ key: 0 })
     setRankingSubmissionContext(null)
-    setRankingKeyword('')
-    setRankingPage(1)
   }, [viewStageId, viewGroupId])
 
   useEffect(() => {
@@ -951,9 +954,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         currentUserId={data.participant?.userId}
         onSearch={value => {
           setRankingKeyword(value)
-          setRankingPage(1)
         }}
         onPageChange={setRankingPage}
+        query={rankingKeyword}
         onOpenCell={(entry, problem) => {
           setRankingSubmissionContext({
             scopeKey: submissionScopeKey,

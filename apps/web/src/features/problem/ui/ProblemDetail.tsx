@@ -185,8 +185,17 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [problemSubmissions, setProblemSubmissions] = useState<ProblemSubmission[]>([])
   const [problemSubmissionsLoading, setProblemSubmissionsLoading] = useState(false)
   const [problemSubmissionsError, setProblemSubmissionsError] = useState<string | null>(null)
-  const [submissionPage, setSubmissionPage] = useState(1)
-  const [submissionPageSize, setSubmissionPageSize] = useState(20)
+  const submissionPageValue = Number(searchParams.get('submissionPage'))
+  const submissionPageSizeValue = Number(searchParams.get('submissionPageSize'))
+  const submissionPage = Number.isSafeInteger(submissionPageValue) && submissionPageValue > 0 ? submissionPageValue : 1
+  const submissionPageSize = Number.isSafeInteger(submissionPageSizeValue) && submissionPageSizeValue > 0 ? submissionPageSizeValue : 20
+  const updateSubmissionQuery = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams.toString())
+    Object.entries(patch).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
+    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
+  }
+  const setSubmissionPage = (value: number) => updateSubmissionQuery({ submissionPage: value > 1 ? String(value) : null })
+  const setSubmissionPageSize = (value: number) => updateSubmissionQuery({ submissionPageSize: value === 20 ? null : String(value), submissionPage: null })
   const [submissionTotal, setSubmissionTotal] = useState(0)
   const [submissionTotalPages, setSubmissionTotalPages] = useState(0)
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -859,7 +868,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                 total={submissionTotal}
                 pageSize={submissionPageSize}
                 onPageChange={setSubmissionPage}
-                onPageSizeChange={pageSize => { setSubmissionPageSize(pageSize); setSubmissionPage(1) }}
+        onPageSizeChange={setSubmissionPageSize}
               />
             </div>
           )}

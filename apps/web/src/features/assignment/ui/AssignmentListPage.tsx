@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toLocalDateTimeInput as localInput, localDateTimeToIso, localDateTimeZoneLabel } from '@/lib/localDateTime'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { ArrowRight, CalendarClock, History, ListChecks, Plus, UserRound, Users } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
@@ -80,8 +81,10 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
 export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const { organizationId } = useParams<{ organizationId: string }>()
   const { sessionKey } = useAuth()
-  const [filter, setFilter] = useState<Filter>('active')
-  const [page, setPage] = useState(1)
+  const { searchParams, updateQuery } = useUrlQuery()
+  const requestedFilter = searchParams.get('statusGroup') as Filter | null
+  const filter: Filter = requestedFilter === 'upcoming' || requestedFilter === 'draft' || requestedFilter === 'finished' || requestedFilter === 'all' ? requestedFilter : 'active'
+  const page = Math.max(1, Number(searchParams.get('page') || 1) || 1)
   const [creating, setCreating] = useState(false)
   const resource = useResource<AssignmentListPayload>(`/api/assignments?organizationId=${organizationId}&statusGroup=${filter}&page=${page}&pageSize=20`, { sessionKey, isEmpty: () => false, dedupingInterval: 15000 })
   const assignments = resource.data?.items || []
@@ -94,12 +97,12 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
   const base = `/org/${organizationId}/homeworks`
   return <PageFrame>
     <PageHeader title="作业" description={canManage ? '创建、布置作业，查看完成情况并安排订正。' : '查看作业要求、完成题目并跟踪订正反馈。'} actions={canManage ? <Button icon={<Plus size={17} />} onClick={() => setCreating(true)}>创建作业</Button> : undefined} />
-    <div className={styles.listFilters}><Tabs label="作业状态" value={filter} onChange={value => { setFilter(value as Filter); setPage(1) }} items={[
+    <div className={styles.listFilters}><Tabs label="作业状态" value={filter} onChange={value => updateQuery({ statusGroup: value, page: null })} items={[
       { value: 'active', label: '进行中', count: activeCount },
       { value: 'upcoming', label: '即将开始', count: upcomingCount },
       { value: 'finished', label: '已结束', count: finishedCount },
       ...(canManage ? [{ value: 'draft' as const, label: '草稿', count: counts.DRAFT || 0 }] : []),
-    ]} /><Select aria-label="作业范围" value={filter === 'all' ? 'all' : 'grouped'} onChange={event => { setFilter(event.target.value === 'all' ? 'all' : 'active'); setPage(1) }}><option value="grouped">按状态查看</option><option value="all">全部作业（{allCount}）</option></Select></div>
+    ]} /><Select aria-label="作业范围" value={filter === 'all' ? 'all' : 'grouped'} onChange={event => updateQuery({ statusGroup: event.target.value === 'all' ? 'all' : 'active', page: null })}><option value="grouped">按状态查看</option><option value="all">全部作业（{allCount}）</option></Select></div>
     <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="当前没有作业" skeletonRows={5}>
       {() => visible.length ? <><div className={styles.list}>{visible.map(item => {
         const status = assignmentStatusMeta[item.status as AssignmentStatus]
@@ -109,9 +112,9 @@ export function AssignmentListPage({ canManage }: { canManage: boolean }) {
             <span className={styles.cardTitle}>{item.title}</span>
             <span className={styles.cardMeta}><span><CalendarClock size={15} />{item.status === 'SCHEDULED' ? `开始 ${formatAssignmentTime(item.openAt)}` : `截止 ${formatAssignmentTime(item.dueAt)}`}{item.closeAt !== item.dueAt && ` · 补交至 ${formatAssignmentTime(item.closeAt)}`}</span><span><ListChecks size={15} />{item.problemCount} 题</span>{item.creator && <span><UserRound size={15} />布置人：{item.creator.displayName}</span>}{canManage ? <span><Users size={15} />{item.recipientCount} 人</span> : progress ? <><span><ListChecks size={15} />已完成 {progress.completedRequired}/{progress.requiredCount} 道必做题</span>{(progress.activeCorrectionCount || 0) > 0 && <span><ListChecks size={15} />待订正 {progress.activeCorrectionCount} 项</span>}</> : null}</span>
           </Link>
-          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge>{canManage && (item.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(item.status)) && <Link className={styles.cardAction} href={`${base}/${item.id}?edit=problems`}>编辑题目</Link>}<Link aria-label={`打开作业：${item.title}`} href={`${base}/${item.id}`}><ArrowRight size={17} /></Link></span>
+          <span className={styles.cardEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge>{canManage && (item.problemsEditable ?? ['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'].includes(item.status)) && <Link className={styles.cardAction} href={`${base}/${item.id}?edit=assignment`}>编辑</Link>}<Link aria-label={`打开作业：${item.title}`} href={`${base}/${item.id}`}><ArrowRight size={17} /></Link></span>
         </div>
-      })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => setPage(value => value + 1)}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : filter === 'upcoming' ? '当前没有即将开始的作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => { setFilter('finished'); setPage(1) }}>查看历史作业</Button>}</div>}
+      })}</div>{(resource.data?.pagination.totalPages || 0) > 1 && <div className={styles.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => updateQuery({ page: page <= 2 ? null : String(page - 1) })}>上一页</Button><span className={styles.muted}>第 {page} / {resource.data?.pagination.totalPages} 页</span><Button variant="secondary" disabled={page >= (resource.data?.pagination.totalPages || 1)} onClick={() => updateQuery({ page: String(page + 1) })}>下一页</Button></div>}</> : <div className={styles.stack}><p className={styles.muted}>{filter === 'active' ? '当前没有待完成作业。' : filter === 'upcoming' ? '当前没有即将开始的作业。' : '当前筛选下没有作业。'}</p>{!canManage && filter === 'active' && allCount > 0 && <Button variant="secondary" icon={<History size={16} />} onClick={() => updateQuery({ statusGroup: 'finished', page: null })}>查看历史作业</Button>}</div>}
     </AsyncRegion>
     <CreateAssignmentDialog open={creating} organizationId={organizationId} onClose={() => setCreating(false)} onCreated={item => { setCreating(false); window.location.assign(`${base}/${item.id}`) }} />
   </PageFrame>

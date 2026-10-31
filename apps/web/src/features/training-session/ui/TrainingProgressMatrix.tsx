@@ -63,6 +63,7 @@ export function TrainingProgressMatrix({
   onSelectProblem,
   onSearch,
   onPageChange,
+  query,
 }: {
   sessionId: string
   ranking: Ranking
@@ -72,10 +73,11 @@ export function TrainingProgressMatrix({
   onSelectProblem: (problem: Problem) => void
   onSearch: (keyword: string) => void
   onPageChange: (page: number) => void
+  query?: string
 }) {
+  const searchQuery = query || ''
   const [selectedStudentId, setSelectedStudentId] = useState<string | number>('')
   const [selectedProblemId, setSelectedProblemId] = useState<string | number>('')
-  const [query, setQuery] = useState('')
   const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
   const [nonSubmitterError, setNonSubmitterError] = useState('')
   const [nonSubmitterPage, setNonSubmitterPage] = useState(1)
@@ -138,10 +140,9 @@ export function TrainingProgressMatrix({
       showSummary={false}
       toolbar={<>
       <Input
-        value={query}
+        value={searchQuery}
         onChange={event => {
           const value = event.target.value
-          setQuery(value)
           onSearch(value)
         }}
         placeholder="搜索姓名或用户名"

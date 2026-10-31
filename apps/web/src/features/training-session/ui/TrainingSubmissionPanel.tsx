@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { Input, Select } from '@/components/ui/FormControls'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -43,36 +44,33 @@ export function TrainingSubmissionPanel({
   initialProblemId?: string
   initialUserId?: string
   initialHistoryScope?: 'stage' | 'through-stage'
-  /**
-   * The ranking drill-down already fixes the student, problem and history
-   * scope. Hiding those controls keeps the dialog focused on the records
-   * instead of repeating the context that opened it.
-   */
   lockContext?: boolean
   resetKey?: number
   onOpen: (id: number) => void
 }) {
-  const [problemId, setProblemId] = useState(initialProblemId || '')
-  const [userId, setUserId] = useState(initialUserId || '')
-  const [keyword, setKeyword] = useState('')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const problemId = searchParams.get('trainingProblem') || initialProblemId || ''
+  const userId = searchParams.get('trainingUser') || initialUserId || ''
+  const keyword = searchParams.get('trainingKeyword') || ''
   const [debouncedKeyword, setDebouncedKeyword] = useState('')
-  const [result, setResult] = useState('')
-  const [language, setLanguage] = useState('')
-  const [historyScope, setHistoryScope] = useState<'stage' | 'through-stage'>(initialHistoryScope)
-  const [page, setPage] = useState(1)
+  const result = searchParams.get('trainingResult') || ''
+  const language = searchParams.get('trainingLanguage') || ''
+  const historyScope = (searchParams.get('trainingHistory') as 'stage' | 'through-stage' | null) || initialHistoryScope
+  const page = Math.max(1, Number(searchParams.get('trainingPage') || 1) || 1)
+  const appliedResetKey = useRef<number | undefined>()
   const [data, setData] = useState<SubmissionData>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
-    setProblemId(initialProblemId || '')
-    setUserId(initialUserId || '')
-    setPage(1)
-  }, [initialProblemId, initialUserId, resetKey])
+    if (resetKey === undefined || appliedResetKey.current === resetKey) return
+    appliedResetKey.current = resetKey
+    updateQuery({ trainingProblem: initialProblemId || null, trainingUser: initialUserId || null, trainingKeyword: null, trainingResult: null, trainingLanguage: null, trainingHistory: null, trainingPage: null })
+  }, [initialProblemId, initialUserId, resetKey, updateQuery])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { setDebouncedKeyword(keyword.trim()); setPage(1) }, 300)
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 300)
     return () => window.clearTimeout(timer)
   }, [keyword])
 
@@ -120,33 +118,27 @@ export function TrainingSubmissionPanel({
   })), [data])
 
   const reset = () => {
-    setProblemId('')
-    setUserId('')
-    setKeyword('')
+    updateQuery({ trainingProblem: null, trainingUser: null, trainingKeyword: null, trainingResult: null, trainingLanguage: null, trainingHistory: null, trainingPage: null })
     setDebouncedKeyword('')
-    setResult('')
-    setLanguage('')
-    setHistoryScope('stage')
-    setPage(1)
   }
 
   const filters = <ActivitySubmissionFilters
     label={lockContext ? '当前题目提交筛选' : '训练评测记录筛选'}
-    activeCount={[!lockContext && problemId, !lockContext && (userId || keyword), result, language, !lockContext && historyScope !== 'stage' && historyScope].filter(Boolean).length}
+    activeCount={[problemId, userId || keyword, result, language, historyScope === 'stage' ? '' : historyScope].filter(Boolean).length}
     onReset={reset}
-    primaryFilter={!lockContext ? <label>题目<Select aria-label="题目" value={problemId} onChange={event => { setProblemId(event.target.value); setPage(1) }}>
+    primaryFilter={!lockContext ? <label>题目<Select aria-label="题目" value={problemId} onChange={event => updateQuery({ trainingProblem: event.target.value, trainingPage: null })}>
       <option value="">全部题目</option>
       {problems.map(problem => <option key={problem.id} value={problem.id}>{activityProblemLabel(problem.orderIndex)} - {problem.alias || problem.title}</option>)}
     </Select></label> : undefined}
   >
-    {data?.capabilities.canViewOtherUsers && !lockContext && <label>学生<Input aria-label="学生" value={keyword} onChange={event => { setKeyword(event.target.value); setUserId('') }} placeholder="姓名或用户名" /></label>}
-    {data?.capabilities.canFilterResult && <label>评测结果<Select aria-label="评测结果" value={result} onChange={event => { setResult(event.target.value); setPage(1) }}>
+    {data?.capabilities.canViewOtherUsers && !lockContext && <label>学生<Input aria-label="学生" value={keyword} onChange={event => updateQuery({ trainingKeyword: event.target.value, trainingUser: null, trainingPage: null })} placeholder="姓名或用户名" /></label>}
+    {data?.capabilities.canFilterResult && <label>评测结果<Select aria-label="评测结果" value={result} onChange={event => updateQuery({ trainingResult: event.target.value, trainingPage: null })}>
       {JUDGE_RESULT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部结果'}</option>)}
     </Select></label>}
-    <label>语言<Select aria-label="语言" value={language} onChange={event => { setLanguage(event.target.value); setPage(1) }}>
+    <label>语言<Select aria-label="语言" value={language} onChange={event => updateQuery({ trainingLanguage: event.target.value, trainingPage: null })}>
       {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '全部语言'}</option>)}
     </Select></label>
-    {!lockContext && <label>历史范围<Select aria-label="历史范围" value={historyScope} onChange={event => { setHistoryScope(event.target.value as 'stage' | 'through-stage'); setPage(1) }}>
+    {!lockContext && <label>历史范围<Select aria-label="历史范围" value={historyScope} onChange={event => updateQuery({ trainingHistory: event.target.value, trainingPage: null })}>
       <option value="stage">仅本阶段</option>
       <option value="through-stage">本阶段及此前</option>
     </Select></label>}
@@ -160,11 +152,9 @@ export function TrainingSubmissionPanel({
       rows={rows}
       filters={filters}
       loading={loading}
-      // 从排名单元格打开时，题目、学生和分数上下文已经在标题及单元格中说明；
-      // 列表只保留结果、语言和提交时间，避免重复占用横向空间。
       showProblem={!lockContext}
       showUser={Boolean(data?.capabilities.canViewOtherUsers) && !lockContext}
-      showScore={Boolean(data?.capabilities.canViewScore) && !lockContext}
+      showScore={Boolean(data?.capabilities.canViewScore)}
       // 训练列表已经按当前阶段汇总；这条作业场景提示在这里重复展示，详情页仍保留完整计分信息。
       showCounted={false}
       // 时间、内存等性能指标放在评测详情里；列表只保留筛选和决策所需信息，
@@ -173,7 +163,7 @@ export function TrainingSubmissionPanel({
       onOpen={id => onOpen(Number(id))}
       page={data?.page || page}
       pageCount={data?.pageCount || 0}
-      onPageChange={setPage}
+      onPageChange={nextPage => updateQuery({ trainingPage: nextPage <= 1 ? null : String(nextPage) })}
     />
   </>
 }

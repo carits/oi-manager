@@ -5004,6 +5004,7 @@ model AssignmentProblem {
   id                  Int                         @id @default(autoincrement())
   assignmentId        Int
   problemId           Int
+  alias               String?                     @db.VarChar(50)
   orderIndex          Int
   category            AssignmentProblemCategory   @default(REQUIRED)
   required            Boolean                     @default(true)

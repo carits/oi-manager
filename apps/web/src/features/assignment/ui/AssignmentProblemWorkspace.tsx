@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { ActivityProblemReader, activityProblemLabel, type ActivityStatement } from '@/features/activity-content'
 import { getAssetUrl } from '@/lib/assets'
 import type { AssignmentProgressCell } from '@oi-manager/contracts'
-import type { AssignmentProblem } from '../model/types'
+import { assignmentProblemTitle, type AssignmentProblem } from '../model/types'
 import styles from './Assignment.module.css'
 import activityStyles from '@/features/activity-content/ActivityContent.module.css'
 
@@ -54,14 +54,14 @@ export function AssignmentProblemWorkspace({
 
   return <ActivityProblemReader
     problems={problems.map((problem, index) => ({
-      id: problem.id, orderIndex: index, title: problem.titleSnapshot || problem.Problem.title,
+      id: problem.id, orderIndex: index, title: assignmentProblemTitle(problem),
     }))}
     selectedId={selected?.id || null}
     onSelect={id => {
       const problem = problems.find(item => String(item.id) === String(id))
       if (problem) onSelect(problem)
     }}
-    title={selected?.titleSnapshot || selected?.Problem.title || '题目'}
+    title={selected ? assignmentProblemTitle(selected) : '题目'}
     source={selected ? { label: '来源', value: `${selected.Problem.platform} · ${selected.Problem.problemId}` } : undefined}
     metadata={selected ? [
       { label: '作业满分', value: selected.maxScore },

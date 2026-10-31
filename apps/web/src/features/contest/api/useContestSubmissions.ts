@@ -1,5 +1,6 @@
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useEffect, useState, useCallback } from 'react'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { listContestSubmissions } from './contestApi'
 import type { SubmissionRow } from '../model/types'
 
@@ -7,12 +8,22 @@ export function useContestSubmissions(
   contestId: string,
   activeTab: string,
 ) {
-  const [filterProblemId, setFilterProblemId] = useState('')
-  const [filterUsername, setFilterUsername] = useState('')
-  const [filterResult, setFilterResult] = useState('')
-  const [filterLanguage, setFilterLanguage] = useState('')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const filterProblemId = searchParams.get('submissionProblem') || ''
+  const filterUsername = searchParams.get('submissionUsername') || ''
+  const filterResult = searchParams.get('submissionResult') || ''
+  const filterLanguage = searchParams.get('submissionLanguage') || ''
+  const submissionsPage = Math.max(1, Number(searchParams.get('submissionPage') || 1) || 1)
+  const setFilterProblemId = (value: string) => updateQuery({ submissionProblem: value, submissionPage: null })
+  const setFilterUsername = (value: string) => updateQuery({ submissionUsername: value, submissionPage: null })
+  const setFilterResult = (value: string) => updateQuery({ submissionResult: value, submissionPage: null })
+  const setFilterLanguage = (value: string) => updateQuery({ submissionLanguage: value, submissionPage: null })
+  const setSubmissionsPage = (value: number | ((page: number) => number)) => {
+    const next = typeof value === 'function' ? value(submissionsPage) : value
+    updateQuery({ submissionPage: next <= 1 ? null : String(next) })
+  }
+  const resetFilters = () => updateQuery({ submissionProblem: null, submissionUsername: null, submissionResult: null, submissionLanguage: null, submissionPage: null })
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([])
-  const [submissionsPage, setSubmissionsPage] = useState(1)
   const [submissionsTotal, setSubmissionsTotal] = useState(0)
   const [detailSubmissionId, setDetailSubmissionId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
@@ -66,14 +77,6 @@ export function useContestSubmissions(
     }, 5000)
     return () => window.clearInterval(timer)
   }, [activeTab, hasPending, loadSubmissions])
-
-  const resetFilters = () => {
-    setFilterProblemId('')
-    setFilterUsername('')
-    setFilterResult('')
-    setFilterLanguage('')
-    setSubmissionsPage(1)
-  }
 
   return {
     submissions,
