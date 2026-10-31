@@ -5,11 +5,11 @@ last_verified: 2026-10-30
 source_of_truth: Git history, deployment records and release evidence
 ---
 
-## 2026-10-31 数据贡献与数据市场 V2（待合并/部署）
+## 2026-10-31 数据贡献与数据市场 V2（已合并并部署 BOE）
 
 - 新增 V2 数据贡献工作、容量填充、价值核验、上传批次和首次难度补偿锚点；基础分 4，BASE/ENHANCED/HACK 为 1/2/4 倍，难度补偿只针对首次确认且使用独立幂等事件。
 - 新增 `POST /api/contributions/data-works`、采用和摘要接口；当前数据访问权价格支持版本与生效/失效时间，历史购买承诺不重写。
-- 本条仅记录源码与隔离回归，生产迁移、备份、BOE 自动部署和存量对账必须另有发布回执。
+- 已由自动发布脚本在 BOE 完成备份、Prisma 迁移、客户端生成、构建、蓝绿切换和清理；发布提交 `90dabc1d58d2342f669d74925879d478e009fbb4`，release `main-90dabc1d58d2-20261031100131`，readiness 通过。
 
 ## 2026-10-30 — 隔离回归入口修复
 

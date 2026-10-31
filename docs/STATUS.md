@@ -5,10 +5,10 @@ last_verified: 2026-10-31
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
 
-## 2026-10-31 数据贡献与数据市场 V2（代码已完成，待迁移验收）
+## 2026-10-31 数据贡献与数据市场 V2（已合并并部署 BOE）
 
 - 主线工作区新增 V2 数据贡献事实模型、按摘要去重/容量状态/Stable 身份校验、首次确认难度补偿锚点、当前数据访问权价格版本字段及三条数据贡献接口；事件证据不可回写，管理导入不产生伪造个人奖励，数据贡献不自动发放 Carits。
-- `pnpm --filter contracts build`、`pnpm --filter server build`、Prisma validate/generate 和隔离 PostgreSQL 策略回归 6/6 通过。尚未合并、尚未执行 BOE 生产迁移或发布；不能把本条记录当作线上已生效。
+- `pnpm --filter contracts build`、`pnpm --filter server build`、Prisma validate/generate 和隔离 PostgreSQL 策略回归 6/6 通过；BOE 使用 `pnpm deploy:production --cleanup` 发布提交 `90dabc1d58d2342f669d74925879d478e009fbb4`，release `/opt/oi-manager/releases/main-90dabc1d58d2-20261031100131`。两条 V2 迁移已应用，readiness HTTP 200/ready，API、Web、Worker、Executor active；3303 为活动 API 槽位，3302 保留为非活动蓝绿槽位。
 
 ## 2026-10-30 训练 UI 与文档最终发布
 
