@@ -13,24 +13,39 @@ function relayUrl(judgeId: string) {
 
 /** 仅受权上传入口调用；在接收数据前持久化唯一归属，重传永不改派。 */
 export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId: string) {
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('PROBLEM_ID_INVALID')
   return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-local-upload-home:${problemId}`}, 0))`
     let home = await tx.problemJudgeHome.findUnique({ where: { problemId }, select: { judgeId: true, dataStatus: true } })
-    if (!home) {
-      const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { problemId: true } })
-      if (!problem) throw new Error('PROBLEM_NOT_FOUND')
-      if (!/^[0-9]+$/.test(problem.problemId)) throw new Error('JUDGE_HOME_NUMERIC_ASSIGNMENT_REQUIRED')
-      const judgeId = BigInt(problem.problemId) % 2n === 0n ? 'aliyun-judge-1' : 'tencent-judge-2'
-      // 先核验本题固定节点；离线时拒绝，不把数据发送给另一个节点。
-      const node = await tx.judgeNode.findUnique({ where: { judgeId }, select: { enabled: true, connected: true, draining: true, lastSeenAt: true } })
-      if (!node?.enabled || !node.connected || node.draining || !node.lastSeenAt || Date.now() - node.lastSeenAt.getTime() > 60_000)
-        throw new Error('JUDGE_OFFLINE')
-      relayUrl(judgeId)
-      home = await tx.problemJudgeHome.upsert({
-        where: { problemId }, update: {},
-        create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_numeric_parity', policyVersion: 'single-home-v1' },
-        select: { judgeId: true, dataStatus: true },
-      })
-    }
+    if (home) return home
+
+    // 外部题号（例如 1A、1288C）只用于展示和检索，不能作为固定评测机目录键。
+    const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { id: true } })
+    if (!problem) throw new Error('PROBLEM_NOT_FOUND')
+
+    // 没有 Home 但已经存在业务数据时，不能用新策略猜测物理归属。
+    const [fileCount, objectCount, testcaseCount, slotCount, replicaCount] = await Promise.all([
+      tx.testdataFile.count({ where: { problemId } }),
+      tx.testdataObject.count({ where: { problemId } }),
+      tx.problemTestcase.count({ where: { problemId } }),
+      tx.problemTestSetSlot.count({ where: { problemId } }),
+      tx.problemTestSetReplica.count({ where: { problemId } }),
+    ])
+    if (fileCount || objectCount || testcaseCount || slotCount || replicaCount)
+      throw new Error('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
+
+    const judgeId = problem.id % 2 === 0 ? 'aliyun-judge-1' : 'tencent-judge-2'
+    // 先核验本题固定节点；离线时拒绝，不把数据发送给另一个节点。
+    const node = await tx.judgeNode.findUnique({ where: { judgeId }, select: { enabled: true, connected: true, draining: true, acceptNewProblems: true, lastSeenAt: true } })
+    if (!node?.acceptNewProblems) throw new Error('JUDGE_NEW_HOME_PAUSED')
+    if (!node?.enabled || !node.connected || node.draining || !node.lastSeenAt || Date.now() - node.lastSeenAt.getTime() > 60_000)
+      throw new Error('JUDGE_OFFLINE')
+    relayUrl(judgeId)
+    home = await tx.problemJudgeHome.upsert({
+      where: { problemId }, update: {},
+      create: { problemId, judgeId, assignedBy: actorUserId, reason: 'authenticated_first_stream_upload_internal_id_parity', policyVersion: 'single-home-v1' },
+      select: { judgeId: true, dataStatus: true },
+    })
     return home
   })
 }
