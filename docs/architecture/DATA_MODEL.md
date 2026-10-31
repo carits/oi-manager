@@ -300,3 +300,10 @@ Organization 保存跨类型公共资料（包括公告）；School、Organizati
 ## 数据交付窗口
 
 DataDeliveryWindow保存经办人、授权、十五分钟有效期、带两分钟宽限的引用保留期及冻结清单；DataDeliveryObject以窗口和对象为联合主键，保存对象身份、摘要、长度及存储键的短期证据，并通过Restrict外键保护对象。窗口关联授权和用户，期满元数据清理通过窗口级联释放引用。两张表不复制文件、不作为历史TestSet版本，也不承载购买或奖励历史；生命周期及访问约束见[贡献经济](CARITS_AND_CONTRIBUTION.md#数据市场有期限一致性交付)和[文件存储](FILE_STORAGE.md#短期交付引用与有界读取)。
+
+
+## 数据贡献 V2 结构（2026-10-31）
+
+新增 `DataContributionWork`、`DataContributionFillState`、`DataContributionEvaluation`、`DataUploadBatch` 和 `DataDifficultySettlementAnchor`。这些表只追加贡献工作、容量、核验、来源和首次难度补偿事实，不复制测试集 Blob，不删除历史 Candidate、提交、成绩或购买权益。V2 事件通过 `ContributionEvent` 的 `sourceType=data_contribution_work` 关联，事件证据不可回写，难度补差另写幂等事件。
+
+`DataProductPrice` 现在保留 `pricingVersion`、`validFrom`、`supersededAt`；新售只读取未过期的 `CURRENT_SLOT` 价格，历史固定快照/更新承诺的商品、购买和权益保留原值。追加迁移 `20261031090000_data_contribution_v2` 与 `20261031093000_data_market_pricing_v2` 必须通过统一生产脚本执行，禁止 `db push` 代替生产迁移。

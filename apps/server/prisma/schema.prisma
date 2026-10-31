@@ -29,6 +29,7 @@ model ProblemDifficultyEvaluation {
   Problem Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
   Actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
   Standard ProblemDifficultyStandard @relation(fields: [standardVersion], references: [version], onDelete: Restrict)
+  DifficultySettlementAnchor DataDifficultySettlementAnchor?
   @@index([problemId, id])
   @@index([standardVersion, action])
 }
@@ -1395,6 +1396,11 @@ model Problem {
   TagAssignments                     ProblemTagAssignment[]
   TagSources                         ProblemTagSource[]
   TagEvaluations                     ProblemTagEvaluationRecord[]
+  DataContributionWorks              DataContributionWork[]
+  DataContributionFillStates         DataContributionFillState[]
+  DataContributionEvaluations        DataContributionEvaluation[]
+  DataUploadBatches                   DataUploadBatch[]
+  DifficultySettlementAnchor          DataDifficultySettlementAnchor?
 
   @@unique([libraryKey, platform, problemId])
   @@index([difficultyStatus, difficulty])
@@ -2221,12 +2227,15 @@ model DataProductPrice {
   amountCarits    BigInt
   pricingVersion  Int             @default(1)
   pricingEvidence Json
+  validFrom       DateTime        @default(now())
+  supersededAt    DateTime?
   createdAt       DateTime        @default(now())
   Product         DataProduct     @relation(fields: [dataProductId], references: [id], onDelete: Restrict)
   Purchases       DataPurchase[]
 
-  @@unique([dataProductId, licenseType])
+  @@unique([dataProductId, licenseType, pricingVersion])
   @@index([licenseType, amountCarits])
+  @@index([dataProductId, licenseType, supersededAt])
 }
 
 model DataPurchase {
@@ -3122,6 +3131,8 @@ model Organization {
   ContributionDataJobs     ProblemDataGenerationJob[]            @relation("DataGenerationContributionOrganization")
   ContributionHackAttempts ProblemHackAttempt[]                  @relation("HackContributionOrganization")
   ContributionCandidates   TestcaseCandidate[]                   @relation("CandidateContributionOrganization")
+  DataContributionWorks    DataContributionWork[]                  @relation("DataContributionAttributionOrganization")
+  DataUploadBatches        DataUploadBatch[]                        @relation("DataUploadBatchOrganization")
   SolutionContributions    SolutionContribution[]
   ProblemSolutions         ProblemSolution[]
   PrincipalTransferLog     PrincipalTransferLog[]
@@ -3607,6 +3618,7 @@ model ContributionEvent {
   Actor          User                                 @relation("ContributionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
   Attribution    OrganizationContributionAttribution?
   RewardDelivery ContributionRewardDelivery?
+  DataContributionWorks DataContributionWork[] @relation("DataContributionCreditedEvent")
 
   @@index([actorUserId, status, acceptedAt])
   @@index([sourceType, sourceId])
@@ -5256,6 +5268,8 @@ model User {
   CaritsAccount                            CaritsAccount?                    @relation("CaritsAccountUser")
   CaritsTransactions                       CaritsTransaction[]               @relation("CaritsTransactionOperator")
   ContributionEvents                       ContributionEvent[]               @relation("ContributionActor")
+  DataContributionWorks                    DataContributionWork[]            @relation("DataContributionContributor")
+  DataUploadBatches                         DataUploadBatch[]                 @relation("DataUploadBatchUploader")
   SolutionContributions                    SolutionContribution[]            @relation("SolutionContributionAuthor")
   SolutionReviews                          SolutionReview[]                  @relation("SolutionReviewer")
   ProblemSolutions                         ProblemSolution[]                 @relation("ProblemSolutionAuthor")
@@ -6048,4 +6062,113 @@ model ResourceIdMigrationMap {
 
   @@id([modelName, oldId])
   @@unique([modelName, newId])
+}
+
+model DataContributionWork {
+  id                        String                       @id @default(cuid())
+  problemId                 Int
+  inputSha256               String
+  outputSha256              String
+  contributorUserId         Int?
+  attributionOrganizationId Int?
+  sourceKind                String
+  sourceRef                 String
+  submissionIntentId        String?
+  acceptedSlot              String                       @default("STABLE")
+  acceptedGraphHash         String?
+  acceptedFencingToken      Int?
+  acceptedWriterId          String?
+  baseScopeKey              String
+  status                    String                       @default("SUBMITTED")
+  valueClass                String?
+  valueEvidence             Json?
+  creditedContributionId    Int?
+  createdAt                 DateTime                     @default(now())
+  acceptedAt                DateTime?
+  Problem                   Problem                      @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Contributor               User?                        @relation("DataContributionContributor", fields: [contributorUserId], references: [id], onDelete: Restrict)
+  AttributionOrganization   Organization?                @relation("DataContributionAttributionOrganization", fields: [attributionOrganizationId], references: [id], onDelete: Restrict)
+  CreditedContribution      ContributionEvent?           @relation("DataContributionCreditedEvent", fields: [creditedContributionId], references: [id], onDelete: SetNull)
+  Evaluations               DataContributionEvaluation[]
+
+  @@index([problemId, status, createdAt])
+  @@index([problemId, inputSha256])
+  @@index([contributorUserId, createdAt])
+  @@index([attributionOrganizationId, createdAt])
+  @@index([creditedContributionId])
+}
+
+model DataContributionFillState {
+  id                    String    @id @default(cuid())
+  problemId             Int
+  scopeKey              String
+  firstJudgeReadyAt     DateTime?
+  firstFullAt           DateTime?
+  firstFullGraphHash    String?
+  firstFullFencingToken Int?
+  baseCreditedDistinct  Int       @default(0)
+  fullCapacity          Int
+  lastSettledGraphHash  String?
+  lastSettledFence      Int?
+  revision              Int       @default(0)
+  Problem               Problem   @relation(fields: [problemId], references: [id], onDelete: Restrict)
+
+  @@unique([problemId, scopeKey])
+  @@index([problemId, firstFullAt])
+}
+
+model DataContributionEvaluation {
+  id                     String               @id @default(cuid())
+  workId                 String
+  problemId              Int
+  beforeStableGraphHash  String
+  newStableGraphHash     String
+  valueType              String
+  reasonCode             String
+  corpusRevisionId       String?
+  featureDefinitionHash  String?
+  oldRunEvidenceHash     String?
+  newCaseRunEvidenceHash String?
+  verificationVerdict    String
+  ruleVersion            String
+  createdAt              DateTime             @default(now())
+  completedAt            DateTime?
+  Work                   DataContributionWork @relation(fields: [workId], references: [id], onDelete: Cascade)
+  Problem                Problem              @relation(fields: [problemId], references: [id], onDelete: Restrict)
+
+  @@index([workId, createdAt])
+  @@index([problemId, valueType, verificationVerdict])
+}
+
+model DataUploadBatch {
+  id                     String        @id @default(cuid())
+  problemId              Int
+  uploaderUserId         Int
+  organizationSnapshotId Int?
+  sourceDeclaration      String        @default("UNKNOWN")
+  resaleRightsVerified   Boolean       @default(false)
+  status                 String        @default("STAGED")
+  manifestHash           String
+  inputOutputPairs       Json
+  appliedWriterId        String?
+  createdAt              DateTime      @default(now())
+  appliedAt              DateTime?
+  Problem                Problem       @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Uploader               User          @relation("DataUploadBatchUploader", fields: [uploaderUserId], references: [id], onDelete: Restrict)
+  Organization           Organization? @relation("DataUploadBatchOrganization", fields: [organizationSnapshotId], references: [id], onDelete: Restrict)
+
+  @@index([problemId, status, createdAt])
+  @@index([uploaderUserId, createdAt])
+  @@index([organizationSnapshotId, createdAt])
+}
+
+model DataDifficultySettlementAnchor {
+  problemId                  Int                         @id
+  firstConfirmedEvaluationId Int                         @unique
+  firstConfirmedLevel        String
+  multiplierNumerator        Int
+  multiplierDenominator      Int
+  createdAt                  DateTime                    @default(now())
+  Problem                    Problem                     @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  FirstEvaluation            ProblemDifficultyEvaluation @relation(fields: [firstConfirmedEvaluationId], references: [id], onDelete: Restrict)
 }

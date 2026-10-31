@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 225 |
+| Prisma 模型 | 230 |
 | Prisma 枚举 | 82 |
 | Legacy route adapters | 19 |
 | Module route adapters | 62 |
@@ -176,12 +176,17 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ContributionEvent`
 - `ContributionProject`
 - `ContributionRewardDelivery`
+- `DataContributionEvaluation`
+- `DataContributionFillState`
+- `DataContributionWork`
 - `DataDeliveryObject`
 - `DataDeliveryWindow`
+- `DataDifficultySettlementAnchor`
 - `DataEntitlement`
 - `DataProduct`
 - `DataProductPrice`
 - `DataPurchase`
+- `DataUploadBatch`
 - `DirectConversation`
 - `DirectConversationMember`
 - `DirectMessage`

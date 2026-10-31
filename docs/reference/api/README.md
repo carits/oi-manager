@@ -154,6 +154,9 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/platform/blog-reports/:id/decision` | 处理举报并可隐藏评论、暂停或移除文章 |
 | `PUT` | `/api/platform/blogs/:id/featured` | 平台治理人员设置或退役社区精选 |
 | `GET` | `/api/contributions/me/tasks` | 本人数据贡献与 Hack 源任务统一分页；可按 problemId 过滤，不依赖贡献事件已生成 |
+| `POST` | `/api/contributions/data-works` | 在有效题目贡献授权下创建 V2 数据贡献工作，按输入 SHA-256 去重 |
+| `POST` | `/api/contributions/data-works/:id/accept` | 题目维护者校验当前 Stable graph/fencing/writer 与 Judge 就绪后采用 |
+| `GET` | `/api/contributions/data-works/problems/:problemId/summary` | 读取授权范围内的数据贡献工作与容量状态，不返回隐藏数据内容 |
 | `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人原任务及本人提交内容；题目不可访问时仍不泄露关联题目元数据 |
 | `GET` | `/api/platform/contributions/:id` | 平台管理员精确读取原贡献事件，用于核对未知审核或奖励请求；不重复写入 |
 | `GET` | `/api/problems/:id/local-judge-readiness` | 题目管理者只读核对当前正式配置、测试文件及安全更新状态；不代替发布权限或质量认定 |

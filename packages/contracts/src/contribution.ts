@@ -91,6 +91,24 @@ export const ContributionTaskDetailSchema = z.object({
 })
 export type ContributionTaskDetail = z.infer<typeof ContributionTaskDetailSchema>
 
+const DataContributionSourceSchema = z.enum(['UPLOAD', 'GENERATOR', 'CANDIDATE', 'HACK', 'ADMIN_IMPORT'])
+const DataContributionValueSchema = z.enum(['BASE', 'ENHANCED', 'HACK'])
+const DataContributionWorkSchema = z.object({
+  id: z.string().min(1), problemId: z.number().int().positive(), inputSha256: z.string().regex(/^[a-f0-9]{64}$/i), outputSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  sourceKind: DataContributionSourceSchema, sourceRef: z.string().min(1), status: z.string(), valueClass: DataContributionValueSchema.nullable().optional(),
+  contributorUserId: z.number().int().positive().nullable().optional(), acceptedAt: NullableDateSchema.optional(), creditedContributionId: z.number().int().positive().nullable().optional(),
+}).passthrough()
+export const DataContributionWorkCreateBodySchema = z.object({
+  problemId: z.number().int().positive(), inputSha256: z.string().regex(/^[a-f0-9]{64}$/i), outputSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  sourceKind: DataContributionSourceSchema, sourceRef: z.string().trim().min(1).max(500), submissionIntentId: z.string().trim().max(200).nullable().optional(),
+  attributionOrganizationId: z.number().int().positive().nullable().optional(), baseScopeKey: z.string().trim().max(100).optional(),
+})
+export const DataContributionWorkAcceptBodySchema = z.object({
+  graphHash: z.string().regex(/^[a-f0-9]{64}$/i), fencingToken: z.number().int().nonnegative(), writerId: z.string().trim().max(200).nullable().optional(),
+  valueClass: DataContributionValueSchema.nullable().optional(), valueEvidence: z.unknown().optional(), judgeReady: z.boolean().optional(),
+})
+const DataContributionSummarySchema = z.object({ works: z.array(DataContributionWorkSchema), states: z.array(z.object({ problemId: z.number(), scopeKey: z.string(), fullCapacity: z.number(), firstJudgeReadyAt: NullableDateSchema, firstFullAt: NullableDateSchema }).passthrough()) })
+
 export const ContributionContracts = {
   taskDetail: defineApiEndpoint({ key: 'contribution.task-detail', method: 'GET', scope: 'account', data: ContributionTaskDetailSchema }),
   tasks: defineApiEndpoint({ key: 'contribution.tasks', method: 'GET', scope: 'account', query: PaginationQuerySchema.extend({ problemId: z.string().trim().min(1).max(200).optional() }), data: paginatedDataSchema(ContributionTaskSchema) }),
@@ -106,4 +124,7 @@ export const ContributionContracts = {
   reject: defineApiEndpoint({ key: 'contribution.reject', method: 'POST', scope: 'platform', body: ReasonBodySchema, data: z.object({ rejected: z.literal(true) }) }),
   revoke: defineApiEndpoint({ key: 'contribution.revoke', method: 'POST', scope: 'platform', body: ReasonBodySchema, data: z.object({ revoked: z.literal(true), reversalTransactionId: z.string().nullable() }) }),
   retryReward: defineApiEndpoint({ key: 'contribution.retry-reward', method: 'POST', scope: 'platform', body: EmptyBodySchema, data: z.object({ retried: z.literal(true) }) }),
+  dataWorkCreate: defineApiEndpoint({ key: 'contribution.data-work.create', method: 'POST', scope: 'account', body: DataContributionWorkCreateBodySchema, data: DataContributionWorkSchema }),
+  dataWorkAccept: defineApiEndpoint({ key: 'contribution.data-work.accept', method: 'POST', scope: 'account', body: DataContributionWorkAcceptBodySchema, data: DataContributionWorkSchema }),
+  dataWorkSummary: defineApiEndpoint({ key: 'contribution.data-work.summary', method: 'GET', scope: 'account', data: DataContributionSummarySchema }),
 } as const

@@ -5,6 +5,12 @@ last_verified: 2026-10-30
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-10-31 数据贡献与数据市场 V2（待合并/部署）
+
+- 新增 V2 数据贡献工作、容量填充、价值核验、上传批次和首次难度补偿锚点；基础分 4，BASE/ENHANCED/HACK 为 1/2/4 倍，难度补偿只针对首次确认且使用独立幂等事件。
+- 新增 `POST /api/contributions/data-works`、采用和摘要接口；当前数据访问权价格支持版本与生效/失效时间，历史购买承诺不重写。
+- 本条仅记录源码与隔离回归，生产迁移、备份、BOE 自动部署和存量对账必须另有发布回执。
+
 ## 2026-10-30 — 隔离回归入口修复
 
 - 修复 assignment 隔离测试脚本未导出 `TEST_DATABASE_IDENTITY`、默认 schema 不符合安全门禁的问题。

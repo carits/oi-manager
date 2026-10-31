@@ -79,7 +79,7 @@ function productDto(product: any) {
     qualitySnapshotId: String(product.qualitySnapshotId), grade: product.grade, updatePolicy: product.updatePolicy,
     status: product.status, includes: product.includes, publishedAt: product.publishedAt, suspendedAt: product.suspendedAt,
     suspensionReason: product.suspensionReason, Problem: publicProblem(product.Problem),
-    Prices: product.Prices?.map((price: any) => ({ id: String(price.id), licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion })),
+    Prices: product.Prices?.map((price: any) => ({ id: String(price.id), licenseType: price.licenseType, amountCarits: price.amountCarits.toString(), pricingVersion: price.pricingVersion, validFrom: price.validFrom, supersededAt: price.supersededAt })),
     QualitySnapshot: publicSnapshot(product.QualitySnapshot),
   }
 }
@@ -106,8 +106,8 @@ function entitlementDto(entitlement: any): any {
 const productInclude = {
   Problem: { select: { id: true, platform: true, problemId: true, title: true, sourceProblemId: true, libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true } },
   QualitySnapshot: true,
-  Prices: { orderBy: { licenseType: 'asc' as const } },
-} as const
+  Prices: { where: { supersededAt: null }, orderBy: [{ licenseType: 'asc' as const }, { pricingVersion: 'desc' as const }] },
+}
 async function includeProduct(id: number) { return prisma.dataProduct.findUnique({ where: { id }, include: productInclude }) }
 function normalizeIncludes(value: unknown) {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -238,7 +238,7 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
         const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: product.problemId, slot: product.slot } } })
         if (!current || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的数据槽已更新，请由发布者重新认证并发布')
         if (product.QualitySnapshot.qualityStatus !== 'READY' || product.QualitySnapshot.criticalIssueCount > 0) policyFail(409, 'DATA_PRODUCT_CERTIFICATE_INVALID', '商品质量证书当前不可用于购买')
-        const price = product.Prices.find(item => item.licenseType === licenseType)
+        const price = product.Prices.find(item => item.licenseType === licenseType && item.supersededAt === null)
         if (!price) policyFail(422, 'DATA_PRODUCT_LICENSE_UNAVAILABLE', '该商品未开放所选许可证')
         const beneficiary = licenseType === 'PERSONAL' ? user.userId : licenseType === 'ORGANIZATION' ? scope.buyerOrganizationId : scope.contestId
         const scopeLock = `data-entitlement:${licenseType}:${beneficiary}:${product.problemId}:${product.slot}`
