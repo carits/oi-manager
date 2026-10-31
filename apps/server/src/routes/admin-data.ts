@@ -62,6 +62,7 @@ const NODE_ACTION_ERRORS: Record<string, [number, string]> = {
   HOME_VOLUME_CHANGE_REQUIRES_MAINTENANCE: [409, '已有题目的节点不能直接更换数据卷'],
   VOLUME_MISMATCH: [409, '配置的数据卷与节点报告不一致'],
   JUDGE_NODE_CAPACITY_NOT_APPROVED_OR_AVAILABLE: [409, '节点容量尚未核定或当前不可用'],
+  JUDGE_NODE_FIXED_LOCAL_NOT_AVAILABLE: [409, '固定本地评测机未通过在线与任务进度核验'],
   JUDGE_NODE_CONTEST_NOT_AVAILABLE: [409, '节点尚未通过容量与身份核验，不能用于比赛'],
 }
 

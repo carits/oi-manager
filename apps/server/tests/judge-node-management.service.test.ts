@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JudgeNode, PrismaClient } from '@prisma/client'
 import { manageJudgeNode, type JudgeNodeManagementCommand } from '../src/modules/judge/application/judge-node-management.service'
 
@@ -57,6 +57,7 @@ function command(action: JudgeNodeManagementCommand['action'] = 'ENABLE_NEW_HOME
 }
 async function manage(input = command()) { return manageJudgeNode(input, now, database) }
 beforeEach(() => {
+  vi.unstubAllEnvs()
   actor = { role: 'platform_admin', status: 'active' }
   reservations = 5n * GIB
   homeCount = replicaCount = 1
@@ -90,6 +91,7 @@ beforeEach(() => {
     catch (error) { node = originalNode; replica = originalReplica; audit = originalAudit; throw error }
   } } as unknown as PrismaClient
 })
+afterEach(() => vi.unstubAllEnvs())
 
 describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG）', () => {
   it.each(['platform_admin', 'super_admin'])('%s批准启用新Home，同事务记录actor和前后策略', async role => {
@@ -101,6 +103,26 @@ describe('固定审计 Judge 节点管理（纯单测/模拟事务，不连接PG
     expect(audit[0]).toMatchObject({ actorUserId: 10388, action: 'JUDGE_NODE_ENABLE_NEW_HOMES', targetId: 'judge-a',
       metadata: { confirmed: true, previous: { enabled: false, acceptNewProblems: false }, approved: { enabled: true, acceptNewProblems: true } } })
     expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE')
+  })
+  it('固定本地严格模式通过在线核验后可由治理命令启用新Home', async () => {
+    vi.stubEnv('JUDGE_DATA_MODE', 'single_home_local')
+    vi.stubEnv('JUDGE_FIXED_HOME_MODE', 'strict')
+    node.capabilities = ['task_progress_v1']
+    node.expectedDataVolumeId = null
+    node.expectedDataMount = null
+    node.datasetBudgetBytes = null
+    node.physicalReserveBytes = null
+    node.runtimeScratchReserveBytes = null
+    node.effectiveJudgeSlots = null
+    node.budgetApprovedAt = null
+    node.budgetApprovedBy = null
+    node.capacityReportedAt = null
+    node.capacityWritable = false
+    node.capacityHealthy = false
+    const result = await manage()
+    expect(result.policy).toMatchObject({ enabled: true, acceptNewProblems: true })
+    expect(tx.judgeNode.update).toHaveBeenCalledWith(expect.objectContaining({ data: { enabled: true, acceptNewProblems: true } }))
+    expect(audit[0]).toMatchObject({ action: 'JUDGE_NODE_ENABLE_NEW_HOMES', metadata: { confirmed: true } })
   })
   it.each(['user', 'teacher', 'school_admin'])('%s不能越过服务权限', async role => {
     actor!.role = role
