@@ -697,11 +697,16 @@ async function activeVersionForKind(tx: Prisma.TransactionClient, problemId: num
 
 export async function claimJudgeProgramVerificationJob(judgeId: string, session?: JudgeExecutionSession) {
   return prisma.$transaction(async tx => {
+    // Compile/protocol preflight consumes only immutable source plus the
+    // fixture snapshot. It does not read problem test-data Homes. Keep the
+    // legacy gate opt-in so fixed-home deployments cannot strand versions
+    // that have no dataset assignment.
+    const requiresHome = process.env.JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME === 'true'
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
       WHERE job.status = 'queued'
-      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` })}
+      ${requiresHome ? executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` }) : Prisma.empty}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
     const job = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: row.id }, include: { Program: true, Version: true, FixtureSet: true } })
     if (!job || (job.mode === 'compile' ? job.Version.lifecycleStatus !== 'draft' : job.Version.lifecycleStatus !== 'compiled')) {
