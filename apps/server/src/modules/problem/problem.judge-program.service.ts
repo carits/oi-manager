@@ -18,6 +18,7 @@ import { validateHackCppSource } from './problem.hack.service'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
+import { allowsDirectValidatorActivation } from './problem.judge-program-policy'
 
 export { JUDGE_PROGRAM_KINDS }
 export class JudgeProgramError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
@@ -807,7 +808,8 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   const selected = numericVersionId ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: numericVersionId, programId: program.id } }) : null
   if (input.currentVersionId && !selected) throw new JudgeProgramError(400, 'PROGRAM_VERSION_INVALID', '程序版本不属于当前程序')
   if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === String(selected.id))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
-  if (selected) {
+  const directValidatorActivation = allowsDirectValidatorActivation(input.user, program.kind)
+  if (selected && !directValidatorActivation) {
     const review = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: selected.id }, select: { status: true } })
     if (review?.status === 'rejected') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REJECTED', '被拒绝的程序版本不能直接激活，请创建新版本后重新提交审核')
     if (review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
@@ -823,7 +825,7 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       if (program.kind !== 'generator') await tx.problemHackConfig.updateMany({ where: { problemId: numericProblemId }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })
     }
     const result = await tx.problemJudgeProgram.update({ where: { id: program.id }, data: { ...(selected ? { currentVersionId: String(selected.id), language: selected.language } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.status === 'archived' ? { status: 'archived' } : {}) } })
-    await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId } : undefined })
+    await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId, activationPolicy: directValidatorActivation ? 'admin_direct_validator' : 'review_required' } : undefined })
     if (selected) {
       await recordActivatedProgramContribution(tx, { versionId: selected.id, programId: program.id, problemId: numericProblemId, activatedAt: new Date() })
     }

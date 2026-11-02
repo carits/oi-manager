@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { validateAndCompileSpec, ValidatorSpecError } from '../src/modules/problem/problem.validator-spec.service'
 import { compileJudgeProgram, verificationDependencyKinds } from '../src/modules/problem/problem.judge-program.service'
 import {
@@ -7,6 +7,7 @@ import {
   isOwnedProblemProgram,
 } from '../src/modules/problem/problem-contributor-access'
 import { activatedProgramContributionDedupeKey } from '../src/modules/contribution/application/contribution-reward.service'
+import { allowsDirectValidatorActivation } from '../src/modules/problem/problem.judge-program-policy'
 
 describe('Validator DSL compiler', () => {
   it('compiles bounded arrays, EOF and declarative assertions', async () => {
@@ -48,6 +49,23 @@ describe('judge program verification evidence', () => {
     expect(verificationDependencyKinds('classifier')).toEqual(['validator'])
     expect(verificationDependencyKinds('validator')).toEqual([])
     expect(verificationDependencyKinds('standard')).toEqual([])
+  })
+})
+
+describe('administrator Validator activation policy', () => {
+  it('allows admin Validator activation after preflight without a review record', () => {
+    vi.stubEnv('ADMIN_DIRECT_VALIDATOR_ACTIVATION', 'true')
+    expect(allowsDirectValidatorActivation({ accountRole: 'platform_admin' }, 'validator')).toBe(true)
+    expect(allowsDirectValidatorActivation({ accountRole: 'super_admin' }, 'validator')).toBe(true)
+    expect(allowsDirectValidatorActivation({ accountRole: 'platform_admin' }, 'standard')).toBe(false)
+    expect(allowsDirectValidatorActivation({ accountRole: 'user' }, 'validator')).toBe(false)
+    vi.unstubAllEnvs()
+  })
+
+  it('can restore the review gate with the explicit hardening flag', () => {
+    vi.stubEnv('ADMIN_DIRECT_VALIDATOR_ACTIVATION', 'false')
+    expect(allowsDirectValidatorActivation({ accountRole: 'platform_admin' }, 'validator')).toBe(false)
+    vi.unstubAllEnvs()
   })
 })
 
