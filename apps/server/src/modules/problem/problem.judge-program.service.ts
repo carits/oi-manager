@@ -702,11 +702,17 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     // legacy gate opt-in so fixed-home deployments cannot strand versions
     // that have no dataset assignment.
     const requiresHome = process.env.JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME === 'true'
+    // Operators may temporarily prioritize a bounded import batch without
+    // cancelling older verification jobs. Remove this after the batch drains.
+    const minCreatedAtText = process.env.JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT?.trim()
+    const minCreatedAt = minCreatedAtText ? new Date(minCreatedAtText) : null
+    if (minCreatedAtText && Number.isNaN(minCreatedAt?.getTime())) throw new Error('JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT_INVALID')
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
       WHERE job.status = 'queued'
       ${requiresHome ? executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` }) : Prisma.empty}
+      ${minCreatedAt ? Prisma.sql`AND job."createdAt" >= ${minCreatedAt}` : Prisma.empty}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
     const job = await tx.problemJudgeProgramVerificationJob.findUnique({ where: { id: row.id }, include: { Program: true, Version: true, FixtureSet: true } })
     if (!job || (job.mode === 'compile' ? job.Version.lifecycleStatus !== 'draft' : job.Version.lifecycleStatus !== 'compiled')) {
