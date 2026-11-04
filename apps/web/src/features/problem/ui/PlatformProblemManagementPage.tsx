@@ -77,12 +77,25 @@ export function PlatformProblemManagementPage() {
   // 拉取队列状态
   const [jobs, setJobs] = useState<FetchJob[]>([])
   const [jobsLoading, setJobsLoading] = useState(false)
-  const [jobsPage, setJobsPage] = useState(1)
+  const [jobsPage, setJobsPage] = useState(() => Math.max(1, Number(searchParams.get('jobsPage') || 1)))
   const [jobsTotalPages, setJobsTotalPages] = useState(1)
   const [jobsTotal, setJobsTotal] = useState(0)
   const [jobsPageSize] = useState(20)
-  const [jobsPlatformFilter, setJobsPlatformFilter] = useState('')
-  const [jobsStatusFilter, setJobsStatusFilter] = useState('')
+  const [jobsPlatformFilter, setJobsPlatformFilter] = useState(() => searchParams.get('jobsPlatform') || '')
+  const [jobsStatusFilter, setJobsStatusFilter] = useState(() => searchParams.get('jobsStatus') || '')
+
+  const updateJobFilterUrl = (patch: { platform?: string; status?: string; page?: number }) => {
+    const params = new URLSearchParams(searchParams.toString())
+    for (const [key, value] of Object.entries({
+      jobsPlatform: patch.platform ?? jobsPlatformFilter,
+      jobsStatus: patch.status ?? jobsStatusFilter,
+      jobsPage: String(patch.page ?? jobsPage),
+    })) {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    router.replace(`/platform-admin/problems?${params.toString()}`, { scroll: false })
+  }
 
   // Cookie 配置（通用，按平台动态）
   const [platformCookies, setPlatformCookies] = useState<Record<string, string>>({})
@@ -566,14 +579,14 @@ export function PlatformProblemManagementPage() {
 
               {/* 任务筛选栏 */}
               <div className={unifiedStyles.u32}>
-                <Select aria-label="选择" value={jobsPlatformFilter} onChange={(e) => { setJobsPlatformFilter(e.target.value); setJobsPage(1) }} className={unifiedStyles.filterSelect}>
+                <Select aria-label="选择" value={jobsPlatformFilter} onChange={(e) => { setJobsPlatformFilter(e.target.value); setJobsPage(1); updateJobFilterUrl({ platform: e.target.value, page: 1 }) }} className={unifiedStyles.filterSelect}>
                   {OJ_PLATFORMS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </Select>
-                <Select aria-label="选择" value={jobsStatusFilter} onChange={(e) => { setJobsStatusFilter(e.target.value); setJobsPage(1) }} className={unifiedStyles.filterSelect}>
+                <Select aria-label="选择" value={jobsStatusFilter} onChange={(e) => { setJobsStatusFilter(e.target.value); setJobsPage(1); updateJobFilterUrl({ status: e.target.value, page: 1 }) }} className={unifiedStyles.filterSelect}>
                   {JOB_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </Select>
                 {(jobsPlatformFilter || jobsStatusFilter) && (
-                  <Button variant="ghost" onClick={() => { setJobsPlatformFilter(''); setJobsStatusFilter(''); setJobsPage(1) }}
+                  <Button variant="ghost" onClick={() => { setJobsPlatformFilter(''); setJobsStatusFilter(''); setJobsPage(1); updateJobFilterUrl({ platform: '', status: '', page: 1 }) }}
                     className={unifiedStyles.u28}>
                     重置筛选
                   </Button>
