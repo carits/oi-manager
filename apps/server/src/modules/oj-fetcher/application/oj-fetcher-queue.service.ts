@@ -119,6 +119,10 @@ export async function reconcileExistingOjFetchJobs(limit = 200) {
     '  AND p."problemId" = j."problemId"',
     '  AND p."libraryScope" = \'platform\'',
     'WHERE j.status = \'pending\'',
+    // Placeholder Codeforces rows contain a non-empty description, but their
+    // title proves they were never successfully parsed from the source page.
+    // Keep them in the queue so the adapter can refresh the real title.
+    '  AND NOT (j.platform = \'codeforces\' AND p.title ~ \'^CF[0-9]+[A-Za-z0-9]* 题目$\')',
     '  AND (',
     '    COALESCE(BTRIM(p.description), \'\') <> \'\'',
     '    OR p."statementPdfUrl" IS NOT NULL',
