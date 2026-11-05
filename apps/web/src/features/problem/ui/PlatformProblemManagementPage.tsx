@@ -48,7 +48,6 @@ const JOB_STATUS_OPTIONS = [
   { value: 'success', label: '成功' },
   { value: 'failed', label: '失败' },
   { value: 'waiting_user', label: '待上传题面' },
-  { value: 'duplicate', label: '已存在' },
 ]
 
 export function PlatformProblemManagementPage() {
@@ -400,7 +399,6 @@ export function PlatformProblemManagementPage() {
       success: '成功',
       failed: '失败',
       waiting_user: '待上传题面',
-      duplicate: '已存在',
     }
     return <span className={unifiedStyles.statusText} data-status={status}>{map[status] || '状态待确认'}</span>
   }
@@ -625,8 +623,8 @@ export function PlatformProblemManagementPage() {
                             {(job.status === 'waiting_user' || job.status === 'failed') && (
                               <Button variant="primary" size="sm" onClick={() => openManualUpload(job)}>上传题面</Button>
                             )}
-                            <Button variant={job.status === 'failed' || job.status === 'duplicate' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
-                              {job.status === 'failed' || job.status === 'duplicate' ? '重试' : '重新拉取'}
+                            <Button variant={job.status === 'failed' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
+                              {job.status === 'failed' ? '重试' : '重新拉取'}
                             </Button>
                             <Button variant="secondary" size="sm" onClick={() => handleDelete(job.id)}>删除</Button>
                           </div>

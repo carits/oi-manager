@@ -140,9 +140,11 @@ export async function reconcileExistingOjFetchJobs(limit = 200) {
       const result = await tx.ojFetchJob.updateMany({
         where: { id: match.id, status: 'pending' },
         data: {
-          status: 'duplicate',
+          // The problem already has a usable statement, so this fetch job
+          // completed successfully even though it did not create a new row.
+          status: 'success',
           createdProblemId: String(match.createdProblemId),
-          message: '题面已存在，拉取任务已终止',
+          message: '题面已存在，任务已完成',
           updatedAt: new Date(),
         },
       })

@@ -6,7 +6,6 @@ export const OjFetchJobStatusSchema = z.enum([
   'fetching',
   'success',
   'failed',
-  'duplicate',
   'waiting_user',
 ])
 
