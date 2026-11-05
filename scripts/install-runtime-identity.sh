@@ -48,7 +48,11 @@ install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0700 "$ROOT/.run/runtime-id
 START_ENV=""
 START_ARGS=""
 case "$COMPONENT" in
-  api) WORK_DIR="$ROOT/apps/server"; START_ENV="PORT=$INSTANCE API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true";;
+  api)
+    WORK_DIR="$ROOT/apps/server"
+    START_ENV="PORT=$INSTANCE API_HOST=127.0.0.1 SKIP_JUDGE_RECOVERY=true DISABLE_BACKGROUND_JOBS=true"
+    install -o root -g root -m 0755 "$ROOT/scripts/prepare-ops-judge-socket.sh" /usr/local/sbin/oi-manager-prepare-ops-judge-socket
+    ;;
   worker|executor) WORK_DIR="$ROOT/apps/server";;
   web) WORK_DIR="$ROOT/apps/web"; START_ARGS="start -H 0.0.0.0 -p 3000";;
   judge) WORK_DIR="$ROOT";;
@@ -68,6 +72,9 @@ WorkingDirectory=$WORK_DIR
 ExecStart=/usr/bin/env $START_ENV $RUNTIME_NODE_BIN "$ROOT/scripts/start-with-runtime-identity.mjs" $ENTRY $START_ARGS
 ReadWritePaths=$ROOT/.run
 EOF
+if [[ "$COMPONENT" == api ]]; then
+  printf 'ExecStartPre=/usr/local/sbin/oi-manager-prepare-ops-judge-socket\n' >> "$DROPIN/runtime-identity.conf"
+fi
 if [[ "$COMPONENT" == web ]]; then
   install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT/apps/web/.next-current/cache"
   printf 'Environment=NEXT_DIST_DIR=.next-current\nReadWritePaths=%s/apps/web/.next-current\n' "$ROOT" >> "$DROPIN/runtime-identity.conf"
