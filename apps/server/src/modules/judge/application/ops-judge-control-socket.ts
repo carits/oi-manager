@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:net'
+import { createConnection, createServer, type Server } from 'node:net'
 import fs from 'node:fs'
 import path from 'node:path'
 import { OpsJudgeFactsSchema, OpsJudgeRequestSchema, type OpsJudgeFacts, type OpsJudgeRequest } from '@oi-manager/contracts'
@@ -12,8 +12,8 @@ export function startOpsJudgeControlSocket(handle: (request: OpsJudgeRequest) =>
   const parent = fs.lstatSync(path.dirname(location))
   if (!parent.isDirectory() || parent.isSymbolicLink() || (parent.mode & 0o077) !== 0 || parent.uid !== process.getuid?.())
     throw new Error('OPS_JUDGE_SOCKET_DIRECTORY_UNSAFE')
-  // 不删除现存 socket：进程重启后的所有权必须由安装流程先核对。
-  if (fs.existsSync(location)) throw new Error('OPS_JUDGE_SOCKET_EXISTS')
+  const existing = fs.lstatSync(location, { throwIfNoEntry: false })
+  if (existing && (!existing.isSocket() || existing.uid !== process.getuid?.())) throw new Error('OPS_JUDGE_SOCKET_EXISTS')
 
   // Ops 客户端写完请求即 half-close；保留服务端写侧直到异步状态查询结束。
   const server = createServer({ allowHalfOpen: true }, socket => {
@@ -41,13 +41,57 @@ export function startOpsJudgeControlSocket(handle: (request: OpsJudgeRequest) =>
     })
   })
   let inode: number | null = null
-  server.listen(location, () => {
-    fs.chmodSync(location, 0o600)
-    inode = fs.lstatSync(location).ino
+  let recovering = false
+  const listen = () => {
+    server.listen(location, () => {
+      fs.chmodSync(location, 0o600)
+      inode = fs.lstatSync(location).ino
+    })
+  }
+  server.on('error', error => {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || recovering) {
+      process.nextTick(() => { throw error })
+      return
+    }
+    recovering = true
+    void probeExistingSocket(location).then(isActive => {
+      if (isActive) throw new Error('OPS_JUDGE_SOCKET_EXISTS')
+      const stale = fs.lstatSync(location, { throwIfNoEntry: false })
+      if (stale?.isSocket() && stale.uid === process.getuid?.()) fs.unlinkSync(location)
+      recovering = false
+      listen()
+    }).catch(error => {
+      process.nextTick(() => { throw error })
+    })
   })
+  listen()
   server.on('close', () => {
     const current = fs.lstatSync(location, { throwIfNoEntry: false })
     if (current?.isSocket() && current.uid === process.getuid?.() && current.ino === inode) fs.unlinkSync(location)
   })
   return server
+}
+
+/**
+ * A Unix socket path survives an unclean shutdown even though its listener
+ * does not. Probe the path before removing it so a second live API process is
+ * still rejected rather than having its control channel unlinked.
+ */
+function probeExistingSocket(location: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const probe = createConnection(location)
+    let settled = false
+    const finish = (active: boolean) => {
+      if (settled) return
+      settled = true
+      probe.destroy()
+      resolve(active)
+    }
+    probe.once('connect', () => finish(true))
+    probe.once('error', error => {
+      const code = (error as NodeJS.ErrnoException).code
+      finish(code !== 'ECONNREFUSED' && code !== 'ENOENT')
+    })
+    probe.setTimeout(500, () => finish(true))
+  })
 }
