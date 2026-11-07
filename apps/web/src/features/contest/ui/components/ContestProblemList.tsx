@@ -1,4 +1,5 @@
 import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore } from '@/features/activity-content'
+import { judgeResultLabel } from '@/lib/judge-constants'
 import { isContestFinished, type ContestInfo, type ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
 
@@ -6,15 +7,22 @@ function activeResult(problem: ProblemListEntry) {
   return problem.displayStatus || problem.latestResult || problem.bestResult || null
 }
 
-function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
+export function contestProblemVerdict(problem: ProblemListEntry, contest: ContestInfo) {
   if (!problem.hasSubmitted) return null
   const result = activeResult(problem)
-  if (contest.format !== 'icpc') {
-    if (result === 'judging' || result === 'queuing') return <ActivityProblemStatus verdict="JUDGING" />
-    if (!isContestFinished(contest) && !contest.isAdmin) return <ActivityProblemStatus verdict="SUBMITTED" />
-    return null
+  if (contest.format === 'icpc') {
+    return problem.hasAccepted ? 'AC' : result || 'SUBMITTED'
   }
-  return <ActivityProblemStatus verdict={problem.hasAccepted ? 'AC' : result || 'SUBMITTED'} />
+  if (result === 'judging' || result === 'queuing') return 'JUDGING'
+  if (!isContestFinished(contest) && !contest.isAdmin) return 'SUBMITTED'
+  return result || (problem.hasAccepted ? 'AC' : 'SUBMITTED')
+}
+
+function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
+  const verdict = contestProblemVerdict(problem, contest)
+  if (!verdict) return null
+  const label = verdict === 'SUBMITTED' ? 'Submitted' : judgeResultLabel(verdict)
+  return <ActivityProblemStatus verdict={verdict} label={label} />
 }
 
 function renderTeacherStatus(problem: ProblemListEntry, contest: ContestInfo) {
