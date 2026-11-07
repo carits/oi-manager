@@ -1,14 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { Input, Select } from '@/components/ui/FormControls'
 import { useToast } from '@/components/ui/Toast'
 import { ProblemListEditor, ProblemReferenceLink, type SelectedProblemReference } from '@/features/problem-selection'
-import { listTrainingParticipantCandidates } from '../api/trainingSessionApi'
 import {
   addTrainingGroup,
   addTrainingParticipants,
@@ -23,6 +22,7 @@ import {
   type TrainingSetupParticipant,
   type TrainingStageFormat,
 } from '../model/trainingSetupState'
+import { TrainingParticipantPicker, type TrainingParticipantPickerTeam } from './TrainingParticipantPicker'
 import styles from './TrainingEngine.module.css'
 
 const ROSTER_RENDER_BATCH = 100
@@ -73,28 +73,13 @@ export function TrainingStageEditor(props: Props) {
   groupsRef.current = groups
   const catalogRef = useRef(catalog)
   catalogRef.current = catalog
-  const mounted = useRef(true)
-  const searchRequestVersion = useRef(0)
-  const teamRequestVersions = useRef<Record<string, number>>({})
   const [activeGroupKey, setActiveGroupKey] = useState(groups[0]?.clientKey || '')
   const [memberPanelOpen, setMemberPanelOpen] = useState(false)
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([])
   const [moveDestinationKey, setMoveDestinationKey] = useState('')
-  const [query, setQuery] = useState('')
-  const [candidates, setCandidates] = useState<TrainingSetupParticipant[]>([])
-  const [loadingCandidates, setLoadingCandidates] = useState(false)
-  const [loadingTeamIds, setLoadingTeamIds] = useState<string[]>([])
   const [memberDisplayLimit, setMemberDisplayLimit] = useState(ROSTER_RENDER_BATCH)
-  const [candidateDisplayLimit, setCandidateDisplayLimit] = useState(ROSTER_RENDER_BATCH)
   const [pendingDeleteGroupKey, setPendingDeleteGroupKey] = useState('')
-  const candidateScopeReady = Boolean(candidateScope.organizationId || candidateScope.fixedTeamId)
   const persistedMemberIdSet = useMemo(() => new Set(persistedMemberIds), [persistedMemberIds])
-
-  useEffect(() => () => {
-    mounted.current = false
-    searchRequestVersion.current++
-    teamRequestVersions.current = {}
-  }, [])
 
   useEffect(() => {
     if (!groups.some(group => group.clientKey === activeGroupKey)) setActiveGroupKey(groups[0]?.clientKey || '')
@@ -106,40 +91,9 @@ export function TrainingStageEditor(props: Props) {
 
   useEffect(() => {
     setMemberDisplayLimit(ROSTER_RENDER_BATCH)
-    setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
     setSelectedMemberIds([])
     setMoveDestinationKey('')
   }, [activeGroupKey])
-
-  useEffect(() => {
-    if (readOnly || !memberPanelOpen || !candidateScopeReady || !query.trim()) {
-      searchRequestVersion.current++
-      setLoadingCandidates(false)
-      setCandidates([])
-      return
-    }
-    const version = ++searchRequestVersion.current
-    setLoadingCandidates(true)
-    const timer = window.setTimeout(() => {
-      void listTrainingParticipantCandidates({
-        sessionId: candidateScope.sessionId,
-        organizationId: candidateScope.organizationId,
-        teamId: candidateScope.organizationId ? undefined : candidateScope.fixedTeamId,
-        query: query.trim(),
-      }).then(response => {
-        if (!mounted.current || searchRequestVersion.current !== version) return
-        setLoadingCandidates(false)
-        if (!response.ok) {
-          setCandidates([])
-          toast.error(response.error.userMessage || '无法读取可参加学生')
-          return
-        }
-        setCandidates(response.data.items as TrainingSetupParticipant[])
-        setCandidateDisplayLimit(ROSTER_RENDER_BATCH)
-      })
-    }, 250)
-    return () => window.clearTimeout(timer)
-  }, [candidateScope.fixedTeamId, candidateScope.organizationId, candidateScope.sessionId, candidateScopeReady, memberPanelOpen, query, readOnly, toast])
 
   const activeGroup = groups.find(group => group.clientKey === activeGroupKey) || groups[0]
   const assignedGroupByUser = useMemo(
@@ -147,7 +101,6 @@ export function TrainingStageEditor(props: Props) {
     [groups],
   )
   const displayedMembers = activeGroup?.members.slice(0, memberDisplayLimit) || []
-  const displayedCandidates = candidates.slice(0, candidateDisplayLimit)
   const summary = useMemo(() => summarizeTrainingStage(groups), [groups])
   const commitGroups = useCallback((next: CreateTrainingGroup[]) => {
     groupsRef.current = next
@@ -217,37 +170,15 @@ export function TrainingStageEditor(props: Props) {
     commitGroups(result.groups)
   }
 
-  const addTeamToCurrentGroup = async (team: TrainingStageTeam) => {
-    if (!activeGroup || readOnly || loadingTeamIds.includes(team.id)) return
-    const targetKey = activeGroup.clientKey
-    const version = (teamRequestVersions.current[team.id] || 0) + 1
-    teamRequestVersions.current[team.id] = version
-    setLoadingTeamIds(current => [...new Set([...current, team.id])])
-    const response = await listTrainingParticipantCandidates({
-      sessionId: candidateScope.sessionId,
-      organizationId: candidateScope.organizationId,
-      teamId: candidateScope.organizationId ? undefined : candidateScope.fixedTeamId || team.id,
-      teamIds: candidateScope.organizationId ? [team.id] : undefined,
-    })
-    if (!mounted.current || teamRequestVersions.current[team.id] !== version) return
-    setLoadingTeamIds(current => current.filter(id => id !== team.id))
-    if (!groupsRef.current.some(group => group.clientKey === targetKey)) return
-    if (!response.ok) {
-      toast.error(response.error.userMessage || '无法读取团队成员')
-      return
-    }
-    const participants = response.data.items as TrainingSetupParticipant[]
-    if (!participants.length) {
-      toast.error(`“${team.name}”中没有可加入的学生`)
-      return
-    }
-    const result = addTrainingParticipants(groupsRef.current, targetKey, participants)
+  const addTeamParticipants = (_team: TrainingParticipantPickerTeam, participants: TrainingSetupParticipant[]) => {
+    if (!activeGroup || readOnly) return
+    const result = addTrainingParticipants(groupsRef.current, activeGroup.clientKey, participants)
     commitGroups(result.groups)
     const details = [
-      result.alreadyInTarget ? `${result.alreadyInTarget} 人已在本组` : '',
-      result.alreadyInOtherGroups ? `${result.alreadyInOtherGroups} 人已在其他组，未移动` : '',
+      result.alreadyInTarget ? String(result.alreadyInTarget) + ' 人已在本组' : '',
+      result.alreadyInOtherGroups ? String(result.alreadyInOtherGroups) + ' 人已在其他组，未移动' : '',
     ].filter(Boolean).join('，')
-    toast.success(`已加入 ${result.added} 人${details ? `；${details}` : ''}`)
+    toast.success('已加入 ' + result.added + ' 人' + (details ? '；' + details : ''))
   }
 
   const moveSelected = () => {
@@ -317,21 +248,6 @@ export function TrainingStageEditor(props: Props) {
           </div>}
 
           {memberPanelOpen && !readOnly && <div className={styles.stageStudentManager}>
-            {teams.length > 0 && <div className={styles.trainingAudienceBlock}>
-              <strong>按团队添加学生</strong>
-              <div className={styles.trainingAudienceList}>{teams.map(team => {
-                const loading = loadingTeamIds.includes(team.id)
-                return <div className={styles.trainingTeamRow} key={team.id}>
-                  <Button type="button" variant="text" className={styles.trainingAudienceRow} disabled={loading} onClick={() => void addTeamToCurrentGroup(team)} aria-label={`将${team.name}的学生加入${activeGroup.name}`}>
-                    <UserAvatar className={styles.stagePersonAvatar} avatar={team.avatar} name={team.name} size="sm" decorative />
-                    <span className={styles.trainingAudienceText}><strong>{team.name}</strong><small>{team._count?.members ?? 0} 名成员</small></span>
-                    <span>{loading ? '正在加入…' : `加入${activeGroup.name}`}</span>
-                  </Button>
-                </div>
-              })}</div>
-              <p className={styles.muted}>点击团队卡片会把团队成员加入当前组；下方搜索可继续补充单个学生。</p>
-            </div>}
-
             <div className={styles.stageManagedMembers}>
               <strong>本组成员</strong>
               {activeGroup.members.length ? <div className={styles.memberChecklist}>{displayedMembers.map(member => <label className={styles.stageMemberSelection} key={member.userId}>
@@ -346,23 +262,27 @@ export function TrainingStageEditor(props: Props) {
               </div>}
             </div>
 
-            <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!candidateScopeReady} placeholder={candidateScopeReady ? '输入姓名或用户名' : '请先选择训练团队'} maxLength={100} onChange={event => setQuery(event.target.value)} /></div></label>
-            <div className={styles.stageCandidateList}>
-              {!candidateScopeReady ? <p className={styles.muted}>请先选择训练团队，再添加学生。</p>
-                : !query.trim() ? <p className={styles.muted}>输入姓名或用户名后显示匹配学生。</p>
-                : loadingCandidates ? <p className={styles.muted}>正在搜索学生…</p>
-                  : displayedCandidates.length ? displayedCandidates.map(candidate => {
-                    const assignedKey = assignedGroupByUser.get(candidate.userId)
-                    const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
-                    const inTarget = assignedKey === activeGroup.clientKey
-                    return <div className={styles.stageCandidateRow} key={candidate.userId}>
-                      <UserAvatar className={styles.stagePersonAvatar} avatar={candidate.avatar} username={candidate.username} name={candidate.displayName} size="sm" decorative />
-                      <span className={styles.stagePersonText}><strong>{candidate.displayName}</strong><small>@{candidate.username}{assignedName ? ` · 当前在${assignedName}` : candidate.action === 'INVITE' ? ' · 保存后发送邀请' : ' · 可直接加入'}</small></span>
-                      <Button type="button" size="sm" variant={inTarget ? 'secondary' : 'outline'} disabled={inTarget} onClick={() => addOrMoveCandidate(candidate)}>{inTarget ? '已在本组' : assignedKey ? '移入本组' : candidate.action === 'INVITE' ? '邀请加入本组' : '加入本组'}</Button>
-                    </div>
-                  }) : <p className={styles.muted}>没有匹配的学生。</p>}
-              {!loadingCandidates && candidates.length > candidateDisplayLimit && <Button type="button" size="sm" variant="ghost" onClick={() => setCandidateDisplayLimit(limit => limit + ROSTER_RENDER_BATCH)}>显示更多学生（剩余 {candidates.length - candidateDisplayLimit} 人）</Button>}
-            </div>
+            <TrainingParticipantPicker
+              key={activeGroup.clientKey}
+              candidateScope={candidateScope}
+              teams={teams}
+              selectedUserIds={activeGroup.members.map(member => String(member.userId))}
+              targetLabel={activeGroup.name}
+              readOnly={readOnly}
+              onCandidate={addOrMoveCandidate}
+              onTeamParticipants={addTeamParticipants}
+              getCandidateState={candidate => {
+                const assignedKey = assignedGroupByUser.get(candidate.userId)
+                const assignedName = groups.find(group => group.clientKey === assignedKey)?.name
+                const inTarget = assignedKey === activeGroup.clientKey
+                return {
+                  disabled: inTarget,
+                  variant: inTarget ? 'secondary' : 'outline',
+                  label: inTarget ? '已在本组' : assignedKey ? '移入本组' : candidate.action === 'INVITE' ? '邀请加入本组' : '加入本组',
+                  detail: assignedName || (candidate.action === 'INVITE' ? '保存后发送邀请' : '可直接加入'),
+                }
+              }}
+            />
           </div>}
         </div>}
       </section>

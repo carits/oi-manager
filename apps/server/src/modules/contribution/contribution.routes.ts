@@ -13,6 +13,8 @@ import {
   listPlatformContributionEvents,
 } from './application/contribution.service'
 import { acceptContribution, ContributionRewardError, getContributionEvidence, listContributionAudit, rejectContribution, retryContributionReward, revokeContribution } from './application/contribution-reward.service'
+import { acceptDataContributionWorkByManager, recordDataContributionEvaluationByManager, submitDataContributionWork, getDataContributionSummaryForUser, submitDataUploadBatch, DataContributionV2Error } from './application/data-contribution-v2.service'
+import { ProblemContributorAccessError } from '../problem/problem-contributor-access'
 
 export const contributionRouter = Router()
 export const platformContributionRouter = Router()
@@ -28,6 +30,45 @@ function requireOrganization(req: any, res: any) {
 
 contributionRouter.get('/me/summary', asyncHandler(async (req, res) => {
   sendContractData(res, ContributionContracts.summary, await getContributionSummary(req.user!.userId))
+}))
+
+contributionRouter.post('/data-upload-batches', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataUploadBatchCreate, req.body ?? {})
+  const created = await submitDataUploadBatch(req.user!, body)
+  sendContractData(res, ContributionContracts.dataUploadBatchCreate, created, 201)
+}))
+
+contributionRouter.post('/data-works', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataWorkCreate, req.body ?? {})
+  const created = await submitDataContributionWork(req.user!, body)
+  sendContractData(res, ContributionContracts.dataWorkCreate, created.work)
+}))
+
+contributionRouter.post('/data-works/:id/accept', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataWorkAccept, req.body ?? {})
+  try {
+    const accepted = await acceptDataContributionWorkByManager(req.user!, req.params.id, body)
+    sendContractData(res, ContributionContracts.dataWorkAccept, accepted)
+  } catch (error) {
+    if (error instanceof DataContributionV2Error || error instanceof ProblemContributorAccessError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    throw error
+  }
+}))
+
+contributionRouter.post('/data-works/:id/evaluations', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataWorkEvaluation, req.body ?? {})
+  try {
+    const evaluation = await recordDataContributionEvaluationByManager(req.user!, req.params.id, body)
+    sendContractData(res, ContributionContracts.dataWorkEvaluation, evaluation, 201)
+  } catch (error) {
+    if (error instanceof DataContributionV2Error || error instanceof ProblemContributorAccessError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    throw error
+  }
+}))
+
+contributionRouter.get('/data-works/problems/:problemId/summary', authenticate, asyncHandler(async (req, res) => {
+  const summary = await getDataContributionSummaryForUser(req.user!, Number(req.params.problemId))
+  sendContractData(res, ContributionContracts.dataWorkSummary, summary)
 }))
 
 contributionRouter.get('/me/tasks', authenticate, asyncHandler(async (req, res) => {

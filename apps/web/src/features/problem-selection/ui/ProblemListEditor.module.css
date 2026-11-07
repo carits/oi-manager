@@ -6,7 +6,7 @@
 .empty { padding: var(--space-5); color: var(--text-muted); text-align: center; font-size: var(--text-sm); }
 .row {
   display: grid;
-  grid-template-columns: 22px 30px minmax(110px, 150px) minmax(150px, 1fr) minmax(90px, 120px) minmax(160px, 1.2fr) auto auto;
+  grid-template-columns: 22px 34px minmax(110px, 150px) minmax(110px, 160px) minmax(90px, 130px) minmax(110px, 180px) minmax(180px, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   min-height: 56px;
@@ -21,6 +21,8 @@
 .order { color: var(--text-muted); font-size: var(--text-xs); text-align: center; font-variant-numeric: tabular-nums; }
 .aliasInput { min-width: 0; }
 .identity { min-width: 0; color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.problemId { min-width: 0; color: var(--text-primary); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aliasValue { min-width: 0; color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .title > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowActions { display: inline-flex; align-items: center; gap: 2px; }
@@ -32,21 +34,46 @@
 .textSummary { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
 .textHint { color: var(--text-muted); font-size: var(--text-xs); }
 .textActions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.editorStack { display: grid; gap: var(--space-3); min-width: 0; }
+.editorToolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.editorToolbar .count { margin-left: auto; }
+.tableHeader {
+  display: grid;
+  grid-template-columns: 22px 34px minmax(110px, 150px) minmax(110px, 160px) minmax(90px, 130px) minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 10px;
+  min-height: 36px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bg-subtle);
+}
+.tableHeader span:nth-child(2) { text-align: center; }
+.tableHeader span:nth-child(3),
+.tableHeader span:nth-child(4),
+.tableHeader span:nth-child(5) { text-align: left; }
 
 @media (max-width: 1100px) {
-  .row { grid-template-columns: 20px 28px minmax(100px, 130px) minmax(140px, 1fr) minmax(80px, 100px) minmax(140px, 1fr) auto; }
-  .row > :nth-last-child(2) { grid-column: 3 / -2; }
+  .row { grid-template-columns: 20px 30px minmax(100px, 130px) minmax(100px, 140px) minmax(80px, 110px) minmax(100px, 150px) minmax(140px, 1fr) auto; }
 }
 @media (max-width: 720px) {
   .toolbar { align-items: stretch; }
+  .tableHeader { display: none; }
   .row { grid-template-columns: 20px 28px minmax(0, 1fr) auto; gap: 6px; }
   .row > select,
   .row > input,
   .identity,
+  .problemId,
+  .aliasValue,
   .title,
   .state { grid-column: 3 / -1; width: 100%; }
+  .row > select + input { grid-column: 3 / -1; }
   .row > button:last-child, .rowActions { grid-column: 4; grid-row: 1; }
   .rowActions { justify-self: end; }
   .handle { grid-column: 1; grid-row: 1; }
   .order { grid-column: 2; grid-row: 1; }
+  .editorToolbar .count { width: 100%; margin-left: 0; }
 }

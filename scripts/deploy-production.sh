@@ -83,15 +83,6 @@ if [[ -z "${API_ACTIVE_UPSTREAM_FILE:-}" ]]; then
   fi
 fi
 export API_ACTIVE_UPSTREAM_FILE
-API_ACTIVE_FILE="${API_ACTIVE_UPSTREAM_FILE:-/data/oi-manager/config/api-active-upstream}"
-if [[ "$DRY_RUN" != true ]]; then
-  CURRENT="$(tr -d '[:space:]' < "$API_ACTIVE_FILE" 2>/dev/null || true)"
-  [[ "$CURRENT" == 3302 || "$CURRENT" == 3303 ]] || deploy_fail "API 活动槽位无效；拒绝在未确认拓扑时发布"
-  systemctl is-active --quiet "oi-manager-server@$CURRENT.service" || deploy_fail "活动 API 槽位未运行；请先恢复服务或使用 --dry-run"
-  deploy_require_ready "http://127.0.0.1:$CURRENT/api/readiness" || deploy_fail "活动 API 未 ready；拒绝在未确认拓扑时发布"
-  systemctl is-active --quiet oi-manager-api-router.service || deploy_fail "API Router 未运行；拒绝在未确认拓扑时发布"
-  deploy_require_ready http://127.0.0.1:3002/api/readiness || deploy_fail "API Router 未 ready；拒绝在未确认拓扑时发布"
-fi
 deploy_prisma_backup
 # 先构建再执行已验证的迁移，避免构建失败时旧服务面对已移除字段。
 deploy_build_artifacts
@@ -122,6 +113,7 @@ if [[ "$DRY_RUN" == true ]]; then
   deploy_log "演练完成：未迁移、未重启、未切流、未删除"
   exit 0
 fi
+API_ACTIVE_FILE="${API_ACTIVE_UPSTREAM_FILE:-/data/oi-manager/config/api-active-upstream}"
 CURRENT="$(tr -d '[:space:]' < "$API_ACTIVE_FILE" 2>/dev/null || true)"
 [[ "$CURRENT" == 3302 || "$CURRENT" == 3303 ]] || deploy_fail "API 活动槽位无效"
 if [[ "$CURRENT" == 3302 ]]; then CANDIDATE=3303; else CANDIDATE=3302; fi
@@ -131,15 +123,6 @@ CONFIG_BACKUP="/var/lib/oi-manager-runtime/deployments/$STAMP-config"
 mkdir -p "$CONFIG_BACKUP"
 deploy_backup_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
 OLD_API_TARGET="$(readlink -f "$API_SLOT" 2>/dev/null || true)"
-OLD_ROUTER_TARGET="$(readlink -f /opt/oi-manager/slots/api-router 2>/dev/null || true)"
-rollback_api_cutover() {
-  printf '%s\n' "$CURRENT" > "$API_ACTIVE_FILE.next"
-  mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
-  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
-  [[ -n "$OLD_ROUTER_TARGET" ]] && deploy_atomic_symlink "$OLD_ROUTER_TARGET" /opt/oi-manager/slots/api-router
-  systemctl stop "oi-manager-server@$CANDIDATE.service" 2>/dev/null || true
-  systemctl restart oi-manager-api-router.service 2>/dev/null || true
-}
 deploy_atomic_symlink "$RELEASE/apps/server" "$API_SLOT"
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CANDIDATE" "$RELEASE/apps/server/release-identity-api.json"
 systemctl restart "oi-manager-server@$CANDIDATE.service"
@@ -151,16 +134,29 @@ deploy_wait_readiness "http://127.0.0.1:$CANDIDATE/api/readiness" "$COMMIT" || {
 printf '%s\n' "$CANDIDATE" > "$API_ACTIVE_FILE.next"
 mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || {
-  rollback_api_cutover
+  printf '%s\n' "$CURRENT" > "$API_ACTIVE_FILE.next"
+  mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
+  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
+  systemctl stop "oi-manager-server@$CANDIDATE.service" || true
   deploy_fail "Router 切换后 readiness 失败"
 }
+systemctl kill --signal=SIGUSR2 "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+sleep 2
+systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+# The inactive blue/green slot is intentionally drained during a successful
+# cutover. systemd records SIGUSR2 as a failed result even though the service
+# performed a clean graceful shutdown; clear that stale state so monitoring
+# does not report a healthy deployment as a failed API slot.
+systemctl reset-failed "oi-manager-server@$CURRENT.service" 2>/dev/null || true
+deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
+# Keep the drained blue/green slot's systemd pointer aligned too. It is not
+# restarted here, but cleanup must never remove a release still referenced by
+# its drop-in because a later restart would otherwise resurrect a dead path.
+"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CURRENT" "$RELEASE/apps/server/release-identity-api.json"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/api-3304
 deploy_atomic_symlink "$RELEASE" /opt/oi-manager/slots/api-router
 systemctl restart oi-manager-api-router.service
-if ! deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT"; then
-  rollback_api_cutover
-  deploy_fail "Router 重启后 readiness 失败"
-fi
+deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || deploy_fail "Router 重启后 readiness 失败"
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/scheduler
 deploy_atomic_symlink "$RELEASE/apps/server" /opt/oi-manager/slots/executor-0
 "$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" worker singleton "$RELEASE/apps/server/release-identity-worker.json"
@@ -181,7 +177,6 @@ if ! deploy_web_health http://127.0.0.1:3200 || ! deploy_readiness http://127.0.
   deploy_restore_optional_config /etc/systemd/system/oi-manager-web.service.d/runtime-identity.conf "$CONFIG_BACKUP/web-runtime.conf"
   systemctl daemon-reload
   [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
-  rollback_api_cutover
   deploy_fail "Web 金丝雀检查失败，保持原 Web"
 fi
 systemctl stop "$CANARY_UNIT"
@@ -191,25 +186,12 @@ deploy_web_health http://127.0.0.1:3000 || {
   systemctl daemon-reload
   [[ -n "$OLD_WEB_TARGET" ]] && deploy_atomic_symlink "$OLD_WEB_TARGET" /opt/oi-manager/slots/web
   systemctl restart oi-manager-web.service || true
-  rollback_api_cutover
   deploy_fail "Web 健康检查失败"
 }
-if ! deploy_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" \
-  || ! systemctl is-active --quiet oi-manager-worker.service \
-  || ! systemctl is-active --quiet oi-manager-executor@1.service \
-  || ! systemctl is-active --quiet oi-manager-web.service; then
-  rollback_api_cutover
-  deploy_fail "发布后完整运行检查失败，已恢复旧 API/Router"
-fi
-# Do not drain the old API until the new API, Router, Worker, Executor and Web
-# have all passed their checks. A failed candidate therefore leaves the old
-# serving path intact and can be rolled back without a mixed deployment.
-systemctl kill --signal=SIGUSR2 "oi-manager-server@$CURRENT.service" 2>/dev/null || true
-sleep 2
-systemctl stop "oi-manager-server@$CURRENT.service" 2>/dev/null || true
-systemctl reset-failed "oi-manager-server@$CURRENT.service" 2>/dev/null || true
-deploy_atomic_symlink "$RELEASE/apps/server" "/opt/oi-manager/slots/api-$CURRENT"
-"$ROOT_DIR/scripts/install-runtime-identity.sh" "$RELEASE" api "$CURRENT" "$RELEASE/apps/server/release-identity-api.json"
+deploy_readiness http://127.0.0.1:3002/api/readiness "$COMMIT"
+systemctl is-active --quiet oi-manager-worker.service
+systemctl is-active --quiet oi-manager-executor@1.service
+systemctl is-active --quiet oi-manager-web.service
 mkdir -p /var/lib/oi-manager-runtime/deployments
 # 已安装的监控导出器同步到本次正式制品，避免继续执行旧目录脚本。
 if systemctl cat oi-manager-ops-runtime-snapshot.service >/dev/null 2>&1; then

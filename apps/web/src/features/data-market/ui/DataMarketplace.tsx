@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Database, FileKey2, Plus, RefreshCw, ShieldAlert } from 'lucide-react'
 import { createClientUUID } from '@/lib/uuid'
 import { useAuth } from '@/features/auth'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { useToast } from '@/components/ui/Toast'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -64,7 +65,9 @@ export function DataMarketplace() {
   const [productError, setProductError] = useState(false), [entitlementError, setEntitlementError] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
   const [recoveryBlocked, setRecoveryBlocked] = useState(false)
-  const [tab, setTab] = useState<'market' | 'owned' | 'manage'>('market')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const requestedTab = searchParams.get('tab')
+  const tab: 'market' | 'owned' | 'manage' = requestedTab === 'owned' || (requestedTab === 'manage' && canManageDataMarketplace(user?.accountRole, user?.organizationRole)) ? requestedTab : 'market'
   const [products, setProducts] = useState<Product[]>([]), [entitlements, setEntitlements] = useState<Entitlement[]>([])
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState<Product | null>(null), [buying, setBuying] = useState<Product | null>(null)
@@ -74,6 +77,7 @@ export function DataMarketplace() {
   const [incidentOpen, setIncidentOpen] = useState(false), [incidentProblemId, setIncidentProblemId] = useState('')
   const [incident, setIncident] = useState({ slot: 'STABLE' as 'STABLE' | 'EVOLVING', severity: 'CRITICAL', type: '', description: '' })
   const [incidents, setIncidents] = useState<Incident[]>([])
+  const invalidateLoad = useCallback(() => { loadGeneration.current++ }, [])
   const canManage = canManageDataMarketplace(user?.accountRole, user?.organizationRole)
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current
@@ -98,7 +102,7 @@ export function DataMarketplace() {
       if (generation === loadGeneration.current && activeActor.current === actorId) setLoading(false)
     }
   }, [toast, productPage, entitlementPage, user?.userId])
-  useEffect(() => { void load(); return () => { loadGeneration.current++ } }, [load])
+  useEffect(() => { void load(); return invalidateLoad }, [load, invalidateLoad])
   useEffect(() => {
     setProducts([]); setEntitlements([]); setProductPage(1); setEntitlementPage(1); setBuying(null)
     setPendingCount(0); setRecoveryBlocked(false)
@@ -139,7 +143,7 @@ export function DataMarketplace() {
   const viewManifest = async (item: Entitlement) => { setBusy(true); try { setManifest(await getEntitlementManifest(item.id)); setManifestTitle(`${item.Purchase.Product.Problem.title} · ${dataSetLabel(item.Purchase.Product.slot)}`) } catch (error) { toast.error(publicErrorMessage(error, '读取授权清单失败')) } finally { setBusy(false) } }
 
   return <PageFrame width="workbench"><PageHeader title="题目数据市场" description="购买经质量检查的评测数据授权。" actions={<Button variant="outline" icon={<RefreshCw size={16}/>} onClick={() => void load()}>刷新</Button>}/>
-    <Tabs label="数据市场分区" value={tab} onChange={setTab} items={[{ value: 'market', label: '数据商品' }, { value: 'owned', label: '我的授权' }, ...(canManage ? [{ value: 'manage' as const, label: '发布与质量事故' }] : [])]}/>
+    <Tabs label="数据市场分区" value={tab} onChange={value => updateQuery({ tab: value === 'market' ? null : value })} items={[{ value: 'market', label: '数据商品' }, { value: 'owned', label: '我的授权' }, ...(canManage ? [{ value: 'manage' as const, label: '发布与质量事故' }] : [])]}/>
     {recoveryBlocked && <p role="alert">无法读取购买进度，已暂停购买。请恢复当前页面的浏览器存储权限后刷新；不要清除尚未确认的购买记录。</p>}
     {pendingCount > 0 && <p role="status">有购买结果尚未确认。刷新不会发起新购买；再次选择原商品和使用范围并确认，将继续原购买请求。</p>}
     {(tab === 'market' && productError) || (tab === 'owned' && entitlementError) ? <p role="alert">列表暂时无法更新，请点击刷新重试。下方已有内容可能不是最新结果。</p> : null}

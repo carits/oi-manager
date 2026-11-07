@@ -72,6 +72,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
   const inputKey = `${intent}:${choice}`, candidate = inputs[inputKey] || ''
   const setCandidate = (value: string) => setInputs(current => ({ ...current, [inputKey]: value }))
   const requestSequence = useRef(0), submitLock = useRef(false)
+  const invalidateRequestSequence = useCallback(() => { requestSequence.current++ }, [])
   const [submissionMessage, setSubmissionMessage] = useState('')
   const [personalQuotaInsufficient, setPersonalQuotaInsufficient] = useState(false)
   const [unknownSubmission, setUnknownSubmission] = useState(false)
@@ -125,7 +126,7 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
     if (workspaceResult.status === 'rejected') setWorkspaceLoadError('组织列表暂时无法加载')
     setLoading(false)
   }, [problemId, hackEnabled])
-  useEffect(() => { setLoading(true); void load(); return () => { requestSequence.current++ } }, [load])
+  useEffect(() => { setLoading(true); void load(); return invalidateRequestSequence }, [load, invalidateRequestSequence])
   const hasActive = useMemo(() => attempts.some(item => item.status === 'queuing' || item.status === 'judging'), [attempts])
   const hasActiveContribution = useMemo(() => contributions.some(item => ['queued', 'running', 'finalizing'].includes(item.status)), [contributions])
   useEffect(() => {

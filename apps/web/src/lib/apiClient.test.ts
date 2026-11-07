@@ -40,7 +40,7 @@ describe('parseApiResponse', () => {
   it('validates successful payloads against the shared endpoint contract', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       success: true,
-      data: { recipients: [], problems: [], statusCounts: {}, pagination: { page: 1, pageSize: 40, total: 0, totalPages: 0 } },
+      data: { recipients: [], problems: [], statusCounts: {}, participationCounts: { total: 0, submitted: 0, unsubmitted: 0 }, pagination: { page: 1, pageSize: 40, total: 0, totalPages: 0 } },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     await expect(apiClient.queryContract(
       AssignmentContracts.progress,

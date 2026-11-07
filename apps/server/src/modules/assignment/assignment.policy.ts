@@ -22,7 +22,7 @@ export async function canManageAssignmentResource(userId: number, resource: Assi
 
 /** 已发布状态不代表已到公开时间；名单成员不能绕过延迟发布。 */
 export function isAssignmentVisibleToRecipient(assignment: { status: string; publishAt: Date | null }, now = new Date()) {
-  return assignment.status !== 'DRAFT' && assignment.status !== 'CANCELLED'
+  return assignment.status !== 'CANCELLED'
     && (!assignment.publishAt || assignment.publishAt <= now)
 }
 

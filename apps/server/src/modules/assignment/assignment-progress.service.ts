@@ -5,7 +5,7 @@ import { requireAssignmentManagementScope } from './assignment.policy'
 import { ASSIGNMENT_INCLUDE, summarizeAssignmentProgress, type AssignmentShape } from './assignment-read-model'
 
 const ASSIGNMENT_PROGRESS_STATES = [
-  'NOT_STARTED', 'BELOW_TARGET', 'LATE', 'NEEDS_CORRECTION', 'CORRECTED', 'MANUAL_PENDING', 'COMPLETED',
+  'NOT_STARTED', 'BELOW_TARGET', 'LATE', 'COMPLETED',
 ] as const
 
 type AssignmentProgressState = typeof ASSIGNMENT_PROGRESS_STATES[number]
@@ -15,9 +15,6 @@ function progressStates(problem: AssignmentShape['Problems'][number], item?: Awa
   if (!item || item.attemptCount === 0) states.add('NOT_STARTED')
   if (item && item.attemptCount > 0 && (item.finalScore ?? item.bestScore ?? 0) < problem.targetScore) states.add('BELOW_TARGET')
   if (item?.timelinessStatus === 'LATE') states.add('LATE')
-  if (item && ['NEEDS_CORRECTION', 'CORRECTING'].includes(item.correctionStatus)) states.add('NEEDS_CORRECTION')
-  if (item?.correctionStatus === 'CORRECTED') states.add('CORRECTED')
-  if (problem.completionPolicy === 'MANUAL' && item && item.attemptCount > 0 && !item.manualCompletedAt) states.add('MANUAL_PENDING')
   if (item?.learningStatus === 'COMPLETED') states.add('COMPLETED')
   return [...states]
 }
@@ -132,7 +129,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
           assignmentProblemId: problem.id,
           learningStatus: item?.learningStatus || 'NOT_STARTED',
           timelinessStatus: item?.timelinessStatus || 'ON_TIME',
-          correctionStatus: item?.correctionStatus || 'NONE',
+          correctionStatus: 'NONE',
           attemptCount: item?.attemptCount || 0,
           bestScore: item?.bestScore ?? null,
           bestVerdict: item?.bestVerdict ?? null,
@@ -142,10 +139,10 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
           latestSubmissionId: latest?.id ?? item?.latestSubmissionId ?? null,
           firstSubmittedAt: item?.firstSubmittedAt ?? null,
           lastSubmittedAt: item?.lastSubmittedAt ?? null,
-          manualCompletionVersion: item?.manualCompletionVersion || 0,
-          manualCompletedAt: item?.manualCompletedAt ?? null,
-          manualCompletionReason: item?.manualCompletionReason ?? null,
-          manualCompletedBy: item?.manualCompletedByUserId ? actorById.get(item.manualCompletedByUserId) || null : null,
+          manualCompletionVersion: 0,
+          manualCompletedAt: null,
+          manualCompletionReason: null,
+          manualCompletedBy: null,
           states: progressStates(problem, item),
         }
       })

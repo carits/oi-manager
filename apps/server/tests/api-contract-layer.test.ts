@@ -210,7 +210,7 @@ describe('shared API contract adapter', () => {
     expect(parseContractBody(DataMarketContracts.purchase, { license: 'PERSONAL' })).toEqual({ license: 'PERSONAL' })
     expect(parseContractBody(DataMarketContracts.purchase, { license: 'PERSONAL', amountCarits: 1 })).toEqual({ license: 'PERSONAL', amountCarits: 1 })
     expect(parseContractBody(DataMarketContracts.createIncident, {
-      problemId: 'problem-1', slot: 'STABLE', severity: 'MAJOR', type: '答案错误',
+      problemId: '1', slot: 'STABLE', severity: 'MAJOR', type: '答案错误',
       description: '该版本包含可以稳定复现的错误答案数据。',
     }).severity).toBe('MAJOR')
   })
@@ -282,7 +282,7 @@ describe('shared API contract adapter', () => {
       items: [{
         id: 1, type: 'candidate_promoted', sourceType: 'candidate', sourceId: 'candidate-1',
         score: 100, status: 'accepted', createdAt: new Date('2026-09-15T00:00:00Z'),
-        evidence: { problemId: 'problem-1', candidateId: 'candidate-1', promotedRevisionId: 'revision-2' },
+        evidence: { problemId: 1, candidateId: 'candidate-1', promotedRevisionId: 'revision-2' },
         Actor: { username: 'contributor' },
         RewardDelivery: { status: 'posted', userCarits: '20' },
       }],
@@ -723,10 +723,10 @@ describe('shared API contract adapter', () => {
       platform: 'luogu', problemIds: ['P1000', 'P1001'],
     })).toEqual({ platform: 'luogu', problemIds: ['P1000', 'P1001'] })
     expect(parseContractBody(OjFetcherContracts.downloadAttachment, {
-      problemId: 'problem-1', url: 'https://www.luogu.com.cn/fe/api/problem/downloadAttachment/x', filename: 'data.zip',
-    })).toEqual({ problemId: 'problem-1', url: 'https://www.luogu.com.cn/fe/api/problem/downloadAttachment/x', filename: 'data.zip' })
+      problemId: '1', url: 'https://www.luogu.com.cn/fe/api/problem/downloadAttachment/x', filename: 'data.zip',
+    })).toEqual({ problemId: '1', url: 'https://www.luogu.com.cn/fe/api/problem/downloadAttachment/x', filename: 'data.zip' })
     expect(() => parseContractBody(OjFetcherContracts.downloadAttachment, {
-      problemId: 'problem-1', url: 'not-a-url', filename: 'data.zip',
+      problemId: '1', url: 'not-a-url', filename: 'data.zip',
     })).toThrowError(ApiContractError)
     expect(parseContractBody(ProblemContracts.saveHackConfig, {
       enabled: false, standardSource: '', validatorSource: '', classifierSource: '', expectedRevision: 0,
@@ -936,7 +936,7 @@ describe('shared API contract adapter', () => {
     sendContractData(response, ProblemContracts.getAiValidatorRequest, {
       id: 'request-1',
       userId: 'user-1',
-      problemId: 'problem-1',
+      problemId: '1',
       statementId: 'statement-1',
       action: 'validator',
       model: 'deepseek-chat',

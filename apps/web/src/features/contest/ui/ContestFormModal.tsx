@@ -177,7 +177,8 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false; optionRequestsRef.current.clear() }
+    const optionRequests = optionRequestsRef.current
+    return () => { mountedRef.current = false; optionRequests.clear() }
   }, [])
 
   useEffect(() => {
@@ -684,7 +685,7 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
                 aliasLabel="别名"
                 dataRequirement="stable"
                 onBlockingChange={setProblemEditorBlocked}
-                renderTrailing={(reference) => {
+                renderRowMeta={(reference) => {
                   const row = problemRows.find(item => item.resolved?.canonicalProblemId === reference.problem.id)
                   if (!row) return null
                   return <div className={unifiedStyles.problemExtras}>

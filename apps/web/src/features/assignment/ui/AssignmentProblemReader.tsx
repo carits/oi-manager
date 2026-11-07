@@ -13,8 +13,9 @@ export function AssignmentProblemReader({ problem, title }: { problem: Assignmen
     content: statement.content,
     fileUrl: statement.fileUrl,
   }))
+  const firstStatementId = statements[0]?.id || null
   const [selectedStatementId, setSelectedStatementId] = useState<string | number | null>(statements[0]?.id || null)
-  useEffect(() => setSelectedStatementId(statements[0]?.id || null), [problem.id])
+  useEffect(() => setSelectedStatementId(firstStatementId), [firstStatementId, problem.id])
   return <ProblemReadingSurface
     title={title}
     statements={statements}

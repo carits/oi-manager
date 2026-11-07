@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Building2, Search } from 'lucide-react'
 import type { MyOrganizations, OrganizationCreationApplication, OrganizationDirectoryItem, OrganizationRelation, OrganizationType } from '@oi-manager/contracts'
 import { createClientUUID } from '@/lib/uuid'
@@ -68,24 +68,25 @@ export default function PersonalOrganizationsPage() {
   const selectedTerms = getOrganizationTerms(selected?.type)
   const [creationSubmitting, setCreationSubmitting] = useState(false)
 
-  const loadMine = async () => {
+  const loadMine = useCallback(async () => {
     setMineError('')
     try { setMine(await getMyOrganizations()) }
     catch { setMineError('我的组织加载失败，请重新加载'); toast.error('我的组织加载失败') }
-  }
-  const loadCreationApplications = async () => {
+  }, [toast])
+  const loadCreationApplications = useCallback(async () => {
     setCreationError('')
     try { setCreationApplications((await getMyOrganizationCreationApplications()).items) }
     catch { setCreationError('创建申请加载失败，请重新加载'); toast.error('创建申请加载失败') }
-  }
-  const search = async () => {
+  }, [toast])
+  const searchDirectory = useCallback(async (term: string) => {
     setLoading(true)
     setDirectoryError('')
-    try { setOrganizations((await searchOrganizations(query)).items) }
+    try { setOrganizations((await searchOrganizations(term)).items) }
     catch { setDirectoryError('组织列表加载失败，请重新搜索'); toast.error('组织列表加载失败') }
     finally { setLoading(false) }
-  }
-  useEffect(() => { void Promise.all([loadMine(), loadCreationApplications(), search()]) }, [])
+  }, [toast])
+  const search = useCallback(() => searchDirectory(query), [query, searchDirectory])
+  useEffect(() => { void Promise.all([loadMine(), loadCreationApplications(), searchDirectory('')]) }, [loadCreationApplications, loadMine, searchDirectory])
 
   const openCreation = () => {
     setCreationForm(emptyCreationForm)

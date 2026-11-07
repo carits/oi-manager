@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import { UserAvatar } from '@/components/user/UserAvatar'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { StickerPicker } from './StickerPicker'
 import { StickerMessage } from './StickerMessage'
 import {
@@ -112,7 +113,17 @@ export default function ChatWorkspace() {
   const { user } = useAuth()
   const { refreshUnread, subscribe } = useChat()
   const toast = useToast()
-  const [tab, setTab] = useState<Tab>('messages')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const requestedTab = searchParams.get('chatTab')
+  const tab: Tab = requestedTab === 'contacts' || requestedTab === 'requests' || requestedTab === 'blocks' ? requestedTab : 'messages'
+  const selectedId = (() => {
+    const value = Number(searchParams.get('conversation'))
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  })()
+  const query = searchParams.get('chatQ') || ''
+  const setTab = (next: Tab) => updateQuery({ chatTab: next === 'messages' ? null : next })
+  const setSelectedId = (next?: number) => updateQuery({ conversation: next ? String(next) : null })
+  const setQuery = (next: string) => updateQuery({ chatQ: next || null })
   const [conversations, setConversations] = useState<ChatConversation[]>([])
   const [conversationsLoading, setConversationsLoading] = useState(true)
   const [conversationsError, setConversationsError] = useState<string>()
@@ -122,7 +133,6 @@ export default function ChatWorkspace() {
   const [blocks, setBlocks] = useState<ChatBlock[]>([])
   const [relationsLoading, setRelationsLoading] = useState(true)
   const [relationsError, setRelationsError] = useState<string>()
-  const [selectedId, setSelectedId] = useState<number>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [messagesLoading, setMessagesLoading] = useState(false)
   const [messagesError, setMessagesError] = useState<string>()
@@ -132,7 +142,6 @@ export default function ChatWorkspace() {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [draftsLoadedFor, setDraftsLoadedFor] = useState<string | number>()
   const [newMessageCount, setNewMessageCount] = useState(0)
-  const [query, setQuery] = useState('')
   const [results, setResults] = useState<ChatUser[]>([])
   const [requestMessage, setRequestMessage] = useState('')
   const [requestTarget, setRequestTarget] = useState<ChatUser>()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import unifiedStyles from './page.unified.module.css'
 import { Input, Select } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
@@ -106,23 +106,16 @@ export default function EditSchoolPage() {
 
   const schoolId = params.id as string
 
-  useEffect(() => {
-    if (schoolId) {
-      fetchSchool()
-      fetchTeachers()
-    }
-  }, [schoolId])
-
-  const fetchTeachers = async () => {
+  const fetchTeachers = useCallback(async () => {
     try {
       const result = await getPlatformSchoolTeachers(schoolId, 1, 100)
       setTeachers(result.data)
     } catch (error) {
       console.error('Failed to fetch teachers:', error)
     }
-  }
+  }, [schoolId])
 
-  const fetchSchool = async () => {
+  const fetchSchool = useCallback(async () => {
     try {
       const schoolData = await getPlatformSchool(schoolId)
       if (schoolData) {
@@ -151,7 +144,14 @@ export default function EditSchoolPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [schoolId])
+
+  useEffect(() => {
+    if (schoolId) {
+      void fetchSchool()
+      void fetchTeachers()
+    }
+  }, [fetchSchool, fetchTeachers, schoolId])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

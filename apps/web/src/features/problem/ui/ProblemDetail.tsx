@@ -3,7 +3,7 @@ import { formatProblemDifficulty } from '@oi-manager/contracts'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import type { ProblemStatementVersion } from '@oi-manager/contracts'
 import { ProblemReadingHeader, type ActivityMetadataItem } from '@/features/activity-content'
 import collisionStyles from './ProblemDetail.collision.module.css'
@@ -155,6 +155,9 @@ const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English'
 }
 
+const VALID_TABS = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags', 'collaboration'] as const
+type ProblemDetailTab = typeof VALID_TABS[number]
+
 interface ProblemDetailProps {
   role: 'teacher' | 'student' | 'admin'
   problemId: string
@@ -166,8 +169,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const { user } = useAuth()
   const pathname = usePathname()
   const toast = useToast()
-  type TabType = 'statement' | 'solution' | 'knowledge' | 'attachments' | 'records' | 'hack' | 'tags' | 'collaboration'
-  const VALID_TABS: TabType[] = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags', 'collaboration']
+  type TabType = ProblemDetailTab
   const [problem, setProblem] = useState<Problem | null>(null)
   const [loading, setLoading] = useState(true)
   const [problemError, setProblemError] = useState<string | null>(null)
@@ -185,8 +187,17 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [problemSubmissions, setProblemSubmissions] = useState<ProblemSubmission[]>([])
   const [problemSubmissionsLoading, setProblemSubmissionsLoading] = useState(false)
   const [problemSubmissionsError, setProblemSubmissionsError] = useState<string | null>(null)
-  const [submissionPage, setSubmissionPage] = useState(1)
-  const [submissionPageSize, setSubmissionPageSize] = useState(20)
+  const submissionPageValue = Number(searchParams.get('submissionPage'))
+  const submissionPageSizeValue = Number(searchParams.get('submissionPageSize'))
+  const submissionPage = Number.isSafeInteger(submissionPageValue) && submissionPageValue > 0 ? submissionPageValue : 1
+  const submissionPageSize = Number.isSafeInteger(submissionPageSizeValue) && submissionPageSizeValue > 0 ? submissionPageSizeValue : 20
+  const updateSubmissionQuery = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams.toString())
+    Object.entries(patch).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key))
+    router.replace(`${pathname}${next.size ? `?${next.toString()}` : ''}`, { scroll: false })
+  }
+  const setSubmissionPage = (value: number) => updateSubmissionQuery({ submissionPage: value > 1 ? String(value) : null })
+  const setSubmissionPageSize = (value: number) => updateSubmissionQuery({ submissionPageSize: value === 20 ? null : String(value), submissionPage: null })
   const [submissionTotal, setSubmissionTotal] = useState(0)
   const [submissionTotalPages, setSubmissionTotalPages] = useState(0)
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -216,12 +227,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const returnHref = requestedReturn?.startsWith(`${pathPrefix}/problem-lists/`) ? requestedReturn : `${pathPrefix}/problems`
 
   useEffect(() => {
-    setVisibleStatement(null)
-    fetchProblem()
-    fetchAttachments()  // 同时获取附件数据，用于气泡显示
-  }, [problemId])
-
-  useEffect(() => {
     const requested = searchParams.get('tab')
     const tab = requested === 'my-content' ? 'solution' : requested as TabType
     setActiveTab(VALID_TABS.includes(tab) ? tab : 'statement')
@@ -231,6 +236,8 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     setShowTranslateModal(false)
     setAiError(null)
   }, [visibleStatement?.id])
+
+  const canModify = useCallback(() => problem?.permissions.canEdit ?? false, [problem?.permissions.canEdit])
 
   const handleTabChange = (tab: TabType) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -260,17 +267,17 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         }
       }
     }
-  }, [problem])
+  }, [canModify, problem, selectedSolutionId])
 
-  const fetchAiUsage = async () => {
+  const fetchAiUsage = useCallback(async () => {
     try {
       setAiUsage(await getProblemAiUsage(problemId))
     } catch {
       // 静默失败，不影响页面
     }
-  }
+  }, [problemId])
 
-  const fetchProblem = async (background = false) => {
+  const fetchProblem = useCallback(async (background = false) => {
     try {
       if (!background) setLoading(true)
       setProblemError(null)
@@ -294,9 +301,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [fetchAiUsage, problemId, toast])
 
-  const fetchAttachments = async () => {
+  const fetchAttachments = useCallback(async () => {
     try {
       setAttachmentsLoading(true)
       setAttachments(await listProblemAttachments(problemId))
@@ -305,7 +312,13 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     } finally {
       setAttachmentsLoading(false)
     }
-  }
+  }, [problemId])
+
+  useEffect(() => {
+    setVisibleStatement(null)
+    void fetchProblem()
+    void fetchAttachments()  // 同时获取附件数据，用于气泡显示
+  }, [fetchAttachments, fetchProblem])
 
   // 提交代码
   const handleSubmitCode = async () => {
@@ -346,7 +359,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   }
 
   // 获取题目提交记录
-  const fetchProblemSubmissions = async (page = submissionPage, pageSize = submissionPageSize) => {
+  const fetchProblemSubmissions = useCallback(async (page = submissionPage, pageSize = submissionPageSize) => {
     if (!problemId) return
     const requestId = ++submissionRequestRef.current
     setProblemSubmissionsLoading(true)
@@ -364,12 +377,12 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     } finally {
       if (requestId === submissionRequestRef.current) setProblemSubmissionsLoading(false)
     }
-  }
+  }, [problemId, submissionPage, submissionPageSize])
 
   // 当提交记录标签、页码或每页数量变化时加载对应页面。
   useEffect(() => {
     if (activeTab === 'records') void fetchProblemSubmissions(submissionPage, submissionPageSize)
-  }, [activeTab, submissionPage, submissionPageSize, problemId])
+  }, [activeTab, fetchProblemSubmissions, submissionPage, submissionPageSize])
 
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return bytes + ' B'
@@ -430,11 +443,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
       return
     }
     toast.error(result.error.userMessage)
-  }
-
-  // 判断是否有编辑/删除权限
-  const canModify = () => {
-    return problem?.permissions.canEdit ?? false
   }
 
   // 获取选中的题解
@@ -859,7 +867,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
                 total={submissionTotal}
                 pageSize={submissionPageSize}
                 onPageChange={setSubmissionPage}
-                onPageSizeChange={pageSize => { setSubmissionPageSize(pageSize); setSubmissionPage(1) }}
+        onPageSizeChange={setSubmissionPageSize}
               />
             </div>
           )}

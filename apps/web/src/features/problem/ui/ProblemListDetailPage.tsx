@@ -24,7 +24,7 @@ import { getAssetUrl } from '@/lib/assets'
 import { Edit3, Send, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
-import { ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
+import { ProblemListEditor, ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
 import { getProblemReadiness } from '@/features/problem-selection/api/problemSelectionApi'
 import { createProblemListAssignment, preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
 import type { ProblemReadinessSummary } from '@/features/problem-selection'
@@ -148,6 +148,19 @@ interface NewRow {
   saving: boolean
 }
 
+function problemReferencesForSection(section: SectionInfo): SelectedProblemReference[] {
+  return section.Entries.map(entry => ({
+    problem: {
+      id: String(entry.Problem.id || entry.problemId),
+      platform: entry.Problem.platform,
+      problemId: entry.Problem.problemId,
+      title: entry.Problem.title,
+      difficulty: entry.Problem.difficulty,
+    },
+    alias: entry.alias || undefined,
+  }))
+}
+
 let tempIdCounter = 0
 
 // ==================== 主组件 ====================
@@ -172,6 +185,8 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
   const [loading, setLoading] = useState(true)
   const toast = useToast()
   const [showSharePanel, setShowSharePanel] = useState(false)
+  const [sectionProblemDrafts, setSectionProblemDrafts] = useState<Record<string, SelectedProblemReference[]>>({})
+  const [savingSectionProblems, setSavingSectionProblems] = useState<string | null>(null)
 
   const [newRows, setNewRows] = useState<NewRow[]>([])
   const [deleteEntryConfirm, setDeleteEntryConfirm] = useState<string | null>(null)
@@ -200,8 +215,6 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
   const isAdmin = detail?._permission === 'admin'
   const isStudentView = user?.organizationRole === 'student' && !isPersonalPath(pathname)
 
-  useEffect(() => { fetchDetail() }, [listId])
-
   const fetchDetail = useCallback(async () => {
     setLoading(true)
     try {
@@ -218,6 +231,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           Sections: normalizedSections,
           Shares: data.Shares || data.shares || data.ProblemListShare || [],
         })
+        setSectionProblemDrafts(Object.fromEntries(normalizedSections.map(section => [section.id, problemReferencesForSection(section)])))
         const ids = normalizedSections.flatMap(section => section.Entries).map(entry => Number(entry.problemId)).filter(Number.isSafeInteger)
         if (ids.length) {
           const readiness = await getProblemReadiness({ problemIds: [...new Set(ids)], purpose: 'teaching' })
@@ -230,6 +244,68 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
       setLoading(false)
     }
   }, [listId])
+
+  useEffect(() => { void fetchDetail() }, [fetchDetail])
+
+  const replaceSectionProblems = (sectionId: string, references: SelectedProblemReference[]) => {
+    setSectionProblemDrafts(current => ({ ...current, [sectionId]: references }))
+    return { acceptedIds: references.map(reference => reference.problem.id) }
+  }
+
+  const saveSectionProblems = async (sectionId: string) => {
+    if (!detail || savingSectionProblems) return
+    const section = detail.Sections.find(item => item.id === sectionId)
+    const references = sectionProblemDrafts[sectionId] || []
+    if (!section) return
+    setSavingSectionProblems(sectionId)
+    try {
+      const existingByProblem = new Map(section.Entries.map(entry => [String(entry.Problem.id || entry.problemId), entry]))
+      const nextIds = new Set(references.map(reference => reference.problem.id))
+      for (const entry of section.Entries) {
+        const key = String(entry.Problem.id || entry.problemId)
+        if (!nextIds.has(key)) {
+          const response = await apiClient.delete(`/api/problem-lists/entries/${entry.id}`)
+          if (!response.success) throw new Error('题目删除失败')
+        }
+      }
+
+      const entryIds = new Map<string, string>()
+      for (const reference of references) {
+        const existing = existingByProblem.get(reference.problem.id)
+        if (existing) {
+          entryIds.set(reference.problem.id, existing.id)
+          if ((existing.alias || '') !== (reference.alias || '')) {
+            const response = await apiClient.put(`/api/problem-lists/entries/${existing.id}`, {
+              alias: reference.alias?.trim() || null,
+            })
+            if (!response.success) throw new Error('题目别名保存失败')
+          }
+          continue
+        }
+        const response = await apiClient.post<{ id?: string }>(`/api/problem-lists/sections/${sectionId}/entries/single`, {
+          platform: reference.problem.platform,
+          problemId: reference.problem.problemId,
+          alias: reference.alias?.trim() || null,
+          notes: null,
+          canonicalProblemId: reference.problem.id,
+        })
+        if (!response.success || !response.data?.id) throw new Error('题目保存失败')
+        entryIds.set(reference.problem.id, response.data.id)
+      }
+
+      const orderedEntryIds = references.map(reference => entryIds.get(reference.problem.id)).filter((id): id is string => Boolean(id))
+      if (orderedEntryIds.length === references.length && orderedEntryIds.length > 1) {
+        const response = await apiClient.put(`/api/problem-lists/sections/${sectionId}/entries/reorder`, { entryIds: orderedEntryIds })
+        if (!response.success) throw new Error('题目顺序保存失败')
+      }
+      await fetchDetail()
+      toast.success('题目列表已保存')
+    } catch (error) {
+      toast.error(errorMessage(error, '题目列表保存失败'))
+    } finally {
+      setSavingSectionProblems(null)
+    }
+  }
 
   // ---------- 新行操作 ----------
 
@@ -427,6 +503,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
           {/* 章节列表 */}
           {detail.Sections.map((section) => {
             const sectionNewRows = newRows.filter(r => r.sectionId === section.id)
+            const sectionProblemCount = (sectionProblemDrafts[section.id] || problemReferencesForSection(section)).length
             return (
               <div key={section.id} className={unifiedStyles.u3}>
                 {/* 章节标题 */}
@@ -445,7 +522,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                         className={unifiedStyles.sectionTitle} data-editable={canEdit && !isStudentView}>
                         {section.title}
                       </h2>
-                      <span className={unifiedStyles.u9}>({section.Entries.length} 题)</span>
+                      <span className={unifiedStyles.u9}>({sectionProblemCount} 题)</span>
                     </>
                   )}
                   {canEdit && !isStudentView && editingSection !== section.id && (
@@ -457,6 +534,22 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                   )}
                 </div>
 
+                {canEdit && !isStudentView ? <div className={unifiedStyles.u12}>
+                  <ProblemListEditor
+                    references={sectionProblemDrafts[section.id] || problemReferencesForSection(section)}
+                    onReplace={references => replaceSectionProblems(section.id, references)}
+                    contextKey={`problem-list-section:${section.id}`}
+                    dataRequirement="none"
+                    aliasLabel="别名"
+                    emptyText="本章节还没有题目"
+                  />
+                  <div className={unifiedStyles.u49}>
+                    <Button variant="primary" loading={savingSectionProblems === section.id} disabled={savingSectionProblems !== null} onClick={() => void saveSectionProblems(section.id)}>
+                      保存题目列表
+                    </Button>
+                    <span className={unifiedStyles.u9}>修改会在点击保存后写入题单。</span>
+                  </div>
+                </div> : <>
                 {/* 题目表格 */}
                 {(section.Entries.length > 0 || sectionNewRows.length > 0) ? (
                   <div className={unifiedStyles.u12}>
@@ -602,6 +695,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
                     )}
                   </div>
                 )}
+                </>}
               </div>
             )
           })}

@@ -50,6 +50,7 @@ describe('feature slice contracts', () => {
     expect(AssignmentProgressDataSchema.safeParse({
       recipients: [],
       problems: [],
+      participationCounts: { total: 0, submitted: 0, unsubmitted: 0 },
       pagination: { page: 1, pageSize: 40, total: 0, totalPages: 0 },
     }).success).toBe(true)
     expect(AssignmentProgressDataSchema.safeParse({
@@ -109,7 +110,7 @@ describe('feature slice contracts', () => {
       }],
       recipients: [{
         id: 1,
-        user: { id: 1, username: 'student' },
+        user: { id: 1, username: 'student', displayName: '学生', avatar: null },
         score: 0,
         rawScore: 0,
         adjustment: 0,
@@ -127,6 +128,7 @@ describe('feature slice contracts', () => {
           manualCompletionVersion: 0,
         }],
       }],
+      participationCounts: { total: 1, submitted: 0, unsubmitted: 1 },
       pagination: { page: 1, pageSize: 40, total: 1, totalPages: 1 },
     }).success).toBe(true)
 

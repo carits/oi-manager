@@ -1,9 +1,90 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-29
+last_verified: 2026-10-31
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-10-31 数据贡献与数据市场 V2（已合并并部署 BOE）
+
+- 主线工作区新增 V2 数据贡献事实模型、按摘要去重/容量状态/Stable 身份校验、首次确认难度补偿锚点、当前数据访问权价格版本字段及三条数据贡献接口；事件证据不可回写，管理导入不产生伪造个人奖励，数据贡献不自动发放 Carits。
+- `pnpm --filter contracts build`、`pnpm --filter server build`、Prisma validate/generate 和隔离 PostgreSQL 策略回归 6/6 通过；BOE 使用 `pnpm deploy:production --cleanup` 发布提交 `90dabc1d58d2342f669d74925879d478e009fbb4`，release `/opt/oi-manager/releases/main-90dabc1d58d2-20261031100131`。两条 V2 迁移已应用，readiness HTTP 200/ready，API、Web、Worker、Executor active；3303 为活动 API 槽位，3302 保留为非活动蓝绿槽位。
+
+## 2026-10-30 训练 UI 与文档最终发布
+
+- 主线提交 `8790eb3e` 包含训练运行条重复信息收口，以及作业资料、题解接口和 `AssignmentMaterial` 文档对齐。
+- `ui:state-check`、`ui:layout-audit --strict`（851 文件、184 条发现）、架构检查、文档检查和 API 鉴权审计通过；文档门禁当前覆盖 64 份活动文档、225 个 Prisma 模型与 705 个 HTTP 端点。
+- BOE 使用 `OI_MANAGER_DB_CONTAINER=oi-postgres bash scripts/deploy-production.sh --cleanup` 发布：`/opt/oi-manager/releases/main-8790eb3e4bc1-20261030234448`；`/api/readiness` HTTP 200/ready，数据库 ready，Web、Worker、Executor active，Web 登录页 HTTP 200。
+- 发布使用自动备份与 Prisma 迁移流程，146 个迁移无待应用；旧代码产物按清理策略处理，数据库备份独立保留。运行身份提交号与 `8790eb3e` 一致。
+
+## 2026-10-30 训练运行条重复信息收口
+
+- 提交 `7626a4fa` 移除训练课堂运行条中重复的“全部分组 · 赛制”摘要；当前阶段和分组信息统一由当前查看范围与分组标签承载，避免同一上下文在页面顶部重复出现。
+- 训练课堂定向回归 6/6、Web 生产构建和 TypeScript 检查通过；BOE 已由 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-7626a4fa15f3-20261030225932`。
+- 发布后 `/api/readiness` HTTP 200/ready，数据库 ready，Web、Worker、Executor active；运行身份提交号与 `7626a4fa` 一致，Prisma 146 个迁移无待应用。
+
+## 2026-10-30 训练进度状态色修复
+
+- 提交 `95c02474` 修复训练进度矩阵中部分/失败状态的无效 CSS 颜色表达式，统一使用 `warning-light` 与 `error-light` 语义 Token，避免状态背景退回默认样式。
+- 训练课堂定向回归 6/6、`git diff --check`、Web 生产构建通过；BOE 已由 `pnpm deploy:production --cleanup` 发布：`/opt/oi-manager/releases/main-95c0247454a6-20261030224118`，API readiness HTTP 200/ready，Web、Worker、Executor active。
+
+## 2026-10-30 训练提交弹窗上下文精简与订正入口修复
+
+- 提交 `392a9f10` 将从训练排名单元格打开的提交列表改为上下文锁定视图：不再重复显示已确定的题目、学生、历史范围和分数列，只保留结果、语言、提交时间等必要信息；普通提交记录页仍保留完整筛选。
+- 训练课堂定向回归 6/6、Web TypeScript 检查和生产构建通过；BOE 已由 `pnpm deploy:production --cleanup` 发布，API readiness HTTP 200/ready，Web、Worker、Executor active。
+
+## 2026-10-30 已结束作业订正入口修复
+
+- 提交 `330c75ba` 修复个人学习任务投影：已结束（`RELEASED`）作业只要订正仍在有效期内，学生仍可从个人入口进入；草稿和已取消作业继续排除，订正完成或过期后移除。
+- 隔离 PostgreSQL 回归 7/7 通过，新增已结束作业订正场景；数据库测试使用专用质量库临时 schema，执行后自动清理。
+- BOE 已由统一自动部署发布：`/opt/oi-manager/releases/main-330c75ba117b-20261030181706`，运行提交号与 readiness 一致，Prisma 146 个迁移已是最新，数据库备份独立保留。
+
+## 2026-10-30 训练学生称谓发布
+
+- 应用提交 `864cbed1` 将训练进度排名的参与者列和搜索无障碍名称改为“学生”；比赛页面继续使用“参赛者”，训练与比赛语义不再混用。
+- 训练课堂定向回归 6/6、Web TypeScript 检查和生产构建通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-864cbed1c922-20261030134731`；API readiness HTTP 200/ready，数据库 ready，Web、Worker、Executor active。
+
+## 2026-10-30 训练排名称谓与精简 UI 发布
+
+- 应用提交 `e3ab35f2` 让共享排名表支持参与者称谓；训练进度明确显示“学生”，比赛页面继续显示“参赛者”，避免训练页面沿用比赛术语。
+- 训练课堂定向回归 6/6 通过；Web 生产构建、Prisma 迁移状态和运行身份检查通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：`/opt/oi-manager/releases/main-e3ab35f21f90-20261030133451`；API readiness HTTP 200/ready，数据库 ready，Web、Worker、Executor active；旧代码产物按策略清理。
+
+## 2026-10-30 训练课堂冗余信息收口与作业浏览器夹具修复
+
+- 应用提交 `e822f62d` 收口训练课堂的上下文展示：阶段和分组标签只显示名称；赛制保留在当前范围摘要，阶段状态和分组赛制保留为悬浮提示，避免在每个切换标签中重复显示。训练进度矩阵和训练评测列表继续隐藏“本阶段 N 次”“最新：评测中”“计入当前成绩”等重复信息，评测详情仍可进入。
+- Web 定向训练回归 3 个文件、13/13 通过（训练课堂、训练报告、活动评测表）；`git diff --check` 通过；Web 生产构建通过。
+- BOE 使用 `pnpm deploy:production --cleanup` 自动发布：发布目录 `/opt/oi-manager/releases/main-e822f62dd490-20261030130905`，回执以 `/var/lib/oi-manager-runtime/deployments/` 最新 `e822f62d` 记录为准；API readiness HTTP 200/ready，数据库 ready，API/Web 运行身份均为 `e822f62d`，登录页 HTTP 200；旧发布目录已清理，仅保留当前发布和空暂存目录。
+- 作业双浏览器隔离回归已完成创建、题目保存、名单、发布步骤；学生登录夹具仍返回 401“用户名或密码错误”，因此不把该项记为通过。测试只使用专用临时数据库，已自动清理，未连接生产业务数据。
+
+## 2026-10-30 隔离回归入口修复与发布
+
+- 提交 `c5e42269` 修复 `run-assignment-isolated-test.sh`：导出 `TEST_DATABASE_IDENTITY`，默认使用符合安全门禁的 `test_assignment_*` schema；当前 Prisma schema 测试不会连接生产 schema。
+- 独立测试库通过当前 schema 建库、Prisma Client 生成和清理流程；历史迁移链仍保留为单独的迁移演练路径，不把不可重放的旧迁移伪装成通过。
+- BOE 已由统一自动部署入口发布：`/opt/oi-manager/releases/main-c5e422693829-20261030071959`，回执 `/var/lib/oi-manager-runtime/deployments/20261030071959.json`，API readiness HTTP 200，Web HTTP 200。
+
+## 2026-10-30 训练进度展示精简与 UI 收口
+
+- 应用提交 `6a74a53b` 已移除训练进度矩阵中重复的“本阶段 N 次”、训练场景无意义的“计入当前成绩”和成绩型摘要；训练页现在只保留训练进度、提交状态与必要的最新评测信息，评测详情仍可从提交记录打开。
+- Web 定向训练回归 6/6，Web TypeScript 检查和生产构建通过；UI 中文边界（578 个源文件）与 UI 契约检查通过。
+- BOE 已由 `pnpm deploy:production --cleanup` 发布：发布目录 `/opt/oi-manager/releases/main-6a74a53bc9fc-20261030061112`，回执 `/var/lib/oi-manager-runtime/deployments/20261030061112.json`，API 活动槽 3302，Web/API 运行身份与提交号一致，readiness HTTP 200，数据库备份独立保留。
+- Chromium 已完成学生、教师、家长相关页面的五种视口检查；家长已建立并清理临时监护关系，五种视口均无横向溢出。Firefox 可执行文件在本环境不可用，因此不声称 Firefox 已验收。
+- Judge 严格生产准入仍按既有记录保持未达标；该基础设施结论与训练 UI 发布分开记录。
+
+## 2026-10-30 UI/文档门禁与自动发布收口
+
+- 最新主线提交 `6a74a53b` 在 `8cba7469` 基础上修复训练进度矩阵的重复信息；此前提交修复作业题目目录的共享 Button 契约回归、提交结果原始值回退，并补齐作业提交列表接口文档。
+- UI 契约、中文边界、文档覆盖、架构检查、Web 生产构建和作业/训练定向回归均通过；BOE 已由 `pnpm deploy:production --cleanup` 发布并通过 readiness。
+- Chromium 五视口已执行；Firefox 三角色矩阵因本环境没有可用 Firefox 可执行文件尚未执行。Judge 严格生产准入继续按既有记录保持未达标。
+
+## 2026-10-30 学生、教师、家长流程方案对账
+
+- 当前 `main`（应用提交 `bc98de0f`）已对应实现方案 F01–F14 的代码交付：个人待办按本人要求过滤；作业列表显示进度、正常/补交截止和布置人；截止时间与迟交设置联动；保存草稿与发布检查按区域定位问题；提交后就地打开评测详情；教师完成情况默认可切换全体/未提交；题库/题单共享选题器支持批量编辑和无拖拽上下移；通知中心区分失败、空态和刷新并保护过期响应；训练未提交名单分页；本机草稿状态可见；个人主页提供学习进展；继续练习保留原作业/训练上下文；个人与组织首页复用学习任务投影。
+- 家长中心已提供孩子近况、学习周报、老师消息，监护关系和当前组织成员关系由服务端实时校验；不返回代码、私信、同学名单、排名或教师内部备注。
+- 当前回归证据：Web 定向 12 个文件 81/81；训练与合同隔离 PostgreSQL 回归 4 个文件 62/62；本批 Contracts/Server/Web 构建和类型检查通过。训练待开始阶段允许先保存成员、后补题目，但首次创建和开课/推进仍保持完整性校验。
+- 生产已通过 `pnpm deploy:production --cleanup` 发布到 BOE，readiness、Web/API 运行身份、Prisma 迁移状态和旧产物清理均通过；用户原有 7 个未提交测试文件已恢复且未纳入提交。
+- 真实 Chromium/Firefox 三角色五视口矩阵仍未在本环境执行，因此不把上述代码与隔离回归证据冒充成完整浏览器验收；Judge 严格生产准入仍按既有记录保持未达标，不由应用发布伪造关闭。
 
 ## 2026-10-29 三角色学习任务投影与家长中心收口
 

@@ -154,6 +154,9 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/platform/blog-reports/:id/decision` | 处理举报并可隐藏评论、暂停或移除文章 |
 | `PUT` | `/api/platform/blogs/:id/featured` | 平台治理人员设置或退役社区精选 |
 | `GET` | `/api/contributions/me/tasks` | 本人数据贡献与 Hack 源任务统一分页；可按 problemId 过滤，不依赖贡献事件已生成 |
+| `POST` | `/api/contributions/data-works` | 在有效题目贡献授权下创建 V2 数据贡献工作，按输入 SHA-256 去重 |
+| `POST` | `/api/contributions/data-works/:id/accept` | 题目维护者校验当前 Stable graph/fencing/writer 与 Judge 就绪后采用 |
+| `GET` | `/api/contributions/data-works/problems/:problemId/summary` | 读取授权范围内的数据贡献工作与容量状态，不返回隐藏数据内容 |
 | `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人原任务及本人提交内容；题目不可访问时仍不泄露关联题目元数据 |
 | `GET` | `/api/platform/contributions/:id` | 平台管理员精确读取原贡献事件，用于核对未知审核或奖励请求；不重复写入 |
 | `GET` | `/api/problems/:id/local-judge-readiness` | 题目管理者只读核对当前正式配置、测试文件及安全更新状态；不代替发布权限或质量认定 |
@@ -181,6 +184,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments` | 教师或负责人创建校园作业草稿 |
 | `GET` | `/api/assignments/:id` | 读取按角色裁剪的作业、固定题目版本和本人名单 |
 | `GET` | `/api/assignments/:id/workspace` | 读取学生本人或管理者的进度、订正、反馈和成绩快照 |
+| `GET` | `/api/assignments/:id/solutions` | 按作业范围和当前读者权限读取可见题解 |
 | `PATCH` | `/api/assignments/:id` | 以 revision CAS 修改 DRAFT 基本信息 |
 | `PUT` | `/api/assignments/:id/problems` | 保存题目顺序和评分目标；不 pin TestSet |
 | `PUT` | `/api/assignments/:id/roster` | 保存 DRAFT 学生名单快照 |
@@ -853,3 +857,4 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 - `GET /api/assignments/:id/problems/:assignmentProblemId/languages`：原资源读权限及题目归属，返回 `{ languages, defaultLanguage, reason }`。reason为配置无效、无交集或节点不可用；列表来自当前连接能力，不是缓存数据库能力兜底。提交再次验证，失效语言返回422，节点不可用返回503。
 - `GET /api/assignments/:id/progress`：仅管理者，默认page=1/pageSize=40，上限100。计数和页项在同一只读快照中生成；q限定账号与本组织姓名，state为原状态枚举的OR条件，problemId必须属于当前作业。无查询参数仍分页，不再返回全班旧摘要。
 - 作业列表只返回轻量元数据及真实数量；已发布管理工作台的名单预览限40人，完整收件人通过矩阵分页；学生只读本人事实。草稿编辑仍保留原完整名单与并发规则。
+| `GET` | `/api/assignments/:id/submissions` | 按作业权限分页读取提交记录，支持题目、用户、结果和语言筛选 |

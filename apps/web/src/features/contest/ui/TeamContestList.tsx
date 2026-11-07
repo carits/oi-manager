@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import unifiedStyles from './TeamContestList.unified.module.css'
-import Link from 'next/link'
-import { CalendarDays, Clock3, FileText } from 'lucide-react'
+import { CalendarDays, Clock3 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import activityStyles from '@/components/activity/ActivityListCard.module.css'
+import { ActivityListCard } from '@/components/activity/ActivityListCard'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
@@ -36,12 +37,25 @@ export default function TeamContestList({ teamId, schoolId, organizationId, base
   return <div className={styles.panel}>
     {resource.state.state === 'error' && <LoadError compact message={resource.state.error.userMessage} requestId={resource.state.error.requestId} onRetry={resource.retry} />}
     <div className={styles.toolbar}><div className={styles.summary}><strong>{label}安排</strong><span>共 {contests.length} 场</span>{ongoingCount > 0 && <span className={styles.liveCount}>进行中 {ongoingCount}</span>}</div>{isAdmin && <div className={styles.createButton}><Button onClick={() => setShowCreateModal(true)}>创建{label}</Button></div>}</div>
-    {ordered.length === 0 ? <div className={styles.empty}><strong>暂无{label}</strong><span>{isAdmin ? `可通过右上角创建新的${label}` : `当前没有可参与的${label}`}</span></div> : <div className={styles.list}>{ordered.map(contest => {
+    {ordered.length === 0 ? <div className={styles.empty}><strong>暂无{label}</strong><span>{isAdmin ? '可通过右上角创建新的' + label : '当前没有可参与的' + label}</span></div> : <div className={activityStyles.list}>{ordered.map(contest => {
       const href = mode === 'contest'
-        ? `${basePath}/${contest.id}`
-        : `${basePath}/${teamId}/${detailPath}/${contest.id}`
+        ? basePath + '/' + contest.id
+        : basePath + '/' + teamId + '/' + detailPath + '/' + contest.id
       if (!href) return null
-      return <Link key={contest.id} href={href} className={`${styles.card} ${contest.status === 'ongoing' ? styles.cardOngoing : contest.status === 'finished' ? styles.cardFinished : ''}`}><div className={styles.statusRail} data-status={contest.status} /><div className={styles.main}><div className={styles.heading}><span className={styles.title}>{contest.title}</span><span className={styles.format}>{FORMAT_MAP[contest.format] || '比赛'}</span><span className={styles.status} data-status={contest.status}><span className={styles.dot} />{STATUS_MAP[contest.status] || '未开始'}</span></div><div className={styles.meta}><span className={styles.metaItem}><CalendarDays size={15} />{formatDateTime(contest.startTime)} 至 {formatDateTime(contest.endTime)}</span><span className={styles.metaItem}><Clock3 size={15} />{formatDuration(contest.startTime, contest.endTime)}</span></div></div><div className={styles.facts}><div className={styles.fact}><span className={styles.factValue}>{contest.problemCount}</span><span className={styles.factLabel}>题目</span></div><div className={styles.fact}><span className={styles.factValue}>{contest.participantCount}</span><span className={styles.factLabel}>参与人数</span></div><div className={styles.fact}><FileText size={18} aria-label="比赛详情" className={unifiedStyles.u1} /><span className={styles.factLabel}>查看详情</span></div></div></Link>
+      const statusVariant = contest.status === 'ongoing' ? 'success' : contest.status === 'upcoming' ? 'info' : 'neutral'
+      return <ActivityListCard
+        key={contest.id}
+        href={href}
+        ariaLabel={'打开' + label + '：' + contest.title}
+        title={contest.title}
+        kindLabel={FORMAT_MAP[contest.format] || '比赛'}
+        status={<StatusBadge variant={statusVariant}>{STATUS_MAP[contest.status] || '未开始'}</StatusBadge>}
+        meta={[
+          <><CalendarDays size={15} />{formatDateTime(contest.startTime)} 至 {formatDateTime(contest.endTime)}</>,
+          <><Clock3 size={15} />{formatDuration(contest.startTime, contest.endTime)}</>,
+        ]}
+        stats={[{ value: contest.problemCount, label: '题目' }, { value: contest.participantCount, label: '参与人数' }]}
+      />
     })}</div>}
     <ContestFormModal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} teamId={teamId} schoolId={schoolId} organizationId={organizationId} onSaved={() => { setShowCreateModal(false); void resource.retry() }} mode={mode} />
   </div>

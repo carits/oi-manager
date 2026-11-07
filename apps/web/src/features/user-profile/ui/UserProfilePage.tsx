@@ -3,7 +3,7 @@
 import { useAuth } from '@/features/auth'
 import { isGlobalAdministrator } from '@/lib/capabilities'
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, School } from 'lucide-react'
 import type { PersonalProfileOverview, ProfileUserType, PublicUserProfile } from '@oi-manager/contracts'
@@ -70,7 +70,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
@@ -85,7 +85,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, userType])
 
   useEffect(() => {
     if (ownHome) {
@@ -93,7 +93,7 @@ export function UserProfilePage({ userType }: { userType: ProfileUserType }) {
       return
     }
     void fetchProfile()
-  }, [id, userType, ownHome, router])
+  }, [fetchProfile, ownHome, router])
 
   if (ownHome) return <PageLoadingFrame title="个人主页" rows={4} />
   if (loading) return <PageLoadingFrame title={roleLabel + '资料'} rows={7} />

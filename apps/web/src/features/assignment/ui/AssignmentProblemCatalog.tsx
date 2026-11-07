@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ActivityProblemList } from '@/features/activity-content'
-import { getOjPlatformLabel } from '@/lib/oj-platforms'
-import type { AssignmentProblem } from '../model/types'
+import { ojPlatformDisplayName } from '@/lib/oj-platforms'
+import { assignmentProblemTitle, type AssignmentProblem } from '../model/types'
 
 export interface AssignmentProblemCatalogProps {
   problems: readonly AssignmentProblem[]
@@ -15,8 +15,8 @@ export function AssignmentProblemCatalog({ problems, onOpen, renderMeta }: Assig
     problems={problems.map((problem, index) => ({
       id: problem.id,
       orderIndex: index,
-      title: problem.titleSnapshot || problem.Problem.title,
-      source: <span>{getOjPlatformLabel(problem.Problem.platform)} · {problem.Problem.problemId}</span>,
+      title: assignmentProblemTitle(problem),
+      source: <span>{ojPlatformDisplayName(problem.Problem.platform)} {problem.Problem.problemId}</span>,
       status: renderMeta?.(problem, index),
     }))}
     onSelect={onOpen ? id => {

@@ -70,7 +70,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
   for (const item of assignments) tasks.push({
     id: 'assignment-' + item.id, kind: 'assignment', title: item.title,
     href: organizationPath(actor.organizationId, 'homeworks/' + item.id), status: String(item.status),
-    actionLabel: item.status === 'REVIEWING' ? '待批改' : item.status === 'DRAFT' ? '待发布' : item.status === 'OVERDUE' ? '已截止' : '进行中',
+    actionLabel: item.status === 'REVIEWING' ? '待批改' : item.status === 'OVERDUE' ? '已截止' : '进行中',
     detail: '截止 ' + item.dueAt.toLocaleString('zh-CN'), dueAt: item.dueAt.toISOString(),
   })
   for (const item of trainings) {

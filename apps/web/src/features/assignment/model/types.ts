@@ -1,4 +1,6 @@
-export type AssignmentStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'OVERDUE' | 'CLOSED' | 'REVIEWING' | 'RELEASED' | 'CANCELLED'
+export type AssignmentWorkflowVersion = 'PRACTICE_V1'
+
+export type AssignmentStatus = 'SCHEDULED' | 'OPEN' | 'OVERDUE' | 'CLOSED' | 'REVIEWING' | 'RELEASED' | 'CANCELLED'
 
 export interface AssignmentStatementSnapshot {
   id: string
@@ -12,6 +14,7 @@ export interface AssignmentProblem {
   id: number | string
   problemId: number | string
   orderIndex: number
+  alias?: string | null
   category: 'REQUIRED' | 'OPTIONAL' | 'CHALLENGE'
   required: boolean
   maxScore: number
@@ -22,6 +25,10 @@ export interface AssignmentProblem {
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
   Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
+}
+
+export function assignmentProblemTitle(problem: AssignmentProblem) {
+  return problem.alias?.trim() || problem.titleSnapshot || problem.Problem.title
 }
 
 export interface AssignmentRecipient {
@@ -48,6 +55,8 @@ export interface Assignment {
   description?: string | null
   learningObjectives?: string | null
   status: AssignmentStatus
+  workflowVersion: AssignmentWorkflowVersion
+  deadlineAt?: string | null
   statusRevision: number
   rosterMode: 'SNAPSHOT' | 'DYNAMIC'
   gradingPolicy: string
@@ -97,25 +106,17 @@ export function assignmentRosterUserIds(recipients: ReadonlyArray<{ userId: stri
   return recipients.map(item => String(item.userId))
 }
 
-/** 仅控制提交入口；服务端仍独立校验名单、时间及具体订正。 */
+/** 新版作业始终允许名单内学生继续提交，截止时间只影响时间标记。 */
 export function assignmentSubmissionAccess(
-  assignment: Pick<Assignment, 'status' | 'openAt' | 'latePolicy'>,
+  assignment: Pick<Assignment, 'status' | 'openAt'> & { latePolicy?: string },
   recipient: Pick<AssignmentRecipient, 'status' | 'dueAtEffective' | 'closeAtEffective'> | undefined,
   now: number,
 ) {
-  const normalRecipient = recipient && ['ASSIGNED', 'ACTIVE'].includes(recipient.status)
-  const correctionRecipient = recipient && ['ASSIGNED', 'ACTIVE', 'COMPLETED'].includes(recipient.status)
   const opened = now >= new Date(assignment.openAt).getTime()
-  return {
-    normal: Boolean(normalRecipient && opened && ['SCHEDULED', 'OPEN', 'OVERDUE'].includes(assignment.status)
-      && now <= new Date(recipient.closeAtEffective).getTime()
-      && (now <= new Date(recipient.dueAtEffective).getTime() || assignment.latePolicy !== 'DISALLOW')),
-    correction: Boolean(correctionRecipient && opened && !['DRAFT', 'CANCELLED', 'RELEASED'].includes(assignment.status)),
-  }
+  const available = Boolean(recipient && ['ASSIGNED', 'ACTIVE', 'COMPLETED'].includes(recipient.status) && opened && assignment.status !== 'CANCELLED')
+  return { normal: available, correction: false }
 }
-
 export const assignmentStatusMeta: Record<AssignmentStatus, { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' | 'error' }> = {
-  DRAFT: { label: '草稿', variant: 'neutral' },
   SCHEDULED: { label: '待开放', variant: 'info' },
   OPEN: { label: '进行中', variant: 'success' },
   OVERDUE: { label: '迟交期', variant: 'warning' },

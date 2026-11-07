@@ -601,7 +601,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : undefined}
         submissionHint={`本地评测 · 题目来源：${ojPlatformDisplayName(selectedProblem?.platform)}`}
         submitLoading={actions.submitting}
-        submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
+          submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
         submitLabel="提交评测"
         onSubmit={() => void handleSubmitCode()}
       />}

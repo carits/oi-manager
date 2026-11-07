@@ -1029,3 +1029,10 @@
     flex-direction: column;
   }
 }
+
+.trainingParticipantPickerCompact { display: grid; gap: var(--space-3); min-width: 0; }
+.trainingParticipantPickerCompact .trainingAudienceList { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.trainingParticipantPickerCompact .trainingAudienceRow { min-height: 48px; padding: var(--space-3); }
+.trainingParticipantPickerCompact .trainingAudienceRow > span:last-child:not(.trainingAudienceText) { color: var(--primary); font-size: var(--text-sm); font-weight: 600; }
+.trainingParticipantPickerCompact .compactHint { display: none; }
+.trainingParticipantPickerCompact .stageCandidateList { max-height: 240px; }

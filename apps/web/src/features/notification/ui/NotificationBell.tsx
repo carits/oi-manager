@@ -1,7 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, UserPlus } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import type { UserNotification } from '@oi-manager/contracts'
@@ -31,14 +31,14 @@ export function NotificationBell() {
   const [processingId, setProcessingId] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const data = await listContextNotifications(10)
       setNotifications(data.notifications); setUnreadCount(data.unreadCount); setError('')
     } catch (cause) {
       setError(publicErrorMessage(cause, '通知加载失败'))
     }
-  }
+  }, [])
   useEffect(() => {
     if (!user) return
     void load()
@@ -46,7 +46,7 @@ export function NotificationBell() {
     const focus = () => void load()
     window.addEventListener('focus', focus)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', focus) }
-  }, [context, organizationId, user?.userId])
+  }, [context, load, organizationId, user, user?.userId])
   useEffect(() => {
     const outside = (event: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false) }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }

@@ -6,6 +6,8 @@ import { normalizeOjPlatformKey, type JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canModifyProblem, canViewProblem } from './problem.authorization'
 import { requireProblemCapability, ProblemContributorAccessError } from './problem-contributor-access'
+import { settleFirstDifficultyConfirmation } from '../contribution/application/data-contribution-v2.service'
+import { refreshDataProductPricingForProblem } from '../data-market/data-market-pricing'
 
 export const difficultyStandardVersion = '1.0'
 const minimumCalibratedProblems = 50
@@ -102,12 +104,23 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
       difficulty, difficultyStatus: status, difficultyRevision: { increment: 1 },
       ...(!problem.difficultyLegacy && problem.difficulty && !validLevel(problem.difficulty) ? { difficultyLegacy: problem.difficulty } : {}),
     }, include: basisInclude })
-    await tx.problemDifficultyEvaluation.create({ data: {
+    const evaluation = await tx.problemDifficultyEvaluation.create({ data: {
       problemId, actorUserId: user.userId, actorUsername: actor.username, action: input.action, level: input.level,
       status: input.action === 'SUGGEST' || input.action === 'CALIBRATE' ? 'SUGGESTED' : status,
       method: input.method, standardVersion: difficultyStandardVersion, reason: input.reason, evidence: input.evidence,
       beforeSnapshot: snapshot(problem), afterSnapshot: snapshot(updated), requestHash, idempotencyKey: input.idempotencyKey,
     } })
+    // The first real confirmation freezes the multiplier used for V2 data
+    // compensation. Later review/reconfirmation does not rewrite that anchor.
+    if (input.action === 'CONFIRM' && input.level) {
+      if (problem.difficultyStatus !== 'CONFIRMED' && input.level) {
+        if (evaluation?.id) await settleFirstDifficultyConfirmation(tx, { problemId, evaluationId: evaluation.id, level: input.level })
+      }
+      if (problem.difficultyStatus !== 'CONFIRMED' || problem.difficulty !== input.level) {
+        const dataProduct = (tx as unknown as { dataProduct?: unknown }).dataProduct
+        if (dataProduct) await refreshDataProductPricingForProblem(tx, problemId, input.level, updated.difficultyRevision)
+      }
+    }
     return publicState(updated, context.canEvaluate, context.canSuggest)
   })
 }

@@ -52,7 +52,7 @@ export function useContestActions(
       )
       if (result.ok) {
         submitKeyRef.current = null
-        toast.success('提交成功')
+        toast.success('提交成功，评测详情已打开')
         setShowSubmitModal(false)
         // 打开提交详情
         if (result.data?.submissionId) {

@@ -31,6 +31,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
   const [canAutoGenerate, setCanAutoGenerate] = useState(false)
   const [message, setMessage] = useState('')
   const generation = useRef(0)
+  const invalidateGeneration = useCallback(() => { generation.current++ }, [])
   const load = useCallback(async () => {
     if (!problemId) return
     const request = ++generation.current
@@ -45,7 +46,7 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     if (history.status === 'fulfilled') setRecords(history.value)
     setReady(true)
   }, [problemId])
-  useEffect(() => { if (active) void load(); return () => { generation.current++ } }, [active, load])
+  useEffect(() => { if (active) void load(); return invalidateGeneration }, [active, load, invalidateGeneration])
   const selectedTag = options.find(option => String(option.id) === tagId)
   const generate = async () => {
     if (busy) return

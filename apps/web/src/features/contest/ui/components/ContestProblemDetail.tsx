@@ -1,8 +1,10 @@
 'use client'
 
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
+import { BookOpenText, ChevronRight } from 'lucide-react'
 import unifiedStyles from './ContestProblemDetail.unified.module.css'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { LoadError } from '@/components/ui/LoadError'
@@ -11,7 +13,7 @@ import type { ContestInfo, ContestProblem, ProblemDetail } from '../../model/typ
 import { contestProblemTitle } from '../problem-label'
 import { ContestHackSyncAction } from './ContestHackSyncAction'
 import { ContestProblemFiles } from './ContestProblemFiles'
-import { ActivityProblemReader, type ActivityMetadataItem } from '@/features/activity-content'
+import { ActivityDocument, ActivityProblemReader, activityProblemLabel, type ActivityMetadataItem } from '@/features/activity-content'
 
 const STATEMENT_LANGUAGE_LABELS: Record<string, string> = {
   zh: '中文',
@@ -264,6 +266,45 @@ B 题：...
     }
   }
 
+  // ========== 右侧记录入口 ==========
+
+  const renderRecordAction = () => {
+    const canRecord = trainingStatus !== 'upcoming' || contest.isAdmin
+    if (!canRecord) return null
+    const isContest = contest.type === 'contest'
+    const recordLabel = isContest ? '比赛记录' : '写思路'
+    const recordValue = isContest ? recordContent : noteContent
+    const hasRecord = recordValue.trim().length > 0
+
+    return (
+      <section className={unifiedStyles.recordActionCard} aria-label={recordLabel}>
+        <div className={unifiedStyles.recordActionHeader}>
+          <div className={unifiedStyles.recordActionTitle}>
+            <span className={unifiedStyles.recordActionIcon} aria-hidden="true">
+              <BookOpenText size={17} />
+            </span>
+            <span>
+              <strong>{recordLabel}</strong>
+              <small>记录本题思路与赛后复盘</small>
+            </span>
+          </div>
+          <span className={`${unifiedStyles.recordActionStatus} ${hasRecord ? unifiedStyles.recordActionStatusSaved : ''}`}>
+            {hasRecord ? '已记录' : '未记录'}
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          fullWidth
+          onClick={() => setEditModeActive(true)}
+          className={unifiedStyles.recordActionButton}
+        >
+          <span>{hasRecord ? '继续记录' : '开始记录'}</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </Button>
+      </section>
+    )
+  }
+
   // ========== 底部操作按钮 ==========
 
   const renderActionButtons = () => (
@@ -352,41 +393,123 @@ B 题：...
       const original = statements.find(item => item.id === statement.id)
       return original ? <Button size="sm" variant="ghost" onClick={() => onEditStatement(original)}>编辑题面</Button> : null
     } : undefined}
-    actions={<>
-      {(trainingStatus !== 'upcoming' || contest.isAdmin) && <Button
-        variant="ghost"
-        onClick={() => setEditModeActive(true)}
-      >比赛记录</Button>}
-      {renderActionButtons()}
+    actions={<div className={unifiedStyles.actionsPanel}>
+      {renderRecordAction()}
+      <section className={unifiedStyles.submitActionCard} aria-label="提交与管理">
+        <div className={unifiedStyles.actionSectionLabel}>提交与管理</div>
+        {renderActionButtons()}
+      </section>
       {selectedProblemId && (trainingStatus !== 'upcoming' || contest.isAdmin) && <ContestProblemFiles
         contestId={String(contest.id)} problemId={selectedProblemId} scopeKey={scopeKey}
       />}
-    </>}
+    </div>}
   />
 
-  if (editModeActive) {
-    // 编辑模式：左右分栏
-    return (
-      <div className={unifiedStyles.u31}>
-        <div className={unifiedStyles.u32}>{reader}</div>
+  const recordRawStatement = statements.find(item => item.id === preferredStatement) || statements[0]
+  const recordStatement = recordRawStatement
+    ? {
+        id: recordRawStatement.id,
+        label: recordRawStatement.name || statementLanguageLabel(recordRawStatement.language),
+        detail: recordRawStatement.authorUsername || '系统',
+        format: recordRawStatement.format === 'pdf' ? 'pdf' as const : 'markdown' as const,
+        content: recordRawStatement.content,
+        fileUrl: recordRawStatement.fileUrl ? getPdfUrl(recordRawStatement.fileUrl) : null,
+      }
+    : receivedStatements.length === 0 && problemDetail?.description
+      ? { id: 'description', label: '题面', format: 'markdown' as const, content: problemDetail.description }
+      : null
+  const recordProblemTitle = hideProblemIdentity
+    ? '当前题目'
+    : (problemDetail?.alias || problemDetail?.problemTitle || (selectedProblem ? contestProblemTitle(selectedProblem) : '当前题目'))
+  const recordProblemLabel = selectedProblem ? activityProblemLabel(selectedProblem.orderIndex ?? 0) : ''
 
-        {/* 右侧：编辑器面板 */}
-        <div className={unifiedStyles.u32}>
-          <div className={unifiedStyles.u36}>
-            <span>{contest.type === 'contest' ? '比赛记录' : '训练记录'}</span>
-            <span>{contest.type === 'contest' ? '比赛记录' : '思路记录'}</span>
-            <div className={unifiedStyles.u37} />
-            {renderSaveButton()}
-            {renderSaveStatus()}
-            {renderModeButtons()}
-            <Button variant="ghost" onClick={() => setEditModeActive(false)} className={unifiedStyles.u38}>关闭</Button>
-          </div>
-          {renderEditorContent()}
-          <div className={unifiedStyles.u39}>
-            {renderActionButtons()}
-          </div>
+  const recordProblemContext = (
+    <section className={unifiedStyles.recordQuestionPane} aria-label="当前题目">
+      <div className={unifiedStyles.recordQuestionHeader}>
+        <div>
+          <span className={unifiedStyles.recordQuestionEyebrow}>正在记录</span>
+          <h2>{recordProblemLabel ? recordProblemLabel + ' · ' + recordProblemTitle : recordProblemTitle}</h2>
+          {source && <span className={unifiedStyles.recordQuestionSource}>{source.value}</span>}
         </div>
+        <span className={unifiedStyles.recordQuestionHint}>边看题面边记录</span>
       </div>
+      <nav className={unifiedStyles.recordQuestionNav} aria-label="切换题目">
+        {problems.map(problem => (
+          <Button
+            key={problem.id}
+            size="sm"
+            variant="ghost"
+            aria-pressed={problem.id === selectedProblemId}
+            className={unifiedStyles.recordQuestionNavButton}
+            onClick={() => setSelectedProblemId(String(problem.id))}
+          >
+            {activityProblemLabel(problem.orderIndex ?? 0)}
+          </Button>
+        ))}
+      </nav>
+      <div className={unifiedStyles.recordQuestionMeta}>
+        {problemDetail?.points != null && <span>分值 {problemDetail.points}</span>}
+        <span>时间 {problemDetail?.timeLimit == null ? '未设置' : String(problemDetail.timeLimit) + ' ms'}</span>
+        <span>空间 {problemDetail?.memoryLimit == null ? '未设置' : String(problemDetail.memoryLimit) + ' MB'}</span>
+      </div>
+      <div className={unifiedStyles.recordQuestionDocument}>
+        {recordStatement
+          ? <ActivityDocument document={recordStatement} />
+          : <div className={unifiedStyles.recordQuestionEmpty}>题面暂时不可用</div>}
+      </div>
+    </section>
+  )
+
+  if (editModeActive) {
+    const recordLabel = contest.type === 'contest' ? '比赛记录' : '写思路'
+    const recordDescription = contest.type === 'contest'
+      ? '记录本场比赛的解题过程、策略和赛后复盘。'
+      : '记录这道题的分析、思路、实现和复杂度。'
+
+    return (
+      <>
+        <Modal
+          isOpen
+          onClose={() => setEditModeActive(false)}
+          title={recordLabel}
+          description={recordDescription}
+          size="wide"
+          closeOnOverlay={false}
+          className={unifiedStyles.recordModal}
+          footer={
+            <div className={unifiedStyles.recordModalFooter}>
+              <div className={unifiedStyles.recordModalStatus}>{renderSaveStatus()}</div>
+              <div className={unifiedStyles.recordModalActions}>
+                <Button variant="secondary" onClick={() => setEditModeActive(false)}>关闭</Button>
+                {renderSaveButton()}
+              </div>
+            </div>
+          }
+        >
+          <div className={unifiedStyles.recordWorkbench}>
+            {recordProblemContext}
+            <div className={unifiedStyles.recordEditorShell}>
+              <div className={unifiedStyles.recordEditorToolbar}>
+              <div className={unifiedStyles.recordEditorContext}>
+                <span className={unifiedStyles.recordActionIcon} aria-hidden="true">
+                  <BookOpenText size={18} />
+                </span>
+                <span>
+                  <strong>{recordLabel}</strong>
+                  <small>{recordDescription}</small>
+                </span>
+              </div>
+              <div className={unifiedStyles.recordEditorModes} aria-label="编辑模式">
+                {renderModeButtons()}
+              </div>
+            </div>
+              <div className={unifiedStyles.recordEditorBody}>
+                {renderEditorContent()}
+              </div>
+            </div>
+          </div>
+        </Modal>
+      </>
     )
   }
 

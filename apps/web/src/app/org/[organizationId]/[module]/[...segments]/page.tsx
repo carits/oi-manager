@@ -26,9 +26,10 @@ export default function OrganizationResourcePage() {
   const prefix = `/org/${organizationId}`
   const userType = user?.organizationRole === 'student' ? 'student' : 'teacher'
   const legacyTeamContestId = module === 'teams' && parts.length >= 3 && parts[1] === 'contests' ? parts[2] : null
+  const legacyTeamContestSuffix = parts[3] === 'statements' ? '/statements' : ''
   useEffect(() => {
-    if (legacyTeamContestId) router.replace(`${prefix}/contests/${legacyTeamContestId}${parts[3] === 'statements' ? '/statements' : ''}`)
-  }, [legacyTeamContestId, parts[3], prefix, router])
+    if (legacyTeamContestId) router.replace(`${prefix}/contests/${legacyTeamContestId}${legacyTeamContestSuffix}`)
+  }, [legacyTeamContestId, legacyTeamContestSuffix, prefix, router])
 
   if (legacyTeamContestId) return <ContextualRecovery title="正在打开比赛" description="比赛详情已统一到学校比赛页面。" />
 

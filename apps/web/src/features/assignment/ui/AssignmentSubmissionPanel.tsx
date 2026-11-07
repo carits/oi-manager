@@ -1,25 +1,19 @@
 'use client'
 
-import { useState } from 'react'
 import { useResource } from '@/hooks/useResource'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { Input, Select } from '@/components/ui/FormControls'
 import { ActivitySubmissionTable, activityProblemLabel, type ActivitySubmissionRow } from '@/features/activity-content'
 import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/features/auth'
 import { listAssignmentSubmissions } from '../api/assignmentApi'
 import type { AssignmentSubmissionList } from '@oi-manager/contracts'
-import type { AssignmentProblem } from '../model/types'
+import { assignmentProblemTitle, type AssignmentProblem } from '../model/types'
 import styles from './Assignment.module.css'
-
-const RESULT_LABELS: Record<string, string> = {
-  accepted: 'Accepted', wa: 'Wrong Answer', tle: 'Time Limit Exceeded', mle: 'Memory Limit Exceeded',
-  re: 'Runtime Error', ce: 'Compilation Error', pe: 'Presentation Error', ole: 'Output Limit Exceeded',
-  queued: 'Submitted', judging: 'Judging', pending_review: 'Judging', judge_failed: 'Judge Error',
-}
+import { judgeResultLabel } from '@/lib/judge-constants'
 
 function resultLabel(value?: string | null) {
-  if (!value) return 'Submitted'
-  return RESULT_LABELS[value.toLowerCase()] || value
+  return value ? judgeResultLabel(value) : '已提交'
 }
 
 function resultTone(value?: string | null): ActivitySubmissionRow['resultTone'] {
@@ -43,11 +37,12 @@ export function AssignmentSubmissionPanel({
   onOpenProblem: (problemId: number) => void
 }) {
   const { sessionKey } = useAuth()
-  const [page, setPage] = useState(1)
-  const [problemId, setProblemId] = useState('')
-  const [username, setUsername] = useState('')
-  const [result, setResult] = useState('')
-  const [language, setLanguage] = useState('')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const page = Math.max(1, Number(searchParams.get('page') || 1) || 1)
+  const problemId = searchParams.get('problemId') || ''
+  const username = searchParams.get('username') || ''
+  const result = searchParams.get('result') || ''
+  const language = searchParams.get('language') || ''
   const query = new URLSearchParams({ page: String(page), pageSize: '20', problemId, username, result, language }).toString()
   const resource = useResource<AssignmentSubmissionList>(
     `/api/assignments/${assignmentId}/submissions?${query}`,
@@ -69,18 +64,18 @@ export function AssignmentSubmissionPanel({
     languageLabel: item.language,
     createdAt: item.createdAt,
   }))
-  const reset = () => { setProblemId(''); setUsername(''); setResult(''); setLanguage(''); setPage(1) }
+  const reset = () => updateQuery({ problemId: null, username: null, result: null, language: null, page: null })
   return <div className={styles.assignmentSubmissionPanel}>
     <div className={styles.assignmentSubmissionFilters}>
-      <Select aria-label="筛选题目" value={problemId} onChange={event => { setProblemId(event.target.value); setPage(1) }}>
+      <Select aria-label="筛选题目" value={problemId} onChange={event => updateQuery({ problemId: event.target.value, page: null })}>
         <option value="">全部题目</option>
-        {problems.map((problem, index) => <option key={problem.id} value={problem.id}>{activityProblemLabel(index)} - {problem.titleSnapshot || problem.Problem.title}</option>)}
+        {problems.map((problem, index) => <option key={problem.id} value={problem.id}>{activityProblemLabel(index)} - {assignmentProblemTitle(problem)}</option>)}
       </Select>
-      <Input aria-label="搜索用户" placeholder="姓名或用户名" value={username} onChange={event => { setUsername(event.target.value); setPage(1) }} />
-      <Select aria-label="筛选结果" value={result} onChange={event => { setResult(event.target.value); setPage(1) }}>
+      <Input aria-label="搜索用户" placeholder="姓名或用户名" value={username} onChange={event => updateQuery({ username: event.target.value, page: null })} />
+      <Select aria-label="筛选结果" value={result} onChange={event => updateQuery({ result: event.target.value, page: null })}>
         <option value="">全部结果</option><option value="accepted">Accepted</option><option value="wa">Wrong Answer</option><option value="judging">Judging</option>
       </Select>
-      <Input aria-label="筛选语言" placeholder="语言" value={language} onChange={event => { setLanguage(event.target.value); setPage(1) }} />
+      <Input aria-label="筛选语言" placeholder="语言" value={language} onChange={event => updateQuery({ language: event.target.value, page: null })} />
       <Button variant="secondary" onClick={reset}>重置</Button>
     </div>
     <ActivitySubmissionTable
@@ -93,7 +88,7 @@ export function AssignmentSubmissionPanel({
       onOpenProblem={id => onOpenProblem(Number(id))}
       page={resource.data?.page || page}
       pageCount={resource.data?.totalPages || 0}
-      onPageChange={setPage}
+      onPageChange={nextPage => updateQuery({ page: nextPage <= 1 ? null : String(nextPage) })}
     />
   </div>
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import unifiedStyles from './page.unified.module.css'
 import { Button } from '@/components/ui/Button'
 import { useRouter, useParams } from 'next/navigation'
@@ -17,11 +17,7 @@ export default function UserDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchUser()
-  }, [userId])
-
-  const fetchUser = async () => {
+  const fetchUser = useCallback(async () => {
     try {
       setUser(await getManagedUser(userId))
     } catch (e) {
@@ -30,7 +26,9 @@ export default function UserDetailPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [userId])
+
+  useEffect(() => { void fetchUser() }, [fetchUser])
 
 
   if (loading) {

@@ -27,12 +27,12 @@ export function ProblemSlotPicker({ problemId, slot, onProblemChange, onSlotChan
 
   useEffect(() => {
     void listDataMarketProblems().then(setProblems).catch(error => { setProblems([]); toast.error(publicErrorMessage(error, '题目列表加载失败')) })
-  }, [])
+  }, [toast])
   useEffect(() => {
     setSlots([]); setQuality(null)
     if (!problemId) return
     void listDataMarketSlots(problemId).then(setSlots).catch(error => { setSlots([]); toast.error(publicErrorMessage(error, '评测数据加载失败')) })
-  }, [problemId])
+  }, [problemId, toast])
   useEffect(() => {
     setQuality(null); onQualityChange?.('')
     if (!problemId || !slot || !requireQuality) return

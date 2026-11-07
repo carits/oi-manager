@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { activityProblemLabel } from '@/features/activity-content'
 import { useAuth } from '@/features/auth'
-import { getOjPlatformLabel, OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
+import { OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { resolveProblemSelection } from '../api/problemSelectionApi'
 import { parseProblemReferenceImport } from '../model/problemReferenceImport'
 import { problemEditorHasBlockingRows } from '../model/problemEditorDraft'
@@ -45,7 +45,8 @@ export interface ProblemListEditorProps {
   dataRequirement?: ProblemDataRequirement
   aliasLabel?: string | null
   onBlockingChange?: (blocked: boolean) => void
-  renderTrailing?: (reference: SelectedProblemReference, index: number) => ReactNode
+  renderRowMeta?: (reference: SelectedProblemReference, index: number) => ReactNode
+  renderRowActions?: (reference: SelectedProblemReference, index: number) => ReactNode
   emptyText?: string
   showBatchEdit?: boolean
 }
@@ -95,7 +96,8 @@ export function ProblemListEditor({
   dataRequirement = 'stable',
   aliasLabel = '别名',
   onBlockingChange,
-  renderTrailing,
+  renderRowMeta,
+  renderRowActions,
   emptyText = '还没有题目',
   showBatchEdit = true,
 }: ProblemListEditorProps) {
@@ -104,6 +106,7 @@ export function ProblemListEditor({
   const scope = JSON.stringify([sessionKey, pathname, contextKey])
   const storageKey = `problem-list-editor:last-platform:${user?.userId || 'anonymous'}`
   const externalSignature = useMemo(() => referenceSignature(references), [references])
+  const lastPublishedSignature = useRef(externalSignature)
   const [rows, setRows] = useState<DraftRow[]>(() => rowsFromReferences(references))
   const rowsRef = useRef(rows)
   rowsRef.current = rows
@@ -135,12 +138,15 @@ export function ProblemListEditor({
 
   useEffect(() => {
     mounted.current = true
+    const timerMap = timers.current
+    const controllerMap = controllers.current
+    const operation = businessOperation.current
     return () => {
       mounted.current = false
-      timers.current.forEach(timer => clearTimeout(timer))
-      controllers.current.forEach(controller => controller.abort())
+      timerMap.forEach(timer => clearTimeout(timer))
+      controllerMap.forEach(controller => controller.abort())
       textController.current?.abort()
-      businessOperation.current.cancel()
+      operation.cancel()
     }
   }, [])
 
@@ -159,7 +165,10 @@ export function ProblemListEditor({
   const projectedSignature = referenceSignature(readyReferences(rows))
   useEffect(() => {
     if (externalSignature === projectedSignature) return
+    if (textMode) return
+    if (externalSignature === lastPublishedSignature.current) return
     setRows(rowsFromReferences(references))
+    lastPublishedSignature.current = externalSignature
     setBusinessError('')
   // Only external changes should synchronize the editor.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,8 +186,23 @@ export function ProblemListEditor({
     controllers.current.delete(clientKey)
   }
 
-  const commitProjection = async (nextRows: DraftRow[]) => {
-    if (disabled || !sessionKey) return
+  const resetRows = () => {
+    if (disabled || textBusy) return
+    timers.current.forEach(timer => clearTimeout(timer))
+    timers.current.clear()
+    controllers.current.forEach(controller => controller.abort())
+    controllers.current.clear()
+    textController.current?.abort()
+    textController.current = null
+    setTextMode(false)
+    setTextBusy(false)
+    setBusinessError('')
+    setTextError('')
+    replaceRows(rowsFromReferences(references))
+  }
+
+  const publishProjection = async (nextRows: DraftRow[]): Promise<boolean> => {
+    if (disabled || !sessionKey || problemEditorHasBlockingRows(nextRows)) return false
     const refs = readyReferences(nextRows)
     const ticket = businessOperation.current.begin('replace')
     setBusinessError('')
@@ -187,15 +211,19 @@ export function ProblemListEditor({
         refs,
         await onReplace(refs, { signal: ticket.signal, isCurrent: ticket.isCurrent }),
       )
-      if (!ticket.isCurrent()) return
+      if (!ticket.isCurrent()) return false
+      lastPublishedSignature.current = referenceSignature(refs)
       if (receipt.rejected?.length) {
         const rejected = new Map(receipt.rejected.map(item => [item.id, item.message]))
         setRows(current => current.map(row => row.problem && rejected.has(row.problem.id)
           ? { ...row, status: 'error', message: rejected.get(row.problem.id) }
           : row))
+        return false
       }
+      return true
     } catch (error) {
       if (ticket.isCurrent()) setBusinessError(publicErrorMessage(error, '题目列表更新失败'))
+      return false
     } finally {
       businessOperation.current.finish(ticket)
     }
@@ -233,7 +261,7 @@ export function ProblemListEditor({
         ? { ...item, status: 'error' as const, problem: undefined, message: problemId.length > 128 ? '题号不能超过 128 个字符' : '请只填写原始题号' }
         : item)
       replaceRows(next)
-      await commitProjection(next)
+      await publishProjection(next)
       return false
     }
 
@@ -261,7 +289,7 @@ export function ProblemListEditor({
         setAliasFocusKey(clientKey)
       }
       replaceRows(next)
-      await commitProjection(next)
+      await publishProjection(next)
       return assessed.status === 'ready'
     } catch (error) {
       if (controller.signal.aborted) return false
@@ -270,7 +298,7 @@ export function ProblemListEditor({
         ? { ...item, status: 'error' as const, problem: undefined, message: publicErrorMessage(error, '暂时无法确认') }
         : item)
       setRows(next)
-      await commitProjection(next)
+      await publishProjection(next)
       return false
     } finally {
       if (controllers.current.get(clientKey) === controller) controllers.current.delete(clientKey)
@@ -299,6 +327,16 @@ export function ProblemListEditor({
     setFocusKey(row.clientKey)
   }
 
+  const clearRows = () => {
+    if (disabled || textBusy) return
+    timers.current.forEach(timer => clearTimeout(timer))
+    timers.current.clear()
+    controllers.current.forEach(controller => controller.abort())
+    controllers.current.clear()
+    replaceRows([])
+    void publishProjection([])
+  }
+
   const updateIdentity = (clientKey: string, updates: Partial<Pick<DraftRow, 'platform' | 'problemId'>>) => {
     setRows(current => current.map(row => row.clientKey === clientKey
       ? { ...row, ...updates, status: 'editing', problem: undefined, message: '' }
@@ -317,16 +355,11 @@ export function ProblemListEditor({
     setRows(current => current.map(row => row.clientKey === clientKey ? { ...row, alias } : row))
   }
 
-  const commitAlias = (addNext = false) => {
-    void commitProjection(rowsRef.current)
-    if (addNext) addRow()
-  }
-
   const removeRow = (clientKey: string) => {
     clearRowWork(clientKey)
     const next = rowsRef.current.filter(row => row.clientKey !== clientKey)
     replaceRows(next)
-    void commitProjection(next)
+    void publishProjection(next)
   }
 
   const dropRow = (targetIndex: number) => {
@@ -337,7 +370,7 @@ export function ProblemListEditor({
     const [moved] = next.splice(sourceIndex, 1)
     next.splice(targetIndex, 0, moved)
     replaceRows(next)
-    void commitProjection(next)
+    void publishProjection(next)
   }
 
   const moveRow = (index: number, offset: -1 | 1) => {
@@ -347,7 +380,7 @@ export function ProblemListEditor({
     const [moved] = next.splice(index, 1)
     next.splice(target, 0, moved)
     replaceRows(next)
-    void commitProjection(next)
+    void publishProjection(next)
   }
 
   const beginTextEdit = () => {
@@ -397,7 +430,7 @@ export function ProblemListEditor({
         return row
       })
       replaceRows(deduped)
-      await commitProjection(deduped)
+      await publishProjection(deduped)
       setTextBusy(false)
       return
     }
@@ -426,7 +459,7 @@ export function ProblemListEditor({
       })
       if (!mounted.current) return
       replaceRows(resolvedRows)
-      await commitProjection(resolvedRows)
+      await publishProjection(resolvedRows)
     } catch (error) {
       if (textController.current?.signal.aborted || !mounted.current) return
       setRows(current => current.map(row => row.status === 'resolving'
@@ -447,102 +480,42 @@ export function ProblemListEditor({
     return { added: [...next].filter(key => !current.has(key)).length, kept: [...next].filter(key => current.has(key)).length, removed: [...current].filter(key => !next.has(key)).length }
   }, [rows, textMode, textValue])
 
-  return <section className={styles.root} data-testid="problem-list-editor">
-    <div className={styles.toolbar}>
-      <div className={styles.toolbarActions}>
-        <Button type="button" variant="secondary" size="sm" disabled={disabled || textMode || textBusy} onClick={addRow}>＋ 添加一道题目</Button>
-        {showBatchEdit && <Button type="button" variant="ghost" size="sm" disabled={disabled || textMode || textBusy} onClick={beginTextEdit}>批量编辑题号</Button>}
+  const renderList = () => <div className={styles.list}>
+    {rows.length === 0 && <div className={styles.empty}>{emptyText}</div>}
+    {rows.map((row, index) => {
+      const reference = row.status === 'ready' && row.problem ? { problem: row.problem, alias: row.alias || undefined } : null
+      return <div key={row.clientKey} className={`${styles.row} ${row.status === 'ready' ? styles.readyRow : styles.editingRow}`} onDragOver={event => { if (!disabled) event.preventDefault() }} onDrop={() => dropRow(index)}>
+        <span className={styles.handle} title={row.status === 'ready' ? '拖动调整顺序' : undefined} draggable={!disabled && row.status === 'ready'} onDragStart={() => { dragging.current = index }}>{row.status === 'ready' ? '⋮⋮' : '+'}</span>
+        <span className={styles.order}>{activityProblemLabel(index)}</span>
+        <Select aria-label={`第 ${index + 1} 题平台`} value={row.platform} disabled={disabled} onChange={event => updateIdentity(row.clientKey, { platform: event.target.value })}>{OJ_PLATFORMS_NO_ALL.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select>
+        <Input ref={element => { if (element) inputRefs.current.set(row.clientKey, element); else inputRefs.current.delete(row.clientKey) }} aria-label={`第 ${index + 1} 题题号`} value={row.problemId} disabled={disabled} placeholder="题号" autoComplete="off" spellCheck={false} onChange={event => updateIdentity(row.clientKey, { problemId: event.target.value })} onCompositionStart={() => { composing.current.add(row.clientKey); clearRowWork(row.clientKey) }} onCompositionEnd={() => { composing.current.delete(row.clientKey); scheduleResolve(row.clientKey) }} onKeyDown={event => { if (event.key !== 'Enter') return; event.preventDefault(); if (!event.nativeEvent.isComposing && !composing.current.has(row.clientKey)) void resolveRow(row.clientKey, true) }} />
+        {reference && renderRowMeta?.(reference, index)}
+        {aliasLabel && <Input aria-label={`第 ${index + 1} 题${aliasLabel}`} value={row.alias} maxLength={50} disabled={disabled} placeholder={aliasLabel} onChange={event => updateAlias(row.clientKey, event.target.value)} onKeyDown={event => { if (event.key !== 'Enter') return; event.preventDefault(); if (!event.nativeEvent.isComposing) void resolveRow(row.clientKey, true) }} />}
+        {row.problem ? <span className={styles.title}><ProblemReferenceLink problem={row.problem} showIdentity={false} /></span> : <span role="status" className={`${styles.state} ${row.status === 'resolving' ? styles.pending : styles.problemState}`}>{row.status === 'resolving' ? '正在确认…' : row.message || ''}</span>}
+        {reference && renderRowActions?.(reference, index)}
+        <span className={styles.rowActions}>
+          <Button type="button" variant="ghost" size="sm" disabled={disabled || index === 0} onClick={() => moveRow(index, -1)} aria-label={`上移第 ${index + 1} 题`}>↑</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={disabled || index === rows.length - 1} onClick={() => moveRow(index, 1)} aria-label={`下移第 ${index + 1} 题`}>↓</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>
+        </span>
       </div>
-      <span className={styles.count}>{rows.filter(row => row.status === 'ready').length} 道已确认</span>
-    </div>
+    })}
+  </div>
 
-    {textMode ? <div className={styles.textMode}>
-      <Textarea
-        aria-label="题目列表文本编辑"
-        rows={Math.max(8, Math.min(20, (textValue.match(/\n/g)?.length || 0) + 3))}
-        value={textValue}
-        disabled={disabled || textBusy}
-        placeholder={'QOJ | 9422 | A\nQOJ | 9423 | B\n洛谷 | P1177 | C'}
-        onChange={event => { setTextValue(event.target.value); setTextError('') }}
-      />
-      <div className={styles.textHint}>每行：平台 | 题号 | 别名（可选）。确认后会替换整份题目列表。</div>
-      {textSummary && <p className={styles.textSummary} role="status">将新增 {textSummary.added} 道，保留 {textSummary.kept} 道，移除 {textSummary.removed} 道</p>}
-      {textError && <p className={styles.error} role="alert">{textError}</p>}
-      <div className={styles.textActions}>
-        <Button type="button" variant="secondary" onClick={() => setTextMode(false)} disabled={textBusy}>取消</Button>
-        <Button type="button" onClick={() => void applyTextEdit()} loading={textBusy} disabled={disabled || textBusy}>确认</Button>
-      </div>
-    </div> : <div className={styles.list}>
-      {rows.length === 0 && <div className={styles.empty}>{emptyText}</div>}
-      {rows.map((row, index) => {
-        const editable = row.status !== 'ready'
-        const reference = row.status === 'ready' && row.problem ? { problem: row.problem, alias: row.alias || undefined } : null
-        return <div
-          key={row.clientKey}
-          className={`${styles.row} ${row.status === 'ready' ? styles.readyRow : styles.editingRow}`}
-          onDragOver={event => { if (!disabled) event.preventDefault() }}
-          onDrop={() => dropRow(index)}
-        >
-          <span className={styles.handle} title={row.status === 'ready' ? '拖动调整顺序' : undefined} draggable={!disabled && row.status === 'ready'} onDragStart={() => { dragging.current = index }}>{row.status === 'ready' ? '⋮⋮' : '+'}</span>
-          <span className={styles.order}>{activityProblemLabel(index)}</span>
-          {editable ? <>
-            <Select aria-label={`第 ${index + 1} 题平台`} value={row.platform} disabled={disabled} onChange={event => updateIdentity(row.clientKey, { platform: event.target.value })}>
-              {OJ_PLATFORMS_NO_ALL.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </Select>
-            <Input
-              ref={element => { if (element) inputRefs.current.set(row.clientKey, element); else inputRefs.current.delete(row.clientKey) }}
-              aria-label={`第 ${index + 1} 题题号`}
-              value={row.problemId}
-              disabled={disabled}
-              placeholder="题号"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={event => updateIdentity(row.clientKey, { problemId: event.target.value })}
-              onCompositionStart={() => { composing.current.add(row.clientKey); clearRowWork(row.clientKey) }}
-              onCompositionEnd={() => { composing.current.delete(row.clientKey); scheduleResolve(row.clientKey) }}
-              onKeyDown={event => {
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                if (!event.nativeEvent.isComposing && !composing.current.has(row.clientKey)) void resolveRow(row.clientKey, true)
-              }}
-            />
-            {aliasLabel && <Input aria-label={`第 ${index + 1} 题${aliasLabel}`} value={row.alias} maxLength={50} disabled={disabled} placeholder={aliasLabel} onChange={event => updateAlias(row.clientKey, event.target.value)} onKeyDown={event => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              if (!event.nativeEvent.isComposing) void resolveRow(row.clientKey, true)
-            }} />}
-            <span role="status" className={`${styles.state} ${row.status === 'resolving' ? styles.pending : styles.problemState}`}>
-              {row.status === 'resolving' ? '·' : row.message || ''}
-            </span>
-          </> : <>
-            {aliasLabel && <Input
-              ref={element => { if (element) aliasRefs.current.set(row.clientKey, element); else aliasRefs.current.delete(row.clientKey) }}
-              className={styles.aliasInput}
-              aria-label={`第 ${index + 1} 题${aliasLabel}`}
-              value={row.alias}
-              maxLength={50}
-              disabled={disabled}
-              placeholder={aliasLabel}
-              onChange={event => updateAlias(row.clientKey, event.target.value)}
-              onBlur={() => commitAlias()}
-              onKeyDown={event => {
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                commitAlias(true)
-              }}
-            />}
-            <span className={styles.identity}>{getOjPlatformLabel(row.platform)} {row.problemId}</span>
-            <span className={styles.title}><ProblemReferenceLink problem={row.problem!} showIdentity={false} /></span>
-            {reference && renderTrailing?.(reference, index)}
-          </>}
-          {row.status === 'ready' ? <span className={styles.rowActions}>
-            <Button type="button" variant="ghost" size="sm" disabled={disabled || index === 0} onClick={() => moveRow(index, -1)} aria-label={`上移第 ${index + 1} 题`}>↑</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={disabled || index === rows.length - 1} onClick={() => moveRow(index, 1)} aria-label={`下移第 ${index + 1} 题`}>↓</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>
-          </span> : <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => removeRow(row.clientKey)} aria-label={`移除第 ${index + 1} 题`}>×</Button>}
-        </div>
-      })}
-    </div>}
+  const editorBody = textMode ? <div className={styles.textMode}>
+    <Textarea aria-label="题目列表文本编辑" rows={Math.max(8, Math.min(20, (textValue.match(/\n/g)?.length || 0) + 3))} value={textValue} disabled={disabled || textBusy} placeholder={'QOJ | 9422 | A\nQOJ | 9423 | B\n洛谷 | P1177 | C'} onChange={event => { setTextValue(event.target.value); setTextError('') }} />
+    <div className={styles.textHint}>每行：平台 | 题号 | 别名（可选）。确认后返回题目表格。</div>
+    {textSummary && <p className={styles.textSummary} role="status">将新增 {textSummary.added} 道，保留 {textSummary.kept} 道，移除 {textSummary.removed} 道</p>}
+    {textError && <p className={styles.error} role="alert">{textError}</p>}
+    <div className={styles.textActions}><Button type="button" variant="secondary" onClick={() => setTextMode(false)} disabled={textBusy}>取消</Button><Button type="button" onClick={() => void applyTextEdit()} loading={textBusy} disabled={disabled || textBusy}>确认</Button></div>
+  </div> : <div className={styles.editorStack}>
+    <div className={styles.editorToolbar}><Button type="button" variant="secondary" size="sm" disabled={disabled || textBusy} onClick={addRow}>＋ 添加一道题目</Button>{showBatchEdit && <Button type="button" variant="ghost" size="sm" disabled={disabled || textBusy} onClick={beginTextEdit}>编辑</Button>}<Button type="button" variant="ghost" size="sm" disabled={disabled || textBusy} onClick={resetRows}>↶ 重置</Button><Button type="button" variant="ghost" size="sm" disabled={disabled || textBusy} onClick={clearRows}>清空</Button><span className={styles.count}>{rows.filter(row => row.status === 'ready').length} 道已确认</span></div>
+    <div className={styles.tableHeader} aria-hidden="true"><span /><span>题号</span><span>OJ</span><span>题号</span><span>{aliasLabel || '别名'}</span><span>标题</span><span /></div>
+    {renderList()}
     {businessError && <p className={styles.error} role="alert">{businessError}</p>}
+  </div>
+
+  return <section className={styles.root} data-testid="problem-list-editor">
+    {editorBody}
   </section>
 }

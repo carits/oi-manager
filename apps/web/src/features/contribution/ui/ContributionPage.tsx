@@ -2,6 +2,7 @@
 import { useAuth } from '@/features/auth'
 import { MyProblemCollaborations } from '@/features/problem'
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ContributionTasks } from './ContributionTasks'
@@ -34,12 +35,13 @@ export function ContributionPage() {
 }
 
 function ContributionPageContent() {
-  const [tab, setTab] = useState<'tasks' | 'rewards'>('tasks');
+  const { searchParams, updateQuery } = useUrlQuery()
+  const tab: 'tasks' | 'rewards' = searchParams.get('tab') === 'rewards' ? 'rewards' : 'tasks'
   const [summary, setSummary] = useState<ContributionSummary | null>(null),
     [events, setEvents] = useState<ContributionEvent[]>([]),
     [eventsLoaded, setEventsLoaded] = useState(false),
-    [page, setPage] = useState(1),
-    [pageSize, setPageSize] = useState(20),
+    [page, setPage] = useState(() => Math.max(1, Number(searchParams.get('page') || 1) || 1)),
+    [pageSize, setPageSize] = useState(() => [10, 20, 50, 100].includes(Number(searchParams.get('pageSize'))) ? Number(searchParams.get('pageSize')) : 20),
     [total, setTotal] = useState(0),
     [totalPages, setTotalPages] = useState(0),
     [loading, setLoading] = useState(true),
@@ -90,7 +92,7 @@ function ContributionPageContent() {
           title="我的贡献"
           description="查看程序、数据贡献与 Hack 的处理进度；审核启用、贡献认可和奖励结算分别记录。"
         />
-        <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => setTab('rewards')}>奖励记录</Button></div>
+        <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => updateQuery({ tab: null })}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => updateQuery({ tab: 'rewards', page: null })}>奖励记录</Button></div>
         <div hidden={tab !== 'tasks'}><MyProblemCollaborations /><ContributionTasks active={tab === 'tasks'} /></div>
         <div hidden={tab !== 'rewards'}>
         <div className={styles.summary}>
@@ -170,10 +172,11 @@ function ContributionPageContent() {
             totalPages={totalPages}
             total={total}
             pageSize={pageSize}
-            onPageChange={setPage}
+            onPageChange={(nextPage) => { setPage(nextPage); updateQuery({ page: nextPage > 1 ? String(nextPage) : null }) }}
             onPageSizeChange={(nextPageSize) => {
               setPageSize(nextPageSize);
               setPage(1);
+              updateQuery({ page: null, pageSize: nextPageSize === 20 ? null : String(nextPageSize) });
             }}
             pageSizeOptions={[10, 20, 50, 100]}
           />

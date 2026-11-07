@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { learningTagFilterHref } from '../model/learningTagLinks'
@@ -20,8 +20,7 @@ type Candidate = Data['candidates'][number]
 export function ContextualLearningTags({ scope, expanded = false, problemListId }: { scope: ContextTagScope; expanded?: boolean; problemListId?: number }) {
   const { sessionKey } = useAuth()
   const signature = JSON.stringify(scope)
-  const stableScope = useMemo(() => scope, [signature])
-  return <ContextTags key={`${sessionKey}:${signature}`} scope={stableScope} expanded={expanded} problemListId={problemListId} />
+  return <ContextTags key={`${sessionKey}:${signature}`} scope={scope} expanded={expanded} problemListId={problemListId} />
 }
 function ContextTags({ scope, expanded, problemListId }: { scope: ContextTagScope; expanded: boolean; problemListId?: number }) {
   const { user } = useAuth()

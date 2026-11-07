@@ -55,6 +55,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `AiTokenLedgerEntry` | 充值、预占、结算、释放和人工调整的幂等不可变流水 |
 | `AiGenerationRequest` | Validator/翻译/格式化 AI 请求、父修复链、真实用量与编译结果 |
 | `Assignment` | 独立作业聚合根，保存学校/团队范围、生命周期、版本化必做/选做/挑战计分策略和乐观锁 revision |
+| `AssignmentMaterial` | 作业范围内的私有资料文件、说明、上传幂等键与撤下状态；下载按作业可见性和组织权限校验 |
 | `AssignmentCorrection` | 教师布置的逐学生逐题订正事实及达标分数 |
 | `AssignmentEvent` | 作业内单调、追加式审计事件 |
 | `AssignmentFeedback` | 学生可见或教师内部的不可变作业反馈 |
@@ -167,6 +168,11 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `ProblemSolutionVersion` | 不可变发布版本，固化内容、验证、来源和发布时 visibilityPolicy |
 | `DataProduct` | 固定 slot/graph 与质量快照的数据商品；服务端自动等级、更新策略、includes、卖方范围和停售状态 |
 | `DataProductPrice` | 商品按 PERSONAL/ORGANIZATION/CONTEST 许可证生成的不可变服务端价格 |
+| `DataContributionWork` | 按输入摘要去重的数据贡献工作、Stable 身份、价值分类和贡献事件关联 |
+| `DataContributionFillState` | 按题目/范围记录首次 Judge 就绪、容量填满和最后结算身份 |
+| `DataContributionEvaluation` | 增强/Hack 价值核验的不可变证据与结果 |
+| `DataUploadBatch` | 上传来源、清单摘要、转售权声明和写入状态 |
+| `DataDifficultySettlementAnchor` | 每题首次确认难度与补偿倍率锚点 |
 | `DataPurchase` | UUID 幂等购买、固定价格/graph/质量证书与 Carits posted 交易关联 |
 | `DataEntitlement` | 个人、组织或 `Training(type=contest)` 范围的授权根；身份字段不可变，可审计撤销 |
 | `TestSetQualityIncident` | slot/graph 质量事故、确认/解决审计与修复 graph；Critical 驱动商品停售 |

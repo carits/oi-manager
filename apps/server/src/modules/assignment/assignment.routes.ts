@@ -10,7 +10,6 @@ import {
   assertAssignmentOrganizationContext,
   createAssignmentCorrection,
   createAssignmentBatchCorrection,
-  createAssignmentConsolidation,
   createAssignmentFeedback,
   createAssignment,
   getAssignment,
@@ -27,6 +26,7 @@ import {
   setManualAssignmentProblemCompletion,
   transitionAssignment,
   updateAssignment,
+  updateAssignmentEditor,
   validateAssignmentStructure,
 } from './assignment.service'
 
@@ -179,15 +179,17 @@ assignmentRouter.post('/assignments/:id/corrections/batch', asyncHandler(async (
   } catch (error) { return sendError(error, res) }
 }))
 
-assignmentRouter.post('/assignments/:id/consolidation-draft', asyncHandler(async (req: AuthRequest, res) => {
-  try {
-    const body = parseContractBody(AssignmentContracts.consolidation, req.body)
-    return sendContractData(res, AssignmentContracts.consolidation, await createAssignmentConsolidation(req.user!.userId, numericParam(req.params.id, '作业编号'), body))
-  } catch (error) { return sendError(error, res) }
-}))
 
 assignmentRouter.patch('/assignments/:id', asyncHandler(async (req: AuthRequest, res) => {
   try { return res.json({ success: true, data: await updateAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }
+  catch (error) { return sendError(error, res) }
+}))
+
+assignmentRouter.patch('/assignments/:id/editor', asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    const body = parseContractBody(AssignmentContracts.editor, req.body)
+    return sendContractData(res, AssignmentContracts.editor, await updateAssignmentEditor(req.user!.userId, numericParam(req.params.id, '作业 ID'), body))
+  }
   catch (error) { return sendError(error, res) }
 }))
 

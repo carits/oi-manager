@@ -23,6 +23,8 @@ import { buildTrainingListQuery, resolveTrainingListTeamId, type TrainingListSta
 import { readTrainingListLocation, updateTrainingListLocation, type TrainingListLocation } from '../model/trainingListLocation'
 import { TrainingSetupDialog, type TrainingSetupTeam } from './TrainingSetupDialog'
 import styles from './TrainingEngine.module.css'
+import activityStyles from '@/components/activity/ActivityListCard.module.css'
+import { ActivityListCard } from '@/components/activity/ActivityListCard'
 import listStyles from './TrainingList.module.css'
 
 type Session = {
@@ -120,7 +122,7 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
       setInvitationBusy('')
     }
   }
-  const sessionFacts = (item: Session) => `${item.teamName || (organizationId ? '校级训练' : '个人团队')} · 共 ${item.participantCount || 0} 名参与学生`
+  const sessionFacts = (item: Session) => item.teamName || (organizationId ? '校级训练' : '个人团队')
   const sessionProgress = (item: Session) => item.currentRound
     ? `当前阶段：${item.currentRound.name} · 训练共 ${item.problemCount || 0} 道不同题目`
     : `当前没有运行阶段 · 已设置 ${item.stageCount || 0} 个阶段`
@@ -159,14 +161,24 @@ export function TrainingSessionListPage({ organizationId, teamId }: { organizati
         {!data.items.length ? <Empty title={emptyCopy[0]} description={emptyCopy[1]} action={filtered
           ? <Button variant="secondary" onClick={() => { setKeywordDraft(''); updateLocation({ keyword: '', teamId: '' }) }}>清空筛选</Button>
           : canCreateTraining && listFilter === 'RUNNING' ? <Button icon={<Plus size={16} />} onClick={() => setSetupOpen(true)}>布置训练</Button> : undefined} />
-          : <div className={styles.sessionGrid}>{data.items.map(item => <article className={styles.sessionCard} key={item.id}>
-            <div className={styles.sessionCardHeader}><h3>{item.title}</h3><StatusBadge variant={statusVariant(item.state)}>{stateLabel(item.state)}</StatusBadge></div>
-            <p className={styles.sessionAudience}>{sessionFacts(item)}</p>{item.description && <p className={styles.muted}>{item.description}</p>}
-            <p className={styles.sessionProgress}>{sessionProgress(item)}</p>
-            <div className={styles.actions}>
-              <Button variant={item.state === 'RUNNING' ? 'primary' : 'secondary'} disabled={Boolean(busyId) || resource.showingPreviousQuery} loading={busyId === item.id} onClick={() => openSession(item)}>{actionLabel(item)}</Button>
-            </div>
-          </article>)}</div>}
+          : <div className={activityStyles.list}>{data.items.map(item => <ActivityListCard
+            key={item.id}
+            href={(organizationId ? '/org/' + organizationId : '/personal') + '/training-sessions/' + item.id}
+            ariaLabel={actionLabel(item) + '：' + item.title}
+            title={item.title}
+            status={<StatusBadge variant={statusVariant(item.state)}>{stateLabel(item.state)}</StatusBadge>}
+            description={item.description || undefined}
+            meta={[<>{sessionFacts(item)}</>, <>{sessionProgress(item)}</>]}
+            stats={[{ value: item.problemCount || 0, label: '题目' }, { value: item.participantCount || 0, label: '参与学生' }]}
+            onClick={event => {
+              if (busyRef.current || resource.showingPreviousQuery) {
+                event.preventDefault()
+                return
+              }
+              event.preventDefault()
+              openSession(item)
+            }}
+          />)}</div>}
         {data.pagination.totalPages > 1 && <div className={styles.pagination}><span>共 {data.pagination.total} 个 · 第 {location.page}/{Math.max(1, data.pagination.totalPages)} 页</span><div className={styles.actions}>
           <Button size="sm" variant="secondary" disabled={location.page <= 1 || resource.showingPreviousQuery} onClick={() => updateLocation({ page: location.page - 1 })}>上一页</Button>
           <Button size="sm" variant="secondary" disabled={location.page >= data.pagination.totalPages || resource.showingPreviousQuery} onClick={() => updateLocation({ page: location.page + 1 })}>下一页</Button>

@@ -8,6 +8,7 @@ const PROGRAM_ACTIVATION_POLICY_CODE = 'judge_program_activated'
 const POLICY_VERSION = 1
 const USER_DAILY_REWARD_CAP = 200n
 const PLATFORM_DAILY_REWARD_CAP = 5_000n
+export const CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT = new Date('2026-10-31T00:00:00.000Z')
 
 export function activatedProgramContributionDedupeKey(versionId: number) {
   return 'program-version:' + versionId + ':activated'
@@ -136,6 +137,9 @@ export async function recordActivatedProgramContribution(tx: Prisma.TransactionC
   if (!review || review.status !== 'approved' || review.requestedBy !== actor.id) return null
   const rewardCarits = 20n
   const activatedAt = input.activatedAt || new Date()
+  // V2 keeps the program/version/review facts, but ordinary activation no longer auto-issues Carits.
+  // Historical activations before the effective instant remain eligible under the V1 rule.
+  if (activatedAt >= CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT) return null
   const dedupeKey = activatedProgramContributionDedupeKey(version.id)
   const event = await tx.contributionEvent.upsert({
     where: { dedupeKey },

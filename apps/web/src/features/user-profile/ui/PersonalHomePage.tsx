@@ -22,6 +22,7 @@ import { lastPracticeHref, profileActivityDays, personalContestState } from '../
 import { getPersonalLearningTasks } from '../api/userProfileApi'
 import { personalLearningTask } from '../model/learningTasks'
 import { compareDashboardTasks } from '@/lib/dashboardTasks'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { ProfileGrowth } from './ProfileGrowth'
 import styles from './PersonalHomePage.module.css'
 
@@ -53,7 +54,8 @@ export function ProfileActivity({ overview }: { overview: PersonalProfileOvervie
 export function PersonalHomePage() {
   const { user, sessionKey } = useAuth()
   const router = useRouter()
-  const [tab, setTab] = useState<'overview' | 'growth'>('overview')
+  const { searchParams, updateQuery } = useUrlQuery()
+  const tab = searchParams.get('tab') === 'growth' ? 'growth' : 'overview'
   const profile = useSWR<PersonalProfileOverview, ApiError>(
     user ? ['personal-home-profile', user.userId, sessionKey] : null,
     () => getPersonalProfileOverview(String(user!.userId)),
@@ -93,7 +95,7 @@ export function PersonalHomePage() {
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
         </dl>
       </section>
-      <Tabs items={[{ value: 'overview', label: '学习概览' }, { value: 'growth', label: '成长记录' }]} value={tab} onChange={setTab} label="个人主页内容" />
+      <Tabs items={[{ value: 'overview', label: '学习概览' }, { value: 'growth', label: '成长记录' }]} value={tab} onChange={value => updateQuery({ tab: value === 'growth' ? 'growth' : null })} label="个人主页内容" />
       <div role="tabpanel" aria-label={tab === 'overview' ? '学习概览' : '成长记录'} tabIndex={0} className={styles.tabPanel}>
         {tab === 'overview' ? (
           <div className={styles.columns}>

@@ -4,7 +4,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
-import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
+import { useCallback, useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
 import collisionStyles from './JudgeSettingsTab.collision.module.css'
 import unifiedStyles from './JudgeSettingsTab.unified.module.css'
 import { Button } from '@/components/ui/Button'
@@ -181,7 +181,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 构建配置对象 ====================
 
-  const buildConfig = (subtasksOverride?: SubtaskConfig[]): JudgeConfig => {
+  const buildConfig = useCallback((subtasksOverride?: SubtaskConfig[]): JudgeConfig => {
     const st = subtasksOverride ?? subtasks
     const config: JudgeConfig = { mode: judgeMode, type: problemType }
 
@@ -219,8 +219,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       if (submitAnswerFilename && submitAnswerFilename !== '#.txt') config.filename = submitAnswerFilename
     }
 
-    config.time = globalTime
-    config.memory = globalMemory
+    config.time = timeLimit ? `${timeLimit}ms` : '1000ms'
+    config.memory = memoryLimit ? `${memoryLimit}MB` : '256MB'
 
     if (userExtraFiles.length > 0) config.user_extra_files = userExtraFiles
     if (judgeExtraFiles.length > 0) config.judge_extra_files = judgeExtraFiles
@@ -239,22 +239,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
 
     return config
-  }
+  }, [checkerCategory, checkerFile, checkerLang, checkerPreset, checkerType, ignoreTrailingSpace, interactorFile, interactorLang, judgeExtraFiles, judgeMode, langs, managerFile, managerLang, memoryLimit, numProcesses, problemType, submitAnswerFilename, submitAnswerMulti, subtasks, timeLimit, userExtraFiles])
 
   // ==================== YAML 预览 ====================
 
-  // 全局时间/内存从父组件的 timeLimit/memoryLimit 生成，单位是 ms/MB
-  const globalTime = timeLimit ? `${timeLimit}ms` : '1000ms'
-  const globalMemory = memoryLimit ? `${memoryLimit}MB` : '256MB'
-
-  const configForYaml = useMemo((): JudgeConfig => buildConfig(), [
-    problemType, checkerType, ignoreTrailingSpace, fileioPrefix,
-    checkerFile, checkerLang, checkerCategory, checkerPreset,
-    interactorFile, interactorLang, managerFile, managerLang,
-    numProcesses, submitAnswerMulti, submitAnswerFilename,
-    userExtraFiles, judgeExtraFiles, langs, judgeMode,
-    globalTime, globalMemory, subtasks,
-  ])
+  const configForYaml = useMemo((): JudgeConfig => buildConfig(), [buildConfig])
 
   const yamlPreview = useMemo(() => {
     try {
@@ -266,15 +255,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 数据加载 ====================
 
-  useEffect(() => {
-    if (problemId) {
-      fetchJudgeConfig()
-      fetchTestdata()
-      fetchCheckerFiles()
-    }
-  }, [problemId])
-
-  const fetchJudgeConfig = async (expectedFingerprint?: string) => {
+  const fetchJudgeConfig = useCallback(async (expectedFingerprint?: string) => {
     try {
       setLoading(true)
       const data = await getProblemJudgeSettings(problemId)
@@ -360,7 +341,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     } finally {
       setLoading(false)
     }
-  }
+  }, [memoryLimit, onMemoryLimitChange, onTimeLimitChange, problemId, timeLimit])
 
   // 加载完成后捕获初始配置快照（用于脏检测）
   // 此时 fetchJudgeConfig 的所有 setState 已生效
@@ -371,9 +352,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       initialConfigCaptured.current = true
       setConfigRevision(value => value + 1)
     }
-  }, [loading])
+  }, [buildConfig, loading, problemId])
 
-  const fetchTestdata = async () => {
+  const fetchTestdata = useCallback(async () => {
     try {
       const data = await listProblemTestdata(problemId)
       setTestdataFiles(data.files)
@@ -384,12 +365,20 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       setTestdataLoadError(true)
       console.error('Failed to fetch testdata:', error)
     }
-  }
+  }, [problemId])
 
-  const fetchCheckerFiles = async () => {
+  const fetchCheckerFiles = useCallback(async () => {
     if (!problemId) return
     try { setCheckerFiles(await listProblemCheckers(problemId)) } catch (error) { console.error("Failed to fetch checker files:", error) }
-  }
+  }, [problemId])
+
+  useEffect(() => {
+    if (problemId) {
+      void fetchJudgeConfig()
+      void fetchTestdata()
+      void fetchCheckerFiles()
+    }
+  }, [fetchCheckerFiles, fetchJudgeConfig, fetchTestdata, problemId])
 
   const handleCheckerUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])

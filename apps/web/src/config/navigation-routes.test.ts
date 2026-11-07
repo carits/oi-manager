@@ -32,7 +32,7 @@ describe('navigation route reachability', () => {
     const source = fs.readFileSync(new URL('../features/contest/ui/ContestDetailPage.tsx', import.meta.url), 'utf8')
     const tabs = fs.readFileSync(new URL('../features/activity-content/model.ts', import.meta.url), 'utf8')
     expect(source).toContain('<ActivityContentTabs')
-    expect(tabs).toContain("{ value: 'attachments', label: '附件' }")
+    expect(tabs).toContain("{ value: 'attachments', label: '比赛资料' }")
   })
 
   it('routes notification actions through the unsaved-change guard', () => {

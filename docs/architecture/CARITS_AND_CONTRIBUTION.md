@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-31
 source_of_truth: apps/server/src/modules/contribution, apps/server/src/modules/carits, apps/server/src/modules/problem/problem.evaluation-budget.service.ts, apps/server/prisma/schema.prisma
 ---
 
@@ -19,13 +19,13 @@ source_of_truth: apps/server/src/modules/contribution, apps/server/src/modules/c
 
 组织钱包查看与支出分离：`organization.finance.view` 不授予采购权限；`organization.finance.spend` 仅默认授予有效负责人和组织管理员，可通过既有规范 CapabilityGrant 明确授予。默认教师具有比赛管理能力但不能因此花费组织余额。购买要求真实有效成员，不允许平台岗位隐式替代；扣款事务内重新解析当前规范授权。比赛许可证继续使用个人钱包，不把比赛授权变成组织支出授权。本批未建立额外采购审批、预算或报销模型，不改变个人购买规则。
 
-## 新商品当前数据访问权（第二批分支实现，待验证）
+## 新商品当前数据访问权（V2 已实现并部署）
 
 新发布请求只接受 `CURRENT_SLOT`，界面不再提供固定快照、90天更新或终身更新选择；契约与服务层均拒绝旧值。新售列表只包含当前访问方式，旧商品直接购买返回业务冲突。当前访问权表示访问所选范围内当前可用的数据，内容随维护更新，不承诺固定副本、期限更新或终身更新。
 
 旧枚举标签、商品、订单、权益、期限与证书均保持原值；历史读取继续区分原承诺，不将已有权益自动转换。原幂等键对已提交历史购买的重放仍优先返回原结果，不再次收费。此措施只停止不实新售，不能代替历史承诺与实际交付的逐项审计。
 
-Prisma 枚举新增与默认值变更使用两条追加迁移，避免同一事务使用新枚举值；不改写历史迁移或 baseline。当前尚未执行迁移、生成或第二批测试，需空库安装与备份恢复升级双路径证明后才可发布。
+Prisma 枚举新增与默认值变更使用两条追加迁移，避免同一事务使用新枚举值；不改写历史迁移或 baseline。本批已补充价格版本字段 `pricingVersion/validFrom/supersededAt` 与当前价格唯一性索引；生产仍须按统一发布脚本完成备份、迁移、生成和备份恢复/空库双路径验收后才可切流。
 
 ## 受益范围与数据范围去重（第二批分支实现，待验证）
 
@@ -36,6 +36,16 @@ Prisma 枚举新增与默认值变更使用两条追加迁移，避免同一事�
 预检使用 `scripts/sql/audit-data-market-entitlements.sql`，只读输出汇总，不输出采购人身份；实际生产数据若非空，仍须核对历史承诺与业务摘要。当前静态实现及语法检查不能替代非空迁移、真实并发和账本回滚验证。F05交付一致性按下文短期窗口实现；T01分页见下一节。源码实现、专项验收和正式部署分别记录。
 
 前端对同账号、商品和范围的未知结果保留原请求键；切换后返回同范围仍复用，只有明确成功才移除。页面刷新后尚无持久恢复，不据此声称浏览器未知结果完整恢复已闭环，数据库有效授权唯一性仍必须作为底线。
+
+## 数据贡献 V2（2026-10-31，已迁移并部署 BOE）
+
+数据贡献事实与 Candidate/Hack 奖励分开。V2 的基础分为 4，数据价值按 `BASE/ENHANCED/HACK` 乘以 1/2/4；确认难度只在首次 `CONFIRMED` 时冻结补偿锚点：D0-D4 为 1，D5-D8 为 1.25，D9-D11 为 1.5，D12-D14 为 2，未确认或未知等级按 1。事件证据固化输入/输出 SHA-256、Stable graph/fencing/writer、规则版本和价值证据，补差使用独立幂等事件，不改写原事件证据。
+
+`DataContributionWork` 按题目与输入摘要去重，`DataContributionFillState` 记录 ACM 100 点/IOI 10 点容量和首次评测就绪/填满事实；`DataContributionEvaluation` 保存增强或 Hack 的核验依据；`DataUploadBatch` 固化来源声明与转售权；`DataDifficultySettlementAnchor` 只允许每题一个首次确认锚点。管理导入不伪造用户贡献事件，也不自动发放 Carits。
+
+新增账户接口：`POST /api/contributions/data-works` 创建定向数据贡献工作，`POST /api/contributions/data-works/:id/accept` 由题目维护者在当前 Stable 身份和 Judge 就绪后采用，`GET /api/contributions/data-works/problems/:problemId/summary` 查看本人有权访问的事实。接口只接受受限来源、摘要和枚举值；拒绝时返回可执行业务错误，不创建测试数据槽。
+
+本批模型、服务和 Contract 已完成代码与策略回归；真实 PostgreSQL 迁移和 BOE 自动部署已完成，发布提交为 `90dabc1d58d2342f669d74925879d478e009fbb4`，readiness 通过。存量业务数据未由本批自动改写，后续数据对账与多角色浏览器验收仍需单独记录。
 
 ## 领域边界
 

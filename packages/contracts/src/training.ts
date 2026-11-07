@@ -41,6 +41,18 @@ export const TrainingStageInputSchema = z.object({
   groups: z.array(TrainingStageGroupInputSchema).min(1).max(50),
 })
 
+const TrainingSessionStageInputSchema = TrainingStageInputSchema.superRefine((stage, context) => {
+  stage.groups.forEach((group, index) => {
+    if (group.members.length > 0 && group.problems.length === 0) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['groups', index, 'problems'],
+        message: '有成员的分组至少需要一道题目',
+      })
+    }
+  })
+})
+
 export const TrainingParticipantCandidateInputSchema = z.object({
   sessionId: z.string().optional(),
   organizationId: z.string().optional(),
@@ -71,7 +83,7 @@ export const TrainingSessionCreateInputSchema = z.object({
   description: z.string().trim().max(5000).nullable().optional(),
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
-  stage: TrainingStageInputSchema,
+  stage: TrainingSessionStageInputSchema,
   startImmediately: z.boolean().default(false),
   idempotencyKey: z.string().min(8).max(100),
 }).strict()

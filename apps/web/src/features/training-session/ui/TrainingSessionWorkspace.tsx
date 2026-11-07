@@ -3,7 +3,7 @@
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Clock3, Edit3, Focus, Layers3, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
+import { Clock3, Edit3, Focus, Pause, Play, Plus, RefreshCw, Square } from 'lucide-react'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Section } from '@/components/ui/Section'
@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
 import { useAuth } from '@/features/auth'
 import {
@@ -161,6 +162,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const { updateQuery } = useUrlQuery()
   const pendingNavigationQuery = useRef<string | null>(null)
   const appliedNavigationQuery = useRef<string | null>(null)
   const skipNavigationWrite = useRef(false)
@@ -179,8 +181,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const activeFocusRef = useRef(false)
   const focusIdentityRef = useRef('')
   const [rankingError, setRankingError] = useState('')
-  const [rankingKeyword, setRankingKeyword] = useState('')
-  const [rankingPage, setRankingPage] = useState(1)
+  const rankingKeyword = searchParams.get('rankingQ') || ''
+  const rankingPageValue = Number(searchParams.get('rankingPage'))
+  const rankingPage = Number.isSafeInteger(rankingPageValue) && rankingPageValue > 0 ? rankingPageValue : 1
+  const setRankingKeyword = (value: string) => updateQuery({ rankingQ: value || null, rankingPage: null })
+  const setRankingPage = (value: number) => updateQuery({ rankingPage: value > 1 ? String(value) : null })
   const [selectedId, setSelectedId] = useState(() => searchParams.get('problem') || '')
   const [code, setCode] = useState('')
   const [language, setLanguage] = useState('cpp17')
@@ -342,8 +347,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     setSubmissionFilter({ key: 0 })
     setRankingSubmissionContext(null)
-    setRankingKeyword('')
-    setRankingPage(1)
   }, [viewStageId, viewGroupId])
 
   useEffect(() => {
@@ -778,7 +781,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
 
     {currentStage && <Section className={styles.runtimeStrip}>
       <div><Clock3 size={18} /><span>正在运行</span><strong>{currentStage.name}</strong><RuntimeClock elapsed={currentStage.activeElapsedSeconds} runningSince={currentStage.runningSince} limit={currentStage.timeLimitSeconds} /></div>
-      <div><Layers3 size={18} /><span>{currentStage.Groups.map(group => group.name + ' · ' + group.format).join(' / ')}</span></div>
     </Section>}
 
     {data.manager && <Section title="阶段控制" description="这里控制当前运行状态；下方分组标签统一控制题目和排名的查看范围。" actions={<div className={styles.actions}>{currentStage && <Button variant="outline" icon={<Focus size={16} />} onClick={() => openFocus(selected?.id)}>聚焦题目</Button>}<Button icon={<Plus size={16} />} loading={busy === 'stage-load'} onClick={() => void openStageEditor()}>添加阶段</Button></div>}>
@@ -794,8 +796,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     {!data.manager && !visibleStages.length ? <Section title="等待老师开始阶段" description="老师开始阶段后，这里会显示你的分组、题目和提交入口。无需重复加入训练。">{null}</Section> : <>
     <Section>
       <div className={classroomStyles.scopeBar}>
-        <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'} / {displayedGroup?.format || '暂无赛制'}</strong>
-        {displayedStage && <span>{stageStatusText[displayedStage.lifecycle]}{historicalReadOnly ? ' · 历史内容只读' : ''}</span>}
+        <strong>正在查看：{displayedStage?.name || '暂无阶段'} / {displayedGroup?.name || '暂无分组'}</strong>
+        {displayedGroup?.format && <span>{displayedGroup.format}{historicalReadOnly ? ' · 只读' : ''}</span>}
       </div>
       {visibleStages.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="训练阶段">
         {visibleStages.map(stage => <Button
@@ -805,6 +807,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           size="sm"
           role="tab"
           aria-selected={stage.id === displayedStage?.id}
+          title={stageStatusText[stage.lifecycle]}
           onClick={() => {
             const nextGroupId = stage.Groups[0]?.id || ''
             const nextProblemId = stageProblems(stage, nextGroupId)[0]?.id || ''
@@ -818,7 +821,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             setSubmissionDetailId(null)
             navigateActivity({ stage: stage.id, group: nextGroupId, problem: nextProblemId })
           }}
-        >{stage.name} · {stageStatusText[stage.lifecycle]}</Button>)}
+        >{stage.name}</Button>)}
       </div>}
       {displayedStage && displayedStage.Groups.length > 1 && <div className={classroomStyles.scopeTabs} role="tablist" aria-label="查看分组">
         {displayedStage.Groups.map(group => <Button
@@ -828,6 +831,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
           size="sm"
           role="tab"
           aria-selected={group.id === displayedGroup?.id}
+          title={group.format}
           onClick={() => {
             const nextProblemId = stageProblems(displayedStage, group.id)[0]?.id || ''
             viewGroupIdRef.current = group.id
@@ -838,7 +842,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             setSubmissionDetailId(null)
             navigateActivity({ stage: displayedStage.id, group: group.id, problem: nextProblemId })
           }}
-        >{group.name} · {group.format}</Button>)}
+        >{group.name}</Button>)}
       </div>}
     </Section>
 
@@ -866,8 +870,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         key={`${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
-        problemIds={Object.fromEntries(data.session.Problems.map(problem => [problem.id, Number(problem.problemId)]))}
-        difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
         groupId={displayedGroup.id}
         manager={data.manager}
         contentRevision={data.session.statusRevision}
@@ -900,11 +902,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             disabled={!canEditDraft}
             onClick={() => setSubmitOpen(true)}
           >提交代码</Button>}
-          <Button variant="outline" onClick={() => {
-            setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, scopeKey: submissionScopeKey, key: Date.now() })
-            setClassroomTab('submissions')
-            navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
-          }}>查看提交记录</Button>
           {data.manager && viewingCurrentStage && <Button
             variant="outline"
             icon={<Focus size={16} />}
@@ -950,9 +947,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         currentUserId={data.participant?.userId}
         onSearch={value => {
           setRankingKeyword(value)
-          setRankingPage(1)
         }}
         onPageChange={setRankingPage}
+        query={rankingKeyword}
         onOpenCell={(entry, problem) => {
           setRankingSubmissionContext({
             scopeKey: submissionScopeKey,
@@ -1079,6 +1076,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       onClose={() => setSubmitOpen(false)}
       title={`提交 · ${selected.alias || selected.Problem.title}`}
       description="代码只会提交到当前训练题目；提交成功后会自动打开评测详情。"
+      submissionHint="提交后会自动打开评测详情；训练草稿会保留在本机和训练草稿中。"
+      submitLabel="提交评测"
       language={language}
       languageOptions={[{ value: 'cpp17', label: 'C++ 17' }, { value: 'python3', label: 'Python 3' }]}
       onLanguageChange={(value: string) => changeLanguage(value)}
@@ -1116,6 +1115,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         initialProblemId={activeRankingSubmission.problemId}
         initialUserId={activeRankingSubmission.userId}
         initialHistoryScope="through-stage"
+        lockContext
         onOpen={id => {
           setRankingSubmissionContext(null)
           setSubmissionDetailId(id)

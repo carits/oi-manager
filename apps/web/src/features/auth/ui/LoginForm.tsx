@@ -34,28 +34,29 @@ export function LoginForm({ nextPath, organizationEntry }: { nextPath?: string; 
   const [redeeming, setRedeeming] = useState(false)
   const hasOrganizationLogo = Boolean(organizationEntry?.logoUrl && !logoFailed)
   const organizationLabel = getOrganizationTerms(organizationEntry?.organizationType).organization
+  const organizationId = organizationEntry?.organizationId
 
   useEffect(() => {
     if (!isAuthenticated || !user) return
-    if (!organizationEntry) {
+    if (!organizationId) {
       const isGlobalAdmin = isGlobalAdministrator(user.accountRole)
       router.replace(nextPath || (isGlobalAdmin ? getRoleHome(user.accountRole, 'organization') : '/identity'))
       return
     }
     let cancelled = false
-    void loadCurrentAccount(organizationEntry.organizationId, { suppressOrganizationUnavailableEvent: true })
+    void loadCurrentAccount(organizationId, { suppressOrganizationUnavailableEvent: true })
       .then(account => {
         if (cancelled) return
-        if (account.organizationId !== organizationEntry.organizationId || !account.organizationRole) {
+        if (account.organizationId !== organizationId || !account.organizationRole) {
           setError('当前账号不是该' + organizationLabel + '的有效成员')
           return
         }
-        router.replace(`/org/${organizationEntry.organizationId}/overview`)
+        router.replace(`/org/${organizationId}/overview`)
       })
       .catch(() => { if (!cancelled) setError('当前账号尚不能进入该' + organizationLabel + '，请检查成员身份或处理邀请') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [isAuthenticated, nextPath, organizationEntry?.organizationId, router, user?.userId])
+  }, [isAuthenticated, nextPath, organizationId, organizationLabel, router, user])
 
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault()

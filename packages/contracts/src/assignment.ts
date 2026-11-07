@@ -9,6 +9,7 @@ export function isAssignmentRequirementSatisfied(status: string | null | undefin
 export const AssignmentProblemContractSchema = z.looseObject({
   id: z.coerce.number().int().positive(),
   orderIndex: z.number(),
+  alias: z.string().nullable().optional(),
   category: z.string(),
   maxScore: z.number(),
   targetScore: z.number(),
@@ -78,6 +79,15 @@ export const AssignmentProgressQuerySchema = PaginationQuerySchema.extend({
   state: z.string().max(300).optional(),
 })
 
+export const AssignmentEditorBodySchema = z.looseObject({
+  expectedRevision: z.coerce.number().int().nonnegative(),
+  basic: z.looseObject({}).optional(),
+  schedule: z.looseObject({}).optional(),
+  rules: z.looseObject({}).optional(),
+  roster: z.looseObject({ userIds: z.array(z.coerce.number().int().positive()).max(5000) }).optional(),
+  problems: z.array(z.looseObject({ problemId: z.coerce.number().int().positive() })).max(100).optional(),
+})
+
 export const ManualCompletionBodySchema = z.object({
   completed: z.boolean(),
   reason: z.string().trim().min(1).max(1000),
@@ -91,29 +101,32 @@ export const AssignmentValidationDataSchema = z.object({
 
 export const AssignmentDateTimeInputSchema = z.iso.datetime({ offset: true })
 
-export const CreateAssignmentBodySchema = z.object({
+const PracticeAssignmentGoalSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('AC') }),
+  z.object({ type: z.literal('SCORE'), value: z.number().int().positive().max(1000) }),
+])
+
+const PracticeAssignmentProblemSchema = z.object({
+  problemId: z.coerce.number().int().positive(),
+  required: z.boolean().default(true),
+  alias: z.string().trim().max(50).nullable().optional(),
+  goal: PracticeAssignmentGoalSchema.default({ type: 'AC' }),
+})
+
+export const PracticeAssignmentCreateBodySchema = z.object({
+  workflowVersion: z.literal('PRACTICE_V1'),
+  intent: z.literal('publish').default('publish'),
+  requestKey: z.uuid().optional(),
   organizationId: z.string().min(1).optional(),
+  teamId: z.coerce.number().int().positive().nullable().optional(),
   title: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).optional().default(''),
-  learningObjectives: z.string().max(10_000).optional(),
-  rosterMode: z.enum(['SNAPSHOT', 'DYNAMIC']).optional(),
-  gradingPolicy: z.enum(['BEST_BEFORE_DUE', 'BEST', 'LATEST', 'FIRST_TARGET_MET', 'MANUAL']).optional(),
-  publishAt: AssignmentDateTimeInputSchema.nullable().optional(),
-  openAt: AssignmentDateTimeInputSchema,
-  dueAt: AssignmentDateTimeInputSchema,
-  closeAt: AssignmentDateTimeInputSchema,
-  correctionDueAt: AssignmentDateTimeInputSchema.nullable().optional(),
-  latePolicy: z.enum(['DISALLOW', 'ALLOW_MARK_LATE', 'ALLOW_NO_PENALTY', 'ALLOW_WITH_PENALTY']).default('DISALLOW'),
-  latePenaltyPercent: z.number().int().min(0).max(100).nullable().optional(),
-  correctionPolicy: z.enum(['NONE', 'BELOW_TARGET', 'NON_AC', 'TEACHER_ASSIGNED', 'ALL_INCOMPLETE']).optional(),
-  solutionReleasePolicy: z.enum(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE']).optional(),
-  baseScoreMax: z.number().int().min(1).max(1000).optional(),
-  optionalScoringPolicy: z.enum(['NONE', 'BONUS', 'BEST_N']).optional(),
-  optionalBestCount: z.number().int().min(1).max(1000).nullable().optional(),
-  optionalBonusMax: z.number().int().min(1).max(1000).optional(),
-  challengeScoringPolicy: z.enum(['NONE', 'EXTRA_CREDIT']).optional(),
-  challengeBonusMax: z.number().int().min(1).max(1000).optional(),
+  deadlineAt: DateTimeWireSchema.nullable().optional(),
+  recipientMembershipIds: z.array(z.coerce.number().int().positive()).min(1).max(5000),
+  problems: z.array(PracticeAssignmentProblemSchema).min(1).max(100),
 })
+
+export const CreateAssignmentBodySchema = PracticeAssignmentCreateBodySchema
 export type CreateAssignmentBody = z.infer<typeof CreateAssignmentBodySchema>
 
 const AssignmentRemediationSelectionSchema = z.object({
@@ -127,15 +140,7 @@ export const AssignmentBatchCorrectionBodySchema = AssignmentRemediationSelectio
   reason: z.string().trim().min(1).max(2000),
   dueAt: z.iso.datetime().nullable().optional(),
 }).strict()
-export const AssignmentConsolidationBodySchema = AssignmentRemediationSelectionSchema.extend({
-  title: z.string().trim().min(1).max(200),
-  openAt: z.iso.datetime(),
-  dueAt: z.iso.datetime(),
-  closeAt: z.iso.datetime(),
-}).strict()
 export type AssignmentBatchCorrectionBody = z.infer<typeof AssignmentBatchCorrectionBodySchema>
-export type AssignmentConsolidationBody = z.infer<typeof AssignmentConsolidationBodySchema>
-
 export const AssignmentSubmissionActivitySchema = z.object({
   pending: z.number().int().nonnegative(),
   awaitingProjection: z.number().int().nonnegative(),
@@ -189,6 +194,11 @@ export const AssignmentLanguagesSchema = z.object({
 }).refine(value => value.defaultLanguage === null ? value.languages.length === 0 : value.languages.includes(value.defaultLanguage), '默认语言必须可用')
 
 export const AssignmentContracts = {
+  editor: defineApiEndpoint({
+    key: 'assignment.editor', method: 'PATCH', scope: 'organization',
+    body: AssignmentEditorBodySchema,
+    data: z.looseObject({ id: z.coerce.number().int().positive() }),
+  }),
   languages: defineApiEndpoint({
     key: 'assignment.languages', method: 'GET', scope: 'organization', data: AssignmentLanguagesSchema,
   }),
@@ -204,11 +214,6 @@ export const AssignmentContracts = {
     key: 'assignment.batch-correction', method: 'POST', scope: 'organization',
     body: AssignmentBatchCorrectionBodySchema,
     data: z.object({ items: z.array(z.object({ recipientId: z.number().int().positive(), status: z.enum(['created', 'already_exists']) })) }),
-  }),
-  consolidation: defineApiEndpoint({
-    key: 'assignment.consolidation', method: 'POST', scope: 'organization',
-    body: AssignmentConsolidationBodySchema,
-    data: z.object({ assignmentId: z.number().int().positive(), status: z.literal('DRAFT'), recipientCount: z.number().int().positive() }),
   }),
   create: defineApiEndpoint({
     key: 'assignment.create',

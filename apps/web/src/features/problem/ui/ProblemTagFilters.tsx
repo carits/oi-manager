@@ -20,6 +20,7 @@ export function ProblemTagFilters({ query, onChange }: { query: string; onChange
   const [error, setError] = useState(false)
   const [search, setSearch] = useState('')
   const generation = useRef(0)
+  const invalidateGeneration = useCallback(() => { generation.current++ }, [])
   const params = new URLSearchParams(query)
   const hasLearningContext = Boolean(params.get('tagProblemListId') || params.get('tagTrainingRoundId'))
   const selectedCount = tagFilterKeys.reduce((sum, key) => sum + (params.get(key)?.split(',').filter(Boolean).length || 0), 0)
@@ -38,9 +39,9 @@ export function ProblemTagFilters({ query, onChange }: { query: string; onChange
       }
       setTags(all.filter(tag => tag.status === 'ACTIVE'))
     } catch { if (request === generation.current) setError(true) }
-  }, [sessionKey])
-  useEffect(() => { setTags(null); return () => { generation.current++ } }, [sessionKey])
-  useEffect(() => { if (open) void load(); return () => { generation.current++ } }, [open, load])
+  }, [])
+  useEffect(() => { setTags(null); return invalidateGeneration }, [sessionKey, invalidateGeneration])
+  useEffect(() => { if (open) void load(); return invalidateGeneration }, [open, load, invalidateGeneration])
   const toggle = (dimension: string, id: number) => {
     const key = 'tag' + dimension
     const ids = new Set((params.get(key) || '').split(',').filter(Boolean))

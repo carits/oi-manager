@@ -18,7 +18,7 @@ function scoreClass(score: number, max: number) {
 }
 
 function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
-  if (!problem.hasSubmitted) return null
+  if (!problem.hasSubmitted) return <span className={styles.problemStatusEmpty}>未提交</span>
   if (contest.format === 'oi') {
     if (contest.runtimeStatus !== 'finished' && !contest.isAdmin) {
       return <span className={[styles.problemStatus, styles.problemStatusSubmitted].join(' ')}>Submitted</span>
@@ -66,9 +66,9 @@ export function ContestProblemList({
     const source = contestProblemSource(problem, basePath, canViewCanonicalProblems)
     if (!source) return null
     if (source.href) {
-      return <a className={styles.problemSourceLink} href={source.href} target="_blank" rel="noopener noreferrer">{source.value}</a>
+      return <a href={source.href} target="_blank" rel="noopener noreferrer">{source.value}</a>
     }
-    return <span className={styles.problemSource}>{source.value}</span>
+    return <span>{source.value}</span>
   }
 
   return <ActivityProblemList
@@ -80,6 +80,9 @@ export function ContestProblemList({
       source: renderSource(problem),
     }))}
     sourceVisible={sourceVisible}
+    heading="题目清单"
+    subtitle="按比赛顺序排列"
+    emptyText={contest.type === 'homework' ? '暂无作业题目' : '暂无比赛题目'}
     onSelect={id => onSelectProblem(String(id))}
   />
 }

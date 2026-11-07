@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Search, UserPlus } from 'lucide-react'
 import { FormDialog } from '@/components/ui/Dialogs'
@@ -56,16 +56,7 @@ export function TeamInviteModal({ isOpen, onClose, teamId, onSuccess }: TeamInvi
   const [inviting, setInviting] = useState(false)
   const [loadingMembers, setLoadingMembers] = useState(false)
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchAvailableMembers()
-      setSelectedMembers([])
-      setUsernameInput('')
-      setSearchKeyword('')
-    }
-  }, [isOpen])
-
-  const fetchAvailableMembers = async (keyword?: string) => {
+  const fetchAvailableMembers = useCallback(async (keyword?: string) => {
     try {
       setLoadingMembers(true)
       const result = await listAvailableTeamMembers(teamId, keyword)
@@ -79,7 +70,16 @@ export function TeamInviteModal({ isOpen, onClose, teamId, onSuccess }: TeamInvi
     } finally {
       setLoadingMembers(false)
     }
-  }
+  }, [teamId])
+
+  useEffect(() => {
+    if (isOpen) {
+      void fetchAvailableMembers()
+      setSelectedMembers([])
+      setUsernameInput('')
+      setSearchKeyword('')
+    }
+  }, [isOpen, fetchAvailableMembers])
 
   const toggleMember = (member: AvailableMember, checked: boolean) => {
     if (checked) {

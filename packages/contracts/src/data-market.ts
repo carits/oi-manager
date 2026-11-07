@@ -18,7 +18,7 @@ export const DataProductSchema = z.object({
   grade: z.string(), updatePolicy: DataProductUpdatePolicySchema, status: z.string(), publishedAt: DateTimeWireSchema,
   Problem: z.object({ id: ResourceIdTextSchema.optional(), problemId: z.string(), title: z.string() }).passthrough(),
   QualitySnapshot: QualityCertificateSchema,
-  Prices: z.array(z.object({ id: ResourceIdTextSchema, licenseType: DataLicenseSchema, amountCarits: z.string(), pricingVersion: z.number().int().optional() }).passthrough()),
+  Prices: z.array(z.object({ id: ResourceIdTextSchema, licenseType: DataLicenseSchema, amountCarits: z.string(), pricingVersion: z.number().int().optional(), difficultyLevel: z.string().nullable().optional(), difficultyRevision: z.number().int().nullable().optional() }).passthrough()),
 }).passthrough()
 export type DataProduct = z.infer<typeof DataProductSchema>
 

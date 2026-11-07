@@ -439,12 +439,12 @@
 }
 
 .progressMatrix td[data-state='PARTIAL'] {
-  background: var(--bg-card)8e6;
+  background: var(--warning-light);
   color: var(--warning-text);
 }
 
 .progressMatrix td[data-state='FAILED'] {
-  background: var(--bg-card)1f0;
+  background: var(--error-light);
   color: var(--error-text);
 }
 

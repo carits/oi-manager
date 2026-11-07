@@ -109,6 +109,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     else if (focus === 'candidates' && managementSection === 'contributions') setTab('pool')
   }, [focus, managementSection])
   const loadRequestRef = useRef(0)
+  const invalidateLoadRequest = useCallback(() => { loadRequestRef.current++ }, [])
   const [loadError, setLoadError] = useState('')
   const [qualityVisited, setQualityVisited] = useState(false)
   const [formalVisited, setFormalVisited] = useState(false)
@@ -246,7 +247,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (loadRequestRef.current === requestId) setLoadError('当前内容加载失败，请重试')
     }
   }, [judgeMode, problemId, active, tab, contributorMode])
-  useEffect(() => { void load(); return () => { loadRequestRef.current++ } }, [load])
+  useEffect(() => { void load(); return invalidateLoadRequest }, [load, invalidateLoadRequest])
   useEffect(() => { if (focus === 'generate') setTab('generate'); else if (focus === 'candidates') setTab('pool'); else if (focus === 'promotion') setTab('slots'); else if (focus === 'checks') setTab('quality') }, [focus])
 
   const versions = (programKind: string) => programs.filter(item => item.kind === programKind).flatMap(item => item.versions.filter(version => item.currentVersionId === version.id && version.lifecycleStatus === 'active').map(version => ({ ...version, programName: item.name })))

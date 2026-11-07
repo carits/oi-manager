@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { useAuth } from '@/features/auth'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 import unifiedStyles from './TeachersTab.unified.module.css'
@@ -14,6 +14,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useToast } from '@/components/ui/Toast'
 import { useModal } from '@/hooks/form/useModal'
 import { useForm } from '@/hooks/form/useForm'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import {
   archiveOrganizationTeacher,
   createOrganizationTeacher,
@@ -62,20 +63,29 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const toast = useToast()
   const { user } = useAuth()
   const terms = getOrganizationTerms(organizationType || user?.organizationType)
+  const { searchParams, updateQuery } = useUrlQuery()
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [loading, setLoading] = useState(true)
   const [total, setTotal] = useState(0)
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: 20
-  })
+  const pageParam = Number(searchParams.get('teachersPage') || 1)
+  const pageSizeParam = Number(searchParams.get('teachersPageSize') || 20)
+  const pagination = {
+    page: Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1,
+    pageSize: [10, 20, 50, 100].includes(pageSizeParam) ? pageSizeParam : 20,
+  }
   const addModal = useModal<Teacher>()
   const transferModal = useModal()
   const [selectedNewPrincipal, setSelectedNewPrincipal] = useState('')
   const [transferring, setTransferring] = useState(false)
   const [pendingTransfers, setPendingTransfers] = useState<Array<{ id: number; oldPrincipalName: string | null; newPrincipalName: string; createdAt: string }>>([])
   const [pendingTransferAction, setPendingTransferAction] = useState<number | null>(null)
-  const [filters, setFilters] = useState({ q: '', role: '', status: '' })
+  const filters = {
+    q: searchParams.get('teachersQ') || '',
+    role: searchParams.get('teachersRole') || '',
+    status: searchParams.get('teachersStatus') || '',
+  }
+  const { page, pageSize } = pagination
+  const { q, role, status } = filters
 
   // ConfirmModal 状态
   const [confirmState, setConfirmState] = useState<{
@@ -86,9 +96,23 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     danger?: boolean
   }>({ isOpen: false, title: '', message: '', onConfirm: () => {} })
 
+  const fetchTeachers = useCallback(async () => {
+    setLoading(true)
+    try {
+      if (!organizationId) throw new Error('当前组织上下文无效')
+      const result = await getOrganizationTeacherOptions(organizationId, { page, pageSize, q, role, status })
+      setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
+      setTotal(result.total)
+    } catch (error) {
+      console.error('Failed to fetch teachers:', error)
+    } finally {
+      setLoading(false)
+    }
+  }, [organizationId, page, pageSize, q, role, status])
+
   useEffect(() => {
-    fetchTeachers()
-  }, [organizationId, pagination.page, pagination.pageSize, filters])
+    void fetchTeachers()
+  }, [fetchTeachers])
 
   useEffect(() => {
     if (!organizationId || !user?.organizationMembershipId) return
@@ -98,20 +122,6 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
       .catch(() => { if (active) setPendingTransfers([]) })
     return () => { active = false }
   }, [organizationId, user?.organizationMembershipId])
-
-  const fetchTeachers = async () => {
-    setLoading(true)
-    try {
-      if (!organizationId) throw new Error('当前组织上下文无效')
-      const result = await getOrganizationTeacherOptions(organizationId, { ...pagination, ...filters })
-      setTeachers(result.data.map(item => ({ ...item, id: String(item.id), membershipId: String(item.membershipId) })))
-      setTotal(result.total)
-    } catch (error) {
-      console.error('Failed to fetch teachers:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleDelete = async (id: string) => {
     setConfirmState({
@@ -223,16 +233,16 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
   const totalPages = Math.ceil(total / pagination.pageSize)
 
   const handlePageChange = (page: number) => {
-    setPagination(prev => ({ ...prev, page }))
+    updateQuery({ teachersPage: page > 1 ? String(page) : null })
   }
 
   const handlePageSizeChange = (pageSize: number) => {
-    setPagination(prev => ({ ...prev, page: 1, pageSize }))
+    updateQuery({ teachersPage: null, teachersPageSize: pageSize === 20 ? null : String(pageSize) })
   }
 
   const updateFilter = (key: keyof typeof filters, value: string) => {
-    setFilters(current => ({ ...current, [key]: value }))
-    setPagination(current => ({ ...current, page: 1 }))
+    const queryKey = key === 'q' ? 'teachersQ' : key === 'role' ? 'teachersRole' : 'teachersStatus'
+    updateQuery({ [queryKey]: value || null, teachersPage: null })
   }
 
   return (

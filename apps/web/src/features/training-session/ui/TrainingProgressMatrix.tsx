@@ -39,7 +39,8 @@ function cellPresentation(format: Ranking['format'], cell: Cell): ActivityRankCe
   return {
     problemId: cell.sessionProblemId,
     primary,
-    tertiary: cell.latestStatus && cell.latestStatus !== 'FINALIZED' ? '最新：评测中' : null,
+    // 评测中的主状态已经直接显示“评测中”；不要再重复渲染一条次级状态。
+    tertiary: null,
     tone: cell.state === 'NO_SUBMISSION'
       ? 'empty'
       : cell.state === 'JUDGING'
@@ -62,6 +63,7 @@ export function TrainingProgressMatrix({
   onSelectProblem,
   onSearch,
   onPageChange,
+  query,
 }: {
   sessionId: string
   ranking: Ranking
@@ -71,10 +73,11 @@ export function TrainingProgressMatrix({
   onSelectProblem: (problem: Problem) => void
   onSearch: (keyword: string) => void
   onPageChange: (page: number) => void
+  query?: string
 }) {
+  const searchQuery = query || ''
   const [selectedStudentId, setSelectedStudentId] = useState<string | number>('')
   const [selectedProblemId, setSelectedProblemId] = useState<string | number>('')
-  const [query, setQuery] = useState('')
   const [nonSubmitters, setNonSubmitters] = useState<Awaited<ReturnType<typeof getTrainingProblemNonSubmitters>>>()
   const [nonSubmitterError, setNonSubmitterError] = useState('')
   const [nonSubmitterPage, setNonSubmitterPage] = useState(1)
@@ -129,25 +132,21 @@ export function TrainingProgressMatrix({
   const selectedStudent = entryById.get(String(selectedStudentId))
   const selectedProblem = problemById.get(String(selectedProblemId))
 
-  const currentRank = currentUserId === undefined
-    ? 0
-    : ranking.entries.find(entry => String(entry.user.id) === String(currentUserId))?.rank || 0
-
   return <>
     <ActivityRankPanel
       participantCount={ranking.total}
       problemCount={ranking.problems.length}
-      currentRank={currentRank}
+      title="训练进度"
+      showSummary={false}
       toolbar={<>
       <Input
-        value={query}
+        value={searchQuery}
         onChange={event => {
           const value = event.target.value
-          setQuery(value)
           onSearch(value)
         }}
         placeholder="搜索姓名或用户名"
-        aria-label="搜索参赛者"
+        aria-label="搜索学生"
       />
       <span>{ranking.matchedCount} 人 · 第 {ranking.page} / {Math.max(1, ranking.pageCount)} 页</span>
       <Button variant="secondary" disabled={ranking.page <= 1} onClick={() => onPageChange(ranking.page - 1)}>上一页</Button>
@@ -155,10 +154,11 @@ export function TrainingProgressMatrix({
       </>}
     >
       <ActivityRankTable
-      caption={`${ranking.groupName}逐人逐题排名与进度`}
+      caption={`${ranking.groupName}逐人逐题训练进度`}
       summaryHeaders={ranking.format === 'ACM' ? ['通过', '罚时'] : ['总分', '满分题']}
       problems={rankProblems}
       rows={rows}
+      participantLabel="学生"
       canOpenUser={manager}
       onOpenUser={row => setSelectedStudentId(row.id)}
       onOpenProblem={problem => {
@@ -199,7 +199,7 @@ export function TrainingProgressMatrix({
       isOpen={Boolean(selectedProblem)}
       onClose={() => setSelectedProblemId('')}
       title={selectedProblem ? selectedProblem.alias || selectedProblem.title : '题目统计'}
-      description={selectedProblem ? `本阶段已提交 ${selectedProblem.stageSubmittedCount} / ${ranking.total} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人 · 当前计分满分 ${selectedProblem.currentFullCount} 人` : undefined}
+      description={selectedProblem ? `本阶段提交 ${selectedProblem.stageSubmittedCount} / ${ranking.total} 人 · 未提交 ${selectedProblem.stageNotSubmittedCount} 人` : undefined}
       size="lg"
       footer={selectedProblem ? <Button onClick={() => {
         const problem = selectedProblem
