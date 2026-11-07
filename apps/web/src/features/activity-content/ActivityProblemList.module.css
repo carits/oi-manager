@@ -91,7 +91,7 @@
 .sourceHeading,
 .titleHeading { text-align: left; }
 .sequenceHeading { text-align: center; }
-.resultHeading { padding-left: 18px; text-align: right; }
+.resultHeading { padding-left: 18px; text-align: left; }
 
 .row {
   min-height: 82px;
@@ -157,12 +157,12 @@
 .result {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   gap: 4px;
   color: var(--text-secondary);
   font-size: var(--text-xs);
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
 }
 .result strong { min-width: 0; max-width: 100%; overflow: hidden; color: var(--text-primary); font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
@@ -211,7 +211,7 @@
   .withoutStatus .sequence { padding-left: 0; }
   .title { font-size: var(--text-sm); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .sourceCell { font-size: 11px; }
-  .result { align-items: flex-end; }
+  .result { align-items: flex-start; }
   .result strong { font-size: var(--text-xs); }
 }
 
@@ -245,5 +245,5 @@
 .skeletonRow .titleCell { display: grid; gap: 7px; }
 .skeletonRow .titleCell .skeletonBlock:first-child { width: min(72%, 280px); }
 .skeletonRow .titleCell .skeletonBlock:last-child { width: min(42%, 160px); height: 9px; }
-.skeletonRow .result .skeletonBlock { width: 82%; margin-left: auto; }
+.skeletonRow .result .skeletonBlock { width: 82%; margin-left: 0; }
 @keyframes activity-skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }
