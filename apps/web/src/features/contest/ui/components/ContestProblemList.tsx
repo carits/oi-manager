@@ -1,5 +1,5 @@
 import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore } from '@/features/activity-content'
-import type { ContestInfo, ProblemListEntry } from '../../model/types'
+import { isContestFinished, type ContestInfo, type ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
 
 function activeResult(problem: ProblemListEntry) {
@@ -11,7 +11,7 @@ function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
   const result = activeResult(problem)
   if (contest.format !== 'icpc') {
     if (result === 'judging' || result === 'queuing') return <ActivityProblemStatus verdict="JUDGING" />
-    if (contest.runtimeStatus !== 'finished' && !contest.isAdmin) return <ActivityProblemStatus verdict="SUBMITTED" />
+    if (!isContestFinished(contest) && !contest.isAdmin) return <ActivityProblemStatus verdict="SUBMITTED" />
     return null
   }
   return <ActivityProblemStatus verdict={problem.hasAccepted ? 'AC' : result || 'SUBMITTED'} />
@@ -38,7 +38,7 @@ function renderScore(problem: ProblemListEntry, contest: ContestInfo) {
   if (!problem.hasSubmitted) return null
   const result = activeResult(problem)
   if (result === 'judging' || result === 'queuing') return null
-  if (contest.runtimeStatus !== 'finished' && !contest.isAdmin) return null
+  if (!isContestFinished(contest) && !contest.isAdmin) return null
   return <span>{formatActivityScore(problem.bestScore, problem.points ?? 100)}</span>
 }
 

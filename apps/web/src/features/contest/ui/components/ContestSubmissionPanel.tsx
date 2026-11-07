@@ -10,7 +10,7 @@ import {
   type ActivitySubmissionRow,
 } from '@/features/activity-content'
 import { JUDGE_RESULT_OPTIONS, LANGUAGE_OPTIONS, getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
-import type { ContestInfo, ContestProblem, SubmissionRow } from '../../model/types'
+import { isContestFinished, type ContestInfo, type ContestProblem, type SubmissionRow } from '../../model/types'
 import styles from '../ContestWorkspace.module.css'
 
 interface ContestSubmissionPanelProps {
@@ -68,8 +68,8 @@ export function ContestSubmissionPanel(props: ContestSubmissionPanelProps) {
     error,
     onRetry,
   } = props
-  const hideOiResults = contest.format === 'oi' && !contest.isAdmin && contest.runtimeStatus !== 'finished'
-  const hideProblemSource = !contest.isAdmin && !contest.problemIdVisible && contest.runtimeStatus !== 'finished'
+  const hideOiResults = contest.format === 'oi' && !contest.isAdmin && !isContestFinished(contest)
+  const hideProblemSource = !contest.isAdmin && !contest.problemIdVisible && !isContestFinished(contest)
   const scoreBased = contest.format === 'oi' || contest.format === 'ioi'
   const pageCount = Math.ceil(submissionsTotal / 50)
   const change = (setter: (value: string) => void, value: string) => {

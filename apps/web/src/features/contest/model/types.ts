@@ -33,6 +33,10 @@ export interface ContestInfo {
   } | null
 }
 
+export function isContestFinished(contest: Pick<ContestInfo, 'status' | 'runtimeStatus'>) {
+  return contest.status === 'finished' || contest.runtimeStatus === 'finished'
+}
+
 export interface ContestProblem {
   id: string
   problemSourceHidden?: boolean
