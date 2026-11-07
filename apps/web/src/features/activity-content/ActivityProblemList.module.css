@@ -46,7 +46,16 @@
   font-weight: 700;
   letter-spacing: .02em;
 }
-.tableHeader > span:last-child { text-align: right; }
+.tableHeader.withResult > span:last-child {
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+  text-align: right;
+}
+.tableHeader.withStatus > span:nth-child(2),
+.row.withStatus > .sequence,
+.tableHeader.withoutStatus > span:first-child,
+.row.withoutStatus > .sequence { text-align: center; }
+
 
 .row {
   min-height: 70px;
