@@ -271,7 +271,7 @@ function testGraphResourceId(value: unknown): number | null {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : null
 }
 
-export async function registerOfficialTestcases(problemId: number, pairs: Array<{ inputFileId: number; outputFileId: number }>) {
+export async function registerOfficialTestcases(problemId: number, pairs: Array<{ inputFileId: number; outputFileId: number }>, source: 'official' | 'sample' = 'official') {
   const normalized: Array<{ inputFileId: number; outputFileId: number }> = []
   for (const pair of pairs) {
     const inputFileId = testGraphResourceId(pair?.inputFileId)
@@ -303,10 +303,10 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
       const output = byId.get(pair.outputFileId)!
       const item = await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
-        update: { enabled: true },
+        update: { enabled: true, source },
         create: {
           problemId, inputFileId: input.id, outputFileId: output.id,
-          source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++,
+          source, inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++,
         },
       })
       result.push(item)
@@ -336,6 +336,7 @@ export async function projectTestGraph(problemId: number, baseConfigText?: strin
       cases: group.cases.map(testCase => ({
         input: testCase.input,
         output: testCase.output,
+        source: testCase.source,
         ...(testCase.score === null ? {} : { score: testCase.score }),
         ...(testCase.time ? { time: testCase.time } : {}),
         ...(testCase.memory ? { memory: testCase.memory } : {}),

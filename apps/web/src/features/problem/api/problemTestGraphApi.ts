@@ -41,10 +41,11 @@ export const saveProblemTestGraph = (
 export const registerProblemTestGraphTestcases = (
   problemId: string,
   pairs: ProblemTestGraphPairInput[],
+  source: 'official' | 'sample' = 'official',
 ) => apiClient.mutateContract(
   ProblemContracts.registerTestGraphTestcases,
   `${problemPath(problemId)}/test-graph/testcases`,
-  { pairs },
+  { pairs, source },
 )
 
 export const setProblemTestGraphTestcaseProtection = (

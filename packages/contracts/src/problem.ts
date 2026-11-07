@@ -780,6 +780,7 @@ export const ProblemTestGraphPairInputSchema = z.object({
 
 export const ProblemTestGraphRegisterInputSchema = z.object({
   pairs: z.array(ProblemTestGraphPairInputSchema).min(1),
+  source: z.enum(['official', 'sample']).default('official'),
 });
 
 export const ProblemTestcaseProtectionInputSchema = z.object({

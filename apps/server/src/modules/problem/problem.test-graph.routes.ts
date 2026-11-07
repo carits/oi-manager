@@ -57,7 +57,7 @@ problemTestGraphRouter.post('/:id/test-graph/testcases', authenticate, asyncHand
     if (sendContractError(error, res)) return
     throw error
   }
-  const result = await registerProblemTestcases(problem.id, body.pairs)
+  const result = await registerProblemTestcases(problem.id, body.pairs, body.source)
   if (!result.ok) {
     return res.status(422).json({
       success: false, code: result.code, message: result.issues.join('；'), data: result,
