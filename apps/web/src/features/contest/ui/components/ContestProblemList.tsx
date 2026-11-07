@@ -70,7 +70,7 @@ export function ContestProblemList({
     const source = contestProblemSource(problem, basePath, canViewCanonicalProblems)
     if (!source) return null
     return source.href
-      ? <a href={source.href} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>{source.value}</a>
+      ? <a href={source.href} target={source.external ? "_blank" : undefined} rel={source.external ? "noopener noreferrer" : undefined} onClick={event => event.stopPropagation()}>{source.value}</a>
       : <span>{source.value}</span>
   }
 

@@ -146,7 +146,7 @@
   white-space: nowrap;
 }
 .sourceCell > * { color: inherit; }
-.sourceCell a { color: var(--primary); text-decoration: none; }
+.sourceCell a { color: var(--primary); font-weight: 650; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .sourceCell a:hover { text-decoration: underline; }
 
 .titleCell { display: grid; gap: 4px; overflow: hidden; }
