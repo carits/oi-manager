@@ -46,7 +46,8 @@ export function ActivityProblemList({
 }) {
   const hasStatus = showStatus ?? problems.some(problem => problem.status != null)
   const hasResult = showResult ?? problems.some(problem => problem.score != null || problem.summary != null)
-  const columnsClass = [hasStatus ? styles.withStatus : styles.withoutStatus, hasResult ? styles.withResult : styles.withoutResult].join(' ')
+  const hasSource = sourceVisible && (loading || problems.some(problem => problem.source != null))
+  const columnsClass = [hasStatus ? styles.withStatus : styles.withoutStatus, hasSource ? styles.withSource : styles.withoutSource, hasResult ? styles.withResult : styles.withoutResult].join(' ')
 
   const activate = (id: string | number) => onSelect?.(id)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>, id: string | number) => {
@@ -61,6 +62,7 @@ export function ActivityProblemList({
         {hasStatus && <span>{statusHeading}</span>}
         <span>序号</span>
       </div>
+      {hasSource && <span>来源</span>}
       <span>题目</span>
       {hasResult && <span className={styles.resultHeading}>{resultHeading}</span>}
     </div>
@@ -70,6 +72,7 @@ export function ActivityProblemList({
           {hasStatus && <i className={styles.skeletonBlock} />}
           <i className={styles.skeletonBlock} />
         </span>
+        {hasSource && <span className={styles.sourceCell}><i className={styles.skeletonBlock} /></span>}
         <span className={styles.skeletonTitle}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
         {hasResult && <span className={styles.skeletonBlock} />}
       </div>)}
@@ -86,9 +89,11 @@ export function ActivityProblemList({
           {hasStatus && <div className={styles.status}>{problem.status || <span className={styles.muted}>—</span>}</div>}
           <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
         </div>
+        {hasSource && <div className={styles.sourceCell} onClick={stopSourceClick}>
+          {problem.source || <span className={styles.muted}>—</span>}
+        </div>}
         <div className={styles.titleCell}>
           <strong className={styles.title} title={problem.title}>{problem.title}</strong>
-          {sourceVisible && problem.source && <div className={styles.source} onClick={stopSourceClick}>{problem.source}</div>}
           {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
         </div>
         {hasResult && <div className={styles.result}>
