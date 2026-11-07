@@ -81,7 +81,7 @@ export function ActivityProblemList({
         {hasStatus && <div className={styles.status}>{problem.status || <span className={styles.muted}>—</span>}</div>}
         <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
         <div className={styles.titleCell}>
-          <strong className={styles.title}>{problem.title}</strong>
+          <strong className={styles.title} title={problem.title}>{problem.title}</strong>
           {sourceVisible && problem.source && <div className={styles.source} onClick={stopSourceClick}>{problem.source}</div>}
           {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
         </div>
