@@ -47,7 +47,11 @@ export function ActivityProblemList({
   const hasStatus = showStatus ?? problems.some(problem => problem.status != null)
   const hasResult = showResult ?? problems.some(problem => problem.score != null || problem.summary != null)
   const hasSource = sourceVisible && (loading || problems.some(problem => problem.source != null))
-  const columnsClass = [hasStatus ? styles.withStatus : styles.withoutStatus, hasSource ? styles.withSource : styles.withoutSource, hasResult ? styles.withResult : styles.withoutResult].join(' ')
+  const columnsClass = [
+    hasStatus ? styles.withStatus : styles.withoutStatus,
+    hasSource ? styles.withSource : styles.withoutSource,
+    hasResult ? styles.withResult : styles.withoutResult,
+  ].join(' ')
 
   const activate = (id: string | number) => onSelect?.(id)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>, id: string | number) => {
@@ -56,25 +60,29 @@ export function ActivityProblemList({
     activate(id)
   }
 
+  const statusCell = (problem: ActivityProblemListItem) => problem.status || <span className={styles.muted}>—</span>
+  const sourceCell = (problem: ActivityProblemListItem) => problem.source || <span className={styles.muted}>—</span>
+
   return <section className={styles.surface} aria-label={heading}>
     <div className={styles.tableHeader + ' ' + columnsClass} aria-hidden="true">
-      <div className={styles.leading + ' ' + (hasStatus ? styles.leadingWithStatus : styles.leadingOnlySequence)}>
-        {hasStatus && <span>{statusHeading}</span>}
-        <span>序号</span>
-      </div>
-      {hasSource && <span>来源</span>}
-      <span>题目</span>
+      {hasStatus && <span className={styles.statusHeading}>{statusHeading}</span>}
+      <span className={styles.sequenceHeading}>序号</span>
+      {hasSource && <span className={styles.sourceHeading}>来源</span>}
+      <span className={styles.titleHeading}>题目</span>
       {hasResult && <span className={styles.resultHeading}>{resultHeading}</span>}
     </div>
     <div className={styles.list} role="list">
-      {loading && Array.from({ length: 5 }, (_, index) => <div className={styles.row + ' ' + columnsClass + ' ' + styles.skeletonRow} role="listitem" key={'skeleton-' + index} aria-hidden="true">
-        <span className={styles.leading + ' ' + (hasStatus ? styles.leadingWithStatus : styles.leadingOnlySequence)}>
-          {hasStatus && <i className={styles.skeletonBlock} />}
-          <i className={styles.skeletonBlock} />
-        </span>
+      {loading && Array.from({ length: 5 }, (_, index) => <div
+        className={styles.row + ' ' + columnsClass + ' ' + styles.skeletonRow}
+        role="listitem"
+        key={'skeleton-' + index}
+        aria-hidden="true"
+      >
+        {hasStatus && <span className={styles.status}><i className={styles.skeletonBlock} /></span>}
+        <span className={styles.sequence}><i className={styles.skeletonBlock} /></span>
         {hasSource && <span className={styles.sourceCell}><i className={styles.skeletonBlock} /></span>}
-        <span className={styles.skeletonTitle}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
-        {hasResult && <span className={styles.skeletonBlock} />}
+        <span className={styles.titleCell}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
+        {hasResult && <span className={styles.result}><i className={styles.skeletonBlock} /></span>}
       </div>)}
       {!loading && problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong><span>{emptyText}</span></div>}
       {!loading && problems.map(problem => <div
@@ -85,13 +93,9 @@ export function ActivityProblemList({
         onClick={() => activate(problem.id)}
         onKeyDown={event => onKeyDown(event, problem.id)}
       >
-        <div className={styles.leading + ' ' + (hasStatus ? styles.leadingWithStatus : styles.leadingOnlySequence)}>
-          {hasStatus && <div className={styles.status}>{problem.status || <span className={styles.muted}>—</span>}</div>}
-          <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
-        </div>
-        {hasSource && <div className={styles.sourceCell} onClick={stopSourceClick}>
-          {problem.source || <span className={styles.muted}>—</span>}
-        </div>}
+        {hasStatus && <div className={styles.status}>{statusCell(problem)}</div>}
+        <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
+        {hasSource && <div className={styles.sourceCell} onClick={stopSourceClick}>{sourceCell(problem)}</div>}
         <div className={styles.titleCell}>
           <strong className={styles.title} title={problem.title}>{problem.title}</strong>
           {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
