@@ -17,9 +17,9 @@ import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
-import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
+import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, ActivityProblemStatus, formatActivityScore, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
-import { assignmentProgressLabel, assignmentProgressNotes } from '../model/progressPresentation'
+import { assignmentProgressLabel, assignmentProgressNotes, assignmentProblemScore, assignmentProblemVerdict } from '../model/progressPresentation'
 import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { Pagination } from '@/components/ui/Pagination'
 import { Section } from '@/components/ui/Section'
@@ -172,11 +172,22 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
     {activeTab === 'problemList' && <AssignmentProblemCatalog
       problems={assignment.Problems}
       onOpen={openProblem}
+      renderStatus={item => {
+        const progress = progressByProblem.get(String(item.id))
+        const verdict = assignmentProblemVerdict(progress)
+        return verdict ? <ActivityProblemStatus verdict={verdict} /> : null
+      }}
+      renderScore={item => {
+        const progress = progressByProblem.get(String(item.id))
+        const score = assignmentProblemScore(progress)
+        return score == null ? null : <span>{formatActivityScore(score, item.maxScore)}</span>
+      }}
       renderMeta={item => {
         const progress = progressByProblem.get(String(item.id))
-        return progress && assignmentProgressLabel(progress)
-          ? <span>{assignmentProgressLabel(progress)}{assignmentProgressNotes(progress) ? ` · ${assignmentProgressNotes(progress)}` : ''}</span>
-          : null
+        const learning = progress && assignmentProgressLabel(progress)
+        const notes = progress ? assignmentProgressNotes(progress) : ''
+        const category = item.category === 'REQUIRED' ? '必做' : item.category === 'OPTIONAL' ? '选做' : '挑战'
+        return <span>{category}{learning ? ` · ${learning}` : ''}{notes ? ` · ${notes}` : ''}</span>
       }}
     />}
     {activeTab === 'problems' && <AssignmentProblemWorkspace

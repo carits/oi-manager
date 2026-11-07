@@ -19,3 +19,16 @@ export function assignmentProgressNotes(cell: AssignmentProgressCell) {
   }
   return notes.join(' · ')
 }
+
+export function assignmentProblemVerdict(cell: AssignmentProgressCell | null | undefined) {
+  if (!cell) return null
+  if (cell.submissionStatus === 'judging' || cell.submissionStatus === 'syncing') return 'JUDGING'
+  if (cell.bestVerdict) return cell.bestVerdict
+  if (cell.hasSubmitted || (cell.attemptCount || 0) > 0) return 'SUBMITTED'
+  return null
+}
+
+export function assignmentProblemScore(cell: AssignmentProgressCell | null | undefined) {
+  if (!cell) return null
+  return cell.finalScore ?? cell.bestScore ?? null
+}

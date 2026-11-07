@@ -1,17 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ActivityProblemList, type ActivityProblemListItem } from '@/features/activity-content'
-import { JudgeResultBadge } from '@/components/ui/JudgeResultBadge'
+import { ActivityProblemList, ActivityProblemStatus, type ActivityProblemListItem } from '@/features/activity-content'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { getTrainingGroupContent, getTrainingPeerProgress } from '../api/trainingSessionApi'
 import { trainingProblemStatus } from '../model/trainingProblemStatus'
-import styles from './TrainingProblemList.module.css'
 
-type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
+ type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
 type ProblemRow = Content['items'][number] & { id: string }
 
@@ -44,7 +42,6 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
   if (error) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
   if (!content) return <SkeletonRegion rows={6} label="题目列表正在准备" />
   const rows: ProblemRow[] = content.items.map(problem => ({ ...problem, id: problem.sessionProblemId }))
-  const badgeVariant = (tone: string) => tone === 'success' ? 'success' as const : tone === 'danger' ? 'error' as const : tone === 'warning' ? 'warning' as const : tone === 'pending' ? 'pending' as const : 'neutral' as const
   const problems: ActivityProblemListItem[] = rows.map(problem => {
     const aggregate = progress?.problems.find(item => item.sessionProblemId === problem.sessionProblemId)
     const cell = progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId)
@@ -52,20 +49,22 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
     const status = manager && aggregate
       ? { label: `${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
       : progress ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
-    const visibleLabel = available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
-    const showBadge = available && status.label && !status.label.includes('/') && ['success', 'danger', 'warning', 'pending'].includes(status.tone)
+    const scoreLike = available && status.label.includes('/')
+    const difficulty = (problem as { difficulty?: string | null }).difficulty
+    const statusText = available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
+    const statusNode = scoreLike
+      ? undefined
+      : available && status.label
+        ? <ActivityProblemStatus verdict={status.label} />
+        : <span>{statusText}</span>
     return {
       id: problem.id,
       orderIndex: problem.orderIndex,
       title: problem.alias || problem.title,
-      status: <span className={styles.status} data-tone={available ? status.tone : 'neutral'} title={manager ? '已完成人数 / 已确认人数' : undefined}>
-        {showBadge
-          ? <JudgeResultBadge result={status.label} label={status.label} variant={badgeVariant(status.tone)} dot={status.tone === 'pending'} />
-          : visibleLabel}
-      </span>,
-      source: <span className={styles.source} title={`${ojPlatformDisplayName(problem.source.platform)} ${problem.source.problemId}`}>
-        {problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} {problem.source.problemId}
-      </span>,
+      source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
+      meta: difficulty ? <span>难度 {difficulty}</span> : undefined,
+      status: statusNode,
+      score: scoreLike ? <span>{status.label}</span> : undefined,
     }
   })
 
@@ -73,9 +72,9 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
     {progressError && <LoadError compact message={progressError} onRetry={onRetryProgress} />}
     <ActivityProblemList
       problems={problems}
-      heading="题目清单"
+      heading="题目列表"
       subtitle="按训练顺序排列"
-      emptyText="当前分组没有题目。"
+      emptyText="当前分组尚未添加题目。"
       onSelect={problemId => onSelect(String(problemId))}
     />
   </>

@@ -24,3 +24,7 @@ export {
   type ActivityProblemSummary,
   type ActivitySolution,
 } from './model'
+export { ActivityProblemStatus } from './ActivityProblemStatus'
+export { formatActivityScore } from './model/problem-score'
+export { normalizeVerdict, verdictLabel, verdictTone, type OJVerdict } from './model/problem-verdict'
+export type { ActivityProblemPresentation, ActivityScoringMode } from './model/problem-presentation'
