@@ -63,6 +63,15 @@ export const AssignmentProgressRecipientSchema = z.looseObject({
 export const AssignmentProgressDataSchema = z.object({
   recipients: z.array(AssignmentProgressRecipientSchema),
   problems: z.array(AssignmentProblemContractSchema),
+  problemStats: z.array(z.object({
+    assignmentProblemId: z.coerce.number().int().positive(),
+    participantCount: z.number().int().nonnegative(),
+    submittedCount: z.number().int().nonnegative(),
+    acceptedCount: z.number().int().nonnegative(),
+    fullScoreCount: z.number().int().nonnegative(),
+    correctionCount: z.number().int().nonnegative(),
+    averageScore: z.number().nullable(),
+  })).optional(),
   statusCounts: z.record(z.string(), z.number()).optional(),
   participationCounts: z.object({
     total: z.number().int().nonnegative(),

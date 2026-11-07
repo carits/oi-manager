@@ -10,6 +10,91 @@ const ASSIGNMENT_PROGRESS_STATES = [
 
 type AssignmentProgressState = typeof ASSIGNMENT_PROGRESS_STATES[number]
 
+type AssignmentProblemTeacherStats = {
+  assignmentProblemId: number
+  participantCount: number
+  submittedCount: number
+  acceptedCount: number
+  fullScoreCount: number
+  correctionCount: number
+  averageScore: number | null
+}
+
+async function buildAssignmentProblemStats(
+  tx: Prisma.TransactionClient,
+  assignmentId: number,
+  problems: readonly { id: number; maxScore: number; targetScore: number }[],
+): Promise<AssignmentProblemTeacherStats[]> {
+  const problemIds = problems.map(problem => problem.id)
+  if (!problemIds.length) return []
+  const recipients = await tx.assignmentRecipient.findMany({
+    where: { assignmentId, status: { notIn: ['REMOVED', 'EXEMPT'] } },
+    select: { id: true },
+  })
+  const recipientIds = recipients.map(item => item.id)
+  if (!recipientIds.length) {
+    return problems.map(problem => ({
+      assignmentProblemId: problem.id,
+      participantCount: 0,
+      submittedCount: 0,
+      acceptedCount: 0,
+      fullScoreCount: 0,
+      correctionCount: 0,
+      averageScore: null,
+    }))
+  }
+  const [progress, submissions] = await Promise.all([
+    tx.assignmentProblemProgress.findMany({
+      where: { assignmentId, assignmentProblemId: { in: problemIds }, recipientId: { in: recipientIds } },
+      select: {
+        assignmentProblemId: true, recipientId: true, learningStatus: true,
+        correctionStatus: true, attemptCount: true, bestScore: true,
+        bestVerdict: true, finalScore: true,
+      },
+    }),
+    tx.submission.findMany({
+      where: { assignmentId, assignmentProblemId: { in: problemIds }, assignmentRecipientId: { in: recipientIds } },
+      select: { assignmentProblemId: true, assignmentRecipientId: true },
+    }),
+  ])
+  const progressByKey = new Map(progress.map(item => [String(item.assignmentProblemId) + ':' + String(item.recipientId), item]))
+  const submitted = new Set(submissions
+    .filter(item => item.assignmentRecipientId != null)
+    .map(item => String(item.assignmentProblemId) + ':' + String(item.assignmentRecipientId)))
+  return problems.map(problem => {
+    const effective = recipientIds.filter(recipientId => progressByKey.get(String(problem.id) + ':' + String(recipientId))?.learningStatus !== 'EXEMPT')
+    let submittedCount = 0
+    let acceptedCount = 0
+    let fullScoreCount = 0
+    let correctionCount = 0
+    let scoreTotal = 0
+    for (const recipientId of effective) {
+      const key = String(problem.id) + ':' + String(recipientId)
+      const item = progressByKey.get(key)
+      const hasSubmitted = submitted.has(key) || Boolean(item?.attemptCount)
+      if (hasSubmitted) submittedCount += 1
+      const score = item?.finalScore ?? item?.bestScore ?? null
+      const accepted = ['accepted', 'ac'].includes(String(item?.bestVerdict || '').trim().toLowerCase())
+        || (score != null && score >= problem.targetScore)
+      if (accepted) acceptedCount += 1
+      if (score != null) {
+        scoreTotal += score
+        if (score >= problem.maxScore) fullScoreCount += 1
+      }
+      if (item?.correctionStatus === 'NEEDS_CORRECTION' || item?.correctionStatus === 'CORRECTING') correctionCount += 1
+    }
+    return {
+      assignmentProblemId: problem.id,
+      participantCount: effective.length,
+      submittedCount,
+      acceptedCount,
+      fullScoreCount,
+      correctionCount,
+      averageScore: effective.length ? Math.round((scoreTotal / effective.length) * 10) / 10 : null,
+    }
+  })
+}
+
 function progressStates(problem: AssignmentShape['Problems'][number], item?: Awaited<ReturnType<typeof prisma.assignmentProblemProgress.findMany>>[number]) {
   const states = new Set<AssignmentProgressState>()
   if (!item || item.attemptCount === 0) states.add('NOT_STARTED')
@@ -47,6 +132,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
     if (problemId !== null && !assignment.Problems.some(problem => problem.id === problemId)) {
       throw new AssignmentError(422, 'ASSIGNMENT_PROGRESS_FILTER_INVALID', '筛选题目不属于当前作业')
     }
+    const problemStats = await buildAssignmentProblemStats(tx, assignmentId, assignment.Problems)
     // 标识符只来自已验证的固定枚举；用户文本仍以 SQL 参数传入。
     const stateFilter = requestedStates.length
       ? Prisma.sql`WHERE ${Prisma.join(requestedStates.map(state => Prisma.sql`${Prisma.raw('"' + state + '"')} = true`), ' OR ')}`
@@ -74,6 +160,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
         LEFT JOIN "AssignmentProblem" ap ON ap."assignmentId" = r."assignmentId" AND ap."removedAt" IS NULL ${problemId === null ? Prisma.empty : Prisma.sql`AND ap.id = ${problemId}`}
         LEFT JOIN "AssignmentProblemProgress" p ON p."assignmentId" = r."assignmentId" AND p."recipientId" = r.id AND p."assignmentProblemId" = ap.id
         WHERE r."assignmentId" = ${assignmentId}
+          AND r."status" <> 'REMOVED'
           AND (${search} = '' OR strpos(lower(u.username), ${search}) > 0 OR strpos(lower(coalesce(nullif(trim(sp.name), ''), u.username)), ${search}) > 0)
         GROUP BY r.id, r."assignedAt"
       ), participation_matched AS (SELECT * FROM matched ${participationFilter}),
@@ -151,7 +238,7 @@ export async function getAssignmentProgress(userId: number, assignmentId: number
 
     return {
       assignment: { id: assignment.id, title: assignment.title, status: assignment.status, statusRevision: assignment.statusRevision },
-      problems: summary.problems, recipients: matrixRows, statusCounts: selection.counts,
+      problems: summary.problems, problemStats, recipients: matrixRows, statusCounts: selection.counts,
       participationCounts: selection.participation,
       pagination: { page, pageSize, total: Number(selection.total), totalPages: Math.ceil(Number(selection.total) / pageSize) },
     }

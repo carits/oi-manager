@@ -26,6 +26,11 @@ export function ActivityProblemList({
   emptyText = '暂无题目',
   heading = '题目列表',
   subtitle = '按活动顺序排列',
+  statusHeading = '状态',
+  resultHeading = '成绩 / 统计',
+  loading = false,
+  showStatus,
+  showResult,
 }: {
   problems: readonly ActivityProblemListItem[]
   onSelect?: (id: string | number) => void
@@ -33,9 +38,14 @@ export function ActivityProblemList({
   emptyText?: string
   heading?: string
   subtitle?: string
+  statusHeading?: string
+  resultHeading?: string
+  loading?: boolean
+  showStatus?: boolean
+  showResult?: boolean
 }) {
-  const hasStatus = problems.some(problem => problem.status != null)
-  const hasResult = problems.some(problem => problem.score != null || problem.summary != null)
+  const hasStatus = showStatus ?? problems.some(problem => problem.status != null)
+  const hasResult = showResult ?? problems.some(problem => problem.score != null || problem.summary != null)
   const columnsClass = [hasStatus ? styles.withStatus : styles.withoutStatus, hasResult ? styles.withResult : styles.withoutResult].join(' ')
 
   const activate = (id: string | number) => onSelect?.(id)
@@ -47,14 +57,20 @@ export function ActivityProblemList({
 
   return <section className={styles.surface} aria-label={heading}>
     <div className={styles.tableHeader + ' ' + columnsClass} aria-hidden="true">
-      {hasStatus && <span>状态</span>}
+      {hasStatus && <span>{statusHeading}</span>}
       <span>序号</span>
       <span>题目</span>
-      {hasResult && <span>成绩 / 统计</span>}
+      {hasResult && <span>{resultHeading}</span>}
     </div>
     <div className={styles.list} role="list">
-      {problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong><span>{emptyText}</span></div>}
-      {problems.map(problem => <div
+      {loading && Array.from({ length: 5 }, (_, index) => <div className={styles.row + ' ' + columnsClass + ' ' + styles.skeletonRow} role="listitem" key={'skeleton-' + index} aria-hidden="true">
+        {hasStatus && <span className={styles.skeletonBlock} />}
+        <span className={styles.skeletonBlock} />
+        <span className={styles.skeletonTitle}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
+        {hasResult && <span className={styles.skeletonBlock} />}
+      </div>)}
+      {!loading && problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong><span>{emptyText}</span></div>}
+      {!loading && problems.map(problem => <div
         className={styles.row + ' ' + columnsClass}
         role={onSelect ? 'button' : 'listitem'}
         tabIndex={onSelect ? 0 : undefined}
@@ -70,7 +86,7 @@ export function ActivityProblemList({
           {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
         </div>
         {hasResult && <div className={styles.result}>
-          <strong>{problem.score || <span className={styles.muted}>—</span>}</strong>
+          <strong>{problem.score ?? <span className={styles.muted}>—</span>}</strong>
           {problem.summary && <span>{problem.summary}</span>}
         </div>}
       </div>)}

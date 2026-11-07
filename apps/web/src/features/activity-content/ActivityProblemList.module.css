@@ -99,3 +99,18 @@
   .result { justify-items: end; }
   .result strong { font-size: var(--text-xs); }
 }
+
+.skeletonRow { pointer-events: none; }
+.skeletonBlock,
+.skeletonTitle i {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--bg-muted), var(--border), var(--bg-muted));
+  background-size: 200% 100%;
+  animation: activity-skeleton 1.4s ease-in-out infinite;
+}
+.skeletonTitle { display: grid; gap: 7px; min-width: 0; }
+.skeletonTitle i:first-child { width: min(72%, 280px); }
+.skeletonTitle i:last-child { width: min(42%, 160px); height: 9px; }
+@keyframes activity-skeleton { from { background-position: 100% 0; } to { background-position: -100% 0; } }

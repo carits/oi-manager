@@ -1,4 +1,4 @@
-import { ActivityProblemList, ActivityProblemStatus, formatActivityScore } from '@/features/activity-content'
+import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore } from '@/features/activity-content'
 import type { ContestInfo, ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
 
@@ -17,7 +17,23 @@ function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
   return <ActivityProblemStatus verdict={problem.hasAccepted ? 'AC' : result || 'SUBMITTED'} />
 }
 
+function renderTeacherStatus(problem: ProblemListEntry, contest: ContestInfo) {
+  const stats = problem.teacherStats
+  if (!contest.isAdmin || !stats) return null
+  const label = contest.format === 'icpc' ? 'AC' : '满分'
+  const count = contest.format === 'icpc' ? stats.acceptedCount : stats.fullScoreCount
+  return <span>{label} {count} / {stats.participantCount}</span>
+}
+
+function renderTeacherScore(problem: ProblemListEntry, contest: ContestInfo) {
+  const stats = problem.teacherStats
+  if (!contest.isAdmin || !stats) return null
+  if (contest.format === 'icpc') return <span>提交 {stats.submittedCount} / {stats.participantCount}</span>
+  return <span>平均 {formatActivityAverageScore(stats.averageScore)}</span>
+}
+
 function renderScore(problem: ProblemListEntry, contest: ContestInfo) {
+  if (contest.isAdmin && problem.teacherStats) return renderTeacherScore(problem, contest)
   if (contest.format === 'icpc') return null
   if (!problem.hasSubmitted) return null
   const result = activeResult(problem)
@@ -56,11 +72,15 @@ export function ContestProblemList({
       orderIndex: problem.orderIndex,
       title: contestProblemTitle(problem),
       source: renderSource(problem),
-      status: renderStatus(problem, contest),
-      score: renderScore(problem, contest),
+      status: contest.isAdmin && problem.teacherStats ? renderTeacherStatus(problem, contest) : renderStatus(problem, contest),
+      score: contest.isAdmin && problem.teacherStats ? renderTeacherScore(problem, contest) : renderScore(problem, contest),
     }))}
     heading="题目列表"
     subtitle="按比赛顺序排列"
+    statusHeading={contest.isAdmin ? (contest.format === 'icpc' ? '通过' : '满分') : '状态'}
+    resultHeading={contest.isAdmin ? '统计' : '成绩 / 统计'}
+    showStatus
+    showResult={contest.format !== 'icpc' || contest.isAdmin}
     emptyText={contest.type === 'homework' ? '当前作业尚未添加题目。' : '当前比赛尚未添加题目。'}
     onSelect={id => onSelectProblem(String(id))}
   />

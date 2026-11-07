@@ -137,6 +137,13 @@ export interface ProblemListEntry {
   latestResult?: string | null
   hasAccepted?: boolean
   displayStatus?: string | null
+  teacherStats?: {
+    participantCount: number
+    submittedCount: number
+    acceptedCount: number
+    fullScoreCount: number
+    averageScore: number | null
+  }
   problemSourceHidden?: boolean
   /** @deprecated compatibility with older API payloads */
   problemIdentityHidden?: boolean

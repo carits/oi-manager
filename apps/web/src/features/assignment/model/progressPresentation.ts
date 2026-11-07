@@ -11,6 +11,15 @@ export function assignmentProgressLabel(cell: AssignmentProgressCell) {
   return cell.hasSubmitted || cell.attemptCount ? '已提交' : ''
 }
 
+export function assignmentLearningStatusLabel(cell: AssignmentProgressCell | null | undefined) {
+  if (!cell) return ''
+  if (cell.learningStatus === 'EXEMPT') return '免做'
+  if (cell.learningStatus === 'COMPLETED') return '已完成'
+  if (cell.correctionStatus === 'NEEDS_CORRECTION') return '待订正'
+  if (cell.correctionStatus === 'CORRECTING') return '订正中'
+  return ''
+}
+
 export function assignmentProgressNotes(cell: AssignmentProgressCell) {
   const notes: string[] = []
   if (cell.timelinessStatus === 'LATE') notes.push('迟交')

@@ -9,10 +9,12 @@ export interface AssignmentProblemCatalogProps {
   renderStatus?: (problem: AssignmentProblem, index: number) => ReactNode
   renderScore?: (problem: AssignmentProblem, index: number) => ReactNode
   renderMeta?: (problem: AssignmentProblem, index: number) => ReactNode
+  statusHeading?: string
+  resultHeading?: string
 }
 
 /** Read-only assignment problem presentation shared by teachers and learners. */
-export function AssignmentProblemCatalog({ problems, onOpen, renderStatus, renderScore, renderMeta }: AssignmentProblemCatalogProps) {
+export function AssignmentProblemCatalog({ problems, onOpen, renderStatus, renderScore, renderMeta, statusHeading, resultHeading }: AssignmentProblemCatalogProps) {
   return <ActivityProblemList
     problems={problems.map((problem, index) => ({
       id: problem.id,
@@ -25,6 +27,10 @@ export function AssignmentProblemCatalog({ problems, onOpen, renderStatus, rende
     }))}
     heading="题目列表"
     subtitle="按作业顺序排列"
+    statusHeading={statusHeading}
+    resultHeading={resultHeading}
+    showStatus={Boolean(renderStatus)}
+    showResult={Boolean(renderScore)}
     emptyText="当前作业尚未添加题目。"
     onSelect={onOpen ? id => {
       const problem = problems.find(item => String(item.id) === String(id))

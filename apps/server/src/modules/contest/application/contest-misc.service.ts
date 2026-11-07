@@ -33,6 +33,99 @@ function fail(statusCode: number, code: string, message: string): never {
   throw new ContestMiscError(statusCode, code, message)
 }
 
+
+type ContestTeacherProblemStats = {
+  participantCount: number
+  submittedCount: number
+  acceptedCount: number
+  fullScoreCount: number
+  averageScore: number | null
+}
+
+async function getContestTeacherStats(
+  contestId: number,
+  format: string,
+  contestProblems: readonly any[],
+): Promise<Map<number, ContestTeacherProblemStats>> {
+  const participants = await prisma.contestParticipant.findMany({
+    where: { contestId, userType: 'student', accessStatus: 'active', accessRevokedAt: null },
+    select: { userId: true },
+  })
+  const participantIds = [...new Set(participants
+    .map(item => Number(item.userId))
+    .filter(item => Number.isSafeInteger(item) && item > 0))]
+  const stats = new Map<number, ContestTeacherProblemStats>()
+  for (const problem of contestProblems) {
+    stats.set(problem.id, {
+      participantCount: participantIds.length,
+      submittedCount: 0,
+      acceptedCount: 0,
+      fullScoreCount: 0,
+      averageScore: participantIds.length ? 0 : null,
+    })
+  }
+  if (!participantIds.length || !contestProblems.length) return stats
+
+  const submissions = await prisma.submission.findMany({
+    where: {
+      submitScope: 'contest',
+      canonicalContestId: contestId,
+      userId: { in: participantIds },
+    },
+    select: {
+      userId: true,
+      problemId: true,
+      oj: true,
+      canonicalContestProblemId: true,
+      CurrentJudgeRun: { select: CURRENT_JUDGE_RUN_SELECT },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  }).then(rows => rows.map(projectSubmissionJudgeResult))
+
+  const problemById = new Map(contestProblems.map(problem => [problem.id, problem]))
+  const problemByKey = new Map<string, number>()
+  for (const problem of contestProblems) {
+    const platform = String(problem.Problem?.platform || '').toLowerCase()
+    const problemId = String(problem.Problem?.problemId || '')
+    if (!problemId) continue
+    problemByKey.set(problemId, problem.id)
+    problemByKey.set(platform + ':' + problemId, problem.id)
+  }
+  const byProblemUser = new Map<string, typeof submissions>()
+  for (const submission of submissions) {
+    const problemId = submission.canonicalContestProblemId && problemById.has(submission.canonicalContestProblemId)
+      ? submission.canonicalContestProblemId
+      : problemByKey.get(String(submission.oj || '').toLowerCase() + ':' + submission.problemId)
+        || problemByKey.get(String(submission.problemId))
+    if (!problemId) continue
+    const key = String(problemId) + ':' + String(submission.userId)
+    const list = byProblemUser.get(key)
+    if (list) list.push(submission)
+    else byProblemUser.set(key, [submission])
+  }
+
+  for (const problem of contestProblems) {
+    const current = stats.get(problem.id)!
+    let scoreTotal = 0
+    for (const participantId of participantIds) {
+      const matching = byProblemUser.get(String(problem.id) + ':' + String(participantId)) || []
+      if (!matching.length) continue
+      current.submittedCount += 1
+      const status = buildContestProblemStatus(format, matching)
+      if (status.hasAccepted) current.acceptedCount += 1
+      const score = status.bestScore
+      if (score != null) {
+        scoreTotal += score
+        if (problem.points == null ? status.hasAccepted : score >= problem.points) current.fullScoreCount += 1
+      } else if (status.hasAccepted) {
+        current.fullScoreCount += 1
+      }
+    }
+    current.averageScore = participantIds.length ? Math.round((scoreTotal / participantIds.length) * 10) / 10 : null
+  }
+  return stats
+}
+
 const managedFilePatterns = [
   /\/api\/files\/([^/?#]+)\/(?:download|public)/g,
   /\/api\/files\/download\/([^/?#]+)/g,
@@ -102,6 +195,9 @@ export async function getContestOverview(id: number, userId: string) {
   ])
   const hideOiStatus = contest.format === 'oi' && status !== 'finished' && !isAdmin
   const hideProblemIdentity = shouldHideContestProblemSource(contest, isAdmin)
+  const teacherStats = isAdmin
+    ? await getContestTeacherStats(id, contest.format, contest.ContestProblem)
+    : null
   const problems = canSeeProblems
     ? contest.ContestProblem.map((problem: any) => {
         const summary = {
@@ -166,6 +262,7 @@ export async function getContestOverview(id: number, userId: string) {
           displayStatus: hideOiStatus
             ? itemStatus.hasSubmitted ? 'submitted' : null
             : itemStatus.displayStatus,
+          ...(teacherStats ? { teacherStats: teacherStats.get(problem.id) } : {}),
         }
       })
     : []

@@ -17,9 +17,9 @@ import { FormField } from '@/components/ui/FormField'
 import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SubmissionCodeDialog, SubmissionDetailModal } from '@/features/submission'
-import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, ActivityProblemStatus, formatActivityScore, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
+import { ActivityContentTabs, ActivityMaterialsPanel, ActivitySolutionPanel, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore, activityProblemLabel, type ActivityContentTab, type ActivitySolution } from '@/features/activity-content'
 import { UserAvatar } from '@/components/user/UserAvatar'
-import { assignmentProgressLabel, assignmentProgressNotes, assignmentProblemScore, assignmentProblemVerdict } from '../model/progressPresentation'
+import { assignmentLearningStatusLabel, assignmentProgressLabel, assignmentProgressNotes, assignmentProblemScore, assignmentProblemVerdict } from '../model/progressPresentation'
 import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { Pagination } from '@/components/ui/Pagination'
 import { Section } from '@/components/ui/Section'
@@ -184,7 +184,7 @@ function StudentWorkspace({ assignment, workspace, onSubmitted }: { assignment: 
       }}
       renderMeta={item => {
         const progress = progressByProblem.get(String(item.id))
-        const learning = progress && assignmentProgressLabel(progress)
+        const learning = assignmentLearningStatusLabel(progress)
         const notes = progress ? assignmentProgressNotes(progress) : ''
         const category = item.category === 'REQUIRED' ? '必做' : item.category === 'OPTIONAL' ? '选做' : '挑战'
         return <span>{category}{learning ? ` · ${learning}` : ''}{notes ? ` · ${notes}` : ''}</span>
@@ -314,6 +314,7 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
   const matrixProblems = problemFilter
     ? assignment.Problems.filter(problem => String(problem.id) === problemFilter)
     : assignment.Problems
+  const problemStats = new Map((displayed?.problemStats || []).map(item => [String(item.assignmentProblemId), item]))
   return <div className={styles.stack}>
     <ActivityContentTabs
       label="作业内容"
@@ -361,7 +362,25 @@ function ManagerWorkspace({ assignment, onRefresh, onExitEdit, activityVersion, 
     </div>
     {view === 'problemList' && (problemEditorOpen && problemsEditable
       ? <ActiveAssignmentProblemEditor assignment={assignment} onSaved={() => { setProblemEditorOpen(false); onExitEdit?.(); onRefresh() }} />
-      : <AssignmentProblemCatalog problems={assignment.Problems} onOpen={openProblem} />)}
+      : <AssignmentProblemCatalog
+        problems={assignment.Problems}
+        onOpen={openProblem}
+        statusHeading="通过"
+        resultHeading="统计"
+        renderStatus={problem => {
+          const stats = problemStats.get(String(problem.id))
+          return stats ? <span>AC {stats.acceptedCount} / {stats.participantCount}</span> : null
+        }}
+        renderScore={problem => {
+          const stats = problemStats.get(String(problem.id))
+          return stats ? <span>平均 {formatActivityAverageScore(stats.averageScore)}</span> : null
+        }}
+        renderMeta={problem => {
+          const stats = problemStats.get(String(problem.id))
+          const category = problem.category === 'REQUIRED' ? '必做' : problem.category === 'OPTIONAL' ? '选做' : '挑战'
+          return <span>{category}{stats?.correctionCount ? ` · 待订正 ${stats.correctionCount} 人` : ''}</span>
+        }}
+      />)}
     {view === 'problems' && <Section title="题目" description="题面按作业发布时的版本展示；切换题目不会离开作业。">
       <AssignmentProblemWorkspace
         problems={assignment.Problems}

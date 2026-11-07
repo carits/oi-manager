@@ -422,6 +422,7 @@ export const TrainingPeerProgressSchema = z.object({
     stageSubmittedCount: z.number().int().nonnegative(),
     stageNotSubmittedCount: z.number().int().nonnegative(),
     currentFullCount: z.number().int().nonnegative(),
+    averageScore: z.number().nonnegative().nullable(),
   })),
   viewerCells: z.array(TrainingProgressCellSchema).nullable(),
   entries: z.array(z.object({

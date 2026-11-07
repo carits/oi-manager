@@ -7,3 +7,9 @@ export function formatActivityScore(score: number | null | undefined, maxScore: 
 export function hasActivityScore(score: number | null | undefined) {
   return score != null
 }
+
+
+export function formatActivityAverageScore(score: number | null | undefined) {
+  if (score == null || !Number.isFinite(score)) return '—'
+  return Number.isInteger(score) ? String(score) : score.toFixed(1)
+}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ActivityProblemList, ActivityProblemStatus, type ActivityProblemListItem } from '@/features/activity-content'
+import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, type ActivityProblemListItem } from '@/features/activity-content'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -47,16 +47,22 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
     const cell = progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId)
     const available = Boolean(!progressError && progress && (manager ? aggregate : progress.viewerCells !== null && Boolean(cell)))
     const status = manager && aggregate
-      ? { label: `${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
+      ? { label: `${progress?.format === 'ACM' ? 'AC' : '满分'} ${aggregate.currentFullCount} / ${progress!.total}`, tone: 'neutral' }
       : progress ? trainingProblemStatus(progress.format, cell) : { label: '', tone: 'neutral' }
+    const managerStats = manager && aggregate
+      ? {
+          status: <span>{status.label}</span>,
+          score: <span>{progress?.format === 'ACM' ? `提交 ${aggregate.stageSubmittedCount} / ${progress.total}` : `平均 ${formatActivityAverageScore(aggregate.averageScore)}`}</span>,
+        }
+      : null
     const scoreLike = available && status.label.includes('/')
     const difficulty = (problem as { difficulty?: string | null }).difficulty
     const statusText = available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
-    const statusNode = scoreLike
+    const statusNode = managerStats?.status || (scoreLike
       ? undefined
       : available && status.label
         ? <ActivityProblemStatus verdict={status.label} />
-        : <span>{statusText}</span>
+        : <span>{statusText}</span>)
     return {
       id: problem.id,
       orderIndex: problem.orderIndex,
@@ -64,7 +70,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
       meta: difficulty ? <span>难度 {difficulty}</span> : undefined,
       status: statusNode,
-      score: scoreLike ? <span>{status.label}</span> : undefined,
+      score: managerStats?.score || (scoreLike ? <span>{status.label}</span> : undefined),
     }
   })
 
@@ -74,6 +80,10 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       problems={problems}
       heading="题目列表"
       subtitle="按训练顺序排列"
+      statusHeading={manager ? (progress?.format === 'ACM' ? '通过' : '满分') : '状态'}
+      resultHeading={manager ? '统计' : '成绩 / 统计'}
+      showStatus
+      showResult={manager || progress?.format !== 'ACM'}
       emptyText="当前分组尚未添加题目。"
       onSelect={problemId => onSelect(String(problemId))}
     />
