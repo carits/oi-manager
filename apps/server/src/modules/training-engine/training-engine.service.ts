@@ -1608,7 +1608,7 @@ async function rankingRows(
       stageSubmittedCount: members.length - stageNotSubmittedCount,
       stageNotSubmittedCount,
       currentFullCount,
-      averageScore: members.length ? Math.round((scoreTotal / members.length) * 10) / 10 : null,
+      averageScore: manager && members.length ? Math.round((scoreTotal / members.length) * 10) / 10 : null,
     }
   })
   return {
