@@ -34,9 +34,14 @@ export function normalizeVerdict(value: string | null | undefined): OJVerdict | 
   return aliases[key] || aliases[value.trim().toLowerCase()] || 'UNKNOWN'
 }
 
+const labels: Record<OJVerdict, string> = {
+  AC: 'AC', WA: 'WA', TLE: 'TLE', MLE: 'MLE', RE: 'RE', CE: 'CE', PE: 'PE', OLE: 'OLE', SE: 'SE',
+  JUDGING: 'Judging', QUEUING: 'Queuing', SUBMITTED: 'Submitted', UNKNOWN: '—',
+}
+
 export function verdictLabel(value: string | null | undefined): string {
   const verdict = normalizeVerdict(value)
-  return verdict || '—'
+  return verdict ? labels[verdict] : '—'
 }
 
 export function verdictTone(value: string | null | undefined): 'success' | 'error' | 'warning' | 'info' | 'neutral' | 'pending' {
