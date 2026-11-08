@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react'
-import { Download, Trash2 } from 'lucide-react'
+import { Download, FileText, Trash2 } from 'lucide-react'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
@@ -13,6 +13,7 @@ import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow }
 import { formatJudgeAssetSize, type TestCasePair, type TestdataFile } from '../model/judgeSettingsTypes'
 import { applyProblemTestdataSelection } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest, listProblemTestSetSlots } from '../api/problemJudgeSettingsApi'
+import { downloadTestdataGuide, downloadTestdataTemplate } from './testdataTemplate'
 import styles from './JudgeSettingsTab.unified.module.css'
 
 type Props = {
@@ -156,6 +157,8 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
       <div className={styles.u53}>
         {problemId && testdataFiles.length > 0 && <Button variant="outline" icon={<Download size={16} />} onClick={onDownloadAll} disabled={downloadingAll}>下载数据包</Button>}
+        <Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('sample')}>下载样例模板</Button>
+        <Button variant="text" icon={<FileText size={16} />} onClick={downloadTestdataGuide}>格式说明</Button>
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked || !problemId} title={!problemId ? '请先保存题目，再上传样例数据' : undefined}>{uploading ? '上传中…' : !problemId ? '保存后上传样例' : '上传样例数据'}<Input ref={sampleFileInputRef} type="file" multiple onChange={onSampleUpload} accept=".in,.out,.ans,.txt,.zip" className={styles.u49} disabled={uploading || uploadBlocked || !problemId} /></label>
         {problemId && <Button variant="outline" disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button>}
@@ -165,6 +168,15 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     {loadError && <p role="alert">无法读取当前数据使用情况，不允许应用。<Button variant="outline" onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button></p>}
     {!ready && !loadError && problemId && <p>请先在评测配置中应用 ACM 通过制，再安排测试点。</p>}
     {operation && <div role="status">{operation.message}{(operation.id || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
+    <details className={styles.templateGuide}>
+      <summary>第一次上传？先看这里</summary>
+      <div className={styles.templateGuideBody}>
+        <p><strong>每个测试点都是一对同名文件：</strong><code>sample-1.in</code> + <code>sample-1.out</code>（答案也可以使用 <code>.ans</code>）。</p>
+        <p>样例上传到“样例数据”，会参与评测并展示运行结果，但不计入正式成绩；普通数据上传到“评测数据”，勾选后再应用到当前评测版本。</p>
+        <p className={styles.templateWarning}>下载的模板只包含占位文字，上传前请替换为真实输入和对应答案。</p>
+        <Button variant="outline" size="sm" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('sample')}>下载样例文件模板</Button>
+      </div>
+    </details>
     {pairs.issues.map(issue => <p role="alert" key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '存在多个输入或答案，不能自动选择，请处理同名文件' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}
     <div className={styles.u58}>
       <div className={styles.samplePanel} aria-label="样例数据">

@@ -46,7 +46,6 @@ const JOB_STATUS_OPTIONS = [
   { value: 'fetching', label: '拉取中' },
   { value: 'success', label: '成功' },
   { value: 'failed', label: '失败' },
-  { value: 'duplicate', label: '已存在' },
 ]
 
 export function PlatformProblemManagementPage() {
@@ -544,8 +543,8 @@ export function PlatformProblemManagementPage() {
                             {job.createdProblemId && (
                               <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${job.createdProblemId}`)}>查看</Button>
                             )}
-                            <Button variant={job.status === 'failed' || job.status === 'duplicate' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
-                              {job.status === 'failed' || job.status === 'duplicate' ? '重试' : '重新拉取'}
+                            <Button variant={job.status === 'failed' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
+                              {job.status === 'failed' ? '重试' : '重新拉取'}
                             </Button>
                             <Button variant="secondary" size="sm" onClick={() => handleDelete(job.id)}>删除</Button>
                           </div>

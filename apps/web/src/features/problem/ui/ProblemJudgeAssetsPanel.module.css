@@ -8,6 +8,12 @@
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--space-4); align-items: start; }
 .card { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-card); }
 .card h3 { margin: 0; font-size: var(--font-size-lg); }
+.sectionHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.sectionHeader > div { min-width: 0; }
+.sectionHeader p { margin: var(--space-1) 0 0; }
+.templateGuide { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--primary) 4%, var(--bg-card)); color: var(--text-secondary); line-height: 1.6; }
+.templateGuide strong { color: var(--text-primary); }
+.templateGuide code { padding: 0.1rem 0.3rem; border-radius: 4px; background: var(--gray-100); color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .program, .job { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); text-align: left; }
 .programBlock { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
 .version { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-inline: var(--space-2); color: var(--text-secondary); }
@@ -23,4 +29,4 @@
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .preview { display: grid; gap: var(--space-2); }
 .preview pre, .aiResult pre { max-height: 240px; overflow: auto; padding: var(--space-3); background: var(--bg-secondary); border-radius: var(--radius-sm); white-space: pre-wrap; }
-@media (max-width: 720px) { .columns, .kindGrid { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } }
+@media (max-width: 720px) { .columns, .kindGrid { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } .sectionHeader { flex-direction: column; } }
