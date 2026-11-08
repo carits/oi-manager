@@ -20,7 +20,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
     prisma.organizationInvitation.count({ where: pendingInvitationWhere }),
     prisma.team.count({ where: { organizationId, scope: 'campus' } }),
     prisma.teamMember.count({ where: { status: 'active', Team: { organizationId, scope: 'campus' } } }),
-    prisma.assignment.count({ where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as any } } }),
+    prisma.assignment.count({ where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as const } } }),
     prisma.trainingSession.count({ where: { organizationId } }),
     prisma.contest.count({ where: { organizationId, status: { in: ['upcoming', 'running'] } } }),
     prisma.team.findMany({
@@ -30,7 +30,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
       select: { id: true, name: true, description: true, _count: { select: { TeamMember: { where: { status: 'active' } } } } },
     }),
     prisma.assignment.findMany({
-      where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as any } },
+      where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as const } },
       orderBy: [{ dueAt: 'asc' }, { updatedAt: 'desc' }],
       take: 8,
       select: { id: true, title: true, status: true, dueAt: true },
