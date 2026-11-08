@@ -573,7 +573,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       const result = await uploadProblemTestdata(problemId, files, false, kind)
       if (result.success) {
         setUploadAttempt(null)
-        toast.success('本批文件已上传；系统已按数字顺序生成唯一文件名，尚未自动应用为评测数据')
+        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+        toast.success(`本批文件已处理${duplicateCount ? `；${duplicateCount} 个重复文件未再次保存` : ''}，新文件按数字顺序生成唯一文件名，尚未自动应用为评测数据`)
         await fetchTestdata()
       } else {
         const rejected = result.status >= 400 && result.status < 500

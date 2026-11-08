@@ -621,7 +621,9 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     try {
       const result = await uploadProblemTestdata(problemId, importFiles, false)
       if (!result.success) { toast.error('测试数据上传失败'); return }
-      toast.success(`已导入 ${importFiles.length} 个文件；系统已按数字顺序生成唯一文件名`)
+      const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+      const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+      toast.success(`已处理 ${importFiles.length} 个文件${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}；新文件按数字顺序生成唯一文件名`)
       setImportFiles([])
     } finally { setSaving(false) }
   }

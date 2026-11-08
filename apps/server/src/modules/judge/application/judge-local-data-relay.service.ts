@@ -76,6 +76,11 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
     relayed = true
     const files = await recordJudgeLocalTestdata(problemId, [{ filename: reservation.filename, size: result.size, sha256: result.sha256 }], replace, source, reservation.id)
+    if (files.every(file => file.status === 'duplicate')) {
+      await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
+        method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
+      }).catch(() => undefined)
+    }
     return { files }
   } catch (error) {
     await releaseReservedNumericTestdataFile(problemId, reservation.id).catch(() => undefined)

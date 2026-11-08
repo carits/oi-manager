@@ -481,7 +481,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
             uploadLock.current = true
           }
         }
-        toast.success(mode === 'sample' ? '样例已上传并加入样例池；文件已按数字顺序生成唯一编号，更新评测数据后会参与评测但不计分' : '本批文件已上传并按数字顺序生成唯一编号；尚未安排到评分组')
+        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+        toast.success(mode === 'sample' ? `样例已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并加入样例池；文件已按数字顺序生成唯一编号，更新评测数据后会参与评测但不计分` : `本批文件已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并按数字顺序生成唯一编号；尚未安排到评分组`)
       } else {
         const rejected = result.status >= 400 && result.status < 500
         setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })

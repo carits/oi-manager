@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import path from 'node:path'
 import { testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
@@ -32,6 +33,10 @@ export class TestdataApplicationError extends Error {
 
 function fail(statusCode: number, message = 'Testdata operation failed', code?: string, data?: unknown): never {
   throw new TestdataApplicationError(statusCode, message, code, data)
+}
+
+function testdataContentKey(filename: string, sha256: string) {
+  return `${testdataFileRole(filename) || path.extname(filename).toLowerCase()}:${sha256}`
 }
 
 async function lockProblem(tx: any, problemId: string) {
@@ -163,6 +168,12 @@ export async function recordJudgeLocalTestdata(
     const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
     for (const file of numbered) {
       if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) fail(422, 'Testdata metadata invalid', 'TESTDATA_METADATA_INVALID')
+      const duplicate = existing.find(item => item.id !== reservedFileId && item.sha256 === file.sha256 && testdataContentKey(item.filename, item.sha256) === testdataContentKey(file.filename, file.sha256))
+      if (duplicate) {
+        if (reservedFileId) await tx.testdataFile.delete({ where: { id: reservedFileId } })
+        uploaded.push({ id: duplicate.id, filename: duplicate.filename, size: duplicate.size, sha256: duplicate.sha256!, status: 'duplicate' })
+        continue
+      }
       const current = reservedFileId ? existing.find(item => item.id === reservedFileId) : byName.get(file.filename.toLowerCase())
       if (reservedFileId && (!current || current.filename !== file.filename)) fail(409, 'Testdata reservation expired', 'TESTDATA_RESERVATION_EXPIRED')
       if (current) {
@@ -252,8 +263,58 @@ export async function uploadTestdata(
       const numericProblemId = Number(problemId)
       if (!Number.isSafeInteger(numericProblemId)) fail(404)
       const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
-      const numbered = assignNumericTestdataNames(staged, existing.map(file => file.filename))
-      const uploaded = []
+      const existingCases = await tx.problemTestcase.findMany({
+        where: { problemId: numericProblemId },
+        select: {
+          inputSha256: true, outputSha256: true,
+          InputFile: { select: { id: true, filename: true, size: true, sha256: true } },
+          OutputFile: { select: { id: true, filename: true, size: true, sha256: true } },
+        },
+      })
+      const existingPairFiles = new Map<string, [{ id: number; filename: string; size: number; sha256: string | null }, { id: number; filename: string; size: number; sha256: string | null }]>()
+      for (const item of existingCases) {
+        const inputSha256 = item.inputSha256 || item.InputFile.sha256
+        const outputSha256 = item.outputSha256 || item.OutputFile.sha256
+        if (inputSha256 && outputSha256) existingPairFiles.set(`${inputSha256}:${outputSha256}`, [item.InputFile, item.OutputFile])
+      }
+      const existingContentFiles = new Map(existing.filter(file => file.sha256).map(file => [testdataContentKey(file.filename, file.sha256!), file]))
+      const stagedByName = new Map(staged.map(file => [file.filename, file]))
+      const stagedPairs = autoDetectTestdataPairs(staged.map(file => file.filename))
+      const skipNames = new Set<string>()
+      const duplicateResults: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
+      const pairedNames = new Set(stagedPairs.flatMap(pair => [pair.input, pair.output]))
+      const seenPairHashes = new Set<string>()
+      for (const pair of stagedPairs) {
+        const input = stagedByName.get(pair.input)!, output = stagedByName.get(pair.output)!
+        const pairHash = `${input.sha256}:${output.sha256}`
+        if (seenPairHashes.has(pairHash)) {
+          skipNames.add(pair.input); skipNames.add(pair.output)
+          continue
+        }
+        seenPairHashes.add(pairHash)
+        const existingPair = existingPairFiles.get(pairHash)
+        if (existingPair) {
+          skipNames.add(pair.input); skipNames.add(pair.output)
+          duplicateResults.push(
+            { id: existingPair[0].id, filename: existingPair[0].filename, size: existingPair[0].size, sha256: existingPair[0].sha256!, status: 'duplicate' },
+            { id: existingPair[1].id, filename: existingPair[1].filename, size: existingPair[1].size, sha256: existingPair[1].sha256!, status: 'duplicate' },
+          )
+        }
+      }
+      const seenStandaloneHashes = new Set<string>()
+      for (const file of staged) {
+        if (skipNames.has(file.filename) || pairedNames.has(file.filename)) continue
+        const key = testdataContentKey(file.filename, file.sha256)
+        if (seenStandaloneHashes.has(key)) { skipNames.add(file.filename); continue }
+        seenStandaloneHashes.add(key)
+        const existingFile = existingContentFiles.get(key)
+        if (existingFile) {
+          skipNames.add(file.filename)
+          duplicateResults.push({ id: existingFile.id, filename: existingFile.filename, size: existingFile.size, sha256: existingFile.sha256!, status: 'duplicate' })
+        }
+      }
+      const numbered = assignNumericTestdataNames(staged.filter(file => !skipNames.has(file.filename)), existing.map(file => file.filename))
+      const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
       for (const file of numbered) {
         rollback.push({ promotedFilename: file.filename, originalFilename: file.filename, backup: null })
         promoteStagedTestdata(problemId, file)
@@ -275,7 +336,7 @@ export async function uploadTestdata(
           create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
-      return uploaded
+      return [...uploaded, ...duplicateResults]
     })
   } catch (error) {
     for (const item of rollback.reverse()) {

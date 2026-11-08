@@ -74,6 +74,18 @@ describe('testdata application service', () => {
     expect(Buffer.from(downloaded.body).toString()).toBe('new\n')
   })
 
+  it('deduplicates identical content even when the uploaded filename changes', async () => {
+    const first = await postFiles(problem.id, [{ name: 'first.in', content: 'same\n' }])
+    expect(first.status).toBe(200)
+    const duplicate = await postFiles(problem.id, [{ name: 'renamed.in', content: 'same\n' }])
+    expect(duplicate.status).toBe(200)
+    expect(duplicate.body.data.files[0]).toMatchObject({ filename: '1.in', status: 'duplicate' })
+    const listed = await request(app)
+      .get(`/api/problems/${problem.id}/testdata`)
+      .set('Cookie', `oi_session=${token}`)
+    expect(listed.body.data.files).toHaveLength(1)
+  })
+
   it('does not allow a file ID to cross problem boundaries', async () => {
     const other = await createTestProblem({ ownerId: problem.ownerId })
     createdProblemIds.push(other.id)
