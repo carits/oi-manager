@@ -82,7 +82,7 @@ export function downloadTestdataTemplate(kind: 'sample' | 'official') {
   ])
 }
 
-export function downloadGenerationTemplate() {
+export function downloadInputDataTemplate() {
   downloadZip('生成测试数据模板.zip', [
     { name: 'case-1.in', content: IMPORT_INPUT },
     { name: '数据生成任务填写说明.txt', content: `生成测试数据填写说明\n\n` +
@@ -90,6 +90,12 @@ export function downloadGenerationTemplate() {
     `使用生成程序：每个测试点填写名称，并按已启用生成程序的参数定义填写数据类型和参数；不需要手写 .out 文件。\n\n` +
     `创建任务后仍需检查通过并明确采用，生成结果不会自动覆盖正式评测数据。\n` },
   ])
+}
+
+export function downloadProgramSourceTemplate(template: { title: string; language: string; source: string }) {
+  const extension = template.language.includes('python') ? 'py' : template.language.includes('java') ? 'java' : 'cpp'
+  const safeTitle = template.title.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '-') || '数据生成程序模板'
+  downloadText(`${safeTitle}.${extension}`, template.source)
 }
 
 export function downloadTestdataGuide() {
