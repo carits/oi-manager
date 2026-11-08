@@ -73,3 +73,21 @@ deploy_repair_numeric_testdata() {
     pnpm exec tsx scripts/repair-testdata-numeric.ts --check
   )
 }
+
+deploy_repair_problem_samples() {
+  if [[ "$DEPLOY_DRY_RUN" == true ]]; then
+    deploy_log "演练：根据题面补齐样例输入、输出、哈希、对象和评测槽引用"
+    return
+  fi
+  (
+    set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
+    if [[ -z "${TESTDATA_DIR:-}" ]]; then
+      TESTDATA_DIR="$(systemctl show oi-manager-server@3303.service -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^TESTDATA_DIR=//p' | head -n 1)"
+    fi
+    export TESTDATA_DIR
+    [[ -n "${TESTDATA_DIR:-}" ]] || deploy_fail "无法确定 TESTDATA_DIR，拒绝执行样例数据修复"
+    cd "$DEPLOY_ROOT/apps/server"
+    pnpm exec tsx scripts/repair-problem-samples.ts --repair
+    pnpm exec tsx scripts/repair-problem-samples.ts --check
+  )
+}

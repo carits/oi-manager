@@ -90,6 +90,9 @@ deploy_prisma_migrate
 # 历史测试数据也必须满足新版数字编号契约；修复完成并通过完整性检查后
 # 才允许把候选制品切入流量。
 deploy_repair_numeric_testdata
+# 题面样例必须进入统一测试数据和评测槽；修复完成并通过完整性检查后
+# 才允许把候选制品切入流量，避免样例漏项或重复占用正式数据。
+deploy_repair_problem_samples
 deploy_stage_release "$RELEASE"
 if [[ "$DRY_RUN" != true ]]; then
   SERVER_INPUTS=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist apps/server/prisma/schema.prisma pnpm-lock.yaml)
