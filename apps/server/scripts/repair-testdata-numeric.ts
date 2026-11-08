@@ -208,7 +208,7 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
 
   try {
     await db.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${String(problemId)} AS text), 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${String(problemId)} AS text), 0)) IS NULL AS locked`
       const fresh = await tx.testdataFile.findMany({ where: { problemId }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] })
       if (fresh.length !== rows.length || fresh.some((row, index) => row.id !== rows[index].id || row.filename !== rows[index].filename)) fail(`修复期间测试数据发生变化，请重试题目 ${problemId}`)
       const tempNames = new Map<number, string>()
