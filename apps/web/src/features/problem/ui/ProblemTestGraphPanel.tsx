@@ -179,7 +179,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const [uploading, setUploading] = useState(false)
   const [uploadMode, setUploadMode] = useState<'official' | 'sample'>('official')
   const uploadLock = useRef(false)
-  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; mode: 'official' | 'sample'; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
+  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; mode: 'official' | 'sample'; status: 'rejected' | 'unknown'; message: string } | null>(null)
   const [selectedSubtaskId, setSelectedSubtaskId] = useState<number | null>(null)
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null)
   const [selectedTestcaseIds, setSelectedTestcaseIds] = useState<Set<string>>(new Set())
@@ -187,7 +187,6 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const [manualInputId, setManualInputId] = useState('')
   const [manualOutputId, setManualOutputId] = useState('')
   const [deleteFile, setDeleteFile] = useState<TestdataFile | null>(null)
-  const [replacementFiles, setReplacementFiles] = useState<File[] | null>(null)
   const [draggedSubtask, setDraggedSubtask] = useState<number | null>(null)
   const [draggedGroup, setDraggedGroup] = useState<number | null>(null)
   const [overrideReason, setOverrideReason] = useState('')
@@ -462,16 +461,19 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     }
   }
 
-  const uploadBatch = async (files: File[], replace = false, mode: 'official' | 'sample' = uploadMode) => {
+  const uploadBatch = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
     if (!files.length || uploadLock.current || poolLock.current || pendingPool || saveLock.current) return
     uploadLock.current = true; setUploading(true)
     try {
-      const result = await uploadProblemTestdata(problemId, files, replace)
+      const result = await uploadProblemTestdata(problemId, files, false, mode)
       if (result.success) {
-        setUploadAttempt(null); setReplacementFiles(null)
+        setUploadAttempt(null)
         const refreshed = await refreshPool()
         if (mode === 'sample' && refreshed) {
-          const names = new Set(files.map(file => file.name))
+          const uploadedNames = Array.isArray((result as any).data?.files)
+            ? (result as any).data.files.map((file: { filename?: string }) => file.filename).filter((name: unknown): name is string => typeof name === 'string')
+            : []
+          const names = new Set(uploadedNames)
           const pairs = refreshed.pairs.filter(pair => names.has(pair.input) && names.has(pair.output)).map(pair => ({ inputFileId: pair.inputFileId, outputFileId: pair.outputFileId }))
           if (pairs.length) {
             uploadLock.current = false
@@ -479,25 +481,18 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
             uploadLock.current = true
           }
         }
-        toast.success(mode === 'sample' ? '样例已上传并加入样例池；更新评测数据后会参与评测但不计分' : '本批文件已上传，唯一配对已进入测试点池；尚未安排到评分组')
-      } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
-        setUploadAttempt({ files, replace, mode, status: 'conflict', message: '本批存在同名文件，尚未上传；请核对后确认替换。' })
-        setReplacementFiles(files)
+        toast.success(mode === 'sample' ? '样例已上传并加入样例池；文件已按数字顺序生成唯一编号，更新评测数据后会参与评测但不计分' : '本批文件已上传并按数字顺序生成唯一编号；尚未安排到评分组')
       } else {
         const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, replace, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })
-        setReplacementFiles(null)
+        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })
       }
-    } catch { setUploadAttempt({ files, replace, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' }); setReplacementFiles(null) }
+    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' }) }
     finally { uploadLock.current = false; setUploading(false); if (uploadRef.current) uploadRef.current.value = '' }
   }
   const handleUpload = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
     if (uploadAttempt) return
     setUploadMode(mode)
-    await uploadBatch(files, false, mode)
-  }
-  const replaceUpload = async () => {
-    if (replacementFiles) await uploadBatch(replacementFiles, true, uploadAttempt?.mode || uploadMode)
+    await uploadBatch(files, mode)
   }
   const readUploadResult = async () => {
     const original = uploadAttempt
@@ -514,7 +509,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       }
       const checks = await Promise.all(original.files.map(async file => {
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
-        return current.files.some(item => item.filename === file.name && item.sha256 === hash)
+        return current.files.some(item => item.sha256 === hash && item.size === file.size)
       }))
       if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('现有服务器文件与本批逐项一致；没有重复上传，也不代表已用于评测') }
       else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
@@ -551,14 +546,13 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       <p role="status">{uploadAttempt.message}</p>
       <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
       <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
-      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.replace, uploadAttempt.mode)}>重试保留的文件</Button>}
-      {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setReplacementFiles(uploadAttempt.files)}>确认替换同名文件</Button>}
-      {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => { setUploadAttempt(null); setReplacementFiles(null) }}>取消本批上传</Button>}
+      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.mode)}>重试保留的文件（将生成新编号）</Button>}
+      {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
     </section>}
     {poolMessage && <div role="status"><p>{poolMessage}</p>{pendingPool && <Button variant="outline" loading={poolBusy} onClick={readPoolResult}>读取当前测试点和文件</Button>}</div>}
     {conflict && <p role="alert" className={styles.error}>测试数据已在其他操作中更新。当前分组修改仍保留，请核对后重新加载；不会自动使用新版本覆盖。</p>}
     {operation && <div role="status"><span>{operation.message}</span>{(operation.operationId || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
-    {graph.pairIssues?.length > 0 && <div role="alert" className={styles.validationBar}>{graph.pairIssues.map(issue => <p key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '输入或答案存在多个同名候选，请明确选择配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}</div>}
+    {graph.pairIssues?.length > 0 && <div role="alert" className={styles.validationBar}>{graph.pairIssues.map(issue => <p key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '输入或答案存在多个候选，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}</div>}
     <div className={styles.poolToolbar}><Input value={overrideReason} onChange={event => setOverrideReason(event.target.value)} placeholder="需要超出默认数据限制时，请填写发布原因（至少 10 字）" aria-label="强制发布原因" /></div>
     {issues.length > 0 && <div className={styles.validationBar}>{issues.slice(0, 4).map(issue => <Button variant="text" key={`${issue.path}-${issue.message}`} onClick={() => { if (issue.subtaskId) setSelectedSubtaskId(issue.subtaskId); if (issue.groupKey) setSelectedGroupKey(issue.groupKey) }}>{issue.message}</Button>)}{issues.length > 4 && <span>另有 {issues.length - 4} 个问题</span>}</div>}
 
@@ -588,7 +582,6 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
 
     <ConfirmDialog isOpen={pendingView !== null} onClose={() => setPendingView(null)} onConfirm={() => { if (pendingView) { setOperation(null); setViewSlot(pendingView) }; setPendingView(null) }} title="放弃当前数据修改并切换？" message="切换后将读取另一套评测数据，当前未应用的分组修改将被放弃。" confirmText="放弃并切换" danger />
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void load() }} title="放弃未应用的分组修改？" message="重新加载会读取最新安排，本次尚未应用的修改将被放弃。" confirmText="重新加载" danger />
-    <ConfirmDialog isOpen={Boolean(replacementFiles)} onClose={() => setReplacementFiles(null)} onConfirm={replaceUpload} title="替换同名测试数据？" message="同名文件将替换当前评测数据；若数据正在使用，系统会在可以安全更新时自动完成。" confirmText="确认替换" danger loading={uploading} />
     <ConfirmDialog isOpen={Boolean(deleteFile)} onClose={() => setDeleteFile(null)} onConfirm={removeFile} title="删除测试数据文件？" message={deleteFile ? `确定删除 ${deleteFile.filename}？正在被正式分组或质量保护规则使用的文件不能删除。` : ''} confirmText="删除" danger />
     <FormDialog isOpen={Boolean(protectingTestcase)} onClose={() => { setProtectingTestcase(null); setProtectionReason('') }} onSubmit={protectTestcase} title="永久保护测试点" description={protectingTestcase ? `${protectingTestcase.input} → ${protectingTestcase.output}` : ''} submitText="确认保护" dirty={Boolean(protectionReason)}><label>保护原因<Input value={protectionReason} onChange={event => setProtectionReason(event.target.value)} placeholder="至少 5 字，例如：覆盖题目唯一边界结构" /></label></FormDialog>
 

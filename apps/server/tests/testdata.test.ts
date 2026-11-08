@@ -40,8 +40,8 @@ describe('testdata application service', () => {
 
   it('uploads, pairs, lists and downloads testdata', async () => {
     const uploaded = await postFiles(problem.id, [
-      { name: '1.in', content: '1 2\n' },
-      { name: '1.out', content: '3\n' },
+      { name: 'first.in', content: '1 2\n' },
+      { name: 'first.out', content: '3\n' },
     ])
     expect(uploaded.status).toBe(200)
     expect(uploaded.body.data.files).toHaveLength(2)
@@ -50,10 +50,10 @@ describe('testdata application service', () => {
       .get(`/api/problems/${problem.id}/testdata`)
       .set('Cookie', `oi_session=${token}`)
     expect(listed.status).toBe(200)
-    expect(listed.body.data.pairs).toEqual([{ input: '1.in', output: '1.out' }])
+    expect(listed.body.data.pairs).toEqual([{ input: '0.in', output: '0.out' }])
     expect(listed.body.data.files.every((file: { id: unknown }) => typeof file.id === 'string')).toBe(true)
 
-    const input = listed.body.data.files.find((file: { filename: string }) => file.filename === '1.in')
+    const input = listed.body.data.files.find((file: { filename: string }) => file.filename === '0.in')
     const downloaded = await request(app)
       .get(`/api/problems/${problem.id}/testdata/files/${input.id}/download`)
       .set('Cookie', `oi_session=${token}`)
@@ -61,14 +61,13 @@ describe('testdata application service', () => {
     expect(Buffer.from(downloaded.body).toString()).toBe('1 2\n')
   })
 
-  it('rejects conflicts unless replace is explicit and then updates content atomically', async () => {
-    expect((await postFiles(problem.id, [{ name: '1.in', content: 'old\n' }])).status).toBe(200)
-    const conflict = await postFiles(problem.id, [{ name: '1.in', content: 'new\n' }])
-    expect(conflict.status).toBe(409)
-    expect(conflict.body.code).toBe('TESTDATA_CONFLICT')
-
-    const replaced = await postFiles(problem.id, [{ name: '1.in', content: 'new\n' }], true)
+  it('never replaces same-name uploads and assigns the next numeric filename', async () => {
+    const first = await postFiles(problem.id, [{ name: 'same.in', content: 'old\n' }])
+    expect(first.status).toBe(200)
+    expect(first.body.data.files[0].filename).toBe('0.in')
+    const replaced = await postFiles(problem.id, [{ name: 'same.in', content: 'new\n' }], true)
     expect(replaced.status).toBe(200)
+    expect(replaced.body.data.files[0].filename).toBe('1.in')
     const downloaded = await request(app)
       .get(`/api/problems/${problem.id}/testdata/files/${replaced.body.data.files[0].id}/download`)
       .set('Cookie', `oi_session=${token}`)

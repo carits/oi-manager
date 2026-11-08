@@ -609,7 +609,6 @@ export const ProblemCheckerFileSchema = z.object({
 
 export const ProblemTestdataFileSchema = z.object({
   usedIn: z.array(z.enum(['STABLE', 'EVOLVING'])).default([]),
-  hasPreviousVersionInUse: z.boolean().default(false),
   isProtected: z.boolean().default(false),
   source: z.string().default('official'),
   id: z.string(),

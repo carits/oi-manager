@@ -7,6 +7,7 @@ import { prisma } from '../../../prisma'
 import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
 import {
   autoDetectTestdataPairs,
+  assignNumericTestdataNames,
   copyTestdataBackup,
   moveTestdataToBackup,
   naturalSortTestdata,
@@ -72,13 +73,13 @@ export async function listTestdata(problemId: string) {
   return {
     files: naturalSortTestdata(files).map(file => {
       const references = testcases.filter(item => item.inputFileId === file.id || item.outputFileId === file.id)
-      const sameName = currentCases.filter(item => item.inputName === file.filename || item.outputName === file.filename)
-      const uses = sameName.filter(item => item.inputName === file.filename ? objectSha.get(item.inputObjectId) === file.sha256 : objectSha.get(item.outputObjectId) === file.sha256)
+      const uses = currentCases.filter(item => item.inputName === file.filename
+        ? objectSha.get(item.inputObjectId) === file.sha256
+        : item.outputName === file.filename && objectSha.get(item.outputObjectId) === file.sha256)
       return {
         id: String(file.id), filename: file.filename, size: file.size, md5: file.md5,
         sha256: file.sha256, uploadedAt: file.uploadedAt,
         usedIn: [...new Set(uses.map(item => item.slot))],
-        hasPreviousVersionInUse: sameName.length > uses.length,
         isProtected: references.some(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date())),
         source: references.some(item => item.source === 'sample') ? 'sample' : references.some(item => item.source === 'hack') ? 'hack' : 'official',
       }
@@ -145,8 +146,9 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
 export async function recordJudgeLocalTestdata(
   problemId: string,
   files: Array<{ filename: string; size: number; sha256: string }>,
-  replace: boolean,
+  _replace: boolean,
   source: 'official' | 'sample' = 'official',
+  reservedFileId?: number,
 ) {
   if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
   const numericProblemId = Number(problemId)
@@ -154,13 +156,15 @@ export async function recordJudgeLocalTestdata(
   return prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
+    const numbered = reservedFileId
+      ? files
+      : assignNumericTestdataNames(files, existing.map(file => file.filename))
     const byName = new Map(existing.map(file => [file.filename.toLowerCase(), file]))
-    const conflicts = files.filter(file => byName.has(file.filename.toLowerCase())).map(file => file.filename)
-    if (conflicts.length && !replace) fail(409, 'Testdata filename conflict', 'TESTDATA_CONFLICT', { conflicts })
     const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
-    for (const file of files) {
+    for (const file of numbered) {
       if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) fail(422, 'Testdata metadata invalid', 'TESTDATA_METADATA_INVALID')
-      const current = byName.get(file.filename.toLowerCase())
+      const current = reservedFileId ? existing.find(item => item.id === reservedFileId) : byName.get(file.filename.toLowerCase())
+      if (reservedFileId && (!current || current.filename !== file.filename)) fail(409, 'Testdata reservation expired', 'TESTDATA_RESERVATION_EXPIRED')
       if (current) {
         await tx.testdataFile.update({
           where: { id: current.id },
@@ -185,7 +189,7 @@ export async function recordJudgeLocalTestdata(
     const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
     const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
     let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
-    const uploadedNames = new Set(files.map(file => file.filename))
+    const uploadedNames = new Set(numbered.map(file => file.filename))
     for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
       const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
       const inputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: input.sha256! } } })
@@ -208,10 +212,35 @@ export async function recordJudgeLocalTestdata(
   })
 }
 
+/** Reserve the next numeric name before streaming bytes to a fixed judge node. */
+export async function reserveNumericTestdataFile(problemId: string, requestedFilename: string) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  return prisma.$transaction(async tx => {
+    await lockProblem(tx, problemId)
+    const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
+    const [numbered] = assignNumericTestdataNames([{ filename: requestedFilename }], existing.map(file => file.filename))
+    const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: numbered.filename, size: 0, sha256: null } })
+    return { id: record.id, filename: record.filename }
+  })
+}
+
+export async function releaseReservedNumericTestdataFile(problemId: string, fileId: number) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(fileId)) return
+  await prisma.$transaction(async tx => {
+    await lockProblem(tx, problemId)
+    const file = await tx.testdataFile.findUnique({ where: { id: fileId } })
+    if (!file || file.problemId !== numericProblemId || file.sha256) return
+    const references = await tx.problemTestcase.count({ where: { problemId: numericProblemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] } })
+    if (!references) await tx.testdataFile.delete({ where: { id: file.id } })
+  })
+}
+
 export async function uploadTestdata(
   problemId: string,
   staged: StagedTestdataFile[],
-  replace: boolean,
+  _replace: boolean,
   stagingDir: string,
   source: 'official' | 'sample' = 'official',
 ) {
@@ -223,55 +252,20 @@ export async function uploadTestdata(
       const numericProblemId = Number(problemId)
       if (!Number.isSafeInteger(numericProblemId)) fail(404)
       const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
-      const byName = new Map(existing.map(file => [file.filename.toLowerCase(), file]))
-      const conflicts = staged.filter(file => byName.has(file.filename.toLowerCase())).map(file => file.filename)
-      if (conflicts.length && !replace) {
-        fail(409, 'Testdata filename conflict', 'TESTDATA_CONFLICT', {
-          conflicts,
-          files: staged.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })),
-          pairs: autoDetectTestdataPairs(staged.map(file => file.filename)),
-        })
-      }
+      const numbered = assignNumericTestdataNames(staged, existing.map(file => file.filename))
       const uploaded = []
-      for (const file of staged) {
-        const current = byName.get(file.filename.toLowerCase())
-        const backup = current ? copyTestdataBackup(problemId, current.filename, stagingDir) : null
-        rollback.push({
-          promotedFilename: file.filename,
-          originalFilename: current?.filename || file.filename,
-          backup,
-        })
+      for (const file of numbered) {
+        rollback.push({ promotedFilename: file.filename, originalFilename: file.filename, backup: null })
         promoteStagedTestdata(problemId, file)
-        if (current) {
-          await tx.testdataFile.update({
-            where: { id: current.id },
-            data: { filename: file.filename, size: file.size, md5: null, sha256: file.sha256, uploadedAt: new Date() },
-          })
-          await Promise.all([
-            tx.problemTestcase.updateMany({ where: { inputFileId: current.id }, data: { inputSha256: file.sha256 } }),
-            tx.problemTestcase.updateMany({ where: { outputFileId: current.id }, data: { outputSha256: file.sha256 } }),
-          ])
-          uploaded.push({
-            id: current.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'updated',
-          })
-        } else {
-          const record = await tx.testdataFile.create({
-            data: {
-              problemId: numericProblemId, filename: file.filename,
-              size: file.size, md5: null, sha256: file.sha256,
-            },
-          })
-          uploaded.push({
-            id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created',
-          })
-        }
+        const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256 } })
+        uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
       }
       // 唯一同名配对随上传进入测试点池；评分组和正式数据仍由管理者明确应用。
       const currentFiles = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } })
       const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
       const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
       let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
-      const uploadedNames = new Set(staged.map(file => file.filename))
+      const uploadedNames = new Set(numbered.map(file => file.filename))
       for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
         const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
         const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)

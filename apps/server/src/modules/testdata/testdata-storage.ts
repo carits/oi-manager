@@ -28,6 +28,47 @@ export type StagedTestdataFile = {
   sha256: string
 }
 
+/**
+ * Testdata is append-only.  Upload names are presentation details supplied by
+ * the user (or by a ZIP); storage names are always numeric so a later upload
+ * can never replace an existing file.  A paired input/output keeps one index.
+ */
+export function assignNumericTestdataNames<T extends { filename: string }>(files: readonly T[], existingNames: readonly string[]) {
+  const maxIndex = existingNames.reduce((max, filename) => {
+    const match = path.posix.basename(filename.replace(/\\/g, '/')).match(/^(\d+)\.[^.]+$/)
+    if (!match) return max
+    const value = Number(match[1])
+    return Number.isSafeInteger(value) ? Math.max(max, value) : max
+  }, -1)
+  let nextIndex = maxIndex + 1
+  const pairGroups = new Map<string, string[]>()
+  const detected = inspectTestdataPairs(files.map(file => file.filename))
+  for (const pair of detected.pairs) {
+    const names = [pair.input, pair.output]
+    pairGroups.set(names.slice().sort().join('\0'), names)
+  }
+  const seen = new Set<string>()
+  const groupFor = (filename: string) => {
+    for (const [key, names] of pairGroups) if (names.includes(filename)) return key
+    return `single:${filename}`
+  }
+  const assigned = new Map<string, number>()
+  return files.map(file => {
+    const group = groupFor(file.filename)
+    if (!assigned.has(group)) assigned.set(group, nextIndex++)
+    const original = file.filename.replace(/\\/g, '/')
+    const parts = original.split('/')
+    const basename = parts[parts.length - 1]
+    const extension = basename.includes('.') ? basename.slice(basename.lastIndexOf('.')) : ''
+    const directory = parts.length > 1 && ['input', 'output', 'answer'].includes(parts[0].toLowerCase()) ? `${parts[0]}/` : ''
+    const filename = `${directory}${assigned.get(group)}${extension}`
+    const normalized = filename.toLowerCase()
+    if (seen.has(normalized)) throw new Error('Testdata operation failed')
+    seen.add(normalized)
+    return { ...file, filename }
+  })
+}
+
 export function prepareTestdataUpload(problemId: string) {
   const uploadId = crypto.randomUUID()
   const uploadPath = path.join(STAGING_DIR, problemId, uploadId)

@@ -1,6 +1,6 @@
 import type { Request } from 'express'
 import { prisma } from '../../../prisma'
-import { recordJudgeLocalTestdata } from '../../testdata/application/testdata.service'
+import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile } from '../../testdata/application/testdata.service'
 
 function relayUrl(judgeId: string) {
   const key = judgeId === 'aliyun-judge-1' ? 'JUDGE_DATA_RELAY_URL_ALIYUN' : judgeId === 'tencent-judge-2' ? 'JUDGE_DATA_RELAY_URL_TENCENT' : ''
@@ -55,24 +55,37 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
   const relay = relayUrl(home.judgeId)
+  const reservation = await reserveNumericTestdataFile(problemId, filename)
+  let relayed = false
   const contentLength = req.headers['content-length']
   const headers: Record<string, string> = {
     'content-type': 'application/octet-stream',
     'x-judge-data-relay-token': relay.token,
     'x-problem-id': String(numericProblemId),
-    'x-filename': filename,
+    'x-filename': reservation.filename,
   }
   if (typeof contentLength === 'string') headers['content-length'] = contentLength
-  const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(filename), {
-    method: 'POST', headers, body: req as any, duplex: 'half',
-  } as any)
-  const body = await response.text()
-  if (!response.ok) throw new Error(body || 'JUDGE_DATA_UPLOAD_FAILED')
-  let result: any
-  try { result = JSON.parse(body) } catch { throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE') }
-  if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
-  const files = await recordJudgeLocalTestdata(problemId, [{ filename, size: result.size, sha256: result.sha256 }], replace, source)
-  return { files }
+  try {
+    const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
+      method: 'POST', headers, body: req as any, duplex: 'half',
+    } as any)
+    const body = await response.text()
+    if (!response.ok) throw new Error(body || 'JUDGE_DATA_UPLOAD_FAILED')
+    let result: any
+    try { result = JSON.parse(body) } catch { throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE') }
+    if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
+    relayed = true
+    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reservation.filename, size: result.size, sha256: result.sha256 }], replace, source, reservation.id)
+    return { files }
+  } catch (error) {
+    await releaseReservedNumericTestdataFile(problemId, reservation.id).catch(() => undefined)
+    if (relayed) {
+      await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
+        method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
+      }).catch(() => undefined)
+    }
+    throw error
+  }
 }
 
 
