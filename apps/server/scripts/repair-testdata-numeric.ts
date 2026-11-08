@@ -13,7 +13,12 @@ import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
 
 const db = new PrismaClient()
 const root = path.resolve(process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata'))
-const physicalMode = !['replicated', 'single_home_remote'].includes((process.env.JUDGE_DATA_MODE || 'legacy_local').toLowerCase())
+const dataMode = (process.env.JUDGE_DATA_MODE || 'legacy_local').toLowerCase()
+// A migrated installation may keep canonical bytes in testdata/<id>/objects/
+// while logical TestdataFile names have no local counterpart.  Database names
+// are still repaired; physical paths are strict only when explicitly asked.
+const physicalMode = process.env.TESTDATA_REPAIR_PHYSICAL !== 'false' && !['replicated', 'single_home_remote'].includes(dataMode)
+const strictPhysical = process.env.TESTDATA_REPAIR_PHYSICAL === 'strict' || dataMode === 'single_home_local'
 const numericName = /^(?:(input|output|answer)\/)?([1-9][0-9]*)\.([^.]+)$/i
 const runId = `${Date.now()}-${crypto.randomUUID()}`
 
@@ -127,8 +132,18 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
   const quarantined: Moved[] = []
   const finalized: Moved[] = []
   const problemDir = path.join(root, String(problemId))
+  const missingPhysical = physicalMode
+    ? mappings.filter(item => !fs.existsSync(problemPath(problemId, item.row.filename)))
+    : []
+  const movePhysical = physicalMode && missingPhysical.length === 0
+  if (strictPhysical && missingPhysical.length) {
+    return {
+      problemId, files: rows.length, renamed: 0, quarantined: 0,
+      issues: missingPhysical.map(item => `缺少物理文件：${problemId}/${item.row.filename}`),
+    }
+  }
 
-  if (physicalMode) {
+  if (movePhysical) {
     for (const item of mappings) {
       const source = problemPath(problemId, item.row.filename)
       if (!fs.existsSync(source)) issues.push(`缺少物理文件：${problemId}/${item.row.filename}`)
@@ -185,11 +200,11 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
       restoreMoves(quarantined)
       throw error
     }
-  } else if (!dryRun) {
+  } else if (!dryRun && !physicalMode) {
     for (const item of rows) if (!item.sha256) issues.push(`远端模式无法为旧文件补齐哈希：${problemId}/${item.filename}`)
   }
 
-  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: physicalMode ? walkFiles(problemDir).length - rows.length : 0, issues }
+  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: movePhysical ? walkFiles(problemDir).length - rows.length : 0, issues }
 
   try {
     await db.$transaction(async tx => {
@@ -242,7 +257,7 @@ async function checkAll() {
       const index = Number(match[2]); const role = testdataFileRole(row.filename) || 'other'
       const set = indices.get(index) || new Map<'input' | 'output' | 'other', number>(); set.set(role, (set.get(role) || 0) + 1); indices.set(index, set)
       if (!row.sha256 || !/^[a-f0-9]{64}$/i.test(row.sha256)) issues.push(`缺少有效哈希：${problemId}/${row.filename}`)
-      if (physicalMode && !fs.existsSync(problemPath(problemId, row.filename))) issues.push(`缺少物理文件：${problemId}/${row.filename}`)
+      if (strictPhysical && !fs.existsSync(problemPath(problemId, row.filename))) issues.push(`缺少物理文件：${problemId}/${row.filename}`)
     }
     const max = Math.max(0, ...indices.keys())
     for (let index = 1; index <= max; index++) if (!indices.has(index)) issues.push(`编号不连续：${problemId}/${index}`)

@@ -61,6 +61,13 @@ deploy_repair_numeric_testdata() {
   fi
   (
     set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
+    # TESTDATA_DIR is intentionally supplied by the systemd service drop-in on
+    # the production host rather than by the application .env file.
+    if [[ -z "${TESTDATA_DIR:-}" ]]; then
+      TESTDATA_DIR="$(systemctl show oi-manager-server@3303.service -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^TESTDATA_DIR=//p' | head -n 1)"
+    fi
+    export TESTDATA_DIR
+    [[ -n "${TESTDATA_DIR:-}" ]] || deploy_fail "无法确定 TESTDATA_DIR，拒绝执行历史数据修复"
     cd "$DEPLOY_ROOT/apps/server"
     pnpm exec tsx scripts/repair-testdata-numeric.ts --repair
     pnpm exec tsx scripts/repair-testdata-numeric.ts --check
