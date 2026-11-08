@@ -370,4 +370,12 @@ describe('human UX productization contract', () => {
     expect(source).toContain('提交结果只计入当前活动')
     expect(source).not.toContain('远程提交记录可在题目页同步归档')
   })
+
+  it('shows one finished status and keeps the countdown for live contests only', () => {
+    const source = read('../features/contest/ui/ContestDetailPage.tsx')
+    expect(source).toContain('const isFinished = contest ? isContestFinished(contest) : false')
+    expect(source).toContain('{!isFinished && <span className={styles.countdown}>{timeDisplay}</span>}')
+    expect(source).toContain('contest.isAdmin && isFinished && contest.organizationId')
+    expect(source).not.toContain('<span className={styles.statLabel}>比赛状态</span>')
+  })
 })

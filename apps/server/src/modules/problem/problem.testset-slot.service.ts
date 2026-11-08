@@ -1150,6 +1150,34 @@ export function testSetSlotAbsolutePath(problemId:number,slot:{materializedPath:
   return target
 }
 
+/** Validate the immutable local slot before dispatching a submission. */
+export async function assertTestSetSlotIntegrity(problemId: number, slot: {
+  slot: TestSetSlot
+  materializedPath: string
+  graphHash: string
+  judgeConfigHash: string
+  datasetManifestHash: string | null
+}) {
+  const directory = testSetSlotAbsolutePath(problemId, slot)
+  const manifest = JSON.parse(await fs.promises.readFile(path.join(directory, '.slot-manifest.json'), 'utf8')) as Partial<SlotManifest>
+  if (manifest.problemId !== problemId || manifest.slot !== slot.slot || manifest.graphHash !== slot.graphHash || manifest.judgeConfigHash !== slot.judgeConfigHash) {
+    throw new Error('TEST_SET_SLOT_MANIFEST_MISMATCH')
+  }
+  if (!manifest.spec || stableHash(manifest.spec) !== slot.graphHash) throw new Error('TEST_SET_SLOT_GRAPH_MISMATCH')
+  const spec = manifest.spec as TestSetSlotSpec
+  const cases = spec.mode === 'acm' ? (spec.cases || []) : (spec.subtasks || []).flatMap(item => item.groups.flatMap(group => group.cases))
+  const objectIds = [...new Set(cases.flatMap(item => [item.inputObjectId, item.outputObjectId]))]
+  const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: objectIds } }, select: { id: true, sha256: true } })
+  if (objects.length !== objectIds.length) throw new Error('TEST_SET_SLOT_OBJECT_MISSING')
+  const byId = new Map(objects.map(item => [item.id, item.sha256]))
+  for (const item of cases) for (const [name, objectId] of [[item.inputName, item.inputObjectId], [item.outputName, item.outputObjectId]] as const) {
+    const content = await fs.promises.readFile(path.join(directory, safeLogicalName(name)))
+    if (sha256(content) !== byId.get(objectId)) throw new Error('TEST_SET_SLOT_FILE_HASH_MISMATCH:' + name)
+  }
+  if (slot.datasetManifestHash && manifest.dataset?.manifestHash !== slot.datasetManifestHash) throw new Error('TEST_SET_SLOT_DATASET_MANIFEST_MISMATCH')
+  return true
+}
+
 export async function materializeCurrentTestSetSlots(problemId?: number) {
   if (judgeLocalDataMode()) {
     const slots = await prisma.problemTestSetSlot.count({ where: problemId ? { problemId } : undefined })

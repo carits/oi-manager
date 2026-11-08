@@ -10,4 +10,8 @@ describe('contest runtime status', () => {
     expect(isContestFinished({ status: 'published', runtimeStatus: 'finished' })).toBe(true)
     expect(isContestFinished({ status: 'ongoing', runtimeStatus: 'ongoing' })).toBe(false)
   })
+
+  it('treats a finished runtime as ended even when the persisted status is stale', () => {
+    expect(isContestFinished({ status: 'ongoing', runtimeStatus: 'finished' })).toBe(true)
+  })
 })
