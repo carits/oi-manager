@@ -53,3 +53,16 @@ deploy_prisma_migrate() {
     pnpm --filter server exec prisma generate --schema "$schema"
   )
 }
+
+deploy_repair_numeric_testdata() {
+  if [[ "$DEPLOY_DRY_RUN" == true ]]; then
+    deploy_log "演练：检查并修复历史测试数据编号、哈希和引用"
+    return
+  fi
+  (
+    set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
+    cd "$DEPLOY_ROOT/apps/server"
+    pnpm exec tsx scripts/repair-testdata-numeric.ts --repair
+    pnpm exec tsx scripts/repair-testdata-numeric.ts --check
+  )
+}

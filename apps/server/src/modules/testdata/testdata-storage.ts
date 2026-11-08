@@ -279,7 +279,17 @@ export function testdataFilePath(problemId: string, filename: string) {
 export function promoteStagedTestdata(problemId: string, file: StagedTestdataFile) {
   const target = testdataFilePath(problemId, file.filename)
   fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.renameSync(file.path, target)
+  // The staging directory lives below TESTDATA_DIR, so a hard-link gives us a
+  // no-overwrite publish primitive.  renameSync would silently replace a
+  // stray physical file between the DB check and the publish.
+  try {
+    fs.linkSync(file.path, target)
+    fs.unlinkSync(file.path)
+  } catch (error: any) {
+    if (error?.code !== 'EXDEV') throw error
+    fs.copyFileSync(file.path, target, fs.constants.COPYFILE_EXCL)
+    fs.unlinkSync(file.path)
+  }
   return target
 }
 

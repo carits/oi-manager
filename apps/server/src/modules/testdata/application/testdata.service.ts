@@ -314,6 +314,14 @@ export async function uploadTestdata(
         }
       }
       const numbered = assignNumericTestdataNames(staged.filter(file => !skipNames.has(file.filename)), existing.map(file => file.filename))
+      if (judgeLocalDataMode()) {
+        const physicalConflicts = numbered.filter(file => testdataFileExists(problemId, file.filename))
+        if (physicalConflicts.length) {
+          fail(409, '目标测试数据文件已存在，为避免覆盖已拒绝本次上传', 'TESTDATA_STORAGE_CONFLICT', {
+            filenames: physicalConflicts.map(file => file.filename),
+          })
+        }
+      }
       const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
       for (const file of numbered) {
         rollback.push({ promotedFilename: file.filename, originalFilename: file.filename, backup: null })
