@@ -98,6 +98,109 @@ export function downloadProgramSourceTemplate(template: { title: string; languag
   downloadText(`${safeTitle}.${extension}`, template.source)
 }
 
+type GeneratorTemplate = {
+  title: string
+  language: string
+  protocol: string
+  source: string
+  description: string
+  protocolHelp: string[]
+  protocolConfig?: {
+    profiles: Array<{ id: string; label: string; params: Record<string, string | number | boolean> }>
+    parameterSchema: Record<string, {
+      type: string
+      default?: string | number | boolean
+      minimum?: number
+      maximum?: number
+      enum?: Array<string | number | boolean>
+    }>
+  }
+  learningNotes: string[]
+  requiredChanges: string[]
+}
+
+function languageLabel(language: string) {
+  if (language === 'python3' || language.includes('python')) return 'Python3'
+  if (language === 'cpp14') return 'C++14'
+  if (language === 'cpp17') return 'C++17'
+  return language
+}
+
+function sourceExtension(language: string) {
+  return language === 'python3' || language.includes('python') ? 'py' : 'cpp'
+}
+
+function formatValue(value: string | number | boolean | undefined) {
+  if (value === undefined) return '未设置'
+  return typeof value === 'string' ? `“${value}”` : String(value)
+}
+
+function generatorReadme(templates: GeneratorTemplate[]) {
+  const lines = [
+    '数据生成程序模板与参数说明',
+    '================================',
+    '',
+    '本压缩包包含同一份 oj.generator/v1 协议的 C++ 与 Python 示例。请选择一种语言修改后，在“评测程序”中创建、检查并启用数据生成程序。',
+    '',
+    '一、程序输入输出协议',
+    '1. 系统通过标准输入传入一行 JSON Context；程序不要自行读取命令行参数。',
+    '2. Context 字段：',
+    '   protocol：固定为 oj.generator/v1。',
+    '   seed：系统生成的十进制随机种子字符串，程序不要让用户填写或改写。',
+    '   caseId：当前测试点编号，从 1 开始。',
+    '   profile：当前数据规模方案的 id。',
+    '   params：该方案的参数对象，参数名和取值必须符合下面的定义。',
+    '3. 标准输出只能是一份完整、合法的题目输入；不要输出说明文字、答案或 JSON。',
+    '4. 相同 Context 必须生成完全相同的输入，不能使用未受 seed 控制的随机源。',
+    '5. 调试信息只能写入 stderr，并应控制长度；退出码为 0 才表示生成成功。',
+    '',
+    '二、模板文件',
+  ]
+  for (const template of templates) {
+    lines.push(`- ${languageLabel(template.language)}：${template.title}`)
+    lines.push(`  协议：${template.protocol}`)
+    lines.push(`  说明：${template.description}`)
+  }
+  lines.push('', '三、参数定义（两种语言使用同一套参数）')
+  const config = templates.find(template => template.protocolConfig)?.protocolConfig
+  if (config) {
+    for (const [name, rule] of Object.entries(config.parameterSchema)) {
+      const range = [rule.minimum !== undefined ? `最小值 ${rule.minimum}` : '', rule.maximum !== undefined ? `最大值 ${rule.maximum}` : ''].filter(Boolean).join('，')
+      const choices = rule.enum?.length ? `可选值：${rule.enum.map(formatValue).join('、')}` : ''
+      lines.push(`- ${name}：类型 ${rule.type}；默认值 ${formatValue(rule.default)}${range ? `；${range}` : ''}${choices ? `；${choices}` : ''}`)
+    }
+    lines.push('', '四、数据规模方案（profile）')
+    for (const profile of config.profiles) {
+      const params = Object.entries(profile.params).map(([name, value]) => `${name}=${formatValue(value)}`).join('，') || '无参数'
+      lines.push(`- ${profile.id}：${profile.label}；${params}`)
+    }
+  } else {
+    lines.push('- 当前模板没有声明可配置参数，请按源码和题面自行定义。')
+  }
+  lines.push('', '五、修改前检查清单')
+  for (const template of templates) {
+    lines.push(`${languageLabel(template.language)}：`)
+    for (const note of template.learningNotes) lines.push(`- ${note}`)
+    for (const change of template.requiredChanges) lines.push(`- ${change}`)
+    for (const help of template.protocolHelp) lines.push(`- 协议：${help}`)
+  }
+  lines.push('', '六、示例 Context', '{"protocol":"oj.generator/v1","seed":"1","caseId":1,"profile":"random","params":{"nMin":1,"nMax":5}}', '')
+  return `${lines.join('\n')}\n`
+}
+
+export function downloadProgramTemplatesBundle(templates: GeneratorTemplate[]) {
+  const ordered = [...templates].sort((a, b) => {
+    const order = (language: string) => language === 'cpp17' ? 0 : language === 'cpp14' ? 1 : language === 'python3' ? 2 : 3
+    return order(a.language) - order(b.language)
+  })
+  const files = ordered.map(template => ({
+    name: `数据生成程序-${languageLabel(template.language)}.${sourceExtension(template.language)}`,
+    content: template.source,
+  }))
+  files.push({ name: 'README-参数说明.txt', content: generatorReadme(ordered) })
+  downloadZip('数据生成程序模板-C++-Python.zip', files)
+}
+
 export function downloadTestdataGuide() {
   downloadText('测试数据上传说明.txt', GUIDE)
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react'
-import { Download, FileText, Trash2 } from 'lucide-react'
+import { Download, Trash2 } from 'lucide-react'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
@@ -13,7 +13,6 @@ import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow }
 import { formatJudgeAssetSize, type TestCasePair, type TestdataFile } from '../model/judgeSettingsTypes'
 import { applyProblemTestdataSelection } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest, listProblemTestSetSlots } from '../api/problemJudgeSettingsApi'
-import { downloadTestdataGuide, downloadTestdataTemplate } from './testdataTemplate'
 import styles from './JudgeSettingsTab.unified.module.css'
 
 type Props = {
@@ -157,8 +156,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
       <div className={styles.u53}>
         {problemId && testdataFiles.length > 0 && <Button variant="outline" icon={<Download size={16} />} onClick={onDownloadAll} disabled={downloadingAll}>下载数据包</Button>}
-        <Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('sample')}>下载样例模板</Button>
-        <Button variant="text" icon={<FileText size={16} />} onClick={downloadTestdataGuide}>格式说明</Button>
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked || !problemId} title={!problemId ? '请先保存题目，再上传样例数据' : undefined}>{uploading ? '上传中…' : !problemId ? '保存后上传样例' : '上传样例数据'}<Input ref={sampleFileInputRef} type="file" multiple onChange={onSampleUpload} accept=".in,.out,.ans,.txt,.zip" className={styles.u49} disabled={uploading || uploadBlocked || !problemId} /></label>
         {problemId && <Button variant="outline" disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button>}
