@@ -168,19 +168,6 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
       if (!fs.existsSync(source)) issues.push(`缺少物理文件：${problemId}/${item.row.filename}`)
     }
     if (issues.length) return { problemId, files: rows.length, renamed: 0, quarantined: 0, issues }
-    const sourceNames = new Set(mappings.map(item => safeRelative(item.row.filename)))
-    const allPhysical = walkFiles(problemDir)
-    // Keep object blobs, materialized slots, revisions and judge assets where
-    // the runtime expects them.  Only orphan files that look like logical
-    // testdata are candidates for quarantine.
-    const orphans = allPhysical.filter(name => !sourceNames.has(name) && testdataFileRole(name) !== null)
-    if (!dryRun) {
-      for (const name of orphans) {
-        const from = path.join(problemDir, ...name.split('/'))
-        const to = path.join(problemDir, `.numeric-repair-orphans/${runId}`, ...name.split('/'))
-        move(from, to); quarantined.push({ from, to })
-      }
-    }
     if (!dryRun) {
       for (const item of changed) {
         const from = problemPath(problemId, item.row.filename)
@@ -226,7 +213,7 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
     for (const item of rows) if (!item.sha256) issues.push(`远端模式无法为旧文件补齐哈希：${problemId}/${item.filename}`)
   }
 
-  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: movePhysical ? walkFiles(problemDir).length - rows.length : 0, issues }
+  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: 0, issues }
 
   try {
     await db.$transaction(async tx => {
