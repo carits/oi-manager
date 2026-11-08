@@ -40,7 +40,7 @@ export function assignNumericTestdataNames<T extends { filename: string }>(files
     const value = Number(match[1])
     return Number.isSafeInteger(value) ? Math.max(max, value) : max
   }, -1)
-  let nextIndex = maxIndex + 1
+  let nextIndex = Math.max(1, maxIndex + 1)
   const detected = inspectTestdataPairs(files.map(file => file.filename))
   const pairGroupByIndex = new Map<number, string>()
   const pairedIndices = new Set<number>()
