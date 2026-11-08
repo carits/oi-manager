@@ -128,6 +128,25 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
   const changed = mappings.filter(item => item.row.filename !== item.next)
   const issues: string[] = []
   const hashes = new Map<number, { sha256: string; size: number }>()
+  const [testcases, slotCases, groupCases] = await Promise.all([
+    db.problemTestcase.findMany({ where: { problemId }, select: { inputFileId: true, outputFileId: true, inputSha256: true, outputSha256: true } }),
+    db.problemTestSetSlotCase.findMany({ where: { problemId }, select: { inputName: true, outputName: true, InputObject: { select: { sha256: true, size: true } }, OutputObject: { select: { sha256: true, size: true } } } }),
+    db.problemTestSetSlotGroupCase.findMany({ where: { problemId }, select: { inputName: true, outputName: true, InputObject: { select: { sha256: true, size: true } }, OutputObject: { select: { sha256: true, size: true } } } }),
+  ])
+  const byName = new Map(rows.map(row => [row.filename, row]))
+  const remember = (fileId: number | undefined, value: { sha256: string; size: number } | null | undefined) => {
+    if (fileId !== undefined && value?.sha256 && /^[a-f0-9]{64}$/i.test(value.sha256)) hashes.set(fileId, { sha256: value.sha256, size: value.size })
+  }
+  for (const row of rows) if (row.sha256 && /^[a-f0-9]{64}$/i.test(row.sha256)) hashes.set(row.id, { sha256: row.sha256, size: row.size })
+  for (const item of testcases) {
+    const input = rows.find(row => row.id === item.inputFileId), output = rows.find(row => row.id === item.outputFileId)
+    remember(item.inputFileId, item.inputSha256 && input ? { sha256: item.inputSha256, size: input.size } : null)
+    remember(item.outputFileId, item.outputSha256 && output ? { sha256: item.outputSha256, size: output.size } : null)
+  }
+  for (const item of [...slotCases, ...groupCases]) {
+    remember(byName.get(item.inputName)?.id, item.InputObject)
+    remember(byName.get(item.outputName)?.id, item.OutputObject)
+  }
   const staged: Moved[] = []
   const quarantined: Moved[] = []
   const finalized: Moved[] = []
@@ -223,9 +242,9 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
         await tx.problemTestSetSlotGroupCase.updateMany({ where: { problemId, inputName: item.row.filename }, data: { inputName: item.next } })
         await tx.problemTestSetSlotGroupCase.updateMany({ where: { problemId, outputName: item.row.filename }, data: { outputName: item.next } })
       }
-      for (const item of changed) {
+      for (const item of mappings) {
         const hash = hashes.get(item.row.id)
-        await tx.testdataFile.update({ where: { id: item.row.id }, data: { filename: item.next, ...(hash ? { sha256: hash.sha256, size: hash.size } : {}) } })
+        await tx.testdataFile.update({ where: { id: item.row.id }, data: { ...(item.row.filename !== item.next ? { filename: item.next } : {}), ...(hash ? { sha256: hash.sha256, size: hash.size } : {}) } })
       }
       for (const item of mappings) {
         const hash = hashes.get(item.row.id)
