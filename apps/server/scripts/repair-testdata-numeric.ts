@@ -170,7 +170,10 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
     if (issues.length) return { problemId, files: rows.length, renamed: 0, quarantined: 0, issues }
     const sourceNames = new Set(mappings.map(item => safeRelative(item.row.filename)))
     const allPhysical = walkFiles(problemDir)
-    const orphans = allPhysical.filter(name => !sourceNames.has(name))
+    // Keep object blobs, materialized slots, revisions and judge assets where
+    // the runtime expects them.  Only orphan files that look like logical
+    // testdata are candidates for quarantine.
+    const orphans = allPhysical.filter(name => !sourceNames.has(name) && testdataFileRole(name) !== null)
     if (!dryRun) {
       for (const name of orphans) {
         const from = path.join(problemDir, ...name.split('/'))
