@@ -41,20 +41,23 @@ export function assignNumericTestdataNames<T extends { filename: string }>(files
     return Number.isSafeInteger(value) ? Math.max(max, value) : max
   }, -1)
   let nextIndex = maxIndex + 1
-  const pairGroups = new Map<string, string[]>()
   const detected = inspectTestdataPairs(files.map(file => file.filename))
-  for (const pair of detected.pairs) {
-    const names = [pair.input, pair.output]
-    pairGroups.set(names.slice().sort().join('\0'), names)
+  const pairGroupByIndex = new Map<number, string>()
+  const pairedIndices = new Set<number>()
+  for (const [pairIndex, pair] of detected.pairs.entries()) {
+    const inputIndex = files.findIndex((file, index) => !pairedIndices.has(index) && file.filename === pair.input)
+    const outputIndex = files.findIndex((file, index) => !pairedIndices.has(index) && index !== inputIndex && file.filename === pair.output)
+    if (inputIndex < 0 || outputIndex < 0) continue
+    const group = `pair:${pairIndex}`
+    pairGroupByIndex.set(inputIndex, group)
+    pairGroupByIndex.set(outputIndex, group)
+    pairedIndices.add(inputIndex)
+    pairedIndices.add(outputIndex)
   }
   const seen = new Set<string>()
-  const groupFor = (filename: string) => {
-    for (const [key, names] of pairGroups) if (names.includes(filename)) return key
-    return `single:${filename}`
-  }
   const assigned = new Map<string, number>()
-  return files.map(file => {
-    const group = groupFor(file.filename)
+  return files.map((file, index) => {
+    const group = pairGroupByIndex.get(index) || `single:${index}`
     if (!assigned.has(group)) assigned.set(group, nextIndex++)
     const original = file.filename.replace(/\\/g, '/')
     const parts = original.split('/')
