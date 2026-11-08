@@ -50,7 +50,7 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
   })
 }
 
-export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string) {
+export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official') {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
@@ -71,7 +71,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
   let result: any
   try { result = JSON.parse(body) } catch { throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE') }
   if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
-  const files = await recordJudgeLocalTestdata(problemId, [{ filename, size: result.size, sha256: result.sha256 }], replace)
+  const files = await recordJudgeLocalTestdata(problemId, [{ filename, size: result.size, sha256: result.sha256 }], replace, source)
   return { files }
 }
 

@@ -514,6 +514,8 @@ export const ProblemAdminListSchema = z.object({
 export const ProblemTestCasePairSchema = z.object({
   input: z.string().min(1),
   output: z.string().min(1),
+  /** Samples are executed for feedback but are excluded from contest/assignment scoring. */
+  source: z.enum(['official', 'sample', 'hack']).optional(),
   score: z.number().optional(),
   time: z.string().optional(),
   memory: z.string().optional(),
@@ -621,6 +623,8 @@ export const ProblemTestdataFileSchema = z.object({
 export const ProblemTestdataSchema = z.object({
   files: z.array(ProblemTestdataFileSchema),
   pairs: z.array(ProblemTestCasePairSchema),
+  /** Explicit sample pairs are returned separately so the management UI cannot hide them among judge data. */
+  samples: z.array(ProblemTestCasePairSchema).default([]),
 });
 
 export const ProblemTestSetSlotSchema = z.object({

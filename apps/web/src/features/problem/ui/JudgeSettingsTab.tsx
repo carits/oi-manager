@@ -85,6 +85,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   }: JudgeSettingsTabProps, ref) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const sampleFileInputRef = useRef<HTMLInputElement>(null)
   const managementRoot = useRef<HTMLDivElement>(null)
   const initialConfigRef = useRef<string>('')
 
@@ -164,7 +165,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [testdataPairs, setTestdataPairs] = useState<TestCasePair[]>([])
   const [uploading, setUploading] = useState(false)
   const uploadLock = useRef(false)
-  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
+  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; kind: 'official' | 'sample'; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
   const [deletingFile, setDeletingFile] = useState<string | null>(null)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -565,23 +566,23 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 测试数据操作 ====================
 
-  const performUpload = async (files: File[], replace = false) => {
+  const performUpload = async (files: File[], replace = false, kind: 'official' | 'sample' = 'official') => {
     if (uploadLock.current || !files.length) return
     uploadLock.current = true; setUploading(true)
     try {
-      const result = await uploadProblemTestdata(problemId, files, replace)
+      const result = await uploadProblemTestdata(problemId, files, replace, kind)
       if (result.success) {
         setUploadAttempt(null)
         toast.success('本批文件已上传；唯一配对已进入测试点池，尚未自动应用为评测数据')
         await fetchTestdata()
       } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
-        setUploadAttempt({ files, replace, status: 'conflict', message: '存在同名文件，本批未上传。确认替换前请核对服务器上的文件。' })
+        setUploadAttempt({ files, replace, kind, status: 'conflict', message: '存在同名文件，本批未上传。确认替换前请核对服务器上的文件。' })
       } else {
         const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, replace, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+        setUploadAttempt({ files, replace, kind, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
       }
     } catch {
-      setUploadAttempt({ files, replace, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+      setUploadAttempt({ files, replace, kind, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
     } finally { uploadLock.current = false; setUploading(false) }
   }
   const readUploadResult = async () => {
@@ -605,7 +606,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     } catch { setUploadAttempt({ ...original, message: '服务器文件读取失败，待上传文件仍保留；没有再次上传。' }) }
     finally { uploadLock.current = false; setUploading(false) }
   }
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>, kind: 'official' | 'sample' = 'official') => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
     if (!files.length || uploadLock.current || uploadAttempt) return
@@ -616,7 +617,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       toast.success('文件已暂存，保存题目后上传')
       return
     }
-    await performUpload(files)
+    await performUpload(files, false, kind)
   }
   const handleDeleteFile = (fileId: string, filename: string) => {
     // 创建模式：删除暂存文件
@@ -988,8 +989,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             <p role="status">{uploadAttempt.message}</p>
             <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
             <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
-            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.replace)}>重试保留的文件</Button>}
-            {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setConfirmState({ message: '确认替换本批同名文件？原评测槽引用的文件对象继续保留，上传后仍需明确应用测试点。', action: async () => { await performUpload(uploadAttempt.files, true) } })}>确认替换同名文件</Button>}
+            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.replace, uploadAttempt.kind)}>重试保留的文件</Button>}
+            {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setConfirmState({ message: `确认替换本批${uploadAttempt.kind === 'sample' ? '样例' : '评测'}文件？原评测槽引用的文件对象继续保留，上传后仍需明确应用测试点。`, action: async () => { await performUpload(uploadAttempt.files, true, uploadAttempt.kind) } })}>确认替换同名文件</Button>}
             {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
           </section>}
           <JudgeTestdataPanel
@@ -1007,7 +1008,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           downloadingFile={downloadingFile}
           downloadingAll={downloadingAll}
           fileInputRef={fileInputRef}
+          sampleFileInputRef={sampleFileInputRef}
           onUpload={handleFileUpload}
+          onSampleUpload={event => void handleFileUpload(event, 'sample')}
           onDownloadAll={() => void handleDownloadAllTestdata()}
           onDownload={(file) => void handleDownloadFile(file)}
           onDelete={(id, filename) => void handleDeleteFile(id, filename)}

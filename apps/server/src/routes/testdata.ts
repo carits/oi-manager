@@ -94,6 +94,7 @@ testdataRouter.post(
     try {
       const files = req.files as Express.Multer.File[]
       const replace = req.body?.replace === 'true'
+      const source = req.body?.kind === 'sample' ? 'sample' as const : 'official' as const
       if (!files?.length) {
         cleanupTestdataStaging(req.testdataUploadPath)
         return res.status(400).json({ success: false, message: 'Testdata operation failed' })
@@ -103,12 +104,12 @@ testdataRouter.post(
         cleanupTestdataStaging(req.testdataUploadPath)
         return res.status(400).json({ success: false, message: 'Testdata operation failed' })
       }
-      const uploaded = await uploadTestdata(req.params.id, staged, replace, req.testdataUploadPath!)
+      const uploaded = await uploadTestdata(req.params.id, staged, replace, req.testdataUploadPath!, source)
       cleanupTestdataStaging(req.testdataUploadPath)
       logger.info('testdata_uploaded', {
         action: 'testdata',
         metadata: {
-          problemId: req.params.id, fileCount: uploaded.length, replace,
+          problemId: req.params.id, fileCount: uploaded.length, replace, source,
           files: uploaded.map(file => file.filename),
         },
       })
@@ -138,7 +139,8 @@ testdataRouter.post('/problems/:id/testdata/stream', authenticate,
         return res.status(400).json({ success: false, code: 'TESTDATA_FILENAME_INVALID', message: '测试数据文件名无效' })
       }
       const replace = String(req.query.replace || '') === 'true'
-      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace, String(req.user!.userId))
+      const source = String(req.query.kind || '') === 'sample' ? 'sample' : 'official'
+      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace, String(req.user!.userId), source)
       res.json({ success: true, data: result })
     } catch (error) {
       logger.error('stream_testdata_error', { action: 'testdata', metadata: { error: String(error) } })

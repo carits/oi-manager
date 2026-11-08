@@ -27,7 +27,9 @@ type Props = {
   downloadingFile: string | null
   downloadingAll: boolean
   fileInputRef: RefObject<HTMLInputElement>
-  onUpload: (event: ChangeEvent<HTMLInputElement>) => void
+  sampleFileInputRef: RefObject<HTMLInputElement>
+  onUpload: (event: ChangeEvent<HTMLInputElement>, kind?: 'official' | 'sample') => void
+  onSampleUpload: (event: ChangeEvent<HTMLInputElement>) => void
   onDownloadAll: () => void
   onDownload: (file: TestdataFile) => void
   onDelete: (id: string, filename: string) => void
@@ -36,7 +38,7 @@ type Props = {
   filesLoaded?: boolean
 }
 
-export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uploading, uploadBlocked = false, deletingFile, downloadingFile, downloadingAll, fileInputRef, onUpload, onDownloadAll, onDownload, onDelete, onRefresh, configurationRevision = 0, filesLoaded = true }: Props) {
+export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, testdataPairs, uploading, uploadBlocked = false, deletingFile, downloadingFile, downloadingAll, fileInputRef, sampleFileInputRef, onUpload, onSampleUpload, onDownloadAll, onDownload, onDelete, onRefresh, configurationRevision = 0, filesLoaded = true }: Props) {
   const toast = useToast()
   const [selected, setSelected] = useState<string[]>([])
   const selectedRef = useRef(selected)
@@ -58,7 +60,13 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
   const [operation, setOperation] = useState<{ status: string; id?: string; message: string } | null>(null)
   const submittedSelection = useRef<string[]>([])
   const saveRequestId = useRef('')
-  const pairs = useMemo(() => inspectTestdataPairs((problemId ? testdataFiles.map(file => file.filename) : stagedFiles.map(file => file.name))), [problemId, testdataFiles, stagedFiles])
+  const detectedPairs = useMemo(() => inspectTestdataPairs((problemId ? testdataFiles.map(file => file.filename) : stagedFiles.map(file => file.name))), [problemId, testdataFiles, stagedFiles])
+  const pairs = useMemo(() => {
+    const sourceByKey = new Map(testdataPairs.map(pair => [`${pair.input}\0${pair.output}`, pair.source || 'official']))
+    return { ...detectedPairs, pairs: detectedPairs.pairs.map(pair => ({ ...pair, source: sourceByKey.get(`${pair.input}\0${pair.output}`) || 'official' as const })) }
+  }, [detectedPairs, testdataPairs])
+  const samplePairs = useMemo(() => pairs.pairs.filter(pair => pair.source === 'sample'), [pairs])
+  const evaluationPairs = useMemo(() => pairs.pairs.filter(pair => pair.source !== 'sample'), [pairs])
   const byName = useMemo(() => new Map(testdataFiles.map(file => [file.filename, file])), [testdataFiles])
   const pairKey = (pair: TestCasePair) => JSON.stringify([pair.input, pair.output])
   const dirty = JSON.stringify(selected) !== baseline.current
@@ -79,11 +87,11 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
   }, [problemId, configurationRevision, viewSlot, reload])
   useEffect(() => {
     if (!ready || !filesLoaded || initialized.current) return
-    const initial = pairs.pairs.filter(pair => byName.get(pair.input)?.usedIn?.includes(slot.current) && byName.get(pair.output)?.usedIn?.includes(slot.current)).map(pairKey)
+    const initial = evaluationPairs.filter(pair => byName.get(pair.input)?.usedIn?.includes(slot.current) && byName.get(pair.output)?.usedIn?.includes(slot.current)).map(pairKey)
     setSelected(initial)
     baseline.current = JSON.stringify(initial)
     initialized.current = true
-  }, [ready, filesLoaded, pairs, byName, revision])
+  }, [ready, filesLoaded, evaluationPairs, byName, revision])
 
   const recordApplied = async (selection: string[]) => {
     try {
@@ -145,10 +153,11 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
   return <section aria-label="测试点与文件">
     {availableSlots.length > 1 && <div role="tablist" aria-label="数据用途">{availableSlots.map(value => <Button key={value} role="tab" variant={viewSlot === value ? 'primary' : 'ghost'} aria-selected={viewSlot === value} disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => dirty ? setPendingView(value) : changeView(value)}>{value === 'STABLE' ? '正式数据' : '待采用数据'}</Button>)}</div>}
     <div className={styles.u51}>
-      <div>测试点 {pairs.pairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
+      <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
       <div className={styles.u53}>
         {problemId && testdataFiles.length > 0 && <Button variant="outline" icon={<Download size={16} />} onClick={onDownloadAll} disabled={downloadingAll}>下载数据包</Button>}
-        <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传数据'}<Input ref={fileInputRef} type="file" multiple onChange={onUpload} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
+        <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
+        <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked || !problemId} title={!problemId ? '请先保存题目，再上传样例数据' : undefined}>{uploading ? '上传中…' : !problemId ? '保存后上传样例' : '上传样例数据'}<Input ref={sampleFileInputRef} type="file" multiple onChange={onSampleUpload} accept=".in,.out,.ans,.txt,.zip" className={styles.u49} disabled={uploading || uploadBlocked || !problemId} /></label>
         {problemId && <Button variant="outline" disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button>}
         {problemId && <Button variant="primary" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>应用所选测试点</Button>}
       </div>
@@ -157,8 +166,20 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
     {!ready && !loadError && problemId && <p>请先在评测配置中应用 ACM 通过制，再安排测试点。</p>}
     {operation && <div role="status">{operation.message}{(operation.id || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
     {pairs.issues.map(issue => <p role="alert" key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '存在多个输入或答案，不能自动选择，请处理同名文件' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}
-    <div className={styles.u58}><TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
-      {pairs.pairs.map(pair => {
+    <div className={styles.u58}>
+      <div className={styles.samplePanel} aria-label="样例数据">
+        <div className={styles.samplePanelHeader}><div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div><span>{samplePairs.length} 对</span></div>
+        {samplePairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>样例</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>评测规则</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
+          {samplePairs.map((pair, index) => {
+            const input = byName.get(pair.input); const output = byName.get(pair.output)
+            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
+          })}
+        </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
+      </div>
+      <div className={styles.evaluationPanel} aria-label="评测数据">
+        <div className={styles.samplePanelHeader}><div><strong>评测数据</strong><span>勾选后应用到当前评测版本</span></div><span>{evaluationPairs.length} 对</span></div>
+        <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
+      {evaluationPairs.map(pair => {
         const input = byName.get(pair.input)
         const output = byName.get(pair.output)
         const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
@@ -167,7 +188,8 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, uplo
         return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}{input?.hasPreviousVersionInUse || output?.hasPreviousVersionInUse ? ' · 同名旧文件仍在使用' : ''}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
       })}
     </TableBody></TableRoot></div>
-    {!pairs.pairs.length && <p className={styles.u45}>暂无完整测试点</p>}
+    {!evaluationPairs.length && <p className={styles.u45}>暂无完整评测数据</p>}
+    </div>
     <details><summary>原始文件（{problemId ? testdataFiles.length : stagedFiles.length}）</summary><div className={styles.u58}><TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>文件名</TableHeaderCell><TableHeaderCell>大小</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>{problemId ? testdataFiles.map(file => <TableRow key={file.id}><TableCell>{file.filename}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`下载 ${file.filename}`} disabled={downloadingFile === file.id} onClick={() => onDownload(file)}><Download size={16} /></Button><Button variant="text" iconOnly aria-label={`删除 ${file.filename}`} title={file.usedIn?.length || file.isProtected || file.hasPreviousVersionInUse ? '当前使用或受保护的文件不能删除' : '删除文件'} disabled={deletingFile === file.id || Boolean(file.usedIn?.length || file.isProtected || file.hasPreviousVersionInUse)} onClick={() => onDelete(file.id, file.filename)}><Trash2 size={16} /></Button></TableCell></TableRow>) : stagedFiles.map(file => <TableRow key={file.name}><TableCell>{file.name}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`删除 ${file.name}`} onClick={() => onDelete('', file.name)}><Trash2 size={16} /></Button></TableCell></TableRow>)}</TableBody></TableRoot></div></details>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
     <ConfirmDialog isOpen={pendingView !== null} onClose={() => setPendingView(null)} onConfirm={() => { if (pendingView) changeView(pendingView); setPendingView(null) }} title="放弃当前测试点选择？" message="切换用途会放弃尚未应用的选择，读取目标数据的当前安排。" confirmText="切换用途" danger />

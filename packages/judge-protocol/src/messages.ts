@@ -35,6 +35,8 @@ export type JudgeResult =
 export interface TestCaseConfig {
   input: string
   output: string
+  /** Sample cases are executed for feedback and excluded from the scored set. */
+  source?: 'official' | 'sample' | 'hack'
   time?: string      // "1s", "1000ms"
   memory?: string    // "256MB"
   outputLimit?: string | number

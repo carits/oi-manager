@@ -59,6 +59,16 @@ export async function listTestdata(problemId: string) {
   const objects = await prisma.testdataObject.findMany({ where: { id: { in: objectIds } }, select: { id: true, sha256: true } })
   const objectSha = new Map(objects.map(item => [item.id, item.sha256]))
   const currentCases = [...flatCases, ...groupedCases]
+  const testcaseSourceByPair = new Map(testcases.map(item => [
+    `${item.inputFileId}\0${item.outputFileId}`,
+    item.source === 'sample' ? 'sample' : item.source === 'hack' ? 'hack' : 'official',
+  ] as const))
+  const detectedPairs = autoDetectTestdataPairs(files.map(file => file.filename)).map(pair => {
+    const input = files.find(file => file.filename === pair.input)
+    const output = files.find(file => file.filename === pair.output)
+    const source = input && output ? testcaseSourceByPair.get(`${input.id}\0${output.id}`) || 'official' : 'official'
+    return { ...pair, source }
+  })
   return {
     files: naturalSortTestdata(files).map(file => {
       const references = testcases.filter(item => item.inputFileId === file.id || item.outputFileId === file.id)
@@ -70,10 +80,11 @@ export async function listTestdata(problemId: string) {
         usedIn: [...new Set(uses.map(item => item.slot))],
         hasPreviousVersionInUse: sameName.length > uses.length,
         isProtected: references.some(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date())),
-        source: references.some(item => item.source === 'hack') ? 'hack' : 'official',
+        source: references.some(item => item.source === 'sample') ? 'sample' : references.some(item => item.source === 'hack') ? 'hack' : 'official',
       }
     }),
-    pairs: autoDetectTestdataPairs(files.map(file => file.filename)),
+    pairs: detectedPairs,
+    samples: detectedPairs.filter(pair => pair.source === 'sample'),
   }
 }
 
@@ -86,13 +97,21 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
   if (!current) fail(409, '请先应用评测配置，再选择测试点', 'TEST_SET_SLOT_REQUIRED')
   if (current.mode !== 'acm') fail(409, 'OI 题请在子任务评分组中安排测试点', 'OI_GROUP_REQUIRED')
   if (current.fencingToken !== input.expectedFencingToken) fail(409, '评测数据已变化，当前选择仍保留，请核对后重新加载', 'TEST_SET_SLOT_STALE')
-  const ids = [...new Set(input.pairs.flatMap(pair => [Number(pair.inputFileId), Number(pair.outputFileId)]))]
+  const sampleCases = await prisma.problemTestcase.findMany({
+    where: { problemId: numericProblemId, source: 'sample', enabled: true },
+    include: { InputFile: true, OutputFile: true },
+    orderBy: { orderIndex: 'asc' },
+  })
+  const ids = [...new Set([
+    ...input.pairs.flatMap(pair => [Number(pair.inputFileId), Number(pair.outputFileId)]),
+    ...sampleCases.flatMap(pair => [pair.inputFileId, pair.outputFileId]),
+  ])]
   if (ids.some(id => !Number.isSafeInteger(id))) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
   const files = await prisma.testdataFile.findMany({ where: { problemId: numericProblemId, id: { in: ids } } })
   if (files.length !== ids.length) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
   const byId = new Map(files.map(file => [file.id, file]))
   const seen = new Set<string>()
-  const cases = input.pairs.map(pair => {
+  const cases: Array<{ input: string; output: string; source: 'official' | 'sample' }> = input.pairs.map(pair => {
     const inputFileId = Number(pair.inputFileId)
     const outputFileId = Number(pair.outputFileId)
     const source = byId.get(inputFileId)!
@@ -101,8 +120,15 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
     const key = inputFileId + ':' + outputFileId
     if (seen.has(key)) fail(422, '同一测试点不能重复安排', 'DUPLICATE_TESTCASE')
     seen.add(key)
-    return { input: source.filename, output: answer.filename }
+    return { input: source.filename, output: answer.filename, source: 'official' as const }
   })
+  // Samples are always part of the active ACM run, but are explicitly marked so
+  // the judge/result projection can keep them out of the scored data set.
+  const selectedKeys = new Set(cases.map(pair => `${pair.input}\0${pair.output}`))
+  for (const sample of sampleCases) {
+    const key = `${sample.InputFile.filename}\0${sample.OutputFile.filename}`
+    if (!selectedKeys.has(key)) cases.push({ input: sample.InputFile.filename, output: sample.OutputFile.filename, source: 'sample' as const })
+  }
   const protectedCases = await prisma.problemTestSetSlotCase.findMany({ where: { problemId: numericProblemId, slot, Testcase: { OR: [{ isProtected: true }, { protectedUntil: { gt: new Date() } }] } } })
   if (protectedCases.some(item => !cases.some(pair => pair.input === item.inputName && pair.output === item.outputName))) fail(409, '当前数据包含受保护测试点，不能从评测中移除', 'TESTDATA_PROTECTED')
   try {
@@ -120,6 +146,7 @@ export async function recordJudgeLocalTestdata(
   problemId: string,
   files: Array<{ filename: string; size: number; sha256: string }>,
   replace: boolean,
+  source: 'official' | 'sample' = 'official',
 ) {
   if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
   const numericProblemId = Number(problemId)
@@ -158,15 +185,17 @@ export async function recordJudgeLocalTestdata(
     const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
     const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
     let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
+    const uploadedNames = new Set(files.map(file => file.filename))
     for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
       const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
       const inputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: input.sha256! } } })
       const outputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: output.sha256! } } })
       if (!inputObject || !outputObject) continue
+      const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
       await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-        update: { enabled: true, inputSha256: input.sha256, outputSha256: output.sha256 },
-        create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+        update: { enabled: true, ...(pairIsInUpload ? { source } : {}), inputSha256: input.sha256, outputSha256: output.sha256 },
+        create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
       })
     }
     const total = currentFiles.reduce((sum, file) => sum + file.size, 0)
@@ -184,6 +213,7 @@ export async function uploadTestdata(
   staged: StagedTestdataFile[],
   replace: boolean,
   stagingDir: string,
+  source: 'official' | 'sample' = 'official',
 ) {
   if (!staged.length) fail(400)
   const rollback: Array<{ promotedFilename: string; originalFilename: string; backup: string | null }> = []
@@ -241,12 +271,14 @@ export async function uploadTestdata(
       const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
       const maxOrder = await tx.problemTestcase.aggregate({ where: { problemId: numericProblemId }, _max: { orderIndex: true } })
       let nextOrder = (maxOrder._max?.orderIndex ?? -1) + 1
+      const uploadedNames = new Set(staged.map(file => file.filename))
       for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
         const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
+        const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
         await tx.problemTestcase.upsert({
           where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-          update: {},
-          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+          update: pairIsInUpload ? { source } : {},
+          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
       return uploaded
