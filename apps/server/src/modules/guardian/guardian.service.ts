@@ -117,7 +117,7 @@ export async function getGuardianOverview(actorUserId: number, linkId: number) {
   if (link.Organization.status !== 'active' || !learnerMembership) {
     fail(403, 'GUARDIAN_OVERVIEW_FORBIDDEN', '孩子已不在当前组织中，暂时无法查看学习概览')
   }
-  const recipientRows = await prisma.assignmentRecipient.findMany({ where: { userId: link.learnerUserId, Assignment: { organizationId: link.organizationId, status: { not: 'CANCELLED' as any } } }, include: { Assignment: { select: { id: true, title: true, status: true, dueAt: true, closeAt: true, Problems: { where: { removedAt: null }, select: { id: true, required: true } } } } }, orderBy: { Assignment: { dueAt: 'desc' } }, take: 30 })
+  const recipientRows = await prisma.assignmentRecipient.findMany({ where: { userId: link.learnerUserId, Assignment: { organizationId: link.organizationId, status: { not: 'CANCELLED' } } }, include: { Assignment: { select: { id: true, title: true, status: true, dueAt: true, closeAt: true, Problems: { where: { removedAt: null }, select: { id: true, required: true } } } } }, orderBy: { Assignment: { dueAt: 'desc' } }, take: 30 })
   const assignments = await Promise.all(recipientRows.map(async row => {
     const requiredIds = row.Assignment.Problems.filter(p => p.required).map(p => p.id)
     const completed = requiredIds.length ? await prisma.assignmentProblemProgress.count({ where: { recipientId: row.id, assignmentProblemId: { in: requiredIds }, OR: [{ completedAt: { not: null } }, { manualCompletedAt: { not: null } }] } }) : 0
@@ -125,6 +125,6 @@ export async function getGuardianOverview(actorUserId: number, linkId: number) {
   }))
   const feedback = await prisma.assignmentFeedback.findMany({ where: { recipientId: { in: recipientRows.map(row => row.id) }, visibility: 'recipient' }, include: { Assignment: { select: { id: true, title: true } } }, orderBy: { createdAt: 'desc' }, take: 10 })
   const activeSessions = await prisma.trainingSessionParticipant.count({ where: { userId: link.learnerUserId, status: 'active', Session: { organizationId: link.organizationId } } })
-  const completedStages = await prisma.trainingSessionRound.count({ where: { lifecycle: 'ENDED' as any, Session: { organizationId: link.organizationId, Participants: { some: { userId: link.learnerUserId, status: 'active' } } } } })
+  const completedStages = await prisma.trainingSessionRound.count({ where: { lifecycle: 'ENDED', Session: { organizationId: link.organizationId, Participants: { some: { userId: link.learnerUserId, status: 'active' } } } } })
   return { link: serialize(link), assignments, training: { activeSessions, completedStages }, recentFeedback: feedback.map(item => ({ id: item.id, assignmentId: item.Assignment.id, assignmentTitle: item.Assignment.title, content: item.content, createdAt: item.createdAt.toISOString() })), checkedAt: new Date().toISOString() }
 }

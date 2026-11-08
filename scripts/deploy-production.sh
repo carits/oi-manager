@@ -131,6 +131,11 @@ deploy_wait_readiness "http://127.0.0.1:$CANDIDATE/api/readiness" "$COMMIT" || {
   systemctl stop "oi-manager-server@$CANDIDATE.service" || true
   deploy_fail "候选 API readiness 失败"
 }
+if ! deploy_business_smoke "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV"; then
+  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
+  systemctl stop "oi-manager-server@$CANDIDATE.service" || true
+  deploy_fail "候选 API 业务探针失败，拒绝切流"
+fi
 printf '%s\n' "$CANDIDATE" > "$API_ACTIVE_FILE.next"
 mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || {

@@ -1,7 +1,10 @@
+import type { AssignmentStatus } from '@prisma/client'
 import { prisma } from '../../../prisma'
 import type { OrganizationActor } from '../../organization/application/organization-member.service'
 
 const organizationPath = (organizationId: string, path: string) => '/org/' + organizationId + '/' + path
+
+const ORGANIZATION_INBOX_ASSIGNMENT_STATUSES: AssignmentStatus[] = ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING']
 
 export async function getOrganizationInbox(actor: OrganizationActor) {
   const organizationId = Number(actor.organizationId)
@@ -20,7 +23,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
     prisma.organizationInvitation.count({ where: pendingInvitationWhere }),
     prisma.team.count({ where: { organizationId, scope: 'campus' } }),
     prisma.teamMember.count({ where: { status: 'active', Team: { organizationId, scope: 'campus' } } }),
-    prisma.assignment.count({ where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as const } } }),
+    prisma.assignment.count({ where: { organizationId, status: { in: ORGANIZATION_INBOX_ASSIGNMENT_STATUSES } } }),
     prisma.trainingSession.count({ where: { organizationId } }),
     prisma.contest.count({ where: { organizationId, status: { in: ['upcoming', 'running'] } } }),
     prisma.team.findMany({
@@ -30,7 +33,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
       select: { id: true, name: true, description: true, _count: { select: { TeamMember: { where: { status: 'active' } } } } },
     }),
     prisma.assignment.findMany({
-      where: { organizationId, status: { in: ['SCHEDULED', 'OPEN', 'OVERDUE', 'REVIEWING'] as const } },
+      where: { organizationId, status: { in: ORGANIZATION_INBOX_ASSIGNMENT_STATUSES } },
       orderBy: [{ dueAt: 'asc' }, { updatedAt: 'desc' }],
       take: 8,
       select: { id: true, title: true, status: true, dueAt: true },
