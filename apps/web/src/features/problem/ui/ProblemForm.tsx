@@ -339,6 +339,15 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
   const handleChange = (field: string, value: string | boolean) => setForm(prev => ({ ...prev, [field]: value }))
+  // Keep callbacks passed to the judge settings panel stable. The panel loads
+  // its initial configuration in an effect; recreating these callbacks on
+  // every parent render would restart that request after every loaded field.
+  const handleTimeLimitChange = useCallback((value: string) => {
+    setForm(prev => ({ ...prev, timeLimit: value }))
+  }, [])
+  const handleMemoryLimitChange = useCallback((value: string) => {
+    setForm(prev => ({ ...prev, memoryLimit: value }))
+  }, [])
   const addStatement = (format: 'markdown' | 'pdf', language: 'zh' | 'en' | null) => {
     setStatements(prev => prev.some(s => s.format === format && s.language === language) ? prev : [
       ...prev, { format, language, content: null, fileUrl: null, isVisible: true },
@@ -610,7 +619,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
                 managementSection={activeTab === 'content' ? 'judge' : activeTab} active={activeTab !== 'content'} focus={location.focus}
                 onApplied={() => void reconcileAppliedVersion()}
-                onTimeLimitChange={value => handleChange('timeLimit', value)} onMemoryLimitChange={value => handleChange('memoryLimit', value)} />
+                onTimeLimitChange={handleTimeLimitChange} onMemoryLimitChange={handleMemoryLimitChange} />
             </div>}
           </div>
         </div>

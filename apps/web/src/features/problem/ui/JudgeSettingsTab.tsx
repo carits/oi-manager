@@ -255,6 +255,14 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 数据加载 ====================
 
+  // These values are updated while the initial configuration is being
+  // hydrated. Keep the fetch callback independent from those updates so the
+  // initial-load effect runs once instead of refetching on every field change.
+  const timeLimitRef = useRef(timeLimit)
+  const memoryLimitRef = useRef(memoryLimit)
+  timeLimitRef.current = timeLimit
+  memoryLimitRef.current = memoryLimit
+
   const fetchJudgeConfig = useCallback(async (expectedFingerprint?: string) => {
     try {
       setLoading(true)
@@ -271,9 +279,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
         // 同步时间/内存到父组件（ProblemForm 的表单字段）
         if (tl != null && tl > 0) onTimeLimitChange(String(tl))
-        else if (!timeLimit) onTimeLimitChange('1000') // 默认 1000ms = 1s
+        else if (!timeLimitRef.current) onTimeLimitChange('1000') // 默认 1000ms = 1s
         if (ml != null && ml > 0) onMemoryLimitChange(String(ml))
-        else if (!memoryLimit) onMemoryLimitChange('256') // 默认 256MB
+        else if (!memoryLimitRef.current) onMemoryLimitChange('256') // 默认 256MB
 
         if (config) {
           const ct = config.checker_type || 'default'
@@ -341,7 +349,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     } finally {
       setLoading(false)
     }
-  }, [memoryLimit, onMemoryLimitChange, onTimeLimitChange, problemId, timeLimit])
+  }, [onMemoryLimitChange, onTimeLimitChange, problemId])
 
   // 加载完成后捕获初始配置快照（用于脏检测）
   // 此时 fetchJudgeConfig 的所有 setState 已生效
