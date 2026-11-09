@@ -331,7 +331,7 @@ async function checkAll() {
       if (strictPhysical && !fs.existsSync(problemPath(problemId, row.filename))) issues.push(`缺少物理文件：${problemId}/${row.filename}`)
     }
     const max = Math.max(0, ...indices.keys())
-    for (let index = 1; index <= max; index++) if (!indices.has(index)) issues.push(`编号不连续：${problemId}/${index}`)
+    if (!judgeLocalMode) for (let index = 1; index <= max; index++) if (!indices.has(index)) issues.push(`编号不连续：${problemId}/${index}`)
     for (const [index, roles] of indices) {
       if ((roles.get('input') || 0) > 1) issues.push(`输入编号重复：${problemId}/${index}`)
       if ((roles.get('output') || 0) > 1) issues.push(`输出编号重复：${problemId}/${index}`)
