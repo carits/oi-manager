@@ -202,7 +202,7 @@ flowchart LR
 ```
 
 - 每题最多只有 Stable 与 Evolving 两套当前数据；普通题只建 Stable，支持 Hack/贡献的题才建 Evolving。不存在 TestSet 历史版本和 revisionId。
-- 槽关系复用内容寻址 `TestdataObject`。`legacy_local` Writer 先关闭 gate、等待已有 Reader；`replicated` 先完成目标 manifest 的 READY 条件再关闭 gate。原子替换与 fencing token 仍防止陈旧覆盖。
+- 槽关系复用内容寻址 `TestdataObject`。`TestdataFile` 在带 SHA-256 时必须指向同题目的对象，并与对象保持相同字节大小；约束以延迟触发器保护新写入，历史 DB_ONLY 缺失对象行继续由对账流程处理。`legacy_local` Writer 先关闭 gate、等待已有 Reader；`replicated` 先完成目标 manifest 的 READY 条件再关闭 gate。原子替换与 fencing token 仍防止陈旧覆盖。
 - Contest/Exam 在发布与运行期间长期持有 Stable Reader；其 Judge/Rejudge 完成后释放。Training 每次提交读取当时最新 Evolving（缺失时 Stable），Assignment 每次提交读取当时 Stable。
 - Promotion 捕获当前 Evolving 到事务临时文件，验证通过后更新 Stable。临时副本不入业务模型、不形成第三版本，且不复制对象字节。
 - Contest/ContestProblem 是比赛发现、跨领域查询和命令定位的唯一入口；Contest.publicId 承担数字路由。ContestProblem 保存实际 Stable 槽的 hash/fence/reader 身份。
