@@ -5,6 +5,7 @@ import { parseHomeInventoryPayload, type HomeInventoryPayload } from '@carits/oi
 import { testdataFileRole } from '@oi-manager/contracts'
 import { prisma } from '../../../prisma'
 import { acquireProblemMutationLock } from '../../problem/problem.testset-slot.service'
+import { logger } from '../../../lib/logger'
 
 type InventoryDatabase = Prisma.TransactionClient
 
@@ -99,6 +100,7 @@ export async function reconcileHomeInventory(judgeId: string, connectionId: stri
         dataVolumeId: payload.dataVolumeId, objectCount: payload.objectCount, totalBytes: BigInt(payload.totalBytes),
         manifestHash: payload.inventoryManifestHash, verifiedAt: null,
       })
+      logger.info('testdata_inventory_chunk_observed', { action: 'testdata_inventory', metadata: { problemId, judgeId, connectionId, sequence: payload.sequence, fileCount: payload.fileCount } })
       return { snapshotId: null, status: 'PENDING', issues: ['INCOMPLETE'] }
     }
 
@@ -182,15 +184,19 @@ export async function reconcileHomeInventory(judgeId: string, connectionId: stri
       })
       await tx.testdataOperation.updateMany({ where: { problemId, state: { in: ['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'VERIFYING'] } }, data: { state: 'RECONCILE_REQUIRED', errorCode: uniqueIssues.join(',') || 'INCOMPLETE_INVENTORY' } })
     }
+    logger.info(verified ? 'testdata_inventory_verified' : 'testdata_inventory_invalid', {
+      action: 'testdata_inventory', metadata: { problemId, judgeId, connectionId, snapshotId: snapshot.id, sequence: payload.sequence, status: verified ? 'READY' : 'ERROR', issues: uniqueIssues },
+    })
     return { snapshotId: snapshot.id, status: verified ? 'READY' : 'ERROR', issues: uniqueIssues }
   })
 }
 
 export async function markHomesStaleForJudgeConnection(judgeId: string, connectionId: string) {
-  await prisma.problemJudgeHome.updateMany({
+  const result = await prisma.problemJudgeHome.updateMany({
     where: { judgeId, OR: [{ verifiedConnectionId: connectionId }, { dataState: { in: [ProblemJudgeHomeDataStatus.UPLOADING, ProblemJudgeHomeDataStatus.VERIFYING] } }] },
     data: { dataState: ProblemJudgeHomeDataStatus.STALE, dataStatus: 'STALE', dataErrorCode: 'JUDGE_CONNECTION_CLOSED', dataRevision: { increment: 1n } },
   })
+  if (result.count) logger.warn('testdata_inventory_home_stale', { action: 'testdata_inventory', metadata: { judgeId, connectionId, count: result.count } })
 }
 
 export async function createTestdataOperation(input: {
