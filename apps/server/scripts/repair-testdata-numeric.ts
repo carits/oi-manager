@@ -135,8 +135,26 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
   const home = judgeLocalMode
     ? await db.problemJudgeHome.findUnique({ where: { problemId }, select: { dataStatus: true, dataFileCount: true } })
     : null
-  if (judgeLocalMode && (!home || home.dataStatus !== 'READY' || home.dataFileCount < rows.length)) {
+  if (judgeLocalMode && (!home || home.dataStatus !== 'READY')) {
     return { problemId, files: rows.length, renamed: 0, quarantined: 0, issues: [], deferred: true }
+  }
+  // In fixed-judge mode the object index is the source of truth for whether
+  // this problem still needs repair.  The Home file count intentionally does
+  // not include API-local sample/object rows, so comparing it with every
+  // TestdataFile row would defer otherwise healthy problems forever.
+  if (judgeLocalMode) {
+    const missing = await db.$queryRaw<Array<{ count: bigint }>>`
+      SELECT count(*)::bigint AS count
+      FROM "TestdataFile" tf
+      LEFT JOIN "TestdataObject" o
+        ON o."problemId" = tf."problemId" AND o.sha256 = tf.sha256
+      WHERE tf."problemId" = ${problemId}
+        AND tf.sha256 IS NOT NULL
+        AND o.id IS NULL
+    `
+    if (Number(missing[0]?.count ?? 0n) === 0) {
+      return { problemId, files: rows.length, renamed: 0, quarantined: 0, issues: [], deferred: false }
+    }
   }
   const hashes = new Map<number, { sha256: string; size: number }>()
   const [testcases, slotCases, groupCases] = await Promise.all([
@@ -244,7 +262,22 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
     await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${String(problemId)} AS text), 0)) IS NULL AS locked`
       const fresh = await tx.testdataFile.findMany({ where: { problemId }, orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }] })
-      if (fresh.length !== rows.length || fresh.some((row, index) => row.id !== rows[index].id || row.filename !== rows[index].filename)) fail(`修复期间测试数据发生变化，请重试题目 ${problemId}`)
+      const changedDuringRepair = fresh.length !== rows.length || fresh.some((row, index) => row.id !== rows[index].id || row.filename !== rows[index].filename)
+      if (changedDuringRepair && !judgeLocalMode) fail(`修复期间测试数据发生变化，请重试题目 ${problemId}`)
+      // A fixed Judge owns the bytes and filenames.  If a pull completed
+      // while this repair was running, safely backfill objects for the fresh
+      // rows under the same advisory lock instead of aborting the whole run.
+      if (changedDuringRepair && judgeLocalMode) {
+        for (const row of fresh) {
+          if (!row.sha256 || !/^[a-f0-9]{64}$/i.test(row.sha256)) continue
+          await tx.testdataObject.upsert({
+            where: { problemId_sha256: { problemId, sha256: row.sha256 } },
+            update: { size: row.size, storageKey: `judge-local/${row.sha256}` },
+            create: { problemId, sha256: row.sha256, size: row.size, storageKey: `judge-local/${row.sha256}` },
+          })
+        }
+        return
+      }
       const tempNames = new Map<number, string>()
       for (const item of changed) {
         const temp = `.numeric-repair-${runId}-${item.row.id}.tmp`
