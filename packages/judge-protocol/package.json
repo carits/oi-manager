@@ -25,6 +25,7 @@
     "directory": "packages/judge-protocol"
   },
   "devDependencies": {
+    "@types/node": "20.19.37",
     "typescript": "^5.7.0",
     "vitest": "^4.1.0"
   }
