@@ -7,6 +7,7 @@ import type { JudgeDatasetReferenceInventory, JudgeDatasetReferenceSnapshot } fr
 import type { JudgeHomeTaskReference, JudgeCapacityReport, JudgeCapacityQuote, JudgeCapacityReceipt } from './capacity'
 import type { JudgeDatasetIdentity, JudgeDatasetManifest, JudgeDatasetReplicaInventoryEntry, JudgeDatasetSlot } from './dataset'
 import { isSafeDatasetLogicalName } from './dataset'
+import type { HomeInventoryPayload, HomeInventoryRequestPayload } from './inventory'
 
 // ==================== 评测配置 ====================
 
@@ -445,7 +446,7 @@ export function isJudgeResultPersistedAck(value: unknown): value is JudgeResultP
 // ==================== WebSocket 消息 ====================
 
 export interface WSMessage {
-  type: 'task_progress' | 'task_progress_ack' | 'result_persisted_ack' | 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
+  type: 'task_progress' | 'task_progress_ack' | 'result_persisted_ack' | 'capacity_report' | 'capacity_report_ack' | 'capacity_quote_request' | 'capacity_quote' | 'capacity_receipt' | 'capacity_receipt_ack' | 'dataset_reference_snapshot' | 'register' | 'registered' | 'start' | 'started' | 'config' | 'judge' | 'result' | 'hack' | 'hack_result' | 'data_generation' | 'data_generation_result' | 'candidate_evaluation' | 'candidate_evaluation_result' | 'judge_program_verification' | 'judge_program_verification_result' | 'quality_evaluation_verification' | 'quality_evaluation_verification_result' | 'dataset_sync_plan' | 'dataset_sync_status' | 'dataset_inventory' | 'dataset_inventory_request' | 'home_inventory' | 'home_inventory_request' | 'dataset_replica_report' | 'dataset_replica_control' | 'ping' | 'pong' | 'auth' | 'auth_success' | 'error'
   payload: any
 }
 
@@ -549,6 +550,17 @@ export interface DatasetInventoryRequestMessage {
   payload: Record<string, never>
 }
 
+/** Fixed Home 的逐文件物理库存；与 replica 级 dataset_inventory 分离。 */
+export interface HomeInventoryRequestMessage {
+  type: 'home_inventory_request'
+  payload: HomeInventoryRequestPayload
+}
+
+export interface HomeInventoryMessage {
+  type: 'home_inventory'
+  payload: HomeInventoryPayload
+}
+
 export interface DatasetReplicaReportMessage {
   type: 'dataset_replica_report'
   payload: JudgeDatasetIdentity & {
@@ -574,5 +586,5 @@ export interface CapacityReceiptMessage { type: 'capacity_receipt'; payload: Jud
 
 export interface DatasetReferenceSnapshotMessage { type: 'dataset_reference_snapshot'; payload: JudgeDatasetReferenceSnapshot }
 
-export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | DatasetReplicaControlMessage | DatasetReferenceSnapshotMessage
-export type DatasetJudgeMessage = DatasetSyncStatusMessage | DatasetInventoryMessage | DatasetReplicaReportMessage
+export type DatasetServerMessage = DatasetSyncPlanMessage | DatasetInventoryRequestMessage | HomeInventoryRequestMessage | DatasetReplicaControlMessage | DatasetReferenceSnapshotMessage
+export type DatasetJudgeMessage = DatasetSyncStatusMessage | DatasetInventoryMessage | HomeInventoryMessage | DatasetReplicaReportMessage

@@ -3,6 +3,7 @@ import { parseJudgeExecutionProfile, type JudgeExecutionProfile } from './execut
 // 容量值只使用有界十进制字符串，不能经浮点或 JSON number 折算。
 export const MAX_CAPACITY_BYTES = 9223372036854775807n
 export const SINGLE_HOME_CAPABILITY = 'single_home_capacity_v1'
+export const SINGLE_HOME_INVENTORY_CAPABILITY = 'single_home_inventory_v1'
 export interface JudgeCapacityReport {
   execution?: JudgeExecutionProfile | null
   connectionId: string
