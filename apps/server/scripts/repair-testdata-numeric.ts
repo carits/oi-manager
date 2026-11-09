@@ -321,7 +321,10 @@ async function checkAll() {
     const indices = new Map<number, Map<'input' | 'output' | 'other', number>>()
     for (const row of problemRows) {
       const match = row.filename.match(numericName)
-      if (!match) { issues.push(`非数字文件名：${problemId}/${row.filename}`); continue }
+      // Fixed-judge mode preserves the Judge/source filename (for example
+      // problem1.in or hello_world_empty.in).  Those names are valid there;
+      // only legacy local mode requires the historical numeric contract.
+      if (!match) { if (!judgeLocalMode) issues.push(`非数字文件名：${problemId}/${row.filename}`); continue }
       const index = Number(match[2]); const role = testdataFileRole(row.filename) || 'other'
       const set = indices.get(index) || new Map<'input' | 'output' | 'other', number>(); set.set(role, (set.get(role) || 0) + 1); indices.set(index, set)
       if (!row.sha256 || !/^[a-f0-9]{64}$/i.test(row.sha256)) issues.push(`缺少有效哈希：${problemId}/${row.filename}`)
