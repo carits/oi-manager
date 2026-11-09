@@ -294,7 +294,7 @@ export async function uploadTestdata(
       await tx.testdataOperation.upsert({
         where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash } },
         update: { state: 'REQUESTED', errorCode: null },
-        create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'local-upload', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { fileCount: staged.length } },
+        create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'local-upload', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { files: staged.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
       })
       const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
       const existingCases = await tx.problemTestcase.findMany({

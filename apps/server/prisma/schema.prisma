@@ -4320,6 +4320,9 @@ model TestdataInventorySnapshot {
   totalBytes            BigInt                            @default(0)
   status                TestdataInventorySnapshotStatus   @default(RECEIVED)
   errorCode             String?
+  chunkCount            Int?
+  receivedChunkIndexes  Int[]                             @default([])
+  receivedChunkHashes   Json?
   receivedAt            DateTime                          @default(now())
   verifiedAt            DateTime?
   Problem               Problem                           @relation(fields: [problemId], references: [id], onDelete: Cascade)
