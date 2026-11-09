@@ -1,6 +1,9 @@
 import type { Request } from 'express'
 import { prisma } from '../../../prisma'
 import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile } from '../../testdata/application/testdata.service'
+import { requestHomeInventory } from './judge-data-replica.service'
+import { createTestdataOperation } from '../../testdata/application/testdata-inventory.service'
+import crypto from 'node:crypto'
 
 function relayUrl(judgeId: string) {
   const key = judgeId === 'aliyun-judge-1' ? 'JUDGE_DATA_RELAY_URL_ALIYUN' : judgeId === 'tencent-judge-2' ? 'JUDGE_DATA_RELAY_URL_TENCENT' : ''
@@ -76,6 +79,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
     relayed = true
     const files = await recordJudgeLocalTestdata(problemId, [{ filename: reservation.filename, size: result.size, sha256: result.sha256 }], replace, source, reservation.id)
+    await requestHomeInventory(home.judgeId, numericProblemId)
     if (files.every(file => file.status === 'duplicate')) {
       await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
         method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
@@ -102,6 +106,8 @@ export async function deleteJudgeLocalTestdata(problemId: string, fileId: string
   if (!file || file.problemId !== numericProblemId) throw new Error('TESTDATA_NOT_FOUND')
   const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true } })
   if (!home) throw new Error('JUDGE_HOME_UNASSIGNED')
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
+  await createTestdataOperation({ problemId: numericProblemId, kind: 'DELETE', requestHash, source: 'judge-local-delete', homeEpoch: (await prisma.problemJudgeHome.findUniqueOrThrow({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })).homeEpoch, state: 'REQUESTED', metadata: { fileId: numericFileId, filename: file.filename } })
   const relay = relayUrl(home.judgeId)
   const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(file.filename), {
     method: 'DELETE',
@@ -109,5 +115,7 @@ export async function deleteJudgeLocalTestdata(problemId: string, fileId: string
   })
   const body = await response.text()
   if (!response.ok) throw new Error(body || 'JUDGE_DATA_DELETE_FAILED')
+  await prisma.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'DELETE', requestHash }, data: { state: 'REMOTE_APPLIED' } })
+  await requestHomeInventory(home.judgeId, numericProblemId)
   return { filename: file.filename }
 }

@@ -4298,7 +4298,6 @@ model ProblemJudgeHome {
   Replicas      ProblemTestSetReplica[]
   InventorySnapshots TestdataInventorySnapshot[] @relation("ProblemInventorySnapshots")
   CurrentInventory TestdataInventorySnapshot? @relation("CurrentHomeInventory", fields: [currentInventorySnapshotId], references: [id], onDelete: SetNull)
-  TestdataOperations TestdataOperation[] @relation("ProblemHomeOperations")
 
   @@unique([problemId, judgeId, homeEpoch])
   @@index([judgeId])
@@ -4363,7 +4362,6 @@ model TestdataOperation {
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
   Problem         Problem               @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  Home            ProblemJudgeHome?    @relation("ProblemHomeOperations", fields: [problemId], references: [problemId], onDelete: Restrict, map: "TestdataOperation_home_problem_fkey")
 
   @@unique([problemId, kind, requestHash])
   @@index([problemId, state, updatedAt])

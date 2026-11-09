@@ -95,8 +95,11 @@ function validateFiles(files: HomeInventoryFile[]) {
     names.add(file.filename)
     const previousSize = objects.get(file.sha256)
     if (previousSize !== undefined && previousSize !== file.size) throw new Error('HOME_INVENTORY_OBJECT_SIZE_CONFLICT')
-    objects.set(file.sha256, file.size)
-    totalBytes += file.size
+    if (previousSize === undefined) {
+      objects.set(file.sha256, file.size)
+      if (file.size > Number.MAX_SAFE_INTEGER - totalBytes) throw new Error('HOME_INVENTORY_BYTES_INVALID')
+      totalBytes += file.size
+    }
   }
   // A regular file cannot coexist with a child path on the same volume.
   for (const filename of names) {

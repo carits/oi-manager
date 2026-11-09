@@ -6,6 +6,7 @@ import { authenticate, type AuthRequest as MiddlewareAuthRequest } from '../midd
 import { logger } from '../lib/logger'
 import { judgeLocalDataMode } from '../modules/judge/application/judge-data-replica.service'
 import { deleteJudgeLocalTestdata, streamJudgeLocalTestdata } from '../modules/judge/application/judge-local-data-relay.service'
+import { markTestdataDeleteReconcile } from '../modules/testdata/application/testdata-inventory.service'
 import { parseContractBody, sendContractData, sendContractError } from '../lib/api-contract'
 import {
   cleanupTestdataStaging,
@@ -157,6 +158,7 @@ testdataRouter.delete('/problems/:id/testdata/:fileId', authenticate, requireMan
     cleanupTestdataStaging(req.testdataUploadPath)
     sendContractData(res, ProblemContracts.deleteTestdata, {})
   } catch (error) {
+    if (judgeLocalDataMode()) await markTestdataDeleteReconcile(req.params.id, req.params.fileId).catch(() => undefined)
     cleanupTestdataStaging(req.testdataUploadPath)
     if (error instanceof TestdataApplicationError) {
       return res.status(error.statusCode).json({

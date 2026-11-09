@@ -440,9 +440,10 @@ export async function copyProblemIntoSchool(user: JwtPayload, problemId: string)
       sourceProblemId: source.id,
       organizationId: user.organizationId,
       skippedFileCount: result.skippedFiles.length,
+      testdataOperationId: result.testdataOperationId,
     },
   })
-  return { problem: result.created ? withoutDifficultyEvidence(result.created) : result.created, skippedFiles: result.skippedFiles }
+  return { problem: result.created ? withoutDifficultyEvidence(result.created) : result.created, skippedFiles: result.skippedFiles, testdataOperationId: result.testdataOperationId }
 }
 
 export async function listSchoolProblemCreators(user: JwtPayload) {

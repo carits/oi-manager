@@ -97,10 +97,20 @@ export function executionHomePredicate(input: {
         SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
         WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
           AND node.connected AND node.enabled AND NOT node.draining
-          AND home."dataStatus" = 'READY'
+          AND home."dataState" = 'READY'
+          AND home."currentInventorySnapshotId" IS NOT NULL
           AND home."dataManifestHash" IS NOT NULL
+          AND home."verifiedConnectionId" = ${session.connectionId}
+          AND home."verifiedProcessBootId" = ${session.processBootId}
+          AND home."verifiedDataVolumeId" = COALESCE(node."expectedDataVolumeId", node."reportedDataVolumeId")
           AND node."connectionId" = ${session.connectionId}
           AND (node."processBootId" IS NULL OR node."processBootId" = ${session.processBootId})
+          AND EXISTS (
+            SELECT 1 FROM "TestdataInventorySnapshot" inventory
+            WHERE inventory."id" = home."currentInventorySnapshotId"
+              AND inventory.status = 'VERIFIED'
+              AND inventory.complete = true
+          )
       )
       ${language}
     `

@@ -216,6 +216,13 @@ flowchart LR
 - 默认只规划一个选定目标；副本表不是全节点复制要求，也不是业务历史版本表。比赛默认每题一可用 READY。Manifest 与 CAS 可暂存待写入或 promotion 捕获内容，不增加第三个业务槽。
 - Quality 的 immutable `inputSnapshot.testSet` 可保存 `datasetManifestHash` 与便携程序配置；promotion 按原捕获图、fence、配置和 manifest 验证，不猜当前槽。旧快照不改写、不补猜 hash，也不因新增字段改变 legacy 幂等指纹。
 
+固定 Judge 测试数据还使用三个治理模型：`TestdataInventorySnapshot` 保存绑定当前
+Home epoch、连接、进程启动和数据卷的完整物理库存，`TestdataInventoryEntry` 保存逐文件
+大小、SHA-256 与角色，`TestdataOperation` 保存上传、替换、删除、导入和对账的幂等状态。
+`ProblemJudgeHome.dataState=READY` 必须指向已核验的当前库存快照；旧 `dataStatus` 仅作为
+展开迁移期间的兼容字段。库存不完整或身份过期时保持 PENDING/ERROR/STALE，不得伪造对象
+或删除数据库记录。
+
 Canonical 契约、任务领取与 Reader/Writer 屏障的唯一说明见 [Judge 与提交](JUDGE_AND_SUBMISSIONS.md#dataset-manifest-与节点放置)。正式迁移 `20261008183000_judge_dataset_replicas` 已执行，96 个槽完成元数据登记；原有提交与评测记录校验值不变。空库与存量库的不同安装路径见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。
 
 数据库安装阻塞不能通过修改历史结构来掩盖：旧 baseline 的 empty bootstrap 曾在 `20260925` 迁移的 drop_constraint 阶段失败。Goodall 已使用仓库官方生成器创建新的不可变 `20261008_judge_dataset_v2` baseline，保留历史 migration、校验和与旧 baseline，`current.json` 仅切换 epoch 指针。2026-10-08 已核验严格空库 bootstrap 与真实备份恢复升级均 PASS，完整规范结构签名相同；实际计数、签名与日志依据见 [部署手册](../operations/DEPLOYMENT.md#数据库安装与历史迁移边界)。隔离安装路径与实际生产迁移分别记录；新 baseline 成功不解释为历史全链成功。

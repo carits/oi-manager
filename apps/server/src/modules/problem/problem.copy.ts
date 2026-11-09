@@ -1,11 +1,7 @@
 import crypto from 'crypto'
-import fs from 'fs'
-import path from 'path'
 import { prisma } from '../../prisma'
 import { fileService } from '../../lib/storage'
 import { problemLibraryKey } from './problem.access'
-
-const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
 function fileIdFromUrl(url?: string | null): number | null {
   if (!url) return null
@@ -130,6 +126,20 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
   const targetId = target.id
 
   const skippedFiles: string[] = []
+  const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ sourceProblemId: source.id, targetProblemId: targetId, files: source.TestdataFile.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })) })).digest('hex')
+  const sourceHome = await prisma.problemJudgeHome.findUnique({ where: { problemId: source.id }, select: { homeEpoch: true, currentInventorySnapshotId: true } })
+  const copyOperation = await prisma.testdataOperation.create({
+    data: {
+      problemId: targetId,
+      sourceProblemId: source.id,
+      kind: 'IMPORT',
+      requestHash: operationRequestHash,
+      source: 'problem-copy',
+      state: 'REQUESTED',
+      homeEpoch: sourceHome?.homeEpoch,
+      metadata: { sourceInventorySnapshotId: sourceHome?.currentInventorySnapshotId ?? null, fileCount: source.TestdataFile.length },
+    },
+  })
   const clonedFiles = new Map<string, { fileId: number; url: string; result: any }>()
   try {
     for (const statement of source.ProblemStatement) {
@@ -186,34 +196,17 @@ export async function copyPlatformProblemToSchool(sourceId: string, userId: stri
       },
     })
 
-    if (source.TestdataFile.length > 0) {
-      const sourceDir = path.join(TESTDATA_ROOT, String(source.id))
-      const targetDir = path.join(TESTDATA_ROOT, String(targetId))
-      fs.mkdirSync(targetDir, { recursive: true })
-      for (const file of source.TestdataFile) {
-        const sourcePath = path.join(sourceDir, file.filename)
-        if (!fs.existsSync(sourcePath)) {
-          skippedFiles.push(`testdata:${file.filename}`)
-          continue
-        }
-        fs.copyFileSync(sourcePath, path.join(targetDir, file.filename))
-        await prisma.testdataFile.create({
-          data: {
-            problemId: targetId,
-            filename: file.filename,
-            size: file.size,
-            md5: file.md5,
-          },
-        })
-      }
-    }
+    if (source.TestdataFile.length > 0) skippedFiles.push(`testdata:ASYNC_IMPORT:${source.TestdataFile.length}`)
+    await prisma.testdataOperation.update({ where: { id: copyOperation.id }, data: { state: 'VERIFYING' } })
 
     return {
       existing: null,
       created: await prisma.problem.findUnique({ where: { id: targetId } }),
       skippedFiles,
+      testdataOperationId: copyOperation.id,
     }
   } catch (error) {
+    await prisma.testdataOperation.update({ where: { id: copyOperation.id }, data: { state: 'FAILED', errorCode: error instanceof Error ? error.name : 'COPY_FAILED' } }).catch(() => {})
     await prisma.problem.update({ where: { id: targetId }, data: { status: 'archived' } }).catch(() => {})
     throw error
   }

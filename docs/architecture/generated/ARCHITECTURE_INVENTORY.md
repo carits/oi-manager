@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 230 |
-| Prisma 枚举 | 82 |
+| Prisma 模型 | 233 |
+| Prisma 枚举 | 87 |
 | Legacy route adapters | 19 |
 | Module route adapters | 62 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 578 |
+| Referenced environment keys | 583 |
 
 ## HTTP 适配器归属
 
@@ -312,7 +312,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TestcaseCandidate`
 - `TestcaseMembershipRetirement`
 - `TestdataFile`
+- `TestdataInventoryEntry`
+- `TestdataInventorySnapshot`
 - `TestdataObject`
+- `TestdataOperation`
 - `TrainingInvitation`
 - `TrainingRoundMember`
 - `TrainingRoundProblemAccess`
@@ -359,6 +362,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `AssignmentSolutionReleasePolicy`
 - `AssignmentStatus`
 - `AssignmentTimelinessStatus`
+- `AssignmentWorkflowVersion`
 - `BlogPostStatus`
 - `BlogPostType`
 - `BlogPostVersionStatus`
@@ -383,6 +387,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JudgeRunType`
 - `ProblemContributorGrantPreset`
 - `ProblemContributorGrantStatus`
+- `ProblemJudgeHomeDataStatus`
 - `ProblemJudgeProgramReviewStatus`
 - `ProblemQualityAssessmentStatus`
 - `ProblemSolutionStatus`
@@ -421,6 +426,9 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TestSetQualityIncidentStatus`
 - `TestSetQualityStatus`
 - `TestcaseCandidateStatus`
+- `TestdataInventorySnapshotStatus`
+- `TestdataOperationKind`
+- `TestdataOperationState`
 - `TrainingEngineProgressStatus`
 - `TrainingEngineTargetType`
 - `TrainingRoundEndReason`
@@ -445,6 +453,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ACTIVE`
 - `ACTIVE_FILE`
 - `ADMIN_DATABASE_URL`
+- `ADMIN_DIRECT_VALIDATOR_ACTIVATION`
 - `AI_MAX_ACTIVE_PER_USER`
 - `AI_MAX_HOURLY_PER_USER`
 - `AI_TOKEN_INITIAL_BALANCE`
@@ -683,6 +692,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `JUDGE_LOCAL_DATA_ROOT`
 - `JUDGE_NODE_TOKENS_JSON`
 - `JUDGE_PID`
+- `JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT`
+- `JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME`
 - `JUDGE_PROJECTION_CHECK`
 - `JUDGE_REPLICA_STATUS_STALE_SECONDS`
 - `JUDGE_RESULT_DB_RETRY_MS`
@@ -821,6 +832,8 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_RELEASE_COMMIT`
 - `OI_RELEASE_ID`
 - `OI_SOURCE_ROOT`
+- `OJ_FETCH_CONCURRENCY`
+- `OJ_FETCH_MAX_ACTIVE_PLATFORMS`
 - `OJ_FETCH_MAX_BATCH_PROBLEM_IDS`
 - `OLD_API_TARGET`
 - `OLD_WEB_TARGET`

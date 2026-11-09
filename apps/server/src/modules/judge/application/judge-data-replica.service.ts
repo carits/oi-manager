@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Prisma as PrismaValues, type Prisma, type PrismaClient } from '@prisma/client'
 import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry, JudgeCapacityQuote, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
-import { DATASET_REFERENCES_CAPABILITY, parseDatasetReferenceInventory, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
+import { DATASET_REFERENCES_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY, parseDatasetReferenceInventory, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, supportsSingleHomeInventory, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
 import { collectDatasetReferences } from './judge-dataset-references.service'
 import { singleHomeMode, withHomeCapacityTransaction, planSingleHomeDataset, increaseHomeCapacityReservation } from './judge-home-capacity.service'
@@ -54,6 +54,7 @@ export function replicaFreshAfter(now = new Date()) {
 
 export async function registerReplicaNode(payload: RegisterMessage['payload'], send: Sender, database: PrismaClient = prisma) {
   if (!isCompatibleJudgeRegistration(payload)) throw new Error('JUDGE_PROTOCOL_INCOMPATIBLE')
+  if (payload.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY) && !supportsSingleHomeInventory(payload)) throw new Error('JUDGE_HOME_INVENTORY_CAPABILITY_INVALID')
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(payload.judgeId)) throw new Error('JUDGE_ID_INVALID')
   if (singleHomeMode() === 'strict' && !supportsSingleHomeCapacity(payload)) throw new Error('JUDGE_HOME_CAPABILITY_REQUIRED')
   if (connections.has(payload.judgeId)) throw new Error('JUDGE_ID_ALREADY_CONNECTED')
@@ -86,6 +87,17 @@ export async function registerReplicaNode(payload: RegisterMessage['payload'], s
 
 export async function heartbeatReplicaNode(judgeId: string, connectionId: string) {
   await prisma.judgeNode.updateMany({ where: { judgeId, connectionId, connected: true }, data: { lastSeenAt: new Date() } })
+}
+
+export async function requestHomeInventory(judgeId: string, problemId: number) {
+  const connection = connections.get(judgeId)
+  if (!connection || !connection.send) return false
+  const node = await prisma.judgeNode.findUnique({ where: { judgeId }, select: { capabilities: true } })
+  if (!node?.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) return false
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId }, select: { problemId: true, homeEpoch: true, judgeId: true } })
+  if (!home || home.judgeId !== judgeId) return false
+  connection.send({ type: 'home_inventory_request', payload: { problemId: String(home.problemId), homeEpoch: String(home.homeEpoch), requestId: crypto.randomUUID() } })
+  return true
 }
 
 export async function disconnectReplicaNode(judgeId: string, connectionId: string) {

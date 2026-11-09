@@ -64,6 +64,6 @@ deploy_check_testdata() {
     cd "$DEPLOY_ROOT/apps/server"
     # The checker only validates database invariants. It must not inspect the
     # API host directory in fixed-Judge mode or mutate any row during release.
-    pnpm exec tsx scripts/repair-testdata-numeric.ts --check
+    pnpm exec tsx scripts/reconcile-testdata.ts --strict
   )
 }

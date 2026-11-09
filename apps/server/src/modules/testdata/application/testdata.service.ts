@@ -5,6 +5,7 @@ import { testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
+import { upsertTestdataObjectRecord } from './testdata-domain.service'
 import { prisma } from '../../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../../storage/blob-store'
 import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
@@ -57,11 +58,7 @@ async function persistLocalTestdataObject(
   const storageKey = `objects/${file.sha256}`
   const content = fs.readFileSync(testdataFilePath(String(problemId), file.filename))
   await getTestdataBlobStore().put(problemBlobKey(String(problemId), storageKey), content, { ifAbsent: true })
-  return tx.testdataObject.upsert({
-    where: { problemId_sha256: { problemId, sha256: file.sha256 } },
-    update: { size: file.size, storageKey },
-    create: { problemId, sha256: file.sha256, size: file.size, storageKey },
-  })
+  return upsertTestdataObjectRecord(tx, problemId, file.sha256, file.size, storageKey)
 }
 
 async function lockProblem(tx: any, problemId: string) {
@@ -185,6 +182,13 @@ export async function recordJudgeLocalTestdata(
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
   return prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
+    const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, files, replace: _replace, source, reservedFileId: reservedFileId ?? null })).digest('hex')
+    const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
+    await tx.testdataOperation.upsert({
+      where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash } },
+      update: { state: 'VERIFYING', errorCode: null },
+      create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'judge-local-upload', homeEpoch: home?.homeEpoch, state: 'VERIFYING', metadata: { files: files.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
+    })
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
     const numbered = reservedFileId
       ? files
@@ -215,11 +219,7 @@ export async function recordJudgeLocalTestdata(
         })
         uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
       }
-      await tx.testdataObject.upsert({
-        where: { problemId_sha256: { problemId: numericProblemId, sha256: file.sha256 } },
-        update: { size: file.size, storageKey: 'judge-local/' + file.sha256 },
-        create: { problemId: numericProblemId, sha256: file.sha256, size: file.size, storageKey: 'judge-local/' + file.sha256 },
-      })
+      await upsertTestdataObjectRecord(tx, numericProblemId, file.sha256, file.size, 'judge-local/' + file.sha256)
     }
     const currentFiles = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, orderBy: { filename: 'asc' } })
     const currentByName = new Map(currentFiles.map(file => [file.filename, file]))
@@ -238,11 +238,13 @@ export async function recordJudgeLocalTestdata(
         create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
       })
     }
-    const total = currentFiles.reduce((sum, file) => sum + file.size, 0)
-    const digest = crypto.createHash('sha256').update(currentFiles.map(file => file.filename + ':' + file.sha256 + ':' + file.size).join('\\n')).digest('hex')
+    // A single-file upload only proves that the Judge accepted that file. It
+    // does not prove that the current Home contains the complete inventory.
+    // The authenticated home_inventory snapshot is the only transition to
+    // READY; keep the Home explicitly in VERIFYING until that arrives.
     await tx.problemJudgeHome.updateMany({
       where: { problemId: numericProblemId },
-      data: { dataStatus: 'READY', dataManifestHash: digest, dataFileCount: currentFiles.length, dataTotalBytes: BigInt(total), dataVerifiedAt: new Date(), dataErrorCode: null },
+      data: { dataStatus: 'VERIFYING', dataState: 'VERIFYING', dataErrorCode: null, dataVerifiedAt: null, currentInventorySnapshotId: null, dataRevision: { increment: 1n } },
     })
     return uploaded
   })
@@ -287,6 +289,13 @@ export async function uploadTestdata(
       await lockProblem(tx, problemId)
       const numericProblemId = Number(problemId)
       if (!Number.isSafeInteger(numericProblemId)) fail(404)
+      const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, files: staged.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })), replace: _replace, source })).digest('hex')
+      const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
+      await tx.testdataOperation.upsert({
+        where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash } },
+        update: { state: 'REQUESTED', errorCode: null },
+        create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'local-upload', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { fileCount: staged.length } },
+      })
       const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
       const existingCases = await tx.problemTestcase.findMany({
         where: { problemId: numericProblemId },
@@ -370,6 +379,7 @@ export async function uploadTestdata(
           create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
+      await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash }, data: { state: judgeLocalDataMode() ? 'VERIFYING' : 'SUCCEEDED' } })
       return [...uploaded, ...duplicateResults]
     })
   } catch (error) {
@@ -413,11 +423,19 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
           testcaseIds: used.map(reference => reference.id), references: [...locations.values()],
         })
       }
+      const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
+      const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
+      await tx.testdataOperation.upsert({
+        where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'DELETE', requestHash } },
+        update: {},
+        create: { problemId: numericProblemId, kind: 'DELETE', requestHash, source: judgeLocalDataMode() ? 'judge-local-delete' : 'local-delete', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { fileId: numericFileId, filename: file.filename } },
+      })
       if (!judgeLocalDataMode()) rollback.moved = { filename: file.filename, backup: moveTestdataToBackup(problemId, file.filename, stagingDir) }
       if (references.length) {
         await tx.problemTestcase.deleteMany({ where: { id: { in: references.map(reference => reference.id) } } })
       }
       await tx.testdataFile.delete({ where: { id: file.id } })
+      await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'DELETE', requestHash }, data: { state: 'DB_COMMITTED' } })
       return { filename: file.filename }
     })
   } catch (error) {

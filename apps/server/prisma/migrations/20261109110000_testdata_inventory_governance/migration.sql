@@ -93,13 +93,21 @@ ALTER TABLE "TestdataInventoryEntry"
   FOREIGN KEY ("snapshotId") REFERENCES "TestdataInventorySnapshot"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "TestdataOperation"
   ADD CONSTRAINT "TestdataOperation_problemId_fkey"
-  FOREIGN KEY ("problemId") REFERENCES "Problem"("id") ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT "TestdataOperation_home_problemId_fkey"
-  FOREIGN KEY ("problemId") REFERENCES "ProblemJudgeHome"("problemId") ON DELETE RESTRICT ON UPDATE CASCADE;
+  FOREIGN KEY ("problemId") REFERENCES "Problem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- New writes must have a same-problem content object once a file has a SHA.
+-- NOT VALID preserves the known historical DB_ONLY rows (599/627) for the
+-- explicit reconciliation workflow while checking every future write.
+ALTER TABLE "TestdataFile"
+  ADD CONSTRAINT "TestdataFile_problem_sha256_fkey"
+  FOREIGN KEY ("problemId", "sha256") REFERENCES "TestdataObject"("problemId", "sha256")
+  DEFERRABLE INITIALLY DEFERRED NOT VALID;
 
 UPDATE "ProblemJudgeHome"
 SET "dataState" = CASE UPPER(COALESCE("dataStatus", 'PENDING'))
-  WHEN 'READY' THEN 'READY'::"ProblemJudgeHomeDataStatus"
+  -- A legacy READY row has no inventory evidence yet. It must be re-verified
+  -- by the authenticated Judge before it can become READY again.
+  WHEN 'READY' THEN CASE WHEN "currentInventorySnapshotId" IS NOT NULL THEN 'READY'::"ProblemJudgeHomeDataStatus" ELSE 'PENDING'::"ProblemJudgeHomeDataStatus" END
   WHEN 'UPLOADING' THEN 'UPLOADING'::"ProblemJudgeHomeDataStatus"
   WHEN 'VERIFYING' THEN 'VERIFYING'::"ProblemJudgeHomeDataStatus"
   WHEN 'STALE' THEN 'STALE'::"ProblemJudgeHomeDataStatus"
