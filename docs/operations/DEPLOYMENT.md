@@ -161,6 +161,7 @@ Godel 对失败候选的结构核对还确认模板多出已退役 CHECK、4 个
 全新空库使用仓库官方 baseline 初始化：先确认 DATABASE_URL 指向获准的独立空库，运行 `pnpm db:bootstrap:check`，审核目标与 baseline 后才运行 `pnpm db:bootstrap`。该受控脚本读取 `apps/server/prisma/baselines/current.json`，校验快照和历史校验和、拒绝非空库，加载 baseline 并执行 baseline 之后的 migration。安装路径验收使用 `pnpm db:install-paths:verify`；不得用 `db push`、随意 resolve 或删历史迁移制造通过。
 
 存量生产库保留数据，备份与校验后按标准 `prisma migrate deploy` 执行新增迁移，绝不运行空库 bootstrap。本轮 replica Schema 仍是工作树成果，未在正式库应用；隔离库门禁、正式备份恢复库升级与真实发布分别报告，由部署负责人授权和执行。
+固定评测机 `single_home_local` 模式下，部署修复只补齐已由 `ProblemJudgeHome=READY` 确认的测试数据对象元数据，不扫描主服务本地测试数据目录；题面样例不会在主机上伪造，需通过固定评测机数据入口完成。
 
 正式 migration 的前置门槛是：最新备份恢复到隔离库后升级成功、修正 supplement 后生成的正确 `20261008_judge_dataset_v2` candidate 在另一独立空库 bootstrap 成功，并且两库的规范结构签名对比一致。baseline 元数据/校验和检查通过不能替代这两条真实安装路径；不满足时阻止生产迁移，保留失败与修复证据。
 

@@ -1,10 +1,12 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import { testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
 import { prisma } from '../../../prisma'
+import { getTestdataBlobStore, problemBlobKey } from '../../storage/blob-store'
 import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
 import {
   autoDetectTestdataPairs,
@@ -16,6 +18,7 @@ import {
   removeTestdataFile,
   restoreTestdataBackup,
   testdataFileExists,
+  testdataFilePath,
   unmatchedTestdataFiles,
   type StagedTestdataFile,
 } from '../testdata-storage'
@@ -37,6 +40,28 @@ function fail(statusCode: number, message = 'Testdata operation failed', code?: 
 
 function testdataContentKey(filename: string, sha256: string) {
   return `${testdataFileRole(filename) || path.extname(filename).toLowerCase()}:${sha256}`
+}
+
+/**
+ * 普通本地上传和固定评测机上传必须落到同一套对象索引。
+ *
+ * 固定评测机路径只登记 judge-local 元数据；普通上传路径则把已经发布到
+ * TESTDATA_DIR 的字节复制到题目级对象存储后再登记对象。这样 TestdataFile、
+ * ProblemTestcase 和 TestdataObject 不会因为入口不同而出现半套记录。
+ */
+async function persistLocalTestdataObject(
+  tx: any,
+  problemId: number,
+  file: { filename: string; size: number; sha256: string },
+) {
+  const storageKey = `objects/${file.sha256}`
+  const content = fs.readFileSync(testdataFilePath(String(problemId), file.filename))
+  await getTestdataBlobStore().put(problemBlobKey(String(problemId), storageKey), content, { ifAbsent: true })
+  return tx.testdataObject.upsert({
+    where: { problemId_sha256: { problemId, sha256: file.sha256 } },
+    update: { size: file.size, storageKey },
+    create: { problemId, sha256: file.sha256, size: file.size, storageKey },
+  })
 }
 
 async function lockProblem(tx: any, problemId: string) {
@@ -327,6 +352,7 @@ export async function uploadTestdata(
         rollback.push({ promotedFilename: file.filename, originalFilename: file.filename, backup: null })
         promoteStagedTestdata(problemId, file)
         const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256 } })
+        await persistLocalTestdataObject(tx, numericProblemId, file)
         uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
       }
       // 唯一同名配对随上传进入测试点池；评分组和正式数据仍由管理者明确应用。

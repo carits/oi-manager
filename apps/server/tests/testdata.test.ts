@@ -3,6 +3,7 @@ import path from 'path'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TESTDATA_DIR } from '../src/modules/testdata/testdata-storage'
+import { prisma } from '../src/prisma'
 import { createTestApp } from './helpers/testRequest'
 import { createTestProblem } from './helpers/problemListHelpers'
 import { generateTokenFromUser } from './helpers/testToken'
@@ -45,6 +46,10 @@ describe('testdata application service', () => {
     ])
     expect(uploaded.status).toBe(200)
     expect(uploaded.body.data.files).toHaveLength(2)
+
+    const objects = await prisma.testdataObject.findMany({ where: { problemId: Number(problem.id) } })
+    expect(objects).toHaveLength(2)
+    expect(objects.every(object => object.storageKey.startsWith('objects/'))).toBe(true)
 
     const listed = await request(app)
       .get(`/api/problems/${problem.id}/testdata`)

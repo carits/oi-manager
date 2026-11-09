@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
 import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
+import { getTestdataBlobStore, problemBlobKey } from '../src/modules/storage/blob-store'
 
 /**
  * Testdata names are part of the judge contract.  This script is intentionally
@@ -14,11 +15,15 @@ import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
 const db = new PrismaClient()
 const root = path.resolve(process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata'))
 const dataMode = (process.env.JUDGE_DATA_MODE || 'legacy_local').toLowerCase()
+const judgeLocalMode = dataMode === 'single_home_local'
 // A migrated installation may keep canonical bytes in testdata/<id>/objects/
 // while logical TestdataFile names have no local counterpart.  Database names
 // are still repaired; physical paths are strict only when explicitly asked.
-const physicalMode = process.env.TESTDATA_REPAIR_PHYSICAL !== 'false' && !['replicated', 'single_home_remote'].includes(dataMode)
-const strictPhysical = process.env.TESTDATA_REPAIR_PHYSICAL === 'strict' || dataMode === 'single_home_local'
+const physicalMode = process.env.TESTDATA_REPAIR_PHYSICAL !== 'false' && !['replicated', 'single_home_remote', 'single_home_local'].includes(dataMode)
+// In single-home mode the canonical bytes are on the assigned Judge, not under
+// the API process's TESTDATA_DIR.  Checking that local directory here made the
+// deploy repair stop before it could backfill the metadata object index.
+const strictPhysical = !judgeLocalMode && process.env.TESTDATA_REPAIR_PHYSICAL === 'strict'
 const numericName = /^(?:(input|output|answer)\/)?([1-9][0-9]*)\.([^.]+)$/i
 const runId = `${Date.now()}-${crypto.randomUUID()}`
 
@@ -124,9 +129,15 @@ function restoreMoves(moves: Moved[]) {
 }
 
 async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean) {
-  const mappings = buildMappings(rows)
+  const mappings = judgeLocalMode ? rows.map(row => ({ row, next: row.filename })) : buildMappings(rows)
   const changed = mappings.filter(item => item.row.filename !== item.next)
   const issues: string[] = []
+  const home = judgeLocalMode
+    ? await db.problemJudgeHome.findUnique({ where: { problemId }, select: { dataStatus: true, dataFileCount: true } })
+    : null
+  if (judgeLocalMode && (!home || home.dataStatus !== 'READY' || home.dataFileCount < rows.length)) {
+    return { problemId, files: rows.length, renamed: 0, quarantined: 0, issues: [], deferred: true }
+  }
   const hashes = new Map<number, { sha256: string; size: number }>()
   const [testcases, slotCases, groupCases] = await Promise.all([
     db.problemTestcase.findMany({ where: { problemId }, select: { inputFileId: true, outputFileId: true, inputSha256: true, outputSha256: true } }),
@@ -158,7 +169,7 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
   if (strictPhysical && missingPhysical.length) {
     return {
       problemId, files: rows.length, renamed: 0, quarantined: 0,
-      issues: missingPhysical.map(item => `缺少物理文件：${problemId}/${item.row.filename}`),
+      issues: missingPhysical.map(item => `缺少物理文件：${problemId}/${item.row.filename}`), deferred: false,
     }
   }
 
@@ -213,7 +224,21 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
     for (const item of rows) if (!item.sha256) issues.push(`远端模式无法为旧文件补齐哈希：${problemId}/${item.filename}`)
   }
 
-  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: 0, issues }
+  if (dryRun) return { problemId, files: rows.length, renamed: changed.length, quarantined: 0, issues, deferred: false }
+
+  // Legacy local mode keeps bytes on the API host.  Make the content-addressed
+  // object bytes available before committing their DB rows.  Judge-local mode
+  // deliberately stores metadata only; the assigned Judge owns the bytes.
+  if (!judgeLocalMode) {
+    for (const item of mappings) {
+      const hash = hashes.get(item.row.id)
+      if (!hash) continue
+      const target = problemPath(problemId, item.next)
+      if (!fs.existsSync(target)) continue
+      const storageKey = `objects/${hash.sha256}`
+      await getTestdataBlobStore().put(problemBlobKey(String(problemId), storageKey), fs.readFileSync(target), { ifAbsent: true })
+    }
+  }
 
   try {
     await db.$transaction(async tx => {
@@ -241,7 +266,8 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
         if (!hash) continue
         await tx.problemTestcase.updateMany({ where: { problemId, inputFileId: item.row.id }, data: { inputSha256: hash.sha256 } })
         await tx.problemTestcase.updateMany({ where: { problemId, outputFileId: item.row.id }, data: { outputSha256: hash.sha256 } })
-        await tx.testdataObject.upsert({ where: { problemId_sha256: { problemId, sha256: hash.sha256 } }, update: { size: hash.size, storageKey: `judge-local/${hash.sha256}` }, create: { problemId, sha256: hash.sha256, size: hash.size, storageKey: `judge-local/${hash.sha256}` } })
+        const storageKey = judgeLocalMode ? `judge-local/${hash.sha256}` : `objects/${hash.sha256}`
+        await tx.testdataObject.upsert({ where: { problemId_sha256: { problemId, sha256: hash.sha256 } }, update: { size: hash.size, storageKey }, create: { problemId, sha256: hash.sha256, size: hash.size, storageKey } })
       }
     }, { timeout: 10 * 60 * 1000, maxWait: 30 * 1000 })
   } catch (error) {
@@ -250,7 +276,7 @@ async function repairProblem(problemId: number, rows: FileRow[], dryRun: boolean
     restoreMoves(quarantined)
     throw error
   }
-  return { problemId, files: rows.length, renamed: changed.length, quarantined: quarantined.length, issues }
+  return { problemId, files: rows.length, renamed: changed.length, quarantined: quarantined.length, issues, deferred: false }
 }
 
 async function checkAll() {
@@ -297,7 +323,7 @@ async function main() {
     for (const [problemId, problemRows] of grouped) results.push(await repairProblem(problemId, problemRows, false))
     const failed = results.filter(result => result.issues.length)
     if (failed.length) fail(`测试数据自动修复失败：${JSON.stringify(failed.slice(0, 20))}`)
-    console.log(JSON.stringify({ status: 'repaired', problems: results.length, files: rows.length, renamed: results.reduce((sum, item) => sum + item.renamed, 0), quarantined: results.reduce((sum, item) => sum + item.quarantined, 0) }))
+    console.log(JSON.stringify({ status: 'repaired', problems: results.length, files: rows.length, renamed: results.reduce((sum, item) => sum + item.renamed, 0), quarantined: results.reduce((sum, item) => sum + item.quarantined, 0), deferred: results.filter(item => item.deferred).map(item => item.problemId) }))
   }
   console.log(JSON.stringify(await checkAll()))
 }

@@ -81,6 +81,12 @@ deploy_repair_problem_samples() {
   fi
   (
     set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
+    if [[ "${JUDGE_DATA_MODE:-legacy_local}" == "single_home_local" ]]; then
+      # Sample bytes belong on the assigned Judge in this mode.  The deploy
+      # host cannot safely synthesize or verify them under its local root.
+      deploy_log "固定评测机模式跳过主机样例修复；样例由 Judge 数据入口处理"
+      return 0
+    fi
     if [[ -z "${TESTDATA_DIR:-}" ]]; then
       TESTDATA_DIR="$(systemctl show oi-manager-server@3303.service -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^TESTDATA_DIR=//p' | head -n 1)"
     fi
