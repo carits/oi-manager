@@ -4,6 +4,7 @@ import path from 'path'
 import yaml from 'js-yaml'
 import { prisma } from '../../prisma'
 import { loadTestSetSlotSpec, testSetSlotAbsolutePath, validateSpec } from './problem.testset-slot.service'
+import { testdataInventoryReadyGate } from '../judge/application/judge-home-execution.service'
 
 export async function getLocalJudgeReadiness(problemId: number, expectedFencingToken?: number) {
   const slot = await prisma.problemTestSetSlot.findUnique({
@@ -30,16 +31,17 @@ export async function getLocalJudgeReadiness(problemId: number, expectedFencingT
     })
     const homeReady = Boolean(
       home
-      && home.dataState === 'READY'
-      && home.currentInventorySnapshotId
-      && home.dataManifestHash
-      && (home.verifiedObjectCount ?? 0) > 0
+      && (testdataInventoryReadyGate()
+        ? home.dataState === 'READY' && home.currentInventorySnapshotId && home.dataManifestHash && (home.verifiedObjectCount ?? 0) > 0
+        : home.dataStatus === 'READY' && home.dataManifestHash && home.dataFileCount > 0)
       && home.JudgeNode.enabled
       && home.JudgeNode.connected
       && !home.JudgeNode.draining
-    ) && home?.verifiedConnectionId === home?.JudgeNode.connectionId
+    ) && (!testdataInventoryReadyGate() || (
+      home?.verifiedConnectionId === home?.JudgeNode.connectionId
       && home?.verifiedProcessBootId === home?.JudgeNode.processBootId
       && home?.verifiedDataVolumeId === (home?.JudgeNode.expectedDataVolumeId || home?.JudgeNode.reportedDataVolumeId)
+    ))
     checks.push({ code: 'TESTDATA_HOME_READY', passed: homeReady, section: 'testdata', focus: 'judge-home' })
     checks.push({
       code: 'JUDGE_HOME_CONNECTED',
@@ -56,7 +58,7 @@ export async function getLocalJudgeReadiness(problemId: number, expectedFencingT
     if (config.type === 'communication') checks.push({ code: 'MANAGER_READY', passed: declaredSource(config.manager), section: 'judge', focus: 'configuration' })
     const current = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { fencingToken: true, writerGateClosed: true } })
     checks.push({ code: 'DATA_UNCHANGED', passed: current?.fencingToken === slot.fencingToken && (expectedFencingToken === undefined || expectedFencingToken === slot.fencingToken), section: 'testdata' })
-    const pending = Boolean(current?.writerGateClosed || (home && home.dataState !== 'READY'))
+    const pending = Boolean(current?.writerGateClosed || (home && (testdataInventoryReadyGate() ? home.dataState !== 'READY' : home.dataStatus !== 'READY')))
     return { ready: checks.every(item => item.passed) && !pending, pending, checks }
   }
 

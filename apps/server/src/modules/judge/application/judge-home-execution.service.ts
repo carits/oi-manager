@@ -13,6 +13,7 @@ export function judgeTaskAdmissionMode(): JudgeTaskAdmissionMode {
   return value
 }
 export function taskAdmissionEnforced() { return judgeTaskAdmissionMode() === 'enforce' }
+export function testdataInventoryReadyGate() { return process.env.TESTDATA_INVENTORY_READY_GATE === 'enforce' }
 export function judgeDataMode(): 'legacy_local' | 'replicated' {
   const value = process.env.JUDGE_DATA_MODE || 'legacy_local'
   if (value !== 'legacy_local' && value !== 'replicated') throw new Error('JUDGE_DATA_MODE_INVALID')
@@ -92,25 +93,31 @@ export function executionHomePredicate(input: {
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
   if (fixedLegacyHome) {
     const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
-    return Prisma.sql`
-      AND EXISTS (
-        SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
-        WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
-          AND node.connected AND node.enabled AND NOT node.draining
+    const dataReady = testdataInventoryReadyGate() ? Prisma.sql`
           AND home."dataState" = 'READY'
           AND home."currentInventorySnapshotId" IS NOT NULL
           AND home."dataManifestHash" IS NOT NULL
           AND home."verifiedConnectionId" = ${session.connectionId}
           AND home."verifiedProcessBootId" = ${session.processBootId}
           AND home."verifiedDataVolumeId" = COALESCE(node."expectedDataVolumeId", node."reportedDataVolumeId")
-          AND node."connectionId" = ${session.connectionId}
-          AND (node."processBootId" IS NULL OR node."processBootId" = ${session.processBootId})
           AND EXISTS (
             SELECT 1 FROM "TestdataInventorySnapshot" inventory
             WHERE inventory."id" = home."currentInventorySnapshotId"
               AND inventory.status = 'VERIFIED'
               AND inventory.complete = true
           )
+    ` : Prisma.sql`
+          AND home."dataStatus" = 'READY'
+          AND home."dataManifestHash" IS NOT NULL
+    `
+    return Prisma.sql`
+      AND EXISTS (
+        SELECT 1 FROM "ProblemJudgeHome" home JOIN "JudgeNode" node ON node."judgeId" = home."judgeId"
+        WHERE home."problemId" = (${input.problem})::integer AND home."judgeId" = ${input.judgeId}
+          AND node.connected AND node.enabled AND NOT node.draining
+          AND node."connectionId" = ${session.connectionId}
+          AND (node."processBootId" IS NULL OR node."processBootId" = ${session.processBootId})
+          ${dataReady}
       )
       ${language}
     `

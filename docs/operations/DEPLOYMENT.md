@@ -165,6 +165,8 @@ Godel 对失败候选的结构核对还确认模板多出已退役 CHECK、4 个
 
 固定 Home 的 `READY` 只由认证 Judge 的 `home_inventory` 完整快照产生。快照必须绑定当前连接、进程启动标识、数据卷、Home epoch，并逐文件核对大小、SHA-256、对象和测试点引用；上传接口返回单文件摘要只能进入 `VERIFYING`。断线、重启、卷变化或库存不完整时自动转为 `STALE/PENDING`。普通软件发布与数据迁移分离，代码回滚不回滚数据库数据。
 
+门禁采用分阶段开关 `TESTDATA_INVENTORY_READY_GATE=enforce`：未设置或不是 `enforce` 时保留旧 Home 的兼容读取并观察新库存，不把旧 READY 转写成新证据；Judge 能力升级、存量库存对账和抽样验收完成后，才在独立配置变更中启用 `enforce`。新上传从发布起始终进入 `VERIFYING`，不会因兼容读取重新标记 READY。
+
 正式 migration 的前置门槛是：最新备份恢复到隔离库后升级成功、修正 supplement 后生成的正确 `20261008_judge_dataset_v2` candidate 在另一独立空库 bootstrap 成功，并且两库的规范结构签名对比一致。baseline 元数据/校验和检查通过不能替代这两条真实安装路径；不满足时阻止生产迁移，保留失败与修复证据。
 
 2026-10-08 实际安装路径验收已 PASS。依据 `.run/replica-v2/install-paths-agent.log` 的最新记录，官方 `scripts/verify-database-install-paths.sh` 使用真实备份的隔离恢复库进行升级，并与独立空库比较：

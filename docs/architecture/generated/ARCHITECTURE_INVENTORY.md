@@ -18,7 +18,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | Legacy route adapters | 19 |
 | Module route adapters | 62 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 583 |
+| Referenced environment keys | 584 |
 
 ## HTTP 适配器归属
 
@@ -998,6 +998,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TEMPLATE`
 - `TEMP_FILE_CLEANUP_HOURS`
 - `TESTDATA_DIR`
+- `TESTDATA_INVENTORY_READY_GATE`
 - `TESTDATA_MAX_FILE_COUNT`
 - `TESTDATA_MAX_FILE_SIZE`
 - `TESTDATA_MAX_TOTAL_SIZE`
