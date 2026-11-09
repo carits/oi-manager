@@ -1,5 +1,4 @@
 import { isSafeDatasetLogicalName } from './dataset'
-import crypto from 'node:crypto'
 
 export const HOME_INVENTORY_MAX_FILES = 100_000
 export const HOME_INVENTORY_MAX_FILENAME_LENGTH = 512
@@ -47,12 +46,10 @@ export interface HomeInventoryRequestPayload {
   maxEntries?: number
 }
 
-/** Canonical manifest hash shared by Judge and platform reconciliation. */
-export function homeInventoryManifestHash(files: readonly HomeInventoryFile[]) {
-  return crypto.createHash('sha256')
-    .update(files.slice().sort((a, b) => a.filename.localeCompare(b.filename))
-      .map(file => `${file.filename}:${file.sha256}:${file.size}:${file.role}\n`).join(''))
-    .digest('hex')
+/** Canonical manifest serialization shared by Judge and platform hashing. */
+export function homeInventoryManifestCanonical(files: readonly HomeInventoryFile[]) {
+  return files.slice().sort((a, b) => a.filename.localeCompare(b.filename))
+    .map(file => `${file.filename}:${file.sha256}:${file.size}:${file.role}\n`).join('')
 }
 
 function object(value: unknown): Record<string, unknown> {

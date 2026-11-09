@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { TestdataInventorySnapshotStatus, ProblemJudgeHomeDataStatus } from '@prisma/client'
-import { homeInventoryManifestHash, parseHomeInventoryPayload, type HomeInventoryPayload } from '@carits/oi-manager-judge-protocol'
+import { homeInventoryManifestCanonical, parseHomeInventoryPayload } from '@carits/oi-manager-judge-protocol'
 import { testdataFileRole } from '@oi-manager/contracts'
 import { prisma } from '../../../prisma'
 import { acquireProblemMutationLock } from '../../problem/problem.testset-slot.service'
@@ -12,6 +12,10 @@ type InventoryDatabase = Prisma.TransactionClient
 
 function decimal(value: string) {
   return BigInt(value)
+}
+
+function homeInventoryManifestHash(files: Parameters<typeof homeInventoryManifestCanonical>[0]) {
+  return crypto.createHash('sha256').update(homeInventoryManifestCanonical(files)).digest('hex')
 }
 
 async function markHome(tx: InventoryDatabase, problemId: number, state: ProblemJudgeHomeDataStatus, errorCode: string | null, evidence?: {
