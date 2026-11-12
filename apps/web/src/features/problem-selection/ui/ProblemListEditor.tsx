@@ -240,7 +240,7 @@ export function ProblemListEditor({
     }
     const nextRows = rowsRef.current
     editingRef.current = false
-    const saved = await commitProjection(nextRows)
+    const saved = await publishProjection(nextRows)
     if (!saved) {
       editingRef.current = true
       return
