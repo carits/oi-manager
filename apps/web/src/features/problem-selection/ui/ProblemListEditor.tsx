@@ -403,15 +403,6 @@ export function ProblemListEditor({
     void publishProjection(next)
   }
 
-  const moveRow = (index: number, offset: -1 | 1) => {
-    const target = index + offset
-    if (disabled || target < 0 || target >= rowsRef.current.length) return
-    const next = [...rowsRef.current]
-    const [moved] = next.splice(index, 1)
-    next.splice(target, 0, moved)
-    replaceRows(next)
-    void commitProjection(next)
-  }
 
   const beginTextEdit = () => {
     setTextValue(rowsRef.current.filter(row => row.problemId.trim()).map(row =>
