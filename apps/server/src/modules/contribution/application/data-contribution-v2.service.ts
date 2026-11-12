@@ -14,6 +14,13 @@ export type DataContributionSourceKind = 'UPLOAD' | 'GENERATOR' | 'CANDIDATE' | 
 const SOURCE_KINDS = new Set<DataContributionSourceKind>(['UPLOAD', 'GENERATOR', 'CANDIDATE', 'HACK', 'ADMIN_IMPORT'])
 const sha256Pattern = /^[a-f0-9]{64}$/i
 
+export function candidateDataContributionSource(source: string): DataContributionSourceKind {
+  if (source === 'hack') return 'HACK'
+  if (source === 'generator') return 'GENERATOR'
+  if (source === 'admin_import') return 'ADMIN_IMPORT'
+  return 'CANDIDATE'
+}
+
 export class DataContributionV2Error extends Error {
   constructor(public statusCode: number, public code: string, message: string) { super(message) }
 }
@@ -111,6 +118,47 @@ export async function createDataUploadBatch(tx: Prisma.TransactionClient, input:
     organizationSnapshotId: input.organizationSnapshotId ?? null,
     sourceDeclaration: input.sourceDeclaration, resaleRightsVerified: input.resaleRightsVerified,
     manifestHash: input.manifestHash, inputOutputPairs: input.inputOutputPairs as Prisma.InputJsonValue,
+  } })
+}
+
+export async function recordCandidatePromotionWork(tx: Prisma.TransactionClient, input: {
+  problemId: number
+  candidateId: string
+  source: string
+  createdBy: string
+  contributionOrganizationId?: number | null
+  inputSha256: string
+  outputSha256: string
+  graphHash: string
+  problemType?: string | null
+  baseScopeKey?: string
+}) {
+  const existing = await tx.dataContributionWork.findFirst({
+    where: { sourceKind: { in: ['CANDIDATE', 'GENERATOR', 'HACK', 'ADMIN_IMPORT'] }, sourceRef: input.candidateId },
+    orderBy: { createdAt: 'asc' },
+  })
+  if (existing) return existing
+  const sourceKind = candidateDataContributionSource(input.source)
+  const contributorUserId = sourceKind === 'ADMIN_IMPORT' ? null : Number(input.createdBy)
+  const created = await createDataContributionWork(tx, {
+    problemId: input.problemId,
+    inputSha256: input.inputSha256,
+    outputSha256: input.outputSha256,
+    contributorUserId: contributorUserId !== null && Number.isSafeInteger(contributorUserId) && contributorUserId > 0 ? contributorUserId : null,
+    attributionOrganizationId: input.contributionOrganizationId ?? null,
+    sourceKind,
+    sourceRef: input.candidateId,
+    baseScopeKey: input.baseScopeKey || (input.problemType === 'oi' ? 'oi:subtask:unassigned' : 'acm:0'),
+  })
+  if (created.duplicateOf) return created.work
+  return tx.dataContributionWork.update({ where: { id: created.work.id }, data: {
+    status: 'WAITING_STABLE',
+    valueEvidence: {
+      source: 'candidate_promotion',
+      evolvingGraphHash: input.graphHash,
+      candidateId: input.candidateId,
+      note: 'Candidate 已进入 Evolving；待同一内容进入 Stable 后再结算 V2 贡献',
+    },
   } })
 }
 
@@ -265,6 +313,13 @@ export async function acceptDataContributionWorkByManager(user: JwtPayload, work
   if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
   await requireProblemManager(user, String(work.problemId))
   return prisma.$transaction(tx => acceptDataContributionWork(tx, workId, input))
+}
+
+export async function recordDataContributionEvaluationByManager(user: JwtPayload, workId: string, input: Omit<Parameters<typeof recordDataContributionEvaluation>[1], 'workId' | 'problemId'>) {
+  const work = await prisma.dataContributionWork.findUnique({ where: { id: workId }, select: { problemId: true } })
+  if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
+  await requireProblemManager(user, String(work.problemId))
+  return prisma.$transaction(tx => recordDataContributionEvaluation(tx, { ...input, workId, problemId: work.problemId }))
 }
 
 export async function submitDataUploadBatch(user: JwtPayload, input: Omit<Parameters<typeof createDataUploadBatch>[1], 'uploaderUserId'>) {

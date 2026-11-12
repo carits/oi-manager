@@ -115,6 +115,18 @@ export const DataContributionWorkAcceptBodySchema = z.object({
   graphHash: z.string().regex(/^[a-f0-9]{64}$/i), fencingToken: z.number().int().nonnegative(), writerId: z.string().trim().max(200).nullable().optional(),
   valueClass: DataContributionValueSchema.nullable().optional(), valueEvidence: z.unknown().optional(), judgeReady: z.boolean().optional(),
 })
+const DataContributionEvaluationBodySchema = z.object({
+  beforeStableGraphHash: z.string().regex(/^[a-f0-9]{64}$/i), newStableGraphHash: z.string().regex(/^[a-f0-9]{64}$/i),
+  valueType: z.enum(['NONE', 'ENHANCED', 'HACK']), reasonCode: z.string().trim().min(1).max(100),
+  verificationVerdict: z.enum(['PASSED', 'FAILED', 'INCOMPLETE']), ruleVersion: z.string().trim().max(100).optional(),
+  corpusRevisionId: z.string().trim().max(200).optional(), featureDefinitionHash: z.string().trim().max(200).optional(),
+  oldRunEvidenceHash: z.string().trim().max(200).optional(), newCaseRunEvidenceHash: z.string().trim().max(200).optional(),
+})
+const DataContributionEvaluationSchema = z.object({
+  id: z.string().min(1), workId: z.string().min(1), problemId: z.number().int().positive(), beforeStableGraphHash: z.string(),
+  newStableGraphHash: z.string(), valueType: z.string(), reasonCode: z.string(), verificationVerdict: z.string(),
+  ruleVersion: z.string(), createdAt: DateTimeWireSchema, completedAt: NullableDateSchema,
+}).passthrough()
 const DataContributionSummarySchema = z.object({ works: z.array(DataContributionWorkSchema), states: z.array(z.object({ problemId: z.number(), scopeKey: z.string(), fullCapacity: z.number(), firstJudgeReadyAt: NullableDateSchema, firstFullAt: NullableDateSchema }).passthrough()) })
 
 export const ContributionContracts = {
@@ -139,5 +151,6 @@ export const ContributionContracts = {
     inputOutputPairs: z.array(z.unknown()).min(1),
   }), data: DataUploadBatchSchema }),
   dataWorkAccept: defineApiEndpoint({ key: 'contribution.data-work.accept', method: 'POST', scope: 'account', body: DataContributionWorkAcceptBodySchema, data: DataContributionWorkSchema }),
+  dataWorkEvaluation: defineApiEndpoint({ key: 'contribution.data-work.evaluation', method: 'POST', scope: 'account', body: DataContributionEvaluationBodySchema, data: DataContributionEvaluationSchema }),
   dataWorkSummary: defineApiEndpoint({ key: 'contribution.data-work.summary', method: 'GET', scope: 'account', data: DataContributionSummarySchema }),
 } as const

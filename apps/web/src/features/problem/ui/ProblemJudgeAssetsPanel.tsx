@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiValidatorRequest, JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
+import { FileText } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/apiClient'
@@ -9,7 +10,7 @@ import { createClientUUID } from '@/lib/uuid'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { DataGenerationInputs, generationCases, newGenerationInput, type GenerationInputRow } from './DataGenerationInputs'
 import { ConfirmDialog, FormDialog } from '@/components/ui/Dialogs'
-import { Checkbox, Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import { useToast } from '@/components/ui/Toast'
 import styles from './ProblemJudgeAssetsPanel.module.css'
@@ -20,7 +21,7 @@ import type { ProgramCatalog } from '../model/judgeProgramTemplateTypes'
 import { ProblemLocalJudgeReadinessPanel } from './ProblemLocalJudgeReadinessPanel'
 import { ProblemQualityPanel } from './ProblemQualityPanel'
 import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
-import { listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
+import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
 import { getProblemAiUsage } from '../api/problemDetailApi'
@@ -29,6 +30,7 @@ import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decide
 import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, repairAiValidator, saveAiValidator, saveAiValidatorSpec } from '../api/problemAiValidatorApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
+import { downloadInputDataTemplate, downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
 
 type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string; createdBy?: string }
 type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[] }
@@ -109,6 +111,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     else if (focus === 'candidates' && managementSection === 'contributions') setTab('pool')
   }, [focus, managementSection])
   const loadRequestRef = useRef(0)
+  const invalidateLoadRequest = useCallback(() => { loadRequestRef.current++ }, [])
   const [loadError, setLoadError] = useState('')
   const [qualityVisited, setQualityVisited] = useState(false)
   const [formalVisited, setFormalVisited] = useState(false)
@@ -124,6 +127,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [selectedJob, setSelectedJob] = useState<DataGenerationJobDetail | null>(null)
   const [graph, setGraph] = useState<Graph | null>(null)
   const [saving, setSaving] = useState(false)
+  const [templateBusy, setTemplateBusy] = useState(false)
   const [catalog, setCatalog] = useState<ProgramCatalog | null>(null), [wizardOpen, setWizardOpen] = useState(false)
   const [wizardTemplateId, setWizardTemplateId] = useState<string | null>(null)
   const [standardId, setStandardId] = useState(''), [validatorId, setValidatorId] = useState(''), [generatorId, setGeneratorId] = useState('')
@@ -153,7 +157,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [statementId, setStatementId] = useState('')
   const [assignments, setAssignments] = useState<Record<string, string>>({})
   const [importFiles, setImportFiles] = useState<File[]>([])
-  const [replaceExisting, setReplaceExisting] = useState(false)
   const [candidatePool, setCandidatePool] = useState<ProblemCandidatePool | null>(null)
   const [corpus, setCorpus] = useState<ProblemWrongCorpus | null>(null)
   const [selectorPreview, setSelectorPreview] = useState<CandidateSelectorPreview | null>(null)
@@ -183,7 +186,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             .then(data => ({ data: data as Graph, error: null as string | null }))
             .catch(() => ({ data: null, error: '数据与分组加载失败' }))
         : Promise.resolve({ data: null, error: null as string | null })
-      const templateRequest = tab === 'programs' ? listJudgeProgramTemplates()
+      const templateRequest = ['programs', 'generate'].includes(tab) ? listJudgeProgramTemplates()
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序模板加载失败' })) : Promise.resolve({ data: null, error: null })
       const aiUsageRequest = needAi ? getProblemAiUsage(problemId)
@@ -246,7 +249,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (loadRequestRef.current === requestId) setLoadError('当前内容加载失败，请重试')
     }
   }, [judgeMode, problemId, active, tab, contributorMode])
-  useEffect(() => { void load(); return () => { loadRequestRef.current++ } }, [load])
+  useEffect(() => { void load(); return invalidateLoadRequest }, [load, invalidateLoadRequest])
   useEffect(() => { if (focus === 'generate') setTab('generate'); else if (focus === 'candidates') setTab('pool'); else if (focus === 'promotion') setTab('slots'); else if (focus === 'checks') setTab('quality') }, [focus])
 
   const versions = (programKind: string) => programs.filter(item => item.kind === programKind).flatMap(item => item.versions.filter(version => item.currentVersionId === version.id && version.lifecycleStatus === 'active').map(version => ({ ...version, programName: item.name })))
@@ -255,6 +258,21 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const reviewStatusLabel = (status: string) => ({ pending: '审核中', approved: '审核通过', rejected: '已退回', withdrawn: '已撤回' }[status] || '待审核')
   const selectedGenerator = currentGenerator.find(version => version.id === generatorId)
   const officialGroups = useMemo(() => graph?.subtasks.flatMap(subtask => subtask.groups.filter(group => group.kind === 'official').map(group => ({ value: `${subtask.id}:${group.key}`, label: `子任务 ${subtask.id} · ${group.name}` }))) || [], [graph])
+
+  const downloadGeneratorProgram = async () => {
+    if (templateBusy) return
+    const summaries = catalog?.templates.filter(item => item.kind === 'generator') || []
+    const selected = ['cpp17', 'cpp14', 'python3'].map(language => summaries.find(item => item.language === language && item.recommended) || summaries.find(item => item.language === language)).filter(Boolean)
+    if (!selected.length) return toast.error('暂无数据生成程序模板，请先打开“评测程序”查看可用模板')
+    setTemplateBusy(true)
+    try {
+      const templates = (await Promise.all(selected.map(item => getJudgeProgramTemplate(item!.id)))).filter(Boolean)
+      if (!templates.length) throw new Error('empty template')
+      downloadProgramTemplatesBundle(templates)
+      toast.success('已下载 C++ / Python 数据生成程序模板及参数说明；修改后请在“评测程序”中创建并启用生成程序')
+    } catch { toast.error('数据生成程序模板下载失败，请先打开“评测程序”重新读取模板') }
+    finally { setTemplateBusy(false) }
+  }
 
   const transitionVersion = async (program: Program, version: Version) => {
     if (programActionLock.current || programAction) return
@@ -601,9 +619,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     if (!importFiles.length) return
     setSaving(true)
     try {
-      const result = await uploadProblemTestdata(problemId, importFiles, replaceExisting)
+      const result = await uploadProblemTestdata(problemId, importFiles, false)
       if (!result.success) { toast.error('测试数据上传失败'); return }
-      toast.success(`已导入 ${importFiles.length} 个文件`)
+      const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+      const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+      toast.success(`已处理 ${importFiles.length} 个文件${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}；新文件按数字顺序生成唯一文件名`)
       setImportFiles([])
     } finally { setSaving(false) }
   }
@@ -731,8 +751,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
 
     </div>{(['standard', 'validator', 'classifier'] as const).filter(kind => !programs.some(program => program.kind === kind) && (kind !== 'classifier' || judgeMode === 'oi')).map(kind => <p key={kind} data-management-focus={kind}>{judgeProgramKindLabel(kind)}尚未配置</p>)}</div>}
 
-    {tab === 'import' && <section className={styles.card}><h3>数据导入</h3><p>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。OI 数据导入后在“数据与分组”中注册并分配正式分组；仅有输入文件时可使用“输入数据补答案”。</p><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Checkbox label="同名文件冲突时替换" checked={replaceExisting} onChange={event => setReplaceExisting(event.target.checked)} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
-    {tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据"><h3>生成测试数据</h3><div className={styles.formRow}>
+    {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
+    {tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据"><div className={styles.sectionHeader}><div><h3>生成测试数据</h3><p className={styles.muted}>先准备一组输入或选择已启用的生成程序，系统会生成答案并逐项检查。</p></div>{sourceMode === 'generator' ? <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button> : <Button variant="outline" icon={<FileText size={16} />} onClick={downloadInputDataTemplate}>下载输入模板</Button>}</div><div className={styles.templateGuide}><strong>生成方式说明</strong><span>{sourceMode === 'input' ? '选择“已有输入补答案”，上传替换后的 .in 文件；答案由标准答案程序生成，不需要手写 .out。' : '压缩包包含 C++17、Python3 两份可编译源码，以及同一套 Context、参数和 profile 说明；修改后请在“评测程序”中创建、检查并启用。'}</span></div><div className={styles.formRow}>
       <label>生成方式<Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}><option value="generator">使用生成程序</option><option value="input">已有输入补答案</option></Select></label>
       <label>标准答案程序<Select value={standardId} onChange={event => setStandardId(event.target.value)}><option value="">选择已启用版本</option>{currentStandard.map(item => <option key={item.id} value={item.id}>{item.programName} · 第 {item.versionNumber} 版</option>)}</Select></label>
       <label>输入检查程序<Select value={validatorId} onChange={event => setValidatorId(event.target.value)}><option value="">选择已启用版本</option>{currentValidator.map(item => <option key={item.id} value={item.id}>{item.programName} · 第 {item.versionNumber} 版</option>)}</Select></label>

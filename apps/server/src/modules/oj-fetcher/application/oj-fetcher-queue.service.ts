@@ -54,6 +54,13 @@ export async function recoverStaleOjFetchJobs(maxAgeMs = 15 * 60_000) {
   return recovered.count
 }
 
+export async function touchOjFetchJob(id: string) {
+  await prisma.ojFetchJob.updateMany({
+    where: { id, status: 'fetching' },
+    data: { updatedAt: new Date() },
+  })
+}
+
 export async function listPendingOjFetchPlatforms() {
   const rows = await prisma.ojFetchJob.findMany({
     where: { status: 'pending' },
@@ -67,7 +74,7 @@ export async function listPendingOjFetchPlatforms() {
 export async function failOjFetchJob(id: string, message: string) {
   await prisma.ojFetchJob.updateMany({
     where: { id, status: 'fetching' },
-    data: { status: 'failed', message, updatedAt: new Date() },
+    data: { status: 'waiting_user', message: '自动抓取失败，请上传题面：' + message, updatedAt: new Date() },
   })
 }
 
@@ -96,6 +103,59 @@ export async function updateOjFetchAttachmentStatus(id: string, status: string, 
     where: { id, status: { in: ['fetching', 'success'] } },
     data: { attachmentStatus: status, message, updatedAt: new Date() },
   })
+}
+
+/**
+ * A statement can be uploaded through the problem-management API without going
+ * through the OJ worker. Reconcile those rows so the corresponding fetch job
+ * does not remain pending forever or get fetched a second time.
+ */
+export async function reconcileExistingOjFetchJobs(limit = 200) {
+  const safeLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 1)))
+  const sql = [
+    'SELECT j.id, p.id AS "createdProblemId"',
+    'FROM "OjFetchJob" j',
+    'JOIN "Problem" p ON p.platform = j.platform',
+    '  AND p."problemId" = j."problemId"',
+    '  AND p."libraryScope" = \'platform\'',
+    'WHERE j.status = \'pending\'',
+    // Placeholder Codeforces rows contain a non-empty description, but their
+    // title proves they were never successfully parsed from the source page.
+    // Keep them in the queue so the adapter can refresh the real title.
+    '  AND NOT (j.platform = \'codeforces\' AND p.title ~ \'^CF[0-9]+[A-Za-z0-9]* 题目$\')',
+    '  AND (',
+    '    COALESCE(BTRIM(p.description), \'\') <> \'\'',
+    '    OR p."statementPdfUrl" IS NOT NULL',
+    '    OR EXISTS (',
+    '      SELECT 1 FROM "ProblemStatement" s',
+    '      WHERE s."problemId" = p.id',
+    '        AND (COALESCE(BTRIM(s.content), \'\') <> \'\' OR s."fileUrl" IS NOT NULL)',
+    '    )',
+    '  )',
+    'ORDER BY j."createdAt" ASC, j.id ASC',
+    'LIMIT $1',
+  ].join('\n')
+  const matches = await prisma.$queryRawUnsafe<Array<{ id: string; createdProblemId: number }>>(sql, safeLimit)
+  if (!matches.length) return { scanned: 0, reconciled: 0 }
+
+  let reconciled = 0
+  await prisma.$transaction(async tx => {
+    for (const match of matches) {
+      const result = await tx.ojFetchJob.updateMany({
+        where: { id: match.id, status: 'pending' },
+        data: {
+          // The problem already has a usable statement, so this fetch job
+          // completed successfully even though it did not create a new row.
+          status: 'success',
+          createdProblemId: String(match.createdProblemId),
+          message: '题面已存在，任务已完成',
+          updatedAt: new Date(),
+        },
+      })
+      reconciled += result.count
+    }
+  })
+  return { scanned: matches.length, reconciled }
 }
 
 function statementRows(problemId: number, problemData: OjProblem) {
@@ -240,7 +300,7 @@ export async function replaceProblemAttachment(
     })
     return {
       attachment,
-      oldFileId: existing?.fileUrl.startsWith('/api/files/') ? existing.fileUrl.split('/')[3] : null,
+      oldFileId: existing?.fileUrl?.startsWith('/api/files/') ? existing.fileUrl.split('/')[3] : null,
     }
   })
 }

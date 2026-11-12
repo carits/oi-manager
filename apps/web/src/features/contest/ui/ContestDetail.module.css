@@ -6,7 +6,7 @@
 .eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
 .countdown { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; color: var(--primary); background: var(--info-light); border-radius: 999px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
 .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .stat { display: grid; gap: 5px; padding: var(--space-3) var(--space-4); min-width: 0; border-right: 1px solid var(--border); }
 .stat:last-child { border-right: 0; }
 .statLabel { color: var(--text-muted); font-size: var(--text-xs); }
@@ -25,7 +25,7 @@
 .lockedInner { max-width: 480px; display: grid; justify-items: center; gap: var(--space-2); }
 .lockedInner h2 { margin: var(--space-2) 0 0; color: var(--text-primary); font-size: var(--text-xl); }
 .lockedInner p { margin: 0; font-size: var(--text-sm); }
-@media (max-width: 760px) { .hero { padding: var(--space-4); } .heroTop { flex-direction: column; } .actions { width: 100%; justify-content: flex-start; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat:nth-child(2) { border-right: 0; } .stat:nth-child(-n + 2) { border-bottom: 1px solid var(--border); } .metaRow { padding: 0 var(--space-4) var(--space-4); } .tabBar { top: var(--shell-header-height); overflow-x: auto; } }
+@media (max-width: 760px) { .hero { padding: var(--space-4); } .heroTop { flex-direction: column; } .actions { width: 100%; justify-content: flex-start; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat:nth-child(2), .stat:nth-child(3) { border-right: 0; } .stat:nth-child(-n + 2) { border-bottom: 1px solid var(--border); } .stat:nth-child(3) { border-bottom: 0; } .metaRow { padding: 0 var(--space-4) var(--space-4); } .tabBar { top: var(--shell-header-height); overflow-x: auto; } }
 @media (max-width: 460px) { .stats { grid-template-columns: 1fr; } .stat, .stat:nth-child(2) { border-right: 0; border-bottom: 1px solid var(--border); } .stat:last-child { border-bottom: 0; } .announcement { gap: var(--space-2); } }
 
 /* 仅比赛详情：利用既有比赛面包屑作为视觉作用域，不改变结构或内容。 */

@@ -9,7 +9,8 @@ import {
 } from './problem.testset-slot.service'
 import { OI_CANDIDATE_LIMITS, parseSubtaskIds, uniqueSubtaskCases } from './problem.oi-candidate-policy'
 import { updateTerminalHackAttempt } from './problem.hack-state'
-import { recordPromotedContribution } from '../contribution/application/contribution-reward.service'
+import { CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT, recordPromotedContribution } from '../contribution/application/contribution-reward.service'
+import { recordCandidatePromotionWork } from '../contribution/application/data-contribution-v2.service'
 import { queueCandidateEvaluation } from './problem.candidate-evaluation.service'
 
 type SelectionDecision = {
@@ -40,7 +41,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
   })
   if (!slot) return false
   await prisma.$transaction(async tx => {
-    const candidate = await tx.testcaseCandidate.findUnique({ where: { id: candidateId } })
+    const candidate = await tx.testcaseCandidate.findUnique({ where: { id: candidateId }, include: { Problem: { select: { problemType: true } } } })
     if (!candidate || candidate.status === 'PROMOTED') return
     if (candidate.status !== 'SELECTED') throw new Error('Candidate 写任务完成时状态无效')
     await tx.testcaseCandidate.update({
@@ -68,11 +69,30 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
         },
       })
     }
-    await recordPromotedContribution(tx, {
-      candidateId: candidate.id,
-      promotedGraphHash: slot.graphHash,
-      selectionMode,
-    })
+    const legacyPromotion = candidate.promotedAt && candidate.promotedAt < CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT
+    if (legacyPromotion) {
+      await recordPromotedContribution(tx, {
+        candidateId: candidate.id,
+        promotedGraphHash: slot.graphHash,
+        selectionMode,
+      })
+    } else {
+      const subtaskIds = parseSubtaskIds(candidate.affectedSubtaskIds)
+      await recordCandidatePromotionWork(tx, {
+        problemId: candidate.problemId,
+        candidateId: candidate.id,
+        source: candidate.source,
+        createdBy: candidate.createdBy,
+        contributionOrganizationId: candidate.contributionOrganizationId,
+        inputSha256: candidate.inputSha256,
+        outputSha256: candidate.outputSha256,
+        graphHash: slot.graphHash,
+        problemType: candidate.Problem.problemType,
+        baseScopeKey: candidate.Problem.problemType === 'oi' && subtaskIds.length === 1 && subtaskIds[0] !== undefined
+          ? `oi:subtask:${subtaskIds[0]}`
+          : undefined,
+      })
+    }
   })
   return true
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/features/auth'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
@@ -41,7 +41,7 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
   const [realName, setRealName] = useState('')
   const [generated, setGenerated] = useState<Generated[] | null>(null)
   const [revokeId, setRevokeId] = useState<number | null>(null)
-  const load = async (nextPage = 1, append = false) => {
+  const load = useCallback(async (nextPage = 1, append = false) => {
     setLoading(true); setError('')
     try {
       const result = await listRegistrationInvitations(organizationId, { page: nextPage, pageSize: 20 })
@@ -50,8 +50,8 @@ export function RegistrationInvitationManagement({ organizationId, isPrincipal }
     }
     catch { setError('邀请码记录加载失败，请重试') }
     finally { setLoading(false) }
-  }
-  useEffect(() => { void load(1, false) }, [organizationId])
+  }, [organizationId])
+  useEffect(() => { void load(1, false) }, [load])
   const create = async () => {
     setSaving(true); setError('')
     try {

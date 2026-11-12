@@ -185,6 +185,7 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const request = useRef(0)
+  const invalidateRequest = useCallback(() => { request.current++ }, [])
   const [pollRevision, setPollRevision] = useState(0)
   const [referencePage, setReferencePage] = useState(1)
   const [referenceReload, setReferenceReload] = useState(0)
@@ -259,8 +260,8 @@ export function ProblemQualityPanel({ problemId, active = true }: { problemId: s
       }
     }
     void refresh()
-    return () => { stopped = true; clearTimeout(timer); request.current++ }
-  }, [active, load, pollRevision])
+    return () => { stopped = true; clearTimeout(timer); invalidateRequest() }
+  }, [active, load, pollRevision, invalidateRequest])
 
   useEffect(() => {
     if (!active || !profileOpen) return

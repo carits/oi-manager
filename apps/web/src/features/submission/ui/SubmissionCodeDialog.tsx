@@ -38,7 +38,6 @@ export interface SubmissionCodeDialogProps {
   submitLoading?: boolean
   submitDisabled?: boolean
   submitLabel?: string
-  submittingLabel?: string
   onSubmit: () => void
 }
 
@@ -68,7 +67,6 @@ export function SubmissionCodeDialog({
   submitLoading = false,
   submitDisabled = false,
   submitLabel = '提交评测',
-  submittingLabel = '提交中...',
   onSubmit,
 }: SubmissionCodeDialogProps) {
   return <DetailDialog
@@ -105,7 +103,7 @@ export function SubmissionCodeDialog({
         <span className={styles.hint}>{submissionHint || '提交成功后可在评测详情中查看结果，代码草稿会保留。'}</span>
         <div className={styles.buttons}>
           {onSaveDraft && <Button variant="outline" onClick={onSaveDraft} loading={saveDraftLoading} disabled={saveDraftDisabled || readOnly}>保存草稿</Button>}
-          {!readOnly && showEditor && <Button variant="primary" onClick={onSubmit} loading={submitLoading} disabled={submitDisabled || !language || !code.trim()}>{submitLoading ? submittingLabel : submitLabel}</Button>}
+          {!readOnly && showEditor && <Button variant="primary" onClick={onSubmit} loading={submitLoading} disabled={submitDisabled || !language || !code.trim()}>{submitLabel}</Button>}
         </div>
       </div>
     </div>

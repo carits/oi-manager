@@ -1596,6 +1596,10 @@ async function rankingRows(
     const stageNotSubmittedCount = rankedEntries
       .filter(entry => (entry.cells.find(cell => cell.sessionProblemId === assignment.sessionProblemId)?.stageSubmissionCount || 0) === 0)
       .length
+    const problemCells = rankedEntries
+      .map(entry => entry.cells.find(cell => cell.sessionProblemId === assignment.sessionProblemId))
+    const currentFullCount = problemCells.filter(cell => cell?.state === 'FULL').length
+    const scoreTotal = problemCells.reduce((total, cell) => total + (cell?.score ?? 0), 0)
     return {
       sessionProblemId: assignment.sessionProblemId,
       orderIndex: assignment.orderIndex,
@@ -1603,7 +1607,8 @@ async function rankingRows(
       title: assignment.SessionProblem.titleSnapshot,
       stageSubmittedCount: members.length - stageNotSubmittedCount,
       stageNotSubmittedCount,
-      currentFullCount: rankedEntries.filter(entry => entry.cells.find(cell => cell.sessionProblemId === assignment.sessionProblemId)?.state === 'FULL').length,
+      currentFullCount,
+      averageScore: manager && members.length ? Math.round((scoreTotal / members.length) * 10) / 10 : null,
     }
   })
   return {

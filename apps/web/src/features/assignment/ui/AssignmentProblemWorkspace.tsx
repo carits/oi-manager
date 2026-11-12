@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ActivityProblemReader, activityProblemLabel, type ActivityStatement } from '@/features/activity-content'
+import { ActivityProblemReader, type ActivityStatement } from '@/features/activity-content'
 import { getAssetUrl } from '@/lib/assets'
+import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import type { AssignmentProgressCell } from '@oi-manager/contracts'
 import { assignmentProblemTitle, type AssignmentProblem } from '../model/types'
 import styles from './Assignment.module.css'
@@ -11,10 +12,8 @@ import activityStyles from '@/features/activity-content/ActivityContent.module.c
 
 function statusLabel(progress?: AssignmentProgressCell | null) {
   if (!progress) return '未开始'
-  if (progress.correctionStatus === 'NEEDS_CORRECTION' || progress.correctionStatus === 'CORRECTING') return '待订正'
   if (progress.learningStatus === 'COMPLETED') return '已完成'
-  if (progress.learningStatus === 'EXEMPT') return '已免除'
-  if (progress.submissionStatus === 'judging' || progress.submissionStatus === 'syncing') return '评测中'
+  if (progress.submissionStatus === 'judging' || progress.submissionStatus === 'syncing') return '已提交'
   if (progress.hasSubmitted) return '未达标'
   return '未开始'
 }
@@ -25,7 +24,6 @@ export function AssignmentProblemWorkspace({
   progressByProblem,
   onSelect,
   onSubmit,
-  onOpenSubmissions,
   canSubmit,
   submitLabel,
 }: {
@@ -34,13 +32,14 @@ export function AssignmentProblemWorkspace({
   progressByProblem: Map<string, AssignmentProgressCell>
   onSelect: (problem: AssignmentProblem) => void
   onSubmit: (problem: AssignmentProblem) => void
-  onOpenSubmissions: (problem: AssignmentProblem) => void
   canSubmit: (problem: AssignmentProblem) => boolean
   submitLabel: (problem: AssignmentProblem) => string
 }) {
   const selected = problems.find(problem => String(problem.id) === String(selectedProblemId)) || problems[0]
   const [selectedStatementId, setSelectedStatementId] = useState<string | number | null>(selected?.statementsSnapshot[0]?.id || null)
-  useEffect(() => setSelectedStatementId(selected?.statementsSnapshot[0]?.id || null), [selected?.id])
+  const firstStatementId = selected?.statementsSnapshot?.[0]?.id || null
+  const statementSignature = selected?.statementsSnapshot?.map(statement => String(statement.id)).join('|') || ''
+  useEffect(() => setSelectedStatementId(firstStatementId), [selected?.id, firstStatementId, statementSignature])
 
   const statements: ActivityStatement[] = (selected?.statementsSnapshot || []).map(statement => ({
     id: statement.id,
@@ -50,8 +49,6 @@ export function AssignmentProblemWorkspace({
     fileUrl: statement.fileUrl,
   }))
   const progress = selected ? progressByProblem.get(String(selected.id)) : undefined
-  const selectedIndex = selected ? problems.findIndex(problem => problem.id === selected.id) : -1
-
   return <ActivityProblemReader
     problems={problems.map((problem, index) => ({
       id: problem.id, orderIndex: index, title: assignmentProblemTitle(problem),
@@ -62,7 +59,7 @@ export function AssignmentProblemWorkspace({
       if (problem) onSelect(problem)
     }}
     title={selected ? assignmentProblemTitle(selected) : '题目'}
-    source={selected ? { label: '来源', value: `${selected.Problem.platform} · ${selected.Problem.problemId}` } : undefined}
+    source={selected ? { label: '来源', value: `${ojPlatformDisplayName(selected.Problem.platform)} ${selected.Problem.problemId}` } : undefined}
     metadata={selected ? [
       { label: '作业满分', value: selected.maxScore },
       { label: '达标分', value: selected.targetScore },
@@ -77,10 +74,8 @@ export function AssignmentProblemWorkspace({
         <strong>{statusLabel(progress)}</strong>
         <span>{progress?.bestScore == null ? '暂无成绩' : `最好成绩 ${progress.bestScore}/${selected.maxScore}`}</span>
         <span>{progress?.attemptCount || 0} 次提交</span>
-        {progress?.correctionStatus && progress.correctionStatus !== 'NONE' && <span>订正：{statusLabel(progress)}</span>}
       </div>}
       {selected && canSubmit(selected) && <Button variant="primary" fullWidth onClick={() => onSubmit(selected)}>{submitLabel(selected)}</Button>}
-      {selected && <Button variant="secondary" fullWidth onClick={() => onOpenSubmissions(selected)}>查看本题提交</Button>}
     </div>}
   />
 }

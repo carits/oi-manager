@@ -109,7 +109,8 @@ function validateGraph(subtasks: Subtask[]): ValidationIssue[] {
       caseIds.forEach(id => uniqueCases.add(id))
       if (new Set(caseIds).size !== caseIds.length) add('group.cases', `${group.name || group.key} 存在重复测试点`, subtask.id, group.key)
     }
-    if (uniqueCases.size > MAX_CASES_PER_SUBTASK) add('subtask.groups', `子任务 ${subtask.id} 包含 ${uniqueCases.size} 个唯一正式测试点，最多允许 ${MAX_CASES_PER_SUBTASK} 个`, subtask.id)
+    const formalCaseCount = new Set(subtask.groups.flatMap(group => group.cases.filter(item => item.source !== 'sample').map(item => item.testcaseId))).size
+    if (formalCaseCount > MAX_CASES_PER_SUBTASK) add('subtask.groups', '子任务 ' + subtask.id + ' 包含 ' + formalCaseCount + ' 个唯一正式测试点，最多允许 ' + MAX_CASES_PER_SUBTASK + ' 个', subtask.id)
   }
   if (total !== 100) add('subtasks.score', `子任务总分为 ${total}，必须为 100`)
   for (const subtask of subtasks) for (const dependency of subtask.if || []) {
@@ -176,8 +177,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     | null
   >(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadMode, setUploadMode] = useState<'official' | 'sample'>('official')
   const uploadLock = useRef(false)
-  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
+  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; mode: 'official' | 'sample'; status: 'rejected' | 'unknown'; message: string } | null>(null)
   const [selectedSubtaskId, setSelectedSubtaskId] = useState<number | null>(null)
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null)
   const [selectedTestcaseIds, setSelectedTestcaseIds] = useState<Set<string>>(new Set())
@@ -185,7 +187,6 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const [manualInputId, setManualInputId] = useState('')
   const [manualOutputId, setManualOutputId] = useState('')
   const [deleteFile, setDeleteFile] = useState<TestdataFile | null>(null)
-  const [replacementFiles, setReplacementFiles] = useState<File[] | null>(null)
   const [draggedSubtask, setDraggedSubtask] = useState<number | null>(null)
   const [draggedGroup, setDraggedGroup] = useState<number | null>(null)
   const [overrideReason, setOverrideReason] = useState('')
@@ -215,15 +216,16 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     }
   }, [problemId, viewSlot, toast])
 
-  const refreshPool = useCallback(async () => {
+  const refreshPool = useCallback(async (): Promise<TestGraph | null> => {
     try {
       const slot = targetSlot.current
       const sequence = loadSequence.current
       const next = await getProblemTestGraph(problemId, slot)
-      if (slot !== targetSlot.current || sequence !== loadSequence.current) return
+      if (slot !== targetSlot.current || sequence !== loadSequence.current) return null
       setGraph(next)
       if (next.fencingToken !== baseFence.current) setConflict(true)
-    } catch { toast.error('测试数据刷新失败') }
+      return next
+    } catch { toast.error('测试数据刷新失败'); return null }
   }, [problemId, toast])
 
   useEffect(() => { void load(); return () => { loadSequence.current += 1 } }, [load])
@@ -432,37 +434,67 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     if (confirmed) { setProtectingTestcase(null); setProtectionReason('') }
   }
 
-  const registerPairs = async (pairs: ProblemTestGraphPairInput[]) => {
-    const confirmed = await mutatePool({ kind: 'pairs', pairs }, () => registerProblemTestGraphTestcases(problemId, pairs), '测试点已加入测试点池，尚未分配到评分组')
-    if (confirmed) { setSelectedPairs(new Set()); setManualInputId(''); setManualOutputId('') }
+  const registerPairs = async (pairs: ProblemTestGraphPairInput[], source: 'official' | 'sample' = 'official') => {
+    const confirmed = await mutatePool(
+      { kind: 'pairs', pairs },
+      () => registerProblemTestGraphTestcases(problemId, pairs, source),
+      source === 'sample' ? '样例已加入测试点池；样例会执行但不计分，请点击更新评测数据使其生效' : '测试点已加入测试点池，尚未分配到评分组',
+    )
+    if (confirmed) {
+      setSelectedPairs(new Set()); setManualInputId(''); setManualOutputId('')
+      if (source === 'sample') {
+        const latest = await getProblemTestGraph(problemId, targetSlot.current)
+        setGraph(latest)
+        const pairKeys = new Set(pairs.map(pair => String(pair.inputFileId) + '\0' + String(pair.outputFileId)))
+        const sampleItems = latest.testcases.filter(item => pairKeys.has(String(item.inputFileId) + '\0' + String(item.outputFileId)))
+        if (sampleItems.length) {
+          setSubtasks(current => current.map((subtask, index) => {
+            if (index !== 0) return subtask
+            const group = subtask.groups.find(item => item.kind === 'official')
+            if (!group) return subtask
+            const existing = new Set(group.cases.map(item => item.testcaseId))
+            const additions = sampleItems.filter(item => !existing.has(item.id)).map(item => ({ testcaseId: item.id, input: item.input, output: item.output, source: item.source }))
+            return additions.length ? { ...subtask, groups: subtask.groups.map(item => item.key === group.key ? { ...item, cases: [...item.cases, ...additions] } : item) } : subtask
+          }))
+        }
+      }
+    }
   }
 
-  const uploadBatch = async (files: File[], replace = false) => {
+  const uploadBatch = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
     if (!files.length || uploadLock.current || poolLock.current || pendingPool || saveLock.current) return
     uploadLock.current = true; setUploading(true)
     try {
-      const result = await uploadProblemTestdata(problemId, files, replace)
+      const result = await uploadProblemTestdata(problemId, files, false, mode)
       if (result.success) {
-        setUploadAttempt(null); setReplacementFiles(null)
-        toast.success('本批文件已上传，唯一配对已进入测试点池；尚未安排到评分组')
-        await refreshPool()
-      } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
-        setUploadAttempt({ files, replace, status: 'conflict', message: '本批存在同名文件，尚未上传；请核对后确认替换。' })
-        setReplacementFiles(files)
+        setUploadAttempt(null)
+        const refreshed = await refreshPool()
+        if (mode === 'sample' && refreshed) {
+          const uploadedNames = Array.isArray((result as any).data?.files)
+            ? (result as any).data.files.map((file: { filename?: string }) => file.filename).filter((name: unknown): name is string => typeof name === 'string')
+            : []
+          const names = new Set(uploadedNames)
+          const pairs = refreshed.pairs.filter(pair => names.has(pair.input) && names.has(pair.output)).map(pair => ({ inputFileId: pair.inputFileId, outputFileId: pair.outputFileId }))
+          if (pairs.length) {
+            uploadLock.current = false
+            await registerPairs(pairs, 'sample')
+            uploadLock.current = true
+          }
+        }
+        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+        toast.success(mode === 'sample' ? `样例已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并加入样例池；文件已按数字顺序生成唯一编号，更新评测数据后会参与评测但不计分` : `本批文件已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并按数字顺序生成唯一编号；尚未安排到评分组`)
       } else {
         const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, replace, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })
-        setReplacementFiles(null)
+        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })
       }
-    } catch { setUploadAttempt({ files, replace, status: 'unknown', message: '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' }); setReplacementFiles(null) }
+    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' }) }
     finally { uploadLock.current = false; setUploading(false); if (uploadRef.current) uploadRef.current.value = '' }
   }
-  const handleUpload = async (files: File[]) => {
+  const handleUpload = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
     if (uploadAttempt) return
-    await uploadBatch(files)
-  }
-  const replaceUpload = async () => {
-    if (replacementFiles) await uploadBatch(replacementFiles, true)
+    setUploadMode(mode)
+    await uploadBatch(files, mode)
   }
   const readUploadResult = async () => {
     const original = uploadAttempt
@@ -479,7 +511,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
       }
       const checks = await Promise.all(original.files.map(async file => {
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
-        return current.files.some(item => item.filename === file.name && item.sha256 === hash)
+        return current.files.some(item => item.sha256 === hash && item.size === file.size)
       }))
       if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('现有服务器文件与本批逐项一致；没有重复上传，也不代表已用于评测') }
       else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
@@ -510,20 +542,19 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     <nav aria-label="评测数据用途">{availableSlots.map(slot => <Button key={slot} variant={slot === viewSlot ? 'primary' : 'outline'} disabled={saving || uploading || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (slot === viewSlot) return; if (dirty) setPendingView(slot); else { setOperation(null); setViewSlot(slot) } }}>{slot === 'STABLE' ? '正式评测数据' : '待采用数据'}</Button>)}</nav>
     <header className={styles.toolbar}>
       <div className={styles.toolbarTitle}><strong>数据与分组</strong><span>{graph.slot === 'STABLE' ? '正式评测数据' : '待采用数据'}</span><span className={totalScore === 100 ? styles.scoreOk : styles.scoreError}>总分 {totalScore}/100</span><span className={issues.length ? styles.issueCount : styles.ready}>{issues.length ? `${issues.length} 个问题` : '配置有效'}</span></div>
-      <div data-management-focus="import" className={styles.toolbarActions}><label className={styles.uploadButton}><Upload size={16} aria-hidden="true" />{uploading ? '上传中…' : '上传数据'}<Input ref={uploadRef} type="file" multiple accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []))} /></label><Button variant="outline" icon={<RefreshCw size={16} />} disabled={saving || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void load() }}>重新加载</Button><Button variant="primary" icon={<Save size={16} />} loading={saving} disabled={!dirty || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt) || issues.length > 0 || conflict || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={save}>更新评测数据</Button></div>
+      <div data-management-focus="import" className={styles.toolbarActions}><label className={styles.uploadButton} onClick={() => setUploadMode('official')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'official' ? '上传中…' : '上传评测数据'}<Input ref={uploadRef} type="file" multiple accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'official')} /></label><label className={styles.uploadSampleButton} onClick={() => setUploadMode('sample')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'sample' ? '上传中…' : '上传样例'}<Input type="file" multiple accept=".in,.out,.ans,.txt,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'sample')} /></label><Button variant="outline" icon={<RefreshCw size={16} />} disabled={saving || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void load() }}>重新加载</Button><Button variant="primary" icon={<Save size={16} />} loading={saving} disabled={!dirty || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt) || issues.length > 0 || conflict || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={save}>更新评测数据</Button></div>
     </header>
     {uploadAttempt && <section aria-label="待上传文件">
       <p role="status">{uploadAttempt.message}</p>
       <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
       <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
-      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.replace)}>重试保留的文件</Button>}
-      {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setReplacementFiles(uploadAttempt.files)}>确认替换同名文件</Button>}
-      {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => { setUploadAttempt(null); setReplacementFiles(null) }}>取消本批上传</Button>}
+      {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => uploadBatch(uploadAttempt.files, uploadAttempt.mode)}>重试保留的文件（将生成新编号）</Button>}
+      {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
     </section>}
     {poolMessage && <div role="status"><p>{poolMessage}</p>{pendingPool && <Button variant="outline" loading={poolBusy} onClick={readPoolResult}>读取当前测试点和文件</Button>}</div>}
     {conflict && <p role="alert" className={styles.error}>测试数据已在其他操作中更新。当前分组修改仍保留，请核对后重新加载；不会自动使用新版本覆盖。</p>}
     {operation && <div role="status"><span>{operation.message}</span>{(operation.operationId || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
-    {graph.pairIssues?.length > 0 && <div role="alert" className={styles.validationBar}>{graph.pairIssues.map(issue => <p key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '输入或答案存在多个同名候选，请明确选择配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}</div>}
+    {graph.pairIssues?.length > 0 && <div role="alert" className={styles.validationBar}>{graph.pairIssues.map(issue => <p key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '输入或答案存在多个候选，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}</div>}
     <div className={styles.poolToolbar}><Input value={overrideReason} onChange={event => setOverrideReason(event.target.value)} placeholder="需要超出默认数据限制时，请填写发布原因（至少 10 字）" aria-label="强制发布原因" /></div>
     {issues.length > 0 && <div className={styles.validationBar}>{issues.slice(0, 4).map(issue => <Button variant="text" key={`${issue.path}-${issue.message}`} onClick={() => { if (issue.subtaskId) setSelectedSubtaskId(issue.subtaskId); if (issue.groupKey) setSelectedGroupKey(issue.groupKey) }}>{issue.message}</Button>)}{issues.length > 4 && <span>另有 {issues.length - 4} 个问题</span>}</div>}
 
@@ -537,14 +568,14 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
         <div className={styles.columnHeader}><div><strong>分组配置</strong><span>{selectedSubtask ? `子任务 ${selectedSubtask.id}` : '未选择'}</span></div><Button variant="outline" size="sm" icon={<Plus size={15} />} disabled={!selectedSubtask} onClick={addGroup}>添加分组</Button></div>
         <div className={styles.columnBody}>{selectedSubtask && <div className={styles.subtaskForm}><label>子任务编号<Input type="number" min={1} value={selectedSubtask.id} onChange={event => changeSubtaskId(selectedSubtask.id, Number(event.target.value))} /></label><label>分值<Input type="number" min={0} value={selectedSubtask.score} onChange={event => updateSubtask(selectedSubtask.id, item => ({ ...item, score: Number(event.target.value) }))} /></label><fieldset><legend>依赖</legend><div className={styles.dependencies}>{subtasks.filter(item => item.id !== selectedSubtask.id).map(item => <label key={item.id}><Input type="checkbox" checked={selectedSubtask.if.includes(item.id)} onChange={event => updateSubtask(selectedSubtask.id, current => ({ ...current, if: event.target.checked ? [...current.if, item.id] : current.if.filter(id => id !== item.id) }))} />S{item.id}</label>)}</div></fieldset></div>}
           {selectedSubtask?.groups.map((group, index) => <article key={group.key} draggable={group.kind === 'official'} onDragStart={() => setDraggedGroup(index)} onDragOver={event => event.preventDefault()} onDrop={() => { if (draggedGroup != null && group.kind === 'official') updateSubtask(selectedSubtask.id, item => ({ ...item, groups: moveItem(item.groups, draggedGroup, index) })); setDraggedGroup(null) }} className={`${styles.groupCard} ${selectedGroup?.key === group.key ? styles.selectedCard : ''} ${group.kind === 'hack_gate' ? styles.hackGate : ''}`} onClick={() => setSelectedGroupKey(group.key)}><div className={styles.cardTitle}><GripVertical size={15} aria-hidden="true" /><strong>{group.kind === 'hack_gate' ? '系统质量保护组' : group.name}</strong><span>{group.cases.length} 点</span></div>{group.kind === 'official' ? <div className={styles.groupForm}><label>名称<Input value={group.name} onChange={event => updateGroup(group.key, current => ({ ...current, name: event.target.value }))} /></label><label>分值<Input type="number" min={0} value={group.score} onChange={event => updateGroup(group.key, current => ({ ...current, score: Number(event.target.value) }))} /></label><label>聚合<Select value={group.type} onChange={event => updateGroup(group.key, current => ({ ...current, type: event.target.value as TestGroup['type'] }))}><option value="min">取最低分</option><option value="max">取最高分</option><option value="sum">累计得分</option></Select></label><div className={styles.cardActions}><Button variant="text" iconOnly aria-label="上移分组" disabled={index === 0} onClick={event => { event.stopPropagation(); updateSubtask(selectedSubtask.id, item => ({ ...item, groups: moveItem(item.groups, index, index - 1) })) }}><ArrowUp size={15} /></Button><Button variant="text" iconOnly aria-label="下移分组" disabled={index >= selectedSubtask.groups.length - 2} onClick={event => { event.stopPropagation(); updateSubtask(selectedSubtask.id, item => ({ ...item, groups: moveItem(item.groups, index, index + 1) })) }}><ArrowDown size={15} /></Button><Button variant="text" iconOnly aria-label="删除分组" onClick={event => { event.stopPropagation(); deleteGroup(group.key) }}><Trash2 size={15} /></Button></div></div> : <p>由系统维护 · 采用系统判定规则 · 不占分值 · 普通保存不能修改</p>}</article>)}
-          {selectedGroup?.kind === 'official' && <div className={styles.groupCases}><div className={styles.sectionLabel}><strong>当前分组测试点</strong><span>{selectedGroup.cases.length}</span></div>{selectedGroup.cases.map((item, index) => <div key={item.testcaseId} className={styles.groupCase}><div><strong>{item.input}</strong><span>→ {item.output}</span></div><Input aria-label={`${item.input} 单点分值`} type="number" placeholder="点分" value={item.score ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, score: event.target.value === '' ? null : Number(event.target.value) } : current) }))} /><Input aria-label={`${item.input} 时间覆盖`} placeholder="时间" value={item.time ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, time: event.target.value || null } : current) }))} /><Input aria-label={`${item.input} 内存覆盖`} placeholder="内存" value={item.memory ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, memory: event.target.value || null } : current) }))} /><div className={styles.caseActions}><Button variant="text" iconOnly aria-label={`上移 ${item.input}`} disabled={index === 0} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: moveItem(group.cases, index, index - 1) }))}><ArrowUp size={14} /></Button><Button variant="text" iconOnly aria-label={`下移 ${item.input}`} disabled={index === selectedGroup.cases.length - 1} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: moveItem(group.cases, index, index + 1) }))}><ArrowDown size={14} /></Button><Button variant="text" iconOnly aria-label={`从分组移除 ${item.input}`} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.filter(current => current.testcaseId !== item.testcaseId) }))}><Trash2 size={14} /></Button></div></div>)}</div>}
+          {selectedGroup?.kind === 'official' && <div className={styles.groupCases}><div className={styles.sectionLabel}><strong>当前分组测试点</strong><span>{selectedGroup.cases.length}</span></div>{selectedGroup.cases.map((item, index) => <div key={item.testcaseId} className={styles.groupCase}><div><strong>{item.source === 'sample' ? '样例 · ' + item.input : item.input}</strong><span>→ {item.output}</span></div><Input aria-label={`${item.input} 单点分值`} type="number" placeholder="点分" value={item.score ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, score: event.target.value === '' ? null : Number(event.target.value) } : current) }))} /><Input aria-label={`${item.input} 时间覆盖`} placeholder="时间" value={item.time ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, time: event.target.value || null } : current) }))} /><Input aria-label={`${item.input} 内存覆盖`} placeholder="内存" value={item.memory ?? ''} onChange={event => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.map((current, currentIndex) => currentIndex === index ? { ...current, memory: event.target.value || null } : current) }))} /><div className={styles.caseActions}><Button variant="text" iconOnly aria-label={`上移 ${item.input}`} disabled={index === 0} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: moveItem(group.cases, index, index - 1) }))}><ArrowUp size={14} /></Button><Button variant="text" iconOnly aria-label={`下移 ${item.input}`} disabled={index === selectedGroup.cases.length - 1} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: moveItem(group.cases, index, index + 1) }))}><ArrowDown size={14} /></Button><Button variant="text" iconOnly aria-label={`从分组移除 ${item.input}`} onClick={() => updateGroup(selectedGroup.key, group => ({ ...group, cases: group.cases.filter(current => current.testcaseId !== item.testcaseId) }))}><Trash2 size={14} /></Button></div></div>)}</div>}
         </div>
       </section>
 
       <section className={styles.column} aria-label="测试点池">
         <div className={styles.columnHeader}><div><strong>测试点池</strong><span>{graph.testcases.length} 已注册</span></div>{unregisteredPairs.length > 0 && <Button variant="outline" size="sm" disabled={!selectedPairs.size} onClick={() => registerPairs(unregisteredPairs.filter(pair => selectedPairs.has(pair.inputFileId)))}>加入所选配对 ({selectedPairs.size})</Button>}</div>
         <div className={styles.poolToolbar}><SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索输入或答案文件" /><Button variant="primary" size="sm" disabled={!selectedTestcaseIds.size || selectedGroup?.kind !== 'official'} onClick={assignSelected}>加入当前分组 ({selectedTestcaseIds.size})</Button>{unregisteredPairs.length > 0 && <div className={styles.unregistered}><strong>待注册输入/答案对</strong>{unregisteredPairs.map(pair => <label key={`${pair.inputFileId}-${pair.outputFileId}`}><Input type="checkbox" checked={selectedPairs.has(pair.inputFileId)} onChange={event => setSelectedPairs(current => { const next = new Set(current); event.target.checked ? next.add(pair.inputFileId) : next.delete(pair.inputFileId); return next })} />{pair.input} → {pair.output}</label>)}</div>}{graph.unmatchedFiles.length > 0 && <div className={styles.unmatched}>未匹配：{graph.unmatchedFiles.map(file => file.filename).join('、')}</div>}</div>
-        <div className={styles.columnBody}>{visibleTestcases.map(item => <div key={item.id} className={styles.testcaseCard}><Input type="checkbox" aria-label={`选择 ${item.input}`} checked={selectedTestcaseIds.has(item.id)} onChange={event => setSelectedTestcaseIds(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /><div><strong>{item.input}{item.isProtected ? ' · 永久保护' : item.protectedUntil ? ' · 保护期内' : ''}</strong><span>→ {item.output}</span><small>{item.source === 'hack' ? 'Hack 数据' : item.assignments.length ? item.assignments.map(assignment => `S${assignment.subtaskId}/${assignment.groupName}`).join(' · ') : '尚未分组'}</small>{item.protectionReason && <small>{item.protectionReason}</small>}</div><Button variant="text" size="sm" onClick={() => toggleProtection(item)}>{item.isProtected ? '解除保护' : '永久保护'}</Button></div>)}</div>
+        <div className={styles.columnBody}>{visibleTestcases.map(item => <div key={item.id} className={styles.testcaseCard}><Input type="checkbox" aria-label={`选择 ${item.input}`} checked={selectedTestcaseIds.has(item.id)} onChange={event => setSelectedTestcaseIds(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /><div><strong>{item.input}{item.isProtected ? ' · 永久保护' : item.protectedUntil ? ' · 保护期内' : ''}</strong><span>→ {item.output}</span><small>{item.source === 'sample' ? '样例（执行但不计分）' : item.source === 'hack' ? 'Hack 数据' : item.assignments.length ? item.assignments.map(assignment => `S${assignment.subtaskId}/${assignment.groupName}`).join(' · ') : '尚未分组'}</small>{item.protectionReason && <small>{item.protectionReason}</small>}</div><Button variant="text" size="sm" onClick={() => toggleProtection(item)}>{item.isProtected ? '解除保护' : '永久保护'}</Button></div>)}</div>
         <div className={styles.registration}><div className={styles.sectionLabel}><strong>手动注册测试点</strong><span>用于无法按同名自动配对的文件</span></div><Select value={manualInputId} onChange={event => setManualInputId(event.target.value)}><option value="">选择输入文件</option>{graph.files.filter(file => testdataFileRole(file.filename) === 'input').map(file => <option key={file.id} value={file.id}>{file.filename}</option>)}</Select><Select value={manualOutputId} onChange={event => setManualOutputId(event.target.value)}><option value="">选择答案文件</option>{graph.files.filter(file => testdataFileRole(file.filename) === 'output').map(file => <option key={file.id} value={file.id}>{file.filename}</option>)}</Select><Button variant="outline" disabled={!manualInputId || !manualOutputId} onClick={() => registerPairs([{ inputFileId: manualInputId, outputFileId: manualOutputId }])}>注册配对</Button></div>
       </section>
     </div>
@@ -553,7 +584,6 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
 
     <ConfirmDialog isOpen={pendingView !== null} onClose={() => setPendingView(null)} onConfirm={() => { if (pendingView) { setOperation(null); setViewSlot(pendingView) }; setPendingView(null) }} title="放弃当前数据修改并切换？" message="切换后将读取另一套评测数据，当前未应用的分组修改将被放弃。" confirmText="放弃并切换" danger />
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void load() }} title="放弃未应用的分组修改？" message="重新加载会读取最新安排，本次尚未应用的修改将被放弃。" confirmText="重新加载" danger />
-    <ConfirmDialog isOpen={Boolean(replacementFiles)} onClose={() => setReplacementFiles(null)} onConfirm={replaceUpload} title="替换同名测试数据？" message="同名文件将替换当前评测数据；若数据正在使用，系统会在可以安全更新时自动完成。" confirmText="确认替换" danger loading={uploading} />
     <ConfirmDialog isOpen={Boolean(deleteFile)} onClose={() => setDeleteFile(null)} onConfirm={removeFile} title="删除测试数据文件？" message={deleteFile ? `确定删除 ${deleteFile.filename}？正在被正式分组或质量保护规则使用的文件不能删除。` : ''} confirmText="删除" danger />
     <FormDialog isOpen={Boolean(protectingTestcase)} onClose={() => { setProtectingTestcase(null); setProtectionReason('') }} onSubmit={protectTestcase} title="永久保护测试点" description={protectingTestcase ? `${protectingTestcase.input} → ${protectingTestcase.output}` : ''} submitText="确认保护" dirty={Boolean(protectionReason)}><label>保护原因<Input value={protectionReason} onChange={event => setProtectionReason(event.target.value)} placeholder="至少 5 字，例如：覆盖题目唯一边界结构" /></label></FormDialog>
 

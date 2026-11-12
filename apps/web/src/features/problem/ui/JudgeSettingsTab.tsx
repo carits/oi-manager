@@ -4,7 +4,7 @@ import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
-import { useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
+import { useCallback, useState, useEffect, useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
 import collisionStyles from './JudgeSettingsTab.collision.module.css'
 import unifiedStyles from './JudgeSettingsTab.unified.module.css'
 import { Button } from '@/components/ui/Button'
@@ -85,6 +85,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   }: JudgeSettingsTabProps, ref) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const sampleFileInputRef = useRef<HTMLInputElement>(null)
   const managementRoot = useRef<HTMLDivElement>(null)
   const initialConfigRef = useRef<string>('')
 
@@ -164,7 +165,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [testdataPairs, setTestdataPairs] = useState<TestCasePair[]>([])
   const [uploading, setUploading] = useState(false)
   const uploadLock = useRef(false)
-  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; replace: boolean; status: 'conflict' | 'rejected' | 'unknown'; message: string } | null>(null)
+  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; kind: 'official' | 'sample'; status: 'rejected' | 'unknown'; message: string } | null>(null)
   const [deletingFile, setDeletingFile] = useState<string | null>(null)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -181,7 +182,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 构建配置对象 ====================
 
-  const buildConfig = (subtasksOverride?: SubtaskConfig[]): JudgeConfig => {
+  const buildConfig = useCallback((subtasksOverride?: SubtaskConfig[]): JudgeConfig => {
     const st = subtasksOverride ?? subtasks
     const config: JudgeConfig = { mode: judgeMode, type: problemType }
 
@@ -219,8 +220,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       if (submitAnswerFilename && submitAnswerFilename !== '#.txt') config.filename = submitAnswerFilename
     }
 
-    config.time = globalTime
-    config.memory = globalMemory
+    config.time = timeLimit ? `${timeLimit}ms` : '1000ms'
+    config.memory = memoryLimit ? `${memoryLimit}MB` : '256MB'
 
     if (userExtraFiles.length > 0) config.user_extra_files = userExtraFiles
     if (judgeExtraFiles.length > 0) config.judge_extra_files = judgeExtraFiles
@@ -239,22 +240,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
 
     return config
-  }
+  }, [checkerCategory, checkerFile, checkerLang, checkerPreset, checkerType, ignoreTrailingSpace, interactorFile, interactorLang, judgeExtraFiles, judgeMode, langs, managerFile, managerLang, memoryLimit, numProcesses, problemType, submitAnswerFilename, submitAnswerMulti, subtasks, timeLimit, userExtraFiles])
 
   // ==================== YAML 预览 ====================
 
-  // 全局时间/内存从父组件的 timeLimit/memoryLimit 生成，单位是 ms/MB
-  const globalTime = timeLimit ? `${timeLimit}ms` : '1000ms'
-  const globalMemory = memoryLimit ? `${memoryLimit}MB` : '256MB'
-
-  const configForYaml = useMemo((): JudgeConfig => buildConfig(), [
-    problemType, checkerType, ignoreTrailingSpace, fileioPrefix,
-    checkerFile, checkerLang, checkerCategory, checkerPreset,
-    interactorFile, interactorLang, managerFile, managerLang,
-    numProcesses, submitAnswerMulti, submitAnswerFilename,
-    userExtraFiles, judgeExtraFiles, langs, judgeMode,
-    globalTime, globalMemory, subtasks,
-  ])
+  const configForYaml = useMemo((): JudgeConfig => buildConfig(), [buildConfig])
 
   const yamlPreview = useMemo(() => {
     try {
@@ -266,15 +256,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 数据加载 ====================
 
-  useEffect(() => {
-    if (problemId) {
-      fetchJudgeConfig()
-      fetchTestdata()
-      fetchCheckerFiles()
-    }
-  }, [problemId])
+  // These values are updated while the initial configuration is being
+  // hydrated. Keep the fetch callback independent from those updates so the
+  // initial-load effect runs once instead of refetching on every field change.
+  const timeLimitRef = useRef(timeLimit)
+  const memoryLimitRef = useRef(memoryLimit)
+  timeLimitRef.current = timeLimit
+  memoryLimitRef.current = memoryLimit
 
-  const fetchJudgeConfig = async (expectedFingerprint?: string) => {
+  const fetchJudgeConfig = useCallback(async (expectedFingerprint?: string) => {
     try {
       setLoading(true)
       const data = await getProblemJudgeSettings(problemId)
@@ -290,9 +280,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
         // 同步时间/内存到父组件（ProblemForm 的表单字段）
         if (tl != null && tl > 0) onTimeLimitChange(String(tl))
-        else if (!timeLimit) onTimeLimitChange('1000') // 默认 1000ms = 1s
+        else if (!timeLimitRef.current) onTimeLimitChange('1000') // 默认 1000ms = 1s
         if (ml != null && ml > 0) onMemoryLimitChange(String(ml))
-        else if (!memoryLimit) onMemoryLimitChange('256') // 默认 256MB
+        else if (!memoryLimitRef.current) onMemoryLimitChange('256') // 默认 256MB
 
         if (config) {
           const ct = config.checker_type || 'default'
@@ -360,7 +350,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     } finally {
       setLoading(false)
     }
-  }
+  }, [onMemoryLimitChange, onTimeLimitChange, problemId])
 
   // 加载完成后捕获初始配置快照（用于脏检测）
   // 此时 fetchJudgeConfig 的所有 setState 已生效
@@ -371,9 +361,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       initialConfigCaptured.current = true
       setConfigRevision(value => value + 1)
     }
-  }, [loading])
+  }, [buildConfig, loading, problemId])
 
-  const fetchTestdata = async () => {
+  const fetchTestdata = useCallback(async () => {
     try {
       const data = await listProblemTestdata(problemId)
       setTestdataFiles(data.files)
@@ -384,12 +374,20 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       setTestdataLoadError(true)
       console.error('Failed to fetch testdata:', error)
     }
-  }
+  }, [problemId])
 
-  const fetchCheckerFiles = async () => {
+  const fetchCheckerFiles = useCallback(async () => {
     if (!problemId) return
     try { setCheckerFiles(await listProblemCheckers(problemId)) } catch (error) { console.error("Failed to fetch checker files:", error) }
-  }
+  }, [problemId])
+
+  useEffect(() => {
+    if (problemId) {
+      void fetchJudgeConfig()
+      void fetchTestdata()
+      void fetchCheckerFiles()
+    }
+  }, [fetchCheckerFiles, fetchJudgeConfig, fetchTestdata, problemId])
 
   const handleCheckerUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])
@@ -568,23 +566,23 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 测试数据操作 ====================
 
-  const performUpload = async (files: File[], replace = false) => {
+  const performUpload = async (files: File[], kind: 'official' | 'sample' = 'official') => {
     if (uploadLock.current || !files.length) return
     uploadLock.current = true; setUploading(true)
     try {
-      const result = await uploadProblemTestdata(problemId, files, replace)
+      const result = await uploadProblemTestdata(problemId, files, false, kind)
       if (result.success) {
         setUploadAttempt(null)
-        toast.success('本批文件已上传；唯一配对已进入测试点池，尚未自动应用为评测数据')
+        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
+        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
+        toast.success(`本批文件已处理${duplicateCount ? `；${duplicateCount} 个重复文件未再次保存` : ''}，新文件按数字顺序生成唯一文件名，尚未自动应用为评测数据`)
         await fetchTestdata()
-      } else if (result.status === 409 && result.code === 'TESTDATA_CONFLICT') {
-        setUploadAttempt({ files, replace, status: 'conflict', message: '存在同名文件，本批未上传。确认替换前请核对服务器上的文件。' })
       } else {
         const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, replace, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+        setUploadAttempt({ files, kind, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
       }
     } catch {
-      setUploadAttempt({ files, replace, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+      setUploadAttempt({ files, kind, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
     } finally { uploadLock.current = false; setUploading(false) }
   }
   const readUploadResult = async () => {
@@ -601,14 +599,14 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       }
       const checks = await Promise.all(original.files.map(async file => {
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))).map(value => value.toString(16).padStart(2, '0')).join('')
-        return current.files.some(item => item.filename === file.name && item.sha256 === hash)
+        return current.files.some(item => item.sha256 === hash && item.size === file.size)
       }))
       if (checks.every(Boolean)) { setUploadAttempt(null); toast.success('服务器现有文件与本批逐项一致；未再次上传，也不代表已经应用为评测数据') }
       else setUploadAttempt({ ...original, message: '尚未找到与本批全部一致的服务器文件，继续保留待确认；不会自动重试。' })
     } catch { setUploadAttempt({ ...original, message: '服务器文件读取失败，待上传文件仍保留；没有再次上传。' }) }
     finally { uploadLock.current = false; setUploading(false) }
   }
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>, kind: 'official' | 'sample' = 'official') => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
     if (!files.length || uploadLock.current || uploadAttempt) return
@@ -619,7 +617,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       toast.success('文件已暂存，保存题目后上传')
       return
     }
-    await performUpload(files)
+    await performUpload(files, kind)
   }
   const handleDeleteFile = (fileId: string, filename: string) => {
     // 创建模式：删除暂存文件
@@ -991,8 +989,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             <p role="status">{uploadAttempt.message}</p>
             <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
             <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
-            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.replace)}>重试保留的文件</Button>}
-            {uploadAttempt.status === 'conflict' && <Button variant="outline" disabled={uploading} onClick={() => setConfirmState({ message: '确认替换本批同名文件？原评测槽引用的文件对象继续保留，上传后仍需明确应用测试点。', action: async () => { await performUpload(uploadAttempt.files, true) } })}>确认替换同名文件</Button>}
+            {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.kind)}>重试保留的文件（将生成新编号）</Button>}
             {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
           </section>}
           <JudgeTestdataPanel
@@ -1010,7 +1007,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           downloadingFile={downloadingFile}
           downloadingAll={downloadingAll}
           fileInputRef={fileInputRef}
+          sampleFileInputRef={sampleFileInputRef}
           onUpload={handleFileUpload}
+          onSampleUpload={event => void handleFileUpload(event, 'sample')}
           onDownloadAll={() => void handleDownloadAllTestdata()}
           onDownload={(file) => void handleDownloadFile(file)}
           onDelete={(id, filename) => void handleDeleteFile(id, filename)}

@@ -6,6 +6,7 @@ import { authenticate, type AuthRequest as MiddlewareAuthRequest } from '../midd
 import { logger } from '../lib/logger'
 import { judgeLocalDataMode } from '../modules/judge/application/judge-data-replica.service'
 import { deleteJudgeLocalTestdata, streamJudgeLocalTestdata } from '../modules/judge/application/judge-local-data-relay.service'
+import { markTestdataDeleteReconcile } from '../modules/testdata/application/testdata-inventory.service'
 import { parseContractBody, sendContractData, sendContractError } from '../lib/api-contract'
 import {
   cleanupTestdataStaging,
@@ -93,7 +94,7 @@ testdataRouter.post(
   async (req: AuthRequest, res) => {
     try {
       const files = req.files as Express.Multer.File[]
-      const replace = req.body?.replace === 'true'
+      const source = req.body?.kind === 'sample' ? 'sample' as const : 'official' as const
       if (!files?.length) {
         cleanupTestdataStaging(req.testdataUploadPath)
         return res.status(400).json({ success: false, message: 'Testdata operation failed' })
@@ -103,12 +104,12 @@ testdataRouter.post(
         cleanupTestdataStaging(req.testdataUploadPath)
         return res.status(400).json({ success: false, message: 'Testdata operation failed' })
       }
-      const uploaded = await uploadTestdata(req.params.id, staged, replace, req.testdataUploadPath!)
+      const uploaded = await uploadTestdata(req.params.id, staged, false, req.testdataUploadPath!, source)
       cleanupTestdataStaging(req.testdataUploadPath)
       logger.info('testdata_uploaded', {
         action: 'testdata',
         metadata: {
-          problemId: req.params.id, fileCount: uploaded.length, replace,
+          problemId: req.params.id, fileCount: uploaded.length, replace: false, source,
           files: uploaded.map(file => file.filename),
         },
       })
@@ -137,8 +138,8 @@ testdataRouter.post('/problems/:id/testdata/stream', authenticate,
       if (!filename || filename.includes('/') || filename.includes('\\\\') || filename.includes('..')) {
         return res.status(400).json({ success: false, code: 'TESTDATA_FILENAME_INVALID', message: '测试数据文件名无效' })
       }
-      const replace = String(req.query.replace || '') === 'true'
-      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, replace, String(req.user!.userId))
+      const source = String(req.query.kind || '') === 'sample' ? 'sample' : 'official'
+      const result = await streamJudgeLocalTestdata(req.params.id, filename, req, false, String(req.user!.userId), source)
       res.json({ success: true, data: result })
     } catch (error) {
       logger.error('stream_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
@@ -157,6 +158,7 @@ testdataRouter.delete('/problems/:id/testdata/:fileId', authenticate, requireMan
     cleanupTestdataStaging(req.testdataUploadPath)
     sendContractData(res, ProblemContracts.deleteTestdata, {})
   } catch (error) {
+    if (judgeLocalDataMode()) await markTestdataDeleteReconcile(req.params.id, req.params.fileId).catch(() => undefined)
     cleanupTestdataStaging(req.testdataUploadPath)
     if (error instanceof TestdataApplicationError) {
       return res.status(error.statusCode).json({

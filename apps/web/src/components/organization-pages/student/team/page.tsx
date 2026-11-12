@@ -11,6 +11,7 @@ import { currentWorkspacePrefix, isPersonalPath } from '@/lib/workspacePath'
 // 学生端 - 团队管理页面
 export default function StudentTeamPage() {
   const { user, sessionKey } = useAuth()
+  const userId = user?.userId
   const toast = useToast()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -63,7 +64,7 @@ export default function StudentTeamPage() {
   // 获取邀请列表 - 后端会从 JWT token 中获取 studentId
   useEffect(() => {
     const fetchInvitations = async () => {
-      if (!user) return
+      if (!userId) return
       try {
         setLoadingInvitations(true)
         const data = await getMyTeams()
@@ -85,7 +86,7 @@ export default function StudentTeamPage() {
       }
     }
     fetchInvitations()
-  }, [sessionKey, user?.userId])
+  }, [sessionKey, userId])
 
   // 接受邀请
   const handleAcceptInvitation = async (invitationId: string) => {

@@ -87,6 +87,11 @@ deploy_prisma_backup
 # 先构建再执行已验证的迁移，避免构建失败时旧服务面对已移除字段。
 deploy_build_artifacts
 deploy_prisma_migrate
+# 历史测试数据也必须满足新版数字编号契约；修复完成并通过完整性检查后
+# 才允许把候选制品切入流量。
+# 数据迁移与历史修复不属于软件发布。发布阶段只执行只读一致性检查，
+# 避免切流前修改全库数据、扫描主机目录或与并行 Judge 拉取相互竞争。
+deploy_check_testdata
 deploy_stage_release "$RELEASE"
 if [[ "$DRY_RUN" != true ]]; then
   SERVER_INPUTS=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist apps/server/prisma/schema.prisma pnpm-lock.yaml)
@@ -131,6 +136,11 @@ deploy_wait_readiness "http://127.0.0.1:$CANDIDATE/api/readiness" "$COMMIT" || {
   systemctl stop "oi-manager-server@$CANDIDATE.service" || true
   deploy_fail "候选 API readiness 失败"
 }
+if ! deploy_business_smoke "$RELEASE/apps/server" "$OI_MANAGER_SERVER_ENV"; then
+  [[ -n "$OLD_API_TARGET" ]] && deploy_atomic_symlink "$OLD_API_TARGET" "$API_SLOT"
+  systemctl stop "oi-manager-server@$CANDIDATE.service" || true
+  deploy_fail "候选 API 业务探针失败，拒绝切流"
+fi
 printf '%s\n' "$CANDIDATE" > "$API_ACTIVE_FILE.next"
 mv -f "$API_ACTIVE_FILE.next" "$API_ACTIVE_FILE"
 deploy_wait_readiness http://127.0.0.1:3002/api/readiness "$COMMIT" || {

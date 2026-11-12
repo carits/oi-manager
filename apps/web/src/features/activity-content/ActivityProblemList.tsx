@@ -1,17 +1,22 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/Button'
-import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { activityProblemLabel } from './model'
-import styles from './ActivityContent.module.css'
+import styles from './ActivityProblemList.module.css'
 
 export interface ActivityProblemListItem {
   id: string | number
   orderIndex: number
   title: string
-  status?: ReactNode
   source?: ReactNode
+  meta?: ReactNode
+  status?: ReactNode
+  score?: ReactNode
+  summary?: ReactNode
+}
+
+function stopSourceClick(event: MouseEvent<HTMLDivElement>) {
+  event.stopPropagation()
 }
 
 export function ActivityProblemList({
@@ -19,53 +24,87 @@ export function ActivityProblemList({
   onSelect,
   sourceVisible = true,
   emptyText = '暂无题目',
+  heading = '题目列表',
+  subtitle = '按活动顺序排列',
+  statusHeading = '状态',
+  resultHeading = '成绩 / 统计',
+  loading = false,
+  showStatus,
+  showResult,
 }: {
   problems: readonly ActivityProblemListItem[]
   onSelect?: (id: string | number) => void
   sourceVisible?: boolean
   emptyText?: string
+  heading?: string
+  subtitle?: string
+  statusHeading?: string
+  resultHeading?: string
+  loading?: boolean
+  showStatus?: boolean
+  showResult?: boolean
 }) {
-  return (
-    <div className={styles.surface}>
-      <div className={styles.scroll}>
-        <TableRoot className={`${styles.table} ${styles.problemListTable} ${sourceVisible ? styles.problemListWithSource : styles.problemListWithoutSource}`}>
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell className={styles.problemStatusColumn}>状态</TableHeaderCell>
-              <TableHeaderCell className={styles.problemSequenceColumn}>序号</TableHeaderCell>
-              {sourceVisible && <TableHeaderCell className={styles.problemSourceColumn}>来源</TableHeaderCell>}
-              <TableHeaderCell>标题</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {problems.length === 0 && (
-              <TableRow><TableCell colSpan={sourceVisible ? 4 : 3} className={styles.empty}>{emptyText}</TableCell></TableRow>
-            )}
-            {problems.map(problem => (
-              <TableRow key={problem.id}>
-                <TableCell className={styles.problemStatusColumn}>{problem.status || null}</TableCell>
-                <TableCell className={styles.problemSequenceColumn}>
-                  <span className={styles.problemCode}>{activityProblemLabel(problem.orderIndex)}</span>
-                </TableCell>
-                {sourceVisible && <TableCell className={styles.problemSourceColumn}>{problem.source || null}</TableCell>}
-                <TableCell className={styles.problemTitleCell}>
-                  {onSelect ? (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className={styles.problemTitleButton}
-                      onClick={() => onSelect(problem.id)}
-                      title={problem.title}
-                    >
-                      {problem.title}
-                    </Button>
-                  ) : <span className={styles.problemTitleText}>{problem.title}</span>}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </TableRoot>
-      </div>
+  const hasStatus = showStatus ?? problems.some(problem => problem.status != null)
+  const hasResult = showResult ?? problems.some(problem => problem.score != null || problem.summary != null)
+  const hasSource = sourceVisible && (loading || problems.some(problem => problem.source != null))
+  const columnsClass = [
+    hasStatus ? styles.withStatus : styles.withoutStatus,
+    hasSource ? styles.withSource : styles.withoutSource,
+    hasResult ? styles.withResult : styles.withoutResult,
+  ].join(' ')
+
+  const activate = (id: string | number) => onSelect?.(id)
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>, id: string | number) => {
+    if (!onSelect || (event.key !== 'Enter' && event.key !== ' ')) return
+    event.preventDefault()
+    activate(id)
+  }
+
+  const statusCell = (problem: ActivityProblemListItem) => problem.status || <span className={styles.muted}>—</span>
+  const sourceCell = (problem: ActivityProblemListItem) => problem.source || <span className={styles.muted}>—</span>
+
+  return <section className={styles.surface} aria-label={heading}>
+    <div className={styles.tableHeader + ' ' + columnsClass} aria-hidden="true">
+      {hasStatus && <span className={styles.statusHeading}>{statusHeading}</span>}
+      <span className={styles.sequenceHeading}>序号</span>
+      {hasSource && <span className={styles.sourceHeading}>来源</span>}
+      <span className={styles.titleHeading}>题目</span>
+      {hasResult && <span className={styles.resultHeading}>{resultHeading}</span>}
     </div>
-  )
+    <div className={styles.list} role="list">
+      {loading && Array.from({ length: 5 }, (_, index) => <div
+        className={styles.row + ' ' + columnsClass + ' ' + styles.skeletonRow}
+        role="listitem"
+        key={'skeleton-' + index}
+        aria-hidden="true"
+      >
+        {hasStatus && <span className={styles.status}><i className={styles.skeletonBlock} /></span>}
+        <span className={styles.sequence}><i className={styles.skeletonBlock} /></span>
+        {hasSource && <span className={styles.sourceCell}><i className={styles.skeletonBlock} /></span>}
+        <span className={styles.titleCell}><i className={styles.skeletonBlock} /><i className={styles.skeletonBlock} /></span>
+        {hasResult && <span className={styles.result}><i className={styles.skeletonBlock} /></span>}
+      </div>)}
+      {!loading && problems.length === 0 && <div className={styles.empty}><strong>暂无题目</strong><span>{emptyText}</span></div>}
+      {!loading && problems.map(problem => <div
+        className={styles.row + ' ' + columnsClass}
+        role={onSelect ? 'button' : 'listitem'}
+        tabIndex={onSelect ? 0 : undefined}
+        key={problem.id}
+        onClick={() => activate(problem.id)}
+        onKeyDown={event => onKeyDown(event, problem.id)}
+      >
+        {hasStatus && <div className={styles.status}>{statusCell(problem)}</div>}
+        <div className={styles.sequence}><span>{activityProblemLabel(problem.orderIndex)}</span></div>
+        {hasSource && <div className={styles.sourceCell} onClick={stopSourceClick}>{sourceCell(problem)}</div>}
+        <div className={styles.titleCell}>
+          <strong className={styles.title} title={problem.title}>{problem.title}</strong>
+          {problem.meta && <div className={styles.meta}>{problem.meta}</div>}
+        </div>
+        {hasResult && <div className={styles.result}>
+          <strong>{problem.score ?? <span className={styles.muted}>—</span>}</strong>
+          {problem.summary && <span>{problem.summary}</span>}
+        </div>}
+      </div>)}
+    </div>
+  </section>
 }

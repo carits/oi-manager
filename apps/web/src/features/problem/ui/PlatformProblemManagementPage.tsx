@@ -3,13 +3,14 @@
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { problemManagementHref } from '../model/problemManagementRouting'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './PlatformProblemManagementPage.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './PlatformProblemManagementPage.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useUrlQuery } from '@/hooks/useUrlQuery'
 import { useAuth } from '@/features/auth'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -45,12 +46,12 @@ const JOB_STATUS_OPTIONS = [
   { value: 'fetching', label: '拉取中' },
   { value: 'success', label: '成功' },
   { value: 'failed', label: '失败' },
-  { value: 'duplicate', label: '已存在' },
 ]
 
 export function PlatformProblemManagementPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const { updateQuery } = useUrlQuery()
   const tabParam = searchParams.get('tab')
   const toast = useToast()
   const { user } = useAuth()
@@ -58,19 +59,18 @@ export function PlatformProblemManagementPage() {
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
 
   // 平台题库统一管理，导入记录作为次级入口。
-  const [activeTab, setActiveTab] = useState<'fetch' | 'public'>(
-    tabParam === 'fetch' ? 'fetch' : 'public'
-  )
+  const activeTab: 'fetch' | 'public' = tabParam === 'fetch' ? 'fetch' : 'public'
 
   // 拉取队列状态
   const [jobs, setJobs] = useState<FetchJob[]>([])
   const [jobsLoading, setJobsLoading] = useState(false)
-  const [jobsPage, setJobsPage] = useState(1)
+  const jobsPageParam = Number(searchParams.get('jobsPage') || 1)
+  const jobsPage = Number.isSafeInteger(jobsPageParam) && jobsPageParam > 0 ? jobsPageParam : 1
   const [jobsTotalPages, setJobsTotalPages] = useState(1)
   const [jobsTotal, setJobsTotal] = useState(0)
   const [jobsPageSize] = useState(20)
-  const [jobsPlatformFilter, setJobsPlatformFilter] = useState('')
-  const [jobsStatusFilter, setJobsStatusFilter] = useState('')
+  const jobsPlatformFilter = searchParams.get('jobsPlatform') || ''
+  const jobsStatusFilter = searchParams.get('jobsStatus') || ''
 
   // Cookie 配置（通用，按平台动态）
   const [platformCookies, setPlatformCookies] = useState<Record<string, string>>({})
@@ -86,32 +86,33 @@ export function PlatformProblemManagementPage() {
   // 公共题库
   const [publicProblems, setPublicProblems] = useState<Problem[]>([])
   const [publicLoading, setPublicLoading] = useState(false)
-  const [publicPage, setPublicPage] = useState(1)
+  const publicPageParam = Number(searchParams.get('publicPage') || 1)
+  const publicPage = Number.isSafeInteger(publicPageParam) && publicPageParam > 0 ? publicPageParam : 1
   const [publicTotalPages, setPublicTotalPages] = useState(1)
   const [publicTotal, setPublicTotal] = useState(0)
-  const [publicPageSize, setPublicPageSize] = useState(10)
+  const publicPageSizeParam = Number(searchParams.get('publicPageSize') || 10)
+  const publicPageSize = [10, 20, 50, 100].includes(publicPageSizeParam) ? publicPageSizeParam : 10
 
 
 
   // 筛选
-  const [selectedPlatform, setSelectedPlatform] = useState('')
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'' | 'draft' | 'published' | 'archived'>('')
-  const [readinessFilter, setReadinessFilter] = useState<'' | 'ready' | 'not_ready' | 'pending'>('')
+  const selectedPlatform = searchParams.get('publicPlatform') || ''
+  const searchKeyword = searchParams.get('publicQ') || ''
+  const statusFilter = (searchParams.get('publicStatus') || '') as '' | 'draft' | 'published' | 'archived'
+  const readinessFilter = (searchParams.get('publicReadiness') || '') as '' | 'ready' | 'not_ready' | 'pending'
   const [problemListError, setProblemListError] = useState('')
   const listSequence = useRef(0)
 
   // 切换tab时更新URL
   const handleTabChange = (tab: 'fetch' | 'public') => {
-    setActiveTab(tab)
-    router.push(`/platform-admin/problems?tab=${tab}`)
+    updateQuery({ tab })
   }
 
   // ==================== 数据加载 ====================
 
   // 加载任务列表（支持分页和筛选）
   // silent=true 时不切换 loading 状态（用于自动刷新，避免滚动条跳动）
-  const fetchJobs = async (silent = false) => {
+  const fetchJobs = useCallback(async (silent = false) => {
     try {
       if (!silent) setJobsLoading(true)
       const result = await listOjFetchJobs({
@@ -128,10 +129,10 @@ export function PlatformProblemManagementPage() {
     } finally {
       if (!silent) setJobsLoading(false)
     }
-  }
+  }, [jobsPage, jobsPageSize, jobsPlatformFilter, jobsStatusFilter])
 
   // 加载当前平台的 Cookie 配置
-  const fetchConfig = async () => {
+  const fetchConfig = useCallback(async () => {
     if (!canManageCredentials) return
     try {
       const result = await getOjPlatformConfig(fetchPlatform)
@@ -140,10 +141,10 @@ export function PlatformProblemManagementPage() {
     } catch (error) {
       console.error('Failed to fetch config:', error)
     }
-  }
+  }, [canManageCredentials, fetchPlatform])
 
   // 加载公共题库
-  const fetchPublicProblems = async () => {
+  const fetchPublicProblems = useCallback(async () => {
     const request = ++listSequence.current
     try {
       setPublicLoading(true)
@@ -168,7 +169,7 @@ export function PlatformProblemManagementPage() {
     } finally {
       if (request === listSequence.current) setPublicLoading(false)
     }
-  }
+  }, [publicPage, publicPageSize, selectedPlatform, searchKeyword, statusFilter, readinessFilter])
 
 
 
@@ -285,21 +286,22 @@ export function PlatformProblemManagementPage() {
     }).catch(() => undefined)
   }, [activeTab])
 
-  useEffect(() => {
-    if (activeTab === 'fetch' && canManageCredentials) fetchConfig()
-  }, [canManageCredentials, activeTab])
   // 从 localStorage 恢复平台选择（SSR 安全）
   useEffect(() => {
     const saved = localStorage.getItem('oj-fetch-platform')
-    if (saved && saved !== fetchPlatform) setFetchPlatform(saved)
+    if (saved) setFetchPlatform(saved)
   }, [])
   useEffect(() => {
     if (activeTab === 'fetch' && canManageCredentials) fetchConfig()
     localStorage.setItem('oj-fetch-platform', fetchPlatform)
-  }, [canManageCredentials, fetchPlatform, activeTab])
-  useEffect(() => { if (activeTab === 'public') void fetchPublicProblems(); return () => { listSequence.current++ } }, [activeTab, publicPage, publicPageSize, selectedPlatform, searchKeyword, statusFilter, readinessFilter])
+  }, [activeTab, canManageCredentials, fetchConfig, fetchPlatform])
+  useEffect(() => {
+    if (activeTab === 'public') void fetchPublicProblems()
+    const sequence = listSequence
+    return () => { sequence.current++ }
+  }, [activeTab, fetchPublicProblems])
 
-  useEffect(() => { if (activeTab === 'fetch') fetchJobs() }, [activeTab, jobsPage, jobsPageSize, jobsPlatformFilter, jobsStatusFilter])
+  useEffect(() => { if (activeTab === 'fetch') void fetchJobs() }, [activeTab, fetchJobs])
 
   // 自动刷新任务列表
   useEffect(() => {
@@ -309,7 +311,7 @@ export function PlatformProblemManagementPage() {
       const timer = setTimeout(() => fetchJobs(true), 2000)
       return () => clearTimeout(timer)
     }
-  }, [activeTab, jobs])
+  }, [activeTab, fetchJobs, jobs])
 
   // ==================== 渲染辅助 ====================
 
@@ -498,14 +500,14 @@ export function PlatformProblemManagementPage() {
 
               {/* 任务筛选栏 */}
               <div className={unifiedStyles.u32}>
-                <Select aria-label="选择" value={jobsPlatformFilter} onChange={(e) => { setJobsPlatformFilter(e.target.value); setJobsPage(1) }} className={unifiedStyles.filterSelect}>
+                  <Select aria-label="选择" value={jobsPlatformFilter} onChange={(e) => updateQuery({ jobsPlatform: e.target.value || null, jobsPage: null })} className={unifiedStyles.filterSelect}>
                   {OJ_PLATFORMS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </Select>
-                <Select aria-label="选择" value={jobsStatusFilter} onChange={(e) => { setJobsStatusFilter(e.target.value); setJobsPage(1) }} className={unifiedStyles.filterSelect}>
+                  <Select aria-label="选择" value={jobsStatusFilter} onChange={(e) => updateQuery({ jobsStatus: e.target.value || null, jobsPage: null })} className={unifiedStyles.filterSelect}>
                   {JOB_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </Select>
                 {(jobsPlatformFilter || jobsStatusFilter) && (
-                  <Button variant="ghost" onClick={() => { setJobsPlatformFilter(''); setJobsStatusFilter(''); setJobsPage(1) }}
+                  <Button variant="ghost" onClick={() => updateQuery({ jobsPlatform: null, jobsStatus: null, jobsPage: null })}
                     className={unifiedStyles.u28}>
                     重置筛选
                   </Button>
@@ -541,8 +543,8 @@ export function PlatformProblemManagementPage() {
                             {job.createdProblemId && (
                               <Button variant="secondary" size="sm" onClick={() => router.push(`/platform-admin/problems/${job.createdProblemId}`)}>查看</Button>
                             )}
-                            <Button variant={job.status === 'failed' || job.status === 'duplicate' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
-                              {job.status === 'failed' || job.status === 'duplicate' ? '重试' : '重新拉取'}
+                            <Button variant={job.status === 'failed' ? 'primary' : 'secondary'} size="sm" onClick={() => handleRetry(job.id)}>
+                              {job.status === 'failed' ? '重试' : '重新拉取'}
                             </Button>
                             <Button variant="secondary" size="sm" onClick={() => handleDelete(job.id)}>删除</Button>
                           </div>
@@ -557,7 +559,7 @@ export function PlatformProblemManagementPage() {
                 totalPages={jobsTotalPages}
                 total={jobsTotal}
                 pageSize={jobsPageSize}
-                onPageChange={setJobsPage}
+                onPageChange={page => updateQuery({ jobsPage: page > 1 ? String(page) : null })}
               />
             </div>
           </div>
@@ -569,18 +571,18 @@ export function PlatformProblemManagementPage() {
             <div className={unifiedStyles.u35}>
               <div>
                 <label className={unifiedStyles.u17}>平台</label>
-                <Select aria-label="选择" value={selectedPlatform} onChange={(e) => { setSelectedPlatform(e.target.value); setPublicPage(1) }} className={unifiedStyles.filterSelect}>
+                <Select aria-label="选择" value={selectedPlatform} onChange={(e) => updateQuery({ publicPlatform: e.target.value || null, publicPage: null })} className={unifiedStyles.filterSelect}>
                   {OJ_PLATFORMS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </Select>
               </div>
               <div className={unifiedStyles.u36}>
                 <label className={unifiedStyles.u17}>搜索</label>
-                <Input type="text" value={searchKeyword} onChange={(e) => { setSearchKeyword(e.target.value); setPublicPage(1) }} placeholder="搜索题号或标题..."
+                <Input type="text" value={searchKeyword} onChange={(e) => updateQuery({ publicQ: e.target.value || null, publicPage: null })} placeholder="搜索题号或标题..."
                   className={unifiedStyles.u37} />
               </div>
-              <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => { setReadinessFilter(event.target.value as typeof readinessFilter); setPublicPage(1) }}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
-              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => { setStatusFilter(event.target.value as typeof statusFilter); setPublicPage(1) }}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
-              <Button variant="ghost" onClick={() => { setSelectedPlatform(''); setSearchKeyword(''); setStatusFilter(''); setPublicPage(1) }}
+              <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => updateQuery({ publicReadiness: event.target.value || null, publicPage: null })}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
+              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
+              <Button variant="ghost" onClick={() => updateQuery({ publicPlatform: null, publicQ: null, publicStatus: null, publicReadiness: null, publicPage: null })}
                 className={unifiedStyles.u28}>
                 重置
               </Button>
@@ -590,7 +592,7 @@ export function PlatformProblemManagementPage() {
               </Button>
             </div>
             {problemListError && <p role="alert">{problemListError}<Button variant="ghost" onClick={() => void fetchPublicProblems()}>重新读取</Button></p>}
-            {renderProblemTable(publicProblems, publicLoading, publicPage, publicTotalPages, publicTotal, publicPageSize, setPublicPage, setPublicPageSize, true, true)}
+            {renderProblemTable(publicProblems, publicLoading, publicPage, publicTotalPages, publicTotal, publicPageSize, page => updateQuery({ publicPage: page > 1 ? String(page) : null }), pageSize => updateQuery({ publicPageSize: pageSize === 10 ? null : String(pageSize), publicPage: null }), true, true)}
           </div>
         )}
 

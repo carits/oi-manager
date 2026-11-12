@@ -191,10 +191,11 @@ describe('human UX productization contract', () => {
 
   it('uses a temporary submission dialog and merges personal solutions', () => {
     const source = read('../features/problem/ui/ProblemDetail.tsx')
+    const dialog = read('../features/submission/ui/SubmissionCodeDialog.tsx')
     expect(source).toContain('提交代码')
-    expect(source).toContain('<DetailDialog\n        isOpen={submitOpen}')
-    expect(source).toContain('<SubmissionCodeEditor')
-    expect(source).toContain('minHeight={360}')
+    expect(source).toContain('<SubmissionCodeDialog')
+    expect(source).toContain("import { SubmissionDetailModal, SubmissionCodeDialog, submitProblem } from '@/features/submission'")
+    expect(dialog).toContain('minHeight = 360')
     expect(source).toContain("draftKey={`${user?.userId || 'account'}:problem:${problem.id}`}")
     expect(source).toContain('setSubmitOpen(false)')
     expect(source).not.toContain('打开代码工作台')
@@ -212,7 +213,7 @@ describe('human UX productization contract', () => {
     expect(source).toContain('<Pagination')
     expect(source).toContain('problemSubmissionsError')
     expect(source).toContain('不会把加载失败误判为题目被删除')
-    expect(source).toContain('代码和文件 IO 设置已保留')
+    expect(dialog).toContain('提交成功后可在评测详情中查看结果，代码草稿会保留。')
     expect(source).not.toContain('clearSubmissionDraft')
     expect(source).not.toContain('onClick={() => setDetailSubmissionId(s.id)}\n                          className')
   })
@@ -368,5 +369,13 @@ describe('human UX productization contract', () => {
     const source = read('../features/contest/ui/ContestDetailPage.tsx')
     expect(source).toContain('提交结果只计入当前活动')
     expect(source).not.toContain('远程提交记录可在题目页同步归档')
+  })
+
+  it('shows one finished status and keeps the countdown for live contests only', () => {
+    const source = read('../features/contest/ui/ContestDetailPage.tsx')
+    expect(source).toContain('const isFinished = contest ? isContestFinished(contest) : false')
+    expect(source).toContain('{!isFinished && <span className={styles.countdown}>{timeDisplay}</span>}')
+    expect(source).toContain('contest.isAdmin && isFinished && contest.organizationId')
+    expect(source).not.toContain('<span className={styles.statLabel}>比赛状态</span>')
   })
 })

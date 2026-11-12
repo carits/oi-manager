@@ -33,6 +33,10 @@ export interface ContestInfo {
   } | null
 }
 
+export function isContestFinished(contest: Pick<ContestInfo, 'status' | 'runtimeStatus'>) {
+  return contest.status === 'finished' || contest.runtimeStatus === 'finished'
+}
+
 export interface ContestProblem {
   id: string
   problemSourceHidden?: boolean
@@ -137,6 +141,13 @@ export interface ProblemListEntry {
   latestResult?: string | null
   hasAccepted?: boolean
   displayStatus?: string | null
+  teacherStats?: {
+    participantCount: number
+    submittedCount: number
+    acceptedCount: number
+    fullScoreCount: number
+    averageScore: number | null
+  }
   problemSourceHidden?: boolean
   /** @deprecated compatibility with older API payloads */
   problemIdentityHidden?: boolean

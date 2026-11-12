@@ -3,6 +3,7 @@ import path from 'path'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TESTDATA_DIR } from '../src/modules/testdata/testdata-storage'
+import { prisma } from '../src/prisma'
 import { createTestApp } from './helpers/testRequest'
 import { createTestProblem } from './helpers/problemListHelpers'
 import { generateTokenFromUser } from './helpers/testToken'
@@ -40,11 +41,15 @@ describe('testdata application service', () => {
 
   it('uploads, pairs, lists and downloads testdata', async () => {
     const uploaded = await postFiles(problem.id, [
-      { name: '1.in', content: '1 2\n' },
-      { name: '1.out', content: '3\n' },
+      { name: 'first.in', content: '1 2\n' },
+      { name: 'first.out', content: '3\n' },
     ])
     expect(uploaded.status).toBe(200)
     expect(uploaded.body.data.files).toHaveLength(2)
+
+    const objects = await prisma.testdataObject.findMany({ where: { problemId: Number(problem.id) } })
+    expect(objects).toHaveLength(2)
+    expect(objects.every(object => object.storageKey.startsWith('objects/'))).toBe(true)
 
     const listed = await request(app)
       .get(`/api/problems/${problem.id}/testdata`)
@@ -61,18 +66,29 @@ describe('testdata application service', () => {
     expect(Buffer.from(downloaded.body).toString()).toBe('1 2\n')
   })
 
-  it('rejects conflicts unless replace is explicit and then updates content atomically', async () => {
-    expect((await postFiles(problem.id, [{ name: '1.in', content: 'old\n' }])).status).toBe(200)
-    const conflict = await postFiles(problem.id, [{ name: '1.in', content: 'new\n' }])
-    expect(conflict.status).toBe(409)
-    expect(conflict.body.code).toBe('TESTDATA_CONFLICT')
-
-    const replaced = await postFiles(problem.id, [{ name: '1.in', content: 'new\n' }], true)
+  it('never replaces same-name uploads and assigns the next numeric filename', async () => {
+    const first = await postFiles(problem.id, [{ name: 'same.in', content: 'old\n' }])
+    expect(first.status).toBe(200)
+    expect(first.body.data.files[0].filename).toBe('1.in')
+    const replaced = await postFiles(problem.id, [{ name: 'same.in', content: 'new\n' }], true)
     expect(replaced.status).toBe(200)
+    expect(replaced.body.data.files[0].filename).toBe('2.in')
     const downloaded = await request(app)
       .get(`/api/problems/${problem.id}/testdata/files/${replaced.body.data.files[0].id}/download`)
       .set('Cookie', `oi_session=${token}`)
     expect(Buffer.from(downloaded.body).toString()).toBe('new\n')
+  })
+
+  it('deduplicates identical content even when the uploaded filename changes', async () => {
+    const first = await postFiles(problem.id, [{ name: 'first.in', content: 'same\n' }])
+    expect(first.status).toBe(200)
+    const duplicate = await postFiles(problem.id, [{ name: 'renamed.in', content: 'same\n' }])
+    expect(duplicate.status).toBe(200)
+    expect(duplicate.body.data.files[0]).toMatchObject({ filename: '1.in', status: 'duplicate' })
+    const listed = await request(app)
+      .get(`/api/problems/${problem.id}/testdata`)
+      .set('Cookie', `oi_session=${token}`)
+    expect(listed.body.data.files).toHaveLength(1)
   })
 
   it('does not allow a file ID to cross problem boundaries', async () => {

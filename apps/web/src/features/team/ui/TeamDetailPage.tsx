@@ -107,21 +107,21 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
     }
   }, [team?.avatar])
 
-  // 获取待处理邀请数量
-  useEffect(() => {
-    if (team && permission.isAdmin) {
-      fetchPendingInviteCount()
-      fetchJoinRequests()
-    }
-  }, [team, permission.isAdmin])
-
-  const fetchPendingInviteCount = async () => {
+  const fetchPendingInviteCount = useCallback(async () => {
     try {
       setPendingInviteCount((await listPendingTeamInvites(teamId)).length)
     } catch (error) {
       console.error('Failed to fetch pending invites:', error)
     }
-  }
+  }, [teamId])
+
+  // 获取待处理邀请数量
+  useEffect(() => {
+    if (team && permission.isAdmin) {
+      void fetchPendingInviteCount()
+      void fetchJoinRequests()
+    }
+  }, [team, permission.isAdmin, fetchPendingInviteCount, fetchJoinRequests])
 
   // 公告相关
   const handleStartEditAnnouncement = useCallback(() => {
@@ -150,7 +150,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
     } finally {
       setSavingAnnouncement(false)
     }
-  }, [team, teamId, announcementText, refetch])
+  }, [team, teamId, announcementText, refetch, toast])
 
   // 编辑团队
   const handleEditTeam = useCallback(() => {
@@ -183,7 +183,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
     } finally {
       setLeaving(false)
     }
-  }, [team, teamId, router, basePath])
+  }, [team, teamId, router, basePath, toast])
 
   // 成员管理 - 打开移除确认弹框
   const handleRemoveMember = useCallback(async (memberId: string, memberName: string, userType: UserType) => {
@@ -209,7 +209,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
       setShowRemoveConfirm(false)
       setRemoveTarget(null)
     }
-  }, [teamId, refetch, removeTarget])
+  }, [teamId, refetch, removeTarget, toast])
 
   // 设置管理员 - 打开确认弹框
   const handleSetAdmin = useCallback((memberId: string, memberName: string, userType: UserType) => {
@@ -235,7 +235,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
       console.error('Set admin error:', error)
       toast.error('设置失败')
     }
-  }, [teamId, refetch, setAdminTarget])
+  }, [teamId, refetch, setAdminTarget, toast])
 
   const handleTransferOwnership = useCallback((memberId: string, memberName: string, userType: UserType) => {
     const candidates: TransferTarget[] = [
@@ -284,7 +284,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
       console.error('Approve request error:', error)
       toast.error('操作失败')
     }
-  }, [fetchJoinRequests, refetch])
+  }, [fetchJoinRequests, refetch, toast])
 
   const handleRejectRequest = useCallback(async (requestId: string) => {
     try {
@@ -298,7 +298,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
       console.error('Reject request error:', error)
       toast.error('操作失败')
     }
-  }, [fetchJoinRequests])
+  }, [fetchJoinRequests, toast])
 
   // 申请加入
   const handleApplyJoin = useCallback(async () => {
@@ -317,7 +317,7 @@ export function TeamDetailPage({ userType, basePath, requiredRole, teamIdOverrid
     } finally {
       setApplying(false)
     }
-  }, [team, teamId, refetch])
+  }, [team, teamId, refetch, toast])
 
   // 转换申请数据格式（API 返回统一的 user 字段）
   const joinRequestItems: JoinRequestItem[] = (apiJoinRequests || []).map(r => {

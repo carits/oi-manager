@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { useAuth } from '@/features/auth'
 import { listProblemTags } from '../api/problemTagsApi'
 import { tagDimensionLabel, tagRoleLabel } from '../model/problemTagPresentation'
 import type { TagAssignment } from './ProblemTagEvaluations'
@@ -11,12 +10,12 @@ import { ProblemTagProposalForm } from './ProblemTagProposalForm'
 import { ProblemDifficultyPanel } from './ProblemDifficultyPanel'
 
 export function ProblemPublishedTags({ problemId }: { problemId: string }) {
-  const { sessionKey } = useAuth()
   const [rows, setRows] = useState<TagAssignment[] | null>(null)
   const [error, setError] = useState(false)
   const [canPropose, setCanPropose] = useState(false)
   const [mine, setMine] = useState<TagAssignment[]>([])
   const generation = useRef(0)
+  const invalidateGeneration = useCallback(() => { generation.current++ }, [])
   const load = useCallback(async () => {
     const request = ++generation.current
     setError(false)
@@ -28,8 +27,8 @@ export function ProblemPublishedTags({ problemId }: { problemId: string }) {
         setMine(result.myProposals || [])
       }
     } catch { if (request === generation.current) setError(true) }
-  }, [problemId, sessionKey])
-  useEffect(() => { setRows(null); setCanPropose(false); setMine([]); void load(); return () => { generation.current++ } }, [load])
+  }, [problemId])
+  useEffect(() => { setRows(null); setCanPropose(false); setMine([]); void load(); return invalidateGeneration }, [load, invalidateGeneration])
   return <section className={styles.panel} aria-label="题目标签"><h3>题目标签</h3>
     <ProblemDifficultyPanel key={problemId} problemId={problemId} />
     {error ? <div role="alert"><p className={styles.error}>题目标签暂时无法读取</p><Button variant="ghost" onClick={() => void load()}>重试读取标签</Button></div> : rows === null ? <p role="status" className={styles.muted}>正在读取题目标签…</p> : !rows.length ? <p className={styles.muted}>暂无已审核标签</p> : <div className={styles.list}>{rows.map(row => <div key={row.id} className={styles.row}><strong>{row.Tag?.name || '标签'}</strong><p className={styles.muted}>{tagDimensionLabel(row.Tag?.dimension || '')} · {tagRoleLabel(row.role)}</p></div>)}</div>}

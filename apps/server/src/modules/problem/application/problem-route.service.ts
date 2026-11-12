@@ -141,8 +141,8 @@ export async function migrateProblemTestGraph(problemId: number, userId: string)
   return { ok: true as const, alreadyMigrated: inspection.alreadyMigrated, workspace: await loadTestGraphWorkspace(problemId) }
 }
 
-export async function registerProblemTestcases(problemId: number, pairs: unknown) {
-  const result = await registerOfficialTestcases(problemId, Array.isArray(pairs) ? pairs : [])
+export async function registerProblemTestcases(problemId: number, pairs: unknown, source: 'official' | 'sample' = 'official') {
+  const result = await registerOfficialTestcases(problemId, Array.isArray(pairs) ? pairs : [], source)
   return result.ok ? { ...result, workspace: await loadTestGraphWorkspace(problemId) } : result
 }
 

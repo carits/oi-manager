@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import dynamic from 'next/dynamic'
 import { Input, Select } from '@/components/ui/FormControls'
 import Link from 'next/link'
@@ -74,7 +74,7 @@ export function SubmissionList({ viewRole }: SubmissionListProps) {
   query.set('pageSize', String(pageSize))
   if (isAdminView) query.set('scope', 'all')
   const resource = useResource<SubmissionPayload>(`/api/submissions?${query}`, { sessionKey, isEmpty: data => (data.submissions || []).length === 0, dedupingInterval: 10000 })
-  const submissions = resource.data?.submissions || []
+  const submissions = useMemo(() => resource.data?.submissions || [], [resource.data?.submissions])
   const total = resource.data?.total || 0
   const totalPages = resource.data?.totalPages || 1
   const isGlobalAdminView = isAdminView && (resource.data?.scope === 'all' || resource.data?.scope == null)

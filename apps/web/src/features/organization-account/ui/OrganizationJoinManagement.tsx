@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   createOrganizationInvitation,
   decideOrganizationJoinApplication,
@@ -45,7 +45,7 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
     setSelected(item)
     setForm({ relationType: item.requestedRelationType, name: item.realName, enrollmentYear: String(profile.enrollmentYear || ''), title: String(profile.title || ''), headTeacherMembershipId: '', decisionMessage: '', internalReviewNote: '' })
   }
-  const load = async (page = 1) => {
+  const load = useCallback(async (page = 1) => {
     setLoading(true)
     setListError('')
     try {
@@ -59,18 +59,18 @@ export function JoinApplicationsManagement({ organizationId, isPrincipal, initia
       const message = errorMessage(error, '申请列表加载失败')
       setListError(message); toast.error(message)
     } finally { setLoading(false) }
-  }
-  const loadPolicy = async () => {
+  }, [applicationStatus, initialApplicationId, organizationId, selected, toast])
+  const loadPolicy = useCallback(async () => {
     setPolicyError('')
     try { setJoinPolicy((await getOrganizationCampus(organizationId)).joinPolicy) }
     catch (error) { setJoinPolicy(null); setPolicyError(errorMessage(error, '加入设置加载失败')) }
-  }
-  const loadTeachers = async () => {
+  }, [organizationId])
+  const loadTeachers = useCallback(async () => {
     setTeacherError('')
     try { setTeachers((await getOrganizationTeacherOptions(organizationId)).data.map(item => ({ membershipId: String(item.membershipId), name: item.name }))) }
     catch (error) { const message = errorMessage(error, terms.coach + '列表加载失败'); setTeacherError(message); toast.error(message) }
-  }
-  useEffect(() => { void load(); void loadPolicy(); if (isPrincipal) void loadTeachers() }, [organizationId, applicationStatus])
+  }, [organizationId, terms.coach, toast])
+  useEffect(() => { void load(); void loadPolicy(); if (isPrincipal) void loadTeachers() }, [isPrincipal, load, loadPolicy, loadTeachers])
   const open = (item: Application) => selectApplication(item)
   const quickApprove = async (item: Application) => {
     if (item.status !== 'pending' || item.requestedRole !== 'student' || saving) return
@@ -126,9 +126,9 @@ export function OrganizationInvitationsManagement({ organizationId, isPrincipal 
   const [listError, setListError] = useState(''), [policyError, setPolicyError] = useState('')
   const [form, setForm] = useState({ username: '', memberRole: 'student', relationType: 'enrolled', message: '' })
   const [joinPolicy, setJoinPolicy] = useState<string | null>(null)
-  const load = async (page = 1) => { setLoading(true); setListError(''); try { const response = await getOrganizationInvitations(organizationId, { page, pageSize: invitationPageSize }); setItems(response.items); setInvitationPage(response.page); setInvitationTotal(response.total) } catch (error) { const message = errorMessage(error, '邀请列表加载失败'); setListError(message); toast.error(message) } finally { setLoading(false) } }
-  const loadPolicy = async () => { setPolicyError(''); try { setJoinPolicy((await getOrganizationCampus(organizationId)).joinPolicy) } catch (error) { setJoinPolicy(null); setPolicyError(errorMessage(error, '加入设置加载失败')) } }
-  useEffect(() => { void load(); void loadPolicy() }, [organizationId])
+  const load = useCallback(async (page = 1) => { setLoading(true); setListError(''); try { const response = await getOrganizationInvitations(organizationId, { page, pageSize: invitationPageSize }); setItems(response.items); setInvitationPage(response.page); setInvitationTotal(response.total) } catch (error) { const message = errorMessage(error, '邀请列表加载失败'); setListError(message); toast.error(message) } finally { setLoading(false) } }, [invitationPageSize, organizationId, toast])
+  const loadPolicy = useCallback(async () => { setPolicyError(''); try { setJoinPolicy((await getOrganizationCampus(organizationId)).joinPolicy) } catch (error) { setJoinPolicy(null); setPolicyError(errorMessage(error, '加入设置加载失败')) } }, [organizationId])
+  useEffect(() => { void load(); void loadPolicy() }, [load, loadPolicy])
   const invite = async () => { setSaving(true); try { await createOrganizationInvitation(organizationId, { ...form, memberRole: form.memberRole as 'student' | 'teacher' }); toast.success('邀请已发送'); setOpen(false); setForm({ username: '', memberRole: 'student', relationType: 'enrolled', message: '' }); await load(invitationPage) } catch (error) { toast.error(errorMessage(error, '邀请失败')) } finally { setSaving(false) } }
   const revoke = async (id: string) => { try { await revokeOrganizationInvitation(organizationId, id); await load(invitationPage) } catch (error) { toast.error(errorMessage(error, '撤回失败')) } }
   const columns: DataTableColumn<Invitation>[] = [{ key: 'username', label: '用户', render: item => item.User?.username || '—' }, { key: 'role', label: '身份', render: item => item.memberRole === 'teacher' ? terms.coach : terms.learner }, { key: 'createdAt', label: '邀请时间', render: item => new Date(item.createdAt).toLocaleString('zh-CN') }, { key: 'expiresAt', label: '有效期', render: item => item.expiresAt ? new Date(item.expiresAt).toLocaleString('zh-CN') : '长期' }, { key: 'status', label: '状态', render: item => membershipStatusLabel(item.status) }]
@@ -145,13 +145,13 @@ export function OrganizationJoinSettings({ organizationId }: { organizationId: s
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true); setLoadError('')
     try { setJoinPolicy((await getOrganizationCampus(organizationId)).joinPolicy) }
     catch (error) { setJoinPolicy(null); setLoadError(errorMessage(error, '加入设置加载失败')) }
     finally { setLoading(false) }
-  }
-  useEffect(() => { void load() }, [organizationId])
+  }, [organizationId])
+  useEffect(() => { void load() }, [load])
   const save = async () => { if (!joinPolicy) return; setSaving(true); try { await updateOrganizationJoinPolicy(organizationId, joinPolicy as 'open' | 'approval' | 'invite_only' | 'closed'); toast.success('加入设置已更新') } catch (error) { toast.error(errorMessage(error, '加入设置更新失败')) } finally { setSaving(false) } }
   if (loadError) return <div className={styles.root}><div className={styles.summary} role="alert"><span>{loadError}，当前策略未知，未使用默认值代替。</span><Button variant="secondary" onClick={() => void load()}>重新加载加入设置</Button></div></div>
   return <div className={styles.root}><div className={styles.form}><label>加入策略<Select value={joinPolicy || ''} disabled={loading || saving} onChange={event => setJoinPolicy(event.target.value)}><option value="open">开放注册，直接加入</option><option value="approval">提交申请，审核后加入</option><option value="invite_only">仅限一次性邀请</option><option value="closed">关闭加入</option></Select></label><div className={styles.summary}>{joinPolicy === 'open' ? '用户注册后会直接加入组织，不需要审核。' : joinPolicy === 'approval' ? '用户可以提交加入申请，管理员审核通过后才会加入。' : joinPolicy === 'closed' ? '禁止新的主动申请和普通成员邀请，现有成员不受影响。' : '用户不能主动申请，只能处理组织发出的邀请。'}</div><Button onClick={() => void save()} loading={saving} disabled={loading}>保存加入设置</Button></div></div>

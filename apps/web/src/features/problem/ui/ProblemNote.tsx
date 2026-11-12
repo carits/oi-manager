@@ -1,7 +1,7 @@
 'use client'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemNote.collision.module.css'
 import unifiedStyles from './ProblemNote.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
@@ -88,11 +88,7 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
   const isFirstLoad = useRef(true)
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
 
-  useEffect(() => {
-    loadData()
-  }, [problemId])
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true)
       const [problemRes, noteRes] = await Promise.all([
@@ -116,9 +112,9 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [pathPrefix, problemId, router])
 
-  const saveToServer = async (content: string, notify = false) => {
+  const saveToServer = useCallback(async (content: string, notify = false) => {
     setNoteSaveError('')
     try {
       setNoteSaving(true)
@@ -141,7 +137,11 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
     } finally {
       setNoteSaving(false)
     }
-  }
+  }, [problemId, toast])
+
+  useEffect(() => {
+    void loadData()
+  }, [loadData])
 
   const handleSave = () => {
     if (saveTimerRef.current) {
@@ -170,7 +170,7 @@ export function ProblemNote({ role, problemId }: ProblemNoteProps) {
         clearTimeout(saveTimerRef.current)
       }
     }
-  }, [noteContent])
+  }, [noteContent, saveToServer])
 
   const { requestNavigation } = useUnsavedChanges(`problem-note:${problemId}`, noteSaving || noteContent !== lastSavedContent, `${noteContent}\\0${noteSaving}`)
 

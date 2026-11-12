@@ -54,6 +54,8 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
   const [blankChosen, setBlankChosen] = useState(false)
   const [verificationReadError, setVerificationReadError] = useState('')
   const [verificationReload, setVerificationReload] = useState(0)
+  const verificationId = verification?.id
+  const verificationStatus = verification?.status
   const versionFingerprint = useRef('')
   const [pendingAction, setPendingAction] = useState<PendingProgramAction | null>(null)
   const [actionMessage, setActionMessage] = useState('')
@@ -113,7 +115,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
       } else selectKind('standard')
     }).catch(() => { if (generation === readSequence.current) toast.error('评测程序草稿加载失败，请关闭后重新打开；不会覆盖服务端草稿') })
       .finally(() => { if (generation === readSequence.current) setBusy(false) })
-  }, [open, catalog, problemId, initialTemplateId, loadTemplate, selectKind, pendingAction])
+  }, [open, catalog, problemId, initialTemplateId, loadTemplate, selectKind, pendingAction, toast])
 
   const failOrWait = (error: ApiError, pending: PendingProgramAction, message: string) => {
     if (rejectedRequest(error)) { setActionMessage(error.userMessage || message); return }
@@ -171,13 +173,13 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
     finally { draftLock.current = false; setBusy(false) }
   }
   useEffect(() => {
-    if (!open || !program || !versionId || !verification || !['queued', 'running'].includes(verification.status)) return
+    if (!open || !program || !versionId || !verificationId || !['queued', 'running'].includes(verificationStatus || '')) return
     let stopped = false, failures = 0, polls = 0, timer: ReturnType<typeof setTimeout> | undefined
     const refresh = async () => {
       try {
-        const jobs = await getJudgeProgramVerification(problemId, program.id, versionId, verification.id)
+        const jobs = await getJudgeProgramVerification(problemId, program.id, versionId, verificationId)
         if (stopped) return
-        const original = jobs.find(job => job.id === verification.id)
+        const original = jobs.find(job => job.id === verificationId)
         if (!original) { setVerificationReadError('原检查任务暂未找到，请重新读取；不会重新创建'); return }
         setVerification(original); setVerificationReadError(''); failures = 0
         if (['queued', 'running'].includes(original.status) && ++polls < 120) timer = setTimeout(refresh, 1500)
@@ -190,7 +192,7 @@ export function JudgeProgramWizard({ open, onClose, initialTemplateId, problemId
     }
     void refresh()
     return () => { stopped = true; clearTimeout(timer) }
-  }, [open, program, versionId, verification?.id, verification?.status, problemId, onChanged, verificationReload])
+  }, [open, program, versionId, verificationId, verificationStatus, problemId, onChanged, verificationReload])
 
   const switchLanguage = (next: string) => {
     if (source.trim() && next !== language && !window.confirm('切换语言会清空当前编辑内容，未保存的内容将被替换。确定切换吗？')) return

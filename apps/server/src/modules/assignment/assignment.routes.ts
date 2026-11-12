@@ -10,7 +10,6 @@ import {
   assertAssignmentOrganizationContext,
   createAssignmentCorrection,
   createAssignmentBatchCorrection,
-  createAssignmentConsolidation,
   createAssignmentFeedback,
   createAssignment,
   getAssignment,
@@ -180,12 +179,6 @@ assignmentRouter.post('/assignments/:id/corrections/batch', asyncHandler(async (
   } catch (error) { return sendError(error, res) }
 }))
 
-assignmentRouter.post('/assignments/:id/consolidation-draft', asyncHandler(async (req: AuthRequest, res) => {
-  try {
-    const body = parseContractBody(AssignmentContracts.consolidation, req.body)
-    return sendContractData(res, AssignmentContracts.consolidation, await createAssignmentConsolidation(req.user!.userId, numericParam(req.params.id, '作业编号'), body))
-  } catch (error) { return sendError(error, res) }
-}))
 
 assignmentRouter.patch('/assignments/:id', asyncHandler(async (req: AuthRequest, res) => {
   try { return res.json({ success: true, data: await updateAssignment(req.user!.userId, numericParam(req.params.id, '作业 ID'), req.body) }) }

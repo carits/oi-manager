@@ -1,49 +1,53 @@
-import { ActivityProblemList } from '@/features/activity-content'
-import type { ContestInfo, ProblemListEntry } from '../../model/types'
+import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, formatActivityScore } from '@/features/activity-content'
+import { judgeResultLabel } from '@/lib/judge-constants'
+import { isContestFinished, type ContestInfo, type ProblemListEntry } from '../../model/types'
 import { contestProblemSource, contestProblemTitle } from '../problem-label'
-import styles from '../ContestWorkspace.module.css'
 
-const RESULT_LABEL_MAP: Record<string, string> = {
-  accepted: 'Accepted', submitted: 'Submitted', queuing: 'Submitted', judging: 'Judging',
-  wa: 'Wrong Answer', tle: 'Time Limit Exceeded', mle: 'Memory Limit Exceeded',
-  re: 'Runtime Error', ce: 'Compilation Error', pe: 'Presentation Error',
-  ole: 'Output Limit Exceeded', pending_review: 'Judging', remote_unavailable: 'Judge Error',
-  judge_failed: 'Judge Error', unknown_error: 'Judge Error', submit_failed: 'Submit Failed',
+function activeResult(problem: ProblemListEntry) {
+  return problem.displayStatus || problem.latestResult || problem.bestResult || null
 }
 
-function scoreClass(score: number, max: number) {
-  if (score >= max) return styles.problemStatusAccepted
-  if (score > 0) return styles.problemStatusPartial
-  return styles.problemStatusMuted
+export function contestProblemVerdict(problem: ProblemListEntry, contest: ContestInfo) {
+  if (!problem.hasSubmitted) return null
+  const result = activeResult(problem)
+  if (contest.format === 'icpc') {
+    return problem.hasAccepted ? 'AC' : result || 'SUBMITTED'
+  }
+  if (result === 'judging' || result === 'queuing') return 'JUDGING'
+  if (!isContestFinished(contest) && !contest.isAdmin) return 'SUBMITTED'
+  return result || (problem.hasAccepted ? 'AC' : 'SUBMITTED')
 }
 
 function renderStatus(problem: ProblemListEntry, contest: ContestInfo) {
+  const verdict = contestProblemVerdict(problem, contest)
+  if (!verdict) return null
+  const label = verdict === 'SUBMITTED' ? 'Submitted' : judgeResultLabel(verdict)
+  return <ActivityProblemStatus verdict={verdict} label={label} />
+}
+
+function renderTeacherStatus(problem: ProblemListEntry, contest: ContestInfo) {
+  const stats = problem.teacherStats
+  if (!contest.isAdmin || !stats) return null
+  const label = contest.format === 'icpc' ? 'AC' : '满分'
+  const count = contest.format === 'icpc' ? stats.acceptedCount : stats.fullScoreCount
+  return <span>{label} {count} / {stats.participantCount}</span>
+}
+
+function renderTeacherScore(problem: ProblemListEntry, contest: ContestInfo) {
+  const stats = problem.teacherStats
+  if (!contest.isAdmin || !stats) return null
+  if (contest.format === 'icpc') return <span>提交 {stats.submittedCount} / {stats.participantCount}</span>
+  return <span>平均 {formatActivityAverageScore(stats.averageScore)}</span>
+}
+
+function renderScore(problem: ProblemListEntry, contest: ContestInfo) {
+  if (contest.isAdmin && problem.teacherStats) return renderTeacherScore(problem, contest)
+  if (contest.format === 'icpc') return null
   if (!problem.hasSubmitted) return null
-  if (contest.format === 'oi') {
-    if (contest.runtimeStatus !== 'finished' && !contest.isAdmin) {
-      return <span className={[styles.problemStatus, styles.problemStatusSubmitted].join(' ')}>Submitted</span>
-    }
-    const score = problem.bestScore ?? 0
-    const max = problem.points ?? 100
-    return <span className={[styles.problemScore, scoreClass(score, max)].join(' ')}>{score} / {max}</span>
-  }
-  if (contest.format === 'ioi') {
-    const status = problem.displayStatus || problem.latestResult || problem.bestResult
-    if (status === 'judging' || status === 'queuing') {
-      return <span className={[styles.problemStatus, styles.problemStatusSubmitted].join(' ')}>Judging</span>
-    }
-    const score = problem.bestScore ?? 0
-    const max = problem.points ?? 100
-    return <span className={[styles.problemScore, scoreClass(score, max)].join(' ')}>{score} / {max}</span>
-  }
-  const status = problem.displayStatus || (problem.hasAccepted ? 'accepted' : problem.latestResult || problem.bestResult || 'submitted')
-  const label = RESULT_LABEL_MAP[status] || 'Status Pending'
-  const tone = status === 'accepted'
-    ? styles.problemStatusAccepted
-    : status === 'submitted' || status === 'queuing' || status === 'judging'
-      ? styles.problemStatusSubmitted
-      : styles.problemStatusFailed
-  return <span className={[styles.problemStatus, tone].join(' ')}>{label}</span>
+  const result = activeResult(problem)
+  if (result === 'judging' || result === 'queuing') return null
+  if (!isContestFinished(contest) && !contest.isAdmin) return null
+  return <span>{formatActivityScore(problem.bestScore, problem.points ?? 100)}</span>
 }
 
 interface ContestProblemListProps {
@@ -61,14 +65,13 @@ export function ContestProblemList({
   canViewCanonicalProblems,
   onSelectProblem,
 }: ContestProblemListProps) {
-  const sourceVisible = !problemListData.some(problem => problem.problemSourceHidden || problem.problemIdentityHidden)
   const renderSource = (problem: ProblemListEntry) => {
+    if (problem.problemSourceHidden || problem.problemIdentityHidden) return null
     const source = contestProblemSource(problem, basePath, canViewCanonicalProblems)
     if (!source) return null
-    if (source.href) {
-      return <a className={styles.problemSourceLink} href={source.href} target="_blank" rel="noopener noreferrer">{source.value}</a>
-    }
-    return <span className={styles.problemSource}>{source.value}</span>
+    return source.href
+      ? <a href={source.href} target={source.external ? "_blank" : undefined} rel={source.external ? "noopener noreferrer" : undefined} onClick={event => event.stopPropagation()}>{source.value}</a>
+      : <span>{source.value}</span>
   }
 
   return <ActivityProblemList
@@ -76,10 +79,17 @@ export function ContestProblemList({
       id: problem.id,
       orderIndex: problem.orderIndex,
       title: contestProblemTitle(problem),
-      status: renderStatus(problem, contest),
       source: renderSource(problem),
+      status: contest.isAdmin && problem.teacherStats ? renderTeacherStatus(problem, contest) : renderStatus(problem, contest),
+      score: contest.isAdmin && problem.teacherStats ? renderTeacherScore(problem, contest) : renderScore(problem, contest),
     }))}
-    sourceVisible={sourceVisible}
+    heading="题目列表"
+    subtitle="按比赛顺序排列"
+    statusHeading={contest.isAdmin ? (contest.format === 'icpc' ? '通过' : '满分') : '状态'}
+    resultHeading={contest.isAdmin ? '统计' : '成绩 / 统计'}
+    showStatus
+    showResult={contest.format !== 'icpc' || contest.isAdmin}
+    emptyText={contest.type === 'homework' ? '当前作业尚未添加题目。' : '当前比赛尚未添加题目。'}
     onSelect={id => onSelectProblem(String(id))}
   />
 }

@@ -29,7 +29,7 @@ import path from 'path'
 import yaml from 'js-yaml'
 import { resolveSubmissionIoSnapshot } from '../modules/judge/domain/submission-io'
 import { getHeartbeatAction } from './judge-protocol'
-import { isCompatibleJudgeRegistration, JUDGE_PROTOCOL_RANGE, type RegisterMessage, type JudgeRequest, type HackJudgeRequest, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
+import { isCompatibleJudgeRegistration, supportsSingleHomeInventory, JUDGE_PROTOCOL_RANGE, type RegisterMessage, type JudgeRequest, type HackJudgeRequest, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import type { OpsJudgeFacts, OpsJudgeRequest } from '@oi-manager/contracts'
 import { finalizeHackResult } from '../modules/problem/problem.hack.service'
 import {
@@ -49,8 +49,10 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, 
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
-import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
+import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, assertTestSetSlotIntegrity, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
 import { canExecuteHackJob } from '../modules/problem/problem-contributor-background'
+import { reconcileHomeInventory, markHomesStaleForJudgeConnection } from '../modules/testdata/application/testdata-inventory.service'
+import { SINGLE_HOME_INVENTORY_CAPABILITY } from '@carits/oi-manager-judge-protocol'
 
 // 简单的随机 ID 生成（替代 nanoid）
 const generateId = () => Math.random().toString(36).substring(2, 10)
@@ -386,9 +388,11 @@ class JudgeConsumer {
       const slot = await prisma.problemTestSetSlot.findUnique({
         where: { problemId_slot: { problemId: Number(claimed.problemInternalId), slot: claimed.testSetSlot } },
       })
-      if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash) {
+      if (!slot || slot.fencingToken !== claimed.testSetFencingToken || slot.graphHash !== claimed.testSetGraphHash
+        || slot.judgeConfigHash !== claimed.judgeConfigHash || slot.datasetManifestHash !== claimed.testSetManifestHash) {
         throw new Error('JudgeRun 的测试数据槽已失效')
       }
+      if (!replicatedJudgeData() && !judgeLocalDataMode()) await assertTestSetSlotIntegrity(Number(claimed.problemInternalId), slot)
       const rawConfig = yaml.load(claimed.judgeConfigSnapshot || slot.judgeConfig || '{}') as any
       const config = replicatedJudgeData() ? await portableProblemConfig(rawConfig, testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)) : rawConfig
       const io = resolveSubmissionIoSnapshot(claimed, config)
@@ -670,7 +674,7 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
           return
         }
         // 同一节点的报告、Quote 和回执按到达顺序处理；等待期间不阻塞心跳与结果。
-        if (/^(capacity_|dataset_)/.test(msg.type)) {
+        if (/^(capacity_|dataset_|home_inventory)/.test(msg.type)) {
           const pending = storageMessages.then(() => handleMessage(ws, msg))
           storageMessages = pending.catch(() => {})
           await pending
@@ -701,7 +705,10 @@ export function initJudgeWebSocket(server: import('node:http').Server) {
       if (judge) {
         // 断连时精准恢复该评测机的任务
         await judge.consumer?.destroy()
-        if (judge.replicaConnectionId) await disconnectReplicaNode(judge.judgeId, judge.replicaConnectionId)
+        if (judge.replicaConnectionId) {
+          await markHomesStaleForJudgeConnection(judge.judgeId, judge.replicaConnectionId)
+          await disconnectReplicaNode(judge.judgeId, judge.replicaConnectionId)
+        }
 
         logger.info('judge_ws_disconnected', {
           action: 'judge_ws',
@@ -846,6 +853,12 @@ async function handleMessage(ws: WebSocket, msg: any) {
       await reconcileReplicaInventory(connection.judgeId, connection.replicaConnectionId, msg.payload)
       break
     }
+    case 'home_inventory': {
+      const connection = judges.get(ws)
+      if (!connection?.replicaConnectionId || !connection.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) throw new Error('HOME_INVENTORY_SESSION_REQUIRED')
+      await reconcileHomeInventory(connection.judgeId, connection.replicaConnectionId, msg.payload)
+      break
+    }
     case 'register':
       await handleRegister(ws, msg.payload)
       break
@@ -944,6 +957,11 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
     ws.close(1002, 'Incompatible judge protocol')
     return
   }
+  if (payload.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY) && !supportsSingleHomeInventory(payload)) {
+    ws.send(JSON.stringify({ type: 'error', payload: { code: 'HOME_INVENTORY_CAPABILITY_INVALID' } }))
+    ws.close(1002, 'Invalid fixed-home inventory capability')
+    return
+  }
   const { judgeId, languages, judgeVersion, protocolVersion, capabilities } = payload
 
   if (judges.has(ws) || [...judges.values()].some(connection => connection.judgeId === judgeId)) {
@@ -975,9 +993,21 @@ async function handleRegister(ws: WebSocket, payload: RegisterMessage['payload']
   ws.send(JSON.stringify({
     type: 'registered',
     payload: { judgeId, connectionId: replicaConnectionId, processBootId: payload.processBootId ?? null,
-      capabilities: payload.processBootId && capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY)
-        ? [JUDGE_RESULT_PERSISTED_ACK_CAPABILITY] : [] }
+      capabilities: [
+        ...(payload.processBootId && capabilities.includes(JUDGE_RESULT_PERSISTED_ACK_CAPABILITY) ? [JUDGE_RESULT_PERSISTED_ACK_CAPABILITY] : []),
+        ...(capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY) ? [SINGLE_HOME_INVENTORY_CAPABILITY] : []),
+      ] }
   }))
+
+  // Fixed Home inventory is requested over the authenticated session. The
+  // Judge remains the physical source of truth; the platform never scans its
+  // own API host directory to infer readiness.
+  if (capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) {
+    const homes = await prisma.problemJudgeHome.findMany({ where: { judgeId }, select: { problemId: true, homeEpoch: true } })
+    for (const home of homes) ws.send(JSON.stringify({ type: 'home_inventory_request', payload: {
+      problemId: String(home.problemId), homeEpoch: String(home.homeEpoch), requestId: crypto.randomUUID(),
+    } }))
+  }
 }
 
 /**

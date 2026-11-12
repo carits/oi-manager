@@ -870,8 +870,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         key={`${sessionId}:${displayedStage.id}:${displayedGroup.id}`}
         sessionId={sessionId}
         stageId={displayedStage.id}
-        problemIds={Object.fromEntries(data.session.Problems.map(problem => [problem.id, Number(problem.problemId)]))}
-        difficultyValues={Object.fromEntries(displayedProblems.map(problem => [problem.id, problem.Problem.difficulty]))}
         groupId={displayedGroup.id}
         manager={data.manager}
         contentRevision={data.session.statusRevision}
@@ -904,11 +902,6 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             disabled={!canEditDraft}
             onClick={() => setSubmitOpen(true)}
           >提交代码</Button>}
-          <Button variant="outline" onClick={() => {
-            setSubmissionFilter({ sessionProblemId: problem.sessionProblemId, scopeKey: submissionScopeKey, key: Date.now() })
-            setClassroomTab('submissions')
-            navigateActivity({ tab: 'submissions', problem: problem.sessionProblemId })
-          }}>查看提交记录</Button>
           {data.manager && viewingCurrentStage && <Button
             variant="outline"
             icon={<Focus size={16} />}
@@ -1083,6 +1076,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       onClose={() => setSubmitOpen(false)}
       title={`提交 · ${selected.alias || selected.Problem.title}`}
       description="代码只会提交到当前训练题目；提交成功后会自动打开评测详情。"
+      submissionHint="提交后会自动打开评测详情；训练草稿会保留在本机和训练草稿中。"
+      submitLabel="提交评测"
       language={language}
       languageOptions={[{ value: 'cpp17', label: 'C++ 17' }, { value: 'python3', label: 'Python 3' }]}
       onLanguageChange={(value: string) => changeLanguage(value)}

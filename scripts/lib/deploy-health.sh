@@ -11,3 +11,7 @@ deploy_wait_readiness() {
   return 1
 }
 deploy_web_health() { local base="$1"; for _ in $(seq 1 30); do curl --fail --silent --max-time 8 "$base/login" >/dev/null && return 0; sleep 1; done; return 1; }
+deploy_business_smoke() {
+  local server_root="$1" env_file="$2"
+  node "$DEPLOY_ROOT/scripts/deploy-domain-smoke.cjs" "$server_root" "$env_file"
+}

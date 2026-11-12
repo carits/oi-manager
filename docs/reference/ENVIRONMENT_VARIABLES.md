@@ -37,6 +37,9 @@ source_of_truth: process.env usage, environment examples, Playwright configurati
 | `TRASH_RETENTION_DAYS` | 否 | `7` | 回收站保留 |
 | `DISABLE_BACKGROUND_JOBS` | 否 | `false` | E2E 关闭后台任务 |
 | `CONTRIBUTION_REWARD_MODE` | 否 | `enabled` | `observe` 只统计到期待结算奖励且不领取租约；`enabled` 启用持久 Worker 入账 |
+| `ADMIN_DIRECT_VALIDATOR_ACTIVATION` | 否 | `true` | `platform_admin`/`super_admin` 上传 `kind=validator` 时，编译与协议预检通过后直接激活；仅设为 `false` 才恢复独立审核门槛。其他程序类型仍需审核 |
+| `JUDGE_PROGRAM_VERIFICATION_REQUIRES_HOME` | 否 | `false` | Validator/standard 的 compile 与协议预检只使用 fixtures；设为 `true` 才要求题目固定测试数据 Home。 |
+| `JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT` | 否 | 空 | 临时限定程序验证队列的最早创建时间（ISO 8601）；用于优先处理批量导入，批次完成后应清空。 |
 | `ENV_FILE` | 否 | `.env` | 指定 dotenv 文件 |
 | `DEEPSEEK_API_KEY` | AI 功能必需 | 无 | AI 翻译 |
 | `DEEPSEEK_BASE_URL` | 否 | 服务默认 | AI API 地址 |

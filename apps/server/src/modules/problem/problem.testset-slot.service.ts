@@ -10,6 +10,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { validateOiFormalLimits } from './problem.oi-candidate-policy'
+import { ingestTestdataObject as ingestCanonicalTestdataObject, ensureJudgeLocalTestdataObject } from '../testdata/application/testdata-domain.service'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -96,27 +97,8 @@ export async function acquireProblemMutationLock(tx: Prisma.TransactionClient, p
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${problemId} AS text), 0)) IS NULL AS locked`
 }
 
-async function writeObjectFile(problemId: number, digest: string, content: Buffer) {
-  const storageKey = `objects/${digest}`
-  await getTestdataBlobStore().put(problemBlobKey(String(problemId), storageKey), content, { ifAbsent: true })
-  return storageKey
-}
-
 export async function ingestTestdataObject(problemId: number, content: Buffer) {
-  const digest = sha256(content)
-  const storageKey = await writeObjectFile(problemId, digest, content)
-  try {
-    return await prisma.testdataObject.upsert({
-      where: { problemId_sha256: { problemId, sha256: digest } },
-      update: {},
-      create: { problemId, sha256: digest, size: content.length, storageKey },
-    })
-  } catch (error: any) {
-    // Concurrent ingestion of identical input/output bytes may race between
-    // the upsert's read and insert phases. The winner is the canonical row.
-    if (error?.code !== 'P2002') throw error
-    return prisma.testdataObject.findUniqueOrThrow({ where: { problemId_sha256: { problemId, sha256: digest } } })
-  }
+  return ingestCanonicalTestdataObject(problemId, content)
 }
 
 async function resolveCurrentFile(problemId: number, fileId: number) {
@@ -124,11 +106,7 @@ async function resolveCurrentFile(problemId: number, fileId: number) {
   if (!file) throw new Error('测试数据文件不存在或不属于当前题目')
   if (judgeLocalDataMode()) {
     if (!file.sha256 || !Number.isSafeInteger(file.size) || file.size < 0) throw new Error('TESTDATA_METADATA_MISSING')
-    const object = await prisma.testdataObject.upsert({
-      where: { problemId_sha256: { problemId, sha256: file.sha256 } },
-      update: { size: file.size },
-      create: { problemId, sha256: file.sha256, size: file.size, storageKey: 'judge-local/' + file.sha256 },
-    })
+    const object = await ensureJudgeLocalTestdataObject(problemId, file.sha256, file.size)
     return { file, object }
   }
   const target = path.join(problemRoot(problemId), safeLogicalName(file.filename))
@@ -258,6 +236,7 @@ export async function resolveConfigSpec(problemId: number, configText: string): 
         const normalized = normalizeLegacyCase(item)
         return {
           ...await resolveNamedPair(problemId, normalized.input, normalized.output),
+          source: normalized.source || 'official',
           score: normalized.score ?? null, time: normalized.time || null, memory: normalized.memory || null,
         }
       })),
@@ -283,6 +262,7 @@ export async function resolveConfigSpec(problemId: number, configText: string): 
           const normalized = normalizeLegacyCase(item)
           return {
             ...await resolveNamedPair(problemId, normalized.input, normalized.output),
+            source: normalized.source || 'official',
             score: normalized.score ?? null, time: normalized.time || null, memory: normalized.memory || null,
           }
         })),
@@ -293,7 +273,7 @@ export async function resolveConfigSpec(problemId: number, configText: string): 
   return { mode, subtasks }
 }
 
-function normalizeLegacyCase(item: any): { input: string; output: string; score?: number; time?: string; memory?: string } {
+function normalizeLegacyCase(item: any): { input: string; output: string; source?: string; score?: number; time?: string; memory?: string } {
   if ((typeof item === 'number' && Number.isInteger(item) && item > 0) || (typeof item === 'string' && /^\d+$/.test(item))) {
     return { input: `${item}.in`, output: `${item}.ans` }
   }
@@ -311,6 +291,7 @@ function projectRevisionConfig(baseConfigText: string | null, spec: TestSetSlotS
       mode: 'acm',
       cases: (spec.cases || []).map(item => ({
         input: item.inputName, output: item.outputName,
+        ...(item.source ? { source: item.source } : {}),
         ...(item.score == null ? {} : { score: item.score }),
         ...(item.time ? { time: item.time } : {}),
         ...(item.memory ? { memory: item.memory } : {}),
@@ -332,6 +313,7 @@ function projectRevisionConfig(baseConfigText: string | null, spec: TestSetSlotS
         id: group.key, name: group.name, kind: group.kind, score: group.score, type: group.type,
         cases: group.cases.map(item => ({
           input: item.inputName, output: item.outputName,
+          ...(item.source ? { source: item.source } : {}),
           ...(item.score == null ? {} : { score: item.score }),
           ...(item.time ? { time: item.time } : {}),
           ...(item.memory ? { memory: item.memory } : {}),
@@ -1144,6 +1126,34 @@ export function testSetSlotAbsolutePath(problemId:number,slot:{materializedPath:
   const root=problemRoot(problemId),target=path.resolve(root,slot.materializedPath)
   if(target!==root&&!target.startsWith(root+path.sep))throw new Error('Invalid test-set slot path')
   return target
+}
+
+/** Validate the immutable local slot before dispatching a submission. */
+export async function assertTestSetSlotIntegrity(problemId: number, slot: {
+  slot: TestSetSlot
+  materializedPath: string
+  graphHash: string
+  judgeConfigHash: string
+  datasetManifestHash: string | null
+}) {
+  const directory = testSetSlotAbsolutePath(problemId, slot)
+  const manifest = JSON.parse(await fs.promises.readFile(path.join(directory, '.slot-manifest.json'), 'utf8')) as Partial<SlotManifest>
+  if (manifest.problemId !== problemId || manifest.slot !== slot.slot || manifest.graphHash !== slot.graphHash || manifest.judgeConfigHash !== slot.judgeConfigHash) {
+    throw new Error('TEST_SET_SLOT_MANIFEST_MISMATCH')
+  }
+  if (!manifest.spec || stableHash(manifest.spec) !== slot.graphHash) throw new Error('TEST_SET_SLOT_GRAPH_MISMATCH')
+  const spec = manifest.spec as TestSetSlotSpec
+  const cases = spec.mode === 'acm' ? (spec.cases || []) : (spec.subtasks || []).flatMap(item => item.groups.flatMap(group => group.cases))
+  const objectIds = [...new Set(cases.flatMap(item => [item.inputObjectId, item.outputObjectId]))]
+  const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: objectIds } }, select: { id: true, sha256: true } })
+  if (objects.length !== objectIds.length) throw new Error('TEST_SET_SLOT_OBJECT_MISSING')
+  const byId = new Map(objects.map(item => [item.id, item.sha256]))
+  for (const item of cases) for (const [name, objectId] of [[item.inputName, item.inputObjectId], [item.outputName, item.outputObjectId]] as const) {
+    const content = await fs.promises.readFile(path.join(directory, safeLogicalName(name)))
+    if (sha256(content) !== byId.get(objectId)) throw new Error('TEST_SET_SLOT_FILE_HASH_MISMATCH:' + name)
+  }
+  if (slot.datasetManifestHash && manifest.dataset?.manifestHash !== slot.datasetManifestHash) throw new Error('TEST_SET_SLOT_DATASET_MANIFEST_MISMATCH')
+  return true
 }
 
 export async function materializeCurrentTestSetSlots(problemId?: number) {

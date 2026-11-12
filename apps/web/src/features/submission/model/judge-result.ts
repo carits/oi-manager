@@ -5,6 +5,7 @@ export interface JudgeCaseResult {
   time?: number | null
   memory?: number | null
   score?: number | null
+  source?: string | null
   message?: string | null
 }
 

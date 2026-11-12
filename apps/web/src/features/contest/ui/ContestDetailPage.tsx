@@ -21,7 +21,7 @@ import {
   ActivityMaterialsPanel,
   type ActivityContentTab,
 } from '@/features/activity-content'
-import { typeLabel, formatLabel as formatLabelFn } from '../model/types'
+import { isContestFinished, typeLabel, formatLabel as formatLabelFn } from '../model/types'
 import { listHref, resourceHref } from '@/features/workspace'
 
 import { useContestDetail } from '../api/useContestDetail'
@@ -214,6 +214,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   )
 
   const isUpcoming = contest?.status === 'upcoming'
+  const isFinished = contest ? isContestFinished(contest) : false
   const hideContent = isUpcoming && !contest.isAdmin
   const selectedProblem = problems.find(p => p.id === selectedProblemId)
 
@@ -337,12 +338,11 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           <PageHeader
             title={contest.title}
             breadcrumbs={[{ label: tl, href: backUrl }, { label: contest.title }]}
-            actions={<div className={styles.actions}><span className={styles.countdown}>{timeDisplay}</span>{contest.isAdmin && <Button variant="outline" icon={<BookOpenCheck size={16} />} onClick={() => router.push(`${pathname.replace(/\/$/, '')}/statements`)}>题面选择</Button>}{contest.isAdmin && <Button variant="outline" icon={<RotateCcw size={16} />} onClick={() => setShowRejudgeModal(true)}>重测</Button>}{contest.isAdmin && contest.status === 'finished' && contest.organizationId && <Button variant="outline" icon={<FilePlus2 size={16} />} onClick={() => { setMakeupTitle(`${contest.title} - 补题练习`); setMakeupStartTime(new Date().toISOString().slice(0, 16)); setMakeupEndTime(new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16)); setShowMakeupModal(true) }}>创建补题作业</Button>}{contest.isAdmin && <Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => actions.setShowEditModal(true)}>编辑</Button>}{contest.isAdmin && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => actions.setShowDeleteConfirm(true)}>删除</Button>}</div>}
+            actions={<div className={styles.actions}>{!isFinished && <span className={styles.countdown}>{timeDisplay}</span>}{contest.isAdmin && <Button variant="outline" icon={<BookOpenCheck size={16} />} onClick={() => router.push(`${pathname.replace(/\/$/, '')}/statements`)}>题面选择</Button>}{contest.isAdmin && <Button variant="outline" icon={<RotateCcw size={16} />} onClick={() => setShowRejudgeModal(true)}>重测</Button>}{contest.isAdmin && isFinished && contest.organizationId && <Button variant="outline" icon={<FilePlus2 size={16} />} onClick={() => { setMakeupTitle(`${contest.title} - 补题练习`); setMakeupStartTime(new Date().toISOString().slice(0, 16)); setMakeupEndTime(new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16)); setShowMakeupModal(true) }}>创建补题作业</Button>}{contest.isAdmin && <Button variant="secondary" icon={<Edit3 size={16} />} onClick={() => actions.setShowEditModal(true)}>编辑</Button>}{contest.isAdmin && <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => actions.setShowDeleteConfirm(true)}>删除</Button>}</div>}
           />
           <div className={styles.stats}>
             <div className={styles.stat}><span className={styles.statLabel}>赛制</span><span className={styles.statValue}>{fmtLabel}</span></div>
             <div className={styles.stat}><span className={styles.statLabel}>题目</span><span className={styles.statValue}>{contest.problemCount} 题</span></div>
-            <div className={styles.stat}><span className={styles.statLabel}>比赛状态</span><span className={`${styles.statValue} ${contest.status === 'ongoing' ? styles.statValueLive : ''}`}>{contest.status === 'upcoming' ? '等待开始' : contest.status === 'ongoing' ? '正在进行' : '比赛结束'}</span></div>
             <div className={styles.stat}><span className={styles.statLabel}>时间范围</span><span className={styles.statValue}>{new Date(contest.startTime).toLocaleString('zh-CN')} 至 {new Date(contest.endTime).toLocaleString('zh-CN')}</span></div>
           </div>
         </div>
@@ -601,7 +601,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : undefined}
         submissionHint={`本地评测 · 题目来源：${ojPlatformDisplayName(selectedProblem?.platform)}`}
         submitLoading={actions.submitting}
-        submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
+          submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
         submitLabel="提交评测"
         onSubmit={() => void handleSubmitCode()}
       />}

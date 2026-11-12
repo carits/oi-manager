@@ -5,7 +5,8 @@ import {
   type DatasetInventoryRequestMessage, type DatasetReplicaControlMessage,
   type DatasetReplicaReportMessage, type DatasetSyncPlanMessage,
   type DatasetSyncStatusMessage, type HackJudgeRequest, type JudgeRequest,
-  type QualityEvaluationVerificationRequest, type WSMessage,
+  type QualityEvaluationVerificationRequest, type WSMessage, type HomeInventoryMessage,
+  type HomeInventoryRequestMessage, parseHomeInventoryPayload, parseHomeInventoryRequest,
 } from './index'
 
 describe('数据任务与副本控制消息契约', () => {
@@ -41,6 +42,8 @@ describe('数据任务与副本控制消息契约', () => {
     const messages: WSMessage[] = [
       { type: 'dataset_inventory_request', payload: {} } satisfies DatasetInventoryRequestMessage,
       { type: 'dataset_inventory', payload: { complete: true, replicas: [{ ...identity, replicaId: 'r', status: 'ready' }] } } satisfies DatasetInventoryMessage,
+      { type: 'home_inventory_request', payload: { problemId: '123', homeEpoch: '7', requestId: 'req-1' } } satisfies HomeInventoryRequestMessage,
+      { type: 'home_inventory', payload: { snapshotId: 'snap-1', problemId: '123', judgeId: 'judge-1', homeEpoch: '7', connectionId: 'conn-1', processBootId: 'boot-1', dataVolumeId: 'volume-1', inventoryEpoch: '42', sequence: '42', complete: true, inventoryManifestHash: 'd'.repeat(64), fileCount: 2, objectCount: 2, totalBytes: 3, generatedAt: 1, files: [{ filename: '1.in', size: 1, sha256: 'a'.repeat(64), role: 'input' }, { filename: '1.out', size: 2, sha256: 'b'.repeat(64), role: 'output' }] } } satisfies HomeInventoryMessage,
       { type: 'dataset_replica_control', payload: { ...identity, action: 'activate' } } satisfies DatasetReplicaControlMessage,
       { type: 'dataset_replica_report', payload: { ...identity, status: 'missing' } } satisfies DatasetReplicaReportMessage,
       { type: 'dataset_sync_status', payload: { ...identity, replicaId: 'r', status: 'ready', transferredBytes: 0, verifiedObjectCount: 0 } } satisfies DatasetSyncStatusMessage,
@@ -48,7 +51,16 @@ describe('数据任务与副本控制消息契约', () => {
         ...identity, schemaVersion: 1, graphHash: 'b'.repeat(64), judgeConfigHash: 'c'.repeat(64), objectCount: 0, totalBytes: 0, files: [],
       } } } satisfies DatasetSyncPlanMessage,
     ]
-    expect(messages.map(message => message.type)).toHaveLength(6)
+    expect(messages.map(message => message.type)).toHaveLength(8)
+  })
+
+  it('严格校验固定 Home 逐文件库存和请求', () => {
+    const raw = { snapshotId: 'snap-1', problemId: '123', judgeId: 'judge-1', homeEpoch: '7', connectionId: 'conn-1', processBootId: 'boot-1', dataVolumeId: 'volume-1', inventoryEpoch: '42', sequence: '42', complete: true, inventoryManifestHash: 'd'.repeat(64), fileCount: 2, objectCount: 2, totalBytes: 3, generatedAt: 1, files: [{ filename: '1.in', size: 1, sha256: 'a'.repeat(64), role: 'input' }, { filename: '1.out', size: 2, sha256: 'b'.repeat(64), role: 'output' }] } as const
+    expect(parseHomeInventoryPayload(raw).files).toHaveLength(2)
+    expect(parseHomeInventoryRequest({ problemId: '123', homeEpoch: '7', requestId: 'req-1', maxEntries: 100 })).toMatchObject({ problemId: '123', maxEntries: 100 })
+    expect(() => parseHomeInventoryPayload({ ...raw, fileCount: 1 })).toThrow('HOME_INVENTORY_SUMMARY_INVALID')
+    expect(() => parseHomeInventoryPayload({ ...raw, files: [{ ...raw.files[0], filename: '../escape' }, raw.files[1]] })).toThrow('HOME_INVENTORY_FILENAME_INVALID')
+    expect(() => parseHomeInventoryRequest({ problemId: '0', homeEpoch: '7', requestId: 'req-1' })).toThrow('HOME_INVENTORY_PROBLEM_ID_INVALID')
   })
 })
 

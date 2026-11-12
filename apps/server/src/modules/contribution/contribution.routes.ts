@@ -13,7 +13,7 @@ import {
   listPlatformContributionEvents,
 } from './application/contribution.service'
 import { acceptContribution, ContributionRewardError, getContributionEvidence, listContributionAudit, rejectContribution, retryContributionReward, revokeContribution } from './application/contribution-reward.service'
-import { acceptDataContributionWorkByManager, submitDataContributionWork, getDataContributionSummaryForUser, submitDataUploadBatch, DataContributionV2Error } from './application/data-contribution-v2.service'
+import { acceptDataContributionWorkByManager, recordDataContributionEvaluationByManager, submitDataContributionWork, getDataContributionSummaryForUser, submitDataUploadBatch, DataContributionV2Error } from './application/data-contribution-v2.service'
 import { ProblemContributorAccessError } from '../problem/problem-contributor-access'
 
 export const contributionRouter = Router()
@@ -49,6 +49,17 @@ contributionRouter.post('/data-works/:id/accept', authenticate, asyncHandler(asy
   try {
     const accepted = await acceptDataContributionWorkByManager(req.user!, req.params.id, body)
     sendContractData(res, ContributionContracts.dataWorkAccept, accepted)
+  } catch (error) {
+    if (error instanceof DataContributionV2Error || error instanceof ProblemContributorAccessError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    throw error
+  }
+}))
+
+contributionRouter.post('/data-works/:id/evaluations', authenticate, asyncHandler(async (req, res) => {
+  const body = parseContractBody(ContributionContracts.dataWorkEvaluation, req.body ?? {})
+  try {
+    const evaluation = await recordDataContributionEvaluationByManager(req.user!, req.params.id, body)
+    sendContractData(res, ContributionContracts.dataWorkEvaluation, evaluation, 201)
   } catch (error) {
     if (error instanceof DataContributionV2Error || error instanceof ProblemContributorAccessError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
     throw error

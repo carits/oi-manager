@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import apiClient from '@/lib/apiClient'
 import { useResource } from '@/hooks/useResource'
 import type { ResourceState } from '@/lib/resource'
@@ -52,7 +52,7 @@ export function useContestDetail(
       ? overviewResource.state.previousData
       : undefined)
   const contest = overview?.contest ?? null
-  const problems = overview?.problems ?? []
+  const problems = useMemo(() => overview?.problems ?? [], [overview?.problems])
   const loading = overviewResource.state.state === 'pending'
   const error =
     overviewResource.state.state === 'error' && !overviewResource.state.previousData
@@ -139,7 +139,7 @@ export function useContestDetail(
     lastNoteProblemIdRef.current = selectedProblemId
     lastNoteContentRef.current = content
     setNoteContent(content)
-  }, [problemDetail, selectedProblemId])
+  }, [problemDetail, selectedProblemId, contestId])
 
   // Auto-save note (immediately save old content when switching problems)
   useEffect(() => {

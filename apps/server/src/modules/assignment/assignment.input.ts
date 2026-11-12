@@ -3,7 +3,7 @@ import { AssignmentDateTimeInputSchema } from '@oi-manager/contracts'
 
 export const PROBLEM_CATEGORIES = new Set(['REQUIRED', 'OPTIONAL', 'CHALLENGE'])
 export const COMPLETION_POLICIES = new Set(['AC', 'TARGET_SCORE', 'ATTEMPT', 'MANUAL'])
-export const ASSIGNMENT_STATUSES = new Set(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED'])
+export const ASSIGNMENT_STATUSES = new Set(['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED'])
 
 const ROSTER_MODES = new Set(['SNAPSHOT', 'DYNAMIC'])
 const GRADING_POLICIES = new Set(['BEST_BEFORE_DUE', 'BEST', 'LATEST', 'FIRST_TARGET_MET', 'MANUAL'])
@@ -95,4 +95,28 @@ export function validateProblemRows(rows: any[]) {
   const ids = rows.map(row => String(row?.problemId || ''))
   if (ids.some(id => !id) || new Set(ids).size !== ids.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_PROBLEMS', '题目不能为空或重复')
   return ids
+}
+
+
+export function assignmentPracticeCreateInput(body: any) {
+  const deadlineAt = optionalDate(body?.deadlineAt, '截止时间')
+  if (body?.intent && body.intent !== 'publish') throw new AssignmentError(422, 'ASSIGNMENT_DRAFT_DISABLED', '新版作业必须一次配置完成并直接发布')
+  const problems = Array.isArray(body?.problems) ? body.problems : []
+  if (problems.length > 100) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_PROBLEMS', '作业最多包含 100 道题')
+  const seen = new Set<number>()
+  const normalizedProblems = problems.map((row: any, index: number) => {
+    const problemId = Number(row?.problemId)
+    if (!Number.isSafeInteger(problemId) || problemId <= 0 || seen.has(problemId)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_PROBLEMS', `第 ${index + 1} 道题不能为空或重复`)
+    seen.add(problemId)
+    const goalType = String(row?.goal?.type || 'AC').toUpperCase()
+    if (!['AC', 'SCORE'].includes(goalType)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_PROBLEMS', `第 ${index + 1} 道题目标无效`)
+    const targetScore = goalType === 'SCORE' ? boundedInteger(row?.goal?.value, 1, 1000, `第 ${index + 1} 道题目标分`) : 100
+    return { problemId, required: row?.required !== false, alias: row?.alias ? boundedText(row.alias, 50, `第 ${index + 1} 道题别名`) : null, goalType, targetScore }
+  })
+  return {
+    title: boundedText(body?.title, 200, '作业名称', 1),
+    description: body?.description ? boundedText(body.description, 10_000, '作业说明') : null,
+    deadlineAt, recipientMembershipIds: [...new Set((body?.recipientMembershipIds || []).map((id: unknown) => Number(id)).filter((id: number) => Number.isSafeInteger(id) && id > 0))],
+    normalizedProblems, requestKey: body?.requestKey ? String(body.requestKey) : null, intent: 'publish' as const, teamId: body?.teamId ? Number(body.teamId) : null,
+  }
 }

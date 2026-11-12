@@ -43,7 +43,7 @@ export function ContestStatementManagementPage({ contestId, backPath }: { contes
     } finally {
       setLoading(false)
     }
-  }, [backPath, router, contestId])
+  }, [contestId])
   useEffect(() => { void load() }, [load])
 
   const rows = useMemo(() => {

@@ -31,6 +31,8 @@ export function ProblemFormalDataPanel({ problemId, active }: { problemId: strin
   const request = useRef(0)
   const busyRef = useRef(false)
   const unknownAction = useRef<'capture' | 'check' | 'apply'>('capture')
+  const invalidateRequest = useCallback(() => { request.current++ }, [])
+  const isCurrentRequest = useCallback((generation: number) => generation === request.current, [])
   const selected = jobs.find(job => job.id === selectedId)
 
   const read = useCallback(async (id: string, generation: number) => {
@@ -75,8 +77,8 @@ export function ProblemFormalDataPanel({ problemId, active }: { problemId: strin
       }
     }
     void refresh()
-    return () => { stopped = true; clearTimeout(timer); if (generation === request.current) request.current++ }
-  }, [active, problemId, selectedId, unknownId, reload, read])
+    return () => { stopped = true; clearTimeout(timer); if (isCurrentRequest(generation)) invalidateRequest() }
+  }, [active, problemId, selectedId, unknownId, reload, read, invalidateRequest, isCurrentRequest])
 
   const run = async (action: () => Promise<void>, originalId: string, kind: 'capture' | 'check' | 'apply') => {
     if (busyRef.current) return

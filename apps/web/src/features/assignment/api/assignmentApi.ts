@@ -5,7 +5,6 @@ import {
   type CreateAssignmentBody,
   type ManualCompletionBody,
   type AssignmentBatchCorrectionBody,
-  type AssignmentConsolidationBody,
 } from '@oi-manager/contracts'
 import apiClient, { organizationClient } from '@/lib/apiClient'
 
@@ -13,11 +12,8 @@ export function createAssignmentBatchCorrection(assignmentId: string, body: Assi
   return apiClient.mutateContract(AssignmentContracts.batchCorrection, `/api/assignments/${encodeURIComponent(assignmentId)}/corrections/batch`, body)
 }
 
-export function createAssignmentConsolidation(assignmentId: string, body: AssignmentConsolidationBody) {
-  return apiClient.mutateContract(AssignmentContracts.consolidation, `/api/assignments/${encodeURIComponent(assignmentId)}/consolidation-draft`, body)
-}
 
-export function createAssignmentDraft(organizationId: string, body: CreateAssignmentBody) {
+export function createAssignment(organizationId: string, body: CreateAssignmentBody) {
   return organizationClient(organizationId).mutateContract(
     AssignmentContracts.create,
     '/api/assignments',
@@ -47,6 +43,10 @@ export function updateAssignmentDraft<T = unknown>(assignmentId: string, body: u
 
 export function updateAssignmentEditor<T = unknown>(assignmentId: string, body: unknown) {
   return apiClient.mutate<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/editor`, 'PATCH', body)
+}
+
+export function publishAssignment<T = unknown>(assignmentId: string, expectedRevision: number) {
+  return apiClient.post<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/publish`, { expectedRevision })
 }
 
 export function replaceAssignmentProblems<T = unknown>(assignmentId: string, body: unknown) {

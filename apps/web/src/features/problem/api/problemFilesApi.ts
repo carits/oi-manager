@@ -33,9 +33,9 @@ export const uploadProblemAttachment = (problemId: string, file: File) => {
   return apiClient.postFile(`${problemPath(problemId)}/attachments`, form)
 }
 
-export const uploadProblemTestdata = (problemId: string, files: File[], replace = false) => {
+export const uploadProblemTestdata = (problemId: string, files: File[], _replace = false, kind: 'official' | 'sample' = 'official') => {
   const form = new FormData(); for (const file of files) form.append('files', file)
-  if (replace) form.append('replace', 'true')
+  if (kind === 'sample') form.append('kind', 'sample')
   return apiClient.postFile(`/api/problems/${encoded(problemId)}/testdata`, form, { timeout: 120_000 })
 }
 

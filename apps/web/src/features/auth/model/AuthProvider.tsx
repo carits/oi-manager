@@ -122,7 +122,7 @@ export function AuthProvider({
       if (!cancelled) setStatus('degraded')
     })
     return () => { cancelled = true }
-  }, [pathname, user?.userId, user?.organizationId, user?.organizationRole])
+  }, [pathname, user, user?.userId, user?.organizationId, user?.organizationRole])
 
 
   const login = async (

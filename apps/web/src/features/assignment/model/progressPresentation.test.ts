@@ -12,20 +12,15 @@ describe('作业完成情况的真实状态展示', () => {
     expect(assignmentProgressLabel(cell({ finalScore: 0, attemptCount: 1 }))).toBe('0 分')
     expect(assignmentProgressLabel(cell({ bestScore: 0, attemptCount: 1 }))).toBe('评测 0 分')
   })
-  it('未产生分数的排队、评测和待投影分别展示，不伪造零分', () => {
+  it('提交状态保持统一反馈，不显示评测过程文案', () => {
     expect(assignmentProgressLabel(cell({ submissionStatus: 'submitted' }))).toBe('已提交')
-    expect(assignmentProgressLabel(cell({ submissionStatus: 'judging' }))).toBe('评测中')
-    expect(assignmentProgressLabel(cell({ submissionStatus: 'syncing' }))).toBe('结果同步中')
+    expect(assignmentProgressLabel(cell({ submissionStatus: 'judging' }))).toBe('已提交')
+    expect(assignmentProgressLabel(cell({ submissionStatus: 'syncing' }))).toBe('已提交')
   })
-  it('免做、订正和人工确认不因无提交而消失', () => {
-    expect(assignmentProgressLabel(cell({ learningStatus: 'EXEMPT', finalScore: 0 }))).toBe('免做')
-    expect(assignmentProgressLabel(cell({ correctionStatus: 'NEEDS_CORRECTION' }))).toBe('待订正')
-    expect(assignmentProgressLabel(cell({ states: ['MANUAL_PENDING'] }))).toBe('待确认')
-  })
-  it('保留已有成绩并提示新的评测和待处理事项', () => {
+  it('新版作业只展示完成、分数和迟交信息', () => {
     const pending = cell({ finalScore: 20, submissionStatus: 'judging', timelinessStatus: 'LATE', correctionStatus: 'CORRECTING' })
     expect(assignmentProgressLabel(pending)).toBe('20 分')
-    expect(assignmentProgressNotes(pending)).toBe('迟交 · 待订正 · 评测中')
+    expect(assignmentProgressNotes(pending)).toBe('迟交 · 已提交')
     expect(assignmentProgressLabel(cell({ learningStatus: 'COMPLETED' }))).toBe('已完成')
   })
   it('内部结束阶段统一展示，取消仍有独立语义', () => {

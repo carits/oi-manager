@@ -129,7 +129,7 @@ describe('数字资源 ID 响应契约', () => {
     const event = {
       id: 1, type: 'candidate_promoted', sourceType: 'candidate',
       sourceId: 'candidate-1', score: 100, status: 'accepted', createdAt: now,
-      evidence: { problemId: '40' },
+      evidence: { problemId: 40 },
     }
     expect(ContributionEventSchema.safeParse(event).success).toBe(true)
     expect(ContributionEventSchema.safeParse({ ...event, id: '1' }).success).toBe(false)

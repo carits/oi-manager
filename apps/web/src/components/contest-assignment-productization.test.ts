@@ -53,12 +53,12 @@ describe('contest and assignment productization regressions', () => {
     expect(source).toContain('problemListVisible')
     expect(source).toContain("next.set('problem', problemId)")
     expect(source).toContain('router.push')
-    expect(tabs).toContain("{ value: 'attachments', label: '附件' }")
+    expect(tabs).toContain("{ value: 'attachments', label: '比赛资料' }")
   })
 
   it('uses server assignment totals, pagination and an active student default', () => {
     const source = read('../features/assignment/ui/AssignmentListPage.tsx')
-    expect(source).toContain("useState<Filter>('active')")
+    expect(source).toContain("const filter: Filter =")
     expect(source).toContain('statusCounts')
     expect(source).toContain('statusGroup=${filter}')
     expect(source).toContain('查看历史作业')

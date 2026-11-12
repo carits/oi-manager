@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-10-27
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
@@ -28,6 +28,10 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 题目评测配置通过 YAML 的 `mode` 字段选择赛制：`acm` 为通过制，`oi` 为分数制。未设置该字段时，含有子任务的历史配置按 OI 解释，其余按 ACM 解释。
 
 ACM 模式按测试点串行执行；首个非 Accepted 结果后，尚未开始的测试点返回 `Skipped`，题目总分为全通过 100 分，否则 0 分。编译失败不产生测试点，System Error 终止整题。
+
+提交派发会同时校验 Run 保存的槽位、fencing token、graph hash、Judge Config hash 和 dataset manifest hash；
+本地物化模式还会读取 `.slot-manifest.json`，逐个核对输入/答案文件与内容对象的 SHA-256。任何槽位记录、
+manifest 或文件字节不一致都会回收任务重试，不会回退到题目可变数据目录。
 
 OI 模式保留子任务、依赖及 `min`、`max`、`sum` 计分语义。当前阶段不启用题目级测试点并发。
 
@@ -134,6 +138,12 @@ Writer 验收包含真实隔离 PostgreSQL、Linux 文件系统及独立进程 S
 `codex/judge-single-home-capacity-v3` 正在实现单题唯一 Judge 归属。开发基础使用
 `ProblemJudgeHome` 固定整题节点和独立 `homeEpoch`；两个槽及各清单复用现有
 `ProblemTestSetReplica`，不新增第二份队列或第三个业务槽。
+
+固定 Home 的物理测试数据由 Judge 独占。平台通过认证 WebSocket 的
+`single_home_inventory_v1` 能力请求 `home_inventory`，保存不可变库存快照和逐文件条目；
+`ProblemJudgeHome.dataState=READY` 必须同时拥有完整快照、当前连接/进程/数据卷证据，且
+`TestdataFile`、`TestdataObject`、测试点摘要逐项一致。上传、替换、删除和复制均记录
+`TestdataOperation` 并可重试；主平台不得通过自己的测试数据目录推断 Judge 文件存在。
 
 分配器只考虑管理员核定预算、执行槽位、卷身份和 60 秒内的新鲜容量，按整题 SHA 并集与同步峰值
 做 BigInt 准入；物理可用空间使用节点的 `bavail`。新题留出 15% 更新余量，不侵占已归属题的增长预算。
@@ -556,7 +566,7 @@ Manifest 仅传测例，不传 checker/interactor/manager。这些程序由 `por
 
 ## 单机数据流式上传首次归属
 
-single_home_local 的受认证、题目管理权限校验后的流式上传，在接收首个数据字节前为没有 Home 的数字题号持久化唯一归属：偶数题号阿里 Judge，奇数题号腾讯 Judge。复用已有归属，冲突时 upsert 不覆盖；不生成主机 staging、对象文件或备用节点数据。固定节点未连接、停用、排空、心跳过期或未配置 relay 时拒绝首次上传。非数字题号无既有归属时明确拒绝，不能临时随机分配。该规则不启用独立的 replicated 容量调度，也不改变既有题目的 Home。
+single_home_local 的受认证、题目管理权限校验后的流式上传，在接收首个数据字节前为没有 Home 的题目持久化唯一归属。首次归属使用已授权的内部 `Problem.id`：偶数内部 ID 选择阿里 Judge，奇数内部 ID 选择腾讯 Judge；外部平台题号（例如 Codeforces 的 `1A`、`1288C`）只用于展示和检索，不参与目录命名或奇偶计算。复用已有归属，题目级锁保证并发首次请求不会改派；没有 Home 但已经存在文件、对象、测试点、Slot、Replica 或可发现物理目录时必须先完成人工归属盘点，不能自动认领。固定节点未连接、停用、排空、心跳过期或未配置 relay 时拒绝首次上传。该规则不启用独立的 replicated 容量调度，也不改变既有题目的 Home。
 
 ## BOE 只读准入复核（2026-10-25）
 

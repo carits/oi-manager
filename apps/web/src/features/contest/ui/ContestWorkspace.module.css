@@ -188,3 +188,272 @@
 .resultTone_compile { background: var(--warning-light); color: var(--text-secondary); }
 .resultTone_default { background: var(--bg-muted); color: var(--text-primary); }
 .tableLoading { opacity: 0.72; }
+
+/* Contest problem list: a compact, scannable activity list instead of a loose table. */
+.problemSurface {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%);
+}
+
+.problemListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--bg-card), var(--bg-muted));
+}
+
+.problemListHeader > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.problemListHeader strong {
+  color: var(--text-primary);
+  font-size: var(--text-lg);
+}
+
+.problemListHeader span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.problemListCount {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary) !important;
+  background: var(--bg-card);
+  font-size: var(--text-xs) !important;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.problemList {
+  display: grid;
+}
+
+.problemRow {
+  display: grid;
+  grid-template-columns: minmax(132px, .9fr) 58px minmax(140px, 1fr) minmax(260px, 3fr) 22px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 80px;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.problemRow:first-child {
+  border-top: 0;
+}
+
+.problemRow:hover {
+  background: var(--bg-hover);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.problemRow:focus-within {
+  background: var(--bg-hover);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.problemRowStatus,
+.problemRowSequence,
+.problemRowSource,
+.problemTitleCell {
+  min-width: 0;
+}
+
+.problemRowStatus {
+  display: flex;
+  align-items: center;
+}
+
+.problemRowSequence {
+  display: flex;
+  justify-content: center;
+}
+
+.problemCode {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  background: var(--bg-muted);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+.problemRowSource {
+  overflow: hidden;
+}
+
+.problemSourceText,
+.problemSourceLink {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--bg-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.problemSourceLink {
+  color: var(--primary);
+}
+
+.problemSourceLink:hover {
+  border-color: var(--primary-light);
+  background: var(--info-light);
+}
+
+.problemTitleCell {
+  display: grid;
+  gap: 3px;
+}
+
+.problemTitleButton,
+.problemTitleText {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+.problemTitleButton {
+  cursor: pointer;
+}
+
+.problemTitleButton > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problemTitleButton small {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.problemRow:hover .problemTitleButton small,
+.problemRow:focus-within .problemTitleButton small {
+  opacity: 1;
+}
+
+.problemTitleButton:hover > span {
+  color: var(--primary);
+}
+
+.problemRowArrow {
+  color: var(--text-muted);
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.problemRow:hover .problemRowArrow,
+.problemRow:focus-within .problemRowArrow {
+  color: var(--primary);
+  transform: translateX(2px);
+}
+
+.problemStatusEmpty {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  background: var(--bg-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+
+@media (max-width: 860px) {
+  .problemRow {
+    grid-template-columns: minmax(110px, .85fr) 48px minmax(0, 1fr) 20px;
+    gap: var(--space-2);
+    padding-inline: var(--space-4);
+  }
+
+  .problemRowSource {
+    grid-column: 3;
+  }
+
+  .problemRowArrow {
+    grid-column: 4;
+    grid-row: 1 / span 2;
+  }
+
+  .problemTitleCell {
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 560px) {
+  .problemListHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: var(--space-4);
+  }
+
+  .problemRow {
+    grid-template-columns: minmax(96px, auto) 40px minmax(0, 1fr) 18px;
+    min-height: 74px;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .problemRowSource {
+    display: none;
+  }
+
+  .problemTitleButton > span {
+    white-space: normal;
+  }
+
+  .problemTitleButton small {
+    opacity: 1;
+  }
+
+  .problemSourceText,
+  .problemSourceLink {
+    font-size: var(--text-xs);
+  }
+}

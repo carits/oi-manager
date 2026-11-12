@@ -53,3 +53,17 @@ deploy_prisma_migrate() {
     pnpm --filter server exec prisma generate --schema "$schema"
   )
 }
+
+deploy_check_testdata() {
+  if [[ "$DEPLOY_DRY_RUN" == true ]]; then
+    deploy_log "演练：只读检查测试数据完整性（不执行历史修复）"
+    return
+  fi
+  (
+    set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
+    cd "$DEPLOY_ROOT/apps/server"
+    # The checker only validates database invariants. It must not inspect the
+    # API host directory in fixed-Judge mode or mutate any row during release.
+    pnpm exec tsx scripts/reconcile-testdata.ts --strict
+  )
+}

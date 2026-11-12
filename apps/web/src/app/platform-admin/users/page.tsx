@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import collisionStyles from './page.collision.module.css'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './page.unified.module.css'
@@ -22,6 +22,7 @@ export default function PlatformAdminUsersPage() {
     status: '',
     keyword: ''
   })
+  const [appliedFilters, setAppliedFilters] = useState(filters)
   const [pagination, setPagination] = useState({
     page: 1,
     pageSize: 20,
@@ -34,16 +35,14 @@ export default function PlatformAdminUsersPage() {
   const [resetTarget, setResetTarget] = useState<{ id: string; username: string } | null>(null)
   const [toggleConfirm, setToggleConfirm] = useState<{ userId: string; newStatus: string; username: string } | null>(null)
 
-  useEffect(() => {
-    fetchUsers()
-  }, [pagination.page, pagination.pageSize])
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
+    setLoading(true)
+    setError(null)
     try {
       const params = new URLSearchParams()
-      if (filters.role) params.append('accountRole', filters.role)
-      if (filters.status) params.append('status', filters.status)
-      if (filters.keyword) params.append('keyword', filters.keyword)
+      if (appliedFilters.role) params.append('accountRole', appliedFilters.role)
+      if (appliedFilters.status) params.append('status', appliedFilters.status)
+      if (appliedFilters.keyword) params.append('keyword', appliedFilters.keyword)
       params.append('page', pagination.page.toString())
       params.append('pageSize', pagination.pageSize.toString())
 
@@ -56,7 +55,9 @@ export default function PlatformAdminUsersPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [appliedFilters, pagination.page, pagination.pageSize])
+
+  useEffect(() => { void fetchUsers() }, [fetchUsers])
 
   const handleResetPassword = (userId: string, username: string) => {
     setResetTarget({ id: userId, username })
@@ -98,7 +99,7 @@ export default function PlatformAdminUsersPage() {
 
   const handleSearch = () => {
     setPagination(prev => ({ ...prev, page: 1 }))
-    fetchUsers()
+    setAppliedFilters(filters)
   }
 
   return (

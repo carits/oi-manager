@@ -74,14 +74,14 @@ export function summarizeAssignmentProgress(
       const items = progressByRecipient.get(recipient.id) || []
       const grade = calculateAssignmentGrade(assignment, assignment.Problems, items)
       const rawScore = grade.rawScore
-      const adjustment = adjustmentsByRecipient.get(recipient.id) || 0
+      const adjustment = 0
       return {
         id: recipient.id, user: assignmentRecipientIdentity(recipient, assignment.organizationId), status: recipient.status,
         dueAtEffective: recipient.dueAtEffective, closeAtEffective: recipient.closeAtEffective,
         score: Math.max(0, rawScore + adjustment), rawScore, maxScore: grade.maxScore, gradeComponents: grade.components, adjustment,
         completedProblems: items.filter(item => item.learningStatus === 'COMPLETED').length,
         lateProblems: items.filter(item => item.timelinessStatus === 'LATE').length,
-        correctionProblems: items.filter(item => ['NEEDS_CORRECTION', 'CORRECTING'].includes(item.correctionStatus)).length,
+        correctionProblems: 0,
         progress: items,
       }
     }),

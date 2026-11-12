@@ -26,6 +26,7 @@ function ScopedContributionTasks({ active, problemId }: { active: boolean; probl
   const [selected, setSelected] = useState<{ id: string; kind: ContributionTask['kind'] } | null>(null)
   const [reload, setReload] = useState(0)
   const sequence = useRef(0)
+  const invalidateSequence = useCallback(() => { sequence.current++ }, [])
   const load = useCallback(async () => {
     const request = ++sequence.current
     const data = await listMyContributionTasks({ page, pageSize, problemId })
@@ -50,8 +51,8 @@ function ScopedContributionTasks({ active, problemId }: { active: boolean; probl
       }
     }
     void refresh()
-    return () => { stopped = true; clearTimeout(timer); sequence.current++ }
-  }, [active, load, reload])
+    return () => { stopped = true; clearTimeout(timer); invalidateSequence() }
+  }, [active, load, reload, invalidateSequence])
 
   return <>
     {error && <p role="alert">{error}</p>}

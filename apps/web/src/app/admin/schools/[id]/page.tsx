@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './page.unified.module.css'
@@ -36,25 +36,7 @@ export default function AdminSchoolDetailPage() {
 
   const schoolId = params.id as string
 
-  useEffect(() => {
-    if (schoolId) {
-      fetchSchool()
-    }
-  }, [schoolId])
-
-  useEffect(() => {
-    if (schoolId && activeTab === 'students') {
-      fetchStudents()
-    }
-  }, [schoolId, activeTab, studentPage, pageSize])
-
-  useEffect(() => {
-    if (schoolId && activeTab === 'teachers') {
-      fetchTeachers()
-    }
-  }, [schoolId, activeTab, teacherPage, pageSize])
-
-  const fetchSchool = async () => {
+  const fetchSchool = useCallback(async () => {
     try {
       setSchool(await getPlatformSchool(schoolId))
     } catch (error) {
@@ -62,9 +44,9 @@ export default function AdminSchoolDetailPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [schoolId])
 
-  const fetchStudents = async () => {
+  const fetchStudents = useCallback(async () => {
     try {
       const result = await getPlatformSchoolStudents(schoolId, studentPage, pageSize)
       setStudents(result.data)
@@ -72,9 +54,9 @@ export default function AdminSchoolDetailPage() {
     } catch (error) {
       console.error('Failed to fetch students:', error)
     }
-  }
+  }, [pageSize, schoolId, studentPage])
 
-  const fetchTeachers = async () => {
+  const fetchTeachers = useCallback(async () => {
     try {
       const result = await getPlatformSchoolTeachers(schoolId, teacherPage, pageSize)
       setTeachers(result.data)
@@ -82,7 +64,11 @@ export default function AdminSchoolDetailPage() {
     } catch (error) {
       console.error('Failed to fetch teachers:', error)
     }
-  }
+  }, [pageSize, schoolId, teacherPage])
+
+  useEffect(() => { if (schoolId) void fetchSchool() }, [fetchSchool, schoolId])
+  useEffect(() => { if (schoolId && activeTab === 'students') void fetchStudents() }, [activeTab, fetchStudents, schoolId])
+  useEffect(() => { if (schoolId && activeTab === 'teachers') void fetchTeachers() }, [activeTab, fetchTeachers, schoolId])
 
   if (loading) {
     return <PageLoadingFrame title="学校详情" />

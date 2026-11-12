@@ -37,12 +37,31 @@
 .editorStack { display: grid; gap: var(--space-3); min-width: 0; }
 .editorToolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .editorToolbar .count { margin-left: auto; }
+.tableHeader {
+  display: grid;
+  grid-template-columns: 22px 34px minmax(110px, 150px) minmax(110px, 160px) minmax(90px, 130px) minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 10px;
+  min-height: 36px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bg-subtle);
+}
+.tableHeader span:nth-child(2) { text-align: center; }
+.tableHeader span:nth-child(3),
+.tableHeader span:nth-child(4),
+.tableHeader span:nth-child(5) { text-align: left; }
 
 @media (max-width: 1100px) {
   .row { grid-template-columns: 20px 30px minmax(100px, 130px) minmax(100px, 140px) minmax(80px, 110px) minmax(100px, 150px) minmax(140px, 1fr) auto; }
 }
 @media (max-width: 720px) {
   .toolbar { align-items: stretch; }
+  .tableHeader { display: none; }
   .row { grid-template-columns: 20px 28px minmax(0, 1fr) auto; gap: 6px; }
   .row > select,
   .row > input,

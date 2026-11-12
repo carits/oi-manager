@@ -57,7 +57,7 @@ export function AppShell({ children, initialSidebarExpanded = true }: AppShellPr
       [organizationId || contextKind, contextKind],
     )
     if (migrated) setDesktopSidebarExpanded(migrated === 'open')
-  }, [contextKind, organizationId, user?.accountRole, user?.organizationRole, user?.userId])
+  }, [contextKind, organizationId, user, user?.accountRole, user?.organizationRole, user?.userId])
 
   useEffect(() => {
     // CSS owns the first responsive frame; this subscription controls interaction only.

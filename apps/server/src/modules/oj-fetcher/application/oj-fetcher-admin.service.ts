@@ -1,8 +1,9 @@
 import crypto from 'crypto'
-import { normalizeOjPlatformKey } from '@oi-manager/shared'
-import { isKnownPlatform } from '../../../oj-adapters'
+import { getOjProblemUrl, normalizeOjPlatformKey } from '@oi-manager/shared'
+import { isKnownPlatform, type OjPlatform } from '../../../oj-adapters'
 import { parsePagination, paginatedResponse } from '../../../lib/pagination'
 import { prisma } from '../../../prisma'
+import { persistFetchedProblem } from './oj-fetcher-queue.service'
 
 const DEFAULT_MAX_BATCH_PROBLEM_IDS = 200
 const ABSOLUTE_MAX_BATCH_PROBLEM_IDS = 1000
@@ -125,6 +126,51 @@ export async function createOjFetchJobs(platform: unknown, problemIds: unknown) 
       results,
     },
   }
+}
+
+export async function completeManualOjFetchJob(id: string, input: {
+  title: string
+  content: string
+  language?: 'zh' | 'en' | null
+  timeLimit?: number
+  memoryLimit?: number
+  sourceUrl?: string
+}) {
+  const job = await prisma.ojFetchJob.findUnique({ where: { id } })
+  if (!job) fail(404, '任务不存在')
+  if (!['pending', 'fetching', 'waiting_user', 'failed'].includes(job.status)) fail(409, '当前任务不需要人工补题面')
+  if (Buffer.byteLength(input.content, 'utf8') > 2_000_000) fail(400, '题面不能超过 2 MB')
+  const canonicalPlatform = normalizeOjPlatformKey(job.platform)
+  if (!canonicalPlatform) fail(400, '任务平台无效')
+
+  const sourceUrl = input.sourceUrl || getOjProblemUrl(canonicalPlatform, job.problemId) || ('https://example.invalid/' + canonicalPlatform + '/' + job.problemId)
+  const persisted = await persistFetchedProblem(canonicalPlatform, job.problemId, {
+    title: input.title.trim(),
+    description: input.content,
+    timeLimit: input.timeLimit,
+    memoryLimit: input.memoryLimit,
+    source: { platform: canonicalPlatform as OjPlatform, problemId: job.problemId, url: sourceUrl },
+    statements: [{
+      type: 'statement',
+      format: 'markdown',
+      language: input.language ?? 'zh',
+      content: input.content,
+      isVisible: true,
+    }],
+  })
+
+  const updated = await prisma.ojFetchJob.updateMany({
+    where: { id, status: { in: ['pending', 'fetching', 'waiting_user', 'failed'] } },
+    data: {
+      status: 'success',
+      createdProblemId: String(persisted.problemId),
+      message: '人工上传题面完成',
+      attachmentStatus: 'skipped',
+      updatedAt: new Date(),
+    },
+  })
+  if (updated.count !== 1) fail(409, '任务状态已变化，请刷新后重试')
+  return { problemId: String(persisted.problemId), status: 'success' as const }
 }
 
 export async function retryOjFetchJob(id: string) {

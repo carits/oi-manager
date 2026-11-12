@@ -177,7 +177,8 @@ function ContestFormEditor({ isOpen, onClose, teamId, schoolId, organizationId, 
 
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false; optionRequestsRef.current.clear() }
+    const optionRequests = optionRequestsRef.current
+    return () => { mountedRef.current = false; optionRequests.clear() }
   }, [])
 
   useEffect(() => {

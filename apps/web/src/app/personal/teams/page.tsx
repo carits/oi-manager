@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createTeam as createTeamRequest, listMyTeamInvitations, respondToTeamInvitation, TeamListPage, type Invitation, type TeamItem } from '@/features/team'
 import { useAuth } from '@/features/auth'
 import { useTeams, type Team } from '@/features/team'
@@ -42,7 +42,7 @@ export default function PersonalTeamsPage() {
     _count: team._count,
   }))
 
-  const fetchInvitations = async () => {
+  const fetchInvitations = useCallback(async () => {
     if (!sessionKey) return
     setLoadingInvitations(true)
     try {
@@ -56,9 +56,9 @@ export default function PersonalTeamsPage() {
     } finally {
       setLoadingInvitations(false)
     }
-  }
+  }, [sessionKey])
 
-  useEffect(() => { void fetchInvitations() }, [sessionKey])
+  useEffect(() => { void fetchInvitations() }, [fetchInvitations])
 
   const processInvitation = async (id: string, type: 'admin' | 'member', action: 'accept' | 'reject') => {
     setProcessingInvitation(id)

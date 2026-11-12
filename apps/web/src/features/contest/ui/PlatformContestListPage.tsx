@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { useState } from 'react'
-import { ArrowRight, CalendarClock, ListChecks, Plus, UsersRound } from 'lucide-react'
+import { CalendarClock, Plus } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
@@ -11,7 +10,8 @@ import { PageFrame } from '@/components/ui/PageFrame'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ContestFormModal } from './ContestFormModal'
-import styles from '@/components/ContestIndex.module.css'
+import activityStyles from '@/components/activity/ActivityListCard.module.css'
+import { ActivityListCard } from '@/components/activity/ActivityListCard'
 
 interface PlatformContest {
   id: number
@@ -52,7 +52,7 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
       />
       <AsyncRegion state={resource.state} onRetry={resource.retry} emptyText="尚未创建平台比赛" skeletonRows={5}>
         {(contests, refreshing) => (
-          <div className={styles.list} aria-busy={refreshing || undefined}>
+          <div className={activityStyles.list} aria-busy={refreshing || undefined}>
             {contests.map(contest => {
               const status = statusPresentation[contest.status as keyof typeof statusPresentation] || statusPresentation.upcoming
               const ratingLabel = contest.ratingConfig?.scope === 'BOTH'
@@ -61,18 +61,19 @@ export function PlatformContestListPage({ basePath }: { basePath: '/admin' | '/p
                   ? '全局 Rating'
                   : '不计 Rating'
               return (
-                <Link key={contest.id} className={styles.item} href={`${basePath}/contests/${contest.id}`}>
-                  <span className={styles.itemMain}>
-                    <span className={styles.itemTitle}>{contest.title}</span>
-                    <span className={styles.itemMeta}>
-                      <span><CalendarClock size={14} />{displayTime(contest.startTime)} 至 {displayTime(contest.endTime)}</span>
-                      <span><ListChecks size={14} />{contest.problemCount} 题</span>
-                      <span><UsersRound size={14} />{contest.participantCount} 人</span>
-                      <span>{contest.format.toUpperCase()} · {ratingLabel}</span>
-                    </span>
-                  </span>
-                  <span className={styles.itemEnd}><StatusBadge variant={status.variant}>{status.label}</StatusBadge><ArrowRight size={17} /></span>
-                </Link>
+                <ActivityListCard
+                  key={contest.id}
+                  href={basePath + '/contests/' + contest.id}
+                  ariaLabel={'打开比赛：' + contest.title}
+                  title={contest.title}
+                  kindLabel={contest.format.toUpperCase()}
+                  status={<StatusBadge variant={status.variant}>{status.label}</StatusBadge>}
+                  meta={[
+                    <><CalendarClock size={15} />{displayTime(contest.startTime)} 至 {displayTime(contest.endTime)}</>,
+                    <>{ratingLabel}</>,
+                  ]}
+                  stats={[{ value: contest.problemCount, label: '题目' }, { value: contest.participantCount, label: '参与人数' }]}
+                />
               )
             })}
           </div>

@@ -96,7 +96,7 @@ export function MetricRankingWorkspace({ scope, metric }: MetricRankingWorkspace
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
-  }, [grade, includeGraduated, metric, page, pageSize, query, pathname, ratingTrack, scope])
+  }, [grade, includeGraduated, isContribution, metric, page, pageSize, query, pathname, ratingTrack, scope])
 
   useEffect(() => {
     const controller = new AbortController()

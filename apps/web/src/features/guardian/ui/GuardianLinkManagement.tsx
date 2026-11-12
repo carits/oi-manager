@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { GuardianManagerLink } from '@oi-manager/contracts'
 import { decideGuardianLink, listOrganizationGuardianLinks } from '../api/guardianApi'
 import { Button } from '@/components/ui/Button'
@@ -15,7 +15,7 @@ export function GuardianLinkManagement({ organizationId }: { organizationId: str
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<number | null>(null)
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
       const result = await listOrganizationGuardianLinks(organizationId)
@@ -24,8 +24,8 @@ export function GuardianLinkManagement({ organizationId }: { organizationId: str
       setError(publicErrorMessage(error, '监护关系加载失败'))
     }
     setLoading(false)
-  }
-  useEffect(() => { void load() }, [organizationId])
+  }, [organizationId])
+  useEffect(() => { void load() }, [load])
   const decide = async (item: GuardianManagerLink, status: 'active' | 'revoked') => {
     setBusy(item.id)
     const result = await decideGuardianLink(item.id, { status, expectedUpdatedAt: item.updatedAt, reason: status === 'revoked' ? '组织负责人撤销' : undefined })

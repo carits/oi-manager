@@ -8,6 +8,7 @@ export const SubmissionCaseResultSchema = z.object({
   time: z.number().nullable().optional(),
   memory: z.number().nullable().optional(),
   score: z.number().nullable().optional(),
+  source: z.string().nullable().optional(),
   message: z.string().nullable().optional(),
 })
 

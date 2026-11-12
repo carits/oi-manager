@@ -1,8 +1,6 @@
 import { isAssignmentRequirementSatisfied } from '@oi-manager/contracts'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
-import { AssignmentBatchCorrectionBodySchema, AssignmentConsolidationBodySchema } from '@oi-manager/contracts'
 import crypto from 'node:crypto'
-import yaml from 'js-yaml'
 import { Prisma, type AssignmentStatus } from '@prisma/client'
 import { prisma } from '../../prisma'
 import {
@@ -22,7 +20,7 @@ import {
   ASSIGNMENT_STATUSES,
   COMPLETION_POLICIES,
   PROBLEM_CATEGORIES,
-  assignmentCreateInput,
+  assignmentPracticeCreateInput,
   boundedInteger,
   boundedText,
   clientRevision,
@@ -40,7 +38,7 @@ export { getAssignmentProgress } from './assignment-progress.service'
 
 type ValidationIssue = { path: string; code: string; message: string; problemId?: number; problemIndex?: number }
 
-const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'])
+const ASSIGNMENT_PROBLEM_EDITABLE_STATUSES = new Set<AssignmentStatus>(['SCHEDULED', 'OPEN', 'OVERDUE', 'CLOSED', 'REVIEWING', 'RELEASED'])
 
 type AssignmentStatementSnapshot = {
   id: string
@@ -99,7 +97,7 @@ function serializeAssignment(item: AssignmentShape, recipients: 'all' | 'none' |
     Recipients: visibleRecipients.map(({ Membership: _membership, ...recipient }) => ({
       ...recipient, User: assignmentRecipientIdentity({ ...recipient, Membership: _membership }, item.organizationId),
     })),
-    editable: item.status === 'DRAFT',
+    editable: item.status !== 'CANCELLED',
     problemsEditable,
     problemCount: item._count?.Problems ?? item.Problems.length,
     recipientCount: item._count?.Recipients ?? item.Recipients.filter(recipient => recipient.status !== 'REMOVED').length,
@@ -124,10 +122,7 @@ async function loadPersonalAssignmentProgress(userId: number, assignmentIds: num
       where: { recipientId: { in: recipients.map(item => item.id) } },
       select: { recipientId: true, assignmentProblemId: true, learningStatus: true },
     }),
-    prisma.assignmentCorrection.findMany({
-      where: { assignmentId: { in: assignmentIds }, recipientId: { in: recipients.map(item => item.id) }, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] }, OR: [{ dueAt: null }, { dueAt: { gte: new Date() } }] },
-      select: { assignmentId: true, recipientId: true },
-    }),
+    Promise.resolve([] as Array<{ assignmentId: number; recipientId: number }>),
   ])
   const requiredByAssignment = new Map<number, Set<number>>()
   for (const problem of requiredProblems) {
@@ -193,6 +188,23 @@ async function loadAssignment(id: number) {
   return prisma.assignment.findUnique({ where: { id }, include: ASSIGNMENT_INCLUDE })
 }
 
+async function ensureAssignmentProblemSnapshots(assignmentId: number) {
+  const rows = await prisma.assignmentProblem.findMany({
+    where: { assignmentId, removedAt: null },
+    select: {
+      id: true, settings: true,
+      Problem: { select: { title: true, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } } },
+    },
+  })
+  for (const row of rows) {
+    const current = readAssignmentProblemSnapshot(row.settings, row.Problem.title)
+    if (current.statementsSnapshot.length) continue
+    const statements = row.Problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))
+    if (!statements.length) continue
+    await prisma.assignmentProblem.update({ where: { id: row.id }, data: { settings: assignmentProblemSnapshotSettings(row.settings, row.Problem.title, statements) } })
+  }
+}
+
 export async function assertAssignmentOrganizationContext(id: number, organizationId: number) {
   const assignment = await prisma.assignment.findUnique({ where: { id }, select: { organizationId: true } })
   if (!assignment || assignment.organizationId !== organizationId) {
@@ -216,7 +228,7 @@ async function assertAccess(userId: number, id: number) {
     include: {
       ...ASSIGNMENT_INCLUDE,
       Recipients: { ...ASSIGNMENT_INCLUDE.Recipients,
-        ...(manager ? permission.status === 'DRAFT' ? {} : { take: 40 } : { where: { userId, status: { not: 'REMOVED' } } }),
+        ...(manager ? { take: 40 } : { where: { userId, status: { not: 'REMOVED' } } }),
         orderBy: [{ assignedAt: 'asc' }, { id: 'asc' }],
       },
       _count: { select: { Recipients: { where: { status: { not: 'REMOVED' } } } } },
@@ -257,92 +269,76 @@ async function recomputeRecipientCompletion(tx: Prisma.TransactionClient, assign
   }
 }
 
-async function evaluateAutomaticCorrections(
-  tx: Prisma.TransactionClient,
-  assignmentId: number,
-  trigger: 'DUE' | 'CLOSE' | 'REVIEW',
-  actorUserId: number | null,
-) {
-  const assignment = await tx.assignment.findUnique({
-    where: { id: assignmentId }, include: { Problems: { where: { removedAt: null } } },
+const PRACTICE_OPEN_ENDED = new Date('9999-12-31T23:59:59.999Z')
+
+async function createPracticeAssignment(userId: number, body: any) {
+  const parsed = assignmentPracticeCreateInput(body)
+  const recipientMembershipIds: number[] = parsed.recipientMembershipIds as number[]
+  const normalizedProblems: any[] = parsed.normalizedProblems as any[]
+  const organizationId = Number(body?.organizationId || 0)
+  if (!Number.isSafeInteger(organizationId) || organizationId <= 0) throw new AssignmentError(422, 'ASSIGNMENT_SCOPE_REQUIRED', '必须选择学校')
+  const membership = await assertCreatePermission(userId, organizationId, parsed.teamId)
+  if (parsed.requestKey) {
+    const existing = await prisma.assignment.findUnique({ where: { requestKey: parsed.requestKey }, include: ASSIGNMENT_INCLUDE })
+    if (existing) return serializeAssignment(existing)
+  }
+  if (!recipientMembershipIds.length || !normalizedProblems.length) {
+    throw new AssignmentError(422, 'ASSIGNMENT_PUBLISH_INCOMPLETE', '发布前必须选择学生和至少一道题')
+  }
+  const memberships = recipientMembershipIds.length
+    ? await prisma.organizationMembership.findMany({ where: { id: { in: recipientMembershipIds }, organizationId, status: 'active', memberRole: 'student' }, select: { id: true, userId: true } })
+    : []
+  if (memberships.length !== recipientMembershipIds.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '名单包含不属于当前学校的有效学生')
+  const problemIds = normalizedProblems.map((item: any) => item.problemId)
+  const account = await globalAccount(userId)
+  const sources = await prisma.problem.findMany({
+    where: { id: { in: problemIds }, status: { not: 'archived' } },
+    include: { TestSetSlots: { where: { slot: 'STABLE' } }, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } },
   })
-  if (!assignment) return 0
-  let createdCount = 0
-  let cursor: number | undefined
-  for (;;) {
-    const recipients = await tx.assignmentRecipient.findMany({
-      where: { assignmentId, status: { notIn: ['REMOVED', 'EXEMPT'] }, ...(cursor ? { id: { gt: cursor } } : {}) },
-      orderBy: { id: 'asc' }, take: 50,
-      include: { Progress: true, Overrides: { where: { revokedAt: null }, orderBy: { createdAt: 'desc' }, take: 1 } },
+  const sourceById = new Map(sources.map(item => [item.id, item]))
+  const normalized: any[] = []
+  for (const [index, row] of normalizedProblems.entries()) {
+    const problem = sourceById.get(row.problemId)
+    if (!problem || (account?.role !== 'super_admin' && problem.ownerId !== userId && !(problem.libraryScope === 'platform' && problem.status === 'published') && !(problem.libraryScope === 'school' && problem.organizationId === organizationId && problem.status === 'published'))) {
+      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_UNAVAILABLE', `第 ${index + 1} 道题不可用`)
+    }
+    const stable = problem.TestSetSlots[0]
+    if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
+    const readiness = await getLocalJudgeReadiness(problem.id, stable.fencingToken)
+    if (!readiness.ready) throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `第 ${index + 1} 道题暂不可用于发布`)
+    const judgeMaxScore = judgeMaxScoreFromSnapshot(stable.judgeConfig, stable.mode)
+    const statements = problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))
+    normalized.push({
+      assignmentId: 0, problemId: problem.id, alias: row.alias, orderIndex: index, category: row.required ? 'REQUIRED' as const : 'OPTIONAL' as const,
+      required: row.required, maxScore: judgeMaxScore, judgeMaxScore, targetScore: row.goalType === 'AC' ? judgeMaxScore : Math.min(row.targetScore, judgeMaxScore), weight: 100,
+      completionPolicy: row.goalType === 'AC' ? (stable.mode === 'acm' ? 'AC' as const : 'TARGET_SCORE' as const) : 'TARGET_SCORE' as const,
+      judgeConfigSnapshot: stable.judgeConfig, judgeConfigHash: stable.judgeConfigHash, stableFencingToken: stable.fencingToken, stableGraphHash: stable.graphHash, stableManifestHash: stable.datasetManifestHash,
+      settings: assignmentProblemSnapshotSettings(null, problem.title, statements),
     })
-    if (!recipients.length) break
-    const candidates: Prisma.AssignmentCorrectionCreateManyInput[] = []
-    for (const recipient of recipients) {
-      const policy = recipient.Overrides[0]?.correctionPolicy ?? assignment.correctionPolicy
-      if (policy === 'NONE' || policy === 'TEACHER_ASSIGNED') continue
-      const progressByProblem = new Map(recipient.Progress.map(item => [item.assignmentProblemId, item]))
-      for (const problem of assignment.Problems) {
-        const progress = progressByProblem.get(problem.id)
-        const result = String(progress?.bestVerdict || '').toLowerCase()
-        const accepted = result === 'accepted' || result === 'ac'
-        const incomplete = !progress || !['COMPLETED', 'EXEMPT'].includes(progress.learningStatus)
-        const needsCorrection = policy === 'BELOW_TARGET'
-          ? (progress?.finalScore ?? progress?.bestScore ?? 0) < problem.targetScore
-          : policy === 'NON_AC' ? !accepted : incomplete
-        if (!needsCorrection) continue
-        candidates.push({
-          assignmentId, assignmentProblemId: problem.id, recipientId: recipient.id,
-          assignedBy: 'system', source: 'policy', policyCode: policy,
-          policyEvaluationKey: `assignment-correction:v1:${assignment.id}:${recipient.id}:${problem.id}:${policy}`,
-          policyEvaluatedAt: new Date(), reason: `由作业订正策略 ${policy} 自动创建`,
-          requiredScore: problem.targetScore, dueAt: assignment.correctionDueAt,
-        })
-      }
-    }
-    // 持有既有作业事务锁；每批读取幂等键、创建任务并同步进度，避免逐格往返。
-    for (let offset = 0; offset < candidates.length; offset += 200) {
-      const batch = candidates.slice(offset, offset + 200)
-      const existing = await tx.assignmentCorrection.findMany({
-        where: { policyEvaluationKey: { in: batch.map(item => item.policyEvaluationKey!) } },
-        select: { policyEvaluationKey: true },
-      })
-      const keys = new Set(existing.map(item => item.policyEvaluationKey))
-      const missing = batch.filter(item => !keys.has(item.policyEvaluationKey!))
-      if (!missing.length) continue
-      const created = await tx.assignmentCorrection.createMany({ data: missing })
-      const cells = missing.map(item => ({ recipientId: item.recipientId, assignmentProblemId: item.assignmentProblemId }))
-      await tx.assignmentProblemProgress.createMany({
-        data: cells.map(cell => ({ ...cell, assignmentId, correctionStatus: 'NEEDS_CORRECTION' as const })),
-        skipDuplicates: true,
-      })
-      await tx.assignmentProblemProgress.updateMany({
-        where: { assignmentId, OR: cells }, data: { correctionStatus: 'NEEDS_CORRECTION' },
-      })
-      createdCount += created.count
-    }
-    cursor = recipients[recipients.length - 1].id
   }
-  if (createdCount > 0) {
-    await appendEvent(tx, assignmentId, 'assignment.corrections_evaluated', actorUserId, { trigger, createdCount })
-  }
-  return createdCount
+  const now = new Date()
+  const deadline = parsed.deadlineAt
+  const assignment = await prisma.$transaction(async tx => {
+    const status = 'OPEN' as const
+    const created = await tx.assignment.create({ data: {
+      organizationId, teamId: parsed.teamId, title: parsed.title, description: parsed.description, learningObjectives: null,
+      workflowVersion: 'PRACTICE_V1', deadlineAt: deadline, requestKey: parsed.requestKey,
+      status, rosterMode: 'SNAPSHOT', gradingPolicy: 'BEST', gradingVersion: 3, baseScoreMax: 100,
+      optionalScoringPolicy: 'NONE', optionalBestCount: null, optionalBonusMax: 0, challengeScoringPolicy: 'NONE', challengeBonusMax: 0,
+      latePolicy: 'ALLOW_NO_PENALTY', correctionPolicy: 'NONE', solutionReleasePolicy: 'NEVER', latePenaltyPercent: null,
+      publishAt: now, openAt: now, dueAt: deadline || PRACTICE_OPEN_ENDED, closeAt: PRACTICE_OPEN_ENDED, correctionDueAt: null,
+      createdByMembershipId: membership.id, statusRevision: 0, eventSeq: 1, publishedAt: now,
+    } })
+    if (normalized.length) await tx.assignmentProblem.createMany({ data: normalized.map(row => ({ ...row, assignmentId: created.id })) })
+    if (memberships.length) await tx.assignmentRecipient.createMany({ data: memberships.map(item => ({ assignmentId: created.id, userId: item.userId, membershipId: item.id, source: 'explicit', dueAtEffective: deadline || PRACTICE_OPEN_ENDED, closeAtEffective: PRACTICE_OPEN_ENDED })) })
+    await tx.assignmentEvent.create({ data: { assignmentId: created.id, seq: 1, type: 'assignment.published', actorUserId: String(userId), payload: { workflowVersion: 'PRACTICE_V1', requestKey: parsed.requestKey, recipientCount: memberships.length, problemCount: normalized.length } } })
+    return tx.assignment.findUniqueOrThrow({ where: { id: created.id }, include: ASSIGNMENT_INCLUDE })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  return serializeAssignment(assignment)
 }
 
 export async function createAssignment(userId: number, body: any) {
-  const organizationId = Number(body?.organizationId || 0)
-  if (!Number.isSafeInteger(organizationId) || organizationId <= 0) throw new AssignmentError(422, 'ASSIGNMENT_SCOPE_REQUIRED', '必须选择学校')
-  const teamId = body?.teamId ? Number(body.teamId) : null
-  const membership = await assertCreatePermission(userId, organizationId, teamId)
-  const data = assignmentCreateInput(body)
-  const assignment = await prisma.$transaction(async tx => {
-    const created = await tx.assignment.create({
-      data: { ...data as any, organizationId, teamId, createdByMembershipId: membership.id, eventSeq: 1 },
-      include: ASSIGNMENT_INCLUDE,
-    })
-    await tx.assignmentEvent.create({ data: { assignmentId: created.id, seq: 1, type: 'assignment.created', actorUserId: String(userId), payload: { organizationId, teamId } } })
-    return created
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-  return serializeAssignment(assignment)
+  return createPracticeAssignment(userId, body)
 }
 
 export async function listAssignments(userId: number, query: any) {
@@ -354,7 +350,7 @@ export async function listAssignments(userId: number, query: any) {
   if (rawStatus && !ASSIGNMENT_STATUSES.has(rawStatus)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STATUS', '作业状态筛选不受支持')
   const status = rawStatus as AssignmentStatus | undefined
   const statusGroup = query?.statusGroup ? String(query.statusGroup).toLowerCase() : undefined
-  if (statusGroup && !['active', 'upcoming', 'draft', 'finished', 'all'].includes(statusGroup)) {
+  if (statusGroup && !['active', 'upcoming', 'finished', 'all'].includes(statusGroup)) {
     throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STATUS_GROUP', '作业状态分组不受支持')
   }
   if (status && statusGroup && statusGroup !== 'all') {
@@ -385,7 +381,7 @@ export async function listAssignments(userId: number, query: any) {
         { teamId: { in: managedTeamIds } },
         {
           Recipients: { some: { userId, status: { not: 'REMOVED' } } },
-          status: { notIn: ['DRAFT', 'CANCELLED'] },
+          status: { not: 'CANCELLED' },
           OR: [{ publishAt: null }, { publishAt: { lte: now } }],
         },
       ],
@@ -395,8 +391,6 @@ export async function listAssignments(userId: number, query: any) {
     ? ['OPEN', 'OVERDUE']
     : statusGroup === 'upcoming'
       ? ['SCHEDULED']
-      : statusGroup === 'draft'
-      ? ['DRAFT']
       : statusGroup === 'finished'
         ? ['CLOSED', 'REVIEWING', 'RELEASED', 'CANCELLED']
         : undefined
@@ -424,29 +418,78 @@ export async function listAssignments(userId: number, query: any) {
 }
 
 export async function getAssignment(userId: number, assignmentId: number) {
-  const assignment = await assertAccess(userId, assignmentId)
+  let assignment = await assertAccess(userId, assignmentId)
+  if (assignment.Problems.some(problem => readAssignmentProblemSnapshot(problem.settings, problem.Problem.title).statementsSnapshot.length === 0)) {
+    await ensureAssignmentProblemSnapshots(assignmentId)
+    assignment = await assertAccess(userId, assignmentId)
+  }
   return serializeAssignment(assignment, await canManageAssignment(userId, assignment) ? 'all' : userId)
 }
 
 export async function getAssignmentWorkspace(userId: number, assignmentId: number) {
-  const assignment = await assertAccess(userId, assignmentId)
+  let assignment = await assertAccess(userId, assignmentId)
+  if (assignment.Problems.some(problem => readAssignmentProblemSnapshot(problem.settings, problem.Problem.title).statementsSnapshot.length === 0)) {
+    await ensureAssignmentProblemSnapshots(assignmentId)
+    assignment = await assertAccess(userId, assignmentId)
+  }
   const manager = await canManageAssignment(userId, assignment)
   const recipient = manager ? null : assignment.Recipients.find(item => item.userId === userId && item.status !== 'REMOVED')
   const recipientIds = manager ? assignment.Recipients.map(item => item.id) : recipient ? [recipient.id] : []
-  const [progress, corrections, feedback, gradeSnapshots, adjustments] = await Promise.all([
+  const [progress, feedback] = await Promise.all([
     prisma.assignmentProblemProgress.findMany({ where: { assignmentId, recipientId: { in: recipientIds } }, orderBy: { updatedAt: 'desc' } }),
-    prisma.assignmentCorrection.findMany({ where: { assignmentId, recipientId: { in: recipientIds } }, orderBy: { createdAt: 'desc' } }),
     prisma.assignmentFeedback.findMany({ where: { assignmentId, recipientId: { in: recipientIds }, ...(manager ? {} : { visibility: 'recipient' }) }, orderBy: { createdAt: 'desc' } }),
-    prisma.assignmentGradeSnapshot.findMany({ where: { assignmentId, recipientId: { in: recipientIds } }, orderBy: [{ createdAt: 'desc' }, { revision: 'desc' }] }),
-    manager
-      ? prisma.assignmentScoreAdjustment.findMany({ where: { assignmentId, recipientId: { in: recipientIds } }, orderBy: { createdAt: 'asc' } })
-      : Promise.resolve([]),
   ])
+  const corrections: never[] = []
+  const gradeSnapshots: never[] = []
+  const adjustments: never[] = []
+  const normalizedProgress = progress.map(item => ({ ...item, correctionStatus: 'NONE' as const, manualCompletedAt: null, manualCompletedByUserId: null, manualCompletionReason: null }))
   const managerProgress = manager
-    ? summarizeAssignmentProgress(assignment, progress, adjustments)
+    ? summarizeAssignmentProgress(assignment, normalizedProgress, adjustments)
     : null
-  return { canManage: manager, assignment: serializeAssignment(assignment, manager ? 'all' : userId), progress, managerProgress, corrections, feedback, gradeSnapshots,
-    ...(manager && assignment.status !== 'DRAFT' ? { recipientPagination: { page: 1, pageSize: 40, total: assignment._count.Recipients, totalPages: Math.ceil(assignment._count.Recipients / 40) } } : {}),
+  return { canManage: manager, assignment: serializeAssignment(assignment, manager ? 'all' : userId), progress: normalizedProgress, managerProgress, corrections, feedback, gradeSnapshots,
+    ...(manager ? { recipientPagination: { page: 1, pageSize: 40, total: assignment._count.Recipients, totalPages: Math.ceil(assignment._count.Recipients / 40) } } : {}),
+  }
+}
+
+export async function getAssignmentSolutions(userId: number, assignmentId: number) {
+  const assignment = await assertAccess(userId, assignmentId)
+  const manager = await canManageAssignment(userId, assignment)
+  const now = new Date()
+  const visible = manager
+  if (!visible || assignment.solutionReleasePolicy === 'NEVER') return { visible: false, solutions: [] }
+
+  const rows = await prisma.assignmentProblem.findMany({
+    where: { assignmentId, removedAt: null },
+    orderBy: { orderIndex: 'asc' },
+    include: {
+      Problem: {
+        select: {
+          id: true, title: true, solutionType: true, solutionMarkdown: true, solutionPdfUrl: true,
+          ProblemStatement: { where: { type: 'solution', isVisible: true }, orderBy: { createdAt: 'asc' }, take: 1,
+            select: { id: true, format: true, content: true, fileUrl: true } },
+        },
+      },
+    },
+  })
+  return {
+    visible: true,
+    solutions: rows.flatMap(row => {
+      const problem = row.Problem
+      const statement = problem.ProblemStatement[0]
+      const content = problem.solutionMarkdown || statement?.content || null
+      const fileUrl = problem.solutionPdfUrl || statement?.fileUrl || null
+      if (!content && !fileUrl) return []
+      const format = problem.solutionType === 'pdf' || statement?.format === 'pdf' ? 'pdf' : 'markdown'
+      return [{
+        id: row.id,
+        problem: { id: row.id, orderIndex: row.orderIndex, title: problem.title },
+        label: problem.title,
+        format,
+        content,
+        fileUrl,
+        sourceLabel: '题目题解',
+      }]
+    }),
   }
 }
 
@@ -496,37 +539,29 @@ export async function getAssignmentSolutions(userId: number, assignmentId: numbe
 }
 
 export async function updateAssignment(userId: number, assignmentId: number, body: any) {
+  return updateAssignmentEditor(userId, assignmentId, { expectedRevision: body?.expectedRevision, basic: body, schedule: body })
+}
+
+/** 单一新版作业编辑边界：基础信息、截止时间、题目和名单一次保存。 */
+export async function updateAssignmentEditor(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (assignment.status !== 'DRAFT') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业发布后不能修改基本配置')
+  if (assignment.status === 'CANCELLED') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '已取消的作业不能修改配置')
   const expectedRevision = clientRevision(body)
-  const merged = assignmentCreateInput({
-    title: body?.title ?? assignment.title,
-    description: body?.description === undefined ? assignment.description : body.description,
-    learningObjectives: body?.learningObjectives === undefined ? assignment.learningObjectives : body.learningObjectives,
-    rosterMode: body?.rosterMode ?? assignment.rosterMode,
-    gradingPolicy: body?.gradingPolicy ?? assignment.gradingPolicy,
-    latePolicy: body?.latePolicy ?? assignment.latePolicy,
-    correctionPolicy: body?.correctionPolicy ?? assignment.correctionPolicy,
-    solutionReleasePolicy: body?.solutionReleasePolicy ?? assignment.solutionReleasePolicy,
-    latePenaltyPercent: body?.latePenaltyPercent ?? assignment.latePenaltyPercent,
-    baseScoreMax: body?.baseScoreMax ?? assignment.baseScoreMax,
-    optionalScoringPolicy: body?.optionalScoringPolicy ?? assignment.optionalScoringPolicy,
-    optionalBestCount: body?.optionalBestCount ?? assignment.optionalBestCount,
-    optionalBonusMax: body?.optionalBonusMax ?? assignment.optionalBonusMax,
-    challengeScoringPolicy: body?.challengeScoringPolicy ?? assignment.challengeScoringPolicy,
-    challengeBonusMax: body?.challengeBonusMax ?? assignment.challengeBonusMax,
-    publishAt: body?.publishAt === undefined ? assignment.publishAt : body.publishAt,
-    openAt: body?.openAt ?? assignment.openAt,
-    dueAt: body?.dueAt ?? assignment.dueAt,
-    closeAt: body?.closeAt ?? assignment.closeAt,
-    correctionDueAt: body?.correctionDueAt === undefined ? assignment.correctionDueAt : body.correctionDueAt,
-  })
+  const title = boundedText(body?.basic?.title ?? assignment.title, 200, '作业名称', 1)
+  const description = body?.basic?.description === undefined ? assignment.description : (body.basic.description ? boundedText(body.basic.description, 10_000, '作业说明') : null)
+  const deadlineAt = optionalDate(body?.schedule?.deadlineAt === undefined ? assignment.deadlineAt : body.schedule.deadlineAt, '截止时间')
   await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
-    const updated = await tx.assignment.updateMany({ where: { id: assignmentId, status: 'DRAFT', statusRevision: expectedRevision }, data: { ...merged as any, statusRevision: { increment: 1 } } })
-    if (updated.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
-    await appendEvent(tx, assignmentId, 'assignment.updated', userId)
+    const claimed = await tx.assignment.updateMany({ where: { id: assignmentId, status: { not: 'CANCELLED' }, statusRevision: expectedRevision }, data: { title, description, learningObjectives: null, deadlineAt, dueAt: deadlineAt || PRACTICE_OPEN_ENDED, closeAt: PRACTICE_OPEN_ENDED, statusRevision: { increment: 1 } } })
+    if (claimed.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
+    await tx.assignmentRecipient.updateMany({ where: { assignmentId, status: { not: 'REMOVED' } }, data: { dueAtEffective: deadlineAt || PRACTICE_OPEN_ENDED, closeAtEffective: PRACTICE_OPEN_ENDED } })
+    await appendEvent(tx, assignmentId, 'assignment.updated', userId, { workflowVersion: 'PRACTICE_V1', deadlineAt })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+  let revision = ((await loadAssignment(assignmentId))!).statusRevision
+  if (Array.isArray(body?.problems)) {
+    await replaceAssignmentProblems(userId, assignmentId, { expectedRevision: revision, problems: body.problems })
+    revision = ((await loadAssignment(assignmentId))!).statusRevision
+  }
+  if (body?.roster && Array.isArray(body.roster.userIds)) await replaceAssignmentRoster(userId, assignmentId, { expectedRevision: revision, userIds: body.roster.userIds })
   return serializeAssignment((await loadAssignment(assignmentId))!)
 }
 
@@ -535,10 +570,10 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
   if (!ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业结束后不能修改题目')
   const expectedRevision = clientRevision(body)
   const rows = body?.problems
-  const problemIds = validateProblemRows(rows).map(value => Number(value)).filter(Number.isSafeInteger)
+  const problemIds = (Array.isArray(rows) && rows.length === 0) ? [] : validateProblemRows(rows).map(value => Number(value)).filter(Number.isSafeInteger)
   const problems = await prisma.problem.findMany({
     where: { id: { in: problemIds }, status: { not: 'archived' } },
-    include: { TestSetSlots: { where: { slot: 'STABLE' } } },
+    include: { TestSetSlots: { where: { slot: 'STABLE' } }, ProblemStatement: { where: { type: 'statement', isVisible: true }, orderBy: [{ language: 'asc' }, { createdAt: 'asc' }], select: { id: true, format: true, language: true, content: true, fileUrl: true } } },
   })
   const problemMap = new Map(problems.map(problem => [problem.id, problem]))
   for (const problem of problems) {
@@ -575,7 +610,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
       stableFencingToken: stable.fencingToken,
       stableGraphHash: stable.graphHash,
       stableManifestHash: stable.datasetManifestHash,
-      settings: row.settings === undefined ? undefined : JSON.parse(JSON.stringify(row.settings)),
+      settings: assignmentProblemSnapshotSettings(null, problem.title, problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))),
     }
   })
   await prisma.$transaction(async tx => {
@@ -585,7 +620,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
     const existing = await tx.assignmentProblem.findMany({ where: { assignmentId, removedAt: null }, select: { id: true, problemId: true, category: true, required: true, maxScore: true, targetScore: true, weight: true, completionPolicy: true } })
     const existingByProblem = new Map(existing.map(item => [item.problemId, item.id]))
-    if (current.status !== 'DRAFT' && current.status !== 'SCHEDULED') {
+    if (current.status !== 'SCHEDULED') {
       for (const row of normalized) {
         const id = row.id && existing.some(item => item.id === row.id) ? row.id : existingByProblem.get(row.problemId)
         const previous = id ? existing.find(item => item.id === id) : undefined
@@ -613,7 +648,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
         const created = await tx.assignmentProblem.create({ data: {
           ...data,
           assignmentId,
-          ...(current.status === 'DRAFT' ? {} : { settings: assignmentProblemSnapshotSettings(null, source.title, source.ProblemStatement) }),
+          settings: assignmentProblemSnapshotSettings(null, source.title, source.ProblemStatement),
         } })
         kept.add(created.id)
         newProblemIds.push(created.id)
@@ -622,7 +657,7 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
     }
     const removed = existing.filter(item => !kept.has(item.id))
     if (removed.length) await tx.assignmentProblem.updateMany({ where: { assignmentId, id: { in: removed.map(item => item.id) } }, data: { removedAt: new Date() } })
-    if (current.status !== 'DRAFT') {
+    {
       const recipients = await tx.assignmentRecipient.findMany({ where: { assignmentId, status: { notIn: ['REMOVED', 'EXEMPT'] } }, select: { id: true } })
       if (newProblemIds.length) {
       await tx.assignmentProblemProgress.createMany({ data: recipients.flatMap(recipient => newProblemIds.map(assignmentProblemId => ({ assignmentId, assignmentProblemId, recipientId: recipient.id }))), skipDuplicates: true })
@@ -637,10 +672,10 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
 
 export async function replaceAssignmentRoster(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (!['DRAFT', 'SCHEDULED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业开始后不能修改名单')
+  if (!ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '已取消的作业不能修改名单')
   const expectedRevision = clientRevision(body)
   const userIds: number[] = [...new Set<number>((Array.isArray(body?.userIds) ? body.userIds : []).map((id: unknown) => Number(id)).filter(Number.isSafeInteger))]
-  if (!userIds.length || userIds.length > 5000) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '作业名单必须包含 1～5000 名成员')
+  if (userIds.length > 5000 || !userIds.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '作业名单必须包含 1～5000 名成员')
   const memberships = await prisma.organizationMembership.findMany({ where: { organizationId: assignment.organizationId, userId: { in: userIds }, status: 'active', memberRole: 'student' }, select: { id: true, userId: true } })
   if (memberships.length !== userIds.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '名单包含不属于当前学校的有效学生')
   if (assignment.teamId) {
@@ -651,7 +686,7 @@ export async function replaceAssignmentRoster(userId: number, assignmentId: numb
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
     const current = await tx.assignment.findUnique({ where: { id: assignmentId }, select: { status: true, statusRevision: true } })
-    if (!current || !['DRAFT', 'SCHEDULED'].includes(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业开始后不能修改名单')
+    if (!current || !ASSIGNMENT_PROBLEM_EDITABLE_STATUSES.has(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '已取消的作业不能修改名单')
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
     const existing = await tx.assignmentRecipient.findMany({ where: { assignmentId }, select: { id: true, userId: true } })
     const existingByUser = new Map(existing.map(item => [item.userId, item.id]))
@@ -661,88 +696,17 @@ export async function replaceAssignmentRoster(userId: number, assignmentId: numb
       if (id) await tx.assignmentRecipient.update({ where: { id }, data })
       else await tx.assignmentRecipient.create({ data: { assignmentId, userId: targetUserId, ...data } })
     }
-    await tx.assignmentRecipient.deleteMany({ where: { assignmentId, userId: { notIn: userIds } } })
+    if (current.status === 'SCHEDULED') {
+      await tx.assignmentRecipient.deleteMany({ where: { assignmentId, userId: { notIn: userIds } } })
+    } else {
+      await tx.assignmentRecipient.updateMany({ where: { assignmentId, userId: { notIn: userIds }, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })
+    }
     await tx.assignment.update({ where: { id: assignmentId }, data: { statusRevision: { increment: 1 } } })
     await appendEvent(tx, assignmentId, 'assignment.roster_replaced', userId, { recipientCount: userIds.length })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   return serializeAssignment((await loadAssignment(assignmentId))!)
 }
 
-/**
- * The assignment editor is deliberately one server boundary. The legacy
- * endpoints remain available for old clients, but new clients cannot leave a
- * partially saved basic/problem/roster edit behind.
- */
-export async function updateAssignmentEditor(userId: number, assignmentId: number, body: any) {
-  const assignment = await assertManage(userId, assignmentId)
-  if (assignment.status === 'CANCELLED') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '已取消的作业不能编辑')
-  const expectedRevision = clientRevision(body)
-  const basic = body?.basic || {}
-  const schedule = body?.schedule || {}
-  const rules = body?.rules || {}
-  const flat = { ...basic, ...schedule, ...rules }
-  const started = !['DRAFT', 'SCHEDULED'].includes(assignment.status)
-  if (started) {
-    const lockedFields = ['publishAt', 'openAt', 'rosterMode', 'gradingPolicy', 'latePolicy', 'correctionPolicy', 'solutionReleasePolicy', 'latePenaltyPercent', 'baseScoreMax', 'optionalScoringPolicy', 'optionalBestCount', 'optionalBonusMax', 'challengeScoringPolicy', 'challengeBonusMax']
-    for (const field of lockedFields) {
-      if (flat[field] !== undefined && String(flat[field] ?? '') !== String((assignment as any)[field] ?? '')) {
-        throw new AssignmentError(409, 'ASSIGNMENT_FIELD_LOCKED', '作业已开始，评分规则和开放方式不能修改')
-      }
-    }
-    for (const field of ['dueAt', 'closeAt', 'correctionDueAt']) {
-      if (flat[field] === undefined || flat[field] === null || flat[field] === '') continue
-      const next = new Date(String(flat[field])).getTime()
-      const previous = (assignment as any)[field] ? new Date((assignment as any)[field]).getTime() : null
-      if (!Number.isFinite(next) || (previous != null && next < previous)) {
-        throw new AssignmentError(409, 'ASSIGNMENT_TIME_LOCKED', '作业已开始，截止、关闭和订正时间只能向后延长')
-      }
-    }
-    if (body?.roster !== undefined) throw new AssignmentError(409, 'ASSIGNMENT_ROSTER_LOCKED', '作业已开始，学生名单不能替换')
-  }
-  const merged = assignmentCreateInput({
-    title: flat.title ?? assignment.title,
-    description: flat.description === undefined ? assignment.description : flat.description,
-    learningObjectives: flat.learningObjectives === undefined ? assignment.learningObjectives : flat.learningObjectives,
-    rosterMode: flat.rosterMode ?? assignment.rosterMode,
-    gradingPolicy: flat.gradingPolicy ?? assignment.gradingPolicy,
-    latePolicy: flat.latePolicy ?? assignment.latePolicy,
-    correctionPolicy: flat.correctionPolicy ?? assignment.correctionPolicy,
-    solutionReleasePolicy: flat.solutionReleasePolicy ?? assignment.solutionReleasePolicy,
-    latePenaltyPercent: flat.latePenaltyPercent ?? assignment.latePenaltyPercent,
-    baseScoreMax: flat.baseScoreMax ?? assignment.baseScoreMax,
-    optionalScoringPolicy: flat.optionalScoringPolicy ?? assignment.optionalScoringPolicy,
-    optionalBestCount: flat.optionalBestCount ?? assignment.optionalBestCount,
-    optionalBonusMax: flat.optionalBonusMax ?? assignment.optionalBonusMax,
-    challengeScoringPolicy: flat.challengeScoringPolicy ?? assignment.challengeScoringPolicy,
-    challengeBonusMax: flat.challengeBonusMax ?? assignment.challengeBonusMax,
-    publishAt: flat.publishAt === undefined ? assignment.publishAt : flat.publishAt,
-    openAt: flat.openAt ?? assignment.openAt,
-    dueAt: flat.dueAt ?? assignment.dueAt,
-    closeAt: flat.closeAt ?? assignment.closeAt,
-    correctionDueAt: flat.correctionDueAt === undefined ? assignment.correctionDueAt : flat.correctionDueAt,
-  })
-  const hasBasicChanges = Object.entries(merged as Record<string, unknown>).some(([key, value]) => String(value ?? '') !== String((assignment as any)[key] ?? ''))
-  let revision = expectedRevision
-  let latest = assignment
-  if (hasBasicChanges) {
-    await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
-      const updated = await tx.assignment.updateMany({ where: { id: assignmentId, status: assignment.status, statusRevision: revision }, data: { ...merged as any, statusRevision: { increment: 1 } } })
-      if (updated.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新后重试')
-      await appendEvent(tx, assignmentId, 'assignment.editor_updated', userId, { sections: Object.keys(body || {}).filter(key => key !== 'expectedRevision') })
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-    latest = (await loadAssignment(assignmentId))!
-    revision = latest.statusRevision
-  }
-  if (Array.isArray(body?.problems)) {
-    await replaceAssignmentProblems(userId, assignmentId, { expectedRevision: revision, problems: body.problems })
-    revision = ((await loadAssignment(assignmentId))!).statusRevision
-  }
-  if (body?.roster && Array.isArray(body.roster.userIds)) {
-    await replaceAssignmentRoster(userId, assignmentId, { expectedRevision: revision, userIds: body.roster.userIds })
-  }
-  return serializeAssignment((await loadAssignment(assignmentId))!)
-}
 
 async function dynamicRecipients(tx: Prisma.TransactionClient, assignment: AssignmentShape) {
   if (assignment.teamId) {
@@ -789,98 +753,21 @@ export async function validateAssignmentStructure(userId: number, assignmentId: 
   return { assignmentId, statusRevision: assignment.statusRevision, valid: issues.length === 0, issues }
 }
 
-export async function publishAssignment(userId: number, assignmentId: number, expectedRevision: number) {
-  await requireAssignmentManagementScope(userId, assignmentId)
-  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) throw new AssignmentError(422, 'ASSIGNMENT_REVISION_REQUIRED', '必须提供有效的 expectedRevision')
-  const preflight = await loadAssignment(assignmentId)
-  if (!preflight) throw new AssignmentError(404, 'ASSIGNMENT_NOT_FOUND', '作业不存在')
-  const readinessIssues = await validateAssignmentReadiness(preflight)
-  if (readinessIssues.length) throw new AssignmentError(422, 'ASSIGNMENT_READINESS_BLOCKED', '作业发布检查未通过', { issues: readinessIssues })
-  await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
-    let assignment = await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE })
-    if (!assignment) throw new AssignmentError(404, 'ASSIGNMENT_NOT_FOUND', '作业不存在')
-    if (assignment.status !== 'DRAFT') throw new AssignmentError(409, 'ASSIGNMENT_FROZEN', '作业已经发布或取消')
-    if (assignment.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
-    if (assignment.rosterMode === 'DYNAMIC') {
-      const recipients = await dynamicRecipients(tx, assignment)
-      if (!recipients.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STRUCTURE', '动态名单当前没有可分配学生')
-      await tx.assignmentRecipient.createMany({ data: recipients.map(recipient => ({ assignmentId, userId: recipient.userId, membershipId: recipient.id, source: 'dynamic_publish', dueAtEffective: assignment!.dueAt, closeAtEffective: assignment!.closeAt })), skipDuplicates: true })
-      assignment = (await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE }))!
-    }
-    const sourceProblems = await tx.problem.findMany({
-      where: { id: { in: assignment.Problems.map(problem => problem.problemId) } },
-      select: {
-        id: true,
-        title: true,
-        ProblemStatement: {
-          where: { type: 'statement', isVisible: true },
-          orderBy: [{ language: 'asc' }, { createdAt: 'asc' }],
-          select: { id: true, format: true, language: true, content: true, fileUrl: true },
-        },
-      },
-    })
-    const sourceByProblem = new Map(sourceProblems.map(problem => [problem.id, problem]))
-    for (const assignmentProblem of assignment.Problems) {
-      const source = sourceByProblem.get(assignmentProblem.problemId)
-      if (!source) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STRUCTURE', '作业题目已不存在，无法固定题面')
-      await tx.assignmentProblem.update({
-        where: { id: assignmentProblem.id },
-        data: { settings: assignmentProblemSnapshotSettings(assignmentProblem.settings, source.title, source.ProblemStatement) },
-      })
-    }
-    assignment = (await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE }))!
-    const stableSlots = await tx.problemTestSetSlot.findMany({
-      where: { problemId: { in: assignment.Problems.map(problem => problem.problemId) }, slot: 'STABLE' },
-      select: { problemId: true, fencingToken: true, graphHash: true, datasetManifestHash: true },
-    })
-    const stableByProblem = new Map(stableSlots.map(slot => [slot.problemId, slot]))
-    for (const item of assignment.Problems) {
-      const slot = stableByProblem.get(item.problemId)
-      if (!slot || (item.stableFencingToken != null && item.stableFencingToken !== slot.fencingToken) || (item.stableGraphHash != null && item.stableGraphHash !== slot.graphHash) || (item.stableManifestHash != null && item.stableManifestHash !== slot.datasetManifestHash)) {
-        throw new AssignmentError(409, 'ASSIGNMENT_READINESS_STALE', '正式测试数据已变化，请重新检查并保存题目')
-      }
-    }
-    const issues = validateAssignmentForPublish(assignment)
-    if (issues.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_STRUCTURE', '作业发布检查未通过', { issues })
-    await tx.assignmentProblemProgress.createMany({ data: assignment.Recipients.map(recipient => assignment!.Problems.map(problem => ({ assignmentId, assignmentProblemId: problem.id, recipientId: recipient.id }))).flat(), skipDuplicates: true })
-    const now = new Date()
-    const status: AssignmentStatus = now < assignment.openAt ? 'SCHEDULED' : now < assignment.dueAt ? 'OPEN' : now < assignment.closeAt ? 'OVERDUE' : 'CLOSED'
-    const claimed = await tx.assignment.updateMany({ where: { id: assignmentId, status: 'DRAFT', statusRevision: expectedRevision }, data: { status, publishedAt: now, ...(status === 'CLOSED' ? { closedAt: now } : {}), statusRevision: { increment: 1 } } })
-    if (claimed.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已被其他管理员修改，请刷新')
-    await appendEvent(tx, assignmentId, 'assignment.published', userId, { status, problemCount: assignment.Problems.length, recipientCount: assignment.Recipients.length })
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 })
-  return serializeAssignment((await loadAssignment(assignmentId))!)
-}
-
-const MANUAL_TRANSITIONS: Record<string, { from: AssignmentStatus[]; to: AssignmentStatus }> = {
-  close: { from: ['OPEN', 'OVERDUE'], to: 'CLOSED' },
-  review: { from: ['CLOSED'], to: 'REVIEWING' },
-  release: { from: ['CLOSED', 'REVIEWING'], to: 'RELEASED' },
-  cancel: { from: ['DRAFT', 'SCHEDULED', 'OPEN', 'OVERDUE'], to: 'CANCELLED' },
+export async function publishAssignment(_userId: number, _assignmentId: number, _expectedRevision: number) {
+  throw new AssignmentError(410, 'ASSIGNMENT_DRAFT_DISABLED', '新版作业不支持草稿流程')
 }
 
 export async function transitionAssignment(userId: number, assignmentId: number, action: string, expectedRevision: number) {
   await requireAssignmentManagementScope(userId, assignmentId)
-  const transition = MANUAL_TRANSITIONS[action]
-  if (!transition) throw new AssignmentError(422, 'ASSIGNMENT_TRANSITION_INVALID', '不支持的作业状态操作')
+  if (action !== 'cancel') throw new AssignmentError(422, 'ASSIGNMENT_LEGACY_DISABLED', '新版作业不支持结束、批改或发布成绩流程')
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0) throw new AssignmentError(422, 'ASSIGNMENT_REVISION_REQUIRED', '必须提供有效的 expectedRevision')
   await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
     const current = await tx.assignment.findUnique({ where: { id: assignmentId }, select: { status: true, statusRevision: true } })
     if (!current) throw new AssignmentError(404, 'ASSIGNMENT_NOT_FOUND', '作业不存在')
     if (current.statusRevision !== expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业状态已变化，请刷新')
-    if (!transition.from.includes(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_TRANSITION_INVALID', `当前状态 ${current.status} 不能执行该操作`)
-    const now = new Date()
-    const timestamps = transition.to === 'CLOSED' ? { closedAt: now } : transition.to === 'RELEASED' ? { releasedAt: now } : transition.to === 'CANCELLED' ? { cancelledAt: now } : {}
-    await tx.assignment.update({ where: { id: assignmentId }, data: { status: transition.to, ...timestamps, statusRevision: { increment: 1 } } })
-    if (transition.to === 'CLOSED') {
-      await evaluateAutomaticCorrections(tx, assignmentId, 'CLOSE', userId)
-      await createGradeSnapshots(tx, assignmentId, 'CLOSE', String(userId))
-    }
-    if (transition.to === 'REVIEWING') await evaluateAutomaticCorrections(tx, assignmentId, 'REVIEW', userId)
-    if (transition.to === 'RELEASED') await createGradeSnapshots(tx, assignmentId, 'FINAL_RELEASE', String(userId))
-    await appendEvent(tx, assignmentId, `assignment.${action}`, userId, { from: current.status, to: transition.to })
+    if (!['OPEN', 'OVERDUE'].includes(current.status)) throw new AssignmentError(409, 'ASSIGNMENT_TRANSITION_INVALID', '当前状态不能取消')
+    await tx.assignment.update({ where: { id: assignmentId }, data: { status: 'CANCELLED', cancelledAt: new Date(), statusRevision: { increment: 1 } } })
+    await appendEvent(tx, assignmentId, 'assignment.cancel', userId, { from: current.status, to: 'CANCELLED' })
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   return serializeAssignment((await loadAssignment(assignmentId))!)
 }
@@ -893,16 +780,8 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   const problem = assignment.Problems.find(item => item.id === assignmentProblemId)
   if (!problem) throw new AssignmentError(404, 'ASSIGNMENT_PROBLEM_NOT_FOUND', '作业题目不存在')
   const now = new Date()
-  if (assignment.status === 'CANCELLED' || assignment.status === 'DRAFT' || now < assignment.openAt) throw new AssignmentError(409, 'ASSIGNMENT_NOT_OPEN', '作业尚未开放')
-  const correction = await prisma.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId: recipient.id, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] }, OR: [{ dueAt: null }, { dueAt: { gte: now } }] }, orderBy: { createdAt: 'desc' } })
-  if (recipient.status === 'COMPLETED' && !correction) throw new AssignmentError(403, 'ASSIGNMENT_RECIPIENT_REQUIRED', '作业已完成，当前没有可提交的订正任务')
-  if (correction) {
-    if (['RELEASED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '成绩已发布，订正提交已关闭')
-  } else if (['CLOSED', 'REVIEWING', 'RELEASED'].includes(assignment.status) || now > recipient.closeAtEffective) {
-    throw new AssignmentError(409, 'ASSIGNMENT_CLOSED', '作业已关闭提交')
-  }
-  const submissionPhase = correction ? 'CORRECTION' : now > recipient.dueAtEffective ? 'LATE' : 'ORIGINAL'
-  if (submissionPhase === 'LATE' && assignment.latePolicy === 'DISALLOW') throw new AssignmentError(409, 'ASSIGNMENT_LATE_SUBMISSION_DISALLOWED', '本作业不允许迟交')
+  if (assignment.status === 'CANCELLED' || now < assignment.openAt) throw new AssignmentError(409, 'ASSIGNMENT_NOT_OPEN', '作业尚未开放')
+  const submissionPhase = assignment.deadlineAt && now > assignment.deadlineAt ? 'LATE' : 'ORIGINAL'
   const language = boundedText(body?.language, 30, '语言', 1)
   let io
   try {
@@ -927,7 +806,6 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
     ...io, isGlobalVisible: true,
   }, { requestedBy: String(userId) })
   if (recipient.status === 'ASSIGNED') await prisma.assignmentRecipient.updateMany({ where: { id: recipient.id, status: 'ASSIGNED' }, data: { status: 'ACTIVE', startedAt: now } })
-  if (correction?.status === 'NEEDS_CORRECTION') await prisma.assignmentCorrection.updateMany({ where: { id: correction.id, status: 'NEEDS_CORRECTION' }, data: { status: 'CORRECTING' } })
   return created
 }
 
@@ -966,25 +844,15 @@ export async function syncAssignmentSubmission(submission: { id: number; userId:
     const submissions = rawSubmissions.map(projectSubmissionJudgeResult)
       .filter(item => !['queuing', 'judging', 'compiling'].includes(item.result))
     if (!submissions.length) return
-    const originals = submissions.filter(item => item.submissionPhase !== 'CORRECTION')
-    const corrections = submissions.filter(item => item.submissionPhase === 'CORRECTION')
+    const originals = submissions
+    const corrections: typeof submissions = []
     const scoreOf = (item: typeof submissions[number]) => normalizedScore(item, problem)
     const bestOf = (items: typeof submissions) => items.reduce<typeof submissions[number] | null>((best, item) => !best || scoreOf(item) > scoreOf(best) ? item : best, null)
-    let selectedOriginal: typeof submissions[number] | null = null
-    if (assignment.gradingPolicy === 'LATEST') selectedOriginal = originals.at(-1) || null
-    else if (assignment.gradingPolicy === 'FIRST_TARGET_MET') selectedOriginal = originals.find(item => scoreOf(item) >= problem.targetScore) || bestOf(originals)
-    else if (assignment.gradingPolicy === 'BEST_BEFORE_DUE') selectedOriginal = bestOf(originals.filter(item => item.submissionPhase === 'ORIGINAL'))
-    else selectedOriginal = bestOf(originals)
-    const activeCorrection = await tx.assignmentCorrection.findFirst({
-      where: { assignmentId: assignment.id, assignmentProblemId: problem.id, recipientId: recipient.id, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] } },
-      orderBy: { createdAt: 'desc' },
-    })
-    const correctionAttempts = activeCorrection ? corrections.filter(item => item.createdAt >= activeCorrection.createdAt) : corrections
-    const selectedCorrection = bestOf(correctionAttempts)
-    let originalScore = selectedOriginal ? scoreOf(selectedOriginal) : null
-    if (originalScore !== null && selectedOriginal?.submissionPhase === 'LATE' && assignment.latePolicy === 'ALLOW_WITH_PENALTY') originalScore = Math.floor(originalScore * (100 - (assignment.latePenaltyPercent || 0)) / 100)
-    const correctionScore = selectedCorrection ? scoreOf(selectedCorrection) : null
-    const finalScore = assignment.gradingPolicy === 'MANUAL' ? null : Math.max(originalScore ?? 0, correctionScore ?? 0)
+    const selectedOriginal = bestOf(originals)
+    const selectedCorrection = null
+    const originalScore = selectedOriginal ? scoreOf(selectedOriginal) : null
+    const correctionScore = null
+    const finalScore = originalScore
     const bestSubmission = bestOf(submissions)
     const targetMet = (finalScore ?? 0) >= problem.targetScore
     const accepted = submissions.some(item => ['accepted', 'ac'].includes(String(item.result || '').toLowerCase()))
@@ -1005,18 +873,12 @@ export async function syncAssignmentSubmission(submission: { id: number; userId:
       targetMetAt: targetMet ? submissions.find(item => scoreOf(item) >= problem.targetScore)?.createdAt || new Date() : null,
       completedAt: completed ? existingProgress?.completedAt || new Date() : null, firstSubmittedAt: submissions[0].createdAt, lastSubmittedAt: submissions.at(-1)!.createdAt,
     }
-    const correctionSatisfied = Boolean(activeCorrection && selectedCorrection && correctionScore !== null && correctionScore >= (activeCorrection.requiredScore ?? problem.targetScore))
-    const previousCorrection = await tx.assignmentCorrection.findFirst({
-      where: { assignmentId: assignment.id, assignmentProblemId: problem.id, recipientId: recipient.id, status: { in: ['CORRECTED', 'WAIVED', 'EXPIRED'] } },
-      orderBy: { updatedAt: 'desc' },
-    })
-    const correctionStatus = correctionSatisfied ? 'CORRECTED' : activeCorrection && selectedCorrection ? 'CORRECTING' : activeCorrection ? activeCorrection.status : previousCorrection?.status || 'NONE'
+    const correctionStatus = 'NONE' as const
     await tx.assignmentProblemProgress.upsert({
       where: { assignmentProblemId_recipientId: { assignmentProblemId: problem.id, recipientId: recipient.id } },
       create: { assignmentId: assignment.id, assignmentProblemId: problem.id, recipientId: recipient.id, correctionStatus, ...common },
       update: { correctionStatus, ...common },
     })
-    if (correctionSatisfied && activeCorrection) await tx.assignmentCorrection.update({ where: { id: activeCorrection.id }, data: { status: 'CORRECTED', completedAt: new Date() } })
     await recomputeRecipientCompletion(tx, assignment.id, recipient.id)
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
@@ -1039,177 +901,23 @@ export async function exportAssignmentProgressCsv(userId: number, assignmentId: 
   return '\ufeff' + rows.map(row => row.map(escape).join(',')).join('\r\n') + '\r\n'
 }
 
-export async function setManualAssignmentProblemCompletion(userId: number, assignmentId: number, progressId: string, body: any) {
-  const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) {
-    throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能人工确认完成情况')
-  }
-  const completed = body?.completed
-  if (typeof completed !== 'boolean') throw new AssignmentError(422, 'MANUAL_COMPLETION_INVALID', 'completed 必须是布尔值')
-  const expectedVersion = Number(body?.expectedVersion)
-  if (!Number.isInteger(expectedVersion) || expectedVersion < 0) throw new AssignmentError(422, 'MANUAL_COMPLETION_VERSION_REQUIRED', '必须提供有效的 expectedVersion')
-  const reason = boundedText(body?.reason, 2000, '人工完成说明', 1)
-  return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment-review:${assignmentId}`}, 0)) IS NULL AS locked`
-    const progress = await tx.assignmentProblemProgress.findFirst({
-      where: { id: progressId, assignmentId },
-      include: { AssignmentProblem: { select: { completionPolicy: true } } },
-    })
-    if (!progress) throw new AssignmentError(404, 'ASSIGNMENT_PROGRESS_NOT_FOUND', '作业进度不存在')
-    if (progress.AssignmentProblem.completionPolicy !== 'MANUAL') {
-      throw new AssignmentError(422, 'MANUAL_COMPLETION_UNSUPPORTED', '该题未使用人工完成条件')
-    }
-    if (progress.attemptCount < 1) {
-      throw new AssignmentError(409, 'MANUAL_COMPLETION_REQUIRES_SUBMISSION', '学生首次提交后才能人工确认完成')
-    }
-    const fallbackStatus = progress.targetMetAt
-      ? 'TARGET_MET' as const
-      : progress.attemptCount > 0
-        ? 'SUBMITTED' as const
-        : 'NOT_STARTED' as const
-    const updated = await tx.assignmentProblemProgress.updateMany({
-      where: { id: progress.id, manualCompletionVersion: expectedVersion },
-      data: {
-        learningStatus: completed ? 'COMPLETED' : fallbackStatus,
-        completedAt: completed ? new Date() : null,
-        manualCompletedAt: completed ? new Date() : null,
-        manualCompletedByUserId: userId,
-        manualCompletionReason: reason,
-        manualCompletionVersion: { increment: 1 },
-      },
-    })
-    if (updated.count !== 1) throw new AssignmentError(409, 'ASSIGNMENT_PROGRESS_STALE', '完成状态已被其他管理员修改，请刷新')
-    await recomputeRecipientCompletion(tx, assignmentId, progress.recipientId)
-    await appendEvent(tx, assignmentId, completed ? 'assignment.progress_manually_completed' : 'assignment.progress_manual_completion_revoked', userId, {
-      progressId: progress.id,
-      assignmentProblemId: progress.assignmentProblemId,
-      recipientId: progress.recipientId,
-      expectedVersion,
-      reason,
-    })
-    return tx.assignmentProblemProgress.findUniqueOrThrow({ where: { id: progress.id } })
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+function legacyAssignmentProcessDisabled(): never {
+  throw new AssignmentError(410, 'ASSIGNMENT_LEGACY_DISABLED', '旧版作业流程已停用，请使用新版练习作业')
 }
 
-export async function createAssignmentCorrection(userId: number, assignmentId: number, body: any) {
-  const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能布置订正')
-  const assignmentProblemId = Number(body?.assignmentProblemId)
-  const recipientId = Number(body?.recipientId)
-  const dueAt = optionalDate(body?.dueAt, '订正截止时间')
-  const reason = body?.reason ? boundedText(body.reason, 2000, '订正说明') : null
-  return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment-review:${assignmentId}`}, 0)) IS NULL AS locked`
-    const [problem, recipient] = await Promise.all([
-      tx.assignmentProblem.findFirst({ where: { id: assignmentProblemId, assignmentId } }),
-      tx.assignmentRecipient.findFirst({ where: { id: recipientId, assignmentId, status: { not: 'REMOVED' } } }),
-    ])
-    if (!problem || !recipient) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '订正对象不属于当前作业')
-    const requiredScore = boundedInteger(body?.requiredScore, 0, problem.maxScore, '订正目标分', problem.targetScore)
-    return (await assignCorrection(tx, userId, { assignmentId, assignmentProblemId, recipientId, reason, dueAt, requiredScore }, false)).correction
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+export async function setManualAssignmentProblemCompletion(_userId: number, _assignmentId: number, _progressId: string, _body: any) {
+  return legacyAssignmentProcessDisabled()
 }
-
-/** 单人和批量入口共用同一订正写入，不能覆盖已有目标分、意见和历史。 */
-async function assignCorrection(tx: Prisma.TransactionClient, userId: number, data: {
-  assignmentId: number; assignmentProblemId: number; recipientId: number; reason: string | null; dueAt: Date | null; requiredScore: number
-}, skipActive: boolean) {
-  const { assignmentId, assignmentProblemId, recipientId, requiredScore } = data
-  const active = await tx.assignmentCorrection.findFirst({ where: { assignmentId, assignmentProblemId, recipientId, status: { in: ['NEEDS_CORRECTION', 'CORRECTING'] } } })
-  if (active) {
-    if (!skipActive) throw new AssignmentError(409, 'ASSIGNMENT_CORRECTION_ACTIVE', '该学生在此题已有未完成的订正任务')
-    return { correction: active, status: 'already_exists' as const }
-  }
-  const correction = await tx.assignmentCorrection.create({ data: { ...data, assignedBy: String(userId) } })
-  await tx.assignmentProblemProgress.updateMany({ where: { assignmentProblemId, recipientId }, data: { correctionStatus: 'NEEDS_CORRECTION' } })
-  await appendEvent(tx, assignmentId, 'assignment.correction_assigned', userId, { correctionId: correction.id, assignmentProblemId, recipientId, requiredScore })
-  return { correction, status: 'created' as const }
+export async function createAssignmentCorrection(_userId: number, _assignmentId: number, _body: any) {
+  return legacyAssignmentProcessDisabled()
 }
-
-/** 利用既有追加式事件保留操作回执；相同请求重放不重复创建订正或作业。 */
-async function remediationTransaction<T extends Record<string, unknown>>(
-  userId: number, assignmentId: number, body: { requestKey: string; expectedRevision: number },
-  kind: 'corrections' | 'consolidation', apply: (tx: Prisma.TransactionClient, source: AssignmentShape) => Promise<T>,
-) {
-  await requireAssignmentManagementScope(userId, assignmentId)
-  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ userId, kind, body })).digest('hex')
-  try {
-    return await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${assignmentId}`}, 0)) IS NULL AS locked`
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment-review:${assignmentId}`}, 0)) IS NULL AS locked`
-      // 等锁期间权限可能被撤销；写入前再次调用同一资源级授权。
-      await requireAssignmentManagementScope(userId, assignmentId)
-      const previous = await tx.assignmentEvent.findFirst({ where: { assignmentId, type: 'assignment.remediation_created', payload: { path: ['requestKey'], equals: body.requestKey } } })
-      if (previous) {
-        const receipt = previous.payload as Prisma.JsonObject
-        if (receipt.requestHash !== requestHash) throw new AssignmentError(409, 'ASSIGNMENT_REQUEST_CONFLICT', '本次操作已处理，请刷新后重新选择')
-        return receipt.result as T
-      }
-      const source = await tx.assignment.findUnique({ where: { id: assignmentId }, include: ASSIGNMENT_INCLUDE })
-      if (!source || source.statusRevision !== body.expectedRevision) throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业已变化，请刷新后重新选择学生')
-      if (['DRAFT', 'CANCELLED'].includes(source.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能执行此操作')
-      const result = await apply(tx, source)
-      await appendEvent(tx, assignmentId, 'assignment.remediation_created', userId, { requestKey: body.requestKey, requestHash, kind, result: result as Prisma.InputJsonObject })
-      return result
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') throw new AssignmentError(409, 'ASSIGNMENT_STALE', '作业正在被其他操作修改，请刷新后重试')
-    throw error
-  }
-}
-
-async function remediationRecipients(tx: Prisma.TransactionClient, source: AssignmentShape, ids: number[]) {
-  const rows = await tx.assignmentRecipient.findMany({ where: { id: { in: ids }, assignmentId: source.id, status: { not: 'REMOVED' } } })
-  if (rows.length !== ids.length) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '所选学生不属于当前作业，请重新选择')
-  const memberships = await tx.organizationMembership.findMany({ where: { organizationId: source.organizationId, userId: { in: rows.map(row => row.userId) }, status: 'active', memberRole: 'student', User: { status: 'active' } }, select: { id: true, userId: true } })
-  const byUser = new Map(memberships.map(row => [row.userId, row.id]))
-  if (rows.some(row => byUser.get(row.userId) !== row.membershipId)) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '所选学生的组织身份已失效，请刷新名单')
-  if (source.teamId) {
-    const count = await tx.teamMember.count({ where: { teamId: source.teamId, userId: { in: rows.map(row => row.userId) }, status: 'active' } })
-    if (count !== rows.length) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ROSTER', '所选学生已不在当前团队，请刷新名单')
-  }
-  const byId = new Map(rows.map(row => [row.id, row]))
-  return ids.map(id => byId.get(id)!)
-}
-
-export async function createAssignmentBatchCorrection(userId: number, assignmentId: number, input: unknown) {
-  const body = AssignmentBatchCorrectionBodySchema.parse(input)
-  const dueAt = optionalDate(body.dueAt, '订正截止时间')
-  return remediationTransaction(userId, assignmentId, body, 'corrections', async (tx, source) => {
-    if (dueAt && dueAt <= new Date()) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_TIMELINE', '订正截止时间必须晚于当前时间')
-    const recipients = await remediationRecipients(tx, source, body.recipientIds)
-    const problem = source.Problems.find(row => row.id === body.assignmentProblemId)
-    if (!problem) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '订正题目不属于当前作业')
-    const requiredScore = boundedInteger(body.requiredScore, 0, problem.maxScore, '订正目标分')
-    const items = []
-    for (const recipient of recipients) {
-      const result = await assignCorrection(tx, userId, { assignmentId, assignmentProblemId: problem.id, recipientId: recipient.id, requiredScore, reason: body.reason, dueAt }, true)
-      items.push({ recipientId: recipient.id, status: result.status })
-    }
-    return { items }
-  })
-}
-
-export async function createAssignmentConsolidation(userId: number, assignmentId: number, input: unknown) {
-  const body = AssignmentConsolidationBodySchema.parse(input)
-  return remediationTransaction(userId, assignmentId, body, 'consolidation', async (tx, source) => {
-    const actor = await assertCreatePermission(userId, source.organizationId, source.teamId)
-    const recipients = await remediationRecipients(tx, source, body.recipientIds)
-    const data = assignmentCreateInput({ ...body, rosterMode: 'SNAPSHOT' })
-    const draft = await tx.assignment.create({ data: {
-      ...data as Prisma.AssignmentUncheckedCreateInput,
-      organizationId: source.organizationId, teamId: source.teamId, createdByMembershipId: actor.id, status: 'DRAFT', eventSeq: 1,
-    } })
-    await tx.assignmentRecipient.createMany({ data: recipients.map(row => ({ assignmentId: draft.id, userId: row.userId, membershipId: row.membershipId, source: 'explicit', dueAtEffective: draft.dueAt, closeAtEffective: draft.closeAt })) })
-    await tx.assignmentEvent.create({ data: { assignmentId: draft.id, seq: 1, type: 'assignment.created', actorUserId: String(userId), payload: { sourceAssignmentId: assignmentId, purpose: 'consolidation', recipientCount: recipients.length } } })
-    // 不复制旧题或成绩；教师在既有草稿工作台选择新题、检查并显式发布。
-    return { assignmentId: draft.id, status: 'DRAFT' as const, recipientCount: recipients.length }
-  })
+export async function createAssignmentBatchCorrection(_userId: number, _assignmentId: number, _input: unknown) {
+  return legacyAssignmentProcessDisabled()
 }
 
 export async function createAssignmentFeedback(userId: number, assignmentId: number, body: any) {
   const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能创建反馈')
+  if (assignment.status === 'CANCELLED') throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能创建反馈')
   const recipientId = Number(body?.recipientId)
   const assignmentProblemId = body?.assignmentProblemId ? Number(body.assignmentProblemId) : null
   const visibility = enumValue(body?.visibility, new Set(['RECIPIENT', 'INTERNAL']), 'RECIPIENT', '反馈可见性').toLowerCase()
@@ -1229,87 +937,29 @@ export async function createAssignmentFeedback(userId: number, assignmentId: num
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }
 
-export async function adjustAssignmentScore(userId: number, assignmentId: number, body: any) {
-  const assignment = await assertManage(userId, assignmentId)
-  if (['DRAFT', 'CANCELLED'].includes(assignment.status)) throw new AssignmentError(409, 'ASSIGNMENT_REVIEW_UNAVAILABLE', '当前作业状态不能人工调分')
-  const recipientId = Number(body?.recipientId)
-  if (!await prisma.assignmentRecipient.findFirst({ where: { id: recipientId, assignmentId, status: { not: 'REMOVED' } } })) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '调分对象不属于当前作业')
-  const assignmentProblemId = body?.assignmentProblemId ? Number(body.assignmentProblemId) : null
-  if (assignmentProblemId && !await prisma.assignmentProblem.findFirst({ where: { id: assignmentProblemId, assignmentId } })) throw new AssignmentError(422, 'ASSIGNMENT_TARGET_INVALID', '调分题目不属于当前作业')
-  const delta = boundedInteger(body?.delta, -1000, 1000, '调分值')
-  if (delta === 0) throw new AssignmentError(422, 'INVALID_ASSIGNMENT_ADJUSTMENT', '调分值不能为 0')
-  const reason = boundedText(body?.reason, 2000, '调分原因', 1)
-  return prisma.$transaction(async tx => {
-    const created = await tx.assignmentScoreAdjustment.create({ data: { assignmentId, assignmentProblemId, recipientId, delta, reason, createdBy: String(userId) } })
-    await appendEvent(tx, assignmentId, 'assignment.score_adjusted', userId, { adjustmentId: created.id, assignmentProblemId, recipientId, delta })
-    return created
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+export async function adjustAssignmentScore(_userId: number, _assignmentId: number, _body: any) {
+  return legacyAssignmentProcessDisabled()
 }
-
-export async function reverseAssignmentScoreAdjustment(userId: number, assignmentId: number, adjustmentId: number, body: any) {
-  await requireAssignmentManagementScope(userId, assignmentId)
-  const original = await prisma.assignmentScoreAdjustment.findFirst({ where: { id: adjustmentId, assignmentId } })
-  if (!original) throw new AssignmentError(404, 'ASSIGNMENT_ADJUSTMENT_NOT_FOUND', '调分记录不存在')
-  if (await prisma.assignmentScoreAdjustment.findFirst({ where: { reversedAdjustmentId: adjustmentId } })) throw new AssignmentError(409, 'ASSIGNMENT_ADJUSTMENT_ALREADY_REVERSED', '调分记录已经冲正')
-  const reason = boundedText(body?.reason, 2000, '冲正原因', 1)
-  return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment-adjustment:${adjustmentId}`}, 0)) IS NULL AS locked`
-    if (await tx.assignmentScoreAdjustment.findFirst({ where: { reversedAdjustmentId: adjustmentId } })) throw new AssignmentError(409, 'ASSIGNMENT_ADJUSTMENT_ALREADY_REVERSED', '调分记录已经冲正')
-    const created = await tx.assignmentScoreAdjustment.create({ data: { assignmentId, assignmentProblemId: original.assignmentProblemId, recipientId: original.recipientId, delta: -original.delta, reason, createdBy: String(userId), reversedAdjustmentId: original.id } })
-    await appendEvent(tx, assignmentId, 'assignment.score_adjustment_reversed', userId, { adjustmentId: original.id, reversalId: created.id })
-    return created
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
-}
-
-async function createGradeSnapshots(tx: Prisma.TransactionClient, assignmentId: number, type: 'DUE' | 'CLOSE' | 'POST_CORRECTION' | 'FINAL_RELEASE' | 'REGRADE', createdBy: string) {
-  const assignment = await tx.assignment.findUniqueOrThrow({ where: { id: assignmentId }, include: { Problems: { where: { removedAt: null } }, Recipients: { include: { Progress: true, ScoreAdjustments: true } } } })
-  for (const recipient of assignment.Recipients.filter(item => item.status !== 'REMOVED')) {
-    const grade = calculateAssignmentGrade(assignment, assignment.Problems, recipient.Progress)
-    const rawScore = grade.rawScore
-    const maxScore = grade.maxScore
-    const adjustment = recipient.ScoreAdjustments.reduce((sum, item) => sum + item.delta, 0)
-    const totalScore = Math.max(0, rawScore + adjustment)
-    const latest = await tx.assignmentGradeSnapshot.findFirst({ where: { assignmentId, recipientId: recipient.id, type }, orderBy: { revision: 'desc' }, select: { revision: true } })
-    await tx.assignmentGradeSnapshot.create({ data: {
-      assignmentId, recipientId: recipient.id, type, revision: (latest?.revision || 0) + 1,
-      totalScore, maxScore, createdBy,
-      gradeData: { gradingVersion: assignment.gradingVersion, rawScore, adjustment, components: grade.components, evidence: grade.evidence, problems: recipient.Progress.map(progress => ({ assignmentProblemId: progress.assignmentProblemId, finalScore: progress.finalScore, learningStatus: progress.learningStatus, timelinessStatus: progress.timelinessStatus, correctionStatus: progress.correctionStatus })) },
-    } })
-  }
+export async function reverseAssignmentScoreAdjustment(_userId: number, _assignmentId: number, _adjustmentId: number, _body: any) {
+  return legacyAssignmentProcessDisabled()
 }
 
 export async function processDueAssignments(now = new Date()) {
   const candidates = await prisma.assignment.findMany({
-    where: { OR: [{ status: 'SCHEDULED', openAt: { lte: now } }, { status: 'OPEN', dueAt: { lte: now } }, { status: { in: ['OPEN', 'OVERDUE'] }, closeAt: { lte: now } }] },
+    where: { status: 'OPEN', workflowVersion: 'PRACTICE_V1', deadlineAt: { not: null, lte: now } },
     select: { id: true }, take: 200,
   })
-  const result = { opened: 0, overdue: 0, closed: 0 }
+  let overdue = 0
   for (const candidate of candidates) {
     await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`assignment:${candidate.id}`}, 0)) IS NULL AS locked`
-      const current = await tx.assignment.findUnique({ where: { id: candidate.id }, select: { status: true, openAt: true, dueAt: true, closeAt: true } })
-      if (!current) return
-      let next: AssignmentStatus | null = null
-      if (['OPEN', 'OVERDUE'].includes(current.status) && current.closeAt <= now) next = 'CLOSED'
-      else if (current.status === 'OPEN' && current.dueAt <= now) next = 'OVERDUE'
-      else if (current.status === 'SCHEDULED' && current.openAt <= now) next = now >= current.closeAt ? 'CLOSED' : now >= current.dueAt ? 'OVERDUE' : 'OPEN'
-      if (!next || next === current.status) return
-      await tx.assignment.update({ where: { id: candidate.id }, data: { status: next, ...(next === 'CLOSED' ? { closedAt: now } : {}), statusRevision: { increment: 1 } } })
-      if (next === 'OVERDUE') {
-        await evaluateAutomaticCorrections(tx, candidate.id, 'DUE', null)
-        await createGradeSnapshots(tx, candidate.id, 'DUE', 'system')
-      }
-      if (next === 'CLOSED') {
-        await evaluateAutomaticCorrections(tx, candidate.id, 'CLOSE', null)
-        await createGradeSnapshots(tx, candidate.id, 'CLOSE', 'system')
-      }
-      await appendEvent(tx, candidate.id, `assignment.${next.toLowerCase()}`, null, { automatic: true, at: now.toISOString() })
-      if (next === 'OPEN') result.opened++
-      else if (next === 'OVERDUE') result.overdue++
-      else result.closed++
+      const current = await tx.assignment.findUnique({ where: { id: candidate.id }, select: { status: true, deadlineAt: true } })
+      if (!current || current.status !== 'OPEN' || !current.deadlineAt || current.deadlineAt > now) return
+      await tx.assignment.update({ where: { id: candidate.id }, data: { status: 'OVERDUE', statusRevision: { increment: 1 } } })
+      await appendEvent(tx, candidate.id, 'assignment.overdue', null, { automatic: true, at: now.toISOString() })
+      overdue++
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   }
-  return result
+  return { opened: 0, overdue, closed: 0 }
 }
 
 export function hashLegacyAssignments(rows: unknown) {

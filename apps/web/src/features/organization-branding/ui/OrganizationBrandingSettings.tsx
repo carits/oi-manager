@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Input } from '@/components/ui/FormControls'
 import type { OrganizationBranding } from '@oi-manager/contracts'
@@ -26,12 +26,12 @@ export function OrganizationBrandingSettings({ organizationId, scope = 'organiza
   const [error, setError] = useState('')
   const terms = getOrganizationTerms(branding?.organizationType)
   const [saving, setSaving] = useState(false)
-  const load = async () => {
+  const load = useCallback(async () => {
     setError('')
     try { const next = await getOrganizationBranding(organizationId, scope); setBranding(next); setSlugDraft(next.slug) }
     catch { setError('组织品牌加载失败，请重试') }
-  }
-  useEffect(() => { void load() }, [organizationId, scope])
+  }, [organizationId, scope])
+  useEffect(() => { void load() }, [load])
   useEffect(() => { setShareUrl('') }, [organizationId, scope, branding?.slug])
   const share = () => {
     if (!branding) return

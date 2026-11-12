@@ -9,7 +9,7 @@ import { ProblemPrimaryIdentity, type ProblemPrimaryIdentityValue } from './Prob
 import { readEditorBindings } from '../model/problemEditorBindings'
 import { contentBaseline, savedContentBasis } from '../model/problemContentBaseline'
 import { parseProblemManagementLocation, problemManagementHref, type ProblemManagementSection } from '../model/problemManagementRouting'
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import collisionStyles from './ProblemForm.collision.module.css'
 import unifiedStyles from './ProblemForm.unified.module.css'
 import { Button } from '@/components/ui/Button'
@@ -55,12 +55,17 @@ export function ProblemForm(props: ProblemFormProps) {
 
 function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const { user, sessionKey } = useAuth()
+  const userId = user?.userId
   const editorVersionRef = useRef('')
   const contentBasisRef = useRef<ProblemEditorDetail | null>(null)
   const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
   const contextRef = useRef('')
   const loadRequestRef = useRef(0)
   const attachmentRequestRef = useRef(0)
+  const invalidateRequests = useCallback(() => {
+    loadRequestRef.current++
+    attachmentRequestRef.current++
+  }, [])
   const manualSaveRef = useRef(false)
   const fingerprintRef = useRef('')
   const [primaryIdentity, setPrimaryIdentity] = useState<ProblemPrimaryIdentityValue>({ platform: '', problemId: '' })
@@ -102,15 +107,14 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     contextRef.current = editorContext
     return () => {
       contextRef.current = ''
-      loadRequestRef.current++
-      attachmentRequestRef.current++
+      invalidateRequests()
     }
-  }, [editorContext])
+  }, [editorContext, invalidateRequests])
 
   // Materialize a private draft before uploading assets. Share only the request
   // for this exact authenticated editor, not a process-wide anonymous draft.
   useEffect(() => {
-    if (mode !== 'create' || !user) return
+    if (mode !== 'create' || !userId) return
     let cancelled = false
     const context = editorContext
     const draftRequestId = searchParams.get('draftRequestId')
@@ -145,7 +149,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
     void bootstrap()
     return () => { cancelled = true }
-  }, [mode, pathPrefix, router, editorContext, user?.userId, searchParams])
+  }, [mode, pathPrefix, router, editorContext, userId, searchParams])
 
   const location = parseProblemManagementLocation(searchParams, pathPrefix)
   useEffect(() => {
@@ -335,6 +339,15 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   }
 
   const handleChange = (field: string, value: string | boolean) => setForm(prev => ({ ...prev, [field]: value }))
+  // Keep callbacks passed to the judge settings panel stable. The panel loads
+  // its initial configuration in an effect; recreating these callbacks on
+  // every parent render would restart that request after every loaded field.
+  const handleTimeLimitChange = useCallback((value: string) => {
+    setForm(prev => ({ ...prev, timeLimit: value }))
+  }, [])
+  const handleMemoryLimitChange = useCallback((value: string) => {
+    setForm(prev => ({ ...prev, memoryLimit: value }))
+  }, [])
   const addStatement = (format: 'markdown' | 'pdf', language: 'zh' | 'en' | null) => {
     setStatements(prev => prev.some(s => s.format === format && s.language === language) ? prev : [
       ...prev, { format, language, content: null, fileUrl: null, isVisible: true },
@@ -606,7 +619,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <JudgeSettingsTab ref={judgeSettingsRef} problemId={problemId || ''} timeLimit={form.timeLimit} memoryLimit={form.memoryLimit}
                 managementSection={activeTab === 'content' ? 'judge' : activeTab} active={activeTab !== 'content'} focus={location.focus}
                 onApplied={() => void reconcileAppliedVersion()}
-                onTimeLimitChange={value => handleChange('timeLimit', value)} onMemoryLimitChange={value => handleChange('memoryLimit', value)} />
+                onTimeLimitChange={handleTimeLimitChange} onMemoryLimitChange={handleMemoryLimitChange} />
             </div>}
           </div>
         </div>

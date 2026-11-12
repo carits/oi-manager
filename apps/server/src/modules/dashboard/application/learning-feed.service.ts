@@ -19,7 +19,7 @@ export async function getMyLearningTasks(userId: number, organizationId?: number
   }
   const visibleAssignment: Prisma.AssignmentWhereInput = {
     organizationId: { in: organizationIds },
-    status: { notIn: ['DRAFT', 'CANCELLED'] },
+    status: { not: 'CANCELLED' },
     OR: [{ publishAt: null }, { publishAt: { lte: now } }],
   }
   const [recipients, corrections, participants] = await Promise.all([
@@ -39,8 +39,8 @@ export async function getMyLearningTasks(userId: number, organizationId?: number
         Recipient: recipientWhere,
         // A released/closed assignment can still have an active correction.
         // Keep it reachable until the correction is completed or expires;
-        // only drafts and cancelled assignments are ineligible for follow-up.
-        Assignment: { ...visibleAssignment, status: { notIn: ['DRAFT', 'CANCELLED'] } } },
+        // only cancelled assignments are ineligible for follow-up.
+        Assignment: { ...visibleAssignment, status: { not: 'CANCELLED' } } },
       orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: LIMIT + 1,
       select: { id: true, recipientId: true, assignmentProblemId: true, dueAt: true, createdAt: true,
         Recipient: { select: { Membership: { select: { organizationId: true } } } },

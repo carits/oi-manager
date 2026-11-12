@@ -140,14 +140,17 @@ export async function listProblems(input: {
   query: Record<string, unknown>
   pagination: { page: number; pageSize: number; skip: number }
 }) {
-  const personalWorkspace = isPersonalContext(input.user)
   const library = resolveRequestedLibrary(input.user, input.query)
   requireLibraryAccess(input.user, library)
+  const platformManager = isPlatformManager(input.user.accountRole)
 
   const where: any = library === 'platform'
     ? {
         libraryScope: 'platform',
-        ...(isPlatformManager(input.user.accountRole) && !personalWorkspace ? {} : { status: 'published' }),
+        // Platform administrators always manage the full platform library.
+        // They have no organizationId by design, so using personal-context
+        // detection here would hide every draft from the management screen.
+        ...(platformManager ? {} : { status: 'published' }),
       }
     : {
         libraryScope: 'school',
@@ -200,7 +203,7 @@ export async function listProblems(input: {
     throw error
   }
   if (input.query.judgeReadiness !== undefined) {
-    if (library !== 'platform' || personalWorkspace || !isPlatformManager(input.user.accountRole)) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
+    if (library !== 'platform' || !platformManager) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
     if (!['ready', 'not_ready', 'pending'].includes(String(input.query.judgeReadiness))) fail(400, 'JUDGE_READINESS_FILTER_INVALID', '评测就绪筛选无效')
     const candidates = await prisma.problem.findMany({ where, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
     // 完整条件只在显式筛选时检查，限制同时读取的题目数，不把已配置当成已就绪。
@@ -437,9 +440,10 @@ export async function copyProblemIntoSchool(user: JwtPayload, problemId: string)
       sourceProblemId: source.id,
       organizationId: user.organizationId,
       skippedFileCount: result.skippedFiles.length,
+      testdataOperationId: result.testdataOperationId,
     },
   })
-  return { problem: result.created ? withoutDifficultyEvidence(result.created) : result.created, skippedFiles: result.skippedFiles }
+  return { problem: result.created ? withoutDifficultyEvidence(result.created) : result.created, skippedFiles: result.skippedFiles, testdataOperationId: result.testdataOperationId }
 }
 
 export async function listSchoolProblemCreators(user: JwtPayload) {

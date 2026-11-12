@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ContributionContracts, DataContributionWorkAcceptBodySchema, DataContributionWorkCreateBodySchema } from '@oi-manager/contracts'
 import { prisma } from '../src/prisma'
-import { dataContributionScore, dataDifficultyMultiplier, createDataContributionWork, acceptDataContributionWork } from '../src/modules/contribution/application/data-contribution-v2.service'
+import { candidateDataContributionSource, dataContributionScore, dataDifficultyMultiplier, createDataContributionWork, acceptDataContributionWork } from '../src/modules/contribution/application/data-contribution-v2.service'
 
 describe('data contribution v2 policy', () => {
   it('uses confirmed difficulty bands and a neutral multiplier for drafts or unknown levels', () => {
@@ -18,6 +18,13 @@ describe('data contribution v2 policy', () => {
     expect(dataContributionScore('BASE', d)).toBe(6)
     expect(dataContributionScore('ENHANCED', d)).toBe(12)
     expect(dataContributionScore('HACK', d)).toBe(24)
+  })
+
+  it('maps promoted candidate sources to the V2 contribution kinds', () => {
+    expect(candidateDataContributionSource('direct_data')).toBe('CANDIDATE')
+    expect(candidateDataContributionSource('generator')).toBe('GENERATOR')
+    expect(candidateDataContributionSource('hack')).toBe('HACK')
+    expect(candidateDataContributionSource('admin_import')).toBe('ADMIN_IMPORT')
   })
 
   it('requires immutable input/output digests and an explicit source', () => {

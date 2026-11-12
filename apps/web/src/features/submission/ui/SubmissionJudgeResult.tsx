@@ -49,8 +49,42 @@ export function SubmissionJudgeResult({
   const detailId = useId()
   if (hidden) return null
   const rows = buildJudgeResultRows(judgeMode, cases, subtasks)
-  const failedIndex = firstFailedCaseIndex(cases)
-  const testCaseCount = rows.filter(row => row.kind === 'case').length
+  const officialCases = (cases || []).filter(item => item.source !== 'sample')
+  const failedIndex = firstFailedCaseIndex(officialCases)
+  const caseRows = rows.filter((row): row is Extract<typeof row, { kind: 'case' }> => row.kind === 'case')
+  const sampleRows = caseRows.filter(row => row.testCase.source === 'sample')
+  const formalRows = caseRows.filter(row => row.testCase.source !== 'sample')
+  const testCaseCount = caseRows.length
+  const renderCaseSection = (title: string, sectionRows: typeof caseRows, sample: boolean) => sectionRows.length > 0 && (
+    <div className={sample ? unifiedStyles.sampleSection : unifiedStyles.formalSection}>
+      <div className={unifiedStyles.caseSectionTitle}><strong>{title}</strong><span>{sectionRows.length} 个测试点</span></div>
+      <TableRoot className={unifiedStyles.u5}>
+        <TableHead>
+          <TableRow className={unifiedStyles.u6}>
+            <TableHeaderCell className={unifiedStyles.headerCell}>测试点</TableHeaderCell>
+            <TableHeaderCell className={unifiedStyles.headerCell}>状态</TableHeaderCell>
+            {judgeMode === 'oi' && <TableHeaderCell className={unifiedStyles.headerCellRight}>得分</TableHeaderCell>}
+            <TableHeaderCell className={unifiedStyles.headerCellRight}>用时</TableHeaderCell>
+            <TableHeaderCell className={unifiedStyles.headerCellRight}>内存</TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {sectionRows.map((row, rowIndex) => {
+            const tone = CASE_TONE[row.testCase.result] || { mark: '✕', tone: 'failed' as const }
+            return (
+              <TableRow key={'case-' + row.index + '-' + rowIndex} className={unifiedStyles.u11}>
+                <TableCell className={unifiedStyles.bodyCell}><strong>{sample ? '样例 ' + (rowIndex + 1) : '评测数据 ' + (rowIndex + 1)}</strong>{row.testCase.subtaskId != null && <small className={unifiedStyles.caseMeta}>S{row.testCase.subtaskId}</small>}</TableCell>
+                <TableCell className={unifiedStyles.bodyCell}><span className={unifiedStyles['tone_' + tone.tone]}>{tone.mark}</span><span className={unifiedStyles.u12}>{verdictLabel(row.testCase.result)}</span></TableCell>
+                {judgeMode === 'oi' && <TableCell className={unifiedStyles.bodyCellScore}>{sample ? '不计分' : (row.testCase.score ?? '-')}</TableCell>}
+                <TableCell className={unifiedStyles.bodyCellRight}>{row.testCase.time != null ? row.testCase.time + ' ms' : '-'}</TableCell>
+                <TableCell className={unifiedStyles.bodyCellRight}>{formatJudgeMemory(row.testCase.memory)}</TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </TableRoot>
+    </div>
+  )
 
   return (
     <section aria-label="评测详情" className={unifiedStyles.u1}>
@@ -76,46 +110,9 @@ export function SubmissionJudgeResult({
           </Button>
         )}
       </div>
-      {testCaseCount > 0 && expanded && <div id={detailId} className={unifiedStyles.u4}>
-        <TableRoot className={unifiedStyles.u5}>
-          <TableHead>
-            <TableRow className={unifiedStyles.u6}>
-              <TableHeaderCell className={unifiedStyles.headerCell}>#</TableHeaderCell>
-              <TableHeaderCell className={unifiedStyles.headerCell}>状态</TableHeaderCell>
-              {judgeMode === 'oi' && <TableHeaderCell className={unifiedStyles.headerCellRight}>得分</TableHeaderCell>}
-              <TableHeaderCell className={unifiedStyles.headerCellRight}>用时</TableHeaderCell>
-              <TableHeaderCell className={unifiedStyles.headerCellRight}>内存</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row, rowIndex) => {
-              if (row.kind === 'subtask') {
-                return (
-                  <TableRow key={`subtask-${row.subtask.id}-${rowIndex}`} className={unifiedStyles.u7}>
-                    <TableCell colSpan={judgeMode === 'oi' ? 5 : 4} className={unifiedStyles.u8}>
-                      子任务 {row.subtask.id}
-                      <span className={unifiedStyles.u9}>{row.subtask.cases?.length || 0} 个测试点</span>
-                      <span className={unifiedStyles.u10}>{row.subtask.score} 分</span>
-                    </TableCell>
-                  </TableRow>
-                )
-              }
-              const tone = CASE_TONE[row.testCase.result] || { mark: '✕', tone: 'failed' as const }
-              return (
-                <TableRow key={`case-${row.index}-${rowIndex}`} className={unifiedStyles.u11}>
-                  <TableCell className={unifiedStyles.bodyCell}>{row.index + 1}</TableCell>
-                  <TableCell className={unifiedStyles.bodyCell}>
-                    <span className={unifiedStyles[`tone_${tone.tone}`]}>{tone.mark}</span>
-                    <span className={unifiedStyles.u12}>{verdictLabel(row.testCase.result)}</span>
-                  </TableCell>
-                  {judgeMode === 'oi' && <TableCell className={unifiedStyles.bodyCellScore}>{row.testCase.score ?? '-'}</TableCell>}
-                  <TableCell className={unifiedStyles.bodyCellRight}>{row.testCase.time != null ? `${row.testCase.time} ms` : '-'}</TableCell>
-                  <TableCell className={unifiedStyles.bodyCellRight}>{formatJudgeMemory(row.testCase.memory)}</TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </TableRoot>
+      {testCaseCount > 0 && expanded && <div id={detailId} className={unifiedStyles.sectionStack}>
+        {renderCaseSection('样例', sampleRows, true)}
+        {renderCaseSection('评测数据', formalRows, false)}
       </div>}
     </section>
   )

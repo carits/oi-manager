@@ -6,7 +6,7 @@ export const OjFetchJobStatusSchema = z.enum([
   'fetching',
   'success',
   'failed',
-  'duplicate',
+  'waiting_user',
 ])
 
 export const OjFetchJobSchema = z.object({
@@ -55,6 +55,15 @@ export const OjFetchBatchInputSchema = z.object({
   // Cardinality and element business validation remain in the service so the
   // established domain-specific 400 response is preserved.
   problemIds: z.array(z.unknown()).min(1),
+})
+
+export const OjManualStatementInputSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  content: z.string().min(1).max(2_000_000),
+  language: z.enum(['zh', 'en']).nullable().optional(),
+  timeLimit: z.number().int().positive().optional(),
+  memoryLimit: z.number().int().positive().optional(),
+  sourceUrl: z.string().url().optional(),
 })
 
 export const OjFetchBatchResultSchema = z.object({
@@ -130,6 +139,13 @@ export const OjFetcherContracts = {
     scope: 'platform',
     body: OjFetchBatchInputSchema,
     data: OjFetchBatchResultSchema,
+  }),
+  completeManualStatement: defineApiEndpoint({
+    key: 'oj-fetcher.job.complete-manual-statement',
+    method: 'POST',
+    scope: 'platform',
+    body: OjManualStatementInputSchema,
+    data: z.object({ problemId: z.string(), status: z.literal('success') }),
   }),
   retryJob: defineApiEndpoint({
     key: 'oj-fetcher.job.retry',

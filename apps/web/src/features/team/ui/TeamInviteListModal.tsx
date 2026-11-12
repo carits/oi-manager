@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import collisionStyles from './TeamInviteListModal.collision.module.css'
 import unifiedStyles from './TeamInviteListModal.unified.module.css'
 import { CalendarDays, Trash2 } from 'lucide-react'
@@ -40,13 +40,7 @@ export function TeamInviteListModal({ isOpen, onClose, teamId }: TeamInviteListM
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelTarget, setCancelTarget] = useState<PendingInvite | null>(null)
 
-  useEffect(() => {
-    if (isOpen) {
-      void fetchInviteList()
-    }
-  }, [isOpen])
-
-  const fetchInviteList = async () => {
+  const fetchInviteList = useCallback(async () => {
     try {
       setLoading(true)
       setPendingInvites(await listPendingTeamInvites(teamId))
@@ -56,7 +50,11 @@ export function TeamInviteListModal({ isOpen, onClose, teamId }: TeamInviteListM
     } finally {
       setLoading(false)
     }
-  }
+  }, [teamId])
+
+  useEffect(() => {
+    if (isOpen) void fetchInviteList()
+  }, [isOpen, fetchInviteList])
 
   const handleCancelInvite = (invite: PendingInvite) => {
     setCancelTarget(invite)
