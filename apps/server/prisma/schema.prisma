@@ -5126,20 +5126,6 @@ model AssignmentMaterial {
   @@index([assignmentId, withdrawnAt, uploadedAt])
 }
 
-model AssignmentMaterial {
-  id          Int          @id @default(autoincrement())
-  assignmentId Int
-  fileId      Int          @unique
-  description String?      @db.Text
-  uploadedBy  Int
-  uploadedAt  DateTime     @default(now())
-  withdrawnAt DateTime?
-  requestKey  String       @unique
-  Assignment  Assignment   @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  File        File         @relation(fields: [fileId], references: [id], onDelete: Restrict)
-
-  @@index([assignmentId, withdrawnAt, uploadedAt])
-}
 
 model AssignmentProblem {
   id                  Int                         @id @default(autoincrement())
