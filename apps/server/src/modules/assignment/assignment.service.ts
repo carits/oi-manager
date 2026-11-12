@@ -451,47 +451,6 @@ export async function getAssignmentWorkspace(userId: number, assignmentId: numbe
   }
 }
 
-export async function getAssignmentSolutions(userId: number, assignmentId: number) {
-  const assignment = await assertAccess(userId, assignmentId)
-  const manager = await canManageAssignment(userId, assignment)
-  const now = new Date()
-  const visible = manager
-  if (!visible || assignment.solutionReleasePolicy === 'NEVER') return { visible: false, solutions: [] }
-
-  const rows = await prisma.assignmentProblem.findMany({
-    where: { assignmentId, removedAt: null },
-    orderBy: { orderIndex: 'asc' },
-    include: {
-      Problem: {
-        select: {
-          id: true, title: true, solutionType: true, solutionMarkdown: true, solutionPdfUrl: true,
-          ProblemStatement: { where: { type: 'solution', isVisible: true }, orderBy: { createdAt: 'asc' }, take: 1,
-            select: { id: true, format: true, content: true, fileUrl: true } },
-        },
-      },
-    },
-  })
-  return {
-    visible: true,
-    solutions: rows.flatMap(row => {
-      const problem = row.Problem
-      const statement = problem.ProblemStatement[0]
-      const content = problem.solutionMarkdown || statement?.content || null
-      const fileUrl = problem.solutionPdfUrl || statement?.fileUrl || null
-      if (!content && !fileUrl) return []
-      const format = problem.solutionType === 'pdf' || statement?.format === 'pdf' ? 'pdf' : 'markdown'
-      return [{
-        id: row.id,
-        problem: { id: row.id, orderIndex: row.orderIndex, title: problem.title },
-        label: problem.title,
-        format,
-        content,
-        fileUrl,
-        sourceLabel: '题目题解',
-      }]
-    }),
-  }
-}
 
 export async function getAssignmentSolutions(userId: number, assignmentId: number) {
   const assignment = await assertAccess(userId, assignmentId)
