@@ -8,6 +8,12 @@ export const TrainingStageFormatSchema = z.enum(['OI', 'IOI', 'ACM'])
 export const TrainingContainerStateSchema = z.enum(['IDLE', 'RUNNING', 'PAUSED'])
 export const TrainingStageLifecycleSchema = z.enum(['PENDING', 'RUNNING', 'PAUSED', 'ENDED'])
 export const TrainingTargetTypeSchema = z.enum(['ALL', 'GROUP', 'USER'])
+export const TrainingSolutionReleasePolicySchema = z.enum(['NEVER', 'AFTER_STAGE', 'ALWAYS'])
+export const TrainingStageVisibilitySchema = z.object({
+  problemIdVisible: z.boolean().nullable().optional(),
+  solutionReleasePolicy: TrainingSolutionReleasePolicySchema.nullable().optional(),
+  includeAdminInRanking: z.boolean().nullable().optional(),
+})
 
 export const TrainingUserSummarySchema = z.object({
   id: z.string(),
@@ -38,6 +44,7 @@ export const TrainingStageGroupInputSchema = z.object({
 export const TrainingStageInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
   durationSeconds: z.number().int().min(60).max(7 * 24 * 3600),
+  visibility: TrainingStageVisibilitySchema.optional(),
   groups: z.array(TrainingStageGroupInputSchema).min(1).max(50),
 })
 
@@ -83,6 +90,9 @@ export const TrainingSessionCreateInputSchema = z.object({
   description: z.string().trim().max(5000).nullable().optional(),
   organizationId: z.string().optional(),
   teamId: z.string().optional(),
+  problemIdVisible: z.boolean().optional().default(true),
+  solutionReleasePolicy: TrainingSolutionReleasePolicySchema.optional().default('ALWAYS'),
+  includeAdminInRanking: z.boolean().optional().default(false),
   stage: TrainingSessionStageInputSchema,
   startImmediately: z.boolean().default(false),
   idempotencyKey: z.string().min(8).max(100),
@@ -213,6 +223,9 @@ export const TrainingRoundSchema = z.object({
   name: z.string(),
   orderIndex: z.number().int().nonnegative(),
   lifecycle: TrainingStageLifecycleSchema,
+  problemIdVisible: z.boolean().nullable().optional(),
+  solutionReleasePolicy: TrainingSolutionReleasePolicySchema.nullable().optional(),
+  includeAdminInRanking: z.boolean().nullable().optional(),
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
   activeElapsedSeconds: z.number().int().nonnegative(),
   startedAt: NullableDate,
@@ -227,6 +240,9 @@ export const TrainingSessionSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().nullable().optional(),
+  problemIdVisible: z.boolean().optional(),
+  solutionReleasePolicy: TrainingSolutionReleasePolicySchema.optional(),
+  includeAdminInRanking: z.boolean().optional(),
   state: TrainingContainerStateSchema,
   statusRevision: z.number().int().nonnegative(),
   currentRoundId: z.string().nullable().optional(),
@@ -328,6 +344,13 @@ export const TrainingStageMutationSchema = z.object({
 
 export const TrainingExpectedRevisionSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
+})
+
+export const TrainingVisibilityUpdateSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+  problemIdVisible: z.boolean(),
+  solutionReleasePolicy: TrainingSolutionReleasePolicySchema,
+  includeAdminInRanking: z.boolean(),
 })
 
 export const TrainingStageCommandInputSchema = z.object({
@@ -605,6 +628,7 @@ export const TrainingContracts = {
   getWorkspace: defineApiEndpoint({ key: 'training.workspace', method: 'GET', scope: 'organization', data: TrainingWorkspaceSchema }),
   createStage: defineApiEndpoint({ key: 'training.stage.create', method: 'POST', scope: 'organization', body: TrainingStageMutationSchema, data: TrainingWorkspaceSchema }),
   updateStage: defineApiEndpoint({ key: 'training.stage.update', method: 'PUT', scope: 'organization', body: TrainingStageMutationSchema, data: TrainingWorkspaceSchema }),
+  updateVisibility: defineApiEndpoint({ key: 'training.visibility.update', method: 'PATCH', scope: 'organization', body: TrainingVisibilityUpdateSchema, data: TrainingWorkspaceSchema }),
   deleteStage: defineApiEndpoint({ key: 'training.stage.delete', method: 'DELETE', scope: 'organization', body: TrainingExpectedRevisionSchema, data: TrainingWorkspaceSchema }),
   stageCommand: defineApiEndpoint({ key: 'training.stage.command', method: 'POST', scope: 'organization', body: TrainingStageCommandInputSchema, data: TrainingWorkspaceSchema }),
   focusCommand: defineApiEndpoint({ key: 'training.focus.command', method: 'POST', scope: 'organization', body: TrainingFocusCommandInputSchema, data: TrainingWorkspaceSchema }),

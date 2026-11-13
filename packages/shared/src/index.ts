@@ -1,6 +1,7 @@
 import type { AccountRole, OrganizationMembershipRole, WorkspaceContext } from '@oi-manager/contracts'
 
 export * from './oj-platforms'
+export * from './problem-search'
 
 export type { AccountRole, OrganizationMembershipRole, WorkspaceContext }
 

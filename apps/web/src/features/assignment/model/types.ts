@@ -24,6 +24,7 @@ export interface AssignmentProblem {
   completionPolicy: 'AC' | 'TARGET_SCORE' | 'ATTEMPT' | 'MANUAL'
   titleSnapshot: string
   statementsSnapshot: AssignmentStatementSnapshot[]
+  sourceVisible?: boolean
   Problem: { id: number | string; platform: string; problemId: string; title: string; difficulty?: string | null; allowedLanguages?: string | null }
 }
 
@@ -69,7 +70,9 @@ export interface Assignment {
   challengeBonusMax: number
   latePolicy: string
   correctionPolicy: string
-  solutionReleasePolicy: string
+  solutionReleasePolicy: 'NEVER' | 'AFTER_DUE' | 'AFTER_CLOSE' | 'AFTER_RELEASE' | 'ALWAYS'
+  problemIdVisible: boolean
+  includeAdminInRanking: boolean
   latePenaltyPercent?: number | null
   publishAt?: string | null
   openAt: string

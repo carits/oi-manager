@@ -59,7 +59,7 @@ export function AssignmentProblemWorkspace({
       if (problem) onSelect(problem)
     }}
     title={selected ? assignmentProblemTitle(selected) : '题目'}
-    source={selected ? { label: '来源', value: `${ojPlatformDisplayName(selected.Problem.platform)} ${selected.Problem.problemId}` } : undefined}
+    source={selected && selected.sourceVisible !== false && selected.Problem.platform && selected.Problem.problemId ? { label: '来源', value: `${ojPlatformDisplayName(selected.Problem.platform)} ${selected.Problem.problemId}` } : undefined}
     metadata={selected ? [
       { label: '作业满分', value: selected.maxScore },
       { label: '达标分', value: selected.targetScore },

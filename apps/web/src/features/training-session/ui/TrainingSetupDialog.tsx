@@ -5,7 +5,7 @@ import { Play, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { UserAvatar } from '@/components/user/UserAvatar'
 import { Button } from '@/components/ui/Button'
-import { Input, Textarea } from '@/components/ui/FormControls'
+import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { ConfirmDialog, FormDialog } from '@/components/ui/Dialogs'
 import { useToast } from '@/components/ui/Toast'
 import { createClientUUID } from '@/lib/uuid'
@@ -19,6 +19,7 @@ import {
   getTrainingGroupValidation,
   type CreateTrainingGroup,
   type TrainingProblemCatalog,
+  type TrainingStageVisibility,
 } from '../model/trainingSetupState'
 import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
 import styles from './TrainingEngine.module.css'
@@ -49,6 +50,10 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
   const [description, setDescription] = useState('')
   const [stageName, setStageName] = useState('第 1 阶段')
   const [durationMinutes, setDurationMinutes] = useState(60)
+  const [problemIdVisible, setProblemIdVisible] = useState(true)
+  const [solutionReleasePolicy, setSolutionReleasePolicy] = useState<'NEVER' | 'AFTER_STAGE' | 'ALWAYS'>('ALWAYS')
+  const [includeAdminInRanking, setIncludeAdminInRanking] = useState(false)
+  const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>({ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
   const [groups, setGroups] = useState<CreateTrainingGroup[]>(createInitialGroups)
   const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
   const [blockedByGroup, setBlockedByGroup] = useState<Record<string, boolean>>({})
@@ -65,9 +70,9 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
 
   const groupValidation = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, 'draft'), [blockedByGroup, groups])
   const groupError = groupValidation.message
-  const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog), [catalog, durationMinutes, groups, stageName])
+  const stagePayload = useMemo(() => buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility), [catalog, durationMinutes, groups, stageName, stageVisibility])
   const summary = useMemo(() => summarizeTrainingStage(groups), [groups])
-  const currentFingerprint = trainingStageDraftFingerprint(stageName, durationMinutes, groups)
+  const currentFingerprint = trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility)
   const dirty = Boolean(title || description || scopeTeamId !== (fixedTeamId || '') || currentFingerprint !== baselineRef.current || Object.values(blockedByGroup).some(Boolean))
 
   useEffect(() => {
@@ -86,9 +91,9 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       const nextGroups = initialTrainingGroups(response.data.items)
       groupsRef.current = nextGroups
       setGroups(nextGroups)
-      baselineRef.current = trainingStageDraftFingerprint(stageName, durationMinutes, nextGroups)
+      baselineRef.current = trainingStageDraftFingerprint(stageName, durationMinutes, nextGroups, stageVisibility)
     })
-  }, [durationMinutes, fixedTeamId, isOpen, stageName, toast])
+  }, [durationMinutes, fixedTeamId, isOpen, stageName, stageVisibility, toast])
 
   const reset = () => {
     const nextGroups = createInitialGroups()
@@ -101,13 +106,17 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
     setDescription('')
     setStageName('第 1 阶段')
     setDurationMinutes(60)
+    setProblemIdVisible(true)
+    setSolutionReleasePolicy('ALWAYS')
+    setIncludeAdminInRanking(false)
+    setStageVisibility({ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
     groupsRef.current = nextGroups
     setGroups(nextGroups)
     setCatalog({})
     setBlockedByGroup({})
     setSubmitting(undefined)
     setAttempted(false)
-    baselineRef.current = trainingStageDraftFingerprint('第 1 阶段', 60, nextGroups)
+    baselineRef.current = trainingStageDraftFingerprint('第 1 阶段', 60, nextGroups, { problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
     idempotencyKeyRef.current = createClientUUID()
   }
 
@@ -169,6 +178,9 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       title: title.trim(),
       description: description.trim() || null,
       ...(organizationId ? { organizationId } : { teamId: scopeTeamId }),
+      problemIdVisible,
+      solutionReleasePolicy,
+      includeAdminInRanking,
       stage: stagePayload,
       startImmediately: action === 'start',
       idempotencyKey: idempotencyKeyRef.current,
@@ -206,6 +218,11 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         <div className={styles.stack}>
           <label className={styles.field}>训练名称<Input autoFocus value={title} maxLength={200} placeholder="例如：图论专项训练" onChange={event => setTitle(event.target.value)} /></label>
           <label className={styles.field}>训练说明（可选）<Textarea rows={2} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} /></label>
+          <div className={styles.compactGrid}>
+            <label className={styles.field}>题目来源显示<Select value={problemIdVisible ? 'always' : 'after'} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
+            <label className={styles.field}>题解显示<Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value as 'NEVER' | 'AFTER_STAGE' | 'ALWAYS')}><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>
+            <label className={styles.field}>管理员排名<Select value={includeAdminInRanking ? 'include' : 'exclude'} onChange={event => setIncludeAdminInRanking(event.target.value === 'include')}><option value="exclude">不包含管理员</option><option value="include">包含管理员</option></Select></label>
+          </div>
         </div>
       </section>
 
@@ -231,6 +248,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
       <TrainingStageEditor
         stageName={stageName}
         durationMinutes={durationMinutes}
+        visibility={stageVisibility}
         groups={groups}
         catalog={catalog}
         blockedByGroup={blockedByGroup}
@@ -240,6 +258,7 @@ export function TrainingSetupDialog({ isOpen, organizationId, fixedTeamId, teams
         validationGroupKey={attempted ? groupValidation.groupKey : undefined}
         onStageNameChange={setStageName}
         onDurationChange={setDurationMinutes}
+        onVisibilityChange={setStageVisibility}
         onGroupsChange={setGroups}
         onCatalogChange={setCatalog}
         onBlockedChange={(key, blocked) => setBlockedByGroup(current => current[key] === blocked ? current : { ...current, [key]: blocked })}

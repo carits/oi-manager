@@ -1,6 +1,6 @@
 import { invalidateAutomaticProblemTags } from '../problem-tags-freshness'
 import { resolveProblemContributorAccess } from '../problem-contributor-access'
-import { normalizeOjPlatformKey } from '@oi-manager/shared'
+import { normalizeOjPlatformKey, parseProblemSearchInput } from '@oi-manager/shared'
 import { publicDifficulty, publicDifficultyDto, withoutDifficultyEvidence, difficultyFilter, assertNoDirectDifficultyMutation } from '../problem-difficulty-policy'
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
@@ -162,6 +162,7 @@ export async function listProblems(input: {
       }
 
   const { status, keyword, platform, ownerId } = input.query
+  const search = parseProblemSearchInput(typeof keyword === 'string' ? keyword : undefined)
   try {
     where.AND = [...(where.AND || []), difficultyFilter(input.query)]
   } catch (error) {
@@ -171,22 +172,18 @@ export async function listProblems(input: {
     where.AND = [...(where.AND || []), { status }]
   }
   if (typeof ownerId === 'string' && library === 'school') where.ownerId = ownerId
-  if (typeof keyword === 'string' && keyword.trim()) {
-    where.AND = [
-      ...(where.AND || []),
-      {
-        OR: [
-          { problemId: { contains: keyword.trim() } },
-          { title: { contains: keyword.trim(), mode: 'insensitive' } },
-        ],
-      },
-    ]
-  }
   if (typeof platform === 'string' && platform) {
     const canonicalPlatform = normalizeOjPlatformKey(platform)
     if (!canonicalPlatform) fail(400, 'INVALID_OJ_PLATFORM', '平台名称未注册')
+    if (search?.platform && search.platform !== canonicalPlatform) {
+      // 明确的平台前缀不能绕过用户当前选择的平台范围。
+      where.AND = [...(where.AND || []), { id: { in: [] } }]
+    }
     const sourceFilter = await problemSourceFilter(prisma, { ...where }, canonicalPlatform)
     where.AND = [...(where.AND || []), sourceFilter]
+  }
+  if (search?.platform && !platform) {
+    where.AND = [...(where.AND || []), { platform: search.platform }]
   }
 
   const readinessById = new Map<number, 'ready' | 'not_ready' | 'pending'>()
@@ -214,6 +211,25 @@ export async function listProblems(input: {
       }))
     }
     where.AND = [...(where.AND || []), { id: { in: [...readinessById].filter(([, state]) => state === input.query.judgeReadiness).map(([id]) => id) } }]
+  }
+  if (search) {
+    const exactCondition = {
+      problemId: { equals: search.problemId, mode: 'insensitive' as const },
+      ...(search.platform && platform ? { platform: search.platform } : {}),
+    }
+    const exactWhere = { ...where, AND: [...(where.AND || []), exactCondition] }
+    const exactCount = await prisma.problem.count({ where: exactWhere })
+    where.AND = [
+      ...(where.AND || []),
+      exactCount > 0
+        ? exactCondition
+        : {
+            OR: [
+              { problemId: { contains: search.problemId, mode: 'insensitive' as const } },
+              { title: { contains: search.problemId, mode: 'insensitive' as const } },
+            ],
+          },
+    ]
   }
   const [problems, total] = await Promise.all([
     prisma.problem.findMany({

@@ -519,6 +519,7 @@ enum AssignmentSolutionReleasePolicy {
   AFTER_DUE
   AFTER_CLOSE
   AFTER_RELEASE
+  ALWAYS
 }
 
 enum AssignmentGradeSnapshotType {
@@ -4570,6 +4571,12 @@ enum TrainingEngineProgressStatus {
   COMPLETED
 }
 
+enum TrainingSolutionReleasePolicy {
+  NEVER
+  AFTER_STAGE
+  ALWAYS
+}
+
 model TrainingSession {
   Materials      TrainingSessionMaterial[]
   id             Int                           @id @default(autoincrement())
@@ -4578,6 +4585,9 @@ model TrainingSession {
   organizationId Int?
   teamId         Int?
   createdBy      String
+  problemIdVisible Boolean                       @default(true)
+  solutionReleasePolicy TrainingSolutionReleasePolicy @default(ALWAYS)
+  includeAdminInRanking Boolean                   @default(false)
   requestKey     String?                       @unique
   currentRoundId Int?                          @unique
   statusRevision Int                           @default(0)
@@ -4637,6 +4647,9 @@ model TrainingSessionRound {
   orderIndex           Int
   requestKey           String?                          @unique
   lifecycle            TrainingRoundLifecycle           @default(PENDING)
+  problemIdVisible     Boolean?
+  solutionReleasePolicy TrainingSolutionReleasePolicy?
+  includeAdminInRanking Boolean?
   timeLimitSeconds     Int?
   startedAt            DateTime?
   runningSince         DateTime?
@@ -4952,6 +4965,8 @@ model Assignment {
   latePolicy             AssignmentLatePolicy             @default(DISALLOW)
   correctionPolicy       AssignmentCorrectionPolicy       @default(NONE)
   solutionReleasePolicy  AssignmentSolutionReleasePolicy  @default(AFTER_RELEASE)
+  problemIdVisible       Boolean                          @default(true)
+  includeAdminInRanking  Boolean                          @default(false)
   latePenaltyPercent     Int?
   publishAt              DateTime?
   openAt                 DateTime

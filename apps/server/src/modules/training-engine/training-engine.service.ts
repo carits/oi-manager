@@ -1,7 +1,7 @@
 import type { Prisma, TrainingEngineTargetType, TrainingStageFormat } from '@prisma/client'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { prisma } from '../../prisma'
-import { organizationCapabilityScope, resolveOrganizationAuthorization } from '../authorization/capabilities'
+import { organizationCapabilityScope, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForOrganization } from '../authorization/capabilities'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
 import { requireStandardSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
@@ -38,7 +38,13 @@ type StageGroupInput = {
   members: StageMemberInput[]
   problems: Array<{ problemId: number; alias?: string | null }>
 }
-type StageInput = { name: string; durationSeconds: number; groups: StageGroupInput[] }
+type TrainingSolutionReleasePolicy = 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'
+type StageVisibilityInput = {
+  problemIdVisible?: boolean | null
+  solutionReleasePolicy?: TrainingSolutionReleasePolicy | null
+  includeAdminInRanking?: boolean | null
+}
+type StageInput = { name: string; durationSeconds: number; groups: StageGroupInput[]; visibility?: StageVisibilityInput }
 
 const problemSelect = {
   id: true,
@@ -61,6 +67,11 @@ function boundedInteger(value: unknown, min: number, max: number, field: string)
   const number = Number(value)
   if (!Number.isInteger(number) || number < min || number > max) throw new TrainingEngineError(422, 'INVALID_TRAINING', `${field}必须为 ${min} 到 ${max} 的整数`)
   return number
+}
+function trainingSolutionPolicy(value: unknown, fallback: TrainingSolutionReleasePolicy = 'ALWAYS'): TrainingSolutionReleasePolicy {
+  const normalized = String(value ?? fallback).toUpperCase()
+  if (!['NEVER', 'AFTER_STAGE', 'ALWAYS'].includes(normalized)) throw new TrainingEngineError(422, 'TRAINING_VISIBILITY_INVALID', '题解开放策略无效')
+  return normalized as TrainingSolutionReleasePolicy
 }
 function asJson(value: unknown): Prisma.InputJsonValue | undefined {
   return value == null ? undefined : JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
@@ -336,25 +347,68 @@ function publicTrainingProblem<T extends { Problem: { difficulty?: string | null
   return { ...item, Problem: publicDifficultyDto(item.Problem) }
 }
 
-function publicTrainingRound(stage: any) {
+function publicTrainingRound(stage: any, session?: any, manager = false) {
+  const sourceVisible = manager || !session || resolveTrainingVisibility(session, stage).problemIdVisible || stage.lifecycle === 'ENDED'
   return {
     ...stage,
-    Assignments: stage.Assignments?.map((item: any) => ({ ...item, SessionProblem: publicTrainingProblem(item.SessionProblem) })),
+    Assignments: stage.Assignments?.map((item: any) => {
+      const publicProblem = publicTrainingProblem(item.SessionProblem)
+      return {
+        ...item,
+        SessionProblem: sourceVisible
+          ? publicProblem
+          : { ...publicProblem, Problem: { ...publicProblem.Problem, platform: '', problemId: '' } },
+      }
+    }),
   }
 }
 
-function summary(session: any) {
+function summary(session: any, manager = false) {
   const currentRound = session.currentRoundId ? session.Rounds?.find((item: any) => item.id === session.currentRoundId) || null : null
   return {
     id: session.id, title: session.title, description: session.description, state: containerState(session),
     statusRevision: session.statusRevision, currentRoundId: session.currentRoundId,
-    currentRound: currentRound ? publicTrainingRound(currentRound) : null,
+    problemIdVisible: session.problemIdVisible,
+    solutionReleasePolicy: session.solutionReleasePolicy,
+    includeAdminInRanking: session.includeAdminInRanking,
+    currentRound: currentRound ? publicTrainingRound(currentRound, session, manager) : null,
     stageCount: session._count?.Rounds ?? session.Rounds?.length ?? 0,
     problemCount: session._count?.Problems ?? session.Problems?.length ?? 0,
     participantCount: session._count?.Participants ?? session.Participants?.length ?? 0,
     pendingInvitationCount: session._count?.Invitations ?? 0,
     teamId: session.teamId, teamName: session.Team?.name || null, createdAt: session.createdAt,
   }
+}
+
+function resolveTrainingVisibility(session: any, stage: any) {
+  return {
+    problemIdVisible: stage?.problemIdVisible ?? session.problemIdVisible !== false,
+    solutionReleasePolicy: stage?.solutionReleasePolicy ?? session.solutionReleasePolicy ?? 'ALWAYS',
+    includeAdminInRanking: stage?.includeAdminInRanking ?? session.includeAdminInRanking === true,
+  }
+}
+
+function canStudentViewTrainingSolutions(session: any, stage: any) {
+  const policy = resolveTrainingVisibility(session, stage).solutionReleasePolicy
+  return policy === 'ALWAYS' || (policy === 'AFTER_STAGE' && stage.lifecycle === 'ENDED')
+}
+
+async function excludedTrainingManagerIds(session: any) {
+  if (session.includeAdminInRanking) return new Set<number>()
+  const ids = new Set<number>()
+  const creatorId = Number(session.createdBy)
+  if (Number.isSafeInteger(creatorId) && creatorId > 0) ids.add(creatorId)
+  if (session.teamId) {
+    const members = await prisma.teamMember.findMany({ where: { teamId: session.teamId, status: 'active', role: { in: ['owner', 'admin'] } }, select: { userId: true } })
+    members.forEach(item => ids.add(item.userId))
+  }
+  if (session.organizationId) {
+    const managers = await resolveOrganizationAuthorizationsForOrganization(session.organizationId)
+    managers.filter(item => item.capabilities.has('contest.manage')).forEach(item => ids.add(item.userId))
+  }
+  const platformAdmins = await prisma.user.findMany({ where: { role: { in: ['super_admin', 'platform_admin'] } }, select: { id: true } })
+  platformAdmins.forEach(item => ids.add(item.id))
+  return ids
 }
 async function participantDisplayNames(session: { organizationId: number | null; Team?: { organizationId?: number | null } | null }, userIds: number[]) {
   const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true, avatar: true } })
@@ -462,7 +516,16 @@ async function materializeStage(
 ) {
   const sessionProblems = await upsertSessionProblems(tx, session.id, input.groups)
   const stage = await tx.trainingSessionRound.create({
-    data: { sessionId: session.id, name: input.name.trim(), orderIndex, requestKey, timeLimitSeconds: input.durationSeconds },
+    data: {
+      sessionId: session.id,
+      name: input.name.trim(),
+      orderIndex,
+      requestKey,
+      timeLimitSeconds: input.durationSeconds,
+      problemIdVisible: input.visibility?.problemIdVisible ?? null,
+      solutionReleasePolicy: input.visibility?.solutionReleasePolicy ?? null,
+      includeAdminInRanking: input.visibility?.includeAdminInRanking ?? null,
+    },
   })
   let confirmedCount = 0
   for (let groupIndex = 0; groupIndex < input.groups.length; groupIndex++) {
@@ -563,15 +626,18 @@ export async function listTrainingParticipantCandidates(userId: number, body: an
 }
 export async function createTrainingSession(userId: number, body: any) {
   const existing = await prisma.trainingSession.findUnique({ where: { requestKey: String(body.idempotencyKey) } })
-  if (existing) return summary(await loadSession(existing.id))
+  if (existing) return summary(await loadSession(existing.id), true)
   const scope = await assertTrainingScopeManagement(userId, body)
   const title = boundedText(body.title, 200, '训练名称', 1)
   const description = body.description ? boundedText(body.description, 5000, '训练说明') : null
+  const problemIdVisible = body.problemIdVisible !== false
+  const solutionReleasePolicy = trainingSolutionPolicy(body.solutionReleasePolicy)
+  const includeAdminInRanking = body.includeAdminInRanking === true
   const stage = body.stage as StageInput
   await validateStageInput(userId, scope, stage, Boolean(body.startImmediately))
   const createdId = await prisma.$transaction(async tx => {
     const created = await tx.trainingSession.create({
-      data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: String(userId), requestKey: String(body.idempotencyKey) },
+      data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: String(userId), requestKey: String(body.idempotencyKey), problemIdVisible, solutionReleasePolicy, includeAdminInRanking },
     })
     const firstStage = await materializeStage(tx, userId, created, stage, 0, `${body.idempotencyKey}:stage:0`, Boolean(body.startImmediately))
     await tx.trainingSession.update({ where: { id: created.id }, data: { statusRevision: { increment: 1 } } })
@@ -580,7 +646,7 @@ export async function createTrainingSession(userId: number, body: any) {
   })
   await notifyTrainingInvitees(createdId)
   await reconcileSessionParticipants(createdId)
-  return summary(await loadSession(createdId))
+  return summary(await loadSession(createdId), true)
 }
 export async function listTrainingSessions(userId: number, query: any, activeOrganizationId?: number | null) {
   const page = Math.max(1, Number(query.page || 1))
@@ -653,7 +719,7 @@ export async function listTrainingSessions(userId: number, query: any, activeOrg
     select: { id: true, sessionId: true, expiresAt: true, Session: { select: { title: true } } },
   })
   return {
-    items: items.map(summary), stateCounts, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    items: items.map(item => summary(item, scopeManager || item.createdBy === String(userId))), stateCounts, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     invitations: {
       items: invitations.map(item => ({ id: item.id, sessionId: item.sessionId, expiresAt: item.expiresAt, title: item.Session.title })),
       page: invitationPage, pageSize: invitationPageSize, total: invitationTotal, totalPages: invitationTotalPages,
@@ -745,12 +811,31 @@ export async function getTrainingWorkspace(userId: number, sessionId: number) {
     : currentMembership
       ? session.Overlays.filter(overlay => overlay.targetType === 'GROUP' && overlay.targetId === String(currentMembership.groupId))
       : []
-  const publicRounds = rounds.map(publicTrainingRound)
-  const filtered = { ...session, Problems: visibleProblems.map(publicTrainingProblem), Rounds: publicRounds, Overlays: visibleOverlays }
+  const publicRounds = rounds.map((stage: any) => publicTrainingRound(stage, session, manager))
+  const visibleSourceProblemIds = new Set(rounds.flatMap((stage: any) => {
+    const sourceVisible = manager || resolveTrainingVisibility(session, stage).problemIdVisible || stage.lifecycle === 'ENDED'
+    return sourceVisible ? stage.Assignments.map((assignment: any) => assignment.sessionProblemId) : []
+  }))
+  const filtered = {
+    ...session,
+    Problems: visibleProblems.map(problem => {
+      const publicProblem = publicTrainingProblem(problem)
+      return manager || visibleSourceProblemIds.has(problem.id)
+        ? publicProblem
+        : { ...publicProblem, Problem: { ...publicProblem.Problem, platform: '', problemId: '' } }
+    }),
+    Rounds: publicRounds,
+    Overlays: visibleOverlays,
+  }
   return {
-    session: { ...filtered, ...summary(session), currentRound: filtered.currentRoundId ? publicRounds.find((item: any) => item.id === filtered.currentRoundId) || null : null },
+    session: { ...filtered, ...summary(session, manager), currentRound: filtered.currentRoundId ? publicRounds.find((item: any) => item.id === filtered.currentRoundId) || null : null },
     manager, participant: participant ? { ...participant, currentGroupId: currentMembership?.groupId || null } : null,
-    effectiveProblems: participant ? effectiveProblems : effectiveProblems.map(publicTrainingProblem), progress, permissions, recentSubmissions,
+    effectiveProblems: effectiveProblems.map(problem => {
+      const publicProblem = publicTrainingProblem(problem)
+      return manager || visibleSourceProblemIds.has(problem.id)
+        ? publicProblem
+        : { ...publicProblem, Problem: { ...publicProblem.Problem, platform: '', problemId: '' } }
+    }), progress, permissions, recentSubmissions,
   }
 }
 export async function getTrainingProblemContent(userId: number, sessionId: number, query: { stageId: number; groupId: number; sessionProblemId: number }) {
@@ -783,9 +868,10 @@ export async function getTrainingProblemContent(userId: number, sessionId: numbe
     if (!membership && !grant) throw new TrainingEngineError(404, 'TRAINING_PROBLEM_NOT_FOUND', '训练题目不存在')
   }
   const snapshot = readTrainingContentSnapshot(sessionProblem.statementsSnapshot)
-  const canViewSolutions = manager
+  const visibility = resolveTrainingVisibility(session, stage)
+  const canViewSolutions = manager || canStudentViewTrainingSolutions(session, stage)
   const solutions = snapshot.solutions
-    .filter(item => canViewSolutions || item.visibility === 'PUBLIC')
+    .filter(item => manager || (canViewSolutions && item.visibility === 'PUBLIC'))
     .map(({ visibility: _visibility, ...item }) => ({
       ...item,
       content: scopeTrainingMarkdown(item.content, sessionId, query),
@@ -797,7 +883,7 @@ export async function getTrainingProblemContent(userId: number, sessionId: numbe
     orderIndex: assignment.orderIndex,
     alias: assignment.alias || null,
     title: sessionProblem.titleSnapshot,
-    source: { platform: sessionProblem.Problem.platform, problemId: sessionProblem.Problem.problemId },
+    source: visibility.problemIdVisible || stage.lifecycle === 'ENDED' || manager ? { platform: sessionProblem.Problem.platform, problemId: sessionProblem.Problem.problemId } : { platform: '', problemId: '' },
     limits: {
       timeMs: sessionProblem.Problem.timeLimit ?? null,
       memoryMb: sessionProblem.Problem.memoryLimit ?? null,
@@ -845,7 +931,8 @@ export async function getTrainingGroupContent(
   const assignments = stage.Assignments
     .filter(item => item.groupId === group.id && item.active)
     .sort((left, right) => left.orderIndex - right.orderIndex)
-  const canViewSolutions = manager
+  const visibility = resolveTrainingVisibility(session, stage)
+  const canViewSolutions = manager || canStudentViewTrainingSolutions(session, stage)
   const items = assignments.flatMap(assignment => {
     const sessionProblem = session.Problems.find(item => item.id === assignment.sessionProblemId)
     if (!sessionProblem) return []
@@ -862,10 +949,10 @@ export async function getTrainingGroupContent(
       orderIndex: assignment.orderIndex,
       alias: assignment.alias || null,
       title: sessionProblem.titleSnapshot,
-      source: {
+      source: visibility.problemIdVisible || stage.lifecycle === 'ENDED' || manager ? {
         platform: sessionProblem.Problem.platform,
         problemId: sessionProblem.Problem.problemId,
-      },
+      } : { platform: '', problemId: '' },
       limits: {
         timeMs: sessionProblem.Problem.timeLimit ?? null,
         memoryMb: sessionProblem.Problem.memoryLimit ?? null,
@@ -875,7 +962,7 @@ export async function getTrainingGroupContent(
         content: scopeTrainingMarkdown(item.content, sessionId, scopedQuery),
       })),
       solutions: snapshot.solutions
-        .filter(item => canViewSolutions || item.visibility === 'PUBLIC')
+        .filter(item => manager || (canViewSolutions && item.visibility === 'PUBLIC'))
         .map(({ visibility: _visibility, ...item }) => ({
           ...item,
           content: scopeTrainingMarkdown(item.content, sessionId, scopedQuery),
@@ -926,6 +1013,28 @@ export async function createTrainingStage(userId: number, sessionId: number, bod
   await notifyTrainingInvitees(sessionId)
   return getTrainingWorkspace(userId, sessionId)
 }
+
+export async function updateTrainingVisibility(userId: number, sessionId: number, body: any) {
+  await assertManage(userId, sessionId)
+  const problemIdVisible = body.problemIdVisible !== false
+  const solutionReleasePolicy = trainingSolutionPolicy(body.solutionReleasePolicy)
+  const includeAdminInRanking = body.includeAdminInRanking === true
+  await prisma.$transaction(async tx => {
+    const locked = await lockTrainingSession(tx, sessionId, body.expectedRevision)
+    await tx.trainingSession.update({
+      where: { id: sessionId },
+      data: { problemIdVisible, solutionReleasePolicy, includeAdminInRanking, statusRevision: { increment: 1 } },
+    })
+    await appendEvent(tx, sessionId, 'VISIBILITY_UPDATED', 'ALL', null, {
+      problemIdVisible,
+      solutionReleasePolicy,
+      includeAdminInRanking,
+      previousRevision: locked.statusRevision,
+    })
+  })
+  return getTrainingWorkspace(userId, sessionId)
+}
+
 export async function updateTrainingStage(userId: number, sessionId: number, stageId: number, body: any) {
   const managed = await assertManage(userId, sessionId)
   const input = body.stage as StageInput
@@ -1016,8 +1125,19 @@ export async function updateTrainingStage(userId: number, sessionId: number, sta
     await tx.trainingSessionRound.update({
       where: { id: stageId },
       data: stage.lifecycle === 'PENDING'
-        ? { name: input.name.trim(), timeLimitSeconds: input.durationSeconds }
-        : { name: input.name.trim() },
+        ? {
+          name: input.name.trim(),
+          timeLimitSeconds: input.durationSeconds,
+          problemIdVisible: input.visibility?.problemIdVisible ?? null,
+          solutionReleasePolicy: input.visibility?.solutionReleasePolicy ?? null,
+          includeAdminInRanking: input.visibility?.includeAdminInRanking ?? null,
+        }
+        : {
+          name: input.name.trim(),
+          problemIdVisible: input.visibility?.problemIdVisible === undefined ? stage.problemIdVisible : input.visibility.problemIdVisible,
+          solutionReleasePolicy: input.visibility?.solutionReleasePolicy === undefined ? stage.solutionReleasePolicy : input.visibility.solutionReleasePolicy,
+          includeAdminInRanking: input.visibility?.includeAdminInRanking === undefined ? stage.includeAdminInRanking : input.visibility.includeAdminInRanking,
+        },
     })
     if (stage.lifecycle === 'RUNNING') await grantStageProblemAccess(tx, stageId)
     const activeFocuses = await tx.trainingSessionOverlay.findMany({
@@ -1551,7 +1671,8 @@ async function rankingRows(
   const group = requestedGroupId ? stage.Groups.find(item => item.id === requestedGroupId) : manager ? stage.Groups[0] : stage.Groups.find(item => item.id === viewerMembership?.groupId)
   if (!group) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '阶段分组不存在')
   if (!manager && group.id !== viewerMembership?.groupId) throw new TrainingEngineError(403, 'TRAINING_RANKING_GROUP_FORBIDDEN', '只能查看自己参加分组的排名')
-  const members = group.Members.filter(member => member.status === 'confirmed' && member.Participant)
+  const excludedManagerIds = await excludedTrainingManagerIds({ ...session, includeAdminInRanking: resolveTrainingVisibility(session, stage).includeAdminInRanking })
+  const members = group.Members.filter(member => member.status === 'confirmed' && member.Participant && (manager || !excludedManagerIds.has(member.Participant.userId)))
   const assignments = stage.Assignments
     .filter(item => item.groupId === group.id && item.active)
     .sort((left, right) => left.orderIndex - right.orderIndex)
@@ -1869,7 +1990,7 @@ export async function getTrainingProblemNonSubmitters(userId: number, sessionId:
 export async function getCoachDashboard(userId: number, sessionId: number) {
   const session = await assertManage(userId, sessionId)
   const stage = session.currentRoundId ? session.Rounds.find(item => item.id === session.currentRoundId) : null
-  if (!stage) return { session: summary(session), participants: [], summary: { total: 0, working: 0, completed: 0 } }
+  if (!stage) return { session: summary(session, true), participants: [], summary: { total: 0, working: 0, completed: 0 } }
 
   const activeGroups = stage.Groups.filter(group => group.status === 'active')
   const confirmedMembers = activeGroups.flatMap(group => group.Members
@@ -1921,7 +2042,7 @@ export async function getCoachDashboard(userId: number, sessionId: number) {
       } : null,
     }]
   })
-  return { session: summary(session), participants: rows, summary: { total: rows.length, working: rows.filter(item => item.completed < item.total).length, completed: rows.filter(item => item.total > 0 && item.completed === item.total).length } }
+  return { session: summary(session, true), participants: rows, summary: { total: rows.length, working: rows.filter(item => item.completed < item.total).length, completed: rows.filter(item => item.total > 0 && item.completed === item.total).length } }
 }
 export async function getTrainingReport(
   userId: number,
@@ -1946,7 +2067,7 @@ export async function getTrainingReport(
     : groups.find(group => group.stageId === groups[groups.length - 1]?.stageId)
   if ((query.stageId || query.groupId) && !selected) throw new TrainingEngineError(404, 'TRAINING_GROUP_NOT_FOUND', '报告分组不存在')
   const ranking = selected ? await rankingRows(userId, sessionId, selected.stageId, selected.groupId, query) : null
-  return { session: summary(session), rounds: session.Rounds.map(publicTrainingRound), groups, groupChanges, ranking }
+  return { session: summary(session, true), rounds: session.Rounds.map((stage: any) => publicTrainingRound(stage, session, true)), groups, groupChanges, ranking }
 }
 export async function listTrainingEvents(userId: number, sessionId: number, after: number) {
   const session = await assertAccess(userId, sessionId)

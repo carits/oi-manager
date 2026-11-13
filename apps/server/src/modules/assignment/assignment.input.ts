@@ -9,7 +9,7 @@ const ROSTER_MODES = new Set(['SNAPSHOT', 'DYNAMIC'])
 const GRADING_POLICIES = new Set(['BEST_BEFORE_DUE', 'BEST', 'LATEST', 'FIRST_TARGET_MET', 'MANUAL'])
 const LATE_POLICIES = new Set(['DISALLOW', 'ALLOW_MARK_LATE', 'ALLOW_NO_PENALTY', 'ALLOW_WITH_PENALTY'])
 const CORRECTION_POLICIES = new Set(['NONE', 'BELOW_TARGET', 'NON_AC', 'TEACHER_ASSIGNED', 'ALL_INCOMPLETE'])
-const SOLUTION_POLICIES = new Set(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE'])
+const SOLUTION_POLICIES = new Set(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE', 'ALWAYS'])
 const OPTIONAL_SCORING_POLICIES = new Set(['NONE', 'BONUS', 'BEST_N'])
 const CHALLENGE_SCORING_POLICIES = new Set(['NONE', 'EXTRA_CREDIT'])
 
@@ -116,7 +116,11 @@ export function assignmentPracticeCreateInput(body: any) {
   return {
     title: boundedText(body?.title, 200, '作业名称', 1),
     description: body?.description ? boundedText(body.description, 10_000, '作业说明') : null,
-    deadlineAt, recipientMembershipIds: [...new Set((body?.recipientMembershipIds || []).map((id: unknown) => Number(id)).filter((id: number) => Number.isSafeInteger(id) && id > 0))],
+    deadlineAt,
+    problemIdVisible: body?.problemIdVisible !== false,
+    solutionReleasePolicy: enumValue(body?.solutionReleasePolicy, SOLUTION_POLICIES, 'NEVER', '题解开放策略'),
+    includeAdminInRanking: body?.includeAdminInRanking === true,
+    recipientMembershipIds: [...new Set((body?.recipientMembershipIds || []).map((id: unknown) => Number(id)).filter((id: number) => Number.isSafeInteger(id) && id > 0))],
     normalizedProblems, requestKey: body?.requestKey ? String(body.requestKey) : null, intent: 'publish' as const, teamId: body?.teamId ? Number(body.teamId) : null,
   }
 }
