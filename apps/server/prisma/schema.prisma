@@ -5141,6 +5141,7 @@ model AssignmentMaterial {
   @@index([assignmentId, withdrawnAt, uploadedAt])
 }
 
+
 model AssignmentProblem {
   id                  Int                         @id @default(autoincrement())
   assignmentId        Int

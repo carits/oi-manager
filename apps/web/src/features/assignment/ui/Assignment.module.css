@@ -142,3 +142,5 @@
 @media (max-width: 760px) {
   .matrixToolbar > input, .matrixToolbar > select { width: 100%; }
 }
+
+@media (max-width: 600px) { .draftNotice { align-items: flex-start; flex-direction: column; } }
