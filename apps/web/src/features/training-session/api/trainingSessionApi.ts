@@ -34,6 +34,9 @@ export const createTrainingStage = (sessionId: string | number, body: unknown) =
 export const updateTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
   apiClient.mutateContract(TrainingContracts.updateStage, stagePath(sessionId, stageId), body as EndpointBody<typeof TrainingContracts.updateStage>)
 
+export const updateTrainingVisibility = (sessionId: string | number, body: EndpointBody<typeof TrainingContracts.updateVisibility>) =>
+  apiClient.mutateContract(TrainingContracts.updateVisibility, `${sessionPath(sessionId)}/visibility`, body)
+
 export const deleteTrainingStage = (sessionId: string | number, stageId: string | number, body: unknown) =>
   apiClient.mutateContract(TrainingContracts.deleteStage, stagePath(sessionId, stageId), normalizeTrainingIds(body) as EndpointBody<typeof TrainingContracts.deleteStage>)
 

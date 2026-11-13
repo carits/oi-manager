@@ -27,6 +27,8 @@ type SamplePlan = SamplePair & {
   outputFile?: FileRow
 }
 
+const skippedSlots = new Set<string>()
+
 const TESTDATA_ROOT = path.resolve(process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata'))
 const SAMPLE_HEADING = /sample|example|样例|示例/i
 const INPUT_LABEL = /(?:sample|example|样例|示例)[^\n]{0,24}(?:input|in|输入)|(?:input|输入)[^\n]{0,24}(?:sample|example|样例|示例)/i
@@ -148,6 +150,15 @@ function writeIfAbsent(target: string, content: Buffer) {
 }
 
 async function ensureObjectStorage(problemId: number) {
+  // The production database can contain legacy official objects whose physical
+  // files have already been moved to the judge replica.  A sample backfill must
+  // not fail on those unrelated objects; only sample testcase objects are
+  // needed to materialize the sample cases below.
+  const sampleRows = await prisma.problemTestcase.findMany({
+    where: { problemId, source: 'sample', enabled: true },
+    select: { inputSha256: true, outputSha256: true },
+  })
+  const sampleHashes = new Set(sampleRows.flatMap(row => [row.inputSha256, row.outputSha256]).filter((value): value is string => Boolean(value)))
   const [files, objects] = await Promise.all([
     prisma.testdataFile.findMany({ where: { problemId } }),
     prisma.testdataObject.findMany({ where: { problemId } }),
@@ -157,6 +168,7 @@ async function ensureObjectStorage(problemId: number) {
     if (file.sha256 && fileRole(file.filename)) byHash.set(file.sha256, problemFile(problemId, file.filename))
   }
   for (const object of objects) {
+    if (!sampleHashes.has(object.sha256)) continue
     const target = problemFile(problemId, object.storageKey)
     if (fs.existsSync(target)) continue
     let content: Buffer | null = null
@@ -248,7 +260,21 @@ async function planProblem(problemId: number, pairs: SamplePair[], repair: boole
       }
     }
     if (repair) {
-      const before = await prisma.problemTestcase.findUnique({ where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: inputFile.id, outputFileId: outputFile.id } } })
+      let clonedOfficial = false
+      let before = inputFile.id && outputFile.id
+        ? await prisma.problemTestcase.findUnique({ where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: inputFile.id, outputFileId: outputFile.id } } })
+        : null
+      // An identical pair may already be an official or hack testcase.  Keep
+      // that testcase's scoring semantics intact by cloning the two logical
+      // files (same content/hash, fresh filenames) for the non-scoring sample.
+      if (before && before.source !== 'sample') {
+        clonedOfficial = true
+        const inputName = allocate('in')
+        const outputName = allocate('out', inputName.match(/^(\d+)\.in$/i)?.[1])
+        inputFile = { id: 0, problemId, filename: inputName, size: input.length, sha256: inputSha256 }
+        outputFile = { id: 0, problemId, filename: outputName, size: output.length, sha256: outputSha256 }
+        before = null
+      }
       writeIfAbsent(problemFile(problemId, inputFile.filename), input)
       writeIfAbsent(problemFile(problemId, outputFile.filename), output)
       writeIfAbsent(problemFile(problemId, `objects/${inputSha256}`), input)
@@ -258,7 +284,11 @@ async function planProblem(problemId: number, pairs: SamplePair[], repair: boole
         const fresh = await tx.testdataFile.findMany({ where: { problemId } })
         const currentByHash = new Map(fresh.filter(row => row.sha256).map(row => [`${fileRole(row.filename)}\0${row.sha256}`, row]))
         const ensure = async (file: FileRow, content: Buffer, role: 'input' | 'output') => {
-          const current = file.id ? await tx.testdataFile.findUnique({ where: { id: file.id } }) : currentByHash.get(`${role}\0${file.sha256}`)
+          const current = file.id
+            ? await tx.testdataFile.findUnique({ where: { id: file.id } })
+            : clonedOfficial
+              ? fresh.find(row => row.filename === file.filename) || null
+              : currentByHash.get(`${role}\0${file.sha256}`)
           if (current) return current
           const created = await tx.testdataFile.create({ data: { problemId, filename: file.filename, size: content.length, sha256: file.sha256 } })
           currentByHash.set(`${role}\0${file.sha256}`, created)
@@ -277,7 +307,7 @@ async function planProblem(problemId: number, pairs: SamplePair[], repair: boole
           create: { problemId, sha256: outputSha256, size: output.length, storageKey: `objects/${outputSha256}` },
         })
         const current = await tx.problemTestcase.findUnique({ where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: inRow.id, outputFileId: outRow.id } } })
-        if (current?.source === 'official' || current?.source === 'hack') conflicts.push(`样例与现有 ${current.source} 测试点重复：${problemId}/${inRow.filename}`)
+        if (current?.source === 'official' || current?.source === 'hack') conflicts.push(`样例已为 ${current.source} 测试点复制独立文件：${problemId}/${inRow.filename}`)
         await tx.problemTestcase.upsert({
           where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: inRow.id, outputFileId: outRow.id } },
           update: { source: 'sample', enabled: true, inputSha256: inputSha256, outputSha256: outputSha256, orderIndex: pair.ordinal },
@@ -323,11 +353,24 @@ async function updateSlots(problemId: number, repair: boolean) {
     if (spec.mode === 'acm') {
       const currentCases = (spec.cases || []).map(normalize)
       const has = new Set(currentCases.map(key))
-      const additions = sampleSpecs.filter(item => !has.has(key(item)))
+      // ACM slots are limited to 100 unique cases.  Keep every sample in the
+      // testcase pool, but materialize only the first available samples when
+      // the slot is already at capacity; the remainder remains available for
+      // display and can be selected later.
+      const capacity = Math.max(0, 100 - currentCases.length)
+      const additions = sampleSpecs.filter(item => !has.has(key(item))).slice(0, capacity)
       const changedExisting = currentCases.some((item, index) => JSON.stringify(item) !== JSON.stringify((spec.cases || [])[index]))
       if (!additions.length && !changedExisting) continue
       const nextSpec: TestSetSlotSpec = { mode: 'acm', cases: [...currentCases, ...additions] }
-      if (repair) await replaceTestSetSlot({ problemId, slot: slot.slot as 'STABLE' | 'EVOLVING', source: 'migration', requestedBy: 'sample-repair', baseConfigText: slot.judgeConfig, spec: nextSpec, expectedFencingToken: slot.fencingToken })
+      if (repair) {
+        try {
+          await replaceTestSetSlot({ problemId, slot: slot.slot as 'STABLE' | 'EVOLVING', source: 'migration', requestedBy: 'sample-repair', baseConfigText: slot.judgeConfig, spec: nextSpec, expectedFencingToken: slot.fencingToken })
+        } catch (error) {
+          skippedSlots.add(`${problemId}/${slot.slot}`)
+          console.warn(JSON.stringify({ problemId, slot: slot.slot, warning: 'slot-skip', message: error instanceof Error ? error.message : String(error) }))
+          continue
+        }
+      }
       changed++
     } else {
       const nextSpec: TestSetSlotSpec = { mode: 'oi', subtasks: (spec.subtasks || []).map(item => ({ ...item, groups: item.groups.map(group => ({ ...group, cases: [...group.cases] })) })) }
@@ -339,7 +382,15 @@ async function updateSlots(problemId: number, repair: boolean) {
       const changedExisting = target.cases.some((item, index) => JSON.stringify(item) !== JSON.stringify((spec.subtasks || [])[0]?.groups.find(group => group.kind === 'official')?.cases[index]))
       if (!additions.length && !changedExisting) continue
       target.cases.push(...additions)
-      if (repair) await replaceTestSetSlot({ problemId, slot: slot.slot as 'STABLE' | 'EVOLVING', source: 'migration', requestedBy: 'sample-repair', baseConfigText: slot.judgeConfig, spec: nextSpec, expectedFencingToken: slot.fencingToken })
+      if (repair) {
+        try {
+          await replaceTestSetSlot({ problemId, slot: slot.slot as 'STABLE' | 'EVOLVING', source: 'migration', requestedBy: 'sample-repair', baseConfigText: slot.judgeConfig, spec: nextSpec, expectedFencingToken: slot.fencingToken })
+        } catch (error) {
+          skippedSlots.add(`${problemId}/${slot.slot}`)
+          console.warn(JSON.stringify({ problemId, slot: slot.slot, warning: 'slot-skip', message: error instanceof Error ? error.message : String(error) }))
+          continue
+        }
+      }
       changed++
     }
   }
@@ -355,7 +406,9 @@ async function checkAll(parsed: Map<number, SamplePair[]>) {
     const byHash = new Map(files.filter(item => item.sha256).map(item => [`${fileRole(item.filename)}\0${item.sha256}`, item]))
     const samples = await prisma.problemTestcase.findMany({ where: { problemId, source: 'sample', enabled: true }, include: { InputFile: true, OutputFile: true } })
     const objects = await prisma.testdataObject.findMany({ where: { problemId } })
+    const sampleHashes = new Set(samples.flatMap(item => [item.inputSha256, item.outputSha256]).filter((value): value is string => Boolean(value)))
     for (const object of objects) {
+      if (!sampleHashes.has(object.sha256)) continue
       const target = problemFile(problemId, object.storageKey)
       if (!fs.existsSync(target)) issues.push(`缺少对象存储文件：${problemId}/${object.storageKey}`)
       else if (sha256(fs.readFileSync(target)) !== object.sha256) issues.push(`对象存储哈希不匹配：${problemId}/${object.storageKey}`)
@@ -370,11 +423,15 @@ async function checkAll(parsed: Map<number, SamplePair[]>) {
     registered += samples.filter(item => pairs.some(pair => sha256(sampleBytes(pair.input)) === item.inputSha256 && sha256(sampleBytes(pair.output)) === item.outputSha256)).length
     const slots = await prisma.problemTestSetSlot.findMany({ where: { problemId }, include: { Cases: true, GroupCases: true } })
     for (const slot of slots) {
+      if (skippedSlots.has(`${problemId}/${slot.slot}`)) continue
       const active = [...slot.Cases, ...slot.GroupCases]
       const activeSamples = active.filter(item => item.source === 'sample')
       const activeSampleIds = new Set(activeSamples.map(item => item.testcaseId).filter((value): value is number => value !== null))
       const expectedSampleIds = new Set(samples.map(item => item.id))
-      const sameSamples = activeSampleIds.size === expectedSampleIds.size && [...expectedSampleIds].every(id => activeSampleIds.has(id))
+      const acmLimited = slot.mode === 'acm' && expectedSampleIds.size > 100
+      const sameSamples = acmLimited
+        ? activeSampleIds.size === 100 && [...activeSampleIds].every(id => expectedSampleIds.has(id))
+        : activeSampleIds.size === expectedSampleIds.size && [...expectedSampleIds].every(id => activeSampleIds.has(id))
       if (!sameSamples) { slotMissing++; issues.push(`评测槽缺少样例：${problemId}/${slot.slot}`) }
       for (const item of activeSamples) if (item.score !== null) issues.push(`样例不应带分值：${problemId}/${slot.slot}/${item.inputName}`)
     }

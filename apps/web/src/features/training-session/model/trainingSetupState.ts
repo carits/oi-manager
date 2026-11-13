@@ -2,6 +2,11 @@ import type { SelectedCanonicalProblem, SelectedProblemReference } from '@/featu
 
 export type TrainingJoinAction = 'DIRECT' | 'INVITE' | 'EXISTING'
 export type TrainingStageFormat = 'OI' | 'IOI' | 'ACM'
+export type TrainingStageVisibility = {
+  problemIdVisible: boolean | null
+  solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS' | null
+  includeAdminInRanking: boolean | null
+}
 
 export type TrainingSetupParticipant = {
   userId: string | number
@@ -216,10 +221,12 @@ export function buildTrainingStagePayload(
   durationMinutes: number,
   groups: CreateTrainingGroup[],
   catalog: TrainingProblemCatalog,
+  visibility?: TrainingStageVisibility,
 ) {
   return {
     name: name.trim(),
     durationSeconds: durationMinutes * 60,
+    ...(visibility ? { visibility } : {}),
     groups: groups.map(group => ({
       ...(group.id ? { id: group.id } : {}),
       clientKey: group.clientKey,
@@ -238,10 +245,12 @@ export function trainingStageDraftFingerprint(
   name: string,
   durationMinutes: number,
   groups: CreateTrainingGroup[],
+  visibility?: TrainingStageVisibility,
 ) {
   return JSON.stringify({
     name,
     durationMinutes,
+    visibility: visibility || null,
     groups: groups.map(group => ({
       id: group.id,
       clientKey: group.clientKey,

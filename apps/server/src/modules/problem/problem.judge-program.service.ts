@@ -707,10 +707,13 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     const minCreatedAtText = process.env.JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT?.trim()
     const minCreatedAt = minCreatedAtText ? new Date(minCreatedAtText) : null
     if (minCreatedAtText && Number.isNaN(minCreatedAt?.getTime())) throw new Error('JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT_INVALID')
+    // Do not claim exhausted historical jobs: the database caps attemptCount
+    // at 10, while the atomic claim below increments it.
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemJudgeProgramVerificationJob" job
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
       WHERE job.status = 'queued'
+        AND job."attemptCount" < 10
       ${requiresHome ? executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` }) : Prisma.empty}
       ${minCreatedAt ? Prisma.sql`AND job."createdAt" >= ${minCreatedAt}` : Prisma.empty}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {

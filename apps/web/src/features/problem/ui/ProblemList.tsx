@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { parseProblemSearchInput } from '@oi-manager/shared'
 import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
 import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
 import collisionStyles from './ProblemList.collision.module.css'
@@ -92,6 +93,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const pageSize = Math.max(10, Number(searchParams.get('pageSize')) || 20)
   const keyword = searchParams.get('keyword') || ''
   const platform = searchParams.get('platform') || ''
+  const parsedKeyword = parseProblemSearchInput(keyword)
   const status = library === 'school' ? searchParams.get('status') || '' : ''
   const ownerId = library === 'school' ? searchParams.get('ownerId') || '' : ''
   const [searchInput, setSearchInput] = useState(keyword)
@@ -124,6 +126,18 @@ export function ProblemList({ role }: ProblemListProps) {
   const problems = resource.data?.data || []
   const total = resource.data?.total || 0
   const totalPages = resource.data?.totalPages || 1
+
+  const searchLooksLikeProblemId = Boolean(parsedKeyword && (
+    parsedKeyword.qualified || /^(?=.*\d)[A-Za-z0-9._-]+$/.test(parsedKeyword.problemId)
+  ))
+  const emptyText = keyword ? '未找到匹配题目' : '暂无题目'
+  const emptyDescription = !keyword
+    ? library === 'school' ? '新建题目，或从平台题库复制一份到本校。' : '当前筛选条件下没有平台题目。'
+    : parsedKeyword?.platform && platform && parsedKeyword.platform !== platform
+      ? `搜索中的来源为“${ojPlatformDisplayName(parsedKeyword.platform)}”，与当前来源筛选不一致。`
+      : searchLooksLikeProblemId
+        ? `未找到题号“${parsedKeyword?.problemId || keyword}”，请检查题号或来源平台。`
+        : `未找到包含“${keyword}”的题号或标题，请检查关键词或筛选条件。`
 
   const navigate = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString())
@@ -216,8 +230,9 @@ export function ProblemList({ role }: ProblemListProps) {
             value={searchInput}
             onChange={event => setSearchInput(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter') navigate({ keyword: searchInput.trim() || null, page: null }) }}
-            placeholder="搜索题号或标题"
-            aria-label="搜索题目"
+            placeholder="题号或标题，如 1037、P1001"
+            aria-label="搜索题目，支持题号或标题，例如 1037、P1001、Codeforces: 123A"
+            title="支持题号或标题，例如 1037、P1001、Codeforces: 123A"
           />
         </ToolbarGroup>
         <ToolbarGroup>
@@ -234,10 +249,8 @@ export function ProblemList({ role }: ProblemListProps) {
         refreshing={resource.state.state === 'ready' && resource.state.refreshing}
         error={resource.state.state === 'error' && !resource.state.previousData ? resource.state.error.userMessage : undefined}
         onRetry={resource.retry}
-        emptyText="暂无题目"
-        emptyDescription={library === 'school'
-          ? '新建题目，或从平台题库复制一份到本校。'
-          : '当前筛选条件下没有平台题目。'}
+        emptyText={emptyText}
+        emptyDescription={emptyDescription}
         rowKey={problem => problem.id}
         onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}`)}
         actions={isTeacherWorkspace

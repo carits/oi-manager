@@ -37,6 +37,7 @@ import {
   submitTrainingSolution,
   trainingEventStreamUrl,
   updateTrainingStage,
+  updateTrainingVisibility,
 } from '../api/trainingSessionApi'
 import {
   buildTrainingStagePayload,
@@ -47,6 +48,7 @@ import {
   type CreateTrainingGroup,
   type TrainingProblemCatalog,
   type TrainingSetupParticipant,
+  type TrainingStageVisibility,
 } from '../model/trainingSetupState'
 import { clearSavedTrainingLocalDraft, readTrainingLocalDraft, trainingDraftStorage, writeTrainingLocalDraft, type TrainingLocalDraft } from '../model/training-local-draft'
 import { TrainingStageEditor, type TrainingStageTeam } from './TrainingStageEditor'
@@ -158,6 +160,7 @@ function stageProblems(stage: TrainingWorkspace['session']['Rounds'][number] | u
 
 export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [reportOpen, setReportOpen] = useState(false)
+  const [visibilityOpen, setVisibilityOpen] = useState(false)
   const toast = useToast()
   const router = useRouter()
   const pathname = usePathname()
@@ -198,6 +201,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [activeStageStructureLocked, setActiveStageStructureLocked] = useState(false)
   const [stageName, setStageName] = useState('')
   const [durationMinutes, setDurationMinutes] = useState(60)
+  const [stageVisibility, setStageVisibility] = useState<TrainingStageVisibility>({ problemIdVisible: null, solutionReleasePolicy: null, includeAdminInRanking: null })
+  const [defaultVisibility, setDefaultVisibility] = useState<{ problemIdVisible: boolean; solutionReleasePolicy: 'NEVER' | 'AFTER_STAGE' | 'ALWAYS'; includeAdminInRanking: boolean }>({ problemIdVisible: true, solutionReleasePolicy: 'ALWAYS', includeAdminInRanking: false })
   const [groups, setGroups] = useState<CreateTrainingGroup[]>([])
   const [catalog, setCatalog] = useState<TrainingProblemCatalog>({})
   const [stageTeams, setStageTeams] = useState<TrainingStageTeam[]>([])
@@ -236,7 +241,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const stageValidationResult = useMemo(() => getTrainingGroupValidation(groups, blockedByGroup, activeStageStructureLocked ? 'start' : 'draft'), [activeStageStructureLocked, blockedByGroup, groups])
   const stageValidation = stageValidationResult.message
   const stageDirty = Boolean(stageOpen && (
-    trainingStageDraftFingerprint(stageName, durationMinutes, groups) !== stageBaseline
+    trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility) !== stageBaseline
     || Object.values(blockedByGroup).some(Boolean)
   ))
 
@@ -580,6 +585,11 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       const nextDuration = Math.max(1, Math.round(Number(source?.timeLimitSeconds || 3600) / 60))
       const nextGroups = source ? stageGroupsFromWorkspace(source, nextCandidates, !stage) : initialTrainingGroups()
       const resolvedGroups = nextGroups.length ? nextGroups : initialTrainingGroups()
+      const nextVisibility: TrainingStageVisibility = {
+        problemIdVisible: source?.problemIdVisible ?? null,
+        solutionReleasePolicy: source?.solutionReleasePolicy ?? null,
+        includeAdminInRanking: source?.includeAdminInRanking ?? null,
+      }
       const managedTeams = teamResult.status === 'fulfilled' ? teamResult.value : []
       const visibleTeams = data.session.organizationId ? managedTeams : managedTeams.filter(team => team.id === data.session.teamId)
       setEditingStageId(stage?.id || '')
@@ -587,13 +597,14 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       setStageReadOnly(stage?.lifecycle === 'ENDED')
       setStageName(nextStageName)
       setDurationMinutes(nextDuration)
+      setStageVisibility(nextVisibility)
       setGroups(resolvedGroups)
       setCatalog(nextCatalog)
       setStageTeams(visibleTeams)
       setBlockedByGroup({})
       setStageAttempted(false)
       setStageNotice(!stage && source ? `已沿用“${source.name}”的设置，可直接调整。` : '')
-      setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups))
+      setStageBaseline(trainingStageDraftFingerprint(nextStageName, nextDuration, resolvedGroups, nextVisibility))
       setStageBaseRevision(editorBaseRevision)
       setStagePersistedMemberIds(stage ? memberUserIds : [])
       stageRequestKey.current = createClientUUID()
@@ -626,7 +637,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     }
     const body = {
       expectedRevision: stageBaseRevision,
-      stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog),
+      stage: buildTrainingStagePayload(stageName, durationMinutes, groups, catalog, stageVisibility),
       startImmediately: editingStageId ? false : startImmediately,
       idempotencyKey: stageRequestKey.current,
     }
@@ -634,7 +645,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       ? updateTrainingStage(sessionId, editingStageId, body)
       : createTrainingStage(sessionId, body), editingStageId ? '阶段设置已保存' : startImmediately ? '新阶段已保存并开始' : '新阶段已保存')
     if (ok) {
-      setStageBaseline(trainingStageDraftFingerprint(stageName, durationMinutes, groups))
+      setStageBaseline(trainingStageDraftFingerprint(stageName, durationMinutes, groups, stageVisibility))
       setStageOpen(false)
     } else {
       setStageNotice('阶段设置未保存，当前输入仍保留在此页面，请核对提示后重试。')
@@ -751,7 +762,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
     <PageHeader
       title={data.session.title}
       description={[currentStage?.name, currentStage ? stageStatusText[currentStage.lifecycle] : '当前没有运行中的阶段'].filter(Boolean).join(' · ')}
-      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>{data.manager && <Button variant="outline" onClick={() => setReportOpen(true)}>查看训练报告</Button>}<Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
+      actions={<><StatusBadge variant={data.session.state === 'RUNNING' ? 'success' : data.session.state === 'PAUSED' ? 'warning' : 'neutral'}>{data.session.state === 'IDLE' ? idleStateLabel : data.session.state === 'RUNNING' ? '进行中' : '已暂停'}</StatusBadge>{data.manager && <><Button variant="outline" onClick={() => { setDefaultVisibility({ problemIdVisible: data.session.problemIdVisible !== false, solutionReleasePolicy: data.session.solutionReleasePolicy || 'ALWAYS', includeAdminInRanking: data.session.includeAdminInRanking === true }); setVisibilityOpen(true) }}>训练设置</Button><Button variant="outline" onClick={() => setReportOpen(true)}>查看训练报告</Button></>}<Button variant="outline" icon={<RefreshCw size={16} />} onClick={() => void refresh()}>刷新</Button></>}
     />
 
     {reportOpen && <TrainingReportDialog sessionId={sessionId} onClose={() => setReportOpen(false)}
@@ -777,6 +788,28 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         navigateActivity({ stage: reportRanking.stageId, group: reportRanking.groupId, problem: problem.sessionProblemId, tab: 'problems' })
       }}
     />}
+    <FormDialog
+      isOpen={visibilityOpen}
+      onClose={() => setVisibilityOpen(false)}
+      onSubmit={() => {
+        if (!data) return
+        setVisibilityOpen(false)
+        void run('visibility-save', () => updateTrainingVisibility(sessionId, {
+          expectedRevision: data.session.statusRevision,
+          ...defaultVisibility,
+        }), '训练默认设置已保存')
+      }}
+      title="训练默认设置"
+      description="阶段选择“继承训练设置”时使用这些默认值；单独设置的阶段不会被覆盖。"
+      submitText="保存设置"
+      loading={busy === 'visibility-save'}
+    >
+      <div className={styles.stack}>
+        <label className={styles.field}>题目来源显示<Select value={defaultVisibility.problemIdVisible ? 'always' : 'after'} onChange={event => setDefaultVisibility(current => ({ ...current, problemIdVisible: event.target.value === 'always' }))}><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
+        <label className={styles.field}>题解显示<Select value={defaultVisibility.solutionReleasePolicy} onChange={event => setDefaultVisibility(current => ({ ...current, solutionReleasePolicy: event.target.value as typeof current.solutionReleasePolicy }))}><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>
+        <label className={styles.field}>管理员排名<Select value={defaultVisibility.includeAdminInRanking ? 'include' : 'exclude'} onChange={event => setDefaultVisibility(current => ({ ...current, includeAdminInRanking: event.target.value === 'include' }))}><option value="exclude">不包含管理员</option><option value="include">包含管理员</option></Select></label>
+      </div>
+    </FormDialog>
     {data.session.description && <details className={styles.trainingDescription}><summary>训练说明</summary><p>{data.session.description}</p></details>}
 
     {currentStage && <Section className={styles.runtimeStrip}>
@@ -986,6 +1019,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       <TrainingStageEditor
         stageName={stageName}
         durationMinutes={durationMinutes}
+        visibility={stageVisibility}
         groups={groups}
         catalog={catalog}
         blockedByGroup={blockedByGroup}
@@ -1000,6 +1034,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
         validationGroupKey={stageAttempted ? stageValidationResult.groupKey : undefined}
         onStageNameChange={setStageName}
         onDurationChange={setDurationMinutes}
+        onVisibilityChange={setStageVisibility}
         onGroupsChange={setGroups}
         onCatalogChange={setCatalog}
         onBlockedChange={(key, blocked) => setBlockedByGroup(current => current[key] === blocked ? current : { ...current, [key]: blocked })}

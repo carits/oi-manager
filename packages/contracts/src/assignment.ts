@@ -90,7 +90,13 @@ export const AssignmentProgressQuerySchema = PaginationQuerySchema.extend({
 
 export const AssignmentEditorBodySchema = z.looseObject({
   expectedRevision: z.coerce.number().int().nonnegative(),
-  basic: z.looseObject({}).optional(),
+  basic: z.looseObject({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(10_000).optional(),
+    problemIdVisible: z.boolean().optional(),
+    solutionReleasePolicy: z.enum(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE', 'ALWAYS']).optional(),
+    includeAdminInRanking: z.boolean().optional(),
+  }).optional(),
   schedule: z.looseObject({}).optional(),
   rules: z.looseObject({}).optional(),
   roster: z.looseObject({ userIds: z.array(z.coerce.number().int().positive()).max(5000) }).optional(),
@@ -131,6 +137,9 @@ export const PracticeAssignmentCreateBodySchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).optional().default(''),
   deadlineAt: DateTimeWireSchema.nullable().optional(),
+  problemIdVisible: z.boolean().optional().default(true),
+  solutionReleasePolicy: z.enum(['NEVER', 'AFTER_DUE', 'AFTER_CLOSE', 'AFTER_RELEASE', 'ALWAYS']).optional().default('NEVER'),
+  includeAdminInRanking: z.boolean().optional().default(false),
   recipientMembershipIds: z.array(z.coerce.number().int().positive()).min(1).max(5000),
   problems: z.array(PracticeAssignmentProblemSchema).min(1).max(100),
 })

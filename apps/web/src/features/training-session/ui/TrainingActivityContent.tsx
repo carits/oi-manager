@@ -114,10 +114,10 @@ export function TrainingProblemPanel({
     selectedId={selected.sessionProblemId}
     onSelect={onSelect}
     title={selected.alias || selected.title}
-    source={{
+    source={selected.source.platform && selected.source.problemId ? {
       label: '来源', value: `${selected.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(selected.source.platform)} ${selected.source.problemId}`,
       ...(sourceHref ? { href: sourceHref, external: true } : {}),
-    }}
+    } : undefined}
     metadata={[
       { label: '难度', value: formatProblemDifficulty(difficultyValues[selected.sessionProblemId]) },
       { label: '时间限制', value: selected.limits.timeMs == null ? '未设置' : `${selected.limits.timeMs} ms` },

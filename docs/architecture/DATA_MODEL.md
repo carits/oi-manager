@@ -51,6 +51,10 @@ OrganizationRegistrationInvitation 独立于站内 OrganizationInvitation：记�
 
 ## 领域聚合
 
+### 活动作业与训练的可见性配置
+
+`Assignment.problemIdVisible` 与 `Assignment.solutionReleasePolicy` 保存作业题目来源和题解的开放策略，`includeAdminInRanking` 保存管理员是否进入作业排名。`TrainingSession` 保存训练默认值，`TrainingSessionRound` 的同名可空字段表示阶段级覆盖；为空时继承训练默认值。创建、编辑和阶段设置均通过带权限与 revision 校验的业务接口写入，学生读取时由服务端按当前状态解析有效值，管理端保留完整配置。
+
 | 领域 | 聚合根与关键事实 |
 |---|---|
 | 账号与组织 | `User`、`Organization`、`School`、`OrganizationMembership`、成员资料、加入/邀请/创建申请与审计 |

@@ -6,11 +6,15 @@ import type { JwtPayload } from '@oi-manager/shared'
  * not create a second-person review gate. Set the flag to `false` to restore
  * the review gate for an emergency hardening window.
  *
- * This exception is deliberately limited to `kind=validator`; standard,
- * checker/classifier and generator programs keep the normal review policy.
+ * Validator uploads are always covered.  A platform administrator may also
+ * opt into direct activation for administrator-managed Standard programs by
+ * setting ADMIN_DIRECT_STANDARD_ACTIVATION=true; this keeps the default
+ * review gate for ordinary contributor uploads and for checker/classifier/
+ * generator programs.
  */
 export function allowsDirectValidatorActivation(user: Pick<JwtPayload, 'accountRole'>, kind: string) {
-  return process.env.ADMIN_DIRECT_VALIDATOR_ACTIVATION !== 'false'
-    && kind === 'validator'
-    && (user.accountRole === 'platform_admin' || user.accountRole === 'super_admin')
+  const isAdmin = user.accountRole === 'platform_admin' || user.accountRole === 'super_admin'
+  if (!isAdmin || process.env.ADMIN_DIRECT_VALIDATOR_ACTIVATION === 'false') return false
+  if (kind === 'validator') return true
+  return kind === 'standard' && process.env.ADMIN_DIRECT_STANDARD_ACTIVATION === 'true'
 }

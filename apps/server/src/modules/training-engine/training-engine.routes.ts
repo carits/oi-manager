@@ -45,6 +45,7 @@ import {
   recordHeartbeat,
   saveTrainingDraft,
   submitTrainingSolution,
+  updateTrainingVisibility,
   updateTrainingStage,
 } from './training-engine.service'
 
@@ -209,6 +210,11 @@ trainingEngineRouter.post('/training-sessions/:id/stages', authenticate, asyncHa
 trainingEngineRouter.put('/training-sessions/:id/stages/:stageId', authenticate, asyncHandler(async (req: AuthRequest, res) => {
   try {
     sendTrainingData(res, TrainingContracts.updateStage, await updateTrainingStage(req.user!.userId, sessionParam(req), stageParam(req), normalizeCreateBody(parseContractBody(TrainingContracts.updateStage, req.body))))
+  } catch (error) { return sendError(error, res) }
+}))
+trainingEngineRouter.patch('/training-sessions/:id/visibility', authenticate, asyncHandler(async (req: AuthRequest, res) => {
+  try {
+    sendTrainingData(res, TrainingContracts.updateVisibility, await updateTrainingVisibility(req.user!.userId, sessionParam(req), parseContractBody(TrainingContracts.updateVisibility, req.body)))
   } catch (error) { return sendError(error, res) }
 }))
 trainingEngineRouter.delete('/training-sessions/:id/stages/:stageId', authenticate, asyncHandler(async (req: AuthRequest, res) => {

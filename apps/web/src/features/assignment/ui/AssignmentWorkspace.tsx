@@ -437,7 +437,9 @@ export function AssignmentWorkspace() {
   const [editorDirty, setEditorDirty] = useState(false)
   const toast = useToast()
   const { requestNavigation } = useNavigationGuard()
-  useEffect(() => { if (resource.data) setLocal(resource.data.assignment) }, [resource.data])
+  useEffect(() => {
+    if (resource.data && (!editOpen || !editorDirty)) setLocal(resource.data.assignment)
+  }, [resource.data, editOpen, editorDirty])
   const assignment = local || resource.data?.assignment
   const canManage = resource.data?.canManage ?? false
   const activity = useAssignmentActivity(

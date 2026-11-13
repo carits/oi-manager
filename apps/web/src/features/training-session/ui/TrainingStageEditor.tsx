@@ -21,6 +21,7 @@ import {
   type TrainingProblemCatalog,
   type TrainingSetupParticipant,
   type TrainingStageFormat,
+  type TrainingStageVisibility,
 } from '../model/trainingSetupState'
 import { TrainingParticipantPicker, type TrainingParticipantPickerTeam } from './TrainingParticipantPicker'
 import styles from './TrainingEngine.module.css'
@@ -43,6 +44,7 @@ export type TrainingStageCandidateScope = {
 type Props = {
   stageName: string
   durationMinutes: number
+  visibility: TrainingStageVisibility
   groups: CreateTrainingGroup[]
   catalog: TrainingProblemCatalog
   blockedByGroup: Record<string, boolean>
@@ -57,6 +59,7 @@ type Props = {
   validationGroupKey?: string
   onStageNameChange: (value: string) => void
   onDurationChange: (value: number) => void
+  onVisibilityChange: (value: TrainingStageVisibility) => void
   onGroupsChange: (groups: CreateTrainingGroup[]) => void
   onCatalogChange: (catalog: TrainingProblemCatalog) => void
   onBlockedChange: (groupKey: string, blocked: boolean) => void
@@ -64,9 +67,9 @@ type Props = {
 
 export function TrainingStageEditor(props: Props) {
   const {
-    stageName, durationMinutes, groups, catalog, blockedByGroup, candidateScope, teams = [],
+    stageName, durationMinutes, visibility, groups, catalog, blockedByGroup, candidateScope, teams = [],
     activeStructureLocked = false, readOnly = false, persisted = false, persistedMemberIds = [], notice, validationMessage, validationGroupKey,
-    onStageNameChange, onDurationChange, onGroupsChange, onCatalogChange, onBlockedChange,
+    onStageNameChange, onDurationChange, onVisibilityChange, onGroupsChange, onCatalogChange, onBlockedChange,
   } = props
   const toast = useToast()
   const groupsRef = useRef(groups)
@@ -202,6 +205,15 @@ export function TrainingStageEditor(props: Props) {
           {readOnly
             ? <><div className={styles.readOnlyField}><span>阶段名称</span><strong>{stageName}</strong></div><div className={styles.readOnlyField}><span>时长</span><strong>{durationMinutes} 分钟</strong></div></>
             : <><label className={styles.field}>阶段名称<Input value={stageName} maxLength={200} onChange={event => onStageNameChange(event.target.value)} /></label><label className={styles.field}>时长（分钟）<Input disabled={activeStructureLocked} type="number" min={1} max={10080} value={durationMinutes} onChange={event => onDurationChange(Number(event.target.value))} />{activeStructureLocked && <small>阶段开始后请使用“延时”增加时长。</small>}</label></>}
+        </div>
+      </section>
+
+      <section className={styles.setupSection}>
+        <div><h3>本阶段可见性</h3><p>选择“继承训练设置”即可跟随训练默认值，单独选择后只影响本阶段。</p></div>
+        <div className={styles.settingsGrid}>
+          <label className={styles.field}>题目来源显示<Select disabled={readOnly} value={visibility.problemIdVisible === null ? 'inherit' : visibility.problemIdVisible ? 'always' : 'after'} onChange={event => onVisibilityChange({ ...visibility, problemIdVisible: event.target.value === 'inherit' ? null : event.target.value === 'always' })}><option value="inherit">继承训练设置</option><option value="always">始终显示</option><option value="after">阶段结束后显示</option></Select></label>
+          <label className={styles.field}>题解显示<Select disabled={readOnly} value={visibility.solutionReleasePolicy === null ? 'inherit' : visibility.solutionReleasePolicy} onChange={event => onVisibilityChange({ ...visibility, solutionReleasePolicy: event.target.value === 'inherit' ? null : event.target.value as TrainingStageVisibility['solutionReleasePolicy'] })}><option value="inherit">继承训练设置</option><option value="NEVER">不开放</option><option value="AFTER_STAGE">阶段结束后显示</option><option value="ALWAYS">始终显示</option></Select></label>
+          <label className={styles.field}>管理员排名<Select disabled={readOnly} value={visibility.includeAdminInRanking === null ? 'inherit' : visibility.includeAdminInRanking ? 'include' : 'exclude'} onChange={event => onVisibilityChange({ ...visibility, includeAdminInRanking: event.target.value === 'inherit' ? null : event.target.value === 'include' })}><option value="inherit">继承训练设置</option><option value="exclude">不包含管理员</option><option value="include">包含管理员</option></Select></label>
         </div>
       </section>
 

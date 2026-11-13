@@ -33,6 +33,9 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [dueAt, setDueAt] = useState('')
+  const [problemIdVisible, setProblemIdVisible] = useState(true)
+  const [solutionReleasePolicy, setSolutionReleasePolicy] = useState<'NEVER' | 'AFTER_DUE' | 'AFTER_CLOSE' | 'AFTER_RELEASE' | 'ALWAYS'>('NEVER')
+  const [includeAdminInRanking, setIncludeAdminInRanking] = useState(false)
   const [roster, setRoster] = useState<string[]>([])
   const [references, setReferences] = useState<SelectedProblemReference[]>([])
   const [problemConfig, setProblemConfig] = useState<Record<string, { required: boolean; goalType: 'AC' | 'SCORE'; targetScore: number }>>({})
@@ -72,6 +75,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     const result = await createAssignment(organizationId, {
       workflowVersion: 'PRACTICE_V1', intent: 'publish', requestKey: crypto.randomUUID(), organizationId,
       title, description, deadlineAt: dueAt ? localDateTimeToIso(dueAt) : null,
+      problemIdVisible, solutionReleasePolicy, includeAdminInRanking,
       recipientMembershipIds: roster.map(Number), problems: rows,
     })
     setSaving(false)
@@ -83,6 +87,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
   return <FormDialog isOpen={open} onClose={onClose} onSubmit={() => void submit()} title="布置作业" description="一次选择题目和学生，保存后立即发布。" submitText="发布作业" loading={saving} dirty={Boolean(title || description || dueAt || roster.length || references.length)} submitDisabled={!title.trim() || !roster.length || !references.length || Boolean(scheduleError) || problemBlocked} size="wide">
     <div className={styles.stack}>
       <Section title="基本信息"><div className={styles.dialogGrid}><div className={styles.full}><FormField label="作业名称" required><Input value={title} onChange={event => setTitle(event.target.value)} maxLength={200} /></FormField></div><div className={styles.full}><FormField label="截止时间" hint="留空表示不限时；截止后仍可继续提交" error={scheduleError || undefined}><Input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} /></FormField></div><div className={styles.full}><FormField label="说明（选填）"><Textarea value={description} onChange={event => setDescription(event.target.value)} rows={3} maxLength={10000} /></FormField></div><p className={styles.full}>{localDateTimeZoneLabel()}</p></div></Section>
+      <Section title="可见性"><div className={styles.dialogGrid}><FormField label="题目来源显示"><Select value={problemIdVisible ? 'always' : 'after'} onChange={event => setProblemIdVisible(event.target.value === 'always')}><option value="always">始终显示</option><option value="after">作业结束后显示</option></Select></FormField><FormField label="题解显示"><Select value={solutionReleasePolicy} onChange={event => setSolutionReleasePolicy(event.target.value as typeof solutionReleasePolicy)}><option value="NEVER">不开放</option><option value="AFTER_DUE">截止后显示</option><option value="AFTER_CLOSE">关闭后显示</option><option value="AFTER_RELEASE">发布后显示</option><option value="ALWAYS">始终显示</option></Select></FormField><label className={styles.field}><span>管理员排名</span><span><Input type="checkbox" checked={includeAdminInRanking} onChange={event => setIncludeAdminInRanking(event.target.checked)} /> 包含管理员</span></label></div></Section>
       <Section title="学生范围"><StudentPicker compact organizationId={organizationId} selectedIds={roster} onChange={setRoster} /></Section>
       <Section title="题目"><ProblemListEditor references={references} onReplace={replaceProblems} dataRequirement="stable" aliasLabel="别名" onBlockingChange={setProblemBlocked} renderRowActions={(_reference, index) => {
         const reference = references[index]
