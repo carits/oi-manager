@@ -451,11 +451,15 @@ export async function getAssignmentWorkspace(userId: number, assignmentId: numbe
   }
 }
 
+
 export async function getAssignmentSolutions(userId: number, assignmentId: number) {
   const assignment = await assertAccess(userId, assignmentId)
   const manager = await canManageAssignment(userId, assignment)
   const now = new Date()
   const visible = manager
+    || assignment.solutionReleasePolicy === 'AFTER_DUE' && now >= assignment.dueAt
+    || assignment.solutionReleasePolicy === 'AFTER_CLOSE' && now >= assignment.closeAt
+    || assignment.solutionReleasePolicy === 'AFTER_RELEASE' && assignment.status === 'RELEASED'
   if (!visible || assignment.solutionReleasePolicy === 'NEVER') return { visible: false, solutions: [] }
 
   const rows = await prisma.assignmentProblem.findMany({

@@ -102,16 +102,43 @@ if [[ "$DRY_RUN" != true ]]; then
   deploy_atomic_symlink "$ROOT_DIR/apps/web/.next-candidate" "$ROOT_DIR/apps/web/.next-current"
   node scripts/create-runtime-manifest.mjs web apps/web/node_modules/next/dist/bin/next "$RELEASE/apps/web/release-identity-web.json" apps/web/.next-current apps/web/next.config.js pnpm-lock.yaml
   # Fail before changing any slot or systemd unit when this commit already has
-  # a different artifact manifest. This prevents a partial deployment where
-  # API/worker are switched but Web identity installation aborts later.
-  for component in api worker executor web; do
-    trusted="/etc/oi-manager/releases/$COMMIT/$component.json"
-    candidate="$RELEASE/apps/server/release-identity-$component.json"
-    [[ "$component" == web ]] && candidate="$RELEASE/apps/web/release-identity-web.json"
-    if [[ -f "$trusted" ]] && ! cmp -s "$trusted" "$candidate"; then
-      deploy_fail "该提交已有不同的 $component 制品清单；拒绝在切流后失败"
+  # a different artifact manifest. Next.js emits a few build-time random values
+  # and can assign equivalent client chunks in a different order on a rebuild.
+  # If a complete release for this commit already matches every trusted manifest,
+  # reuse that verified release instead of mixing a new nondeterministic Web
+  # build with the previously trusted API/worker artifacts.
+  REUSED_RELEASE=""
+  for existing in /opt/oi-manager/releases/main-$SHORT_COMMIT-*; do
+    [[ "$existing" == "$RELEASE" || ! -d "$existing" ]] && continue
+    valid_existing=true
+    for component in api worker executor web; do
+      trusted="/etc/oi-manager/releases/$COMMIT/$component.json"
+      candidate="$existing/apps/server/release-identity-$component.json"
+      [[ "$component" == web ]] && candidate="$existing/apps/web/release-identity-web.json"
+      if [[ ! -f "$trusted" || ! -f "$candidate" ]] || ! cmp -s "$trusted" "$candidate"; then
+        valid_existing=false
+        break
+      fi
+    done
+    if [[ "$valid_existing" == true && -f "$existing/apps/server/dist/index.js" && -f "$existing/apps/web/.next-current/BUILD_ID" ]]; then
+      REUSED_RELEASE="$existing"
+      break
     fi
   done
+  if [[ -n "$REUSED_RELEASE" ]]; then
+    deploy_log "复用同一提交已验证制品：$REUSED_RELEASE"
+    RELEASE="$REUSED_RELEASE"
+    export DEPLOY_RELEASE="$RELEASE"
+  else
+    for component in api worker executor web; do
+      trusted="/etc/oi-manager/releases/$COMMIT/$component.json"
+      candidate="$RELEASE/apps/server/release-identity-$component.json"
+      [[ "$component" == web ]] && candidate="$RELEASE/apps/web/release-identity-web.json"
+      if [[ -f "$trusted" ]] && ! cmp -s "$trusted" "$candidate"; then
+        deploy_fail "该提交已有不同的 $component 制品清单；拒绝在切流后失败"
+      fi
+    done
+  fi
 fi
 if [[ "$DRY_RUN" == true ]]; then
   deploy_cleanup_old_artifacts "$RELEASE"

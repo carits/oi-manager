@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { activityProblemLabel } from '@/features/activity-content'
 import { useAuth } from '@/features/auth'
-import { OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
+import { getOjPlatformLabel, OJ_PLATFORMS_NO_ALL, normalizeOjPlatformKey } from '@/lib/oj-platforms'
 import { resolveProblemSelection } from '../api/problemSelectionApi'
 import { parseProblemReferenceImport } from '../model/problemReferenceImport'
 import { problemEditorHasBlockingRows } from '../model/problemEditorDraft'
@@ -108,6 +108,8 @@ export function ProblemListEditor({
   const externalSignature = useMemo(() => referenceSignature(references), [references])
   const lastPublishedSignature = useRef(externalSignature)
   const [rows, setRows] = useState<DraftRow[]>(() => rowsFromReferences(references))
+  const [editing, setEditing] = useState(false)
+  const [editSnapshot, setEditSnapshot] = useState<DraftRow[] | null>(null)
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   const replaceRows = (next: DraftRow[]) => { rowsRef.current = next; setRows(next) }
@@ -128,6 +130,7 @@ export function ProblemListEditor({
   const composing = useRef(new Set<string>())
   const dragging = useRef<number | null>(null)
   const lastPlatform = useRef('carits')
+  const editingRef = useRef(false)
 
   useEffect(() => {
     try {
@@ -227,6 +230,23 @@ export function ProblemListEditor({
     } finally {
       businessOperation.current.finish(ticket)
     }
+  }
+
+  const confirmEdit = async () => {
+    if (disabled || textBusy || textMode) return
+    if (problemEditorHasBlockingRows(rowsRef.current)) {
+      setBusinessError('请先修正题目列表中的无效项')
+      return
+    }
+    const nextRows = rowsRef.current
+    editingRef.current = false
+    const saved = await publishProjection(nextRows)
+    if (!saved) {
+      editingRef.current = true
+      return
+    }
+    setEditSnapshot(null)
+    setEditing(false)
   }
 
   const assessResolved = (
@@ -382,6 +402,7 @@ export function ProblemListEditor({
     replaceRows(next)
     void publishProjection(next)
   }
+
 
   const beginTextEdit = () => {
     setTextValue(rowsRef.current.filter(row => row.problemId.trim()).map(row =>

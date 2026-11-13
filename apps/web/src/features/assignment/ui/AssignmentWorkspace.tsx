@@ -485,6 +485,7 @@ export function AssignmentWorkspace() {
         {canManage && !editOpen ? <ManagerWorkspace assignment={assignment} onRefresh={() => void resource.retry()} activityVersion={activity.version} initialEditProblems={false} /> : !canManage && resource.data ? <StudentWorkspace assignment={assignment} workspace={resource.data} onSubmitted={() => { activity.resume(); void resource.retry() }} /> : null}
       </div>}
     </AsyncRegion>
+    {canManage && assignment && assignment.status !== 'CANCELLED' && <AssignmentEditorPanel isOpen={editOpen} assignment={assignment} organizationId={String(params.organizationId)} onClose={() => setEditOpen(false)} onSaved={next => { setLocal(next); setEditOpen(false); void resource.retry() }} />}
     <ConfirmDialog isOpen={confirmCancel} onClose={() => setConfirmCancel(false)} onConfirm={() => void cancel()} loading={cancelling} danger title="取消这份作业？" message="取消后将立即停止提交，已选题目、学生名单和历史成绩仍会保留。此状态不可撤销。" confirmText="确认取消" />
   </PageFrame>
 }
