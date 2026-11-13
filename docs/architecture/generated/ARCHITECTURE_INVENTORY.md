@@ -14,11 +14,11 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 | 项目 | 数量 |
 |---|---:|
 | Prisma 模型 | 233 |
-| Prisma 枚举 | 87 |
+| Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 62 |
 | systemd 单元 | 8 |
-| Referenced environment keys | 584 |
+| Referenced environment keys | 585 |
 
 ## HTTP 适配器归属
 
@@ -433,6 +433,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TrainingEngineTargetType`
 - `TrainingRoundEndReason`
 - `TrainingRoundLifecycle`
+- `TrainingSolutionReleasePolicy`
 - `TrainingStageFormat`
 
 ## systemd 单元
@@ -453,6 +454,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ACTIVE`
 - `ACTIVE_FILE`
 - `ADMIN_DATABASE_URL`
+- `ADMIN_DIRECT_STANDARD_ACTIVATION`
 - `ADMIN_DIRECT_VALIDATOR_ACTIVATION`
 - `AI_MAX_ACTIVE_PER_USER`
 - `AI_MAX_HOURLY_PER_USER`

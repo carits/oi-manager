@@ -155,6 +155,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `PUT` | `/api/platform/blogs/:id/featured` | 平台治理人员设置或退役社区精选 |
 | `GET` | `/api/contributions/me/tasks` | 本人数据贡献与 Hack 源任务统一分页；可按 problemId 过滤，不依赖贡献事件已生成 |
 | `POST` | `/api/contributions/data-works` | 在有效题目贡献授权下创建 V2 数据贡献工作，按输入 SHA-256 去重 |
+| `POST` | `/api/contributions/data-upload-batches` | 创建数据上传批次并登记上传元数据 |
+| `POST` | `/api/contributions/data-works/:id/evaluations` | 提交数据贡献工作的评测结果或评价 |
 | `POST` | `/api/contributions/data-works/:id/accept` | 题目维护者校验当前 Stable graph/fencing/writer 与 Judge 就绪后采用 |
 | `GET` | `/api/contributions/data-works/problems/:problemId/summary` | 读取授权范围内的数据贡献工作与容量状态，不返回隐藏数据内容 |
 | `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人原任务及本人提交内容；题目不可访问时仍不泄露关联题目元数据 |
@@ -185,6 +187,7 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/assignments/:id` | 读取按角色裁剪的作业、固定题目版本和本人名单 |
 | `GET` | `/api/assignments/:id/workspace` | 读取学生本人或管理者的进度、订正、反馈和成绩快照 |
 | `GET` | `/api/assignments/:id/solutions` | 按作业范围和当前读者权限读取可见题解 |
+| `PATCH` | `/api/assignments/:id/editor` | 以一次 revision CAS 保存作业基本信息、可见性、题目和学生名单 |
 | `PATCH` | `/api/assignments/:id` | 以 revision CAS 修改 DRAFT 基本信息 |
 | `PUT` | `/api/assignments/:id/problems` | 保存题目顺序和评分目标；不 pin TestSet |
 | `PUT` | `/api/assignments/:id/roster` | 保存 DRAFT 学生名单快照 |
@@ -193,7 +196,6 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/assignments/:id/submit` | 动态取得 Stable Reader 并创建独立作业提交与 JudgeRun |
 | `GET` | `/api/assignments/:id/progress` | 管理者读取服务端成绩矩阵 |
 | `POST` | `/api/assignments/:id/corrections/batch` | 当前页明确名单的原题订正；版本、请求键、目标分及逐项创建/已有回执；非法对象整批回滚 |
-| `POST` | `/api/assignments/:id/consolidation-draft` | 创建所选学生的快照草稿；不复制旧成绩和题目，教师进入工作台选择新题并显式发布 |
 | `POST` | `/api/assignments/:id/progress/:progressId/manual-completion` | 管理者按版本 CAS 和必填原因设置或取消人工完成 |
 | `POST` | `/api/assignments/:id/corrections` | 原子创建订正事实和事件 |
 | `POST` | `/api/assignments/:id/feedback` | 原子创建学生可见或内部反馈 |
@@ -537,6 +539,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/oj-accounts/batch-verify` | 见对应路由实现 |
 | `POST` | `/api/oj-fetcher/download-attachment` | 见对应路由实现 |
 | `POST` | `/api/oj-fetcher/jobs/:id/retry` | 见对应路由实现 |
+| `POST` | `/api/oj-fetcher/jobs/:id/manual-statement` | 管理员手动补录抓取任务的题面内容 |
 | `POST` | `/api/oj-fetcher/jobs/batch` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/activities/contests` | 见对应路由实现 |
 | `POST` | `/api/organizations/:organizationId/members/principal-transfer` | 见对应路由实现 |
@@ -642,6 +645,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/training-sessions/participant-candidates` | 按当前校园或团队权限查询可直接加入或邀请的候选学员 |
 | `POST` | `/api/training-invitations/:id/actions` | 受邀学员接受或拒绝训练邀请 |
 | `GET` | `/api/training-sessions/:id` | 获取按身份裁剪的训练容器、阶段和历史 |
+| `PATCH` | `/api/training-sessions/:id/visibility` | 管理者按 revision CAS 更新训练默认来源、题解和管理员排名设置 |
 | `GET` | `/api/training-sessions/:id/group-content` | 按阶段与分组一次返回权限裁剪后的题面、题解和附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-content` | 按阶段、分组和稳定题目身份读取不可变题面、权限裁剪后的题解与附件快照 |
 | `GET` | `/api/training-sessions/:id/problem-files/:fileId` | 重新校验训练、阶段、分组和题目范围后读取快照引用的私有 PDF、图片或附件 |
