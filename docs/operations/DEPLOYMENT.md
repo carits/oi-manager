@@ -161,7 +161,11 @@ Godel 对失败候选的结构核对还确认模板多出已退役 CHECK、4 个
 全新空库使用仓库官方 baseline 初始化：先确认 DATABASE_URL 指向获准的独立空库，运行 `pnpm db:bootstrap:check`，审核目标与 baseline 后才运行 `pnpm db:bootstrap`。该受控脚本读取 `apps/server/prisma/baselines/current.json`，校验快照和历史校验和、拒绝非空库，加载 baseline 并执行 baseline 之后的 migration。安装路径验收使用 `pnpm db:install-paths:verify`；不得用 `db push`、随意 resolve 或删历史迁移制造通过。
 
 存量生产库保留数据，备份与校验后按标准 `prisma migrate deploy` 执行新增迁移，绝不运行空库 bootstrap。本轮 replica Schema 仍是工作树成果，未在正式库应用；隔离库门禁、正式备份恢复库升级与真实发布分别报告，由部署负责人授权和执行。
-固定评测机 `single_home_local` 模式下，部署修复只补齐已由 `ProblemJudgeHome=READY` 确认的测试数据对象元数据，不扫描主服务本地测试数据目录；题面样例不会在主机上伪造，需通过固定评测机数据入口完成。
+固定评测机 `single_home_local` 模式下，部署不执行全库测试数据写入或修复，也不扫描主服务本地测试数据目录。部署只运行只读 `pnpm --filter server testdata:check --strict`；已知物理缺失题目保持 `PENDING/ERROR`，只阻断受影响题目的评测准入。需要迁移时必须独立执行 `testdata:reconcile --plan`，审核计划并备份后，再明确使用 `--apply --problem-id <id> --backup-confirmed`，逐题事务、可重跑且保留审计记录。
+
+固定 Home 的 `READY` 只由认证 Judge 的 `home_inventory` 完整快照产生。快照必须绑定当前连接、进程启动标识、数据卷、Home epoch，并逐文件核对大小、SHA-256、对象和测试点引用；上传接口返回单文件摘要只能进入 `VERIFYING`。断线、重启、卷变化或库存不完整时自动转为 `STALE/PENDING`。普通软件发布与数据迁移分离，代码回滚不回滚数据库数据。
+
+门禁采用分阶段开关 `TESTDATA_INVENTORY_READY_GATE=enforce`：未设置或不是 `enforce` 时保留旧 Home 的兼容读取并观察新库存，不把旧 READY 转写成新证据；Judge 能力升级、存量库存对账和抽样验收完成后，才在独立配置变更中启用 `enforce`。新上传从发布起始终进入 `VERIFYING`，不会因兼容读取重新标记 READY。
 
 正式 migration 的前置门槛是：最新备份恢复到隔离库后升级成功、修正 supplement 后生成的正确 `20261008_judge_dataset_v2` candidate 在另一独立空库 bootstrap 成功，并且两库的规范结构签名对比一致。baseline 元数据/校验和检查通过不能替代这两条真实安装路径；不满足时阻止生产迁移，保留失败与修复证据。
 

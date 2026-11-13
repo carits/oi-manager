@@ -54,46 +54,16 @@ deploy_prisma_migrate() {
   )
 }
 
-deploy_repair_numeric_testdata() {
+deploy_check_testdata() {
   if [[ "$DEPLOY_DRY_RUN" == true ]]; then
-    deploy_log "演练：检查并修复历史测试数据编号、哈希和引用"
+    deploy_log "演练：只读检查测试数据完整性（不执行历史修复）"
     return
   fi
   (
     set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
-    # TESTDATA_DIR is intentionally supplied by the systemd service drop-in on
-    # the production host rather than by the application .env file.
-    if [[ -z "${TESTDATA_DIR:-}" ]]; then
-      TESTDATA_DIR="$(systemctl show oi-manager-server@3303.service -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^TESTDATA_DIR=//p' | head -n 1)"
-    fi
-    export TESTDATA_DIR
-    [[ -n "${TESTDATA_DIR:-}" ]] || deploy_fail "无法确定 TESTDATA_DIR，拒绝执行历史数据修复"
     cd "$DEPLOY_ROOT/apps/server"
-    pnpm exec tsx scripts/repair-testdata-numeric.ts --repair
-    pnpm exec tsx scripts/repair-testdata-numeric.ts --check
-  )
-}
-
-deploy_repair_problem_samples() {
-  if [[ "$DEPLOY_DRY_RUN" == true ]]; then
-    deploy_log "演练：根据题面补齐样例输入、输出、哈希、对象和评测槽引用"
-    return
-  fi
-  (
-    set -a; source "${OI_MANAGER_SERVER_ENV:-/data/oi-manager/config/server.env}"; set +a
-    if [[ "${JUDGE_DATA_MODE:-legacy_local}" == "single_home_local" ]]; then
-      # Sample bytes belong on the assigned Judge in this mode.  The deploy
-      # host cannot safely synthesize or verify them under its local root.
-      deploy_log "固定评测机模式跳过主机样例修复；样例由 Judge 数据入口处理"
-      return 0
-    fi
-    if [[ -z "${TESTDATA_DIR:-}" ]]; then
-      TESTDATA_DIR="$(systemctl show oi-manager-server@3303.service -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^TESTDATA_DIR=//p' | head -n 1)"
-    fi
-    export TESTDATA_DIR
-    [[ -n "${TESTDATA_DIR:-}" ]] || deploy_fail "无法确定 TESTDATA_DIR，拒绝执行样例数据修复"
-    cd "$DEPLOY_ROOT/apps/server"
-    pnpm exec tsx scripts/repair-problem-samples.ts --repair
-    pnpm exec tsx scripts/repair-problem-samples.ts --check
+    # The checker only validates database invariants. It must not inspect the
+    # API host directory in fixed-Judge mode or mutate any row during release.
+    pnpm exec tsx scripts/reconcile-testdata.ts --strict
   )
 }

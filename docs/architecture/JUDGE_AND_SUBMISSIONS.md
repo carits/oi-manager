@@ -139,6 +139,12 @@ Writer 验收包含真实隔离 PostgreSQL、Linux 文件系统及独立进程 S
 `ProblemJudgeHome` 固定整题节点和独立 `homeEpoch`；两个槽及各清单复用现有
 `ProblemTestSetReplica`，不新增第二份队列或第三个业务槽。
 
+固定 Home 的物理测试数据由 Judge 独占。平台通过认证 WebSocket 的
+`single_home_inventory_v1` 能力请求 `home_inventory`，保存不可变库存快照和逐文件条目；
+`ProblemJudgeHome.dataState=READY` 必须同时拥有完整快照、当前连接/进程/数据卷证据，且
+`TestdataFile`、`TestdataObject`、测试点摘要逐项一致。上传、替换、删除和复制均记录
+`TestdataOperation` 并可重试；主平台不得通过自己的测试数据目录推断 Judge 文件存在。
+
 分配器只考虑管理员核定预算、执行槽位、卷身份和 60 秒内的新鲜容量，按整题 SHA 并集与同步峰值
 做 BigInt 准入；物理可用空间使用节点的 `bavail`。新题留出 15% 更新余量，不侵占已归属题的增长预算。
 数据库统一事务锁串行处理选点、预留、报告和结算；重复清单复用原 token，TTL/取消未确认不能归还占用。

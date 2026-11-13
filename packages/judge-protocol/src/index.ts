@@ -7,7 +7,9 @@ export * from './execution'
 
 import type { RegisterMessage } from './messages'
 
-import { SINGLE_HOME_CAPABILITY } from './capacity'
+import { SINGLE_HOME_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY } from './capacity'
+export { SINGLE_HOME_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY } from './capacity'
+export * from './inventory'
 export const JUDGE_PROTOCOL_VERSION = 3
 export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 3 } as const
 export const JUDGE_CAPABILITIES = [
@@ -15,7 +17,7 @@ export const JUDGE_CAPABILITIES = [
   'judge_program_verification', 'quality_evaluation_verification',
 ] as const
 
-export const JUDGE_OPTIONAL_CAPABILITIES = ['dataset_replication_v1'] as const
+export const JUDGE_OPTIONAL_CAPABILITIES = ['dataset_replication_v1', SINGLE_HOME_INVENTORY_CAPABILITY] as const
 export const JUDGE_DATASET_REPLICATION_CAPABILITY = JUDGE_OPTIONAL_CAPABILITIES[0]
 
 export function supportsDatasetReplication(value: unknown): value is RegisterMessage['payload'] {
@@ -27,6 +29,13 @@ export function supportsDatasetReplication(value: unknown): value is RegisterMes
 export function supportsSingleHomeCapacity(value: unknown): value is RegisterMessage['payload'] {
   return supportsDatasetReplication(value) && value.protocolVersion >= 3
     && value.capabilities.includes(SINGLE_HOME_CAPABILITY)
+    && typeof value.processBootId === 'string' && /^[a-f0-9-]{36}$/.test(value.processBootId)
+}
+
+export function supportsSingleHomeInventory(value: unknown): value is RegisterMessage['payload'] {
+  return isCompatibleJudgeRegistration(value)
+    && value.protocolVersion >= 3
+    && value.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)
     && typeof value.processBootId === 'string' && /^[a-f0-9-]{36}$/.test(value.processBootId)
 }
 

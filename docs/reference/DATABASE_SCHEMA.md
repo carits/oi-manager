@@ -194,6 +194,9 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `ProblemTestcaseGroup` | Testcase 与 Test Group 多对多关系及点级限制/分值 |
 | `TestdataObject` | 题目内以 SHA-256 寻址的不可变测试内容对象，可被 Stable/Evolving 及其他业务引用复用 |
 | `ProblemJudgeHome` | 单题唯一 Judge、独立 homeEpoch；已通过追加 migration 上线，strict 未启用。约束与预留语义见[数据模型](../architecture/DATA_MODEL.md#v3-单题归属与容量约束开发中) |
+| `TestdataInventorySnapshot` | 固定 Home 的不可变逐文件物理库存快照；绑定 Home epoch、连接、进程启动、数据卷与库存序号 |
+| `TestdataInventoryEntry` | 库存快照中的文件名、角色、大小和 SHA-256 条目 |
+| `TestdataOperation` | 测试数据上传、替换、删除、导入和对账的幂等操作状态与审计元数据 |
 | `ProblemTestSetReplica` | 按 judgeId/problemId/slot/manifestHash 唯一的 placement；记录 Writer、状态、对象数/字节进度、错误与心跳；READY 需复核节点可用性与新鲜度 |
 | `ProblemTestSetSlot` | 每题 Stable/Evolving 当前槽；Judge 投影、graph hash、fencing token、gate、物化路径及可空 datasetManifestHash、datasetObjectCount、datasetTotalBytes |
 | `ProblemTestSetSlotCase` | ACM 槽当前有序输入/答案关系，引用 TestdataObject |

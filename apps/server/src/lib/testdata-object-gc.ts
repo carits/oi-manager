@@ -37,6 +37,23 @@ export async function collectOrphanTestdataObjects(options: { olderThanMs?: numb
       await acquireProblemMutationLock(tx, candidate.problemId)
       const current = await tx.testdataObject.findFirst({ where: { id: candidate.id, ...unreferenced } })
       if (!current) return false
+      // TestdataFile and ProblemTestcase keep legacy/hash-based references and
+      // are intentionally not Prisma relations to TestdataObject.  Protect
+      // those references before deleting an otherwise unreferenced object.
+      const referencedByFileOrTestcase = await tx.$queryRaw<Array<{ referenced: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1
+          FROM "TestdataFile" file
+          WHERE file."problemId" = ${current.problemId}
+            AND file.sha256 = ${current.sha256}
+        ) OR EXISTS (
+          SELECT 1
+          FROM "ProblemTestcase" testcase
+          WHERE testcase."problemId" = ${current.problemId}
+            AND (testcase."inputSha256" = ${current.sha256} OR testcase."outputSha256" = ${current.sha256})
+        ) AS referenced
+      `
+      if (referencedByFileOrTestcase[0]?.referenced) return false
       await tx.testdataObject.delete({ where: { id: current.id } })
       return true
     })

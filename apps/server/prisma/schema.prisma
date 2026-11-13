@@ -1373,6 +1373,8 @@ model Problem {
   ProblemSubtask                     ProblemSubtask[]
   ProblemTestGroup                   ProblemTestGroup[]
   TestdataObject                     TestdataObject[]
+  TestdataInventorySnapshots         TestdataInventorySnapshot[]
+  TestdataOperations                 TestdataOperation[]
   TestSetSlots                       ProblemTestSetSlot[]
   TestSetReaders                     ProblemTestSetReader[]
   TestSetWriters                     ProblemTestSetWriter[]
@@ -4226,6 +4228,42 @@ enum ProblemTestSetReplicaStatus {
   CANCELLED
 }
 
+enum ProblemJudgeHomeDataStatus {
+  PENDING
+  UPLOADING
+  VERIFYING
+  READY
+  STALE
+  ERROR
+  DELETING
+}
+
+enum TestdataInventorySnapshotStatus {
+  RECEIVED
+  VERIFIED
+  INVALID
+  SUPERSEDED
+}
+
+enum TestdataOperationKind {
+  UPLOAD
+  REPLACE
+  DELETE
+  IMPORT
+  RECONCILE
+}
+
+enum TestdataOperationState {
+  REQUESTED
+  REMOTE_APPLIED
+  DB_COMMITTED
+  VERIFYING
+  SUCCEEDED
+  FAILED
+  UNCERTAIN
+  RECONCILE_REQUIRED
+}
+
 enum JudgeCapacityReservationState {
   HELD
   SETTLING
@@ -4241,17 +4279,97 @@ model ProblemJudgeHome {
   reason        String
   policyVersion    String                  @default("single-home-v1")
   dataStatus       String                  @default("PENDING")
+  dataState        ProblemJudgeHomeDataStatus @default(PENDING)
+  dataRevision     BigInt                  @default(0)
   dataManifestHash String?
   dataFileCount    Int                     @default(0)
   dataTotalBytes   BigInt                  @default(0)
   dataVerifiedAt   DateTime?
   dataErrorCode    String?
+  currentInventorySnapshotId String?       @unique
+  inventorySequence          BigInt?
+  verifiedConnectionId       String?
+  verifiedProcessBootId      String?
+  verifiedDataVolumeId       String?
+  verifiedObjectCount        Int?
+  verifiedTotalBytes         BigInt?
+  lastInventoryAt            DateTime?
   Problem          Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
   JudgeNode     JudgeNode               @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
   Replicas      ProblemTestSetReplica[]
+  InventorySnapshots TestdataInventorySnapshot[] @relation("ProblemInventorySnapshots")
+  CurrentInventory TestdataInventorySnapshot? @relation("CurrentHomeInventory", fields: [currentInventorySnapshotId], references: [id], onDelete: SetNull)
 
   @@unique([problemId, judgeId, homeEpoch])
   @@index([judgeId])
+}
+
+model TestdataInventorySnapshot {
+  id                    String                            @id @default(uuid())
+  problemId             Int
+  judgeId               String
+  homeEpoch             BigInt
+  connectionId          String
+  processBootId         String
+  dataVolumeId          String
+  inventoryEpoch        BigInt
+  sequence              BigInt
+  complete              Boolean                           @default(false)
+  inventoryManifestHash String
+  fileCount             Int                               @default(0)
+  objectCount           Int                               @default(0)
+  totalBytes            BigInt                            @default(0)
+  status                TestdataInventorySnapshotStatus   @default(RECEIVED)
+  errorCode             String?
+  chunkCount            Int?
+  receivedChunkIndexes  Int[]                             @default([])
+  receivedChunkHashes   Json?
+  receivedAt            DateTime                          @default(now())
+  verifiedAt            DateTime?
+  Problem               Problem                           @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  JudgeNode             JudgeNode                         @relation(fields: [judgeId], references: [judgeId], onDelete: Restrict)
+  Home                  ProblemJudgeHome                  @relation("ProblemInventorySnapshots", fields: [problemId], references: [problemId], onDelete: Restrict, map: "TestdataInventorySnapshot_home_problem_fkey")
+  CurrentForHome        ProblemJudgeHome?                 @relation("CurrentHomeInventory")
+  Entries               TestdataInventoryEntry[]
+
+  @@unique([judgeId, inventoryEpoch])
+  @@unique([problemId, homeEpoch, sequence])
+  @@index([problemId, status, receivedAt])
+  @@index([judgeId, sequence])
+}
+
+model TestdataInventoryEntry {
+  id         Int                         @id @default(autoincrement())
+  snapshotId String
+  filename   String
+  size       Int
+  sha256     String
+  role       String
+  Snapshot   TestdataInventorySnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@unique([snapshotId, filename])
+  @@index([sha256])
+}
+
+model TestdataOperation {
+  id              String                @id @default(uuid())
+  problemId       Int
+  sourceProblemId Int?
+  kind            TestdataOperationKind
+  state           TestdataOperationState @default(REQUESTED)
+  requestHash     String
+  actorUserId     String?
+  source          String
+  homeEpoch       BigInt?
+  errorCode       String?
+  metadata        Json?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  Problem         Problem               @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([problemId, kind, requestHash])
+  @@index([problemId, state, updatedAt])
+  @@index([sourceProblemId])
 }
 
 model JudgeNode {
@@ -4294,6 +4412,7 @@ model JudgeNode {
   capacityWritable           Boolean                 @default(false)
   capacityHealthy            Boolean                 @default(false)
   Homes                      ProblemJudgeHome[]
+  TestdataInventorySnapshots TestdataInventorySnapshot[]
 
   @@index([enabled, connected, lastSeenAt])
 }
