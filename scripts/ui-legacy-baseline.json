@@ -5,7 +5,13 @@
   "nativeInput": {},
   "nativeTable": {},
   "customDialog": {},
-  "directModal": {},
+  "directModal": {
+    "apps/web/src/features/contest/ui/components/ContestProblemDetail.tsx": 2
+  },
   "arbitraryModalWidth": {},
-  "hardcodedVisual": {}
+  "hardcodedVisual": {
+    "apps/web/src/components/activity/ActivityListCard.module.css": 2,
+    "apps/web/src/features/contest/ui/ContestWorkspace.module.css": 1,
+    "apps/web/src/features/telemetry/ui/OpsReportingPage.module.css": 5
+  }
 }
