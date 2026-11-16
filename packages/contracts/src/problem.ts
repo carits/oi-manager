@@ -310,7 +310,6 @@ export const ProblemHackAttemptInputSchema = z.object({
 
 export const ProblemHackConfigSchema = z.object({
   enabled: z.boolean(),
-  dataContributionEnabled: z.boolean().optional(),
   mode: z.enum(["acm", "oi"]),
   standardSource: z.string(),
   standardLanguage: z.string().optional(),
@@ -326,7 +325,6 @@ export const ProblemHackConfigSchema = z.object({
 
 export const ProblemHackConfigInputSchema = z.object({
   enabled: z.boolean(),
-  dataContributionEnabled: z.boolean().optional(),
   standardSource: z.string(),
   validatorSource: z.string(),
   classifierSource: z.string(),

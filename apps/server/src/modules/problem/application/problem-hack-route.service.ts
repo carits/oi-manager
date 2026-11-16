@@ -48,9 +48,8 @@ async function requireManageableProblem(user: JwtPayload, problemId: string) {
 export async function getProblemHackConfig(user: JwtPayload, problemId: string) {
   const problem = await requireManageableProblem(user, problemId)
   const config = await prisma.problemHackConfig.findUnique({ where: { problemId: problem.id } })
-  return config ? { ...config, dataContributionEnabled: problem.dataContributionEnabled } : {
+  return config ? { ...config } : {
     enabled: false,
-    dataContributionEnabled: problem.dataContributionEnabled,
     mode: resolveJudgeMode(parseJudgeConfig(problem.judgeConfig)),
     standardSource: '',
     standardLanguage: 'cpp17',
@@ -69,10 +68,6 @@ export async function saveProblemHackConfig(input: {
 }) {
   const problem = await requireManageableProblem(input.user, input.problemId)
   const enabled = input.body?.enabled === true
-  const contributionRequested = input.body?.dataContributionEnabled
-  if (contributionRequested !== undefined && typeof contributionRequested !== 'boolean') {
-    fail(400, 'CONTRIBUTION_FLAG_INVALID', '数据贡献开关必须是布尔值')
-  }
   const requestedRevision = Number(input.body?.expectedRevision)
   if (input.body?.expectedRevision == null || !Number.isInteger(requestedRevision) || requestedRevision < 0) fail(428, 'HACK_CONFIG_BASE_REQUIRED', '请先读取当前贡献配置，再应用修改')
   let standardSource = typeof input.body?.standardSource === 'string'
@@ -179,9 +174,6 @@ export async function saveProblemHackConfig(input: {
       if (evolving) {
         const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: evolving.slot } } })
         if (!slot || slot.fencingToken !== evolving.fencingToken) fail(409, 'HACK_TESTDATA_STALE', '评测数据已变化，请核对贡献配置后重新应用')
-      }
-      if (contributionRequested !== undefined) {
-        await tx.problem.update({ where: { id: problem.id }, data: { dataContributionEnabled: contributionRequested } })
       }
       const data = {
         enabled,
