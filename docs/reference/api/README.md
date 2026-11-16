@@ -296,6 +296,8 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/problems/:id/problem-quality-assessments` | 读取 PQS 历史；非管理者响应使用公开字段白名单 |
 | `POST` | `/api/problems/:id/problem-quality-assessments/automated` | 题目管理者为当前内容版本生成幂等 PQS 自动评估 |
 | `POST` | `/api/problems/:id/problem-quality-assessments/:assessmentId/expert-review` | 仅 platform_admin/super_admin 追加不可覆盖的专家评分和审查意见 |
+| `GET` | `/api/problems/:id/platform-qualification` | 平台管理员读取题目当前平台发布资格检查快照 |
+| `POST` | `/api/problems/:id/platform-qualification/verify` | 平台管理员按当前题目版本重新执行平台发布资格检查 |
 | `GET` | `/api/problems/:id/selector-runs` | 题目管理者读取 Selector 运行历史 |
 | `POST` | `/api/problems/:id/selector-runs/preview` | 对至多 25 个待选 Candidate 执行相对当前 Evolving 的真实 dry-run，不创建 Selection Run 或历史版本 |
 | `POST` | `/api/problems/:id/canonical-emergency-publish` | 题目管理者填写原因后紧急发布 Hack Gate Candidate；不能绕过结构、保护、Official Core 或 Evolving fencing |
