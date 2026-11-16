@@ -832,12 +832,37 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
     if (selected) {
+      // A problem has one primary Standard / Validator / Classifier. Older
+      // rows may still contain another active pointer, so clear it in the
+      // same transaction before selecting the new primary. The partial
+      // unique index is the database backstop for concurrent writers.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-primary:${numericProblemId}:${program.kind}`}, 0)) IS NULL AS locked`
+      const replaced = await tx.problemJudgeProgram.updateMany({
+        where: {
+          problemId: numericProblemId,
+          kind: program.kind,
+          status: 'active',
+          currentVersionId: { not: null },
+          id: { not: program.id },
+        },
+        data: { currentVersionId: null },
+      })
       await tx.problemJudgeProgramVersion.updateMany({ where: { programId: program.id, lifecycleStatus: 'active', id: { not: selected.id } }, data: { lifecycleStatus: 'retired' } })
       await tx.problemJudgeProgramVersion.update({ where: { id: selected.id }, data: { lifecycleStatus: 'active', activatedAt: new Date() } })
       const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }
         : program.kind === 'validator' ? { validatorProgramVersionId: String(selected.id), validatorSource: selected.source, validatorLanguage: selected.language }
           : program.kind === 'classifier' ? { classifierProgramVersionId: String(selected.id), classifierSource: selected.source, classifierLanguage: selected.language } : {}
       if (program.kind !== 'generator') await tx.problemHackConfig.updateMany({ where: { problemId: numericProblemId }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })
+      if (replaced.count) {
+        await auditProgram(tx, {
+          problemId: numericProblemId,
+          programId: program.id,
+          versionId: selected.id,
+          actorUserId: String(input.user.userId),
+          action: 'primary_program_replaced',
+          metadata: { kind: program.kind, replacedCount: replaced.count },
+        })
+      }
     }
     const result = await tx.problemJudgeProgram.update({ where: { id: program.id }, data: { ...(selected ? { currentVersionId: String(selected.id), language: selected.language } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.status === 'archived' ? { status: 'archived' } : {}) } })
     await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId, activationPolicy: directValidatorActivation ? 'admin_direct_validator' : 'review_required' } : undefined })
