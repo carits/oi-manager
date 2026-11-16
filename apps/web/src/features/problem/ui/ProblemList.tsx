@@ -85,7 +85,7 @@ const difficultyBadge = (difficulty?: string | null) => {
 }
 
 const localEvaluationLabel: Record<LocalEvaluationState, string> = {
-  ready: '已就绪',
+  ready: '可评测',
   unconfigured: '未配置',
   incomplete: '待完善',
   checking: '检查中',
@@ -94,10 +94,10 @@ const localEvaluationLabel: Record<LocalEvaluationState, string> = {
   unknown: '待确认',
 }
 
-function localEvaluationBadge(problem: Problem) {
+function localEvaluationBadge(problem: Problem, role: ProblemListProps['role']) {
   const state = problem.localEvaluation?.state || 'unknown'
   const variant = state === 'ready' ? 'success' : ['checking', 'unknown', 'unavailable'].includes(state) ? 'neutral' : state === 'unconfigured' ? 'warning' : 'error'
-  const details = problem.localEvaluation && (
+  const details = role !== 'student' && problem.localEvaluation && (
     problem.localEvaluation.formalCaseCount !== undefined || problem.localEvaluation.sampleCaseCount !== undefined
   )
     ? ` · 正式 ${problem.localEvaluation.formalCaseCount ?? 0} · 样例 ${problem.localEvaluation.sampleCaseCount ?? 0}`
@@ -121,6 +121,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const pageSize = Math.max(10, Number(searchParams.get('pageSize')) || 20)
   const keyword = searchParams.get('keyword') || ''
   const platform = searchParams.get('platform') || ''
+  const judgeReadiness = searchParams.get('judgeReadiness') || ''
   const parsedKeyword = parseProblemSearchInput(keyword)
   const status = library === 'school' ? searchParams.get('status') || '' : ''
   const ownerId = library === 'school' ? searchParams.get('ownerId') || '' : ''
@@ -135,6 +136,7 @@ export function ProblemList({ role }: ProblemListProps) {
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
   if (ownerId) query.set('ownerId', ownerId)
+  if (role === 'admin' && judgeReadiness) query.set('judgeReadiness', judgeReadiness)
   for (const key of [...tagFilterKeys, ...difficultyFilterKeys]) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
@@ -179,6 +181,7 @@ export function ProblemList({ role }: ProblemListProps) {
       platform: null,
       status: null,
       ownerId: null,
+      judgeReadiness: null,
       page: null,
     })
   }
@@ -208,7 +211,7 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const resetFilters = () => {
     setSearchInput('')
-    navigate({ keyword: null, platform: null, status: null, ownerId: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
+    navigate({ keyword: null, platform: null, status: null, ownerId: null, judgeReadiness: null, page: null, includeDescendants: null, ...Object.fromEntries([...tagFilterKeys, ...difficultyFilterKeys].map(key => [key, null])) })
   }
 
   return (
@@ -253,6 +256,14 @@ export function ProblemList({ role }: ProblemListProps) {
               {creators.data.map(creator => <option key={creator.id} value={creator.id}>{creator.name} ({creator.count})</option>)}
             </Select>
           )}
+          {role === 'admin' && library === 'platform' && (
+            <Select className={styles.search} aria-label="本地评测状态" value={judgeReadiness} onChange={event => navigate({ judgeReadiness: event.target.value || null, page: null })}>
+              <option value="">全部评测状态</option>
+              <option value="ready">可评测</option>
+              <option value="pending">待处理</option>
+              <option value="not_ready">未就绪</option>
+            </Select>
+          )}
           <Input
             className={styles.search}
             value={searchInput}
@@ -264,7 +275,7 @@ export function ProblemList({ role }: ProblemListProps) {
           />
         </ToolbarGroup>
         <ToolbarGroup>
-          {(keyword || platform || status || ownerId || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
+          {(keyword || platform || status || ownerId || judgeReadiness || [...tagFilterKeys, ...difficultyFilterKeys].some(key => searchParams.has(key))) && <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={resetFilters}>重置</Button>}
           <Button icon={<Search size={16} />} onClick={() => navigate({ keyword: searchInput.trim() || null, page: null })}>搜索</Button>
         </ToolbarGroup>
       </Toolbar>
@@ -317,7 +328,7 @@ export function ProblemList({ role }: ProblemListProps) {
             key: 'localEvaluation',
             label: '本地评测',
             width: '190px',
-            render: (problem: Problem) => localEvaluationBadge(problem),
+            render: (problem: Problem) => localEvaluationBadge(problem, role),
           },
           { key: 'title', label: '标题' },
           ...(library === 'school' ? [
