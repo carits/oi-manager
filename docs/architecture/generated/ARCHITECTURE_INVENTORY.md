@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 235 |
+| Prisma 模型 | 236 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 63 |
@@ -228,6 +228,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `PasswordResetLog`
 - `PersonalProfile`
 - `PlatformAuditLog`
+- `PlatformProblemQualification`
 - `PrincipalTransferLog`
 - `Problem`
 - `ProblemAttachment`
