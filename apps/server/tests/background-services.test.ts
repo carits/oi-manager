@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   startCron: vi.fn(),
   startAutoVerify: vi.fn(),
   listPendingPlatforms: vi.fn(),
+  reconcileExistingOjFetchJobs: vi.fn(),
   recoverStaleJobs: vi.fn(),
   processOjFetchQueue: vi.fn(),
 }))
@@ -19,6 +20,7 @@ vi.mock('../src/modules/oj-account/application/oj-account.service', () => ({
 vi.mock('../src/lib/logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../src/modules/oj-fetcher/application/oj-fetcher-queue.service', () => ({
   listPendingOjFetchPlatforms: mocks.listPendingPlatforms.mockResolvedValue([]),
+  reconcileExistingOjFetchJobs: mocks.reconcileExistingOjFetchJobs.mockResolvedValue({ reconciled: 0 }),
   recoverStaleOjFetchJobs: mocks.recoverStaleJobs.mockResolvedValue(0),
 }))
 vi.mock('../src/modules/oj-fetcher/application/oj-fetcher-worker.service', () => ({
