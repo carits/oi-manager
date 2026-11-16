@@ -1367,6 +1367,7 @@ model Problem {
   ProblemJudgeProgramFixtureSet      ProblemJudgeProgramFixtureSet[]
   ProblemJudgeProgramVerificationJob ProblemJudgeProgramVerificationJob[]
   ProblemJudgeProgramAuditLog        ProblemJudgeProgramAuditLog[]
+  ProblemStandardCrossCheck           ProblemStandardCrossCheck[]
   ProblemDataGenerationJob           ProblemDataGenerationJob[]
   TestcaseCandidate                  TestcaseCandidate[]
   ProblemTestcase                    ProblemTestcase[]
@@ -1465,6 +1466,7 @@ model ProblemJudgeProgram {
   VerificationJobs ProblemJudgeProgramVerificationJob[]
   AuditLogs        ProblemJudgeProgramAuditLog[]
   Reviews          ProblemJudgeProgramReview[]
+  StandardCrossChecks ProblemStandardCrossCheck[]
 
   @@unique([problemId, kind, name])
   @@index([problemId, kind, status])
@@ -1501,12 +1503,37 @@ model ProblemJudgeProgramVersion {
   VerificationJobs ProblemJudgeProgramVerificationJob[]
   AuditLogs        ProblemJudgeProgramAuditLog[]
   Reviews          ProblemJudgeProgramReview[]
+  StandardCrossChecks ProblemStandardCrossCheck[]
 
   @@unique([programId, versionNumber])
   @@index([problemId, createdAt])
   @@index([problemId, lifecycleStatus, createdAt])
   @@index([fixtureSetId])
   @@index([aiRequestId])
+}
+
+/// Explicit secondary Standard versions used for differential verification.
+/// The primary evaluator remains the explicit pointer on ProblemHackConfig;
+/// these rows are never implicit fallbacks.
+model ProblemStandardCrossCheck {
+  id            Int                         @id @default(autoincrement())
+  problemId     Int
+  programId     Int
+  versionId     Int
+  orderIndex    Int
+  policyVersion String                      @default("v1")
+  status        String                      @default("active")
+  createdBy     String
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+  Problem       Problem                     @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Program       ProblemJudgeProgram         @relation(fields: [programId], references: [id], onDelete: Cascade)
+  Version       ProblemJudgeProgramVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([problemId, versionId])
+  @@unique([problemId, orderIndex])
+  @@index([problemId, status])
+  @@index([versionId])
 }
 
 model ProblemJudgeProgramDraft {

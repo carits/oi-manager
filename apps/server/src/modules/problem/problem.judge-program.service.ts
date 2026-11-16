@@ -813,7 +813,7 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
   return prisma.problemJudgeProgramVerificationJob.updateMany({ where: { judgeId, status: 'running', ...executionSessionWhere(session) }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null } })
 }
 
-export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string }) {
+export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string; expectedRevision?: number }) {
   await requireProgramCapability(input.user, input.problemId, 'program.activate')
   const numericProblemId = Number(input.problemId)
   const numericProgramId = Number(input.programId)
@@ -831,6 +831,10 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   }
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
+    if (input.expectedRevision !== undefined) {
+      const config = await tx.problemHackConfig.findUnique({ where: { problemId: numericProblemId }, select: { revision: true } })
+      if (!config || config.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'JUDGE_ASSET_REVISION_CONFLICT', '评测程序配置已被修改，请刷新后重试')
+    }
     if (selected) {
       // A problem has one primary Standard / Validator / Classifier. Older
       // rows may still contain another active pointer, so clear it in the

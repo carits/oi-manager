@@ -26,7 +26,7 @@ import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
 import { getProblemAiUsage } from '../api/problemDetailApi'
 import { importProblemTestdata } from '../api/problemFilesApi'
-import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decideJudgeProgramReview, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgeProgramReviews, listJudgePrograms, preflightJudgeProgramVersion, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
+import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decideJudgeProgramReview, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgeProgramReviews, listJudgePrograms, listStandardCrossChecks, preflightJudgeProgramVersion, setStandardCrossChecks, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
 import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, repairAiValidator, saveAiValidator, saveAiValidatorSpec } from '../api/problemAiValidatorApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
@@ -117,6 +117,9 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [formalVisited, setFormalVisited] = useState(false)
   useEffect(() => { if (active && tab === 'quality') setQualityVisited(true); if (active && tab === 'slots') setFormalVisited(true) }, [active, tab])
   const [programs, setPrograms] = useState<Program[]>([])
+  const [crossChecks, setCrossChecks] = useState<{ revision: number; checks: Array<{ versionId: number; programId: number; orderIndex: number; versionNumber: number; programName: string; sourceSha256: string }> } | null>(null)
+  const [crossCheckSelection, setCrossCheckSelection] = useState<string[]>([])
+  const [crossCheckSaving, setCrossCheckSaving] = useState(false)
   const [programCapabilities, setProgramCapabilities] = useState<{ canReadPrograms: boolean; canCreatePrograms: boolean; canSubmitReview: boolean; canManageReview: boolean; canActivate: boolean } | null>(null)
   const [reviews, setReviews] = useState<ProblemJudgeProgramReview[]>([])
   const programActionLock = useRef(false)
@@ -211,7 +214,10 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const corpusRequest = tab === 'corpus' ? getWrongCorpus(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '历史错误行为加载失败' })) : Promise.resolve({ data: null, error: null })
-      const [programResult, capabilityResult, reviewResult, jobResult, graphResult, aiUsageResult, poolResult, corpusResult, templateResult] = await Promise.all([
+      const crossCheckRequest = needPrograms && !contributorMode ? listStandardCrossChecks(problemId)
+        .then(data => ({ data, error: null as string | null }))
+        .catch(() => ({ data: null, error: '交叉校验配置加载失败' })) : Promise.resolve({ data: null, error: null as string | null })
+      const [programResult, capabilityResult, reviewResult, jobResult, graphResult, aiUsageResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
         programRequest, capabilityRequest, reviewRequest,
         jobRequest,
         graphRequest,
@@ -219,6 +225,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         poolRequest,
         corpusRequest,
         templateRequest,
+        crossCheckRequest,
       ])
 
       if (loadRequestRef.current !== requestId) return
@@ -242,6 +249,10 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       else if (tab === 'corpus') failures.push('历史错误行为加载失败')
       if (templateResult.data) setCatalog(templateResult.data)
       else if (templateResult.error) failures.push('评测程序模板加载失败')
+      if (crossCheckResult.data) {
+        setCrossChecks(crossCheckResult.data)
+        setCrossCheckSelection(crossCheckResult.data.checks.map(item => String(item.versionId)))
+      } else if (crossCheckResult.error) failures.push(crossCheckResult.error)
 
       if (failures.length) setLoadError(failures.join('；'))
     } catch (error) {
@@ -340,7 +351,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     const original = { programId: program.id, versionId: version.id, mode: 'activation', requestId: '' } as const
     programActionLock.current = true
     try {
-      const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: version.id })
+      const result = await updateJudgeProgram(problemId, program.id, { currentVersionId: version.id, ...(program.kind === 'standard' && crossChecks ? { expectedRevision: crossChecks.revision } : {}) })
       if (!result.ok) {
         const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
         if (!rejected) setProgramAction(original)
@@ -351,6 +362,18 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       await load().catch(() => { setProgramActionMessage('所选程序版本已启用，列表读取失败，请重新读取') })
     } catch { setProgramAction(original); setProgramActionMessage('启用结果待确认，请读取当前启用版本；不会再次写入') }
     finally { programActionLock.current = false }
+  }
+  const saveCrossChecks = async () => {
+    if (!crossChecks || crossCheckSaving || crossCheckSelection.length > 2) return
+    setCrossCheckSaving(true)
+    try {
+      const result = await setStandardCrossChecks(problemId, { versionIds: crossCheckSelection.map(Number), expectedRevision: crossChecks.revision })
+      if (!result.ok) { toast.error(result.error.userMessage || '交叉校验配置保存失败'); return }
+      setCrossChecks(result.data)
+      setCrossCheckSelection(result.data.checks.map(item => String(item.versionId)))
+      toast.success('交叉校验 Standard 已更新')
+    } catch { toast.error('交叉校验配置保存结果待确认，请重新读取') }
+    finally { setCrossCheckSaving(false) }
   }
   useEffect(() => {
     if (!active || tab !== 'programs' || !programAction) return
@@ -742,6 +765,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             </div>
           })}
         </div>) : <p className={styles.muted}>{programCapabilities?.canReadPrograms === false ? '当前账号无权查看评测程序' : '暂无评测程序'}</p>}
+        {!contributorMode && crossChecks && <div className={styles.templateGuide} aria-label="Standard 交叉校验配置">
+          <strong>Standard 交叉校验</strong>
+          <span>可选择 0～2 个已检查、非主版本的 Standard；只用于差分核验，不会替代主 Standard，也不会隐式参与正式评分。</span>
+          <div className={styles.actions}>{programs.filter(program => program.kind === 'standard').flatMap(program => program.versions.filter(version => version.id !== program.currentVersionId && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus)).map(version => <label key={version.id}><Input type="checkbox" checked={crossCheckSelection.includes(version.id)} disabled={!programCapabilities?.canActivate || (crossCheckSelection.length >= 2 && !crossCheckSelection.includes(version.id))} onChange={event => setCrossCheckSelection(current => event.target.checked ? [...current, version.id] : current.filter(item => item !== version.id))} />{program.name} · 第 {version.versionNumber} 版</label>))}</div>
+          {programCapabilities?.canActivate && <Button variant="outline" loading={crossCheckSaving} disabled={crossCheckSaving} onClick={() => void saveCrossChecks()}>保存交叉校验配置</Button>}
+        </div>}
       </section>
       {!contributorMode && <section className={styles.card}><h3>DeepSeek 输入检查规则</h3><p className={styles.muted}>根据题面生成输入检查规则建议；不会自动启用或发布数据，保存前可以完整审阅。</p><Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
           ? <AiRuleSummary value={aiRequest.response?.spec} />

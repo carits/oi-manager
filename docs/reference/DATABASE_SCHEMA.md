@@ -142,6 +142,7 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `ResourceIdMigrationMap` | 仅供受控离线 ID 迁移对账的旧新编号映射，不参与线上路由解析；目前只是开发分支和隔离演练能力 |
 | `ProblemJudgeProgram` | 题目的逻辑 STD、Validator、Classifier 或命名 Generator 及当前版本指针 |
 | `ProblemJudgeProgramVersion` | 不可变程序源码版本、哈希、语言、协议/模板、compiled/verified/active/retired 生命周期、预检报告、作者和 AI 来源 |
+| `ProblemStandardCrossCheck` | 题目最多两个显式交叉校验 Standard 版本；按题目和顺序唯一，不能隐式替代主 Standard |
 | `ProblemJudgeProgramDraft` | 题目管理员按程序类型保存、带乐观锁 revision 的服务端编辑草稿 |
 | `ProblemJudgeProgramFixtureSet` | 不可变的结构化协议 Fixture 集合及内容哈希，可被程序版本和验证任务复用 |
 | `ProblemJudgeProgramVerificationJob` | Judge 异步编译/预检任务，保存租约、fencing token、尝试次数、报告和终态错误 |

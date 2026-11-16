@@ -1,8 +1,10 @@
 import crypto from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { canModifyProblem, isPlatformManager } from './problem.access'
 import { getLocalJudgeReadiness } from './problem.judge-readiness.service'
+import { collectPlatformEvaluatorChecks } from './problem-platform-qualification.service'
 import { copySchoolProblemToPlatform } from './problem.copy'
 
 const ACTIVE_STATUSES = ['SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING'] as const
@@ -101,7 +103,7 @@ export async function qualifyPlatformAdmission(user: JwtPayload, id: string, exp
   const row = await loadAdmission(id); assertRevision(row, expectedRevision); assertStatus(row, ['REVIEWING', 'QUALIFYING'])
   const source = await prisma.problem.findUnique({ where: { id: row.sourceProblemId }, include: { ProblemStatement: { where: { type: 'statement', isVisible: true }, select: { id: true, content: true, fileUrl: true } } } })
   if (!source || source.libraryScope !== 'school') fail(409, 'SOURCE_PROBLEM_CHANGED', '申请来源题目已不可用，请重新核对')
-  const readiness = await getLocalJudgeReadiness(source.id)
+  const [readiness, evaluator] = await Promise.all([getLocalJudgeReadiness(source.id), collectPlatformEvaluatorChecks(source.id)])
   const statementReady = source.ProblemStatement.some(item => Boolean(item.content?.trim() || item.fileUrl))
   const evidenceReady = Boolean(row.requestReason?.trim() || (row.evidence && typeof row.evidence === 'object' && Object.keys(row.evidence as Record<string, unknown>).length > 0))
   const existingPlatformCopy = await prisma.problem.findFirst({ where: { libraryScope: 'platform', sourceProblemId: source.id, status: { not: 'archived' } }, select: { id: true } })
@@ -111,8 +113,9 @@ export async function qualifyPlatformAdmission(user: JwtPayload, id: string, exp
     { code: 'SOURCE_EVIDENCE', passed: evidenceReady, message: evidenceReady ? '已提供来源或授权说明' : '请补充来源或授权说明' },
     { code: 'DUPLICATE_CHECK', passed: !existingPlatformCopy, message: existingPlatformCopy ? '平台题库已存在该来源题副本' : '未发现平台副本' },
     { code: 'LOCAL_JUDGE_READY', passed: readiness.ready && !readiness.pending, message: readiness.ready ? '本地评测条件已满足' : '本地评测条件未满足' },
+    ...evaluator.checks,
   ]
-  const snapshot = { ...(row.snapshot as Record<string, unknown> || {}), problemUpdatedAt: source.updatedAt.toISOString(), qualifiedAt: new Date().toISOString(), checks, readiness: { ready: readiness.ready, pending: readiness.pending } }
+  const snapshot = { ...(row.snapshot as Record<string, unknown> || {}), problemUpdatedAt: source.updatedAt.toISOString(), qualifiedAt: new Date().toISOString(), checks, readiness: { ready: readiness.ready, pending: readiness.pending }, evaluator: evaluator.identity as Prisma.InputJsonValue }
   const updated = await prisma.platformProblemAdmission.update({ where: { id: row.id }, data: { status: 'QUALIFYING', revision: { increment: 1 }, snapshot, reviewNote: checks.every(item => item.passed) ? '资格检查通过，等待批准创建平台副本' : '资格检查未通过，请补齐缺项' } })
   return serialize(updated)
 }
@@ -123,8 +126,12 @@ export async function approvePlatformAdmission(user: JwtPayload, id: string, exp
   const snapshot = (row.snapshot && typeof row.snapshot === 'object' && !Array.isArray(row.snapshot)) ? row.snapshot as Record<string, unknown> : {}
   const checks = Array.isArray(snapshot.checks) ? snapshot.checks as Array<{ passed?: boolean }> : []
   if (!checks.length || checks.some(check => check.passed !== true)) fail(409, 'PLATFORM_ADMISSION_NOT_QUALIFIED', '申请尚未通过全部资格检查')
-  const source = await prisma.problem.findUnique({ where: { id: row.sourceProblemId }, select: { updatedAt: true, libraryScope: true } })
+  const source = await prisma.problem.findUnique({ where: { id: row.sourceProblemId }, select: { id: true, updatedAt: true, libraryScope: true } })
   if (!source || source.libraryScope !== 'school' || snapshot.problemUpdatedAt !== source.updatedAt.toISOString()) fail(409, 'PLATFORM_ADMISSION_STALE', '来源题目已变化，请重新执行资格检查')
+  const currentEvaluator = await collectPlatformEvaluatorChecks(source.id)
+  if (JSON.stringify(snapshot.evaluator || null) !== JSON.stringify(currentEvaluator.identity) || currentEvaluator.checks.some(check => !check.passed)) {
+    fail(409, 'PLATFORM_ADMISSION_STALE', '评测程序或交叉校验配置已变化，请重新执行资格检查')
+  }
   const copied = await copySchoolProblemToPlatform(String(row.sourceProblemId), String(user.userId))
   if (!copied) fail(409, 'PLATFORM_ADMISSION_COPY_FAILED', '创建平台题副本失败')
   if (copied.existing) fail(409, 'PLATFORM_PROBLEM_EXISTS', '平台题库已存在相同来源题号', { problemId: copied.existing.id })

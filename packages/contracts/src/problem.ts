@@ -1110,6 +1110,42 @@ export const JudgeProgramAuditLogSchema = z.object({
   createdAt: DateTimeWireSchema,
 });
 
+export const ProblemStandardCrossCheckSchema = z.object({
+  id: z.number().int().positive(),
+  problemId: z.number().int().positive(),
+  programId: z.number().int().positive(),
+  versionId: z.number().int().positive(),
+  orderIndex: z.number().int().min(0).max(1),
+  policyVersion: z.string(),
+  status: z.string(),
+  createdBy: z.string(),
+  createdAt: DateTimeWireSchema,
+  updatedAt: DateTimeWireSchema,
+  programName: z.string(),
+  versionNumber: z.number().int().positive(),
+  sourceSha256: z.string(),
+});
+
+export const ProblemStandardCrossCheckListSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  checks: z.array(ProblemStandardCrossCheckSchema).max(2),
+});
+
+export const ProblemPrimaryStandardSwitchInputSchema = z.object({
+  programId: z.coerce.number().int().positive(),
+  versionId: z.coerce.number().int().positive(),
+  expectedRevision: z.number().int().nonnegative(),
+});
+
+export const ProblemStandardCrossCheckInputSchema = z.object({
+  versionIds: z.array(z.coerce.number().int().positive()).max(2),
+  expectedRevision: z.number().int().nonnegative(),
+}).superRefine((value, context) => {
+  if (new Set(value.versionIds).size !== value.versionIds.length) {
+    context.addIssue({ code: 'custom', path: ['versionIds'], message: '交叉校验版本不能重复' });
+  }
+});
+
 export const ValidatorSpecSchema = z.object({
   id: z.string(),
   problemId: z.string(),
@@ -1168,6 +1204,7 @@ export const JudgeProgramUpdateInputSchema = z.object({
   currentVersionId: z.string().optional(),
   name: z.string().min(1).max(80).optional(),
   status: z.literal("archived").optional(),
+  expectedRevision: z.number().int().nonnegative().optional(),
 }).refine(value => Object.keys(value).length > 0, { message: "至少提供一项更新" });
 export const ValidatorSpecCreateInputSchema = z.object({ spec: z.unknown(), requestId: z.string().uuid().optional() }).refine(
   value => Object.prototype.hasOwnProperty.call(value, "spec"),
@@ -1791,6 +1828,18 @@ export const ProblemContracts = {
   updateJudgeProgram: defineApiEndpoint({
     key: "judge-program.update", method: "PATCH", scope: "context",
     body: JudgeProgramUpdateInputSchema, data: JudgeProgramSchema,
+  }),
+  switchPrimaryStandard: defineApiEndpoint({
+    key: "judge-program.primary-standard.switch", method: "POST", scope: "context",
+    body: ProblemPrimaryStandardSwitchInputSchema, data: JudgeProgramSchema,
+  }),
+  listStandardCrossChecks: defineApiEndpoint({
+    key: "judge-program.standard-cross-checks.list", method: "GET", scope: "context",
+    data: ProblemStandardCrossCheckListSchema,
+  }),
+  setStandardCrossChecks: defineApiEndpoint({
+    key: "judge-program.standard-cross-checks.set", method: "PUT", scope: "context",
+    body: ProblemStandardCrossCheckInputSchema, data: ProblemStandardCrossCheckListSchema,
   }),
   createValidatorSpec: defineApiEndpoint({
     key: "validator-spec.create", method: "POST", scope: "context",

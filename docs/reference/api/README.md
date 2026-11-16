@@ -268,6 +268,9 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/problems/:id/judge-programs/:programId/fixture-sets` | 保存或复用结构化 Fixture Set |
 | `GET` | `/api/problems/:id/judge-programs/:programId/fixture-sets` | 查询逻辑程序的 Fixture Set 历史 |
 | `PATCH` | `/api/problems/:id/judge-programs/:programId` | 仅激活 verified 版本或归档逻辑程序 |
+| `POST` | `/api/problems/:id/primary-standard/switch` | 按 expectedRevision 原子切换唯一主 Standard |
+| `GET` | `/api/problems/:id/cross-check-standards` | 读取最多两个显式交叉校验 Standard 及配置版本 |
+| `PUT` | `/api/problems/:id/cross-check-standards` | 按 expectedRevision 原子替换交叉校验 Standard 列表 |
 | `POST` | `/api/problems/:id/data-generation-jobs` | 创建直接输入或 Generator 参数批次 |
 | `GET` | `/api/problems/:id/data-generation-jobs` | 列出题目的候选数据生成任务 |
 | `GET` | `/api/problems/:id/data-generation-jobs/:jobId` | 读取任务、逐点阶段和内容预览 |
