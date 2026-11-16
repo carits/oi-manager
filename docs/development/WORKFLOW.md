@@ -44,7 +44,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 
 Actions artifact 上传失败时，同一 `release-package` job 才可在已启用不可变发布的仓库中，将已验证的准确包发布为 GitHub Release 资产；此 job 独有 `contents:write`，回退失败仍使整个 job 失败。Release 资产使用独立来源证明和 ID，不复用 Actions artifact 身份。
 
-Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；文档归属已登记。release-contracts/tests/package 是准确制品的三个固定门禁，不能用其它 workflow 的绿勾或跳过的 job 替代。release-tests 还须在独立空库执行冻结 Baseline 与后续迁移，核对最终版本 `20261011050000_numeric_resource_id_cutover`；失败时不得生成可用生产制品。这些 job 只在 CI 中生成制品，不调用生产 SSH 或业务初始化。具体包布局、依赖和前置条件见 [部署文档](../operations/DEPLOYMENT.md#ops-准确制品-ci源码新增尚未运行)。
+Ops 制品 CI 的本地配合源码位于 `.github/workflows/ops-release.yml`；文档归属已登记。release-contracts/tests/package 是准确制品的三个固定门禁，不能用其它 workflow 的绿勾或跳过的 job 替代。release-tests 还须在独立空库执行冻结 Baseline 与后续迁移，并将数据库最终已应用迁移与仓库中按排序得到的最新迁移逐字核对；失败时不得生成可用生产制品。这些 job 只在 CI 中生成制品，不调用生产 SSH 或业务初始化。具体包布局、依赖和前置条件见 [部署文档](../operations/DEPLOYMENT.md#ops-准确制品-ci源码新增尚未运行)。
 
 2026-10-18 起 release-tests 的 Server 定向集包含 `tests/ops-api-routes.test.ts`，核对注册路由模板、动态参数不进入快照，以及完整五分钟窗口的状态和延迟桶。逐路由生产快照仍需按[部署文档](../operations/DEPLOYMENT.md#api-逐路由只读快照2026-10-18)单独安装本机定时器，并从 Ops 中心回读；CI 通过不代表 timer 已在主机启用。
 
