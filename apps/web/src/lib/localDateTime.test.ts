@@ -14,10 +14,17 @@ describe('作业时间与完成语义', () => {
     expect(toLocalDateTimeInput(wire)).toBe('2026-10-26T01:00')
   })
   it('拒绝无时区请求并允许UTC或明确偏移量', () => {
-    const body = { title: '作业', openAt: '2026-10-26T01:00:00Z', dueAt: '2026-10-26T10:00:00Z', closeAt: '2026-10-26T10:00:00Z' }
+    const body = {
+      workflowVersion: 'PRACTICE_V1' as const,
+      intent: 'publish' as const,
+      title: '作业',
+      deadlineAt: '2026-10-26T01:00:00Z',
+      recipientMembershipIds: [1],
+      problems: [{ problemId: 1, required: true, goal: { type: 'AC' as const } }],
+    }
     expect(CreateAssignmentBodySchema.safeParse(body).success).toBe(true)
-    expect(CreateAssignmentBodySchema.safeParse({ ...body, openAt: '2026-10-26T09:00:00+08:00' }).success).toBe(true)
-    expect(CreateAssignmentBodySchema.safeParse({ ...body, openAt: '2026-10-26T09:00' }).success).toBe(false)
+    expect(CreateAssignmentBodySchema.safeParse({ ...body, deadlineAt: '2026-10-26T09:00:00+08:00' }).success).toBe(true)
+    expect(CreateAssignmentBodySchema.safeParse({ ...body, deadlineAt: '2026-10-26T09:00' }).success).toBe(false)
   })
   it('免做满足要求，但不能伪装成实际完成或未开始', () => {
     expect(['COMPLETED', 'EXEMPT'].every(isAssignmentRequirementSatisfied)).toBe(true)

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ActivityProblemList, ActivityProblemStatus, formatActivityAverageScore, type ActivityProblemListItem } from '@/features/activity-content'
+import { formatProblemDifficulty } from '@oi-manager/contracts'
 import { LoadError } from '@/components/ui/LoadError'
 import { SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -42,6 +43,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
   if (error) return <LoadError compact message={error} onRetry={() => setRevision(value => value + 1)} />
   if (!content) return <SkeletonRegion rows={6} label="题目列表正在准备" />
   const rows: ProblemRow[] = content.items.map(problem => ({ ...problem, id: problem.sessionProblemId }))
+  const difficultyValues = Object.fromEntries(rows.map(problem => [problem.sessionProblemId, (problem as { difficulty?: string | null }).difficulty])) as Record<string, string | null | undefined>
   const problems: ActivityProblemListItem[] = rows.map(problem => {
     const aggregate = progress?.problems.find(item => item.sessionProblemId === problem.sessionProblemId)
     const cell = progress?.viewerCells?.find(item => item.sessionProblemId === problem.sessionProblemId)
@@ -56,7 +58,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
         }
       : null
     const scoreLike = available && status.label.includes('/')
-    const difficulty = (problem as { difficulty?: string | null }).difficulty
+    const difficulty = difficultyValues[problem.sessionProblemId]
     const statusText = available ? status.label : progressError || progress ? '状态暂不可用' : '正在读取状态'
     const statusNode = managerStats?.status || (scoreLike
       ? undefined
@@ -68,7 +70,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       orderIndex: problem.orderIndex,
       title: problem.alias || problem.title,
       source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
-      meta: difficulty ? <span>难度 {difficulty}</span> : undefined,
+       meta: difficulty ? <span>难度 {formatProblemDifficulty(difficultyValues[problem.sessionProblemId])}</span> : undefined,
       status: statusNode,
       score: managerStats?.score || (scoreLike ? <span>{status.label}</span> : undefined),
     }

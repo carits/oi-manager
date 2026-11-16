@@ -51,6 +51,12 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
   const submitting = useRef(false)
   const retry = useRef<{ fingerprint: string; key: string } | null>(null)
   const invalidateGeneration = useCallback(() => { generation.current++ }, [])
+  const resetProblemEditor = useCallback(() => {
+    setCurrent(null); setHistory(null); setStandard(null); setBaseline(null)
+    setReason(''); setEvidence({ ...emptyEvidence }); setLevel(''); setMessage('')
+    setPerformance({ source: '', timeRange: '', targetAudience: '', sampleSize: '' }); setIncludePerformance(false)
+    retry.current = null
+  }, [])
   useUnsavedChanges(`problem-difficulty:${problemId}`, baseline !== null || busy, JSON.stringify({ baseline, action, level, reason, evidence, performance, includePerformance, busy }))
   const load = useCallback(async () => {
     const request = ++generation.current
@@ -77,12 +83,9 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
     // 刷新只更新展示状态，不更换正在编辑的并发基准。
   }, [problemId])
   useEffect(() => {
-    setCurrent(null); setHistory(null); setStandard(null); setBaseline(null)
-    setReason(''); setEvidence({ ...emptyEvidence }); setLevel(''); setMessage('')
-    setPerformance({ source: '', timeRange: '', targetAudience: '', sampleSize: '' }); setIncludePerformance(false)
-    retry.current = null
+    resetProblemEditor()
     return invalidateGeneration
-  }, [problemId, sessionKey, invalidateGeneration])
+  }, [problemId, sessionKey, invalidateGeneration, resetProblemEditor])
   useEffect(() => { if (active) void load(); return invalidateGeneration }, [active, load, invalidateGeneration])
   const actions: Action[] = [...(current?.canSuggest ? ['SUGGEST' as const] : []), ...(current?.canEvaluate ? ['CONFIRM' as const, 'REVIEW_REQUIRED' as const, 'CALIBRATE' as const] : [])]
   const changed = baseline !== null && current !== null && (baseline.revision !== current.revision || baseline.basisHash !== current.basisHash)

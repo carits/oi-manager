@@ -160,7 +160,7 @@ export function TrainingParticipantPicker({
           </Button>
         </div>
       })}</div>
-      <p className={`${styles.muted} ${compact ? styles.compactHint : ''}`}>点击团队卡片会把团队成员加入当前名单；下方搜索可继续补充单个学生。</p>
+      <p className={`${styles.muted} ${compact ? styles.compactHint : ''}`}>点击团队卡片会把团队成员加入当前组；下方搜索可继续补充单个学生。</p>
     </div>}
 
     <label className={styles.field}>搜索学生<div className={styles.searchField}><Search size={16} /><Input value={query} disabled={!candidateScopeReady || readOnly} placeholder={candidateScopeReady ? '输入姓名或用户名' : '请先选择训练团队'} maxLength={100} onChange={event => setQuery(event.target.value)} /></div></label>

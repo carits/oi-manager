@@ -154,7 +154,7 @@ export function TrainingSubmissionPanel({
       loading={loading}
       showProblem={!lockContext}
       showUser={Boolean(data?.capabilities.canViewOtherUsers) && !lockContext}
-      showScore={Boolean(data?.capabilities.canViewScore)}
+      showScore={Boolean(data?.capabilities.canViewScore) && !lockContext}
       // 训练列表已经按当前阶段汇总；这条作业场景提示在这里重复展示，详情页仍保留完整计分信息。
       showCounted={false}
       // 时间、内存等性能指标放在评测详情里；列表只保留筛选和决策所需信息，

@@ -21,6 +21,7 @@ import styles from './Assignment.module.css'
 import activityStyles from '@/components/activity/ActivityListCard.module.css'
 import { ActivityListCard } from '@/components/activity/ActivityListCard'
 import { createAssignment } from '../api/assignmentApi'
+import { createClientUUID } from '@/lib/uuid'
 import { StudentPicker } from '@/features/organization-account'
 import { ProblemListEditor, type SelectedProblemReference } from '@/features/problem-selection'
 import { type AssignmentListPayload, type AssignmentStatus, assignmentStatusMeta, formatAssignmentTime } from '../model/types'
@@ -73,7 +74,7 @@ function CreateAssignmentDialog({ open, organizationId, onClose, onCreated }: { 
     if (problemBlocked) return toast.error('请先修正题目列表中的无效项')
     setSaving(true)
     const result = await createAssignment(organizationId, {
-      workflowVersion: 'PRACTICE_V1', intent: 'publish', requestKey: crypto.randomUUID(), organizationId,
+      workflowVersion: 'PRACTICE_V1', intent: 'publish', requestKey: createClientUUID(), organizationId,
       title, description, deadlineAt: dueAt ? localDateTimeToIso(dueAt) : null,
       problemIdVisible, solutionReleasePolicy, includeAdminInRanking,
       recipientMembershipIds: roster.map(Number), problems: rows,
