@@ -14,7 +14,7 @@ import { prisma } from '../../prisma'
 import { logger } from '../../lib/logger'
 import { canModifyProblem } from './problem.access'
 import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
-import { validateHackCppSource } from './problem.hack.service'
+import { parseJudgeConfig, resolveJudgeMode, validateHackCppSource } from './problem.hack.service'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
@@ -852,7 +852,30 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }
         : program.kind === 'validator' ? { validatorProgramVersionId: String(selected.id), validatorSource: selected.source, validatorLanguage: selected.language }
           : program.kind === 'classifier' ? { classifierProgramVersionId: String(selected.id), classifierSource: selected.source, classifierLanguage: selected.language } : {}
-      if (program.kind !== 'generator') await tx.problemHackConfig.updateMany({ where: { problemId: numericProblemId }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })
+      if (program.kind !== 'generator') {
+        const currentHackConfig = await tx.problemHackConfig.findUnique({ where: { problemId: numericProblemId } })
+        if (currentHackConfig) {
+          await tx.problemHackConfig.update({ where: { id: currentHackConfig.id }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })
+        } else {
+          const problemForConfig = await tx.problem.findUnique({ where: { id: numericProblemId }, select: { judgeConfig: true } })
+          const mode = resolveJudgeMode(parseJudgeConfig(problemForConfig?.judgeConfig || null))
+          await tx.problemHackConfig.create({
+            data: {
+              id: crypto.randomUUID(), problemId: numericProblemId, enabled: false, mode,
+              standardSource: program.kind === 'standard' ? selected.source : '',
+              standardLanguage: program.kind === 'standard' ? selected.language : 'cpp17',
+              validatorSource: program.kind === 'validator' ? selected.source : '',
+              validatorLanguage: program.kind === 'validator' ? selected.language : 'cpp17',
+              classifierSource: program.kind === 'classifier' ? selected.source : '',
+              classifierLanguage: program.kind === 'classifier' ? selected.language : 'cpp17',
+              ...(program.kind === 'standard' ? { standardProgramVersionId: String(selected.id) } : {}),
+              ...(program.kind === 'validator' ? { validatorProgramVersionId: String(selected.id) } : {}),
+              ...(program.kind === 'classifier' ? { classifierProgramVersionId: String(selected.id) } : {}),
+              revision: 1, updatedBy: String(input.user.userId),
+            },
+          })
+        }
+      }
       if (replaced.count) {
         await auditProgram(tx, {
           problemId: numericProblemId,

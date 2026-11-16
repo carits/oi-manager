@@ -54,17 +54,10 @@ export async function resolveActiveProgramVersion(problemId: number, kind: Asset
     // edited program.
     if (platformProblem) return null
   }
-  if (platformProblem) return null
-  const programs = await prisma.problemJudgeProgram.findMany({
-    where: { problemId, kind, status: 'active', currentVersionId: { not: null } },
-    orderBy: { updatedAt: 'desc' },
-  })
-  for (const program of programs) {
-    const version = await prisma.problemJudgeProgramVersion.findFirst({
-      where: { id: Number(program.currentVersionId!), programId: program.id, problemId: String(problemId), compileStatus: 'passed', lifecycleStatus: 'active' },
-    })
-    if (version) return { version, program }
-  }
+  // Every problem now requires an explicit program-version pointer.  Falling
+  // back to the most recently edited active program made readiness depend on
+  // update order and could silently change the evaluator after publication.
+  // A missing or stale pointer is an actionable not-ready state instead.
   return null
 }
 
