@@ -1,6 +1,27 @@
 import { z } from 'zod'
 import { DateTimeWireSchema, defineApiEndpoint } from './http'
 
+type ParsedEndpointUrl = {
+  username: string
+  password: string
+  search: string
+  hash: string
+  hostname: string
+  protocol: string
+  href: string
+}
+
+type RuntimeUrlConstructor = new (value: string) => ParsedEndpointUrl
+
+// The contracts package is shared by Node and the browser and intentionally
+// compiles without the DOM lib. Resolve URL from the runtime instead of
+// requiring a platform-specific TypeScript global.
+function parseEndpointUrl(value: string): ParsedEndpointUrl | null {
+  const RuntimeURL = (globalThis as unknown as { URL?: RuntimeUrlConstructor }).URL
+  if (!RuntimeURL) return null
+  try { return new RuntimeURL(value) } catch { return null }
+}
+
 export const OpsReportingEnvironmentSchema = z.string()
   .trim()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/, '运行环境标识无效')
@@ -15,8 +36,8 @@ export const OpsReportingEndpointSchema = z.string()
   .max(2048)
   .url()
   .superRefine((value, context) => {
-    let parsed: URL
-    try { parsed = new URL(value) } catch {
+    const parsed = parseEndpointUrl(value)
+    if (!parsed) {
       context.addIssue({ code: 'custom', message: '上报地址格式无效' })
       return
     }
@@ -28,7 +49,7 @@ export const OpsReportingEndpointSchema = z.string()
       context.addIssue({ code: 'custom', message: '远端地址必须使用 HTTPS，本机隧道只能使用回环 HTTP' })
     }
   })
-  .transform(value => new URL(value).href)
+  .transform(value => parseEndpointUrl(value)?.href ?? value)
 
 export const OpsReportingTokenSchema = z.string()
   .min(1)
