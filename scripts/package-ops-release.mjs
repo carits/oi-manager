@@ -112,5 +112,9 @@ const buildInputs={APP_ENV:process.env.APP_ENV,CSP_MODE:process.env.CSP_MODE,NEX
 if(buildInputs.APP_ENV!=='production'||buildInputs.NEXT_PUBLIC_API_URL!=='')throw new Error('制品必须使用明确生产构建与同源 API')
 const manifest={schemaVersion:1,repository:'carits/oi-manager',commit,runId,runAttempt,workflowPath:'.github/workflows/ops-release.yml',sourceBranch:'main',platform:{os:'linux',arch:'x64',libc:'glibc',nodeVersion:'24.21.0'},builtAt:new Date().toISOString(),compatibility:migrationReview.compatibility,buildInputsDigest:sha(JSON.stringify(buildInputs)),components:manifestComponents,migrations:migrationReview.migrations}
 await writeFile(join(output,'manifest.json'),JSON.stringify(manifest,null,2))
-if((await stat(join(output,'manifest.json'))).size>65536||manifestComponents.reduce((bytes,c)=>bytes+c.bytes,0)>255*1024*1024)throw new Error('完整交付制品超过 Ops 的 ZIP/清单限额')
+// Keep the manifest check aligned with publish-ops-release-fallback.sh. The
+// delivery ZIP is bounded at 512 MiB; a smaller historical 255 MiB check made
+// Actions packaging fail even though the approved fallback path could publish
+// the same immutable archives.
+if((await stat(join(output,'manifest.json'))).size>65536||manifestComponents.reduce((bytes,c)=>bytes+c.bytes,0)>512*1024*1024-4096)throw new Error('完整交付制品超过 Ops 的 ZIP/清单限额')
 console.log('已生成与准确提交及运行身份绑定的制品；尚需 BOE 与生产前置检查')

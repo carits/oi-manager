@@ -311,7 +311,7 @@ Actions artifact 上传失败时，`release-package` 的同一次打包 job 可�
 
 本分支新增 `.github/workflows/ops-release.yml`、`scripts/package-ops-release.mjs`、`scripts/verify-ops-release.mjs` 和 `scripts/lib/ops-package-*.mjs`。只在 carits/oi-manager 的 main push/manual run 生产制品，三个固定 job 为 release-contracts、release-tests、release-package；前两者均成功后构建/打包/归档检查，之后才上传。Node 固定24.21.0、pnpm10.33.0、Ubuntu24.04、Linux x64/glibc，Actions 使用完整提交 SHA。工作流只声明权限和执行路径，本地源码存在不等于 GitHub CI 已运行成功。
 
-主包只有 api、web、scheduler、executor，分别为 components/<组件>.tar.gz 与自己的启动身份。两个 API 槽仍须使用独立不可变目录；此流水线不调用旧 promote-api，不重启后台或生产服务。Judge 从独立仓库构建，不放回本树。冻结锁生成 hoisted 生产部署目录，不能丢掉 .pnpm 后假称依赖完整；Prisma 生成客户端单独保留，迁移 CLI 只复制按 Node 解析得到的真实依赖闭包（准确版本、循环可见实例、缺项/越界阻断），不复制整棵开发依赖或在生产联网安装。Web 运行包会排除 `.next/cache`、类型生成和 trace 等构建缓存，仅保留部署所需产物；目标机由 systemd 提供可写 cache 挂载点。
+主包只有 api、web、scheduler、executor，分别为 components/<组件>.tar.gz 与自己的启动身份。两个 API 槽仍须使用独立不可变目录；此流水线不调用旧 promote-api，不重启后台或生产服务。Judge 从独立仓库构建，不放回本树。冻结锁生成 hoisted 生产部署目录，不能丢掉 .pnpm 后假称依赖完整；Prisma 生成客户端单独保留，迁移 CLI 只复制按 Node 解析得到的真实依赖闭包（准确版本、循环可见实例、缺项/越界阻断），不复制整棵开发依赖或在生产联网安装。Web 运行包会排除 `.next/cache`、类型生成和 trace 等构建缓存，仅保留部署所需产物；目标机由 systemd 提供可写 cache 挂载点。完整交付包与回退发布统一使用 512 MiB 上限，打包器为 ZIP 元数据预留少量余量。
 
 Web 只移除构建缓存、类型和 trace，保留运行字节与编译配置。当前 BACKEND_URL 在 build 绑定3002，生产字节在 BOE 隔离网络中复用还须解决该端口/反代关系；不能改归档后继承原摘要，也不能拿另一份 BOE build 的结果放行。上传前检查准确归档的 SHA、内容摘要、固定清单与低权限 Node 加载；Web 目前仅检查依赖与编译入口，API/后台不连接业务 DB。这些检查不代替 Next 实际进程、业务 smoke、迁移兼容、BOE 或生产验收。
 
