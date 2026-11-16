@@ -1,6 +1,7 @@
 import { startCronTasks } from './cron-tasks'
 import { startAutoVerifyScheduler } from '../modules/oj-account/application/oj-account.service'
 import logger from './logger'
+import { processOjFetchQueue } from '../modules/oj-fetcher/application/oj-fetcher-worker.service'
 import {
   listPendingOjFetchPlatforms,
   recoverStaleOjFetchJobs,
@@ -85,7 +86,6 @@ export function startOjFetchQueueScheduler(intervalMs = 2_000): () => Promise<vo
       }
       const platforms = await listPendingOjFetchPlatforms()
       if (!platforms.length) return
-      const { processOjFetchQueue } = await import('../modules/oj-fetcher/application/oj-fetcher-worker.service')
       const selectedPlatforms = selectOjFetchPlatforms(platforms, runningPlatforms)
       for (const platform of selectedPlatforms) {
         let task!: Promise<void>

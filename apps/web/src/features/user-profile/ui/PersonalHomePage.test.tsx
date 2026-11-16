@@ -9,7 +9,7 @@ import { lastPracticeHref, personalHomeHref, personalContestState, profileActivi
 
 const fixture = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, dashboard: {} as Record<string, unknown>, learning: {} as Record<string, unknown> }))
 vi.mock('next/link', () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props) }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/personal', useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/features/auth', () => ({ useAuth: () => ({ user: { userId: 319, username: 'learner' }, sessionKey: 'user:personal:user:319' }) }))
 vi.mock('swr', () => ({ default: (key: string[]) => key[0] === 'personal-home-profile' ? fixture.profile : key[0] === 'personal-home-learning' ? fixture.learning : fixture.dashboard }))
 
