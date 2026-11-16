@@ -67,7 +67,14 @@ export const ProblemSelectionContracts = {
     scope: 'context',
     body: z.object({
       problemIds: z.array(z.number().int().positive()).min(1).max(100),
-      purpose: z.enum(['teaching', 'assignment']),
+      // Legacy callers use teaching; new activity-aware callers can request
+      // the same readiness decision for practice, training or contest.
+      purpose: z.enum(['teaching', 'practice', 'assignment', 'training', 'contest']),
+      activityId: z.number().int().positive().optional(),
+    }).superRefine((value, context) => {
+      if (!['teaching', 'practice'].includes(value.purpose) && value.activityId === undefined) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['activityId'], message: '活动选题检查必须携带 activityId' })
+      }
     }),
     data: z.object({
       items: z.array(z.object({

@@ -5,6 +5,7 @@ import { asyncHandler } from '../../lib/asyncHandler'
 import { ApiContractError, parseContractBody, sendContractData } from '../../lib/api-contract'
 import { resolveProblemSelection } from './problem-selection.service'
 import { getProblemReadinessBatch } from './problem-readiness.service'
+import { ProblemDataContextError } from '../problem/problem-data-context.service'
 
 export const problemSelectionRouter = Router()
 
@@ -31,6 +32,11 @@ problemSelectionRouter.post('/problem-selection/readiness', authenticate, asyncH
     }
     throw error
   }
-  const items = await getProblemReadinessBatch(req.user!, body.problemIds)
-  return sendContractData(res, ProblemSelectionContracts.readiness, { items })
+  try {
+    const items = await getProblemReadinessBatch(req.user!, body.problemIds, body.purpose, body.activityId)
+    return sendContractData(res, ProblemSelectionContracts.readiness, { items })
+  } catch (error) {
+    if (error instanceof ProblemDataContextError) return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message })
+    throw error
+  }
 }, '检查题目就绪状态失败'))

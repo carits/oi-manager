@@ -41,6 +41,10 @@ export function uniqueSubtaskCases(subtask: SlotSubtaskSpec): SlotCaseSpec[] {
   const seen = new Set<string>()
   const result: SlotCaseSpec[] = []
   for (const group of subtask.groups) for (const item of group.cases) {
+    // Samples are executed for feedback but never contribute to an OI
+    // subtask's formal capacity or score.  Counting them here could reject a
+    // valid scoring plan merely because the statement has many examples.
+    if (item.source === 'sample') continue
     const key = item.testcaseId == null ? String(item.inputObjectId) + '\\0' + String(item.outputObjectId) : String(item.testcaseId)
     if (seen.has(key)) continue
     seen.add(key)

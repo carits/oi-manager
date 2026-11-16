@@ -7,17 +7,54 @@ const problemId = problemArg ? Number(process.argv[process.argv.indexOf(problemA
 
 type Issue = { problemId: number; code: string; detail?: string }
 
+type InventoryEntry = { filename: string; size: number; sha256: string }
+
+function compareCurrentInventory(
+  files: Array<{ filename: string; size: number; sha256: string | null }>,
+  entries: InventoryEntry[],
+) {
+  const dbByName = new Map(files.map(file => [file.filename, file]))
+  const inventoryByName = new Map(entries.map(entry => [entry.filename, entry]))
+  const issues: Array<{ code: string; detail: string }> = []
+  for (const entry of entries) {
+    const file = dbByName.get(entry.filename)
+    if (!file) {
+      issues.push({ code: 'INVENTORY_FILE_WITHOUT_DATABASE_ROW', detail: entry.filename })
+      continue
+    }
+    if (file.size !== entry.size || file.sha256 !== entry.sha256) {
+      issues.push({ code: 'INVENTORY_DATABASE_METADATA_MISMATCH', detail: entry.filename })
+    }
+  }
+  for (const file of files) {
+    if (!inventoryByName.has(file.filename)) issues.push({ code: 'DATABASE_FILE_OUTSIDE_INVENTORY', detail: file.filename })
+  }
+  return issues
+}
+
 async function inspect() {
   const problems = await prisma.problem.findMany({ where: problemId ? { id: problemId } : undefined, select: { id: true } })
   const issues: Issue[] = []
   const blockingIssues: Issue[] = []
-  const summary = { problems: problems.length, files: 0, objects: 0, missingObjects: 0, testcaseMismatches: 0, invalidHomes: 0 }
+  const summary = {
+    problems: problems.length,
+    files: 0,
+    objects: 0,
+    missingObjects: 0,
+    testcaseMismatches: 0,
+    inventoryMismatches: 0,
+    invalidHomes: 0,
+  }
   for (const problem of problems) {
     const [files, objects, testcases, home] = await Promise.all([
       prisma.testdataFile.findMany({ where: { problemId: problem.id }, select: { id: true, filename: true, size: true, sha256: true } }),
       prisma.testdataObject.findMany({ where: { problemId: problem.id }, select: { sha256: true, size: true } }),
       prisma.problemTestcase.findMany({ where: { problemId: problem.id }, select: { inputFileId: true, outputFileId: true, inputSha256: true, outputSha256: true } }),
-      prisma.problemJudgeHome.findUnique({ where: { problemId: problem.id }, select: { dataState: true, currentInventorySnapshotId: true } }),
+      prisma.problemJudgeHome.findUnique({ where: { problemId: problem.id }, select: {
+        dataState: true,
+        currentInventorySnapshotId: true,
+        CurrentInventory: { select: { id: true, status: true, complete: true, Entries: { select: { filename: true, size: true, sha256: true } } } },
+      } }),
     ])
     summary.files += files.length; summary.objects += objects.length
     const objectByHash = new Map(objects.map(object => [object.sha256, object.size]))
@@ -31,8 +68,23 @@ async function inspect() {
     for (const testcase of testcases) if (testcase.inputSha256 !== fileById.get(testcase.inputFileId) || testcase.outputSha256 !== fileById.get(testcase.outputFileId)) {
       summary.testcaseMismatches++; const issue = { problemId: problem.id, code: 'TESTCASE_SHA_MISMATCH', detail: `${testcase.inputFileId}/${testcase.outputFileId}` }; issues.push(issue); if (home?.dataState === ProblemJudgeHomeDataStatus.READY) blockingIssues.push(issue)
     }
-    if (home?.dataState === ProblemJudgeHomeDataStatus.READY && !home.currentInventorySnapshotId) {
-      summary.invalidHomes++; const issue = { problemId: problem.id, code: 'READY_WITHOUT_INVENTORY_SNAPSHOT' }; issues.push(issue); blockingIssues.push(issue)
+    if (home?.dataState === ProblemJudgeHomeDataStatus.READY) {
+      if (!home.currentInventorySnapshotId || !home.CurrentInventory || home.CurrentInventory.id !== home.currentInventorySnapshotId
+        || home.CurrentInventory.status !== TestdataInventorySnapshotStatus.VERIFIED || !home.CurrentInventory.complete) {
+        summary.invalidHomes++
+        const issue = { problemId: problem.id, code: 'READY_WITHOUT_VERIFIED_INVENTORY' }
+        issues.push(issue)
+        blockingIssues.push(issue)
+      }
+    }
+    if (home?.CurrentInventory?.status === TestdataInventorySnapshotStatus.VERIFIED && home.CurrentInventory.complete) {
+      const inventoryIssues = compareCurrentInventory(files, home.CurrentInventory.Entries)
+      for (const item of inventoryIssues) {
+        summary.inventoryMismatches++
+        const issue = { problemId: problem.id, code: item.code, detail: item.detail }
+        issues.push(issue)
+        if (home.dataState === ProblemJudgeHomeDataStatus.READY) blockingIssues.push(issue)
+      }
     }
   }
   return { summary, issues, blockingIssues }

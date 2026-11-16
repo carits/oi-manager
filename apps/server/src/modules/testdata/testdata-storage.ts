@@ -5,6 +5,7 @@ import path from 'path'
 import multer from 'multer'
 import type { Request } from 'express'
 import yauzl from 'yauzl'
+import type { Prisma } from '@prisma/client'
 
 export const TESTDATA_DIR = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 const STAGING_DIR = path.join(TESTDATA_DIR, '.staging')
@@ -12,6 +13,10 @@ const MAX_FILE_SIZE = Number(process.env.TESTDATA_MAX_FILE_SIZE || 100 * 1024 * 
 const MAX_TOTAL_SIZE = Number(process.env.TESTDATA_MAX_TOTAL_SIZE || 1024 * 1024 * 1024)
 export const MAX_FILE_COUNT = Number(process.env.TESTDATA_MAX_FILE_COUNT || 500)
 const MAX_ZIP_DEPTH = Number(process.env.TESTDATA_MAX_ZIP_DEPTH || 10)
+// A ZIP entry can advertise a tiny compressed size and expand to the full
+// per-file limit.  Keep the ratio bounded independently of the byte limits so
+// a single highly-compressible entry cannot monopolise the extraction worker.
+export const MAX_ZIP_COMPRESSION_RATIO = Number(process.env.TESTDATA_MAX_ZIP_COMPRESSION_RATIO || 200)
 
 fs.mkdirSync(TESTDATA_DIR, { recursive: true })
 fs.mkdirSync(STAGING_DIR, { recursive: true })
@@ -26,6 +31,72 @@ export type StagedTestdataFile = {
   path: string
   size: number
   sha256: string
+}
+
+/** Metadata written by the durable testdata export. It is intentionally
+ * limited to declarative data layout; uploaded packages never execute config
+ * or scripts from this object. */
+export type TestdataPackageManifest = {
+  format: 'carits-testdata'
+  version: number
+  problemId: number
+  slot: 'STABLE'
+  graphHash?: string
+  judgeConfigHash?: string
+  judgeConfig?: string | null
+  scoreSpec?: Prisma.InputJsonValue
+  files: Array<{ filename: string; size: number; sha256: string; role?: 'input' | 'output' }>
+  cases: Array<{ input: string; output: string; source?: 'sample' | 'official' | 'hack'; order?: number }>
+}
+
+export type CollectedTestdataFiles = StagedTestdataFile[] & { packageManifest?: TestdataPackageManifest }
+
+function parseTestdataPackageManifest(filePath: string): TestdataPackageManifest {
+  let value: unknown
+  try { value = JSON.parse(fs.readFileSync(filePath, 'utf8')) } catch { throw new Error('Testdata package manifest is invalid') }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Testdata package manifest is invalid')
+  const raw = value as Record<string, unknown>
+  if (raw.format !== 'carits-testdata' || !Number.isSafeInteger(raw.version) || Number(raw.version) < 2
+    || !Number.isSafeInteger(raw.problemId) || raw.slot !== 'STABLE' || !Array.isArray(raw.files) || !Array.isArray(raw.cases)) {
+    throw new Error('Testdata package manifest is invalid')
+  }
+  const files = raw.files.flatMap(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const file = item as Record<string, unknown>
+    const size = Number(file.size)
+    if (typeof file.filename !== 'string' || !Number.isSafeInteger(size) || size < 0 || typeof file.sha256 !== 'string') return []
+    const role: 'input' | 'output' | undefined = file.role === 'input' || file.role === 'output' ? file.role : undefined
+    return [{ filename: file.filename, size, sha256: file.sha256, ...(role ? { role } : {}) }]
+  })
+  const cases = raw.cases.flatMap(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const pair = item as Record<string, unknown>
+    if (typeof pair.input !== 'string' || typeof pair.output !== 'string') return []
+    const source: 'sample' | 'hack' | 'official' = pair.source === 'sample' || pair.source === 'hack' ? pair.source : 'official'
+    return [{ input: pair.input, output: pair.output, source, ...(Number.isSafeInteger(pair.order) ? { order: Number(pair.order) } : {}) }]
+  })
+  if (!files.length || !cases.length || files.length > MAX_FILE_COUNT || cases.length > MAX_FILE_COUNT) throw new Error('Testdata package manifest is invalid')
+  if (typeof raw.judgeConfig !== 'undefined' && raw.judgeConfig !== null && typeof raw.judgeConfig !== 'string') throw new Error('Testdata package manifest is invalid')
+  return {
+    format: 'carits-testdata', version: Number(raw.version), problemId: Number(raw.problemId), slot: 'STABLE',
+    ...(typeof raw.graphHash === 'string' ? { graphHash: raw.graphHash } : {}),
+    ...(typeof raw.judgeConfigHash === 'string' ? { judgeConfigHash: raw.judgeConfigHash } : {}),
+    ...(typeof raw.judgeConfig === 'string' || raw.judgeConfig === null ? { judgeConfig: raw.judgeConfig } : {}),
+    ...(typeof raw.scoreSpec !== 'undefined' ? { scoreSpec: raw.scoreSpec as Prisma.InputJsonValue } : {}), files, cases,
+  }
+}
+
+export function validateZipEntryCompression(compressedSize: number, uncompressedSize: number) {
+  if (!Number.isFinite(MAX_ZIP_COMPRESSION_RATIO) || MAX_ZIP_COMPRESSION_RATIO <= 0
+    || !Number.isFinite(compressedSize) || compressedSize < 0 || !Number.isFinite(uncompressedSize) || uncompressedSize < 0) {
+    throw new Error('Testdata operation failed')
+  }
+  // Empty entries are harmless; a non-empty entry with no compressed payload
+  // is malformed (or a zip-bomb declaration) and must fail closed.
+  if (uncompressedSize > 0 && compressedSize === 0) throw new Error('Testdata operation failed')
+  if (compressedSize > 0 && uncompressedSize / compressedSize > MAX_ZIP_COMPRESSION_RATIO) {
+    throw new Error('Testdata operation failed')
+  }
 }
 
 /**
@@ -77,6 +148,14 @@ export function prepareTestdataUpload(problemId: string) {
   const uploadPath = path.join(STAGING_DIR, problemId, uploadId)
   fs.mkdirSync(uploadPath, { recursive: true })
   return { uploadId, uploadPath }
+}
+
+/** Create/reopen the private staging directory for a durable import operation. */
+export function prepareTestdataOperationUpload(problemId: string, operationId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(operationId)) throw new Error('Testdata operation failed')
+  const uploadPath = path.join(STAGING_DIR, problemId, operationId)
+  fs.mkdirSync(uploadPath, { recursive: true })
+  return uploadPath
 }
 
 const storage = multer.diskStorage({
@@ -188,6 +267,7 @@ async function extractZip(zipPath: string, destinationDir: string): Promise<Stag
         if (/\/$/.test(entry.fileName)) return zipFile.readEntry()
         const mode = (entry.externalFileAttributes >>> 16) & 0o170000
         if (mode === 0o120000 || entry.uncompressedSize > MAX_FILE_SIZE) throw new Error('Testdata operation failed')
+        validateZipEntryCompression(entry.compressedSize, entry.uncompressedSize)
         totalSize += entry.uncompressedSize
         if (totalSize > MAX_TOTAL_SIZE || files.length >= MAX_FILE_COUNT) throw new Error('Testdata operation failed')
         const filename = normalizeTestdataName(entry.fileName)
@@ -211,16 +291,30 @@ async function extractZip(zipPath: string, destinationDir: string): Promise<Stag
 export async function collectUploadedTestdata(
   files: Express.Multer.File[],
   stagingDir: string,
-): Promise<StagedTestdataFile[]> {
-  const collected: StagedTestdataFile[] = []
+): Promise<CollectedTestdataFiles> {
+  const collected: CollectedTestdataFiles = []
+  let packageManifest: TestdataPackageManifest | undefined
   const extractedDir = path.join(stagingDir, 'extracted')
   fs.mkdirSync(extractedDir, { recursive: true })
   for (const file of files) {
     if (file.originalname.toLowerCase().endsWith('.zip')) {
-      collected.push(...await extractZip(file.path, extractedDir))
+      const extracted = await extractZip(file.path, extractedDir)
+      const manifest = extracted.find(item => /^(?:data\/)?manifest\.json$/i.test(item.filename))
+      if (manifest) {
+        const parsed = parseTestdataPackageManifest(manifest.path)
+        if (packageManifest && JSON.stringify(packageManifest) !== JSON.stringify(parsed)) throw new Error('Multiple testdata package manifests conflict')
+        packageManifest = parsed
+        await fs.promises.unlink(manifest.path).catch(() => undefined)
+        extracted.splice(extracted.indexOf(manifest), 1)
+      }
+      collected.push(...extracted)
       continue
     }
-    const filename = normalizeTestdataName(path.basename(file.originalname))
+    // Preserve a browser directory upload's relative path so pairing is based
+    // on the batch's logical layout.  Flattening here would make
+    // `subtask1/1.in` and `subtask2/1.in` collide before the parser can report
+    // an ambiguity.  Absolute paths are rejected by normalizeTestdataName.
+    const filename = normalizeTestdataName(file.originalname)
     const targetPath = safeTestdataJoin(extractedDir, filename)
     if (fs.existsSync(targetPath)) throw new Error('Testdata operation failed')
     fs.renameSync(file.path, targetPath)
@@ -235,7 +329,9 @@ export async function collectUploadedTestdata(
     if (names.has(key)) throw new Error('Testdata operation failed')
     names.add(key)
   }
-  return naturalSortTestdata(collected)
+  const sorted = naturalSortTestdata(collected) as CollectedTestdataFiles
+  if (packageManifest) sorted.packageManifest = packageManifest
+  return sorted
 }
 
 export function naturalCompareTestdata(a: string, b: string) {
@@ -297,6 +393,30 @@ export function testdataFileExists(problemId: string, filename: string) {
   return fs.existsSync(testdataFilePath(problemId, filename))
 }
 
+export async function testdataFileMatches(problemId: string, file: { filename: string; size: number; sha256?: string | null }) {
+  try {
+    const filePath = testdataFilePath(problemId, file.filename)
+    // Local evaluation data is an evidence source, not just a convenient
+    // pathname.  Do not follow a symlink (including a symlinked parent
+    // directory) while checking the bytes; otherwise a later filesystem
+    // change could make a previously registered file point at another
+    // problem or volume without changing the database row.
+    const root = path.resolve(testdataProblemDir(problemId))
+    const resolvedPath = path.resolve(filePath)
+    const rootReal = await fs.promises.realpath(root)
+    const fileReal = await fs.promises.realpath(resolvedPath)
+    if (rootReal !== root || fileReal !== resolvedPath || !fileReal.startsWith(root + path.sep)) return false
+    const stat = await fs.promises.lstat(filePath)
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size !== file.size) return false
+    if (!file.sha256) return false
+    const hash = crypto.createHash('sha256')
+    for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk)
+    return hash.digest('hex') === file.sha256
+  } catch {
+    return false
+  }
+}
+
 export function removeTestdataFile(problemId: string, filename: string) {
   const filePath = testdataFilePath(problemId, filename)
   if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
@@ -335,6 +455,19 @@ export function restoreTestdataBackup(problemId: string, filename: string, backu
 
 export function createTestdataReadStream(problemId: string, filename: string) {
   return fs.createReadStream(testdataFilePath(problemId, filename))
+}
+
+/**
+ * Open a file that was produced by the current multipart staging operation.
+ * Routes must not read arbitrary filesystem paths directly; validating the
+ * path here keeps the Judge relay behind the storage boundary and prevents a
+ * future caller from turning the durable upload endpoint into a file reader.
+ */
+export function createStagedTestdataReadStream(stagingDir: string, filePath: string) {
+  const root = path.resolve(stagingDir)
+  const resolved = path.resolve(filePath)
+  if (!resolved.startsWith(root + path.sep) || resolved === root) throw new Error('Testdata operation failed')
+  return fs.createReadStream(resolved)
 }
 
 export function testdataDownloadName(filename: string) {

@@ -1375,6 +1375,7 @@ model Problem {
   TestdataObject                     TestdataObject[]
   TestdataInventorySnapshots         TestdataInventorySnapshot[]
   TestdataOperations                 TestdataOperation[]
+  DataStatusProjections               ProblemDataStatusProjection[]
   TestSetSlots                       ProblemTestSetSlot[]
   TestSetReaders                     ProblemTestSetReader[]
   TestSetWriters                     ProblemTestSetWriter[]
@@ -3476,6 +3477,28 @@ model PlatformAuditLog {
   @@index([targetType, targetId])
 }
 
+model OpsReportingTarget {
+  environment          String
+  nodeId               String
+  endpoint             String
+  tokenCiphertext      String
+  tokenIv              String
+  tokenAuthTag         String
+  tokenKeyVersion      Int       @default(1)
+  revision             Int       @default(1)
+  appliedRevision      Int?
+  applyStatus          String    @default("pending")
+  lastApplyError       String?   @db.Text
+  lastAppliedAt        DateTime?
+  lastAgentObservedAt  DateTime?
+  updatedByUserId      Int?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@id([environment, nodeId])
+  @@index([applyStatus, updatedAt])
+}
+
 model OrganizationLearnerCoachAssignment {
   id                     Int                    @id @default(autoincrement())
   organizationId         Int
@@ -4073,6 +4096,10 @@ model TestdataFile {
   size              Int
   md5               String?
   sha256            String?
+  // Fixed-Judge deletion is a two-phase operation.  Keep the row and its
+  // references until the remote delete is acknowledged, and reject new
+  // graph/slot references while this marker is present.
+  pendingDeleteAt   DateTime?
   uploadedAt        DateTime          @default(now())
   Problem           Problem           @relation(fields: [problemId], references: [id], onDelete: Cascade)
   InputForTestcase  ProblemTestcase[] @relation("ProblemTestcaseInput")
@@ -4080,6 +4107,7 @@ model TestdataFile {
 
   @@unique([problemId, filename])
   @@index([problemId])
+  @@index([problemId, pendingDeleteAt])
 }
 
 model TestdataObject {
@@ -4250,6 +4278,7 @@ enum TestdataOperationKind {
   REPLACE
   DELETE
   IMPORT
+  EXPORT
   RECONCILE
 }
 
@@ -4356,6 +4385,10 @@ model TestdataOperation {
   problemId       Int
   sourceProblemId Int?
   kind            TestdataOperationKind
+  // Structured slot identity for import/export/reconcile operations.  Older
+  // rows are backfilled from metadata and default to STABLE; metadata remains
+  // a compatibility/detail payload, never the query key for slot isolation.
+  slot            ProblemTestSetSlotKind @default(STABLE)
   state           TestdataOperationState @default(REQUESTED)
   requestHash     String
   actorUserId     String?
@@ -4369,7 +4402,31 @@ model TestdataOperation {
 
   @@unique([problemId, kind, requestHash])
   @@index([problemId, state, updatedAt])
+  @@index([problemId, kind, slot, updatedAt])
   @@index([sourceProblemId])
+}
+
+// Rebuildable, slot-level projection used by list filtering and diagnostics.
+// It is never the source of truth: the slot, object, inventory and operation
+// rows remain authoritative and submission/claim paths recheck them.
+model ProblemDataStatusProjection {
+  problemId          Int
+  slot               ProblemTestSetSlotKind
+  state              String
+  canSubmit          Boolean                  @default(false)
+  reasonCodes        String[]
+  formalCaseCount    Int                      @default(0)
+  sampleCaseCount    Int                      @default(0)
+  statusRevision     String
+  checkedAt          DateTime                 @default(now())
+  verifiedAt         DateTime?
+  invalidatedAt      DateTime?
+  invalidationReason String?
+  Problem            Problem                  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, slot])
+  @@index([slot, state, checkedAt])
+  @@index([invalidatedAt, checkedAt])
 }
 
 model JudgeNode {

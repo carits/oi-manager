@@ -29,3 +29,11 @@ export interface ProblemListPickerDetail {
 export function getProblemListPickerDetail(listId: string) {
   return apiClient.get<ProblemListPickerDetail>(`/api/problem-lists/${encodeURIComponent(listId)}`)
 }
+
+export function getProblemListDetail<T>(listId: string) {
+  return apiClient.get<T>(`/api/problem-lists/${encodeURIComponent(listId)}`)
+}
+
+export function getProblemListEntryProblem<T>(listId: string, entryId: string) {
+  return apiClient.get<T>(`/api/problem-lists/${encodeURIComponent(listId)}/entries/${encodeURIComponent(entryId)}/problem`)
+}

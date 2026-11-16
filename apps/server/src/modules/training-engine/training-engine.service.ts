@@ -1,10 +1,13 @@
 import type { Prisma, TrainingEngineTargetType, TrainingStageFormat } from '@prisma/client'
+import type { JwtPayload } from '@oi-manager/shared'
 import { publicDifficultyDto } from '../problem/problem-difficulty-policy'
 import { prisma } from '../../prisma'
 import { organizationCapabilityScope, resolveOrganizationAuthorization, resolveOrganizationAuthorizationsForOrganization } from '../authorization/capabilities'
 import { isOrganizationContestAdmin, isOrganizationMember, isTeamAdmin, isTeamMember } from './training-auth.service'
 import { createQueuedSubmissionWithRun } from '../judge/application/judge-run.service'
 import { requireStandardSubmissionIo, SubmissionIoError } from '../judge/domain/submission-io'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../problem/problem-data-readiness.service'
+import { assertJudgeLanguage } from '../judge/application/judge-language.service'
 import {
   CURRENT_JUDGE_RUN_SELECT,
   currentJudgeResultWhere,
@@ -505,6 +508,35 @@ async function assertStageArrangementComplete(tx: Prisma.TransactionClient, stag
     if (!group._count.Assignments) throw new TrainingEngineError(422, 'TRAINING_GROUP_PROBLEM_REQUIRED', `请先为“${group.name}”添加题目`)
   }
 }
+
+/** A stage may be drafted without data, but it cannot be opened while an
+ * effective problem is not usable. This uses the shared status contract. */
+async function assertTrainingStageDataReady(userId: number, sessionId: number, stageId: number) {
+  const [identity, assignments] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true, role: true } }),
+    prisma.trainingRoundProblemAssignment.findMany({
+      where: { roundId: stageId, active: true },
+      select: { SessionProblem: { select: { problemId: true } } },
+    }),
+  ])
+  const problemIds = [...new Set(assignments.map(item => item.SessionProblem.problemId))]
+  for (const problemId of problemIds) {
+    const gate = evaluateProblemDataSubmission(await getProblemDataStatus({
+      userId,
+      username: identity.username,
+      accountRole: identity.role as JwtPayload['accountRole'],
+    }, problemId, { usage: 'training', activityId: sessionId }))
+    if (!gate.ok) {
+      const waiting = gate.transient
+      throw new TrainingEngineError(
+        waiting ? 409 : 422,
+        waiting ? 'TRAINING_DATA_UNAVAILABLE' : 'TRAINING_PROBLEM_NOT_READY',
+        waiting ? '阶段所需评测数据正在检查或切换，请稍后再开始' : gate.message,
+        { stageId, problemId, reasonCodes: gate.reasonCodes },
+      )
+    }
+  }
+}
 async function materializeStage(
   tx: Prisma.TransactionClient,
   actorUserId: number,
@@ -635,18 +667,25 @@ export async function createTrainingSession(userId: number, body: any) {
   const includeAdminInRanking = body.includeAdminInRanking === true
   const stage = body.stage as StageInput
   await validateStageInput(userId, scope, stage, Boolean(body.startImmediately))
-  const createdId = await prisma.$transaction(async tx => {
-    const created = await tx.trainingSession.create({
+  const created = await prisma.$transaction(async tx => {
+    const session = await tx.trainingSession.create({
       data: { title, description, organizationId: scope.organizationId, teamId: scope.teamId, createdBy: String(userId), requestKey: String(body.idempotencyKey), problemIdVisible, solutionReleasePolicy, includeAdminInRanking },
     })
-    const firstStage = await materializeStage(tx, userId, created, stage, 0, `${body.idempotencyKey}:stage:0`, Boolean(body.startImmediately))
-    await tx.trainingSession.update({ where: { id: created.id }, data: { statusRevision: { increment: 1 } } })
-    await appendEvent(tx, created.id, body.startImmediately ? 'STAGE_STARTED' : 'STAGE_CREATED', 'ALL', null, { stageId: firstStage.id })
-    return created.id
+    // Creation only persists a pending stage. Starting is a separate guarded
+    // command so the shared training-context data check can see the newly
+    // created session/problem relation before any participant access is
+    // granted.
+    const firstStage = await materializeStage(tx, userId, session, stage, 0, `${body.idempotencyKey}:stage:0`, false)
+    const revision = await tx.trainingSession.update({ where: { id: session.id }, data: { statusRevision: { increment: 1 } }, select: { statusRevision: true } })
+    await appendEvent(tx, session.id, 'STAGE_CREATED', 'ALL', null, { stageId: firstStage.id })
+    return { sessionId: session.id, stageId: firstStage.id, statusRevision: revision.statusRevision }
   })
-  await notifyTrainingInvitees(createdId)
-  await reconcileSessionParticipants(createdId)
-  return summary(await loadSession(createdId), true)
+  await notifyTrainingInvitees(created.sessionId)
+  if (body.startImmediately) {
+    await executeTrainingStageCommand(userId, created.sessionId, created.stageId, { type: 'START', expectedRevision: created.statusRevision })
+  }
+  await reconcileSessionParticipants(created.sessionId)
+  return summary(await loadSession(created.sessionId), true)
 }
 export async function listTrainingSessions(userId: number, query: any, activeOrganizationId?: number | null) {
   const page = Math.max(1, Number(query.page || 1))
@@ -1002,15 +1041,19 @@ export async function createTrainingStage(userId: number, sessionId: number, bod
   if (existing) return getTrainingWorkspace(userId, sessionId)
   const input = body.stage as StageInput
   await validateStageInput(userId, managed, input, Boolean(body.startImmediately))
-  await prisma.$transaction(async tx => {
+  const created = await prisma.$transaction(async tx => {
     const locked = await lockTrainingSession(tx, sessionId, body.expectedRevision)
     if (body.startImmediately && locked.currentRoundId) throw new TrainingEngineError(409, 'TRAINING_STAGE_ALREADY_RUNNING', '已有进行中或暂停中的阶段')
     const last = await tx.trainingSessionRound.findFirst({ where: { sessionId }, orderBy: { orderIndex: 'desc' } })
-    const created = await materializeStage(tx, userId, locked, input, (last?.orderIndex ?? -1) + 1, String(body.idempotencyKey), Boolean(body.startImmediately))
-    await tx.trainingSession.update({ where: { id: sessionId }, data: { statusRevision: { increment: 1 } } })
-    await appendEvent(tx, sessionId, body.startImmediately ? 'STAGE_STARTED' : 'STAGE_CREATED', 'ALL', null, { stageId: created.id })
+    const stage = await materializeStage(tx, userId, locked, input, (last?.orderIndex ?? -1) + 1, String(body.idempotencyKey), false)
+    const revision = await tx.trainingSession.update({ where: { id: sessionId }, data: { statusRevision: { increment: 1 } }, select: { statusRevision: true } })
+    await appendEvent(tx, sessionId, 'STAGE_CREATED', 'ALL', null, { stageId: stage.id })
+    return { stageId: stage.id, statusRevision: revision.statusRevision }
   })
   await notifyTrainingInvitees(sessionId)
+  if (body.startImmediately) {
+    await executeTrainingStageCommand(userId, sessionId, created.stageId, { type: 'START', expectedRevision: created.statusRevision })
+  }
   return getTrainingWorkspace(userId, sessionId)
 }
 
@@ -1269,6 +1312,7 @@ async function endStageFocus(tx: Prisma.TransactionClient, sessionId: number, st
 
 export async function executeTrainingStageCommand(userId: number, sessionId: number, stageId: number, body: any) {
   await assertManage(userId, sessionId)
+  if (body.type === 'START') await assertTrainingStageDataReady(userId, sessionId, stageId)
   await prisma.$transaction(async tx => {
     const session = await lockTrainingSession(tx, sessionId, body.expectedRevision)
     const stage = await tx.trainingSessionRound.findFirst({ where: { id: stageId, sessionId }, include: { Members: { where: { status: 'confirmed' } } } })
@@ -1314,6 +1358,9 @@ export async function executeTrainingStageCommand(userId: number, sessionId: num
       if (!nextInOrder || nextInOrder.id !== nextStageId || nextInOrder.lifecycle !== 'PENDING') {
         throw new TrainingEngineError(409, 'TRAINING_NEXT_STAGE_INVALID', '下一阶段不存在、顺序不正确或已经开始')
       }
+      // Check before ending the current stage so a failed preflight never
+      // leaves the session without an active stage.
+      await assertTrainingStageDataReady(userId, sessionId, nextInOrder.id)
       await assertStageArrangementComplete(tx, nextInOrder.id)
       if (!nextInOrder.Members.length) {
         throw new TrainingEngineError(422, 'TRAINING_STAGE_CONFIRMED_MEMBER_REQUIRED', '下一阶段至少需要一名已确认学生')
@@ -1522,6 +1569,39 @@ export async function submitTrainingSolution(userId: number, sessionId: number, 
   const code = String(body.code || '')
   if (!code.trim() || Buffer.byteLength(code, 'utf8') > 1024 * 1024) throw new TrainingEngineError(422, 'INVALID_SUBMISSION_CODE', '代码不能为空且不能超过 1 MiB')
   const io = standardTrainingIo(body)
+  // Training is one consumer of the shared evaluation-data contract.  The
+  // session/problem relation and participant access were checked above; the
+  // status lookup now rechecks the actual data identity selected for this
+  // training context instead of relying on the page's cached green state.
+  const identity = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true, role: true } })
+  const dataGate = evaluateProblemDataSubmission(await getProblemDataStatus({
+    userId,
+    username: identity.username,
+    accountRole: identity.role as JwtPayload['accountRole'],
+  }, sessionProblem.Problem.id, { usage: 'training', activityId: sessionId }))
+  if (!dataGate.ok) {
+    const waiting = dataGate.transient
+    throw new TrainingEngineError(
+      waiting ? 409 : 422,
+      waiting ? 'TRAINING_DATA_UNAVAILABLE' : 'TRAINING_PROBLEM_NOT_READY',
+      waiting ? '训练评测数据正在检查或切换，请稍后再提交' : dataGate.message,
+      { problemId: sessionProblem.Problem.id, reasonCodes: dataGate.reasonCodes },
+    )
+  }
+  // Training falls back to STABLE only when no EVOLVING slot exists.  Match
+  // the language gate to the same choice instead of always requiring an
+  // EVOLVING-capable Judge.
+  const evolvingSlot = await prisma.problemTestSetSlot.findUnique({
+    where: { problemId_slot: { problemId: sessionProblem.Problem.id, slot: 'EVOLVING' } },
+    select: { problemId: true },
+  })
+  const languageGate = await assertJudgeLanguage(
+    sessionProblem.Problem.id,
+    sessionProblem.Problem.allowedLanguages,
+    language,
+    evolvingSlot ? 'EVOLVING' : 'STABLE',
+  )
+  if (!languageGate.ok) throw new TrainingEngineError(422, languageGate.code, languageGate.message)
   const submission = await createQueuedSubmissionWithRun({
     userId, workspaceScope: session.organizationId ? 'campus' : 'personal', organizationId: session.organizationId,
     oj: sessionProblem.Problem.platform, problemId: sessionProblem.Problem.problemId, language, code,

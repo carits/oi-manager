@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 233 |
+| Prisma 模型 | 235 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
-| Module route adapters | 62 |
-| systemd 单元 | 8 |
-| Referenced environment keys | 585 |
+| Module route adapters | 63 |
+| systemd 单元 | 9 |
+| Referenced environment keys | 590 |
 
 ## HTTP 适配器归属
 
@@ -105,6 +105,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/team/team.members.routes.ts`
 - `apps/server/src/modules/team/team.requests.routes.ts`
 - `apps/server/src/modules/team/team.routes.ts`
+- `apps/server/src/modules/telemetry/ops-reporting.routes.ts`
 - `apps/server/src/modules/telemetry/telemetry.routes.ts`
 - `apps/server/src/modules/training-engine/training-engine.routes.ts`
 - `apps/server/src/modules/training-engine/training-material.routes.ts`
@@ -207,6 +208,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OjAccount`
 - `OjFetchJob`
 - `OjPlatformConfig`
+- `OpsReportingTarget`
 - `Organization`
 - `OrganizationAuditLog`
 - `OrganizationBranding`
@@ -235,6 +237,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemContributorGrantAuditLog`
 - `ProblemDataGenerationCase`
 - `ProblemDataGenerationJob`
+- `ProblemDataStatusProjection`
 - `ProblemDifficultyEvaluation`
 - `ProblemDifficultyStandard`
 - `ProblemFeatureDefinition`
@@ -441,6 +444,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `oi-manager-api-router.service`
 - `oi-manager-executor@.service`
 - `oi-manager-operations@.service`
+- `oi-manager-ops-agent-sync.service`
 - `oi-manager-ops-runtime-snapshot.service`
 - `oi-manager-server.service`
 - `oi-manager-server@.service`
@@ -848,7 +852,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OPERATIONS_SERVICE_USER`
 - `OPS_BACKGROUND_STATE_ROOT`
 - `OPS_JUDGE_CONTROL_SOCKET`
+- `OPS_REPORTING_ENCRYPTION_KEY`
+- `OPS_REPORTING_SYNC_TOKEN`
 - `OPS_RUNTIME_INSTANCE`
+- `OPS_SYNC_DROPIN`
 - `ORGANIZATION_V3_ROLLOUT`
 - `OTHER_KEY`
 - `OUTPUT`
@@ -913,6 +920,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `RESTORE_VERIFY_MAX_AGE_HOURS`
 - `RESTORE_VERIFY_STATE_FILE`
 - `RESULTS_DIR`
+- `REUSED_RELEASE`
 - `ROOT`
 - `ROOT_DIR`
 - `ROUTER_PID`
@@ -1004,6 +1012,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `TESTDATA_MAX_FILE_COUNT`
 - `TESTDATA_MAX_FILE_SIZE`
 - `TESTDATA_MAX_TOTAL_SIZE`
+- `TESTDATA_MAX_ZIP_COMPRESSION_RATIO`
 - `TESTDATA_MAX_ZIP_DEPTH`
 - `TEST_CASES`
 - `TEST_DATABASE_URL`

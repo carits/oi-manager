@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { testdataFileRole } from '@oi-manager/contracts'
+import { inspectTestdataPairs, testdataFileRole } from '@oi-manager/contracts'
 import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
@@ -9,6 +9,7 @@ import { upsertTestdataObjectRecord } from './testdata-domain.service'
 import { prisma } from '../../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../../storage/blob-store'
 import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
+import { invalidateProblemDataStatusProjection } from '../../problem/problem-data-status-projection.service'
 import {
   autoDetectTestdataPairs,
   assignNumericTestdataNames,
@@ -19,9 +20,11 @@ import {
   removeTestdataFile,
   restoreTestdataBackup,
   testdataFileExists,
+  testdataFileMatches,
   testdataFilePath,
   unmatchedTestdataFiles,
   type StagedTestdataFile,
+  type TestdataPackageManifest,
 } from '../testdata-storage'
 
 type AuthUser = NonNullable<Express.Request['user']>
@@ -63,6 +66,29 @@ async function persistLocalTestdataObject(
 
 async function lockProblem(tx: any, problemId: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${problemId} AS text), 0)) IS NULL AS locked`
+}
+
+/**
+ * A fixed-Judge delete keeps the database row and its logical name until the
+ * remote delete has acknowledged.  Keep the operation name occupied through
+ * the finalization window as well, otherwise a late retry could target a new
+ * file which reused the same numeric name.
+ */
+async function pendingDeleteNames(tx: any, problemId: number) {
+  const operations = await tx.testdataOperation.findMany({
+    where: {
+      problemId,
+      kind: 'DELETE',
+      state: { in: ['REQUESTED', 'DB_COMMITTED', 'REMOTE_APPLIED', 'UNCERTAIN', 'RECONCILE_REQUIRED'] },
+    },
+    select: { metadata: true },
+  })
+  return operations.flatMap((operation: { metadata: unknown }) => {
+    const metadata = operation.metadata && typeof operation.metadata === 'object' && !Array.isArray(operation.metadata)
+      ? operation.metadata as Record<string, unknown>
+      : null
+    return typeof metadata?.filename === 'string' ? [metadata.filename] : []
+  })
 }
 
 export async function authorizeTestdata(user: AuthUser, problemId: string) {
@@ -137,6 +163,12 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
   if (ids.some(id => !Number.isSafeInteger(id))) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
   const files = await prisma.testdataFile.findMany({ where: { problemId: numericProblemId, id: { in: ids } } })
   if (files.length !== ids.length) fail(404, '所选数据不存在或不属于此题', 'TESTDATA_NOT_FOUND')
+  if (files.some(file => file.pendingDeleteAt)) fail(409, '所选测试数据正在删除，请刷新后重试', 'TESTDATA_DELETE_PENDING')
+  const selectedTestcases = await prisma.problemTestcase.findMany({
+    where: { problemId: numericProblemId, inputFileId: { in: ids }, outputFileId: { in: ids } },
+    select: { inputFileId: true, outputFileId: true, source: true },
+  })
+  const testcaseSourceByPair = new Map(selectedTestcases.map(item => [`${item.inputFileId}:${item.outputFileId}`, item.source]))
   const byId = new Map(files.map(file => [file.id, file]))
   const seen = new Set<string>()
   const cases: Array<{ input: string; output: string; source: 'official' | 'sample' }> = input.pairs.map(pair => {
@@ -148,7 +180,7 @@ export async function applyTestdataSelection(user: AuthUser, problemId: string, 
     const key = inputFileId + ':' + outputFileId
     if (seen.has(key)) fail(422, '同一测试点不能重复安排', 'DUPLICATE_TESTCASE')
     seen.add(key)
-    return { input: source.filename, output: answer.filename, source: 'official' as const }
+    return { input: source.filename, output: answer.filename, source: testcaseSourceByPair.get(key) === 'sample' ? 'sample' as const : 'official' as const }
   })
   // Samples are always part of the active ACM run, but are explicitly marked so
   // the judge/result projection can keep them out of the scored data set.
@@ -176,11 +208,12 @@ export async function recordJudgeLocalTestdata(
   _replace: boolean,
   source: 'official' | 'sample' = 'official',
   reservedFileId?: number,
+  options?: { preserveVerifiedHome?: boolean; keepReservedOnDuplicate?: boolean; preserveReservedIdentity?: boolean },
 ) {
   if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
-  return prisma.$transaction(async tx => {
+  const uploaded = await prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
     const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, files, replace: _replace, source, reservedFileId: reservedFileId ?? null })).digest('hex')
     const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
@@ -190,6 +223,9 @@ export async function recordJudgeLocalTestdata(
       create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'judge-local-upload', homeEpoch: home?.homeEpoch, state: 'VERIFYING', metadata: { files: files.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
     })
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
+    if (existing.some(file => file.pendingDeleteAt)) {
+      fail(409, '题目存在正在删除的测试数据，请等待删除完成后再上传', 'TESTDATA_DELETE_PENDING')
+    }
     const numbered = reservedFileId
       ? files
       : assignNumericTestdataNames(files, existing.map(file => file.filename))
@@ -197,9 +233,16 @@ export async function recordJudgeLocalTestdata(
     const uploaded: Array<{ id: number; filename: string; size: number; sha256: string; status: string }> = []
     for (const file of numbered) {
       if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) fail(422, 'Testdata metadata invalid', 'TESTDATA_METADATA_INVALID')
-      const duplicate = existing.find(item => item.id !== reservedFileId && item.sha256 === file.sha256 && testdataContentKey(item.filename, item.sha256) === testdataContentKey(file.filename, file.sha256))
+      const duplicate = options?.preserveReservedIdentity
+        ? undefined
+        : existing.find(item => item.id !== reservedFileId && item.sha256 === file.sha256 && testdataContentKey(item.filename, item.sha256) === testdataContentKey(file.filename, file.sha256))
       if (duplicate) {
-        if (reservedFileId) await tx.testdataFile.delete({ where: { id: reservedFileId } })
+        // Fixed-Judge uploads may need the reserved row as the durable
+        // identity of bytes that were accepted remotely. Keep it until the
+        // caller has received a successful remote delete acknowledgement;
+        // otherwise an uncertain duplicate cleanup would leave an orphan
+        // physical file with no row that can be reconciled.
+        if (reservedFileId && !options?.keepReservedOnDuplicate) await tx.testdataFile.delete({ where: { id: reservedFileId } })
         uploaded.push({ id: duplicate.id, filename: duplicate.filename, size: duplicate.size, sha256: duplicate.sha256!, status: 'duplicate' })
         continue
       }
@@ -242,12 +285,60 @@ export async function recordJudgeLocalTestdata(
     // does not prove that the current Home contains the complete inventory.
     // The authenticated home_inventory snapshot is the only transition to
     // READY; keep the Home explicitly in VERIFYING until that arrives.
-    await tx.problemJudgeHome.updateMany({
-      where: { problemId: numericProblemId },
-      data: { dataStatus: 'VERIFYING', dataState: 'VERIFYING', dataErrorCode: null, dataVerifiedAt: null, currentInventorySnapshotId: null, dataRevision: { increment: 1n } },
-    })
+    //
+    // Receipt reconciliation is different: it runs *after* an authenticated,
+    // complete inventory has already proved the exact bytes and volume. In
+    // that case clearing the evidence here would create a false regression
+    // (READY -> VERIFYING) and leave the parent import stuck until an
+    // unrelated inventory tick. Preserve the verified Home and let the next
+    // inventory close the internal upload operation normally.
+    if (!options?.preserveVerifiedHome) {
+      await tx.problemJudgeHome.updateMany({
+        where: { problemId: numericProblemId },
+        data: { dataStatus: 'VERIFYING', dataState: 'VERIFYING', dataErrorCode: null, dataVerifiedAt: null, currentInventorySnapshotId: null, dataRevision: { increment: 1n } },
+      })
+    }
     return uploaded
   })
+  // The Judge receipt changes the problem-level data inventory and readiness
+  // projection just like a local import does.  Keep the projection invalidated
+  // even when the verified Home is preserved; the next inventory reconciliation
+  // will settle the operation without leaving consumers on a stale status.
+  await invalidateProblemDataStatusProjection(numericProblemId, undefined, 'TESTDATA_UPLOADED').catch(() => undefined)
+  return uploaded
+}
+
+/**
+ * Complete the database half of a fixed-Judge upload after an inventory
+ * snapshot proves the remote receipt. This path is intentionally separate
+ * from the normal upload request: it only accepts the exact numeric
+ * reservation recorded with the receipt, never re-numbers or overwrites a
+ * physical file. It restores the import operation to REQUESTED so the user
+ * can still explicitly confirm and enable the data.
+ */
+export async function reconcileJudgeLocalImportReceipt(
+  problemId: string,
+  files: Array<{ filename: string; size: number; sha256: string; fileId?: number }>,
+  source: 'official' | 'sample',
+) {
+  if (!files.length) fail(422, '固定评测机回执没有文件', 'TESTDATA_RECEIPT_EMPTY')
+  const normalized = files.map(file => {
+    if (!/^[a-f0-9]{64}$/i.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0 || !/^\d+\.[A-Za-z0-9_-]{1,16}$/.test(file.filename)) {
+      fail(422, '固定评测机回执不合法', 'TESTDATA_RECEIPT_INVALID')
+    }
+    if (!Number.isSafeInteger(file.fileId) || Number(file.fileId) <= 0) {
+      fail(409, '固定评测机回执缺少数据库预留编号，请管理员对账', 'TESTDATA_RECEIPT_RESERVATION_MISSING')
+    }
+    return { filename: file.filename, size: file.size, sha256: file.sha256, fileId: Number(file.fileId) }
+  })
+  for (const file of normalized) {
+    // The inventory has already proved these exact bytes still exist under
+    // the reserved logical name. Preserve that identity even when the
+    // content matches another object; deleting the reservation here would
+    // leave a physically present file with no database row to reconcile.
+    await recordJudgeLocalTestdata(problemId, [{ filename: file.filename, size: file.size, sha256: file.sha256 }], false, source, file.fileId, { preserveVerifiedHome: true, preserveReservedIdentity: true })
+  }
+  return normalized
 }
 
 /** Reserve the next numeric name before streaming bytes to a fixed judge node. */
@@ -257,9 +348,33 @@ export async function reserveNumericTestdataFile(problemId: string, requestedFil
   return prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
-    const [numbered] = assignNumericTestdataNames([{ filename: requestedFilename }], existing.map(file => file.filename))
+    const occupied = [...existing.map(file => file.filename), ...await pendingDeleteNames(tx, numericProblemId)]
+    const [numbered] = assignNumericTestdataNames([{ filename: requestedFilename }], occupied)
     const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: numbered.filename, size: 0, sha256: null } })
     return { id: record.id, filename: record.filename }
+  })
+}
+
+/**
+ * Reserve a whole upload batch in one transaction.  Pair discovery happens
+ * before numeric storage names are assigned, so `1.in` and `1.out` from the
+ * same batch keep the same logical index even when the Judge relay receives
+ * the bytes as separate HTTP streams.
+ */
+export async function reserveNumericTestdataBatch(problemId: string, requestedFilenames: string[]) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || requestedFilenames.length === 0) fail(404)
+  return prisma.$transaction(async tx => {
+    await lockProblem(tx, problemId)
+    const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, select: { filename: true } })
+    const occupied = [...existing.map(file => file.filename), ...await pendingDeleteNames(tx, numericProblemId)]
+    const numbered = assignNumericTestdataNames(requestedFilenames.map(filename => ({ filename })), occupied)
+    const reservations: Array<{ requestedFilename: string; id: number; filename: string }> = []
+    for (const [index, file] of numbered.entries()) {
+      const row = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: 0, sha256: null } })
+      reservations.push({ requestedFilename: requestedFilenames[index], id: row.id, filename: row.filename })
+    }
+    return reservations
   })
 }
 
@@ -275,17 +390,66 @@ export async function releaseReservedNumericTestdataFile(problemId: string, file
   })
 }
 
+/**
+ * Roll back reservations created for one fixed-Judge upload batch. A relay
+ * can accept the first stream and fail on a later one. The stream path may
+ * have already auto-registered a complete pair, so removing only the file
+ * rows would leave a database testcase pointing at bytes that no longer
+ * exist. Only the exact rows allocated by the caller are considered. A pair
+ * is removed only while it is unprotected and has not entered a score graph
+ * or an active slot; anything already adopted is kept for reconciliation.
+ */
+export async function discardReservedNumericTestdataBatch(problemId: string, fileIds: number[]) {
+  const numericProblemId = Number(problemId)
+  const ids = [...new Set(fileIds.filter(Number.isSafeInteger))]
+  if (!Number.isSafeInteger(numericProblemId) || ids.length === 0) return { deleted: 0 }
+  return prisma.$transaction(async tx => {
+    await lockProblem(tx, problemId)
+    const files = await tx.testdataFile.findMany({ where: { problemId: numericProblemId, id: { in: ids } }, select: { id: true } })
+    const references = await tx.problemTestcase.findMany({
+      where: { problemId: numericProblemId, OR: [{ inputFileId: { in: ids } }, { outputFileId: { in: ids } }] },
+      select: {
+        id: true, isProtected: true, protectedUntil: true,
+        GroupLinks: { select: { id: true } },
+        SlotCases: { select: { id: true } },
+        SlotGroupCases: { select: { id: true } },
+      },
+    })
+    const deletableTestcaseIds = references
+      .filter(reference => !reference.isProtected
+        && !(reference.protectedUntil && reference.protectedUntil > new Date())
+        && !reference.GroupLinks.length && !reference.SlotCases.length && !reference.SlotGroupCases.length)
+      .map(reference => reference.id)
+    if (deletableTestcaseIds.length) await tx.problemTestcase.deleteMany({ where: { id: { in: deletableTestcaseIds }, problemId: numericProblemId } })
+    let deleted = 0
+    for (const file of files) {
+      const references = await tx.problemTestcase.count({ where: { problemId: numericProblemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] } })
+      if (references) continue
+      const changed = await tx.testdataFile.deleteMany({ where: { id: file.id, problemId: numericProblemId } })
+      deleted += changed.count
+    }
+    return { deleted }
+  })
+}
+
 export async function uploadTestdata(
   problemId: string,
   staged: StagedTestdataFile[],
   _replace: boolean,
   stagingDir: string,
   source: 'official' | 'sample' = 'official',
+  packageManifest?: TestdataPackageManifest,
 ) {
   if (!staged.length) fail(400)
+  const inspection = inspectTestdataPairs(staged.map(file => file.filename))
+  if (inspection.issues.length) {
+    const first = inspection.issues[0]
+    const detail = first.kind === 'ambiguous' ? '存在多个答案，无法自动判断配对' : first.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'
+    fail(422, `${detail}：${first.filenames.join('、')}`, 'TESTDATA_PAIR_INCOMPLETE', { issues: inspection.issues })
+  }
   const rollback: Array<{ promotedFilename: string; originalFilename: string; backup: string | null }> = []
   try {
-    return await prisma.$transaction(async tx => {
+    const result = await prisma.$transaction(async tx => {
       await lockProblem(tx, problemId)
       const numericProblemId = Number(problemId)
       if (!Number.isSafeInteger(numericProblemId)) fail(404)
@@ -373,15 +537,22 @@ export async function uploadTestdata(
       for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
         const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
         const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
+        const normalizePackageName = (value: string) => value.replace(/\\/g, '/').replace(/^data\//i, '')
+        const manifestPair = packageManifest?.cases.find(item => normalizePackageName(item.input) === normalizePackageName(pair.input) && normalizePackageName(item.output) === normalizePackageName(pair.output))
+        const pairSource = manifestPair?.source === 'sample' || manifestPair?.source === 'hack' ? manifestPair.source : source
         await tx.problemTestcase.upsert({
           where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-          update: pairIsInUpload ? { source } : {},
-          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+          update: pairIsInUpload ? { source: pairSource } : {},
+          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? pairSource : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
       await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash }, data: { state: judgeLocalDataMode() ? 'VERIFYING' : 'SUCCEEDED' } })
       return [...uploaded, ...duplicateResults]
     })
+    // Legacy uploads remain supported, but they still participate in the
+    // same problem-level status projection as orchestrated imports.
+    await invalidateProblemDataStatusProjection(Number(problemId), undefined, 'TESTDATA_UPLOADED').catch(() => undefined)
+    return result
   } catch (error) {
     for (const item of rollback.reverse()) {
       removeTestdataFile(problemId, item.promotedFilename)
@@ -391,16 +562,56 @@ export async function uploadTestdata(
   }
 }
 
-export async function deleteTestdata(problemId: string, fileId: string, stagingDir: string) {
+/** Apply per-pair usage from an exported package after a fixed Judge relay
+ * has registered the files. The physical upload endpoint only knows the
+ * batch-wide source, so this small reconciliation keeps sample/formal usage
+ * identical across local and fixed-Judge imports. */
+export async function applyTestdataPackageSources(problemId: number, packageManifest?: TestdataPackageManifest) {
+  if (!packageManifest?.cases?.length) return
+  const normalizePackageName = (value: string) => value.replace(/\\/g, '/').replace(/^data\//i, '')
+  const manifestFiles = new Map(packageManifest.files.map(file => [normalizePackageName(file.filename), file.sha256.toLowerCase()]))
+  const sourceByPairHash = new Map(packageManifest.cases.map(item => {
+    const inputHash = manifestFiles.get(normalizePackageName(item.input))
+    const outputHash = manifestFiles.get(normalizePackageName(item.output))
+    return [
+      inputHash && outputHash ? `${inputHash}\0${outputHash}` : '',
+      item.source === 'sample' || item.source === 'hack' ? item.source : 'official',
+    ] as const
+  }).filter(([key]) => Boolean(key)))
+  const rows = await prisma.problemTestcase.findMany({
+    where: { problemId },
+    include: {
+      InputFile: { select: { filename: true, sha256: true } },
+      OutputFile: { select: { filename: true, sha256: true } },
+    },
+  })
+  await prisma.$transaction(async tx => {
+    for (const row of rows) {
+      const inputHash = row.inputSha256 || row.InputFile.sha256
+      const outputHash = row.outputSha256 || row.OutputFile.sha256
+      const source = inputHash && outputHash ? sourceByPairHash.get(`${inputHash.toLowerCase()}\0${outputHash.toLowerCase()}`) : undefined
+      if (source && row.source !== source) await tx.problemTestcase.update({ where: { id: row.id }, data: { source } })
+    }
+  })
+}
+
+export async function deleteTestdata(problemId: string, fileId: string, stagingDir: string, options: { deferPhysicalCommit?: boolean } = {}) {
   const rollback: { moved?: { filename: string; backup: string | null } } = {}
   try {
-    return await prisma.$transaction(async tx => {
+    const result = await prisma.$transaction(async tx => {
       await lockProblem(tx, problemId)
       const numericProblemId = Number(problemId)
       const numericFileId = Number(fileId)
       if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(numericFileId)) fail(404)
       const file = await tx.testdataFile.findUnique({ where: { id: numericFileId } })
       if (!file || file.problemId !== numericProblemId) fail(404)
+      const fixedJudgeDelete = Boolean(options.deferPhysicalCommit)
+      if (file.pendingDeleteAt) {
+        const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
+        const intent = await tx.testdataOperation.findUnique({ where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'DELETE', requestHash } } })
+        if (!intent) fail(409, '测试数据删除状态异常，请联系管理员对账', 'TESTDATA_DELETE_RECONCILE_REQUIRED')
+        return { filename: file.filename, id: file.id, deferred: fixedJudgeDelete, idempotent: true }
+      }
       const references = await tx.problemTestcase.findMany({
         where: { problemId: numericProblemId, OR: [{ inputFileId: file.id }, { outputFileId: file.id }] },
         include: { GroupLinks: { include: { Group: { include: { Subtask: true } } } } },
@@ -410,6 +621,18 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
       const slotReferences = await tx.problemTestSetSlotCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
       const groupedReferences = await tx.problemTestSetSlotGroupCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: file.filename }, { outputName: file.filename }] } })
       if (slotReferences || groupedReferences) fail(409, '文件仍被当前评测数据使用，请先应用移除该测试点的数据安排', 'TESTDATA_IN_USE')
+      // Current slot references protect the active graph. An active reader
+      // additionally protects an older graph, contest snapshot, export, or
+      // evaluation that is still in flight. The durable delete intent is
+      // written only after both checks pass, so a remote delete cannot race
+      // an already-held reader.
+      const activeReaders = await tx.problemTestSetReader.count({ where: { problemId: numericProblemId, status: 'ACTIVE' } })
+      if (activeReaders) fail(409, '测试数据仍被正在运行的评测或导出使用，请等待相关任务完成后重试', 'TESTDATA_READER_ACTIVE', { activeReaders })
+      const pendingWriter = await tx.problemTestSetWriter.findFirst({
+        where: { problemId: numericProblemId, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] } },
+        select: { id: true, slot: true },
+      })
+      if (pendingWriter) fail(409, '测试数据正在更新，暂不能删除文件，请等待更新完成后重试', 'TESTDATA_WRITE_PENDING', { writerId: pendingWriter.id, slot: pendingWriter.slot })
       const used = references.filter(reference => reference.GroupLinks.length > 0)
       if (used.length) {
         const locations = new Map(used.flatMap(reference => reference.GroupLinks.map(link => {
@@ -430,14 +653,21 @@ export async function deleteTestdata(problemId: string, fileId: string, stagingD
         update: {},
         create: { problemId: numericProblemId, kind: 'DELETE', requestHash, source: judgeLocalDataMode() ? 'judge-local-delete' : 'local-delete', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { fileId: numericFileId, filename: file.filename } },
       })
-      if (!judgeLocalDataMode()) rollback.moved = { filename: file.filename, backup: moveTestdataToBackup(problemId, file.filename, stagingDir) }
+      if (!fixedJudgeDelete) rollback.moved = { filename: file.filename, backup: moveTestdataToBackup(problemId, file.filename, stagingDir) }
+      if (fixedJudgeDelete) {
+        await tx.testdataFile.update({ where: { id: file.id }, data: { pendingDeleteAt: new Date() } })
+        await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'DELETE', requestHash }, data: { state: 'DB_COMMITTED' } })
+        return { filename: file.filename, id: file.id, deferred: true, idempotent: false }
+      }
       if (references.length) {
         await tx.problemTestcase.deleteMany({ where: { id: { in: references.map(reference => reference.id) } } })
       }
       await tx.testdataFile.delete({ where: { id: file.id } })
       await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'DELETE', requestHash }, data: { state: 'DB_COMMITTED' } })
-      return { filename: file.filename }
+      return { filename: file.filename, id: file.id, deferred: false, idempotent: false }
     })
+    await invalidateProblemDataStatusProjection(Number(problemId), undefined, 'TESTDATA_DELETED').catch(() => undefined)
+    return result
   } catch (error) {
     if (rollback.moved) restoreTestdataBackup(problemId, rollback.moved.filename, rollback.moved.backup)
     throw error
@@ -462,7 +692,7 @@ export async function getTestdataExport(problemId: string) {
   return { files, pairs: autoDetectTestdataPairs(files.map(file => file.filename)) }
 }
 
-export async function resolveTestdataDownload(problemId: string, selector: { fileId?: string; filename?: string }) {
+export async function resolveTestdataDownload(problemId: string, selector: { fileId?: string; filename?: string }, options: { allowRemotePhysicalFile?: boolean } = {}) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const file = selector.fileId
@@ -470,6 +700,18 @@ export async function resolveTestdataDownload(problemId: string, selector: { fil
     : await prisma.testdataFile.findUnique({
         where: { problemId_filename: { problemId: numericProblemId, filename: selector.filename! } },
       })
-  if (!file || file.problemId !== numericProblemId || !testdataFileExists(problemId, file.filename)) fail(404)
+  // In fixed-Judge mode the authoritative bytes live behind the controlled
+  // relay, so the API host must not require a local filesystem copy. Callers
+  // that set allowRemotePhysicalFile still validate the row ownership here;
+  // the relay performs the physical existence and digest check.
+  if (!file || file.problemId !== numericProblemId) fail(404)
+  if (!options.allowRemotePhysicalFile) {
+    // A local download is itself a read of the evaluation dataset. Require
+    // the same size/SHA and no-symlink evidence used by readiness and export;
+    // checking only the pathname would let a changed file be served as if it
+    // were the registered object.
+    const verified = await testdataFileMatches(problemId, file)
+    if (!verified) fail(409, '测试数据文件与登记摘要不一致，请先重新核对数据', 'TESTDATA_PHYSICAL_MISMATCH')
+  }
   return file
 }

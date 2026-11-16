@@ -27,7 +27,7 @@ import {
   saveProblemTestGraph,
   setProblemTestGraphTestcaseProtection,
 } from '../api/problemTestGraphApi'
-import { deleteProblemTestdata, downloadProblemTestdata, uploadProblemTestdata } from '../api/problemFilesApi'
+import { deleteProblemTestdata, downloadProblemTestdata, importProblemTestdata } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest } from '../api/problemJudgeSettingsApi'
 
 const MAX_SUBTASKS = 15
@@ -229,8 +229,8 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   }, [problemId, toast])
 
   useEffect(() => { void load(); return () => { loadSequence.current += 1 } }, [load])
-  const dirty = poolBusy || Boolean(pendingPool) || saving || operation?.status === 'queued' || operation?.status === 'unknown' || Boolean(uploadAttempt) || (Boolean(graph?.migrated) && graphFingerprint(baseFence.current, subtasks) !== baseFingerprint.current)
-  useUnsavedChanges(`problem-test-graph:${problemId}`, dirty, `${graphFingerprint(baseFence.current, subtasks)}:${JSON.stringify(uploadAttempt && [uploadAttempt.status, uploadAttempt.files.map(file => [file.name, file.size, file.lastModified])])}`)
+  const dirty = poolBusy || Boolean(pendingPool) || saving || uploading || operation?.status === 'queued' || operation?.status === 'unknown' || Boolean(uploadAttempt) || (Boolean(graph?.migrated) && graphFingerprint(baseFence.current, subtasks) !== baseFingerprint.current)
+  useUnsavedChanges(`problem-test-graph:${problemId}`, dirty, `${graphFingerprint(baseFence.current, subtasks)}:${uploading}:${JSON.stringify(uploadAttempt && [uploadAttempt.status, uploadAttempt.files.map(file => [file.name, file.size, file.lastModified])])}`)
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   const selectedSubtask = subtasks.find(item => item.id === selectedSubtaskId) || null
@@ -465,14 +465,18 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     if (!files.length || uploadLock.current || poolLock.current || pendingPool || saveLock.current) return
     uploadLock.current = true; setUploading(true)
     try {
-      const result = await uploadProblemTestdata(problemId, files, false, mode)
-      if (result.success) {
+      const existingNames = new Set((graph?.files || []).map(file => file.filename))
+      const result = await importProblemTestdata(problemId, files, mode)
+      if (result.ok) {
         setUploadAttempt(null)
         const refreshed = await refreshPool()
         if (mode === 'sample' && refreshed) {
-          const uploadedNames = Array.isArray((result as any).data?.files)
-            ? (result as any).data.files.map((file: { filename?: string }) => file.filename).filter((name: unknown): name is string => typeof name === 'string')
-            : []
+          // The durable import response exposes operation state rather than
+          // internal numbered names. Read the refreshed authoritative pool so
+          // this works for both local storage and fixed-Judge uploads.
+          const uploadedNames = refreshed.files
+            .filter(file => !existingNames.has(file.filename))
+            .map(file => file.filename)
           const names = new Set(uploadedNames)
           const pairs = refreshed.pairs.filter(pair => names.has(pair.input) && names.has(pair.output)).map(pair => ({ inputFileId: pair.inputFileId, outputFileId: pair.outputFileId }))
           if (pairs.length) {
@@ -481,14 +485,14 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
             uploadLock.current = true
           }
         }
-        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
-        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
-        toast.success(mode === 'sample' ? `样例已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并加入样例池；文件已按数字顺序生成唯一编号，更新评测数据后会参与评测但不计分` : `本批文件已处理${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}并按数字顺序生成唯一编号；尚未安排到评分组`)
+        toast.success(mode === 'sample'
+          ? `样例已导入${result.data.outcome === 'pending' ? '，正在检查并启用' : ''}；更新评测数据后会参与评测但不计分`
+          : `本批文件已导入${result.data.outcome === 'pending' ? '，正在检查并启用' : ''}；请继续安排到评分组`)
       } else {
-        const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' })
+        const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
+        setUploadAttempt({ files, mode, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批未上传，文件已保留，可修正后重试。' : '上传结果待确认，文件已保留；请读取原导入操作，不要重复上传。' })
       }
-    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请核对服务器文件，不要重复上传。' }) }
+    } catch { setUploadAttempt({ files, mode, status: 'unknown', message: '上传结果待确认，文件已保留；请读取原导入操作，不要重复上传。' }) }
     finally { uploadLock.current = false; setUploading(false); if (uploadRef.current) uploadRef.current.value = '' }
   }
   const handleUpload = async (files: File[], mode: 'official' | 'sample' = uploadMode) => {
@@ -539,9 +543,9 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   if (!graph.migrated) return <section className={styles.migrationCard}><div><h3>测试图尚未初始化</h3><p>请由运维人员运行离线迁移审计任务，页面不再提供历史数据迁移操作。</p></div>{graph.migrationIssues?.length ? <p>检测到 {graph.migrationIssues.length} 项需要处理的数据问题，请联系平台运维。</p> : null}</section>
 
   return <section className={styles.root}>
-    <nav aria-label="评测数据用途">{availableSlots.map(slot => <Button key={slot} variant={slot === viewSlot ? 'primary' : 'outline'} disabled={saving || uploading || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (slot === viewSlot) return; if (dirty) setPendingView(slot); else { setOperation(null); setViewSlot(slot) } }}>{slot === 'STABLE' ? '正式评测数据' : '待采用数据'}</Button>)}</nav>
+    <nav aria-label="评测数据用途">{availableSlots.map(slot => <Button key={slot} variant={slot === viewSlot ? 'primary' : 'outline'} disabled={saving || uploading || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (slot === viewSlot) return; if (dirty) setPendingView(slot); else { setOperation(null); setViewSlot(slot) } }}>{slot === 'STABLE' ? '正式评测数据' : '训练增强数据'}</Button>)}</nav>
     <header className={styles.toolbar}>
-      <div className={styles.toolbarTitle}><strong>数据与分组</strong><span>{graph.slot === 'STABLE' ? '正式评测数据' : '待采用数据'}</span><span className={totalScore === 100 ? styles.scoreOk : styles.scoreError}>总分 {totalScore}/100</span><span className={issues.length ? styles.issueCount : styles.ready}>{issues.length ? `${issues.length} 个问题` : '配置有效'}</span></div>
+      <div className={styles.toolbarTitle}><strong>数据与分组</strong><span>{graph.slot === 'STABLE' ? '正式评测数据' : '训练增强数据'}</span><span className={totalScore === 100 ? styles.scoreOk : styles.scoreError}>总分 {totalScore}/100</span><span className={issues.length ? styles.issueCount : styles.ready}>{issues.length ? `${issues.length} 个问题` : '配置有效'}</span></div>
       <div data-management-focus="import" className={styles.toolbarActions}><label className={styles.uploadButton} onClick={() => setUploadMode('official')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'official' ? '上传中…' : '上传评测数据'}<Input ref={uploadRef} type="file" multiple accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'official')} /></label><label className={styles.uploadSampleButton} onClick={() => setUploadMode('sample')}><Upload size={16} aria-hidden="true" />{uploading && uploadMode === 'sample' ? '上传中…' : '上传样例'}<Input type="file" multiple accept=".in,.out,.ans,.txt,.zip" disabled={uploading || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt)} onChange={event => handleUpload(Array.from(event.target.files || []), 'sample')} /></label><Button variant="outline" icon={<RefreshCw size={16} />} disabled={saving || poolBusy || Boolean(pendingPool) || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void load() }}>重新加载</Button><Button variant="primary" icon={<Save size={16} />} loading={saving} disabled={!dirty || poolBusy || Boolean(pendingPool) || Boolean(uploadAttempt) || issues.length > 0 || conflict || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={save}>更新评测数据</Button></div>
     </header>
     {uploadAttempt && <section aria-label="待上传文件">

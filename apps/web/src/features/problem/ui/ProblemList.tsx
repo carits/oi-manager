@@ -33,6 +33,8 @@ interface ProblemPermissions {
   canCopyToSchool: boolean
 }
 
+type LocalEvaluationState = 'ready' | 'unconfigured' | 'incomplete' | 'checking' | 'unavailable' | 'error' | 'unknown'
+
 interface Problem {
   id: string
   title: string
@@ -47,6 +49,11 @@ interface Problem {
   publishedAt?: string | null
   permissions: ProblemPermissions
   solveStatus?: 'accepted' | 'failed'
+  localEvaluation?: {
+    state: LocalEvaluationState
+    formalCaseCount?: number
+    sampleCaseCount?: number
+  }
 }
 
 interface ProblemListResponse {
@@ -75,6 +82,27 @@ const statusBadge = (status: Problem['status']) => {
 
 const difficultyBadge = (difficulty?: string | null) => {
   return <StatusBadge variant="neutral">{formatProblemDifficulty(difficulty)}</StatusBadge>
+}
+
+const localEvaluationLabel: Record<LocalEvaluationState, string> = {
+  ready: '已就绪',
+  unconfigured: '未配置',
+  incomplete: '待完善',
+  checking: '检查中',
+  unavailable: '暂不可用',
+  error: '数据异常',
+  unknown: '待确认',
+}
+
+function localEvaluationBadge(problem: Problem) {
+  const state = problem.localEvaluation?.state || 'unknown'
+  const variant = state === 'ready' ? 'success' : ['checking', 'unknown', 'unavailable'].includes(state) ? 'neutral' : state === 'unconfigured' ? 'warning' : 'error'
+  const details = problem.localEvaluation && (
+    problem.localEvaluation.formalCaseCount !== undefined || problem.localEvaluation.sampleCaseCount !== undefined
+  )
+    ? ` · 正式 ${problem.localEvaluation.formalCaseCount ?? 0} · 样例 ${problem.localEvaluation.sampleCaseCount ?? 0}`
+    : ''
+  return <StatusBadge variant={variant as 'success' | 'neutral' | 'warning' | 'error'}>{localEvaluationLabel[state]}{details}</StatusBadge>
 }
 
 export function ProblemList({ role }: ProblemListProps) {
@@ -285,6 +313,12 @@ export function ProblemList({ role }: ProblemListProps) {
                 ? <StatusBadge variant="error">未通过</StatusBadge>
                 : null,
           }] : []),
+          {
+            key: 'localEvaluation',
+            label: '本地评测',
+            width: '190px',
+            render: (problem: Problem) => localEvaluationBadge(problem),
+          },
           { key: 'title', label: '标题' },
           ...(library === 'school' ? [
             { key: 'status', label: '状态', width: '100px', render: (problem: Problem) => statusBadge(problem.status) },

@@ -96,7 +96,7 @@ Submission (用户提交意图，基本不可变)
 ## 测试数据、Hack 与存储
 
 - `ProblemTestSetSlot` 只允许 Stable 与可选 Evolving；没有历史版本、latest 指针或 revisionId。槽引用内容寻址 `TestdataObject` 并使用确定性 manifest/物化目录。
-- Writer 关闭 `(problem, slot)` gate 后等待 Reader 清空，再原子替换当前槽；新 Reader 在 Writer 排队期间被阻止。Contest 长期读取 Stable，Training 每次提交读取 Evolving（缺失回退 Stable），Assignment 每次提交读取 Stable。
+- Writer 关闭 `(problem, slot)` gate 后等待 Reader 清空，再原子替换当前槽；新 Reader 在 Writer 排队期间被阻止。Contest 长期读取 Stable，Training 只有在明确存在 Evolving 槽时才读取 Evolving，缺失时使用 Stable；若 Evolving 已存在但处于损坏、检查中或不可用状态，必须返回该状态，不能静默回退到 Stable；Assignment 每次提交读取 Stable。
 - 有效 Hack 通过 Validator/Classifier/STD/双评测后形成 `TestcaseCandidate`；Candidate 经私有语料评估和 Selector 后串行写入 Evolving。Promotion 只在临时文件中捕获/验证 Evolving，成功后原子更新 Stable，不形成第三版本。
 - BlobStore 应用端口将本地内容寻址实现与未来 OSS、S3 或 MinIO 隔离；外部存储上线前本地实现仍是事实源。
 
@@ -138,6 +138,17 @@ socket 未配置或排空协议未完成时，状态保持不支持，不能用�
 API 启动时从实际挂载的 Express Router 生成方法与路径模板目录，包含从未访问过的路由；请求结束后仅以 Express 选中的 `req.route` 对象匹配目录。Ops 路由快照不保存请求 URL、参数值、查询串、正文或身份。状态码按 1xx/2xx/3xx/4xx/5xx 分开，延迟使用固定 12 个互斥桶。旧的路径猜测指标只供原有内部用途，不能作为 Ops 逐路由事实。
 
 每个 API 进程仅在完整五分钟窗口结束后写入私有快照，携带槽、进程启动 ID 与启动时加载的 releaseId；缺首窗、重启跨窗、目录过大或文件错误时保留缺项。主机本地定时器核对目录摘要、时间与活动槽后，生成供低权限 Agent 读取的 `api-catalog`、`api-routes` 白名单副本。Ops 对缺失或截断数据不推断零流量。完整契约与安装路径见[Ops API 路由快照](../ops-api-route-snapshots.md)。
+
+## 运维上报配置边界（2026-11-14）
+
+超级管理员通过 `/admin/ops-reporting` 按 `environment + nodeId` 维护运维 Agent 的上报地址和 Token。数据库中的
+`OpsReportingTarget` 是期望配置的唯一来源；地址修改和 Token 轮换都使用 revision CAS，并写入 `PlatformAuditLog`。
+Token 使用独立的 `OPS_REPORTING_ENCRYPTION_KEY` 加密，绝不通过浏览器、日志、审计 metadata 或 `agent.json` 回显。
+
+BOE 主机的 `oi-manager-ops-agent-sync.timer` 只允许从回环内部接口读取目标配置，将地址写入 Agent 配置，将 Token 写入既有
+`secretRef/secretRoot` 私有文件，并在成对更新后重启 Agent。同步器使用独立的机器 Token，Token 文件与同步器环境文件均使用权限 600；
+任一步失败都会恢复上一份有效配置并回报应用失败。运维页面显示的是期望版本、本机应用版本和最近同步状态，不把本机应用误报为
+运维平台已收到；平台收录仍需按部署验收从 Ops 平台回读。
 
 ## 组织 V3 关联说明（2026-10-22）
 

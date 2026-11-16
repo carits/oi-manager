@@ -15,6 +15,7 @@ export const superAdminNav: NavConfig = { role: 'super_admin', items: [
   { label: '评测记录', href: '/admin/submissions', group: '评测' },
   { label: '贡献审计', href: '/admin/contributions', group: '经济系统' },
   { label: '私信举报', href: '/admin/chat-reports', group: '治理' },
+  { label: '运维上报', href: '/admin/ops-reporting', group: '治理' },
 ] }
 export const platformAdminNav: NavConfig = { role: 'platform_admin', items: [
   { label: '首页', href: '/platform-admin' },

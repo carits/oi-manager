@@ -66,8 +66,13 @@ const secrets = {
     ...field(server, 'ACCOUNT_ENCRYPT_KEY', 64),
     validHexKey: /^[0-9a-f]{64}$/i.test(server.ACCOUNT_ENCRYPT_KEY || ''),
   },
+  OPS_REPORTING_ENCRYPTION_KEY: {
+    ...field(server, 'OPS_REPORTING_ENCRYPTION_KEY', 64),
+    validHexKey: /^[0-9a-f]{64}$/i.test(server.OPS_REPORTING_ENCRYPTION_KEY || ''),
+  },
+  OPS_REPORTING_SYNC_TOKEN: field(server, 'OPS_REPORTING_SYNC_TOKEN', 32),
 }
-const secretValues = [server.JWT_SECRET, server.JUDGE_TOKEN, server.ACCOUNT_ENCRYPT_KEY].filter(Boolean)
+const secretValues = [server.JWT_SECRET, server.JUDGE_TOKEN, server.ACCOUNT_ENCRYPT_KEY, server.OPS_REPORTING_ENCRYPTION_KEY, server.OPS_REPORTING_SYNC_TOKEN].filter(Boolean)
 const origins = (server.CORS_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)
 const csrfOrigins = (server.CSRF_TRUSTED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)
 const csrfRequiresOrigin = server.CSRF_REQUIRE_ORIGIN === 'true' ||
@@ -80,6 +85,7 @@ for (const [name, state] of Object.entries(secrets)) {
   if (!state.present || !state.meetsMinimum) violations.push(`${name} must contain at least ${minimum} characters`)
 }
 if (!secrets.ACCOUNT_ENCRYPT_KEY.validHexKey) violations.push('ACCOUNT_ENCRYPT_KEY must contain exactly 64 hexadecimal characters')
+if (!secrets.OPS_REPORTING_ENCRYPTION_KEY.validHexKey) violations.push('OPS_REPORTING_ENCRYPTION_KEY must contain exactly 64 hexadecimal characters')
 if (new Set(secretValues).size !== secretValues.length) violations.push('Runtime secrets must be mutually distinct')
 if (!serverFile.safePermissions) violations.push('Runtime env files must not be group-writable or world-accessible')
 if (!serverFile.ownerIsExpectedServiceUser) violations.push('Runtime env files must be owned by the expected service user')

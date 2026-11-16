@@ -1,0 +1,18 @@
+[Unit]
+Description=Synchronize OI Manager Ops reporting configuration to local agent
+After=oi-manager-api-router.service oi-manager-agent.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+EnvironmentFile=-/etc/oi-manager/ops-reporting-sync.env
+ExecStart=/usr/bin/node /data/oi-manager-release-157e731/scripts/sync-ops-agent-config.mjs
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/oi-manager-agent /var/lib/oi-manager-ops-sync
+MemoryMax=128M
+TasksMax=32
+TimeoutStartSec=60

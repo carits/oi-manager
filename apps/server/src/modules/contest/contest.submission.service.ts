@@ -19,7 +19,7 @@ export interface QueuedContestSubmissionInput {
     testSetGraphHash?: string | null
     testSetFencingToken?: number | null
     testSetJudgeConfigHash?: string | null
-    Problem: { id: number; platform: string; problemId: string }
+  Problem: { id: number; platform: string; problemId: string; allowedLanguages?: string | null }
   }
   language: string
   code: string
@@ -55,7 +55,11 @@ export async function createQueuedContestSubmission(input: QueuedContestSubmissi
             submitMethod: input.submitMethod,
       problemInternalId: String(input.contestProblem.Problem.id),
       submitScope: 'contest',
-      testSetSlot: 'STABLE',
+      // A contest submission must execute the immutable slot captured on the
+      // contest problem.  Hard-coding STABLE here would silently run an
+      // EVOLVING snapshot against the wrong dataset after the contest has
+      // been fixed.
+      testSetSlot: input.contestProblem.testSetSlot || 'STABLE',
       testSetGraphHash: input.contestProblem.testSetGraphHash || null,
       testSetFencingToken: input.contestProblem.testSetFencingToken || null,
       judgeConfigHash: input.contestProblem.testSetJudgeConfigHash || null,

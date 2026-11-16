@@ -469,6 +469,15 @@ export const ProblemAdminListItemSchema = z.object({
   solveStatus: z.enum(['accepted', 'failed']).optional(),
   judgeConfigurationPresent: z.boolean().optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
+  /**
+   * Problem-level local evaluation data state for the default STABLE slot.
+   * Counts are maintainer-only details and are omitted for ordinary readers.
+   */
+  localEvaluation: z.object({
+    state: z.enum(['ready', 'unconfigured', 'incomplete', 'checking', 'unavailable', 'error', 'unknown']),
+    formalCaseCount: z.number().int().nonnegative().optional(),
+    sampleCaseCount: z.number().int().nonnegative().optional(),
+  }).optional(),
   id: z.number().int().positive(),
   problemId: z.string(),
   platform: z.string(),
@@ -624,6 +633,73 @@ export const ProblemTestdataSchema = z.object({
   pairs: z.array(ProblemTestCasePairSchema),
   /** Explicit sample pairs are returned separately so the management UI cannot hide them among judge data. */
   samples: z.array(ProblemTestCasePairSchema).default([]),
+});
+
+/**
+ * User-facing local evaluation status.  The storage implementation has more
+ * states (Home, slot, Writer and inventory), but those are deliberately kept
+ * out of the normal activity/problem UI.  A status response may also contain
+ * an independent update progress object: a healthy current dataset must not
+ * become unavailable merely because a newer import is being prepared.
+ */
+export const ProblemDataUsageSchema = z.enum(['practice', 'assignment', 'training', 'contest']);
+export const ProblemDataStatusSchema = z.object({
+  problemId: z.number().int().positive(),
+  usage: ProblemDataUsageSchema,
+  activityId: z.number().int().positive().nullable(),
+  local: z.object({
+    state: z.enum(['ready', 'unconfigured', 'incomplete', 'checking', 'unavailable', 'error', 'unknown']),
+    canSubmit: z.boolean(),
+    reasonCodes: z.array(z.string()),
+    message: z.string(),
+    primaryAction: z.object({
+      type: z.enum(['import', 'configure', 'review', 'retry', 'contact_admin']),
+      label: z.string(),
+    }).nullable(),
+    activeSummary: z.object({ formalCaseCount: z.number().int().nonnegative(), sampleCount: z.number().int().nonnegative() }).optional(),
+    checkedAt: DateTimeWireSchema,
+    verifiedAt: DateTimeWireSchema.nullable(),
+    statusRevision: z.string(),
+  }),
+  update: z.object({
+    operationId: z.string(),
+    phase: z.enum(['uploading', 'checking', 'waiting', 'applying', 'finished']),
+    outcome: z.enum(['pending', 'succeeded', 'failed', 'unknown']),
+    message: z.string(),
+    currentDataUnaffected: z.boolean(),
+  }).nullable().optional(),
+});
+
+export const ProblemDataImportCreateInputSchema = z.object({
+  requestKey: z.string().uuid().optional(),
+  mode: z.enum(['append', 'replace']).default('append'),
+  source: z.enum(['official', 'sample']).default('official'),
+});
+export const ProblemDataImportCommitInputSchema = z.object({
+  expectedRevision: z.string().optional(),
+  confirm: z.literal(true),
+  confirmReplace: z.literal(true).optional(),
+});
+export const ProblemDataOperationRetryInputSchema = z.object({
+  confirm: z.literal(true).default(true),
+});
+export const ProblemDataOperationSchema = z.object({
+  operationId: z.string().uuid(),
+  problemId: z.number().int().positive(),
+  state: z.enum(['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'VERIFYING', 'SUCCEEDED', 'FAILED', 'UNCERTAIN', 'RECONCILE_REQUIRED']),
+  phase: z.enum(['uploading', 'checking', 'waiting', 'applying', 'finished']),
+  outcome: z.enum(['pending', 'succeeded', 'failed', 'unknown']),
+  uploadedFiles: z.number().int().nonnegative(),
+  totalFiles: z.number().int().nonnegative(),
+  errorCode: z.string().nullable(),
+  message: z.string(),
+  currentDataUnaffected: z.boolean(),
+  createdAt: DateTimeWireSchema,
+  updatedAt: DateTimeWireSchema,
+});
+export const ProblemDataExportCreateInputSchema = z.object({
+  requestKey: z.string().uuid().optional(),
+  expectedRevision: z.string().optional(),
 });
 
 export const ProblemTestSetSlotSchema = z.object({
@@ -1498,6 +1574,40 @@ export const ProblemContracts = {
     method: "GET",
     scope: "context",
     data: ProblemTestdataSchema,
+  }),
+  getDataStatus: defineApiEndpoint({
+    key: 'problem.data-status.get',
+    method: 'GET',
+    scope: 'context',
+    query: z.object({
+      usage: ProblemDataUsageSchema.default('practice'),
+      activityId: z.coerce.number().int().positive().optional(),
+    }).superRefine((value, context) => {
+      if (value.usage !== 'practice' && value.activityId === undefined) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['activityId'], message: '活动评测状态必须携带 activityId' })
+      }
+    }),
+    data: ProblemDataStatusSchema,
+  }),
+  createDataImport: defineApiEndpoint({
+    key: 'problem.data-import.create', method: 'POST', scope: 'context',
+    body: ProblemDataImportCreateInputSchema, data: ProblemDataOperationSchema,
+  }),
+  commitDataImport: defineApiEndpoint({
+    key: 'problem.data-import.commit', method: 'POST', scope: 'context',
+    body: ProblemDataImportCommitInputSchema, data: ProblemDataOperationSchema,
+  }),
+  getDataOperation: defineApiEndpoint({
+    key: 'problem.data-operation.get', method: 'GET', scope: 'context',
+    data: ProblemDataOperationSchema,
+  }),
+  retryDataOperation: defineApiEndpoint({
+    key: 'problem.data-operation.retry', method: 'POST', scope: 'context',
+    body: ProblemDataOperationRetryInputSchema, data: ProblemDataOperationSchema,
+  }),
+  createDataExport: defineApiEndpoint({
+    key: 'problem.data-export.create', method: 'POST', scope: 'context',
+    body: ProblemDataExportCreateInputSchema, data: ProblemDataOperationSchema,
   }),
   deleteTestdata: defineApiEndpoint({
     key: "problem.testdata.delete", method: "DELETE", scope: "context",

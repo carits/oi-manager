@@ -5,6 +5,7 @@ import { Prisma as PrismaValues, type Prisma, type PrismaClient } from '@prisma/
 import type { JudgeDatasetManifest, RegisterMessage, JudgeDatasetReplicaInventoryEntry, JudgeCapacityQuote, JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { DATASET_REFERENCES_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY, parseDatasetReferenceInventory, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, supportsSingleHomeInventory, verifyJudgeDatasetManifest, isDatasetDigest, parseJudgeCapacityQuote } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../../prisma'
+import { invalidateProblemDataStatusProjection } from '../../problem/problem-data-status-projection.service'
 import { collectDatasetReferences } from './judge-dataset-references.service'
 import { singleHomeMode, withHomeCapacityTransaction, planSingleHomeDataset, increaseHomeCapacityReservation } from './judge-home-capacity.service'
 import { parseExecutionHome } from './judge-home-execution.service'
@@ -89,15 +90,155 @@ export async function heartbeatReplicaNode(judgeId: string, connectionId: string
   await prisma.judgeNode.updateMany({ where: { judgeId, connectionId, connected: true }, data: { lastSeenAt: new Date() } })
 }
 
-export async function requestHomeInventory(judgeId: string, problemId: number) {
+export type HomeInventoryRequestResult =
+  | { status: 'submitted'; requestId: string; operationId: string; merged: boolean }
+  | { status: 'judge_offline' | 'capability_missing' | 'home_not_owned' | 'control_plane_unreachable'; message: string; operationId?: string; requestId?: string }
+
+const homeInventoryPendingStates = ['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'VERIFYING'] as const
+
+/**
+ * Submit an authenticated fixed-Home inventory request and persist its
+ * correlation before touching the network.  A boolean here used to make a
+ * disconnected control plane indistinguishable from an unsupported Judge,
+ * and callers silently ignored the result.  The durable RECONCILE operation
+ * lets reconnect recovery and the inventory report close the same request.
+ */
+export async function requestHomeInventory(judgeId: string, problemId: number): Promise<HomeInventoryRequestResult> {
+  const node = await prisma.judgeNode.findUnique({
+    where: { judgeId },
+    select: { connected: true, connectionId: true, capabilities: true },
+  })
+  if (!node?.connected) {
+    // A write that already reached a fixed Judge must not remain in a
+    // permanent VERIFYING state just because the follow-up inventory request
+    // was attempted while the node was offline. STALE is recoverable: a new
+    // authenticated session can request inventory again.
+    const changed = await prisma.problemJudgeHome.updateMany({
+      where: { problemId, judgeId },
+      data: { dataState: 'STALE', dataStatus: 'STALE', dataErrorCode: 'JUDGE_OFFLINE', dataRevision: { increment: 1n } },
+    })
+    if (changed.count) await invalidateProblemDataStatusProjection(problemId, undefined, 'JUDGE_OFFLINE').catch(() => undefined)
+    return { status: 'judge_offline', message: '固定评测节点当前未连接' }
+  }
+  if (!node.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) {
+    // Capability absence is deterministic, unlike a transient disconnect.
+    // Surface it as an explicit error so the readiness panel can direct an
+    // operator to upgrade/register the Judge instead of polling forever.
+    const changed = await prisma.problemJudgeHome.updateMany({
+      where: { problemId, judgeId },
+      data: { dataState: 'ERROR', dataStatus: 'ERROR', dataErrorCode: 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING', dataRevision: { increment: 1n } },
+    })
+    if (changed.count) await invalidateProblemDataStatusProjection(problemId, undefined, 'JUDGE_HOME_INVENTORY_CAPABILITY_MISSING').catch(() => undefined)
+    return { status: 'capability_missing', message: '评测节点不支持固定数据库存量核验' }
+  }
+  const home = await prisma.problemJudgeHome.findUnique({
+    where: { problemId },
+    select: { problemId: true, homeEpoch: true, judgeId: true },
+  })
+  if (!home || home.judgeId !== judgeId) {
+    return { status: 'home_not_owned', message: '题目没有归属于该固定评测节点' }
+  }
+
+  const request = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`home-inventory:${judgeId}:${problemId}:${home.homeEpoch.toString()}`}, 0))`
+    const pending = await tx.testdataOperation.findMany({
+      where: { problemId, kind: 'RECONCILE', homeEpoch: home.homeEpoch, state: { in: [...homeInventoryPendingStates] } },
+      orderBy: { updatedAt: 'desc' },
+      take: 20,
+      select: { id: true, metadata: true },
+    })
+    const existing = pending.find(item => {
+      const metadata = item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
+        ? item.metadata as Record<string, unknown> : null
+      return metadata?.judgeId === judgeId && metadata?.homeEpoch === home.homeEpoch.toString()
+        && typeof metadata?.requestId === 'string'
+    })
+    if (existing) {
+      const metadata = existing.metadata as Record<string, unknown>
+      return { id: existing.id, requestId: String(metadata.requestId), merged: true }
+    }
+    const requestId = crypto.randomUUID()
+    const requestHash = crypto.createHash('sha256').update(JSON.stringify({ kind: 'HOME_INVENTORY_REQUEST', judgeId, problemId, homeEpoch: home.homeEpoch.toString(), requestId })).digest('hex')
+    const created = await tx.testdataOperation.create({
+      data: {
+        // REQUESTED is a durable outbox state.  The API instance that owns
+        // the authenticated WebSocket may be different from the instance
+        // that received this call and will dispatch it later.
+        problemId, kind: 'RECONCILE', requestHash, source: 'judge-home-inventory', homeEpoch: home.homeEpoch, state: 'REQUESTED',
+        metadata: { requestId, judgeId, homeEpoch: home.homeEpoch.toString(), phase: 'queued' } satisfies Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    })
+    return { id: created.id, requestId, merged: false }
+  })
+
   const connection = connections.get(judgeId)
-  if (!connection || !connection.send) return false
-  const node = await prisma.judgeNode.findUnique({ where: { judgeId }, select: { capabilities: true } })
-  if (!node?.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) return false
-  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId }, select: { problemId: true, homeEpoch: true, judgeId: true } })
-  if (!home || home.judgeId !== judgeId) return false
-  connection.send({ type: 'home_inventory_request', payload: { problemId: String(home.problemId), homeEpoch: String(home.homeEpoch), requestId: crypto.randomUUID() } })
-  return true
+  if (!connection || !node.connectionId || connection.connectionId !== node.connectionId) {
+    return {
+      status: 'control_plane_unreachable',
+      message: '当前 API 实例没有持有该评测节点的认证连接，已记录待派发库存请求',
+      operationId: request.id,
+      requestId: request.requestId,
+    }
+  }
+  try {
+    connection.send({ type: 'home_inventory_request', payload: {
+      problemId: String(home.problemId), homeEpoch: String(home.homeEpoch), requestId: request.requestId,
+    } })
+    await prisma.testdataOperation.updateMany({
+      where: { id: request.id, state: 'REQUESTED' },
+      data: { state: 'VERIFYING', metadata: { requestId: request.requestId, judgeId, homeEpoch: home.homeEpoch.toString(), phase: 'checking', dispatchedConnectionId: connection.connectionId } satisfies Prisma.InputJsonValue },
+    })
+    return { status: 'submitted', requestId: request.requestId, operationId: request.id, merged: request.merged }
+  } catch {
+    await prisma.testdataOperation.updateMany({
+      where: { id: request.id, state: { in: ['REQUESTED', 'VERIFYING'] } },
+      data: { state: 'UNCERTAIN', errorCode: 'HOME_INVENTORY_SEND_FAILED' },
+    })
+    return { status: 'control_plane_unreachable', message: '库存核验请求未能发送到评测节点', operationId: request.id, requestId: request.requestId }
+  }
+}
+
+/**
+ * Dispatch durable inventory outbox rows from whichever API instance owns a
+ * Judge WebSocket. This closes the multi-instance gap without introducing a
+ * second message broker: the database row carries the request identity and
+ * the authenticated Judge report closes the same operation.
+ */
+export async function dispatchPendingHomeInventoryRequests(limit = 200) {
+  const pending = await prisma.testdataOperation.findMany({
+    where: { kind: 'RECONCILE', state: 'REQUESTED' },
+    orderBy: { updatedAt: 'asc' },
+    take: limit,
+    select: { id: true, problemId: true, homeEpoch: true, metadata: true },
+  })
+  let submitted = 0
+  let skipped = 0
+  let failed = 0
+  for (const operation of pending) {
+    const metadata = operation.metadata && typeof operation.metadata === 'object' && !Array.isArray(operation.metadata)
+      ? operation.metadata as Record<string, unknown> : null
+    const judgeId = typeof metadata?.judgeId === 'string' ? metadata.judgeId : ''
+    const requestId = typeof metadata?.requestId === 'string' ? metadata.requestId : ''
+    if (!judgeId || !requestId || operation.homeEpoch === null) { skipped++; continue }
+    const node = await prisma.judgeNode.findUnique({ where: { judgeId }, select: { connected: true, connectionId: true, capabilities: true } })
+    const connection = connections.get(judgeId)
+    if (!node?.connected || !node.connectionId || !connection || connection.connectionId !== node.connectionId || !node.capabilities.includes(SINGLE_HOME_INVENTORY_CAPABILITY)) { skipped++; continue }
+    const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: operation.problemId }, select: { judgeId: true, homeEpoch: true } })
+    if (!home || home.judgeId !== judgeId || home.homeEpoch !== operation.homeEpoch) { skipped++; continue }
+    try {
+      connection.send({ type: 'home_inventory_request', payload: { problemId: String(operation.problemId), homeEpoch: String(operation.homeEpoch), requestId } })
+      const changed = await prisma.testdataOperation.updateMany({
+        where: { id: operation.id, state: 'REQUESTED' },
+        data: { state: 'VERIFYING', metadata: { ...metadata, phase: 'checking', dispatchedConnectionId: connection.connectionId } satisfies Prisma.InputJsonValue },
+      })
+      submitted += changed.count
+    } catch {
+      const changed = await prisma.testdataOperation.updateMany({ where: { id: operation.id, state: 'REQUESTED' }, data: { state: 'UNCERTAIN', errorCode: 'HOME_INVENTORY_SEND_FAILED' } })
+      failed += changed.count
+    }
+  }
+  return { scanned: pending.length, submitted, skipped, failed }
 }
 
 export async function disconnectReplicaNode(judgeId: string, connectionId: string) {

@@ -9,12 +9,17 @@ const read = relative => fs.readFileSync(resolve(relative), 'utf8')
 
 function collect(relative) {
   if (!exists(relative)) return []
+  // Keep inventory keys portable.  `path.join` returns backslashes on
+  // Windows, while the compatibility allowlists use repository-relative POSIX
+  // paths; without normalization the intended test and Judge exceptions are
+  // ignored on BOE/Windows and produce false failures.
+  const normalized = relative.replaceAll('\\', '/')
   const absolute = resolve(relative)
   const stat = fs.statSync(absolute)
-  if (stat.isFile()) return [relative]
+  if (stat.isFile()) return [normalized]
   return fs.readdirSync(absolute, { withFileTypes: true }).flatMap(entry => {
     if (['dist', 'node_modules', '.next', '.next-current'].includes(entry.name)) return []
-    return collect(path.join(relative, entry.name))
+    return collect(path.join(normalized, entry.name))
   })
 }
 

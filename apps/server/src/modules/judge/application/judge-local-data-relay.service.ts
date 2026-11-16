@@ -2,8 +2,23 @@ import type { Request } from 'express'
 import { prisma } from '../../../prisma'
 import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile } from '../../testdata/application/testdata.service'
 import { requestHomeInventory } from './judge-data-replica.service'
-import { createTestdataOperation } from '../../testdata/application/testdata-inventory.service'
 import crypto from 'node:crypto'
+import { Readable } from 'node:stream'
+
+/**
+ * The fixed Judge accepted bytes, but a later DB or inventory step failed.
+ * Callers must preserve this receipt and reconcile it; a best-effort delete
+ * would turn an unknown outcome into silent data loss.
+ */
+export class JudgeLocalRelayUncertainError extends Error {
+  constructor(
+    message: string,
+    public readonly remoteFiles: Array<{ filename: string; size: number; sha256: string; fileId?: number }>,
+  ) {
+    super(message)
+    this.name = 'JudgeLocalRelayUncertainError'
+  }
+}
 
 function relayUrl(judgeId: string) {
   const key = judgeId === 'aliyun-judge-1' ? 'JUDGE_DATA_RELAY_URL_ALIYUN' : judgeId === 'tencent-judge-2' ? 'JUDGE_DATA_RELAY_URL_TENCENT' : ''
@@ -53,23 +68,24 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
   })
 }
 
-export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official') {
+export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official', reservation?: { id: number; filename: string }) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
   const relay = relayUrl(home.judgeId)
-  const reservation = await reserveNumericTestdataFile(problemId, filename)
+  const reserved = reservation || await reserveNumericTestdataFile(problemId, filename)
   let relayed = false
+  let remoteReceipt: { filename: string; size: number; sha256: string; fileId?: number } | undefined
   const contentLength = req.headers['content-length']
   const headers: Record<string, string> = {
     'content-type': 'application/octet-stream',
     'x-judge-data-relay-token': relay.token,
     'x-problem-id': String(numericProblemId),
-    'x-filename': reservation.filename,
+    'x-filename': reserved.filename,
   }
   if (typeof contentLength === 'string') headers['content-length'] = contentLength
   try {
-    const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
+    const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reserved.filename), {
       method: 'POST', headers, body: req as any, duplex: 'half',
     } as any)
     const body = await response.text()
@@ -78,44 +94,137 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     try { result = JSON.parse(body) } catch { throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE') }
     if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
     relayed = true
-    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reservation.filename, size: result.size, sha256: result.sha256 }], replace, source, reservation.id)
-    await requestHomeInventory(home.judgeId, numericProblemId)
+    remoteReceipt = { filename: reserved.filename, size: result.size, sha256: result.sha256, fileId: reserved.id }
+    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reserved.filename, size: result.size, sha256: result.sha256 }], replace, source, reserved.id, { keepReservedOnDuplicate: true })
     if (files.every(file => file.status === 'duplicate')) {
-      await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
+      const cleanup = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reserved.filename), {
         method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
-      }).catch(() => undefined)
+      }).catch(() => null)
+      if (!cleanup || (!cleanup.ok && cleanup.status !== 404)) {
+        throw new JudgeLocalRelayUncertainError('JUDGE_DATA_DUPLICATE_CLEANUP_UNCERTAIN', remoteReceipt ? [remoteReceipt] : [])
+      }
+      // The reservation is now safe to release: the Judge acknowledged that
+      // the newly uploaded duplicate no longer exists.
+      await releaseReservedNumericTestdataFile(problemId, reserved.id)
     }
+    await requestHomeInventory(home.judgeId, numericProblemId)
     return { files }
   } catch (error) {
-    await releaseReservedNumericTestdataFile(problemId, reservation.id).catch(() => undefined)
-    if (relayed) {
-      await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reservation.filename), {
-        method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
-      }).catch(() => undefined)
+    if (!relayed) {
+      await releaseReservedNumericTestdataFile(problemId, reserved.id).catch(() => undefined)
+      throw error
     }
-    throw error
+    // The remote write is now an externally observable fact. Keep the
+    // reservation and receipt for reconciliation instead of issuing a best
+    // effort delete that could race with inventory or hide an orphan.
+    const uncertain = error instanceof JudgeLocalRelayUncertainError
+      ? error
+      : new JudgeLocalRelayUncertainError(error instanceof Error ? error.message : 'JUDGE_DATA_UPLOAD_UNCERTAIN', remoteReceipt ? [remoteReceipt] : [])
+    await requestHomeInventory(home.judgeId, numericProblemId).catch(() => undefined)
+    throw uncertain
   }
 }
 
 
-export async function deleteJudgeLocalTestdata(problemId: string, fileId: string) {
+/**
+ * Finalize a fixed-Judge delete after the remote endpoint has acknowledged it.
+ * The intent transaction deliberately leaves the TestdataFile and all
+ * ProblemTestcase references in place.  This transaction is the only place
+ * allowed to remove them, so a relay failure leaves a retryable, auditable
+ * state instead of a half-deleted database record.
+ */
+export async function finalizeJudgeLocalTestdataDelete(problemId: string, fileId: string, filename: string) {
   const numericProblemId = Number(problemId)
   const numericFileId = Number(fileId)
-  if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(numericFileId)) throw new Error('TESTDATA_NOT_FOUND')
-  const file = await prisma.testdataFile.findUnique({ where: { id: numericFileId }, select: { id: true, problemId: true, filename: true } })
-  if (!file || file.problemId !== numericProblemId) throw new Error('TESTDATA_NOT_FOUND')
-  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true } })
+  if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(numericFileId) || !filename) throw new Error('TESTDATA_NOT_FOUND')
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`testdata-delete:${numericProblemId}`}, 0))`
+    const operation = await tx.testdataOperation.findUnique({ where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'DELETE', requestHash } } })
+    if (!operation) throw new Error('TESTDATA_DELETE_INTENT_NOT_FOUND')
+    if (operation.state === 'SUCCEEDED') return { filename, idempotent: true }
+    const file = await tx.testdataFile.findUnique({ where: { id: numericFileId } })
+    if (!file) {
+      await tx.testdataOperation.update({ where: { id: operation.id }, data: { state: 'SUCCEEDED', errorCode: null } })
+      return { filename, idempotent: true }
+    }
+    if (file.problemId !== numericProblemId || file.filename !== filename) throw new Error('TESTDATA_DELETE_INTENT_MISMATCH')
+    if (!file.pendingDeleteAt) throw new Error('TESTDATA_DELETE_NOT_PENDING')
+    const slotReferences = await tx.problemTestSetSlotCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: filename }, { outputName: filename }] } })
+    const groupedReferences = await tx.problemTestSetSlotGroupCase.count({ where: { problemId: numericProblemId, OR: [{ inputName: filename }, { outputName: filename }] } })
+    if (slotReferences || groupedReferences) throw new Error('TESTDATA_DELETE_FINALIZE_BLOCKED')
+    // Keep the finalization fence symmetric with the delete-intent check.
+    // A reader acquired after the remote delete began must still prevent the
+    // database half from being finalized; the intent remains retryable until
+    // the reader is released and the remote inventory is reconciled.
+    const activeReaders = await tx.problemTestSetReader.count({ where: { problemId: numericProblemId, status: 'ACTIVE' } })
+    if (activeReaders) throw new Error('TESTDATA_DELETE_READER_ACTIVE')
+    await tx.problemTestcase.deleteMany({ where: { problemId: numericProblemId, OR: [{ inputFileId: numericFileId }, { outputFileId: numericFileId }] } })
+    await tx.testdataFile.delete({ where: { id: numericFileId } })
+    await tx.testdataOperation.update({ where: { id: operation.id }, data: { state: 'SUCCEEDED', errorCode: null } })
+    return { filename, idempotent: false }
+  })
+}
+
+/**
+ * Complete a fixed-Judge delete after the database transaction has passed all
+ * reference/protection checks and committed its durable delete intent.
+ */
+export async function deleteJudgeLocalTestdataAfterCommit(problemId: string, fileId: string, filename: string) {
+  const numericProblemId = Number(problemId)
+  const numericFileId = Number(fileId)
+  if (!Number.isSafeInteger(numericProblemId) || !Number.isSafeInteger(numericFileId) || !filename) throw new Error('TESTDATA_NOT_FOUND')
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true, homeEpoch: true } })
   if (!home) throw new Error('JUDGE_HOME_UNASSIGNED')
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, fileId: numericFileId, kind: 'DELETE' })).digest('hex')
-  await createTestdataOperation({ problemId: numericProblemId, kind: 'DELETE', requestHash, source: 'judge-local-delete', homeEpoch: (await prisma.problemJudgeHome.findUniqueOrThrow({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })).homeEpoch, state: 'REQUESTED', metadata: { fileId: numericFileId, filename: file.filename } })
+  const operation = await prisma.testdataOperation.findUnique({ where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'DELETE', requestHash } } })
+  if (!operation) throw new Error('TESTDATA_DELETE_INTENT_NOT_FOUND')
+  if (operation.state === 'SUCCEEDED') return { filename, idempotent: true }
+  if (operation.state === 'REMOTE_APPLIED') {
+    const finalized = await finalizeJudgeLocalTestdataDelete(problemId, fileId, filename)
+    await requestHomeInventory(home.judgeId, numericProblemId).catch(() => undefined)
+    return finalized
+  }
   const relay = relayUrl(home.judgeId)
-  const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(file.filename), {
+  const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(filename), {
     method: 'DELETE',
     headers: { 'x-judge-data-relay-token': relay.token },
   })
   const body = await response.text()
-  if (!response.ok) throw new Error(body || 'JUDGE_DATA_DELETE_FAILED')
-  await prisma.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'DELETE', requestHash }, data: { state: 'REMOTE_APPLIED' } })
-  await requestHomeInventory(home.judgeId, numericProblemId)
-  return { filename: file.filename }
+  if (!response.ok && response.status !== 404) {
+    await prisma.testdataOperation.updateMany({ where: { id: operation.id, state: { in: ['REQUESTED', 'DB_COMMITTED', 'UNCERTAIN', 'RECONCILE_REQUIRED'] } }, data: { state: 'RECONCILE_REQUIRED', errorCode: 'JUDGE_DATA_DELETE_FAILED' } })
+    throw new Error(body || 'JUDGE_DATA_DELETE_FAILED')
+  }
+  await prisma.testdataOperation.updateMany({ where: { id: operation.id, state: { in: ['REQUESTED', 'DB_COMMITTED', 'UNCERTAIN', 'RECONCILE_REQUIRED'] } }, data: { state: 'REMOTE_APPLIED', errorCode: null } })
+  const finalized = await finalizeJudgeLocalTestdataDelete(problemId, fileId, filename)
+  await requestHomeInventory(home.judgeId, numericProblemId).catch(() => undefined)
+  return finalized
+}
+
+/** Stream one fixed-Judge file for the controlled export/download path. */
+export async function streamJudgeLocalTestdataDownload(problemId: string, filename: string) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || !filename) throw new Error('TESTDATA_NOT_FOUND')
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true } })
+  if (!home) throw new Error('JUDGE_HOME_UNASSIGNED')
+  const relay = relayUrl(home.judgeId)
+  const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(filename), {
+    method: 'GET',
+    headers: { 'x-judge-data-relay-token': relay.token },
+  })
+  if (!response.ok || !response.body) throw new Error('JUDGE_DATA_DOWNLOAD_FAILED')
+  const stream = Readable.fromWeb(response.body as any)
+  return { stream, size: Number(response.headers.get('content-length') || 0) || null, sha256: response.headers.get('x-content-sha256') }
+}
+
+/** Remove a file that was uploaded by an uncommitted batch. */
+export async function discardJudgeLocalTestdataRemote(problemId: string, filename: string) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId) || !filename) return
+  const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true } })
+  if (!home) return
+  const relay = relayUrl(home.judgeId)
+  await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(filename), {
+    method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
+  }).catch(() => undefined)
 }

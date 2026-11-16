@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Link2, School, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowRight, Link2, School, ServerCog, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { AsyncRegion } from '@/components/ui/AsyncRegion'
@@ -40,6 +40,7 @@ export default function AdminPage() {
           <div className={styles.actionList}>
             <Link className={styles.actionLink} href="/admin/security"><span className={styles.actionIcon}><ShieldCheck size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>账号安全</span><span className={styles.actionHint}>更新当前账号凭据</span></span><ArrowRight size={16} /></Link>
             <Link className={styles.actionLink} href="/admin/platform-bindings"><span className={styles.actionIcon}><Link2 size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>平台绑定</span><span className={styles.actionHint}>维护外部平台身份</span></span><ArrowRight size={16} /></Link>
+            <Link className={styles.actionLink} href="/admin/ops-reporting"><span className={styles.actionIcon}><ServerCog size={18} /></span><span className={styles.actionText}><span className={styles.actionTitle}>运维上报</span><span className={styles.actionHint}>配置 Agent 上报地址和状态同步</span></span><ArrowRight size={16} /></Link>
           </div>
         </section>
       </div>

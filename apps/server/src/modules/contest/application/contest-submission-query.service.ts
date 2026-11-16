@@ -34,10 +34,6 @@ export async function loadContestProblemForSubmission(contestId: number, contest
   return row ? toContestProblemView(row, contest.id) : null
 }
 
-export function countProblemTestdata(problemId: number) {
-  return prisma.testdataFile.count({ where: { problemId } })
-}
-
 export async function queryContestSubmissions(params: {
   contest: any
   requesterId: number

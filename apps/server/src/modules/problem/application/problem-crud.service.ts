@@ -5,7 +5,6 @@ import { publicDifficulty, publicDifficultyDto, withoutDifficultyEvidence, diffi
 import { buildProblemTagFilter, ProblemTagFilterError } from '../problem-tag-filter'
 import { buildLearningTagFilterWhere, ContextualLearningTagError } from '../contextual-learning-tags.access'
 import { problemSourcePlatforms, problemSourceFilter } from '../problem.sources'
-import { getLocalJudgeReadiness } from '../problem.judge-readiness.service'
 import { ProblemIdentityError, normalizePrimaryProblemIdentity, normalizeProblemOjBindings, assertPrimaryIdentityAvailable, canChangePrimaryIdentity } from '../problem.identity'
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -172,21 +171,33 @@ export async function listProblems(input: {
     where.AND = [...(where.AND || []), { status }]
   }
   if (typeof ownerId === 'string' && library === 'school') where.ownerId = ownerId
+  let sourcePlatform: string | null = null
   if (typeof platform === 'string' && platform) {
-    const canonicalPlatform = normalizeOjPlatformKey(platform)
-    if (!canonicalPlatform) fail(400, 'INVALID_OJ_PLATFORM', '平台名称未注册')
-    if (search?.platform && search.platform !== canonicalPlatform) {
+    sourcePlatform = normalizeOjPlatformKey(platform)
+    if (!sourcePlatform) fail(400, 'INVALID_OJ_PLATFORM', '平台名称未注册')
+    if (search?.platform && search.platform !== sourcePlatform) {
       // 明确的平台前缀不能绕过用户当前选择的平台范围。
       where.AND = [...(where.AND || []), { id: { in: [] } }]
     }
-    const sourceFilter = await problemSourceFilter(prisma, { ...where }, canonicalPlatform)
-    where.AND = [...(where.AND || []), sourceFilter]
+  } else if (search?.platform) {
+    sourcePlatform = search.platform
   }
-  if (search?.platform && !platform) {
-    where.AND = [...(where.AND || []), { platform: search.platform }]
+  if (sourcePlatform) {
+    // A qualified search is a source constraint, not merely a primary-field
+    // constraint: a problem may expose the requested OJ through ojBindings.
+    // Keep the source filter in the same `where` used by exact, fuzzy and
+    // count queries so pagination and totals cannot disagree.
+    const sourceFilter = await problemSourceFilter(prisma, { ...where }, sourcePlatform)
+    where.AND = [...(where.AND || []), sourceFilter]
   }
 
   const readinessById = new Map<number, 'ready' | 'not_ready' | 'pending'>()
+  const canViewLocalEvaluationDetails = platformManager || requestHasOrganizationCapability(input.user, 'problem.manage')
+  const projectReadinessState = (state: string): 'ready' | 'not_ready' | 'pending' => state === 'ready'
+    ? 'ready'
+    : ['checking', 'unavailable', 'unknown'].includes(state)
+      ? 'pending'
+      : 'not_ready'
   try {
     const learningVisibility = input.query.tagL ? await buildLearningTagFilterWhere(input.user, {
       ...(input.query.tagProblemListId !== undefined ? { problemListId: Number(input.query.tagProblemListId) } : {}),
@@ -202,20 +213,36 @@ export async function listProblems(input: {
   if (input.query.judgeReadiness !== undefined) {
     if (library !== 'platform' || !platformManager) fail(403, 'JUDGE_READINESS_FILTER_FORBIDDEN', '仅平台题库管理者可按本地评测就绪情况筛选')
     if (!['ready', 'not_ready', 'pending'].includes(String(input.query.judgeReadiness))) fail(400, 'JUDGE_READINESS_FILTER_INVALID', '评测就绪筛选无效')
-    const candidates = await prisma.problem.findMany({ where, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
-    // 完整条件只在显式筛选时检查，限制同时读取的题目数，不把已配置当成已就绪。
-    for (let offset = 0; offset < candidates.length; offset += 4) {
-      await Promise.all(candidates.slice(offset, offset + 4).map(async candidate => {
-        const result = await getLocalJudgeReadiness(candidate.id)
-        readinessById.set(candidate.id, result.pending ? 'pending' : result.ready ? 'ready' : 'not_ready')
-      }))
+    const projectionStates = input.query.judgeReadiness === 'ready'
+      ? ['ready']
+      : input.query.judgeReadiness === 'pending'
+        ? ['checking', 'unavailable', 'unknown']
+        : ['unconfigured', 'incomplete', 'error']
+    // Filter in the database through the durable projection before
+    // pagination. A missing or invalidated STABLE projection is itself a
+    // pending diagnostic fact, so it must remain visible in the broad
+    // `not_ready` queue until the bounded refresh worker rebuilds it. Never
+    // let an absent projection look like a healthy/ready problem.
+    const healthyProjection = {
+      DataStatusProjections: {
+        some: { slot: 'STABLE', invalidatedAt: null, state: { in: projectionStates } },
+      },
     }
-    where.AND = [...(where.AND || []), { id: { in: [...readinessById].filter(([, state]) => state === input.query.judgeReadiness).map(([id]) => id) } }]
+    if (input.query.judgeReadiness === 'not_ready') {
+      where.AND = [...(where.AND || []), {
+        OR: [
+          healthyProjection,
+          { DataStatusProjections: { some: { slot: 'STABLE', invalidatedAt: { not: null } } } },
+          { DataStatusProjections: { none: { slot: 'STABLE' } } },
+        ],
+      }]
+    } else {
+      where.AND = [...(where.AND || []), healthyProjection]
+    }
   }
   if (search) {
     const exactCondition = {
       problemId: { equals: search.problemId, mode: 'insensitive' as const },
-      ...(search.platform && platform ? { platform: search.platform } : {}),
     }
     const exactWhere = { ...where, AND: [...(where.AND || []), exactCondition] }
     const exactCount = await prisma.problem.count({ where: exactWhere })
@@ -234,7 +261,13 @@ export async function listProblems(input: {
   const [problems, total] = await Promise.all([
     prisma.problem.findMany({
       where,
-      include: { Owner: { select: { username: true } } },
+      include: {
+        Owner: { select: { username: true } },
+        DataStatusProjections: {
+          where: { slot: 'STABLE', invalidatedAt: null },
+          select: { state: true, formalCaseCount: true, sampleCaseCount: true },
+        },
+      },
       // 题库按对用户可见的题号排序，避免导入时间把小题号挤到后面。
       // problemId 是题库题号；id 只作为同题号时的稳定兜底。
       orderBy: [{ problemId: 'asc' }, { id: 'asc' }],
@@ -246,15 +279,29 @@ export async function listProblems(input: {
   const solveStatuses = library === 'platform'
     ? await loadProblemSolveStatuses(input.user, problems)
     : new Map<number, ProblemSolveStatus>()
-  const data = problems.map(({ Owner, ...problem }) => ({
-    ...publicDifficultyDto(problem),
-    ownerName: Owner.username,
-    judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
-    ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
-    ...(solveStatuses.has(problem.id) ? { solveStatus: solveStatuses.get(problem.id) } : {}),
-    platforms: problemSourcePlatforms(problem),
-    permissions: problemPermissions(input.user, problem),
-  }))
+  const data = problems.map(({ Owner, DataStatusProjections, ...problem }) => {
+    const projectedState = DataStatusProjections[0]?.state
+    if (projectedState) readinessById.set(problem.id, projectReadinessState(projectedState))
+    const localEvaluation = {
+      state: (projectedState || 'unknown') as 'ready' | 'unconfigured' | 'incomplete' | 'checking' | 'unavailable' | 'error' | 'unknown',
+      ...(canViewLocalEvaluationDetails && DataStatusProjections[0]
+        ? {
+            formalCaseCount: DataStatusProjections[0].formalCaseCount,
+            sampleCaseCount: DataStatusProjections[0].sampleCaseCount,
+          }
+        : {}),
+    }
+    return {
+      ...publicDifficultyDto(problem),
+      ownerName: Owner.username,
+      judgeConfigurationPresent: Boolean(problem.judgeConfig?.trim()),
+      localEvaluation,
+      ...(readinessById.has(problem.id) ? { judgeReadiness: readinessById.get(problem.id) } : {}),
+      ...(solveStatuses.has(problem.id) ? { solveStatus: solveStatuses.get(problem.id) } : {}),
+      platforms: problemSourcePlatforms(problem),
+      permissions: problemPermissions(input.user, problem),
+    }
+  })
   return paginatedResponse(
     data,
     total,

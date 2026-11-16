@@ -22,6 +22,7 @@ import { submissionsRouter } from './routes/submissions'
 import { teamProblemListsRouter } from './routes/team-problem-lists'
 import { teamRouter } from './routes/teams'
 import { telemetryRouter } from './modules/telemetry/telemetry.routes'
+import { opsReportingRouter } from './modules/telemetry/ops-reporting.routes'
 import { testdataRouter } from './routes/testdata'
 import { userRouter } from './routes/users'
 import { userProfileOverviewRouter } from './routes/user-profile-overview'
@@ -147,6 +148,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api', blogRouter)
   routeRegistry.mount(app, '/api/resources', authenticate, resourceRouter)
   routeRegistry.mount(app, '/api/telemetry', telemetryRouter)
+  routeRegistry.mount(app, '/api', opsReportingRouter)
   routeRegistry.mount(app, '/api/workspaces', workspaceRouter)
   routeRegistry.mount(app, '/api/chat', chatRouter)
   routeRegistry.mount(app, '/api/platform/chat-reports', chatReportAdminRouter)

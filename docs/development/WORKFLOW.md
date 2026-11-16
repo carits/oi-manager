@@ -15,7 +15,7 @@ source_of_truth: AGENTS.md, package.json and workspace package manifests
 关闭架构门禁处理。
 第一方目录规则只能通过适用范围内的 `AGENTS.md` 补充，不再维护第二份工具专属规则文件。
 
-新增 Contract 时必须登记文档归属，并核对唯一领域主文档；不能因并行任务的文件进入 main 而漏登记。BOE 验证和其他服务器的结果分别记录，禁止跨环境复用数据库迁移、启动或发布成功证据。
+新增 Contract 时必须登记文档归属，并核对唯一领域主文档；不能因并行任务的文件进入 main 而漏登记。运维上报 Contract 归入 platform_system，配置地址与 Token 的主机应用证据仍须单独在 BOE 验证中记录。BOE 验证和其他服务器的结果分别记录，禁止跨环境复用数据库迁移、启动或发布成功证据。
 
 文档路由前缀表登记 `chatStorageAdminRouter → /api/platform/chat-storage`，与组合根实际挂载保持一致；GET/PATCH 容量管理只归平台管理员，不把账号聊天权限当作管理权限。聊天容量迁移按空库安装和备份升级双路径演练，正文清理行为使用专用测试库，不在正式库制造超限消息。
 

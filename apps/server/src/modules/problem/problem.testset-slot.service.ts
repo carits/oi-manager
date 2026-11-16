@@ -11,6 +11,7 @@ import { prisma } from '../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { validateOiFormalLimits } from './problem.oi-candidate-policy'
 import { ingestTestdataObject as ingestCanonicalTestdataObject, ensureJudgeLocalTestdataObject } from '../testdata/application/testdata-domain.service'
+import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -46,6 +47,47 @@ export type TestSetSlotSpec = {
   mode: 'acm' | 'oi'
   cases?: SlotCaseSpec[]
   subtasks?: SlotSubtaskSpec[]
+}
+
+/**
+ * Samples are part of the executable dataset, but they do not belong to an
+ * OI score allocation.  Keep them in the first official group so the Judge
+ * receives them in the same config as the formal cases; the explicit
+ * `source: sample` marker is the contract used by the Judge and result
+ * projection to execute them for feedback without adding score or formal
+ * capacity.  The helper is deliberately pure so every import/repair path can
+ * use the same rule without touching the database directly.
+ */
+export function appendSamplesToOiSpec(spec: TestSetSlotSpec, samples: SlotCaseSpec[]): TestSetSlotSpec {
+  if (spec.mode !== 'oi' || !samples.length || !spec.subtasks?.length) return spec
+  const existing = new Set(
+    spec.subtasks.flatMap(subtask => subtask.groups.flatMap(group => group.cases.map(item =>
+      item.testcaseId == null
+        ? `${item.inputObjectId}:${item.outputObjectId}`
+        : `testcase:${item.testcaseId}`,
+    ))),
+  )
+  const additions = samples.filter(item => {
+    const key = item.testcaseId == null
+      ? `${item.inputObjectId}:${item.outputObjectId}`
+      : `testcase:${item.testcaseId}`
+    return item.source === 'sample' && !existing.has(key)
+  })
+  if (!additions.length) return spec
+  const subtaskIndex = spec.subtasks.findIndex(subtask => subtask.groups.some(group => group.kind === 'official'))
+  if (subtaskIndex < 0) throw new Error('OI 评分配置缺少 Official Group，无法安排样例')
+  const groupIndex = spec.subtasks[subtaskIndex].groups.findIndex(group => group.kind === 'official')
+  return {
+    ...spec,
+    subtasks: spec.subtasks.map((subtask, index) => index !== subtaskIndex
+      ? subtask
+      : {
+          ...subtask,
+          groups: subtask.groups.map((group, index) => index !== groupIndex
+            ? group
+            : { ...group, cases: [...group.cases, ...additions.map(item => ({ ...item, source: 'sample' }))] }),
+        }),
+  }
 }
 
 export class TestSetSlotConflict extends Error {
@@ -104,6 +146,7 @@ export async function ingestTestdataObject(problemId: number, content: Buffer) {
 async function resolveCurrentFile(problemId: number, fileId: number) {
   const file = await prisma.testdataFile.findFirst({ where: { id: fileId, problemId } })
   if (!file) throw new Error('测试数据文件不存在或不属于当前题目')
+  if (file.pendingDeleteAt) throw new Error('测试数据文件正在删除，暂不能用于评测')
   if (judgeLocalDataMode()) {
     if (!file.sha256 || !Number.isSafeInteger(file.size) || file.size < 0) throw new Error('TESTDATA_METADATA_MISSING')
     const object = await ensureJudgeLocalTestdataObject(problemId, file.sha256, file.size)
@@ -121,6 +164,7 @@ async function resolveNamedPair(problemId: number, inputName: string, outputName
   const byName = new Map(files.map(file => [file.filename, file]))
   const input = byName.get(names[0]), output = byName.get(names[1])
   if (!input || !output) throw new Error(`测试数据文件缺失：${!input ? names[0] : names[1]}`)
+  if (input.pendingDeleteAt || output.pendingDeleteAt) throw new Error('测试数据文件正在删除，暂不能用于评测')
   const [inputResolved, outputResolved] = await Promise.all([
     resolveCurrentFile(problemId, input.id),
     resolveCurrentFile(problemId, output.id),
@@ -452,7 +496,12 @@ async function readManifest(stagingPath: string): Promise<SlotManifest> {
 
 export function validateSpec(spec: TestSetSlotSpec) {
   if (spec.mode === 'acm') {
-    const uniqueCases = new Set((spec.cases || []).map(item => item.testcaseId || item.inputObjectId + '\0' + item.outputObjectId))
+    // Samples are executed for immediate feedback but are not formal scoring
+    // data.  Keep them out of the ACM formal-capacity limit just as OI limits
+    // exclude sample cases.
+    const uniqueCases = new Set((spec.cases || [])
+      .filter(item => item.source !== 'sample')
+      .map(item => item.testcaseId || item.inputObjectId + '\0' + item.outputObjectId))
     if (uniqueCases.size > 100) throw new TestSetCaseLimitError()
   }
   const issues = validateOiFormalLimits(spec)
@@ -618,16 +667,37 @@ async function queueSlotWriter(params: {
   await persistDatasetManifest(manifest.dataset)
   await writeManifest(stagingPath,manifest)
   try {
-    return await prisma.$transaction(async tx=>{
+    const queued = await prisma.$transaction(async tx=>{
       await acquireProblemMutationLock(tx,params.problemId)
       const slotRow=await tx.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId:params.problemId,slot:params.slot}}})
       if (manifest.expectedFencingToken != null && (slotRow?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
+      // A fixed-Judge delete is a durable intent, not a best-effort remote
+      // call. Do not queue a writer that could reintroduce a filename while
+      // that intent is being reconciled; otherwise a late writer could make
+      // the remote delete remove newly active data.
+      const logicalNames = new Set<string>()
+      const activeCases = manifest.spec.mode === 'acm'
+        ? (manifest.spec.cases || [])
+        : (manifest.spec.subtasks || []).flatMap(subtask => subtask.groups.flatMap(group => group.cases))
+      for (const item of activeCases) { logicalNames.add(item.inputName); logicalNames.add(item.outputName) }
+      const pendingDeletes = await tx.testdataOperation.findMany({
+        where: { problemId: params.problemId, kind: 'DELETE', state: { in: ['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'UNCERTAIN', 'RECONCILE_REQUIRED'] } },
+        select: { metadata: true },
+      })
+      const deletingName = pendingDeletes.some(operation => {
+        const metadata = operation.metadata && typeof operation.metadata === 'object' && !Array.isArray(operation.metadata)
+          ? operation.metadata as Record<string, unknown> : null
+        return typeof metadata?.filename === 'string' && logicalNames.has(metadata.filename)
+      })
+      if (deletingName) throw new TestSetSlotBusyError(params.slot)
       if (slotRow && !replicatedJudgeData()) await setSlotWriterGate(tx, params.problemId, params.slot, true)
       return tx.problemTestSetWriter.create({data:{
         id:writerId,problemId:params.problemId,slot:params.slot,sourceType:params.source,sourceId:params.sourceId||null,
         requestedBy:params.requestedBy == null ? null : String(params.requestedBy),requestHash,status:'QUEUED',phaseStartedAt:new Date(),nextCheckAt:new Date(),datasetManifestHash:manifest.dataset!.manifestHash,datasetManifest:manifest.dataset as unknown as Prisma.InputJsonValue,stagingPath:path.relative(problemRoot(params.problemId),stagingPath),
       }})
     },{timeout:15_000})
+    await invalidateProblemDataStatusProjection(params.problemId, params.slot, 'WRITER_QUEUED').catch(() => undefined)
+    return queued
   } catch(error) {
     // 提交回包丢失不等于回滚；DB 不可确认时保留 staging，不能删除已入队 Writer 的数据。
     const committed = await prisma.problemTestSetWriter.findUnique({
@@ -925,7 +995,11 @@ async function applyReadyWriter(ready: NonNullable<Awaited<ReturnType<typeof pri
     } catch {
       // DB 结果未知或补偿失败：保留 opID、备份和关闭的 gate，租约后受控恢复。
     }
-  } finally { clearInterval(timer); await heartbeat }
+  } finally {
+    clearInterval(timer)
+    await heartbeat
+    await invalidateProblemDataStatusProjection(ready.problemId, ready.slot, 'WRITER_SETTLED').catch(() => undefined)
+  }
 }
 
 export async function processTestSetWriters(filter?: { problemId?: number; slot?: TestSetSlot }) {

@@ -25,3 +25,18 @@ export async function isOrganizationMember(userId: number, organizationId: numbe
   if (['super_admin', 'platform_admin'].includes(user.role)) return true
   return Boolean(await resolveOrganizationAuthorization(userId, organizationId))
 }
+
+/** Shared by data-status/context code without importing the training engine
+ * itself (which would create a readiness-service module cycle). */
+export async function canAccessTrainingSession(userId: number, session: { id: number; teamId: number | null; organizationId: number | null; createdBy: string }) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
+  if (!user || user.status !== 'active') return false
+  if (['super_admin', 'platform_admin'].includes(user.role) || session.createdBy === String(userId)) return true
+  if (session.teamId && await isTeamAdmin(userId, session.teamId)) return true
+  if (session.organizationId && await isOrganizationContestAdmin(userId, session.organizationId, Number(session.createdBy))) return true
+  const participant = await prisma.trainingSessionParticipant.findUnique({
+    where: { sessionId_userId: { sessionId: session.id, userId } },
+    select: { status: true, accessRevokedAt: true },
+  })
+  return participant?.status === 'active' && !participant.accessRevokedAt
+}

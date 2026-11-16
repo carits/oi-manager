@@ -469,6 +469,11 @@ export class ApiClient {
     return this.request<T>(endpoint, { ...options, method: 'POST', body: formData })
   }
 
+  /** PUT 文件请求（用于可重试、幂等的批次上传） */
+  putFile<T>(endpoint: string, formData: FormData, options?: ApiClientOptions): Promise<ApiClientResponse<T>> {
+    return this.request<T>(endpoint, { ...options, method: 'PUT', body: formData })
+  }
+
   /** PUT 请求 */
   put<T>(endpoint: string, body?: unknown, options?: ApiClientOptions): Promise<ApiClientResponse<T>> {
     return this.request<T>(endpoint, { ...options, method: 'PUT', body })

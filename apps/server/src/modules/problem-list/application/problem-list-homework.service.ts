@@ -2,7 +2,7 @@ import { ProblemListAssignmentCreateInputSchema, ProblemListAssignmentSelectionS
 import { selectAssignmentEntries } from './problem-list-assignment-selection'
 import { getResourceScope, isPersonalContext } from '../../../middleware/auth'
 import { prisma } from '../../../prisma'
-import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../../problem/problem-data-readiness.service'
 import { getProblemListPermission } from './problem-list-access.service'
 import { ProblemListApplicationError } from './problem-list-crud.service'
 import { judgeMaxScoreFromSnapshot } from '../../assignment/assignment-grading'
@@ -71,10 +71,10 @@ export async function createAssignmentFromProblemList(user: AuthUser, problemLis
   if (!entries.length) fail(422, '所选章节没有题目，请选择其他章节')
 
   for (const entry of entries) {
-    const readiness = await getLocalJudgeReadiness(entry.problemId)
-    if (!readiness.ready) {
-      const failed = readiness.checks.find(check => !check.passed)
-      fail(422, `题目 ${entry.Problem.problemId} 暂不可用于创建作业${failed?.focus ? `（${failed.focus}）` : ''}`, 'ASSIGNMENT_PROBLEM_NOT_READY', { problemId: entry.problemId })
+    const gate = evaluateProblemDataSubmission(await getProblemDataStatus(user, entry.problemId, 'practice'))
+    if (!gate.ok) {
+      const reasonCode = gate.reasonCodes[0] || 'UNKNOWN'
+      fail(422, `题目 ${entry.Problem.problemId} 暂不可用于创建作业：${gate.message}`, 'ASSIGNMENT_PROBLEM_NOT_READY', { problemId: entry.problemId, reasonCode })
     }
   }
   const stableSlots = await prisma.problemTestSetSlot.findMany({
@@ -162,8 +162,9 @@ export async function preflightAssignmentFromProblemList(user: AuthUser, problem
   const entries = selectAssignmentEntries(problemList.ProblemListSection, parsed.data)
   const items = []
   for (const entry of entries) {
-    const readiness = await getLocalJudgeReadiness(entry.problemId)
-    items.push({ problemId: entry.problemId, problemCode: entry.Problem.problemId, title: entry.Problem.title, status: readiness.ready ? 'ready' : readiness.pending ? 'pending' : 'not_ready', message: readiness.ready ? '可用于创建作业' : '题目尚未通过正式评测检查', reasonCodes: readiness.checks.filter(check => !check.passed).map(check => check.code) })
+    const dataStatus = await getProblemDataStatus(user, entry.problemId, 'practice')
+    const gate = evaluateProblemDataSubmission(dataStatus)
+    items.push({ problemId: entry.problemId, problemCode: entry.Problem.problemId, title: entry.Problem.title, status: gate.ok ? 'ready' : gate.transient ? 'pending' : 'not_ready', message: gate.ok ? '可用于创建作业' : gate.message, reasonCodes: gate.ok ? [] : gate.reasonCodes })
   }
   const blocked = items.filter(item => item.status !== 'ready')
   return { valid: entries.length > 0 && blocked.length === 0, total: entries.length, ready: items.length - blocked.length, blocked: blocked.length, items }

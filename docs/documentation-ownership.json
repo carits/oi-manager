@@ -240,6 +240,7 @@
         "apps/web/src/app/ops-version/**",
         "packages/contracts/src/health.ts",
         "packages/contracts/src/http.ts",
+        "packages/contracts/src/ops-reporting.ts",
         "packages/contracts/src/index.ts",
         "packages/contracts/src/telemetry.ts"
       ],
@@ -287,6 +288,7 @@
         "scripts/promote-preview.sh",
         "scripts/rollback-preview.sh",
         "scripts/install-*.sh",
+        "scripts/sync-ops-agent-config.mjs",
         "scripts/monitor-services.sh",
         "scripts/capture-incident-evidence.sh",
         "scripts/verify-*runtime*.sh",

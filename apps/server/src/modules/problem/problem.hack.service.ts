@@ -74,8 +74,32 @@ export function judgeConfigHash(config: string | null | undefined): string {
 
 export function parseJudgeConfig(config: string | null | undefined): Record<string, any> {
   if (!config?.trim()) return {}
-  const parsed = yaml.load(config)
-  return parsed && typeof parsed === 'object' ? parsed as Record<string, any> : {}
+  // Older imports stored literal "\\n" escapes and one extra leading space
+  // on every following line. Keep parsing tolerant so one malformed legacy
+  // record cannot terminate the Judge consumer and strand the whole queue.
+  const raw = String(config)
+  const normalized = raw.replace(/\\r?\\n/g, '\n').replace(/\r\n/g, '\n')
+  const candidates = [normalized]
+  const lines = normalized.split('\n')
+  const tail = lines.slice(1).filter(line => line.trim().length > 0)
+  if (lines[0]?.trimStart() === lines[0] && tail.length > 0 && tail.every(line => /^ [^ ]/.test(line))) {
+    candidates.push(lines.map((line, index) => index === 0 ? line : (line.startsWith(' ') ? line.slice(1) : line)).join('\n'))
+  }
+  for (const text of candidates) {
+    try {
+      const parsed = yaml.load(text)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, any>
+    } catch {}
+  }
+  // Preserve scalar options such as mode/checker_type/filename even when a
+  // legacy cases or subtasks block is irreparably malformed.
+  const fallback: Record<string, any> = {}
+  for (const line of normalized.split('\n')) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*?)\s*$/)
+    if (!match) continue
+    try { fallback[match[1]] = yaml.load(match[2]) } catch { fallback[match[1]] = match[2] }
+  }
+  return fallback
 }
 
 export function resolveJudgeMode(config: Record<string, any>): 'acm' | 'oi' {

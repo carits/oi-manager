@@ -38,13 +38,14 @@ import {
 import { findContestForProblemAccess } from './application/contest-problem-query.service'
 import {
   buildRejudgeTarget,
-  countProblemTestdata,
   listRejudgeCandidates,
   listContestSubmissionUsers,
   loadContestProblemForSubmission,
   previewRejudgeTarget,
   queryContestSubmissions,
 } from './application/contest-submission-query.service'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../problem/problem-data-readiness.service'
+import { assertJudgeLanguage } from '../judge/application/judge-language.service'
 
 export const contestSubmissionsRouter = Router()
 
@@ -87,14 +88,31 @@ contestSubmissionsRouter.post('/contests/:id/submit', authenticate, asyncHandler
 
     const platform = contestProblem.Problem.platform
     const judgeConfig = contestProblem.judgeConfig || contestProblem.Problem.judgeConfig
-    const testdataCount = await countProblemTestdata(contestProblem.Problem.id)
-    if (!judgeConfig?.trim() || testdataCount === 0) {
+    // Contest submissions consume the same data-readiness decision as
+    // practice and training, but with the concrete contest identity.  This
+    // prevents a stale page or a legacy file count from bypassing the
+    // captured test-set/Reader checks.
+    const dataGate = evaluateProblemDataSubmission(await getProblemDataStatus(req.user!, contestProblem.Problem.id, { usage: 'contest', activityId: contest.id }))
+    if (!dataGate.ok) {
+      const waiting = dataGate.transient
       return res.status(409).json({
         success: false,
-        code: 'LOCAL_JUDGE_NOT_CONFIGURED',
-        message: '该题尚未配置完整的本地评测配置和测试数据，请联系比赛管理员',
+        code: waiting ? 'CONTEST_DATA_UNAVAILABLE' : 'CONTEST_DATA_NOT_READY',
+        message: dataGate.message || '该题的比赛评测数据尚未准备完成，请联系比赛管理员',
+        data: { problemId: contestProblem.Problem.id, reasonCodes: dataGate.reasonCodes },
       })
     }
+
+    // A contest consumes the slot captured when it was fixed.  Language
+    // capability must use that same slot; checking STABLE unconditionally
+    // would reject a valid contest pinned to an EVOLVING dataset.
+    const languageGate = await assertJudgeLanguage(
+      contestProblem.Problem.id,
+      contestProblem.allowedLanguages ?? contestProblem.Problem.allowedLanguages,
+      language,
+      contestProblem.testSetSlot === 'EVOLVING' ? 'EVOLVING' : 'STABLE',
+    )
+    if (!languageGate.ok) return res.status(422).json({ success: false, code: languageGate.code, message: languageGate.message })
 
     let submissionIo
     try {

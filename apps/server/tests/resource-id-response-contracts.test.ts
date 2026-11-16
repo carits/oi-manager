@@ -24,7 +24,7 @@ describe('资源 ID 数字化后的响应契约', () => {
       purchasedGraphHash: 'graph', status: 'POSTED', createdAt: new Date('2026-10-26T00:00:00Z'),
       Entitlement: {
         id: 'e03dbd04-a34e-4f7c-a312-d79de390f327', problemId: '9',
-        licenseType: 'PERSONAL', downloadAllowed: true, importAllowed: true,
+        slot: 'STABLE', licenseType: 'PERSONAL', downloadAllowed: true, importAllowed: true,
       },
     }
     const parsed = DataMarketContracts.purchase.data.parse(purchase)
@@ -63,6 +63,7 @@ describe('资源 ID 数字化后的响应契约', () => {
         id: '6', title: '训练', state: 'IDLE', statusRevision: 0,
         currentRoundId: null, createdAt: new Date('2026-10-17T00:00:00Z'),
       }],
+      invitations: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 },
       stateCounts: {}, pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
     })
     expect(list.items[0].createdAt).toBe('2026-10-17T00:00:00.000Z')
@@ -100,7 +101,7 @@ describe('资源 ID 数字化后的响应契约', () => {
     const result = AssignmentProgressDataSchema.parse({
       problems: [],
       recipients: [{
-        id: 3, user: { id: 7, username: 'student1' },
+        id: 3, user: { id: 7, username: 'student1', displayName: '学生', avatar: null },
         score: 0, rawScore: 0, adjustment: 0, completedProblems: 0,
         lateProblems: 0, correctionProblems: 0,
         progress: [{
@@ -109,6 +110,7 @@ describe('资源 ID 数字化后的响应契约', () => {
           correctionStatus: 'NONE',
         }],
       }],
+      participationCounts: { total: 1, submitted: 0, unsubmitted: 1 },
     })
     expect(result.recipients[0].id).toBe(3)
     expect(result.recipients[0].progress[0].assignmentProblemId).toBe(12)

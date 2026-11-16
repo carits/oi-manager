@@ -19,6 +19,7 @@ import { refreshAdmittedCandidateStages } from './problem.contribution-readiness
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
 import { allowsDirectValidatorActivation } from './problem.judge-program-policy'
+import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 
 export { JUDGE_PROGRAM_KINDS }
 export class JudgeProgramError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
@@ -846,6 +847,9 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
     return result
   })
   if (selected) logger.audit('judge_program_version_activated', { userId: String(input.user.userId), role: input.user.accountRole, problemId: input.problemId, programId: program.id, versionId: selected.id, kind: program.kind })
+  if (selected || input.status === 'archived') {
+    await invalidateProblemDataStatusProjection(Number(input.problemId), undefined, 'JUDGE_PROGRAM_CHANGED').catch(() => undefined)
+  }
   if (program.kind === 'classifier' || program.kind === 'validator' || program.kind === 'standard') {
     await refreshAdmittedCandidateStages(input.problemId)
     await queueAwaitingCandidateEvaluations(Number(input.problemId))

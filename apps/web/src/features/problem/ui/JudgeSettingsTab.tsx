@@ -31,10 +31,14 @@ import {
   uploadProblemChecker,
 } from '../api/problemJudgeSettingsApi'
 import {
+  commitProblemDataImport,
+  createProblemDataImport,
   deleteProblemTestdata,
   downloadProblemTestdata,
   downloadProblemTestdataExport,
-  uploadProblemTestdata,
+  getProblemDataOperation,
+  getProblemDataStatus,
+  uploadProblemDataImport,
 } from '../api/problemFilesApi'
 import {
   CHECKER_INTERFACES,
@@ -163,9 +167,29 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [testdataLoaded, setTestdataLoaded] = useState(false)
   const [testdataLoadError, setTestdataLoadError] = useState(false)
   const [testdataPairs, setTestdataPairs] = useState<TestCasePair[]>([])
+  const [dataStatus, setDataStatus] = useState<Awaited<ReturnType<typeof getProblemDataStatus>> | null>(null)
+  // A transport failure is not the same thing as an unconfigured problem.
+  // Keep the last confirmed snapshot visible, but mark it stale so the page
+  // never turns a failed status request into an empty or falsely-current state.
+  const [dataStatusStale, setDataStatusStale] = useState(false)
   const [uploading, setUploading] = useState(false)
   const uploadLock = useRef(false)
-  const [uploadAttempt, setUploadAttempt] = useState<{ files: File[]; kind: 'official' | 'sample'; status: 'rejected' | 'unknown'; message: string } | null>(null)
+  const [uploadAttempt, setUploadAttempt] = useState<{
+    files: File[]
+    kind: 'official' | 'sample'
+    status: 'rejected' | 'unknown'
+    message: string
+    /** Durable operation identity used to recover after a lost response. */
+    operationId?: string
+  } | null>(null)
+  const [pendingImport, setPendingImport] = useState<{
+    files: File[]
+    kind: 'official' | 'sample'
+    pairCount: number
+    issueCount: number
+    currentPairCount: number
+    duplicatePairCount?: number
+  } | null>(null)
   const [deletingFile, setDeletingFile] = useState<string | null>(null)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -376,6 +400,18 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     }
   }, [problemId])
 
+  const fetchDataStatus = useCallback(async () => {
+    if (!problemId) return
+    try {
+      setDataStatus(await getProblemDataStatus(problemId, 'practice'))
+      setDataStatusStale(false)
+    } catch {
+      setDataStatusStale(true)
+      // Keep the last confirmed snapshot. The stale marker below tells the
+      // maintainer to retry and avoids inventing a new background operation.
+    }
+  }, [problemId])
+
   const fetchCheckerFiles = useCallback(async () => {
     if (!problemId) return
     try { setCheckerFiles(await listProblemCheckers(problemId)) } catch (error) { console.error("Failed to fetch checker files:", error) }
@@ -385,9 +421,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     if (problemId) {
       void fetchJudgeConfig()
       void fetchTestdata()
+      void fetchDataStatus()
       void fetchCheckerFiles()
     }
-  }, [fetchCheckerFiles, fetchJudgeConfig, fetchTestdata, problemId])
+  }, [fetchCheckerFiles, fetchDataStatus, fetchJudgeConfig, fetchTestdata, problemId])
 
   const handleCheckerUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])
@@ -547,8 +584,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const configFingerprint = JSON.stringify(configForYaml)
   configFingerprintRef.current = configFingerprint
   useUnsavedChanges(`problem-judge:${problemId}`,
-    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving || Boolean(uploadAttempt),
-    `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}:${uploadAttempt?.status || ''}`)
+    Boolean(initialConfigRef.current && initialConfigRef.current !== configFingerprint) || testGraphDirty || saving || uploading || Boolean(uploadAttempt) || Boolean(pendingImport),
+    `${configFingerprint}:${testGraphDirty}:${configRevision}:${saving}:${uploading}:${uploadAttempt?.status || ''}:${pendingImport ? `${pendingImport.kind}:${pendingImport.files.length}` : ''}`)
 
   // 脏检测：对比当前配置与初始配置
   const checkIsDirty = (): boolean => {
@@ -569,27 +606,92 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const performUpload = async (files: File[], kind: 'official' | 'sample' = 'official') => {
     if (uploadLock.current || !files.length) return
     uploadLock.current = true; setUploading(true)
+    let operationId: string | undefined
     try {
-      const result = await uploadProblemTestdata(problemId, files, false, kind)
-      if (result.success) {
+      // Normal teacher flow is one durable operation: upload, inspect and
+      // enable.  The legacy multipart endpoint remains available for old
+      // clients and advanced maintenance tooling, but the page no longer
+      // asks users to manually register files and then apply a slot.
+      const created = await createProblemDataImport(problemId, { mode: 'append', source: kind, requestKey: createClientUUID() })
+      if (!created.ok) {
+        setUploadAttempt({ files, kind, status: created.error.status >= 500 ? 'unknown' : 'rejected', message: created.error.userMessage || '导入操作未创建，待上传文件已保留。' })
+        return
+      }
+      operationId = created.data.operationId
+      const uploaded = await uploadProblemDataImport(problemId, created.data.operationId, files, kind)
+      if (!uploaded.success) {
+        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: uploaded.status >= 500 ? 'unknown' : 'rejected', message: uploaded.status >= 500 ? '上传结果待确认；请查看导入状态，不要重复上传。' : (uploaded.message || '本批文件未上传，待上传文件已保留。') })
+        return
+      }
+      const result = await commitProblemDataImport(problemId, created.data.operationId, dataStatus?.local.statusRevision)
+      if (result.ok) {
         setUploadAttempt(null)
-        const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
-        const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
-        toast.success(`本批文件已处理${duplicateCount ? `；${duplicateCount} 个重复文件未再次保存` : ''}，新文件按数字顺序生成唯一文件名，尚未自动应用为评测数据`)
+        toast.success(result.data.outcome === 'pending' ? '数据已上传，正在检查并启用' : result.data.message)
         await fetchTestdata()
+        await fetchDataStatus()
       } else {
-        const rejected = result.status >= 400 && result.status < 500
-        setUploadAttempt({ files, kind, status: rejected ? 'rejected' : 'unknown', message: rejected ? '本批文件未上传，待上传文件已保留；修正后可重试。' : '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+        const rejected = result.error.status >= 400 && result.error.status < 500
+        setUploadAttempt({ operationId: created.data.operationId, files, kind, status: rejected ? 'rejected' : 'unknown', message: result.error.userMessage || (rejected ? '数据检查未通过，原正式数据未改变。' : '导入结果待确认，请先查看操作状态。') })
       }
     } catch {
-      setUploadAttempt({ files, kind, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先读取服务器文件，不要重复上传。' })
+      setUploadAttempt({ operationId, files, kind, status: 'unknown', message: '上传结果尚未确认，文件已保留；请先查看导入状态，不要重复上传。' })
     } finally { uploadLock.current = false; setUploading(false) }
+  }
+  const sha256File = async (file: File) => {
+    if (!globalThis.crypto?.subtle) return null
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('')
+  }
+  const estimateDuplicatePairs = async (files: File[], inspected: ReturnType<typeof inspectTestdataPairs>, kind: 'official' | 'sample') => {
+    if (!inspected.pairs.length || !globalThis.crypto?.subtle) return undefined
+    const incomingByName = new Map(files.map(file => [file.name, file]))
+    const incomingKeys = await Promise.all(inspected.pairs.map(async pair => {
+      const input = incomingByName.get(pair.input)
+      const output = incomingByName.get(pair.output)
+      if (!input || !output) return null
+      const [inputHash, outputHash] = await Promise.all([sha256File(input), sha256File(output)])
+      return inputHash && outputHash ? `${inputHash}:${outputHash}` : null
+    }))
+    const currentByName = new Map(testdataFiles.map(file => [file.filename, file]))
+    const currentKeys = new Set((kind === 'sample' ? testdataPairs.filter(pair => pair.source === 'sample') : testdataPairs.filter(pair => pair.source !== 'sample')).map(pair => {
+      const input = currentByName.get(pair.input)?.sha256
+      const output = currentByName.get(pair.output)?.sha256
+      return input && output ? `${input}:${output}` : null
+    }).filter((key): key is string => Boolean(key)))
+    const validIncomingKeys = incomingKeys.filter((key): key is string => Boolean(key))
+    return validIncomingKeys.length
+      ? validIncomingKeys.filter(key => currentKeys.has(key)).length
+      : undefined
   }
   const readUploadResult = async () => {
     const original = uploadAttempt
     if (!original || uploadLock.current) return
     uploadLock.current = true; setUploading(true)
     try {
+      // The operation is the source of truth after a response timeout. Query
+      // it before looking at local file hashes; a matching file only proves
+      // receipt, never that the active slot was enabled.
+      if (original.operationId) {
+        let data: Awaited<ReturnType<typeof getProblemDataOperation>>
+        try {
+          data = await getProblemDataOperation(problemId, original.operationId)
+        } catch (error) {
+          const status = typeof error === 'object' && error && 'status' in error && typeof error.status === 'number' ? error.status : 0
+          const message = typeof error === 'object' && error && 'userMessage' in error && typeof error.userMessage === 'string' ? error.userMessage : '导入状态暂时无法确认，请稍后重试。'
+          setUploadAttempt({ ...original, status: status >= 500 || status === 0 ? 'unknown' : 'rejected', message })
+          return
+        }
+        if (data.outcome === 'succeeded') {
+          setUploadAttempt(null)
+          toast.success(data.message || '数据已启用')
+          await fetchTestdata(); await fetchDataStatus()
+        } else if (data.outcome === 'failed') {
+          setUploadAttempt({ ...original, status: 'rejected', message: data.message || '数据检查未通过，原正式数据未改变。' })
+        } else {
+          setUploadAttempt({ ...original, status: 'unknown', message: `${data.message || '导入仍在处理'}；当前正式数据未改变，请稍后再次查看状态。` })
+        }
+        return
+      }
       const current = await listProblemTestdata(problemId)
       setTestdataFiles(current.files); setTestdataPairs(current.pairs); setTestdataLoaded(true); setTestdataLoadError(false)
       if (original.status !== 'unknown') return
@@ -617,7 +719,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       toast.success('文件已暂存，保存题目后上传')
       return
     }
-    await performUpload(files, kind)
+    const inspected = inspectTestdataPairs(files.map(file => file.name))
+    const currentPairCount = kind === 'sample' ? testdataPairs.filter(pair => pair.source === 'sample').length : testdataPairs.filter(pair => pair.source !== 'sample').length
+    const duplicatePairCount = await estimateDuplicatePairs(files, inspected, kind).catch(() => undefined)
+    setPendingImport({ files, kind, pairCount: inspected.pairs.length, issueCount: inspected.issues.length, currentPairCount, duplicatePairCount })
   }
   const handleDeleteFile = (fileId: string, filename: string) => {
     // 创建模式：删除暂存文件
@@ -985,10 +1090,16 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       {activeTab === 'testdata' && testdataLoadError && <div role="alert">测试数据读取失败，不能确认使用情况。<Button variant="outline" onClick={fetchTestdata}>重新读取</Button></div>}
       {(activeTab === 'testdata' || testdataVisited) && (
         <div data-management-focus="import" hidden={activeTab !== 'testdata'}>
+          {dataStatus && <section aria-label="本地评测状态" className={unifiedStyles.settingsCard}>
+            <div className={unifiedStyles.sectionHeading}>本地评测</div>
+            <p role="status">{dataStatusStale ? '状态待确认' : ({ ready: '可评测', unconfigured: '未配置', incomplete: '待完善', checking: '检查中', unavailable: '暂不可用', error: '数据异常', unknown: '状态待确认' } as Record<string, string>)[dataStatus.local.state]} · {dataStatusStale ? '最近一次状态读取失败，请重新读取' : dataStatus.local.message}</p>
+            {dataStatus.local.activeSummary && <p className={unifiedStyles.u5}>正式测试点 {dataStatus.local.activeSummary.formalCaseCount} 组 · 样例 {dataStatus.local.activeSummary.sampleCount} 组</p>}
+            {dataStatus.update && <p className={unifiedStyles.u5}>本次更新：{dataStatus.update.message}；当前正式数据{dataStatus.update.currentDataUnaffected ? '未改变' : '已更新'}</p>}
+          </section>}
           {uploadAttempt && <section aria-label="待上传文件">
             <p role="status">{uploadAttempt.message}</p>
             <ul>{uploadAttempt.files.map((file, index) => <li key={index}>{file.name}{uploadAttempt.status === 'rejected' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(current => current && { ...current, files: current.files.filter((_, position) => position !== index) })}>移除</Button>}</li>)}</ul>
-            <Button variant="outline" disabled={uploading} onClick={readUploadResult}>读取服务器文件</Button>
+            <Button variant="outline" disabled={uploading} onClick={readUploadResult}>{uploadAttempt.operationId ? '查看导入状态' : '读取服务器文件'}</Button>
             {uploadAttempt.status === 'rejected' && <Button variant="primary" disabled={uploading || !uploadAttempt.files.length} onClick={() => performUpload(uploadAttempt.files, uploadAttempt.kind)}>重试保留的文件（将生成新编号）</Button>}
             {uploadAttempt.status !== 'unknown' && <Button variant="ghost" disabled={uploading} onClick={() => setUploadAttempt(null)}>取消本批上传</Button>}
           </section>}
@@ -1002,7 +1113,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           testdataFiles={testdataFiles}
           testdataPairs={testdataPairs}
           uploading={uploading}
-          uploadBlocked={Boolean(uploadAttempt)}
+          uploadBlocked={Boolean(uploadAttempt || pendingImport)}
           deletingFile={deletingFile}
           downloadingFile={downloadingFile}
           downloadingAll={downloadingAll}
@@ -1022,6 +1133,22 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode} managementSection={managementSection} active={active} focus={focus} />}
 
       {/* ===== 确认弹窗 ===== */}
+      <ConfirmModal
+        isOpen={!!pendingImport}
+        onClose={() => { if (!uploading) setPendingImport(null) }}
+        onConfirm={() => {
+          const current = pendingImport
+          if (!current) return
+          setPendingImport(null)
+          void performUpload(current.files, current.kind)
+        }}
+        title="确认导入并启用数据？"
+        message={pendingImport
+          ? `当前${pendingImport.kind === 'sample' ? '样例' : '正式'}数据 ${pendingImport.currentPairCount} 组；本次识别 ${pendingImport.pairCount} 组，共 ${pendingImport.files.length} 个文件。${pendingImport.duplicatePairCount !== undefined ? `其中重复 ${pendingImport.duplicatePairCount} 组，预计新增 ${Math.max(0, pendingImport.pairCount - pendingImport.duplicatePairCount)} 组。` : '重复内容将由服务端按摘要自动识别。'}${pendingImport.issueCount ? `另有 ${pendingImport.issueCount} 项无法自动配对，确认后会拒绝本批，不会改变当前正式数据。` : '系统会自动校验并启用；历史提交不会重评。'}`
+          : ''}
+        confirmText={uploading ? '处理中…' : '导入并启用'}
+        loading={uploading}
+      />
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => setConfirmState(null)}

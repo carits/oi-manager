@@ -12,6 +12,7 @@ import {
 } from './problem.testset-slot.service'
 import { OI_CANDIDATE_LIMITS, uniqueSubtaskCases } from './problem.oi-candidate-policy'
 import { resolveSubtaskReadiness } from './problem.subtask-readiness.service'
+import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 
 export type TestGraphIssue = { problemId: number; problemNumber: string; title: string; issues: string[] }
 export type TestGraphValidationError = { path: string; message: string }
@@ -285,6 +286,7 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
   const fileIds = [...new Set(normalized.flatMap(pair => [pair.inputFileId, pair.outputFileId]))]
   const files = await prisma.testdataFile.findMany({ where: { problemId, id: { in: fileIds } } })
   if (files.length !== fileIds.length) return { ok: false as const, code: 'INVALID_TESTCASE_PAIR', issues: ['存在不属于当前题目的测试数据文件'] }
+  if (files.some(file => file.pendingDeleteAt)) return { ok: false as const, code: 'TESTDATA_DELETE_PENDING', issues: ['存在正在删除的测试数据文件，请等待删除完成后再选择'] }
   const byId = new Map(files.map(file => [file.id, file]))
   for (const pair of normalized) {
     const input = byId.get(pair.inputFileId)!
@@ -295,12 +297,21 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
   }
   const registered = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(CAST(${problemId} AS text), 0)) IS NULL AS locked`
+    // Re-read the rows after acquiring the same problem mutation lock used by
+    // fixed-Judge deletion. The first validation above is only a fast path;
+    // without this check a delete could mark a file pending between the read
+    // and this transaction, and the registration would recreate a reference
+    // that the delete finalizer is about to remove.
+    const liveFiles = await tx.testdataFile.findMany({ where: { problemId, id: { in: fileIds } } })
+    if (liveFiles.length !== fileIds.length) return { conflict: 'INVALID_TESTCASE_PAIR' as const }
+    if (liveFiles.some(file => file.pendingDeleteAt)) return { conflict: 'TESTDATA_DELETE_PENDING' as const }
+    const liveById = new Map(liveFiles.map(file => [file.id, file]))
     const currentMax = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
     let nextOrder = (currentMax._max.orderIndex ?? -1) + 1
     const result = []
     for (const pair of normalized) {
-      const input = byId.get(pair.inputFileId)!
-      const output = byId.get(pair.outputFileId)!
+      const input = liveById.get(pair.inputFileId)!
+      const output = liveById.get(pair.outputFileId)!
       const item = await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
         update: { enabled: true, source },
@@ -311,9 +322,15 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
       })
       result.push(item)
     }
-    return result
+    return { items: result }
   })
-  return { ok: true as const, registeredCount: registered.length, testcases: registered }
+  if ('conflict' in registered) {
+    return registered.conflict === 'TESTDATA_DELETE_PENDING'
+      ? { ok: false as const, code: registered.conflict, issues: ['存在正在删除的测试数据文件，请等待删除完成后再选择'] }
+      : { ok: false as const, code: registered.conflict, issues: ['存在不属于当前题目的测试数据文件'] }
+  }
+  await invalidateProblemDataStatusProjection(problemId, undefined, 'TESTCASE_REGISTRATION_CHANGED').catch(() => undefined)
+  return { ok: true as const, registeredCount: registered.items.length, testcases: registered.items }
 }
 
 export async function projectTestGraph(problemId: number, baseConfigText?: string | null): Promise<string | null> {

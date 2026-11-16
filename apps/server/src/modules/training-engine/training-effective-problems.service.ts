@@ -16,6 +16,7 @@ const problemInclude = {
       difficultyStatus: true,
       timeLimit: true,
       memoryLimit: true,
+      allowedLanguages: true,
     },
   },
 } satisfies Prisma.TrainingSessionProblemInclude

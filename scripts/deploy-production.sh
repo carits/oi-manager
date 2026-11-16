@@ -239,6 +239,17 @@ if systemctl cat oi-manager-ops-runtime-snapshot.service >/dev/null 2>&1; then
   systemctl daemon-reload
   systemctl restart oi-manager-ops-runtime-snapshot.service
 fi
+# 已安装的运维配置同步器同步到本次正式制品，避免继续执行旧目录脚本。
+if systemctl cat oi-manager-ops-agent-sync.service >/dev/null 2>&1; then
+  OPS_SYNC_DROPIN=/etc/systemd/system/oi-manager-ops-agent-sync.service.d
+  install -d -o root -g root -m 0755 "$OPS_SYNC_DROPIN"
+  printf '[Service]\nExecStart=\nExecStart=%s %s/scripts/sync-ops-agent-config.mjs\n' \
+    "${OI_MANAGER_NODE_BIN:-$RUNTIME_NODE_DIR/node}" "$RELEASE" > "$OPS_SYNC_DROPIN/release.conf"
+  systemctl daemon-reload
+  systemctl restart oi-manager-ops-agent-sync.timer || deploy_fail "运维配置同步器 Timer 重启失败"
+  systemctl start oi-manager-ops-agent-sync.service || deploy_fail "运维配置同步器首次同步失败"
+  systemctl is-active --quiet oi-manager-ops-agent-sync.timer || deploy_fail "运维配置同步器 Timer 未运行"
+fi
 
 printf '{"schemaVersion":1,"status":"succeeded","commit":"%s","release":"%s","apiActive":"%s","webBuildId":"%s","backup":"%s","completedAt":"%s"}\n' "$COMMIT" "$RELEASE" "$CANDIDATE" "$(cat "$RELEASE/apps/web/.next-current/BUILD_ID")" "$DEPLOY_BACKUP_FILE" "$(date --iso-8601=seconds)" > "/var/lib/oi-manager-runtime/deployments/$STAMP.json"
 if [[ "$CLEANUP" == true ]]; then deploy_cleanup_old_artifacts "$RELEASE"; else deploy_log "发布成功；旧产物暂未清理，请验收后使用 --cleanup"; fi

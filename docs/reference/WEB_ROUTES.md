@@ -35,6 +35,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/admin/contests/[id]` | 超级管理员 | 平台比赛详情 |
 | `/admin/contests/[id]/statements` | 超级管理员 | 平台比赛题面管理 |
 | `/admin/contributions` | 超级管理员 | 贡献审批、奖励冲正与经济账本审计 |
+| `/admin/ops-reporting` | 超级管理员 | 按环境与节点配置运维 Agent 上报地址、Token 和应用状态 |
 | `/platform-admin/chat-reports` | 平台管理员 | 私信举报审核 |
 | `/admin/platform-bindings` | 见页面权限布局 | 当前页面 |
 | `/admin/problems/[id]/manage` | 超级管理员，题目权限再次校验 | 五分区题目管理 |

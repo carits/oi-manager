@@ -24,6 +24,9 @@ export default defineConfig({
       'tests/resource-id-response-contracts.test.ts',
       'tests/contest-submission-avatar.test.ts',
       'tests/problem-judge-readiness-unit.test.ts',
+      'tests/testdata-storage-unit.test.ts',
+      'tests/problem-data-state-unit.test.ts',
+      'tests/judge-home-inventory-outbox.unit.test.ts',
       'tests/problem-sources-unit.test.ts',
       'tests/problem-tags-view-unit.test.ts',
       'tests/problem-tags-auto-unit.test.ts',
@@ -41,6 +44,7 @@ export default defineConfig({
       'tests/ybt-adapter.test.ts',
       'tests/oj-adapters-registry.test.ts',
       'tests/oj-fetcher-queue.service.test.ts',
+      'tests/ops-reporting.contract.test.ts',
     ],
   },
 })

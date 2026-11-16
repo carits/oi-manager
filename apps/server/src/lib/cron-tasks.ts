@@ -14,6 +14,10 @@ import { cleanupOrganizationBrandingDrafts } from '../modules/organization/appli
 import { maybeAutoSelectCandidate, reconcileSelectedCandidateWriters } from '../modules/problem/problem.candidate-selector.service'
 import { reconcileDataGenerationWriters } from '../modules/problem/problem.data-generation.service'
 import { expireTestSetReaders, processTestSetWriters, reconcilePromotionWriters, recoverInterruptedTestSetWriters } from '../modules/problem/problem.testset-slot.service'
+import { reconcileTestdataExportOperations } from '../modules/testdata/application/testdata-export.service'
+import { reconcilePendingTestdataImportOperations, recoverInterruptedTestdataImportOperations } from '../modules/testdata/application/testdata-import.service'
+import { refreshInvalidatedProblemDataStatusProjections, refreshMissingProblemDataStatusProjections, refreshStaleProblemDataStatusProjections } from '../modules/problem/problem-data-status-projection-refresh.service'
+import { dispatchPendingHomeInventoryRequests } from '../modules/judge/application/judge-data-replica.service'
 
 async function expireCandidateData() {
   const now = new Date(), rejectedBefore = new Date(Date.now() - 24 * 60 * 60_000)
@@ -76,15 +80,22 @@ export function startCronTasks() {
   const selectorTask = schedule('*/10 * * * *', async () => {
     try {
       const readers = await expireTestSetReaders()
+      const exports = await reconcileTestdataExportOperations()
+      const recoveredImports = await recoverInterruptedTestdataImportOperations()
+      const imports = await reconcilePendingTestdataImportOperations()
+      const homeInventory = await dispatchPendingHomeInventoryRequests()
       const interruptedWriters = await recoverInterruptedTestSetWriters()
       await processTestSetWriters()
       const promotions = await reconcilePromotionWriters()
       const writerCandidates = await reconcileSelectedCandidateWriters()
       const generationWriters = await reconcileDataGenerationWriters()
+      const statusProjections = await refreshInvalidatedProblemDataStatusProjections()
+      const missingStatusProjections = await refreshMissingProblemDataStatusProjections()
+      const staleStatusProjections = await refreshStaleProblemDataStatusProjections()
       const candidates = await prisma.testcaseCandidate.findMany({ where: { OR: [{ status: 'ELIGIBLE', evaluationStage: 'evaluated' }, { status: 'WAITING_REPLACEMENT', evaluationStage: 'waiting_replacement', updatedAt: { lte: new Date(Date.now() - 24 * 60 * 60_000) } }] }, orderBy: [{ marginalValue: 'desc' }, { createdAt: 'asc' }], take: 100, select: { id: true } })
       let promoted = 0
       for (const candidate of candidates) if ((await maybeAutoSelectCandidate(candidate.id).catch(() => ({ promoted: false }))).promoted) promoted++
-      logger.info('candidate_selector_sweep_done', { action: 'candidate_selector', metadata: { scanned: candidates.length, promoted, readers, interruptedWriters, promotions, writerCandidates, generationWriters } })
+      logger.info('candidate_selector_sweep_done', { action: 'candidate_selector', metadata: { scanned: candidates.length, promoted, readers, exports, recoveredImports, imports, homeInventory, interruptedWriters, promotions, writerCandidates, generationWriters, statusProjections, missingStatusProjections, staleStatusProjections } })
     } catch (error) {
       logger.error('candidate_selector_sweep_failed', error as Error, { action: 'candidate_selector' })
     }

@@ -21,6 +21,12 @@ export interface HomeInventoryChunk {
 
 export interface HomeInventoryPayload {
   snapshotId: string
+  /**
+   * The platform request which caused this snapshot.  It is optional during
+   * the compatibility window for older Judges, but new clients should always
+   * echo it so inventory evidence can be attached to a durable operation.
+   */
+  requestId?: string
   problemId: string
   judgeId: string
   homeEpoch: string
@@ -50,6 +56,17 @@ export interface HomeInventoryRequestPayload {
 export function homeInventoryManifestCanonical(files: readonly HomeInventoryFile[]) {
   return files.slice().sort((a, b) => a.filename.localeCompare(b.filename))
     .map(file => `${file.filename}:${file.sha256}:${file.size}:${file.role}\n`).join('')
+}
+
+/**
+ * Canonical bytes covered by an individual inventory chunk.  A chunk digest
+ * is deliberately defined over the same file identity tuple as the complete
+ * manifest, so the receiver can reject a truncated or swapped chunk before
+ * it is persisted.  The chunk index is transport metadata and is not part of
+ * the digest; reordering files must therefore produce the same digest.
+ */
+export function homeInventoryChunkCanonical(files: readonly HomeInventoryFile[]) {
+  return homeInventoryManifestCanonical(files)
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -138,10 +155,12 @@ export function parseHomeInventoryPayload(value: unknown): HomeInventoryPayload 
     return { index: value.index, count: value.count, sha256: digest(value.sha256, 'HOME_INVENTORY_CHUNK_DIGEST_INVALID') }
   })()
   if (!item.complete && !chunk) throw new Error('HOME_INVENTORY_CHUNK_REQUIRED')
+  const requestId = item.requestId === undefined ? undefined : identity(item.requestId, 'HOME_INVENTORY_REQUEST_ID_INVALID')
   return {
     snapshotId: identity(item.snapshotId), problemId: decimal(item.problemId, 'HOME_INVENTORY_PROBLEM_ID_INVALID', false),
     judgeId: identity(item.judgeId), homeEpoch: decimal(item.homeEpoch, 'HOME_INVENTORY_HOME_EPOCH_INVALID', false),
     connectionId: identity(item.connectionId), processBootId: identity(item.processBootId), dataVolumeId: identity(item.dataVolumeId),
+    ...(requestId === undefined ? {} : { requestId }),
     inventoryEpoch: decimal(item.inventoryEpoch), sequence: decimal(item.sequence), complete: item.complete,
     inventoryManifestHash: digest(item.inventoryManifestHash), fileCount, objectCount, totalBytes: bytes(item.totalBytes),
     generatedAt: item.generatedAt, files, ...(chunk ? { chunk } : {}),

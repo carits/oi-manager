@@ -87,6 +87,13 @@ describe('OJ fetch queue database claim', () => {
 
 
 describe('OJ fetch queue reconciliation', () => {
+  beforeEach(() => {
+    state.status = 'pending'
+    state.findCalls = 0
+    state.updateCalls = 0
+    state.existingProblems = []
+  })
+
   it('terminates a pending job when a statement already exists', async () => {
     state.existingProblems = [{
       id: 42,
@@ -97,7 +104,7 @@ describe('OJ fetch queue reconciliation', () => {
       ProblemStatement: [],
     }]
     await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 1, reconciled: 1 })
-    expect(state.status).toBe('duplicate')
+    expect(state.status).toBe('success')
   })
 
   it('handles an existing attachment without a file URL', async () => {
@@ -115,7 +122,7 @@ describe('OJ fetch queue reconciliation', () => {
       statementPdfUrl: null,
       ProblemStatement: [],
     }]
-    await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 1, reconciled: 0 })
+    await expect(reconcileExistingOjFetchJobs()).resolves.toEqual({ scanned: 0, reconciled: 0 })
     expect(state.status).toBe('pending')
   })
 })

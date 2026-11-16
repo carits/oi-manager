@@ -18,6 +18,7 @@ export const routePatterns = [
   '/admin/contests/[id]',
   '/admin/contests/[id]/statements',
   '/admin/contributions',
+  '/admin/ops-reporting',
   '/admin/knowledge',
   '/admin/knowledge/[id]',
   '/admin/platform-bindings',

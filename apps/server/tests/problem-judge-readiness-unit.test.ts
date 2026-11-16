@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   slot: {} as Record<string, any>, fence: 1, gateClosed: false, spec: {} as Record<string, any>,
-  findUnique: vi.fn(), validateSpec: vi.fn(), realpath: vi.fn(), stat: vi.fn(), access: vi.fn(),
+  findUnique: vi.fn(), validateSpec: vi.fn(), realpath: vi.fn(), lstat: vi.fn(), stat: vi.fn(), access: vi.fn(),
 }))
 vi.mock('../src/prisma', () => ({ prisma: { problemTestSetSlot: { findUnique: mocks.findUnique } } }))
 vi.mock('../src/modules/problem/problem.testset-slot.service', () => ({
@@ -13,7 +13,7 @@ vi.mock('../src/modules/problem/problem.testset-slot.service', () => ({
 }))
 vi.mock('fs', () => ({
   default: {
-    constants: { R_OK: 4 }, promises: { realpath: mocks.realpath, stat: mocks.stat, access: mocks.access },
+    constants: { R_OK: 4 }, promises: { realpath: mocks.realpath, lstat: mocks.lstat, stat: mocks.stat, access: mocks.access },
     createReadStream: async function* () { yield Buffer.from('x') },
   },
 }))
@@ -33,6 +33,7 @@ describe('实际本地评测就绪检查（无数据库）', () => {
     mocks.spec = { mode: 'acm', cases: [{}] }
     mocks.validateSpec.mockImplementation(() => {})
     mocks.realpath.mockImplementation(async (value: string) => value)
+    mocks.lstat.mockResolvedValue({ isSymbolicLink: () => false, isFile: () => true })
     mocks.stat.mockResolvedValue({ isFile: () => true })
     mocks.access.mockResolvedValue(undefined)
     mocks.findUnique.mockImplementation(async (query: any) => query.include ? mocks.slot : { fencingToken: mocks.fence, writerGateClosed: mocks.gateClosed })

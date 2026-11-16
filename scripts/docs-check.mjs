@@ -291,6 +291,7 @@ const routerPrefixes = {
   platformOrganizationRouter: '/api/platform/organizations',
   demoScenarioRouter: '/api/admin/demo-scenario',
   telemetryRouter: '/api/telemetry',
+  opsReportingRouter: '/api',
   healthRouter: '/api',
 }
 

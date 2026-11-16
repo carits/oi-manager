@@ -10,7 +10,7 @@
     },
     "feature": {
       "files": 3,
-      "calls": 39
+      "calls": 37
     },
     "raw": {
       "registered": 13
@@ -88,12 +88,12 @@
     },
     {
       "file": "apps/web/src/features/problem/ui/ProblemListDetailPage.tsx",
-      "calls": 15,
+      "calls": 17,
       "layer": "feature"
     },
     {
       "file": "apps/web/src/features/assignment/ui/AssignmentWorkspace.tsx",
-      "calls": 5,
+      "calls": 1,
       "layer": "feature"
     }
   ],
@@ -107,5 +107,5 @@
     "cloudMonitoring": "all cloudMonitoring flags are true",
     "productionHttps": "all https flags are true"
   },
-  "updatedAt": "2026-10-28T02:30:59.226Z"
+  "updatedAt": "2026-11-15T05:49:46.055Z"
 }

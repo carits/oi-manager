@@ -12,7 +12,7 @@ export const envConfig = {
   // 开发环境不需要强制校验的配置
   // SQLite 默认使用 file:./dev.db，不需要 DATABASE_URL
   required: [] as string[],
-  productionOnly: ['JWT_SECRET', 'CORS_ORIGINS', 'JUDGE_TOKEN', 'ACCOUNT_ENCRYPT_KEY']
+  productionOnly: ['JWT_SECRET', 'CORS_ORIGINS', 'JUDGE_TOKEN', 'ACCOUNT_ENCRYPT_KEY', 'OPS_REPORTING_ENCRYPTION_KEY', 'OPS_REPORTING_SYNC_TOKEN']
 }
 
 /**
@@ -36,6 +36,12 @@ export function validateEnv(): void {
       if (!process.env[key]) {
         errors.push(`Missing production required env: ${key}`)
       }
+    }
+    if (!/^[0-9a-f]{64}$/i.test(process.env.OPS_REPORTING_ENCRYPTION_KEY || '')) {
+      errors.push('OPS_REPORTING_ENCRYPTION_KEY must contain exactly 64 hexadecimal characters')
+    }
+    if ((process.env.OPS_REPORTING_SYNC_TOKEN || '').length < 32) {
+      errors.push('OPS_REPORTING_SYNC_TOKEN must contain at least 32 characters')
     }
   }
 

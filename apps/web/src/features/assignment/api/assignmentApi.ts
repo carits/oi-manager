@@ -61,6 +61,10 @@ export function validateAssignmentDraft<T = unknown>(assignmentId: string) {
   return apiClient.post<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/validate`)
 }
 
+export function cancelAssignment<T = unknown>(assignmentId: string, expectedRevision: number) {
+  return apiClient.post<T>(`/api/assignments/${encodeURIComponent(assignmentId)}/cancel`, { expectedRevision })
+}
+
 export function setAssignmentManualCompletion(
   assignmentId: string,
   progressId: string,

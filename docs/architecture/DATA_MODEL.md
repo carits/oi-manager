@@ -11,6 +11,10 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 `ContestMaterial`、`TrainingSessionMaterial` 分别关联所属比赛/训练和独占 File，使用数字主键、requestKey 唯一约束以及撤下时间。比赛资料可保留 legacyResourceId 唯一映射，升级不删除原 ContestResource。资料使用私有文件，活动归属、操作者和审计由服务端写入；撤下不物理删除文件。正式迁移 `20261027090000_activity_materials` 对未绑定题目的普通比赛资源校验文件、上传账号、唯一归属和私有存储，任何无法映射的记录都中止整笔事务。训练内容快照、提交、评测和排名不改写。
 
+## 运维上报目标
+
+`OpsReportingTarget` 以 `(environment, nodeId)` 作为复合主键，保存 OI-manager 期望下发给对应 `oi-manager-agent` 的上报地址、修订号和应用回执。Token 只保存 AES-256-GCM 密文、随机 IV、认证标签和密钥版本，明文不进入 API 响应、审计 metadata 或 Agent 配置；超级管理员通过运维上报配置接口修改地址或轮换 Token，同步器以 revision CAS 和回执推进 `pending/applied/apply_failed/agent_offline` 状态。主机 Agent 的配置文件不是事实来源，受控同步器使用临时文件、fsync、原子替换和失败回滚，确保地址与 Token 不会交叉更新。正式迁移 `20261114120000_ops_reporting_targets` 只新增配置表和状态索引，不改已有 Agent 文件；首次同步由受保护 bootstrap 接口导入现有配置。
+
 ## 比赛题目输入输出配置
 
 `ContestProblem.submissionIo` 是可空 JSON，仅保存比赛管理者设置的 `inputFilename / outputFilename`。正式迁移 `20261026210000_contest_problem_submission_io` 只追加该列，不回填旧比赛、不修改历史提交和评测。仅 OI 比赛的新提交使用该配置；普通练习、训练、作业及非 OI 比赛的新提交固定标准输入输出。原有 Submission 和 JudgeRun 的文件名及 IO 版本继续保留，重试和重评沿用原快照。旧比赛空值只有在原槽位摘要仍完全匹配时才可解析默认值，不能用当前题库猜测。管理权限、赛前锁定与描述展示规则见[比赛领域](modules/CONTESTS.md)。

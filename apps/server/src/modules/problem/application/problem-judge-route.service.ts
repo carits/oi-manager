@@ -16,6 +16,7 @@ import {
   prepareCheckerRemoval,
   resolveCheckerDownload,
 } from '../infrastructure/problem-checker-storage'
+import { invalidateProblemDataStatusProjection } from '../problem-data-status-projection.service'
 
 export class ProblemJudgeRouteError extends Error {
   constructor(
@@ -103,6 +104,7 @@ export async function uploadProblemChecker(input: {
       },
     })
     installation.commit()
+    await invalidateProblemDataStatusProjection(problem.id, undefined, 'CHECKER_UPDATED').catch(() => undefined)
     return file
   } catch (error) {
     installation.rollback()
@@ -124,6 +126,7 @@ export async function deleteProblemChecker(
   try {
     await prisma.problemChecker.delete({ where: { id: file.id } })
     removal.commit()
+    await invalidateProblemDataStatusProjection(problem.id, undefined, 'CHECKER_UPDATED').catch(() => undefined)
   } catch (error) {
     removal.rollback()
     throw error
@@ -291,6 +294,11 @@ export async function saveProblemJudgeConfig(input: {
     target: String(existingProblem.id),
     metadata: { problemType, timeLimit, memoryLimit, mode: requestedMode, mutation },
   })
+  // Configuration changes alter the readiness facts even when no slot exists
+  // yet (for example, clearing an unused configuration). Keep the searchable
+  // projection explicitly invalidated; the bounded refresher rebuilds it from
+  // the authoritative Problem/Slot rows.
+  await invalidateProblemDataStatusProjection(problem.id, undefined, 'JUDGE_CONFIG_UPDATED').catch(() => undefined)
   const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } }, select: { fencingToken: true } })
   return { ...withoutDifficultyEvidence(problem), mutation: { ...mutation, expectedFencingToken: stable?.fencingToken ?? null } }
 }

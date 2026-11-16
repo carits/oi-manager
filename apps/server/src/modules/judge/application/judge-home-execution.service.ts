@@ -14,10 +14,17 @@ export function judgeTaskAdmissionMode(): JudgeTaskAdmissionMode {
 }
 export function taskAdmissionEnforced() { return judgeTaskAdmissionMode() === 'enforce' }
 export function testdataInventoryReadyGate() { return process.env.TESTDATA_INVENTORY_READY_GATE === 'enforce' }
-export function judgeDataMode(): 'legacy_local' | 'replicated' {
+/**
+ * Keep the execution admission code in lock-step with the storage mode parser.
+ * `single_home_local` deliberately follows the local-data branch here: the
+ * fixed Judge is the source of truth and no replica row is required.  Rejecting
+ * this value in the execution module made an otherwise valid BOE deployment
+ * fail as soon as task admission was enabled.
+ */
+export function judgeDataMode(): 'legacy_local' | 'replicated' | 'single_home_local' {
   const value = process.env.JUDGE_DATA_MODE || 'legacy_local'
-  if (value !== 'legacy_local' && value !== 'replicated') throw new Error('JUDGE_DATA_MODE_INVALID')
-  return value
+  if (value !== 'legacy_local' && value !== 'replicated' && value !== 'single_home_local') throw new Error('JUDGE_DATA_MODE_INVALID')
+  return value as 'legacy_local' | 'replicated' | 'single_home_local'
 }
 
 export interface JudgeExecutionSession {

@@ -162,6 +162,14 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/contributions/me/tasks/:kind/:id` | 精确读取本人原任务及本人提交内容；题目不可访问时仍不泄露关联题目元数据 |
 | `GET` | `/api/platform/contributions/:id` | 平台管理员精确读取原贡献事件，用于核对未知审核或奖励请求；不重复写入 |
 | `GET` | `/api/problems/:id/local-judge-readiness` | 题目管理者只读核对当前正式配置、测试文件及安全更新状态；不代替发布权限或质量认定 |
+| `GET` | `/api/problems/:id/data-status` | 按当前使用场景读取题目本地评测状态；活动场景必须携带经过服务端核验的上下文 |
+| `POST` | `/api/problems/:id/data-imports` | 创建持久化测试数据导入操作，返回受控 operationId；上传尚未代表数据已启用 |
+| `PUT` | `/api/problems/:id/data-imports/:operationId/files/:fileKey` | 向指定导入批次上传文件；当前 `fileKey` 必须为 `batch`，服务端在写盘前复核操作所有者并按批次身份校验摘要和配对 |
+| `POST` | `/api/problems/:id/data-imports/:operationId/commit` | 确认导入并启用；服务端完成配对、评分、Writer 和最终状态检查 |
+| `GET` | `/api/problems/:id/data-operations/:operationId` | 查询原导入/重试操作的持久化状态，不创建新操作 |
+| `POST` | `/api/problems/:id/data-operations/:operationId/retry` | 按原操作身份重试允许恢复的导入，不修改原始计划 |
+| `POST` | `/api/problems/:id/data-exports` | 创建当前有效测试数据及评分配置的完整导出操作 |
+| `GET` | `/api/problems/:id/data-exports/:operationId/download` | 下载已通过清单、引用保护和摘要核验的导出包 |
 | `GET` | `/api/problems/:id/test-set-writers` | 管理者按 requestId 读取本人同题原更新，未找到时保持待确认，不触发写入 |
 | `GET` | `/api/problems/:id/test-set-promotion-jobs/:jobId` | 管理者精确读取同题更新任务，不受最近列表数量限制 |
 | `GET` | `/api/problems/:id/reference-submissions` | 按本题、权限和当前正式数据筛选参考提交，分页返回语言、结果和分数；不返回源码 |
@@ -565,7 +573,7 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/problems/:id/solution-pdf` | 见对应路由实现 |
 | `POST` | `/api/problems/:id/statement-pdf` | 见对应路由实现 |
 | `POST` | `/api/problems/:id/statements/pdf` | 见对应路由实现 |
-| `POST` | `/api/problems/:id/testdata` | 见对应路由实现 |
+| `POST` | `/api/problems/:id/testdata` | 迁移兼容入口：内部转入持久化导入操作并提交 Writer；新客户端应使用 `/data-imports` 三步流程 |
 | `POST` | `/api/problems/:id/testdata/auto` | 见对应路由实现 |
 | `POST` | `/api/problems/:id/testdata/stream` | 固定评测机数据模式下按文件名流式上传测试数据；需要题目管理权限和有效的流式数据配置 |
 | `POST` | `/api/problem-selection/resolve` | 按“平台 + 题号”批量精确解析可用 canonical Problem；不抓取、不创建外部题目 |
@@ -851,6 +859,17 @@ Hack 列表接口仅返回状态、前后 Verdict、失败阶段等摘要字段�
 | `POST` | `/api/problems/:id/contributor-grants/:grantId/revoke` | 按授权 revision 和原因撤销贡献授权 |
 | `GET` | `/api/problems/:id/judge-program-capabilities` | 读取当前用户本题程序操作能力 |
 | `GET` | `/api/problems/:id/judge-program-reviews` | 读取有权查看的程序版本审核记录 |
+
+## 运维上报配置
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/admin/ops-reporting-targets` | 仅超级管理员读取按环境与节点列出的期望地址、Token 配置状态和应用回执；不返回 Token |
+| `PUT` | `/api/admin/ops-reporting-targets/:environment/:nodeId` | 仅超级管理员按 revision CAS 更新上报地址 |
+| `POST` | `/api/admin/ops-reporting-targets/:environment/:nodeId/token` | 仅超级管理员轮换 Token；明文只在受控同步链路中短暂使用，不进入浏览器响应或审计 |
+| `GET` | `/api/internal/ops-reporting/desired` | 仅回环地址上的受控同步器读取目标期望配置；需要机器 Token |
+| `POST` | `/api/internal/ops-reporting/ack` | 受控同步器回报应用版本和结果 |
+| `POST` | `/api/internal/ops-reporting/bootstrap` | 受控同步器首次导入当前 Agent 地址和 Token；仅在目标尚未注册时创建 |
 | `POST` | `/api/problems/:id/judge-programs/:programId/versions/:versionId/review` | 提交已验证程序版本进行独立审核 |
 | `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/approve` | 独立审核者批准程序版本并记录意见 |
 | `POST` | `/api/problems/:id/judge-program-reviews/:reviewId/reject` | 独立审核者退回程序版本并记录意见 |

@@ -15,7 +15,8 @@ import { calculateAssignmentGrade, judgeMaxScoreFromSnapshot, mapJudgeScore } fr
 import { canManageAssignmentResource, isAssignmentVisibleToRecipient, requireAssignmentReadScope, requireAssignmentManagementScope } from './assignment.policy'
 import { CURRENT_JUDGE_RUN_SELECT, projectSubmissionJudgeResult } from '../judge/application/judge-read-projection'
 import { AssignmentError } from './assignment.error'
-import { getLocalJudgeReadiness } from '../problem/problem.judge-readiness.service'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../problem/problem-data-readiness.service'
+import type { JwtPayload } from '@oi-manager/shared'
 import {
   ASSIGNMENT_STATUSES,
   COMPLETION_POLICIES,
@@ -158,7 +159,25 @@ async function loadPersonalAssignmentProgress(userId: number, assignmentIds: num
 }
 
 async function globalAccount(userId: number) {
-  return prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
+  return prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true, username: true } })
+}
+
+async function assignmentDataStatus(userId: number, problemId: number, organizationId: number, assignmentId?: number) {
+  // Assignments are only an activity consumer.  The problem data service is
+  // the source of truth for readiness, slot selection and operation state;
+  // this adapter only reconstructs the authenticated actor and context that
+  // the assignment service already has.
+  const account = await globalAccount(userId)
+  if (!account || account.status !== 'active') return null
+  const context = assignmentId
+    ? { usage: 'assignment' as const, activityId: assignmentId }
+    : 'practice' as const
+  return getProblemDataStatus({
+    userId,
+    username: account.username,
+    accountRole: account.role as JwtPayload['accountRole'],
+    organizationId,
+  }, problemId, context)
 }
 
 async function actorMembership(userId: number, organizationId: number) {
@@ -312,8 +331,15 @@ async function createPracticeAssignment(userId: number, body: any) {
     }
     const stable = problem.TestSetSlots[0]
     if (!stable) throw new AssignmentError(422, 'ASSIGNMENT_TEST_DATA_UNAVAILABLE', `第 ${index + 1} 道题没有 Stable 测试数据`)
-    const readiness = await getLocalJudgeReadiness(problem.id, stable.fencingToken)
-    if (!readiness.ready) throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `第 ${index + 1} 道题暂不可用于发布`)
+    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, organizationId))
+    if (!dataGate.ok) {
+      throw new AssignmentError(
+        422,
+        'ASSIGNMENT_PROBLEM_NOT_READY',
+        `第 ${index + 1} 道题暂不可用于发布：${dataGate.message}`,
+        { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' },
+      )
+    }
     const judgeMaxScore = judgeMaxScoreFromSnapshot(stable.judgeConfig, stable.mode)
     const statements = problem.ProblemStatement.map(statement => ({ id: String(statement.id), format: statement.format, language: statement.language, content: statement.content, fileUrl: statement.fileUrl }))
     normalized.push({
@@ -547,10 +573,9 @@ async function prepareAssignmentProblems(userId: number, assignment: AssignmentS
   })
   const problemMap = new Map(problems.map(problem => [problem.id, problem]))
   for (const problem of problems) {
-    const readiness = await getLocalJudgeReadiness(problem.id)
-    if (!readiness.ready) {
-      const failed = readiness.checks.find(check => !check.passed)
-      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布${failed?.focus ? `（${failed.focus}）` : ''}`, { problemId: problem.id })
+    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, assignment.organizationId, assignment.id))
+    if (!dataGate.ok) {
+      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
     }
   }
   const account = await globalAccount(userId)
@@ -700,10 +725,9 @@ export async function replaceAssignmentProblems(userId: number, assignmentId: nu
   })
   const problemMap = new Map(problems.map(problem => [problem.id, problem]))
   for (const problem of problems) {
-    const readiness = await getLocalJudgeReadiness(problem.id)
-    if (!readiness.ready) {
-      const failed = readiness.checks.find(check => !check.passed)
-      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布${failed?.focus ? `（${failed.focus}）` : ''}`, { problemId: problem.id })
+    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.id, assignment.organizationId, assignment.id))
+    if (!dataGate.ok) {
+      throw new AssignmentError(422, 'ASSIGNMENT_PROBLEM_NOT_READY', `题目 ${problem.problemId} 暂不可用于发布：${dataGate.message}`, { problemId: problem.id, reasonCode: dataGate.reasonCodes[0] || 'UNKNOWN' })
     }
   }
   const account = await globalAccount(userId)
@@ -856,10 +880,9 @@ export function validateAssignmentForPublish(assignment: AssignmentShape): Valid
 async function validateAssignmentReadiness(assignment: AssignmentShape): Promise<ValidationIssue[]> {
   const issues: ValidationIssue[] = []
   for (const [index, item] of assignment.Problems.entries()) {
-    const readiness = await getLocalJudgeReadiness(item.problemId, item.stableFencingToken ?? undefined)
-    if (!readiness.ready) {
-      const failed = readiness.checks.find(check => !check.passed)
-      issues.push({ path: `problems.${index}`, code: 'ASSIGNMENT_PROBLEM_NOT_READY', message: `第 ${index + 1} 道题暂不可用于发布${failed?.focus ? `（${failed.focus}）` : ''}`, problemId: item.problemId, problemIndex: index })
+    const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(assignment.CreatorMembership.userId, item.problemId, assignment.organizationId, assignment.id))
+    if (!dataGate.ok) {
+      issues.push({ path: `problems.${index}`, code: 'ASSIGNMENT_PROBLEM_NOT_READY', message: `第 ${index + 1} 道题暂不可用于发布：${dataGate.message}`, problemId: item.problemId, problemIndex: index })
       continue
     }
     const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: item.problemId, slot: 'STABLE' } }, select: { fencingToken: true, graphHash: true, datasetManifestHash: true } })
@@ -902,6 +925,19 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
   const assignmentProblemId = Number(body?.assignmentProblemId)
   const problem = assignment.Problems.find(item => item.id === assignmentProblemId)
   if (!problem) throw new AssignmentError(404, 'ASSIGNMENT_PROBLEM_NOT_FOUND', '作业题目不存在')
+  // Submission creation is the final authorization boundary.  Do not rely on
+  // the assignment page's cached readiness: the same activity-aware status
+  // service used by publish/selection must approve the concrete problem right
+  // before a Judge run is created.
+  const dataGate = evaluateProblemDataSubmission(await assignmentDataStatus(userId, problem.problemId, assignment.organizationId, assignment.id))
+  if (!dataGate.ok) {
+    throw new AssignmentError(
+      dataGate.transient ? 503 : 422,
+      'ASSIGNMENT_PROBLEM_NOT_READY',
+      `题目 ${problem.Problem.problemId} 暂不可评测：${dataGate.message}`,
+      { problemId: problem.problemId, reasonCodes: dataGate.reasonCodes },
+    )
+  }
   const now = new Date()
   if (assignment.status === 'CANCELLED' || now < assignment.openAt) throw new AssignmentError(409, 'ASSIGNMENT_NOT_OPEN', '作业尚未开放')
   const submissionPhase = assignment.deadlineAt && now > assignment.deadlineAt ? 'LATE' : 'ORIGINAL'

@@ -48,9 +48,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   const slot = useRef<'STABLE' | 'EVOLVING'>('STABLE')
   const initialized = useRef(false)
   const [revision, setRevision] = useState(0)
-  const [viewSlot, setViewSlot] = useState<'STABLE' | 'EVOLVING'>('STABLE')
-  const [availableSlots, setAvailableSlots] = useState<Array<'STABLE' | 'EVOLVING'>>([])
-  const [pendingView, setPendingView] = useState<'STABLE' | 'EVOLVING' | null>(null)
   const [reload, setReload] = useState(0)
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -77,14 +74,16 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     if (!problemId) return
     listProblemTestSetSlots(problemId).then(state => {
       if (!live) return
-      setAvailableSlots(state.slots.map(item => item.slot))
-      const target = state.slots.find(item => item.slot === viewSlot)
+      // The ordinary import flow always targets the formal dataset.  The
+      // optional training-enhancement slot is maintained in the advanced
+      // graph workspace and must not silently become a second import target.
+      const target = state.slots.find(item => item.slot === 'STABLE')
       if (target) { if (!initialized.current) { slot.current = target.slot; baseFence.current = target.fencingToken }; setReady(target.mode === 'acm') } else setReady(false)
       setRevision(value => value + 1)
       setLoadError(false)
     }).catch(() => { if (live) { setLoadError(true); setReady(false) } })
     return () => { live = false }
-  }, [problemId, configurationRevision, viewSlot, reload])
+  }, [problemId, configurationRevision, reload])
   useEffect(() => {
     if (!ready || !filesLoaded || initialized.current) return
     const initial = evaluationPairs.filter(pair => byName.get(pair.input)?.usedIn?.includes(slot.current) && byName.get(pair.output)?.usedIn?.includes(slot.current)).map(pairKey)
@@ -140,10 +139,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     } catch { toast.error('暂时无法核对原更新任务') }
   }
 
-  const changeView = (value: 'STABLE' | 'EVOLVING') => {
-    if (value === viewSlot) return
-    initialized.current = false; setSelected([]); baseline.current = '[]'; setReady(false); setOperation(null); setViewSlot(value)
-  }
   const reloadData = async () => {
     setReady(false)
     try { await onRefresh?.(); initialized.current = false; setReload(value => value + 1) }
@@ -151,7 +146,10 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   }
 
   return <section aria-label="测试点与文件">
-    {availableSlots.length > 1 && <div role="tablist" aria-label="数据用途">{availableSlots.map(value => <Button key={value} role="tab" variant={viewSlot === value ? 'primary' : 'ghost'} aria-selected={viewSlot === value} disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => dirty ? setPendingView(value) : changeView(value)}>{value === 'STABLE' ? '正式数据' : '待采用数据'}</Button>)}</div>}
+    {/* The ordinary flow always targets the current formal dataset.  The
+        training enhancement slot remains available to the training-specific
+        maintenance UI, but is intentionally not exposed as a storage choice
+        here. */}
     <div className={styles.u51}>
       <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
       <div className={styles.u53}>
@@ -159,7 +157,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked || !problemId} title={!problemId ? '请先保存题目，再上传样例数据' : undefined}>{uploading ? '上传中…' : !problemId ? '保存后上传样例' : '上传样例数据'}<Input ref={sampleFileInputRef} type="file" multiple onChange={onSampleUpload} accept=".in,.out,.ans,.txt,.zip" className={styles.u49} disabled={uploading || uploadBlocked || !problemId} /></label>
         {problemId && <Button variant="outline" disabled={applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button>}
-        {problemId && <Button variant="primary" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>应用所选测试点</Button>}
       </div>
     </div>
     {loadError && <p role="alert">无法读取当前数据使用情况，不允许应用。<Button variant="outline" onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button></p>}
@@ -176,8 +173,12 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           })}
         </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
-      <div className={styles.evaluationPanel} aria-label="评测数据">
-        <div className={styles.samplePanelHeader}><div><strong>评测数据</strong><span>勾选后应用到当前评测版本</span></div><span>{evaluationPairs.length} 对</span></div>
+      <details className={styles.evaluationPanel}>
+        <summary className={styles.samplePanelHeader}><div><strong>高级数据安排</strong><span>普通导入已自动启用；仅在需要调整已有正式测试点时使用</span></div><span>{evaluationPairs.length} 对</span></summary>
+        <div className={styles.samplePanelHeader}>
+          <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
+          {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
+        </div>
         <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
       {evaluationPairs.map(pair => {
         const input = byName.get(pair.input)
@@ -187,12 +188,11 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         const key = pairKey(pair)
         return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
       })}
-    </TableBody></TableRoot></div>
+    </TableBody></TableRoot></details>
     {!evaluationPairs.length && <p className={styles.u45}>暂无完整评测数据</p>}
     </div>
     <details><summary>原始文件（{problemId ? testdataFiles.length : stagedFiles.length}）</summary><div className={styles.u58}><TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>文件名</TableHeaderCell><TableHeaderCell>大小</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>{problemId ? testdataFiles.map(file => <TableRow key={file.id}><TableCell>{file.filename}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`下载 ${file.filename}`} disabled={downloadingFile === file.id} onClick={() => onDownload(file)}><Download size={16} /></Button><Button variant="text" iconOnly aria-label={`删除 ${file.filename}`} title={file.usedIn?.length || file.isProtected ? '当前使用或受保护的文件不能删除' : '删除文件'} disabled={deletingFile === file.id || Boolean(file.usedIn?.length || file.isProtected)} onClick={() => onDelete(file.id, file.filename)}><Trash2 size={16} /></Button></TableCell></TableRow>) : stagedFiles.map(file => <TableRow key={file.name}><TableCell>{file.name}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`删除 ${file.name}`} onClick={() => onDelete('', file.name)}><Trash2 size={16} /></Button></TableCell></TableRow>)}</TableBody></TableRoot></div></details>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
-    <ConfirmDialog isOpen={pendingView !== null} onClose={() => setPendingView(null)} onConfirm={() => { if (pendingView) changeView(pendingView); setPendingView(null) }} title="放弃当前测试点选择？" message="切换用途会放弃尚未应用的选择，读取目标数据的当前安排。" confirmText="切换用途" danger />
     <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 个测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
   </section>
 }

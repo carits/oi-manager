@@ -54,6 +54,8 @@ JudgeDatasetManifest 包含 schemaVersion:1、problemId、slot、graphHash、jud
 
 sync_status 的 status 为 syncing/verifying/ready/failed/corrupted；inventory 另允许 missing/stale。plan 的外层 problemId/slot 必须与 manifest 一致；READY 身份为 problemId+slot+manifestHash，不能只按 hash 判断。库存为完整快照，仅能更新当前认证节点，重连前的 READY 不可直接视为本会话可信状态。progress 数值必须为非负安全整数且不超清单统计；safeMessage 只允许脱敏固定文案。控制 activate/stale 只保护或释放本地缓存，不更新业务槽、fence 或租约。
 
+固定 Home 的非完整 `home_inventory` 消息必须带 `chunk`。`chunk.sha256` 覆盖该消息中全部 `files` 的规范串（按 `filename` 排序，逐行编码 `filename:sha256:size:role\\n`），与完整清单使用同一组文件身份字段；分片序号和数量是传输元数据，不进入摘要。服务端在持久化前重新计算并拒绝摘要不匹配、重复占用或跨会话的分片；合并后仍须重新校验完整清单摘要、文件/对象数量、总字节数和当前连接、进程启动及数据卷身份。
+
 JudgeRequest、HackJudgeRequest、CandidateEvaluationRequest、QualityEvaluationVerificationRequest 共享 JudgeDatasetTaskReference，增加可选 datasetManifestHash 和 datasetSlot。v1 legacy_local 保留 testdataPath；v2 远程数据模式必须同时给出 problemId/slot/hash，仅从已校验 READY 本地副本解析路径，忽略 Server 的 testdataPath，执行阶段禁止同步/下载。缺失或损坏时返回 retryable 基础设施错误并发送 replica_report。Data Generation 和 Program Verification 无数据依赖时不要求 Manifest。此包提供契约，认证、READY 调度、输入映射和禁止 inline sync 由两端实现。
 
 ## 配置程序资产

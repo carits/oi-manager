@@ -7,7 +7,9 @@ import {
   type DatasetSyncStatusMessage, type HackJudgeRequest, type JudgeRequest,
   type QualityEvaluationVerificationRequest, type WSMessage, type HomeInventoryMessage,
   type HomeInventoryRequestMessage, parseHomeInventoryPayload, parseHomeInventoryRequest,
+  homeInventoryChunkCanonical,
 } from './index'
+import crypto from 'node:crypto'
 
 describe('数据任务与副本控制消息契约', () => {
   it('四类 v1 任务可保留 testdataPath，不要求 Manifest 字段', () => {
@@ -61,6 +63,21 @@ describe('数据任务与副本控制消息契约', () => {
     expect(() => parseHomeInventoryPayload({ ...raw, fileCount: 1 })).toThrow('HOME_INVENTORY_SUMMARY_INVALID')
     expect(() => parseHomeInventoryPayload({ ...raw, files: [{ ...raw.files[0], filename: '../escape' }, raw.files[1]] })).toThrow('HOME_INVENTORY_FILENAME_INVALID')
     expect(() => parseHomeInventoryRequest({ problemId: '0', homeEpoch: '7', requestId: 'req-1' })).toThrow('HOME_INVENTORY_PROBLEM_ID_INVALID')
+  })
+
+  it('分片摘要覆盖分片文件身份且与顺序无关', () => {
+    const files = [
+      { filename: '1.out', size: 2, sha256: 'b'.repeat(64), role: 'output' as const },
+      { filename: '1.in', size: 1, sha256: 'a'.repeat(64), role: 'input' as const },
+    ]
+    const digest = crypto.createHash('sha256').update(homeInventoryChunkCanonical(files)).digest('hex')
+    const raw = {
+      snapshotId: 'snap-chunk', problemId: '123', judgeId: 'judge-1', homeEpoch: '7', connectionId: 'conn-1',
+      processBootId: 'boot-1', dataVolumeId: 'volume-1', inventoryEpoch: '42', sequence: '42', complete: false,
+      inventoryManifestHash: 'd'.repeat(64), fileCount: 2, objectCount: 2, totalBytes: 3, generatedAt: 1,
+      files, chunk: { index: 0, count: 1, sha256: digest },
+    }
+    expect(parseHomeInventoryPayload(raw).chunk?.sha256).toBe(digest)
   })
 })
 

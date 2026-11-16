@@ -78,6 +78,19 @@ React 路由和应用外壳错误边界调用现有 `/api/telemetry/client-error
 
 安装时先以 `ecs-user` 创建快照目录，再安装 `deploy/systemd/oi-manager-ops-runtime-snapshot.{service,timer}` 并启用 Timer；采集器配置变更前保留原文件，设置 `snapshotRoot` 后重启 `oi-manager-agent.service`。每次切换发布根目录时同步更新导出 Service 的脚本路径。验收必须检查快照 `source=runtime`、采集器没有拒收日志，并从运维平台读回该节点的 runtime 来源；仅 HTTP 202 或本地日志不能证明平台已收到。平台侧告警规则与通知渠道由运维平台配置，本导出器不直接发送告警。
 
+### 运维 Agent 上报地址配置
+
+超级管理员在 OI-manager 的“运维上报”页面配置目标，不直接编辑数据库或 `/etc/oi-manager-agent/agent.json`。配置按环境和节点 ID
+保存，地址修改与 Token 轮换分别提交并使用 revision 防止旧页面覆盖新配置。Token 使用独立密钥加密保存，页面只显示“已配置”。
+
+主机安装 `scripts/install-ops-agent-sync.sh`（参数为 `/etc/oi-manager/ops-reporting-sync.env`），并准备权限 600 的同步器 Token 文件。同步器由
+`oi-manager-ops-agent-sync.timer` 每 15 秒运行，从回环内部接口拉取期望版本，原子更新 Agent 地址和 `secretRef` 指向的 Token 文件，
+重启 Agent 后回报应用结果。首次安装会导入现有 Agent 配置；如果现有 Token 文件不可读，页面会保持未注册，禁止伪造已应用状态。
+
+同步器配置示例见 `deploy/observability/ops-reporting-sync.env.example`。生产环境必须配置 `OPS_REPORTING_ENCRYPTION_KEY`、
+`OPS_REPORTING_SYNC_TOKEN`，并确保同步器环境文件和 Token 文件权限为 600。远端地址必须使用 HTTPS，本机隧道只允许回环 HTTP。
+发布脚本会在同步器已安装时自动更新其脚本路径；部署验收需同时检查同步器、Agent、`/api/readiness`，并从运维平台回读实际 runtime 来源。
+
 ## 服务拓扑
 
 ```text
@@ -161,7 +174,7 @@ Godel 对失败候选的结构核对还确认模板多出已退役 CHECK、4 个
 全新空库使用仓库官方 baseline 初始化：先确认 DATABASE_URL 指向获准的独立空库，运行 `pnpm db:bootstrap:check`，审核目标与 baseline 后才运行 `pnpm db:bootstrap`。该受控脚本读取 `apps/server/prisma/baselines/current.json`，校验快照和历史校验和、拒绝非空库，加载 baseline 并执行 baseline 之后的 migration。安装路径验收使用 `pnpm db:install-paths:verify`；不得用 `db push`、随意 resolve 或删历史迁移制造通过。
 
 存量生产库保留数据，备份与校验后按标准 `prisma migrate deploy` 执行新增迁移，绝不运行空库 bootstrap。本轮 replica Schema 仍是工作树成果，未在正式库应用；隔离库门禁、正式备份恢复库升级与真实发布分别报告，由部署负责人授权和执行。
-固定评测机 `single_home_local` 模式下，部署不执行全库测试数据写入或修复，也不扫描主服务本地测试数据目录。部署只运行只读 `pnpm --filter server testdata:check --strict`；已知物理缺失题目保持 `PENDING/ERROR`，只阻断受影响题目的评测准入。需要迁移时必须独立执行 `testdata:reconcile --plan`，审核计划并备份后，再明确使用 `--apply --problem-id <id> --backup-confirmed`，逐题事务、可重跑且保留审计记录。
+固定评测机 `single_home_local` 模式下，部署不执行全库测试数据写入或修复，也不扫描主服务本地测试数据目录。部署只运行只读 `pnpm --filter server testdata:check --strict`；该检查同时核对数据库文件/对象、测试点摘要以及当前固定 Judge 的 VERIFIED 库存清单，发现库存与数据库缺行、额外行或 SHA/大小不一致时阻断受影响题目的评测准入。已知物理缺失题目保持 `PENDING/ERROR`，只阻断受影响题目。需要迁移时必须独立执行 `testdata:reconcile --plan`，审核计划并备份后，再明确使用 `--apply --problem-id <id> --backup-confirmed`，逐题事务、可重跑且保留审计记录。
 
 固定 Home 的 `READY` 只由认证 Judge 的 `home_inventory` 完整快照产生。快照必须绑定当前连接、进程启动标识、数据卷、Home epoch，并逐文件核对大小、SHA-256、对象和测试点引用；上传接口返回单文件摘要只能进入 `VERIFYING`。断线、重启、卷变化或库存不完整时自动转为 `STALE/PENDING`。普通软件发布与数据迁移分离，代码回滚不回滚数据库数据。
 

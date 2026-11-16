@@ -8,13 +8,13 @@ import {
   runIdempotent,
 } from '../../../lib/idempotency'
 import { findUsableProblemByExternalId } from '../../problem/problem.access'
-import { ensureInitialTestSetSlots } from '../../problem/problem.testset-slot.service'
-import { getLocalJudgeReadiness } from '../../problem/problem.judge-readiness.service'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../../problem/problem-data-readiness.service'
 import {
   createQueuedSubmissionWithRun,
   rejudgeSubmissionWithRun,
 } from '../../judge/application/judge-run.service'
 import { normalizeSubmissionIo, requireStandardSubmissionIo, SubmissionIoError } from '../../judge/domain/submission-io'
+import { assertJudgeLanguage } from '../../judge/application/judge-language.service'
 
 export interface SubmissionCommandContext {
   userId: number
@@ -64,27 +64,28 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
     throw error
   })
   if (!problem) throw new SubmissionCommandError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-  // With fixed-home Judge data, the main server intentionally has no
-  // TestdataFile bytes. The readiness check below validates the Judge home.
-  const testdataCount = process.env.JUDGE_DATA_MODE === 'single_home_local'
-    ? 1
-    : await prisma.testdataFile.count({ where: { problemId: problem.id } })
-  const legacyConfigMissing = process.env.JUDGE_DATA_MODE !== 'single_home_local' && !problem.judgeConfig?.trim()
-  if (legacyConfigMissing || testdataCount === 0) {
-    throw new SubmissionCommandError(409, 'LOCAL_JUDGE_NOT_CONFIGURED', '该题尚未配置完整的本地评测配置和测试数据，请联系题目管理员')
+  // Submission is a read/authorize operation.  It must never create or
+  // materialize a test-set slot as a side effect of a student's click.  Slot
+  // creation belongs to the explicit problem-data import/configuration flow;
+  // the shared status gate is the only source of truth here.
+  const stable = await prisma.problemTestSetSlot.findUnique({
+    where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } },
+  })
+  const dataGate = evaluateProblemDataSubmission(await getProblemDataStatus(context.authUser, problem.id, 'practice'))
+  if (!dataGate.ok) {
+    throw new SubmissionCommandError(
+      dataGate.transient ? 409 : 422,
+      dataGate.transient ? 'TEST_SET_UPDATE_PENDING' : 'LOCAL_JUDGE_NOT_CONFIGURED',
+      dataGate.transient ? '评测数据正在安全更新，请稍后再提交' : dataGate.message,
+    )
   }
-
-  let stable
-  try {
-    await ensureInitialTestSetSlots(problem.id, String(context.userId))
-    stable = await prisma.problemTestSetSlot.findUniqueOrThrow({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
-  } catch (error: any) {
-    throw new SubmissionCommandError(409, 'TEST_SET_STABLE_REQUIRED', error.message)
-  }
+  if (!stable) throw new SubmissionCommandError(409, 'TEST_SET_STABLE_REQUIRED', '题目尚无可用的 Stable 测试数据')
+  const languageGate = await assertJudgeLanguage(problem.id, problem.allowedLanguages, language, 'STABLE')
+  if (!languageGate.ok) throw new SubmissionCommandError(422, languageGate.code, languageGate.message)
 
   let submissionIo
   try {
-    const config = yaml.load(stable?.judgeConfig || problem.judgeConfig || '{}') as any
+    const config = yaml.load(stable.judgeConfig || problem.judgeConfig || '{}') as any
     submissionIo = normalizeSubmissionIo({
       inputFilename: input.inputFilename,
       outputFilename: input.outputFilename,
@@ -106,8 +107,6 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
       fingerprint,
       async () => {
         requireStandardSubmissionIo(submissionIo)
-        const readiness = await getLocalJudgeReadiness(problem.id, stable.fencingToken)
-        if (!readiness.ready) throw new SubmissionCommandError(409, readiness.pending ? 'TEST_SET_UPDATE_PENDING' : 'LOCAL_JUDGE_NOT_CONFIGURED', readiness.pending ? '评测数据正在安全更新，请稍后再提交' : '当前配置或正式测试文件尚未准备完整，请联系题目管理员')
         return createQueuedSubmissionWithRun({
         userId: context.userId,
         workspaceScope: context.workspaceScope,
@@ -122,9 +121,9 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
         submitScope: 'problem',
         isGlobalVisible: true,
         testSetSlot: 'STABLE',
-        testSetFencingToken: stable?.fencingToken || null,
-        testSetGraphHash: stable?.graphHash || null,
-        judgeConfigHash: stable?.judgeConfigHash || null,
+        testSetFencingToken: stable.fencingToken,
+        testSetGraphHash: stable.graphHash,
+        judgeConfigHash: stable.judgeConfigHash,
         ...submissionIo,
         }, { requestedBy: String(context.userId) })
       },

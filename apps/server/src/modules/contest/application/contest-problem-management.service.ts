@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid'
 import type { SubmissionIo } from '../../judge/domain/submission-io'
 import { prisma } from '../../../prisma'
 import { findAccessibleProblem } from '../../problem/problem.access'
+import { evaluateProblemDataSubmission, getProblemDataStatus } from '../../problem/problem-data-readiness.service'
 import { buildContestProblemData } from '../contest.helpers'
 import {
   createContestProblemTx,
@@ -27,7 +28,7 @@ export async function addManagedContestProblem(params: {
   const accessible = await findAccessibleProblem(user, problemId, 'use')
   let problem = accessible ? await prisma.problem.findUnique({
     where: { id: accessible.id },
-    include: { TestSetSlots: { where: { slot: 'STABLE' } }, ProblemStatement: { where: { isVisible: true } } },
+    include: { ProblemStatement: { where: { isVisible: true } } },
   }) : null
   if (!problem) throw new ContestProblemManagementError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
 
@@ -36,8 +37,13 @@ export async function addManagedContestProblem(params: {
   if (problem.libraryScope === 'organization' && schoolId !== problem.organizationId) {
     throw new ContestProblemManagementError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
-  if (!problem.TestSetSlots.length) {
-    throw new ContestProblemManagementError(409, 'TEST_SET_STABLE_REQUIRED', '题目没有可用的 Stable 测试数据')
+  const dataGate = evaluateProblemDataSubmission(await getProblemDataStatus(params.user, problem.id, 'practice'))
+  if (!dataGate.ok) {
+    throw new ContestProblemManagementError(
+      409,
+      'CONTEST_PROBLEM_NOT_READY',
+      dataGate.message || '题目没有可用于比赛的正式评测数据',
+    )
   }
 
   try {

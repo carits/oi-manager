@@ -34,7 +34,7 @@ import styles from './Assignment.module.css'
 import { assignmentProblemTitle, type Assignment, type AssignmentProblem, assignmentStatusMeta, assignmentRosterUserIds, assignmentSubmissionAccess, formatAssignmentTime } from '../model/types'
 import { useNavigationGuard } from '@/components/navigation/UnsavedChangesProvider'
 import { StudentPicker } from '@/features/organization-account'
-import { replaceAssignmentProblems, replaceAssignmentRoster, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
+import { cancelAssignment, replaceAssignmentProblems, replaceAssignmentRoster, updateAssignmentDraft, validateAssignmentDraft } from '@/features/assignment/api/assignmentApi'
 import { AssignmentProblemCatalog } from './AssignmentProblemCatalog'
 import { ActiveAssignmentProblemEditor } from './ActiveAssignmentProblemEditor'
 import { AssignmentProblemWorkspace } from './AssignmentProblemWorkspace'
@@ -455,7 +455,7 @@ export function AssignmentWorkspace() {
   const cancel = async () => {
     if (!assignment) return
     setCancelling(true)
-    const result = await apiClient.post<Assignment>(`/api/assignments/${assignment.id}/cancel`, { expectedRevision: assignment.statusRevision })
+    const result = await cancelAssignment<Assignment>(String(assignment.id), assignment.statusRevision)
     setCancelling(false)
     setConfirmCancel(false)
     if (!result.success || !result.data) return toast.error('取消作业失败，请重试')

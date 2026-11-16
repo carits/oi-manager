@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/Button'
 import { Empty } from '@/components/ui/Empty'
 import { ProblemListEditor, ProblemReferenceLink, ProblemReferenceSelector, type SelectedCanonicalProblem, type SelectedProblemReference } from '@/features/problem-selection'
 import { getProblemReadiness } from '@/features/problem-selection/api/problemSelectionApi'
-import { createProblemListAssignment, preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
+import { createProblemListAssignment, getProblemListDetail, getProblemListEntryProblem, preflightProblemListAssignment } from '@/features/problem-selection/api/problemListApi'
 import type { ProblemReadinessSummary } from '@/features/problem-selection'
 
 const avatarStyle = (avatar?: string | null): React.CSSProperties => ({
@@ -218,7 +218,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
   const fetchDetail = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await apiClient.get<ProblemListWire>(`/api/problem-lists/${listId}`)
+      const res = await getProblemListDetail<ProblemListWire>(listId)
       if (res.success && res.data) {
         const data = res.data
         const sections = data.Sections || data.sections || data.ProblemListSection || []
@@ -457,7 +457,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
     setContextError(null)
     setContextLoading(true)
     try {
-      const response = await apiClient.get<ContextProblem>(`/api/problem-lists/${listId}/entries/${entryId}/problem`)
+      const response = await getProblemListEntryProblem<ContextProblem>(listId, entryId)
       if (response.success && response.data) setContextProblem(response.data)
       else { console.error('Problem context response:', response); setContextError('题面暂时不可用') }
     } catch (error: unknown) {

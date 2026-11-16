@@ -25,7 +25,7 @@ import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judge
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
 import { getProblemAiUsage } from '../api/problemDetailApi'
-import { uploadProblemTestdata } from '../api/problemFilesApi'
+import { importProblemTestdata } from '../api/problemFilesApi'
 import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decideJudgeProgramReview, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgeProgramReviews, listJudgePrograms, preflightJudgeProgramVersion, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
 import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, repairAiValidator, saveAiValidator, saveAiValidatorSpec } from '../api/problemAiValidatorApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
@@ -609,7 +609,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         setGenerationMessage(original.adoption ? '原更新仍在排队，尚未生效；不会重复采用' : '已找到原任务，但采用结果仍待确认；不会重复采用')
       } else {
         setUnknownJobId('')
-        setGenerationMessage(kind === 'generation' ? '已找回原生成任务，参数仍保留' : original.adoption?.status === 'SUCCEEDED' ? '所选数据已进入待采用数据，正式数据未自动更新' : '原数据更新未生效，选择仍保留')
+        setGenerationMessage(kind === 'generation' ? '已找回原生成任务，参数仍保留' : original.adoption?.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据，正式数据未自动更新' : '原数据更新未生效，选择仍保留')
       }
     } catch { setGenerationMessage('原任务尚未读取成功，不会重新创建、重复采用或重复扣除额度') }
     finally { generationLock.current = false; setSaving(false) }
@@ -619,11 +619,9 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     if (!importFiles.length) return
     setSaving(true)
     try {
-      const result = await uploadProblemTestdata(problemId, importFiles, false)
-      if (!result.success) { toast.error('测试数据上传失败'); return }
-      const responseFiles = Array.isArray((result as any).data?.files) ? (result as any).data.files as Array<{ status?: string }> : []
-      const duplicateCount = responseFiles.filter(file => file.status === 'duplicate').length
-      toast.success(`已处理 ${importFiles.length} 个文件${duplicateCount ? `，跳过 ${duplicateCount} 个重复文件` : ''}；新文件按数字顺序生成唯一文件名`)
+      const result = await importProblemTestdata(problemId, importFiles, 'official')
+      if (!result.ok) { toast.error(result.error.userMessage || '数据导入未完成，原正式数据未改变'); return }
+      toast.success(result.data.outcome === 'pending' ? '数据已上传，正在检查并启用' : result.data.message)
       setImportFiles([])
     } finally { setSaving(false) }
   }
@@ -699,7 +697,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         else setGenerationMessage(result.error.userMessage || '数据未采用，选择仍保留')
         return
       }
-      setGenerationMessage(result.data.status === 'SUCCEEDED' ? '所选数据已进入待采用评测数据；正式数据仍需独立检查与更新' : ['FAILED', 'CANCELLED'].includes(result.data.status) ? '更新未生效，选择已保留' : '待采用数据更新已排队，尚未生效')
+      setGenerationMessage(result.data.status === 'SUCCEEDED' ? '所选数据已进入训练增强数据；正式数据仍需独立检查与更新' : ['FAILED', 'CANCELLED'].includes(result.data.status) ? '更新未生效，选择已保留' : '训练增强数据更新已排队，尚未生效')
       if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(result.data.status)) setUnknownJobId(attempt.jobId)
       setPollRevision(value => value + 1)
     } catch { setUnknownJobId(attempt.jobId); setGenerationMessage('采用结果待确认，请查询原生成任务，不要重复采用') }

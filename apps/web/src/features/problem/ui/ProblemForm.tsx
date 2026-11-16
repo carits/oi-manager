@@ -28,7 +28,7 @@ import { createProblem, getProblemEditorDetail, updateProblem } from '../api/pro
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
   deleteProblemAttachment, downloadOjProblemAttachment, fetchOjProblem,
-  listProblemAttachments, uploadProblemAttachment, uploadProblemStatementPdf, uploadProblemTestdata,
+  listProblemAttachments, uploadProblemAttachment, uploadProblemStatementPdf,
 } from '../api/problemFilesApi'
 
 type OjBinding = ProblemOjBinding
