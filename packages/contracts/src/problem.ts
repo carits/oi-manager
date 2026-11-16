@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DateTimeWireSchema, PaginationQuerySchema, defineApiEndpoint } from "./http";
+import { DateTimeWireSchema, PaginationQuerySchema, defineApiEndpoint, paginatedDataSchema } from "./http";
 import { ProblemDifficultyCodeSchema } from "./problem-difficulty";
 
 export const ProblemContentVersionSchema = z.object({
@@ -108,6 +108,22 @@ export const PlatformProblemQualificationSchema = z.object({
   createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
 });
 export const PlatformProblemQualificationInputSchema = z.object({ expectedRevision: z.number().int().nonnegative().optional() });
+export const PlatformProblemAdmissionStatusSchema = z.enum(['NOT_APPLIED', 'SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING', 'APPROVED', 'REJECTED', 'WITHDRAWN']);
+export const PlatformProblemAdmissionSchema = z.object({
+  id: z.string(), sourceProblemId: z.number().int().positive(), applicantUserId: z.number().int().positive(), organizationId: z.number().int().positive().nullable(),
+  status: PlatformProblemAdmissionStatusSchema, revision: z.number().int().positive(), requestReason: z.string().nullable(), evidence: z.unknown().nullable(), snapshot: z.unknown().nullable(),
+  reviewNote: z.string().nullable(), reviewedById: z.number().int().positive().nullable(), reviewedAt: DateTimeWireSchema.nullable(), approvedProblemId: z.number().int().positive().nullable(),
+  createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
+  sourceProblem: z.object({ id: z.number().int().positive(), platform: z.string(), problemId: z.string(), title: z.string(), status: z.string(), updatedAt: DateTimeWireSchema }).optional(),
+  copiedProblemId: z.number().int().positive().nullable().optional(), skippedFiles: z.array(z.string()).optional(), testdataOperationId: z.string().nullable().optional(),
+});
+export const PlatformProblemAdmissionCreateInputSchema = z.object({ sourceProblemId: z.number().int().positive(), requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
+export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive().optional() });
+export const PlatformProblemAdmissionReviewInputSchema = z.object({ decision: z.enum(['advance', 'request_changes', 'reject']), note: z.string().trim().max(2000).optional(), expectedRevision: z.number().int().positive().optional() });
+export const PlatformProblemAdmissionListQuerySchema = PaginationQuerySchema.extend({
+  status: PlatformProblemAdmissionStatusSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+});
 export const ProblemSchoolCopyResultSchema = z.object({
   problem: z.object({ id: z.number().int().positive() }).passthrough(),
   skippedFiles: z.array(z.string()),
@@ -1387,6 +1403,7 @@ export const ProblemJudgeModeTransitionInputSchema = z.object({
 });
 
 export const ProblemContracts = {
+  listPlatformAdmissions: defineApiEndpoint({ key: 'problem.platform-admission.list', method: 'GET', scope: 'platform', query: PlatformProblemAdmissionListQuerySchema, data: paginatedDataSchema(PlatformProblemAdmissionSchema) }),
   listAdmin: defineApiEndpoint({
     key: "problem.admin-list.get",
     method: "GET",
@@ -1455,6 +1472,12 @@ export const ProblemContracts = {
     key: "problem.platform-qualification.verify", method: "POST", scope: "platform",
     body: PlatformProblemQualificationInputSchema, data: PlatformProblemQualificationSchema,
   }),
+  createPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.create', method: 'POST', scope: 'context', body: PlatformProblemAdmissionCreateInputSchema, data: PlatformProblemAdmissionSchema }),
+  getPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.get', method: 'GET', scope: 'context', data: PlatformProblemAdmissionSchema }),
+  submitPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.submit', method: 'POST', scope: 'context', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
+  reviewPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.review', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionReviewInputSchema, data: PlatformProblemAdmissionSchema }),
+  qualifyPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.qualify', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
+  approvePlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.approve', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
   archive: defineApiEndpoint({
     key: "problem.archive",
     method: "DELETE",

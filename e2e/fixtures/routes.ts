@@ -92,6 +92,7 @@ export const routePatterns = [
   '/platform-admin/oj-accounts',
   '/platform-admin/platform-bindings',
   '/platform-admin/problems',
+  '/platform-admin/platform-admissions',
   '/platform-admin/problem-tags',
   '/admin/problem-tags',
   '/platform-admin/problems/[id]',

@@ -13,10 +13,10 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 236 |
+| Prisma 模型 | 237 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
-| Module route adapters | 63 |
+| Module route adapters | 64 |
 | systemd 单元 | 9 |
 | Referenced environment keys | 590 |
 
@@ -74,6 +74,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/platform-binding/platform-binding.routes.ts`
 - `apps/server/src/modules/problem-selection/problem-selection.routes.ts`
 - `apps/server/src/modules/problem/contextual-learning-tags.routes.ts`
+- `apps/server/src/modules/problem/platform-problem-admission.routes.ts`
 - `apps/server/src/modules/problem/problem-contributor.routes.ts`
 - `apps/server/src/modules/problem/problem-difficulty.routes.ts`
 - `apps/server/src/modules/problem/problem-tags-admin.routes.ts`
@@ -228,6 +229,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `PasswordResetLog`
 - `PersonalProfile`
 - `PlatformAuditLog`
+- `PlatformProblemAdmission`
 - `PlatformProblemQualification`
 - `PrincipalTransferLog`
 - `Problem`

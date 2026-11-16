@@ -54,6 +54,94 @@ async function cloneManagedFile(
   return result
 }
 
+export async function copySchoolProblemToPlatform(sourceId: string, userId: string) {
+  const numericSourceId = Number(sourceId)
+  const numericUserId = Number(userId)
+  if (![numericSourceId, numericUserId].every(value => Number.isSafeInteger(value) && value > 0)) return null
+  const source = await prisma.problem.findUnique({
+    where: { id: numericSourceId },
+    include: { ProblemStatement: true, ProblemAttachment: true, TestdataFile: true },
+  })
+  if (!source || source.libraryScope !== 'school') return null
+  const libraryKey = problemLibraryKey('platform')
+  const existing = await prisma.problem.findUnique({
+    where: { libraryKey_platform_problemId: { libraryKey, platform: source.platform, problemId: source.problemId } },
+  })
+  if (existing) return { existing, created: null, skippedFiles: [] as string[] }
+
+  const target = await prisma.problem.create({
+    data: {
+      platform: source.platform,
+      problemId: source.problemId,
+      title: source.title,
+      description: source.description,
+      statementType: source.statementType,
+      solutionType: source.solutionType,
+      solutionMarkdown: source.solutionMarkdown,
+      solutionVisible: false,
+      difficulty: source.difficulty,
+      difficultyLegacy: source.difficultyLegacy ?? source.difficulty,
+      ...(source.difficultyExternalRatings !== null ? { difficultyExternalRatings: source.difficultyExternalRatings } : {}),
+      difficultyStatus: 'PENDING',
+      difficultyRevision: 0,
+      timeLimit: source.timeLimit,
+      memoryLimit: source.memoryLimit,
+      judgeConfig: source.judgeConfig,
+      problemType: source.problemType,
+      visibility: 'public',
+      ownerType: 'admin',
+      ownerId: numericUserId,
+      libraryScope: 'platform',
+      libraryKey,
+      organizationId: null,
+      sourceProblemId: source.id,
+      status: 'draft',
+      allowedLanguages: source.allowedLanguages,
+      ojBindings: source.ojBindings,
+    },
+  })
+  const skippedFiles: string[] = []
+  const assets = new Map<string, { fileId: number; url: string; result: any }>()
+  try {
+    for (const statement of source.ProblemStatement) {
+      const clonedFile = statement.fileUrl ? await cloneManagedFile(statement.fileUrl, String(target.id), 'pdf', assets) : null
+      if (statement.fileUrl && !clonedFile) skippedFiles.push(statement.fileUrl)
+      await prisma.problemStatement.create({
+        data: {
+          id: crypto.randomUUID(), problemId: target.id, type: statement.type, format: statement.format,
+          language: statement.language, content: await cloneContentAssets(statement.content, String(target.id), assets),
+          fileUrl: clonedFile?.url || null, isVisible: statement.isVisible,
+        },
+      })
+    }
+    for (const attachment of source.ProblemAttachment) {
+      const clonedFile = await cloneManagedFile(attachment.fileUrl, String(target.id), 'attachment', assets)
+      if (!clonedFile) { skippedFiles.push(attachment.fileUrl); continue }
+      await prisma.problemAttachment.create({
+        data: { problemId: target.id, fileName: attachment.fileName, fileSize: clonedFile.result.fileSize, fileUrl: clonedFile.url, description: attachment.description },
+      })
+    }
+    const statementPdf = source.statementPdfUrl ? await cloneManagedFile(source.statementPdfUrl, String(target.id), 'pdf', assets) : null
+    const solutionPdf = source.solutionPdfUrl ? await cloneManagedFile(source.solutionPdfUrl, String(target.id), 'pdf', assets) : null
+    if (source.statementPdfUrl && !statementPdf) skippedFiles.push(source.statementPdfUrl)
+    if (source.solutionPdfUrl && !solutionPdf) skippedFiles.push(source.solutionPdfUrl)
+    await prisma.problem.update({ where: { id: target.id }, data: {
+      description: await cloneContentAssets(source.description, String(target.id), assets),
+      solutionMarkdown: await cloneContentAssets(source.solutionMarkdown, String(target.id), assets),
+      statementPdfUrl: statementPdf?.url || null, solutionPdfUrl: solutionPdf?.url || null,
+    } })
+    const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ sourceProblemId: source.id, targetProblemId: target.id, files: source.TestdataFile.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })) })).digest('hex')
+    const operation = await prisma.testdataOperation.create({ data: {
+      problemId: target.id, sourceProblemId: source.id, kind: 'IMPORT', requestHash: operationRequestHash,
+      source: 'platform-admission', state: 'REQUESTED', metadata: { fileCount: source.TestdataFile.length },
+    } })
+    return { existing: null, created: await prisma.problem.findUnique({ where: { id: target.id } }), skippedFiles, testdataOperationId: operation.id }
+  } catch (error) {
+    await prisma.problem.update({ where: { id: target.id }, data: { status: 'archived' } }).catch(() => undefined)
+    throw error
+  }
+}
+
 async function cloneContentAssets(
   content: string | null,
   ownerId: string,

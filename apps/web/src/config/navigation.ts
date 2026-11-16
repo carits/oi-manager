@@ -21,6 +21,7 @@ export const platformAdminNav: NavConfig = { role: 'platform_admin', items: [
   { label: '首页', href: '/platform-admin' },
   { label: '账号管理', href: '/platform-admin/users', group: '账号与组织' },
   { label: '题库管理', href: '/platform-admin/problems', group: '内容' },
+  { label: '收录申请', href: '/platform-admin/platform-admissions', group: '内容' },
   { label: '标签与评价', href: '/platform-admin/problem-tags', group: '内容' },
   { label: '比赛', href: '/platform-admin/contests', group: '内容' },
   { label: '知识广场', href: '/platform-admin/knowledge', group: '内容' },

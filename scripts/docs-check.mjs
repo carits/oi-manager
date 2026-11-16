@@ -238,6 +238,7 @@ const routerPrefixes = {
   problemCandidateRouter: '/api/problems',
   problemWrongCorpusRouter: '/api/problems',
   problemQualityRouter: '/api/problems',
+  platformProblemAdmissionRouter: '/api',
   problemSolutionRouter: '/api/problems',
   solutionContributionRouter: '/api/solution-contributions',
   solutionRouter: '/api/solutions',

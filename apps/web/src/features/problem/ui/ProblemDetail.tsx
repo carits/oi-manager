@@ -20,7 +20,7 @@ import { problemManagementHref } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { DetailDialog } from '@/components/ui/Dialogs'
+import { DetailDialog, FormDialog } from '@/components/ui/Dialogs'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
 import { archiveProblem, copyProblemToSchool } from '../api/problemEditorApi'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
@@ -46,6 +46,7 @@ import { ProblemCollaborators } from './ProblemCollaborators'
 import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
+import { createPlatformAdmission } from '../api/platformProblemAdminApi'
 
 interface Statement {
   id: string
@@ -212,6 +213,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [aiError, setAiError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [copyingToSchool, setCopyingToSchool] = useState(false)
+  const [admissionOpen, setAdmissionOpen] = useState(false)
+  const [admissionReason, setAdmissionReason] = useState('')
+  const [admissionLoading, setAdmissionLoading] = useState(false)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
 
   // 获取路径前缀
@@ -445,6 +449,18 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     toast.error(result.error.userMessage)
   }
 
+  const submitPlatformAdmission = async () => {
+    if (!problem || admissionLoading) return
+    setAdmissionLoading(true)
+    try {
+      const result = await createPlatformAdmission(problem.id, admissionReason)
+      if (!result.ok) { toast.error(result.error.userMessage); return }
+      toast.success('平台收录申请已提交，等待平台管理员审核')
+      setAdmissionOpen(false)
+      setAdmissionReason('')
+    } finally { setAdmissionLoading(false) }
+  }
+
   // 获取选中的题解
   const getSelectedSolution = (): Statement | null => {
     if (!problem) return null
@@ -585,6 +601,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
               items={[
                 ...(problem.permissions.canCopyToSchool ? [{ key: 'copy', label: copyingToSchool ? '正在复制…' : '复制到校内题库', disabled: copyingToSchool, onSelect: () => void copyToSchool() }] : []),
                 ...(canModify() ? [
+                  ...(problem.libraryScope === 'school' ? [{ key: 'platform-admission', label: '申请收录到平台题库', onSelect: () => setAdmissionOpen(true) }] : []),
                   { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
                   { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
                   { key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete },
@@ -981,6 +998,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
+      <FormDialog isOpen={admissionOpen} onClose={() => { if (!admissionLoading) setAdmissionOpen(false) }} onSubmit={() => void submitPlatformAdmission()} title="申请收录到平台题库" description="系统会冻结当前题面和来源信息，平台审核通过后创建独立平台题副本。" submitText="提交申请" loading={admissionLoading} dirty={Boolean(admissionReason)}>
+        <label>申请说明（可选）<Textarea rows={5} maxLength={2000} value={admissionReason} onChange={event => setAdmissionReason(event.target.value)} placeholder="补充来源、授权或希望平台审核关注的内容" /></label>
+      </FormDialog>
     </div>
     </div>
   )

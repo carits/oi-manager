@@ -7,6 +7,7 @@ import { apiClient } from '@/lib/apiClient'
 
 type OjJobQuery = EndpointQuery<typeof OjFetcherContracts.listJobs>
 type ProblemListQuery = EndpointQuery<typeof ProblemContracts.listAdmin>
+type PlatformAdmissionListQuery = EndpointQuery<typeof ProblemContracts.listPlatformAdmissions>
 
 function withQuery(path: string, query: Record<string, unknown>) {
   const params = new URLSearchParams()
@@ -86,6 +87,24 @@ export const listProblems = (query: ProblemListQuery) =>
   )
 
 export const listPlatformManagedProblems = listProblems
+
+export const listPlatformAdmissions = (query: PlatformAdmissionListQuery) =>
+  apiClient.queryContract(
+    ProblemContracts.listPlatformAdmissions,
+    withQuery('/api/platform-admissions', query),
+  )
+
+export const createPlatformAdmission = (sourceProblemId: number, requestReason?: string) =>
+  apiClient.mutateContract(ProblemContracts.createPlatformAdmission, '/api/platform-admissions', { sourceProblemId, ...(requestReason?.trim() ? { requestReason: requestReason.trim() } : {}) })
+
+export const reviewPlatformAdmission = (id: string, body: { decision: 'advance' | 'request_changes' | 'reject'; note?: string; expectedRevision?: number }) =>
+  apiClient.mutateContract(ProblemContracts.reviewPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/review`, body)
+
+export const qualifyPlatformAdmission = (id: string, expectedRevision?: number) =>
+  apiClient.mutateContract(ProblemContracts.qualifyPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/qualify`, { expectedRevision })
+
+export const approvePlatformAdmission = (id: string, expectedRevision?: number) =>
+  apiClient.mutateContract(ProblemContracts.approvePlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/approve`, { expectedRevision })
 
 export const archivePlatformManagedProblem = (problemId: string) =>
   apiClient.mutateContract(

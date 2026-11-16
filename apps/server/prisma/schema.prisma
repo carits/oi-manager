@@ -1409,6 +1409,8 @@ model Problem {
   DataUploadBatches                   DataUploadBatch[]
   DifficultySettlementAnchor          DataDifficultySettlementAnchor?
   PlatformQualification               PlatformProblemQualification?
+  PlatformAdmissions                   PlatformProblemAdmission[]      @relation("PlatformAdmissionSource")
+  ApprovedPlatformAdmission            PlatformProblemAdmission?       @relation("PlatformAdmissionApproved")
 
   @@unique([libraryKey, platform, problemId])
   @@index([difficultyStatus, difficulty])
@@ -3164,6 +3166,7 @@ model Organization {
   ContributorGrantAttributions   ProblemContributorGrant[]             @relation("ContributorGrantAttributionOrganization")
   JudgeProgramReviewAttributions ProblemJudgeProgramReview[]           @relation("JudgeProgramReviewAttributionOrganization")
   GuardianLinks             GuardianLink[]
+  PlatformProblemAdmissions PlatformProblemAdmission[]
 
   @@index([type, status])
 }
@@ -3493,6 +3496,33 @@ model PlatformProblemQualification {
   Problem        Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
 
   @@index([status, updatedAt])
+}
+
+model PlatformProblemAdmission {
+  id                String    @id @default(uuid())
+  sourceProblemId   Int
+  applicantUserId   Int
+  organizationId    Int?
+  status            String    @default("NOT_APPLIED")
+  revision          Int       @default(1)
+  requestReason     String?   @db.Text
+  evidence          Json?
+  snapshot          Json?
+  reviewNote        String?   @db.Text
+  reviewedById      Int?
+  reviewedAt        DateTime?
+  approvedProblemId Int?      @unique
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  SourceProblem     Problem   @relation("PlatformAdmissionSource", fields: [sourceProblemId], references: [id], onDelete: Restrict)
+  ApprovedProblem   Problem?  @relation("PlatformAdmissionApproved", fields: [approvedProblemId], references: [id], onDelete: SetNull)
+  Applicant         User      @relation("PlatformAdmissionApplicant", fields: [applicantUserId], references: [id], onDelete: Restrict)
+  Organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  ReviewedBy        User?     @relation("PlatformAdmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([sourceProblemId, status, updatedAt])
+  @@index([status, updatedAt])
+  @@index([applicantUserId, createdAt])
 }
 
 model OpsReportingTarget {
@@ -5558,6 +5588,8 @@ model User {
   ReviewedProblemTagAssignments ProblemTagAssignment[]         @relation("ProblemTagAssignmentReviewer")
   CreatedProblemTagPrerequisites ProblemTagPrerequisite[]       @relation("ProblemTagPrerequisiteCreator")
   EvaluatedProblemTags          ProblemTagEvaluationRecord[]   @relation("ProblemTagEvaluationEvaluator")
+  PlatformProblemAdmissions     PlatformProblemAdmission[]      @relation("PlatformAdmissionApplicant")
+  ReviewedPlatformAdmissions    PlatformProblemAdmission[]      @relation("PlatformAdmissionReviewer")
 
   @@index([createdAt])
   @@index([role])

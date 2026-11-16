@@ -39,6 +39,7 @@ import { notificationRouter } from './modules/notification/notification.routes'
 import { organizationCreationRouter } from './modules/organization-creation/organization-creation.routes'
 import { organizationJoinRouter } from './modules/organization-join/organization-join.routes'
 import { problemsRouter } from './modules/problem/problem.routes'
+import { platformProblemAdmissionRouter } from './modules/problem/platform-problem-admission.routes'
 import { problemTagRouter } from './modules/problem/problem-tags.routes'
 import { problemTagAdminRouter } from './modules/problem/problem-tags-admin.routes'
 import { contextualLearningTagRouter } from './modules/problem/contextual-learning-tags.routes'
@@ -110,6 +111,7 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/users', authenticate, userRouter)
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)
+  routeRegistry.mount(app, '/api', platformProblemAdmissionRouter)
   routeRegistry.mount(app, '/api/problem-tags', problemTagRouter)
   routeRegistry.mount(app, '/api/problem-difficulty', problemDifficultyRouter)
   routeRegistry.mount(app, '/api/problem-tags-admin', problemTagAdminRouter)
