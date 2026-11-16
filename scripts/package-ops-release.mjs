@@ -58,8 +58,17 @@ for(const name of ['api','web','scheduler','executor']){
   // pnpm 的 files 默认可能包含源码与测试；运行包只依赖明确产物与依赖，不执行安装钩子。
   if(app==='web'){
     // 构建缓存与类型生成不属于运行包；保留实际服务端/静态产物，不重写编译配置。
-    const omitted=new Set(['cache','types','trace'].map(p=>resolve('apps/web/.next',p)))
-    await cp('apps/web/.next',join(appRoot,'.next'),{recursive:true,filter:source=>!omitted.has(resolve(source))})
+    const omitted=['cache','types','trace'].map(p=>resolve('apps/web/.next',p))
+    // `fs.cp` invokes the filter for every descendant as well as the root.
+    // Checking only exact directory paths would copy the entire webpack cache
+    // into the immutable release and can exceed the Ops archive limit.
+    await cp('apps/web/.next',join(appRoot,'.next'),{
+      recursive:true,
+      filter:source=>{
+        const candidate=resolve(source)
+        return !omitted.some(rootPath=>candidate===rootPath || candidate.startsWith(`${rootPath}${process.platform==='win32'?'\\':'/'}`))
+      },
+    })
     // The systemd Web unit bind-mounts a private writable cache here; keep only the empty mount point in the immutable archive.
     await mkdir(join(appRoot,'.next','cache'))
     if(await stat('apps/web/public').catch(()=>null))await cp('apps/web/public',join(appRoot,'public'),{recursive:true})
