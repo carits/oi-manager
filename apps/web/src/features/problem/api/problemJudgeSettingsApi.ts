@@ -57,6 +57,12 @@ export const listProblemTestSetSlots = (problemId: string) =>
 export const getProblemLocalJudgeReadiness = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.localJudgeReadiness, `${problemPath(problemId)}/local-judge-readiness`);
 
+export const getPlatformProblemQualification = (problemId: string) =>
+  apiClient.queryContract(ProblemContracts.getPlatformQualification, `${problemPath(problemId)}/platform-qualification`);
+
+export const verifyPlatformProblemQualification = (problemId: string, expectedRevision?: number) =>
+  apiClient.mutateContract(ProblemContracts.verifyPlatformQualification, `${problemPath(problemId)}/platform-qualification/verify`, expectedRevision === undefined ? {} : { expectedRevision });
+
 export const getProblemTestSetWriterByRequest = (problemId: string, requestId: string) =>
   apiClient.queryContract(ProblemContracts.getTestSetWriterByRequest, `${problemPath(problemId)}/test-set-writers?requestId=${encodeURIComponent(requestId)}`);
 
