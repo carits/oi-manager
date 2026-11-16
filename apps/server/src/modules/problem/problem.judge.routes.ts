@@ -12,6 +12,7 @@ import {
   saveProblemJudgeConfig,
   uploadProblemChecker,
 } from './application/problem-judge-route.service'
+import { getPlatformProblemQualification, PlatformQualificationError, verifyPlatformProblemQualification } from './problem-platform-qualification.service'
 import {
   cleanupProblemCheckerTemporaryFile,
   problemCheckerUpload,
@@ -29,6 +30,24 @@ function sendJudgeError(error: unknown, res: any) {
     ...(error.data !== undefined ? { data: error.data } : {}),
   })
 }
+
+function sendQualificationError(error: unknown, res: any) {
+  if (sendContractError(error, res)) return res
+  if (!(error instanceof PlatformQualificationError)) throw error
+  return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message, ...(error.data !== undefined ? { data: error.data } : {}) })
+}
+
+problemJudgeRouter.get('/:id/platform-qualification', authenticate, asyncHandler(async (req, res) => {
+  try { return sendContractData(res, ProblemContracts.getPlatformQualification, await getPlatformProblemQualification(req.user!, Number(req.params.id))) }
+  catch (error) { return sendQualificationError(error, res) }
+}))
+
+problemJudgeRouter.post('/:id/platform-qualification/verify', authenticate, asyncHandler(async (req, res) => {
+  try {
+    const body = parseContractBody(ProblemContracts.verifyPlatformQualification, req.body || {})
+    return sendContractData(res, ProblemContracts.verifyPlatformQualification, await verifyPlatformProblemQualification(req.user!, Number(req.params.id), body.expectedRevision))
+  } catch (error) { return sendQualificationError(error, res) }
+}))
 
 problemJudgeRouter.get('/:id/checker', authenticate, asyncHandler(async (req, res) => {
   try {

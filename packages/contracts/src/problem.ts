@@ -99,6 +99,15 @@ export const ProblemEditorDetailSchema = z.object({
 export const ProblemMutationResultSchema = z.object({
   id: z.number().int().positive(), updatedAt: DateTimeWireSchema, platform: z.string(), problemId: z.string(),
 }).passthrough();
+export const PlatformProblemQualificationSchema = z.object({
+  id: z.string(), problemId: z.number().int().positive(), revision: z.number().int().positive(),
+  status: z.enum(["pending", "checking", "qualified", "rejected", "suspended", "expired"]),
+  snapshot: z.record(z.string(), z.unknown()),
+  checks: z.array(z.object({ code: z.string(), passed: z.boolean(), message: z.string() })),
+  reviewedById: z.number().int().positive().nullable(), reviewedAt: DateTimeWireSchema.nullable(), expiresAt: DateTimeWireSchema.nullable(),
+  createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
+});
+export const PlatformProblemQualificationInputSchema = z.object({ expectedRevision: z.number().int().nonnegative().optional() });
 export const ProblemSchoolCopyResultSchema = z.object({
   problem: z.object({ id: z.number().int().positive() }).passthrough(),
   skippedFiles: z.array(z.string()),
@@ -1437,6 +1446,14 @@ export const ProblemContracts = {
     scope: "context",
     body: ProblemEditorMutationSchema,
     data: ProblemMutationResultSchema,
+  }),
+  getPlatformQualification: defineApiEndpoint({
+    key: "problem.platform-qualification.get", method: "GET", scope: "platform",
+    data: PlatformProblemQualificationSchema.nullable(),
+  }),
+  verifyPlatformQualification: defineApiEndpoint({
+    key: "problem.platform-qualification.verify", method: "POST", scope: "platform",
+    body: PlatformProblemQualificationInputSchema, data: PlatformProblemQualificationSchema,
   }),
   archive: defineApiEndpoint({
     key: "problem.archive",

@@ -665,7 +665,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
   if (body?.status !== undefined && !['draft', 'published', 'archived'].includes(body.status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
   if (body?.title !== undefined && !String(body.title).trim()) fail(400, 'PROBLEM_TITLE_REQUIRED', '题目标题不能为空')
   if (body?.status === 'published') {
-    const publishCandidate = await prisma.problem.findUnique({ where: { id: numericProblemId }, select: { id: true, status: true, libraryScope: true } })
+    const publishCandidate = await prisma.problem.findUnique({ where: { id: numericProblemId }, select: { id: true, status: true, libraryScope: true, updatedAt: true } })
     if (!publishCandidate) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
     if (publishCandidate.libraryScope === 'platform' && publishCandidate.status !== 'published') {
       const readiness = await getLocalJudgeReadiness(numericProblemId)
@@ -673,6 +673,13 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       if (readiness.pending || failed.length) {
         const first = failed[0]
         fail(409, 'PLATFORM_PUBLISH_NOT_READY', first ? `平台题暂不能发布：${first.code}` : '平台题正在等待评测数据更新，请稍后重试', { checks: failed })
+      }
+      const qualification = await prisma.platformProblemQualification.findUnique({ where: { problemId: numericProblemId }, select: { status: true, snapshot: true } })
+      const snapshotUpdatedAt = qualification?.snapshot && typeof qualification.snapshot === 'object' && !Array.isArray(qualification.snapshot)
+        ? (qualification.snapshot as Record<string, unknown>).problemUpdatedAt
+        : null
+      if (qualification?.status !== 'qualified' || snapshotUpdatedAt !== publishCandidate.updatedAt.toISOString()) {
+        fail(409, 'PLATFORM_PUBLISH_QUALIFICATION_REQUIRED', '平台题必须先完成并通过资格检查；题面或评测条件变化后需要重新检查', { qualificationStatus: qualification?.status || 'pending' })
       }
     }
   }

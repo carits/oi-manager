@@ -1408,6 +1408,7 @@ model Problem {
   DataContributionEvaluations        DataContributionEvaluation[]
   DataUploadBatches                   DataUploadBatch[]
   DifficultySettlementAnchor          DataDifficultySettlementAnchor?
+  PlatformQualification               PlatformProblemQualification?
 
   @@unique([libraryKey, platform, problemId])
   @@index([difficultyStatus, difficulty])
@@ -3475,6 +3476,23 @@ model PlatformAuditLog {
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
   @@index([targetType, targetId])
+}
+
+model PlatformProblemQualification {
+  id             String   @id @default(uuid())
+  problemId      Int      @unique
+  revision       Int      @default(1)
+  status         String   @default("pending")
+  snapshot       Json
+  checks         Json
+  reviewedById   Int?
+  reviewedAt     DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  Problem        Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([status, updatedAt])
 }
 
 model OpsReportingTarget {
