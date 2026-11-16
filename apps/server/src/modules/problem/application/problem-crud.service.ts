@@ -26,6 +26,7 @@ import { copyPlatformProblemToSchool } from '../problem.copy'
 import { isHackableJudgeConfig, parseJudgeConfig, resolveJudgeMode } from '../problem.hack.service'
 import { legacySubmissionIoSuggestion } from '../../judge/domain/submission-io'
 import { requestHasOrganizationCapability, requestOrganizationCapabilityScope } from '../../authorization/capabilities'
+import { getLocalJudgeReadiness } from '../problem.judge-readiness.service'
 
 export class ProblemCrudError extends Error {
   constructor(
@@ -355,6 +356,9 @@ export async function createProblem(user: JwtPayload, body: any) {
   const versions = normalizeVersions(statements, solutions)
 
   const libraryScope = organizationCreator ? 'school' : 'platform'
+  if (libraryScope === 'platform' && status === 'published') {
+    fail(409, 'PLATFORM_PUBLISH_REQUIRES_REVIEW', '平台题必须先完成题面、正式数据和评测资格检查后发布')
+  }
   const organizationId = libraryScope === 'school' ? user.organizationId! : null
   const libraryKey = problemLibraryKey(libraryScope, user.organizationId)
   const canonicalPlatform = typeof body?.platform === 'string' ? normalizeOjPlatformKey(body.platform) : null
@@ -660,6 +664,18 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
   if (!expected || !Number.isFinite(expected.getTime())) fail(428, 'PROBLEM_VERSION_REQUIRED', '请刷新编辑器后保存，缺少题目版本')
   if (body?.status !== undefined && !['draft', 'published', 'archived'].includes(body.status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
   if (body?.title !== undefined && !String(body.title).trim()) fail(400, 'PROBLEM_TITLE_REQUIRED', '题目标题不能为空')
+  if (body?.status === 'published') {
+    const publishCandidate = await prisma.problem.findUnique({ where: { id: numericProblemId }, select: { id: true, status: true, libraryScope: true } })
+    if (!publishCandidate) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+    if (publishCandidate.libraryScope === 'platform' && publishCandidate.status !== 'published') {
+      const readiness = await getLocalJudgeReadiness(numericProblemId)
+      const failed = readiness.checks.filter(check => !check.passed)
+      if (readiness.pending || failed.length) {
+        const first = failed[0]
+        fail(409, 'PLATFORM_PUBLISH_NOT_READY', first ? `平台题暂不能发布：${first.code}` : '平台题正在等待评测数据更新，请稍后重试', { checks: failed })
+      }
+    }
+  }
   const identityRequested = body?.platform !== undefined || body?.problemId !== undefined
   const identity = identityRequested ? normalizePrimaryProblemIdentity(body.platform, body.problemId) : undefined
   const bindings = normalizeProblemOjBindings(body?.ojBindings)

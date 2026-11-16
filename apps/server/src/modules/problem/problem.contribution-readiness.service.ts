@@ -18,14 +18,18 @@ export class ContributionReadinessError extends Error {
 type AssetKind = 'standard' | 'validator' | 'classifier' | 'generator'
 
 export async function resolveActiveProgramVersion(problemId: number, kind: AssetKind) {
-  const config = await prisma.problemHackConfig.findUnique({
-    where: { problemId },
-    select: {
-      standardProgramVersionId: true,
-      validatorProgramVersionId: true,
-      classifierProgramVersionId: true,
-    },
-  })
+  const [config, problem] = await Promise.all([
+    prisma.problemHackConfig.findUnique({
+      where: { problemId },
+      select: {
+        standardProgramVersionId: true,
+        validatorProgramVersionId: true,
+        classifierProgramVersionId: true,
+      },
+    }),
+    prisma.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true } }),
+  ])
+  const platformProblem = problem?.libraryScope === 'platform'
   const configuredId = kind === 'standard'
     ? config?.standardProgramVersionId
     : kind === 'validator'
@@ -43,7 +47,14 @@ export async function resolveActiveProgramVersion(problemId: number, kind: Asset
       })
       if (program) return { version, program }
     }
+    // Platform problems must never silently switch to another Standard /
+    // Validator / Classifier when their explicit asset pointer is stale.
+    // The pointer is part of the qualification identity; a stale pointer is
+    // an actionable blocker, not permission to choose the most recently
+    // edited program.
+    if (platformProblem) return null
   }
+  if (platformProblem) return null
   const programs = await prisma.problemJudgeProgram.findMany({
     where: { problemId, kind, status: 'active', currentVersionId: { not: null } },
     orderBy: { updatedAt: 'desc' },
