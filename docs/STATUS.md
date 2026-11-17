@@ -1,9 +1,16 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-31
+last_verified: 2026-11-17
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-11-17 全面审查确定缺陷整改（已部署 BOE，历史资产及跨机恢复未验收）
+
+- 应用提交 `6d6fc7d7132e948f0519b034e46d543c4253b0d6` 已推送 main，并由统一自动发布入口于 20:32:27（UTC+8）上线；九项确定缺陷已修复，覆盖贡献事实与等待事务、市场交付预检、组织隔离、课堂请求竞态和附件持久删除任务。学生组织首页统一学习任务投影，保留结束作业订正入口；市场明确平台资源费用去向。
+- Server 定向回归覆盖 54 个不同用例，Web 17/17；Contracts/Server/Web 构建通过。官方 baseline 空库与正式备份隔离升级均通过，243 张表结构签名一致。未等待 CI；隔离夹具不作为真实物理 Judge 或浏览器验收。
+- 发布目录 `/opt/oi-manager/releases/main-6d6fc7d7132e-20261117202616`，回执 `/var/lib/oi-manager-runtime/deployments/20261117202616.json`。API 3303、Web 运行身份一致，readiness/database ready，API、Router、Web、Worker、Executor、Judge 均 active。
+- 仍有明确外部缺口：95 个有效附件中 12 个物理文件缺失，三个旧存储目录没有摘要匹配的可恢复副本；既有测试数据核验另报 28 个缺失对象索引。本机尚无资源备份 timer/快照证据，不能声称历史资产或持续资源备份已完整。当前仅确认一个物理宿主，双物理机故障矩阵仍未验收；其余大文件整体拆分为后续架构工作。详见[执行记录](archive/history/development/FULL_REVIEW_20261117.md)。
 
 ## 2026-10-31 数据贡献与数据市场 V2（已合并并部署 BOE）
 
