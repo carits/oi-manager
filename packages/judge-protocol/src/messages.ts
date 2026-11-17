@@ -266,6 +266,22 @@ export interface HackJudgeTaskResult extends JudgeHomeBoundTask {
   retryable?: boolean
 }
 
+export interface CrossStandard {
+  versionId: string
+  sourceSha256: string
+  language: string
+  source: string
+  maxInputBytes: number
+  timeLimitMs: number
+}
+export interface CrossStandardResult {
+  versionId: string
+  sourceSha256: string
+  caseKey: string
+  outcome: 'passed' | 'conflict' | 'out_of_domain'
+  verdict?: string
+}
+
 export interface DataGenerationRequest extends JudgeHomeBoundTask {
   taskType: 'data_generation'
   jobId: string
@@ -277,6 +293,7 @@ export interface DataGenerationRequest extends JudgeHomeBoundTask {
   knownInputSha256?: string[]
   generator?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'legacy-args-v1' | 'json-stdin-v1' | 'oj.generator/v1' } | null
   standard: { language: 'cpp14' | 'cpp17'; source: string }
+  crossStandards?: CrossStandard[]
   validator: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.validator/v1' }
   classifier?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.classifier/v1' } | null
   cases: Array<{ id: string; name: string; args: string[]; seed?: string | null; inputData?: string; profile?: string; params?: Record<string, unknown> }>
@@ -286,7 +303,7 @@ export interface DataGenerationResult extends JudgeHomeBoundTask {
   jobId: string
   fencingToken: string
   retryable?: boolean
-  cases: Array<{ id: string; status: 'validated' | 'failed'; failureStage?: string; message?: string; inputData?: string; outputData?: string; generatorTimeMs?: number; validatorTimeMs?: number; standardTimeMs?: number; classificationStatus?: 'classified' | 'missing' | 'failed' | 'not_required'; classificationMessage?: string; affectedSubtaskIds?: number[] }>
+  cases: Array<{ id: string; status: 'validated' | 'failed'; failureStage?: string; message?: string; inputData?: string; outputData?: string; generatorTimeMs?: number; validatorTimeMs?: number; standardTimeMs?: number; classificationStatus?: 'classified' | 'missing' | 'failed' | 'not_required'; classificationMessage?: string; affectedSubtaskIds?: number[]; crossStandards?: CrossStandardResult[] }>
 }
 
 export interface CandidateEvaluationRequest extends JudgeDatasetTaskReference {
@@ -371,6 +388,8 @@ export interface JudgeProgramVerificationResult extends JudgeHomeBoundTask {
 }
 
 export interface QualityEvaluationVerificationRequest extends JudgeDatasetTaskReference {
+  hackVerification?: { validInput: string; invalidInput: string; wrongSource: string; wrongLanguage: string; configRevision: number }
+  crossStandards?: CrossStandard[]
   taskType: 'quality_evaluation_verification'
   jobId: string
   problemId: string
@@ -381,7 +400,7 @@ export interface QualityEvaluationVerificationRequest extends JudgeDatasetTaskRe
   validator: { language: string; source: string }
   classifier?: { language: string; source: string } | null
   knownSubtaskIds: number[]
-  cases: Array<{ key: string; input: string; output: string; expectedSubtaskIds: number[] }>
+  cases: Array<{ key: string; input: string; output: string; expectedSubtaskIds: number[]; source?: 'sample' | 'official' }>
 }
 
 export interface QualityEvaluationVerificationResult extends JudgeHomeBoundTask {
@@ -389,10 +408,12 @@ export interface QualityEvaluationVerificationResult extends JudgeHomeBoundTask 
   fencingToken: string
   retryable?: boolean
   report?: {
+    hackVerification?: { passed: boolean; correctPreserved: boolean; wrongKilled: boolean; invalidRejected: boolean }
+    crossStandards?: CrossStandardResult[]
     outcome: 'passed' | 'not_ready' | 'critical'
     standard: { passed: boolean; verdict: string; score: number; message?: string }
     validator: { passed: number; failed: number }
-    classifier: { passed: number; failed: number; required: boolean }
+    classifier: { passed: number; failed: number; required: boolean; skipped?: number }
     checker: { passed: boolean }
     cases: Array<{ key: string; validatorPassed: boolean; classifierPassed: boolean | null; code?: string }>
   }

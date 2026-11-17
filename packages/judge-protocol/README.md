@@ -2,7 +2,7 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.5`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
+`@carits/oi-manager-judge-protocol@3.0.7`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 
@@ -94,3 +94,11 @@ user_extra_files/judge_extra_files 是安全逻辑名到内容的快照，不是
 `dataset_reference_snapshot`。授权包含递增序号、最多 60 秒有效期、保护清单、保护对象和明确允许清理的旧清单。
 未协商能力、未知库存、引用缺失、断连、过期或完整性为 false 均不能执行破坏性 GC。
 本地 pin 仍需执行端独立核实原进程及沙箱退出；控制面授权不能取代本地证明。
+
+## 3.0.7 固定 Home 库存与交叉验证
+
+包含固定 Home 库存消息、规范摘要和分块导出。新增独立可选能力 `cross_standard_v1`，不改变六项注册基础能力；配置交叉 STD 或平台真实语义验证的任务必须调度到声明该能力的执行器。
+
+生成和质量验证请求可固定最多两个交叉 Standard 的版本 ID、源码 SHA-256、语言、输入规模上限及执行时限。结果按用例和版本分别记录通过、冲突或超出适用域，使用题目 Checker 语义判断；冲突和缺失证据都不能按通过采用。
+
+质量验证可携带独立 Hack 探针，真实检查正确程序不误杀、错误程序被反例识别、非法输入被 Validator 拒绝。样例仍参与输入和答案校验，但以 `source: sample` 明确排除评分子任务分类。协议字段并不代替 Main 的资产身份复核、任务租约和 Judge 的真实执行。

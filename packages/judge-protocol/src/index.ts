@@ -11,6 +11,7 @@ import { SINGLE_HOME_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY } from './capa
 export { SINGLE_HOME_CAPABILITY, SINGLE_HOME_INVENTORY_CAPABILITY } from './capacity'
 export * from './inventory'
 export const JUDGE_PROTOCOL_VERSION = 3
+export const CROSS_STANDARD_CAPABILITY = 'cross_standard_v1'
 export const JUDGE_PROTOCOL_RANGE = { minimum: 1, maximum: 3 } as const
 export const JUDGE_CAPABILITIES = [
   'judge', 'hack', 'data_generation', 'candidate_evaluation',
