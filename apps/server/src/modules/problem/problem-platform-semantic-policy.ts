@@ -14,4 +14,3 @@ export function semanticReportPassed(request: Omit<QualityEvaluationVerification
   return crossStandardEvidenceComplete(request.crossStandards || [], request.cases.map(item => item.key), report.crossStandards)
     && (!request.hackVerification || Boolean(report.hackVerification?.passed && report.hackVerification.correctPreserved && report.hackVerification.wrongKilled && report.hackVerification.invalidRejected))
 }
-
