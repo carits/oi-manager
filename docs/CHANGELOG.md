@@ -7,6 +7,8 @@ source_of_truth: Git history, deployment records and release evidence
 
 ## 2026-11-17 — V2 平台数据与资格治理
 
+- 收录交互新增 Chromium/Firefox 桌面与窄屏专项，覆盖失败保留输入、补充、撤回、审核原因及版本传递。主应用与 Judge 已在 BOE 更新，运行提交、迁移、实际验证及待验收边界见 [V2 执行记录](archive/history/development/V2_REPAIR_20261117.md)。
+
 - 平台资格要求真实 Hack 证据，追加不可变检查历史，依赖变化失效并在发布事务中复核；平台正式数据 Writer 统一执行语义门禁。
 - 交叉 STD 接入生成及质量验证，按 Checker 比较并固定源码、预算和适用域；Hack 与贡献独立，修复版本 ID 比较、活动集合追加、比赛就绪结论和多 Generator 激活。
 - 收录冻结完整资产并恢复复制到独立候选题；审核 CAS、来源补充、退回原因和撤回接入页面。程序历史分页、未终结版本配额、创建幂等与资源限制生效。

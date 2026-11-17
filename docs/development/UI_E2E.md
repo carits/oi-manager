@@ -7,6 +7,12 @@ source_of_truth: playwright.config.ts and e2e directory
 
 # 全 UI E2E
 
+## V2 收录交互专项
+
+`pnpm exec playwright test -c e2e/v2-admission/playwright.config.ts` 在 Chromium/Firefox 的 1440px 和 390px 下运行真实收录审核页、申请历史、错误映射和未保存保护组件。传输适配器和 Next 路由被隔离替换，所有 API 必须由浏览器显式拦截；回环测试站点不连接数据库，未拦截请求固定失败。
+
+覆盖读取失败重试、补充提交失败保留输入、重交和撤回的版本传递、审核证据展开、独立候选入口、退回原因必填、长标题和页面无横向溢出。2026-11-17 两种浏览器各四项均通过；这是组件交互证明，不替代真实账号授权、上传中断、跨机资产复制和故障恢复验收。部署与其余领域验证见 [V2 执行记录](../archive/history/development/V2_REPAIR_20261117.md)。
+
 ## 学员资料失败恢复专项
 
 `pnpm exec playwright test --config=e2e/teaching-correctness/playwright.config.ts` 在桌面与 390px Chromium 中运行真实学员详情组件及共享未保存保护。仅身份/路由适配器和 API 被隔离替换，不访问数据库。断言非法输入无写入、503 后输入保留、写入成功但读取失败时只重读、取消恢复原值及确认保护；不将组件专项视为真实账号权限或全站 E2E 通过。
