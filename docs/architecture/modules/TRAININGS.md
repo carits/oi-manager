@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-23
+last_verified: 2026-11-17
 source_of_truth: apps/server/src/modules/training-engine, apps/server/prisma/schema.prisma, packages/contracts/src/training.ts
 ---
 
@@ -221,3 +221,7 @@ TrainingSessionMaterial 关联独立私有 File，上传方只能发送文件、
 代码合并、代码发布、存量纠正和真实浏览器验收分别记录；单测通过不能代替已恢复下载的线上证据。
 
 隔离数据库演练入口：`node scripts/test-training-file-repair-pg.mjs <源配置路径> <受限产物目录> [PostgreSQL容器名]`，须串行持有测试库锁。仅连接 `oi_manager_quality_20261025` 并创建独占 schema，不重置已有 test/public 数据；使用合成最小表验证预览、应用、JSON 编号保持、重放拒绝、预览过期及缺映射阻断。测试 schema 与回执保留供核对，不能把这项演练当作业务全量 PG 验收。
+
+## 课堂异步响应顺序（2026-11-17）
+
+WorkspaceRequestOrder 独立管理训练、账号及会话作用域的请求序号和已接受修订。轮询、SSE、手动刷新共用守卫；迟到请求、旧修订、切换作用域或卸载后的响应不能覆盖数据、错误及加载状态。该规则不改变服务端阶段状态机。

@@ -1,5 +1,7 @@
 'use client'
 
+import { WorkspaceRequestOrder } from '../model/workspace-request-order'
+
 import type { TrainingWorkspace } from '@oi-manager/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -176,6 +178,9 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const [ranking, setRanking] = useState<Ranking>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const workspaceScope = `${sessionId}:${user?.userId || ''}:${sessionKey || ''}`
+  const workspaceRequest = useRef(new WorkspaceRequestOrder(workspaceScope))
+  workspaceRequest.current.changeScope(workspaceScope)
   const [busy, setBusy] = useState('')
   const [viewStageId, setViewStageId] = useState(() => searchParams.get('stage') || '')
   const [viewGroupId, setViewGroupId] = useState(() => searchParams.get('group') || '')
@@ -260,10 +265,13 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   }, [pathname, router, searchParams])
 
   const refresh = useCallback(async (quiet = false) => {
+    const request = workspaceRequest.current.begin(workspaceScope)
+    const current = request.current
     if (!quiet) setLoading(true)
     setLoadError('')
     try {
       const workspace = await getTrainingWorkspace(sessionId)
+      if (!request.accept(workspace.session.statusRevision)) return
       setData(workspace)
       const visibleStages = workspace.session.Rounds.filter(stage => workspace.manager || stage.lifecycle !== 'PENDING')
       const fallbackStageId = workspace.session.currentRoundId && visibleStages.some(stage => stage.id === workspace.session.currentRoundId)
@@ -310,13 +318,16 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
             ? workspace.participant.currentSessionProblemId
             : viewedProblems[0]?.id || ''))
     } catch (error) {
-      setLoadError(publicErrorMessage(error, '训练加载失败'))
+      if (current()) setLoadError(publicErrorMessage(error, '训练加载失败'))
     } finally {
-      if (!quiet) setLoading(false)
+      if (current()) setLoading(false)
     }
-  }, [sessionId])
+  }, [sessionId, workspaceScope])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    void refresh()
+    return () => { workspaceRequest.current.invalidate() }
+  }, [refresh])
   useEffect(() => {
     if (!data) return
     const timer = window.setInterval(() => void refresh(true), 15000)

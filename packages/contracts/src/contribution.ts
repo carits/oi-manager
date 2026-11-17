@@ -109,19 +109,10 @@ const DataContributionWorkSchema = z.object({
 export const DataContributionWorkCreateBodySchema = z.object({
   problemId: z.number().int().positive(), inputSha256: z.string().regex(/^[a-f0-9]{64}$/i), outputSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   sourceKind: DataContributionSourceSchema, sourceRef: z.string().trim().min(1).max(500), submissionIntentId: z.string().trim().max(200).nullable().optional(),
-  attributionOrganizationId: z.number().int().positive().nullable().optional(), baseScopeKey: z.string().trim().max(100).optional(),
-})
-export const DataContributionWorkAcceptBodySchema = z.object({
-  graphHash: z.string().regex(/^[a-f0-9]{64}$/i), fencingToken: z.number().int().nonnegative(), writerId: z.string().trim().max(200).nullable().optional(),
-  valueClass: DataContributionValueSchema.nullable().optional(), valueEvidence: z.unknown().optional(), judgeReady: z.boolean().optional(),
-})
-const DataContributionEvaluationBodySchema = z.object({
-  beforeStableGraphHash: z.string().regex(/^[a-f0-9]{64}$/i), newStableGraphHash: z.string().regex(/^[a-f0-9]{64}$/i),
-  valueType: z.enum(['NONE', 'ENHANCED', 'HACK']), reasonCode: z.string().trim().min(1).max(100),
-  verificationVerdict: z.enum(['PASSED', 'FAILED', 'INCOMPLETE']), ruleVersion: z.string().trim().max(100).optional(),
-  corpusRevisionId: z.string().trim().max(200).optional(), featureDefinitionHash: z.string().trim().max(200).optional(),
-  oldRunEvidenceHash: z.string().trim().max(200).optional(), newCaseRunEvidenceHash: z.string().trim().max(200).optional(),
-})
+  attributionOrganizationId: z.number().int().positive().nullable().optional(),
+}).strict()
+export const DataContributionWorkAcceptBodySchema = z.object({}).strict()
+const DataContributionEvaluationBodySchema = z.object({}).strict()
 const DataContributionEvaluationSchema = z.object({
   id: z.string().min(1), workId: z.string().min(1), problemId: z.number().int().positive(), beforeStableGraphHash: z.string(),
   newStableGraphHash: z.string(), valueType: z.string(), reasonCode: z.string(), verificationVerdict: z.string(),

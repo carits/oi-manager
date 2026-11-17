@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-22
+last_verified: 2026-11-17
 source_of_truth: apps/server/prisma/schema.prisma, apps/server/src/modules/organization, apps/server/src/modules/organization-join, apps/server/src/modules/organization-creation, apps/server/src/modules/authorization, apps/server/src/routes/workspaces.ts
 ---
 
@@ -212,3 +212,7 @@ WorkspaceSwitcher 只在用户主动打开切换器时懒加载组织列表；�
 组织管理页面只负责成员资料、归属与状态，不提供既有成员的密码重置入口。创建成员时填写的密码仅作为初始凭据；成员后续必须通过本人账号安全设置或平台恢复流程修改密码。组织管理员的编辑请求也不会接收密码字段，避免组织权限越权修改平台账号凭据。\n\n## 三类组织统一资料架构（2026-10）
 
 组织是共同业务容器，类型限定为学校、培训机构和教练工作室。三类组织共享头像、名称、地区、简介、公告、负责人、联系方式、品牌入口和成员/加入结构；类型专属资料通过 profile.type 判别。学校使用学校类型、办学性质和学制，培训机构使用培训方向，教练工作室使用工作室方向。共享界面不得把“学校”作为默认称谓，未知类型只显示“组织”安全文案。\n
+
+## 工作台责任范围（2026-11-17）
+
+组织管理员可看组织范围；教练的团队限本人有效 owner/admin 关系，教学活动限本人创建或管理团队。学生只看本人有效参加的团队、被分配作业、有效参与的训练及比赛，不返回加入审批和未分配学员等管理计数。计数与列表共用条件，ENDED 阶段显示已结束。详情接口继续独立鉴权。

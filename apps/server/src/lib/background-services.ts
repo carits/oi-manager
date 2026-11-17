@@ -1,3 +1,4 @@
+import { startFileDeletionReconciler } from './file-deletion'
 import { startCronTasks } from './cron-tasks'
 import { startAutoVerifyScheduler } from '../modules/oj-account/application/oj-account.service'
 import logger from './logger'
@@ -317,6 +318,7 @@ export function startSolutionSimilarityScheduler(intervalMs = 2_000): () => Prom
 }
 
 export function startSchedulerServices(): BackgroundServicesHandle {
+  const stopFileDeletions = startFileDeletionReconciler()
   const stopCronTasks = startCronTasks()
   const stopAutoVerify = startAutoVerifyScheduler()
   const stopOjFetchQueue = startOjFetchQueueScheduler()
@@ -335,6 +337,7 @@ export function startSchedulerServices(): BackgroundServicesHandle {
       if (stopPromise) return stopPromise
       stopPromise = (async () => {
         const results = await Promise.allSettled([
+          stopFileDeletions(),
           stopCronTasks(),
           stopAutoVerify(),
           stopOjFetchQueue(),

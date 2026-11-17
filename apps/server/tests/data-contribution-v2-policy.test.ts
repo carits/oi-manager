@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ContributionContracts, DataContributionWorkAcceptBodySchema, DataContributionWorkCreateBodySchema } from '@oi-manager/contracts'
 import { prisma } from '../src/prisma'
 import { candidateDataContributionSource, dataContributionScore, dataDifficultyMultiplier, createDataContributionWork, acceptDataContributionWork } from '../src/modules/contribution/application/data-contribution-v2.service'
+
+vi.mock('../src/modules/problem/problem.judge-readiness.service', () => ({ getSlotJudgeReadiness: vi.fn(async () => ({ ready: true })) }))
 
 describe('data contribution v2 policy', () => {
   it('uses confirmed difficulty bands and a neutral multiplier for drafts or unknown levels', () => {
@@ -34,11 +36,10 @@ describe('data contribution v2 policy', () => {
     expect(DataContributionWorkCreateBodySchema.safeParse({ ...valid, sourceKind: 'UNKNOWN' }).success).toBe(false)
   })
 
-  it('accepts readiness evidence only through the typed accept contract', () => {
-    const body = { graphHash: 'c'.repeat(64), fencingToken: 3, judgeReady: true, valueClass: 'BASE' }
-    expect(DataContributionWorkAcceptBodySchema.parse(body)).toMatchObject(body)
-    expect(DataContributionWorkAcceptBodySchema.safeParse({ ...body, graphHash: 'bad' }).success).toBe(false)
-    expect(DataContributionWorkAcceptBodySchema.safeParse({ ...body, fencingToken: -1 }).success).toBe(false)
+  it('只接收工作编号，拒绝客户端伪造就绪与通过结论', () => {
+    expect(DataContributionWorkAcceptBodySchema.parse({})).toEqual({})
+    expect(DataContributionWorkAcceptBodySchema.safeParse({ graphHash: 'c'.repeat(64), fencingToken: 3, judgeReady: true }).success).toBe(false)
+    expect(ContributionContracts.dataWorkEvaluation.body.safeParse({ verificationVerdict: 'PASSED' }).success).toBe(false)
   })
 
   it('keeps the task API constrained to the supported contribution kinds', () => {
@@ -47,6 +48,8 @@ describe('data contribution v2 policy', () => {
   })
 })
 
+
+vi.mock('../src/modules/problem/problem.judge-readiness.service', () => ({ getSlotJudgeReadiness: vi.fn(async () => ({ ready: true })) }))
 
 describe('data contribution v2 PostgreSQL facts', () => {
   it('deduplicates an accepted input and records a stable-evidence event without Carits', async () => {
@@ -63,12 +66,16 @@ describe('data contribution v2 PostgreSQL facts', () => {
       problemId: problem.id, slot: 'STABLE', mode: 'acm', source: 'test', judgeConfig: '{}', judgeConfigHash: '1'.repeat(64),
       graphHash, materializedPath: `/tmp/v2-${suffix}`, fencingToken: 1, writerGateClosed: false,
     } })
+    const operation = await prisma.testdataOperation.create({ data: { problemId: problem.id, kind: 'IMPORT', state: 'SUCCEEDED', actorUserId: String(user.id), requestHash: suffix, source: 'test', metadata: { source: 'official', files: [{ filename: '1.in', sha256: inputSha256 }, { filename: '1.out', sha256: outputSha256 }] } } })
+    const inputObject = await prisma.testdataObject.create({ data: { problemId: problem.id, sha256: inputSha256, size: 1, storageKey: 'objects/' + inputSha256 } })
+    const outputObject = await prisma.testdataObject.create({ data: { problemId: problem.id, sha256: outputSha256, size: 1, storageKey: 'objects/' + outputSha256 } })
+    await prisma.problemTestSetSlotCase.create({ data: { id: suffix, problemId: problem.id, slot: 'STABLE', inputObjectId: inputObject.id, outputObjectId: outputObject.id, inputName: '1.in', outputName: '1.out', orderIndex: 0 } })
     try {
       const first = await prisma.$transaction(tx => createDataContributionWork(tx, {
         problemId: problem.id, inputSha256, outputSha256, contributorUserId: user.id,
-        sourceKind: 'UPLOAD', sourceRef: `test-${suffix}`,
+        sourceKind: 'UPLOAD', sourceRef: operation.id,
       }))
-      const accepted = await prisma.$transaction(tx => acceptDataContributionWork(tx, first.work.id, { graphHash, fencingToken: 1, judgeReady: true }))
+      const accepted = await prisma.$transaction(tx => acceptDataContributionWork(tx, first.work.id))
       const duplicate = await prisma.$transaction(tx => createDataContributionWork(tx, {
         problemId: problem.id, inputSha256, outputSha256, contributorUserId: user.id,
         sourceKind: 'UPLOAD', sourceRef: `duplicate-${suffix}`,

@@ -1,4 +1,4 @@
-import type { AssignmentStatus } from '@prisma/client'
+import type { AssignmentStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../../prisma'
 import type { OrganizationActor } from '../../organization/application/organization-member.service'
 
@@ -9,43 +9,66 @@ const ORGANIZATION_INBOX_ASSIGNMENT_STATUSES: AssignmentStatus[] = ['SCHEDULED',
 export async function getOrganizationInbox(actor: OrganizationActor) {
   const organizationId = Number(actor.organizationId)
   const canManageTeachers = actor.capabilities.has('membership.manage.teachers')
+  const manageOrganization = canManageTeachers || actor.capabilities.has('organization.settings')
+  const manageStudents = actor.capabilities.has('membership.manage.students')
+  const userId = Number(actor.userId)
+  const teamWhere: Prisma.TeamWhereInput = { organizationId, scope: 'campus', ...(!manageOrganization ? { TeamMember: { some: {
+    userId, status: 'active', ...(manageStudents ? { role: { in: ['owner', 'admin'] } } : {}),
+  } } } : {}) }
+  const managedTeams = await prisma.team.findMany({ where: teamWhere, select: { id: true } })
+  const teamIds = managedTeams.map(team => team.id)
+  const assignmentWhere: Prisma.AssignmentWhereInput = { organizationId, status: { in: ORGANIZATION_INBOX_ASSIGNMENT_STATUSES },
+    ...(!manageOrganization ? manageStudents
+      ? { OR: [{ createdByMembershipId: Number(actor.organizationMembershipId) }, { teamId: { in: teamIds } }] }
+      : { Recipients: { some: { userId } } } : {}),
+  }
+  const trainingWhere: Prisma.TrainingSessionWhereInput = { organizationId,
+    ...(!manageOrganization ? manageStudents
+      ? { OR: [{ createdBy: actor.userId }, { teamId: { in: teamIds } }] }
+      : { Participants: { some: { userId, status: 'active' } } } : {}),
+  }
+  const contestWhere: Prisma.ContestWhereInput = { organizationId, status: { in: ['upcoming', 'running'] },
+    ...(!manageOrganization ? manageStudents
+      ? { OR: [{ createdBy: actor.userId }, { teamId: { in: teamIds } }] }
+      : { ContestParticipant: { some: { userId: actor.userId, accessStatus: 'active' } } } : {}),
+  }
   const pendingJoinWhere = { organizationId, status: 'pending' as const, ...(canManageTeachers ? {} : { requestedRole: 'student' as const }) }
   const pendingInvitationWhere = { organizationId, status: 'pending' as const, ...(canManageTeachers ? {} : { memberRole: 'student' as const, invitedByMembershipId: Number(actor.organizationMembershipId) }) }
   const [pendingJoinCount, unassignedLearnerCount, pendingTeamRequestCount, pendingInvitationCount, teamCount, teamMemberCount, assignmentCount, trainingCount, contestCount, teams, assignments, trainings, contests] = await Promise.all([
-    prisma.organizationJoinApplication.count({ where: pendingJoinWhere }),
-    prisma.organizationMembership.count({
+    manageOrganization ? prisma.organizationJoinApplication.count({ where: pendingJoinWhere }) : Promise.resolve(0),
+    manageOrganization ? prisma.organizationMembership.count({
       where: {
         organizationId, status: 'active', memberRole: 'student',
         LearnerCoachAssignmentsAsLearner: { none: { status: 'active', assignmentType: 'primary' } },
       },
-    }),
-    prisma.teamJoinRequest.count({ where: { status: 'pending', Team: { organizationId, scope: 'campus' } } }),
-    prisma.organizationInvitation.count({ where: pendingInvitationWhere }),
-    prisma.team.count({ where: { organizationId, scope: 'campus' } }),
-    prisma.teamMember.count({ where: { status: 'active', Team: { organizationId, scope: 'campus' } } }),
-    prisma.assignment.count({ where: { organizationId, status: { in: ORGANIZATION_INBOX_ASSIGNMENT_STATUSES } } }),
-    prisma.trainingSession.count({ where: { organizationId } }),
-    prisma.contest.count({ where: { organizationId, status: { in: ['upcoming', 'running'] } } }),
+    }) : Promise.resolve(0),
+    manageStudents ? prisma.teamJoinRequest.count({ where: { status: 'pending', Team: teamWhere } }) : Promise.resolve(0),
+    manageStudents ? prisma.organizationInvitation.count({ where: pendingInvitationWhere }) : Promise.resolve(0),
+    prisma.team.count({ where: teamWhere }),
+    prisma.teamMember.count({ where: { status: 'active', Team: teamWhere } }),
+    prisma.assignment.count({ where: assignmentWhere }),
+    prisma.trainingSession.count({ where: trainingWhere }),
+    prisma.contest.count({ where: contestWhere }),
     prisma.team.findMany({
-      where: { organizationId, scope: 'campus' },
+      where: teamWhere,
       orderBy: { updatedAt: 'desc' },
       take: 6,
       select: { id: true, name: true, description: true, _count: { select: { TeamMember: { where: { status: 'active' } } } } },
     }),
     prisma.assignment.findMany({
-      where: { organizationId, status: { in: ORGANIZATION_INBOX_ASSIGNMENT_STATUSES } },
+      where: assignmentWhere,
       orderBy: [{ dueAt: 'asc' }, { updatedAt: 'desc' }],
       take: 8,
       select: { id: true, title: true, status: true, dueAt: true },
     }),
     prisma.trainingSession.findMany({
-      where: { organizationId },
+      where: trainingWhere,
       orderBy: { updatedAt: 'desc' },
       take: 8,
       select: { id: true, title: true, currentRoundId: true },
     }),
     prisma.contest.findMany({
-      where: { organizationId, status: { in: ['upcoming', 'running'] } },
+      where: contestWhere,
       orderBy: [{ startAt: 'asc' }, { contestDate: 'asc' }],
       take: 8,
       select: { id: true, title: true, status: true, startAt: true, endAt: true, contestDate: true },
@@ -81,7 +104,7 @@ export async function getOrganizationInbox(actor: OrganizationActor) {
     tasks.push({
       id: 'training-' + item.id, kind: 'training', title: item.title,
       href: organizationPath(actor.organizationId, 'training-sessions/' + item.id), status,
-      actionLabel: status === 'IDLE' || status === 'PENDING' ? '等待开始阶段' : status === 'PAUSED' ? '已暂停' : '训练进行中',
+      actionLabel: status === 'IDLE' || status === 'PENDING' ? '等待开始阶段' : status === 'ENDED' ? '阶段已结束' : status === 'PAUSED' ? '已暂停' : '训练进行中',
       detail: '训练阶段 · ' + (problemCountBySession.get(item.id) || 0) + ' 道训练题', dueAt: null,
     })
   }

@@ -1,7 +1,9 @@
 import crypto from 'node:crypto'
-import { Prisma } from '@prisma/client'
+import { Prisma, type DataContributionWork } from '@prisma/client'
 import { prisma } from '../../../prisma'
 import type { JwtPayload } from '@oi-manager/shared'
+import { acquireProblemMutationLock } from '../../problem/problem.testset-slot.service'
+import { getSlotJudgeReadiness } from '../../problem/problem.judge-readiness.service'
 import { requireProblemCapability, requireProblemManager } from '../../problem/problem-contributor-access'
 
 export const DATA_CONTRIBUTION_RULE_CODE = 'data_contribution_v2'
@@ -47,6 +49,50 @@ function jsonObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+async function contributionSourceEvidence(tx: Prisma.TransactionClient, work: DataContributionWork) {
+  if (work.sourceKind === 'UPLOAD') {
+    const operation = await tx.testdataOperation.findFirst({ where: { id: work.sourceRef, problemId: work.problemId, kind: 'IMPORT', state: 'SUCCEEDED', actorUserId: String(work.contributorUserId) } })
+    const meta = jsonObject(operation?.metadata)
+    const files = Array.isArray(meta.files) ? meta.files.map(jsonObject) : []
+    const input = files.find(file => file.sha256 === work.inputSha256 && typeof file.filename === 'string' && file.filename.endsWith('.in'))
+    const stem = input ? String(input.filename).slice(0, -3) : null
+    const output = files.find(file => file.sha256 === work.outputSha256 && [stem + '.out', stem + '.ans'].includes(String(file.filename)))
+    if (!operation || !input || !output || meta.source === 'sample') fail(409, 'DATA_CONTRIBUTION_SOURCE_UNVERIFIED', '未找到本人已完成上传的对应输入和答案')
+    return { sourceOperationId: operation.id, actorUserId: operation.actorUserId, sourceManifestHash: String(meta.manifestHash || operation.requestHash) }
+  }
+  const candidate = await tx.testcaseCandidate.findFirst({ where: { id: work.sourceRef, problemId: work.problemId, inputSha256: work.inputSha256, outputSha256: work.outputSha256, status: 'PROMOTED' } })
+  if (!candidate || candidateDataContributionSource(candidate.source) !== work.sourceKind
+      || (work.sourceKind !== 'ADMIN_IMPORT' && candidate.createdBy !== String(work.contributorUserId))) fail(409, 'DATA_CONTRIBUTION_SOURCE_UNVERIFIED', '未找到属于原贡献者的已晋升候选数据')
+  if (work.sourceKind === 'ADMIN_IMPORT') {
+    if (work.contributorUserId !== null) fail(409, 'DATA_CONTRIBUTION_SOURCE_UNVERIFIED', '管理导入不得冒领个人贡献')
+    const importer = await tx.user.findFirst({ where: { id: Number(candidate.createdBy), role: { in: ['platform_admin', 'super_admin'] } }, select: { id: true } })
+    if (!importer) fail(409, 'DATA_CONTRIBUTION_SOURCE_UNVERIFIED', '管理导入缺少可验证的管理者来源')
+  }
+  return { candidateId: candidate.id, actorUserId: candidate.createdBy, promotedGraphHash: candidate.promotedGraphHash }
+}
+
+async function verifiedContributionValue(tx: Prisma.TransactionClient, work: DataContributionWork): Promise<{ valueClass: DataContributionValueClass; verified: boolean; evidence: { beforeGraphHash: string; evidenceHash: string; [key: string]: unknown } }> {
+  const candidate = work.sourceKind === 'UPLOAD' ? null : await tx.testcaseCandidate.findUnique({ where: { id: work.sourceRef }, include: { HackAttempt: true } })
+  const evidence = { beforeGraphHash: candidate?.baseGraphHash || '', evidenceHash: '' }
+  if (work.sourceKind === 'HACK') {
+    const hack = candidate?.HackAttempt
+    const verified = Boolean(hack && hack.problemId === work.problemId && hack.userId === work.contributorUserId && hack.finishedAt
+      && hack.baselineResult === 'Accepted' && hack.candidateResult === 'Wrong Answer'
+      && hack.inputSha256 === work.inputSha256 && hack.outputSha256 === work.outputSha256)
+    return { valueClass: 'HACK', verified, evidence: { ...evidence, evidenceHash: crypto.createHash('sha256').update(JSON.stringify(hack || {})).digest('hex'), hackAttemptId: hack?.id } }
+  }
+  if (candidate) {
+    const run = await tx.candidateEvaluationRun.findFirst({ where: { candidateId: candidate.id, problemId: String(work.problemId), status: 'succeeded', finishedAt: { not: null }, corpusRevisionId: candidate.corpusRevisionId }, orderBy: { finishedAt: 'desc' } })
+    const evaluation = jsonObject(jsonObject(candidate.selectionOutcome).evaluation)
+    const clusters = Array.isArray(evaluation.clusters) ? evaluation.clusters.map(jsonObject) : []
+    const proven = Boolean(run && candidate.killVectorObjectId && candidate.marginalValue > 0 && candidate.currentValue > 0
+      && clusters.some(cluster => Array.isArray(cluster.killedCaseKeys) && cluster.killedCaseKeys.includes('candidate'))
+      && evaluation.holdoutComplete !== false && !await tx.candidateEvaluationRun.count({ where: { candidateId: candidate.id, status: { in: ['queued', 'running'] } } }))
+    if (proven) return { valueClass: 'ENHANCED', verified: true, evidence: { ...evidence, evidenceHash: crypto.createHash('sha256').update(JSON.stringify({ runId: run!.id, candidateId: candidate.id, evaluation })).digest('hex'), candidateEvaluationRunId: run!.id } }
+  }
+  return { valueClass: 'BASE', verified: true, evidence }
+}
+
 export async function createDataContributionWork(tx: Prisma.TransactionClient, input: {
   problemId: number
   inputSha256: string
@@ -71,19 +117,24 @@ export async function createDataContributionWork(tx: Prisma.TransactionClient, i
     if (['platform_admin', 'super_admin'].includes(actor.role) && input.sourceKind !== 'ADMIN_IMPORT') fail(403, 'DATA_CONTRIBUTOR_ADMIN_SOURCE_REQUIRED', '平台管理操作必须使用管理导入来源')
     if (input.sourceKind === 'ADMIN_IMPORT' && !['platform_admin', 'super_admin'].includes(actor.role)) fail(403, 'DATA_ADMIN_IMPORT_FORBIDDEN', '管理导入只能由平台管理员执行')
   }
+  input = { ...input, inputSha256: input.inputSha256.toLowerCase(), outputSha256: input.outputSha256.toLowerCase() }
   if (input.attributionOrganizationId) {
     const organization = await tx.organization.findUnique({ where: { id: input.attributionOrganizationId }, select: { id: true, status: true, type: true } })
     if (!organization || organization.status !== 'active' || !['school', 'training_institution', 'coach_studio'].includes(organization.type)) fail(422, 'CONTRIBUTION_ORGANIZATION_INVALID', '贡献归属组织不可用')
   }
+  if (input.attributionOrganizationId && (!input.contributorUserId || !await tx.organizationMembership.findFirst({ where: { organizationId: input.attributionOrganizationId!, userId: input.contributorUserId, status: 'active' }, select: { id: true } }))) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '只能归属本人有效加入的组织')
   // Serialize the same problem/input pair before the duplicate lookup. The database
   // intentionally keeps duplicate submissions auditable, so this lock is the race guard.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`data-work:${input.problemId}:${input.inputSha256}`}, 0)) IS NULL AS locked`
   // Duplicate submissions remain auditable, but an already accepted/revoked work owns the content.
   const previous = await tx.dataContributionWork.findFirst({
-    where: { problemId: input.problemId, inputSha256: input.inputSha256, status: { in: ['ACCEPTED', 'WAITING_VALUE_EVIDENCE', 'WAITING_STABLE'] } },
+    where: { problemId: input.problemId, inputSha256: input.inputSha256, status: { in: ['SUBMITTED', 'ACCEPTED', 'WAITING_VALUE_EVIDENCE', 'WAITING_STABLE', 'WAITING_JUDGE'] } },
     orderBy: { createdAt: 'asc' },
   })
-  if (previous) return { work: previous, duplicateOf: previous.id }
+  if (previous) {
+    if (previous.contributorUserId !== input.contributorUserId) fail(409, 'DATA_CONTRIBUTION_DUPLICATE', '该数据已登记，无需重复提交')
+    return { work: previous, duplicateOf: previous.id }
+  }
   const work = await tx.dataContributionWork.create({ data: {
     problemId: input.problemId,
     inputSha256: input.inputSha256,
@@ -93,8 +144,9 @@ export async function createDataContributionWork(tx: Prisma.TransactionClient, i
     sourceKind: input.sourceKind,
     sourceRef: input.sourceRef.trim(),
     submissionIntentId: input.submissionIntentId ?? null,
-    baseScopeKey: input.baseScopeKey || (problem.problemType === 'oi' ? 'oi:subtask:unassigned' : 'acm:0'),
+    baseScopeKey: problem.problemType === 'oi' ? 'oi:pending' : 'acm:0',
     status: 'SUBMITTED',
+    valueEvidence: { attributionOrganizationId: input.attributionOrganizationId ?? null, contributorUserId: input.contributorUserId ?? null, attributionVerifiedAt: new Date().toISOString() },
   } })
   return { work, duplicateOf: null }
 }
@@ -113,6 +165,7 @@ export async function createDataUploadBatch(tx: Prisma.TransactionClient, input:
   if (input.sourceDeclaration !== 'OWN' && input.sourceDeclaration !== 'LICENSED') {
     if (input.resaleRightsVerified) fail(422, 'DATA_UPLOAD_RIGHTS_DECLARATION_INVALID', '外部导入数据不能直接声明已取得转售权')
   }
+  if (input.organizationSnapshotId && !await tx.organizationMembership.findFirst({ where: { organizationId: input.organizationSnapshotId, userId: input.uploaderUserId, status: 'active', Organization: { status: 'active' } }, select: { id: true } })) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '只能归属本人有效加入的组织')
   return tx.dataUploadBatch.create({ data: {
     problemId: input.problemId, uploaderUserId: input.uploaderUserId,
     organizationSnapshotId: input.organizationSnapshotId ?? null,
@@ -134,7 +187,7 @@ export async function recordCandidatePromotionWork(tx: Prisma.TransactionClient,
   baseScopeKey?: string
 }) {
   const existing = await tx.dataContributionWork.findFirst({
-    where: { sourceKind: { in: ['CANDIDATE', 'GENERATOR', 'HACK', 'ADMIN_IMPORT'] }, sourceRef: input.candidateId },
+    where: { problemId: input.problemId, sourceKind: { in: ['CANDIDATE', 'GENERATOR', 'HACK', 'ADMIN_IMPORT'] }, sourceRef: input.candidateId },
     orderBy: { createdAt: 'asc' },
   })
   if (existing) return existing
@@ -154,6 +207,7 @@ export async function recordCandidatePromotionWork(tx: Prisma.TransactionClient,
   return tx.dataContributionWork.update({ where: { id: created.work.id }, data: {
     status: 'WAITING_STABLE',
     valueEvidence: {
+      ...jsonObject(created.work.valueEvidence),
       source: 'candidate_promotion',
       evolvingGraphHash: input.graphHash,
       candidateId: input.candidateId,
@@ -162,60 +216,64 @@ export async function recordCandidatePromotionWork(tx: Prisma.TransactionClient,
   } })
 }
 
-export async function acceptDataContributionWork(tx: Prisma.TransactionClient, workId: string, input: {
-  graphHash: string
-  fencingToken: number
-  writerId?: string | null
-  valueClass?: DataContributionValueClass | null
-  valueEvidence?: unknown
-  judgeReady?: boolean
-}) {
-  if (!workId || !sha256Pattern.test(input.graphHash) || !Number.isSafeInteger(input.fencingToken)) fail(422, 'DATA_CONTRIBUTION_EVIDENCE_INVALID', '正式数据身份无效')
-  const work = await tx.dataContributionWork.findUnique({ where: { id: workId } })
-  if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
-  if (work.status === 'ACCEPTED') return tx.dataContributionWork.findUniqueOrThrow({ where: { id: work.id } })
+// 等待是事务结果，不能在事务内部抛错撤销刚写入的状态。
+export async function acceptDataContributionWork(tx: Prisma.TransactionClient, workId: string, _input: Record<string, never> = {}) {
+  const found = await tx.dataContributionWork.findUnique({ where: { id: workId } })
+  if (!found) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
+  await acquireProblemMutationLock(tx, found.problemId)
+  await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${found.problemId} FOR UPDATE`
+  let work = await tx.dataContributionWork.findUniqueOrThrow({ where: { id: workId } })
+  if (work.status === 'ACCEPTED') return work
   if (['REJECTED', 'REVOKED'].includes(work.status)) fail(409, 'DATA_CONTRIBUTION_TERMINAL', '数据贡献已结束，不能再次采用')
-  if (work.sourceKind === 'HACK' && input.valueClass !== 'HACK') fail(422, 'DATA_HACK_VALUE_CLASS_REQUIRED', 'Hack 数据必须以 HACK 价值类型采用')
-  await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${work.problemId} FOR UPDATE`
-  const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: work.problemId, slot: 'STABLE' } }, select: { graphHash: true, fencingToken: true, writerGateClosed: true } })
-  if (!slot || slot.graphHash !== input.graphHash || slot.fencingToken !== input.fencingToken || slot.writerGateClosed) {
-    await tx.dataContributionWork.update({ where: { id: work.id }, data: { status: 'WAITING_STABLE' } })
-    fail(409, 'DATA_CONTRIBUTION_STABLE_STALE', '正式测试数据已变化或正在更新，请重新校验')
-  }
-  if (input.judgeReady === false) {
-    await tx.dataContributionWork.update({ where: { id: work.id }, data: { status: 'WAITING_JUDGE' } })
-    fail(409, 'DATA_CONTRIBUTION_JUDGE_NOT_READY', '评测环境尚未就绪，贡献已保留待处理')
-  }
+  const waiting = async (status: 'WAITING_STABLE' | 'WAITING_JUDGE' | 'WAITING_VALUE_EVIDENCE') => tx.dataContributionWork.update({ where: { id: work.id }, data: { status } })
+  const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: work.problemId, slot: 'STABLE' } } })
+  if (!slot || slot.writerGateClosed) return waiting('WAITING_STABLE')
+  const duplicate = await tx.dataContributionWork.findFirst({ where: { problemId: work.problemId, inputSha256: work.inputSha256, status: 'ACCEPTED', id: { not: work.id } }, select: { id: true } })
+  if (duplicate) fail(409, 'DATA_CONTRIBUTION_DUPLICATE', '该数据已采用，无需重复结算')
+  const membership = work.attributionOrganizationId && work.contributorUserId ? await tx.organizationMembership.findFirst({ where: { organizationId: work.attributionOrganizationId, userId: work.contributorUserId, status: 'active', Organization: { status: 'active' } }, select: { id: true, memberRole: true, relationType: true } }) : null
+  if (work.attributionOrganizationId && !membership) fail(403, 'CONTRIBUTION_MEMBERSHIP_REQUIRED', '贡献归属组织成员身份已失效，请核对归因')
+  const identity = await contributionSourceEvidence(tx, work)
+  const problemKind = await tx.problem.findUniqueOrThrow({ where: { id: work.problemId }, select: { problemType: true } })
+  const pairWhere = { problemId: work.problemId, slot: 'STABLE' as const, source: { not: 'sample' }, InputObject: { problemId: work.problemId, sha256: work.inputSha256 }, OutputObject: { problemId: work.problemId, sha256: work.outputSha256 } }
+  let baseScopeKey = 'acm:0'
+  if (problemKind.problemType === 'oi') {
+    const pair = await tx.problemTestSetSlotGroupCase.findFirst({ where: pairWhere, include: { Group: { include: { Subtask: true } } }, orderBy: [{ Group: { Subtask: { subtaskId: 'asc' } } }, { id: 'asc' }] })
+    if (!pair) return waiting('WAITING_STABLE')
+    baseScopeKey = `oi:subtask:${pair.Group.Subtask.subtaskId}`
+  } else if (!await tx.problemTestSetSlotCase.findFirst({ where: pairWhere })) return waiting('WAITING_STABLE')
+  work = await tx.dataContributionWork.update({ where: { id: work.id }, data: { baseScopeKey } })
+  const readiness = await getSlotJudgeReadiness(work.problemId, 'STABLE', slot.fencingToken)
+  if (!readiness.ready) return waiting('WAITING_JUDGE')
+  const verified = await verifiedContributionValue(tx, work)
+  const input = { graphHash: slot.graphHash, fencingToken: slot.fencingToken, writerId: null as string | null, valueClass: verified.valueClass, valueEvidence: { proofVersion: 1, attributionSnapshot: jsonObject(work.valueEvidence).attributionSnapshot || { organizationId: work.attributionOrganizationId, contributorUserId: work.contributorUserId, membershipId: membership ? membership.id : null, memberRole: membership ? membership.memberRole : null, verifiedAt: new Date().toISOString(), createdAt: work.createdAt.toISOString() }, ...identity, ...verified.evidence } }
   const state = await tx.dataContributionFillState.upsert({
     where: { problemId_scopeKey: { problemId: work.problemId, scopeKey: work.baseScopeKey } },
     update: {},
-    create: { problemId: work.problemId, scopeKey: work.baseScopeKey, fullCapacity: work.baseScopeKey.startsWith('acm:') ? 100 : 10 },
+    create: { problemId: work.problemId, scopeKey: work.baseScopeKey, fullCapacity: problemKind.problemType === 'oi' ? 10 : 100 },
   })
-  const priorBaseAccepted = await tx.dataContributionWork.count({ where: { problemId: work.problemId, baseScopeKey: work.baseScopeKey, status: 'ACCEPTED', valueClass: 'BASE' } })
+  // 旧记录没有服务端范围证明时保守占用容量，JSON 缺失值也必须计入。
+  const priorBaseAccepted = problemKind.problemType === 'oi'
+    ? Number((await tx.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM "DataContributionWork"
+        WHERE "problemId" = ${work.problemId} AND status = 'ACCEPTED' AND "valueClass" = 'BASE'
+          AND ("baseScopeKey" = ${work.baseScopeKey} OR COALESCE("valueEvidence"->>'proofVersion', '') <> '1')`)[0].count)
+    : await tx.dataContributionWork.count({ where: { problemId: work.problemId, status: 'ACCEPTED', valueClass: 'BASE' } })
+  if (!state.firstFullAt && input.valueClass === 'ENHANCED') input.valueClass = 'BASE'
   if (input.valueClass && input.valueClass !== 'BASE' && !state.firstFullAt) fail(409, 'DATA_CONTRIBUTION_BASE_NOT_FULL', '正式数据容量尚未填满，当前只能提交基础数据')
-  if (input.valueClass === 'BASE' && state.firstFullAt) fail(409, 'DATA_CONTRIBUTION_CAP_REACHED', '该数据范围的基础数据容量已满')
-  if (work.baseScopeKey.startsWith('oi:') && input.valueClass === 'BASE') {
+  if (input.valueClass === 'BASE' && state.firstFullAt) return waiting('WAITING_VALUE_EVIDENCE')
+  if (problemKind.problemType === 'oi' && input.valueClass === 'BASE') {
     const totalBase = await tx.dataContributionWork.count({ where: { problemId: work.problemId, status: 'ACCEPTED', valueClass: 'BASE' } })
     if (totalBase >= 150) fail(409, 'DATA_CONTRIBUTION_GLOBAL_CAP_REACHED', '该 OI 题目的基础数据贡献总容量已满')
   }
+  if (priorBaseAccepted >= state.fullCapacity && !state.firstFullAt) {
+    await tx.dataContributionFillState.update({ where: { id: state.id }, data: { firstFullAt: new Date(), baseCreditedDistinct: priorBaseAccepted } })
+    return waiting('WAITING_VALUE_EVIDENCE')
+  }
   const now = new Date()
-  const firstFullAt = state.firstFullAt || (priorBaseAccepted + 1 >= state.fullCapacity ? now : null)
+  const firstFullAt = state.firstFullAt || (input.valueClass === 'BASE' && priorBaseAccepted + 1 >= state.fullCapacity ? now : null)
   const valueClass = input.valueClass || (state.firstFullAt ? null : 'BASE')
-  if (!valueClass) {
-    await tx.dataContributionWork.update({ where: { id: work.id }, data: { status: 'WAITING_VALUE_EVIDENCE', valueEvidence: input.valueEvidence === undefined ? Prisma.JsonNull : input.valueEvidence as Prisma.InputJsonValue } })
-    fail(409, 'WAITING_VALUE_EVIDENCE', '容量已满，需要明确增强或 Hack 类型及核验证据')
-  }
-  const evidence = jsonObject(input.valueEvidence)
-  if (valueClass === 'ENHANCED' || valueClass === 'HACK') {
-    const evaluation = await tx.dataContributionEvaluation.findFirst({ where: {
-      workId: work.id, problemId: work.problemId, newStableGraphHash: input.graphHash,
-      valueType: valueClass, verificationVerdict: 'PASSED',
-    }, orderBy: { createdAt: 'desc' } })
-    if (!evaluation || (valueClass === 'HACK' && evaluation.reasonCode !== 'OLD_AC_NEW_WA')) {
-      await tx.dataContributionWork.update({ where: { id: work.id }, data: { status: 'WAITING_VALUE_EVIDENCE', valueEvidence: input.valueEvidence === undefined ? Prisma.JsonNull : input.valueEvidence as Prisma.InputJsonValue } })
-      fail(409, 'WAITING_VALUE_EVIDENCE', '增强或 Hack 必须先完成与当前正式数据匹配的核验证据')
-    }
-  }
+  if (!valueClass) return waiting('WAITING_VALUE_EVIDENCE')
+  // 增强/Hack 结论直接重读 Judge 完成事实，历史人工评价不再作为通过证明。
+  if ((valueClass === 'ENHANCED' || valueClass === 'HACK') && !verified.verified) return waiting('WAITING_VALUE_EVIDENCE')
   const problem = await tx.problem.findUniqueOrThrow({ where: { id: work.problemId }, select: { difficulty: true, difficultyStatus: true } })
   const difficulty = dataDifficultyMultiplier(problem.difficultyStatus, problem.difficulty)
   const effectiveClass = valueClass as DataContributionValueClass
@@ -305,21 +363,39 @@ export async function settleFirstDifficultyConfirmation(tx: Prisma.TransactionCl
 
 export async function submitDataContributionWork(user: JwtPayload, input: Omit<Parameters<typeof createDataContributionWork>[1], 'contributorUserId'>) {
   await requireProblemCapability(user, String(input.problemId), 'data.submit')
+  if (input.sourceKind === 'ADMIN_IMPORT') fail(403, 'DATA_ADMIN_IMPORT_MANAGED_ONLY', '管理导入只由已核验的候选晋升流程登记')
   return prisma.$transaction(async tx => createDataContributionWork(tx, { ...input, contributorUserId: user.userId }))
 }
 
-export async function acceptDataContributionWorkByManager(user: JwtPayload, workId: string, input: Parameters<typeof acceptDataContributionWork>[2]) {
+export async function acceptDataContributionWorkByManager(user: JwtPayload, workId: string, input: Record<string, never> = {}) {
   const work = await prisma.dataContributionWork.findUnique({ where: { id: workId }, select: { problemId: true } })
   if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
   await requireProblemManager(user, String(work.problemId))
-  return prisma.$transaction(tx => acceptDataContributionWork(tx, workId, input))
+  const result = await prisma.$transaction(tx => acceptDataContributionWork(tx, workId, input), { timeout: 45_000 })
+  const errors: Record<string, [string, string]> = { WAITING_STABLE: ['DATA_CONTRIBUTION_STABLE_STALE', '数据尚未进入可用的正式评测集，已保留待处理'], WAITING_JUDGE: ['DATA_CONTRIBUTION_JUDGE_NOT_READY', '评测环境尚未就绪，已保留待处理'], WAITING_VALUE_EVIDENCE: ['WAITING_VALUE_EVIDENCE', '需要已完成的增强或 Hack 核验证据，已保留待处理'] }
+  const error = errors[result.status]
+  if (error) fail(409, error[0], error[1])
+  return result
 }
 
-export async function recordDataContributionEvaluationByManager(user: JwtPayload, workId: string, input: Omit<Parameters<typeof recordDataContributionEvaluation>[1], 'workId' | 'problemId'>) {
-  const work = await prisma.dataContributionWork.findUnique({ where: { id: workId }, select: { problemId: true } })
+export async function recordDataContributionEvaluationByManager(user: JwtPayload, workId: string, _input: Record<string, never> = {}) {
+  const work = await prisma.dataContributionWork.findUnique({ where: { id: workId } })
   if (!work) fail(404, 'DATA_CONTRIBUTION_NOT_FOUND', '数据贡献记录不存在')
   await requireProblemManager(user, String(work.problemId))
-  return prisma.$transaction(tx => recordDataContributionEvaluation(tx, { ...input, workId, problemId: work.problemId }))
+  return prisma.$transaction(async tx => {
+    await acquireProblemMutationLock(tx, work.problemId)
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${work.problemId} FOR UPDATE`
+    await contributionSourceEvidence(tx, work)
+    const verified = await verifiedContributionValue(tx, work)
+    if (!verified.verified || verified.valueClass === 'BASE') fail(409, 'DATA_VALUE_EVIDENCE_INCOMPLETE', '尚无完成的增强或 Hack 核验任务')
+    const slot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: work.problemId, slot: 'STABLE' } } })
+    if (!slot || slot.writerGateClosed) fail(409, 'DATA_CONTRIBUTION_STABLE_STALE', '正式数据尚未就绪')
+    return recordDataContributionEvaluation(tx, { workId, problemId: work.problemId,
+      beforeStableGraphHash: verified.evidence.beforeGraphHash, newStableGraphHash: slot.graphHash,
+      valueType: verified.valueClass, reasonCode: verified.valueClass === 'HACK' ? 'OLD_AC_NEW_WA' : 'JUDGE_CANDIDATE_VALUE',
+      verificationVerdict: 'PASSED', ruleVersion: 'judge_evidence_v1', newCaseRunEvidenceHash: verified.evidence.evidenceHash,
+    })
+  })
 }
 
 export async function submitDataUploadBatch(user: JwtPayload, input: Omit<Parameters<typeof createDataUploadBatch>[1], 'uploaderUserId'>) {

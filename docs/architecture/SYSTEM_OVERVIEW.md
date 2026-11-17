@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-26
+last_verified: 2026-11-17
 source_of_truth: application entrypoints, deploy/systemd, runtime audit, Prisma schema
 ---
 
@@ -165,3 +165,7 @@ BOE 主机的 `oi-manager-ops-agent-sync.timer` 只允许从回环内部接口�
 ## 自动发布与 Web 运行身份
 
 `pnpm deploy:production` 继续负责本次发布的备份、客户端生成、构建、迁移和切换。Web `/ops-version` 复用受信启动桥捕获的冻结身份，不从可变工作树或其他组件身份推断版本；仍校验组件与实际进程，缺失或不合法时明确不可用。公开探针只返回最小运行状态，不暴露私有文件路径；发布成功须核对 API/Web/Worker/Executor 的真实进程和发布提交，不能只看 Git 主线。详见[部署](../operations/DEPLOYMENT.md)。
+
+## 工作台权威投影及删除恢复（2026-11-17）
+
+组织学生首页作业、训练待办及数量统一使用当前组织学习任务投影，移除旧列表回退计算；比赛保留独立适配器。工作台列表及计数按当前身份和责任范围筛选。普通文件删除由持久化任务协调恢复，生命周期见[文件存储](FILE_STORAGE.md)。

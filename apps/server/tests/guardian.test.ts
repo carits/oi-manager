@@ -98,7 +98,7 @@ describe('guardian link workflow', () => {
       .send({ status: 'active', expectedUpdatedAt: requested.body.data.updatedAt })
     expect(approved.status).toBe(200)
 
-    await prisma.organizationMembership.updateMany({ where: { organizationId, userId: learner.user.id }, data: { status: 'inactive' } })
+    await prisma.organizationMembership.updateMany({ where: { organizationId, userId: learner.user.id }, data: { status: 'disabled' } })
     const overview = await createAuthenticatedRequest(app, auth(guardian)).get(`/api/guardian/links/${requested.body.data.id}/overview`)
     expect(overview.status).toBe(403)
     expect(overview.body.code).toBe('GUARDIAN_OVERVIEW_FORBIDDEN')

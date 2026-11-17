@@ -27,7 +27,9 @@ function serialize(link: any) {
     learner: {
       id: link.Learner.id,
       username: link.Learner.username,
-      displayName: link.Learner.OrganizationMembership?.[0]?.StudentProfile?.name || link.Learner.username,
+      displayName: link.Learner.OrganizationMembership?.find((membership: any) =>
+        membership.organizationId === link.organizationId && membership.memberRole === 'student'
+        && membership.status === 'active')?.StudentProfile?.name || link.Learner.username,
     },
     status: link.status,
     verificationMethod: link.verificationMethod ?? null,
@@ -44,8 +46,8 @@ const linkInclude = {
     select: {
       id: true, username: true,
       OrganizationMembership: {
-        where: { status: 'active' },
-        select: { organizationId: true, memberRole: true, StudentProfile: { select: { name: true } } },
+        where: { status: 'active', memberRole: 'student' },
+        select: { organizationId: true, memberRole: true, status: true, StudentProfile: { select: { name: true } } },
       },
     },
   },

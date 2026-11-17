@@ -3,6 +3,7 @@
  * 提供统一的文件存储接口，支持本地存储和未来扩展到 OSS
  */
 
+import { requestFileDeletion } from './file-deletion'
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
@@ -101,6 +102,7 @@ export class LocalStorageProvider implements StorageProvider {
           mimeType,
           fileSize: buffer.length,
           md5Hash,
+          sha256Hash: crypto.createHash('sha256').update(buffer).digest('hex'),
           accessLevel: isPublic ? 'public' : 'private',
           isPublic,
           ownerType,
@@ -309,49 +311,11 @@ class FileService {
    * 软删除文件
    */
   async softDelete(fileId: number): Promise<void> {
-    const file = await prisma.file.findUnique({
-      where: { id: fileId }
-    })
-
-    if (!file) {
-      return
-    }
-
-    // 移动到回收站
-    await this.provider.delete(file.relativePath, file.fileName)
-
-    // 更新数据库状态
-    await prisma.file.update({
-      where: { id: fileId },
-      data: {
-        status: 'deleted',
-        deletedAt: new Date()
-      }
-    })
+    await requestFileDeletion(fileId, 'SOFT')
   }
 
-  /**
-   * 硬删除文件（真删除）
-   */
   async hardDelete(fileId: number): Promise<void> {
-    const file = await prisma.file.findUnique({
-      where: { id: fileId }
-    })
-
-    if (!file) {
-      return
-    }
-
-    // 删除物理文件
-    const filePath = resolveStoragePath(STORAGE_ROOT, file.relativePath, file.fileName)
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath)
-    }
-
-    // 删除数据库记录
-    await prisma.file.delete({
-      where: { id: fileId }
-    })
+    await requestFileDeletion(fileId, 'HARD')
   }
 
   /**

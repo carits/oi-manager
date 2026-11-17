@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-25
+last_verified: 2026-11-17
 source_of_truth: packages/contracts/src/identity.ts, auth middleware, authorization capabilities, role layouts
 ---
 
@@ -191,3 +191,7 @@ Policy 校验，不能用学生/教师/负责人枚举代替登录态。
 `/api/me/learning-tasks` 仅允许已认证本人的个人上下文，不能传入他人账号或任意组织参数。组织列表来自规范授权解析，要求有效账号、组织、成员及角色；旧学校隔离规则继续生效。作业需实际分配给本人且已到发布时间；完成后的未解决订正独立保留。训练需本人有效参与且当前阶段的分组成员已确认。任务不进入公开档案，链接携带原业务上下文但不替代目标接口鉴权。
 
 `/api/me/organization-learning-tasks` 复用同一聚合服务，但由组织上下文中间件限定当前组织；服务端按当前用户在该组织的有效成员关系过滤，客户端不能通过查询参数切换组织或读取其他成员任务。
+
+## 监护资料所属组织（2026-11-17）
+
+监护关系列表姓名只读取 GuardianLink 所属组织的有效学生资料，没有匹配成员时降级账号用户名，不取另一组织第一条资料。

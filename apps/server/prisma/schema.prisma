@@ -6514,3 +6514,25 @@ model DataDifficultySettlementAnchor {
   Problem                    Problem                     @relation(fields: [problemId], references: [id], onDelete: Restrict)
   FirstEvaluation            ProblemDifficultyEvaluation @relation(fields: [firstConfirmedEvaluationId], references: [id], onDelete: Restrict)
 }
+
+// 不与 File 建外键：硬删除后仍保留意图和完成证据，供重试与对账。
+model FileDeletionJob {
+  id String @id @default(uuid())
+  fileId Int @unique
+  mode String
+  status String @default("PENDING")
+  relativePath String
+  fileName String
+  trashName String
+  fileSize Int
+  sha256Hash String?
+  md5Hash String?
+  attempts Int @default(0)
+  lastError String?
+  nextAttemptAt DateTime @default(now())
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, nextAttemptAt])
+}

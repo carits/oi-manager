@@ -1,11 +1,15 @@
 ---
 status: current
 audience: development
-last_verified: 2026-10-08
+last_verified: 2026-11-17
 source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/ARCHITECTURE_INVENTORY.md
 ---
 
 # 数据模型
+
+## 本地文件删除意图（2026-11-17）
+
+FileDeletionJob 持久保存 fileId 唯一的 SOFT/HARD 删除意图、固定源身份及摘要、回收站名称、PENDING/SUCCEEDED 状态、次数、错误码与重试时间。它不外键依赖 File，硬删除业务记录后仍保留恢复凭据。迁移仅增表和索引，不改写存量文件。生命周期见[文件存储](FILE_STORAGE.md)。
 
 ## 平台资格和收录冻结资产
 

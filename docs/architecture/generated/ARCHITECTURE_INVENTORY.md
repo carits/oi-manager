@@ -13,7 +13,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 241 |
+| Prisma 模型 | 242 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
 | Module route adapters | 64 |
@@ -198,6 +198,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `EvaluationCreditWallet`
 - `EvaluationCreditWalletEntry`
 - `File`
+- `FileDeletionJob`
 - `FriendRequest`
 - `Friendship`
 - `GuardianLink`

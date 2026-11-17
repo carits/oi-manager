@@ -1,9 +1,17 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-10-30
+last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
+
+## 2026-11-17 — 全面审查正确性与隔离修复
+
+- 贡献等待状态提交后再反馈；采用证据、有效组织成员及容量范围由服务端重读，拒绝伪造结论、范围及跨用户重复泄露。
+- 数据市场上架及扣款前检查真实字节、摘要和交付能力，购买确认明确平台资源费用规则。
+- 工作台按参与及负责范围过滤；监护姓名限所属组织；学生待办统一投影，课堂旧响应不能覆盖新状态。
+- 附件删除增加持久化意图、墓碑及自动重试，新增默认只读对账和摘要匹配的备份恢复入口。
+- 验证、发布及物理恢复边界见[全面审查执行记录](archive/history/development/FULL_REVIEW_20261117.md)。
 
 ## 2026-11-17 — V2 平台数据与资格治理
 

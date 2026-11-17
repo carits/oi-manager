@@ -1,7 +1,7 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-08-31
+last_verified: 2026-11-17
 source_of_truth: storage config, BlobStore implementations, TestSet slot services and file HTTP adapters
 ---
 
@@ -98,6 +98,14 @@ Candidate、程序源码、Kill vector 和 Feature fingerprint 使用全局 `Blo
 绝对路径做根目录边界检查，防止路径穿越。
 
 ## 生命周期
+
+### 持久化删除与附件对账（2026-11-17）
+
+本地文件删除先在同一事务写 File 墓碑及 FileDeletionJob，再执行物理操作。软删除使用任务固定的回收站名称并核对长度和已有摘要；原位置与回收站均缺失时待重试，不假报成功。硬删除先检查数据库引用，物理回收幂等；失败仍保留不可访问状态和任务。后台每三十秒有界重试，失败延后一分。Linux 在完成记录前同步目录；移动后数据库提交失败可继续识别回收站原件。
+
+新增上传记录 SHA-256，历史 MD5 用于原字节核对。`pnpm --filter server assets:reconcile` 默认只读，按百条检查有效附件的存在、大小、摘要及实际路径边界，报告文件编号和稳定错误码，不输出私有路径。退出码 2 表示仍有不一致。
+
+指定独立的 `--verified-backup-root=<已核验备份根目录>` 才检查缺失文件是否可恢复；另加 `--restore-known-files` 才写入。恢复前持锁重读，备份必须匹配原摘要及大小，排他创建并复核，不覆盖现存文件、不改业务编号、不补造摘要。无摘要或无匹配备份时保持未恢复，不代替数据库与资产配对备份。
 
 - 临时文件默认保留 24 小时。
 - 回收站默认保留 7 天。

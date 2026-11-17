@@ -9,7 +9,7 @@ import { createTestUser } from './helpers/testUser'
 import { canViewProblem, problemViewWhere } from '../src/modules/problem/problem.authorization'
 import type { JwtPayload } from '@oi-manager/shared'
 import { createDataProduct } from '../src/modules/data-market/data-market.service'
-import { ingestTestdataObject, replaceTestSetSlot } from '../src/modules/problem/problem.testset-slot.service'
+import { ingestTestdataObject, replaceTestSetSlot, processTestSetWriters } from '../src/modules/problem/problem.testset-slot.service'
 import { getTestdataBlobStore, problemBlobKey } from '../src/modules/storage/blob-store'
 import { collectOrphanTestdataObjects } from '../src/lib/testdata-object-gc'
 import { generateTokenFromUser } from './helpers/testToken'
@@ -43,6 +43,11 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
         fencingToken: { increment: 1 },
       },
     })
+    if (!await prisma.problemTestSetSlotCase.count({ where: { problemId, slot } })) {
+      const input = await ingestTestdataObject(problemId, Buffer.from('1\n'))
+      const output = await ingestTestdataObject(problemId, Buffer.from('2\n'))
+      await prisma.problemTestSetSlotCase.create({ data: { id: crypto.randomUUID(), problemId, slot, inputObjectId: input.id, outputObjectId: output.id, inputName: '1.in', outputName: '1.out', orderIndex: 0 } })
+    }
     const corpus = await prisma.wrongCorpusRevision.create({ data: {
       problemId: String(problemId), revisionNumber: await prisma.wrongCorpusRevision.count({ where: { problemId: String(problemId) } }) + 1, status: 'active',
       sampleCount: 20, clusterCount: 8, evaluationCount: 5, holdoutCount: 3,
@@ -132,6 +137,20 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     expect(listed.status).toBe(200)
     expect(listed.body.data.items).toHaveLength(1)
     expect(listed.body.data.items[0].updatePolicy).toBe('CURRENT_SLOT')
+  })
+
+  it('不可交付的本地 Judge 数据禁止上架和扣款，权益与账本均不增加', async () => {
+    const object = await prisma.testdataObject.findFirstOrThrow({ where: { problemId } })
+    await prisma.testdataObject.update({ where: { id: object.id }, data: { storageKey: 'judge-local/' + object.sha256 } })
+    const publish = await client(manager).post(`/api/problems/${problemId}/data-products`).send({ slot: 'STABLE', qualitySnapshotId: String(snapshotId), updatePolicy: 'CURRENT_SLOT', allowedLicenses: ['PERSONAL'], includes: { checker: false } })
+    expect(publish.status).toBe(409)
+    const key = crypto.randomUUID()
+    const purchased = await client(buyer).post(`/api/data-products/${productId}/purchase`).set('Idempotency-Key', key).send({ license: 'PERSONAL' })
+    expect(purchased.status).toBe(409)
+    expect(purchased.body.code).toBe('DATA_DELIVERY_STORAGE_UNAVAILABLE')
+    expect(await prisma.dataPurchase.count({ where: { idempotencyKey: key } })).toBe(0)
+    expect(await prisma.caritsTransaction.count({ where: { idempotencyKey: `data-purchase:${key}` } })).toBe(0)
+    expect(await prisma.dataEntitlement.count({ where: { buyerUserId: buyer.user.id } })).toBe(0)
   })
 
   it('uses server prices and grants one current-slot entitlement idempotently', async () => {
@@ -538,11 +557,33 @@ describe('V1 data product marketplace on the two-slot TestSet model', () => {
     return { inputName: '1.in', outputName: '1.out', inputObjectId: i.id, outputObjectId: o.id, source: 'official' }
   }
   async function publishDeliveryCase(item: Awaited<ReturnType<typeof deliveryCase>>) {
+    if (!await prisma.problemHackConfig.findUnique({ where: { problemId } })) {
+      const versions: Record<string, string> = {}
+      for (const kind of ['standard', 'validator']) {
+        const source = 'int main(){return 0;}'
+        const program = await prisma.problemJudgeProgram.create({ data: { problemId, kind, name: kind, language: 'cpp17', status: 'active', createdBy: String(manager.user.id) } })
+        const version = await prisma.problemJudgeProgramVersion.create({ data: { programId: program.id, problemId: String(problemId), versionNumber: 1, language: 'cpp17', source, sourceSha256: crypto.createHash('sha256').update(source).digest('hex'), compileStatus: 'passed', lifecycleStatus: 'active', createdBy: String(manager.user.id) } })
+        await prisma.problemJudgeProgram.update({ where: { id: program.id }, data: { currentVersionId: String(version.id) } })
+        versions[kind] = String(version.id)
+      }
+      await prisma.problemHackConfig.create({ data: { id: crypto.randomUUID(), problemId, standardSource: '', validatorSource: '', standardProgramVersionId: versions.standard, validatorProgramVersionId: versions.validator, updatedBy: String(manager.user.id) } })
+    }
     const writer = await replaceTestSetSlot({
       problemId, slot: 'STABLE', source: 'admin_edit', requestedBy: String(manager.user.id),
       baseConfigText: 'mode: acm', spec: { mode: 'acm', cases: [item] },
     })
-    expect(writer.status).toBe('SUCCEEDED')
+    expect(writer).toMatchObject({ status: 'QUEUED', errorCode: 'PLATFORM_SEMANTIC_VERIFICATION_PENDING' })
+    const proof = await prisma.problemSemanticVerification.findUniqueOrThrow({ where: { writerId: writer.id } })
+    const snapshot = proof.inputSnapshot as unknown as { request: { cases: Array<{ key: string }> } }
+    // 市场集成夹具提供逐例 Judge 报告，保留真实快照/摘要/门禁校验；不代表运行了物理 Judge。
+    await prisma.problemSemanticVerification.update({ where: { id: proof.id }, data: { status: 'passed', report: {
+      outcome: 'passed', standard: { passed: true, verdict: 'Accepted', score: 100 }, checker: { passed: true },
+      validator: { passed: snapshot.request.cases.length, failed: 0 }, cases: snapshot.request.cases.map(testcase => ({ key: testcase.key, validatorPassed: true })),
+    } } })
+    await prisma.problemTestSetWriter.update({ where: { id: writer.id }, data: { nextCheckAt: new Date() } })
+    await processTestSetWriters({ problemId, slot: 'STABLE' })
+    const completed = await prisma.problemTestSetWriter.findUniqueOrThrow({ where: { id: writer.id } })
+    expect(completed.status, JSON.stringify(completed)).toBe('SUCCEEDED')
   }
 
   it('下载清单在槽更新后仍交付原文件，期间无长 Reader 且回收器保护引用', async () => {

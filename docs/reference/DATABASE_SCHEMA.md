@@ -1,11 +1,17 @@
 ---
 status: reference
 audience: development, testing
-last_verified: 2026-10-08
+last_verified: 2026-11-17
 source_of_truth: apps/server/prisma/schema.prisma
 ---
 
 # 数据库模型
+
+`FileDeletionJob` 保存本地附件删除意图、固定文件身份、墓碑后重试状态及完成凭据，不随 File 硬删除而消失，详见[数据模型](../architecture/DATA_MODEL.md#本地文件删除意图2026-11-17)。
+
+| 模型 | 职责与约束 |
+| --- | --- |
+| `FileDeletionJob` | fileId 唯一删除意图、固定文件摘要、回收站身份与可恢复状态 |
 
 `ProblemTagAssignmentSource.TEACHER_SET` 与 `ProblemTagEvaluationDecision.SET/REMOVED` 表达教学设置及移除，不伪装独立审核；旧数据不批量批准。迁移、归属与审计语义见[数据模型](../architecture/DATA_MODEL.md#标签教学设置与依据审计)。
 

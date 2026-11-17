@@ -115,6 +115,31 @@ function normalizeIncludes(value: unknown) {
   return { testdata: true, checker: input.checker === true }
 }
 
+/** 发布和扣款前核对实际可交付字节；本地 Judge 引用不等于可下载对象。 */
+export async function assertDataProductDeliverable(tx: Prisma.TransactionClient, problemId: number, slot: 'STABLE' | 'EVOLVING') {
+  const include = { InputObject: true, OutputObject: true } as const
+  const [cases, groups] = await Promise.all([
+    tx.problemTestSetSlotCase.findMany({ where: { problemId, slot }, include, take: 10_001 }),
+    tx.problemTestSetSlotGroupCase.findMany({ where: { problemId, slot }, include, take: 10_001 }),
+  ])
+  const selected = [...cases, ...groups]
+  if (!selected.length || selected.length > 10_000) policyFail(409, 'DATA_DELIVERY_UNAVAILABLE', '当前数据无法完整交付，暂不可出售或购买')
+  const objects = [...new Map(selected.flatMap(item => [item.InputObject, item.OutputObject]).map(object => [object.id, object])).values()]
+  if (objects.some(object => object.problemId !== problemId || object.storageKey.startsWith('judge-local/') || object.size < 0 || object.size > 64 * 1024 * 1024)
+      || objects.reduce((sum, object) => sum + object.size, 0) > 256 * 1024 * 1024) policyFail(409, 'DATA_DELIVERY_STORAGE_UNAVAILABLE', '当前存储暂不支持完整交付，不能出售或扣款')
+  const store = getTestdataBlobStore()
+  const signal = AbortSignal.timeout(15_000)
+  try {
+    for (const object of objects) {
+      signal.throwIfAborted()
+      const bytes = await store.get(problemBlobKey(String(problemId), object.storageKey), { maxBytes: object.size, signal })
+      if (bytes.length !== object.size || crypto.createHash('sha256').update(bytes).digest('hex') !== object.sha256) throw new Error('CONTENT_MISMATCH')
+    }
+  } catch {
+    policyFail(409, 'DATA_DELIVERY_STORAGE_UNAVAILABLE', '数据文件缺失、校验不通过或暂不可读取，未进行扣款')
+  }
+}
+
 export async function createDataProduct(user: JwtPayload, problemId: number, body: any) {
   const slot = body?.slot === 'EVOLVING' ? 'EVOLVING' : 'STABLE'
   const snapshotId = Number(body?.qualitySnapshotId)
@@ -136,6 +161,10 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
   if (!grade) policyFail(409, 'DATA_PRODUCT_QUALITY_INELIGIBLE', '质量快照尚未达到出售门槛')
   const sellerOrganizationId = problem.libraryScope === 'school' ? problem.organizationId : null
   return prisma.$transaction(async tx => {
+  await acquireProblemMutationLock(tx, problemId)
+  const lockedSlot = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } })
+  if (!lockedSlot || lockedSlot.writerGateClosed || lockedSlot.graphHash !== current.graphHash || lockedSlot.fencingToken !== current.fencingToken) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '数据已变化，请重新认证后发布')
+  await assertDataProductDeliverable(tx, problemId, slot)
   const product = await tx.dataProduct.create({ data: {
     problemId, slot, graphHash: current.graphHash, qualitySnapshotId: snapshotId,
     sellerType: sellerOrganizationId ? 'ORGANIZATION' : 'USER', sellerUserId: user.userId, sellerOrganizationId,
@@ -149,7 +178,7 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
   const loaded = await tx.dataProduct.findUniqueOrThrow({ where: { id: product.id }, include: productInclude })
   // 提交前校验完整成功响应，契约错误必须与创建记录一起回滚。
   return DataMarketContracts.createProduct.data.parse(productDto(loaded))
-  })
+  }, { timeout: 45_000 })
 }
 export async function listDataProducts(user: JwtPayload, query: Record<string, unknown> = {}) {
   const problemId = query.problemId === undefined ? undefined : Number(query.problemId)
@@ -234,8 +263,9 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
         if (!product || !canViewProblem(user, product.Problem)) policyFail(404, 'DATA_PRODUCT_NOT_FOUND', '数据商品不存在')
         if (product.status !== 'ACTIVE') policyFail(409, 'DATA_PRODUCT_NOT_AVAILABLE', '数据商品当前不可购买')
         if (product.updatePolicy !== 'CURRENT_SLOT') policyFail(409, 'DATA_PRODUCT_POLICY_RETIRED', '该商品使用已停售的旧版访问承诺，已有购买权益保留，请选择当前数据访问权商品')
+        await acquireProblemMutationLock(tx, product.problemId)
         const current = await tx.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: product.problemId, slot: product.slot } } })
-        if (!current || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的数据槽已更新，请由发布者重新认证并发布')
+        if (!current || current.writerGateClosed || current.graphHash !== product.graphHash) policyFail(409, 'DATA_PRODUCT_TEST_SET_CHANGED', '商品对应的数据槽已更新，请由发布者重新认证并发布')
         if (product.QualitySnapshot.qualityStatus !== 'READY' || product.QualitySnapshot.criticalIssueCount > 0) policyFail(409, 'DATA_PRODUCT_CERTIFICATE_INVALID', '商品质量证书当前不可用于购买')
         // Lock the active price row, then re-read it. Difficulty confirmation can rotate
         // prices concurrently; a purchase must debit exactly the version it locked.
@@ -250,6 +280,7 @@ export async function purchaseDataProduct(user: JwtPayload, productId: number, b
           ...activeEntitlementScope(licenseType, user.userId, scope),
         } })
         if (duplicate) policyFail(409, 'DATA_PRODUCT_ALREADY_OWNED', '当前授权范围已拥有该题数据访问权')
+        await assertDataProductDeliverable(tx, product.problemId, product.slot)
         const purchaseReferenceId = idempotencyKey
         const transaction = await postCaritsTransaction(tx, {
           type: 'data_product_purchase', idempotencyKey: `data-purchase:${idempotencyKey}`, referenceType: 'data_purchase', referenceId: purchaseReferenceId,
