@@ -129,7 +129,10 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `OrganizationTeacherProfile` | 以 Prisma schema 为准 |
 | `PasswordResetLog` | 以 Prisma schema 为准 |
 | `PlatformAuditLog` | 组织创建申请、审核和超管直接创建的平台级审计 |
-| `PlatformProblemQualification` | 平台题发布资格检查的不可变快照，绑定题目版本、评测数据、程序证据、检查状态和审核时间 |
+| `PlatformProblemQualification` | 最新平台资格状态及不可变历史引用；依赖变化置为 stale，发布时重验完整身份 |
+| `PlatformProblemQualificationRecord` | 追加式资格历史，固定内容、图、清单、程序、Hack 执行证据；数据库拒绝修改和删除 |
+| `ProblemSemanticVerification` | 平台 Writer 或独立 Hack 资格的持久化语义执行、快照摘要、会话栅栏、租约和报告 |
+| `PlatformAdmissionCandidate` | 收录冻结资产、唯一独立目标、复制检查点与受租约保护的准备阶段 |
 | `PlatformProblemAdmission` | 校内题申请收录的平台候选流程；保存冻结快照、审核状态、资格结果和独立平台副本关联，不修改来源题库归属 |
 | `OpsReportingTarget` | 按环境与节点保存运维 Agent 期望地址、加密 Token、修订号及应用回执；Token 明文不入库响应或审计 |
 | `PersonalProfile` | 以 Prisma schema 为准 |

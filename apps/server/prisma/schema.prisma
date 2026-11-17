@@ -1411,6 +1411,9 @@ model Problem {
   DifficultySettlementAnchor          DataDifficultySettlementAnchor?
   PlatformQualification               PlatformProblemQualification?
   PlatformAdmissions                   PlatformProblemAdmission[]      @relation("PlatformAdmissionSource")
+  PlatformQualificationHistory         PlatformProblemQualificationRecord[]
+  SemanticVerifications                ProblemSemanticVerification[]
+  PlatformAdmissionCandidate           PlatformAdmissionCandidate?
   ApprovedPlatformAdmission            PlatformProblemAdmission?       @relation("PlatformAdmissionApproved")
 
   @@unique([libraryKey, platform, problemId])
@@ -1682,6 +1685,7 @@ model ProblemDataGenerationCase {
   seed               String?
   status             String                   @default("queued")
   failureStage       String?
+  evidence           Json?
   message            String?                  @db.Text
   inputObjectId      String?
   outputObjectId     String?
@@ -3511,6 +3515,8 @@ model PlatformAuditLog {
 model PlatformProblemQualification {
   id             String   @id @default(uuid())
   problemId      Int      @unique
+  historyId      String?  @unique
+  History        PlatformProblemQualificationRecord? @relation("CurrentQualificationRecord", fields: [historyId], references: [id], onDelete: Restrict)
   revision       Int      @default(1)
   status         String   @default("pending")
   snapshot       Json
@@ -3523,6 +3529,21 @@ model PlatformProblemQualification {
   Problem        Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
 
   @@index([status, updatedAt])
+}
+
+model PlatformProblemQualificationRecord {
+  id           String   @id @default(uuid())
+  problemId    Int
+  revision     Int
+  status       String
+  snapshot     Json
+  checks       Json
+  reviewedById Int?
+  createdAt    DateTime @default(now())
+  Problem      Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Current      PlatformProblemQualification? @relation("CurrentQualificationRecord")
+
+  @@unique([problemId, revision])
 }
 
 model PlatformProblemAdmission {
@@ -3546,10 +3567,28 @@ model PlatformProblemAdmission {
   Applicant         User      @relation("PlatformAdmissionApplicant", fields: [applicantUserId], references: [id], onDelete: Restrict)
   Organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   ReviewedBy        User?     @relation("PlatformAdmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  Candidate         PlatformAdmissionCandidate?
 
   @@index([sourceProblemId, status, updatedAt])
   @@index([status, updatedAt])
   @@index([applicantUserId, createdAt])
+}
+
+/// Frozen source assets and resumable delivery to an independent platform draft.
+model PlatformAdmissionCandidate {
+  admissionId       String @id
+  targetProblemId   Int? @unique
+  snapshotHash      String
+  frozenSnapshot    Json
+  progress          Json
+  stage             String @default("frozen")
+  lastError         String?
+  leaseToken        String?
+  leaseExpiresAt    DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  Admission         PlatformProblemAdmission @relation(fields: [admissionId], references: [id], onDelete: Restrict)
+  TargetProblem     Problem? @relation(fields: [targetProblemId], references: [id], onDelete: Restrict)
 }
 
 model OpsReportingTarget {
@@ -4743,6 +4782,7 @@ model ProblemTestSetReader {
 }
 
 model ProblemTestSetWriter {
+  SemanticVerification ProblemSemanticVerification?
   id                  String                     @id @default(uuid())
   problemId           Int
   slot                ProblemTestSetSlotKind
@@ -4768,6 +4808,29 @@ model ProblemTestSetWriter {
   @@unique([problemId, slot, requestHash])
   @@index([problemId, slot, status, requestedAt])
   @@index([status, nextCheckAt, requestedAt])
+}
+
+model ProblemSemanticVerification {
+  id                 String @id @default(uuid())
+  problemId          Int
+  writerId           String? @unique
+  inputHash          String
+  inputSnapshot      Json
+  status             String @default("queued")
+  report             Json?
+  judgeId            String?
+  fencingToken       String? @unique
+  homeIdentity       Json?
+  leaseExpiresAt     DateTime?
+  executionDeadlineAt DateTime?
+  testSetReaderId     Int?
+  attempts           Int @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  Problem            Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  Writer             ProblemTestSetWriter? @relation(fields: [writerId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
 }
 
 model ProblemTestSetPromotionJob {

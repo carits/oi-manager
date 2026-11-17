@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client'
+import { assertPlatformPublication, PlatformQualificationError } from '../problem-platform-qualification.service'
 import { invalidateAutomaticProblemTags } from '../problem-tags-freshness'
 import { resolveProblemContributorAccess } from '../problem-contributor-access'
 import { normalizeOjPlatformKey, parseProblemSearchInput } from '@oi-manager/shared'
@@ -664,25 +666,6 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
   if (!expected || !Number.isFinite(expected.getTime())) fail(428, 'PROBLEM_VERSION_REQUIRED', '请刷新编辑器后保存，缺少题目版本')
   if (body?.status !== undefined && !['draft', 'published', 'archived'].includes(body.status)) fail(400, 'INVALID_PROBLEM_STATUS', '题目状态无效')
   if (body?.title !== undefined && !String(body.title).trim()) fail(400, 'PROBLEM_TITLE_REQUIRED', '题目标题不能为空')
-  if (body?.status === 'published') {
-    const publishCandidate = await prisma.problem.findUnique({ where: { id: numericProblemId }, select: { id: true, status: true, libraryScope: true, updatedAt: true } })
-    if (!publishCandidate) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-    if (publishCandidate.libraryScope === 'platform' && publishCandidate.status !== 'published') {
-      const readiness = await getLocalJudgeReadiness(numericProblemId)
-      const failed = readiness.checks.filter(check => !check.passed)
-      if (readiness.pending || failed.length) {
-        const first = failed[0]
-        fail(409, 'PLATFORM_PUBLISH_NOT_READY', first ? `平台题暂不能发布：${first.code}` : '平台题正在等待评测数据更新，请稍后重试', { checks: failed })
-      }
-      const qualification = await prisma.platformProblemQualification.findUnique({ where: { problemId: numericProblemId }, select: { status: true, snapshot: true } })
-      const snapshotUpdatedAt = qualification?.snapshot && typeof qualification.snapshot === 'object' && !Array.isArray(qualification.snapshot)
-        ? (qualification.snapshot as Record<string, unknown>).problemUpdatedAt
-        : null
-      if (qualification?.status !== 'qualified' || snapshotUpdatedAt !== publishCandidate.updatedAt.toISOString()) {
-        fail(409, 'PLATFORM_PUBLISH_QUALIFICATION_REQUIRED', '平台题必须先完成并通过资格检查；题面或评测条件变化后需要重新检查', { qualificationStatus: qualification?.status || 'pending' })
-      }
-    }
-  }
   const identityRequested = body?.platform !== undefined || body?.problemId !== undefined
   const identity = identityRequested ? normalizePrimaryProblemIdentity(body.platform, body.problemId) : undefined
   const bindings = normalizeProblemOjBindings(body?.ojBindings)
@@ -701,6 +684,18 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
         const memoryLimit = normalizeOptionalNumber(body?.memoryLimit, '内存限制')
         if ((timeLimit !== undefined && timeLimit !== existing.timeLimit) || (memoryLimit !== undefined && memoryLimit !== existing.memoryLimit)) {
           fail(409, 'JUDGE_SETTINGS_WRITE_REQUIRED', '评测限制必须在评测配置中应用，题目内容未保存')
+        }
+      }
+      if (existing.libraryScope === 'platform' && (body?.status === 'published' || (existing.status === 'published' && body?.status !== 'archived' && body?.status !== 'draft'))) {
+        const contentChanges = Object.entries(body || {}).filter(([key, value]) => !['status', 'expectedUpdatedAt'].includes(key) && value !== undefined)
+          .some(([key, value]) => ['statements', 'solutions', 'ojBindings'].includes(key) || (existing as Record<string, unknown>)[key] !== value)
+        if (contentChanges) fail(409, 'PLATFORM_REQUALIFICATION_REQUIRED', '请先保存为未发布状态，完成新内容资格检查后单独发布')
+        const readiness = await getLocalJudgeReadiness(existing.id)
+        if (!readiness.ready || readiness.pending) fail(409, 'PLATFORM_LOCAL_JUDGE_NOT_READY', '当前物理评测数据未就绪，请恢复评测节点和库存核验后再发布')
+        try { await assertPlatformPublication(tx, existing.id) }
+        catch (error) {
+          if (error instanceof PlatformQualificationError) fail(error.statusCode, error.code, error.message)
+          throw error
         }
       }
       const changedIdentity = identity && (identity.platform !== existing.platform || identity.problemId !== existing.problemId)
@@ -733,7 +728,7 @@ export async function updateProblem(user: JwtPayload, problemId: string, body: a
       }
       // 官方题面写入的数据库守卫可能使难度转为需复核；响应不能返回写入前的状态。
       return tx.problem.findUniqueOrThrow({ where: { id: updated.id } })
-    })
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
   } catch (error: any) {
     if (error?.code === 'P2002') fail(409, 'PROBLEM_EXISTS', '当前题库已存在相同平台题号')
     throw error

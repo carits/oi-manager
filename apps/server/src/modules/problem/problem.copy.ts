@@ -1,7 +1,11 @@
 import crypto from 'crypto'
 import { prisma } from '../../prisma'
+import type { Prisma } from '@prisma/client'
 import { fileService } from '../../lib/storage'
 import { problemLibraryKey } from './problem.access'
+
+type CopyOptions = { admissionId: string; frozenSource: any; leaseToken: string; assets: Map<string, { fileId: number; url: string; result: any }>; saveAssets: () => Promise<void> }
+const assetCheckpoints = new WeakMap<Map<string, { fileId: number; url: string; result: any }>, () => Promise<void>>()
 
 function fileIdFromUrl(url?: string | null): number | null {
   if (!url) return null
@@ -51,25 +55,24 @@ async function cloneManagedFile(
   })
   const result = { fileId: cloned.id, url: `/api/files/${cloned.id}/download`, result: cloned }
   cache.set(url, result)
+  await assetCheckpoints.get(cache)?.()
   return result
 }
 
-export async function copySchoolProblemToPlatform(sourceId: string, userId: string) {
+export async function copySchoolProblemToPlatform(sourceId: string, userId: string, options: CopyOptions) {
   const numericSourceId = Number(sourceId)
   const numericUserId = Number(userId)
   if (![numericSourceId, numericUserId].every(value => Number.isSafeInteger(value) && value > 0)) return null
-  const source = await prisma.problem.findUnique({
-    where: { id: numericSourceId },
-    include: { ProblemStatement: true, ProblemAttachment: true, TestdataFile: true },
-  })
+  const source = options.frozenSource
   if (!source || source.libraryScope !== 'school') return null
   const libraryKey = problemLibraryKey('platform')
   const existing = await prisma.problem.findUnique({
     where: { libraryKey_platform_problemId: { libraryKey, platform: source.platform, problemId: source.problemId } },
   })
-  if (existing) return { existing, created: null, skippedFiles: [] as string[] }
+  const candidate = await prisma.platformAdmissionCandidate.findUnique({ where: { admissionId: options.admissionId } })
+  if (existing && candidate?.targetProblemId !== existing.id) return { existing, created: null, skippedFiles: [] as string[] }
 
-  const target = await prisma.problem.create({
+  const targetData = {
     data: {
       platform: source.platform,
       problemId: source.problemId,
@@ -99,46 +102,57 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
       allowedLanguages: source.allowedLanguages,
       ojBindings: source.ojBindings,
     },
+  }
+  const target = existing || await prisma.$transaction(async tx => {
+    {
+      await tx.$queryRaw`SELECT "admissionId" FROM "PlatformAdmissionCandidate" WHERE "admissionId" = ${options.admissionId} FOR UPDATE`
+      const locked = await tx.platformAdmissionCandidate.findUniqueOrThrow({ where: { admissionId: options.admissionId } })
+      if (locked.leaseToken !== options.leaseToken || !locked.leaseExpiresAt || locked.leaseExpiresAt <= new Date()) throw new Error('ADMISSION_COPY_LEASE_LOST')
+      if (locked.targetProblemId) return tx.problem.findUniqueOrThrow({ where: { id: locked.targetProblemId } })
+    }
+    const created = await tx.problem.create(targetData)
+    await tx.platformAdmissionCandidate.update({ where: { admissionId: options.admissionId }, data: { targetProblemId: created.id } })
+    return created
   })
   const skippedFiles: string[] = []
-  const assets = new Map<string, { fileId: number; url: string; result: any }>()
+  const assets = options.assets
+  assetCheckpoints.set(assets, options.saveAssets)
+  const write = async <T>(action: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "admissionId" FROM "PlatformAdmissionCandidate" WHERE "admissionId" = ${options.admissionId} FOR UPDATE`
+    const locked = await tx.platformAdmissionCandidate.findUniqueOrThrow({ where: { admissionId: options.admissionId } })
+    if (locked.leaseToken !== options.leaseToken || !locked.leaseExpiresAt || locked.leaseExpiresAt <= new Date()) throw new Error('ADMISSION_COPY_LEASE_LOST')
+    return action(tx)
+  })
   try {
     for (const statement of source.ProblemStatement) {
       const clonedFile = statement.fileUrl ? await cloneManagedFile(statement.fileUrl, String(target.id), 'pdf', assets) : null
       if (statement.fileUrl && !clonedFile) skippedFiles.push(statement.fileUrl)
-      await prisma.problemStatement.create({
-        data: {
-          id: crypto.randomUUID(), problemId: target.id, type: statement.type, format: statement.format,
+      const statementId = crypto.createHash('sha256').update(options.admissionId + ':' + statement.id).digest('hex')
+      const data = {
+          problemId: target.id, type: statement.type, format: statement.format,
           language: statement.language, content: await cloneContentAssets(statement.content, String(target.id), assets),
           fileUrl: clonedFile?.url || null, isVisible: statement.isVisible,
-        },
-      })
+      }
+      await write(tx => tx.problemStatement.upsert({ where: { id: statementId }, create: { id: statementId, ...data }, update: data }))
     }
     for (const attachment of source.ProblemAttachment) {
       const clonedFile = await cloneManagedFile(attachment.fileUrl, String(target.id), 'attachment', assets)
       if (!clonedFile) { skippedFiles.push(attachment.fileUrl); continue }
-      await prisma.problemAttachment.create({
-        data: { problemId: target.id, fileName: attachment.fileName, fileSize: clonedFile.result.fileSize, fileUrl: clonedFile.url, description: attachment.description },
+      await write(async tx => {
+        if (await tx.problemAttachment.findFirst({ where: { problemId: target.id, fileName: attachment.fileName, fileUrl: clonedFile.url } })) return
+        await tx.problemAttachment.create({ data: { problemId: target.id, fileName: attachment.fileName, fileSize: clonedFile.result.fileSize, fileUrl: clonedFile.url, description: attachment.description } })
       })
     }
     const statementPdf = source.statementPdfUrl ? await cloneManagedFile(source.statementPdfUrl, String(target.id), 'pdf', assets) : null
     const solutionPdf = source.solutionPdfUrl ? await cloneManagedFile(source.solutionPdfUrl, String(target.id), 'pdf', assets) : null
     if (source.statementPdfUrl && !statementPdf) skippedFiles.push(source.statementPdfUrl)
     if (source.solutionPdfUrl && !solutionPdf) skippedFiles.push(source.solutionPdfUrl)
-    await prisma.problem.update({ where: { id: target.id }, data: {
-      description: await cloneContentAssets(source.description, String(target.id), assets),
-      solutionMarkdown: await cloneContentAssets(source.solutionMarkdown, String(target.id), assets),
-      statementPdfUrl: statementPdf?.url || null, solutionPdfUrl: solutionPdf?.url || null,
-    } })
-    const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ sourceProblemId: source.id, targetProblemId: target.id, files: source.TestdataFile.map(file => ({ filename: file.filename, size: file.size, sha256: file.sha256 })) })).digest('hex')
-    const operation = await prisma.testdataOperation.create({ data: {
-      problemId: target.id, sourceProblemId: source.id, kind: 'IMPORT', requestHash: operationRequestHash,
-      source: 'platform-admission', state: 'REQUESTED', metadata: { fileCount: source.TestdataFile.length },
-    } })
-    return { existing: null, created: await prisma.problem.findUnique({ where: { id: target.id } }), skippedFiles, testdataOperationId: operation.id }
-  } catch (error) {
-    await prisma.problem.update({ where: { id: target.id }, data: { status: 'archived' } }).catch(() => undefined)
-    throw error
+    const description = await cloneContentAssets(source.description, String(target.id), assets)
+    const solutionMarkdown = await cloneContentAssets(source.solutionMarkdown, String(target.id), assets)
+    await write(tx => tx.problem.update({ where: { id: target.id }, data: { description, solutionMarkdown, statementPdfUrl: statementPdf?.url || null, solutionPdfUrl: solutionPdf?.url || null } }))
+    return { existing: null, created: await prisma.problem.findUniqueOrThrow({ where: { id: target.id } }), skippedFiles, testdataOperationId: null }
+  } finally {
+    assetCheckpoints.delete(assets)
   }
 }
 
@@ -155,6 +169,7 @@ async function cloneContentAssets(
   for (const url of urls) {
     const cloned = await cloneManagedFile(url, ownerId, 'image', cache)
     if (cloned) rewritten = rewritten.split(url).join(cloned.url)
+    else if (assetCheckpoints.has(cache)) throw new Error('ADMISSION_CONTENT_ASSET_MISSING')
   }
   return rewritten
 }

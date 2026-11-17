@@ -302,12 +302,13 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `GET` | `/api/problems/:id/platform-qualification` | 平台管理员读取题目当前平台发布资格检查快照 |
 | `POST` | `/api/problems/:id/platform-qualification/verify` | 平台管理员按当前题目版本重新执行平台发布资格检查 |
 | `POST` | `/api/platform-admissions` | 题目维护者提交校内题平台收录申请 |
-| `GET` | `/api/platform-admissions` | 平台管理员分页查看校内题平台收录申请 |
+| `GET` | `/api/platform-admissions` | 平台管理员分页查看申请；mine=true 仅返回当前组织中本人的申请，可按 sourceProblemId 过滤 |
 | `GET` | `/api/platform-admissions/:id` | 申请人或平台管理员读取收录申请和冻结快照 |
 | `POST` | `/api/platform-admissions/:id/submit` | 申请人重新提交需要补充的收录申请 |
 | `POST` | `/api/platform-admissions/:id/review` | 平台管理员审核申请并推进、退回或拒绝 |
-| `POST` | `/api/platform-admissions/:id/qualify` | 平台管理员执行来源题面、数据和评测资格检查 |
-| `POST` | `/api/platform-admissions/:id/approve` | 平台管理员创建独立平台题副本并完成收录批准 |
+| `POST` | `/api/platform-admissions/:id/qualify` | 带 expectedRevision 继续冻结资产复制、独立候选数据/程序交付与资格检查 |
+| `POST` | `/api/platform-admissions/:id/approve` | 带 expectedRevision 在事务中重新核验目标题资格后批准；不重新创建目标 |
+| `POST` | `/api/platform-admissions/:id/withdraw` | 申请人带 expectedRevision 撤回进行中的申请 |
 | `GET` | `/api/problems/:id/selector-runs` | 题目管理者读取 Selector 运行历史 |
 | `POST` | `/api/problems/:id/selector-runs/preview` | 对至多 25 个待选 Candidate 执行相对当前 Evolving 的真实 dry-run，不创建 Selection Run 或历史版本 |
 | `POST` | `/api/problems/:id/canonical-emergency-publish` | 题目管理者填写原因后紧急发布 Hack Gate Candidate；不能绕过结构、保护、Official Core 或 Evolving fencing |

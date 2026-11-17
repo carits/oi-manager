@@ -45,7 +45,7 @@ export async function resolveActiveProgramVersion(problemId: number, kind: Asset
       const program = await prisma.problemJudgeProgram.findFirst({
         where: { id: version.programId, problemId, kind, status: 'active' },
       })
-      if (program) return { version, program }
+      if (program?.currentVersionId === String(version.id)) return { version, program }
     }
     // Platform problems must never silently switch to another Standard /
     // Validator / Classifier when their explicit asset pointer is stale.
@@ -147,7 +147,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   const wrongCorpusStatus: 'none' | 'bootstrap' | 'ready' = !corpus ? 'none' : corpus.corpusHash?.startsWith('ready:') ? 'ready' : 'bootstrap'
   if (wrongCorpusStatus !== 'ready') warnings.push({ code: 'WRONG_CORPUS_NOT_READY', message: '错误程序评估样本仍在准备；候选数据可以提交，但不会自动进入正式数据' })
   if (mode === 'oi' && subtaskReadiness.some(item => item.contributionMode === 'limited')) warnings.push({ code: 'WRONG_CORPUS_INSUFFICIENT_FOR_AUTO_SELECTION', message: '部分子任务仍在观察阶段，可以接收候选数据，但暂不会自动替换正式数据' })
-  const hackAssetsSelected = Boolean(hackConfig?.standardProgramVersionId === standardProgram?.version.id && hackConfig?.validatorProgramVersionId === validatorProgram?.version.id && (mode !== 'oi' || hackConfig?.classifierProgramVersionId === classifierProgram?.version.id))
+  const hackAssetsSelected = Boolean(standardProgram && validatorProgram && hackConfig?.standardProgramVersionId === String(standardProgram.version.id) && hackConfig?.validatorProgramVersionId === String(validatorProgram.version.id) && (mode !== 'oi' || (classifierProgram && hackConfig?.classifierProgramVersionId === String(classifierProgram.version.id))))
   if (hackConfig?.enabled && !hackAssetsSelected) warnings.push({ code: 'HACK_ASSET_SELECTION_REQUIRED', message: 'Hack 配置尚未固定到当前激活的评测程序版本，请由管理员重新保存 Hack 设置' })
 
   return {
@@ -160,7 +160,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
     classifierProgram,
     public: {
       canContribute: blockers.length === 0,
-      canHack: blockers.filter(item => item.code !== 'WRONG_CORPUS_REQUIRED').length === 0 && Boolean(hackConfig?.enabled) && (mode !== 'oi' || Boolean(classifierProgram)) && hackAssetsSelected,
+      canHack: blockers.filter(item => !['WRONG_CORPUS_REQUIRED', 'CONTRIBUTION_DISABLED'].includes(item.code)).length === 0 && Boolean(hackConfig?.enabled) && (mode !== 'oi' || Boolean(classifierProgram)) && hackAssetsSelected,
       canManage,
       mode,
       standard,

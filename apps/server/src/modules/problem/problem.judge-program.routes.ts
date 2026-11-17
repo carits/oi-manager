@@ -53,7 +53,7 @@ problemJudgeProgramRouter.delete('/:id/judge-program-drafts/:draftId', authentic
   } catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.get('/:id/judge-programs', authenticate, asyncHandler(async (req, res) => {
-  try { sendContractData(res, ProblemContracts.listJudgePrograms, await listJudgePrograms(req.user!, req.params.id)) }
+  try { sendContractData(res, ProblemContracts.listJudgePrograms, await listJudgePrograms(req.user!, req.params.id, parseContractQuery(ProblemContracts.listJudgePrograms, req.query))) }
   catch (error) { return send(error, res) }
 }))
 problemJudgeProgramRouter.get('/:id/judge-program-audit-logs', authenticate, asyncHandler(async (req, res) => {

@@ -3,7 +3,7 @@ import { ProblemContracts } from '@oi-manager/contracts'
 import { authenticate, type AuthRequest } from '../../middleware/auth'
 import { asyncHandler } from '../../lib/asyncHandler'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
-import { PlatformAdmissionError, approvePlatformAdmission, createPlatformAdmission, getPlatformAdmission, listPlatformAdmissions, qualifyPlatformAdmission, reviewPlatformAdmission, submitPlatformAdmission } from './platform-problem-admission.service'
+import { PlatformAdmissionError, approvePlatformAdmission, createPlatformAdmission, getPlatformAdmission, listPlatformAdmissions, qualifyPlatformAdmission, reviewPlatformAdmission, submitPlatformAdmission, withdrawPlatformAdmission } from './platform-problem-admission.service'
 
 export const platformProblemAdmissionRouter = Router()
 function endpoint(handler: (req: AuthRequest, res: any) => Promise<unknown>) {
@@ -31,7 +31,11 @@ platformProblemAdmissionRouter.get('/platform-admissions/:id', authenticate, end
 }))
 platformProblemAdmissionRouter.post('/platform-admissions/:id/submit', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(ProblemContracts.submitPlatformAdmission, req.body || {})
-  sendContractData(res, ProblemContracts.submitPlatformAdmission, await submitPlatformAdmission(req.user!, id(req), body.expectedRevision))
+  sendContractData(res, ProblemContracts.submitPlatformAdmission, await submitPlatformAdmission(req.user!, id(req), body.expectedRevision, body))
+}))
+platformProblemAdmissionRouter.post('/platform-admissions/:id/withdraw', authenticate, endpoint(async (req, res) => {
+  const body = parseContractBody(ProblemContracts.withdrawPlatformAdmission, req.body || {})
+  sendContractData(res, ProblemContracts.withdrawPlatformAdmission, await withdrawPlatformAdmission(req.user!, id(req), body.expectedRevision))
 }))
 platformProblemAdmissionRouter.post('/platform-admissions/:id/review', authenticate, endpoint(async (req, res) => {
   const body = parseContractBody(ProblemContracts.reviewPlatformAdmission, req.body || {})

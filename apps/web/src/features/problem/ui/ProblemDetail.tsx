@@ -47,6 +47,7 @@ import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
 import { createPlatformAdmission } from '../api/platformProblemAdminApi'
+import { ProblemAdmissionHistoryPanel } from './ProblemAdmissionHistoryPanel'
 
 interface Statement {
   id: string
@@ -998,8 +999,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
-      <FormDialog isOpen={admissionOpen} onClose={() => { if (!admissionLoading) setAdmissionOpen(false) }} onSubmit={() => void submitPlatformAdmission()} title="申请收录到平台题库" description="系统会冻结当前题面和来源信息，平台审核通过后创建独立平台题副本。" submitText="提交申请" loading={admissionLoading} dirty={Boolean(admissionReason)}>
+      <FormDialog isOpen={admissionOpen} onClose={() => { if (!admissionLoading) setAdmissionOpen(false) }} onSubmit={() => void submitPlatformAdmission()} title="申请收录到平台题库" description="冻结当前题面、数据和程序，在独立平台候选题完成验证后收录。" submitText="提交申请" loading={admissionLoading} dirty={Boolean(admissionReason)}>
         <label>申请说明（可选）<Textarea rows={5} maxLength={2000} value={admissionReason} onChange={event => setAdmissionReason(event.target.value)} placeholder="补充来源、授权或希望平台审核关注的内容" /></label>
+        {admissionOpen && <ProblemAdmissionHistoryPanel problemId={problem.id} />}
       </FormDialog>
     </div>
     </div>

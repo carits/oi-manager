@@ -13,6 +13,11 @@ const lanes = {
   judge_program_verification: { table: 'ProblemJudgeProgramVerificationJob', state: 'status', active: 'running', judge: 'judgeId', fence: 'fencingToken', lease: 'leaseExpiresAt', home: 'homeIdentity' },
   quality_evaluation_verification: { table: 'QualityEvaluationJob', state: 'verificationStatus', active: 'running', judge: 'verificationJudgeId', fence: 'verificationFencingToken', lease: 'verificationLeaseExpiresAt', home: 'verificationHomeIdentity' },
 } as const
+function taskLane(task: ExecutionTask) {
+  return task.taskType === 'quality_evaluation_verification' && task.taskId.startsWith('platform-data:')
+    ? { table: 'ProblemSemanticVerification', state: 'status', active: 'running', judge: 'judgeId', fence: 'fencingToken', lease: 'leaseExpiresAt', home: 'homeIdentity' }
+    : lanes[task.taskType]
+}
 const column = (name: string) => Prisma.raw('"'+name+'"')
 export interface ExecutionTask {
   taskType: JudgeExecutionTaskType
@@ -37,7 +42,12 @@ export function executionWallBudget(task: Record<string, any>) {
   const largest = cases.reduce((maximum: number, c: any) => Math.max(maximum, caseWall(c)), caseWall({}))
   let compilations = 4, runtime = cases.reduce((total: number, c: any) => total + caseWall(c), 0)
   if (task.taskType === 'hack') runtime = runtime * 2 + largest * 4
-  else if (task.taskType === 'data_generation' || task.taskType === 'quality_evaluation_verification') runtime = count(task.cases) * largest * 4
+  else if (task.taskType === 'data_generation' || task.taskType === 'quality_evaluation_verification') {
+    const crossCount = Math.min(2, count(task.crossStandards))
+    compilations += crossCount + (task.hackVerification ? 4 : 0)
+    runtime = count(task.cases) * largest * (4 + crossCount)
+    if (task.hackVerification) runtime += largest * 12
+  }
   else if (task.taskType === 'judge_program_verification') runtime = count(task.fixtures) * largest * 3
   else if (task.taskType === 'candidate_evaluation') {
     compilations += count(task.samples)
@@ -48,15 +58,20 @@ export function executionWallBudget(task: Record<string, any>) {
 }
 
 function where(task: ExecutionTask, judgeId: string) {
-  const lane = lanes[task.taskType]
+  const lane = taskLane(task)
   const id = task.taskType === 'submission' ? task.judgeAttemptId : task.taskId
+  if (lane.table === 'ProblemSemanticVerification') {
+    const uuid = String(id).slice('platform-data:'.length)
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uuid)) return Prisma.sql`false`
+    return Prisma.sql`t.id = ${uuid} AND t.status = 'running' AND t."judgeId" = ${judgeId} AND t."fencingToken" = ${task.fencingToken}`
+  }
   const numericId = id && /^[1-9][0-9]*$/.test(String(id)) ? Number(id) : null
-  if (!numericId || !Number.isSafeInteger(numericId)) return Prisma.sql`AND false`
+  if (!numericId || !Number.isSafeInteger(numericId)) return Prisma.sql`false`
   return Prisma.sql`t.id = ${numericId} AND t.${column(lane.state)}::text = ${lane.active}
     AND t.${column(lane.judge)} = ${judgeId} AND t.${column(lane.fence)} = ${task.fencingToken}`
 }
 async function row(tx: Prisma.TransactionClient, task: ExecutionTask, judgeId: string) {
-  const lane = lanes[task.taskType]
+  const lane = taskLane(task)
   const join = task.taskType === 'submission'
     ? Prisma.sql`JOIN "JudgeRun" run ON run.id = t."judgeRunId" JOIN "Submission" s ON s.id = run."submissionId"`
     : Prisma.empty
@@ -87,7 +102,7 @@ export async function initializeExecutionLease(tx: Prisma.TransactionClient, tas
   }
   if (current.deadline) return current.deadline > now ? current.deadline.getTime() : null
   const deadline = new Date(now.getTime() + Math.min(MAX_WALL_MS, Math.max(LEASE_MS, budgetMs)))
-  const lane = lanes[task.taskType]
+  const lane = taskLane(task)
   const changed = await tx.$executeRaw`UPDATE ${column(lane.table)} t SET "executionDeadlineAt" = ${deadline},
     ${column(lane.lease)} = ${new Date(Math.min(deadline.getTime(), now.getTime() + LEASE_MS))}
     WHERE ${where(task, judgeId)} AND t.${column(lane.lease)} > ${now} AND t."executionDeadlineAt" IS NULL`
@@ -107,7 +122,7 @@ export async function renewExecutionLease(tx: Prisma.TransactionClient, progress
   if (!validTaskProgress(progress)) return false
   const current = await owned(tx, progress, judgeId, session)
   if (!current?.deadline || current.deadline <= now || !current.lease || current.lease <= now) return false
-  const lane = lanes[progress.taskType]
+  const lane = taskLane(progress)
   return await tx.$executeRaw`UPDATE ${column(lane.table)} t
     SET ${column(lane.lease)} = LEAST(t."executionDeadlineAt", ${new Date(now.getTime() + LEASE_MS)})
     WHERE ${where(progress, judgeId)} AND t."executionDeadlineAt" > ${now} AND t.${column(lane.lease)} > ${now}` === 1

@@ -12,6 +12,7 @@ import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { validateOiFormalLimits } from './problem.oi-candidate-policy'
 import { ingestTestdataObject as ingestCanonicalTestdataObject, ensureJudgeLocalTestdataObject } from '../testdata/application/testdata-domain.service'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
+import { preparePlatformWriterVerification, assertPlatformWriterVerification } from './problem-platform-data-policy.service'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -945,6 +946,7 @@ async function applyReadyWriter(ready: NonNullable<Awaited<ReturnType<typeof pri
     await syncDirectory(path.dirname(final)); await syncDirectory(path.dirname(staging))
     if (heartbeatFailed) throw new Error('WRITER_APPLY_LEASE_LOST')
     await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${ready.problemId}`}, 0)) IS NULL AS locked`
       await acquireProblemMutationLock(tx, ready.problemId)
       const now = new Date()
       const latest = await tx.problemTestSetWriter.findUnique({ where: { id: ready.id } })
@@ -958,6 +960,7 @@ async function applyReadyWriter(ready: NonNullable<Awaited<ReturnType<typeof pri
       if ((currentSlot?.fencingToken ?? 0) !== identity.baseFencingToken
         || manifest.expectedFencingToken != null && (currentSlot?.fencingToken ?? 0) !== manifest.expectedFencingToken) throw new TestSetSlotFenceConflict()
       if (replicatedJudgeData() && !await datasetHasReadyReplica(tx, ready.problemId, ready.slot, manifest.dataset!.manifestHash)) throw new Error('WAITING_FOR_DATA_REPLICA')
+      await assertPlatformWriterVerification(tx, ready.problemId, ready.id)
       await writeSlotRows(tx, manifest, path.relative(problemRoot(ready.problemId), final))
       await tx.problem.update({ where: { id: ready.problemId }, data: {
         ...(ready.slot === 'STABLE' ? { judgeConfig: manifest.judgeConfig, ...manifest.problemProjection } : {}),
@@ -1037,6 +1040,20 @@ export async function processTestSetWriters(filter?: { problemId?: number; slot?
         if (replicatedJudgeData()) {
           if (!manifest.dataset) throw new Error('WRITER_DATASET_MANIFEST_MISSING')
           await planDatasetReplicas(manifest.dataset, candidate.id)
+        }
+        const semantic = await preparePlatformWriterVerification({ id: candidate.id, problemId: candidate.problemId, slot: candidate.slot,
+          stagingPath: staging, spec: manifest.spec, judgeConfig: manifest.judgeConfig, datasetManifestHash: candidate.datasetManifestHash })
+        if (semantic !== 'ready') {
+          await prisma.$transaction(async tx => {
+            await acquireProblemMutationLock(tx, candidate.problemId)
+            await tx.problemTestSetWriter.updateMany({ where: { id: candidate.id, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING'] } }, data: {
+              ...(semantic === 'failed' ? { status: 'FAILED', finishedAt: new Date() } : {}),
+              errorCode: semantic === 'failed' ? 'PLATFORM_SEMANTIC_VERIFICATION_FAILED' : 'PLATFORM_SEMANTIC_VERIFICATION_PENDING',
+              nextCheckAt: new Date(Date.now() + WRITER_CHECK_DELAY_MS),
+            } })
+            await writerGateFromHead(tx, candidate.problemId, candidate.slot)
+          })
+          return
         }
         const ready = await prisma.$transaction(async tx => {
           await acquireProblemMutationLock(tx, candidate.problemId)
@@ -1139,8 +1156,8 @@ export async function loadTestSetSlotSpec(problemId:number,slot:TestSetSlot):Pro
   }))}
 }
 
-export async function ensureInitialTestSetSlots(problemId:number,createdBy?:string|null){
-  const problem=await prisma.problem.findUnique({where:{id:problemId},select:{judgeConfig:true,dataContributionEnabled:true,TestSetSlots:{select:{slot:true}}}})
+export async function ensureInitialTestSetSlots(problemId:number,createdBy?:string|null,options?:{requireEvolving?:boolean}){
+  const problem=await prisma.problem.findUnique({where:{id:problemId},select:{judgeConfig:true,dataContributionEnabled:true,ProblemHackConfig:{select:{enabled:true}},TestSetSlots:{select:{slot:true}}}})
   if(!problem)throw new Error('题目不存在')
   if(!problem.judgeConfig?.trim())throw new Error('题目尚未配置本地评测')
   const existing=new Set(problem.TestSetSlots.map(item=>item.slot))
@@ -1148,7 +1165,7 @@ export async function ensureInitialTestSetSlots(problemId:number,createdBy?:stri
     const spec=await resolveConfigSpec(problemId,problem.judgeConfig)
     await replaceTestSetSlot({problemId,slot:'STABLE',source:'initial',requestedBy:createdBy,baseConfigText:problem.judgeConfig,spec})
   }
-  if(problem.dataContributionEnabled&&!existing.has('EVOLVING')){
+  if((options?.requireEvolving||problem.dataContributionEnabled||problem.ProblemHackConfig?.enabled)&&!existing.has('EVOLVING')){
     const spec=await loadTestSetSlotSpec(problemId,'STABLE')
     const stable=await prisma.problemTestSetSlot.findUnique({where:{problemId_slot:{problemId,slot:'STABLE'}}})
     if(spec&&stable)await replaceTestSetSlot({problemId,slot:'EVOLVING',source:'initial',requestedBy:createdBy,baseConfigText:stable.judgeConfig,spec})

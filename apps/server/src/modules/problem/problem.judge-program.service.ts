@@ -109,20 +109,27 @@ export function readJudgeProgramTemplate(id: string) {
 }
 export function getJudgeProgramCapabilities() { return { capabilities: JUDGE_PROGRAM_CAPABILITIES, schemas: { generatorContext: GENERATOR_CONTEXT_V1_SCHEMA, classifierOutput: CLASSIFIER_OUTPUT_V1_SCHEMA } } }
 
-export async function listJudgePrograms(user: JwtPayload, problemId: string) {
+export async function listJudgePrograms(user: JwtPayload, problemId: string, query: { page?: number; pageSize?: number; programId?: number } = {}) {
   const context = await requireProgramAction(user, problemId, 'program.review.read.mine')
   const numericProblemId = Number(problemId)
   const programs = await prisma.problemJudgeProgram.findMany({
-    where: { problemId: numericProblemId, status: 'active', ...(context.manager ? {} : { OR: [{ createdBy: String(user.userId) }, { currentVersionId: { not: null } }] }) },
+    where: { problemId: numericProblemId, ...(query.programId ? { id: query.programId } : {}), status: 'active', ...(context.manager ? {} : { OR: [{ createdBy: String(user.userId) }, { currentVersionId: { not: null } }] }) },
     orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
   })
-  const versions = await prisma.problemJudgeProgramVersion.findMany({
-    where: { programId: { in: programs.map(item => item.id) }, ...(context.manager ? {} : { OR: [{ createdBy: String(user.userId) }, { lifecycleStatus: 'active' }] }) },
-    orderBy: { versionNumber: 'desc' },
-  })
+  const page = query.page || 1, pageSize = query.pageSize || 20
+  const histories = await Promise.all(programs.map(async program => {
+    const where = { programId: program.id, ...(context.manager ? {} : { OR: [{ createdBy: String(user.userId) }, { lifecycleStatus: 'active' }] }) }
+    const historyWhere = { ...where, ...(program.currentVersionId ? { id: { not: Number(program.currentVersionId) } } : {}) }
+    const [history, total, current] = await Promise.all([
+      prisma.problemJudgeProgramVersion.findMany({ where: historyWhere, orderBy: { versionNumber: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.problemJudgeProgramVersion.count({ where: historyWhere }),
+      program.currentVersionId ? prisma.problemJudgeProgramVersion.findFirst({ where: { ...where, id: Number(program.currentVersionId) } }) : null,
+    ])
+    return { programId: program.id, versions: [...(current ? [current] : []), ...history], total }
+  }))
   return programs.map(program => ({
-    ...program,
-    versions: versions.filter(version => version.programId === program.id).map(version => context.manager || String(version.createdBy) === String(user.userId) ? version : ({
+    ...program, versionPage: page, versionPageSize: pageSize, versionTotal: histories.find(item => item.programId === program.id)!.total,
+    versions: histories.find(item => item.programId === program.id)!.versions.map(version => context.manager || String(version.createdBy) === String(user.userId) ? version : ({
       id: version.id, programId: version.programId, problemId: version.problemId, versionNumber: version.versionNumber,
       language: version.language, source: '', sourceSha256: '', origin: version.origin,
       aiRequestId: null, compileStatus: version.compileStatus, compileMessage: null,
@@ -280,6 +287,20 @@ export async function listJudgeProgramDrafts(user: JwtPayload, problemId: string
   return prisma.problemJudgeProgramDraft.findMany({ where: { problemId: Number(problemId), userId: String(user.userId) }, orderBy: { updatedAt: 'desc' } })
 }
 
+async function enforceProgramVersionQuota(tx: Prisma.TransactionClient, problemId: number, programId: number | null, sourceBytes: number) {
+  const limit = (name: string, fallback: number) => { const value = Number(process.env[name] || fallback); return Number.isSafeInteger(value) && value > 0 ? value : fallback }
+  const maxPending = Math.min(3, limit('JUDGE_PROGRAM_MAX_UNFINISHED', 3))
+  if (programId) {
+    const pending = await tx.problemJudgeProgramVersion.count({ where: { programId,
+      lifecycleStatus: { in: ['draft', 'compiled', 'verifying', 'verified'] }, compileStatus: { not: 'failed' }, Reviews: { none: { status: 'rejected' } } } })
+    if (pending >= maxPending) throw new JudgeProgramError(429, 'PROGRAM_PENDING_LIMIT', `每个程序最多 ${maxPending} 个未终结版本，请先处理现有版本`)
+  }
+  const recent = await tx.problemJudgeProgramVersion.count({ where: { problemId: String(problemId), createdAt: { gte: new Date(Date.now() - 3600_000) } } })
+  if (recent >= limit('JUDGE_PROGRAM_MAX_CREATIONS_PER_HOUR', 20)) throw new JudgeProgramError(429, 'PROGRAM_CREATION_RATE_LIMIT', '该题程序版本创建过于频繁，请稍后重试')
+  const [storage] = await tx.$queryRaw<Array<{ bytes: bigint }>>`SELECT COALESCE(SUM(octet_length(source)), 0)::bigint AS bytes FROM "ProblemJudgeProgramVersion" WHERE "problemId" = ${String(problemId)}`
+  if (BigInt(storage.bytes) + BigInt(sourceBytes) > BigInt(limit('JUDGE_PROGRAM_MAX_SOURCE_BYTES', 16777216))) throw new JudgeProgramError(429, 'PROGRAM_STORAGE_LIMIT', '该题程序源码已达到存储额度，请联系管理员调整额度')
+}
+
 export async function createJudgeProgram(input: CreateProgramInput) {
   await requireProgramAction(input.user, input.problemId, 'program.version.create')
   const numericProblemId = Number(input.problemId)
@@ -298,6 +319,14 @@ export async function createJudgeProgram(input: CreateProgramInput) {
       origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
     })).digest('hex')
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"judge-program-request:" + (input.requestId || requestHash)}, 0)) IS NULL AS locked`
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program-quota:${numericProblemId}`}, 0)) IS NULL AS locked`
+    const duplicate = await tx.problemJudgeProgramVersion.findFirst({ where: { problemId: String(numericProblemId), createdBy: String(input.user.userId),
+      runtimeMetadata: { path: [input.requestId ? 'creationRequestId' : 'creationRequestHash'], equals: input.requestId || requestHash } }, include: { Program: true } })
+    if (duplicate) {
+      if ((duplicate.runtimeMetadata as any)?.creationRequestHash !== requestHash) throw new JudgeProgramError(409, 'PROGRAM_REQUEST_CONFLICT', '同一请求编号已用于其他程序内容')
+      return { program: duplicate.Program, version: duplicate }
+    }
+    await enforceProgramVersionQuota(tx, numericProblemId, null, Buffer.byteLength(input.source))
     const program = await tx.problemJudgeProgram.create({
       data: {
         problemId: numericProblemId,
@@ -330,7 +359,7 @@ export async function createJudgeProgram(input: CreateProgramInput) {
         protocolVersion: 1,
         templateId: template?.id || null,
         templateVersion: input.templateVersion || template?.version || null,
-        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash },
+        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash, ...(input.requestId ? { creationRequestId: input.requestId } : {}) },
         protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
         fixtureSetId: fixtureSet.id,
         createdBy: String(input.user.userId),
@@ -377,6 +406,7 @@ export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 
   if (!input.source.trim() || Buffer.byteLength(input.source) > 256 * 1024 || input.source.includes('\0')) throw new JudgeProgramError(422, 'PROGRAM_SOURCE_INVALID', '源码不能为空、不能包含 NUL 且最大 256 KiB')
   const sourceSha256 = crypto.createHash('sha256').update(input.source).digest('hex')
   const version = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program-quota:${numericProblemId}`}, 0)) IS NULL AS locked`
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"judge-program:" + String(program.id)}, 0)) IS NULL AS locked`
     const requestHash = crypto.createHash('sha256').update(canonical({
       identity, name: program.name, source: input.source, templateId: template?.id || null,
@@ -385,6 +415,13 @@ export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 
       protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
       origin: input.origin || 'manual', aiRequestId: input.aiRequestId || null,
     })).digest('hex')
+    const duplicate = await tx.problemJudgeProgramVersion.findFirst({ where: { programId: program.id, createdBy: String(input.user.userId),
+      runtimeMetadata: { path: [input.requestId ? 'creationRequestId' : 'creationRequestHash'], equals: input.requestId || requestHash } } })
+    if (duplicate) {
+      if ((duplicate.runtimeMetadata as any)?.creationRequestHash !== requestHash) throw new JudgeProgramError(409, 'PROGRAM_REQUEST_CONFLICT', '同一请求编号已用于其他版本内容')
+      return duplicate
+    }
+    await enforceProgramVersionQuota(tx, numericProblemId, program.id, Buffer.byteLength(input.source))
     const max = await tx.problemJudgeProgramVersion.aggregate({ where: { programId: program.id }, _max: { versionNumber: true } })
     const previous = await tx.problemJudgeProgramVersion.findFirst({
       where: { programId: program.id },
@@ -413,7 +450,7 @@ export async function createJudgeProgramVersion(input: Omit<CreateProgramInput, 
         protocolVersion: 1,
         templateId: template?.id || null,
         templateVersion: input.templateVersion || template?.version || null,
-        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash },
+        runtimeMetadata: { ...runtimeMetadata(identity.kind, identity.language), creationRequestHash: requestHash, ...(input.requestId ? { creationRequestId: input.requestId } : {}) },
         protocolConfig: validateProtocolConfig(identity.kind, input.protocolConfig),
         fixtureSetId: fixtureSet.id,
         createdBy: String(input.user.userId),
@@ -501,6 +538,8 @@ export async function cloneJudgeProgramVersionAsCandidate(input: { user: JwtPayl
     throw new JudgeProgramError(403, 'PROGRAM_OWNER_REQUIRED', '只能复制本人创建的程序，不能读取他人源码')
   }
   const created = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program-quota:${numericProblemId}`}, 0)) IS NULL AS locked`
+    await enforceProgramVersionQuota(tx, numericProblemId, null, Buffer.byteLength(source.source))
     const baseName = (source.Program.name + ' · 个人候选').slice(0, 80)
     let name = baseName
     for (let suffix = 2; await tx.problemJudgeProgram.findFirst({ where: { problemId: numericProblemId, kind: source.Program.kind, name }, select: { id: true } }); suffix += 1) {
@@ -830,18 +869,25 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
     if (review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
   }
   const updated = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${numericProblemId}`}, 0)) IS NULL AS locked`
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
     if (input.expectedRevision !== undefined) {
       const config = await tx.problemHackConfig.findUnique({ where: { problemId: numericProblemId }, select: { revision: true } })
       if (!config || config.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'JUDGE_ASSET_REVISION_CONFLICT', '评测程序配置已被修改，请刷新后重试')
     }
     if (selected) {
+      const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true, Reviews: true } })
+      if (!fresh || fresh.Program.status !== 'active' || fresh.compileStatus !== 'passed'
+        || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256
+        || (!directValidatorActivation && !fresh.Reviews.some(review => review.status === 'approved'))) {
+        throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本或审核状态已变化，请刷新后重试')
+      }
       // A problem has one primary Standard / Validator / Classifier. Older
       // rows may still contain another active pointer, so clear it in the
       // same transaction before selecting the new primary. The partial
       // unique index is the database backstop for concurrent writers.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-primary:${numericProblemId}:${program.kind}`}, 0)) IS NULL AS locked`
-      const replaced = await tx.problemJudgeProgram.updateMany({
+      const replaced = ['standard', 'validator', 'classifier'].includes(program.kind) ? await tx.problemJudgeProgram.updateMany({
         where: {
           problemId: numericProblemId,
           kind: program.kind,
@@ -850,7 +896,10 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
           id: { not: program.id },
         },
         data: { currentVersionId: null },
-      })
+      }) : { count: 0 }
+      if (program.kind === 'standard') {
+        await tx.problemStandardCrossCheck.deleteMany({ where: { problemId: numericProblemId, versionId: selected.id } })
+      }
       await tx.problemJudgeProgramVersion.updateMany({ where: { programId: program.id, lifecycleStatus: 'active', id: { not: selected.id } }, data: { lifecycleStatus: 'retired' } })
       await tx.problemJudgeProgramVersion.update({ where: { id: selected.id }, data: { lifecycleStatus: 'active', activatedAt: new Date() } })
       const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }

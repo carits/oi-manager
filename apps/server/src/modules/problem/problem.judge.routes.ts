@@ -45,7 +45,7 @@ problemJudgeRouter.get('/:id/platform-qualification', authenticate, asyncHandler
 problemJudgeRouter.post('/:id/platform-qualification/verify', authenticate, asyncHandler(async (req, res) => {
   try {
     const body = parseContractBody(ProblemContracts.verifyPlatformQualification, req.body || {})
-    return sendContractData(res, ProblemContracts.verifyPlatformQualification, await verifyPlatformProblemQualification(req.user!, Number(req.params.id), body.expectedRevision))
+    return sendContractData(res, ProblemContracts.verifyPlatformQualification, await verifyPlatformProblemQualification(req.user!, Number(req.params.id), body.expectedRevision, body.hackProbe))
   } catch (error) { return sendQualificationError(error, res) }
 }))
 

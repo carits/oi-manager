@@ -15,7 +15,11 @@ import {
   type StagedTestdataFile,
 } from '../testdata-storage'
 
+type DataIdentity = { graphHash: string; fencingToken: number }
 type ImportMeta = {
+  baseIdentity?: DataIdentity
+  observedIdentity?: DataIdentity
+  writerStatus?: string
   requestKey: string
   mode: 'append' | 'replace'
   source: 'official' | 'sample'
@@ -50,6 +54,9 @@ function asMeta(value: Prisma.JsonValue | null): ImportMeta | null {
   const files = Array.isArray(source.files) ? source.files : []
   if (typeof source.requestKey !== 'string') return null
   return {
+    baseIdentity: source.baseIdentity as DataIdentity | undefined,
+    observedIdentity: source.observedIdentity as DataIdentity | undefined,
+    writerStatus: typeof source.writerStatus === 'string' ? source.writerStatus : undefined,
     requestKey: String(source.requestKey),
     mode: source.mode === 'replace' ? 'replace' : 'append',
     source: source.source === 'sample' ? 'sample' : 'official',
@@ -97,23 +104,23 @@ export function testdataOperationView(operation: {
   id: string; problemId: number; kind: string; state: string; errorCode: string | null; metadata: Prisma.JsonValue | null; createdAt: Date; updatedAt: Date
 }) {
   const meta = asMeta(operation.metadata)
-  // Until the operation reaches SUCCEEDED, the previous active dataset is
-  // still the only dataset we may promise to callers.  This is also true for
-  // an in-flight writer: DB_COMMITTED means the durable task exists, not that
-  // the active slot has been replaced.
-  const currentDataUnaffected = operation.state !== 'SUCCEEDED'
+  // 是否影响当前数据取决于实际图和 fencing 身份，不能仅凭任务未结束推断。
+  const identities = operation.metadata as { baseIdentity?: DataIdentity; observedIdentity?: DataIdentity } | null
+  const currentDataUnaffected = operation.kind === 'EXPORT' || Boolean(identities?.baseIdentity && identities.observedIdentity
+    ? identities.baseIdentity.graphHash === identities.observedIdentity.graphHash && identities.baseIdentity.fencingToken === identities.observedIdentity.fencingToken
+    : operation.state === 'REQUESTED')
   const pending = ['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'VERIFYING'].includes(operation.state)
-  const outcome = pending
+  const outcome: 'pending' | 'succeeded' | 'unknown' | 'failed' = pending
     ? 'pending'
     : operation.state === 'SUCCEEDED'
       ? 'succeeded'
       : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(operation.state)
         ? 'unknown'
         : 'failed'
-  const phase = pending
+  const phase: 'checking' | 'uploading' | 'waiting' | 'applying' | 'finished' = pending
     ? operation.kind === 'EXPORT' ? 'checking' : operation.state === 'REQUESTED' ? 'uploading' : operation.state === 'VERIFYING' ? 'checking' : operation.state === 'DB_COMMITTED' ? 'waiting' : 'applying'
     : 'finished'
-  const message = pending
+  const message = pending && meta?.writerStatus === 'SUCCEEDED' ? '数据已切换，等待确认物理可用性' : pending
     ? phase === 'uploading' ? '等待上传文件' : phase === 'checking' ? operation.kind === 'EXPORT' ? '正在准备导出数据' : '正在检查数据' : phase === 'waiting' ? '已提交，等待数据安全生效' : '正在启用数据'
     : operation.state === 'SUCCEEDED' ? '数据操作已完成' : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(operation.state) ? '结果待确认，请先完成对账' : (operation.errorCode || '数据操作未生效')
   return {
@@ -133,11 +140,14 @@ export function testdataOperationView(operation: {
 }
 
 async function projectOperationWriter(operation: TestdataOperation) {
+  const observed = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: operation.problemId, slot: testdataOperationSlot(operation.slot, operation.metadata) } }, select: { graphHash: true, fencingToken: true } })
+  operation = { ...operation, metadata: { ...(operation.metadata as object || {}), ...(observed ? { observedIdentity: observed } : {}) } }
   if (operation.state !== 'DB_COMMITTED') return operation
   const meta = asMeta(operation.metadata)
   if (!meta?.writerId) return operation
   const writer = await prisma.problemTestSetWriter.findUnique({ where: { id: meta.writerId }, select: { status: true, errorCode: true } })
   if (!writer || !['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(writer.status)) return operation
+  operation = { ...operation, metadata: { ...(operation.metadata as object || {}), writerStatus: writer.status } }
   // A fixed Judge writer only changes the logical slot.  The parent import
   // must remain pending until the authenticated Home inventory has proved the
   // same files on the current connection/volume.  Otherwise a successful
@@ -234,7 +244,7 @@ export async function syncLatestTestdataImportOperation(problemId: number, slot:
   })
   if (!operation) return null
   const current = await projectOperationWriter(operation)
-  return { id: current.id, state: current.state, errorCode: current.errorCode }
+  return current
 }
 
 function requestHash(problemId: number, requestKey: string) {
@@ -264,6 +274,7 @@ export async function createTestdataImport(user: JwtPayload, problemId: string, 
     }
     return testdataOperationView(existing)
   }
+  const base = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot: input.slot || 'STABLE' } }, select: { graphHash: true, fencingToken: true } })
   let created: TestdataOperation
   try {
     created = await prisma.testdataOperation.create({
@@ -271,7 +282,7 @@ export async function createTestdataImport(user: JwtPayload, problemId: string, 
         problemId: numericProblemId, kind: 'IMPORT', requestHash: hash, actorUserId: String(user.userId), source: 'orchestrated-import', state: 'REQUESTED',
         homeEpoch: home?.homeEpoch,
         slot: input.slot || 'STABLE',
-        metadata: { requestKey, mode: input.mode, source: input.source, slot: input.slot || 'STABLE', files: [] } satisfies Prisma.InputJsonValue,
+        metadata: { ...(base ? { baseIdentity: base } : {}), requestKey, mode: input.mode, source: input.source, slot: input.slot || 'STABLE', files: [] } satisfies Prisma.InputJsonValue,
       },
     })
   } catch (error) {
@@ -594,11 +605,20 @@ export async function commitTestdataImport(user: JwtPayload, problemId: string, 
     return testdataOperationView(latest.state === 'DB_COMMITTED' ? await projectOperationWriter(latest) : latest)
   }
   try {
+    const baseSlot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot: operationSlot } }, select: { graphHash: true, fencingToken: true } })
+    if (meta.baseIdentity && (!baseSlot || baseSlot.graphHash !== meta.baseIdentity.graphHash || baseSlot.fencingToken !== meta.baseIdentity.fencingToken)) {
+      throw new TestdataApplicationError(409, '评测数据已变化，请重新确认导入', 'DATA_OPERATION_BASE_CHANGED')
+    }
+    const baseCases = await prisma.problemTestSetSlotCase.findMany({ where: { problemId: numericProblemId, slot: operationSlot }, select: { inputObjectId: true, outputObjectId: true } })
+    const baseObjects = await prisma.testdataObject.findMany({ where: { id: { in: [...new Set(baseCases.flatMap(item => [item.inputObjectId, item.outputObjectId]))] } }, select: { id: true, sha256: true } })
+    const baseHashes = new Map(baseObjects.map(item => [item.id, item.sha256]))
+    const basePairs = new Set(baseCases.map(item => `${baseHashes.get(item.inputObjectId)}:${baseHashes.get(item.outputObjectId)}`))
     const staged = judgeLocalDataMode() ? [] : await loadStagedFiles(problemId, operationId, meta)
     const uploaded = judgeLocalDataMode()
       ? meta.files.map(file => ({ ...file, id: 0, status: 'remote' }))
       : await uploadTestdata(problemId, staged, false, prepareTestdataOperationUpload(problemId, operationId), meta.source, meta.packageManifest)
-    const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot: operationSlot } }, select: { mode: true, fencingToken: true, judgeConfig: true, judgeConfigHash: true } })
+    const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot: operationSlot } }, select: { mode: true, graphHash: true, fencingToken: true, judgeConfig: true, judgeConfigHash: true } })
+    if (baseSlot && slot && (slot.graphHash !== baseSlot.graphHash || slot.fencingToken !== baseSlot.fencingToken)) throw new TestdataApplicationError(409, '导入期间评测数据已变化，请重新确认', 'DATA_OPERATION_BASE_CHANGED')
     if (!slot) {
       throw new TestdataApplicationError(409, '请先配置评测方式，再导入并启用数据', 'DATA_OPERATION_CONFIG_REQUIRED')
     }
@@ -625,11 +645,13 @@ export async function commitTestdataImport(user: JwtPayload, problemId: string, 
         }
       }
       const pairs = formalPairs.filter(pair => {
-        if (meta.mode === 'replace' && !uploadedNames.has(pair.input) && !uploadedNames.has(pair.output)) return false
-        if (meta.source !== 'sample') return true
         const input = byName.get(pair.input)
         const output = byName.get(pair.output)
-        return Boolean(input?.usedIn.includes(operationSlot) && output?.usedIn.includes(operationSlot))
+        const active = Boolean(input && output && basePairs.has(`${input.sha256}:${output.sha256}`))
+        const inBatch = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
+        // 只追加本批数据；文件池中已撤下的历史测试点不能重新进入活动集合。
+        if (meta.source === 'sample') return active
+        return meta.mode === 'replace' ? inBatch : active || inBatch
       }).flatMap(pair => {
         const input = byName.get(pair.input); const output = byName.get(pair.output)
         return input && output ? [{ inputFileId: input.id, outputFileId: output.id }] : []

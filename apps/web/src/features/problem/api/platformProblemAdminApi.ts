@@ -97,13 +97,13 @@ export const listPlatformAdmissions = (query: PlatformAdmissionListQuery) =>
 export const createPlatformAdmission = (sourceProblemId: number, requestReason?: string) =>
   apiClient.mutateContract(ProblemContracts.createPlatformAdmission, '/api/platform-admissions', { sourceProblemId, ...(requestReason?.trim() ? { requestReason: requestReason.trim() } : {}) })
 
-export const reviewPlatformAdmission = (id: string, body: { decision: 'advance' | 'request_changes' | 'reject'; note?: string; expectedRevision?: number }) =>
+export const reviewPlatformAdmission = (id: string, body: { decision: 'advance' | 'request_changes' | 'reject'; note?: string; expectedRevision: number }) =>
   apiClient.mutateContract(ProblemContracts.reviewPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/review`, body)
 
-export const qualifyPlatformAdmission = (id: string, expectedRevision?: number) =>
+export const qualifyPlatformAdmission = (id: string, expectedRevision: number) =>
   apiClient.mutateContract(ProblemContracts.qualifyPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/qualify`, { expectedRevision })
 
-export const approvePlatformAdmission = (id: string, expectedRevision?: number) =>
+export const approvePlatformAdmission = (id: string, expectedRevision: number) =>
   apiClient.mutateContract(ProblemContracts.approvePlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/approve`, { expectedRevision })
 
 export const archivePlatformManagedProblem = (problemId: string) =>
@@ -112,3 +112,8 @@ export const archivePlatformManagedProblem = (problemId: string) =>
     `/api/problems/${encodeURIComponent(problemId)}`,
     {},
   )
+
+export const submitPlatformAdmission = (id: string, expectedRevision: number, requestReason?: string) =>
+  apiClient.mutateContract(ProblemContracts.submitPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/submit`, { expectedRevision, requestReason })
+export const withdrawPlatformAdmission = (id: string, expectedRevision: number) =>
+  apiClient.mutateContract(ProblemContracts.withdrawPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/withdraw`, { expectedRevision })

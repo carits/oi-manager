@@ -26,6 +26,8 @@ export default defineConfig({
       'tests/problem-judge-readiness-unit.test.ts',
       'tests/testdata-storage-unit.test.ts',
       'tests/problem-data-state-unit.test.ts',
+      'tests/problem-platform-policy-unit.test.ts',
+      'tests/problem-contribution-readiness-unit.test.ts',
       'tests/judge-home-inventory-outbox.unit.test.ts',
       'tests/problem-sources-unit.test.ts',
       'tests/problem-tags-view-unit.test.ts',

@@ -4,7 +4,7 @@ import { prisma } from '../../prisma'
 import { findAccessibleProblem } from './problem.access'
 import { canModifyProblem } from './problem.authorization'
 import { getSlotJudgeReadiness } from './problem.judge-readiness.service'
-import { syncLatestTestdataImportOperation } from '../testdata/application/testdata-import.service'
+import { testdataOperationView, syncLatestTestdataImportOperation } from '../testdata/application/testdata-import.service'
 import { assertProblemDataContext, type ProblemDataContext, type ProblemDataUsage } from './problem-data-context.service'
 
 export type { ProblemDataContext, ProblemDataUsage } from './problem-data-context.service'
@@ -64,24 +64,10 @@ export function chooseProblemDataSlot(usage: ProblemDataUsage, hasEvolving: bool
   return usage === 'training' && hasEvolving ? 'EVOLVING' : 'STABLE'
 }
 
-function operationProjection(operation: { id: string; state: string; errorCode: string | null } | null) {
+function operationProjection(operation: Parameters<typeof testdataOperationView>[0] | null) {
   if (!operation) return null
-  const state = operation.state
-  const pending = ['REQUESTED', 'REMOTE_APPLIED', 'DB_COMMITTED', 'VERIFYING'].includes(state)
-  const outcome = pending
-    ? 'pending'
-    : state === 'SUCCEEDED'
-      ? 'succeeded'
-      : ['UNCERTAIN', 'RECONCILE_REQUIRED'].includes(state)
-        ? 'unknown'
-        : 'failed'
-  const phase = pending
-    ? state === 'REQUESTED' ? 'uploading' : state === 'VERIFYING' ? 'checking' : state === 'DB_COMMITTED' ? 'waiting' : 'applying'
-    : 'finished'
-  const message = pending
-    ? phase === 'uploading' ? '正在接收数据' : phase === 'checking' ? '正在检查数据' : phase === 'waiting' ? '已提交，等待数据安全生效' : '正在启用数据'
-    : outcome === 'succeeded' ? '数据已启用' : outcome === 'unknown' ? '操作结果待确认，请先完成对账' : `本次操作未生效${operation.errorCode ? `（${operation.errorCode}）` : ''}`
-  return { operationId: operation.id, phase, outcome, message, currentDataUnaffected: state !== 'SUCCEEDED' } as const
+  const view = testdataOperationView(operation)
+  return { operationId: view.operationId, phase: view.phase, outcome: view.outcome, message: view.message, currentDataUnaffected: view.currentDataUnaffected }
 }
 
 export function classifyProblemDataState(
@@ -89,7 +75,7 @@ export function classifyProblemDataState(
   readiness: { ready: boolean; pending: boolean; checks: Array<{ code: string; passed: boolean }> },
   operation: { state: string } | null,
 ) {
-  if (readiness.ready) return 'ready' as const
+  if (readiness.ready && !readiness.pending && readiness.checks.every(check => check.passed)) return 'ready' as const
   // A remote write or Writer result that was not durably observed is a
   // separate user-facing state.  Do not collapse it into `error`: the
   // previous active dataset may still be valid, while the update outcome
@@ -225,6 +211,7 @@ export async function getProblemDataStatus(user: JwtPayload, problemId: number, 
     )
     readiness.checks.push({ code: 'CONTEST_DATA_READER', passed: readerActive, section: 'testdata', focus: 'contest-reader' })
   }
+  readiness.ready = readiness.ready && !readiness.pending && readiness.checks.every(check => check.passed)
   const reasonCodes = readiness.ready ? [] : problemDataReasonCodes(readiness, latestOperation)
   // Publication is an access/publishing concern, not a physical evaluation
   // data state.  Managers must be able to inspect an unpublished problem's

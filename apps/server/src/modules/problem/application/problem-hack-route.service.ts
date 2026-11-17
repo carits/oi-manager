@@ -108,7 +108,7 @@ export async function saveProblemHackConfig(input: {
 
   let evolving
   try {
-    const slots = await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
+    const slots = await ensureInitialTestSetSlots(problem.id, String(input.user.userId), { requireEvolving: enabled })
     evolving = slots.find(item => item.slot === 'EVOLVING') || slots.find(item => item.slot === 'STABLE')
   } catch (error) {
     fail(

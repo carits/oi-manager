@@ -101,28 +101,36 @@ export const ProblemMutationResultSchema = z.object({
 }).passthrough();
 export const PlatformProblemQualificationSchema = z.object({
   id: z.string(), problemId: z.number().int().positive(), revision: z.number().int().positive(),
-  status: z.enum(["pending", "checking", "qualified", "rejected", "suspended", "expired"]),
+  status: z.enum(["pending", "checking", "qualified", "rejected", "stale", "suspended", "expired"]),
   snapshot: z.record(z.string(), z.unknown()),
   checks: z.array(z.object({ code: z.string(), passed: z.boolean(), message: z.string() })),
   reviewedById: z.number().int().positive().nullable(), reviewedAt: DateTimeWireSchema.nullable(), expiresAt: DateTimeWireSchema.nullable(),
   createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
 });
-export const PlatformProblemQualificationInputSchema = z.object({ expectedRevision: z.number().int().nonnegative().optional() });
+export const PlatformProblemQualificationInputSchema = z.object({
+  expectedRevision: z.number().int().nonnegative().optional(),
+  hackProbe: z.object({ validInput: z.string().min(1).max(65536), invalidInput: z.string().min(1).max(65536),
+    wrongSource: z.string().min(1).max(262144), wrongLanguage: z.enum(['cpp14', 'cpp17', 'python3']) }).optional(),
+});
 export const PlatformProblemAdmissionStatusSchema = z.enum(['NOT_APPLIED', 'SUBMITTED', 'REVIEWING', 'NEEDS_WORK', 'QUALIFYING', 'APPROVED', 'REJECTED', 'WITHDRAWN']);
 export const PlatformProblemAdmissionSchema = z.object({
   id: z.string(), sourceProblemId: z.number().int().positive(), applicantUserId: z.number().int().positive(), organizationId: z.number().int().positive().nullable(),
   status: PlatformProblemAdmissionStatusSchema, revision: z.number().int().positive(), requestReason: z.string().nullable(), evidence: z.unknown().nullable(), snapshot: z.unknown().nullable(),
+  candidate: z.object({ problemId: z.number().int().positive().nullable(), stage: z.string(), snapshotHash: z.string(), hasError: z.boolean() }).nullable(),
   reviewNote: z.string().nullable(), reviewedById: z.number().int().positive().nullable(), reviewedAt: DateTimeWireSchema.nullable(), approvedProblemId: z.number().int().positive().nullable(),
   createdAt: DateTimeWireSchema, updatedAt: DateTimeWireSchema,
   sourceProblem: z.object({ id: z.number().int().positive(), platform: z.string(), problemId: z.string(), title: z.string(), status: z.string(), updatedAt: DateTimeWireSchema }).optional(),
   copiedProblemId: z.number().int().positive().nullable().optional(), skippedFiles: z.array(z.string()).optional(), testdataOperationId: z.string().nullable().optional(),
 });
 export const PlatformProblemAdmissionCreateInputSchema = z.object({ sourceProblemId: z.number().int().positive(), requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
-export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive().optional() });
-export const PlatformProblemAdmissionReviewInputSchema = z.object({ decision: z.enum(['advance', 'request_changes', 'reject']), note: z.string().trim().max(2000).optional(), expectedRevision: z.number().int().positive().optional() });
+export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive() });
+export const PlatformProblemAdmissionSupplementInputSchema = PlatformProblemAdmissionRevisionInputSchema.extend({ requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
+export const PlatformProblemAdmissionReviewInputSchema = z.object({ decision: z.enum(['advance', 'request_changes', 'reject']), note: z.string().trim().max(2000).optional(), expectedRevision: z.number().int().positive() });
 export const PlatformProblemAdmissionListQuerySchema = PaginationQuerySchema.extend({
   status: PlatformProblemAdmissionStatusSchema.optional(),
   q: z.string().trim().max(100).optional(),
+  mine: z.enum(['true', 'false']).transform(value => value === 'true').optional(),
+  sourceProblemId: z.coerce.number().int().positive().optional(),
 });
 export const ProblemSchoolCopyResultSchema = z.object({
   problem: z.object({ id: z.number().int().positive() }).passthrough(),
@@ -1511,7 +1519,8 @@ export const ProblemContracts = {
   }),
   createPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.create', method: 'POST', scope: 'context', body: PlatformProblemAdmissionCreateInputSchema, data: PlatformProblemAdmissionSchema }),
   getPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.get', method: 'GET', scope: 'context', data: PlatformProblemAdmissionSchema }),
-  submitPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.submit', method: 'POST', scope: 'context', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
+  submitPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.submit', method: 'POST', scope: 'context', body: PlatformProblemAdmissionSupplementInputSchema, data: PlatformProblemAdmissionSchema }),
+  withdrawPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.withdraw', method: 'POST', scope: 'context', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
   reviewPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.review', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionReviewInputSchema, data: PlatformProblemAdmissionSchema }),
   qualifyPlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.qualify', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
   approvePlatformAdmission: defineApiEndpoint({ key: 'problem.platform-admission.approve', method: 'POST', scope: 'platform', body: PlatformProblemAdmissionRevisionInputSchema, data: PlatformProblemAdmissionSchema }),
@@ -1786,7 +1795,8 @@ export const ProblemContracts = {
   }),
   listJudgePrograms: defineApiEndpoint({
     key: "judge-program.list", method: "GET", scope: "context",
-    data: z.array(JudgeProgramSchema.extend({ versions: z.array(JudgeProgramVersionSchema) })),
+    query: z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20), programId: z.coerce.number().int().positive().optional() }),
+    data: z.array(JudgeProgramSchema.extend({ versions: z.array(JudgeProgramVersionSchema), versionPage: z.number(), versionPageSize: z.number(), versionTotal: z.number() })),
   }),
   listJudgeProgramAuditLogs: defineApiEndpoint({
     key: "judge-program.audit-logs.list", method: "GET", scope: "context",

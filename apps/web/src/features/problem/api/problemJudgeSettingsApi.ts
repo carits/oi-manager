@@ -60,8 +60,8 @@ export const getProblemLocalJudgeReadiness = (problemId: string) =>
 export const getPlatformProblemQualification = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.getPlatformQualification, `${problemPath(problemId)}/platform-qualification`);
 
-export const verifyPlatformProblemQualification = (problemId: string, expectedRevision?: number) =>
-  apiClient.mutateContract(ProblemContracts.verifyPlatformQualification, `${problemPath(problemId)}/platform-qualification/verify`, expectedRevision === undefined ? {} : { expectedRevision });
+export const verifyPlatformProblemQualification = (problemId: string, expectedRevision?: number, hackProbe?: { validInput: string; invalidInput: string; wrongSource: string; wrongLanguage: 'cpp14' | 'cpp17' | 'python3' }) =>
+  apiClient.mutateContract(ProblemContracts.verifyPlatformQualification, `${problemPath(problemId)}/platform-qualification/verify`, { ...(expectedRevision === undefined ? {} : { expectedRevision }), ...(hackProbe ? { hackProbe } : {}) });
 
 export const getProblemTestSetWriterByRequest = (problemId: string, requestId: string) =>
   apiClient.queryContract(ProblemContracts.getTestSetWriterByRequest, `${problemPath(problemId)}/test-set-writers?requestId=${encodeURIComponent(requestId)}`);

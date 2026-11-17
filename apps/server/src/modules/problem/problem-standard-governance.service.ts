@@ -88,10 +88,7 @@ export async function switchPrimaryStandard(input: { user: JwtPayload; problemId
     user: input.user, problemId: input.problemId, programId: String(input.programId),
     currentVersionId: String(input.versionId), expectedRevision: input.expectedRevision,
   })
-  // A primary can never remain a secondary check. The next explicit set call
-  // can choose replacements; removing it here keeps the invariant immediate.
-  const problemId = problemNumber(input.problemId)
-  await prisma.problemStandardCrossCheck.deleteMany({ where: { problemId, versionId: Number(input.versionId) } })
+  // 主版本与交叉列表由 updateJudgeProgram 在同一题目锁和事务内更新。
   return result
 }
 

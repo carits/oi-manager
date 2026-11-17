@@ -7,6 +7,14 @@ source_of_truth: apps/server/prisma/schema.prisma, docs/architecture/generated/A
 
 # 数据模型
 
+## 平台资格和收录冻结资产
+
+`PlatformProblemQualificationRecord` 以 problem/revision 唯一保存追加历史，触发器禁止 UPDATE/DELETE；`PlatformProblemQualification.historyId` 指向当前记录。题面、评测配置、槽身份和程序依赖触发失效，发布事务仍重新计算完整身份，不仅依赖触发器状态。
+
+`ProblemSemanticVerification` 固定平台 Writer 或独立 Hack 验证的输入摘要、源码和报告，结果必须绑定领取 Judge、会话/Home、fencingToken 和执行租约。Writer 证明按 writerId 唯一；独立 Hack 证明按题目和输入摘要部分唯一；Reader 防止验证期间双槽被换走。生成候选点的交叉 STD 结果保存在 `ProblemDataGenerationCase.evidence`。
+
+`PlatformAdmissionCandidate` 按 admissionId 唯一，targetProblemId 唯一，保存不可修改的 frozenSnapshot/snapshotHash 和可恢复的 progress/lease。`PlatformProblemAdmission` 同源题只能有一个进行中的申请，审核 revision/status CAS 与审计在同一事务；历史申请无完整冻结资产时明确要求重新提交，不合成假复制记录。
+
 ## 比赛与训练资料
 
 `ContestMaterial`、`TrainingSessionMaterial` 分别关联所属比赛/训练和独占 File，使用数字主键、requestKey 唯一约束以及撤下时间。比赛资料可保留 legacyResourceId 唯一映射，升级不删除原 ContestResource。资料使用私有文件，活动归属、操作者和审计由服务端写入；撤下不物理删除文件。正式迁移 `20261027090000_activity_materials` 对未绑定题目的普通比赛资源校验文件、上传账号、唯一归属和私有存储，任何无法映射的记录都中止整笔事务。训练内容快照、提交、评测和排名不改写。

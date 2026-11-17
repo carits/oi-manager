@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
+import { publicErrorMessage } from '@/lib/humanErrors'
+import { useToast } from '@/components/ui/Toast'
+import { Select, Textarea } from '@/components/ui/FormControls'
 import { Button } from '@/components/ui/Button'
 import { getPlatformProblemQualification, getProblemLocalJudgeReadiness, verifyPlatformProblemQualification } from '../api/problemJudgeSettingsApi'
 import { problemManagementHref } from '../model/problemManagementRouting'
@@ -17,6 +20,8 @@ const labels: Record<string, string> = {
 }
 
 export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problemId: string; active: boolean }) {
+  const toast = useToast()
+  const [probe, setProbe] = useState({ validInput: '', invalidInput: '', wrongSource: '', wrongLanguage: 'cpp17' as 'cpp14' | 'cpp17' | 'python3' })
   const pathname = usePathname()
   const workspace = pathname.split('/problems/')[0]
   const [state, setState] = useState<Awaited<ReturnType<typeof getProblemLocalJudgeReadiness>> | null>(null)
@@ -38,9 +43,11 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problem
   const verifyQualification = async () => {
     setQualificationBusy(true)
     try {
-      const result = await verifyPlatformProblemQualification(problemId, qualification?.revision)
+      const result = await verifyPlatformProblemQualification(problemId, qualification?.revision, probe.validInput && probe.invalidInput && probe.wrongSource ? probe : undefined)
       if (result.ok) setQualification(result.data)
+      else toast.error(result.error.userMessage)
     }
+    catch (error) { toast.error(publicErrorMessage(error, '资格检查失败')) }
     finally { setQualificationBusy(false) }
   }
   return <section className={styles.card} aria-label="本地评测就绪检查">
@@ -52,8 +59,16 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problem
     {state && <>
       <p>{state.pending ? '数据正在等待安全更新，尚未生效' : state.ready ? '当前配置和文件已具备本地评测条件' : '本地评测条件尚未齐全；所有检查通过后才会进入 STABLE 可评测状态'}</p>
       <dl>{state.checks.map((check, index) => <div key={index}><dt>{labels[check.code] || '评测条件'}</dt><dd>{check.passed ? '通过' : '待处理'}{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd></div>)}</dl>
+      {platformWorkspace && <details><summary>Hack 验证用例</summary>
+        <p>反例应使已知错误程序在加入该输入后失败；非法输入应由 Validator 拒绝。验证不会采用这些数据。</p>
+        <label>合法反例输入<Textarea value={probe.validInput} onChange={event => setProbe({ ...probe, validInput: event.target.value })} rows={4} /></label>
+        <label>非法输入<Textarea value={probe.invalidInput} onChange={event => setProbe({ ...probe, invalidInput: event.target.value })} rows={4} /></label>
+        <label>错误程序语言<Select value={probe.wrongLanguage} onChange={event => setProbe({ ...probe, wrongLanguage: event.target.value as typeof probe.wrongLanguage })}><option value="cpp17">C++17</option><option value="cpp14">C++14</option><option value="python3">Python 3</option></Select></label>
+        <label>已知错误程序<Textarea value={probe.wrongSource} onChange={event => setProbe({ ...probe, wrongSource: event.target.value })} rows={8} /></label>
+      </details>}
+      {platformWorkspace && qualification?.checks && <ul>{qualification.checks.filter(check => !check.passed).map(check => <li key={check.code}>{check.message}</li>)}</ul>}
       {platformWorkspace && <div className={styles.actions}>
-        <span>平台资格：{qualification?.status === 'qualified' ? '已通过' : qualification?.status === 'checking' ? '检查中' : qualification?.status === 'rejected' ? '未通过' : '尚未检查'}</span>
+        <span>平台资格：{qualification?.status === 'qualified' ? '已通过' : qualification?.status === 'checking' ? '检查中' : qualification?.status === 'rejected' ? '未通过' : qualification?.status === 'stale' ? '资产已变化，需重新检查' : '尚未检查'}</span>
         <Button variant="outline" disabled={qualificationBusy || loading} onClick={() => void verifyQualification}>{qualificationBusy ? '检查中…' : '生成平台资格检查'}</Button>
       </div>}
     </>}

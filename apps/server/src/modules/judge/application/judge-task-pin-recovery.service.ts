@@ -77,6 +77,13 @@ export async function originalDatasetClaimEnded(tx: Prisma.TransactionClient, pi
       && task.problemId === String(pin.problemId) && (task.fencingToken === null || task.fencingToken === binding.fencingToken)
       && sameHome(task.homeIdentity, binding.home))
   }
+  if (binding.taskType === 'quality_evaluation_verification' && binding.taskId.startsWith('platform-data:')) {
+    const task = await tx.problemSemanticVerification.findUnique({ where: { id: binding.taskId.slice('platform-data:'.length) }, include: { Writer: { select: { slot: true, datasetManifestHash: true } } } })
+    return Boolean(task && ['passed', 'failed'].includes(task.status) && task.problemId === Number(pin.problemId)
+      && (task.Writer ? task.Writer.slot === pin.slot && task.Writer.datasetManifestHash === pin.manifestHash
+        : (task.inputSnapshot as any)?.slot === pin.slot && (task.inputSnapshot as any)?.datasetManifestHash === pin.manifestHash)
+      && (task.fencingToken === null || task.fencingToken === binding.fencingToken) && sameHome(task.homeIdentity, binding.home))
+  }
   const task = await tx.qualityEvaluationJob.findUnique({ where: { id: Number(binding.taskId) } })
   return Boolean(task && task.verificationStatus === 'complete' && task.problemId === Number(pin.problemId)
     && task.slot === pin.slot && (task.verificationFencingToken === null || task.verificationFencingToken === binding.fencingToken)

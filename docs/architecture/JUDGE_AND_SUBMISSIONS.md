@@ -6,6 +6,8 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 ---
 
 ## 题目级双赛制评测
+
+协议包 3.0.7 发布库存消息/摘要规则和可选 `cross_standard_v1` 能力。只有声明该能力的 Judge 可以领取包含交叉 STD 的生成、质量验证及平台语义任务。平台任务使用 `platform-data:<uuid>` 任务身份，沿用 quality verification lane，但持久化在独立语义任务表，并参加租约续期、Home/会话结果栅栏和断连 Reader 恢复。交叉 STD 运行固定源码并按原 Checker 比较，超过适用域显式报告 out_of_domain，基础设施失败保持重试，不制造通过证据。真实 Hack 资格分别调用正确程序、错误程序和非法输入三次判题；样例校验与正式计分保持分离。
 ## 资料文件边界
 
 比赛资料和训练资料是独立私有业务文件，由所属领域授权；单题配套文件仍走比赛题目或训练快照下载。专属资料上传沿用文件服务的内容校验与 50 MB 限制，不执行或自动解压文件，不进入 Judge 测试数据、提交、重评或计分流程。文件通用入口同样遵循资料开放时机和撤下状态，详见[文件存储](FILE_STORAGE.md#活动资料文件)。

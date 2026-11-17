@@ -4,7 +4,11 @@ import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { isPlatformManager } from './problem.access'
 import { getLocalJudgeReadiness } from './problem.judge-readiness.service'
-import { parseJudgeConfig, resolveJudgeMode } from './problem.hack.service'
+import { hasOiHackGroups, isHackableJudgeConfig, parseJudgeConfig, resolveJudgeMode } from './problem.hack.service'
+
+import { captureQualificationDependencies, } from './problem-platform-identity'
+import { enqueuePlatformHackVerification, semanticReportPassed } from './problem-platform-data-policy.service'
+import { hashQualityEvidence } from './problem.quality-hash'
 
 export class PlatformQualificationError extends Error {
   constructor(public readonly statusCode: number, public readonly code: string, message: string, public readonly data?: unknown) { super(message) }
@@ -25,11 +29,11 @@ async function loadPlatformProblem(problemId: number) {
  * the qualification snapshot so a later program switch makes the qualification
  * stale instead of silently changing what a published platform problem runs.
  */
-export async function collectPlatformEvaluatorChecks(problemId: number) {
+export async function collectPlatformEvaluatorChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
   const [problem, config, crossChecks] = await Promise.all([
-    prisma.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
-    prisma.problemHackConfig.findUnique({ where: { problemId }, select: { revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
-    prisma.problemStandardCrossCheck.findMany({ where: { problemId, status: 'active' }, orderBy: { orderIndex: 'asc' }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } }, Version: { select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } } } }),
+    db.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
+    db.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
+    db.problemStandardCrossCheck.findMany({ where: { problemId, status: 'active' }, orderBy: { orderIndex: 'asc' }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } }, Version: { select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } } } }),
   ])
   const mode = resolveJudgeMode(parseJudgeConfig(problem?.judgeConfig || null))
   const pointers = [
@@ -38,19 +42,38 @@ export async function collectPlatformEvaluatorChecks(problemId: number) {
     { name: 'classifier', id: config?.classifierProgramVersionId, required: mode === 'oi' },
   ]
   const versionIds = pointers.map(item => item.id).filter(Boolean).map(item => Number(item))
-  const versions = await prisma.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId: String(problemId) }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } } } })
+  const versions = await db.problemJudgeProgramVersion.findMany({ where: { id: { in: versionIds }, problemId: String(problemId) }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } } } })
   const byId = new Map(versions.map(item => [item.id, item]))
   const identity: Record<string, unknown> = { hackConfigRevision: config?.revision ?? null, mode }
   const checks = pointers.map(pointer => {
     const version = pointer.id ? byId.get(Number(pointer.id)) : undefined
-    const passed = Boolean(version && version.Program.kind === pointer.name && version.Program.status === 'active' && version.Program.currentVersionId === String(version.id) && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus))
+    const passed = Boolean(version && crypto.createHash('sha256').update(version.source).digest('hex') === version.sourceSha256 && version.Program.kind === pointer.name && version.Program.status === 'active' && version.Program.currentVersionId === String(version.id) && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus))
     if (version) identity[pointer.name] = { programId: version.Program.id, versionId: version.id, sourceSha256: version.sourceSha256 }
     return { code: `${pointer.name.toUpperCase()}_PROGRAM_READY`, passed: pointer.required ? passed : !pointer.id || passed, message: passed ? `${pointer.name} 程序已固定` : pointer.required ? `缺少已固定的 ${pointer.name} 程序版本` : `${pointer.name} 程序未固定` }
   })
   const crossChecksValid = crossChecks.length <= 2 && crossChecks.every(item => item.Program.kind === 'standard' && item.Program.status === 'active' && item.Program.currentVersionId !== String(item.Version.id) && item.Version.compileStatus === 'passed' && ['active', 'verified'].includes(item.Version.lifecycleStatus))
   identity.crossChecks = crossChecks.map(item => ({ programId: item.programId, versionId: item.versionId, sourceSha256: item.Version.sourceSha256, orderIndex: item.orderIndex }))
   checks.push({ code: 'STANDARD_CROSS_CHECKS_VALID', passed: crossChecksValid, message: crossChecksValid ? '交叉校验 Standard 配置有效' : '交叉校验 Standard 配置无效' })
-  return { checks, identity }
+  const dependencies = await captureQualificationDependencies(problemId, db)
+  const evolving = dependencies.slots.find(item => item.slot === 'EVOLVING')
+  const evolvingConfig = await db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { judgeConfig: true } })
+  checks.push({ code: 'HACK_ENABLED', passed: config?.enabled === true, message: '平台题必须启用 Hack' },
+    { code: 'HACK_TYPE_SUPPORTED', passed: isHackableJudgeConfig(parseJudgeConfig(problem?.judgeConfig || null)), message: '题型必须支持 Hack' },
+    { code: 'HACK_EVOLVING_READY', passed: Boolean(evolving && !evolving.writerGateClosed), message: 'Hack 增强数据必须可用' },
+    { code: 'HACK_GATE_READY', passed: mode !== 'oi' || hasOiHackGroups(evolvingConfig?.judgeConfig || null), message: 'OI Hack Gate 必须完整' })
+  const reports = await db.problemSemanticVerification.findMany({ where: { problemId, writerId: null, status: 'passed' }, orderBy: { createdAt: 'desc' }, take: 100,
+    select: { id: true, inputHash: true, inputSnapshot: true, report: true } })
+  const proof = reports.find(item => {
+    const input = item.inputSnapshot as Record<string, any>, report = item.report as Record<string, any> | null
+    return hashQualityEvidence(input) === item.inputHash && semanticReportPassed(input.request, report as any) && report?.outcome === 'passed' && report.hackVerification?.passed === true
+      && report.hackVerification.correctPreserved === true && report.hackVerification.wrongKilled === true && report.hackVerification.invalidRejected === true
+      && input.request.hackVerification?.configRevision === config?.revision
+      && hashQualityEvidence(input.qualificationDependencies) === hashQualityEvidence(dependencies)
+  })
+  checks.push({ code: 'HACK_END_TO_END_VERIFIED', passed: Boolean(proof), message: '需要真实 Hack 验证：正确程序不误杀、错误程序被反例识别、非法输入被拒绝' })
+  identity.dependencies = dependencies
+  identity.hackVerificationJobId = proof?.id ?? null
+  return { checks, identity, dependencies }
 }
 
 function serialize(row: any) {
@@ -76,37 +99,64 @@ export async function getPlatformProblemQualification(user: JwtPayload, problemI
   return row ? serialize(row) : null
 }
 
-export async function verifyPlatformProblemQualification(user: JwtPayload, problemId: number, expectedRevision?: number) {
+type HackProbe = { validInput: string; invalidInput: string; wrongSource: string; wrongLanguage: string }
+
+export async function verifyPlatformProblemQualification(user: JwtPayload, problemId: number, expectedRevision?: number, probe?: HackProbe) {
   requirePlatformManager(user)
   const problem = await loadPlatformProblem(problemId)
   const current = await prisma.platformProblemQualification.findUnique({ where: { problemId } })
   if (expectedRevision !== undefined && expectedRevision !== (current?.revision || 0)) {
-    throw new PlatformQualificationError(409, 'QUALIFICATION_STALE', '题目资格检查已被其他管理员更新，请刷新后重试')
+    throw new PlatformQualificationError(409, 'QUALIFICATION_STALE', '资格检查已更新，请刷新后重试')
   }
   const [statementCount, readiness, evaluator] = await Promise.all([
-    prisma.problemStatement.count({ where: { problemId, type: 'statement', isVisible: true, OR: [{ content: { not: null } }, { fileUrl: { not: null } }] } }),
-    getLocalJudgeReadiness(problemId),
-    collectPlatformEvaluatorChecks(problemId),
+    prisma.problemStatement.count({ where: { problemId, type: 'statement', isVisible: true, OR: [{ content: { not: '' } }, { fileUrl: { not: null } }] } }),
+    getLocalJudgeReadiness(problemId), collectPlatformEvaluatorChecks(problemId),
   ])
+  const previous = current?.snapshot as Record<string, any> | undefined
+  const hackProbe = probe || previous?.hackProbe as HackProbe | undefined
   const checks = [
-    { code: 'STATEMENT_READY', passed: statementCount > 0, message: statementCount > 0 ? '题面已准备' : '缺少可见题面' },
-    ...readiness.checks.map(check => ({ code: check.code, passed: check.passed, message: check.passed ? '检查通过' : '评测条件未满足' })),
+    { code: 'STATEMENT_READY', passed: statementCount > 0, message: '必须有可见题面' },
+    ...readiness.checks.map(item => ({ code: item.code, passed: item.passed, message: item.passed ? '检查通过' : '评测条件未满足' })),
     ...evaluator.checks,
   ]
-  const qualified = checks.every(check => check.passed) && !readiness.pending
-  const status = qualified ? 'qualified' : readiness.pending ? 'checking' : 'rejected'
-  const now = new Date()
-  const snapshot = {
-    problemUpdatedAt: problem.updatedAt.toISOString(),
-    problemStatus: problem.status,
-    statementCount,
-    readiness: { pending: readiness.pending, ready: readiness.ready },
-    evaluator: evaluator.identity as Prisma.InputJsonValue,
+  let pending = readiness.pending
+  if (!checks.every(item => item.passed) && hackProbe && checks.filter(item => item.code !== 'HACK_END_TO_END_VERIFIED').every(item => item.passed)) {
+    try {
+      const task = await enqueuePlatformHackVerification(problemId, { ...hackProbe, configRevision: evaluator.dependencies.config!.revision })
+      pending = !['passed', 'failed'].includes(task.status)
+      checks.push({ code: 'HACK_VERIFICATION_QUEUED', passed: false, message: pending ? '真实 Hack 验证已排队；完成后请重新检查资格' : '请检查验证报告，修正反例或程序后重新验证' })
+    } catch {
+      checks.push({ code: 'HACK_VERIFICATION_PREREQUISITES', passed: false, message: '无法启动真实验证，请先准备可用数据和评测程序' })
+    }
   }
-  const row = await prisma.platformProblemQualification.upsert({
-    where: { problemId },
-    create: { id: crypto.randomUUID(), problemId, revision: 1, status, snapshot, checks, reviewedById: user.userId, reviewedAt: now },
-    update: { revision: { increment: 1 }, status, snapshot, checks, reviewedById: user.userId, reviewedAt: now, expiresAt: null },
-  })
-  return serialize(row)
+  const qualified = !pending && checks.every(item => item.passed)
+  const status = qualified ? 'qualified' : pending ? 'checking' : 'rejected'
+  const now = new Date()
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
+    const latest = await tx.platformProblemQualification.findUnique({ where: { problemId } })
+    if ((latest?.revision || 0) !== (current?.revision || 0)
+      || hashQualityEvidence(await captureQualificationDependencies(problemId, tx)) !== hashQualityEvidence(evaluator.dependencies)) {
+      throw new PlatformQualificationError(409, 'QUALIFICATION_STALE', '检查期间题目或评测资产已变化，请重新检查')
+    }
+    const revision = (latest?.revision || 0) + 1
+    const snapshot = { problemUpdatedAt: problem.updatedAt.toISOString(), problemStatus: problem.status, statementCount,
+      readiness: { ready: readiness.ready, pending: readiness.pending }, evaluator: evaluator.identity,
+      dependencies: evaluator.dependencies, ...(hackProbe ? { hackProbe } : {}) } as unknown as Prisma.InputJsonValue
+    const record = await tx.platformProblemQualificationRecord.create({ data: { id: crypto.randomUUID(), problemId, revision, status, snapshot, checks, reviewedById: user.userId } })
+    const row = await tx.platformProblemQualification.upsert({ where: { problemId },
+      create: { id: crypto.randomUUID(), problemId, revision, historyId: record.id, status, snapshot, checks, reviewedById: user.userId, reviewedAt: now },
+      update: { revision, historyId: record.id, status, snapshot, checks, reviewedById: user.userId, reviewedAt: now, expiresAt: null } })
+    return serialize(row)
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+}
+
+/** 发布前在写入事务内复核全部依赖，禁止同时修改内容并消费旧资格。 */
+export async function assertPlatformPublication(tx: Prisma.TransactionClient, problemId: number) {
+  const qualification = await tx.platformProblemQualification.findUnique({ where: { problemId }, include: { History: true } })
+  const snapshot = qualification?.History?.snapshot as Record<string, unknown> | undefined
+  if (qualification?.status !== 'qualified' || qualification.History?.status !== 'qualified'
+    || !snapshot?.dependencies || hashQualityEvidence(snapshot.dependencies) !== hashQualityEvidence(await captureQualificationDependencies(problemId, tx))) {
+    throw new PlatformQualificationError(409, 'PLATFORM_PUBLISH_QUALIFICATION_REQUIRED', '题目或评测资产已变化，请完成新的真实资格检查后再发布')
+  }
 }

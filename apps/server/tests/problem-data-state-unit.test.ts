@@ -39,7 +39,7 @@ describe('统一评测数据状态机', () => {
       id: 'operation-reconcile', problemId: 79, kind: 'IMPORT', state: 'RECONCILE_REQUIRED',
       errorCode: 'INVENTORY_MISMATCH', metadata: { requestKey: 'request-reconcile', mode: 'append', source: 'official', files: [] },
       createdAt: new Date('2026-11-15T00:00:00.000Z'), updatedAt: new Date('2026-11-15T00:00:00.000Z'),
-    })).toMatchObject({ outcome: 'unknown', currentDataUnaffected: true })
+    })).toMatchObject({ outcome: 'unknown', currentDataUnaffected: false })
     expect(testdataOperationRetryPolicy('UNCERTAIN')).toBe('reconcile')
     expect(testdataOperationRetryPolicy('RECONCILE_REQUIRED')).toBe('reconcile')
     expect(testdataOperationRetryPolicy('FAILED')).toBe('retry')
@@ -59,7 +59,7 @@ describe('统一评测数据状态机', () => {
       kind: 'IMPORT',
       state: 'DB_COMMITTED',
       errorCode: null,
-      metadata: { requestKey: 'request-1', mode: 'append', source: 'official', files: [] },
+      metadata: { requestKey: 'request-1', mode: 'append', source: 'official', files: [], baseIdentity: { graphHash: 'base', fencingToken: 1 }, observedIdentity: { graphHash: 'base', fencingToken: 1 } },
       createdAt: now,
       updatedAt: now,
     })
@@ -84,7 +84,7 @@ describe('统一评测数据状态机', () => {
       createdAt: now,
       updatedAt: now,
     })
-    expect(view).toMatchObject({ uploadedFiles: 1, totalFiles: 1, outcome: 'unknown', currentDataUnaffected: true })
+    expect(view).toMatchObject({ uploadedFiles: 1, totalFiles: 1, outcome: 'unknown', currentDataUnaffected: false })
   })
 
   it('固定 Judge 的 Writer 成功后仍等待 Home 库存证据', () => {
@@ -210,5 +210,24 @@ describe('统一评测数据状态机', () => {
     expect(languageGateError({ languages: ['python3'], defaultLanguage: 'python3', reason: null }, 'cpp17')).toEqual({
       code: 'LANGUAGE_UNSUPPORTED', message: '当前不支持使用 cpp17 提交，可用语言：python3',
     })
+  })
+})
+
+
+describe('操作对当前数据的真实影响', () => {
+  const view = (kind: string, state: string, metadata: any) => testdataOperationView({ id: 'op', problemId: 1, kind, state, metadata, errorCode: null, createdAt: new Date(), updatedAt: new Date() })
+  it('导出成功、等待或失败都不改变当前数据', () => {
+    for (const state of ['REQUESTED', 'VERIFYING', 'SUCCEEDED', 'FAILED']) expect(view('EXPORT', state, null).currentDataUnaffected).toBe(true)
+  })
+  it('删除操作也读取图身份；切换已发生但等待库存不能声称原数据未受影响', () => {
+    const baseIdentity = { graphHash: 'before', fencingToken: 4 }
+    expect(view('DELETE', 'VERIFYING', { baseIdentity, observedIdentity: baseIdentity }).currentDataUnaffected).toBe(true)
+    expect(view('DELETE', 'VERIFYING', { baseIdentity, observedIdentity: { graphHash: 'after', fencingToken: 5 } }).currentDataUnaffected).toBe(false)
+    const switched = view('IMPORT', 'VERIFYING', { requestKey: 'k', mode: 'append', source: 'official', files: [], writerStatus: 'SUCCEEDED', baseIdentity, observedIdentity: { graphHash: 'after', fencingToken: 5 } })
+    expect(switched.currentDataUnaffected).toBe(false)
+    expect(switched.message).toContain('数据已切换')
+  })
+  it('附加比赛检查失败时，即使基础 ready 为 true 也不能返回 ready', () => {
+    expect(classifyProblemDataState(true, { ready: true, pending: false, checks: [{ code: 'CONTEST_POLICY', passed: false }] }, null)).not.toBe('ready')
   })
 })

@@ -6,6 +6,7 @@ import { FileText } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/apiClient'
+import { publicErrorMessage } from '@/lib/humanErrors'
 import { createClientUUID } from '@/lib/uuid'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { DataGenerationInputs, generationCases, newGenerationInput, type GenerationInputRow } from './DataGenerationInputs'
@@ -33,7 +34,7 @@ import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCan
 import { downloadInputDataTemplate, downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
 
 type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string; createdBy?: string }
-type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[] }
+type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[]; versionPage?: number; versionPageSize?: number; versionTotal?: number }
 const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
 type AiUsage = { markdownStatements: Array<{ id: string; language?: string; maxReservedTokens: number }> }
@@ -743,6 +744,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         </div>
         {programs.length ? programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}>
           <div className={styles.program}><strong>{catalog?.capabilities[program.kind as keyof ProgramCatalog['capabilities']]?.title || `${judgeProgramKindLabel(program.kind)} · ${program.name}`}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
+          {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
+            <span>历史版本 · 第 {program.versionPage || 1} 页</span>
+            {[-1, 1].map(delta => <Button key={delta} variant="ghost" disabled={(program.versionPage || 1) + delta < 1 || ((program.versionPage || 1) + delta - 1) * (program.versionPageSize || 20) >= (program.versionTotal || 0)} onClick={() => {
+              void listJudgePrograms(problemId, (program.versionPage || 1) + delta, program.id).then(rows => setPrograms(current => current.map(item => item.id === program.id && rows[0] ? toProgramView(rows[0]) : item))).catch(error => toast.error(publicErrorMessage(error, '版本历史加载失败')))
+            }}>{delta < 0 ? '上一页' : '下一页'}</Button>)}
+          </div>}
           {program.versions.map(version => {
             const review = reviewForVersion(version.id)
             const own = String(version.createdBy) === String(user?.userId)
