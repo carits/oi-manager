@@ -3,12 +3,13 @@
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/FormControls'
 import { OJ_PLATFORMS_NO_ALL as OJ_PLATFORMS } from '@/lib/oj-platforms'
+import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
 import unifiedStyles from './ProblemForm.unified.module.css'
 
 export type ProblemOjBinding = { platform: string; problemId: string; url?: string }
 
 type Props = {
-  role: 'teacher' | 'student' | 'admin'
+  libraryScope: LibraryScope
   showStatus?: boolean
   status: string
   bindings: ProblemOjBinding[]
@@ -22,7 +23,7 @@ type Props = {
 }
 
 export function ProblemPublishingSettings({
-  role,
+  libraryScope,
   showStatus = true,
   status,
   bindings,
@@ -36,12 +37,10 @@ export function ProblemPublishingSettings({
 }: Props) {
   return (
     <div>
-      {role === 'admin' && (
         <div className={unifiedStyles.u30}>
           <label className={unifiedStyles.u8}>题库归属</label>
-          <p className={unifiedStyles.u31}>平台题库</p>
+          <p className={unifiedStyles.u31}>{libraryLabel[libraryScope]}</p>
         </div>
-      )}
       {showStatus && <div className={unifiedStyles.u30}>
         <label className={unifiedStyles.u8}>状态</label>
         <Select

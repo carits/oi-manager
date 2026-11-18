@@ -1,3 +1,4 @@
+import { canManageTransferAssets } from './problem-transfer-candidate'
 import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import crypto from 'crypto'
 import yaml from 'js-yaml'
@@ -12,13 +13,14 @@ import {
 } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { logger } from '../../lib/logger'
+import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
 import { canModifyProblem } from './problem.access'
 import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
 import { parseJudgeConfig, resolveJudgeMode, validateHackCppSource } from './problem.hack.service'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
-import { allowsDirectValidatorActivation } from './problem.judge-program-policy'
+import { programActivationPolicy } from './problem.judge-program-policy'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 
 export { JUDGE_PROGRAM_KINDS }
@@ -27,7 +29,7 @@ export class JudgeProgramError extends Error { constructor(public statusCode: nu
 export async function requireProgramProblem(user: JwtPayload, problemId: string) {
   const numericProblemId = Number(problemId)
   const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
-  if (!problem || !canModifyProblem(user, problem)) throw new JudgeProgramError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  if (!problem || (!canModifyProblem(user, problem) && !await canManageTransferAssets(user,problem))) throw new JudgeProgramError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   return problem
 }
 
@@ -686,6 +688,12 @@ async function queueVerification(input: {
         createdBy: String(input.user.userId),
       },
     })
+    if (context.problem.libraryScope === 'personal') {
+      // Charge for the bounded compile/fixture batch, including failed checks.
+      const credits = input.mode === 'compile' ? 1 : Math.max(1, fixtures.length)
+      await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager: false, freeOnly: true,
+        taskType: 'private_program_verification', taskId: String(job.id), credits, metadata: { problemId: numericProblemId } })
+    }
     await tx.problemJudgeProgramVersion.update({
       where: { id: version.id },
       data: { fixtureSetId: fixtureSet.id, ...(input.mode === 'compile' ? { compileStatus: 'pending', compileMessage: null } : {}) },
@@ -819,6 +827,11 @@ export async function finalizeJudgeProgramVerificationJob(judgeId: string, paylo
     if (!job || !await executionResultOwned(tx, {
       problemId: String(job.problemId), judgeId, storedHome: job.homeIdentity, executionDeadlineAt: job.executionDeadlineAt, executionLeaseUntil: job.leaseExpiresAt, resultHome: payload?.home, session,
     })) return { stale: true }
+    const authority=(job.report as {executionAuthority?:{transferId?:string}}|null)?.executionAuthority
+    if (authority?.transferId && !await canExecuteContributorJob(tx,Number(job.createdBy),job.problemId,'program.verify',authority)) {
+      await tx.problemJudgeProgramVerificationJob.update({where:{id:job.id},data:{status:'cancelled',errorCode:'PROGRAM_AUTHORITY_REVOKED',finishedAt:new Date(),leaseExpiresAt:null}})
+      return {stale:true}
+    }
     const outcome = String(payload?.outcome || 'infrastructure_error')
     if (outcome === 'infrastructure_error' && job.attemptCount < 3) {
       await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null, errorCode: String(payload?.code || 'PROGRAM_INFRA_ERROR'), errorMessage: String(payload?.message || '').slice(0, 4000) } })
@@ -853,7 +866,7 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string; expectedRevision?: number }) {
-  await requireProgramCapability(input.user, input.problemId, 'program.activate')
+  const context = await requireProgramCapability(input.user, input.problemId, 'program.activate')
   const numericProblemId = Number(input.problemId)
   const numericProgramId = Number(input.programId)
   const numericVersionId = input.currentVersionId ? Number(input.currentVersionId) : null
@@ -862,15 +875,21 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   const selected = numericVersionId ? await prisma.problemJudgeProgramVersion.findFirst({ where: { id: numericVersionId, programId: program.id } }) : null
   if (input.currentVersionId && !selected) throw new JudgeProgramError(400, 'PROGRAM_VERSION_INVALID', '程序版本不属于当前程序')
   if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === String(selected.id))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
-  const directValidatorActivation = allowsDirectValidatorActivation(input.user, program.kind)
-  if (selected && !directValidatorActivation) {
+  const activationPolicy = programActivationPolicy(input.user, program.kind, context.problem)
+  if (selected && activationPolicy !== 'admin_direct_validator') {
     const review = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: selected.id }, select: { status: true } })
     if (review?.status === 'rejected') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REJECTED', '被拒绝的程序版本不能直接激活，请创建新版本后重新提交审核')
-    if (review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
+    if (activationPolicy === 'review_required' && review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
   }
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${numericProblemId}`}, 0)) IS NULL AS locked`
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
+    await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${numericProblemId} FOR UPDATE`
+    const currentProblem = await tx.problem.findUnique({ where: { id: numericProblemId } })
+    if (!currentProblem || (!canModifyProblem(input.user, currentProblem) && !await canManageTransferAssets(input.user,currentProblem,tx))
+      || programActivationPolicy(input.user, program.kind, currentProblem) !== activationPolicy) {
+      throw new JudgeProgramError(409, 'PROGRAM_AUTHORITY_CHANGED', '题目权限已变化，请刷新后重试')
+    }
     if (input.expectedRevision !== undefined) {
       const config = await tx.problemHackConfig.findUnique({ where: { problemId: numericProblemId }, select: { revision: true } })
       if (!config || config.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'JUDGE_ASSET_REVISION_CONFLICT', '评测程序配置已被修改，请刷新后重试')
@@ -879,7 +898,8 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true, Reviews: true } })
       if (!fresh || fresh.Program.status !== 'active' || fresh.compileStatus !== 'passed'
         || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256
-        || (!directValidatorActivation && !fresh.Reviews.some(review => review.status === 'approved'))) {
+        || (activationPolicy === 'personal_verified' && (!fresh.verifiedAt || fresh.Reviews.some(review => review.status === 'rejected')))
+        || (activationPolicy === 'review_required' && !fresh.Reviews.some(review => review.status === 'approved'))) {
         throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本或审核状态已变化，请刷新后重试')
       }
       // A problem has one primary Standard / Validator / Classifier. Older
@@ -941,8 +961,8 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       }
     }
     const result = await tx.problemJudgeProgram.update({ where: { id: program.id }, data: { ...(selected ? { currentVersionId: String(selected.id), language: selected.language } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}), ...(input.status === 'archived' ? { status: 'archived' } : {}) } })
-    await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId, activationPolicy: directValidatorActivation ? 'admin_direct_validator' : 'review_required' } : undefined })
-    if (selected) {
+    await auditProgram(tx, { problemId: numericProblemId, programId: program.id, versionId: selected?.id, actorUserId: String(input.user.userId), action: selected ? 'version_activated' : input.status === 'archived' ? 'program_retired' : 'program_updated', metadata: selected ? { previousVersionId: program.currentVersionId, activationPolicy } : undefined })
+    if (selected && currentProblem.libraryScope !== 'personal') {
       await recordActivatedProgramContribution(tx, { versionId: selected.id, programId: program.id, problemId: numericProblemId, activatedAt: new Date() })
     }
     return result

@@ -56,7 +56,7 @@ export async function contributionProfile(userId: number, client: Prisma.Transac
   return { score, level: 'L0', dailyLimit: 15_000 }
 }
 
-type EvaluationReservationInput = { userId: number; manager: boolean; taskType: string; taskId: string; credits: number; metadata?: Prisma.InputJsonValue }
+type EvaluationReservationInput = { userId: number; manager: boolean; freeOnly?: boolean; taskType: string; taskId: string; credits: number; metadata?: Prisma.InputJsonValue }
 type EvaluationSettlementInput = { taskType: string; taskId: string; reserved: number; actual: number; metadata?: Prisma.InputJsonValue }
 
 export async function reserveEvaluationCreditsInTransaction(tx: Prisma.TransactionClient, input: EvaluationReservationInput) {
@@ -74,13 +74,14 @@ export async function reserveEvaluationCreditsInTransaction(tx: Prisma.Transacti
   }
   const freeLimit = input.manager ? EVALUATION_LIMITS.managerDailyCredits : EVALUATION_LIMITS.normalDailyCredits
   const [profile, account, platformAccount] = await Promise.all([contributionProfile(input.userId, tx), ensureAccount(tx, 'user', String(input.userId), freeLimit, periodStart), ensureAccount(tx, 'platform', 'global', EVALUATION_LIMITS.platformDailyCredits, periodStart)])
-  const dailyLimit = input.manager ? EVALUATION_LIMITS.managerDailyCredits : profile.dailyLimit
+  const dailyLimit = input.freeOnly ? EVALUATION_LIMITS.normalDailyCredits : input.manager ? EVALUATION_LIMITS.managerDailyCredits : profile.dailyLimit
   const [activeUse, settledUse] = await Promise.all([
     tx.evaluationCreditReservation.aggregate({ where: { userId: input.userId, periodStart, status: 'reserved' }, _sum: { platformReserved: true } }),
     tx.evaluationCreditReservation.aggregate({ where: { userId: input.userId, periodStart, status: 'settled' }, _sum: { actualCredits: true } }),
   ])
   if ((activeUse._sum.platformReserved ?? 0) + (settledUse._sum.actualCredits ?? 0) + input.credits > dailyLimit) throw new EvaluationBudgetError(429, 'EVALUATION_DAILY_USAGE_LIMIT', `今日评估资源最多使用 ${dailyLimit} Credits`)
   const freeReserved = Math.min(account.availableCredits, input.credits), paidReserved = input.credits - freeReserved
+  if (input.freeOnly && paidReserved) throw new EvaluationBudgetError(429, 'FREE_PRACTICE_BUDGET_EXCEEDED', '今日免费试评额度不足，额度于 UTC 零时恢复')
   const wallet = paidReserved ? await tx.evaluationCreditWallet.findUnique({ where: { userId: input.userId } }) : null
   if (paidReserved > (wallet?.availableCredits || 0)) throw new EvaluationBudgetError(429, 'EVALUATION_BUDGET_EXCEEDED', '今日免费额度和已购 Evaluation Credits 均不足')
   const platformChanged = await tx.evaluationCreditAccount.updateMany({ where: { id: platformAccount.id, availableCredits: { gte: input.credits } }, data: { availableCredits: { decrement: input.credits }, reservedCredits: { increment: input.credits }, version: { increment: 1 } } })
@@ -145,6 +146,46 @@ export async function reconcileEvaluationCreditReservations(limit = 100) {
   const orphanCutoff = new Date(Date.now() - 10 * 60_000)
   for (const reservation of reservations) {
     try {
+      if (reservation.taskType === 'private_transfer_trial') {
+        const job = await prisma.problemSemanticVerification.findUnique({ where: { id: reservation.taskId }, select: { status: true, report: true } })
+        if ((job && !['passed', 'failed'].includes(job.status)) || (!job && reservation.createdAt > orphanCutoff)) { pending++; continue }
+        const report = job?.report as { cases?: unknown[]; outcome?: string } | null
+        const ran = job?.status === 'passed' || ['critical', 'not_ready'].includes(report?.outcome ?? '') && Array.isArray(report?.cases)
+        const actual = ran ? reservation.platformReserved : 0
+        await settleEvaluationCredits({ taskType: reservation.taskType, taskId: reservation.taskId, reserved: reservation.platformReserved, actual })
+        if (actual) settled++; else released++
+        continue
+      }
+      if (reservation.taskType === 'private_hack' || reservation.taskType === 'private_program_verification') {
+        const hack = reservation.taskType === 'private_hack'
+        const job = hack ? await prisma.problemHackAttempt.findUnique({ where: { id: Number(reservation.taskId) }, select: { status: true } })
+          : await prisma.problemJudgeProgramVerificationJob.findUnique({ where: { id: Number(reservation.taskId) }, select: { status: true, errorCode: true, attemptCount: true } })
+        const terminal = hack ? ['accepted', 'rejected', 'system_error', 'stale'] : ['completed', 'failed', 'cancelled']
+        if ((!job && reservation.createdAt > orphanCutoff) || (job && !terminal.includes(job.status))) { pending++; continue }
+        const ran = job && (['accepted', 'rejected', 'completed'].includes(job.status)
+          || ('errorCode' in job && job.status === 'failed' && job.errorCode !== 'PROGRAM_INFRA_ERROR' && job.errorCode !== 'PROGRAM_VERIFICATION_EVIDENCE_INVALID'))
+        const actual = ran ? reservation.platformReserved : 0
+        await settleEvaluationCredits({ taskType: reservation.taskType, taskId: reservation.taskId,
+          reserved: reservation.platformReserved, actual, metadata: { reason: 'private_job_terminal', status: job?.status ?? 'missing' } })
+        if (actual) settled++; else released++
+        continue
+      }
+      if (reservation.taskType === 'private_practice') {
+        const [submissionId, runNumber] = reservation.taskId.split('/').map(Number)
+        const run = await prisma.judgeRun.findFirst({
+          where: { submissionId, runNumber },
+          select: { status: true, cases: true, timeUsed: true, startedAt: true, result: true },
+        })
+        if (!run || !['FINALIZED', 'CANCELLED'].includes(run.status)) { pending++; continue }
+        let cases: Array<{ time?: number; result?: string }> = []
+        try { const parsed = JSON.parse(run.cases || '[]'); if (Array.isArray(parsed)) cases = parsed } catch { /* 旧回执使用整次执行指标 */ }
+        const executed = cases.filter(c => c && String(c.result).toLowerCase() !== 'skipped')
+        const cpuMs = executed.length ? executed.reduce((sum, c) => sum + Math.max(0, Number(c.time) || 0), 0) : Math.max(0, run.timeUsed || 0)
+        const actual = !run.startedAt && !executed.length && !cpuMs ? 0 : usageCredits({ executions: Math.max(1, executed.length), cpuMs, generatedBytes: 0 })
+        await settleEvaluationCredits({ taskType: reservation.taskType, taskId: reservation.taskId, reserved: reservation.platformReserved, actual })
+        if (actual) settled++; else released++
+        continue
+      }
       if (reservation.taskType === 'candidate_generation') {
         const job = await prisma.problemDataGenerationJob.findUnique({ where: { id: Number(reservation.taskId) } })
         if (!job) {

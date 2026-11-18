@@ -18,9 +18,9 @@ function requirePlatformManager(user: JwtPayload) {
   if (!isPlatformManager(user.accountRole)) throw new PlatformQualificationError(403, 'PLATFORM_MANAGER_REQUIRED', '只有平台管理员可以管理平台题资格')
 }
 
-async function loadPlatformProblem(problemId: number) {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId }, select: { id: true, libraryScope: true, updatedAt: true, status: true } })
-  if (!problem || problem.libraryScope !== 'platform') throw new PlatformQualificationError(404, 'PROBLEM_NOT_FOUND', '平台题不存在')
+async function loadPlatformProblem(user:JwtPayload,problemId: number) {
+  const problem = await prisma.problem.findUnique({ where: { id: problemId }, select: { id: true, libraryScope: true, updatedAt: true, status: true,targetPendingTransferId:true } })
+  if (!problem || problem.libraryScope !== 'platform' || problem.targetPendingTransferId && !await (await import('./problem-transfer-candidate')).canManageTransferAssets(user,problem)) throw new PlatformQualificationError(404, 'PROBLEM_NOT_FOUND', '平台题不存在')
   return problem
 }
 
@@ -94,7 +94,7 @@ function serialize(row: any) {
 
 export async function getPlatformProblemQualification(user: JwtPayload, problemId: number) {
   requirePlatformManager(user)
-  await loadPlatformProblem(problemId)
+  await loadPlatformProblem(user,problemId)
   const row = await prisma.platformProblemQualification.findUnique({ where: { problemId } })
   return row ? serialize(row) : null
 }
@@ -103,7 +103,7 @@ type HackProbe = { validInput: string; invalidInput: string; wrongSource: string
 
 export async function verifyPlatformProblemQualification(user: JwtPayload, problemId: number, expectedRevision?: number, probe?: HackProbe) {
   requirePlatformManager(user)
-  const problem = await loadPlatformProblem(problemId)
+  const problem = await loadPlatformProblem(user,problemId)
   const current = await prisma.platformProblemQualification.findUnique({ where: { problemId } })
   if (expectedRevision !== undefined && expectedRevision !== (current?.revision || 0)) {
     throw new PlatformQualificationError(409, 'QUALIFICATION_STALE', '资格检查已更新，请刷新后重试')

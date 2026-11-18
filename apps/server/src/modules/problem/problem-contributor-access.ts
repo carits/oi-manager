@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client'
+import { canManageTransferAssets } from './problem-transfer-candidate'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
-import { canModifyProblem, canViewProblem } from './problem.authorization'
+import { canModifyProblem, canViewProblem, personalLibraryWriteEnabled } from './problem.authorization'
 
 export type ProblemContributorCapability =
   | 'problem.view.contributor'
@@ -64,27 +65,17 @@ export function isOwnedProblemProgram(program: {
   return program.problemId === requestedProblemId && String(program.createdBy) === String(userId)
 }
 
-function visibleProblem(user: JwtPayload, problem: {
-  id: number
-  libraryScope: string
-  organizationId: number | null
-  ownerId: number
-  status: string
-  visibility: string
-}) {
-  return problem.status === 'published' && canViewProblem(user, problem)
-}
-
 export async function resolveProblemContributorAccess(user: JwtPayload, problemId: string, db: Prisma.TransactionClient = prisma) {
   const id = numericProblemId(problemId)
   if (!id) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const problem = await db.problem.findUnique({
     where: { id },
-    select: { id: true, libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true, dataContributionEnabled: true },
+    select: { id: true, libraryScope: true, personalOwnerUserId: true, targetPendingTransferId: true, migratedToProblemId: true, transferWriteFence: true, organizationId: true, ownerId: true, status: true, visibility: true, dataContributionEnabled: true },
   })
-  if (!problem) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+  if (!problem || problem.targetPendingTransferId || problem.migratedToProblemId || !['platform','school','organization','personal'].includes(problem.libraryScope)) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   const manager = canModifyProblem(user, problem)
   if (manager) return { problem, manager: true, grant: null }
+  if (problem.libraryScope === 'personal' && (user.organizationId || (problem.status === 'archived' && problem.personalOwnerUserId !== user.userId))) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   let grant = await db.problemContributorGrant.findFirst({
     where: {
       problemId: id,
@@ -109,16 +100,24 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
       }) : null
     if (!membership) grant = null
   }
-  const explicitAccess = grant && ['draft', 'published'].includes(problem.status)
-    && presetAllows(grant.preset, 'problem.view.contributor')
-  if (!visibleProblem(user, problem) && !explicitAccess) {
+  const explicitAccess = grant && ['draft', 'active', 'published'].includes(problem.status)
+    && !problem.transferWriteFence && presetAllows(grant.preset, 'problem.view.contributor')
+  if (!canViewProblem(user, problem) && !explicitAccess) {
     throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
-  return { problem, manager: false, grant }
+  return { problem, manager: false, grant: explicitAccess ? grant : null }
 }
 
-export async function requireProblemCapability(user: JwtPayload, problemId: string, capability: ProblemContributorCapability) {
-  const context = await resolveProblemContributorAccess(user, problemId)
+export async function requireProblemCapability(user: JwtPayload, problemId: string, capability: ProblemContributorCapability, db: Prisma.TransactionClient = prisma) {
+  if (capability.startsWith('program.') || ['testgraph.manage','testset.manage','quality.manage'].includes(capability)) {
+    const id = numericProblemId(problemId)
+    const p = id ? await db.problem.findUnique({where:{id}}) : null
+    if(p?.targetPendingTransferId && await canManageTransferAssets(user,p,db))return {problem:p,manager:true,grant:null}
+  }
+  const context = await resolveProblemContributorAccess(user, problemId, db)
+  const read = ['problem.view.contributor', 'data.read.mine', 'candidate.read.mine', 'program.review.read.mine'].includes(capability)
+  if (!read && context.problem.transferWriteFence) throw new ProblemContributorAccessError(409, 'TRANSFER_SOURCE_LOCKED', '题目正在迁移')
+  if (!read && context.problem.libraryScope === 'personal' && !personalLibraryWriteEnabled()) throw new ProblemContributorAccessError(403, 'PERSONAL_LIBRARY_READ_ONLY', '个人题库当前只读')
   if (context.manager) return context
   if (context.grant
     && isProblemContributorGrantUsable(context.grant, context.problem.id)
@@ -189,7 +188,7 @@ async function managerProblem(user: JwtPayload, problemId: string) {
 
 export async function listMyProblemContributorGrants(user: JwtPayload) {
   const rows = await prisma.problemContributorGrant.findMany({
-    where: { userId: user.userId, status: 'active', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }], Problem: { status: { in: ['draft', 'published'] } } },
+    where: { userId: user.userId, status: 'active', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }], Problem: { targetPendingTransferId: null, migratedToProblemId: null, status: { in: ['draft', 'published', 'active'] } } },
     include: { Problem: { select: { id: true, platform: true, problemId: true, title: true, status: true } }, AttributionOrganization: { select: { id: true, name: true } } },
     orderBy: { updatedAt: 'desc' },
   })
@@ -253,7 +252,7 @@ export async function createProblemContributorGrant(input: {
   note?: string | null
 }) {
   const problem = await managerProblem(input.user, input.problemId)
-  if (!['draft', 'published'].includes(problem.status)) throw new ProblemContributorAccessError(409, 'PROBLEM_UNAVAILABLE', '归档题目不能授权贡献者')
+  if (!['draft', 'active', 'published'].includes(problem.status)) throw new ProblemContributorAccessError(409, 'PROBLEM_UNAVAILABLE', '归档题目不能授权贡献者')
   const target = await prisma.user.findUnique({ where: { id: input.targetUserId }, select: { id: true, status: true } })
   if (!target || target.status !== 'active') throw new ProblemContributorAccessError(404, 'USER_NOT_FOUND', '用户不存在')
   let attributionOrganizationId = input.attributionOrganizationId ?? null
@@ -355,7 +354,7 @@ export async function decideProblemJudgeProgramReview(user: JwtPayload, problemI
   const trimmed = note.trim()
   if (trimmed.length < 2) throw new ProblemContributorAccessError(422, 'REVIEW_NOTE_REQUIRED', '审核意见不能为空')
   return prisma.$transaction(async tx => {
-  const context = await resolveProblemContributorAccess(user, problemId, tx)
+  const context = await requireProblemCapability(user, problemId, 'program.review.manage', tx)
   if (!context.manager) throw new ProblemContributorAccessError(403, 'PROBLEM_MANAGER_REQUIRED', '仅题目管理者可以审核')
   await tx.$queryRaw`SELECT "id" FROM "ProblemJudgeProgramVersion" WHERE "id" IN (SELECT "versionId" FROM "ProblemJudgeProgramReview" WHERE "id" = ${reviewId} AND "problemId" = ${context.problem.id}) FOR UPDATE`
   const review = await tx.problemJudgeProgramReview.findFirst({ where: { id: reviewId, problemId: context.problem.id }, include: { Version: true } })

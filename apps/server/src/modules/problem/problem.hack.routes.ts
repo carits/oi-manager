@@ -11,13 +11,14 @@ import {
   saveProblemHackConfig,
 } from './application/problem-hack-route.service'
 import { ContributionApplicationError } from '../contribution/application/contribution.service'
+import { EvaluationBudgetError } from './problem.evaluation-budget.service'
 import { ProblemContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 
 export const problemHackRouter = Router()
 
 function sendHackError(error: unknown, res: any) {
-  if (!(error instanceof ProblemHackRouteError) && !(error instanceof ContributionApplicationError)) throw error
+  if (!(error instanceof ProblemHackRouteError) && !(error instanceof ContributionApplicationError) && !(error instanceof EvaluationBudgetError)) throw error
   return res.status(error.statusCode).json({
     success: false,
     code: error.code,

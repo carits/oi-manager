@@ -5,6 +5,10 @@ last_verified: 2026-10-27
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
+## 题库普通提交与私人试评
+
+普通提交要求传入十进制字符串 `problemInternalId`。服务端先按当前工作区授权目标，再从同一条记录读取来源与题号。私人试评在本人启用题目的正式槽可用后开放。每个评测运行在创建提交和获取 Reader 的同一事务中预占免费额度，终态回执用于结算。样例与正式点都占用评测资源。私人试评仅在本人的个人评测记录中展示。公开排行、其他人的资料页与全局批量重评均过滤此类提交。
+
 ## 题目级双赛制评测
 
 协议包 3.0.7 发布库存消息/摘要规则和可选 `cross_standard_v1` 能力。只有声明该能力的 Judge 可以领取包含交叉 STD 的生成、质量验证及平台语义任务。平台任务使用 `platform-data:<uuid>` 任务身份，沿用 quality verification lane，但持久化在独立语义任务表，并参加租约续期、Home/会话结果栅栏和断连 Reader 恢复。交叉 STD 运行固定源码并按原 Checker 比较，超过适用域显式报告 out_of_domain，基础设施失败保持重试，不制造通过证据。真实 Hack 资格分别调用正确程序、错误程序和非法输入三次判题；样例校验与正式计分保持分离。

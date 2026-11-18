@@ -40,6 +40,7 @@ import {
   updateOrganizationTeacher,
 } from '../modules/organization/application/organization-member.service'
 import { getOrganizationInbox } from '../modules/dashboard/application/organization-inbox.service'
+import { memberTransferPermissions } from '../modules/organization/application/member-transfer-permissions'
 
 export const organizationMemberRouter = Router({ mergeParams: true })
 
@@ -76,6 +77,15 @@ function endpoint(label: string, capability: OrganizationCapability, handler: (r
 
 organizationMemberRouter.get('/campus', authenticate, endpoint('查看组织资料', 'organization.view', async (_req, res, context) => {
   sendContractData(res, OrganizationContracts.campusSummary, await getCampus(context))
+}))
+
+organizationMemberRouter.get('/:membershipId/transfer-permissions', authenticate, endpoint('查看题库转移权限', 'organization.settings', async (req, res, context) => {
+  sendContractData(res, OrganizationContracts.memberTransferPermissions, await memberTransferPermissions(context, Number(req.params.membershipId)))
+}))
+
+organizationMemberRouter.put('/:membershipId/transfer-permissions', authenticate, endpoint('更新题库转移权限', 'organization.settings', async (req, res, context) => {
+  const body = parseContractBody(OrganizationContracts.updateMemberTransferPermission, req.body)
+  sendContractData(res, OrganizationContracts.updateMemberTransferPermission, await memberTransferPermissions(context, Number(req.params.membershipId), body))
 }))
 
 organizationMemberRouter.get('/inbox', authenticate, endpoint('读取组织工作台失败', 'organization.view', async (_req, res, context) => {

@@ -1,3 +1,4 @@
+import { canManageTransferAssets } from '../problem-transfer-candidate'
 import crypto from 'crypto'
 import { withoutDifficultyEvidence } from '../problem-difficulty-policy'
 import type { JwtPayload } from '@oi-manager/shared'
@@ -35,7 +36,7 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
 
 async function requireManageableProblem(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
-  if (!problem || !canModifyProblem(user, problem)) {
+  if (!problem || (!canModifyProblem(user, problem) && !await canManageTransferAssets(user,problem))) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   return problem
@@ -193,7 +194,7 @@ export async function saveProblemJudgeConfig(input: {
     where: { id: input.problemId },
     include: { TestSetSlots: { select: { slot: true, mode: true, fencingToken: true } } },
   })
-  if (!existingProblem || !canModifyProblem(input.user, existingProblem)) {
+  if (!existingProblem || (!canModifyProblem(input.user, existingProblem) && !await canManageTransferAssets(input.user,existingProblem))) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
 

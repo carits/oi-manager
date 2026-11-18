@@ -70,6 +70,15 @@ export async function listSubmissions(context: SubmissionQueryContext, input: Su
   // role, including global administrators; their owning domain exposes a
   // dedicated, audited review surface instead.
   where.submitScope = { not: 'solution_verification' }
+  // 私人练习由本人在个人空间读取；管理角色同样遵循这一边界。
+  const privatePractice = { workspaceScope: 'personal', submitScope: 'problem', isGlobalVisible: false }
+  if (context.isPersonal && !context.isGlobalAdmin) {
+    delete where.isGlobalVisible
+    where.OR = [{ isGlobalVisible: true }, { ...privatePractice, userId: context.userId }]
+  }
+  if (context.isGlobalAdmin) {
+    where.OR = [{ NOT: privatePractice }, ...(context.isPersonal ? [{ userId: context.userId }] : [])]
+  }
 
   if (!context.isGlobalAdmin && (context.isPersonal || context.organizationRole === 'student')) {
     where.userId = context.userId
@@ -205,6 +214,8 @@ async function requireVisibleSubmission(
     },
   })
   if (!submission) throw notFound()
+  if (submission.workspaceScope === 'personal' && submission.submitScope === 'problem' && !submission.isGlobalVisible
+    && (submission.userId !== context.userId || !context.isPersonal)) throw notFound()
 
   let training: {
     id: number

@@ -65,6 +65,7 @@ export const routePatterns = [
   '/personal/problem-lists/[id]/edit',
   '/personal/problem-lists/new',
   '/personal/problems',
+  '/personal/problems/new',
   '/personal/problems/[id]',
   '/personal/problems/[id]/manage',
   '/personal/problems/[id]/note',

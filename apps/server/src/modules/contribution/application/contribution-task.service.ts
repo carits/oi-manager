@@ -3,7 +3,7 @@ import { canExecuteContributorJob } from '../../problem/problem-contributor-back
 import { prisma } from '../../../prisma'
 
 type TaskKey = { id: number; kind: 'generation' | 'hack' | 'program'; createdAt: Date }
-const problemFields = { id: true, title: true, platform: true, problemId: true, status: true, visibility: true, libraryScope: true, organizationId: true, ownerId: true } as const
+const problemFields = { id: true, title: true, platform: true, problemId: true, status: true, visibility: true, libraryScope: true, personalOwnerUserId: true, transferWriteFence: true, targetPendingTransferId: true, migratedToProblemId: true, organizationId: true, ownerId: true } as const
 
 export async function listMyContributionTasks(userId: string, pagination: { page: number; pageSize: number; problemId?: string }, selectedKeys?: TaskKey[]) {
   const skip = (pagination.page - 1) * pagination.pageSize

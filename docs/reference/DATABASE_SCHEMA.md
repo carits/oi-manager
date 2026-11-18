@@ -139,6 +139,13 @@ Dataset V2 新增 `JudgeNode` 与 `ProblemTestSetReplica`，后者沿用物理�
 | `PlatformProblemQualificationRecord` | 追加式资格历史，固定内容、图、清单、程序、Hack 执行证据；数据库拒绝修改和删除 |
 | `ProblemSemanticVerification` | 平台 Writer 或独立 Hack 资格的持久化语义执行、快照摘要、会话栅栏、租约和报告 |
 | `PlatformAdmissionCandidate` | 收录冻结资产、唯一独立目标、复制检查点与受租约保护的准备阶段 |
+| `PersonalLibraryUsage` | 个人题库逻辑字节占用及事务并发控制 |
+| `ProblemAssetExportGrant` | 绑定权利依据、目标空间、版本与资产摘要的转移许可 |
+| `ProblemTransfer` | 题目转移意向、审批版本、接收账号、目标、租约、进度和按申请人预占的暂存字节 |
+| `ProblemTransferAsset` | 不可变源清单、内容摘要和交付回执 |
+| `ProblemTransferBatch` | 批量申请的范围、所有者与确认状态 |
+| `ProblemTransferBatchItem` | 每道题的预检、执行状态及对应单题任务 |
+| `ProblemTransferEvent` | 每次转移状态变更的操作者与版本 |
 | `PlatformProblemAdmission` | 校内题申请收录的平台候选流程；保存冻结快照、审核状态、资格结果和独立平台副本关联，不修改来源题库归属 |
 | `OpsReportingTarget` | 按环境与节点保存运维 Agent 期望地址、加密 Token、修订号及应用回执；Token 明文不入库响应或审计 |
 | `PersonalProfile` | 以 Prisma schema 为准 |

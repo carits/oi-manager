@@ -26,6 +26,10 @@ export function classifyClientError(error: any): ClientErrorResponse | null {
   if (/^File MIME does not match extension: /.test(message)) return { status: 400, message: '文件类型与扩展名不匹配' }
   if (/^File content does not match extension: /.test(message)) return { status: 400, message: '文件内容与扩展名不匹配' }
   if (/^File size exceeds limit: /.test(message)) return { status: 400, message: '文件大小超出限制' }
+  if (error?.name?.startsWith('PrismaClient') && message.includes('23514')) {
+    if (message.includes('PERSONAL_STORAGE_LIMIT')) return { status: 409, message: '个人题库存储空间不足', code: 'PERSONAL_STORAGE_LIMIT' }
+    if (message.includes('PROBLEM_TRANSFER_FENCED')) return { status: 409, message: '这道题已进入迁移流程，请刷新后查看', code: 'PROBLEM_TRANSFER_FENCED' }
+  }
   if (code === 'P2025') return { status: 404, message: '记录不存在', code }
   if (/^无效的.+ID$/.test(message)) return { status: 400, message }
   if (domainCode?.endsWith('_NOT_FOUND')) {
@@ -68,7 +72,7 @@ export function asyncHandler(fn: AsyncHandler, errorMessage = '服务器错误')
       if (clientError) {
         logger.warn('request_rejected', {
           action: req.path,
-          metadata: { method: req.method, status: clientError.status, error: e?.message }
+          metadata: { method: req.method, status: clientError.status, error: clientError.code || clientError.message }
         })
         if (!res.headersSent) {
           res.status(clientError.status).json({

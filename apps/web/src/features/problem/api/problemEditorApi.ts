@@ -11,9 +11,6 @@ const problemPath = (problemId: string) =>
 export const createProblem = (body: ProblemCreateInput) =>
   apiClient.mutateContract(ProblemContracts.create, '/api/problems', body)
 
-export const copyProblemToSchool = (problemId: string) =>
-  apiClient.mutateContract(ProblemContracts.copyToSchool, `${problemPath(problemId)}/copy-to-school`, undefined)
-
 export const archiveProblem = (problemId: string) =>
   apiClient.mutateContract(ProblemContracts.archive, problemPath(problemId), {})
 

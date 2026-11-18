@@ -7,7 +7,7 @@ import { contestRouter } from '../src/modules/contest/contest.routes'
 import { prisma } from '../src/prisma'
 import { createTestUser } from './helpers/testUser'
 import { generateTestToken } from './helpers/testToken'
-import { createTestdataFixture, cleanupTestdataFixtures } from './helpers/testdataFixture'
+import { createTestdataFixture, cleanupTestdataFixtures, registerPracticeFixtureJudge } from './helpers/testdataFixture'
 import { acquireTestSetReader } from '../src/modules/problem/problem.testset-slot.service'
 
 const app = express()
@@ -18,8 +18,9 @@ app.use('/api', contestRouter)
 afterEach(cleanupTestdataFixtures)
 
 async function fixture(judgeConfig: string | null = 'mode: acm\ncases: []\n', withTestdata = true) {
-  const actor = await createTestUser({ accountRole: 'platform_admin' })
-  const token = generateTestToken({ userId: actor.user.id, username: actor.user.username, workspaceMode: 'personal', accountRole: 'platform_admin' })
+  await registerPracticeFixtureJudge()
+  const actor = await createTestUser({ accountRole: 'user', organization: { role: 'teacher' } })
+  const token = generateTestToken({ userId: actor.user.id, username: actor.user.username, workspaceMode: 'work', accountRole: 'user' })
   const suffix = crypto.randomUUID()
   const problem = await prisma.problem.create({
     data: {
@@ -29,8 +30,9 @@ async function fixture(judgeConfig: string | null = 'mode: acm\ncases: []\n', wi
       title: 'External source with local data',
       ownerId: actor.user.id,
       visibility: 'public',
-      libraryScope: 'platform',
-      libraryKey: 'platform',
+      libraryScope: 'school',
+      organizationId: actor.organization!.organizationId,
+      libraryKey: 'school:' + actor.organization!.organizationId,
       status: 'published',
       publishedAt: new Date(),
       judgeConfig,
@@ -45,10 +47,9 @@ describe('external-source local judging', () => {
     const { actor, token, problem } = await fixture()
     const response = await request(app)
       .post('/api/submit')
-      .set('Cookie', 'oi_session=' + token)
+      .set('Cookie', 'oi_session=' + token).set('X-OI-Organization-ID', String(problem.organizationId))
       .send({
-        problemId: problem.problemId,
-        oj: problem.platform,
+        problemInternalId: String(problem.id),
         language: 'cpp',
         code: 'int main() { return 0; }',
         submitMethod: 'local',
@@ -74,37 +75,35 @@ describe('external-source local judging', () => {
     const { token, problem } = await fixture(null, false)
     const response = await request(app)
       .post('/api/submit')
-      .set('Cookie', `oi_session=${token}`)
+      .set('Cookie', `oi_session=${token}`).set('X-OI-Organization-ID', String(problem.organizationId))
       .send({
-        problemId: problem.problemId,
-        oj: problem.platform,
+        problemInternalId: String(problem.id),
         language: 'cpp',
         code: 'int main() {}',
         submitMethod: 'local',
       })
 
-    expect(response.status).toBe(409)
+    expect(response.status).toBe(422)
     expect(response.body.code).toBe('LOCAL_JUDGE_NOT_CONFIGURED')
     expect(await prisma.submission.count({ where: { problemInternalId: String(problem.id) } })).toBe(0)
   })
 
-  it('persists independent submission IO in Submission and JudgeRun', async () => {
+  it('rejects files for ordinary submissions without creating a judge run', async () => {
     const { token, problem } = await fixture()
-    const response = await request(app).post('/api/submit').set('Cookie', `oi_session=${token}`).send({
-      problemId: problem.problemId, oj: problem.platform, language: 'cpp',
+    const response = await request(app).post('/api/submit').set('Cookie', `oi_session=${token}`).set('X-OI-Organization-ID', String(problem.organizationId)).send({
+      problemInternalId: String(problem.id), language: 'cpp',
       code: 'int main() { return 0; }', submitMethod: 'local',
       inputFilename: 'travel.in', outputFilename: 'answer.txt',
     })
-    expect(response.status, JSON.stringify(response.body)).toBe(200)
-    const submission = await prisma.submission.findUniqueOrThrow({ where: { id: response.body.data.submissionId }, include: { CurrentJudgeRun: true } })
-    expect(submission).toMatchObject({ inputFilename: 'travel.in', outputFilename: 'answer.txt', ioAdapterVersion: 1 })
-    expect(submission.CurrentJudgeRun).toMatchObject({ inputFilename: 'travel.in', outputFilename: 'answer.txt', ioAdapterVersion: 1 })
+    expect(response.status, JSON.stringify(response.body)).toBe(422)
+    expect(response.body.code).toBe('SUBMISSION_IO_UNSUPPORTED')
+    expect(await prisma.submission.count({ where: { problemInternalId: String(problem.id) } })).toBe(0)
   })
 
   it('rejects unsafe submission IO before creating a record', async () => {
     const { token, problem } = await fixture()
-    const response = await request(app).post('/api/submit').set('Cookie', `oi_session=${token}`).send({
-      problemId: problem.problemId, oj: problem.platform, language: 'cpp',
+    const response = await request(app).post('/api/submit').set('Cookie', `oi_session=${token}`).set('X-OI-Organization-ID', String(problem.organizationId)).send({
+      problemInternalId: String(problem.id), language: 'cpp',
       code: 'int main() { return 0; }', inputFilename: '../travel.in',
     })
     expect(response.status).toBe(422)
@@ -116,16 +115,15 @@ describe('external-source local judging', () => {
     const { token, problem } = await fixture('mode: acm\ncases: []\n', false)
     const response = await request(app)
       .post('/api/submit')
-      .set('Cookie', `oi_session=${token}`)
+      .set('Cookie', `oi_session=${token}`).set('X-OI-Organization-ID', String(problem.organizationId))
       .send({
-        problemId: problem.problemId,
-        oj: problem.platform,
+        problemInternalId: String(problem.id),
         language: 'cpp',
         code: 'int main() {}',
         submitMethod: 'local',
       })
 
-    expect(response.status).toBe(409)
+    expect(response.status).toBe(422)
     expect(response.body.code).toBe('LOCAL_JUDGE_NOT_CONFIGURED')
   })
 
@@ -135,7 +133,7 @@ describe('external-source local judging', () => {
     expect(slot).toBeDefined()
     const contest = await prisma.contest.create({
       data: {
-        title: 'External local judge contest', format: 'icpc', type: 'judged', scope: 'platform',
+        title: 'External local judge contest', format: 'icpc', type: 'judged', scope: 'campus', organizationId: actor.organization!.organizationId,
         contestDate: new Date(now - 60_000), startAt: new Date(now - 60_000), endAt: new Date(now + 60_000),
         status: 'ongoing', createdBy: String(actor.user.id),
       },
@@ -157,12 +155,12 @@ describe('external-source local judging', () => {
 
     const response = await request(app)
       .post(`/api/contests/${contest.id}/submit`)
-      .set('Cookie', `oi_session=${token}`)
+      .set('Cookie', `oi_session=${token}`).set('X-OI-Organization-ID', String(problem.organizationId))
       .send({
         contestProblemId: contestProblem.id,
         language: 'cpp',
         code: 'int main() { return 0; }',
-        submitMethod: 'myAccount',
+        submitMethod: 'local',
       })
 
     expect(response.status).toBe(200)

@@ -5,6 +5,9 @@ import { ProblemListEditor, ProblemReferenceLink, type AddProblemReferences, typ
 import { Button } from '../../apps/web/src/components/ui/Button'
 import { Select } from '../../apps/web/src/components/ui/FormControls'
 import '../../apps/web/src/styles/globals.css'
+import {ProblemTransferDialog} from '../../apps/web/src/features/problem/ui/ProblemTransferDialog'
+import { ProblemTransferGrants } from '../../apps/web/src/features/problem/ui/ProblemTransferGrants'
+import { ProblemTransferBatches } from '../../apps/web/src/features/problem/ui/ProblemTransferBatches'
 import './harness.css'
 
 const hosts = ['训练创建', '训练设计', '训练追加', '比赛', '作业', '题单']
@@ -73,4 +76,17 @@ function Harness() {
   </ReferenceHarnessContext.Provider>
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Harness /></StrictMode>)
+function TransferHarness() {
+  const [done,setDone]=useState(false)
+  const scope=new URLSearchParams(window.location.search).get('source')
+  if (done) return <p role="status">已提交转移申请</p>
+  return <ProblemTransferDialog canCopyWithinPersonalLibrary={scope==='personal'} sourceId={23} sourceScope={scope==='personal'||scope==='platform'?scope:'organization'} number="P1001" title="加法"
+    onClose={()=>setDone(true)} onCreated={()=>setDone(true)}/>
+}
+const harnessPath = window.location.pathname
+const harness = harnessPath === '/transfer' ? <TransferHarness/>
+  : harnessPath === '/transfer-grants' ? <ReferenceHarnessContext.Provider value={{sessionKey:'personal:42',user:{userId:'42',accountRole:'user'},pathname:harnessPath}}><ProblemTransferGrants problemId={23} onClose={() => {}} /></ReferenceHarnessContext.Provider>
+  : harnessPath === '/transfer-batches'
+    ? <ReferenceHarnessContext.Provider value={{ sessionKey: 'org:42', user: {userId:'42',accountRole:'user'}, pathname:harnessPath }}><ProblemTransferBatches/></ReferenceHarnessContext.Provider>
+    : <Harness/>
+createRoot(document.getElementById('root')!).render(<StrictMode>{harness}</StrictMode>)

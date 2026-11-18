@@ -41,3 +41,17 @@ export async function upsertTestdataObjectRecord(tx: Prisma.TransactionClient, p
   })
 }
 
+
+/** 仅清理取消目标的独立本地对象，登记文件须已撤下。 */
+export async function dropUnreferencedTransferObject(tx: Prisma.TransactionClient, problemId: number, transferId: string, objectId: number) {
+    const target = await tx.problem.findFirst({where:{id:problemId,status:'archived',targetPendingTransferId:transferId},select:{id:true}})
+    const transfer = await tx.problemTransfer.findFirst({where:{id:transferId,status:'CANCELLED',targetProblemId:problemId},select:{id:true}})
+    if (!target || !transfer) throw new Error('CLEANUP_TARGET_CHANGED')
+    const obj = await tx.testdataObject.findFirst({where:{id:objectId,problemId}})
+    if (!obj) return
+    if (!/^[a-f0-9]{64}$/.test(obj.sha256) || obj.storageKey !== 'objects/'+obj.sha256 ||
+      await tx.testdataFile.count({where:{problemId,sha256:obj.sha256}})) throw new Error('CLEANUP_OBJECT_REFERENCED')
+    // 先检查外键保护。重试始终使用同一题目和对象摘要。
+    await tx.testdataObject.delete({where:{id:obj.id}})
+    await getTestdataBlobStore().delete(problemBlobKey(String(problemId),obj.storageKey))
+}

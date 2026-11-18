@@ -6,12 +6,14 @@ import { parseProblemSearchInput } from '@oi-manager/shared'
 import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
 import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
 import collisionStyles from './ProblemList.collision.module.css'
-import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { Input, Select } from '@/components/ui/FormControls'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Copy, Eye, Pencil, Plus, RotateCcw, Search } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
-import { copyProblemToSchool } from '../api/problemEditorApi'
+import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
+import { MyProblemCollaborations } from './MyProblemCollaborations'
+import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { Button } from '@/components/ui/Button'
@@ -22,15 +24,12 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { Toolbar, ToolbarGroup } from '@/components/ui/Toolbar'
-import { useToast } from '@/components/ui/Toast'
 import styles from './ProblemList.module.css'
 
-type LibraryScope = 'school' | 'platform'
 interface ProblemPermissions {
   canEdit: boolean
   canPublish: boolean
   canArchive: boolean
-  canCopyToSchool: boolean
 }
 
 type LocalEvaluationState = 'ready' | 'unconfigured' | 'incomplete' | 'checking' | 'unavailable' | 'error' | 'unknown'
@@ -42,7 +41,7 @@ interface Problem {
   platform: string
   difficulty?: string | null
   platforms?: string[]
-  status: 'draft' | 'published' | 'archived'
+  status: 'draft' | 'active' | 'published' | 'archived'
   ownerId: string
   ownerName: string
   createdAt: string
@@ -75,6 +74,7 @@ const statusOptions = [
 ]
 
 const statusBadge = (status: Problem['status']) => {
+  if (status === 'active') return <StatusBadge variant="success">已启用</StatusBadge>
   if (status === 'published') return <StatusBadge variant="success">已发布</StatusBadge>
   if (status === 'archived') return <StatusBadge variant="neutral">已归档</StatusBadge>
   return <StatusBadge variant="warning">草稿</StatusBadge>
@@ -109,29 +109,33 @@ export function ProblemList({ role }: ProblemListProps) {
   const router = useRouter()
   const pathname = usePathname()
   const organizationId = pathname.match(/^\/org\/([^/]+)/)?.[1]
-  const newProblemHref = organizationId ? `/org/${organizationId}/problems/new` : '/platform-admin/problems/new'
   const searchParams = useSearchParams()
   const { sessionKey } = useAuth()
-  const toast = useToast()
+  const workspace = libraryTargetForWorkspace(pathname)
+  const directory = useResource<LibraryDirectory>('/api/problem-libraries', { sessionKey, keepPreviousData: false })
+  const libraries = visibleWorkspaceLibraries(directory.data?.items || [], workspace)
+  const requested = searchParams.get('library')
+  const selected = libraries.find(item => item.scope === requested) || libraries[0]
+  const library: LibraryScope = selected?.scope || workspace.scope
+  const transferView = searchParams.get('view') === 'transfers'
+  const collaborationsView = workspace.scope === 'personal' && searchParams.get('view') === 'collaborations'
+  const inLibrary = !transferView && !collaborationsView
   const isTeacherWorkspace = role === 'teacher'
-  const library: LibraryScope = isTeacherWorkspace && searchParams.get('library') === 'school'
-    ? 'school'
-    : 'platform'
   const page = Math.max(1, Number(searchParams.get('page')) || 1)
   const pageSize = Math.max(10, Number(searchParams.get('pageSize')) || 20)
   const keyword = searchParams.get('keyword') || ''
   const platform = searchParams.get('platform') || ''
   const judgeReadiness = searchParams.get('judgeReadiness') || ''
   const parsedKeyword = parseProblemSearchInput(keyword)
-  const status = library === 'school' ? searchParams.get('status') || '' : ''
-  const ownerId = library === 'school' ? searchParams.get('ownerId') || '' : ''
+  const status = library !== 'platform' ? searchParams.get('status') || '' : ''
+  const ownerId = library === 'organization' ? searchParams.get('ownerId') || '' : ''
   const [searchInput, setSearchInput] = useState(keyword)
-  const [copyingId, setCopyingId] = useState<string | null>(null)
   const pathPrefix = organizationId ? `/org/${organizationId}` : role === 'admin' ? '/platform-admin' : '/personal'
 
   useEffect(() => setSearchInput(keyword), [keyword])
 
   const query = new URLSearchParams({ library, page: String(page), pageSize: String(pageSize) })
+  if (library === 'organization' && organizationId) query.set('organizationId', organizationId)
   if (keyword) query.set('keyword', keyword)
   if (platform) query.set('platform', platform)
   if (status) query.set('status', status)
@@ -144,14 +148,15 @@ export function ProblemList({ role }: ProblemListProps) {
   for (const key of ['tagProblemListId', 'tagTrainingRoundId']) {
     if (searchParams.get(key)) query.set(key, searchParams.get(key)!)
   }
-  const resource = useResource<ProblemListResponse>(`/api/problems?${query}`, {
+  const resource = useResource<ProblemListResponse>(selected && inLibrary ? `/api/problems?${query}` : null, {
+    keepPreviousData: false,
     sessionKey,
     isEmpty: data => data.data.length === 0,
     dedupingInterval: 15000,
   })
   const creators = useResource<LibraryCreator[]>(
-    isTeacherWorkspace && library === 'school' ? '/api/problems/library/creators' : null,
-    { sessionKey, isEmpty: data => data.length === 0, dedupingInterval: 30000 },
+    selected && inLibrary && isTeacherWorkspace && library === 'organization' ? '/api/problems/library/creators' : null,
+    { sessionKey, keepPreviousData: false, isEmpty: data => data.length === 0, dedupingInterval: 30000 },
   )
   const problems = resource.data?.data || []
   const total = resource.data?.total || 0
@@ -162,7 +167,7 @@ export function ProblemList({ role }: ProblemListProps) {
   ))
   const emptyText = keyword ? '未找到匹配题目' : '暂无题目'
   const emptyDescription = !keyword
-    ? library === 'school' ? '新建题目，或从平台题库复制一份到本校。' : '当前筛选条件下没有平台题目。'
+    ? library === 'organization' ? '暂无符合条件的组织题目。' : library === 'personal' ? '暂无符合条件的个人题目。' : '当前筛选条件下没有平台题目。'
     : parsedKeyword?.platform && platform && parsedKeyword.platform !== platform
       ? `搜索中的来源为“${ojPlatformDisplayName(parsedKeyword.platform)}”，与当前来源筛选不一致。`
       : searchLooksLikeProblemId
@@ -177,36 +182,13 @@ export function ProblemList({ role }: ProblemListProps) {
 
   const switchLibrary = (nextLibrary: LibraryScope) => {
     navigate({
-      library: nextLibrary === 'school' ? 'school' : null,
+      library: nextLibrary, view: null,
       platform: null,
       status: null,
       ownerId: null,
       judgeReadiness: null,
       page: null,
     })
-  }
-
-  const copyToSchool = async (problem: Problem) => {
-    if (copyingId) return
-    setCopyingId(String(problem.id))
-    const result = await copyProblemToSchool(String(problem.id))
-    setCopyingId(null)
-    if (result.ok) {
-      if (result.data.skippedFiles.length > 0) {
-        toast.warning('题目已复制，部分外部文件需要在编辑页确认')
-      } else {
-        toast.success('已复制到校内题库，并保存为草稿')
-      }
-      router.push(problemManagementHref(pathPrefix, String(result.data.problem.id)))
-      return
-    }
-    const existingId = (result.error.data as { id?: string } | undefined)?.id
-    if (result.error.code === 'SCHOOL_PROBLEM_EXISTS') {
-      toast.info('本校题库已经有这道题')
-      if (existingId) router.push(`${pathPrefix}/problems/${existingId}`)
-      return
-    }
-    toast.error(result.error.userMessage)
   }
 
   const resetFilters = () => {
@@ -217,40 +199,33 @@ export function ProblemList({ role }: ProblemListProps) {
   return (
     <PageFrame>
       <PageHeader
-        title={library === 'school' ? '校内题库' : role === 'student' ? '题库' : '平台题库'}
-        description={library === 'school'
-          ? '维护本校教学题目。草稿仅创建教师与学校负责人可见。'
-          : '浏览平台题库中的题目。'}
-        actions={isTeacherWorkspace && library === 'school'
-          ? <Button icon={<Plus size={17} />} onClick={() => router.push(newProblemHref)}>新建题目</Button>
-          : undefined}
+        title={transferView ? '复制与迁移记录' : collaborationsView ? '与我协作' : libraryLabel[library]}
+        actions={<ToolbarGroup>
+          {!inLibrary
+            ? <Button variant="secondary" onClick={() => navigate({ view: null, page: null })}>返回题库</Button>
+            : <>
+              {workspace.scope === 'personal' && <Button variant="secondary" onClick={() => navigate({ view: 'collaborations', page: null })}>与我协作</Button>}
+              {directory.data?.transfersEnabled && <Button variant="secondary" onClick={() => navigate({ view: 'transfers', page: null })}>复制与迁移记录</Button>}
+              {selected?.canCreate && selected.scope === workspace.scope && <Button icon={<Plus size={17} />} onClick={() => router.push(`${pathPrefix}/problems/new`)}>新建题目</Button>}
+            </>}
+        </ToolbarGroup>}
       />
-
-      {isTeacherWorkspace && (
-        <Tabs
-          label="题库范围"
-          value={library}
-          onChange={switchLibrary}
-          items={[
-            { value: 'platform', label: '平台题库' },
-            { value: 'school', label: '校内题库' },
-          ]}
-        />
-      )}
-
+      {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : collaborationsView ? <MyProblemCollaborations key={sessionKey} embedded /> : <>
+      {libraries.length > 1 && <Tabs label="题库范围" value={library} onChange={switchLibrary}
+        items={libraries.map(item => ({ value: item.scope, label: libraryLabel[item.scope] }))} />}
       <Toolbar>
         <ToolbarGroup>
-          {(library === 'school' || library === 'platform') && (
+          {(
             <Select className={[(styles.search), collisionStyles.u1].filter(Boolean).join(' ')} aria-label="来源平台" value={platform} onChange={event => navigate({ platform: event.target.value || null, page: null })}>
               {OJ_PLATFORMS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {library === 'school' && (
+          {library !== 'platform' && (
             <Select className={[(styles.search), collisionStyles.u2].filter(Boolean).join(' ')}  aria-label="题目状态" value={status} onChange={event => navigate({ status: event.target.value || null, page: null })}>
-              {statusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {statusOptions.map(option => option.value === 'published' && library === 'personal' ? { value: 'active', label: '已启用' } : option).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           )}
-          {library === 'school' && creators.data && creators.data.length > 0 && (
+          {library === 'organization' && creators.data && creators.data.length > 0 && (
             <Select className={[(styles.search), collisionStyles.u3].filter(Boolean).join(' ')}  aria-label="创建教师" value={ownerId} onChange={event => navigate({ ownerId: event.target.value || null, page: null })}>
               <option value="">全部创建教师</option>
               {creators.data.map(creator => <option key={creator.id} value={creator.id}>{creator.name} ({creator.count})</option>)}
@@ -284,35 +259,26 @@ export function ProblemList({ role }: ProblemListProps) {
 
       <Table
         data={problems}
-        loading={resource.state.state === 'pending' && !resource.state.previousData}
+        loading={directory.isLoading || resource.state.state === 'pending' && !resource.state.previousData}
         refreshing={resource.state.state === 'ready' && resource.state.refreshing}
-        error={resource.state.state === 'error' && !resource.state.previousData ? resource.state.error.userMessage : undefined}
-        onRetry={resource.retry}
+        error={directory.error?.userMessage || (resource.state.state === 'error' && !resource.state.previousData ? resource.state.error.userMessage : undefined)}
+        onRetry={directory.error ? directory.retry : resource.retry}
         emptyText={emptyText}
         emptyDescription={emptyDescription}
         rowKey={problem => problem.id}
-        onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}`)}
-        actions={isTeacherWorkspace
-          ? problem => library === 'platform'
-            ? problem.permissions.canCopyToSchool
-              ? <Button size="sm" variant="secondary" icon={<Copy size={15} />} loading={copyingId === problem.id} onClick={() => void copyToSchool(problem)}>复制到校内</Button>
-              : null
-            : <>
-                <Button size="sm" variant="secondary" icon={<Eye size={15} />} onClick={() => router.push(`${pathPrefix}/problems/${problem.id}`)}>查看</Button>
-                {problem.permissions.canEdit && (
-                  <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
-                )}
-              </>
-          : undefined}
+        onRowClick={problem => router.push(`${pathPrefix}/problems/${problem.id}?returnTo=${encodeURIComponent(pathname + '?' + searchParams.toString())}`)}
+        actions={library === 'platform' ? undefined : problem => problem.permissions.canEdit
+          ? <Button size="sm" variant="secondary" icon={<Pencil size={15} />} onClick={() => router.push(problemManagementHref(pathPrefix, problem.id, { returnTo: pathname + '?' + searchParams.toString() }))}>编辑</Button>
+          : null}
         columns={[
-          ...(library === 'school' || library === 'platform' ? [{
+          {
             key: 'platform',
-            label: library === 'school' ? '来源' : '来源平台',
+            label: library === 'organization' ? '来源' : '来源平台',
             width: '140px',
             render: (problem: Problem) => library === 'platform'
               ? ojPlatformDisplayName(problem.platform)
               : (problem.platforms || [problem.platform]).filter(Boolean).map(value => ojPlatformDisplayName(value)).join(', ') || '-',
-          }] : []),
+          },
           { key: 'problemId', label: '题号', width: '130px', render: problem => <span className={styles.titleLink}>{problem.problemId}</span> },
           ...(library === 'platform' && role !== 'admin' ? [{
             key: 'solveStatus',
@@ -331,15 +297,16 @@ export function ProblemList({ role }: ProblemListProps) {
             render: (problem: Problem) => localEvaluationBadge(problem, role),
           },
           { key: 'title', label: '标题' },
-          ...(library === 'school' ? [
+          ...(library !== 'platform' ? [
             { key: 'status', label: '状态', width: '100px', render: (problem: Problem) => statusBadge(problem.status) },
-            { key: 'ownerName', label: '创建教师', width: '140px' },
-            { key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' },
+            ...(library === 'organization' ? [{ key: 'ownerName', label: '创建人', width: '140px' }] : []),
+            ...(library === 'organization' ? [{ key: 'publishedAt', label: '发布时间', width: '150px', render: (problem: Problem) => problem.publishedAt ? new Date(problem.publishedAt).toLocaleDateString('zh-CN') : '-' }] : []),
           ] : []),
           { key: 'difficulty', label: '难度', width: '160px', render: problem => difficultyBadge(problem.difficulty) },
         ]}
       />
       {total > 0 && <Pagination currentPage={page} totalPages={totalPages} total={total} pageSize={pageSize} onPageChange={nextPage => navigate({ page: nextPage <= 1 ? null : String(nextPage) })} onPageSizeChange={nextSize => navigate({ pageSize: String(nextSize), page: null })} />}
+      </>}
     </PageFrame>
   )
 }

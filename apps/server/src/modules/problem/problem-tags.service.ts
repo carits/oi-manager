@@ -34,7 +34,7 @@ async function activeTaxonomy() {
   return taxonomy
 }
 async function requireProblem(user: JwtPayload, problemId: number, action: 'view' | 'manage') {
-  const problem = await prisma.problem.findUnique({ where: { id: problemId }, select: { id: true, status: true, visibility: true, libraryScope: true, organizationId: true, ownerId: true } })
+  const problem = await prisma.problem.findUnique({ where: { id: problemId }, select: { id: true, status: true, visibility: true, libraryScope: true, personalOwnerUserId: true, transferWriteFence: true, targetPendingTransferId: true, migratedToProblemId: true, organizationId: true, ownerId: true } })
   if (!problem || (action === 'view' && !canViewProblem(user, problem)) || (action === 'manage' && !canModifyProblem(user, problem))) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   return problem
 }

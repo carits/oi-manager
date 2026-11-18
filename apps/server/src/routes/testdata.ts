@@ -46,7 +46,7 @@ type AuthRequest = MiddlewareAuthRequest & TestdataUploadRequest & {
 async function loadAuthorizedProblem(req: AuthRequest, res: Response, next: NextFunction, prepareUpload: boolean) {
   try {
     if (!req.user) return res.status(401).json({ success: false, message: 'Testdata operation failed' })
-    const problem = await authorizeTestdata(req.user, req.params.id)
+    const problem = await authorizeTestdata(req.user, req.params.id, req.method === 'GET' || req.method === 'HEAD' ? 'read' : 'manage')
     req.problem = problem
     if (prepareUpload) {
       const staging = prepareTestdataUpload(req.params.id)

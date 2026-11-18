@@ -118,7 +118,8 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   if (!evolving) fail(409, 'EVOLVING_TEST_SET_REQUIRED', '请先应用评测配置，再生成测试数据')
   const requestedJobId = Number.isInteger(Number(input.body?.requestId)) ? Number(input.body.requestId) : null
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ ...input.body, requestId: undefined })).digest('hex')
-  const reservedCredits = contribution ? (sourceMode === 'generator' ? 4_000 : 400) : 0
+  const privateGeneration = problem.libraryScope === 'personal'
+  const reservedCredits = contribution || privateGeneration ? (sourceMode === 'generator' ? 4_000 : 400) : 0
   const authority = contributorExecutionAuthority(await resolveProblemContributorAccess(input.user, String(problem.id)), input.user)
   const config: any = { executionAuthority: authority, requestHash, sourceMode, cases, generator: ephemeralGenerator, generatorManifest: ephemeralGenerator?.protocolConfig || null, mode: readiness?.mode, classifierVersionId: readiness?.classifierProgram?.version.id == null ? null : String(readiness.classifierProgram.version.id) }
   return prisma.$transaction(async tx => {
@@ -146,7 +147,7 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
       targetRole: manager && input.body?.targetRole === 'official' ? 'official' : 'hack_gate', reservedCredits,
     } })
     // 预占和任务创建同事务，以真实任务编号隔离额度；失败会一并回滚。
-    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager, taskType: 'candidate_generation', taskId: String(job.id), credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
+    if (reservedCredits) await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager: manager && !privateGeneration, freeOnly: privateGeneration, taskType: 'candidate_generation', taskId: String(job.id), credits: reservedCredits, metadata: { problemId: problem.id, sourceMode } })
     await tx.problemDataGenerationCase.createMany({ data: cases.map((item, orderIndex) => ({ id: crypto.randomUUID(), jobId: job.id, problemId: String(problem.id), orderIndex, name: item.name, args: item.args, seed: item.seed })) })
     return generationJobView(job)
   })

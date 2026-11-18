@@ -7,7 +7,6 @@ import { ProblemContracts } from '@oi-manager/contracts'
 import { parseContractBody, parseContractQuery, sendContractData, sendContractError } from '../../lib/api-contract'
 import {
   archiveProblem,
-  copyProblemIntoSchool,
   createProblem,
   getProblemDetail,
   listProblems,
@@ -53,14 +52,9 @@ problemCrudRouter.post('/', authenticate, asyncHandler(async (req, res) => {
   }
 }))
 
-problemCrudRouter.post('/:id/copy-to-school', authenticate, asyncHandler(async (req, res) => {
-  try {
-    const data = await copyProblemIntoSchool(req.user!, req.params.id)
-    return sendContractData(res, ProblemContracts.copyToSchool, data, 201)
-  } catch (error) {
-    return sendProblemCrudError(error, res)
-  }
-}))
+problemCrudRouter.post('/:id/copy-to-school', authenticate, (_req, res) => {
+  return res.status(410).json({ success: false, code: 'USE_PROBLEM_TRANSFER', message: '请通过题库复制与迁移创建副本' })
+})
 
 problemCrudRouter.get('/library/creators', authenticate, asyncHandler(async (req, res) => {
   try {

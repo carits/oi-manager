@@ -37,6 +37,7 @@ async function loadAdmission(id: string) {
 }
 async function assertApplicantAccess(user: JwtPayload, row: any) {
   if (isPlatformManager(user.accountRole)) return
+  if(row.applicantUserId===user.userId&&(row.organizationId??null)===(user.organizationId??null)&&await prisma.problemTransfer.count({where:{platformAdmissionId:row.id,actorUserId:user.userId}}))return
   if (row.applicantUserId !== user.userId || !row.SourceProblem || !canModifyProblem(user, row.SourceProblem)) fail(403, 'PLATFORM_ADMISSION_FORBIDDEN', '无权查看或修改这条收录申请')
 }
 function assertRevision(row: any, expectedRevision?: number) {
@@ -59,9 +60,9 @@ async function transition(row: { id: string; revision: number; status: string },
 
 export async function listPlatformAdmissions(user: JwtPayload, input: { page: number; pageSize: number; status?: AdmissionStatus; q?: string; mine?: boolean; sourceProblemId?: number }) {
   if (!input.mine) requirePlatformManager(user)
-  if (input.mine && !user.organizationId) fail(403, 'ORGANIZATION_REQUIRED', '请先进入申请时的学校身份')
+  // 私人题库申请也在本人的个人工作区跟踪。
   const where: any = {
-    ...(input.mine ? { applicantUserId: user.userId, organizationId: user.organizationId } : {}),
+    ...(input.mine ? { applicantUserId: user.userId, organizationId: user.organizationId ?? null } : {}),
     ...(input.sourceProblemId ? { sourceProblemId: input.sourceProblemId } : {}),
     ...(input.status ? { status: input.status } : {}),
     ...(input.q ? {
@@ -92,6 +93,7 @@ export async function listPlatformAdmissions(user: JwtPayload, input: { page: nu
 }
 
 export async function createPlatformAdmission(user: JwtPayload, input: { sourceProblemId: number; requestReason?: string; evidence?: unknown }) {
+  if(process.env.OI_PROBLEM_TRANSFERS_ENABLED==='1')fail(410,'USE_PROBLEM_TRANSFER','请通过题库转移提交平台收录申请')
   const sourceProblemId = idOf(input.sourceProblemId)
   const source = await prisma.problem.findUnique({ where: { id: sourceProblemId } })
   if (!source || source.libraryScope !== 'school') fail(404, 'SOURCE_PROBLEM_NOT_FOUND', '只能申请收录校内题')

@@ -328,7 +328,7 @@ function normalizeLegacyCase(item: any): { input: string; output: string; source
   return item
 }
 
-function projectRevisionConfig(baseConfigText: string | null, spec: TestSetSlotSpec) {
+export function projectRevisionConfig(baseConfigText: string | null, spec: TestSetSlotSpec) {
   const base = parseConfig(baseConfigText)
   if (spec.mode === 'acm') {
     const config: Record<string, any> = {

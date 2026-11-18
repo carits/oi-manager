@@ -6,7 +6,7 @@ export * from './problem-search'
 export type { AccountRole, OrganizationMembershipRole, WorkspaceContext }
 
 export type ResourceScope = 'campus' | 'personal'
-export type ProblemLibraryScope = 'platform' | 'school'
+export type ProblemLibraryScope = 'platform' | 'organization' | 'personal'
 
 export interface SessionJwtPayload {
   userId: number

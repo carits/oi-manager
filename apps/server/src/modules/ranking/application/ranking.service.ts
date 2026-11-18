@@ -49,6 +49,7 @@ export async function getPersonalSolvedRanking(queryParams: any) {
         where: {
           userId: { in: userIds },
           workspaceScope: 'personal',
+          isGlobalVisible: true,
           AND: [currentJudgeAcceptedWhere()],
         },
         select: { userId: true, problemInternalId: true, oj: true, problemId: true },

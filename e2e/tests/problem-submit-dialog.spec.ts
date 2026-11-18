@@ -19,7 +19,7 @@ for (const width of [1440, 390]) {
       await page.route('**/api/submit', async route => {
         expect(route.request().method()).toBe('POST')
         const body = route.request().postDataJSON()
-        expect(body).toMatchObject({ oj: 'carits', problemId: 'E2E-1000', language: 'cpp', code, submitMethod: 'local', inputFilename: 'sum.in', outputFilename: null })
+        expect(body).toMatchObject({ problemInternalId: String(ids.problem), language: 'cpp', code, submitMethod: 'local', inputFilename: 'sum.in', outputFilename: null })
         const nextKey = route.request().headers()['idempotency-key']
         expect(nextKey).toBeTruthy()
         if (failNext) {

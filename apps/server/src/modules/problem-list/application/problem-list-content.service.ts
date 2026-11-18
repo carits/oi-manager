@@ -1,5 +1,6 @@
 import { fileService } from '../../../lib/storage'
 import { prisma } from '../../../prisma'
+import { canUseProblem } from '../../problem/problem.authorization'
 import { publicDifficulty } from '../../problem/problem-difficulty-policy'
 import {
   collectManagedProblemFileIds,
@@ -33,7 +34,8 @@ async function requireAccessibleEntry(user: AuthUser, listId: number, entryId: s
       },
     },
   })
-  if (!entry || entry.Problem.status !== 'published') hidden()
+  if (!entry || entry.Problem.targetPendingTransferId || entry.Problem.migratedToProblemId) hidden()
+  if (entry.Problem.libraryScope === 'personal' ? !canUseProblem(user, entry.Problem) : entry.Problem.status !== 'published') hidden()
   const list = entry.ProblemListSection.ProblemList
   if (entry.Problem.libraryScope === 'school' &&
       (list.scope !== 'campus' || !list.organizationId || list.organizationId !== entry.Problem.organizationId)) hidden()

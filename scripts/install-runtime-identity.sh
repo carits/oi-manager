@@ -56,6 +56,16 @@ esac
 [[ "$ENTRY" =~ ^[a-zA-Z0-9_./-]+$ ]] || { echo "非法入口"; exit 1; }
 DROPIN="/etc/systemd/system/$UNIT.d"
 install -d -o root -g root -m 0755 "$DROPIN"
+if [[ "$COMPONENT" == api || "$COMPONENT" == worker || "$COMPONENT" == executor ]]; then
+  guard_dir=/usr/local/lib/oi-manager
+  install -d -o root -g root -m 0755 "$guard_dir"
+  guard_tmp="$(mktemp "$guard_dir/check-library-runtime.XXXXXXXX")"
+  install -o root -g root -m 0444 "$ROOT/scripts/check-library-runtime.cjs" "$guard_tmp"
+  mv -f -- "$guard_tmp" "$guard_dir/check-library-runtime.cjs"
+  # This separate drop-in survives restoring the previous release's runtime-identity.conf.
+  printf '[Service]\nExecStartPre="%s" "%s/check-library-runtime.cjs"\n' "$RUNTIME_NODE_BIN" "$guard_dir" > "$DROPIN/library-compatibility.conf.next"
+  mv -f -- "$DROPIN/library-compatibility.conf.next" "$DROPIN/library-compatibility.conf"
+fi
 cat > "$DROPIN/runtime-identity.conf" <<EOF
 [Service]
 Environment=RUNTIME_COMPONENT=$COMPONENT

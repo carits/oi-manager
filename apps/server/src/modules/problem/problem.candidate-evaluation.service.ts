@@ -57,7 +57,8 @@ export async function queueCandidateEvaluation(candidateId: string) {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`candidate-evaluation:${candidate.problemId}`}, 0)) IS NULL AS locked`
     const active = await tx.candidateEvaluationRun.count({ where: { candidateId, status: { in: ['reserving', 'queued', 'running'] } } })
     if (active) return false
-    await reserveEvaluationCreditsInTransaction(tx, { userId: Number(candidate.createdBy), manager, taskType: 'candidate_evaluation', taskId: runId, credits: budgetCredits, metadata: { problemId: candidate.problemId, candidateId } })
+    const privateEvaluation = problem?.libraryScope === 'personal'
+    await reserveEvaluationCreditsInTransaction(tx, { userId: Number(candidate.createdBy), manager: manager && !privateEvaluation, freeOnly: privateEvaluation, taskType: 'candidate_evaluation', taskId: runId, credits: budgetCredits, metadata: { problemId: candidate.problemId, candidateId } })
     await tx.candidateEvaluationRun.create({ data: { id: runId, candidateId, problemId: String(candidate.problemId), corpusRevisionId: String(corpus.id), stage: 'l1', status: 'queued', budgetTaskId: runId, budgetCredits } })
     await tx.testcaseCandidate.update({ where: { id: candidateId }, data: { status: 'EVALUATING_L1', evaluationStage: 'queued_l1', corpusRevisionId: String(corpus.id) } })
     return true

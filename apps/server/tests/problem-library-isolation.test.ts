@@ -88,8 +88,7 @@ describe('学校私有题库隔离', () => {
       .send({
         title: `学校 A 题目 ${suffix}`,
         status,
-        schoolId: schoolB.school.id,
-        libraryScope: 'platform',
+        targetLibrary: { scope: 'organization', organizationId: schoolA.school.organizationId },
         platform: 'luogu',
         problemId: `A-${suffix}`,
         ojBindings: [{ platform: 'luogu', problemId: `A-${suffix}` }],
@@ -99,6 +98,10 @@ describe('学校私有题库隔离', () => {
   }
 
   it('服务端强制归属当前学校，草稿仅作者和负责人可见', async () => {
+    const spoof = await schoolARequest(ownerAToken).post('/api/problems').send({
+      title: '越权指定归属', platform: 'luogu', problemId: 'P3', libraryScope: 'platform', schoolId: schoolB.school.id,
+    })
+    expect(spoof.status).toBe(422)
     const created = await createSchoolProblem('draft')
     expect(created.status).toBe(201)
     const problem = await prisma.problem.findUniqueOrThrow({ where: { id: created.body.data.id } })
@@ -284,56 +287,26 @@ describe('学校私有题库隔离', () => {
     expect((await prisma.problem.findUniqueOrThrow({ where: { id: created.body.data.id } })).title).toBe(originalTitle)
   })
 
-  it('平台题复制为本校独立草稿，重复复制返回已有副本', async () => {
-    const platformProblem = await createAuthenticatedRequest(app, platformAdminToken)
-      .post('/api/problems')
-      .send({
-        title: '平台复制源题',
-        status: 'published',
-        platform: 'codeforces',
-        problemId: '1000A',
-        ojBindings: [{ platform: 'codeforces', problemId: '1000A' }],
-        statements: [{ format: 'markdown', language: 'zh', content: '平台题面', isVisible: true }],
-      })
-    expect(platformProblem.status).toBe(201)
-
-    const firstCopy = await schoolARequest(ownerAToken)
-      .post(`/api/problems/${platformProblem.body.data.id}/copy-to-school`)
-    const duplicateCopy = await schoolARequest(peerAToken)
-      .post(`/api/problems/${platformProblem.body.data.id}/copy-to-school`)
-    const otherSchoolCopy = await schoolBRequest(teacherBToken)
-      .post(`/api/problems/${platformProblem.body.data.id}/copy-to-school`)
-
-    expect(firstCopy.status).toBe(201)
-    expect(firstCopy.body.data.problem.status).toBe('draft')
-    expect(firstCopy.body.data.problem.organizationId).toBe(schoolA.school.organizationId)
-    expect(firstCopy.body.data.problem.sourceProblemId).toBe(platformProblem.body.data.id)
-    expect(duplicateCopy.status).toBe(409)
-    expect(duplicateCopy.body.code).toBe('SCHOOL_PROBLEM_EXISTS')
-    expect(duplicateCopy.body.data.id).toBe(firstCopy.body.data.problem.id)
-    expect(otherSchoolCopy.status).toBe(201)
-    expect(otherSchoolCopy.body.data.problem.organizationId).toBe(schoolB.school.organizationId)
+  it('旧的直接复制入口已关闭，不能绕过跨库授权或额外创建副本', async () => {
+    const origin = await prisma.problem.create({ data: { platform: 'codeforces', problemId: '1000A', title: '公开题', ownerId: platformAdmin.user.id,
+      libraryScope: 'platform', libraryKey: 'platform', status: 'published', visibility: 'public', publishedAt: new Date() } })
+    for (const client of [schoolARequest(ownerAToken), schoolARequest(peerAToken), schoolBRequest(teacherBToken)]) {
+      const res = await client.post(`/api/problems/${origin.id}/copy-to-school`)
+      expect(res.status).toBe(410)
+      expect(res.body.code).toBe('USE_PROBLEM_TRANSFER')
+    }
+    expect(await prisma.problem.count({ where: { sourceProblemId: origin.id } })).toBe(0)
   })
 
   it('同外部题号的平台题与校内副本不会混用提交记录', async () => {
     const externalId = `IDENTITY-${crypto.randomUUID()}`
-    const platformProblem = await createAuthenticatedRequest(app, platformAdminToken)
-      .post('/api/problems')
-      .send({
-        title: '提交身份平台原题',
-        status: 'published',
-        platform: 'codeforces',
-        problemId: externalId,
-        ojBindings: [{ platform: 'codeforces', problemId: externalId }],
-      })
-    expect(platformProblem.status).toBe(201)
-
-    const copied = await schoolARequest(ownerAToken)
-      .post(`/api/problems/${platformProblem.body.data.id}/copy-to-school`)
+    const platformProblem = await prisma.problem.create({ data: { title: '已收录的题目', platform: 'codeforces',
+      problemId: externalId, ownerId: platformAdmin.user.id, libraryScope: 'platform', libraryKey: 'platform',
+      visibility: 'public', status: 'published', publishedAt: new Date() } })
+    const copied = await schoolARequest(ownerAToken).post('/api/problems').send({ title: '校内同题号', platform: 'codeforces',
+      problemId: externalId, status: 'published', targetLibrary: { scope: 'organization', organizationId: schoolA.school.organizationId } })
     expect(copied.status).toBe(201)
-    const schoolProblemId = copied.body.data.problem.id as number
-    const schoolProblem = await prisma.problem.findUniqueOrThrow({ where: { id: schoolProblemId } })
-    expect((await schoolARequest(ownerAToken).put(`/api/problems/${schoolProblemId}`).send({ status: 'published', expectedUpdatedAt: schoolProblem.updatedAt.toISOString() })).status).toBe(200)
+    const schoolProblemId = copied.body.data.id as number
 
     const common = {
       userId: ownerA.user.id,
@@ -348,7 +321,7 @@ describe('学校私有题库隔离', () => {
       organizationId: schoolA.school.organizationId,
     }
     const platformSubmission = await prisma.submission.create({
-      data: { ...common, problemInternalId: String(platformProblem.body.data.id) },
+      data: { ...common, problemInternalId: String(platformProblem.id) },
     })
     const schoolSubmission = await prisma.submission.create({
       data: { ...common, problemInternalId: String(schoolProblemId) },
@@ -358,7 +331,7 @@ describe('学校私有题库隔离', () => {
     })
 
     const platformHistory = await schoolARequest(ownerAToken)
-      .get(`/api/problems/${platformProblem.body.data.id}/submissions?pageSize=100`)
+      .get(`/api/problems/${platformProblem.id}/submissions?pageSize=100`)
     const schoolHistory = await schoolARequest(ownerAToken)
       .get(`/api/problems/${schoolProblemId}/submissions?pageSize=100`)
 
@@ -373,33 +346,13 @@ describe('学校私有题库隔离', () => {
   })
 
   it('平台题库统一展示所有已注册平台，并支持按具体平台筛选', async () => {
-    const client = createAuthenticatedRequest(app, platformAdminToken)
-    const carits = await client.post('/api/problems').send({
-      title: 'Carits 统一题库题',
-      platform: 'carits',
-      status: 'published',
-      statements: [{ format: 'markdown', language: 'zh', content: 'Carits 题面', isVisible: true }],
-    })
-    const codeforces = await client.post('/api/problems').send({
-      title: 'Codeforces 统一题库题',
-      status: 'published',
-      platform: 'codeforces',
-      problemId: 'GROUP-1000A',
-      ojBindings: [{ platform: 'codeforces', problemId: 'GROUP-1000A' }],
-      statements: [{ format: 'markdown', language: 'zh', content: 'Codeforces 题面', isVisible: true }],
-    })
-    const luogu = await client.post('/api/problems').send({
-      title: '洛谷统一题库题',
-      status: 'published',
-      platform: 'luogu',
-      problemId: 'GROUP-P1000',
-      ojBindings: [{ platform: 'luogu', problemId: 'GROUP-P1000' }],
-      statements: [{ format: 'markdown', language: 'zh', content: '洛谷题面', isVisible: true }],
-    })
-    expect(carits.status).toBe(201)
-    expect(codeforces.status).toBe(201)
-    expect(luogu.status).toBe(201)
-
+    const fixture = (platform: string, problemId: string, title: string) => prisma.problem.create({ data: {
+      platform, problemId, title, ownerId: platformAdmin.user.id, libraryScope: 'platform', libraryKey: 'platform',
+      status: 'published', visibility: 'public', publishedAt: new Date(),
+    } })
+    const carits = await fixture('carits', '1001', 'Carits 统一题库题')
+    const codeforces = await fixture('codeforces', 'GROUP-1000A', 'Codeforces 统一题库题')
+    const luogu = await fixture('luogu', 'GROUP-P1000', '洛谷统一题库题')
     const viewer = createAuthenticatedRequest(app, tokenFor(ownerA, 'personal'))
     const allPlatforms = await viewer.get('/api/problems?library=platform&pageSize=100')
     const caritsOnly = await viewer.get('/api/problems?library=platform&platform=carits&pageSize=100')
@@ -410,17 +363,17 @@ describe('学校私有题库隔离', () => {
     const conflictingPlatformSearch = await viewer.get('/api/problems?library=platform&platform=luogu&keyword=Codeforces%3A%20GROUP-1000A&pageSize=100')
 
     const idsOf = (response: { body: { data: { data: Array<{ id: number }> } } }) => response.body.data.data.map(item => item.id)
-    expect(idsOf(allPlatforms)).toEqual(expect.arrayContaining([carits.body.data.id, codeforces.body.data.id, luogu.body.data.id]))
-    expect(idsOf(caritsOnly)).toContain(carits.body.data.id)
-    expect(idsOf(caritsOnly)).not.toContain(codeforces.body.data.id)
-    expect(idsOf(caritsOnly)).not.toContain(luogu.body.data.id)
-    expect(idsOf(luoguOnly)).toContain(luogu.body.data.id)
-    expect(idsOf(luoguOnly)).not.toContain(codeforces.body.data.id)
-    expect(idsOf(codeforcesSearch)).toContain(codeforces.body.data.id)
-    expect(idsOf(codeforcesNumberSearch)).toEqual([codeforces.body.data.id])
-    expect(idsOf(qualifiedNumberSearch)).toEqual([codeforces.body.data.id])
+    expect(idsOf(allPlatforms)).toEqual(expect.arrayContaining([carits.id, codeforces.id, luogu.id]))
+    expect(idsOf(caritsOnly)).toContain(carits.id)
+    expect(idsOf(caritsOnly)).not.toContain(codeforces.id)
+    expect(idsOf(caritsOnly)).not.toContain(luogu.id)
+    expect(idsOf(luoguOnly)).toContain(luogu.id)
+    expect(idsOf(luoguOnly)).not.toContain(codeforces.id)
+    expect(idsOf(codeforcesSearch)).toContain(codeforces.id)
+    expect(idsOf(codeforcesNumberSearch)).toEqual([codeforces.id])
+    expect(idsOf(qualifiedNumberSearch)).toEqual([codeforces.id])
     expect(conflictingPlatformSearch.body.data.total).toBe(0)
-    expect(codeforcesSearch.body.data.data.some((item: { id: number }) => item.id === luogu.body.data.id)).toBe(false)
+    expect(codeforcesSearch.body.data.data.some((item: { id: number }) => item.id === luogu.id)).toBe(false)
     expect(allPlatforms.body.data.total).toBeGreaterThanOrEqual(3)
   })
 

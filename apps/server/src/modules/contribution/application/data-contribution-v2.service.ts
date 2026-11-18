@@ -109,7 +109,8 @@ export async function createDataContributionWork(tx: Prisma.TransactionClient, i
   if (!SOURCE_KINDS.has(input.sourceKind)) fail(422, 'DATA_CONTRIBUTION_SOURCE_INVALID', '数据来源类型不受支持')
   if (!input.sourceRef.trim()) fail(422, 'DATA_CONTRIBUTION_SOURCE_REF_REQUIRED', '数据来源记录不能为空')
   if (input.sourceKind === 'HACK' && input.contributorUserId == null) fail(422, 'DATA_HACK_CONTRIBUTOR_REQUIRED', 'Hack 数据必须记录贡献者')
-  const problem = await tx.problem.findUnique({ where: { id: input.problemId }, select: { id: true, status: true, problemType: true } })
+  const problem = await tx.problem.findUnique({ where: { id: input.problemId }, select: { id: true, status: true, problemType: true, libraryScope: true, targetPendingTransferId: true, migratedToProblemId: true } })
+  if (problem?.libraryScope === 'personal' || problem?.targetPendingTransferId || problem?.migratedToProblemId) fail(403, 'PRIVATE_CONTRIBUTION_INELIGIBLE', '该题目不能登记公共贡献')
   if (!problem) fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   if (input.contributorUserId) {
     const actor = await tx.user.findUnique({ where: { id: input.contributorUserId }, select: { id: true, status: true, role: true } })

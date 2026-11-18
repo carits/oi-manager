@@ -1,3 +1,4 @@
+import { loadFixtureIds } from '../fixtures/data'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type APIRequestContext } from '@playwright/test'
@@ -98,8 +99,7 @@ test(`real go-judge completes ${roundCount} × ${submissionCount} isolated submi
       const response = await request.post('/api/submit', {
         headers,
         data: {
-          problemId: 'E2E-1000',
-          oj: 'carits',
+          problemInternalId: String(loadFixtureIds().problem),
           language: 'cpp',
           code: `#include <iostream>\nint main(){int a,b;if(std::cin>>a>>b)std::cout<<a+b;constexpr int sample=${round * 1000 + index};(void)sample;return 0;}`,
           submitMethod: 'local',

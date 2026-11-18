@@ -49,7 +49,7 @@ export function resolveCheckerDownload(problemId: string, requestedName: string)
   return fs.existsSync(target) ? { path: target, fileName } : null
 }
 
-export function prepareCheckerInstallation(problemId: string, upload: Express.Multer.File) {
+export function prepareCheckerInstallation(problemId: string, upload: Pick<Express.Multer.File, 'originalname' | 'path'>) {
   const fileName = normalizeCheckerFileName(upload.originalname)
   const source = fs.readFileSync(upload.path)
   validateUploadedFileContent(source, fileName)
@@ -89,6 +89,20 @@ export function prepareCheckerInstallation(problemId: string, upload: Express.Mu
       if (hasBackup && fs.existsSync(backup)) fs.renameSync(backup, target)
     },
   }
+}
+
+export function stageTransferredChecker(problemId: number, fileName: string, bytes: Buffer) {
+  const temp = path.join(temporaryDirectory, crypto.randomUUID())
+  fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600 })
+  try { return prepareCheckerInstallation(String(problemId), { originalname: fileName, path: temp }) }
+  finally { fs.rmSync(temp, { force: true }) }
+}
+
+/** 取消的独立目标已停止使用，重试时文件已经移除也可完成清理。 */
+export async function removeAbandonedChecker(problemId: number, name: string) {
+  const filename = normalizeCheckerFileName(name)
+  if (filename !== name || !Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('INVALID_CHECKER_IDENTITY')
+  await fs.promises.rm(path.join(checkerDirectory(String(problemId)), filename), {force:true})
 }
 
 export function prepareCheckerRemoval(problemId: string, fileNameValue: string) {

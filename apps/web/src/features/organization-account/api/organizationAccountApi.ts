@@ -2,6 +2,12 @@ import { OrganizationContracts, type EndpointBody, type OrganizationJoinApplicat
 import { accountClient, apiClient } from '@/lib/apiClient'
 
 const encoded = (value: string | number) => encodeURIComponent(String(value))
+const transferPermissionsPath = (organizationId: string, membershipId: string) =>
+  '/api/organizations/' + encoded(organizationId) + '/members/' + encoded(membershipId) + '/transfer-permissions'
+export const getMemberTransferPermissions = (organizationId: string, membershipId: string) =>
+  apiClient.queryContract(OrganizationContracts.memberTransferPermissions, transferPermissionsPath(organizationId,membershipId))
+export const setMemberTransferPermission = (organizationId: string, membershipId: string, body: EndpointBody<typeof OrganizationContracts.updateMemberTransferPermission>) =>
+  apiClient.mutateContract(OrganizationContracts.updateMemberTransferPermission, transferPermissionsPath(organizationId,membershipId), body)
 
 export type OrganizationJoinApplication = OrganizationManagedJoinApplication
 export type OrganizationInvitation = OrganizationManagedInvitation

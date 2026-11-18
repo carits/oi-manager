@@ -17,6 +17,8 @@ export type OrganizationCapability =
   | 'team.create'
   | 'problem.create'
   | 'problem.manage'
+  | 'problem.transfer.receive'
+  | 'problem.transfer.move.out'
   | 'organization.finance.view'
   | 'organization.finance.spend'
 
@@ -39,6 +41,8 @@ const ORGANIZATION_ROLE_CAPABILITIES: Readonly<Record<string, ReadonlySet<Organi
     'organization.finance.view',
   ]),
   organization_admin: new Set([
+    'problem.transfer.receive',
+    'problem.transfer.move.out',
     'organization.finance.spend',
     'organization.view',
     'membership.view.students',
@@ -55,6 +59,8 @@ const ORGANIZATION_ROLE_CAPABILITIES: Readonly<Record<string, ReadonlySet<Organi
     'organization.finance.view',
   ]),
   school_principal: new Set([
+    'problem.transfer.receive',
+    'problem.transfer.move.out',
     'organization.finance.spend',
     'organization.view',
     'membership.view.students',
@@ -113,6 +119,8 @@ export interface AuthorizationAccountSnapshot {
 }
 
 const ORGANIZATION_CAPABILITY_KEYS = new Set<OrganizationCapability>([
+  'problem.transfer.receive',
+  'problem.transfer.move.out',
   'organization.finance.spend',
   'organization.view',
   'membership.view.students',

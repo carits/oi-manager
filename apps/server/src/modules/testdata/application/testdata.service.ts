@@ -1,3 +1,4 @@
+import { canManageTransferAssets } from '../../problem/problem-transfer-candidate'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,6 +29,7 @@ import {
 } from '../testdata-storage'
 
 type AuthUser = NonNullable<Express.Request['user']>
+export type TestdataWriteGuard = (tx:import('@prisma/client').Prisma.TransactionClient)=>Promise<void>
 
 export class TestdataApplicationError extends Error {
   constructor(
@@ -91,11 +93,14 @@ async function pendingDeleteNames(tx: any, problemId: number) {
   })
 }
 
-export async function authorizeTestdata(user: AuthUser, problemId: string) {
+export async function authorizeTestdata(user: AuthUser, problemId: string, action: 'manage' | 'read' = 'manage') {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const problem = await prisma.problem.findUnique({ where: { id: numericProblemId } })
-  if (!problem || !canViewProblem(user, problem)) fail(404)
+  if (!problem) fail(404)
+  if (problem.targetPendingTransferId && await canManageTransferAssets(user,problem)) return problem
+  if (!canViewProblem(user, problem)) fail(404)
+  if (action === 'read' && problem.libraryScope === 'personal' && problem.personalOwnerUserId === user.userId) return problem
   if (!canModifyProblem(user, problem)) fail(403)
   return problem
 }
@@ -208,12 +213,14 @@ export async function recordJudgeLocalTestdata(
   _replace: boolean,
   source: 'official' | 'sample' = 'official',
   reservedFileId?: number,
-  options?: { preserveVerifiedHome?: boolean; keepReservedOnDuplicate?: boolean; preserveReservedIdentity?: boolean },
+  options?: { preserveVerifiedHome?: boolean; keepReservedOnDuplicate?: boolean; preserveReservedIdentity?: boolean; guard?: TestdataWriteGuard },
+
 ) {
   if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
   const uploaded = await prisma.$transaction(async tx => {
+    await options?.guard?.(tx)
     await lockProblem(tx, problemId)
     const operationRequestHash = crypto.createHash('sha256').update(JSON.stringify({ problemId: numericProblemId, files, replace: _replace, source, reservedFileId: reservedFileId ?? null })).digest('hex')
     const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
@@ -271,13 +278,15 @@ export async function recordJudgeLocalTestdata(
     const uploadedNames = new Set(numbered.map(file => file.filename))
     for (const pair of autoDetectTestdataPairs(currentFiles.map(file => file.filename))) {
       const input = currentByName.get(pair.input)!, output = currentByName.get(pair.output)!
-      const inputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: input.sha256! } } })
-      const outputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: output.sha256! } } })
+      // A batch reserves both numeric names before the fixed Judge acknowledges its first file.
+      if (!input.sha256 || !output.sha256 || input.pendingDeleteAt || output.pendingDeleteAt) continue
+      const inputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: input.sha256 } } })
+      const outputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: output.sha256 } } })
       if (!inputObject || !outputObject) continue
       const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
       await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-        update: { enabled: true, ...(pairIsInUpload ? { source } : {}), inputSha256: input.sha256, outputSha256: output.sha256 },
+        update: { ...(pairIsInUpload ? { source, enabled: true } : {}), inputSha256: input.sha256, outputSha256: output.sha256 },
         create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
       })
     }
@@ -361,10 +370,10 @@ export async function reserveNumericTestdataFile(problemId: string, requestedFil
  * same batch keep the same logical index even when the Judge relay receives
  * the bytes as separate HTTP streams.
  */
-export async function reserveNumericTestdataBatch(problemId: string, requestedFilenames: string[]) {
+export async function reserveNumericTestdataBatch(problemId: string, requestedFilenames: string[], transaction?:import('@prisma/client').Prisma.TransactionClient) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId) || requestedFilenames.length === 0) fail(404)
-  return prisma.$transaction(async tx => {
+  const reserve=async(tx:import('@prisma/client').Prisma.TransactionClient)=>{
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, select: { filename: true } })
     const occupied = [...existing.map(file => file.filename), ...await pendingDeleteNames(tx, numericProblemId)]
@@ -375,7 +384,8 @@ export async function reserveNumericTestdataBatch(problemId: string, requestedFi
       reservations.push({ requestedFilename: requestedFilenames[index], id: row.id, filename: row.filename })
     }
     return reservations
-  })
+  }
+  return transaction?reserve(transaction):prisma.$transaction(reserve)
 }
 
 export async function releaseReservedNumericTestdataFile(problemId: string, fileId: number) {
@@ -439,10 +449,13 @@ export async function uploadTestdata(
   stagingDir: string,
   source: 'official' | 'sample' = 'official',
   packageManifest?: TestdataPackageManifest,
+  guard?: TestdataWriteGuard,
 ) {
   if (!staged.length) fail(400)
   const inspection = inspectTestdataPairs(staged.map(file => file.filename))
-  if (inspection.issues.length) {
+  // 完整创作包可以包含未入槽的单个输入或答案；只有受目标任务事务守卫的独立文件允许归档。
+  const singleFrozenFile = Boolean(guard && staged.length === 1 && inspection.issues.every(issue => issue.kind === 'missing_input' || issue.kind === 'missing_output'))
+  if (inspection.issues.length && !singleFrozenFile) {
     const first = inspection.issues[0]
     const detail = first.kind === 'ambiguous' ? '存在多个答案，无法自动判断配对' : first.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'
     fail(422, `${detail}：${first.filenames.join('、')}`, 'TESTDATA_PAIR_INCOMPLETE', { issues: inspection.issues })
@@ -450,6 +463,7 @@ export async function uploadTestdata(
   const rollback: Array<{ promotedFilename: string; originalFilename: string; backup: string | null }> = []
   try {
     const result = await prisma.$transaction(async tx => {
+      await guard?.(tx)
       await lockProblem(tx, problemId)
       const numericProblemId = Number(problemId)
       if (!Number.isSafeInteger(numericProblemId)) fail(404)

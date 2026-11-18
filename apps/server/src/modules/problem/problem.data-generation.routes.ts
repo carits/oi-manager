@@ -1,3 +1,4 @@
+import { EvaluationBudgetError } from './problem.evaluation-budget.service'
 import { Router } from 'express'
 import { ProblemContracts } from '@oi-manager/contracts'
 import { parseContractBody, sendContractData, sendContractError } from '../../lib/api-contract'
@@ -10,7 +11,7 @@ export const problemDataGenerationRouter = Router()
 
 function send(error: unknown, res: any) {
   if (sendContractError(error, res)) return res
-  if (!(error instanceof DataGenerationError) && !(error instanceof JudgeProgramError)) throw error
+  if (!(error instanceof DataGenerationError) && !(error instanceof JudgeProgramError) && !(error instanceof EvaluationBudgetError)) throw error
   return res.status(error.statusCode).json({ success: false, code: error.code, message: error.message, ...('data' in error && error.data !== undefined ? { data: error.data } : {}) })
 }
 

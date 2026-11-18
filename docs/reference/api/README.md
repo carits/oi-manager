@@ -21,6 +21,8 @@ source_of_truth: apps/server/src/modules, packages/contracts/src, scripts/genera
 |---|---|---|
 | `GET` | `/api/organizations/:organizationId/members/students/:profileId/detail` | 按当前组织与教练归属读取学员档案、标签、备注及教练归属历史 |
 | `GET` | `/api/organizations/:organizationId/members/learners/:membershipId/detail` | 按成员编号读取学员独立档案页所需资料；继续执行组织权限与教练归属校验 |
+| `GET` | `/api/organizations/:organizationId/members/:membershipId/transfer-permissions` | 组织负责人查看本组织成员的题库接收与迁出权限 |
+| `PUT` | `/api/organizations/:organizationId/members/:membershipId/transfer-permissions` | 分别授予或撤销两项权限，核对成员与版本并记录操作 |
 | `POST` | `/api/organizations/:organizationId/members/students/import/preview` | 预览已有平台账号的批量导入，逐行返回可加入、已存在、需邀请或冲突 |
 | `POST` | `/api/organizations/:organizationId/members/students/import/confirm` | 在组织事务锁内确认导入；不创建未知账号、不覆盖已有成员 |
 | `POST` | `/api/organizations/:organizationId/members/students/:profileId/restore` | 恢复原学员 Membership 与资料，写入组织审计 |
@@ -301,6 +303,28 @@ Dataset V2 控制面（已同机部署）：新增三个 admin/data GET 要求�
 | `POST` | `/api/problems/:id/problem-quality-assessments/:assessmentId/expert-review` | 仅 platform_admin/super_admin 追加不可覆盖的专家评分和审查意见 |
 | `GET` | `/api/problems/:id/platform-qualification` | 平台管理员读取题目当前平台发布资格检查快照 |
 | `POST` | `/api/problems/:id/platform-qualification/verify` | 平台管理员按当前题目版本重新执行平台发布资格检查 |
+| `GET` | `/api/problem-libraries` | 当前工作区可访问的题库与创建权限 |
+| `POST` | `/api/problem-transfers/preview` | 核验源版本、目标及授权 |
+| `POST` | `/api/problem-transfers` | 凭幂等请求 ID 发起申请 |
+| `GET` | `/api/problem-transfers` | 列出本人可见的任务 |
+| `GET` | `/api/problem-transfers/by-request/:id` | 恢复本人提交的申请 |
+| `GET` | `/api/problem-transfers/:id` | 查看进度和允许的操作 |
+| `POST` | `/api/problem-transfers/:id/accept` | 带期望版本接收转移 |
+| `POST` | `/api/problem-transfers/:id/approve` | 带期望版本审核转移 |
+| `POST` | `/api/problem-transfers/:id/retry` | 带期望版本重试转移 |
+| `POST` | `/api/problem-transfers/:id/cancel` | 带期望版本取消转移 |
+| `POST` | `/api/problem-transfers/:id/commit` | 带期望版本最终提交转移 |
+| `GET` | `/api/problems/:id/export-grants` | 查看源资产授权 |
+| `POST` | `/api/problems/:id/export-grants` | 创建指定目标的资产授权 |
+| `POST` | `/api/problems/:id/export-grants/:grantId/review` | 复核权利依据 |
+| `POST` | `/api/problems/:id/export-grants/:grantId/revoke` | 撤销资产授权 |
+| `GET` | `/api/problem-transfer-batches` | 查看本人批次 |
+| `POST` | `/api/problem-transfer-batches` | 创建批次并固定所选范围 |
+| `GET` | `/api/problem-transfer-batches/grant-inbox` | 查看本人可复核的转移授权 |
+| `GET` | `/api/problem-transfer-batches/:id` | 查看逐题结果 |
+| `POST` | `/api/problem-transfer-batches/:id/confirm` | 确认执行 |
+| `POST` | `/api/problem-transfer-batches/:id/retry` | 重试失败项 |
+| `POST` | `/api/problem-transfer-batches/:id/cancel` | 取消未执行项目 |
 | `POST` | `/api/platform-admissions` | 题目维护者提交校内题平台收录申请 |
 | `GET` | `/api/platform-admissions` | 平台管理员分页查看申请；mine=true 仅返回当前组织中本人的申请，可按 sourceProblemId 过滤 |
 | `GET` | `/api/platform-admissions/:id` | 申请人或平台管理员读取收录申请和冻结快照 |

@@ -1392,6 +1392,16 @@ model Problem {
   JudgeProgramReviews                ProblemJudgeProgramReview[]
   TrainingSessionProblem             TrainingSessionProblem[]
   AssignmentProblem                  AssignmentProblem[]
+  personalOwnerUserId                Int?
+  createdByUserId                    Int?
+  CreatedBy                          User?                                @relation("ProblemRecordCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  PersonalOwner                      User?                                @relation("PersonalProblemOwner", fields: [personalOwnerUserId], references: [id], onDelete: Restrict)
+  transferReservedBytes              BigInt                               @default(0)
+  targetPendingTransferId            String?                              @unique
+  migratedToProblemId                Int?
+  transferWriteFence                 String?
+  assetRevision                      Int                                  @default(1)
+  permissionRevision                 Int                                  @default(1)
   Owner                              User                                 @relation("ProblemOwner", fields: [ownerId], references: [id])
   Organization                       Organization?                        @relation(fields: [organizationId], references: [id])
   SourceProblem                      Problem?                             @relation("ProblemCopies", fields: [sourceProblemId], references: [id], onDelete: SetNull)
@@ -1417,6 +1427,7 @@ model Problem {
   ApprovedPlatformAdmission            PlatformProblemAdmission?       @relation("PlatformAdmissionApproved")
 
   @@unique([libraryKey, platform, problemId])
+  @@index([personalOwnerUserId, status])
   @@index([difficultyStatus, difficulty])
   @@index([createdAt])
   @@index([libraryScope, status])
@@ -5574,6 +5585,8 @@ model User {
   createdAt                                DateTime                          @default(now())
   updatedAt                                DateTime                          @default(now())
   PersonalProfile                          PersonalProfile?
+  CreatedProblems                          Problem[]                         @relation("ProblemRecordCreator")
+  PersonalProblems                         Problem[]                         @relation("PersonalProblemOwner")
   Problem                                  Problem[]                         @relation("ProblemOwner")
   ProblemHackAttempt                       ProblemHackAttempt[]
   ContestUserProblemStatus                 ContestUserProblemStatus[]
@@ -6535,4 +6548,143 @@ model FileDeletionJob {
   updatedAt DateTime @updatedAt
 
   @@index([status, nextAttemptAt])
+}
+
+model ProblemTransfer {
+  id                   String @id
+  exportGrantId        String?
+  deliveredAssetRevision Int?
+  actorUserId          Int
+  clientRequestId      String
+  requestFingerprint   String
+  stagingBytes         BigInt @default(0)
+  sourceProblemId      Int
+  sourceTitle          String
+  sourceScope          String
+  sourceKey            String
+  sourceAssetRevision  Int
+  sourcePermissionRevision Int
+  targetScope          String
+  targetKey            String
+  targetOrganizationId Int?
+  targetUserId         Int?
+  targetProblemId      Int? @unique
+  platformAdmissionId  String? @unique
+  mode                 String
+  profile              String
+  status               String
+  stage                String
+  revision             Int @default(1)
+  leaseGeneration      Int @default(0)
+  leaseExpiresAt       DateTime?
+  manifestHash         String
+  manifest             Json
+  issue                String?
+  acceptedBy           Int?
+  approvedBy           Int?
+  committedAt          DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  Assets               ProblemTransferAsset[]
+  Events               ProblemTransferEvent[]
+
+  @@unique([actorUserId, clientRequestId])
+  @@index([status, updatedAt])
+  @@index([targetKey, createdAt])
+  @@index([exportGrantId])
+}
+
+model ProblemTransferAsset {
+  id          Int @id @default(autoincrement())
+  transferId  String
+  logicalKey  String
+  digest      String
+  size        BigInt
+  locator     Json
+  receipt     Json?
+  Transfer    ProblemTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  @@unique([transferId, logicalKey])
+}
+
+model ProblemTransferEvent {
+  id          Int @id @default(autoincrement())
+  transferId  String
+  revision    Int
+  action      String
+  actorUserId Int?
+  createdAt   DateTime @default(now())
+  Transfer    ProblemTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  @@unique([transferId, revision])
+}
+
+model ProblemAssetExportGrant {
+  id              String @id
+  mode            String
+  parentGrantId     String?
+  onwardActorUserId Int?
+  onwardTargetKey   String?
+  onwardProfile     String?
+  onwardMode        String?
+  onwardExpiresAt   DateTime?
+  problemId       Int
+  actorUserId     Int
+  grantedBy       Int
+  rightsEvidence  String?
+  rightsBasis     String?
+  contentDigest   String?
+  reviewedBy      Int?
+  targetKey       String
+  profile         String
+  assetRevision   Int
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+  @@index([problemId, actorUserId, targetKey])
+  @@index([parentGrantId])
+}
+
+model PersonalLibraryUsage {
+  reservedBytes BigInt @default(0)
+  userId    Int    @id
+  usedBytes BigInt @default(0)
+}
+
+model ProblemTransferBatch {
+  id                    String   @id
+  actorUserId           Int
+  contextOrganizationId Int?
+  clientRequestId       String
+  fingerprint           String
+  sourceKey             String
+  targetScope           String
+  targetOrganizationId  Int?
+  targetUserId          Int?
+  mode                  String
+  profile               String
+  confirmedAt           DateTime?
+  cancelledAt           DateTime?
+  revision              Int      @default(1)
+  createdAt             DateTime @default(now())
+  items                 ProblemTransferBatchItem[]
+
+  @@unique([actorUserId, clientRequestId])
+  @@index([actorUserId, contextOrganizationId, createdAt])
+}
+
+model ProblemTransferBatchItem {
+  id                 String   @id
+  batchId            String
+  batch              ProblemTransferBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  sourceProblemId    Int
+  sourceRevision     Int
+  permissionRevision Int
+  status             String
+  manifestHash       String?
+  issue              String?
+  transferId         String?  @unique
+  claimToken         String?
+  claimUntil         DateTime?
+
+  @@unique([batchId, sourceProblemId])
+  @@index([status, claimUntil, batchId])
 }

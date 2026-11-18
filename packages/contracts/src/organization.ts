@@ -483,7 +483,15 @@ const OrganizationInboxSchema = z.object({
   tasks: z.array(OrganizationInboxTaskSchema),
 })
 
+const memberTransferPermissions = z.object({ receive: z.boolean(), moveOut: z.boolean(), inherited: z.boolean() })
 export const OrganizationContracts = {
+  memberTransferPermissions: defineApiEndpoint({
+    key: 'organization.member.transfer.permissions', method: 'GET', scope: 'organization', data: memberTransferPermissions,
+  }),
+  updateMemberTransferPermission: defineApiEndpoint({
+    key: 'organization.member.transfer.permissions.update', method: 'PUT', scope: 'organization', data: memberTransferPermissions,
+    body: z.object({ capability: z.enum(['receive', 'moveOut']), enabled: z.boolean() }).strict(),
+  }),
   learningTasks: defineApiEndpoint({
     key: 'organization.learningTasks', method: 'GET', scope: 'organization',
     query: z.object({}).strict(), data: PersonalLearningFeedSchema,

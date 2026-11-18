@@ -8,10 +8,11 @@ import { semanticReportPassed } from './problem-platform-semantic-policy'
 export { semanticReportPassed } from './problem-platform-semantic-policy'
 import { hashQualityEvidence } from './problem.quality-hash'
 import type { TestSetSlotSpec } from './problem.testset-slot.service'
-import { captureExecutionHome, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { captureExecutionHome, executionDatasetReference, executionHomeJson, executionResultOwned, parseExecutionHome, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { judgeLocalDataMode, judgeLocalDataPath, replicatedJudgeData } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import { captureQualificationDependencies } from './problem-platform-identity'
+import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
 
 async function evaluatorIdentity(problemId: number, db: Prisma.TransactionClient = prisma) {
   const config = await db.problemHackConfig.findUnique({ where: { problemId }, select: { revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } })
@@ -33,15 +34,28 @@ type SemanticSnapshot = {
 /** 所有平台正式槽 Writer 共用此门禁，普通校内题保持轻量路径。 */
 async function buildSemanticSnapshot(input: {
   problemId: number; slot: 'STABLE' | 'EVOLVING'; stagingPath: string
-  spec: TestSetSlotSpec; judgeConfig: string; datasetManifestHash: string | null
+  spec: TestSetSlotSpec; judgeConfig: string; datasetManifestHash: string | null; transferTrial?: boolean
 }): Promise<SemanticSnapshot | null> {
   const identity = await evaluatorIdentity(input.problemId)
   const selected = (kind: 'standard' | 'validator' | 'classifier') => identity.versions.find(item => item.Program.kind === kind
     && String(item.id) === identity.config?.[`${kind}ProgramVersionId`] && item.compileStatus === 'passed' && item.lifecycleStatus === 'active'
     && item.Program.status === 'active' && item.Program.currentVersionId === String(item.id)
     && crypto.createHash('sha256').update(item.source).digest('hex') === item.sourceSha256)
-  const standard = selected('standard'), validator = selected('validator'), classifier = selected('classifier')
-  if (!standard || !validator || (input.spec.mode === 'oi' && !classifier)) return null
+  let standard = selected('standard')
+  if (!standard && input.transferTrial) {
+    const active = await prisma.problemJudgeProgram.findFirst({ where: { problemId: input.problemId, kind: 'standard', status: 'active', currentVersionId: { not: null } }, orderBy: { id: 'asc' } })
+    if (active?.currentVersionId) {
+      const v = await prisma.problemJudgeProgramVersion.findFirst({ where: { id: Number(active.currentVersionId), programId: active.id,
+        problemId: String(input.problemId), compileStatus: 'passed', lifecycleStatus: 'active', verifiedAt: { not: null } },
+        include: { Program: { select: { kind: true, status: true, currentVersionId: true } } } })
+      if (v && crypto.createHash('sha256').update(v.source).digest('hex') === v.sourceSha256) standard = v
+    }
+  }
+  // The transport protocol has a mandatory validator. An ordinary trial only checks execution
+  // and expected output; this adapter never provides platform qualification evidence.
+  const validator = selected('validator') ?? (input.transferTrial ? { language: 'cpp17', source: 'int main(){return 0;}\n' } : null)
+  const classifier = selected('classifier')
+  if (!standard || !validator || (!input.transferTrial && input.spec.mode === 'oi' && !classifier)) return null
   const config = yaml.load(input.judgeConfig) as QualityEvaluationVerificationRequest['problemConfig']
   const knownSubtaskIds = (input.spec.subtasks || []).map(item => item.id)
   const byPair = new Map<string, { key: string; input: string; output: string; expectedSubtaskIds: number[]; source: 'sample' | 'official' }>()
@@ -70,7 +84,8 @@ export async function preparePlatformWriterVerification(input: {
   spec: TestSetSlotSpec; judgeConfig: string; datasetManifestHash: string | null
 }): Promise<'ready' | 'pending' | 'failed'> {
   const problem = await prisma.problem.findUnique({ where: { id: input.problemId }, select: { libraryScope: true } })
-  if (problem?.libraryScope !== 'platform') return 'ready'
+  if (!problem || !['platform', 'school', 'organization', 'personal'].includes(problem.libraryScope)) return 'failed'
+  if (problem.libraryScope !== 'platform') return 'ready'
   const existing = await prisma.problemSemanticVerification.findUnique({ where: { writerId: input.id } })
   if (existing) return existing.status === 'passed' ? 'ready' : existing.status === 'failed' ? 'failed' : 'pending'
   const snapshot = await buildSemanticSnapshot(input)
@@ -78,6 +93,88 @@ export async function preparePlatformWriterVerification(input: {
   await prisma.problemSemanticVerification.upsert({ where: { writerId: input.id }, update: {},
     create: { id: crypto.randomUUID(), problemId: input.problemId, writerId: input.id, inputHash: hashQualityEvidence(snapshot), inputSnapshot: snapshot as unknown as Prisma.InputJsonValue } })
   return 'pending'
+}
+
+type TrialHome = { homeJudgeId: string; homeEpoch: string; dataVolumeId: string }
+
+export async function transferProofHome(problemId: number, tx: Prisma.TransactionClient = prisma, lock = false) {
+  if (!judgeLocalDataMode()) return null
+  const [home] = await tx.$queryRaw<TrialHome[]>(Prisma.sql`
+    SELECT h."judgeId" AS "homeJudgeId", h."homeEpoch"::text AS "homeEpoch",
+      COALESCE(n."expectedDataVolumeId", 'legacy-local:' || h."judgeId") AS "dataVolumeId"
+    FROM "ProblemJudgeHome" h JOIN "JudgeNode" n ON n."judgeId"=h."judgeId"
+    WHERE h."problemId"=${problemId}
+    ${lock ? Prisma.sql`FOR SHARE OF h,n` : Prisma.empty}`)
+  return home ?? null
+}
+
+export function transferProofMatchesHome(expected: TrialHome, recorded: unknown) {
+  const home = parseExecutionHome(recorded)
+  return home?.homeJudgeId === expected.homeJudgeId && home.homeEpoch === expected.homeEpoch && home.dataVolumeId === expected.dataVolumeId
+}
+
+/** 使用目标自己的数据与程序向 Judge 取证；独立执行记录不产生学生提交或比赛成绩。 */
+export async function transferTargetExecution(problemId: number, slotName: 'STABLE' | 'EVOLVING', transferId: string, enqueue: boolean) {
+  const { loadTestSetSlotSpec, testSetSlotAbsolutePath } = await import('./problem.testset-slot.service')
+  const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: slotName } } })
+  const spec = slot && !slot.writerGateClosed && await loadTestSetSlotSpec(problemId, slotName)
+  if (!slot || !spec) return 'needs_programs'
+  const transfer = await prisma.problemTransfer.findFirst({
+    where: { id: transferId, targetProblemId: problemId }, select: { targetScope: true, acceptedBy: true },
+  })
+  if (!transfer?.acceptedBy) return 'needs_programs'
+  const snapshot = await buildSemanticSnapshot({
+    problemId, slot: slotName, spec, stagingPath: testSetSlotAbsolutePath(problemId, slot),
+    judgeConfig: slot.judgeConfig, datasetManifestHash: slot.datasetManifestHash, transferTrial: transfer.targetScope !== 'platform',
+  })
+  if (!snapshot) return 'needs_programs'
+  snapshot.qualificationDependencies = await captureQualificationDependencies(problemId)
+  const fixedHome = await transferProofHome(problemId)
+  if (judgeLocalDataMode() && !fixedHome) return 'pending'
+  for (const run of transferTrialRuns(snapshot.request)) {
+    const pinned = { ...snapshot, request: run.request, transferId, trial: run.kind, ...(fixedHome ? { fixedHome } : {}) }
+    const inputHash = hashQualityEvidence(pinned)
+    const proof = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'transfer-proof:' + transferId + ':' + slotName}, 0)) IS NULL AS locked`
+      const row = await tx.problemSemanticVerification.findFirst({ where: { problemId, inputHash, writerId: null }, orderBy: { createdAt: 'desc' } })
+      if (row || !enqueue) return row
+      const { executionPermission, lockTransfer } = await import('./problem-transfer.service')
+      const task = await lockTransfer(tx, transferId)
+      if (!['RUNNING', 'AWAITING_COMMIT', 'WAITING_TARGET_ACTION'].includes(task.status) || task.targetProblemId !== problemId) return null
+      await executionPermission(tx, task)
+      const id = crypto.randomUUID()
+      if (transfer.targetScope === 'personal') await reserveEvaluationCreditsInTransaction(tx, {
+        userId: transfer.acceptedBy!, manager: false, freeOnly: true, taskId: id, taskType: 'private_transfer_trial',
+        credits: Math.max(1, run.request.cases.length * (3 + (run.request.crossStandards?.length ?? 0) + (run.request.classifier ? 1 : 0))),
+      })
+      return tx.problemSemanticVerification.create({ data: { id, problemId, inputHash, inputSnapshot: pinned as unknown as Prisma.InputJsonValue } })
+    })
+    if (!proof || ['queued', 'running'].includes(proof.status)) return 'pending'
+    if (proof.status !== 'passed' || proof.attempts < 1 || (fixedHome && !transferProofMatchesHome(fixedHome, proof.homeIdentity)) || hashQualityEvidence(proof.inputSnapshot) !== inputHash
+      || !semanticReportPassed(run.request, proof.report as unknown as QualityEvaluationVerificationResult['report'])) {
+      return run.kind === 'samples' ? 'failed_samples' : 'failed'
+    }
+  }
+  return 'passed'
+}
+
+/** Judge ignores samples in the contest score. Verify their expected outputs in a separate private execution. */
+export function transferTrialRuns(request: SemanticSnapshot['request']) {
+  const runs = [{ kind: 'scoring', request }]
+  const samples = request.cases.filter(c => c.source === 'sample')
+  if (!samples.length) return runs
+  const { subtasks, cases, ...config } = request.problemConfig
+  const configured = [...(cases ?? []), ...(subtasks ?? []).flatMap(t =>
+    [...(t.cases ?? []), ...(t.groups ?? []).flatMap(g => g.cases ?? [])].map(c => ({
+      ...c, time: c.time ?? t.time, memory: c.memory ?? t.memory,
+    })))]
+  const feedbackCases = samples.map(c => {
+    const limits = configured.find(v => v.input === c.input && v.output === c.output)
+    return { input: c.input, output: c.output, time: limits?.time, memory: limits?.memory, outputLimit: limits?.outputLimit ?? limits?.output_limit }
+  })
+  runs.push({ kind: 'samples', request: { ...request, classifier: null, crossStandards: [], knownSubtaskIds: [], cases: samples,
+    problemConfig: { ...config, mode: 'acm', cases: feedbackCases } } })
+  return runs
 }
 
 /** 平台 Hack 资格独立执行，不以公开贡献或错误程序语料存在为前提。 */
@@ -100,7 +197,8 @@ export async function enqueuePlatformHackVerification(problemId: number, probe: 
 
 export async function assertPlatformWriterVerification(tx: Prisma.TransactionClient, problemId: number, writerId: string) {
   const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true } })
-  if (problem?.libraryScope !== 'platform') return
+  if (!problem || !['platform', 'school', 'organization', 'personal'].includes(problem.libraryScope)) throw new Error('INVALID_LIBRARY_SCOPE')
+  if (problem.libraryScope !== 'platform') return
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${problemId}`}, 0)) IS NULL AS locked`
   await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
   const proof = await tx.problemSemanticVerification.findUnique({ where: { writerId } })
@@ -129,6 +227,7 @@ export async function claimPlatformSemanticVerification(judgeId: string, session
         continue
       }
       const home = await captureExecutionHome(tx, { problemId: String(job.problemId), judgeId, session, config: snapshot.request.problemConfig,
+        requireHome: judgeLocalDataMode() && 'transferId' in snapshot,
         ...(replicatedJudgeData() ? { dataset: { slot: snapshot.slot, manifestHash: snapshot.datasetManifestHash } } : {}),
         languages: [snapshot.request.standard.language, snapshot.request.validator.language, ...(snapshot.request.classifier ? [snapshot.request.classifier.language] : []), ...(snapshot.request.crossStandards || []).map(item => item.language), ...(snapshot.request.hackVerification ? [snapshot.request.hackVerification.wrongLanguage] : [])] })
       if (home === null) continue
@@ -142,7 +241,8 @@ export async function claimPlatformSemanticVerification(judgeId: string, session
       const fencingToken = crypto.randomUUID()
       await tx.problemSemanticVerification.update({ where: { id: job.id }, data: { status: 'running', judgeId, fencingToken, homeIdentity: executionHomeJson(home), executionDeadlineAt: null, testSetReaderId: held?.reader.id || null, attempts: { increment: 1 }, leaseExpiresAt: new Date(Date.now() + 3600_000) } })
       return { ...snapshot.request, home, jobId: `platform-data:${job.id}`, fencingToken,
-        ...(replicatedJudgeData() ? { datasetSlot: snapshot.slot, datasetManifestHash: snapshot.datasetManifestHash!, testdataPath: '' } : {}) }
+        ...executionDatasetReference(snapshot.slot, snapshot.datasetManifestHash, home),
+        ...(replicatedJudgeData() ? { testdataPath: '' } : {}) }
     }
     return null
   }, { timeout: 30_000 })

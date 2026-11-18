@@ -364,3 +364,13 @@ docker system df
 
 清理前确认路径和归属。不要删除数据库卷、当前 `STORAGE_ROOT`、测试数据或未知的
 未跟踪文件。
+
+## 题库转移排查与恢复
+
+1. 运行 `pnpm --filter server transfer:audit` 查看分阶段任务数、最早更新时间、暂存字节，以及归档后缺交付记录、失效目标、泄漏预占和孤立快照引用的计数。同时核查已交付任务的资产回执，以及提交时有效的授权。以上异常计数均应为零。报告还给出最近七天动作间的耗时、最老任务年龄和个人库实际/预占字节。运行指标中的 `transfer_*` 错误码可区分幂等冲突、失效租约及文件摘要错误。任一非零时脚本返回 2，先关闭 MOVE 开关并按任务取证。
+2. 运行 `pnpm --filter server transfer:inspect --id <任务ID>` 查询源目标内部编号、预占字节、执行租约和最近 30 次状态变更。待接收由接收人处理，待授权由来源方处理。目标程序验证失败时先修正隔离候选并重新验证。已进入新的版本或已撤权的来源需要重新预检。
+3. `pnpm --filter server transfer:reconcile --id <任务ID>` 只读输出可执行动作。核对任务、阶段与修订号后加 `--apply --revision <修订号>`。恢复复用原 Worker 的执行权、权限和 SHA-256 核验。有活跃租约时等待当前 Worker。源物理文件缺失时应从可验证备份恢复原摘要后再重试。
+4. `pnpm --filter server transfer:gc-plan` 列出最近需要处理的最多 100 个终态任务。取消后先释放申请人的快照引用和暂存预占，再清理隔离目标。已绑定 Judge Home、活动执行或验证证据的目标会保留并列入待清理清单，需取得对应存储域的退役证明。原提交、权益和活动历史继续指向旧题。
+5. 上线顺序为个人题库、COPY、MOVE。分别使用 `OI_PERSONAL_LIBRARY_ENABLED`、`OI_PROBLEM_TRANSFERS_ENABLED`、`OI_PROBLEM_MOVES_ENABLED`。私人和组织间 MOVE 验证通过后，再分别启用平台迁入 `OI_PLATFORM_INBOUND_MOVES_ENABLED` 和迁出 `OI_PLATFORM_OUTBOUND_MOVES_ENABLED`。启动前核对两台物理 Judge 的文件盘点、数据库与对象备份的隔离恢复、12 条方向验收。回退开关后保留个人资产和操作记录，最终提交仍受源引用与目的地准入检查。
+6. BOE systemd 发布为 API、Worker、Executor 安装独立的启动前兼容性检查。恢复旧版本时保留 `library-compatibility.conf`。数据库一旦出现私题、转移、批次或导出许可，旧运行时会停止启动。关闭功能开关后应回退至支持三类题库的构建。其他编排器需在启动服务前从其 `apps/server` 目录执行同一 `scripts/check-library-runtime.cjs`。
+7. 初始暂存额度每账号 520 MiB，实例 8 GiB，在入队事务内预占。超限会返回 `TRANSFER_STAGING_QUOTA` 或 `TRANSFER_STAGING_FULL`。可用 `OI_TRANSFER_ACCOUNT_STAGING_MIB`、`OI_TRANSFER_TOTAL_STAGING_MIB` 调整。`OI_TRANSFER_ACCOUNT_CONCURRENCY` 默认每账号同时执行两项。隔离目标开始交付时另行预占接收人空间，已交付资产按实际逻辑占用核算。

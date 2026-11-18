@@ -1,4 +1,4 @@
-import { ProblemIdentityError } from '../../problem/problem.identity'
+import { canUseProblem, findAccessibleProblem } from '../../problem/problem.access'
 import { prisma } from '../../../prisma'
 import yaml from 'js-yaml'
 import { logger } from '../../../lib/logger'
@@ -7,7 +7,8 @@ import {
   requestFingerprint,
   runIdempotent,
 } from '../../../lib/idempotency'
-import { findUsableProblemByExternalId } from '../../problem/problem.access'
+import { reservePrivatePracticeCredits } from './private-practice-budget'
+import { EvaluationBudgetError } from '../../problem/problem.evaluation-budget.service'
 import { evaluateProblemDataSubmission, getProblemDataStatus } from '../../problem/problem-data-readiness.service'
 import {
   createQueuedSubmissionWithRun,
@@ -37,8 +38,7 @@ export class SubmissionCommandError extends Error {
 }
 
 export interface LocalSubmissionInput {
-  problemId?: unknown
-  oj?: unknown
+  problemInternalId?: unknown
   language?: unknown
   code?: unknown
   submitMethod?: unknown
@@ -48,21 +48,18 @@ export interface LocalSubmissionInput {
 }
 
 export async function submitLocalCode(context: SubmissionCommandContext, input: LocalSubmissionInput) {
-  const problemId = typeof input.problemId === 'string' || typeof input.problemId === 'number' ? String(input.problemId) : ''
-  const oj = typeof input.oj === 'string' ? input.oj : ''
+  const identity = input.problemInternalId
+  const internalId = Number(identity)
   const language = typeof input.language === 'string' ? input.language : ''
   const code = typeof input.code === 'string' ? input.code : ''
-  if (!problemId || !oj || !language || !code.trim()) {
+  if (typeof identity !== 'string' || !/^[1-9]\d*$/.test(identity) || !Number.isSafeInteger(internalId) || internalId > 2147483647 || !language || !code.trim()) {
     throw new SubmissionCommandError(400, 'INVALID_SUBMISSION', '缺少必要参数')
   }
   if (context.organizationRole === 'student' && context.workspaceScope !== 'personal') {
     throw new SubmissionCommandError(403, 'TEACHER_ONLY', '校园学生请从作业或比赛提交')
   }
 
-  const problem = await findUsableProblemByExternalId(context.authUser, oj, problemId).catch(error => {
-    if (error instanceof ProblemIdentityError) throw new SubmissionCommandError(error.statusCode, error.code, error.message)
-    throw error
-  })
+  const problem = await findAccessibleProblem(context.authUser, internalId, 'use')
   if (!problem) throw new SubmissionCommandError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   // Submission is a read/authorize operation.  It must never create or
   // materialize a test-set slot as a side effect of a student's click.  Slot
@@ -98,7 +95,7 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
     throw error
   }
 
-  const fingerprint = requestFingerprint({ problemId: problem.problemId, oj: problem.platform, language, code, submitMethod: 'local', ...submissionIo })
+  const fingerprint = requestFingerprint({ problemInternalId: problem.id, workspaceScope: context.workspaceScope, organizationId: context.organizationId ?? null, language, code, submitMethod: 'local', ...submissionIo })
   let submissionResult
   try {
     submissionResult = await runIdempotent(
@@ -117,18 +114,32 @@ export async function submitLocalCode(context: SubmissionCommandContext, input: 
         language,
         code,
         codeLength: Buffer.byteLength(code, 'utf8'),
-                submitMethod: 'local',
+        submitMethod: 'local',
         submitScope: 'problem',
-        isGlobalVisible: true,
+        isGlobalVisible: problem.libraryScope !== 'personal',
         testSetSlot: 'STABLE',
         testSetFencingToken: stable.fencingToken,
         testSetGraphHash: stable.graphHash,
         judgeConfigHash: stable.judgeConfigHash,
         ...submissionIo,
-        }, { requestedBy: String(context.userId) })
+        }, {
+          requestedBy: String(context.userId),
+          afterSubmissionCreated: async (tx, created) => {
+            const current = await tx.problem.findUnique({ where: { id: internalId } })
+            if (!current || !canUseProblem(context.authUser, current) || current.transferWriteFence) {
+              throw new SubmissionCommandError(409, 'PROBLEM_NO_LONGER_AVAILABLE', '题目已变更，请重新打开题目')
+            }
+            const queued = await tx.submission.findUniqueOrThrow({ where: { id: created.id }, select: { testSetFencingToken: true, testSetGraphHash: true } })
+            if (queued.testSetFencingToken !== stable.fencingToken || queued.testSetGraphHash !== stable.graphHash) {
+              throw new SubmissionCommandError(409, 'TEST_SET_CHANGED', '评测版本已更新，请重新提交')
+            }
+            if (current.libraryScope === 'personal') await reservePrivatePracticeCredits(tx, created, current)
+          },
+        })
       },
     )
   } catch (error) {
+    if (error instanceof EvaluationBudgetError) throw new SubmissionCommandError(error.statusCode, error.code, error.message)
     if (error instanceof SubmissionIoError) {
       throw new SubmissionCommandError(422, error.code, error.message)
     }
@@ -155,7 +166,7 @@ export async function rejudgeLocalCode(context: SubmissionCommandContext, submis
   }
   const submission = await prisma.submission.findUnique({
     where: { id: submissionId },
-    select: { userId: true, workspaceScope: true, organizationId: true, submitMethod: true, problemInternalId: true, submitScope: true },
+    select: { userId: true, isGlobalVisible: true, workspaceScope: true, organizationId: true, submitMethod: true, problemInternalId: true, submitScope: true },
   })
   if (
     !submission
@@ -169,7 +180,21 @@ export async function rejudgeLocalCode(context: SubmissionCommandContext, submis
   if (submission.submitScope === 'contest') {
     throw new SubmissionCommandError(409, 'CONTEST_REJUDGE_REQUIRES_MANAGER', '比赛提交必须由比赛管理员统一重新评测')
   }
-  const queued = await rejudgeSubmissionWithRun(submissionId, String(context.userId))
+  const privatePractice = submission.workspaceScope === 'personal' && submission.submitScope === 'problem' && !submission.isGlobalVisible
+  if (privatePractice && submission.userId !== context.userId) throw new SubmissionCommandError(404, 'SUBMISSION_NOT_FOUND', '提交记录不存在')
+  let queued
+  try {
+    queued = await rejudgeSubmissionWithRun(submissionId, String(context.userId), privatePractice ? async (tx, runNumber) => {
+      const problem = await tx.problem.findUnique({ where: { id: Number(submission.problemInternalId) } })
+      if (!problem || problem.libraryScope !== 'personal' || !canUseProblem(context.authUser, problem)) {
+        throw new SubmissionCommandError(404, 'SUBMISSION_NOT_FOUND', '提交记录不存在')
+      }
+      await reservePrivatePracticeCredits(tx, { id: submissionId, userId: context.userId }, problem, runNumber)
+    } : undefined)
+  } catch (error) {
+    if (error instanceof EvaluationBudgetError) throw new SubmissionCommandError(error.statusCode, error.code, error.message)
+    throw error
+  }
   if (!queued) return { success: false, message: '提交正在排队或评测中，未重复加入队列' }
   logger.info('rejudge_queued', { action: 'rejudge', metadata: { submissionId } })
   return { success: true, message: '已加入评测队列' }

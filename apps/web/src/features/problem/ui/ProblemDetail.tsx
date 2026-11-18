@@ -16,13 +16,16 @@ import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
-import { problemManagementHref } from '../model/problemManagementRouting'
+import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
+import { ProblemTransferGrants } from './ProblemTransferGrants'
+import { ProblemTransferDialog } from './ProblemTransferDialog'
+import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { DetailDialog, FormDialog } from '@/components/ui/Dialogs'
+import { DetailDialog } from '@/components/ui/Dialogs'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
-import { archiveProblem, copyProblemToSchool } from '../api/problemEditorApi'
+import { archiveProblem } from '../api/problemEditorApi'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
   formatProblemStatement,
@@ -46,7 +49,6 @@ import { ProblemCollaborators } from './ProblemCollaborators'
 import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
-import { createPlatformAdmission } from '../api/platformProblemAdminApi'
 import { ProblemAdmissionHistoryPanel } from './ProblemAdmissionHistoryPanel'
 
 interface Statement {
@@ -73,7 +75,9 @@ interface Problem {
   memoryLimit: number | null
   status: string
   visibility: string
-  libraryScope: 'platform' | 'school'
+  libraryScope: LibraryScope
+  migration?: {targetProblemId: number | null} | null
+  readiness: {stable:boolean;published:boolean}
   ownerId: number
   ownerType: string
   ownerName: string
@@ -84,7 +88,8 @@ interface Problem {
     canEdit: boolean
     canPublish: boolean
     canArchive: boolean
-    canCopyToSchool: boolean
+    canCopyWithinPersonalLibrary?: boolean
+    canStartTransfer?: boolean
     canSubmit?: boolean
     canCollaborate?: boolean
     canContributePrograms?: boolean
@@ -165,7 +170,13 @@ interface ProblemDetailProps {
   problemId: string
 }
 
-export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
+export function ProblemDetail(props: ProblemDetailProps) {
+  const { sessionKey } = useAuth()
+  const pathname = usePathname()
+  return <ScopedProblemDetail key={`${sessionKey}:${pathname}:${props.problemId}`} {...props} />
+}
+
+function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { user } = useAuth()
@@ -213,10 +224,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [copyingToSchool, setCopyingToSchool] = useState(false)
+  const [grantOpen,setGrantOpen]=useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
   const [admissionOpen, setAdmissionOpen] = useState(false)
-  const [admissionReason, setAdmissionReason] = useState('')
-  const [admissionLoading, setAdmissionLoading] = useState(false)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
 
   // 获取路径前缀
@@ -229,7 +239,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
   }
   const pathPrefix = getPathPrefix()
   const requestedReturn = searchParams.get('returnTo')
-  const returnHref = requestedReturn?.startsWith(`${pathPrefix}/problem-lists/`) ? requestedReturn : `${pathPrefix}/problems`
+  const returnHref = safeProblemReturnTo(requestedReturn, pathPrefix) || `${pathPrefix}/problems`
 
   useEffect(() => {
     const requested = searchParams.get('tab')
@@ -336,8 +346,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     try {
       submitKeyRef.current ||= createClientUUID()
       const result = await submitProblem({
-        problemId: problem.problemId,
-        oj: problem.platform,
+        problemInternalId: String(problem.id),
         language: submitLanguage,
         code: submitCode,
         submitMethod: 'local',
@@ -429,37 +438,6 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     } catch (error) {
       console.error('Failed to delete problem:', error)
     }
-  }
-
-  const copyToSchool = async () => {
-    if (!problem || copyingToSchool) return
-    setCopyingToSchool(true)
-    const result = await copyProblemToSchool(String(problem.id))
-    setCopyingToSchool(false)
-    if (result.ok) {
-      toast.success('已复制到校内题库，并保存为草稿')
-      router.push(problemManagementHref(pathPrefix, String(result.data.problem.id)))
-      return
-    }
-    if (result.error.code === 'SCHOOL_PROBLEM_EXISTS') {
-      const existingId = (result.error.data as { id?: string } | undefined)?.id
-      toast.info('本校题库已经有这道题')
-      if (existingId) router.push(`${pathPrefix}/problems/${existingId}`)
-      return
-    }
-    toast.error(result.error.userMessage)
-  }
-
-  const submitPlatformAdmission = async () => {
-    if (!problem || admissionLoading) return
-    setAdmissionLoading(true)
-    try {
-      const result = await createPlatformAdmission(problem.id, admissionReason)
-      if (!result.ok) { toast.error(result.error.userMessage); return }
-      toast.success('平台收录申请已提交，等待平台管理员审核')
-      setAdmissionOpen(false)
-      setAdmissionReason('')
-    } finally { setAdmissionLoading(false) }
   }
 
   // 获取选中的题解
@@ -561,9 +539,14 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
     { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
-    { label: '题库', value: problem.libraryScope === 'platform' ? '平台题库' : '校内题库' },
-    ...(problem.libraryScope === 'school' ? [{ label: '状态', value: problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿' }] : []),
+    { label: '题库', value: libraryLabel[problem.libraryScope] || '题库' },
+    { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人及获授权协作者' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
+    { label: '正式评测数据', value: problem.readiness.stable ? '已就绪' : '未就绪' },
+    { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿' },
   ]
+  if (problem.migration?.targetProblemId) metadata.push({
+    label: '迁移目标', value: '查看目标题', href: `${pathPrefix}/problems/${problem.migration.targetProblemId}`,
+  })
   const currentSolution = getSelectedSolution()
   const hackLanguages = (() => {
     const localLanguages = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3']
@@ -596,16 +579,17 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
             headingLevel={1}
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
-            actions={(canModify() || problem.permissions.canCopyToSchool) && <ActionMenu
+            actions={(canModify() || problem.permissions.canStartTransfer) && <ActionMenu
               label="题目管理操作"
               trigger={<Button variant="outline">管理题目</Button>}
               items={[
-                ...(problem.permissions.canCopyToSchool ? [{ key: 'copy', label: copyingToSchool ? '正在复制…' : '复制到校内题库', disabled: copyingToSchool, onSelect: () => void copyToSchool() }] : []),
+                ...(problem.permissions.canStartTransfer ? [{ key: 'copy', label: '复制或迁移…', onSelect: () => setTransferOpen(true) }] : []),
+                ...(canModify() && problem.permissions.canStartTransfer ? [{key:'asset-grants',label:'资产导出授权',onSelect:()=>setGrantOpen(true)}] : []),
                 ...(canModify() ? [
-                  ...(problem.libraryScope === 'school' ? [{ key: 'platform-admission', label: '申请收录到平台题库', onSelect: () => setAdmissionOpen(true) }] : []),
+                  ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
                   { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
                   { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
-                  { key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete },
+                  ...(problem.permissions.canArchive ? [{ key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete }] : []),
                 ] : []),
               ]}
             />}
@@ -950,7 +934,7 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
           {/* 提交代码入口 */}
           <div className={unifiedStyles.u53}>
             <Button variant="ghost"
-              onClick={() => setSubmitOpen(true)}
+              disabled={!problem.permissions.canSubmit} onClick={() => setSubmitOpen(true)}
               aria-haspopup="dialog"
               className={unifiedStyles.u54}
             >
@@ -960,6 +944,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         </div>
       </div>{/* /flex container */}
 
+      {grantOpen && <ProblemTransferGrants problemId={problem.id} onClose={()=>setGrantOpen(false)}/>}
+      {transferOpen && <ProblemTransferDialog sourceId={problem.id} canCopyWithinPersonalLibrary={problem.permissions.canCopyWithinPersonalLibrary} sourceScope={problem.libraryScope} number={problem.problemId} title={problem.title}
+        onClose={() => setTransferOpen(false)} onCreated={() => { setTransferOpen(false); router.push(`${pathPrefix}/problems?view=transfers`) }} />}
       <SubmissionCodeDialog
         isOpen={submitOpen}
         onClose={() => setSubmitOpen(false)}
@@ -999,10 +986,9 @@ export function ProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
-      <FormDialog isOpen={admissionOpen} onClose={() => { if (!admissionLoading) setAdmissionOpen(false) }} onSubmit={() => void submitPlatformAdmission()} title="申请收录到平台题库" description="冻结当前题面、数据和程序，在独立平台候选题完成验证后收录。" submitText="提交申请" loading={admissionLoading} dirty={Boolean(admissionReason)}>
-        <label>申请说明（可选）<Textarea rows={5} maxLength={2000} value={admissionReason} onChange={event => setAdmissionReason(event.target.value)} placeholder="补充来源、授权或希望平台审核关注的内容" /></label>
+      <DetailDialog isOpen={admissionOpen} onClose={() => setAdmissionOpen(false)} title="平台收录申请记录">
         {admissionOpen && <ProblemAdmissionHistoryPanel problemId={problem.id} />}
-      </FormDialog>
+      </DetailDialog>
     </div>
     </div>
   )

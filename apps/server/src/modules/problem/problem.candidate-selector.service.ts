@@ -41,7 +41,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
   })
   if (!slot) return false
   await prisma.$transaction(async tx => {
-    const candidate = await tx.testcaseCandidate.findUnique({ where: { id: candidateId }, include: { Problem: { select: { problemType: true } } } })
+    const candidate = await tx.testcaseCandidate.findUnique({ where: { id: candidateId }, include: { Problem: { select: { problemType: true, libraryScope: true } } } })
     if (!candidate || candidate.status === 'PROMOTED') return
     if (candidate.status !== 'SELECTED') throw new Error('Candidate 写任务完成时状态无效')
     await tx.testcaseCandidate.update({
@@ -69,6 +69,7 @@ async function finalizeSuccessfulWriter(candidateId: string, writerId: string, s
         },
       })
     }
+    if (candidate.Problem.libraryScope === 'personal') return
     const legacyPromotion = candidate.promotedAt && candidate.promotedAt < CONTRIBUTION_ECONOMY_V2_EFFECTIVE_AT
     if (legacyPromotion) {
       await recordPromotedContribution(tx, {

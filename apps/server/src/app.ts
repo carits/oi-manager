@@ -38,8 +38,11 @@ import { dataMarketRouter } from './modules/data-market/data-market.routes'
 import { notificationRouter } from './modules/notification/notification.routes'
 import { organizationCreationRouter } from './modules/organization-creation/organization-creation.routes'
 import { organizationJoinRouter } from './modules/organization-join/organization-join.routes'
+import { problemTransferBatchRouter } from './modules/problem/problem-transfer-batch.routes'
+import { problemLibraryRouter } from './modules/problem/problem-library.routes'
 import { problemsRouter } from './modules/problem/problem.routes'
 import { platformProblemAdmissionRouter } from './modules/problem/platform-problem-admission.routes'
+import { problemTransferRouter } from './modules/problem/problem-transfer.routes'
 import { problemTagRouter } from './modules/problem/problem-tags.routes'
 import { problemTagAdminRouter } from './modules/problem/problem-tags-admin.routes'
 import { contextualLearningTagRouter } from './modules/problem/contextual-learning-tags.routes'
@@ -110,8 +113,11 @@ export function createApplication(options: ApplicationOptions = {}) {
   routeRegistry.mount(app, '/api/users', userProfileOverviewRouter)
   routeRegistry.mount(app, '/api/users', authenticate, userRouter)
   routeRegistry.mount(app, '/api/stats', authenticate, statsRouter)
+  routeRegistry.mount(app, '/api/problem-transfer-batches', problemTransferBatchRouter)
+  routeRegistry.mount(app, '/api/problem-libraries', problemLibraryRouter)
   routeRegistry.mount(app, '/api/problems', problemsRouter)
   routeRegistry.mount(app, '/api', platformProblemAdmissionRouter)
+  routeRegistry.mount(app, '/api', problemTransferRouter)
   routeRegistry.mount(app, '/api/problem-tags', problemTagRouter)
   routeRegistry.mount(app, '/api/problem-difficulty', problemDifficultyRouter)
   routeRegistry.mount(app, '/api/problem-tags-admin', problemTagAdminRouter)

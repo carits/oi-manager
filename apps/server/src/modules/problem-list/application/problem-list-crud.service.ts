@@ -157,6 +157,10 @@ export async function getProblemListDetail(user: AuthUser, id: number) {
         orderBy: { sortOrder: 'asc' },
         include: {
           ProblemListEntry: {
+            where: { Problem: { targetPendingTransferId: null, OR: [
+              { libraryScope: { not: 'personal' } },
+              { personalOwnerUserId: user.userId },
+            ] } },
             orderBy: { sortOrder: 'asc' },
             include: {
               Problem: { select: { id: true, platform: true, problemId: true, title: true, difficulty: true, difficultyStatus: true, ojBindings: true } },

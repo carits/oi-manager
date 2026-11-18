@@ -1,3 +1,5 @@
+import { startProblemTransferBatchWorker } from '../modules/problem/problem-transfer-batch.worker'
+import { startProblemTransferWorker } from '../modules/problem/problem-transfer-worker'
 import { startFileDeletionReconciler } from './file-deletion'
 import { startCronTasks } from './cron-tasks'
 import { startAutoVerifyScheduler } from '../modules/oj-account/application/oj-account.service'
@@ -358,12 +360,15 @@ export function startSchedulerServices(): BackgroundServicesHandle {
 }
 
 export function startExecutorServices(): BackgroundServicesHandle {
+  const stopTransfers = startProblemTransferWorker()
+  const stopTransferBatches = startProblemTransferBatchWorker()
   logger.info('executor_services_started', { action: 'background_executor' })
   let stopped = false
   return {
     async stop() {
       if (stopped) return
       stopped = true
+      await Promise.all([stopTransfers(), stopTransferBatches()])
       logger.info('executor_services_stopped', { action: 'background_executor' })
     },
   }

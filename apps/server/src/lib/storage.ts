@@ -19,7 +19,8 @@ import {
 } from '../config/storage'
 import type { StorageType, AccessLevel, FileCategory, OwnerType } from '../config/storage'
 import type { JwtPayload } from '@oi-manager/shared'
-import { canModifyProblem, canReadProblem } from '../modules/problem/problem.access'
+import { collectManagedProblemFileIds } from '../modules/problem-list/application/problem-list-access.service'
+import { canModifyProblem, canReadProblem, canReadMigratedStatement } from '../modules/problem/problem.access'
 import { canAccessContest } from '../modules/contest/contest.helpers'
 import { resolveStoragePath, validateMimeForExtension, validateUploadedFileContent } from './file-security'
 import { requireContestMaterialAccess } from '../modules/contest/application/contest-material-access'
@@ -366,7 +367,7 @@ class FileService {
       where: { id: fileId }
     })
 
-    if (!file || file.status !== 'active') {
+    if (!file || file.deletedAt || file.status !== 'active') {
       return false
     }
 
@@ -397,15 +398,15 @@ class FileService {
         const problem = await prisma.problem.findUnique({ where: { id: Number(file.ownerId) } })
         if (!problem) return false
         if (canModifyProblem(user, problem)) return true
-        if (!await canReadProblem(user, problem) || !['pdf', 'attachment', 'image'].includes(file.category)) return false
+        if ((!canReadMigratedStatement(user, problem) && !await canReadProblem(user, problem)) || !['pdf', 'attachment', 'image'].includes(file.category)) return false
         // 定向协作只开放题面和公开给协作者的附件，绝不扩大到答案或评测文件。
         const url = `/api/files/${file.id}/download`
-        if (problem.statementPdfUrl === url) return true
+        if (problem.statementPdfUrl === url || collectManagedProblemFileIds(problem.description).includes(String(fileId))) return true
         const [statement, attachment] = await Promise.all([
-          prisma.problemStatement.findFirst({ where: { problemId: problem.id, type: 'statement', isVisible: true, fileUrl: url }, select: { id: true } }),
+          prisma.problemStatement.findMany({ where: { problemId: problem.id, type: 'statement', isVisible: true, OR: [{ fileUrl: url }, { content: { contains: String(fileId) } }] }, select: { fileUrl: true, content: true } }),
           prisma.problemAttachment.findFirst({ where: { problemId: problem.id, fileUrl: url }, select: { id: true } }),
         ])
-        return Boolean(statement || attachment)
+        return Boolean(attachment) || statement.some(s => s.fileUrl === url || collectManagedProblemFileIds(s.content).includes(String(fileId)))
       }
       case 'contest': {
         const contestId = Number(file.ownerId)

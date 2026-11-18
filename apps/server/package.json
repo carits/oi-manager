@@ -25,6 +25,10 @@
     "training:benchmark": "tsx scripts/benchmark-training-engine.ts",
     "contest:access-audit": "tsx scripts/audit-contest-explicit-access.ts",
     "problem-tags:repair": "tsx scripts/repair-automatic-problem-tags.ts",
+    "transfer:audit": "tsx scripts/problem-transfer-maintenance.ts audit",
+    "transfer:inspect": "tsx scripts/problem-transfer-maintenance.ts inspect",
+    "transfer:reconcile": "tsx scripts/problem-transfer-maintenance.ts reconcile",
+    "transfer:gc-plan": "tsx scripts/problem-transfer-maintenance.ts gc-plan",
     "assets:reconcile": "tsx scripts/reconcile-file-assets.ts",
     "testdata:check": "tsx scripts/reconcile-testdata.ts --strict",
     "testdata:reconcile": "tsx scripts/reconcile-testdata.ts --plan"

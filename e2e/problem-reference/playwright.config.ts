@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: __dirname,
-  testMatch: 'reference.spec.ts',
+  testMatch: ['reference.spec.ts', 'transfer.spec.ts'],
   timeout: 30_000,
   expect: { timeout: 7_000 },
   workers: 2,

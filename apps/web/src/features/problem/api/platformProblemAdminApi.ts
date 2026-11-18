@@ -117,3 +117,5 @@ export const submitPlatformAdmission = (id: string, expectedRevision: number, re
   apiClient.mutateContract(ProblemContracts.submitPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/submit`, { expectedRevision, requestReason })
 export const withdrawPlatformAdmission = (id: string, expectedRevision: number) =>
   apiClient.mutateContract(ProblemContracts.withdrawPlatformAdmission, `/api/platform-admissions/${encodeURIComponent(id)}/withdraw`, { expectedRevision })
+
+export const getPlatformAdmission=(id:string)=>apiClient.queryContract(ProblemContracts.getPlatformAdmission,'/api/platform-admissions/'+encodeURIComponent(id))

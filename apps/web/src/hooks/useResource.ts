@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import useSWR from 'swr'
 import apiClient, { ApiError } from '@/lib/apiClient'
 import { toResourceState } from '@/lib/resource'
@@ -27,29 +27,12 @@ export function useResource<T>(
   const cacheKey = enabledKey
     ? [enabledKey, options.sessionKey || 'anonymous'] as const
     : null
-  const activeRequest = useRef<{
-    key: string
-    controller: AbortController
-  } | null>(null)
-  const fetchResource = useCallback(async ([endpoint]: readonly [string, string]) => {
-    activeRequest.current?.controller.abort()
-    const controller = new AbortController()
-    activeRequest.current = { key: endpoint, controller }
-
-    try {
-      return await apiClient.query<T>(endpoint, { signal: controller.signal })
-    } finally {
-      if (activeRequest.current?.controller === controller) {
-        activeRequest.current = null
-      }
-    }
-  }, [])
-
-  useEffect(() => () => {
-    if (enabledKey && activeRequest.current?.key === enabledKey) {
-      activeRequest.current.controller.abort()
-    }
-  }, [enabledKey])
+  // SWR shares an in-flight read between subscribers, including a remounted view.
+  // Unmounting one subscriber must leave the other subscribers' read intact.
+  const fetchResource = useCallback(
+    ([endpoint]: readonly [string, string]) => apiClient.query<T>(endpoint),
+    [],
+  )
 
   const result = useSWR<T, ApiError>(
     cacheKey,

@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { initializeExecutionLease, renewExecutionLease, executionWallBudget, validTaskProgress } from '../modules/judge/application/judge-task-lease.service'
 import { JUDGE_TASK_PROGRESS_CAPABILITY, JUDGE_RESULT_PERSISTED_ACK_CAPABILITY, isJudgeResultPersistedAck,
   type JudgeTaskProgress, type JudgeExecutionTaskType, type JudgeResultPersistedAck } from '@carits/oi-manager-judge-protocol'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionDatasetReference, executionHomePredicate, executionHomeJson, sameExecutionHome, executionSessionWhere, type JudgeExecutionSession } from '../modules/judge/application/judge-home-execution.service'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { portableProblemConfig } from '../modules/judge/application/judge-portable-config'
 import { registerReplicaNode, disconnectReplicaNode, heartbeatReplicaNode, dispatchReplicaPlans, acceptReplicaStatus, acceptHomeDatasetQuote, reconcileReplicaInventory, judgeCanReadDataset, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, requestHomeInventory } from '../modules/judge/application/judge-data-replica.service'
@@ -162,7 +162,7 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
       const attempt = await tx.problemHackAttempt.findUnique({ where: { id: candidate.id } })
       if (!attempt) continue
       const [problem, hackConfig] = await Promise.all([
-        tx.problem.findUnique({ where: { id: attempt.problemId }, select: { id: true, libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true, testGraphRevision: true } }),
+        tx.problem.findUnique({ where: { id: attempt.problemId }, select: { id: true, libraryScope: true, personalOwnerUserId: true, transferWriteFence: true, targetPendingTransferId: true, migratedToProblemId: true, organizationId: true, ownerId: true, status: true, visibility: true, testGraphRevision: true } }),
         tx.problemHackConfig.findUnique({ where: { problemId: attempt.problemId } }),
       ])
       // 恢复排队任务也必须重查当前权限，不能把旧请求当作长期执行凭据。
@@ -407,7 +407,7 @@ class JudgeConsumer {
         judgeAttemptId: String(claimed.judgeAttemptId),
         fencingToken: claimed.fencingToken,
         testdataPath: replicatedJudgeData() ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(Number(claimed.problemInternalId)) : testSetSlotAbsolutePath(Number(claimed.problemInternalId), slot)),
-        ...(replicatedJudgeData() ? { datasetManifestHash: claimed.testSetManifestHash!, datasetSlot: slot.slot } : {}),
+        ...executionDatasetReference(slot.slot, claimed.testSetManifestHash, claimed.home),
         config,
         ioAdapterVersion: io.ioAdapterVersion,
         io: { inputFile: io.inputFile, outputFile: io.outputFile },

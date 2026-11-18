@@ -51,8 +51,7 @@ export const SubmissionDetailSchema = z.object({
 })
 
 export const SubmissionCreateInputSchema = z.object({
-  problemId: z.union([z.string().min(1), z.number()]),
-  oj: z.string().min(1),
+  problemInternalId: z.string().regex(/^[1-9]\d{0,9}$/).refine(value => Number(value) <= 2147483647, '题目编号无效'),
   language: z.string().min(1),
   code: z.string().refine(value => value.trim().length > 0, '代码不能为空'),
   submitMethod: z.literal('local').optional(),

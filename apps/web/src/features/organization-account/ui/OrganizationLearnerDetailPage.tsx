@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation'
 import { ArrowLeft, UserRound, UsersRound, ShieldCheck } from 'lucide-react'
 import { OrganizationContracts, type EndpointData } from '@oi-manager/contracts'
 import { getOrganizationLearnerDetailByMembership, updateOrganizationStudent } from '../api/organizationAccountApi'
+import { MemberTransferPermissionsDialog } from './MemberTransferPermissionsDialog'
 import { useAuth } from '@/features/auth'
 import { getOrganizationTerms } from '@/lib/organizationTerms'
 import { PageFrame } from '@/components/ui/PageFrame'
@@ -39,6 +40,7 @@ export default function OrganizationLearnerDetailPage() {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [permissionScope, setPermissionScope] = useState<string | null>(null)
   const [draft, setDraft] = useState({ name: '', gender: '', enrollmentYear: '', targetContest: '', tags: '', notes: '' })
   const [saveError, setSaveError] = useState('')
   const [fields, setFields] = useState<ReturnType<typeof learnerProfileErrors>>({})
@@ -154,6 +156,10 @@ export default function OrganizationLearnerDetailPage() {
               <div><dt>档案状态</dt><dd>{statusLabels[detail.profileStatus] || '未知'}</dd></div>
               <div><dt>加入时间</dt><dd>{detail.joinedAt ? <time dateTime={detail.joinedAt}>{new Date(detail.joinedAt).toLocaleString('zh-CN')}</time> : '未记录'}</dd></div>
             </dl>
+            {detail.membershipStatus === 'active' && ['school_principal','organization_admin'].includes(user?.organizationRole ?? '') && <>
+              <Button variant="secondary" onClick={() => setPermissionScope(scope)}>题库转移权限</Button>
+              {permissionScope === scope && <MemberTransferPermissionsDialog organizationId={organizationId} membershipId={membershipId} name={detail.name} onClose={() => setPermissionScope(null)} />}
+            </>}
           </section>
           <section className={styles.card} aria-labelledby="learner-coaches">
             <h2 id="learner-coaches"><UsersRound size={18} aria-hidden="true" />教练归属</h2>

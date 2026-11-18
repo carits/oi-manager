@@ -1,0 +1,32 @@
+.form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.form label {
+  display: grid;
+  gap: var(--space-1);
+}
+.form p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.form select,
+.form input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+}
+
+.form .inlineCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.scopeFields {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}

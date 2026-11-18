@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "contracts": 29,
   "featureSlices": 27,
-  "contractedBoundaries": 210,
+  "contractedBoundaries": 214,
   "transport": {
     "legacy": {
       "files": 0,
@@ -107,5 +107,5 @@
     "cloudMonitoring": "all cloudMonitoring flags are true",
     "productionHttps": "all https flags are true"
   },
-  "updatedAt": "2026-11-15T05:49:46.055Z"
+  "updatedAt": "2026-11-18T13:07:43.546Z"
 }

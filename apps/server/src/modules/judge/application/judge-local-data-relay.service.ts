@@ -1,6 +1,6 @@
 import type { Request } from 'express'
 import { prisma } from '../../../prisma'
-import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile } from '../../testdata/application/testdata.service'
+import { recordJudgeLocalTestdata, releaseReservedNumericTestdataFile, reserveNumericTestdataFile, type TestdataWriteGuard } from '../../testdata/application/testdata.service'
 import { requestHomeInventory } from './judge-data-replica.service'
 import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
@@ -68,7 +68,7 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
   })
 }
 
-export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official', reservation?: { id: number; filename: string }) {
+export async function streamJudgeLocalTestdata(problemId: string, filename: string, req: Request, replace: boolean, actorUserId: string, source: 'official' | 'sample' = 'official', reservation?: { id: number; filename: string; persistent?: boolean; guard?: TestdataWriteGuard }) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
@@ -86,7 +86,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
   if (typeof contentLength === 'string') headers['content-length'] = contentLength
   try {
     const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reserved.filename), {
-      method: 'POST', headers, body: req as any, duplex: 'half',
+      method: 'POST', headers, body: req as any, duplex: 'half', ...(reservation?.persistent ? {signal:AbortSignal.timeout(60_000)} : {}),
     } as any)
     const body = await response.text()
     if (!response.ok) throw new Error(body || 'JUDGE_DATA_UPLOAD_FAILED')
@@ -95,7 +95,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
     relayed = true
     remoteReceipt = { filename: reserved.filename, size: result.size, sha256: result.sha256, fileId: reserved.id }
-    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reserved.filename, size: result.size, sha256: result.sha256 }], replace, source, reserved.id, { keepReservedOnDuplicate: true })
+    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reserved.filename, size: result.size, sha256: result.sha256 }], replace, source, reserved.id, { keepReservedOnDuplicate: true, guard: reservation?.guard })
     if (files.every(file => file.status === 'duplicate')) {
       const cleanup = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reserved.filename), {
         method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },
@@ -111,7 +111,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     return { files }
   } catch (error) {
     if (!relayed) {
-      await releaseReservedNumericTestdataFile(problemId, reserved.id).catch(() => undefined)
+      if (!reservation?.persistent) await releaseReservedNumericTestdataFile(problemId, reserved.id).catch(() => undefined)
       throw error
     }
     // The remote write is now an externally observable fact. Keep the
@@ -201,17 +201,20 @@ export async function deleteJudgeLocalTestdataAfterCommit(problemId: string, fil
   return finalized
 }
 
+export class JudgeLocalFileAbsent extends Error { constructor(){ super('JUDGE_DATA_FILE_NOT_FOUND') } }
+
 /** Stream one fixed-Judge file for the controlled export/download path. */
-export async function streamJudgeLocalTestdataDownload(problemId: string, filename: string) {
+export async function streamJudgeLocalTestdataDownload(problemId: string, filename: string, signal?: AbortSignal) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId) || !filename) throw new Error('TESTDATA_NOT_FOUND')
   const home = await prisma.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { judgeId: true } })
   if (!home) throw new Error('JUDGE_HOME_UNASSIGNED')
   const relay = relayUrl(home.judgeId)
   const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(filename), {
-    method: 'GET',
+    method: 'GET', signal,
     headers: { 'x-judge-data-relay-token': relay.token },
   })
+  if (response.status === 404) throw new JudgeLocalFileAbsent()
   if (!response.ok || !response.body) throw new Error('JUDGE_DATA_DOWNLOAD_FAILED')
   const stream = Readable.fromWeb(response.body as any)
   return { stream, size: Number(response.headers.get('content-length') || 0) || null, sha256: response.headers.get('x-content-sha256') }

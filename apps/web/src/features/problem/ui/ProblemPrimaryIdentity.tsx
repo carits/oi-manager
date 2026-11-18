@@ -17,15 +17,16 @@ type Props = {
   disabled: boolean
   stable: boolean
   published: boolean
+  statusLabel?: string
   onEditing: (editing: boolean) => void
   onChange: (value: ProblemPrimaryIdentityValue) => void
 }
 
-export function ProblemPrimaryIdentity({ current, value, editing, editable, disabled, stable, published, onEditing, onChange }: Props) {
+export function ProblemPrimaryIdentity({ current, value, editing, editable, disabled, stable, published, statusLabel, onEditing, onChange }: Props) {
   const canEditIdentity = editable && current.platform !== 'carits'
   return <section className={styles.u30} aria-label="题目主身份">
     <strong>{ojPlatformDisplayName(current.platform)} · {current.problemId}</strong>
-    <p className={styles.u32}>{published ? '已发布' : '未发布'} · {stable ? '已有可用于正式评测的数据' : '尚无可用于正式评测的数据'}。仅通过主 OJ 和主题号检索。</p>
+    <p className={styles.u32}>{statusLabel ?? (published ? '已发布' : '未发布')} · {stable ? '已有可用于正式评测的数据' : '尚无可用于正式评测的数据'}。仅通过主 OJ 和主题号检索。</p>
     {canEditIdentity && <Button type="button" variant="outline" disabled={disabled} onClick={() => { onChange(current); onEditing(!editing) }}>
       {editing ? '取消主身份修改' : '修改草稿主身份'}
     </Button>}

@@ -17,6 +17,7 @@ import { useForm } from '@/hooks/form/useForm'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 import {
   archiveOrganizationTeacher,
+  MemberTransferPermissionsDialog,
   createOrganizationTeacher,
   getOrganizationTeacherOptions,
   transferOrganizationPrincipal,
@@ -74,6 +75,7 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
     pageSize: [10, 20, 50, 100].includes(pageSizeParam) ? pageSizeParam : 20,
   }
   const addModal = useModal<Teacher>()
+  const permissionModal = useModal<Teacher>()
   const transferModal = useModal()
   const [selectedNewPrincipal, setSelectedNewPrincipal] = useState('')
   const [transferring, setTransferring] = useState(false)
@@ -304,7 +306,11 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
                   <Button variant="text" onClick={() => addModal.open(teacher)}>
                     编辑
                   </Button>
- {!['school_principal', 'organization_admin'].includes(teacher.memberRole || '') && <ActionMenu><ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem><ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem></ActionMenu>}
+ {!['school_principal', 'organization_admin'].includes(teacher.memberRole || '') && <ActionMenu>
+   {teacher.membershipId && organizationId && (teacher.status || teacher.user.status) === 'active' && <ActionMenuItem onClick={() => permissionModal.open(teacher)}>题库转移权限</ActionMenuItem>}
+   <ActionMenuItem onClick={() => handleToggleStatus(teacher)}>{(teacher.status || teacher.user.status) === 'active' ? '禁用成员' : '恢复成员'}</ActionMenuItem>
+   <ActionMenuItem danger onClick={() => handleDelete(teacher.id)}>移出组织</ActionMenuItem>
+ </ActionMenu>}
                 </>
               )
             : undefined
@@ -337,6 +343,10 @@ export default function TeachersTab({ school, isPrincipal, showHeader = false, s
             fetchTeachers()
           }}
         />
+      )}
+
+      {permissionModal.isOpen && permissionModal.data?.membershipId && organizationId && (
+        <MemberTransferPermissionsDialog organizationId={organizationId} membershipId={permissionModal.data.membershipId} name={permissionModal.data.name} onClose={permissionModal.close} />
       )}
 
       {transferModal.isOpen && (

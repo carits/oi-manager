@@ -511,7 +511,10 @@ export async function recoverStaleJudgeAttempts(input: {
 async function queueRejudgeRun(
   tx: Prisma.TransactionClient,
   submissionId: number,
-  input: { requestedBy: string; rejudgeBatchId?: number | null; contestId?: number | null },
+  input: {
+    requestedBy: string; rejudgeBatchId?: number | null; contestId?: number | null
+    reservePrivateRun?: (tx: Prisma.TransactionClient, runNumber: number) => Promise<void>
+  },
 ) {
   await tx.$queryRaw`SELECT id FROM "Submission" WHERE id = ${submissionId} FOR UPDATE`
   const submission = await tx.submission.findUnique({
@@ -524,6 +527,8 @@ async function queueRejudgeRun(
     && (!input.contestId || submission.canonicalContestId !== input.contestId)
   ) return false
   if (submission.CurrentJudgeRun && ['QUEUED', 'RUNNING'].includes(submission.CurrentJudgeRun.status)) return false
+  const privatePractice = submission.workspaceScope === 'personal' && submission.submitScope === 'problem' && !submission.isGlobalVisible
+  if (privatePractice && (!input.reservePrivateRun || String(submission.userId) !== input.requestedBy)) return false
 
   // 重评只继承原评测的 IO；不能从更新后的题库配置推导历史文件名。
   const originalRun = submission.CurrentJudgeRun
@@ -563,6 +568,7 @@ async function queueRejudgeRun(
       requestedBy: input.requestedBy,
     },
   })
+  if (privatePractice) await input.reservePrivateRun!(tx, run.runNumber)
   const attempt = await tx.judgeAttempt.create({
     data: {
       judgeRunId: run.id,
@@ -579,8 +585,8 @@ async function queueRejudgeRun(
   return true
 }
 
-export async function rejudgeSubmissionWithRun(submissionId: number, requestedBy: string) {
-  return prisma.$transaction(tx => queueRejudgeRun(tx, submissionId, { requestedBy }))
+export async function rejudgeSubmissionWithRun(submissionId: number, requestedBy: string, reservePrivateRun?: (tx: Prisma.TransactionClient, runNumber: number) => Promise<void>) {
+  return prisma.$transaction(tx => queueRejudgeRun(tx, submissionId, { requestedBy, reservePrivateRun }))
 }
 
 /** Queue a scope as a durable batch and create one new Run per eligible submission. */

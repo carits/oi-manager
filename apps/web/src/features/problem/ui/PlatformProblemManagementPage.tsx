@@ -8,6 +8,9 @@ import collisionStyles from './PlatformProblemManagementPage.collision.module.cs
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import unifiedStyles from './PlatformProblemManagementPage.unified.module.css'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
+import { useResource } from '@/hooks/useResource'
+import type { LibraryDirectory } from '../model/problemLibraries'
+import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { Button } from '@/components/ui/Button'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
@@ -49,12 +52,25 @@ const JOB_STATUS_OPTIONS = [
 ]
 
 export function PlatformProblemManagementPage() {
+  const searchParams = useSearchParams()
+  const { updateQuery } = useUrlQuery()
+  const { sessionKey } = useAuth()
+  if (searchParams.get('view') === 'transfers') return <div className={unifiedStyles.u11}>
+    <h1 className={unifiedStyles.u12}>复制与迁移记录</h1>
+    <Button variant="secondary" onClick={() => updateQuery({ view: null })}>返回题库管理</Button>
+    <ProblemTransferCenter key={sessionKey} />
+  </div>
+  return <PlatformProblemCatalog />
+}
+
+function PlatformProblemCatalog() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { updateQuery } = useUrlQuery()
   const tabParam = searchParams.get('tab')
   const toast = useToast()
-  const { user } = useAuth()
+  const { user, sessionKey } = useAuth()
+  const directory = useResource<LibraryDirectory>('/api/problem-libraries',{sessionKey,keepPreviousData:false})
   const canManageCredentials = hasAccountCapability(user?.accountRole, 'manage-platform-secrets')
   const [confirmState, setConfirmState] = useState<{ id: string; message: string; action: () => Promise<void> } | null>(null)
 
@@ -421,6 +437,7 @@ export function PlatformProblemManagementPage() {
         <div className={unifiedStyles.u13}>
           <Button variant="ghost" className={unifiedStyles.tabButton} data-active={activeTab === 'fetch'} onClick={() => handleTabChange('fetch')}>导入记录</Button>
           <Button variant="ghost" className={unifiedStyles.tabButton} data-active={activeTab === 'public'} onClick={() => handleTabChange('public')}>平台题库</Button>
+          {directory.data?.transfersEnabled && <Button variant="ghost" className={unifiedStyles.tabButton} onClick={() => updateQuery({ view: 'transfers' })}>复制与迁移记录</Button>}
         </div>
 
         {/* ==================== 拉取队列 Tab ==================== */}

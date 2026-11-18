@@ -33,3 +33,5 @@ messages. Real-page integration tests separately verify the Training setup entry
 These are component-level browser tests, not complete authenticated save/publish workflows or a
 production deployment check. Full application E2E remains in the main Playwright configuration and
 the UI E2E workflow.
+
+The transfer dialog suite opens the production dialog and the real transport in a desktop and mobile browser. It checks all six directions for COPY and MOVE, denied previews, explicit recipient and organization selection, confirmed manifest hashes, storage estimates and MOVE confirmation. It also exercises batch preflight and selective confirmation, and the one-hop onward grant form and its rights display. Authentication, organization choices and the HTTP responses are test fixtures. Run a single suite with `pnpm exec playwright test --config e2e/problem-reference/playwright.config.ts transfer.spec.ts`.

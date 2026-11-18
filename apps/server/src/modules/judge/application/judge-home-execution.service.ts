@@ -27,6 +27,13 @@ export function judgeDataMode(): 'legacy_local' | 'replicated' | 'single_home_lo
   return value as 'legacy_local' | 'replicated' | 'single_home_local'
 }
 
+/** A home-bound task must pin its exact revision even when the Judge reads local files. */
+export function executionDatasetReference(slot: 'STABLE' | 'EVOLVING', manifestHash: string | null, home?: JudgeHomeTaskReference) {
+  if (!home && judgeDataMode() !== 'replicated') return {}
+  if (!manifestHash || !/^[a-f0-9]{64}$/.test(manifestHash)) throw new Error('DATASET_CLAIM_INVALID')
+  return { datasetSlot: slot, datasetManifestHash: manifestHash }
+}
+
 export interface JudgeExecutionSession {
   judgeId: string
   connectionId: string
@@ -183,11 +190,12 @@ export async function captureExecutionHome(tx: Database, input: {
   session?: JudgeExecutionSession
   dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
   languages?: string[]
+  requireHome?: boolean
   configText?: string | null
   config?: unknown
 }): Promise<JudgeHomeTaskReference | null | undefined> {
   const strict = singleHomeMode() === 'strict'
-  if (!strict && !taskAdmissionEnforced()) return undefined
+  if (!strict && !taskAdmissionEnforced() && !input.requireHome) return undefined
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return null
   // 节点行锁串行准入六类既有任务；注册换会话也必须取得此行锁。

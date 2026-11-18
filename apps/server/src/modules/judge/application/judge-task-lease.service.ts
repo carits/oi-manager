@@ -77,7 +77,7 @@ async function row(tx: Prisma.TransactionClient, task: ExecutionTask, judgeId: s
     : Prisma.empty
   const problem = task.taskType === 'submission' ? Prisma.raw('s."problemInternalId"') : Prisma.raw('t."problemId"')
   const rows = await tx.$queryRaw<OwnedRow[]>`
-    SELECT ${problem} AS "problemId", t.${column(lane.home)} AS "homeIdentity",
+    SELECT ${problem}::text AS "problemId", t.${column(lane.home)} AS "homeIdentity",
       t."executionDeadlineAt" AS deadline, t.${column(lane.lease)} AS lease
     FROM ${column(lane.table)} t ${join} WHERE ${where(task, judgeId)}
   `

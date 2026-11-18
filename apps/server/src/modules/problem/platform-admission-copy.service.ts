@@ -7,6 +7,7 @@ import type { Request } from 'express'
 import { Prisma } from '@prisma/client'
 import type { JwtPayload } from '@oi-manager/shared'
 import yaml from 'js-yaml'
+import { isPortableReplicatedProblemConfig, isSafeDatasetLogicalName } from '@carits/oi-manager-judge-protocol'
 import { prisma } from '../../prisma'
 import { copySchoolProblemToPlatform } from './problem.copy'
 import { captureQualificationDependencies } from './problem-platform-identity'
@@ -29,24 +30,32 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.Inp
 const pairKey = (item: SlotCaseSpec) => `${item.inputObjectId}:${item.outputObjectId}`
 const casesOf = (spec: TestSetSlotSpec) => spec.mode === 'acm' ? spec.cases || [] : (spec.subtasks || []).flatMap(subtask => subtask.groups.flatMap(group => group.cases))
 
-async function portableFrozenConfig(problemId: number, text: string, directory: string) {
+export async function portableFrozenConfig(problemId: number, text: string, directory: string) {
   const config = yaml.load(text) as Record<string, any>
   for (const kind of ['checker', 'interactor', 'manager']) {
     const value = config[kind]
     if (value == null) continue
     const program = typeof value === 'string' ? { file: value } : { ...value }
     if (program.file) {
-      if (typeof program.file !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(program.file) || program.file === '..') throw new Error('ADMISSION_EXECUTABLE_NAME_INVALID')
+      if (typeof program.file !== 'string' || !isSafeDatasetLogicalName(program.file) || program.file.includes('/')) throw new Error('ADMISSION_EXECUTABLE_NAME_INVALID')
       let bytes: Buffer
       if (judgeLocalDataMode()) {
         const result = await streamJudgeLocalTestdataDownload(String(problemId), program.file)
         bytes = await readBounded(result.stream, 1024 * 1024)
-      } else bytes = await fs.readFile(path.join(directory, program.file))
+      } else {
+        const file = path.join(directory, program.file)
+        const stat = await fs.lstat(file)
+        if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('ADMISSION_EXECUTABLE_INVALID')
+        bytes = await fs.readFile(file)
+      }
       if (bytes.length > 1024 * 1024) throw new Error('ADMISSION_EXECUTABLE_TOO_LARGE')
-      program.code = bytes.toString('utf8'); delete program.file
+      program.code = new TextDecoder('utf-8', { fatal: true }).decode(bytes); delete program.file
     }
+    program.language = program.language || program.lang || 'cpp17'
+    delete program.lang
     config[kind] = program
   }
+  if (!isPortableReplicatedProblemConfig(config)) throw new Error('ADMISSION_EXECUTABLE_CONFIG_INVALID')
   return yaml.dump(config)
 }
 
@@ -91,6 +100,12 @@ async function readBounded(stream: AsyncIterable<Uint8Array>, limit: number) {
 
 /** 每一步都有持久化检查点；失败后继续同一目标，不复制来源的可变权威指针。 */
 export async function prepareAdmissionCandidate(user: JwtPayload, admissionId: string) {
+  const transfer = await prisma.problemTransfer.findUnique({ where: { platformAdmissionId: admissionId } })
+  if (transfer) {
+    const candidate = await prisma.platformAdmissionCandidate.findUniqueOrThrow({ where: { admissionId } })
+    if (transfer.status !== 'WAITING_TARGET_ACTION' || !transfer.targetProblemId || candidate.targetProblemId !== transfer.targetProblemId || candidate.snapshotHash !== transfer.manifestHash || candidate.stage !== 'awaiting_target_qualification') throw new Error('TRANSFER_CANDIDATE_NOT_DELIVERED')
+    return candidate
+  }
   const token = crypto.randomUUID(), now = new Date()
   const claimed = await prisma.platformAdmissionCandidate.updateMany({ where: { admissionId, OR: [{ leaseToken: null }, { leaseExpiresAt: { lte: now } }] },
     data: { leaseToken: token, leaseExpiresAt: new Date(now.getTime() + 10 * 60_000), lastError: null } })

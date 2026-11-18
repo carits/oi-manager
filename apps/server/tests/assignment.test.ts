@@ -612,7 +612,7 @@ describe('independent assignment domain', () => {
     expect((await teacherRequest.put('/api/assignments/' + assignmentId + '/roster').send({ expectedRevision: 1, userIds: [student.user.id] })).status).toBe(200)
     expect((await teacherRequest.post('/api/assignments/' + assignmentId + '/publish').send({ expectedRevision: 2 })).status).toBe(200)
     const before = await prisma.assignmentProblemProgress.findMany({ where: { assignmentId } })
-    const practice = await studentRequest.post('/api/submit').send({ problemId: problem.problemId, oj: 'carits', language: 'cpp17', code: 'int main(){}', submitMethod: 'local' })
+    const practice = await studentRequest.post('/api/submit').send({ problemInternalId: String(problem.id), language: 'cpp17', code: 'int main(){}', submitMethod: 'local' })
     expect(practice.status).toBe(200)
     const stored = await prisma.submission.findUniqueOrThrow({ where: { id: practice.body.data.submissionId } })
     expect(stored).toMatchObject({ submitScope: 'problem', assignmentId: null, assignmentProblemId: null, assignmentRecipientId: null })

@@ -1,3 +1,4 @@
+import { loadFixtureIds } from '../fixtures/data'
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import { PrismaClient } from '@prisma/client'
 import { sessionCookie, loginAs } from '../fixtures/api'
@@ -11,8 +12,7 @@ async function submit(request: APIRequestContext, cookie: string, code: string) 
   const response = await request.post('/api/submit', {
     headers: { Cookie: cookie },
     data: {
-      problemId: 'E2E-1000',
-      oj: 'carits',
+      problemInternalId: String(loadFixtureIds().problem),
       language: 'cpp',
       code,
       submitMethod: 'local',

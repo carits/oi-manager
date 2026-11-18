@@ -80,8 +80,8 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
       setCurrent(null); setHistory(null); setStandard(null)
       setErrors({ current: true, history: false, standard: false })
     }
-    // 刷新只更新展示状态，不更换正在编辑的并发基准。
-  }, [problemId])
+    // 权限来自当前会话。切换身份后重新读取，普通刷新仍沿用编辑中的基准。
+  }, [problemId, sessionKey])
   useEffect(() => {
     resetProblemEditor()
     return invalidateGeneration

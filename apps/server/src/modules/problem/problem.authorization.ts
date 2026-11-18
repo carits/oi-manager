@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import type { JwtPayload, ProblemLibraryScope } from '@oi-manager/shared'
 import { requestHasOrganizationCapability, requestOrganizationCapabilityScope } from '../authorization/capabilities'
 
-export type ProblemAccessAction = 'view' | 'use' | 'edit' | 'publish' | 'archive' | 'copy'
+export type ProblemAccessAction = 'view' | 'use' | 'edit' | 'publish' | 'archive'
 
 export interface ProblemAccessRecord {
   id: number
@@ -11,31 +11,74 @@ export interface ProblemAccessRecord {
   ownerId: number
   status: string
   visibility: string
+  personalOwnerUserId?: number | null
+  targetPendingTransferId?: string | null
+  migratedToProblemId?: number | null
+  transferWriteFence?: string | null
 }
 
 export const isPlatformManager = (role: string) => role === 'platform_admin' || role === 'super_admin'
 const isOrganizationContext = (user: JwtPayload) => Boolean(user.organizationId)
 const accountRole = (user: JwtPayload) => user.accountRole
 
-export function problemLibraryKey(scope: ProblemLibraryScope, organizationId?: number | null): string {
-  return scope === 'school' ? `organization:${organizationId}` : 'platform'
+export function problemLibraryKey(scope: ProblemLibraryScope | 'school', ownerId?: number | null): string {
+  if (scope === 'platform') return 'platform'
+  if (!Number.isSafeInteger(ownerId) || Number(ownerId) <= 0) throw new Error('题库必须有有效属主')
+  if (scope === 'school' || scope === 'organization') return `organization:${ownerId}`
+  if (scope === 'personal') return `personal:${ownerId}`
+  throw new Error('无效题库类型')
+}
+
+export const personalLibraryWriteEnabled = () => process.env.OI_PERSONAL_LIBRARY_ENABLED === '1'
+
+export function personalProblemOwner(user: JwtPayload, problem: ProblemAccessRecord): boolean {
+  return problem.libraryScope === 'personal' && !isOrganizationContext(user)
+    && problem.organizationId === null && problem.personalOwnerUserId === user.userId
+}
+
+export function listProblemLibraries(user: JwtPayload, hasPersonalAssets = false) {
+  const items: Array<{scope: ProblemLibraryScope; organizationId: number | null; canCreate: boolean}> = []
+  if (!isOrganizationContext(user) && (personalLibraryWriteEnabled() || hasPersonalAssets)) {
+    items.push({ scope: 'personal', organizationId: null, canCreate: personalLibraryWriteEnabled() })
+  }
+  if (user.organizationId && requestHasOrganizationCapability(user, 'problem.create')) {
+    items.push({ scope: 'organization', organizationId: user.organizationId, canCreate: true })
+  }
+  if (!isOrganizationContext(user) || requestHasOrganizationCapability(user, 'problem.create') || isPlatformManager(user.accountRole)) {
+    items.push({ scope: 'platform', organizationId: null, canCreate: isPlatformManager(user.accountRole) && !isOrganizationContext(user) })
+  }
+  return { transfersEnabled: process.env.OI_PROBLEM_TRANSFERS_ENABLED === '1', items }
 }
 
 export function canViewProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {
+  if (problem.targetPendingTransferId || problem.migratedToProblemId) return false
+  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem)
   if (problem.libraryScope === 'platform') {
     if (isPlatformManager(accountRole(user))) return true
     if (!isOrganizationContext(user)) return problem.status === 'published'
     return requestHasOrganizationCapability(user, 'problem.create') && problem.status === 'published'
   }
+  if (problem.libraryScope !== 'school' && problem.libraryScope !== 'organization') return false
   if (!isOrganizationContext(user) || problem.organizationId !== user.organizationId) return false
   if (!requestHasOrganizationCapability(user, 'problem.create')) return false
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
   return scope === 'all' || (scope === 'own' && problem.ownerId === user.userId) || problem.status === 'published'
 }
 
+export function canReadMigratedStatement(user: JwtPayload, problem: ProblemAccessRecord & { publishedAt?: Date | null }): boolean {
+  if (!problem.migratedToProblemId || problem.status !== 'archived' || problem.targetPendingTransferId) return false
+  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem)
+  if (problem.libraryScope === 'platform' && problem.visibility === 'public' && problem.publishedAt) {
+    return canViewProblem(user, { ...problem, status: 'published', migratedToProblemId: null })
+  }
+  // Managers keep their source-side read scope. Activity participants use the original activity snapshot.
+  return canViewProblem(user, { ...problem, migratedToProblemId: null })
+}
+
 /** 与单项可见性保持同一规则，供数据库在计数和分页前限制范围。 */
 export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
   const branches: Prisma.ProblemWhereInput[] = []
+  if (!isOrganizationContext(user)) branches.push({ libraryScope: 'personal', personalOwnerUserId: user.userId, organizationId: null })
   if (isPlatformManager(accountRole(user))) branches.push({ libraryScope: 'platform' })
   else if (!isOrganizationContext(user) || requestHasOrganizationCapability(user, 'problem.create')) {
     branches.push({ libraryScope: 'platform', status: 'published' })
@@ -50,19 +93,24 @@ export function problemViewWhere(user: JwtPayload): Prisma.ProblemWhereInput {
     })
   }
   // 空 OR 在组合查询中可能被 Prisma 省略；使用不可命中的主键集合闭合权限。
-  return branches.length ? { OR: branches } : { id: { in: [] } }
+  return branches.length ? { targetPendingTransferId: null, migratedToProblemId: null, OR: branches } : { id: { in: [] } }
 }
 
 export function canUseProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {
+  if (problem.targetPendingTransferId || problem.migratedToProblemId || problem.transferWriteFence) return false
+  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem) && problem.status === 'active' && personalLibraryWriteEnabled()
   if (problem.status !== 'published') return false
   if (problem.libraryScope === 'platform') return true
-  return isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create') && problem.organizationId === user.organizationId
+  return (problem.libraryScope === 'school' || problem.libraryScope === 'organization') && isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create') && problem.organizationId === user.organizationId
 }
 
 export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord): boolean {
   // Platform managers operate in the platform workspace, which intentionally
   // has no organizationId. Requiring a school context here made platform
   // drafts, judge configs, files and checkers impossible to edit.
+  if (problem.targetPendingTransferId || problem.migratedToProblemId || problem.transferWriteFence) return false
+  if (problem.libraryScope === 'personal') return personalProblemOwner(user, problem) && personalLibraryWriteEnabled()
+  if (problem.libraryScope !== 'platform' && problem.libraryScope !== 'organization' && problem.libraryScope !== 'school') return false
   if (problem.libraryScope === 'platform') return isPlatformManager(accountRole(user))
   if (!isOrganizationContext(user)) return false
   if (problem.organizationId !== user.organizationId) return false
@@ -70,11 +118,9 @@ export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord)
   return scope === 'all' || (scope === 'own' && problem.ownerId === user.userId)
 }
 
-export function canCopyProblemToSchool(user: JwtPayload, problem: ProblemAccessRecord): boolean {
-  return isOrganizationContext(user) && requestHasOrganizationCapability(user, 'problem.create') && problem.libraryScope === 'platform' && problem.status === 'published'
-}
-
 export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecord) {
   const canEdit = canModifyProblem(user, problem)
-  return { canView: canViewProblem(user, problem), canUse: canUseProblem(user, problem), canEdit, canPublish: canEdit, canArchive: canEdit, canCopyToSchool: canCopyProblemToSchool(user, problem) }
+  const canStartTransfer = process.env.OI_PROBLEM_TRANSFERS_ENABLED === '1' && (canEdit || (problem.libraryScope === 'platform' && problem.status === 'published' && canViewProblem(user, problem)))
+  return { canStartTransfer, canCopyWithinPersonalLibrary: canStartTransfer && problem.libraryScope === 'personal' && personalProblemOwner(user, problem),
+    canView: canViewProblem(user, problem), canUse: canUseProblem(user, problem), canEdit, canPublish: canEdit, canArchive: canEdit }
 }

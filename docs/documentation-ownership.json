@@ -67,6 +67,8 @@
         "apps/web/src/features/oj-account/**",
         "apps/web/src/features/solution-review/**",
         "packages/contracts/src/problem.ts",
+        "packages/contracts/src/problem-transfer.ts",
+        "packages/contracts/src/problem-transfer-batch.ts",
         "packages/contracts/src/problem-contributor.ts",
         "packages/contracts/src/problem-tags.ts",
         "packages/contracts/src/problem-tags-admin.ts",

@@ -24,6 +24,7 @@ await build({
   define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}' },
   alias: {
     '@/features/auth': shim,
+    '@/features/organization-account': shim,
     'next/navigation': shim,
     'next/link': shim,
     '@': path.join(root, 'apps/web/src'),

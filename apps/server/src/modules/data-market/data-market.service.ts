@@ -102,7 +102,7 @@ function entitlementDto(entitlement: any): any {
   }
 }
 const productInclude = {
-  Problem: { select: { id: true, platform: true, problemId: true, title: true, sourceProblemId: true, libraryScope: true, organizationId: true, ownerId: true, status: true, visibility: true } },
+  Problem: { select: { id: true, platform: true, problemId: true, title: true, sourceProblemId: true, libraryScope: true, personalOwnerUserId: true, transferWriteFence: true, targetPendingTransferId: true, migratedToProblemId: true, organizationId: true, ownerId: true, status: true, visibility: true } },
   QualitySnapshot: true,
   Prices: { where: { supersededAt: null }, orderBy: [{ licenseType: 'asc' as const }, { pricingVersion: 'desc' as const }] },
 }
@@ -153,7 +153,7 @@ export async function createDataProduct(user: JwtPayload, problemId: number, bod
     prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot } } }),
     prisma.testSetQualitySnapshot.findFirst({ where: { id: snapshotId, problemId, slot } }),
   ])
-  if (!problem || !canModifyProblem(user, problem)) policyFail(403, 'DATA_PRODUCT_FORBIDDEN', '只有题目管理员可以发布数据商品')
+  if (!problem || problem.libraryScope === 'personal' || !canModifyProblem(user, problem)) policyFail(403, 'DATA_PRODUCT_FORBIDDEN', '只有题目管理员可以发布数据商品')
   if (!current || !snapshot || snapshot.graphHash !== current.graphHash) policyFail(422, 'DATA_PRODUCT_BINDING_INVALID', '质量快照不属于当前数据槽')
   const critical = await prisma.testSetQualityIncident.count({ where: { problemId, slot, affectedGraphHash: current.graphHash, severity: 'CRITICAL', status: { not: 'RESOLVED' } } })
   if (critical) policyFail(409, 'DATA_PRODUCT_CRITICAL_INCIDENT', '当前数据槽存在未解决的严重质量事故')
@@ -496,7 +496,7 @@ export async function createQualityIncident(user: JwtPayload, body: any) {
 }
 export async function listQualityIncidents(user: JwtPayload, problemId: number) {
   const problem = await prisma.problem.findUnique({ where: { id: problemId } })
-  if (!problem || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以读取质量事故')
+  if (!problem || problem.libraryScope === 'personal' || !canModifyProblem(user, problem)) policyFail(403, 'QUALITY_INCIDENT_FORBIDDEN', '只有题目管理员可以读取质量事故')
   return (await prisma.testSetQualityIncident.findMany({ where: { problemId }, orderBy: { discoveredAt: 'desc' } })).map(incidentDto)
 }
 export async function confirmQualityIncident(user: JwtPayload, id: number) {

@@ -80,6 +80,7 @@ organizationId 表示工作区意图，SSR 和浏览器 `/api/auth/me` 都必须
 | `/personal/problem-lists/[id]` | 见页面权限布局 | 当前页面 |
 | `/personal/problem-lists/[id]/edit` | 见页面权限布局 | 当前页面 |
 | `/personal/problem-lists/new` | 见页面权限布局 | 当前页面 |
+| `/personal/problems/new` | 本人拥有个人题库创建权限 | 新建私有题目 |
 | `/personal/problems` | 见页面权限布局 | 当前页面 |
 | `/personal/problems/[id]` | 见页面权限布局 | 当前页面 |
 | `/personal/problems/[id]/manage` | 已登录账号，服务端题目管理权限 | 同一题目管理工作区 |

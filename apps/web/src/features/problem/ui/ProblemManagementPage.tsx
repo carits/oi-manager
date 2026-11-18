@@ -10,6 +10,6 @@ export function ProblemManagementPage() {
   const { user } = useAuth()
   const role = pathname.startsWith('/org/')
     ? user?.organizationRole === 'student' ? 'student' : 'teacher'
-    : user?.accountRole === 'super_admin' || user?.accountRole === 'platform_admin' ? 'admin' : 'student'
+    : pathname.startsWith('/platform-admin/') || pathname.startsWith('/admin/') ? 'admin' : 'student'
   return <ProblemForm key={`${user?.userId || "signed-out"}:${pathname.split("/problems/")[0]}:${params.id}`} mode="edit" role={role} problemId={params.id} />
 }

@@ -30,23 +30,36 @@ const ProblemEditorMutationShape = {
   timeLimit: z.number().nonnegative().nullable().optional(),
   memoryLimit: z.number().nonnegative().nullable().optional(),
   visibility: z.string().optional(),
-  status: z.enum(["draft", "published", "archived"]).optional(),
+  status: z.enum(["draft", "active", "published", "archived"]).optional(),
   ojBindings: z.array(ProblemOjBindingSchema).max(3).optional(),
   statements: z.array(ProblemContentVersionSchema).optional(),
   solutions: z.array(ProblemContentVersionSchema).optional(),
 };
 
+export const ProblemLibraryScopeSchema = z.enum(["personal", "organization", "platform"]);
+export const ProblemLibraryTargetSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("personal") }).strict(),
+  z.object({ scope: z.literal("organization"), organizationId: z.number().int().positive() }).strict(),
+  z.object({ scope: z.literal("platform") }).strict(),
+]);
+export const ProblemLibraryDirectorySchema = z.object({
+  transfersEnabled: z.boolean(),
+  items: z.array(z.object({ scope: ProblemLibraryScopeSchema, organizationId: z.number().int().positive().nullable(), canCreate: z.boolean() })),
+});
+
 export const ProblemCreateInputSchema = z.object(ProblemEditorMutationShape).extend({
+  targetLibrary: ProblemLibraryTargetSchema.optional(),
   draftRequestId: z.string().uuid().optional(),
   title: z.string().min(1),
   platform: z.string().trim().min(1).max(50),
-});
+}).strict();
 export const ProblemEditorMutationSchema = z.object(ProblemEditorMutationShape).extend({
   expectedUpdatedAt: z.string().datetime(),
-}).refine(value => (value.platform === undefined) === (value.problemId === undefined), { message: "修改主身份时必须同时指定主 OJ 和主题号" });
+}).strict().refine(value => (value.platform === undefined) === (value.problemId === undefined), { message: "修改主身份时必须同时指定主 OJ 和主题号" });
 
 export const ProblemEditorDetailSchema = z.object({
   updatedAt: DateTimeWireSchema,
+  migration: z.object({ targetProblemId: z.number().int().positive().nullable() }).nullable().optional(),
   readiness: z.object({ stable: z.boolean(), published: z.boolean() }),
   id: z.coerce.number().int().positive(),
   problemId: z.string(),
@@ -59,8 +72,8 @@ export const ProblemEditorDetailSchema = z.object({
   timeLimit: z.number().nullable(),
   memoryLimit: z.number().nullable(),
   visibility: z.string(),
-  status: z.enum(["draft", "published", "archived"]),
-  libraryScope: z.enum(["platform", "school"]),
+  status: z.enum(["draft", "active", "published", "archived"]),
+  libraryScope: ProblemLibraryScopeSchema,
   ownerId: z.coerce.number().int().positive(),
   ownerType: z.string(),
   ownerName: z.string(),
@@ -74,11 +87,12 @@ export const ProblemEditorDetailSchema = z.object({
     id: z.string(), content: z.string().nullable(), fileUrl: z.string().nullable(), isVisible: z.boolean(),
   })),
   permissions: z.object({
+    canStartTransfer: z.boolean().optional(),
+    canCopyWithinPersonalLibrary: z.boolean().optional(),
     canEditIdentity: z.boolean(),
     canEdit: z.boolean(),
     canPublish: z.boolean(),
     canArchive: z.boolean(),
-    canCopyToSchool: z.boolean(),
     canSubmit: z.boolean(),
     canCollaborate: z.boolean(),
     canContributePrograms: z.boolean(),
@@ -537,12 +551,12 @@ export const ProblemAdminListQuerySchema = PaginationQuerySchema.extend({
   tagL: z.string().regex(/^\d+(,\d+)*$/).max(600).optional(),
   includeDescendants: z.enum(['true', 'false']).optional(),
   judgeReadiness: z.enum(['ready', 'not_ready', 'pending']).optional(),
-  library: z.enum(["platform", "school"]).optional(),
+  library: z.enum(["platform", "organization", "personal", "school"]).optional(),
   visibility: z.enum(["public", "private"]).optional(),
   platform: z.string().optional(),
   keyword: z.string().optional(),
   ownerId: z.string().optional(),
-  status: z.enum(["draft", "published", "archived"]).optional(),
+  status: z.enum(["draft", "active", "published", "archived"]).optional(),
 });
 
 export const ProblemAdminListSchema = z.object({
@@ -1448,6 +1462,7 @@ export const ProblemJudgeModeTransitionInputSchema = z.object({
 });
 
 export const ProblemContracts = {
+  libraries: defineApiEndpoint({ key: 'problem.libraries.get', method: 'GET', scope: 'context', data: ProblemLibraryDirectorySchema }),
   listPlatformAdmissions: defineApiEndpoint({ key: 'problem.platform-admission.list', method: 'GET', scope: 'platform', query: PlatformProblemAdmissionListQuerySchema, data: paginatedDataSchema(PlatformProblemAdmissionSchema) }),
   listAdmin: defineApiEndpoint({
     key: "problem.admin-list.get",

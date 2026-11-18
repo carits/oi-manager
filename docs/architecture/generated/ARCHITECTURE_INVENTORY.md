@@ -13,12 +13,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 
 | 项目 | 数量 |
 |---|---:|
-| Prisma 模型 | 242 |
+| Prisma 模型 | 249 |
 | Prisma 枚举 | 88 |
 | Legacy route adapters | 19 |
-| Module route adapters | 64 |
+| Module route adapters | 67 |
 | systemd 单元 | 9 |
-| Referenced environment keys | 590 |
+| Referenced environment keys | 596 |
 
 ## HTTP 适配器归属
 
@@ -77,8 +77,11 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `apps/server/src/modules/problem/platform-problem-admission.routes.ts`
 - `apps/server/src/modules/problem/problem-contributor.routes.ts`
 - `apps/server/src/modules/problem/problem-difficulty.routes.ts`
+- `apps/server/src/modules/problem/problem-library.routes.ts`
 - `apps/server/src/modules/problem/problem-tags-admin.routes.ts`
 - `apps/server/src/modules/problem/problem-tags.routes.ts`
+- `apps/server/src/modules/problem/problem-transfer-batch.routes.ts`
+- `apps/server/src/modules/problem/problem-transfer.routes.ts`
 - `apps/server/src/modules/problem/problem.ai.routes.ts`
 - `apps/server/src/modules/problem/problem.candidate.routes.ts`
 - `apps/server/src/modules/problem/problem.crud.routes.ts`
@@ -228,6 +231,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OrganizationStudentProfile`
 - `OrganizationTeacherProfile`
 - `PasswordResetLog`
+- `PersonalLibraryUsage`
 - `PersonalProfile`
 - `PlatformAdmissionCandidate`
 - `PlatformAuditLog`
@@ -236,6 +240,7 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `PlatformProblemQualificationRecord`
 - `PrincipalTransferLog`
 - `Problem`
+- `ProblemAssetExportGrant`
 - `ProblemAttachment`
 - `ProblemCandidatePolicy`
 - `ProblemChecker`
@@ -291,6 +296,11 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `ProblemTestSetWriter`
 - `ProblemTestcase`
 - `ProblemTestcaseGroup`
+- `ProblemTransfer`
+- `ProblemTransferAsset`
+- `ProblemTransferBatch`
+- `ProblemTransferBatchItem`
+- `ProblemTransferEvent`
 - `QualityEvaluationJob`
 - `RatingAccount`
 - `RatingBatch`
@@ -843,6 +853,12 @@ source_of_truth: scripts/generate-architecture-inventory.mjs
 - `OI_MANAGER_SERVICE_GROUP`
 - `OI_MANAGER_SERVICE_USER`
 - `OI_ORG`
+- `OI_PERSONAL_LIBRARY_ENABLED`
+- `OI_PLATFORM_INBOUND_MOVES_ENABLED`
+- `OI_PLATFORM_OUTBOUND_MOVES_ENABLED`
+- `OI_PROBLEM_MOVES_ENABLED`
+- `OI_PROBLEM_TRANSFERS_ENABLED`
+- `OI_PROBLEM_TRANSFER_LIBRARY_LIMIT`
 - `OI_RELEASE_COMMIT`
 - `OI_RELEASE_ID`
 - `OI_SOURCE_ROOT`

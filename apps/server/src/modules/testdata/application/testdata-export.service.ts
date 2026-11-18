@@ -136,7 +136,7 @@ async function verifyLocalSnapshot(problemId: number, slot: { materializedPath: 
 }
 
 export async function createTestdataExport(user: JwtPayload, problemId: string, input: { requestKey?: string; expectedRevision?: string }) {
-  const problem = await authorizeTestdata(user, problemId)
+  const problem = await authorizeTestdata(user, problemId, 'read')
   if (!canModifyProblem(user, problem)) throw new TestdataApplicationError(403, '没有导出当前题目数据的权限', 'NOT_AUTHORIZED')
   const numericProblemId = Number(problemId)
   const requestKey = input.requestKey || crypto.randomUUID()
@@ -186,7 +186,7 @@ export async function createTestdataExport(user: JwtPayload, problemId: string, 
 }
 
 export async function getTestdataExportOperation(user: JwtPayload, problemId: string, operationId: string) {
-  await authorizeTestdata(user, problemId)
+  await authorizeTestdata(user, problemId, 'read')
   const operation = await prisma.testdataOperation.findFirst({ where: { id: operationId, problemId: Number(problemId), kind: 'EXPORT', actorUserId: String(user.userId) } })
   if (!operation) throw new TestdataApplicationError(404, '数据导出操作不存在', 'DATA_OPERATION_NOT_FOUND')
   return testdataOperationView(operation)
@@ -210,7 +210,7 @@ export async function reconcileTestdataExportOperations(now = new Date()) {
 }
 
 export async function streamTestdataExport(user: JwtPayload, problemId: string, operationId: string, response: Response) {
-  await authorizeTestdata(user, problemId)
+  await authorizeTestdata(user, problemId, 'read')
   const numericProblemId = Number(problemId)
   const operation = await prisma.testdataOperation.findFirst({ where: { id: operationId, problemId: numericProblemId, kind: 'EXPORT', actorUserId: String(user.userId) } })
   if (!operation) throw new TestdataApplicationError(404, '数据导出操作不存在', 'DATA_OPERATION_NOT_FOUND')

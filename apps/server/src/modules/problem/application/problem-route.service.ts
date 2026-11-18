@@ -43,7 +43,7 @@ export async function listOwnProblemSubmissions(
     submitScope: 'problem',
     OR: [
       { problemInternalId: String(problem.id) },
-      ...(duplicateExternalIdentityCount === 0 ? [{
+      ...(problem.libraryScope === 'platform' && duplicateExternalIdentityCount === 0 ? [{
         problemInternalId: null,
         oj: problem.platform,
         problemId: problem.problemId,

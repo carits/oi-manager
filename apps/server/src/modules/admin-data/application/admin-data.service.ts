@@ -16,6 +16,7 @@ export async function rejudgeAllLocalSubmissions(requestedBy: string) {
     where: {
       problemInternalId: { not: null },
       submitScope: { not: 'contest' },
+      NOT: { workspaceScope: 'personal', submitScope: 'problem', isGlobalVisible: false },
       OR: [{ submitMethod: { in: ['local', 'demo_scenario'] } }, { oj: 'carits' }],
       AND: [currentJudgeCompletedWhere()],
     },

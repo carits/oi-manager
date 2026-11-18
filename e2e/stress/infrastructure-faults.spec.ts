@@ -1,3 +1,4 @@
+import { loadFixtureIds } from '../fixtures/data'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'
@@ -16,7 +17,7 @@ const judgeToken = loadRuntimeSecrets().judgeToken
 async function submit(request: APIRequestContext, cookie: string, code: string) {
   const response = await request.post('/api/submit', {
     headers: { Cookie: cookie },
-    data: { problemId: 'E2E-1000', oj: 'carits', language: 'cpp', code, submitMethod: 'local' },
+    data: { problemInternalId: String(loadFixtureIds().problem), language: 'cpp', code, submitMethod: 'local' },
   })
   const body = await response.json()
   expect(response.status(), JSON.stringify(body)).toBe(200)

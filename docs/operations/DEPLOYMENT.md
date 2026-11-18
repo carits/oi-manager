@@ -70,6 +70,8 @@ systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。�
 
 正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。
 
+安装运行身份时，API、Worker 与 Executor 会各自安装 `library-compatibility.conf`。它在启动前调用发布目录外的 `/usr/local/lib/oi-manager/check-library-runtime.cjs` 检查数据库与待启动制品。已有新题库数据时，回退操作必须选择支持这些数据的制品。题库功能开关、转移盘点和恢复步骤见[运行手册](RUNBOOK.md)。
+
 ## 浏览器故障接入监控平台
 
 React 路由和应用外壳错误边界调用现有 `/api/telemetry/client-errors`，服务端只记录脱敏指纹、路由和构建标识，不记录原始堆栈。活动 API 的五分钟指标窗口包含 `client_telemetry` 事件。

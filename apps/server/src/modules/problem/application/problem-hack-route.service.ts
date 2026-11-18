@@ -1,7 +1,8 @@
+import { canManageTransferAssets } from '../problem-transfer-candidate'
 import crypto from 'crypto'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../../prisma'
-import { canModifyProblem, canViewProblem } from '../problem.access'
+import { canModifyProblem, canUseProblem, canViewProblem } from '../problem.access'
 import {
   HACK_INPUT_LIMIT,
   HACK_SOURCE_LIMIT,
@@ -15,6 +16,7 @@ import {
 } from '../problem.hack.service'
 import { normalizeSubmissionIo, SubmissionIoError } from '../../judge/domain/submission-io'
 import { ensureInitialTestSetSlots } from '../problem.testset-slot.service'
+import { reserveEvaluationCreditsInTransaction, usageCredits } from '../problem.evaluation-budget.service'
 import { transitionHackAttempt } from '../problem.hack-state'
 import { resolveContributionContext } from '../problem.contribution-readiness.service'
 import { resolveContributionOrganization } from '../../contribution/application/contribution.service'
@@ -39,7 +41,7 @@ function fail(statusCode: number, code: string, message: string, data?: unknown)
 
 async function requireManageableProblem(user: JwtPayload, problemId: string) {
   const problem = await prisma.problem.findUnique({ where: { id: Number(problemId) } })
-  if (!problem || !canModifyProblem(user, problem)) {
+  if (!problem || (!canModifyProblem(user, problem) && !await canManageTransferAssets(user,problem))) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
   return problem
@@ -108,7 +110,11 @@ export async function saveProblemHackConfig(input: {
 
   let evolving
   try {
-    const slots = await ensureInitialTestSetSlots(problem.id, String(input.user.userId), { requireEvolving: enabled })
+    // A platform's first data writer verifies its STD and validator. Their versions
+    // must be configurable before a verified STABLE slot exists.
+    const slots = enabled
+      ? await ensureInitialTestSetSlots(problem.id, String(input.user.userId), { requireEvolving: true })
+      : await prisma.problemTestSetSlot.findMany({ where: { problemId: problem.id } })
     evolving = slots.find(item => item.slot === 'EVOLVING') || slots.find(item => item.slot === 'STABLE')
   } catch (error) {
     fail(
@@ -155,6 +161,10 @@ export async function saveProblemHackConfig(input: {
   try {
     const config = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problem.id} FOR UPDATE`
+      const locked = await tx.problem.findUnique({ where: { id: problem.id } })
+      if (!locked || (!canModifyProblem(input.user, locked) && !await canManageTransferAssets(input.user, locked, tx))) {
+        fail(404, 'PROBLEM_NOT_FOUND', '题目不存在')
+      }
       const current = await tx.problemHackConfig.findUnique({
         where: { problemId: problem.id },
       })
@@ -228,7 +238,7 @@ async function loadSubmittableProblem(user: JwtPayload, problemId: string) {
     where: { id: Number(problemId) },
     include: { TestSetSlots: true },
   })
-  if (!problem || problem.status !== 'published' || !canViewProblem(user, problem)) {
+  if (!problem || !canUseProblem(user, problem) || !canViewProblem(user, problem)) {
     fail(404, 'PROBLEM_NOT_FOUND', '题目不存在或当前身份不能提交该题')
   }
   if (!problem.TestSetSlots.some(item => item.slot === 'EVOLVING')) {
@@ -332,34 +342,47 @@ export async function createProblemHackAttempt(input: {
     fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
   }
 
-  const resolvedContributionOrganizationId = await resolveContributionOrganization(Number(input.user.userId), input.body?.contributionOrganizationId)
+  const resolvedContributionOrganizationId = problem.libraryScope === 'personal' ? null : await resolveContributionOrganization(Number(input.user.userId), input.body?.contributionOrganizationId)
   const contributionOrganizationId = resolvedContributionOrganizationId == null ? null : Number(resolvedContributionOrganizationId)
 
   try {
-    const attempt = await prisma.problemHackAttempt.create({
-      data: {
-        problemId: problem.id,
-        userId: input.user.userId,
-        contributionOrganizationId,
-        status: 'queuing',
-        inputMode,
-        inputData: inputMode === 'data' ? inputData : null,
-        generatorSource: inputMode === 'generator' ? generatorSource : null,
-        generatorLanguage: inputMode === 'generator' ? generatorLanguage : null,
-        generatorProtocol: inputMode === 'generator' ? 'oj.generator/v1' : null,
-        hackSource,
-        hackLanguage,
-        inputFilename: submissionIo.inputFilename,
-        outputFilename: submissionIo.outputFilename,
-        hackConfigRevision: hackConfig.revision,
-        judgeConfigHash: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.judgeConfigHash,
-        testGraphRevision: problem.testGraphRevision,
-        baseSlot: 'EVOLVING',
-        baseGraphHash: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.graphHash,
-        baseFencingToken: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.fencingToken,
-      },
+    return await prisma.$transaction(async tx => {
+      const attempt = await tx.problemHackAttempt.create({
+        data: {
+          problemId: problem.id,
+          userId: input.user.userId,
+          contributionOrganizationId,
+          status: 'queuing',
+          inputMode,
+          inputData: inputMode === 'data' ? inputData : null,
+          generatorSource: inputMode === 'generator' ? generatorSource : null,
+          generatorLanguage: inputMode === 'generator' ? generatorLanguage : null,
+          generatorProtocol: inputMode === 'generator' ? 'oj.generator/v1' : null,
+          hackSource,
+          hackLanguage,
+          inputFilename: submissionIo.inputFilename,
+          outputFilename: submissionIo.outputFilename,
+          hackConfigRevision: hackConfig.revision,
+          judgeConfigHash: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.judgeConfigHash,
+          testGraphRevision: problem.testGraphRevision,
+          baseSlot: 'EVOLVING',
+          baseGraphHash: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.graphHash,
+          baseFencingToken: problem.TestSetSlots.find(item => item.slot === 'EVOLVING')!.fencingToken,
+        },
+      })
+      if (problem.libraryScope === 'personal') {
+        // The baseline and the candidate both run under this private reservation.
+        const where = { problemId: problem.id, slot: 'EVOLVING' as const }
+        const [batchCases, groupedCases] = await Promise.all([
+          tx.problemTestSetSlotCase.count({ where }), tx.problemTestSetSlotGroupCase.count({ where }),
+        ])
+        const executions = 4 + Math.max(1, batchCases + groupedCases)
+        const credits = usageCredits({ executions, cpuMs: executions * (problem.timeLimit || 1000), generatedBytes: HACK_INPUT_LIMIT })
+        await reserveEvaluationCreditsInTransaction(tx, { userId: input.user.userId, manager: false, freeOnly: true,
+          taskType: 'private_hack', taskId: String(attempt.id), credits, metadata: { problemId: problem.id } })
+      }
+      return serializeHackAttempt(attempt, true)
     })
-    return serializeHackAttempt(attempt, true)
   } catch (error: any) {
     if (error?.code === 'P2002') {
       fail(409, 'HACK_ALREADY_ACTIVE', '你在这道题已有一个正在处理的 Hack')
@@ -454,6 +477,14 @@ export async function retryProblemHackAttempt(
   ])
   if (!attempt || attempt.status !== 'system_error' || !config?.enabled) {
     fail(409, 'HACK_RETRY_NOT_ALLOWED', '只有系统错误的 Hack 可以重新执行')
+  }
+  if (problem.libraryScope === 'personal') {
+    // A retry receives its own attempt and reservation; the failed attempt stays terminal.
+    return createProblemHackAttempt({ user, problemId, body: {
+      inputMode: attempt.inputMode, inputData: attempt.inputData, generatorSource: attempt.generatorSource,
+      generatorLanguage: attempt.generatorLanguage, hackSource: attempt.hackSource, hackLanguage: attempt.hackLanguage,
+      inputFilename: attempt.inputFilename, outputFilename: attempt.outputFilename,
+    } })
   }
   const active = await prisma.problemHackAttempt.findFirst({
     where: {

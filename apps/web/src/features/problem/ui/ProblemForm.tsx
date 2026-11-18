@@ -1,6 +1,7 @@
 'use client'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
+import { libraryTargetForWorkspace, type LibraryScope } from '../model/problemLibraries'
 import { createClientUUID } from '@/lib/uuid'
 
 import { useAuth } from '@/features/auth'
@@ -99,6 +100,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const [deleteAttachmentConfirm, setDeleteAttachmentConfirm] = useState<{ isOpen: boolean; attachmentId: number | null }>({ isOpen: false, attachmentId: null })
   const [judgeVisited, setJudgeVisited] = useState(initialLocation.section !== 'content')
   const pathPrefix = currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal')
+  const [libraryScope, setLibraryScope] = useState<LibraryScope>(libraryTargetForWorkspace(pathPrefix).scope)
   const editorContext = `${sessionKey}:${pathPrefix}:${problemId || 'new'}`
   const canonicalEditorReady = mode !== 'edit' || pathname.endsWith('/manage')
 
@@ -126,7 +128,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     }
     const requestKey = `${context}:${draftRequestId}`
     const bootstrap = async () => {
-      const request = problemDraftBootstraps.get(requestKey) || createProblem({ platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [], draftRequestId })
+      const request = problemDraftBootstraps.get(requestKey) || createProblem({ targetLibrary: libraryTargetForWorkspace(pathPrefix), platform: 'carits', title: '未命名题目', status: 'draft', statements: [], solutions: [], draftRequestId })
       problemDraftBootstraps.set(requestKey, request)
       try {
         const result = await request
@@ -169,7 +171,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
 
   const [form, setForm] = useState<{
     title: string; platform: string; timeLimit: string; memoryLimit: string
-    visibility: string; status: 'draft' | 'published' | 'archived'
+    visibility: string; status: 'draft' | 'active' | 'published' | 'archived'
   }>({ title: '', platform: '', timeLimit: '1000', memoryLimit: '256', visibility: 'private', status: 'draft' })
   const [statements, setStatements] = useState<Statement[]>([])
   const [solutions, setSolutions] = useState<Statement[]>([])
@@ -278,6 +280,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityDraft(identity)
       setEditingIdentity(false)
       setIdentityEditable(p.permissions.canEditIdentity)
+      setLibraryScope(p.libraryScope)
       setCanPublish(p.permissions.canPublish)
       setCanArchive(p.permissions.canArchive)
       setStableReady(p.readiness.stable)
@@ -525,7 +528,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     return () => window.cancelAnimationFrame(frame)
   }, [loading, activeTab, location.focus])
 
-  const changePublication = async (status: 'published' | 'archived') => {
+  const changePublication = async (status: 'published' | 'active' | 'archived') => {
     if (!problemId || saving || !(status === 'archived' ? canArchive : canPublish) || !editorVersionRef.current) return
     const context = editorContext
     const version = editorVersionRef.current
@@ -540,7 +543,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityEditable(false)
       judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
       setEditorError('')
-      toast.success(status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : '题目已归档，历史提交保留')
+      toast.success(status === 'active' ? '个人题目已启用' : status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : '题目已归档，历史提交保留')
     } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
     finally { if (contextRef.current === context) setSaving(false) }
   }
@@ -565,7 +568,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
         </header>
         <div className={unifiedStyles.managementLayout}>
           <nav className={unifiedStyles.managementNavigation} aria-label="题目管理分区">
-            {([['content', '题目内容'], ['judge', '评测配置'], ['testdata', '测试数据'], ['contributions', '数据贡献'], ['tags', '标签与评价'], ['publish', '检查与发布']] as const).map(([section, label]) =>
+            {([['content', '题目内容'], ['judge', '评测配置'], ['testdata', '测试数据'], ['contributions', '数据贡献'], ['tags', '标签与评价'], ['publish', libraryScope === 'personal' ? '检查与启用' : '检查与发布']] as const).map(([section, label]) =>
               <Button key={section} variant="ghost" type="button" aria-current={activeTab === section ? 'page' : undefined} onClick={() => handleTabChange(section)}>{label}</Button>
             )}
           </nav>
@@ -574,12 +577,13 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <div className={unifiedStyles.u5} id="problem-manage-identity" tabIndex={-1}>
                 <ProblemPrimaryIdentity current={primaryIdentity} value={identityDraft} editing={editingIdentity}
                   editable={identityEditable} disabled={saving} stable={stableReady}
+                  statusLabel={libraryScope === 'personal' ? ({ active: '已启用', draft: '草稿', archived: '已归档' } as Record<string, string>)[form.status] : undefined}
                   published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
                 <div className={unifiedStyles.u7}>
                   <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
                   <p className={unifiedStyles.u8}>题目创建后，请在“标签与评价”中评定平台统一难度。</p>
                 </div>
-                <ProblemPublishingSettings role={role} showStatus={false} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
+                <ProblemPublishingSettings libraryScope={libraryScope} showStatus={false} status={form.status} bindings={ojBindings} bindingsError={bindingsError} fetching={fetchingFromOj}
                   onStatusChange={value => handleChange('status', value)} onBindingChange={updateOjBinding} onFetch={index => void handleFetchFromOj(index)} onRemove={removeOjBinding} onAdd={addOjBinding} />
               </div>
               <div className={unifiedStyles.u5} id="problem-manage-statement" tabIndex={-1}>
@@ -607,11 +611,11 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <ProblemTagPanel key={problemId} problemId={problemId || ''} currentUserId={user?.userId} active={activeTab === 'tags'} />
             </section>
             <section hidden={activeTab !== 'publish'} aria-label="内容发布">
-              <h3>内容发布</h3>
-              <p>当前状态：{form.status === 'published' ? '已发布' : form.status === 'archived' ? '已归档' : '草稿'}</p>
-              <p>发布使用已保存内容，不会同时保存评测配置或未保存的输入。</p>
+              <h3>{libraryScope === 'personal' ? '使用状态' : '内容发布'}</h3>
+              <p>当前状态：{form.status === 'active' ? '已启用' : form.status === 'published' ? '已发布' : form.status === 'archived' ? '已归档' : '草稿'}</p>
+              {libraryScope !== 'personal' && <p>发布使用已保存的题目内容。</p>}
               {(canPublish || canArchive) && <div className={unifiedStyles.u11}>
-                {canPublish && form.status !== 'published' && <Button disabled={saving} onClick={() => void changePublication('published')}>发布题目内容</Button>}
+                {canPublish && (libraryScope === 'personal' ? form.status === 'draft' : form.status !== 'published') && <Button disabled={saving} onClick={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}>{libraryScope === 'personal' ? '启用个人题目' : '发布题目内容'}</Button>}
                 {canArchive && form.status !== 'archived' && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>归档题目</Button>}
               </div>}
             </section>

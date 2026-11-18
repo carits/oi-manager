@@ -1,3 +1,4 @@
+import { loadFixtureIds } from '../fixtures/data'
 import { expect, test } from '@playwright/test'
 import { sessionCookie, loginAs } from '../fixtures/api'
 import { loadRuntimeSecrets } from '../fixtures/runtime'
@@ -9,11 +10,10 @@ test('two simulated judges claim one task once and complete it', async ({ page, 
   const submit = await request.post('/api/submit', {
     headers: sessionCookie(student),
     data: {
-      problemId: 'E2E-1000',
-      oj: 'carits',
+      problemInternalId: String(loadFixtureIds().problem),
       language: 'cpp',
       code: '#include <iostream>\nint main(){std::cout << 2;}',
-      submitMethod: 'robot',
+      submitMethod: 'local',
     },
   })
   expect(submit.status()).toBe(200)

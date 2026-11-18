@@ -21,6 +21,7 @@ export * from './oj-fetcher'
 export * from './oj-account'
 export * from './ops-maintenance'
 export * from './problem'
+export * from './problem-transfer'
 export * from './problem-testdata-pairs'
 export * from './problem-list'
 export * from './problem-selection'
@@ -40,3 +41,5 @@ export * from './problem-tags-admin'
 export * from './contextual-learning-tags'
 
 export * from './guardian'
+
+export * from './problem-transfer-batch'

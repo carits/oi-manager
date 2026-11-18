@@ -49,9 +49,12 @@ async function resolveProblem(user: AuthUser, platform: string, problemId: strin
 
 async function ensureProblemFitsList(problemId: number, listId: number) {
   const [problem, list] = await Promise.all([
-    prisma.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true, organizationId: true } }),
-    prisma.problemList.findUnique({ where: { id: listId }, select: { scope: true, organizationId: true } }),
+    prisma.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true, organizationId: true, personalOwnerUserId: true } }),
+    prisma.problemList.findUnique({ where: { id: listId }, select: { scope: true, organizationId: true, ownerId: true } }),
   ])
+  if (problem?.libraryScope === 'personal' && (list?.scope !== 'personal' || list.ownerId !== String(problem.personalOwnerUserId))) {
+    fail(403, '私题仅可加入自己的个人题单')
+  }
   if (!problem || !list || (problem.libraryScope === 'school'
     && (list.scope !== 'campus' || list.organizationId !== problem.organizationId))) fail(404, '题目不存在')
 }

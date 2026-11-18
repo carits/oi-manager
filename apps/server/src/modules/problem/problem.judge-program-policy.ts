@@ -18,3 +18,10 @@ export function allowsDirectValidatorActivation(user: Pick<JwtPayload, 'accountR
   if (kind === 'validator') return true
   return kind === 'standard' && process.env.ADMIN_DIRECT_STANDARD_ACTIVATION === 'true'
 }
+
+export function programActivationPolicy(user: JwtPayload, kind: string, problem: { libraryScope: string; personalOwnerUserId?: number | null }) {
+  if (problem.libraryScope === 'personal') {
+    return !user.organizationId && user.userId === problem.personalOwnerUserId ? 'personal_verified' : 'review_required'
+  }
+  return allowsDirectValidatorActivation(user, kind) ? 'admin_direct_validator' : 'review_required'
+}

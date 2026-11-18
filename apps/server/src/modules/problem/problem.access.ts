@@ -3,7 +3,7 @@ import type { NextFunction, Response } from 'express'
 import { prisma } from '../../prisma'
 import type { AuthRequest } from '../../middleware/auth'
 import { requestHasOrganizationCapability } from '../authorization/capabilities'
-import { canCopyProblemToSchool, canUseProblem, canViewProblem, canModifyProblem, type ProblemAccessAction } from './problem.authorization'
+import { canUseProblem, canViewProblem, canModifyProblem, type ProblemAccessAction } from './problem.authorization'
 import { findPrimaryUsableProblem } from './problem.identity'
 import { resolveProblemContributorAccess, ProblemContributorAccessError } from './problem-contributor-access'
 export * from './problem.authorization'
@@ -23,7 +23,7 @@ export async function canReadProblem(user: JwtPayload, problem: Parameters<typeo
 export async function findAccessibleProblem(user: JwtPayload, id: number, action: ProblemAccessAction = 'view') {
   const problem = await prisma.problem.findUnique({ where: { id } })
   if (!problem) return null
-  const allowed = action === 'copy' ? canCopyProblemToSchool(user, problem) : action === 'use' ? canUseProblem(user, problem) : action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)
+  const allowed = action === 'use' ? canUseProblem(user, problem) : action === 'view' ? canViewProblem(user, problem) : canModifyProblem(user, problem)
   if (!allowed && action === 'view') {
     try { await resolveProblemContributorAccess(user, String(id)); return problem }
     catch (error) { if (!(error instanceof ProblemContributorAccessError)) throw error }

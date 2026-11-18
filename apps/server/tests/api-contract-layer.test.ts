@@ -40,14 +40,17 @@ describe('shared API contract adapter', () => {
 
   it('guards local submission creation through the shared runtime contract', () => {
     expect(parseContractBody(SubmissionContracts.create, {
-      problemId: '1041', oj: 'carits', language: 'cpp17', code: 'int main(){}',
+      problemInternalId: '1041', language: 'cpp17', code: 'int main(){}',
       submitMethod: 'local', inputFilename: null, outputFilename: null,
     })).toEqual({
-      problemId: '1041', oj: 'carits', language: 'cpp17', code: 'int main(){}',
+      problemInternalId: '1041', language: 'cpp17', code: 'int main(){}',
       submitMethod: 'local', inputFilename: null, outputFilename: null,
     })
     expect(() => parseContractBody(SubmissionContracts.create, {
-      problemId: '1041', oj: 'carits', language: 'cpp17', code: '   ',
+      problemInternalId: '1041', language: 'cpp17', code: '   ',
+    })).toThrowError(ApiContractError)
+    expect(() => parseContractBody(SubmissionContracts.create, {
+      problemId: '1041', oj: 'carits', language: 'cpp17', code: 'int main(){}',
     })).toThrowError(ApiContractError)
 
     const { response, json } = responseStub()
@@ -510,7 +513,7 @@ describe('shared API contract adapter', () => {
       permissions: {
         canEditIdentity: true,
         canEdit: true, canPublish: true, canArchive: true,
-        canCopyToSchool: false, canSubmit: false, canView: true,
+        canStartTransfer: false, canSubmit: false, canView: true,
         canCollaborate: true, canContributePrograms: true, canContributeData: false,
       },
       hack: { enabled: false, acceptedCount: 0, canHack: false, mode: 'acm' },
