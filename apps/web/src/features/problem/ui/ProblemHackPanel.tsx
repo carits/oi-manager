@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { getLanguageLabel, judgeResultLabel } from '@/lib/judge-constants'
 import styles from './ProblemHackPanel.module.css'
-import { ProblemEvaluationQuota } from './ProblemEvaluationQuota'
 import { SubmissionIoFields, SubmissionCodeEditor, type SubmissionIoValue } from '@/features/submission'
 import type { ProblemContributionReadiness, ProblemContributionTask, ProblemHackAttempt, WorkspaceSummary } from '@oi-manager/contracts'
 import { listWorkspaces } from '@/features/workspace'
@@ -74,7 +73,6 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
   const requestSequence = useRef(0), submitLock = useRef(false)
   const invalidateRequestSequence = useCallback(() => { requestSequence.current++ }, [])
   const [submissionMessage, setSubmissionMessage] = useState('')
-  const [personalQuotaInsufficient, setPersonalQuotaInsufficient] = useState(false)
   const [unknownSubmission, setUnknownSubmission] = useState(false)
   const originalSubmission = useRef<{ kind: 'contribution' | 'hack'; id: string } | null>(null)
   const [hackIo, setHackIo] = useState<SubmissionIoValue>({ inputFilename: null, outputFilename: null })
@@ -150,7 +148,6 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
     } catch { toast.error('文件读取失败，当前输入仍保留') }
   }
   const handleSubmissionFailure = (error: ApiError, kind: 'contribution' | 'hack', id: string) => {
-    setPersonalQuotaInsufficient(error.code === 'EVALUATION_BUDGET_EXCEEDED')
     if (error.kind === 'http' && error.status >= 400 && error.status < 500) setSubmissionMessage(publicErrorMessage(error, '提交未通过，输入已保留'))
     else { originalSubmission.current = { kind, id }; setUnknownSubmission(true); setSubmissionMessage('提交结果尚未确认，输入已保留。请读取原任务，不要重复提交。') }
   }
@@ -214,7 +211,6 @@ export function ProblemHackPanel({ problemId, accountId, acceptedCount, language
     <div className={styles.hero}><div><h2 className={styles.title}>{hackEnabled ? `题目级 ${mode === 'oi' ? 'OI / IOI' : 'ACM'} 反例与数据贡献` : '贡献候选测试数据'}</h2><p className={styles.description}>提交的数据不会直接修改正式测试集。系统会依次检查输入是否合法、生成标准答案、排除重复数据，并完成分类和价值评估；数据生成器还会在隔离环境中检查结果是否稳定。</p></div>{hackEnabled && <span className={styles.count}>有效反例 {totalAccepted} 个</span>}</div>
 
     <div role="tablist" aria-label="提交类型"><Button role="tab" variant={intent === 'contribution' ? 'primary' : 'ghost'} aria-selected={intent === 'contribution'} onClick={() => setIntent('contribution')}>数据贡献</Button>{hackEnabled && <Button role="tab" variant={intent === 'hack' ? 'primary' : 'ghost'} aria-selected={intent === 'hack'} onClick={() => setIntent('hack')}>Hack 反例</Button>}</div>
-    <ProblemEvaluationQuota key={accountId} refreshKey={submissionMessage} personalInsufficient={personalQuotaInsufficient} />
     {submissionMessage && <p role="status">{submissionMessage}</p>}{unknownSubmission && <Button variant="outline" loading={submitting} onClick={recoverSubmission}>读取原提交结果</Button>}
     {!readiness && <section className={readinessLoadError ? styles.blocked : styles.readiness} aria-label="题目贡献状态" role={readinessLoadError ? 'alert' : undefined}>{readinessLoadError ? <XCircle size={24} aria-hidden="true" /> : <Circle size={24} aria-hidden="true" />}<div><h3>{readinessLoadError ? '题目贡献状态暂时不可用' : '正在确认题目贡献条件'}</h3><p>{readinessLoadError || '请稍候，在就绪状态返回前不会开放提交。'}</p>{readinessLoadError && <Button size="sm" variant="outline" loading={loading} onClick={() => void load()}>重新加载</Button>}</div></section>}
     {readiness && <section className={styles.readiness} aria-label="题目贡献状态"><div className={styles.readinessTitle}><strong>题目贡献状态</strong><span>{(intent === 'hack' ? readiness.canHack : readiness.canContribute) ? '可以提交' : '当前不能提交'}</span></div>{readiness.canManage && <details><summary>查看评测依赖</summary><div className={styles.readinessGrid}>{[

@@ -339,6 +339,8 @@ Checker 自检。成功输入、答案、参数、种子、程序版本、耗时
 另行对账异常中断留下的孤儿预占。
 Generator 从 JSON stdin 读取服务器选择的十进制 Seed/Profile/参数；C++ 由平台注入 helper，同一 Context 连续两次输出哈希不一致时拒绝。
 
+题目反例与数据贡献页展示提交反馈和任务进度。页面不读取额度余额和刷新时间，提交时按服务端处理结果反馈。
+
 贡献页面和写接口共用 `resolveContributionReadiness`：只有已激活的 STD、Validator 才能接收任务，
 Validator DSL 激活时物化为不可变程序版本。Classifier 对 ACM 不需要；OI 普通贡献缺少 Classifier
 时仍可完成 Validator、STD 与去重，但 Candidate 保持 `ADMITTED/awaiting_classifier`。Wrong Corpus
