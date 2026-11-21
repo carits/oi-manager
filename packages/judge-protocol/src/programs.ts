@@ -1,3 +1,7 @@
+import { createGeneratorToolkitTemplates } from './generator-templates'
+
+export { GENERATOR_BUNDLE_IDS } from './generator-templates'
+
 export const JUDGE_PROGRAM_KINDS = ['standard', 'validator', 'classifier', 'generator'] as const
 export type JudgeProgramKind = typeof JUDGE_PROGRAM_KINDS[number]
 export const LOCAL_JUDGE_LANGUAGES = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3'] as const
@@ -291,6 +295,7 @@ const BASE_JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
 
 // 两个 C++ 标准共用兼容的示例源码，但模板保留准确的语言和稳定身份。
 export const JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
+  ...createGeneratorToolkitTemplates(JUDGE_PROGRAM_CAPABILITIES.generator.quickProtocol),
   ...BASE_JUDGE_PROGRAM_TEMPLATES,
   ...BASE_JUDGE_PROGRAM_TEMPLATES.filter(template => template.language === 'cpp17').map(template => ({
     ...template,

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { SubmissionCodeEditor } from '@/features/submission'
 import { JudgeProgramProtocolConfigSchema } from '@oi-manager/contracts'
-import type { JudgeProgram as Program, JudgeProgramDraft as Draft, JudgeProgramVerification as Verification, JudgeProgramVersion } from '@oi-manager/contracts'
+import type { JudgeProgram as Program, JudgeProgramDraft as Draft, JudgeProgramTemplateSummary, JudgeProgramVerification as Verification, JudgeProgramVersion } from '@oi-manager/contracts'
 import { useToast } from '@/components/ui/Toast'
 import { JUDGE_PROGRAM_CAPABILITIES } from '@oi-manager/shared'
 import { ApiError } from '@/lib/apiClient'
@@ -62,6 +62,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const [busy, setBusy] = useState(false), [previewLoading, setPreviewLoading] = useState(false)
   const [draftsReady, setDraftsReady] = useState(false)
   const [loadedTemplate, setLoadedTemplate] = useState<ProgramTemplate | null>(null), [previewTemplate, setPreviewTemplate] = useState<ProgramTemplate | null>(null)
+  const [previewChoices, setPreviewChoices] = useState<JudgeProgramTemplateSummary[]>([])
   const [verificationReadError, setVerificationReadError] = useState('')
   const [verificationReload, setVerificationReload] = useState(0)
   const verificationId = verification?.id
@@ -134,18 +135,21 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
     readSequence.current++
   }, [])
 
-  const previewExample = async () => {
+  const previewExample = async (exampleId?: string) => {
     const generation = ++templateSequence.current, opening = readSequence.current
     const stillCurrent = () => generation === templateSequence.current && opening === readSequence.current
     setPreviewLoading(true)
     try {
-      const catalog = await listJudgeProgramTemplates()
+      const templates = exampleId ? previewChoices : (await listJudgeProgramTemplates()).templates
+        .filter(template => template.kind === kind && template.language === language)
       if (!stillCurrent()) return
-      const templates = catalog.templates.filter(template => template.kind === kind && template.language === language)
-      const example = templates.find(item => item.id === templateId) ?? templates.find(item => item.recommended) ?? templates[0]
+      const example = templates.find(item => item.id === (exampleId ?? templateId)) ?? templates.find(item => item.recommended) ?? templates[0]
       if (!example) { toast.error('当前语言暂无示例'); return }
       const result = await getJudgeProgramTemplate(example.id)
-      if (stillCurrent()) setPreviewTemplate(result)
+      if (stillCurrent()) {
+        setPreviewChoices(templates)
+        setPreviewTemplate(result)
+      }
     } catch {
       if (stillCurrent()) toast.error('示例加载失败')
     } finally {
@@ -458,10 +462,18 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       </div>
       {previewTemplate && <section className={styles.templatePreview} aria-label="程序示例">
         <div className={styles.fixtureHeader}>
-          <strong>{judgeProgramCopy(previewTemplate.title)}</strong>
-          <Button variant="outline" onClick={() => applyExample(previewTemplate)}>载入示例</Button>
+          {kind === 'generator' && previewChoices.length > 1
+            ? <Select aria-label="选择生成程序示例" value={previewTemplate.id} disabled={previewLoading}
+                onChange={event => void previewExample(event.target.value)}>
+                {previewChoices.map(item => <option key={item.id} value={item.id}>{judgeProgramCopy(item.title)}</option>)}
+              </Select>
+            : <strong>{judgeProgramCopy(previewTemplate.title)}</strong>}
+          <Button variant="outline" disabled={previewLoading} onClick={() => applyExample(previewTemplate)}>载入示例</Button>
         </div>
-        <pre>{previewTemplate.source}</pre>
+        {kind === 'generator' ? <>
+          <p>{judgeProgramCopy(previewTemplate.description)}</p>
+          <details><summary>查看源码</summary><pre>{previewTemplate.source}</pre></details>
+        </> : <pre>{previewTemplate.source}</pre>}
         <details>
           <summary>运行规则与验证样例</summary>
           <ul>{previewTemplate.protocolHelp.map(item => <li key={item}>{judgeProgramCopy(item)}</li>)}</ul>

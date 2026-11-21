@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
+import { GENERATOR_BUNDLE_IDS } from '@oi-manager/shared'
 import { FileText } from 'lucide-react'
 import type { LibraryScope } from '../model/problemLibraries'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
@@ -310,17 +311,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const officialGroups = useMemo(() => graph?.subtasks.flatMap(subtask => subtask.groups.filter(group => group.kind === 'official').map(group => ({ value: `${subtask.id}:${group.key}`, label: `子任务 ${subtask.id} · ${group.name}` }))) || [], [graph])
 
   const downloadGeneratorProgram = async () => {
-    if (templateBusy) return
-    const summaries = catalog?.templates.filter(item => item.kind === 'generator') || []
-    const selected = ['cpp17', 'cpp14', 'python3'].map(language => summaries.find(item => item.language === language && item.recommended) || summaries.find(item => item.language === language)).filter(Boolean)
-    if (!selected.length) return toast.error('暂无数据生成程序模板，请先打开“评测程序”查看可用模板')
+    if (templateBusy || !catalog) return
     setTemplateBusy(true)
     try {
-      const templates = (await Promise.all(selected.map(item => getJudgeProgramTemplate(item!.id)))).filter(Boolean)
-      if (!templates.length) throw new Error('empty template')
+      const templates = await Promise.all(GENERATOR_BUNDLE_IDS.map(id => getJudgeProgramTemplate(id)))
       downloadProgramTemplatesBundle(templates)
-      toast.success('已下载 C++ / Python 数据生成程序模板及参数说明；修改后请在“评测程序”中创建并启用生成程序')
-    } catch { toast.error('数据生成程序模板下载失败，请先打开“评测程序”重新读取模板') }
+    } catch { toast.error('模板下载失败，请重试') }
     finally { setTemplateBusy(false) }
   }
 
@@ -782,7 +778,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
     {workspaceActive && tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据">
       <div className={styles.sectionHeader}><h3>生成测试数据</h3>
-        {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button>}
+        {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} disabled={!catalog} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button>}
       </div>
       <div className={styles.generationOptions}>
         <label>生成方式

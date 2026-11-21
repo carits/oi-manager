@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-11-21 — 数据生成程序模板
+
+C++17 和 Python 3 模板新增数组、字符串、树、图、网格和区间的造数封装。下载包提供源码、C++ 协议头、参数说明及可本地运行的预设。
+
 ## 2026-11-21 — 生成测试数据
 
 生成方式和任务使用的程序版本放在「生成测试数据」表单内，与输入设置一起操作。
