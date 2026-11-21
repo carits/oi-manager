@@ -1,6 +1,6 @@
 .section { display: grid; gap: var(--space-4); min-width: 0; margin: 0; padding: 0; border: 0; }
-.programFields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1.3fr); gap: var(--space-3); }
-.programFields[data-standard='true'] { grid-template-columns: repeat(2, minmax(0, 220px)); }
+.programFields { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 320px); gap: var(--space-3); }
+.programFields[data-standard='true'] { grid-template-columns: minmax(0, 220px); }
 .programFields label { display: grid; align-content: start; gap: var(--space-1); font-weight: 600; }
 .editorSection, .sectionBody { display: grid; gap: var(--space-3); min-width: 0; }
 .sectionBody { margin-top: var(--space-3); }
@@ -39,21 +39,9 @@
 }
 
 .editorPanel { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4) 0; border-block: 1px solid var(--border); }
-.standardFiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.standardFiles label { display: grid; gap: var(--space-1); min-width: 0; }
-.standardFiles small { color: var(--text-secondary); overflow-wrap: anywhere; }
 .confirmChange { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }
-@media (max-width: 650px) { .standardFiles { grid-template-columns: minmax(0, 1fr); } }
 
-.standardFiles label > span { font-weight: 600; }
-.standardFiles input[type='file'] { max-width: 100%; padding: var(--space-1); }
-.standardFiles input::file-selector-button {
-  margin-inline-end: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  color: var(--text-primary);
-  background: var(--bg-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  cursor: pointer;
-}
+.standardPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.standardPair label { display: grid; gap: var(--space-1); min-width: 0; }
+.standardPair textarea { font-family: var(--font-mono); }
+@media (max-width: 650px) { .standardPair { grid-template-columns: minmax(0, 1fr); } }

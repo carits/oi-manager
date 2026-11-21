@@ -4,11 +4,11 @@ import crypto from 'crypto'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
-import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol } from '@oi-manager/shared'
+import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol, LocalJudgeLanguage } from '@oi-manager/shared'
 import {
   defaultProtocolFor, getJudgeProgramTemplate, isJudgeProgramCombinationAllowed,
   CLASSIFIER_OUTPUT_V1_SCHEMA, GENERATOR_CONTEXT_V1_SCHEMA,
-  JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_KINDS, JUDGE_PROGRAM_TEMPLATES,
+  JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_KINDS, JUDGE_PROGRAM_TEMPLATES, LOCAL_JUDGE_LANGUAGES,
   OJ_GENERATOR_CPP_HEADER, parseClassifierOutput,
 } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
@@ -16,7 +16,7 @@ import { logger } from '../../lib/logger'
 import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
 import { canModifyProblem } from './problem.access'
 import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
-import { parseJudgeConfig, resolveJudgeMode, validateHackCppSource } from './problem.hack.service'
+import { parseJudgeConfig, resolveJudgeMode, validateHackNativeSource } from './problem.hack.service'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
@@ -70,15 +70,15 @@ function verifyTemplate(input: { templateId?: string; kind: JudgeProgramKind; la
   return template
 }
 
-export async function compileJudgeProgram(source: string, language: string, label = '评测程序', _options?: { protocol?: string }) {
+export async function compileJudgeProgram(source: string, language: string, label = '评测程序', options?: { protocol?: string; withTestlib?: boolean }) {
   if (!source.trim()) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_EMPTY', `${label}源码不能为空`)
   if (Buffer.byteLength(source, 'utf8') > 256 * 1024) throw new JudgeProgramError(413, 'PROGRAM_SOURCE_TOO_LARGE', `${label}源码不能超过 256 KiB`)
   if (source.includes('\0')) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_INVALID', '源码不能包含 NUL 字符')
-  if (language === 'cpp14' || language === 'cpp17') {
-    const compileSource = _options?.protocol === 'oj.generator/v1'
+  if (language !== 'python3' && LOCAL_JUDGE_LANGUAGES.includes(language as LocalJudgeLanguage)) {
+    const compileSource = options?.protocol === 'oj.generator/v1'
       ? source.replace(/^\s*#include\s+["<]oj_generator\.hpp[">]\s*$/m, OJ_GENERATOR_CPP_HEADER)
       : source
-    try { await validateHackCppSource(compileSource, label) }
+    try { await validateHackNativeSource(compileSource, label, language as Exclude<LocalJudgeLanguage, 'python3'>, options?.withTestlib ?? true) }
     catch (error) { throw new JudgeProgramError(422, 'PROGRAM_COMPILE_ERROR', error instanceof Error ? error.message : `${label}编译失败`) }
     return
   }
@@ -159,7 +159,7 @@ type Fixture = { name?: string; stdin?: string; expectedExitCode?: number; expec
 type CreateProgramInput = { requestId?: string; user: JwtPayload; problemId: string; kind: string; name?: string; language?: string; protocol?: string; templateId?: string; templateVersion?: number; source: string; protocolConfig?: unknown; fixtures?: Fixture[]; origin?: string; aiRequestId?: string }
 const runtimeMetadata = (kind: JudgeProgramKind, language: JudgeProgramLanguage) => language === 'python3'
   ? { runtime: 'python3', standardLibraryOnly: true }
-  : { runtime: language === 'cpp14' ? 'cpp14' : 'cpp17', usesTestlib: kind === 'validator' }
+  : { runtime: language, usesTestlib: kind === 'validator' }
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
@@ -811,10 +811,10 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       home,
       taskType: 'judge_program_verification' as const,
       jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
-      mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
+      mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as LocalJudgeLanguage, protocol: job.Version.protocol,
       source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
-      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as 'cpp14' | 'cpp17', source: standard.source } : undefined },
+      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source } : undefined },
     }
     }
     return null

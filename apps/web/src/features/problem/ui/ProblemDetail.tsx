@@ -1,5 +1,6 @@
 'use client'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { LOCAL_JUDGE_LANGUAGES } from '@oi-manager/shared'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
@@ -549,7 +550,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   })
   const currentSolution = getSelectedSolution()
   const hackLanguages = (() => {
-    const localLanguages = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3']
+    const localLanguages: string[] = [...LOCAL_JUDGE_LANGUAGES]
     const locallySupported = new Set(localLanguages)
     if (!problem.allowedLanguages) return localLanguages
     try {

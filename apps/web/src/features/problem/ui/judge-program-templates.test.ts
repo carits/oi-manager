@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { getJudgeProgramTemplate, JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_TEMPLATES, parseGeneratorContext } from '@oi-manager/shared'
+import { getJudgeProgramTemplate, JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_TEMPLATES, LOCAL_JUDGE_LANGUAGES, isJudgeProgramCombinationAllowed, parseGeneratorContext } from '@oi-manager/shared'
 
 describe('judge program editor contract', () => {
-  it('always provides a complete teaching bundle for every capability', () => {
+  it('accepts every local submission language for the standard protocol', () => {
+    expect(Object.keys(JUDGE_PROGRAM_CAPABILITIES.standard.languages)).toEqual([...LOCAL_JUDGE_LANGUAGES])
+    for (const language of LOCAL_JUDGE_LANGUAGES) {
+      expect(isJudgeProgramCombinationAllowed('standard', language, 'oj.standard/v1')).toBe(true)
+    }
+    expect(isJudgeProgramCombinationAllowed('standard', 'validator-dsl', 'oj.standard/v1')).toBe(false)
+  })
+
+  it('provides a complete teaching bundle for roles with examples in the editor', () => {
     for (const [kind, capability] of Object.entries(JUDGE_PROGRAM_CAPABILITIES)) {
+      if (kind === 'standard') continue
       for (const language of Object.keys(capability.languages)) {
         const template = getJudgeProgramTemplate(language === 'validator-dsl' ? 'validator-dsl-v1' : `${kind}-${language}-v1`)
         expect(template?.source.trim(), `${kind}/${language}`).toBeTruthy()

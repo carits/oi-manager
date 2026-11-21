@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import type { Prisma } from '@prisma/client'
+import { LOCAL_JUDGE_LANGUAGES, type LocalJudgeLanguage } from '@oi-manager/shared'
 import type { JudgeHomeTaskReference } from '@carits/oi-manager-judge-protocol'
 import { executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import fs from 'fs'
@@ -18,7 +19,7 @@ import { maybeAutoSelectCandidate } from './problem.candidate-selector.service'
 
 export const HACK_SOURCE_LIMIT = 256 * 1024
 export const HACK_INPUT_LIMIT = 16 * 1024 * 1024
-const HACK_TARGET_LANGUAGES = new Set(['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3'])
+const HACK_TARGET_LANGUAGES = new Set<string>(LOCAL_JUDGE_LANGUAGES)
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -144,10 +145,21 @@ function checkerHeader(): string {
   return fs.readFileSync(target, 'utf8')
 }
 
-export async function validateHackCppSource(source: string, label: string): Promise<void> {
+const NATIVE_COMPILER: Record<Exclude<LocalJudgeLanguage, 'python3'>, readonly [compiler: string, sourceFile: string, standard: string]> = {
+  c: ['gcc', 'main.c', ''],
+  c11: ['gcc', 'main.c', '-std=c11'],
+  cpp: ['g++', 'main.cpp', '-std=c++17'],
+  cpp11: ['g++', 'main.cpp', '-std=c++11'],
+  cpp14: ['g++', 'main.cpp', '-std=c++14'],
+  cpp17: ['g++', 'main.cpp', '-std=c++17'],
+  cpp20: ['g++', 'main.cpp', '-std=c++20'],
+}
+
+export async function validateHackNativeSource(source: string, label: string, language: Exclude<LocalJudgeLanguage, 'python3'>, withTestlib: boolean): Promise<void> {
   if (!source.trim()) throw new Error(`${label}源码不能为空`)
   if (Buffer.byteLength(source, 'utf8') > HACK_SOURCE_LIMIT) throw new Error(`${label}源码不能超过 256 KiB`)
 
+  const [compiler, sourceFile, standard] = NATIVE_COMPILER[language]
   const sandboxHost = process.env.SANDBOX_HOST || 'http://127.0.0.1:5050'
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 70_000)
@@ -158,11 +170,11 @@ export async function validateHackCppSource(source: string, label: string): Prom
       signal: controller.signal,
       body: JSON.stringify({
         cmd: [{
-          args: ['sh', '-c', 'g++ main.cpp -o main -O2 -std=c++14 -Wall 2>stderr'],
+          args: ['sh', '-c', [compiler, sourceFile, '-o main -O2', standard, '-Wall 2>stderr'].filter(Boolean).join(' ')],
           env: ['PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
           copyIn: {
-            'main.cpp': { content: source },
-            'testlib.h': { content: checkerHeader() },
+            [sourceFile]: { content: source },
+            ...(withTestlib ? { 'testlib.h': { content: checkerHeader() } } : {}),
           },
           copyOut: ['stderr?'],
           cpuLimit: 60_000_000_000,

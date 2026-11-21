@@ -1,6 +1,8 @@
 export const JUDGE_PROGRAM_KINDS = ['standard', 'validator', 'classifier', 'generator'] as const
 export type JudgeProgramKind = typeof JUDGE_PROGRAM_KINDS[number]
-export type JudgeProgramLanguage = 'cpp14' | 'cpp17' | 'python3' | 'validator-dsl'
+export const LOCAL_JUDGE_LANGUAGES = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3'] as const
+export type LocalJudgeLanguage = typeof LOCAL_JUDGE_LANGUAGES[number]
+export type JudgeProgramLanguage = LocalJudgeLanguage | 'validator-dsl'
 export type JudgeProgramProtocol = 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1' | 'legacy-args-v1'
 
 export const GENERATOR_CONTEXT_V1_SCHEMA = {
@@ -28,7 +30,7 @@ export type JudgeProgramCapability = {
 
 export const JUDGE_PROGRAM_CAPABILITIES: Record<JudgeProgramKind, JudgeProgramCapability> = {
   standard: {
-    languages: { cpp14: ['oj.standard/v1'], cpp17: ['oj.standard/v1'] }, defaultLanguage: 'cpp14',
+    languages: Object.fromEntries(LOCAL_JUDGE_LANGUAGES.map(language => [language, ['oj.standard/v1'] as const])), defaultLanguage: 'cpp17',
     title: '标准程序 Standard Solution', description: '对合法测试输入运行，生成正式标准答案。',
     quickProtocol: ['stdin：完整测试输入', 'stdout：正式标准答案', 'exit 0：运行成功'],
   },
@@ -305,13 +307,13 @@ export function getJudgeProgramTemplate(id: string) {
 
 export function defaultProtocolFor(kind: JudgeProgramKind, language: JudgeProgramLanguage): JudgeProgramProtocol | null {
   const protocols = JUDGE_PROGRAM_CAPABILITIES[kind].languages[language]
-  return protocols?.find(protocol => protocol !== 'legacy-args-v1') || null
+  return Array.isArray(protocols) ? protocols.find(protocol => protocol !== 'legacy-args-v1') ?? null : null
 }
 
 export function isJudgeProgramCombinationAllowed(kind: string, language: string, protocol: string, allowLegacy = true): boolean {
   if (!JUDGE_PROGRAM_KINDS.includes(kind as JudgeProgramKind)) return false
   const protocols = JUDGE_PROGRAM_CAPABILITIES[kind as JudgeProgramKind].languages[language as JudgeProgramLanguage]
-  return Boolean(protocols?.includes(protocol as JudgeProgramProtocol) && (allowLegacy || protocol !== 'legacy-args-v1'))
+  return Boolean(Array.isArray(protocols) && protocols.includes(protocol as JudgeProgramProtocol) && (allowLegacy || protocol !== 'legacy-args-v1'))
 }
 
 export class ClassifierProtocolError extends Error {

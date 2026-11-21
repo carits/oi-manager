@@ -17,9 +17,6 @@ import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judge
 import { judgeProgramCopy, judgeProgramKindLabel, judgeProgramLanguageLabel, judgeProgramVerificationStatusLabel } from '../model/judge-program-display'
 import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
 
-type StandardFile = { name: string; text: string }
-type StandardFiles = Partial<Record<'input' | 'output', StandardFile>>
-
 type CreatedProgramVersion = { program: Program; version: JudgeProgramVersion }
 type PendingProgramAction =
   | { action: 'draft'; kind: Kind; revision: number; fingerprint: string; dataFingerprint: string }
@@ -44,20 +41,18 @@ function downloadFile(filename: string, content: string) {
 }
 
 function downloadSource(name: string, language: string, source: string) {
-  const extension = language === 'python3' ? 'py' : language === 'validator-dsl' ? 'json' : 'cpp'
+  const extension = language === 'python3' ? 'py' : language === 'validator-dsl' ? 'json' : ['c', 'c11'].includes(language) ? 'c' : 'cpp'
   downloadFile(`${name || 'program'}.${extension}`, source)
 }
 
 const cloneConfig = (value?: ProtocolConfig) => value ? JSON.parse(JSON.stringify(value)) as ProtocolConfig : DEFAULT_CONFIG
 const cloneFixtures = (value: Fixture[]) => JSON.parse(JSON.stringify(value)) as Fixture[]
 
-export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtasks, onChanged, canActivate = false, canSubmitReview = false }: { open: boolean; onClose: () => void; problemId: string; judgeMode: 'acm' | 'oi'; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
+export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChanged, canActivate = false, canSubmitReview = false }: { kind: Kind; onClose: () => void; problemId: string; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
   const toast = useToast()
-  const [kind, setKind] = useState<Kind>('standard')
   const [name, setName] = useState(''), [language, setLanguage] = useState('cpp17'), [protocol, setProtocol] = useState('oj.standard/v1'), [templateId, setTemplateId] = useState(''), [source, setSource] = useState('')
-  const [savedFixtures, setFixtures] = useState<Fixture[]>([])
+  const [fixtures, setFixtures] = useState<Fixture[]>([])
   const [protocolConfig, setProtocolConfig] = useState<ProtocolConfig>(DEFAULT_CONFIG)
-  const [standardFiles, setStandardFiles] = useState<StandardFiles>({})
   const [confirmChange, setConfirmChange] = useState<{ message: string; apply: () => void } | null>(null)
   const [readingFiles, setReadingFiles] = useState(0)
   const [draft, setDraft] = useState<Draft | null>(null), [program, setProgram] = useState<Program | null>(null), [versionId, setVersionId] = useState(''), [verification, setVerification] = useState<Verification | null>(null)
@@ -76,17 +71,6 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
   const capability = JUDGE_PROGRAM_CAPABILITIES[kind]
   const languageOptions = Object.keys(capability.languages)
   const method = language === 'validator-dsl' ? 'dsl' : 'code'
-  const baseFixture = savedFixtures[0]
-  const inputText = standardFiles.input?.text ?? baseFixture?.stdin
-  const outputText = standardFiles.output?.text ?? baseFixture?.expectedStdout
-  const hasNewFile = Boolean(standardFiles.input || standardFiles.output)
-  const incompletePair = hasNewFile && (inputText === undefined || outputText === undefined)
-  const fixtures = kind === 'standard' && hasNewFile && inputText !== undefined && outputText !== undefined ? [{
-    name: [standardFiles.input?.name, standardFiles.output?.name].filter(Boolean).join(' / ').slice(0, 80),
-    stdin: inputText,
-    expectedStdout: outputText,
-  }, ...savedFixtures.slice(1)] : savedFixtures
-  const filesReady = kind !== 'standard' || fixtures.every(fixture => fixture.expectedStdout !== undefined)
   const selectedTemplate = loadedTemplate?.id === templateId ? loadedTemplate : null
   const selectedTemplateVersion = draft?.templateId === templateId ? draft.templateVersion : selectedTemplate?.version
   const initializationKey = useRef(''), readSequence = useRef(0), draftLock = useRef(false)
@@ -95,10 +79,10 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
   const fingerprint = JSON.stringify([kind, name, language, protocol, templateId, source, fixtures, protocolConfig])
   const currentFingerprint = useRef(fingerprint)
   currentFingerprint.current = fingerprint
-  const dirty = incompletePair || (Boolean(baseline.current) && fingerprint !== baseline.current)
-  useUnsavedChanges(`problem-program:${problemId}`, open && (dirty || busy || Boolean(pendingAction)), fingerprint)
+  const dirty = Boolean(baseline.current) && fingerprint !== baseline.current
+  useUnsavedChanges(`problem-program:${problemId}`, dirty || busy || Boolean(pendingAction), fingerprint)
 
-  const selectKind = useCallback((next: Kind) => {
+  const loadDraft = useCallback((next: Kind) => {
     const nextCapability = JUDGE_PROGRAM_CAPABILITIES[next]
     const existing = draftsByKind.current.get(next)
     const defaultLanguage = nextCapability.defaultLanguage
@@ -111,32 +95,36 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
     const nextConfig = existing?.protocolConfig ?? DEFAULT_CONFIG
     baseline.current = JSON.stringify([next, nextName, nextLanguage, nextProtocol, nextTemplateId, nextSource, nextFixtures, nextConfig])
     templateSequence.current++
-    setKind(next); setDraft(existing ?? null); setName(nextName); setLanguage(nextLanguage); setProtocol(nextProtocol)
+    setDraft(existing ?? null); setName(nextName); setLanguage(nextLanguage); setProtocol(nextProtocol)
     setTemplateId(nextTemplateId); setSource(nextSource); setFixtures(nextFixtures); setProtocolConfig(nextConfig)
     setLoadedTemplate(null); setPreviewTemplate(null); setPreviewLoading(false)
-    setStandardFiles({}); setConfirmChange(null)
+    setConfirmChange(null)
     setProgram(null); setVersionId(''); setVerification(null); setVerificationReadError(''); setActionMessage('')
   }, [])
 
   useEffect(() => {
-    if (!open) { initializationKey.current = ''; readSequence.current++; return }
     if (pendingAction || initializationKey.current === problemId) return
     initializationKey.current = problemId
     const generation = ++readSequence.current
     setBusy(true)
     setDraftsReady(false)
     draftsByKind.current.clear()
-    selectKind('standard')
+    loadDraft(kind)
     void listJudgeProgramDrafts(problemId).then(drafts => {
       if (generation !== readSequence.current) return
       draftsByKind.current = new Map(drafts.map(item => [item.kind, item]))
-      selectKind('standard')
+      loadDraft(kind)
       setDraftsReady(true)
     }).catch(() => {
       if (generation !== readSequence.current) return
       setActionMessage('草稿读取失败，请重新打开后编辑。')
     }).finally(() => { if (generation === readSequence.current) setBusy(false) })
-  }, [open, problemId, pendingAction, selectKind])
+  }, [problemId, kind, pendingAction, loadDraft])
+
+  useEffect(() => () => {
+    initializationKey.current = ''
+    readSequence.current++
+  }, [])
 
   const previewExample = async () => {
     const generation = ++templateSequence.current, opening = readSequence.current
@@ -213,7 +201,7 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
     finally { draftLock.current = false; setBusy(false) }
   }
   useEffect(() => {
-    if (!open || !program || !versionId || !verificationId || !['queued', 'running'].includes(verificationStatus || '')) return
+    if (!program || !versionId || !verificationId || !['queued', 'running'].includes(verificationStatus || '')) return
     let stopped = false, failures = 0, polls = 0, timer: ReturnType<typeof setTimeout> | undefined
     const refresh = async () => {
       try {
@@ -232,7 +220,7 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
     }
     void refresh()
     return () => { stopped = true; clearTimeout(timer) }
-  }, [open, program, versionId, verificationId, verificationStatus, problemId, onChanged, verificationReload])
+  }, [program, versionId, verificationId, verificationStatus, problemId, onChanged, verificationReload])
 
   const switchLanguage = (next: string) => {
     const nextProtocol = capability.languages[next as keyof typeof capability.languages]?.[0]
@@ -269,7 +257,8 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
     if (file.size > 256 * 1024) return toast.error('源码最大 256 KiB')
     const extension = file.name.split('.').pop()?.toLowerCase()
     const detected = extension === 'py' ? 'python3' : extension === 'json' ? 'validator-dsl'
-      : ['cpp', 'cc', 'cxx'].includes(extension || '') ? (language.startsWith('cpp') ? language : languageOptions.find(value => value.startsWith('cpp'))) : undefined
+      : extension === 'c' ? (language === 'c11' ? 'c11' : 'c')
+      : ['cpp', 'cc', 'cxx'].includes(extension || '') ? (language.startsWith('cpp') ? language : 'cpp17') : undefined
     if ((detected && !languageOptions.includes(detected)) || (!detected && extension !== 'txt')) return toast.error('此类评测程序不支持该文件格式')
     confirmReplacement(Boolean(source.trim()), '用上传文件替换当前源码？', async () => {
       setReadingFiles(count => count + 1)
@@ -285,24 +274,8 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
     })
   }
 
-  const uploadStandardFile = async (side: 'input' | 'output', file?: File) => {
-    if (!file) return false
-    if (file.size > 1024 * 1024) { toast.error('输入输出文件每个最大 1 MiB'); return false }
-    setReadingFiles(count => count + 1)
-    try {
-      const text = await file.text()
-      setStandardFiles(current => ({ ...current, [side]: { name: file.name, text } }))
-      return true
-    } catch {
-      toast.error('文件读取失败')
-      return false
-    } finally {
-      setReadingFiles(count => count - 1)
-    }
-  }
-
   const updateFixture = (index: number, changes: Partial<Fixture>) => setFixtures(current => current.map((item, position) => position === index ? { ...item, ...changes } : item))
-  const addFixture = () => setFixtures(current => [...current, { name: `验证样例 ${current.length + 1}`, stdin: '', ...(kind === 'validator' ? { expectedExitCode: 0 } : kind === 'classifier' ? { expectedSubtasks: [] } : {}) }])
+  const addFixture = () => setFixtures(current => [...current, { name: `验证样例 ${current.length + 1}`, stdin: '', ...(kind === 'standard' ? { expectedStdout: '' } : kind === 'validator' ? { expectedExitCode: 0 } : kind === 'classifier' ? { expectedSubtasks: [] } : {}) }])
   const addParameter = () => {
     let index = Object.keys(protocolConfig.parameterSchema).length + 1, key = `param${index}`
     while (protocolConfig.parameterSchema[key]) key = `param${++index}`
@@ -411,11 +384,11 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
   const currentVersion = Boolean(versionId) && fingerprint === versionFingerprint.current
   const footer = <div className={styles.footer}>
     <Button variant="secondary" disabled={locked || Boolean(confirmChange)} onClick={() => confirmReplacement(dirty, '放弃未保存的修改？', onClose)}>取消编辑</Button>
-    {method === 'code' && <Button variant="outline" disabled={editorDisabled || incompletePair || !source.trim()} onClick={saveDraft}>保存草稿</Button>}
+    {method === 'code' && <Button variant="outline" disabled={editorDisabled || !source.trim()} onClick={saveDraft}>保存草稿</Button>}
     {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>读取原操作结果</Button>
-      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || incompletePair || !filesReady || !languageOptions.includes(language) || !source.trim() || !fixtures.length} onClick={createVersion}>保存并编译</Button>
+      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim() || (kind !== 'standard' && !fixtures.length)} onClick={createVersion}>保存并编译</Button>
         : verification?.status === 'completed' && verification.mode === 'compile'
-          ? <Button variant="primary" loading={busy} disabled={editorDisabled || unknownFixtureSubtasks.length > 0} onClick={() => runCheck('preflight')}>运行规则检查</Button>
+          ? <Button variant="primary" loading={busy} disabled={editorDisabled || unknownFixtureSubtasks.length > 0 || (kind === 'standard' && !fixtures.length)} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
             ? canActivate ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={activate}>确认并启用</Button> : canSubmitReview ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={submitReview}>提交审核</Button> : null
             : verification?.status === 'failed'
@@ -423,16 +396,9 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
               : !verification ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck('compile')}>编译已保存版本</Button> : null}
   </div>
 
-  if (!open) return null
-
-  return <section className={styles.editorPanel} aria-label="评测程序编辑">
+  return <section className={styles.editorPanel} aria-label={judgeProgramKindLabel(kind) + "编辑"}>
     <fieldset className={styles.section} disabled={editorDisabled}>
       <div className={styles.programFields} data-standard={kind === 'standard'}>
-        <label>程序类型<Select aria-label="程序类型" value={kind} onChange={event => {
-          const next = event.target.value as Kind
-          confirmReplacement(dirty, '放弃当前修改并切换程序类型？', () => selectKind(next))
-        }}>{Object.keys(JUDGE_PROGRAM_CAPABILITIES).filter(value => judgeMode === 'oi' || value !== 'classifier').map(value =>
-          <option value={value} key={value}>{judgeProgramKindLabel(value)}</option>)}</Select></label>
         <label>语言<Select aria-label="语言" value={language} onChange={event => switchLanguage(event.target.value)}>
           {!languageOptions.includes(language) && <option value={language}>当前语言不可用</option>}
           {languageOptions.map(value => <option value={value} key={value}>{judgeProgramLanguageLabel(value)}</option>)}
@@ -448,7 +414,7 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
               else void previewExample()
             }}>{previewTemplate ? '收起示例' : '查看示例'}</Button>}
             <Button variant="ghost" icon={<Upload size={16} />} onClick={() => uploadInput.current?.click()}>上传文件</Button>
-            <input ref={uploadInput} hidden type="file" aria-label="上传程序文件" accept=".json,.py,.cpp,.cc,.cxx,.txt" onChange={event => {
+            <input ref={uploadInput} hidden type="file" aria-label="上传程序文件" accept={kind === 'standard' ? ".c,.cpp,.cc,.cxx,.py,.txt" : ".json,.py,.cpp,.cc,.cxx,.txt"} onChange={event => {
               void upload(event.target.files?.[0])
               event.target.value = ''
             }} />
@@ -457,7 +423,7 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
         </div>
         {method === 'dsl'
           ? <Textarea aria-label="输入规则" className={styles.ruleEditor} spellCheck={false} value={source} onChange={event => setSource(event.target.value)} />
-          : open && <SubmissionCodeEditor ariaLabel="程序源码" value={source} onChange={setSource} language={language} readOnly={editorDisabled} minHeight={360} />}
+          : <SubmissionCodeEditor ariaLabel="程序源码" value={source} onChange={setSource} language={language} readOnly={editorDisabled} minHeight={360} />}
       </div>
       {previewTemplate && <section className={styles.templatePreview} aria-label="程序示例">
         <div className={styles.fixtureHeader}>
@@ -482,20 +448,8 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
           }>下载完整示例</Button>
         </details>
       </section>}
-      {kind === 'standard' ? <div className={styles.standardFiles}>
-        {([{ side: 'input', label: '输入文件', accept: '.in,.txt' },
-          { side: 'output', label: '预期输出文件', accept: '.out,.ans,.txt' }] as const).map(({ side, label, accept }) =>
-          <label key={side}>
-            <span>{label}</span>
-            <Input type="file" aria-label={label} accept={accept} onChange={event => {
-              const field = event.currentTarget
-              void uploadStandardFile(side, field.files?.[0]).then(loaded => { if (!loaded) field.value = '' })
-            }} />
-            {!standardFiles[side] && (side === 'input' ? Boolean(baseFixture) : baseFixture?.expectedStdout !== undefined) && <small>已保存数据</small>}
-          </label>
-        )}
-      </div> : <details className={styles.options}>
-        <summary>验证样例{fixtures.length ? `（${fixtures.length}）` : ''}{kind === 'generator' ? '与生成参数' : ''}</summary>
+      <details className={styles.options}>
+        <summary>{kind === 'standard' ? '输入与预期输出' : '验证样例'}{fixtures.length ? `（${fixtures.length}）` : ''}{kind === 'generator' ? '与生成参数' : ''}</summary>
         <div className={styles.sectionBody}>
           {kind === 'classifier' && <p>当前子任务 {subtasks.map(item => `${item.id}（${item.score ?? '—'} 分）`).join('、') || '尚未配置'}</p>}
           {kind === 'generator' && <div className={styles.profiles}><strong>预设参数方案</strong>{protocolConfig.profiles.map((item, index) => <div key={index}>
@@ -503,11 +457,19 @@ export function JudgeProgramEditor({ open, onClose, problemId, judgeMode, subtas
             <Input aria-label="方案名称" value={item.label} onChange={event => setProtocolConfig(current => ({ ...current, profiles: current.profiles.map((profile, position) => position === index ? { ...profile, label: event.target.value } : profile) }))} placeholder="方案名称" />
           </div>)}</div>}
           {kind === 'generator' && <section className={styles.parameterEditor}><div className={styles.fixtureHeader}><div><h3>参数规则</h3><p>参数按规则检查，随机种子由系统生成。</p></div><Button variant="outline" onClick={addParameter}>添加参数</Button></div>{Object.entries(protocolConfig.parameterSchema).map(([key, rule]) => <article className={styles.parameter} key={key}><Input aria-label="参数名" defaultValue={key} onBlur={event => renameParameter(key, event.target.value.trim())} /><Select aria-label={`${key} 类型`} value={rule.type} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, type: event.target.value as ParameterRule['type'] } } }))}><option value="integer">整数</option><option value="number">有限浮点数</option><option value="string">字符串</option><option value="boolean">布尔值</option></Select><Input aria-label={`${key} 默认值`} value={String(rule.default ?? '')} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, default: parseParameterValue(event.target.value, rule.type) } } }))} placeholder="默认值" /><Button variant="ghost" onClick={() => setProtocolConfig(current => { const parameterSchema = { ...current.parameterSchema }; delete parameterSchema[key]; return { parameterSchema, profiles: current.profiles.map(profile => { const params = { ...profile.params }; delete params[key]; return { ...profile, params } }) } })}>删除</Button></article>)}</section>}
-          <div className={styles.fixtureHeader}><div><h3>验证样例</h3><p>{kind === 'validator' ? '必须同时包含应通过与应拒绝输入。' : kind === 'classifier' ? '每条输入都要填写满足的全部子任务。' : kind === 'generator' ? '验证样例包含完整生成条件，用于检查数据生成、输入、答案和结果校验是否一致。' : '每条输入都应提供明确期望输出。'}</p></div><div className={styles.actions}>{selectedTemplate && <Button variant="secondary" onClick={restoreTemplateFixtures}><RotateCcw size={15} />恢复模板验证样例</Button>}<Button variant="outline" onClick={addFixture}>添加验证样例</Button></div></div>
-          {fixtures.map((fixture, index) => <article className={styles.fixture} key={index}><div><div className={styles.fixtureName}><Input value={fixture.name} onChange={event => updateFixture(index, { name: event.target.value })} placeholder="验证样例名称" />{selectedTemplate?.examples.some(item => JSON.stringify(item) === JSON.stringify(fixture)) && <span>模板示例</span>}</div><Button variant="ghost" onClick={() => setFixtures(current => current.filter((_, position) => position !== index))}>删除</Button></div><Textarea rows={5} value={fixture.stdin} onChange={event => updateFixture(index, { stdin: event.target.value })} placeholder={kind === 'generator' ? '完整生成条件' : '完整标准输入'} />{kind === 'validator' && <Select value={fixture.expectedExitCode === 0 ? 'accept' : 'reject'} onChange={event => updateFixture(index, { expectedExitCode: event.target.value === 'accept' ? 0 : 1 })}><option value="accept">应接受</option><option value="reject">应拒绝</option></Select>}{kind === 'classifier' && <Input value={(fixture.expectedSubtasks || []).join(',')} onChange={event => updateFixture(index, { expectedSubtasks: event.target.value.split(',').map(Number).filter(Number.isInteger) })} placeholder="预期全部子任务，例如 1,2,3" />}</article>)}
+          <div className={styles.fixtureHeader}><div>{kind !== 'standard' && <p>{kind === 'validator' ? '必须同时包含应通过与应拒绝输入。' : kind === 'classifier' ? '每条输入都要填写满足的全部子任务。' : kind === 'generator' ? '验证样例包含完整生成条件，用于检查数据生成、输入、答案和结果校验是否一致。' : ''}</p>}</div><div className={styles.actions}>{selectedTemplate && <Button variant="secondary" onClick={restoreTemplateFixtures}><RotateCcw size={15} />恢复模板验证样例</Button>}<Button variant="outline" onClick={addFixture}>添加验证样例</Button></div></div>
+          {fixtures.map((fixture, index) => kind === 'standard' ? <article className={styles.fixture} key={index}>
+            <div><strong>{fixture.name}</strong><Button variant="ghost" onClick={() => setFixtures(current => current.filter((_, position) => position !== index))}>删除</Button></div>
+            <div className={styles.standardPair}>
+              <label>输入<Textarea rows={3} value={fixture.stdin} onChange={event => updateFixture(index, { stdin: event.target.value })} /></label>
+              <label>预期输出<Textarea rows={3} value={fixture.expectedStdout ?? ''} onChange={event => updateFixture(index, { expectedStdout: event.target.value })} /></label>
+            </div>
+          </article> : <article className={styles.fixture} key={index}><div><div className={styles.fixtureName}><Input value={fixture.name} onChange={event => updateFixture(index, { name: event.target.value })} placeholder="验证样例名称" />{selectedTemplate?.examples.some(item => JSON.stringify(item) === JSON.stringify(fixture)) && <span>模板示例</span>}</div><Button variant="ghost" onClick={() => setFixtures(current => current.filter((_, position) => position !== index))}>删除</Button></div><Textarea rows={5} value={fixture.stdin} onChange={event => updateFixture(index, { stdin: event.target.value })} placeholder={kind === 'generator' ? '完整生成条件' : '完整标准输入'} />
+          {kind === 'validator' && <Select value={fixture.expectedExitCode === 0 ? 'accept' : 'reject'} onChange={event => updateFixture(index, { expectedExitCode: event.target.value === 'accept' ? 0 : 1 })}><option value="accept">应接受</option><option value="reject">应拒绝</option></Select>}{kind === 'classifier' && <Input value={(fixture.expectedSubtasks || []).join(',')} onChange={event => updateFixture(index, { expectedSubtasks: event.target.value.split(',').map(Number).filter(Number.isInteger) })} placeholder="预期全部子任务，例如 1,2,3" />}</article>)}
         </div>
-      </details>}
+      </details>
 
+      {kind === 'standard' && verification?.status === 'completed' && verification.mode === 'compile' && !fixtures.length && <p className={styles.hint}>运行检查需要一组输入和预期输出。</p>}
       {kind !== 'standard' && Boolean(source.trim()) && !fixtures.length && <p className={styles.hint}>保存并编译前，请添加验证样例。</p>}
       {!!unknownFixtureSubtasks.length && <p className={styles.blocker}>以下子任务不属于当前题目：{unknownFixtureSubtasks.join(', ')}。请修改对应的验证样例。</p>}
     </fieldset>

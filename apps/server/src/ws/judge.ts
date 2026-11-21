@@ -253,7 +253,7 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
         inputFilename: attempt.inputFilename,
         outputFilename: attempt.outputFilename,
         standardSource: hackConfig.standardSource,
-        standardLanguage: hackConfig.standardLanguage as 'cpp17',
+        standardLanguage: hackConfig.standardLanguage as HackJudgeRequest['standardLanguage'],
         validatorSource: hackConfig.validatorSource,
         validatorLanguage: hackConfig.validatorLanguage as 'cpp17' | 'python3',
         classifierSource: hackConfig.classifierSource || undefined,

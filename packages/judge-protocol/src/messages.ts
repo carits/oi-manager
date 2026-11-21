@@ -238,7 +238,7 @@ export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   inputFilename?: string | null
   outputFilename?: string | null
   standardSource: string
-  standardLanguage?: 'cpp14' | 'cpp17'
+  standardLanguage?: LocalJudgeLanguage
   validatorSource: string
   validatorLanguage?: 'cpp14' | 'cpp17' | 'python3'
   classifierSource?: string
@@ -292,7 +292,7 @@ export interface DataGenerationRequest extends JudgeHomeBoundTask {
   problemConfig: ProblemConfig
   knownInputSha256?: string[]
   generator?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'legacy-args-v1' | 'json-stdin-v1' | 'oj.generator/v1' } | null
-  standard: { language: 'cpp14' | 'cpp17'; source: string }
+  standard: { language: LocalJudgeLanguage; source: string }
   crossStandards?: CrossStandard[]
   validator: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.validator/v1' }
   classifier?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string; protocol?: 'oj.classifier/v1' } | null
@@ -336,7 +336,7 @@ export interface CandidateEvaluationResult extends JudgeHomeBoundTask {
   message?: string
 }
 
-import type { JudgeProgramFixture } from './programs'
+import type { JudgeProgramFixture, LocalJudgeLanguage } from './programs'
 
 export interface JudgeProgramVerificationRequest extends JudgeHomeBoundTask {
   taskType: 'judge_program_verification'
@@ -348,7 +348,7 @@ export interface JudgeProgramVerificationRequest extends JudgeHomeBoundTask {
   fencingToken: string
   mode: 'compile' | 'preflight'
   kind: 'standard' | 'validator' | 'classifier' | 'generator'
-  language: 'cpp14' | 'cpp17' | 'python3'
+  language: LocalJudgeLanguage
   protocol: 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1'
   source: string
   fixtures: JudgeProgramFixture[]
@@ -356,7 +356,7 @@ export interface JudgeProgramVerificationRequest extends JudgeHomeBoundTask {
   problemConfig: ProblemConfig
   integration?: {
     validator?: { language: 'cpp14' | 'cpp17' | 'python3'; source: string }
-    standard?: { language: 'cpp14' | 'cpp17'; source: string }
+    standard?: { language: LocalJudgeLanguage; source: string }
   }
 }
 

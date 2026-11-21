@@ -17,7 +17,7 @@ import { useToast } from '@/components/ui/Toast'
 import styles from './ProblemJudgeAssetsPanel.module.css'
 import { JudgeProgramEditor } from './JudgeProgramEditor'
 import { judgeProgramKindLabel, judgeProgramLanguageLabel } from '../model/judge-program-display'
-import type { ProgramCatalog } from '../model/judgeProgramTemplateTypes'
+import type { JudgeProgramKind, ProgramCatalog } from '../model/judgeProgramTemplateTypes'
 import { ProblemLocalJudgeReadinessPanel } from './ProblemLocalJudgeReadinessPanel'
 import { ProblemQualityPanel } from './ProblemQualityPanel'
 import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
@@ -131,7 +131,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [graph, setGraph] = useState<Graph | null>(null)
   const [saving, setSaving] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
-  const [catalog, setCatalog] = useState<ProgramCatalog | null>(null), [programEditorOpen, setProgramEditorOpen] = useState(false)
+  const [catalog, setCatalog] = useState<ProgramCatalog | null>(null)
+  const [editingProgramKind, setEditingProgramKind] = useState<JudgeProgramKind | null>(null)
   const [standardId, setStandardId] = useState(''), [validatorId, setValidatorId] = useState(''), [generatorId, setGeneratorId] = useState('')
   const [sourceMode, setSourceMode] = useState<'generator' | 'input'>('generator')
   const [generationRows, setGenerationRows] = useState<GenerationInputRow[]>(() => [newGenerationInput(1)])
@@ -735,48 +736,54 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {tab === 'programs' && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
     <div data-management-focus="programs" hidden={tab !== 'programs'}>
       <section className={styles.card}>
-        <div className={styles.programHeader}>
-          <h3>评测程序</h3>
-          {programCapabilities?.canCreatePrograms && !programEditorOpen && <Button variant="primary" onClick={() => setProgramEditorOpen(true)}>新增评测程序</Button>}
-        </div>
-        <JudgeProgramEditor open={programEditorOpen} onClose={() => setProgramEditorOpen(false)}
-          problemId={problemId} judgeMode={judgeMode} subtasks={graph?.subtasks || []}
-          onChanged={load} canSubmitReview={Boolean(programCapabilities?.canSubmitReview)} />
-        {programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}>
-          <div className={styles.program}><strong>{catalog?.capabilities[program.kind as keyof ProgramCatalog['capabilities']]?.title || `${judgeProgramKindLabel(program.kind)} · ${program.name}`}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
-          {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
-            <span>历史版本 · 第 {program.versionPage || 1} 页</span>
-            {[-1, 1].map(delta => <Button key={delta} variant="ghost" disabled={(program.versionPage || 1) + delta < 1 || ((program.versionPage || 1) + delta - 1) * (program.versionPageSize || 20) >= (program.versionTotal || 0)} onClick={() => {
-              void listJudgePrograms(problemId, (program.versionPage || 1) + delta, program.id).then(rows => setPrograms(current => current.map(item => item.id === program.id && rows[0] ? toProgramView(rows[0]) : item))).catch(error => toast.error(publicErrorMessage(error, '版本历史加载失败')))
-            }}>{delta < 0 ? '上一页' : '下一页'}</Button>)}
-          </div>}
-          {program.versions.map(version => {
-            const review = reviewForVersion(version.id)
-            const own = String(version.createdBy) === String(user?.userId)
-            const canOperate = own || programCapabilities?.canManageReview
-            return <div className={styles.version} key={version.id}>
-              <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {displayLabel(PROGRAM_STATUS_LABELS, version.lifecycleStatus)}</span>
-                {review && <small>审核：{reviewStatusLabel(review.status)}{review.status === 'rejected' && review.reviewNote ? ` · 原因：${review.reviewNote}` : ''}</small>}
+        <h3>评测程序</h3>
+        {programCapabilities?.canReadPrograms && (['standard', 'validator', 'generator', 'classifier'] as const)
+          .filter(kind => kind !== 'classifier' || judgeMode === 'oi')
+          .map(kind => {
+            const label = judgeProgramKindLabel(kind)
+            const programsOfKind = programs.filter(program => program.kind === kind)
+            const editing = editingProgramKind === kind
+            return <section className={styles.programGroup} key={kind} aria-label={label} data-management-focus={kind}>
+              <div className={styles.programHeader}>
+                <div><h4>{label}</h4>{!programsOfKind.length && !editing && <span className={styles.muted}>未配置</span>}</div>
+                {programCapabilities.canCreatePrograms && !editing &&
+                  <Button variant="outline" aria-label={'新增' + label} disabled={editingProgramKind !== null} onClick={() => setEditingProgramKind(kind)}>新增</Button>}
               </div>
-              <div className={styles.actions}>
-                {canOperate && programCapabilities?.canCreatePrograms && (version.lifecycleStatus === 'active' || review?.status === 'rejected' || review?.status === 'withdrawn') && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void cloneCandidate(program, version)}>复制为新候选</Button>}
-                {canOperate && ['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
-                {canOperate && version.lifecycleStatus === 'verified' && !review && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>提交审核</Button>}
-                {version.lifecycleStatus === 'verified' && programCapabilities?.canActivate && review?.status === 'approved' && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
-                {version.lifecycleStatus === 'verified' && review?.status === 'pending' && (programCapabilities?.canManageReview && String(review.requestedBy) !== String(user?.userId)
-                  ? <><Button variant="outline" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'reject')}>退回</Button><Button variant="primary" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'approve')}>通过</Button></>
-                  : <span>等待其他题目维护者审核</span>)}
-                {version.lifecycleStatus === 'verified' && review?.status === 'approved' && !programCapabilities?.canActivate && <span>审核通过，等待题目维护者启用</span>}
-                {review?.status === 'rejected' && own && <span>请复制为新候选，修改并重新验证后再提交</span>}
-              </div>
-            </div>
+              {editing && <JudgeProgramEditor key={problemId} kind={kind} onClose={() => setEditingProgramKind(null)} problemId={problemId}
+                subtasks={graph?.subtasks || []} onChanged={load} canSubmitReview={programCapabilities.canSubmitReview} />}
+              {programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
+                <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
+                {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
+                  <span>历史版本 · 第 {program.versionPage || 1} 页</span>
+                  {[-1, 1].map(delta => <Button key={delta} variant="ghost" disabled={(program.versionPage || 1) + delta < 1 || ((program.versionPage || 1) + delta - 1) * (program.versionPageSize || 20) >= (program.versionTotal || 0)} onClick={() => {
+                    void listJudgePrograms(problemId, (program.versionPage || 1) + delta, program.id).then(rows => setPrograms(current => current.map(item => item.id === program.id && rows[0] ? toProgramView(rows[0]) : item))).catch(error => toast.error(publicErrorMessage(error, '版本历史加载失败')))
+                  }}>{delta < 0 ? '上一页' : '下一页'}</Button>)}
+                </div>}
+                {program.versions.map(version => {
+                  const review = reviewForVersion(version.id)
+                  const own = String(version.createdBy) === String(user?.userId)
+                  const canOperate = own || programCapabilities?.canManageReview
+                  return <div className={styles.version} key={version.id}>
+                    <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {displayLabel(PROGRAM_STATUS_LABELS, version.lifecycleStatus)}</span>
+                      {review && <small>审核：{reviewStatusLabel(review.status)}{review.status === 'rejected' && review.reviewNote ? ` · 原因：${review.reviewNote}` : ''}</small>}
+                    </div>
+                    <div className={styles.actions}>
+                      {canOperate && programCapabilities?.canCreatePrograms && (version.lifecycleStatus === 'active' || review?.status === 'rejected' || review?.status === 'withdrawn') && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void cloneCandidate(program, version)}>复制为新候选</Button>}
+                      {canOperate && ['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
+                      {canOperate && version.lifecycleStatus === 'verified' && !review && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>提交审核</Button>}
+                      {version.lifecycleStatus === 'verified' && programCapabilities?.canActivate && review?.status === 'approved' && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
+                      {version.lifecycleStatus === 'verified' && review?.status === 'pending' && (programCapabilities?.canManageReview && String(review.requestedBy) !== String(user?.userId)
+                        ? <><Button variant="outline" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'reject')}>退回</Button><Button variant="primary" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'approve')}>通过</Button></>
+                        : <span>等待其他题目维护者审核</span>)}
+                      {version.lifecycleStatus === 'verified' && review?.status === 'approved' && !programCapabilities?.canActivate && <span>审核通过，等待题目维护者启用</span>}
+                      {review?.status === 'rejected' && own && <span>请复制为新候选，修改并重新验证后再提交</span>}
+                    </div>
+                  </div>
+                })}
+              </div>)}
+            </section>
           })}
-        </div>)}
         {programCapabilities?.canReadPrograms === false && <p className={styles.muted}>当前账号无权查看评测程序</p>}
-        {programCapabilities?.canReadPrograms && <div className={styles.missingPrograms}>
-          {(['standard', 'validator', 'classifier'] as const).filter(kind => !programs.some(program => program.kind === kind) && (kind !== 'classifier' || judgeMode === 'oi')).map(kind =>
-            <span key={kind} data-management-focus={kind}>{judgeProgramKindLabel(kind)}未配置</span>)}
-        </div>}
         {!contributorMode && crossChecks && <details className={styles.programOptions}>
           <summary>标准答案交叉校验</summary>
           <p className={styles.muted}>最多选择两份已检查的备用标准答案。</p>
