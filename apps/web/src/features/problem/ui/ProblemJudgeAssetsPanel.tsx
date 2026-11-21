@@ -341,8 +341,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     }] : []),
   ] : [])
   useEffect(() => {
-    if (active && managementSection === 'testdata') onTechnicalRows?.(JSON.parse(technicalRows) as ProblemTechnicalRow[])
-  }, [active, managementSection, technicalRows, onTechnicalRows])
+    if (active && managementSection === 'testdata' && dataView !== 'versions') onTechnicalRows?.(JSON.parse(technicalRows) as ProblemTechnicalRow[])
+  }, [active, managementSection, dataView, technicalRows, onTechnicalRows])
 
   const officialGroups = useMemo(() => graph?.subtasks.flatMap(subtask => subtask.groups.filter(group => group.kind === 'official').map(group => ({ value: `${subtask.id}:${group.key}`, label: `子任务 ${subtask.id} · ${group.name}` }))) || [], [graph])
 
@@ -960,7 +960,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {qualityVisited && <details hidden={tab !== 'quality'} onToggle={event => setQualityOpen(event.currentTarget.open)}>
       <summary>质量报告与参考解法</summary><ProblemQualityPanel problemId={problemId} active={workspaceActive && tab === 'quality' && qualityOpen} />
     </details>}
-    {formalVisited && <div data-management-focus="promotion" hidden={tab !== 'slots'}><ProblemFormalDataPanel problemId={problemId} active={active && tab === 'slots'} /></div>}
+    {formalVisited && <div data-management-focus="promotion" hidden={tab !== 'slots'}><ProblemFormalDataPanel problemId={problemId} active={active && tab === 'slots'} onTechnicalRows={onTechnicalRows} /></div>}
 
 
   </div>

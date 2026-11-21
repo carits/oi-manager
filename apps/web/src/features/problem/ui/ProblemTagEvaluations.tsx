@@ -52,16 +52,16 @@ function TagReview({ problemId, assignment, onSaved, onCancel }: { problemId: st
   </div>
 }
 
-export function ProblemTagAssignments({ problemId, assignments, currentUserId, onReviewed }: { problemId: string; assignments: TagAssignment[]; currentUserId?: number; onReviewed: () => void }) {
+export function ProblemTagAssignments({ problemId, assignments, currentUserId, onReviewed, title = '当前标签' }: { problemId: string; assignments: TagAssignment[]; currentUserId?: number; onReviewed: () => void; title?: string }) {
   const [reviewing, setReviewing] = useState<number | null>(null)
-  return <section aria-label="题目标签"><h4>题目标签</h4><div className={styles.list}>
+  return <section aria-label={title}><h4>{title}</h4><div className={styles.list}>
     {assignments.map(assignment => <article className={styles.row} key={assignment.id}>
       <div className={styles.rowHeading}><div><strong>{assignment.Tag?.name || '标签'}</strong><p>{tagDimensionLabel(assignment.Tag?.dimension || '')} · {tagRoleLabel(assignment.role)}</p></div><StatusBadge variant={assignment.status === 'APPROVED' ? 'success' : assignment.status === 'REJECTED' ? 'error' : 'pending'}>{tagStatusLabel(assignment.status)}</StatusBadge></div>
       <TagEvidence value={assignment.evidence} />
       {assignment.status === 'PROPOSED' && <div className={styles.actions}><Button variant="outline" disabled={!currentUserId || currentUserId === assignment.proposedBy} title={currentUserId === assignment.proposedBy ? '不能审核自己提交的标签' : '审核标签候选'} onClick={() => setReviewing(assignment.id)}>审核标签</Button>{currentUserId === assignment.proposedBy && <span className={styles.muted}>需由另一位题目维护者审核</span>}</div>}
       {reviewing === assignment.id && <TagReview key={assignment.id} problemId={problemId} assignment={assignment} onCancel={() => setReviewing(null)} onSaved={() => { setReviewing(null); onReviewed() }} />}
     </article>)}
-    {!assignments.length && <p className={styles.muted}>暂无已审核或待处理标签</p>}
+    {!assignments.length && <p className={styles.muted}>暂无标签</p>}
   </div></section>
 }
 

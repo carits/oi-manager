@@ -98,7 +98,6 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
   }
   const hackable = ['default', 'standard'].includes(problemType)
   const workspace = pathname.split('/problems/')[0]
-  const programsHref = problemManagementHref(workspace, problemId, { section: 'judge', focus: 'programs' })
   if (!config) return <div className={styles.intro}>{loading ? '正在读取反例设置…' : error || '反例设置未读取'}{error && <Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button>}</div>
   const controls: Array<{ kind: string; title: string; key: 'standardProgramVersionId' | 'validatorProgramVersionId' | 'classifierProgramVersionId'; source: string }> = [
     { kind: 'standard', title: '标准答案程序', key: 'standardProgramVersionId', source: config.standardSource },
@@ -108,9 +107,11 @@ export function ProblemHackConfigPanel({ problemId, judgeMode, problemType, acti
   return <section className={styles.panel} aria-label="反例贡献设置">
     <div className={styles.switchRow}><strong>反例贡献</strong><label><Input type="checkbox" checked={config.enabled} disabled={!hackable || Boolean(error)} onChange={event => setConfig(current => current && { ...current, enabled: event.target.checked })} />允许提交反例</label></div>
     {error && <p role="alert">{error}<Button variant="outline" onClick={() => setRevision(value => value + 1)}>重新读取</Button></p>}
-    <div className={styles.sourceGrid}>{controls.map(control => <label key={control.kind}>{control.title}<Select value={config[control.key] || ''} onChange={event => setConfig(current => current && { ...current, [control.key]: event.target.value || null })}><option value="">{control.source ? '沿用现有只读程序' : '请选择已启用版本'}</option>{versions.filter(version => version.kind === control.kind).map(version => <option key={version.id} value={version.id}>{version.label}</option>)}{config[control.key] && !versions.some(version => version.id === config[control.key]) && <option value={config[control.key]!}>原版本已停用，请重新选择</option>}</Select>{!config[control.key] && control.source && <details><summary>查看现有程序（只读）</summary><pre>{control.source}</pre></details>}</label>)}</div>
+    <div className={styles.sourceGrid}>{controls.map(control => <div key={control.kind}><label>{control.title}<Select value={config[control.key] || ''} onChange={event => setConfig(current => current && { ...current, [control.key]: event.target.value || null })}><option value="">{control.source ? '沿用现有只读程序' : '请选择已启用版本'}</option>{versions.filter(version => version.kind === control.kind).map(version => <option key={version.id} value={version.id}>{version.label}</option>)}{config[control.key] && !versions.some(version => version.id === config[control.key]) && <option value={config[control.key]!}>原版本已停用，请重新选择</option>}</Select></label>
+      <Link href={problemManagementHref(workspace, problemId, { section: 'testdata', focus: control.kind })}>编辑{control.title}</Link>
+      {!config[control.key] && control.source && <details><summary>查看现有程序（只读）</summary><pre>{control.source}</pre></details>}</div>)}</div>
     {!hackable && <p>该题型不支持反例贡献。</p>}
-    <div className={styles.footer}><Link href={programsHref}>管理评测程序</Link><Button variant="primary" disabled={!dirty || Boolean(error) || saving || Boolean(pendingSnapshot)} onClick={save}>{saving ? '正在应用…' : '应用反例设置'}</Button></div>
+    <div className={styles.footer}><Button variant="primary" disabled={!dirty || Boolean(error) || saving || Boolean(pendingSnapshot)} onClick={save}>{saving ? '正在应用…' : '应用反例设置'}</Button></div>
     <Button variant="outline" disabled={saving || Boolean(pendingSnapshot)} onClick={reloadSettings}>读取当前设置</Button>
     {message && <p role="status">{message}{pendingSnapshot && <Button variant="outline" disabled={saving} onClick={readOriginal}>核对原设置更新</Button>}</p>}
   </section>

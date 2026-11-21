@@ -9,6 +9,7 @@ import { createClientUUID } from '@/lib/uuid'
 import { captureProblemPromotion, completeProblemPromotion, getProblemTestSetSlots, getProblemPromotion, listProblemPromotions } from '../api/problemTestGraphApi'
 import { getProblemQualityEvaluation, requestProblemQualityEvaluation } from '../api/problemQualityApi'
 import styles from './ProblemJudgeAssetsPanel.module.css'
+import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { qualityIssueMessage } from '../model/problem-quality-display'
 
 type Promotion = Awaited<ReturnType<typeof listProblemPromotions>>['jobs'][number]
@@ -17,7 +18,7 @@ type Slots = Awaited<ReturnType<typeof getProblemTestSetSlots>>['slots']
 const labels: Record<string, string> = { captured: '待检查', validation_failed: '检查未通过', validated: '等待数据更新', waiting_stable_barrier: '等待安全写入', succeeded: '正式数据已生效', failed: '更新失败', cancelled: '已取消' }
 const checks = [['standardReady', '标准答案'], ['validatorReady', '输入校验'], ['checkerReady', '答案检查'], ['testSetComplete', '数据完整性'], ['classifierReady', '子任务分类'], ['corpusReady', '错误样本'], ['acceptedReplayPassed', '已通过代码回放']] as const
 
-export function ProblemFormalDataPanel({ problemId, active }: { problemId: string; active: boolean }) {
+export function ProblemFormalDataPanel({ problemId, active, onTechnicalRows }: { problemId: string; active: boolean; onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void }) {
   const [slots, setSlots] = useState<Slots>([])
   const [jobs, setJobs] = useState<Promotion[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -34,6 +35,16 @@ export function ProblemFormalDataPanel({ problemId, active }: { problemId: strin
   const invalidateRequest = useCallback(() => { request.current++ }, [])
   const isCurrentRequest = useCallback((generation: number) => generation === request.current, [])
   const selected = jobs.find(job => job.id === selectedId)
+
+  useEffect(() => {
+    if (!active) return
+    const rows = slots.map(slot => ({
+      label: slot.slot === 'STABLE' ? '正式数据版本' : '训练增强数据版本',
+      value: slot.mode.toUpperCase() + ' · 版本 ' + slot.fencingToken + (slot.writerGateClosed ? ' · 等待安全写入' : ''),
+    }))
+    if (selected) rows.push({ label: '本次正式更新', value: labels[selected.status] || '待确认' })
+    onTechnicalRows?.(rows)
+  }, [active, slots, selected, onTechnicalRows])
 
   const read = useCallback(async (id: string, generation: number) => {
     const [state, history] = await Promise.all([getProblemTestSetSlots(problemId), listProblemPromotions(problemId)])

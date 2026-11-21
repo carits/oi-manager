@@ -83,7 +83,11 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     <div className={styles.header}><h3>标签与难度</h3><div className={styles.actions}><Button variant="ghost" onClick={() => void load()}>刷新</Button></div></div>
     <ProblemDifficultyPanel key={problemId} problemId={problemId} active={active} />
     {message && <p className={styles.error} role="alert">{message}</p>}
-    {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments} currentUserId={currentUserId} onReviewed={() => void load()} />}
+    {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments.filter(item => item.status === 'APPROVED')} currentUserId={currentUserId} onReviewed={() => void load()} />}
+    {ready && assignments.some(item => item.status === 'PROPOSED') && <details>
+      <summary>审核标签候选（{assignments.filter(item => item.status === 'PROPOSED').length}）</summary>
+      <ProblemTagAssignments title="待审核标签" problemId={problemId} assignments={assignments.filter(item => item.status === 'PROPOSED')} currentUserId={currentUserId} onReviewed={() => void load()} />
+    </details>}
     <details><summary>标签评价历史</summary><ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} /></details>
     <details className={styles.form}>
       <summary>添加标签候选</summary>
