@@ -125,11 +125,10 @@ test('正式更新真实捕获和写入屏障，释放后原任务生效且不�
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.goto(`/platform-admin/problems/${problemId}/manage?section=publish`)
-  await page.getByRole('button', { name: '评测数据', exact: true }).click()
+  await page.goto(`/platform-admin/problems/${problemId}/manage?section=publish&focus=promotion`)
   const panel = page.getByRole('region', { name: '正式评测数据更新' })
   const captureResponse = page.waitForResponse(response => response.url().endsWith(`/api/problems/${problemId}/test-set-promotion-jobs`) && response.request().method() === 'POST')
-  await panel.getByRole('button', { name: '捕获待采用数据', exact: true }).click()
+  await panel.getByRole('button', { name: '选择当前训练增强数据', exact: true }).click()
   const capturedResponse = await captureResponse
   expect(capturedResponse.status(), await capturedResponse.text()).toBe(201)
   const capture = (await capturedResponse.json()).data

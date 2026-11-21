@@ -111,6 +111,7 @@ contestSubmissionsRouter.post('/contests/:id/submit', authenticate, asyncHandler
       contestProblem.allowedLanguages ?? contestProblem.Problem.allowedLanguages,
       language,
       contestProblem.testSetSlot === 'EVOLVING' ? 'EVOLVING' : 'STABLE',
+      judgeConfig,
     )
     if (!languageGate.ok) return res.status(422).json({ success: false, code: languageGate.code, message: languageGate.message })
 

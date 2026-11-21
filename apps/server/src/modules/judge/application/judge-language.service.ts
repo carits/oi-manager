@@ -1,3 +1,4 @@
+import { load } from 'js-yaml'
 import { prisma } from '../../../prisma'
 import { registeredJudgeLanguages } from './judge-data-replica.service'
 
@@ -11,6 +12,25 @@ export type JudgeLanguageResolution = {
 
 const LANGUAGE_PATTERN = /^[a-zA-Z0-9_+.-]{1,30}$/
 
+/** 本地版本的语言设置优先，外部 OJ 语言对象是独立元数据。 */
+export function localJudgeLanguagePolicy(judgeConfig: unknown, legacy: string | null | undefined): string | null {
+  try {
+    const config: unknown = typeof judgeConfig === 'string' ? load(judgeConfig) : judgeConfig
+    if (config && typeof config === 'object' && 'langs' in config) {
+      if (Array.isArray(config.langs) && config.langs.length === 0) return null
+      return JSON.stringify(config.langs) ?? 'null'
+    }
+    if (legacy == null) return null
+    const previous: unknown = JSON.parse(legacy)
+    if (Array.isArray(previous) && previous.length > 0 && previous.every(value =>
+      value && typeof value === 'object' && typeof value.id === 'string' && typeof value.name === 'string'
+    )) return null
+    return legacy
+  } catch {
+    return 'null'
+  }
+}
+
 /**
  * Resolve the intersection of a problem's language policy and the currently
  * authenticated Judge connections. This is intentionally activity-agnostic:
@@ -21,11 +41,13 @@ export async function resolveJudgeLanguages(
   problemId: number,
   allowedLanguages: string | null | undefined,
   slot: 'STABLE' | 'EVOLVING' = 'STABLE',
+  judgeConfig?: string | null,
 ): Promise<JudgeLanguageResolution> {
   let allowed: string[] | null = null
-  if (allowedLanguages !== null && allowedLanguages !== undefined) {
+  const policy = localJudgeLanguagePolicy(judgeConfig, allowedLanguages)
+  if (policy !== null) {
     try {
-      const parsed: unknown = JSON.parse(allowedLanguages)
+      const parsed: unknown = JSON.parse(policy)
       if (!Array.isArray(parsed) || !parsed.every(value => typeof value === 'string' && LANGUAGE_PATTERN.test(value))) throw new Error()
       allowed = [...new Set(parsed)]
     } catch {
@@ -76,8 +98,9 @@ export async function assertJudgeLanguage(
   allowedLanguages: string | null | undefined,
   language: string,
   slot: 'STABLE' | 'EVOLVING' = 'STABLE',
+  judgeConfig?: string | null,
 ) {
-  const resolution = await resolveJudgeLanguages(problemId, allowedLanguages, slot)
+  const resolution = await resolveJudgeLanguages(problemId, allowedLanguages, slot, judgeConfig)
   if (!resolution.languages.includes(language)) {
     const error = languageGateError(resolution, language)
     return { ok: false as const, resolution, ...error }

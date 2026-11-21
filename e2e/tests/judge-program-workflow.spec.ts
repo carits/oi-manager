@@ -75,7 +75,9 @@ test('评测程序编辑器按语言显示示例、识别上传文件并提示�
 
   const context = await browser.newContext({ storageState: accounts.platformAdmin.storageState })
   const page = await context.newPage()
-  await page.goto(`/platform-admin/problems/${problemId}/manage?section=judge`)
+  await page.goto(`/platform-admin/problems/${problemId}/manage?section=judge&focus=programs`)
+  await expect(page.getByRole('button', { name: '生成与检查', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText('技术详情', { exact: true }).locator('..')).not.toHaveAttribute('open')
   const editProgram = async (kind: string) => {
     const group = page.getByRole('region', { name: kind, exact: true })
     await group.getByRole('button', { name: '新增' + kind }).click()
@@ -91,6 +93,10 @@ test('评测程序编辑器按语言显示示例、识别上传文件并提示�
   await standard.getByLabel('上传程序文件').setInputFiles({ name: 'std.py', mimeType: 'text/plain', buffer: Buffer.from('print(int(input()))\n') })
   await expect(standardLanguage).toHaveValue('python3')
   await expect(standard.getByRole('button', { name: '保存并编译' })).toBeEnabled()
+  await page.getByRole('button', { name: '数据与样例', exact: true }).click()
+  await expect(standard).toBeHidden()
+  await page.getByRole('button', { name: '生成与检查', exact: true }).click()
+  await expect(standard.getByRole('textbox', { name: '程序源码' })).toContainText('print(int(input()))')
   const validator = await editProgram('输入检查程序')
   await expect(standard).toBeHidden()
   const validatorLanguage = validator.getByLabel('语言', { exact: true })

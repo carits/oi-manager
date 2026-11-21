@@ -19,7 +19,7 @@ const labels: Record<string, string> = {
   JUDGE_HOME_CONNECTED: '固定评测机在线且可接收任务', DATA_UNCHANGED: '检查期间数据未变化',
 }
 
-export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problemId: string; active: boolean }) {
+export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformProblem }: { problemId: string; active: boolean; platformProblem?: boolean }) {
   const toast = useToast()
   const [probe, setProbe] = useState({ validInput: '', invalidInput: '', wrongSource: '', wrongLanguage: 'cpp17' as 'cpp14' | 'cpp17' | 'python3' })
   const pathname = usePathname()
@@ -29,7 +29,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problem
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
   const [qualification, setQualification] = useState<Awaited<ReturnType<typeof getPlatformProblemQualification>> | null>(null)
-  const platformWorkspace = workspace === '/platform-admin' || workspace === '/admin'
+  const platformWorkspace = platformProblem ?? (workspace === '/platform-admin' || workspace === '/admin')
   const [qualificationBusy, setQualificationBusy] = useState(false)
   useEffect(() => {
     if (!active) return

@@ -949,7 +949,7 @@ export async function submitAssignmentSolution(userId: number, assignmentId: num
     if (error instanceof SubmissionIoError) throw new AssignmentError(422, error.code, error.message)
     throw error
   }
-  const choices = await resolveAssignmentLanguages(problem.problemId, problem.Problem.allowedLanguages)
+  const choices = await resolveAssignmentLanguages(problem.problemId, problem.Problem.allowedLanguages, problem.judgeConfigSnapshot)
   if (!choices.languages.includes(language)) {
     throw new AssignmentError(choices.reason === 'judge_unavailable' ? 503 : 422, 'ASSIGNMENT_LANGUAGE_NOT_AVAILABLE',
       choices.reason === 'judge_unavailable' ? '评测节点暂不可用，请稍后重试' : '所选语言当前不可用，请重新选择')

@@ -79,14 +79,15 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
     } catch { setMessage('标签候选提交失败，请检查权限和证据') }
     finally { setBusy(false) }
   }
-  return <section className={styles.panel} aria-label="标签与评价">
-    <div className={styles.header}><h3>标签与评价</h3><div className={styles.actions}>{canAutoGenerate && <Button onClick={() => void generate()} disabled={busy}>自动生成标签</Button>}<Button variant="ghost" onClick={() => void load()}>刷新</Button></div></div>
+  return <section className={styles.panel} aria-label="标签与难度">
+    <div className={styles.header}><h3>标签与难度</h3><div className={styles.actions}><Button variant="ghost" onClick={() => void load()}>刷新</Button></div></div>
     <ProblemDifficultyPanel key={problemId} problemId={problemId} active={active} />
     {message && <p className={styles.error} role="alert">{message}</p>}
     {loadError ? <p className={styles.error} role="alert">题目标签暂时无法读取，请重试</p> : !ready ? <p role="status" className={styles.muted}>正在读取标签记录…</p> : <ProblemTagAssignments problemId={problemId} assignments={assignments} currentUserId={currentUserId} onReviewed={() => void load()} />}
-    <ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} />
-    <div className={styles.form}>
-      <h4>提交标签候选</h4>
+    <details><summary>标签评价历史</summary><ProblemTagEvaluationHistory records={records} error={historyError} onRetry={() => void load()} /></details>
+    <details className={styles.form}>
+      <summary>添加标签候选</summary>
+      {canAutoGenerate && <Button variant="outline" onClick={() => void generate()} disabled={busy}>自动生成标签候选</Button>}
       {dictionaryError && <p className={styles.error} role="alert">标签字典暂时无法读取，请重试</p>}
       {ready && !dictionaryError && !options.length && <p className={styles.muted}>标签字典为空，尚无可选标签</p>}
       <Select aria-label="选择标签" value={tagId} onChange={event => setTagId(event.target.value)} disabled={busy || dictionaryError || !options.length}>
@@ -96,6 +97,6 @@ export function ProblemTagPanel({ problemId, active = true, currentUserId }: { p
       <Select aria-label="标签作用" value={role} onChange={event => setRole(event.target.value)} disabled={busy}><option value="PRIMARY">主要</option><option value="SECONDARY">次要</option><option value="ALTERNATIVE">替代解法</option><option value="OPTIONAL">可选</option></Select>
       {selectedTag?.dimension === 'P' ? patternEvidenceFields.map(([key, label]) => <label key={key}>{label}<Textarea value={pattern[key] || ''} onChange={event => setPattern({ ...pattern, [key]: event.target.value })} disabled={busy} /></label>) : <label>题面或题解依据<Textarea value={evidence} onChange={event => setEvidence(event.target.value)} rows={4} disabled={busy} /></label>}
       <Button variant="primary" onClick={() => void submit()} disabled={busy || !ready || dictionaryError || !options.length}>{busy ? '正在提交…' : '提交候选'}</Button>
-    </div>
+    </details>
   </section>
 }

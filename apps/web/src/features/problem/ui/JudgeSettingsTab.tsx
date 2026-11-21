@@ -9,13 +9,16 @@ import collisionStyles from './JudgeSettingsTab.collision.module.css'
 import unifiedStyles from './JudgeSettingsTab.unified.module.css'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
-import yaml from 'js-yaml'
 import { filenameFromContentDisposition, saveBlobDownload } from '@/lib/download'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { ProblemHackConfigPanel } from './ProblemHackConfigPanel'
 import { ProblemTestGraphPanel } from './ProblemTestGraphPanel'
-import { LANGUAGE_OPTIONS } from '@/lib/judge-constants'
+import { getLanguageLabel } from '@/lib/judge-constants'
+import { LOCAL_JUDGE_LANGUAGES } from '@oi-manager/shared'
+import { testdataViewForFocus } from '../model/problemManagementRouting'
+import type { LibraryScope } from '../model/problemLibraries'
+import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
 import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
@@ -62,6 +65,9 @@ interface JudgeSettingsTabProps {
   managementSection?: 'judge' | 'testdata' | 'contributions' | 'publish'
   active?: boolean
   focus?: string
+  libraryScope?: LibraryScope
+  onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void
+  onDataFocus?: (focus?: string) => void
 }
 
 export type JudgeSaveOutcome = { status: 'applied' | 'queued' | 'rejected' | 'unknown'; message: string; operationId?: string | null }
@@ -86,6 +92,9 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     managementSection,
     active = true,
     focus,
+    libraryScope,
+    onTechnicalRows,
+    onDataFocus,
   }: JudgeSettingsTabProps, ref) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -106,17 +115,17 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [saving, setSaving] = useState(false)
   const [legacyTab, setActiveTab] = useState<'basic' | 'data' | 'testdata' | 'assets' | 'hack'>('basic')
   const [testGraphDirty, setTestGraphDirty] = useState(false)
-  const [yamlCollapsed, setYamlCollapsed] = useState(true)
 
   // 基础配置
   const [problemType, setProblemType] = useState('default')
   const [judgeMode, setJudgeMode] = useState<'acm' | 'oi'>('acm')
-  const activeTab = managementSection === 'judge' ? 'basic' : managementSection === 'testdata' ? (judgeMode === 'oi' ? 'data' : 'testdata') : managementSection === 'contributions' ? 'hack' : managementSection === 'publish' ? 'assets' : legacyTab
+  const dataView = testdataViewForFocus(focus)
+  const activeTab = managementSection === 'judge' ? 'basic' : managementSection === 'testdata' ? (dataView === 'files' ? (judgeMode === 'oi' ? 'data' : 'testdata') : 'assets') : managementSection === 'contributions' ? 'hack' : managementSection === 'publish' ? 'assets' : legacyTab
   useEffect(() => {
-    if (managementSection === 'testdata' && judgeMode === 'oi') setGraphVisited(true)
-    if (managementSection === 'testdata' && judgeMode === 'acm') setTestdataVisited(true)
+    if (managementSection === 'testdata' && dataView === 'files' && judgeMode === 'oi') setGraphVisited(true)
+    if (managementSection === 'testdata' && dataView === 'files' && judgeMode === 'acm') setTestdataVisited(true)
     if (managementSection === 'contributions') setHackVisited(true)
-  }, [managementSection, judgeMode])
+  }, [managementSection, judgeMode, dataView])
   useEffect(() => {
     const root = managementRoot.current
     if (!active || loading || !focus || !root) return
@@ -155,6 +164,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [userExtraFiles, setUserExtraFiles] = useState<string[]>([])
   const [judgeExtraFiles, setJudgeExtraFiles] = useState<string[]>([])
   const [langs, setLangs] = useState<string[]>([])
+  useEffect(() => {
+    if (!active || managementSection !== 'judge') return
+    onTechnicalRows?.([
+      { label: '赛制', value: judgeMode === 'oi' ? 'OI' : 'ACM' },
+      { label: '评测限制', value: (timeLimit || '1000') + ' ms · ' + (memoryLimit || '256') + ' MB' },
+      { label: '本地语言', value: langs.length ? langs.filter(lang => LOCAL_JUDGE_LANGUAGES.some(local => local === lang)).map(getLanguageLabel).join('、') : '评测机支持的全部语言' },
+      { label: '普通提交输入输出', value: '标准输入、标准输出。OI 比赛可在比赛中设置文件输入输出。' },
+    ])
+  }, [active, managementSection, judgeMode, timeLimit, memoryLimit, langs, onTechnicalRows])
 
   // 子任务
   const [subtasks, setSubtasks] = useState<SubtaskConfig[]>([])
@@ -249,7 +267,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
     if (userExtraFiles.length > 0) config.user_extra_files = userExtraFiles
     if (judgeExtraFiles.length > 0) config.judge_extra_files = judgeExtraFiles
-    if (langs.length > 0) config.langs = langs
+    if (!['submit_answer', 'objective'].includes(problemType)) config.langs = langs
 
     if (judgeMode === 'oi' && st.length > 0) {
       config.subtasks = st.map(s => {
@@ -270,13 +288,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   const configForYaml = useMemo((): JudgeConfig => buildConfig(), [buildConfig])
 
-  const yamlPreview = useMemo(() => {
-    try {
-      return yaml.dump(configForYaml, { lineWidth: -1, noArrayIndent: true })
-    } catch {
-      return '# YAML 生成失败'
-    }
-  }, [configForYaml])
+
 
   // ==================== 数据加载 ====================
 
@@ -309,7 +321,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         else if (!memoryLimitRef.current) onMemoryLimitChange('256') // 默认 256MB
 
         if (config) {
-          const ct = config.checker_type || 'default'
+          const ct = (config.checker_type == null || config.checker_type === 'default') && config.ignore_trailing_space === false ? 'strict' : config.checker_type || 'default'
           // 加载 ignore_trailing_space 配置
           if (config.ignore_trailing_space === false) {
             setIgnoreTrailingSpace(false)
@@ -332,7 +344,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
               }
             }
           } else {
-            setCheckerType('other')
+            setCheckerType(ct === 'lemon' ? 'lemon' : 'other')
             setCheckerPreset(ct)
             if (config.checker) {
               if (typeof config.checker === 'string') setCheckerFile(config.checker)
@@ -353,7 +365,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           if (config.filename && config.type === 'submit_answer') setSubmitAnswerFilename(config.filename)
           if (config.user_extra_files) setUserExtraFiles(config.user_extra_files)
           if (config.judge_extra_files) setJudgeExtraFiles(config.judge_extra_files)
-          if (config.langs) setLangs(config.langs)
+          setLangs(config.langs ?? [])
 
           if (config.subtasks && config.subtasks.length > 0) {
             console.log('[JudgeSettings] Loaded subtasks from server:', config.subtasks.length, JSON.stringify(config.subtasks))
@@ -417,14 +429,18 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     try { setCheckerFiles(await listProblemCheckers(problemId)) } catch (error) { console.error("Failed to fetch checker files:", error) }
   }, [problemId])
 
+  useEffect(() => { if (problemId) void fetchJudgeConfig() }, [fetchJudgeConfig, problemId])
   useEffect(() => {
-    if (problemId) {
-      void fetchJudgeConfig()
+    if (!problemId || !active || loading) return
+    if (activeTab === 'basic') {
+      void fetchCheckerFiles()
+      if (judgeMode === 'oi' && !subtasks.length) void fetchTestdata()
+    }
+    if (activeTab === 'testdata') {
       void fetchTestdata()
       void fetchDataStatus()
-      void fetchCheckerFiles()
     }
-  }, [fetchCheckerFiles, fetchDataStatus, fetchJudgeConfig, fetchTestdata, problemId])
+  }, [active, activeTab, loading, problemId, judgeMode, subtasks.length, fetchCheckerFiles, fetchDataStatus, fetchTestdata])
 
   const handleCheckerUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || [])
@@ -799,28 +815,18 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           <span className={unifiedStyles.u5}>MB</span>
         </div>
         <div className={unifiedStyles.u6}>
-          <Button variant="outline" size="sm" type="button" onClick={() => setYamlCollapsed(!yamlCollapsed)}>
-            {yamlCollapsed ? '查看 YAML' : '收起 YAML'}
-          </Button>
           <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '') || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown'}>
             {saving ? '保存中...' : '保存评测配置'}
           </Button>
         </div>
       </div>
 
-      {/* ===== YAML 预览（可折叠） ===== */}
-      {!yamlCollapsed && (
-        <div className={unifiedStyles.u7}>
-          <div className={unifiedStyles.u8}>
-            config.yaml
-          </div>
-          <pre className={unifiedStyles.yamlPreview}>
-            {yamlPreview}
-          </pre>
-        </div>
-      )}
-
       </div>
+      {managementSection === 'testdata' && <nav aria-label="测试数据分区" className={unifiedStyles.dataViews}>
+        {([['files', '数据与样例', undefined], ['generation', '生成与检查', 'generate'], ['versions', '数据版本', 'promotion']] as const).map(([view, title, target]) =>
+          <Button key={view} variant={dataView === view ? 'secondary' : 'ghost'} aria-current={dataView === view ? 'page' : undefined} onClick={() => onDataFocus?.(target)}>{title}</Button>
+        )}
+      </nav>}
       {/* ===== Tab 切换 ===== */}
       {!managementSection && <div className={unifiedStyles.u9}>
         {([['basic', '基础配置'], ...(judgeMode === 'oi' && problemId ? [['data', '数据与分组'] as const] : []), ...(judgeMode === 'acm' ? [['testdata', '测试数据'] as const] : []), ...(problemId ? [['assets', '评测资产与生成'] as const, ['hack', 'Hack'] as const] : [])] as const).map(([key, label]) => (
@@ -839,8 +845,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       </div>
 
       }
-      {modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>读取原赛制更新</Button>}</div>}
-      {saveOutcome && <div role="status" aria-live="polite">
+      {activeTab === 'basic' && modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>读取原赛制更新</Button>}</div>}
+      {activeTab === 'basic' && saveOutcome && <div role="status" aria-live="polite">
         <p>{saveOutcome.message}</p>
         {(saveOutcome.operationId || saveOutcome.status === 'unknown') && <Button type="button" variant="ghost" onClick={() => void checkPendingOperation()}>查看更新状态</Button>}
       </div>}
@@ -875,9 +881,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
                 </Button>
               ))}
             </div>
-            <p className={unifiedStyles.u12}>
-              {judgeMode === 'acm' ? '任一测试点未通过即停止评测，最终得分为 0 或 100。' : '按子任务、依赖关系和评分方式计算部分分。'}
-            </p>
           </div>
 
           {/* 题目类型 */}
@@ -897,23 +900,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           {/* 传统题: Checker 配置 */}
           {problemType === 'default' && (
             <div data-management-focus="checker" className={unifiedStyles.settingsCard}>
-              <div className={unifiedStyles.sectionHeading}>比较器 (Checker)</div>
+              <div className={unifiedStyles.sectionHeading}>答案比较方式</div>
 
               <div className={unifiedStyles.u13}>
-                {[{ v: 'default', l: '默认' }, { v: 'testlib', l: 'testlib' }, ...(judgeMode === 'oi' ? [{ v: 'lemon', l: 'Lemon' }] : []), { v: 'other', l: '其他' }].map(o => (
-                  <Button variant="ghost" type="button" key={o.v} onClick={() => { setCheckerType(o.v); if (o.v === 'testlib') setCheckerCategory('preset') }}
+                {[{ v: 'default', l: '忽略行末空白' }, { v: 'strict', l: '严格比较' }, { v: 'testlib', l: 'testlib' }, ...(judgeMode === 'oi' ? [{ v: 'lemon', l: 'Lemon' }] : []), { v: 'other', l: '其他' }].map(o => (
+                  <Button variant="ghost" type="button" key={o.v} onClick={() => { setCheckerType(o.v); setIgnoreTrailingSpace(o.v !== 'strict'); if (o.v === 'testlib') setCheckerCategory('preset') }}
                     className={`${unifiedStyles.optionButton} ${unifiedStyles.optionButtonSmall}`} aria-selected={checkerType === o.v}
                   >{o.l}</Button>
                 ))}
               </div>
-
-              {checkerType === 'default' && (
-                <label className={unifiedStyles.u14}>
-                  <Input type="checkbox" checked={ignoreTrailingSpace}
-                    onChange={(e) => { setIgnoreTrailingSpace(e.target.checked); if (!e.target.checked) setCheckerType('strict') }} />
-                  忽略行末空格与文件尾回车
-                </label>
-              )}
 
               {checkerType === 'testlib' && (
                 <div className={unifiedStyles.settingsGrid}>
@@ -960,6 +955,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
                   </div>
                 </div>
               )}
+              {problemId && (checkerType === 'other' || checkerType === 'lemon' || checkerType === 'testlib' && checkerCategory === 'custom') && <div>
+          <div className={unifiedStyles.u48}>
+            <label className={unifiedStyles.uploadButton} data-disabled={checkerUploading}>
+              {checkerUploading ? '上传中...' : '上传 Checker'}
+              <Input ref={checkerInputRef} type="file" multiple accept=".cpp,.cc,.cxx" onChange={handleCheckerUpload} className={unifiedStyles.u49} disabled={checkerUploading} />
+            </label>
+          </div>
+          {checkerFiles.map(file => <div key={file.id} className={unifiedStyles.u50}><code>{file.fileName}</code><Button variant="danger" size="sm" type="button" onClick={() => handleCheckerDelete(file)}>删除</Button></div>)}
+              </div>}
             </div>
           )}
 
@@ -1022,15 +1026,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             </div>
           )}
 
-          {/* FileIO */}
-          {problemType === 'default' && (
-            <div className={unifiedStyles.settingsCard}>
-              <div className={unifiedStyles.sectionHeading}>输入输出</div>
-              <div className={unifiedStyles.u18}>普通练习、训练和作业使用标准输入输出；文件输入输出仅在 OI 比赛中按题目设置，历史提交保留原配置。
-              </div>
-            </div>
-          )}
-
           {/* 额外文件 */}
           {!['submit_answer', 'objective'].includes(problemType) && (
             <div className={unifiedStyles.settingsCard}>
@@ -1057,32 +1052,18 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
             <div className={unifiedStyles.settingsCard}>
               <div className={unifiedStyles.sectionHeading}>语言限制</div>
               <div className={unifiedStyles.u20}>
-                {LANGUAGE_OPTIONS.filter(o => o.value).map(lang => (
-                  <label key={lang.value} className={unifiedStyles.languageOption} data-selected={langs.includes(lang.value)}>
-                    <Input type="checkbox" checked={langs.includes(lang.value)}
-                      onChange={(e) => e.target.checked ? setLangs([...langs, lang.value]) : setLangs(langs.filter(l => l !== lang.value))} />
-                    {lang.label}
+                {LOCAL_JUDGE_LANGUAGES.map(lang => (
+                  <label key={lang} className={unifiedStyles.languageOption} data-selected={langs.includes(lang)}>
+                    <Input type="checkbox" checked={langs.includes(lang)}
+                      onChange={(e) => e.target.checked ? setLangs([...langs, lang]) : setLangs(langs.filter(l => l !== lang))} />
+                    {getLanguageLabel(lang)}
                   </label>
                 ))}
               </div>
-              <p className={unifiedStyles.u21}>不选择则允许所有语言</p>
+              {langs.length === 0 && <p className={unifiedStyles.u21}>允许评测机支持的全部语言</p>}
+              {langs.some(lang => !LOCAL_JUDGE_LANGUAGES.some(local => local === lang)) && <Button variant="outline" onClick={() => setLangs(current => current.filter(lang => LOCAL_JUDGE_LANGUAGES.some(local => local === lang)))}>移除当前不可用的语言</Button>}
             </div>
           )}
-        </div>
-      )}
-
-      {/* ===== 测试数据 Tab ===== */}
-      {activeTab === 'basic' && problemId && (
-        <div className={unifiedStyles.settingsCard}>
-          <div className={unifiedStyles.sectionHeading}>Checker 文件</div>
-          <div className={unifiedStyles.u48}>
-            <label className={unifiedStyles.uploadButton} data-disabled={checkerUploading}>
-              {checkerUploading ? '上传中...' : '上传 Checker'}
-              <Input ref={checkerInputRef} type="file" multiple accept=".cpp,.cc,.cxx" onChange={handleCheckerUpload} className={unifiedStyles.u49} disabled={checkerUploading} />
-            </label>
-            <span className={unifiedStyles.u5}>上传 Checker C++ 源文件；系统已内置 testlib.h。</span>
-          </div>
-          {checkerFiles.map(file => <div key={file.id} className={unifiedStyles.u50}><code>{file.fileName}</code><Button variant="danger" size="sm" type="button" onClick={() => handleCheckerDelete(file)}>删除</Button></div>)}
         </div>
       )}
 
@@ -1127,10 +1108,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         /></div>
       )}
 
+      {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode}
+        managementSection={managementSection} active={active} dataView={dataView} focus={focus} libraryScope={libraryScope} onTechnicalRows={onTechnicalRows} />}
       {(activeTab === 'hack' || hackVisited) && problemId && (
-        <div hidden={activeTab !== 'hack'}><ProblemHackConfigPanel problemId={problemId} judgeMode={judgeMode} problemType={problemType} active={active && activeTab === 'hack'} /></div>
+        <div hidden={activeTab !== 'hack'}>
+          <details><summary>反例贡献设置</summary><ProblemHackConfigPanel problemId={problemId} judgeMode={judgeMode} problemType={problemType} active={active && activeTab === 'hack'} /></details>
+        </div>
       )}
-      {(activeTab === 'assets' || managementSection) && problemId && <ProblemJudgeAssetsPanel problemId={problemId} judgeMode={judgeMode} managementSection={managementSection} active={active} focus={focus} />}
 
       {/* ===== 确认弹窗 ===== */}
       <ConfirmModal

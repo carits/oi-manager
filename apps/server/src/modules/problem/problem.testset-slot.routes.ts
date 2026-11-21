@@ -21,7 +21,7 @@ problemTestSetSlotRouter.get('/:id/data-status', authenticate, asyncHandler(asyn
     const query = parseContractQuery(ProblemContracts.getDataStatus, req.query)
     requestedUsage = query.usage
     requestedActivityId = query.activityId
-    const status = await getProblemDataStatus(req.user!, problemId, { usage: query.usage, activityId: query.activityId })
+    const status = await getProblemDataStatus(req.user!, problemId, { usage: query.usage, activityId: query.activityId, ...(query.includeLanguages === '1' ? { includeLanguages: true } : {}) })
     if (!status) return res.status(404).json({ success: false, message: '题目不存在' })
     sendContractData(res, ProblemContracts.getDataStatus, status)
   } catch (error) {

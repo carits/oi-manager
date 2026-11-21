@@ -1,3 +1,4 @@
+import { resolveJudgeLanguages } from '../judge/application/judge-language.service'
 /**
  * Contest Problem Routes
  * 训练题目管理路由
@@ -366,6 +367,14 @@ contestProblemsRouter.get('/contests/:id/problems/:problemId/detail', authentica
     }
     const hideProblemIdentity = shouldHideContestProblemSource(contest, isAdmin)
     const problem = contestProblem.Problem
+    const submissionLanguages = req.query.includeLanguages === '1' && problem
+      ? await resolveJudgeLanguages(
+          problem.id,
+          contestProblem.allowedLanguages ?? problem.allowedLanguages,
+          contestProblem.testSetSlot === 'EVOLVING' ? 'EVOLVING' : 'STABLE',
+          contestProblem.judgeConfig || problem.judgeConfig,
+        )
+      : undefined
     const contestStatement = contestProblem.statementMarkdown ? [{
       id: contestProblem.id + ':contest', type: 'statement', name: 'Contest statement',
       format: 'markdown', language: 'zh-CN',
@@ -397,6 +406,7 @@ contestProblemsRouter.get('/contests/:id/problems/:problemId/detail', authentica
         contentRevision: null,
         contentSource: contestProblem.statementType !== 'none' ? 'contest' : 'canonical',
         submissionIo,
+        ...(submissionLanguages ? { submissionLanguages } : {}),
         ...(isAdmin && defaultStatement?.authorUsername ? { authorUsername: defaultStatement.authorUsername } : {}),
         ...(!hideProblemIdentity && {
           alias: contestProblem.alias,

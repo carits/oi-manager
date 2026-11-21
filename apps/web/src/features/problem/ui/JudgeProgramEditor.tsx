@@ -6,6 +6,7 @@ import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvide
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { SubmissionCodeEditor } from '@/features/submission'
+import { JudgeProgramProtocolConfigSchema } from '@oi-manager/contracts'
 import type { JudgeProgram as Program, JudgeProgramDraft as Draft, JudgeProgramVerification as Verification, JudgeProgramVersion } from '@oi-manager/contracts'
 import { useToast } from '@/components/ui/Toast'
 import { JUDGE_PROGRAM_CAPABILITIES } from '@oi-manager/shared'
@@ -17,7 +18,9 @@ import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judge
 import { judgeProgramCopy, judgeProgramKindLabel, judgeProgramLanguageLabel, judgeProgramVerificationStatusLabel } from '../model/judge-program-display'
 import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
 
-type CreatedProgramVersion = { program: Program; version: JudgeProgramVersion }
+type ProgramReference = Pick<Program, 'id' | 'kind' | 'name'>
+export type JudgeProgramEditSeed = { program: ProgramReference; language: string; protocol: string; source: string; protocolConfig?: unknown }
+type CreatedProgramVersion = { program: ProgramReference; version: JudgeProgramVersion }
 type PendingProgramAction =
   | { action: 'draft'; kind: Kind; revision: number; fingerprint: string; dataFingerprint: string }
   | { action: 'version' | 'spec' | 'materialize'; id: string; fingerprint: string; codeFingerprint: string }
@@ -48,14 +51,14 @@ function downloadSource(name: string, language: string, source: string) {
 const cloneConfig = (value?: ProtocolConfig) => value ? JSON.parse(JSON.stringify(value)) as ProtocolConfig : DEFAULT_CONFIG
 const cloneFixtures = (value: Fixture[]) => JSON.parse(JSON.stringify(value)) as Fixture[]
 
-export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChanged, canActivate = false, canSubmitReview = false }: { kind: Kind; onClose: () => void; problemId: string; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
+export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChanged, canActivate = false, canSubmitReview = false, editSeed }: { kind: Kind; editSeed?: JudgeProgramEditSeed; onClose: () => void; problemId: string; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
   const toast = useToast()
   const [name, setName] = useState(''), [language, setLanguage] = useState('cpp17'), [protocol, setProtocol] = useState('oj.standard/v1'), [templateId, setTemplateId] = useState(''), [source, setSource] = useState('')
   const [fixtures, setFixtures] = useState<Fixture[]>([])
   const [protocolConfig, setProtocolConfig] = useState<ProtocolConfig>(DEFAULT_CONFIG)
   const [confirmChange, setConfirmChange] = useState<{ message: string; apply: () => void } | null>(null)
   const [readingFiles, setReadingFiles] = useState(0)
-  const [draft, setDraft] = useState<Draft | null>(null), [program, setProgram] = useState<Program | null>(null), [versionId, setVersionId] = useState(''), [verification, setVerification] = useState<Verification | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null), [program, setProgram] = useState<ProgramReference | null>(null), [versionId, setVersionId] = useState(''), [verification, setVerification] = useState<Verification | null>(null)
   const [busy, setBusy] = useState(false), [previewLoading, setPreviewLoading] = useState(false)
   const [draftsReady, setDraftsReady] = useState(false)
   const [loadedTemplate, setLoadedTemplate] = useState<ProgramTemplate | null>(null), [previewTemplate, setPreviewTemplate] = useState<ProgramTemplate | null>(null)
@@ -74,6 +77,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const method = language === 'validator-dsl' ? 'dsl' : 'code'
   const selectedTemplate = loadedTemplate?.id === templateId ? loadedTemplate : null
   const selectedTemplateVersion = draft?.templateId === templateId ? draft.templateVersion : selectedTemplate?.version
+  const initialEditSeed = useRef(editSeed)
   const initializationKey = useRef(''), readSequence = useRef(0), draftLock = useRef(false)
   const draftsByKind = useRef(new Map<Kind, Draft>())
   const baseline = useRef(''), templateSequence = useRef(0)
@@ -86,22 +90,24 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
 
   const loadDraft = useCallback((next: Kind) => {
     const nextCapability = JUDGE_PROGRAM_CAPABILITIES[next]
+    const seed = initialEditSeed.current
     const existing = draftsByKind.current.get(next)
     const defaultLanguage = next === 'validator' ? 'cpp17' : nextCapability.defaultLanguage
-    const nextLanguage = existing?.language ?? defaultLanguage
-    const nextName = existing?.name ?? ''
-    const nextProtocol = existing?.protocol ?? nextCapability.languages[defaultLanguage]?.[0] ?? `oj.${next}/v1`
+    const nextLanguage = existing?.language ?? seed?.language ?? defaultLanguage
+    const nextName = existing?.name ?? seed?.program.name ?? ''
+    const nextProtocol = existing?.protocol ?? seed?.protocol ?? nextCapability.languages[defaultLanguage]?.[0] ?? `oj.${next}/v1`
     const nextTemplateId = next === 'standard' ? '' : existing?.templateId ?? ''
-    const nextSource = existing?.source ?? ''
+    const nextSource = existing?.source ?? seed?.source ?? ''
     const nextFixtures = existing?.fixtures ?? []
-    const nextConfig = existing?.protocolConfig ?? DEFAULT_CONFIG
+    const parsedConfig = JudgeProgramProtocolConfigSchema.safeParse(seed?.protocolConfig)
+    const nextConfig = existing?.protocolConfig ?? (parsedConfig.success ? parsedConfig.data : DEFAULT_CONFIG)
     baseline.current = JSON.stringify([next, nextName, nextLanguage, nextProtocol, nextTemplateId, nextSource, nextFixtures, nextConfig])
     templateSequence.current++
     setDraft(existing ?? null); setName(nextName); setLanguage(nextLanguage); setProtocol(nextProtocol)
     setTemplateId(nextTemplateId); setSource(nextSource); setFixtures(nextFixtures); setProtocolConfig(nextConfig)
     setLoadedTemplate(null); setPreviewTemplate(null); setPreviewLoading(false)
     setConfirmChange(null)
-    setProgram(null); setVersionId(''); setVerification(null); setVerificationReadError(''); setActionMessage('')
+    setProgram(seed?.program.name === nextName ? seed.program : null); setVersionId(''); setVerification(null); setVerificationReadError(''); setActionMessage('')
   }, [])
 
   useEffect(() => {
@@ -314,10 +320,10 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const preflightReady = fixtures.length > 0 && unknownFixtureSubtasks.length === 0
     && (kind !== 'validator' || validatorFixturesReady)
   const currentVersion = Boolean(versionId) && (fingerprint === versionFingerprint.current
-    || (kind === 'validator' && codeFingerprint === versionCodeFingerprint.current
+    || (codeFingerprint === versionCodeFingerprint.current
       && !(verification?.mode === 'preflight' && verification.status === 'completed')))
 
-  const queueCheck = async (targetProgram: Program, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
+  const queueCheck = async (targetProgram: ProgramReference, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
     let pending: PendingProgramAction | null = null
     try {
       const requestId = createClientUUID()
@@ -411,7 +417,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
     <Button variant="secondary" disabled={locked || Boolean(confirmChange)} onClick={() => confirmReplacement(dirty, '放弃未保存的修改？', onClose)}>取消编辑</Button>
     {method === 'code' && <Button variant="outline" disabled={editorDisabled || !source.trim()} onClick={saveDraft}>保存草稿</Button>}
     {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>读取原操作结果</Button>
-      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim() || ((kind === 'generator' || kind === 'classifier') && !fixtures.length)} onClick={createVersion}>保存并编译</Button>
+      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim()} onClick={createVersion}>保存并编译</Button>
         : verification?.status === 'completed' && verification.mode === 'compile'
           ? <Button variant="primary" loading={busy} disabled={editorDisabled || !preflightReady} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
@@ -497,8 +503,8 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       {kind === 'standard' && verification?.status === 'completed' && verification.mode === 'compile' && !fixtures.length && <p className={styles.hint}>运行检查需要一组输入和预期输出。</p>}
       {kind === 'validator' && currentVersion && verification?.status === 'completed' && verification.mode === 'compile' && !validatorFixturesReady &&
         <p className={styles.hint}>运行检查前，请在验证样例中各添加一条应接受和应拒绝的输入。</p>}
-      {(kind === 'generator' || kind === 'classifier') && Boolean(source.trim()) && !fixtures.length &&
-        <p className={styles.hint}>保存并编译前，请添加验证样例。</p>}
+      {(kind === 'generator' || kind === 'classifier') && currentVersion && verification?.mode === 'compile' && verification.status === 'completed' && !fixtures.length &&
+        <p className={styles.hint}>运行检查前，请添加验证样例。</p>}
       {!!unknownFixtureSubtasks.length && <p className={styles.blocker}>以下子任务不属于当前题目：{unknownFixtureSubtasks.join(', ')}。请修改对应的验证样例。</p>}
     </fieldset>
     {actionMessage && <p role="status">{actionMessage}</p>}

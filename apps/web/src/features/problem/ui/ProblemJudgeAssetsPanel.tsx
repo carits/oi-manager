@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiValidatorRequest, JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
 import { FileText } from 'lucide-react'
+import type { LibraryScope } from '../model/problemLibraries'
+import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/lib/apiClient'
@@ -15,7 +17,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import { useToast } from '@/components/ui/Toast'
 import styles from './ProblemJudgeAssetsPanel.module.css'
-import { JudgeProgramEditor } from './JudgeProgramEditor'
+import { JudgeProgramEditor, type JudgeProgramEditSeed } from './JudgeProgramEditor'
 import { judgeProgramKindLabel, judgeProgramLanguageLabel } from '../model/judge-program-display'
 import type { JudgeProgramKind, ProgramCatalog } from '../model/judgeProgramTemplateTypes'
 import { ProblemLocalJudgeReadinessPanel } from './ProblemLocalJudgeReadinessPanel'
@@ -30,10 +32,10 @@ import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decide
 import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, repairAiValidator, saveAiValidator, saveAiValidatorSpec } from '../api/problemAiValidatorApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
-import { downloadInputDataTemplate, downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
+import { downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
 
 type Version = { id: string; versionNumber: number; language: string; source: string; origin: string; compileStatus: string; lifecycleStatus: string; protocol: string; protocolConfig?: unknown; templateId?: string | null; createdAt: string; createdBy?: string }
-type Program = { id: string; kind: string; name: string; language: string; currentVersionId?: string | null; versions: Version[]; versionPage?: number; versionPageSize?: number; versionTotal?: number }
+type Program = { id: string; kind: JudgeProgramKind; name: string; createdBy: string; language: string; currentVersionId?: string | null; versions: Version[]; versionPage?: number; versionPageSize?: number; versionTotal?: number }
 const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
 type AiUsage = { markdownStatements: Array<{ id: string; language?: string; maxReservedTokens: number }> }
@@ -47,10 +49,14 @@ type PromoteRequest = {
 
 const ASSETS_TABS: Array<[AssetsTab, string]> = [
   ['programs', '评测程序'], ['import', '数据导入'], ['generate', '数据生成'], ['candidates', '生成任务'],
-  ['pool', '候选测试数据'], ['corpus', '历史错误行为'], ['quality', '质量评估'], ['slots', '评测数据'],
+  ['pool', '候选测试数据'], ['corpus', '历史错误行为'], ['quality', '质量评估'], ['slots', '数据版本'],
 ]
 
 const JOB_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', finalizing: '正在完成', completed: '已完成', promotion_pending: '等待数据更新', promoted: '演进数据已采用', failed: '失败', cancelled: '已取消' }
+const GENERATION_FAILURE_LABELS: Record<string, string> = {
+  generator: '生成输入失败', validator: '输入检查失败', standard: '生成答案失败',
+  classifier: '子任务判定失败', duplicate: '输入重复', assets: '程序版本不可用',
+}
 const CASE_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', generated: '已生成', validated: '检查通过', promoted: '演进数据已采用', failed: '失败', rejected: '未通过' }
 const PROGRAM_STATUS_LABELS: Record<string, string> = { draft: '草稿', compiled: '已编译', verified: '检查通过', active: '已启用', retired: '已停用', failed: '失败' }
 const SOURCE_LABELS: Record<string, string> = { generator: '自动生成', direct_data: '直接补充', hack: '补充数据', upload: '上传数据' }
@@ -96,26 +102,42 @@ function candidateStatusLabel(value: string) {
 }
 
 type ManagementSection = 'judge' | 'testdata' | 'contributions' | 'publish'
-const sectionTabs: Record<ManagementSection, AssetsTab[]> = { judge: ['programs'], testdata: ['generate', 'candidates'], contributions: ['pool', 'corpus'], publish: ['quality', 'slots'] }
+const sectionTabs: Record<ManagementSection, AssetsTab[]> = { judge: ['programs'], testdata: ['generate', 'candidates'], contributions: ['pool', 'corpus'], publish: ['quality'] }
 
-export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus, contributorMode = false }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string; contributorMode?: boolean }) {
+export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSection, active = true, focus, contributorMode = false, dataView, libraryScope, onTechnicalRows }: { problemId: string; judgeMode: 'acm' | 'oi'; managementSection?: ManagementSection; active?: boolean; focus?: string; contributorMode?: boolean; dataView?: 'files' | 'generation' | 'versions'; libraryScope?: LibraryScope; onTechnicalRows?: (rows: ProblemTechnicalRow[]) => void }) {
   const { user } = useAuth()
   const toast = useToast()
   const [requestedTab, setTab] = useState<AssetsTab>('programs')
+  const generationWorkspace = managementSection === 'testdata' && dataView === 'generation'
+  const workspaceActive = active && !(managementSection === 'testdata' && dataView === 'files')
+    && !(managementSection === 'judge' && dataView !== undefined)
   const visibleTabs = managementSection ? ASSETS_TABS.filter(([value]) => sectionTabs[managementSection].includes(value)) : ASSETS_TABS
-  const tab = visibleTabs.some(([value]) => value === requestedTab) ? requestedTab : visibleTabs[0][0]
+  const tab = managementSection === 'testdata' && dataView ? dataView === 'versions' ? 'slots' : 'generate'
+    : visibleTabs.some(([value]) => value === requestedTab) ? requestedTab : visibleTabs[0][0]
+  const showPrograms = workspaceActive && (tab === 'programs' || generationWorkspace)
+  const showJobs = workspaceActive && (tab === 'candidates' || generationWorkspace)
+  const [programsVisited, setProgramsVisited] = useState(showPrograms)
   useEffect(() => {
-    if (focus === 'promotion' && managementSection === 'publish') setTab('slots')
-    else if (focus === 'checks' && managementSection === 'publish') setTab('quality')
-    else if (focus === 'generate' && managementSection === 'testdata') setTab('generate')
-    else if (focus === 'candidates' && managementSection === 'contributions') setTab('pool')
-  }, [focus, managementSection])
+    if (showPrograms) setProgramsVisited(true)
+  }, [showPrograms])
+  useEffect(() => {
+    if (focus === 'generate') setTab('generate')
+    if (focus === 'candidates') setTab('pool')
+    if (focus === 'checks') setTab('quality')
+    if (generationWorkspace && ['standard', 'validator', 'generator', 'classifier'].includes(focus || '')) {
+      const kind = focus as JudgeProgramKind
+      setOpenProgramKinds(current => current.includes(kind) ? current : [...current, kind])
+      setEditingProgramKind(kind)
+    }
+  }, [focus, generationWorkspace])
   const loadRequestRef = useRef(0)
   const invalidateLoadRequest = useCallback(() => { loadRequestRef.current++ }, [])
   const [loadError, setLoadError] = useState('')
+  const [corpusOpen, setCorpusOpen] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
   const [qualityVisited, setQualityVisited] = useState(false)
   const [formalVisited, setFormalVisited] = useState(false)
-  useEffect(() => { if (active && tab === 'quality') setQualityVisited(true); if (active && tab === 'slots') setFormalVisited(true) }, [active, tab])
+  useEffect(() => { if (workspaceActive && tab === 'quality') setQualityVisited(true); if (workspaceActive && tab === 'slots') setFormalVisited(true) }, [workspaceActive, tab])
   const [programs, setPrograms] = useState<Program[]>([])
   const [crossChecks, setCrossChecks] = useState<{ revision: number; checks: Array<{ versionId: number; programId: number; orderIndex: number; versionNumber: number; programName: string; sourceSha256: string }> } | null>(null)
   const [crossCheckSelection, setCrossCheckSelection] = useState<string[]>([])
@@ -135,7 +157,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [openProgramKinds, setOpenProgramKinds] = useState<JudgeProgramKind[]>([])
   const [editingProgramKind, setEditingProgramKind] = useState<JudgeProgramKind | null>(null)
   const [standardId, setStandardId] = useState(''), [validatorId, setValidatorId] = useState(''), [generatorId, setGeneratorId] = useState('')
-  const [sourceMode, setSourceMode] = useState<'generator' | 'input'>('generator')
+  const [sourceMode, setSourceMode] = useState<'generator' | 'input'>(managementSection ? 'input' : 'generator')
   const [generationRows, setGenerationRows] = useState<GenerationInputRow[]>(() => [newGenerationInput(1)])
   const generationBaseline = useRef<string | null>(null)
   const generationInputRef = useRef('')
@@ -177,12 +199,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   useUnsavedChanges(`problem-asset-operations:${problemId}`, saving || Boolean(pendingAi) || Boolean(unknownJobId) || Boolean(programAction) || selectorUnknown || Boolean(pendingEmergency), JSON.stringify([pendingAi, unknownJobId, programAction, selectorUnknown, pendingEmergency]))
 
   const load = useCallback(async () => {
-    if (!active) return
+    if (!workspaceActive) return
     const requestId = ++loadRequestRef.current
     const needPrograms = ['programs', 'generate', 'candidates'].includes(tab)
-    const needJobs = tab === 'candidates'
-    const needAi = tab === 'programs' && !contributorMode
-    const needProgramReviews = tab === 'programs'
+    const needJobs = showJobs
+    const needAi = showPrograms && !contributorMode
+    const needProgramReviews = showPrograms
     try {
       setLoadError('')
       const graphRequest = !contributorMode && judgeMode === 'oi' && ['programs', 'generate', 'candidates'].includes(tab)
@@ -212,7 +234,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const poolRequest = tab === 'pool' ? getCandidatePool(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '候选测试数据加载失败' })) : Promise.resolve({ data: null, error: null })
-      const corpusRequest = tab === 'corpus' ? getWrongCorpus(problemId)
+      const corpusRequest = tab === 'corpus' || managementSection === 'contributions' && corpusOpen ? getWrongCorpus(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '历史错误行为加载失败' })) : Promise.resolve({ data: null, error: null })
       const crossCheckRequest = needPrograms && !contributorMode ? listStandardCrossChecks(problemId)
@@ -247,7 +269,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       if (poolResult.data) setCandidatePool(poolResult.data)
       else if (tab === 'pool') failures.push('候选测试数据加载失败')
       if (corpusResult.data) setCorpus(corpusResult.data)
-      else if (tab === 'corpus') failures.push('历史错误行为加载失败')
+      else if (tab === 'corpus' || managementSection === 'contributions' && corpusOpen) failures.push('历史错误行为加载失败')
       if (templateResult.data) setCatalog(templateResult.data)
       else if (templateResult.error) failures.push('评测程序模板加载失败')
       if (crossCheckResult.data) {
@@ -260,15 +282,68 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       console.error(error)
       if (loadRequestRef.current === requestId) setLoadError('当前内容加载失败，请重试')
     }
-  }, [judgeMode, problemId, active, tab, contributorMode])
+  }, [judgeMode, problemId, workspaceActive, tab, contributorMode, showJobs, showPrograms, corpusOpen, managementSection])
   useEffect(() => { void load(); return invalidateLoadRequest }, [load, invalidateLoadRequest])
-  useEffect(() => { if (focus === 'generate') setTab('generate'); else if (focus === 'candidates') setTab('pool'); else if (focus === 'promotion') setTab('slots'); else if (focus === 'checks') setTab('quality') }, [focus])
 
   const versions = (programKind: string) => programs.filter(item => item.kind === programKind).flatMap(item => item.versions.filter(version => item.currentVersionId === version.id && version.lifecycleStatus === 'active').map(version => ({ ...version, programName: item.name })))
-  const currentStandard = versions('standard'), currentValidator = versions('validator'), currentGenerator = versions('generator')
+  const generationVersions = { standard: versions('standard'), validator: versions('validator'), generator: versions('generator'), classifier: versions('classifier') }
+  const { generator: currentGenerator } = generationVersions
+  const soleStandard = generationVersions.standard.length === 1 ? generationVersions.standard[0].id : ''
+  const soleValidator = generationVersions.validator.length === 1 ? generationVersions.validator[0].id : ''
+  const soleGenerator = generationVersions.generator.length === 1 ? generationVersions.generator[0].id : ''
+  const standardAvailable = generationVersions.standard.some(version => version.id === standardId)
+  const validatorAvailable = generationVersions.validator.some(version => version.id === validatorId)
+  const generatorAvailable = generationVersions.generator.some(version => version.id === generatorId)
+  useEffect(() => {
+    if (!generationWorkspace || !programCapabilities?.canReadPrograms) return
+    const nextStandard = standardAvailable ? standardId : soleStandard
+    const nextValidator = validatorAvailable ? validatorId : soleValidator
+    const nextGenerator = generatorAvailable ? generatorId : soleGenerator
+    if (nextStandard === standardId && nextValidator === validatorId && nextGenerator === generatorId) return
+    if (generationBaseline.current === generationFingerprint) {
+      generationBaseline.current = JSON.stringify({ sourceMode, standardId: nextStandard, validatorId: nextValidator, generatorId: nextGenerator, generationRows })
+    }
+    setStandardId(nextStandard)
+    setValidatorId(nextValidator)
+    setGeneratorId(nextGenerator)
+  }, [generationWorkspace, soleStandard, soleValidator, soleGenerator, standardAvailable, validatorAvailable, generatorAvailable,
+    standardId, validatorId, generatorId, generationFingerprint, sourceMode, generationRows, programCapabilities?.canReadPrograms])
   const reviewForVersion = (versionId: string) => reviews.find(item => String(item.versionId) === String(versionId))
   const reviewStatusLabel = (status: string) => ({ pending: '审核中', approved: '审核通过', rejected: '已退回', withdrawn: '已撤回' }[status] || '待审核')
   const selectedGenerator = currentGenerator.find(version => version.id === generatorId)
+  const technicalRows = JSON.stringify(generationWorkspace ? [
+    ...([['standard', standardId], ['validator', validatorId], ['generator', generatorId], ['classifier', generationVersions.classifier.length === 1 ? generationVersions.classifier[0].id : undefined]] as const).flatMap(([kind, id]) => {
+      if (kind === 'generator' && sourceMode === 'input' || kind === 'classifier' && judgeMode !== 'oi') return []
+      const version = generationVersions[kind].find(item => item.id === id)
+      return [{ label: judgeProgramKindLabel(kind), value: version ? '版本 ' + version.versionNumber + ' · ' + judgeProgramLanguageLabel(version.language) : '未配置已启用版本' }]
+    }),
+    ...(sourceMode === 'generator' && selectedGenerator ? [{
+      label: '生成器参数与种子',
+      value: selectedGenerator.protocol === 'oj.generator/v1'
+        ? '从标准输入读取生成条件，种子由系统生成。已设参数 '
+          + generationRows.reduce((count, row) => count + Object.keys(row.params).length, 0) + ' 项。'
+        : '从命令行读取参数。' + generationRows.slice(0, 10).map((row, index) =>
+            ' 测试点 ' + (index + 1) + (row.seed ? (/^[0-9]{1,20}$/.test(row.seed) ? ' 种子 ' + row.seed : ' 已指定种子') : ' 使用默认种子')
+            + '，参数项数 ' + row.args.trim().split(/\s+/).filter(Boolean).length + '。'
+          ).join(''),
+    }] : []),
+    ...(selectedJob ? [{
+      label: '生成任务结果',
+      value: displayLabel(JOB_STATUS_LABELS, selectedJob.status) + ' · ' + selectedJob.cases.length + ' 组数据 · '
+        + selectedJob.cases.filter(item => item.status === 'failed' || item.status === 'rejected').length + ' 组未通过',
+    }] : []),
+    ...(selectedJob?.retry ? ([['标准答案程序', selectedJob.retry.standardVersionId], ['输入检查程序', selectedJob.retry.validatorVersionId], ['数据生成程序', selectedJob.retry.generatorVersionId]] as const)
+      .flatMap(([label, id]) => id && /^[0-9]+$/.test(id) ? [{ label: '任务固定的' + label, value: '版本编号 ' + id }] : []) : []),
+    ...(selectedJob?.cases.some(item => item.failureStage) ? [{
+      label: '失败阶段',
+      value: Array.from(new Set(selectedJob.cases.flatMap(item => item.failureStage ? [item.failureStage] : [])))
+        .map(stage => displayLabel(GENERATION_FAILURE_LABELS, stage, '其他检查失败')).join('、'),
+    }] : []),
+  ] : [])
+  useEffect(() => {
+    if (active && managementSection === 'testdata') onTechnicalRows?.(JSON.parse(technicalRows) as ProblemTechnicalRow[])
+  }, [active, managementSection, technicalRows, onTechnicalRows])
+
   const officialGroups = useMemo(() => graph?.subtasks.flatMap(subtask => subtask.groups.filter(group => group.kind === 'official').map(group => ({ value: `${subtask.id}:${group.key}`, label: `子任务 ${subtask.id} · ${group.name}` }))) || [], [graph])
 
   const downloadGeneratorProgram = async () => {
@@ -571,11 +646,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     setSelectedCases(new Set())
     setAssignments({})
     setJobError('')
-    setTab('candidates')
+    if (!generationWorkspace) setTab('candidates')
     setPollRevision(value => value + 1)
   }
   const createJob = async () => {
-    if (generationLock.current || unknownJobId || saving || loadError) return
+    if (generationLock.current || unknownJobId || saving || loadError || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable)) return
     const cases = generationCases(generationRows, sourceMode, selectedGenerator?.protocol, selectedGenerator?.protocolConfig)
     if (!cases.length || cases.some(item => !item.name || ('inputData' in item && !item.inputData?.trim()))) return toast.error('请填写每个测试点的名称和输入数据')
     const submittedFingerprint = generationFingerprint
@@ -651,7 +726,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   }
   const openJob = (job: DataGenerationJob) => showJob(job.id)
   useEffect(() => {
-    if (!active || tab !== 'candidates' || !selectedJobId) return
+    if (!showJobs || !selectedJobId) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let failures = 0, polls = 0
@@ -677,11 +752,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     }
     void refresh()
     return () => { live = false; if (timer) clearTimeout(timer) }
-  }, [problemId, selectedJobId, active, tab, pollRevision])
+  }, [problemId, selectedJobId, showJobs, pollRevision])
 
   const ongoingJobIds = jobs.filter(item => ['queued', 'running', 'finalizing', 'promotion_pending'].includes(item.status)).map(item => item.id).sort().join(',')
   useEffect(() => {
-    if (!active || tab !== 'candidates' || !ongoingJobIds) return
+    if (!showJobs || !ongoingJobIds) return
     let live = true, polls = 0, failures = 0, timer: ReturnType<typeof setTimeout> | undefined
     const refresh = async () => {
       try {
@@ -697,7 +772,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     }
     timer = setTimeout(refresh, 5000)
     return () => { live = false; if (timer) clearTimeout(timer) }
-  }, [active, tab, problemId, ongoingJobIds])
+  }, [showJobs, problemId, ongoingJobIds])
 
   const prepareAdoption = () => {
     if (!selectedJob || unknownJobId || saving || adoptionLock.current) return
@@ -728,37 +803,62 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     finally { adoptionLock.current = false; setSaving(false); setAdoptionConfirm(null) }
   }
 
-  return <div className={styles.panel}>
+  return <div className={styles.panel} hidden={!workspaceActive}>
     {loadError && <div role="alert"><p>{loadError}</p><Button variant="ghost" onClick={() => void load()}>重新加载</Button></div>}
-    {visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
+    {!managementSection && visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
 
-    {managementSection === 'publish' && <div data-management-focus="checks"><ProblemLocalJudgeReadinessPanel problemId={problemId} active={active} /></div>}
-    {tab === 'programs' && aiMessage && <p role="status">{aiMessage}{pendingAi && <Button variant="outline" disabled={saving} onClick={readAiResult}>读取原 AI 记录</Button>}</p>}
-    {tab === 'programs' && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
-    <div data-management-focus="programs" hidden={tab !== 'programs'}>
+    {managementSection === 'publish' && <div data-management-focus="checks"><ProblemLocalJudgeReadinessPanel problemId={problemId} active={active} platformProblem={libraryScope === undefined ? undefined : libraryScope === 'platform'} /></div>}
+    {generationWorkspace && <label className={styles.generationMode}>生成方式
+      <Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}>
+        <option value="input">已有输入补答案</option><option value="generator">用生成器生成输入</option>
+      </Select>
+    </label>}
+    {generationWorkspace && <p className={styles.pipeline}>
+      {sourceMode === 'generator' && '生成输入 → '}检查输入 → 生成答案{judgeMode === 'oi' && ' → 判定子任务'}
+    </p>}
+    {showPrograms && aiMessage && <p role="status">{aiMessage}{pendingAi && <Button variant="outline" disabled={saving} onClick={readAiResult}>读取原 AI 记录</Button>}</p>}
+    {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
+    <div data-management-focus="programs" hidden={!showPrograms}>
+      {(programsVisited || showPrograms) && <>
       <section className={styles.card}>
-        <h3>评测程序</h3>
+        <h3>数据准备程序</h3>
         {programCapabilities?.canReadPrograms && (['standard', 'validator', 'generator', 'classifier'] as const)
           .filter(kind => kind !== 'classifier' || judgeMode === 'oi')
           .map(kind => {
             const label = judgeProgramKindLabel(kind)
             const programsOfKind = programs.filter(program => program.kind === kind)
+            const enabled = generationVersions[kind]
+            const selection = kind === 'standard' ? standardId : kind === 'validator' ? validatorId : generatorId
+            const selectVersion = kind === 'standard' ? setStandardId : kind === 'validator' ? setValidatorId : setGeneratorId
             const editing = editingProgramKind === kind
             const opened = openProgramKinds.includes(kind)
+            const current = enabled.length === 1 ? enabled[0] : undefined
+            const target = current && programsOfKind.find(item => item.currentVersionId === current.id
+              && (programCapabilities.canManageReview || item.createdBy === String(user?.userId)))
+            const editSeed: JudgeProgramEditSeed | undefined = target && current
+              ? { program: { id: Number(target.id), kind: target.kind, name: target.name }, language: current.language, protocol: current.protocol, source: current.source, protocolConfig: current.protocolConfig }
+              : undefined
+            const actionLabel = opened ? '继续编辑' : editSeed ? '编辑' : '新增'
             return <section className={styles.programGroup} key={kind} aria-label={label} data-management-focus={kind}>
               <div className={styles.programHeader}>
-                <div><h4>{label}</h4>{!programsOfKind.length && !opened && <span className={styles.muted}>未配置</span>}</div>
+                <div><h4>{label}</h4>{enabled.length === 1
+                  ? <span className={styles.muted}>{'第 ' + enabled[0].versionNumber + ' 版 · ' + judgeProgramLanguageLabel(enabled[0].language)}</span>
+                  : <span className={styles.muted}>{enabled.length ? enabled.length + ' 个已启用版本' : programsOfKind.length ? '未启用' : '未配置'}</span>}</div>
+                {generationWorkspace && kind !== 'classifier' && enabled.length > 1 && (kind !== 'generator' || sourceMode === 'generator') &&
+                  <Select aria-label={'本次使用的' + label} value={selection} onChange={event => selectVersion(event.target.value)}>
+                    <option value="">选择已启用版本</option>{enabled.map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
+                  </Select>}
                 {programCapabilities.canCreatePrograms && !editing &&
-                  <Button variant="outline" aria-label={(opened ? '继续编辑' : '新增') + label} onClick={() => {
+                  <Button variant="outline" aria-label={actionLabel + label} onClick={() => {
                     if (!opened) setOpenProgramKinds(current => [...current, kind])
                     setEditingProgramKind(kind)
-                  }}>{opened ? '继续编辑' : '新增'}</Button>}
+                  }}>{actionLabel === '新增' ? '添加' : actionLabel}</Button>}
               </div>
-              {opened && <div hidden={!editing}><JudgeProgramEditor key={problemId} kind={kind} onClose={() => {
+              {opened && <div hidden={!editing}><JudgeProgramEditor key={problemId} kind={kind} editSeed={editSeed} onClose={() => {
                 setOpenProgramKinds(current => current.filter(openKind => openKind !== kind))
                 setEditingProgramKind(current => current === kind ? null : current)
               }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canSubmitReview={programCapabilities.canSubmitReview} /></div>}
-              {programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
+              {programsOfKind.length > 0 && <details><summary>版本与审核</summary>{programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
                 <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
                 {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
                   <span>历史版本 · 第 {program.versionPage || 1} 页</span>
@@ -787,7 +887,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
                     </div>
                   </div>
                 })}
-              </div>)}
+              </div>)}</details>}
             </section>
           })}
         {programCapabilities?.canReadPrograms === false && <p className={styles.muted}>当前账号无权查看评测程序</p>}
@@ -803,24 +903,32 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
           ? <AiRuleSummary value={aiRequest.response?.spec} />
           : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</details>}
       </section>
+      </>}
     </div>
 
     {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
-    {tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据"><div className={styles.sectionHeader}><div><h3>生成测试数据</h3><p className={styles.muted}>先准备一组输入或选择已启用的生成程序，系统会生成答案并逐项检查。</p></div>{sourceMode === 'generator' ? <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button> : <Button variant="outline" icon={<FileText size={16} />} onClick={downloadInputDataTemplate}>下载输入模板</Button>}</div><div className={styles.templateGuide}><strong>生成方式说明</strong><span>{sourceMode === 'input' ? '选择“已有输入补答案”，上传替换后的 .in 文件；答案由标准答案程序生成，不需要手写 .out。' : '压缩包包含 C++17、Python3 两份可编译源码，以及同一套 Context、参数和 profile 说明；修改后请在“评测程序”中创建、检查并启用。'}</span></div><div className={styles.formRow}>
-      <label>生成方式<Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}><option value="generator">使用生成程序</option><option value="input">已有输入补答案</option></Select></label>
-      <label>标准答案程序<Select value={standardId} onChange={event => setStandardId(event.target.value)}><option value="">选择已启用版本</option>{currentStandard.map(item => <option key={item.id} value={item.id}>{item.programName} · 第 {item.versionNumber} 版</option>)}</Select></label>
-      <label>输入检查程序<Select value={validatorId} onChange={event => setValidatorId(event.target.value)}><option value="">选择已启用版本</option>{currentValidator.map(item => <option key={item.id} value={item.id}>{item.programName} · 第 {item.versionNumber} 版</option>)}</Select></label>
-      {sourceMode === 'generator' && <label>数据生成程序<Select value={generatorId} onChange={event => setGeneratorId(event.target.value)}><option value="">选择已启用版本</option>{currentGenerator.map(item => <option key={item.id} value={item.id}>{item.programName} · 第 {item.versionNumber} 版</option>)}</Select></label>}
+    {workspaceActive && tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据">
+      <div className={styles.sectionHeader}><h3>生成测试数据</h3>
+        {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button>}
+      </div>
+      <div className={styles.formRow}>
+      {!generationWorkspace && <>
+        <label>生成方式<Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}><option value="generator">使用生成程序</option><option value="input">已有输入补答案</option></Select></label>
+        {([['standard', standardId, setStandardId], ['validator', validatorId, setValidatorId], ['generator', generatorId, setGeneratorId]] as const).filter(([kind]) => kind !== 'generator' || sourceMode === 'generator').map(([kind, selected, select]) =>
+          <label key={kind}>{judgeProgramKindLabel(kind)}<Select value={selected} onChange={event => select(event.target.value)}>
+            <option value="">选择已启用版本</option>{generationVersions[kind].map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
+          </Select></label>)}
+      </>}
       {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
     </div><DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
-    <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardId || !validatorId || (sourceMode === 'generator' && !generatorId) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
+    <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
     {generationMessage && ['generate', 'candidates'].includes(tab) && <p role="status">{generationMessage}</p>}
     {unknownJobId && <Button variant="outline" disabled={saving} onClick={recoverOriginalJob}>读取原任务结果</Button>}
-    {tab === 'candidates' && <div className={styles.columns}><section className={styles.card}><h3>生成任务</h3>{jobs.map(job => <Button variant="ghost" className={styles.job} key={job.id} aria-pressed={selectedJobId === job.id} onClick={() => openJob(job)}><strong>生成任务 D-{job.id.replace(/[^a-zA-Z0-9]/g, '').slice(-12).toUpperCase()}</strong><span>{displayLabel(JOB_STATUS_LABELS, job.status)} · {new Date(job.createdAt).toLocaleString('zh-CN')}</span></Button>)}{!jobs.length && <p>暂无生成任务</p>}</section>
+    {showJobs && <div className={styles.columns}><section className={styles.card}><h3>生成任务</h3>{jobs.map(job => <Button variant="ghost" className={styles.job} key={job.id} aria-pressed={selectedJobId === job.id} onClick={() => openJob(job)}><strong>生成任务 D-{job.id.replace(/[^a-zA-Z0-9]/g, '').slice(-12).toUpperCase()}</strong><span>{displayLabel(JOB_STATUS_LABELS, job.status)} · {new Date(job.createdAt).toLocaleString('zh-CN')}</span></Button>)}{!jobs.length && <p>暂无生成任务</p>}</section>
       {selectedJobId && <section className={styles.card} aria-label="生成任务详情"><h3>生成任务详情</h3>{jobError && <div role="alert">{jobError}<Button variant="outline" onClick={() => setPollRevision(value => value + 1)}>重新读取</Button></div>}{!selectedJob ? <p>正在读取任务…</p> : <>
         <p>{displayLabel(JOB_STATUS_LABELS, selectedJob.status)} · {selectedJob.cases.filter(item => ['validated', 'promoted'].includes(item.status)).length} 项检查通过 / {selectedJob.cases.length} 项</p>
-        {selectedJob.adoption && <p role="status">数据使用：{selectedJob.adoption.status === 'SUCCEEDED' ? '所选数据已进入演进评测' : ['FAILED', 'CANCELLED'].includes(selectedJob.adoption.status) ? '更新未生效' : '更新排队，尚未生效'}；不代表正式数据已更新，也不产生管理员贡献奖励。</p>}
-        <TableRoot><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>名称</TableHeaderCell><TableHeaderCell>检查</TableHeaderCell>{judgeMode === 'oi' && <TableHeaderCell>评分分组</TableHeaderCell>}</TableRow></TableHead><TableBody>{selectedJob.cases.map(item => <TableRow key={item.id}><TableCell><Input type="checkbox" aria-label={`选择生成数据 ${item.name}`} checked={selectedCases.has(item.id)} disabled={item.status !== 'validated' || selectedJob.status !== 'completed'} onChange={event => setSelectedCases(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /></TableCell><TableCell>{item.name}</TableCell><TableCell>{displayLabel(CASE_STATUS_LABELS, item.status)}{item.failureStage && <span> · {displayLabel({ generator: '生成输入失败', validator: '输入检查失败', standard: '生成答案失败', duplicate: '输入重复', assets: '程序版本不可用' }, item.failureStage, '需检查输入或程序')}</span>}</TableCell>{judgeMode === 'oi' && <TableCell><Select aria-label={`${item.name} 评分分组`} value={assignments[item.id] || ''} disabled={item.status !== 'validated'} onChange={event => setAssignments(current => ({ ...current, [item.id]: event.target.value }))}><option value="">选择分组</option>{officialGroups.map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</Select></TableCell>}</TableRow>)}</TableBody></TableRoot>
+        {selectedJob.adoption && <p role="status">数据使用：{selectedJob.adoption.status === 'SUCCEEDED' ? '所选数据已进入演进评测' : ['FAILED', 'CANCELLED'].includes(selectedJob.adoption.status) ? '更新未生效' : '更新排队，尚未生效'}。</p>}
+        <TableRoot><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>名称</TableHeaderCell><TableHeaderCell>检查</TableHeaderCell>{judgeMode === 'oi' && <TableHeaderCell>评分分组</TableHeaderCell>}</TableRow></TableHead><TableBody>{selectedJob.cases.map(item => <TableRow key={item.id}><TableCell><Input type="checkbox" aria-label={`选择生成数据 ${item.name}`} checked={selectedCases.has(item.id)} disabled={item.status !== 'validated' || selectedJob.status !== 'completed'} onChange={event => setSelectedCases(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /></TableCell><TableCell>{item.name}</TableCell><TableCell>{displayLabel(CASE_STATUS_LABELS, item.status)}{item.failureStage && <span> · {displayLabel(GENERATION_FAILURE_LABELS, item.failureStage, '需检查输入或程序')}</span>}</TableCell>{judgeMode === 'oi' && <TableCell><Select aria-label={`${item.name} 评分分组`} value={assignments[item.id] || ''} disabled={item.status !== 'validated'} onChange={event => setAssignments(current => ({ ...current, [item.id]: event.target.value }))}><option value="">选择分组</option>{officialGroups.map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</Select></TableCell>}</TableRow>)}</TableBody></TableRoot>
         <div className={styles.preview}>{selectedJob.cases.filter(item => ['validated', 'promoted'].includes(item.status)).map(item => <details key={item.id}><summary>{item.name} 输入 / 答案</summary><pre>{item.inputPreview}</pre><pre>{item.outputPreview}</pre></details>)}</div>
         <div className={styles.actions}>{selectedJob.status === 'completed' && <Button variant="primary" disabled={saving || Boolean(unknownJobId) || !selectedCases.size || (judgeMode === 'oi' && selectedJob.cases.some(item => selectedCases.has(item.id) && !assignments[item.id]))} onClick={prepareAdoption}>采用所选数据</Button>}{selectedJob.retry && <Button variant="outline" loading={saving} disabled={Boolean(unknownJobId)} onClick={retryFailed}>仅重试失败项</Button>}</div>
       </>}</section>}
@@ -831,7 +939,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         <p>当前共有 {candidatePool.activeCount} 条候选数据，占用 {(candidatePool.hotBytes / 1024 / 1024).toFixed(2)} MiB。</p>
         {candidatePool.subtasks.length > 0 && <TableRoot><TableHead><TableRow><TableHeaderCell>子任务</TableHeaderCell><TableHeaderCell>正式点</TableHeaderCell><TableHeaderCell>错误程序</TableHeaderCell><TableHeaderCell>行为簇</TableHeaderCell><TableHeaderCell>模式</TableHeaderCell></TableRow></TableHead><TableBody>{candidatePool.subtasks.map(item => <TableRow key={item.subtaskId}><TableCell>S{item.subtaskId}</TableCell><TableCell>{item.caseCount}/{item.caseLimit}</TableCell><TableCell>{item.wrongProgramCount}</TableCell><TableCell>{item.wrongClusterCount}</TableCell><TableCell>{displayLabel(CONTRIBUTION_MODE_LABELS, item.contributionMode)}{item.autoSelection ? ' · 可自动采用' : item.bootstrapAvailable ? ' · 可建立基础数据' : ' · 仅观察'}</TableCell></TableRow>)}</TableBody></TableRoot>}
         <details><summary>自动采用策略</summary>
-        <p>只控制候选数据的评估和自动采用，不直接更新正式评测数据。</p>
+        <p>启用后可将通过检查的候选纳入训练增强数据。</p>
         <div className={styles.actions}>
           <Button variant={candidatePool.policy.selectorMode === 'observe' ? 'primary' : 'outline'} disabled={selectorBusy || selectorUnknown} onClick={() => updateSelectorMode('observe')}>仅评估，不自动采用</Button>
           <Button variant={candidatePool.policy.selectorMode === 'auto' ? 'primary' : 'outline'} disabled={selectorBusy || selectorUnknown || (candidatePool.subtasks.length > 0 && !candidatePool.subtasks.some(item => item.autoSelection))} onClick={() => updateSelectorMode('auto')}>达到现有条件后自动采用</Button>
@@ -847,9 +955,11 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       </> : <p className={styles.muted}>正在加载候选测试数据…</p>}
       <FormDialog isOpen={Boolean(emergencyCandidate)} onClose={() => { if (!saving && !pendingEmergency) { setEmergencyCandidate(null); setEmergencyReason('') } }} onSubmit={emergencyPublish} title="紧急采用候选数据" description="仅跳过自动质量门槛；仍会执行结构、数量、保护期和数据变化检查。" submitText="确认紧急采用" danger loading={saving} dirty={Boolean(emergencyReason)}><label>审计原因（10～1000 字）<Textarea rows={5} value={emergencyReason} onChange={event => setEmergencyReason(event.target.value)} /></label></FormDialog>
     </section>}
-    {tab === 'corpus' && <section className={styles.card}><h3>历史错误行为</h3><p className={styles.muted}>系统只使用去标识化的错误行为帮助检查测试数据覆盖，不展示源码、用户或提交标识。</p>{corpus?.revision ? <p>{corpus.revision.clusterCount} 个代表行为 · 常规检查 {corpus.revision.evaluationCount} · 隐藏检查 {corpus.revision.holdoutCount}</p> : <p>尚未建立历史错误行为样本。</p>}<Button variant="primary" loading={saving} onClick={rebuildCorpus}>重新分析历史错误提交</Button></section>}
+    {(tab === 'corpus' || managementSection === 'contributions') && <details className={styles.card} onToggle={event => setCorpusOpen(event.currentTarget.open)}><summary>历史错误行为</summary><p className={styles.muted}>系统只使用去标识化的错误行为帮助检查测试数据覆盖，不展示源码、用户或提交标识。</p>{corpus?.revision ? <p>{corpus.revision.clusterCount} 个代表行为 · 常规检查 {corpus.revision.evaluationCount} · 隐藏检查 {corpus.revision.holdoutCount}</p> : <p>尚未建立历史错误行为样本。</p>}<Button variant="primary" loading={saving} onClick={rebuildCorpus}>重新分析历史错误提交</Button></details>}
     <ConfirmDialog isOpen={Boolean(adoptionConfirm)} onClose={() => { if (!saving) setAdoptionConfirm(null) }} onConfirm={promote} loading={saving} title="采用所选测试数据？" message="只采用本次明确选中的测试点及分组安排。该操作不等于正式数据更新，也不改变历史评测结果。" confirmText="确认采用" />
-    {qualityVisited && <div hidden={tab !== 'quality'}><ProblemQualityPanel problemId={problemId} active={active && tab === 'quality'} /></div>}
+    {qualityVisited && <details hidden={tab !== 'quality'} onToggle={event => setQualityOpen(event.currentTarget.open)}>
+      <summary>质量报告与参考解法</summary><ProblemQualityPanel problemId={problemId} active={workspaceActive && tab === 'quality' && qualityOpen} />
+    </details>}
     {formalVisited && <div data-management-focus="promotion" hidden={tab !== 'slots'}><ProblemFormalDataPanel problemId={problemId} active={active && tab === 'slots'} /></div>}
 
 

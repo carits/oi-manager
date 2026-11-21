@@ -18,7 +18,7 @@ export function DataGenerationInputs({ mode, protocol, protocolConfig, rows, onC
   return <div className={styles.preview}>
     {structured && !config && <p role="alert">生成程序的参数定义无法读取，请检查程序版本。</p>}
     {rows.map((row, index) => <fieldset key={row.key} className={styles.generationInput}><legend>测试点 {index + 1}</legend><div className={styles.formRow}><label>名称<Input value={row.name} maxLength={80} onChange={event => update(row.key, { name: event.target.value })} /></label>
-      {mode === 'generator' && <label>种子<Input value={structured ? '自动生成' : row.seed} readOnly={structured} placeholder="可选" onChange={event => update(row.key, { seed: event.target.value })} /></label>}
+      {mode === 'generator' && !structured && <label>种子<Input value={row.seed} placeholder="可选" onChange={event => update(row.key, { seed: event.target.value })} /></label>}
       {mode === 'generator' && structured && config && <label>数据类型<Select value={row.profile || config.profiles[0]?.id || ''} onChange={event => update(row.key, { profile: event.target.value, params: {} })}>{config.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.label}</option>)}</Select></label>}
       <Button variant="text" iconOnly aria-label={`删除测试点 ${index + 1}`} onClick={() => onChange(rows.filter(item => item.key !== row.key))}><Trash2 size={16} /></Button>
     </div>

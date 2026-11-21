@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { parseProblemManagementLocation, problemManagementHref, safeProblemReturnTo } from './problemManagementRouting'
+import { parseProblemManagementLocation, problemManagementHref, safeProblemReturnTo, testdataViewForFocus } from './problemManagementRouting'
 
 describe('题目管理导航', () => {
   it('精确兼容旧程序与题解定位，并优先合法新分区', () => {
-    expect(parseProblemManagementLocation(new URLSearchParams('section=judge-assets'), '/personal')).toMatchObject({ section: 'judge', focus: 'programs' })
+    expect(parseProblemManagementLocation(new URLSearchParams('section=judge-assets'), '/personal')).toMatchObject({ section: 'testdata', focus: 'programs' })
+    expect(parseProblemManagementLocation(new URLSearchParams('section=judge&focus=validator'), '/personal')).toMatchObject({ section: 'testdata', focus: 'validator' })
+    expect(parseProblemManagementLocation(new URLSearchParams('section=publish&focus=promotion'), '/personal')).toMatchObject({ section: 'testdata', focus: 'promotion' })
+    expect(testdataViewForFocus('promotion')).toBe('versions')
+    expect(testdataViewForFocus('classifier')).toBe('generation')
+    expect(testdataViewForFocus('groups')).toBe('files')
     expect(parseProblemManagementLocation(new URLSearchParams('tab=solution'), '/org/school-1')).toMatchObject({ section: 'content', focus: 'solution' })
     expect(parseProblemManagementLocation(new URLSearchParams('section=testdata&tab=solution&focus=groups'), '/personal')).toMatchObject({ section: 'testdata', focus: 'groups' })
   })

@@ -38,7 +38,8 @@ import {
 import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
-import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel } from '@/lib/judge-constants'
+import { problemSubmissionLanguageUrl, useSubmissionLanguageChoices } from '../api/useSubmissionLanguageChoices'
+import { JUDGE_RESULT_OPTIONS, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
 import { SubmissionDetailModal, SubmissionCodeDialog, submitProblem } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
@@ -192,6 +193,10 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   )
   const [submitLanguage, setSubmitLanguage] = useState('cpp')
   const [submitOpen, setSubmitOpen] = useState(false)
+  const languageChoices = useSubmissionLanguageChoices(
+    submitOpen && problem ? problemSubmissionLanguageUrl(String(problem.id), 'practice') : null,
+    submitLanguage, setSubmitLanguage,
+  )
   const [statementManagerOpen, setStatementManagerOpen] = useState(false)
   const [submitCode, setSubmitCode] = useState('')
   const [submitLoading, setSubmitLoading] = useState(false)
@@ -300,13 +305,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       const result = await getProblemDetail(problemId)
       setProblem(result)
       if (result.permissions.canEdit) void fetchAiUsage()
-      // 设置默认提交语言为平台语言列表的第一项
-      const langs: PlatformLanguage[] = result.allowedLanguages
-        ? JSON.parse(result.allowedLanguages)
-        : []
-      if (!background && langs.length > 0) {
-        setSubmitLanguage(langs[0].id)
-      }
     } catch (error) {
       console.error('Failed to fetch problem:', error)
       if (background) toast.error(errorMessage(error, '题面更新失败，请稍后重试'))
@@ -954,14 +952,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         title={`提交代码 · ${ojPlatformDisplayName(problem.platform)} ${problem.problemId}`}
         description="代码会使用本站当前正式数据评测；失败时草稿仍会保留。"
         language={submitLanguage}
-        languageOptions={(() => {
-          const platformLangs: PlatformLanguage[] = problem.allowedLanguages
-            ? JSON.parse(problem.allowedLanguages)
-            : []
-          return (platformLangs.length > 0
-            ? platformLangs.map(language => ({ value: language.id, label: language.name }))
-            : LANGUAGE_OPTIONS.filter(option => option.value).map(option => ({ value: option.value, label: option.label })))
-        })()}
+        languageOptions={languageChoices.languageOptions}
+        languageMessage={languageChoices.languageMessage}
+        submitDisabled={languageChoices.blocked}
         onLanguageChange={setSubmitLanguage}
         code={submitCode}
         onCodeChange={setSubmitCode}

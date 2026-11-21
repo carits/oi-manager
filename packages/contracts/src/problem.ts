@@ -690,6 +690,13 @@ export const ProblemTestdataSchema = z.object({
  * become unavailable merely because a newer import is being prepared.
  */
 export const ProblemDataUsageSchema = z.enum(['practice', 'assignment', 'training', 'contest']);
+export const JudgeLanguageOptionsSchema = z.object({
+  languages: z.array(z.string()),
+  defaultLanguage: z.string().nullable(),
+  reason: z.enum(['configuration_invalid', 'no_common_language', 'judge_unavailable']).nullable(),
+})
+export type JudgeLanguageOptions = z.infer<typeof JudgeLanguageOptionsSchema>
+
 export const ProblemDataStatusSchema = z.object({
   problemId: z.number().int().positive(),
   usage: ProblemDataUsageSchema,
@@ -697,6 +704,7 @@ export const ProblemDataStatusSchema = z.object({
   local: z.object({
     state: z.enum(['ready', 'unconfigured', 'incomplete', 'checking', 'unavailable', 'error', 'unknown']),
     canSubmit: z.boolean(),
+    submissionLanguages: JudgeLanguageOptionsSchema.optional(),
     reasonCodes: z.array(z.string()),
     message: z.string(),
     primaryAction: z.object({
@@ -1682,6 +1690,7 @@ export const ProblemContracts = {
     scope: 'context',
     query: z.object({
       usage: ProblemDataUsageSchema.default('practice'),
+      includeLanguages: z.literal('1').optional(),
       activityId: z.coerce.number().int().positive().optional(),
     }).superRefine((value, context) => {
       if (value.usage !== 'practice' && value.activityId === undefined) {
