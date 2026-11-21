@@ -15,8 +15,7 @@ import { Input, Select, Textarea } from '@/components/ui/FormControls'
 import { TableRoot, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from '@/components/ui/TablePrimitives'
 import { useToast } from '@/components/ui/Toast'
 import styles from './ProblemJudgeAssetsPanel.module.css'
-import { JudgeProgramWizard } from './JudgeProgramWizard'
-import { JudgeProgramTemplateGallery } from './JudgeProgramTemplateGallery'
+import { JudgeProgramEditor } from './JudgeProgramEditor'
 import { judgeProgramKindLabel, judgeProgramLanguageLabel } from '../model/judge-program-display'
 import type { ProgramCatalog } from '../model/judgeProgramTemplateTypes'
 import { ProblemLocalJudgeReadinessPanel } from './ProblemLocalJudgeReadinessPanel'
@@ -132,8 +131,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [graph, setGraph] = useState<Graph | null>(null)
   const [saving, setSaving] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
-  const [catalog, setCatalog] = useState<ProgramCatalog | null>(null), [wizardOpen, setWizardOpen] = useState(false)
-  const [wizardTemplateId, setWizardTemplateId] = useState<string | null>(null)
+  const [catalog, setCatalog] = useState<ProgramCatalog | null>(null), [programEditorOpen, setProgramEditorOpen] = useState(false)
   const [standardId, setStandardId] = useState(''), [validatorId, setValidatorId] = useState(''), [generatorId, setGeneratorId] = useState('')
   const [sourceMode, setSourceMode] = useState<'generator' | 'input'>('generator')
   const [generationRows, setGenerationRows] = useState<GenerationInputRow[]>(() => [newGenerationInput(1)])
@@ -190,7 +188,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             .then(data => ({ data: data as Graph, error: null as string | null }))
             .catch(() => ({ data: null, error: '数据与分组加载失败' }))
         : Promise.resolve({ data: null, error: null as string | null })
-      const templateRequest = ['programs', 'generate'].includes(tab) ? listJudgeProgramTemplates()
+      const templateRequest = tab === 'generate' ? listJudgeProgramTemplates()
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序模板加载失败' })) : Promise.resolve({ data: null, error: null })
       const aiUsageRequest = needAi ? getProblemAiUsage(problemId)
@@ -730,19 +728,21 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
 
   return <div className={styles.panel}>
     {loadError && <div role="alert"><p>{loadError}</p><Button variant="ghost" onClick={() => void load()}>重新加载</Button></div>}
-    <div className={styles.tabs}>{visibleTabs.length > 1 && visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>
+    {visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
 
     {managementSection === 'publish' && <div data-management-focus="checks"><ProblemLocalJudgeReadinessPanel problemId={problemId} active={active} /></div>}
     {tab === 'programs' && aiMessage && <p role="status">{aiMessage}{pendingAi && <Button variant="outline" disabled={saving} onClick={readAiResult}>读取原 AI 记录</Button>}</p>}
     {tab === 'programs' && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
-    {tab === 'programs' && <div data-management-focus="programs">
-      <JudgeProgramTemplateGallery catalog={catalog} subtasks={graph?.subtasks || []} onUse={templateId => { setWizardTemplateId(templateId); setWizardOpen(true) }} />
-      <div className={styles.columns}>
+    <div data-management-focus="programs" hidden={tab !== 'programs'}>
       <section className={styles.card}>
-        <div className={styles.program}><div><h3>评测基础设施</h3><p className={styles.muted}>先贡献标准答案程序和输入检查程序，完成验证后提交审核；由题目维护者启用并配置评测数据，再开放数据贡献。编译通过不等于验证或审核通过。</p></div>
-          {programCapabilities?.canCreatePrograms && <Button variant="primary" onClick={() => { setWizardTemplateId(null); setWizardOpen(true) }}>新增评测程序</Button>}
+        <div className={styles.programHeader}>
+          <h3>评测程序</h3>
+          {programCapabilities?.canCreatePrograms && !programEditorOpen && <Button variant="primary" onClick={() => setProgramEditorOpen(true)}>新增评测程序</Button>}
         </div>
-        {programs.length ? programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}>
+        <JudgeProgramEditor open={programEditorOpen} onClose={() => setProgramEditorOpen(false)}
+          problemId={problemId} judgeMode={judgeMode} subtasks={graph?.subtasks || []}
+          onChanged={load} canSubmitReview={Boolean(programCapabilities?.canSubmitReview)} />
+        {programs.map(program => <div className={styles.programBlock} key={program.id} data-management-focus={program.kind}>
           <div className={styles.program}><strong>{catalog?.capabilities[program.kind as keyof ProgramCatalog['capabilities']]?.title || `${judgeProgramKindLabel(program.kind)} · ${program.name}`}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
           {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
             <span>历史版本 · 第 {program.versionPage || 1} 页</span>
@@ -771,19 +771,25 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
               </div>
             </div>
           })}
-        </div>) : <p className={styles.muted}>{programCapabilities?.canReadPrograms === false ? '当前账号无权查看评测程序' : '暂无评测程序'}</p>}
-        {!contributorMode && crossChecks && <div className={styles.templateGuide} aria-label="Standard 交叉校验配置">
-          <strong>Standard 交叉校验</strong>
-          <span>可选择 0～2 个已检查、非主版本的 Standard；只用于差分核验，不会替代主 Standard，也不会隐式参与正式评分。</span>
+        </div>)}
+        {programCapabilities?.canReadPrograms === false && <p className={styles.muted}>当前账号无权查看评测程序</p>}
+        {programCapabilities?.canReadPrograms && <div className={styles.missingPrograms}>
+          {(['standard', 'validator', 'classifier'] as const).filter(kind => !programs.some(program => program.kind === kind) && (kind !== 'classifier' || judgeMode === 'oi')).map(kind =>
+            <span key={kind} data-management-focus={kind}>{judgeProgramKindLabel(kind)}未配置</span>)}
+        </div>}
+        {!contributorMode && crossChecks && <details className={styles.programOptions}>
+          <summary>标准答案交叉校验</summary>
+          <p className={styles.muted}>最多选择两份已检查的备用标准答案。</p>
           <div className={styles.actions}>{programs.filter(program => program.kind === 'standard').flatMap(program => program.versions.filter(version => version.id !== program.currentVersionId && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus)).map(version => <label key={version.id}><Input type="checkbox" checked={crossCheckSelection.includes(version.id)} disabled={!programCapabilities?.canActivate || (crossCheckSelection.length >= 2 && !crossCheckSelection.includes(version.id))} onChange={event => setCrossCheckSelection(current => event.target.checked ? [...current, version.id] : current.filter(item => item !== version.id))} />{program.name} · 第 {version.versionNumber} 版</label>))}</div>
           {programCapabilities?.canActivate && <Button variant="outline" loading={crossCheckSaving} disabled={crossCheckSaving} onClick={() => void saveCrossChecks()}>保存交叉校验配置</Button>}
-        </div>}
-      </section>
-      {!contributorMode && <section className={styles.card}><h3>DeepSeek 输入检查规则</h3><p className={styles.muted}>根据题面生成输入检查规则建议；不会自动启用或发布数据，保存前可以完整审阅。</p><Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
+        </details>}
+        {!contributorMode && <details className={styles.programOptions}>
+          <summary>AI 生成输入检查</summary>
+          <Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
           ? <AiRuleSummary value={aiRequest.response?.spec} />
-          : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</section>}
-
-    </div>{(['standard', 'validator', 'classifier'] as const).filter(kind => !programs.some(program => program.kind === kind) && (kind !== 'classifier' || judgeMode === 'oi')).map(kind => <p key={kind} data-management-focus={kind}>{judgeProgramKindLabel(kind)}尚未配置</p>)}</div>}
+          : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</details>}
+      </section>
+    </div>
 
     {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
     {tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据"><div className={styles.sectionHeader}><div><h3>生成测试数据</h3><p className={styles.muted}>先准备一组输入或选择已启用的生成程序，系统会生成答案并逐项检查。</p></div>{sourceMode === 'generator' ? <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button> : <Button variant="outline" icon={<FileText size={16} />} onClick={downloadInputDataTemplate}>下载输入模板</Button>}</div><div className={styles.templateGuide}><strong>生成方式说明</strong><span>{sourceMode === 'input' ? '选择“已有输入补答案”，上传替换后的 .in 文件；答案由标准答案程序生成，不需要手写 .out。' : '压缩包包含 C++17、Python3 两份可编译源码，以及同一套 Context、参数和 profile 说明；修改后请在“评测程序”中创建、检查并启用。'}</span></div><div className={styles.formRow}>
@@ -832,6 +838,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {qualityVisited && <div hidden={tab !== 'quality'}><ProblemQualityPanel problemId={problemId} active={active && tab === 'quality'} /></div>}
     {formalVisited && <div data-management-focus="promotion" hidden={tab !== 'slots'}><ProblemFormalDataPanel problemId={problemId} active={active && tab === 'slots'} /></div>}
 
-<JudgeProgramWizard open={wizardOpen} onClose={() => { setWizardOpen(false); setWizardTemplateId(null) }} initialTemplateId={wizardTemplateId} problemId={problemId} judgeMode={judgeMode} catalog={catalog} subtasks={(graph?.subtasks || []).map(item => ({ id: item.id, score: item.score, dependencies: item.dependencies }))} onChanged={load} canActivate={false} canSubmitReview={Boolean(programCapabilities?.canSubmitReview)} />
+
   </div>
 }

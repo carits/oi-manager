@@ -1,11 +1,7 @@
 import { expect, test } from '@playwright/test'
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 import { sessionCookie, loginAs } from '../fixtures/api'
 import { accounts } from '../fixtures/auth'
-import { ensureInitialTestSetSlots, transitionJudgeMode } from '../../apps/server/src/modules/problem/problem.testset-slot.service'
-import { prisma } from '../../apps/server/src/prisma'
 
 for (const mode of ['acm', 'oi'] as const) {
   test(`全新 ${mode} 题从 API 首次配置后在管理页显示实际就绪`, async ({ browser, request }, testInfo) => {
@@ -41,15 +37,15 @@ for (const mode of ['acm', 'oi'] as const) {
   })
 }
 
-test('judge program workspace exposes complete templates and blocks unknown Classifier subtasks @compact', async ({ browser, request }) => {
+test('评测程序编辑器按语言显示示例、识别上传文件并提示未知子任务 @compact', async ({ browser, request }) => {
   const manager = await loginAs(request, 'platformAdmin')
   const headers = sessionCookie(manager)
   const created = await request.post('/api/problems', {
     headers,
     data: {
       platform: 'carits',
-      title: 'E2E Judge Program Template Gallery',
-      description: 'Template gallery and Classifier fixture workflow.',
+      title: '评测程序编辑器专项',
+      description: '验证模板载入、语言选择和验证样例。',
       timeLimit: 1000,
       memoryLimit: 256,
       status: 'draft',
@@ -57,59 +53,70 @@ test('judge program workspace exposes complete templates and blocks unknown Clas
   })
   expect(created.status(), await created.text()).toBe(201)
   const problemId = String((await created.json()).data.id)
-  const testdataDir = path.join(process.env.TESTDATA_DIR!, problemId)
-  await fs.promises.mkdir(testdataDir, { recursive: true })
-  for (const [filename, content] of [['1.in', '1\n0\n'], ['1.out', '0\n']] as const) {
-    const body = Buffer.from(content)
-    await fs.promises.writeFile(path.join(testdataDir, filename), body)
-    await prisma.testdataFile.create({ data: {
-      id: crypto.randomUUID(), problemId, filename, size: body.length,
-      md5: crypto.createHash('md5').update(body).digest('hex'),
-      sha256: crypto.createHash('sha256').update(body).digest('hex'),
-    } })
+  for (const [name, content] of [['1.in', '1\n0\n'], ['1.out', '0\n']]) {
+    const uploaded = await request.post(`/api/problems/${problemId}/testdata`, {
+      headers, multipart: { files: { name, mimeType: 'text/plain', buffer: Buffer.from(content) } },
+    })
+    expect(uploaded.status(), await uploaded.text()).toBe(200)
   }
-  await prisma.problem.update({
-    where: { id: problemId },
-    data: { judgeConfig: 'mode: acm\ntime_limit: 1000\nmemory_limit: 262144\nchecker_type: default\ncases:\n  - input: 1.in\n    output: 1.out\n' },
+  const initial = await request.get(`/api/problems/${problemId}/judge-config`, { headers })
+  expect(initial.status(), await initial.text()).toBe(200)
+  const basis = (await initial.json()).data
+  const applied = await request.put(`/api/problems/${problemId}/judge-config`, {
+    headers,
+    data: {
+      requestId: crypto.randomUUID(), expectedUpdatedAt: basis.updatedAt, expectedFencingToken: basis.expectedFencingToken ?? 0,
+      problemType: 'default', timeLimit: 1000, memoryLimit: 256,
+      config: { mode: 'oi', checker_type: 'default', subtasks: [{ id: 1, score: 100, type: 'min', cases: [{ input: '1.in', output: '1.out' }] }] },
+    },
   })
-  const initialSlots = await ensureInitialTestSetSlots(problemId, manager.userId)
-  const stable = initialSlots.find(item => item.slot === 'STABLE')
-  expect(stable).toBeTruthy()
-  await transitionJudgeMode({
-    problemId,
-    targetMode: 'oi',
-    slot: 'STABLE',
-    expectedFencingToken: stable!.fencingToken,
-    updatedBy: manager.userId,
-  })
+  expect(applied.status(), await applied.text()).toBe(200)
+  expect((await applied.json()).data.mutation.status).toBe('applied')
 
   const context = await browser.newContext({ storageState: accounts.platformAdmin.storageState })
   const page = await context.newPage()
   await page.goto(`/platform-admin/problems/${problemId}/manage?section=judge`)
   await page.getByRole('button', { name: '新增评测程序', exact: true }).click()
-  const wizard = page.getByRole('dialog', { name: '新增评测程序' })
+  const wizard = page.getByRole('region', { name: '评测程序编辑' })
   await expect(wizard).toBeVisible()
-  for (const label of ['标准答案程序', '输入检查程序', '子任务判定程序', '数据生成程序']) {
-    await expect(wizard.getByRole('button', { name: new RegExp(label) })).toBeVisible()
-  }
-  await wizard.getByRole('button', { name: /子任务判定程序/ }).click()
-  await wizard.getByRole('button', { name: /下一步/ }).click()
-  await expect(wizard.getByRole('heading', { name: '选择模板或空白开始' })).toBeVisible()
-  const classifierCard = wizard.locator('article').filter({ hasText: /C\+\+17.*子任务/ }).first()
-  await expect(classifierCard).toContainText('3 个验证样例')
-  await classifierCard.getByRole('button', { name: '预览完整示例' }).click()
-  await expect(wizard.getByRole('heading', { name: /完整示例/ })).toBeVisible()
-  await expect(wizard.locator('pre').first()).toContainText('subtasks')
-  await classifierCard.getByRole('button', { name: '使用此模板', exact: true }).click()
-  await wizard.getByRole('button', { name: /下一步/ }).click()
-  await expect(wizard.getByText('这是教学示例，必须按当前题目修改。')).toBeVisible()
-  await expect(wizard.getByLabel('模板源码示例（可修改）')).toHaveValue(/subtasks/)
-  await expect(wizard.getByText('当前题目子任务：1（100 分）', { exact: true })).toBeVisible()
-  await expect(wizard.getByText('子任务 1（100 分）', { exact: true })).toBeVisible()
-  await expect(wizard.getByText(/不存在的子任务：2, 3/)).toBeVisible()
-  await wizard.getByRole('button', { name: /下一步/ }).click()
+  const type = wizard.getByLabel('程序类型', { exact: true })
+  const language = wizard.getByLabel('语言', { exact: true })
+  const editor = wizard.getByRole('textbox', { name: '程序源码' })
+  await expect(editor).toBeVisible()
+  expect(new Set(await type.locator('option').allTextContents())).toEqual(new Set(['标准答案程序', '数据生成程序', '输入检查程序', '子任务判定程序']))
+  await expect(wizard.getByRole('region', { name: '程序示例' })).toHaveCount(0)
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(wizard.getByRole('button', { name: '查看示例' })).toHaveCount(0)
+  await editor.fill('int main() {}')
+  await wizard.getByLabel('输入文件', { exact: true }).setInputFiles({ name: 'check.in', mimeType: 'text/plain', buffer: Buffer.from('1') })
+  await expect(wizard.getByRole('button', { name: '保存并编译' })).toBeDisabled()
+  await wizard.getByLabel('预期输出文件').setInputFiles({ name: 'check.out', mimeType: 'text/plain', buffer: Buffer.from('1') })
+  await expect(wizard.getByRole('button', { name: '保存并编译' })).toBeEnabled()
+  await expect(wizard.getByText('验证样例', { exact: true })).toHaveCount(0)
+
+  await type.selectOption('classifier')
+  await wizard.getByRole('button', { name: '确认', exact: true }).click()
+  await language.selectOption('cpp17')
+  await wizard.getByRole('button', { name: '查看示例', exact: true }).click()
+  const example = wizard.getByRole('region', { name: '程序示例' })
+  await expect(example.locator('pre').first()).toContainText('subtasks')
+  await example.getByRole('button', { name: '载入示例' }).click()
+  await expect(editor).toContainText('subtasks')
   await expect(wizard.getByText(/以下子任务不属于当前题目：2, 3/)).toBeVisible()
-  await expect(wizard.getByText('模板示例')).toHaveCount(3)
+  await wizard.getByText('验证样例（3）', { exact: true }).click()
+  await expect(wizard.getByText('当前子任务 1（100 分）', { exact: true })).toBeVisible()
+  await expect(wizard.getByText('模板示例', { exact: true })).toHaveCount(3)
+
+  await language.selectOption('cpp14')
+  await expect(editor).toContainText('subtasks')
+  await type.selectOption('generator')
+  await wizard.getByRole('button', { name: '确认', exact: true }).click()
+  await language.selectOption('cpp17')
+  await wizard.getByLabel('上传程序文件').setInputFiles({ name: 'generator.py', mimeType: 'text/plain', buffer: Buffer.from('print(1)\n') })
+  await expect(language).toHaveValue('python3')
+  await expect(editor).toContainText('print(1)')
+  await expect(wizard.getByRole('button', { name: '保存并编译' })).toBeDisabled()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   await context.close()
