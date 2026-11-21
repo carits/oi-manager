@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-11-21 — 输入检查程序
+
+「生成与检查」移除 AI 生成输入检查区块，输入检查程序仍可直接添加或编辑。
+
 ## 2026-11-21 — 测试数据列表
 
 ACM 测试数据页移除「原始文件」列表。输入和答案按测试点配对展示，并可从所在行下载。

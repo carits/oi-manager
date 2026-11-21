@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AiValidatorRequest, JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
+import type { JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
 import { FileText } from 'lucide-react'
 import type { LibraryScope } from '../model/problemLibraries'
 import type { ProblemTechnicalRow } from './ProblemTechnicalDetails'
@@ -26,10 +26,8 @@ import { ProblemFormalDataPanel } from './ProblemFormalDataPanel'
 import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
-import { getProblemAiUsage } from '../api/problemDetailApi'
 import { importProblemTestdata } from '../api/problemFilesApi'
 import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decideJudgeProgramReview, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgeProgramReviews, listJudgePrograms, listStandardCrossChecks, preflightJudgeProgramVersion, setStandardCrossChecks, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
-import { generateAiValidator, generateAiValidatorSpec, getAiValidatorRequest, repairAiValidator, saveAiValidator, saveAiValidatorSpec } from '../api/problemAiValidatorApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
 import { downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
@@ -38,9 +36,7 @@ type Version = { id: string; versionNumber: number; language: string; source: st
 type Program = { id: string; kind: JudgeProgramKind; name: string; createdBy: string; language: string; currentVersionId?: string | null; versions: Version[]; versionPage?: number; versionPageSize?: number; versionTotal?: number }
 const toProgramView = (program: JudgeProgram): Program => ({ ...program, id: String(program.id), versions: (program.versions || []).map(version => ({ ...version, id: String(version.id) })) })
 type Graph = { slot: 'STABLE' | 'EVOLVING'; graphHash: string; fencingToken: number; subtasks: Array<{ id: number; score?: number; dependencies?: number[]; groups: Array<{ key: string; name: string; kind: string }> }> }
-type AiUsage = { markdownStatements: Array<{ id: string; language?: string; maxReservedTokens: number }> }
 type AssetsTab = 'programs' | 'import' | 'generate' | 'candidates' | 'pool' | 'corpus' | 'quality' | 'slots'
-type AiValidatorView = AiValidatorRequest & { dsl?: boolean }
 type PromoteRequest = {
   expectedEvolvingFencingToken: number
   caseIds: string[]
@@ -67,23 +63,6 @@ function displayLabel(labels: Record<string, string>, value: string | null | und
   if (!value) return fallback
   const label = labels[value]
   return label === undefined ? fallback : label
-}
-
-function AiRuleSummary({ value }: { value: unknown }) {
-  const spec = value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null
-  if (!spec) return <p className={styles.muted}>暂时没有可展示的规则内容。</p>
-
-  const inputs = Array.isArray(spec.input) ? spec.input : []
-  const assertions = Array.isArray(spec.assertions) ? spec.assertions : []
-  const strictEnd = spec.strictEof === true
-
-  return <dl className={styles.protocolCard}>
-    <div><dt>输入项</dt><dd>{inputs.length} 项</dd></div>
-    <div><dt>附加约束</dt><dd>{assertions.length} 条</dd></div>
-    <div><dt>多余内容</dt><dd>{strictEnd ? '不允许' : '按题目规则处理'}</dd></div>
-  </dl>
 }
 
 function candidateStatusLabel(value: string) {
@@ -175,12 +154,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [unknownJobId, setUnknownJobId] = useState('')
   const unknownJobKind = useRef<'generation' | 'adoption'>('generation')
   const generationLock = useRef(false)
-  const [aiRequest, setAiRequest] = useState<AiValidatorView | null>(null)
-  const aiLock = useRef(false)
-  const [pendingAi, setPendingAi] = useState<{ requestId: string; dsl: boolean; saving: boolean } | null>(null)
-  const [aiMessage, setAiMessage] = useState('')
-  const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
-  const [statementId, setStatementId] = useState('')
   const [assignments, setAssignments] = useState<Record<string, string>>({})
   const [importFiles, setImportFiles] = useState<File[]>([])
   const [candidatePool, setCandidatePool] = useState<ProblemCandidatePool | null>(null)
@@ -196,14 +169,13 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const emergencyLock = useRef(false)
   const [pendingEmergency, setPendingEmergency] = useState<{ candidateId: string; writerId?: string } | null>(null)
   const [emergencyMessage, setEmergencyMessage] = useState('')
-  useUnsavedChanges(`problem-asset-operations:${problemId}`, saving || Boolean(pendingAi) || Boolean(unknownJobId) || Boolean(programAction) || selectorUnknown || Boolean(pendingEmergency), JSON.stringify([pendingAi, unknownJobId, programAction, selectorUnknown, pendingEmergency]))
+  useUnsavedChanges(`problem-asset-operations:${problemId}`, saving || Boolean(unknownJobId) || Boolean(programAction) || selectorUnknown || Boolean(pendingEmergency), JSON.stringify([unknownJobId, programAction, selectorUnknown, pendingEmergency]))
 
   const load = useCallback(async () => {
     if (!workspaceActive) return
     const requestId = ++loadRequestRef.current
     const needPrograms = ['programs', 'generate', 'candidates'].includes(tab)
     const needJobs = showJobs
-    const needAi = showPrograms && !contributorMode
     const needProgramReviews = showPrograms
     try {
       setLoadError('')
@@ -215,10 +187,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const templateRequest = tab === 'generate' ? listJudgeProgramTemplates()
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序模板加载失败' })) : Promise.resolve({ data: null, error: null })
-      const aiUsageRequest = needAi ? getProblemAiUsage(problemId)
-        .then(data => ({ data: data as AiUsage, error: null as string | null }))
-        .catch(() => ({ data: null, error: 'AI 使用信息加载失败' })) : Promise.resolve({ data: null, error: null })
-
       const programRequest = needPrograms ? listJudgePrograms(problemId)
         .then(data => ({ data: data.map(toProgramView), error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序加载失败' })) : Promise.resolve({ data: null, error: null })
@@ -240,11 +208,10 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const crossCheckRequest = needPrograms && !contributorMode ? listStandardCrossChecks(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '交叉校验配置加载失败' })) : Promise.resolve({ data: null, error: null as string | null })
-      const [programResult, capabilityResult, reviewResult, jobResult, graphResult, aiUsageResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
+      const [programResult, capabilityResult, reviewResult, jobResult, graphResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
         programRequest, capabilityRequest, reviewRequest,
         jobRequest,
         graphRequest,
-        aiUsageRequest,
         poolRequest,
         corpusRequest,
         templateRequest,
@@ -262,10 +229,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       else if (needJobs) failures.push('生成任务加载失败')
       if (graphResult.data) setGraph(graphResult.data)
       else if (graphResult.error) failures.push('数据与分组加载失败')
-      if (aiUsageResult.data) {
-        setAiUsage(aiUsageResult.data)
-        setStatementId(current => current || aiUsageResult.data!.markdownStatements[0]?.id || '')
-      } else if (needAi) failures.push('AI 使用信息加载失败')
       if (poolResult.data) setCandidatePool(poolResult.data)
       else if (tab === 'pool') failures.push('候选测试数据加载失败')
       if (corpusResult.data) setCorpus(corpusResult.data)
@@ -487,76 +450,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     void refresh()
     return () => { live = false; if (timer) clearTimeout(timer) }
   }, [active, tab, problemId, programAction, programActionReload, load])
-  async function performAi<T>(
-    original: { requestId: string; dsl: boolean; saving: boolean },
-    action: () => Promise<{ ok: true; data: T } | { ok: false; error: ApiError }>,
-    completed: (data: T) => void,
-  ) {
-    if (aiLock.current || pendingAi) return
-    aiLock.current = true; setSaving(true); setAiMessage('')
-    try {
-      const result = await action()
-      if (!result.ok) {
-        const rejected = result.error.kind === 'http' && result.error.status >= 400 && result.error.status < 500
-        if (!rejected) setPendingAi(original)
-        setAiMessage(rejected ? result.error.userMessage || '操作未完成，输入仍保留' : 'AI 操作结果待确认，请读取原记录；不会重复生成或扣除额度')
-        return
-      }
-      completed(result.data)
-      await load().catch(() => { setAiMessage('操作已确认，程序列表读取失败；没有重新生成或保存') })
-    } catch { setPendingAi(original); setAiMessage('AI 操作结果待确认，请读取原记录；不会重复生成或扣除额度') }
-    finally { aiLock.current = false; setSaving(false) }
-  }
-
-  const showAiResult = (result: AiValidatorRequest, dsl: boolean) => {
-    setAiRequest({ ...result, dsl })
-    if (!['completed', 'failed'].includes(result.status)) {
-      setPendingAi({ requestId: result.id, dsl, saving: false })
-      setAiMessage('原生成请求仍在处理中，请读取原记录；不会重复生成')
-    } else setAiMessage(result.status === 'completed' ? 'AI 生成已完成；尚未启用，也未修改测试数据' : '原生成请求未完成，请核对记录；没有再次生成')
-  }
-
-  const generateValidator = async (parentRequestId?: string) => {
-    const requestId = createClientUUID()
-    await performAi({ requestId, dsl: false, saving: false },
-      () => parentRequestId ? repairAiValidator(problemId, parentRequestId, requestId) : generateAiValidator(problemId, { statementId, requestId }),
-      result => showAiResult(result, false))
-  }
-  const saveAi = async () => {
-    if (!aiRequest) return
-    await performAi({ requestId: aiRequest.id, dsl: false, saving: true },
-      () => saveAiValidator(problemId, aiRequest.id, { name: 'AI 输入检查程序' }),
-      result => { setAiRequest(current => current && { ...current, programVersionId: String(result.id) }); setAiMessage('AI 输入检查程序已保存为新版本，尚未启用') })
-  }
-  const generateValidatorDsl = async () => {
-    const requestId = createClientUUID()
-    await performAi({ requestId, dsl: true, saving: false },
-      () => generateAiValidatorSpec(problemId, { statementId, requestId }),
-      result => showAiResult(result, true))
-  }
-  const saveAiDsl = async () => {
-    if (!aiRequest) return
-    await performAi({ requestId: aiRequest.id, dsl: true, saving: true },
-      () => saveAiValidatorSpec(problemId, aiRequest.id),
-      result => { setAiRequest(current => current && { ...current, programVersionId: String(result.id) }); setAiMessage('输入检查规则已保存，尚未启用；可继续审阅规则与验证样例') })
-  }
-  const readAiResult = async () => {
-    const original = pendingAi
-    if (!original || aiLock.current) return
-    aiLock.current = true; setSaving(true)
-    try {
-      const result = await getAiValidatorRequest(problemId, original.requestId)
-      setAiRequest({ ...result, dsl: original.dsl })
-      if (original.saving ? !result.programVersionId : !['completed', 'failed'].includes(result.status)) {
-        setAiMessage('原操作尚未完成，请稍后继续读取；不会重复生成或保存')
-        return
-      }
-      setPendingAi(null); setAiMessage(original.saving ? '原保存已确认，尚未启用程序' : result.status === 'completed' ? '原生成已完成；尚未保存或启用程序' : '原生成已失败；没有再次生成或重复扣除额度')
-      await load()
-    } catch { setAiMessage('原 AI 记录暂时无法读取，结果仍待确认；不会重复操作') }
-    finally { aiLock.current = false; setSaving(false) }
-  }
-
   const updateSelectorMode = async (selectorMode: 'observe' | 'auto') => {
     if (!candidatePool || selectorLock.current || selectorUnknown) return
     const original = candidatePool.policy
@@ -816,7 +709,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {generationWorkspace && <p className={styles.pipeline}>
       {sourceMode === 'generator' && '生成输入 → '}检查输入 → 生成答案{judgeMode === 'oi' && ' → 判定子任务'}
     </p>}
-    {showPrograms && aiMessage && <p role="status">{aiMessage}{pendingAi && <Button variant="outline" disabled={saving} onClick={readAiResult}>读取原 AI 记录</Button>}</p>}
     {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
     <div data-management-focus="programs" hidden={!showPrograms}>
       {(programsVisited || showPrograms) && <>
@@ -897,11 +789,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
           <div className={styles.actions}>{programs.filter(program => program.kind === 'standard').flatMap(program => program.versions.filter(version => version.id !== program.currentVersionId && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus)).map(version => <label key={version.id}><Input type="checkbox" checked={crossCheckSelection.includes(version.id)} disabled={!programCapabilities?.canActivate || (crossCheckSelection.length >= 2 && !crossCheckSelection.includes(version.id))} onChange={event => setCrossCheckSelection(current => event.target.checked ? [...current, version.id] : current.filter(item => item !== version.id))} />{program.name} · 第 {version.versionNumber} 版</label>))}</div>
           {programCapabilities?.canActivate && <Button variant="outline" loading={crossCheckSaving} disabled={crossCheckSaving} onClick={() => void saveCrossChecks()}>保存交叉校验配置</Button>}
         </details>}
-        {!contributorMode && <details className={styles.programOptions}>
-          <summary>AI 生成输入检查</summary>
-          <Select aria-label="Markdown 题面" value={statementId} onChange={event => setStatementId(event.target.value)}><option value="">选择 Markdown 题面</option>{aiUsage?.markdownStatements.map((item, index) => <option key={item.id} value={item.id}>{item.language || '未标注语言'} · 版本 {index + 1} · 最多预占 {item.maxReservedTokens} Token</option>)}</Select><div className={styles.actions}><Button variant="primary" disabled={saving || Boolean(pendingAi) || !statementId} onClick={generateValidatorDsl}>{saving ? '生成中…' : '生成输入检查规则'}</Button><Button variant="outline" disabled={saving || Boolean(pendingAi) || !statementId} onClick={() => generateValidator()}>生成 C++ 备用程序</Button></div>{aiRequest && <div className={styles.aiResult}><strong>Token：{aiRequest.promptTokens || 0} + {aiRequest.completionTokens || 0} = {aiRequest.totalTokens || 0}</strong><span>程序检查：{aiRequest.compileStatus === 'passed' ? '通过' : '失败'}</span>{(aiRequest.response?.assumptions?.length ?? 0) > 0 && <p>需确认：{aiRequest.response?.assumptions?.join('；')}</p>}{aiRequest.dsl
-          ? <AiRuleSummary value={aiRequest.response?.spec} />
-          : <details><summary>查看生成程序</summary><Textarea rows={12} readOnly value={aiRequest.response?.validatorSource || ''} /></details>}{aiRequest.compileMessage && <details><summary>诊断信息</summary><pre>{aiRequest.compileMessage}</pre></details>}<div className={styles.actions}>{aiRequest.compileStatus === 'passed' && !aiRequest.programVersionId && <Button variant="primary" disabled={saving || Boolean(pendingAi)} onClick={aiRequest.dsl ? saveAiDsl : saveAi}>{aiRequest.dsl ? '保存规则草稿' : '保存为输入检查程序'}</Button>}{!aiRequest.dsl && (aiRequest.repairDepth ?? 0) < 2 && <Button variant="outline" disabled={saving || Boolean(pendingAi)} onClick={() => generateValidator(aiRequest.id)}>让 AI 修复</Button>}</div></div>}</details>}
       </section>
       </>}
     </div>
