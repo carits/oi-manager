@@ -36,7 +36,6 @@ import {
 import {
   commitProblemDataImport,
   createProblemDataImport,
-  deleteProblemTestdata,
   downloadProblemTestdata,
   downloadProblemTestdataExport,
   getProblemDataOperation,
@@ -208,7 +207,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     currentPairCount: number
     duplicatePairCount?: number
   } | null>(null)
-  const [deletingFile, setDeletingFile] = useState<string | null>(null)
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
   const [checkerFiles, setCheckerFiles] = useState<CheckerFile[]>([])
@@ -740,35 +738,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     const duplicatePairCount = await estimateDuplicatePairs(files, inspected, kind).catch(() => undefined)
     setPendingImport({ files, kind, pairCount: inspected.pairs.length, issueCount: inspected.issues.length, currentPairCount, duplicatePairCount })
   }
-  const handleDeleteFile = (fileId: string, filename: string) => {
-    // 创建模式：删除暂存文件
-    if (!problemId) {
-      setStagedFiles(prev => {
-        const updated = prev.filter(f => f.name !== filename)
-        setStagedPairs(detectPairs(updated))
-        return updated
-      })
-      toast.success('文件已移除')
-      return
-    }
-
-    setConfirmState({
-      message: `确定要删除 ${filename} 吗？`,
-      action: async () => {
-        try {
-          setDeletingFile(fileId)
-          const result = await deleteProblemTestdata(problemId, fileId)
-          if (result.ok) { toast.success('文件已删除'); fetchTestdata() }
-          else toast.error(result.error.userMessage || '删除失败')
-        } catch { toast.error('删除失败') }
-        finally { setDeletingFile(null) }
-      }
-    })
-  }
-
-  // ==================== 子任务操作 ====================
-
-
   const handleDownloadAllTestdata = async () => {
     if (!problemId) return
     try {
@@ -1090,12 +1059,10 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           onRefresh={fetchTestdata}
           problemId={problemId}
           stagedFiles={stagedFiles}
-          stagedPairs={stagedPairs}
           testdataFiles={testdataFiles}
           testdataPairs={testdataPairs}
           uploading={uploading}
           uploadBlocked={Boolean(uploadAttempt || pendingImport)}
-          deletingFile={deletingFile}
           downloadingFile={downloadingFile}
           downloadingAll={downloadingAll}
           fileInputRef={fileInputRef}
@@ -1104,7 +1071,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           onSampleUpload={event => void handleFileUpload(event, 'sample')}
           onDownloadAll={() => void handleDownloadAllTestdata()}
           onDownload={(file) => void handleDownloadFile(file)}
-          onDelete={(id, filename) => void handleDeleteFile(id, filename)}
         /></div>
       )}
 
