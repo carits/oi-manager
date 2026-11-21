@@ -20,8 +20,8 @@ import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersi
 type CreatedProgramVersion = { program: Program; version: JudgeProgramVersion }
 type PendingProgramAction =
   | { action: 'draft'; kind: Kind; revision: number; fingerprint: string; dataFingerprint: string }
-  | { action: 'version' | 'spec' | 'materialize'; id: string; fingerprint: string }
-  | { action: 'verification'; programId: string; versionId: string; mode: 'compile' | 'preflight'; requestId: string }
+  | { action: 'version' | 'spec' | 'materialize'; id: string; fingerprint: string; codeFingerprint: string }
+  | { action: 'verification'; programId: string; versionId: string; mode: 'compile' | 'preflight'; requestId: string; fingerprint: string }
   | { action: 'activation'; programId: string; versionId: string }
 function programDraftFingerprint(value: Pick<Draft, 'kind' | 'name' | 'language' | 'protocol' | 'templateId' | 'templateVersion' | 'source' | 'fixtures' | 'protocolConfig'>) {
   const normalize = (item: unknown): unknown => Array.isArray(item) ? item.map(normalize) : item && typeof item === 'object' ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)).map(([key, next]) => [key, normalize(next)])) : item
@@ -64,6 +64,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const verificationId = verification?.id
   const verificationStatus = verification?.status
   const uploadInput = useRef<HTMLInputElement>(null)
+  const versionCodeFingerprint = useRef('')
   const versionFingerprint = useRef('')
   const [pendingAction, setPendingAction] = useState<PendingProgramAction | null>(null)
   const [actionMessage, setActionMessage] = useState('')
@@ -76,16 +77,17 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const initializationKey = useRef(''), readSequence = useRef(0), draftLock = useRef(false)
   const draftsByKind = useRef(new Map<Kind, Draft>())
   const baseline = useRef(''), templateSequence = useRef(0)
+  const codeFingerprint = JSON.stringify([kind, name, language, protocol, templateId, source, protocolConfig])
   const fingerprint = JSON.stringify([kind, name, language, protocol, templateId, source, fixtures, protocolConfig])
   const currentFingerprint = useRef(fingerprint)
   currentFingerprint.current = fingerprint
   const dirty = Boolean(baseline.current) && fingerprint !== baseline.current
-  useUnsavedChanges(`problem-program:${problemId}`, dirty || busy || Boolean(pendingAction), fingerprint)
+  useUnsavedChanges(`problem-program:${problemId}:${kind}`, dirty || busy || Boolean(pendingAction), fingerprint)
 
   const loadDraft = useCallback((next: Kind) => {
     const nextCapability = JUDGE_PROGRAM_CAPABILITIES[next]
     const existing = draftsByKind.current.get(next)
-    const defaultLanguage = nextCapability.defaultLanguage
+    const defaultLanguage = next === 'validator' ? 'cpp17' : nextCapability.defaultLanguage
     const nextLanguage = existing?.language ?? defaultLanguage
     const nextName = existing?.name ?? ''
     const nextProtocol = existing?.protocol ?? nextCapability.languages[defaultLanguage]?.[0] ?? `oj.${next}/v1`
@@ -179,17 +181,29 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         if (!original) { setActionMessage('原输入规则尚未找到，请稍后再次读取；不会创建另一份规则'); return }
         savedSpec.current = { id: original.id, fingerprint: pending.fingerprint }
       } else if (pending.action === 'version' || pending.action === 'materialize') {
-        const versionId = pending.action === 'materialize' ? (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)?.programVersionId : pending.id
+        const materializedVersionId = pending.action === 'materialize'
+          ? (await listValidatorSpecs(problemId)).find(item => item.id === pending.id)?.programVersionId
+          : undefined
         const programs = await listJudgePrograms(problemId)
-        const original = programs.flatMap(item => item.versions.map(version => ({ program: item, version }))).find(item => String(item.version.id) === versionId)
+        const original = programs.flatMap(item => item.versions.map(version => ({ program: item, version }))).find(({ version }) => {
+          if (pending.action === 'materialize') return String(version.id) === materializedVersionId
+          const metadata = version.runtimeMetadata
+          return metadata && typeof metadata === 'object' && 'creationRequestId' in metadata && metadata.creationRequestId === pending.id
+        })
         if (!original) { setActionMessage('原程序版本尚未找到，请稍后再次读取；不会重复创建'); return }
-        setProgram(original.program); setVersionId(String(original.version.id)); versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
+        setProgram(original.program); setVersionId(String(original.version.id))
+        versionCodeFingerprint.current = pending.codeFingerprint
+        versionFingerprint.current = pending.fingerprint; baseline.current = pending.fingerprint
         const checks = await getJudgeProgramVerification(problemId, original.program.id, original.version.id)
         setVerification(checks.find(item => item.mode === 'preflight') || checks.find(item => item.mode === 'compile') || null)
       } else if (pending.action === 'verification') {
         const original = (await getJudgeProgramVerification(problemId, pending.programId, pending.versionId, pending.requestId)).find(item => String(item.id) === pending.requestId && item.mode === pending.mode)
         if (!original) { setActionMessage('原检查任务尚未找到，请稍后再次读取；不会重新排队'); return }
         setVerification(original)
+        if (pending.mode === 'preflight') {
+          versionFingerprint.current = pending.fingerprint
+          baseline.current = pending.fingerprint
+        }
       } else if (pending.action === 'activation') {
         const original = (await listJudgePrograms(problemId)).find(item => String(item.id) === pending.programId)
         if (!original || original.currentVersionId !== pending.versionId) { setActionMessage('尚未确认该版本已激活，请继续核对原程序；不会重复执行'); return }
@@ -295,16 +309,27 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const unknownFixtureSubtasks = kind === 'classifier'
     ? [...new Set(fixtures.flatMap(item => item.expectedSubtasks || []))].filter(id => !knownSubtaskIds.has(id))
     : []
+  const validatorFixturesReady = fixtures.some(item => item.expectedExitCode === 0)
+    && fixtures.some(item => item.expectedExitCode !== undefined && item.expectedExitCode !== 0)
+  const preflightReady = fixtures.length > 0 && unknownFixtureSubtasks.length === 0
+    && (kind !== 'validator' || validatorFixturesReady)
+  const currentVersion = Boolean(versionId) && (fingerprint === versionFingerprint.current
+    || (kind === 'validator' && codeFingerprint === versionCodeFingerprint.current
+      && !(verification?.mode === 'preflight' && verification.status === 'completed')))
 
   const queueCheck = async (targetProgram: Program, targetVersionId: string, checkMode: 'compile' | 'preflight') => {
     let pending: PendingProgramAction | null = null
     try {
       const requestId = createClientUUID()
-      pending = { action: 'verification', programId: String(targetProgram.id), versionId: targetVersionId, mode: checkMode, requestId }
+      pending = { action: 'verification', programId: String(targetProgram.id), versionId: targetVersionId, mode: checkMode, requestId, fingerprint }
       const result = checkMode === 'compile'
         ? await compileJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, pending.requestId)
         : await preflightJudgeProgramVersion(problemId, targetProgram.id, targetVersionId, { fixtures, requestId: pending.requestId })
       if (!result.ok) { failOrWait(result.error, pending, '检查任务未创建，当前输入仍保留'); return }
+      if (checkMode === 'preflight') {
+        versionFingerprint.current = pending.fingerprint
+        baseline.current = pending.fingerprint
+      }
       setVerification(result.data); setActionMessage('')
     } catch {
       if (pending) { setPendingAction(pending); setActionMessage('检查任务创建结果待确认，请读取原操作；不会再次排队') }
@@ -314,7 +339,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   const createVersion = async () => {
     if (busy || draftLock.current || pendingAction) return
     const submitted = fingerprint, requestId = createClientUUID()
-    let pending: PendingProgramAction = { action: method === 'dsl' ? 'spec' : 'version', id: requestId, fingerprint: submitted }
+    let pending: PendingProgramAction = { action: method === 'dsl' ? 'spec' : 'version', id: requestId, fingerprint: submitted, codeFingerprint }
     draftLock.current = true; setBusy(true); setActionMessage('')
     try {
       let created: CreatedProgramVersion
@@ -327,7 +352,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           if (!saved.ok) { failOrWait(saved.error, pending, '输入规则未保存'); return }
           specId = saved.data.id; savedSpec.current = { id: specId, fingerprint: submitted }
         }
-        pending = { action: 'materialize', id: specId, fingerprint: submitted }
+        pending = { action: 'materialize', id: specId, fingerprint: submitted, codeFingerprint }
         const materialized = await materializeValidatorSpec(problemId, specId)
         if (!materialized.ok) { failOrWait(materialized.error, pending, '程序版本未生成'); return }
         created = materialized.data
@@ -343,6 +368,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           created = response.data
         }
       }
+      versionCodeFingerprint.current = codeFingerprint
       versionFingerprint.current = submitted; baseline.current = submitted
       setProgram(created.program); setVersionId(String(created.version.id)); setVerification(null)
       await queueCheck(created.program, String(created.version.id), 'compile')
@@ -350,7 +376,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
     finally { draftLock.current = false; setBusy(false) }
   }
   const runCheck = async (checkMode: 'compile' | 'preflight') => {
-    if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
+    if (!program || !currentVersion || busy || draftLock.current || pendingAction || (checkMode === 'preflight' && !preflightReady)) return
     draftLock.current = true; setBusy(true)
     try { await queueCheck(program, versionId, checkMode) }
     finally { draftLock.current = false; setBusy(false) }
@@ -381,18 +407,17 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
   }
   const locked = busy || readingFiles > 0 || Boolean(pendingAction)
   const editorDisabled = locked || !draftsReady || Boolean(confirmChange)
-  const currentVersion = Boolean(versionId) && fingerprint === versionFingerprint.current
   const footer = <div className={styles.footer}>
     <Button variant="secondary" disabled={locked || Boolean(confirmChange)} onClick={() => confirmReplacement(dirty, '放弃未保存的修改？', onClose)}>取消编辑</Button>
     {method === 'code' && <Button variant="outline" disabled={editorDisabled || !source.trim()} onClick={saveDraft}>保存草稿</Button>}
     {pendingAction ? <Button variant="outline" loading={busy} onClick={recoverAction}>读取原操作结果</Button>
-      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim() || (kind !== 'standard' && !fixtures.length)} onClick={createVersion}>保存并编译</Button>
+      : !currentVersion ? <Button variant="primary" loading={busy} disabled={editorDisabled || !languageOptions.includes(language) || !source.trim() || ((kind === 'generator' || kind === 'classifier') && !fixtures.length)} onClick={createVersion}>保存并编译</Button>
         : verification?.status === 'completed' && verification.mode === 'compile'
-          ? <Button variant="primary" loading={busy} disabled={editorDisabled || unknownFixtureSubtasks.length > 0 || (kind === 'standard' && !fixtures.length)} onClick={() => runCheck('preflight')}>运行规则检查</Button>
+          ? <Button variant="primary" loading={busy} disabled={editorDisabled || !preflightReady} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
             ? canActivate ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={activate}>确认并启用</Button> : canSubmitReview ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={submitReview}>提交审核</Button> : null
             : verification?.status === 'failed'
-              ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
+              ? <Button variant="primary" loading={busy} disabled={editorDisabled || (verification.mode === 'preflight' && !preflightReady)} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
               : !verification ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck('compile')}>编译已保存版本</Button> : null}
   </div>
 
@@ -470,7 +495,10 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       </details>
 
       {kind === 'standard' && verification?.status === 'completed' && verification.mode === 'compile' && !fixtures.length && <p className={styles.hint}>运行检查需要一组输入和预期输出。</p>}
-      {kind !== 'standard' && Boolean(source.trim()) && !fixtures.length && <p className={styles.hint}>保存并编译前，请添加验证样例。</p>}
+      {kind === 'validator' && currentVersion && verification?.status === 'completed' && verification.mode === 'compile' && !validatorFixturesReady &&
+        <p className={styles.hint}>运行检查前，请在验证样例中各添加一条应接受和应拒绝的输入。</p>}
+      {(kind === 'generator' || kind === 'classifier') && Boolean(source.trim()) && !fixtures.length &&
+        <p className={styles.hint}>保存并编译前，请添加验证样例。</p>}
       {!!unknownFixtureSubtasks.length && <p className={styles.blocker}>以下子任务不属于当前题目：{unknownFixtureSubtasks.join(', ')}。请修改对应的验证样例。</p>}
     </fieldset>
     {actionMessage && <p role="status">{actionMessage}</p>}

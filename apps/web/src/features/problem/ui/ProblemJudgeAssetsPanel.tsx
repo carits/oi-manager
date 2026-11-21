@@ -132,6 +132,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [saving, setSaving] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
   const [catalog, setCatalog] = useState<ProgramCatalog | null>(null)
+  const [openProgramKinds, setOpenProgramKinds] = useState<JudgeProgramKind[]>([])
   const [editingProgramKind, setEditingProgramKind] = useState<JudgeProgramKind | null>(null)
   const [standardId, setStandardId] = useState(''), [validatorId, setValidatorId] = useState(''), [generatorId, setGeneratorId] = useState('')
   const [sourceMode, setSourceMode] = useState<'generator' | 'input'>('generator')
@@ -743,14 +744,20 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             const label = judgeProgramKindLabel(kind)
             const programsOfKind = programs.filter(program => program.kind === kind)
             const editing = editingProgramKind === kind
+            const opened = openProgramKinds.includes(kind)
             return <section className={styles.programGroup} key={kind} aria-label={label} data-management-focus={kind}>
               <div className={styles.programHeader}>
-                <div><h4>{label}</h4>{!programsOfKind.length && !editing && <span className={styles.muted}>未配置</span>}</div>
+                <div><h4>{label}</h4>{!programsOfKind.length && !opened && <span className={styles.muted}>未配置</span>}</div>
                 {programCapabilities.canCreatePrograms && !editing &&
-                  <Button variant="outline" aria-label={'新增' + label} disabled={editingProgramKind !== null} onClick={() => setEditingProgramKind(kind)}>新增</Button>}
+                  <Button variant="outline" aria-label={(opened ? '继续编辑' : '新增') + label} onClick={() => {
+                    if (!opened) setOpenProgramKinds(current => [...current, kind])
+                    setEditingProgramKind(kind)
+                  }}>{opened ? '继续编辑' : '新增'}</Button>}
               </div>
-              {editing && <JudgeProgramEditor key={problemId} kind={kind} onClose={() => setEditingProgramKind(null)} problemId={problemId}
-                subtasks={graph?.subtasks || []} onChanged={load} canSubmitReview={programCapabilities.canSubmitReview} />}
+              {opened && <div hidden={!editing}><JudgeProgramEditor key={problemId} kind={kind} onClose={() => {
+                setOpenProgramKinds(current => current.filter(openKind => openKind !== kind))
+                setEditingProgramKind(current => current === kind ? null : current)
+              }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canSubmitReview={programCapabilities.canSubmitReview} /></div>}
               {programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
                 <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
                 {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>

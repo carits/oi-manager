@@ -320,7 +320,7 @@ C++17/testlib Validator 并在 go-judge 编译。DSL 无法表达时保留 C++17
 的统一入口。`ProblemJudgeProgram` 表示逻辑程序，`ProblemJudgeProgramVersion` 保存每次
 上传或编辑产生的不可变源码版本、哈希、编译状态、作者和来源：
 
-- 标准答案、输入检查、数据生成和 OI 子任务判定各自展开页内编辑器。标准答案程序使用本地提交所用的 C、C++ 和 Python 3 运行时，上传源码可识别语言，编译后可用已配置的输入与预期输出运行检查。输入检查和数据生成可用 Python 3 或 C++。交叉校验与 AI 生成入口默认收起。
+- 标准答案、输入检查、数据生成和 OI 子任务判定各自展开页内编辑器。标准答案程序使用本地提交所用的 C、C++ 和 Python 3 运行时，上传源码可识别语言，编译后可用已配置的输入与预期输出运行检查。切换程序入口时保留各自的未保存编辑。输入检查和数据生成可用 Python 3 或 C++。输入检查源码可直接保存并编译，之后可在原版本补充应通过与应拒绝的样例并运行检查。交叉校验与 AI 生成入口默认收起。
 - 协议、语言能力、机器 Schema、帮助文本和编辑器模板由共享 Protocol Registry 唯一维护；详细约定见[评测程序协议](../JUDGE_PROGRAM_PROTOCOLS.md)。
 - STD 使用 C++17；Validator、Classifier 支持 C++17 与 Python3，Validator 另支持 DSL 的可信 C++ 投影。
 - Generator 可创建多个，C++17/Python3 新版本统一使用 `oj.generator/v1`；旧 `legacy-args-v1` 只读兼容。
