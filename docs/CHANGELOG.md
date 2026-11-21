@@ -5,6 +5,10 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-11-21 — 生成测试数据
+
+生成方式和任务使用的程序版本放在「生成测试数据」表单内，与输入设置一起操作。
+
 ## 2026-11-21 — 输入检查程序
 
 「生成与检查」移除 AI 生成输入检查区块，输入检查程序仍可直接添加或编辑。

@@ -701,14 +701,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {!managementSection && visibleTabs.length > 1 && <div className={styles.tabs}>{visibleTabs.map(([value, label]) => <Button key={value} variant="ghost" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>}
 
     {managementSection === 'publish' && <div data-management-focus="checks"><ProblemLocalJudgeReadinessPanel problemId={problemId} active={active} platformProblem={libraryScope === undefined ? undefined : libraryScope === 'platform'} /></div>}
-    {generationWorkspace && <label className={styles.generationMode}>生成方式
-      <Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}>
-        <option value="input">已有输入补答案</option><option value="generator">用生成器生成输入</option>
-      </Select>
-    </label>}
-    {generationWorkspace && <p className={styles.pipeline}>
-      {sourceMode === 'generator' && '生成输入 → '}检查输入 → 生成答案{judgeMode === 'oi' && ' → 判定子任务'}
-    </p>}
     {showPrograms && programActionMessage && <p role="status">{programActionMessage}{programAction && <Button variant="outline" onClick={() => setProgramActionReload(value => value + 1)}>读取原程序操作</Button>}</p>}
     <div data-management-focus="programs" hidden={!showPrograms}>
       {(programsVisited || showPrograms) && <>
@@ -720,8 +712,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             const label = judgeProgramKindLabel(kind)
             const programsOfKind = programs.filter(program => program.kind === kind)
             const enabled = generationVersions[kind]
-            const selection = kind === 'standard' ? standardId : kind === 'validator' ? validatorId : generatorId
-            const selectVersion = kind === 'standard' ? setStandardId : kind === 'validator' ? setValidatorId : setGeneratorId
             const editing = editingProgramKind === kind
             const opened = openProgramKinds.includes(kind)
             const current = enabled.length === 1 ? enabled[0] : undefined
@@ -736,10 +726,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
                 <div><h4>{label}</h4>{enabled.length === 1
                   ? <span className={styles.muted}>{'第 ' + enabled[0].versionNumber + ' 版 · ' + judgeProgramLanguageLabel(enabled[0].language)}</span>
                   : <span className={styles.muted}>{enabled.length ? enabled.length + ' 个已启用版本' : programsOfKind.length ? '未启用' : '未配置'}</span>}</div>
-                {generationWorkspace && kind !== 'classifier' && enabled.length > 1 && (kind !== 'generator' || sourceMode === 'generator') &&
-                  <Select aria-label={'本次使用的' + label} value={selection} onChange={event => selectVersion(event.target.value)}>
-                    <option value="">选择已启用版本</option>{enabled.map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
-                  </Select>}
                 {programCapabilities.canCreatePrograms && !editing &&
                   <Button variant="outline" aria-label={actionLabel + label} onClick={() => {
                     if (!opened) setOpenProgramKinds(current => [...current, kind])
@@ -798,16 +784,28 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       <div className={styles.sectionHeader}><h3>生成测试数据</h3>
         {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button>}
       </div>
-      <div className={styles.formRow}>
-      {!generationWorkspace && <>
-        <label>生成方式<Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}><option value="generator">使用生成程序</option><option value="input">已有输入补答案</option></Select></label>
-        {([['standard', standardId, setStandardId], ['validator', validatorId, setValidatorId], ['generator', generatorId, setGeneratorId]] as const).filter(([kind]) => kind !== 'generator' || sourceMode === 'generator').map(([kind, selected, select]) =>
-          <label key={kind}>{judgeProgramKindLabel(kind)}<Select value={selected} onChange={event => select(event.target.value)}>
-            <option value="">选择已启用版本</option>{generationVersions[kind].map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
-          </Select></label>)}
-      </>}
-      {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
-    </div><DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
+      <div className={styles.generationOptions}>
+        <label>生成方式
+          <Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}>
+            <option value="input">已有输入补答案</option>
+            <option value="generator">用生成器生成输入</option>
+          </Select>
+        </label>
+        {([['standard', standardId, setStandardId], ['validator', validatorId, setValidatorId], ['generator', generatorId, setGeneratorId]] as const)
+          .filter(([kind]) => (kind !== 'generator' || sourceMode === 'generator') && (!generationWorkspace || generationVersions[kind].length > 1))
+          .map(([kind, selected, select]) =>
+            <label key={kind}>本次使用的{judgeProgramKindLabel(kind)}
+              <Select value={selected} onChange={event => select(event.target.value)}>
+                <option value="">选择已启用版本</option>
+                {generationVersions[kind].map(version => <option key={version.id} value={version.id}>{version.programName + ' · 第 ' + version.versionNumber + ' 版'}</option>)}
+              </Select>
+            </label>)}
+        {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
+      </div>
+      {generationWorkspace && <p className={styles.pipeline}>
+        {sourceMode === 'generator' && '生成输入 → '}检查输入 → 生成答案{judgeMode === 'oi' && ' → 判定子任务'}
+      </p>}
+      <DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
     <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
     {generationMessage && ['generate', 'candidates'].includes(tab) && <p role="status">{generationMessage}</p>}
     {unknownJobId && <Button variant="outline" disabled={saving} onClick={recoverOriginalJob}>读取原任务结果</Button>}
