@@ -781,10 +781,10 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
         {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} disabled={!catalog} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载通用模板（C++17 / Python 3）</Button>}
       </div>
       <div className={styles.generationOptions}>
-        <label>生成方式
+        <label>输入来源
           <Select value={sourceMode} onChange={event => setSourceMode(event.target.value as 'generator' | 'input')}>
-            <option value="input">已有输入补答案</option>
-            <option value="generator">用生成器生成输入</option>
+            <option value="input">使用已有输入文件</option>
+            <option value="generator">使用生成器生成输入</option>
           </Select>
         </label>
         {([['standard', standardId, setStandardId], ['validator', validatorId, setValidatorId], ['generator', generatorId, setGeneratorId]] as const)
@@ -798,8 +798,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             </label>)}
         {sourceMode === 'input' && <label>导入输入文件<Input type="file" multiple accept=".in" onChange={event => { void importInputs(Array.from(event.target.files || [])); event.target.value = '' }} /></label>}
       </div>
-      {generationWorkspace && <p className={styles.pipeline}>
-        {sourceMode === 'generator' && '生成输入 → '}检查输入 → 生成答案{judgeMode === 'oi' && ' → 判定子任务'}
+      {generationWorkspace && <p className={styles.pipeline} aria-live="polite">
+        {sourceMode === 'input' ? '将读取已有 .in 文件，再由标准程序生成对应答案。处理顺序：输入文件 → 输入检查 → 生成答案' : '将先运行生成器生成输入，再由标准程序生成对应答案。处理顺序：生成器 → 输入检查 → 生成答案'}{judgeMode === 'oi' && ' → 判定子任务'}
       </p>}
       <DataGenerationInputs mode={sourceMode} protocol={selectedGenerator?.protocol} protocolConfig={selectedGenerator?.protocolConfig} rows={generationRows} onChange={setGenerationRows} />
     <Button variant="primary" disabled={saving || Boolean(unknownJobId) || Boolean(loadError) || !standardAvailable || !validatorAvailable || (sourceMode === 'generator' && !generatorAvailable) || !generationRows.length} onClick={createJob}>{saving ? '正在创建…' : '创建生成任务'}</Button></section>}
