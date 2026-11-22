@@ -28,22 +28,23 @@ describe('judge program editor contract', () => {
   })
 
   it('pairs both runnable template languages with the exact configurations and contexts in the download', () => {
-    expect(GENERATOR_BUNDLE_IDS).toHaveLength(12)
+    expect(GENERATOR_BUNDLE_IDS).toHaveLength(14)
     const templates = GENERATOR_BUNDLE_IDS.map(id => JudgeProgramTemplateSchema.parse(getJudgeProgramTemplate(id)))
     const files = new Map(generatorBundleFiles(templates).map(file => [file.name, file.content]))
     expect(files.get('oj_generator.hpp')).toBe(OJ_GENERATOR_CPP_HEADER)
-    expect(files.get('README-使用说明.txt')).toContain('arrays/context.json')
+    expect(files.get('README-使用说明.txt')).toContain('C++ 选 generator.cpp')
+    expect(files.get('上传用/generator.cpp')).toContain('gen.array')
     for (const folder of ['arrays', 'strings', 'trees', 'graphs', 'grids', 'intervals']) {
       const cpp = templates.find(template => template.id === 'generator-cpp17-' + folder + '-v1')!
       const python = templates.find(template => template.id === 'generator-python3-' + folder + '-v1')!
-      expect(files.get(folder + '/generator.cpp')).toBe(cpp.source)
-      expect(files.get(folder + '/generator.py')).toBe(python.source)
-      expect(files.get(folder + '/参数说明.txt')).toContain(cpp.description)
-      expect(JSON.parse(files.get(folder + '/parameters.json')!)).toEqual(cpp.protocolConfig)
+      expect(files.get('示例/' + folder + '/generator.cpp')).toBe(cpp.source)
+      expect(files.get('示例/' + folder + '/generator.py')).toBe(python.source)
+      expect(files.get('示例/' + folder + '/参数说明.txt')).toContain(cpp.description)
+      expect(JSON.parse(files.get('示例/' + folder + '/parameters.json')!)).toEqual(cpp.protocolConfig)
       expect(python.protocolConfig).toEqual(cpp.protocolConfig)
       expect(python.examples).toEqual(cpp.examples)
       for (const [index, item] of cpp.protocolConfig!.profiles.entries()) {
-        const context = files.get(folder + '/contexts/' + item.id + '.json')!
+        const context = files.get('示例/' + folder + '/contexts/' + item.id + '.json')!
         expect(parseGeneratorContext(context)).toEqual(parseGeneratorContext(cpp.examples[index].stdin))
         expect(Object.keys(parseGeneratorContext(context).params)).toEqual(Object.keys(cpp.protocolConfig!.parameterSchema))
       }

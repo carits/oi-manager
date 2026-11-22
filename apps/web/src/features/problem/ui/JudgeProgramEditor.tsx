@@ -448,7 +448,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
               if (previewTemplate) setPreviewTemplate(null)
               else void previewExample()
             }}>{previewTemplate ? '收起示例' : '查看示例'}</Button>}
-            <Button variant="ghost" icon={<Upload size={16} />} onClick={() => uploadInput.current?.click()}>上传文件</Button>
+            <Button variant="ghost" icon={<Upload size={16} />} onClick={() => uploadInput.current?.click()}>{kind === 'generator' ? '上传生成器源码（.cpp / .py）' : '上传文件'}</Button>
             <input ref={uploadInput} hidden type="file" aria-label="上传程序文件" accept={kind === 'standard' ? ".c,.cpp,.cc,.cxx,.py,.txt" : ".json,.py,.cpp,.cc,.cxx,.txt"} onChange={event => {
               void upload(event.target.files?.[0])
               event.target.value = ''

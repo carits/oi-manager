@@ -18,11 +18,14 @@ def read_sources(archive):
             assert "README-使用说明.txt" in package.namelist()
             files = {}
             for kind in FAMILIES:
-                config = json.loads(package.read(f"{kind}/parameters.json"))
-                sources = [package.read(f"{kind}/generator.{ext}") for ext in ("cpp", "py")]
-                contexts = [json.loads(package.read(f"{kind}/contexts/{item['id']}.json")) for item in config["profiles"]]
-                assert json.loads(package.read(f"{kind}/context.json")) == contexts[0]
+                config = json.loads(package.read(f"示例/{kind}/parameters.json"))
+                sources = [package.read(f"示例/{kind}/generator.{ext}") for ext in ("cpp", "py")]
+                contexts = [json.loads(package.read(f"示例/{kind}/contexts/{item['id']}.json")) for item in config["profiles"]]
+                assert json.loads(package.read(f"示例/{kind}/context.json")) == contexts[0]
                 files[kind] = (*sources, contexts)
+            assert b"generator.cpp" in package.read("README-使用说明.txt")
+            assert "上传用/generator.cpp" in package.namelist()
+            assert "上传用/generator.py" in package.namelist()
             return package.read("oj_generator.hpp"), files
 
     registry = Path(__file__).resolve().parents[1] / "dist/index.js"
@@ -34,8 +37,9 @@ def read_sources(archive):
         str(registry),
     ]))
     pairs = {}
-    for index, kind in enumerate(FAMILIES):
-        cpp, python = data["templates"][index * 2:index * 2 + 2]
+    for kind in FAMILIES:
+        cpp = next(item for item in data["templates"] if item["id"] == f"generator-cpp17-{kind}-v1")
+        python = next(item for item in data["templates"] if item["id"] == f"generator-python3-{kind}-v1")
         assert cpp["protocolConfig"] == python["protocolConfig"]
         pairs[kind] = (cpp["source"].encode(), python["source"].encode(),
                        [json.loads(item["stdin"]) for item in cpp["examples"]])

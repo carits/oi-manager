@@ -778,7 +778,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     {tab === 'import' && <section className={styles.card}><div className={styles.sectionHeader}><div><h3>数据导入</h3><p className={styles.muted}>上传完整 `.in/.out`、`.in/.ans` 或 ZIP。系统不会覆盖已有文件，会按数字顺序为本批文件生成唯一编号；OI 数据导入后在“数据与分组”中注册并分配正式分组。</p></div><Button variant="outline" icon={<FileText size={16} />} onClick={() => downloadTestdataTemplate('official')}>下载数据模板</Button></div><div className={styles.templateGuide}><strong>文件怎么准备？</strong><span>同一测试点的输入和答案会自动使用同一个数字编号，例如 `1.in + 1.out`。原文件名只用于识别配对，上传后不会覆盖旧文件。</span></div><Input type="file" multiple accept=".in,.out,.ans,.zip" onChange={event => setImportFiles(Array.from(event.target.files || []))} /><Button variant="primary" disabled={saving || !importFiles.length} onClick={uploadTestdata}>{saving ? '上传中…' : `导入数据（${importFiles.length}）`}</Button></section>}
     {workspaceActive && tab === 'generate' && <section data-management-focus="generate" className={styles.card} aria-label="生成测试数据">
       <div className={styles.sectionHeader}><h3>生成测试数据</h3>
-        {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} disabled={!catalog} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载 C++ / Python 模板</Button>}
+        {sourceMode === 'generator' && <Button variant="outline" loading={templateBusy} disabled={!catalog} icon={<FileText size={16} />} onClick={() => void downloadGeneratorProgram()}>下载通用模板（C++17 / Python 3）</Button>}
       </div>
       <div className={styles.generationOptions}>
         <label>生成方式

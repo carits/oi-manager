@@ -28,7 +28,27 @@ const edgeOptions = {
 }
 const weightNotes = 'weighted 决定是否输出边权。weightMin 和 weightMax 是闭区间，shuffleEdges 只改变输出顺序。'
 
+const genericExample: Example = {
+  key: 'generic',
+  title: '通用数据生成器',
+  output: '上传这个文件即可开始。默认生成第一行 n 和第二行 n 个整数，按题目修改 generate 函数。',
+  parameters: {
+    n: integer(10, 1, 70000),
+    low: integer(-100, -1_000_000_000, 1_000_000_000),
+    high: integer(100, -1_000_000_000, 1_000_000_000),
+  },
+  profiles: [profile('small', '小规模'), profile('max', '最大规模', { n: 70000 })],
+  notes: ['这是上传入口对应的通用起步模板，文件名为 generator.cpp 或 generator.py。', '只需修改 generate 中的数据构造和输出格式，再上传修改后的单个源码文件。'],
+  cpp: String.raw`    const auto data = gen.array(n, low, high, "random");
+    std::cout << n << '\n';
+    print_line(data);`,
+  python: `    data = gen.array(n, low, high, "random")
+    print(n)
+    print(*data)`,
+}
+
 const examples: Example[] = [
+  genericExample,
   {
     key: 'arrays', title: '数组与排列', output: '第一行输出 n，第二行输出 n 个整数。',
     parameters: {
@@ -195,7 +215,7 @@ export function createGeneratorToolkitTemplates(protocolHelp: readonly string[])
       version: 1, kind: 'generator', language, protocol: 'oj.generator/v1',
       title: example.title + ' · ' + (language === 'cpp17' ? 'C++17' : 'Python 3'),
       description: example.output,
-      recommended: example.key === 'arrays',
+      recommended: example.key === 'generic',
       source: language === 'cpp17'
         ? [
           CPP_GENERATOR_HELPERS, '// 按题面修改此函数的构造和输出。',

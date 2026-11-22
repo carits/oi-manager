@@ -103,11 +103,30 @@ export function downloadProgramSourceTemplate(template: { title: string; languag
 
 export function generatorBundleFiles(templates: JudgeProgramTemplate[]) {
   const byId = new Map(templates.map(template => [template.id, template]))
-  const files = [{ name: 'oj_generator.hpp', content: OJ_GENERATOR_CPP_HEADER }]
+  const genericCpp = byId.get('generator-cpp17-generic-v1')
+  const genericPython = byId.get('generator-python3-generic-v1')
+  if (!genericCpp || !genericPython) throw new Error('通用生成器模板缺失')
+  const files = [
+    { name: '上传用/generator.cpp', content: genericCpp.source },
+    { name: '上传用/generator.py', content: genericPython.source },
+    { name: '上传用/parameters.json', content: JSON.stringify(genericCpp.protocolConfig, null, 2) + '\n' },
+    { name: '上传用/context.json', content: genericCpp.examples[0].stdin + '\n' },
+    { name: '上传用/请上传这里.txt', content: '选择一种语言，只上传 generator.cpp 或 generator.py 到题目的“数据生成程序”。\n不要上传 parameters.json、context.json 或此说明文件。\n' },
+    { name: 'oj_generator.hpp', content: OJ_GENERATOR_CPP_HEADER },
+  ]
   const readme = [
     'OI Manager 数据生成程序模板（C++17 / Python 3）',
     '',
-    '在解压目录中运行。以 arrays 为例，其他目录的命令只需替换目录名。',
+    '最简单的用法',
+    '1. 打开“上传用”目录。',
+    '2. 只选择一个文件上传：C++ 选 generator.cpp，Python 选 generator.py。',
+    '3. 上传到“测试数据 → 生成与检查 → 数据生成程序”。',
+    '4. parameters.json、context.json 和说明文件仅用于查看和本地运行，不要上传。',
+    '5. 上传后保存、编译、检查并启用，再到“生成测试数据”选择它。',
+    '',
+    '上传用目录是唯一需要上传的目录。其他目录都是分类参考示例。',
+    '',
+    '在解压目录中运行。以示例/arrays 为例，其他目录的命令只需替换目录名。',
     'C++17：g++ -std=c++17 -O2 -I. arrays/generator.cpp -o generator',
     'Linux/macOS：./generator < arrays/context.json',
     'Windows CMD：generator.exe < arrays\\context.json',
@@ -145,13 +164,13 @@ export function generatorBundleFiles(templates: JudgeProgramTemplate[]) {
     ]
     readme.push('', folder + '  ' + cpp.title + ' / ' + python.title)
     files.push(
-      { name: folder + '/generator.cpp', content: cpp.source },
-      { name: folder + '/generator.py', content: python.source },
-      { name: folder + '/parameters.json', content: JSON.stringify(cpp.protocolConfig, null, 2) + '\n' },
-      { name: folder + '/参数说明.txt', content: params.join('\n') },
-      { name: folder + '/context.json', content: cpp.examples[0].stdin + '\n' },
+      { name: '示例/' + folder + '/generator.cpp', content: cpp.source },
+      { name: '示例/' + folder + '/generator.py', content: python.source },
+      { name: '示例/' + folder + '/parameters.json', content: JSON.stringify(cpp.protocolConfig, null, 2) + '\n' },
+      { name: '示例/' + folder + '/参数说明.txt', content: params.join('\n') },
+      { name: '示例/' + folder + '/context.json', content: cpp.examples[0].stdin + '\n' },
       ...profiles.map((item, index) => ({
-        name: folder + '/contexts/' + item.id + '.json',
+        name: '示例/' + folder + '/contexts/' + item.id + '.json',
         content: cpp.examples[index].stdin + '\n',
       })),
     )
