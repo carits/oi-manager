@@ -10,7 +10,7 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 
 标准答案程序与本地提交共用 C、C++ 和 Python 3 运行时。标程的选定语言随任务派发，生成、预检、Checker 自检和质量验证沿用该语言。发布顺序为先更新 Judge，再更新主站。
 
-数据生成模板提供 C++17 和 Python 3 的通用上传文件和分类示例，保持现有生成器协议及编译环境。下载包的「上传用」目录只上传 generator.cpp 或 generator.py，参数和 Context 文件用于说明与本地运行。协议头、参数、可复现性和造数结构见[评测程序协议](JUDGE_PROGRAM_PROTOCOLS.md#生成器上下文)。
+数据生成模板提供 C++17 和 Python 3 的通用上传文件和分类示例，保持现有生成器协议及编译环境。通用上传文件只依赖系统提供的随机种子和测试点编号，参数规则为空。下载包的「上传用」目录只上传 generator.cpp 或 generator.py，Context 文件用于说明与本地运行。协议头、参数、可复现性和造数结构见[评测程序协议](JUDGE_PROGRAM_PROTOCOLS.md#生成器上下文)。
 
 ## 题库普通提交与私人试评
 
