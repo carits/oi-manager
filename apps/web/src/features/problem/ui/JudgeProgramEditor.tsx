@@ -494,20 +494,17 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         </details>
       </section>}
       {kind === 'standard' && <section className={styles.ioSettings} aria-label="标准程序输入输出">
-        <div className={styles.fixtureHeader}>
-          <div><strong>输入与输出</strong><p>默认读取 stdin、写入 stdout。需要传统文件题时，只填写文件名即可。</p></div>
-        </div>
         <div className={styles.ioGrid}>
-          <label>输入方式<Select aria-label="标准程序输入方式" value={protocolConfig.io?.inputFile ? 'file' : 'stdin'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value === 'file' ? current.io?.inputFile || 'input.in' : null, outputFile: current.io?.outputFile || null } }))}>
-            <option value="stdin">标准输入 stdin</option><option value="file">自定义输入文件</option>
+          <label>输入文件<Select aria-label="输入文件" value={protocolConfig.io?.inputFile ? 'file' : 'stdin'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value === 'file' ? current.io?.inputFile || 'input.in' : null, outputFile: current.io?.outputFile || null } }))}>
+            <option value="stdin">stdin</option><option value="file">文件名</option>
           </Select></label>
-          {protocolConfig.io?.inputFile && <label>输入文件名<Input aria-label="标准程序输入文件名" value={protocolConfig.io.inputFile} maxLength={128} placeholder="例如 input.in" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value, outputFile: current.io?.outputFile || null } }))} /></label>}
-          <label>输出方式<Select aria-label="标准程序输出方式" value={protocolConfig.io?.outputFile ? 'file' : 'stdout'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value === 'file' ? current.io?.outputFile || 'output.out' : null } }))}>
-            <option value="stdout">标准输出 stdout</option><option value="file">自定义输出文件</option>
+          {protocolConfig.io?.inputFile && <label>输入文件名<Input aria-label="输入文件名" value={protocolConfig.io.inputFile} maxLength={128} placeholder="例如 input.in" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value, outputFile: current.io?.outputFile || null } }))} /></label>}
+          <label>输出文件<Select aria-label="输出文件" value={protocolConfig.io?.outputFile ? 'file' : 'stdout'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value === 'file' ? current.io?.outputFile || 'output.out' : null } }))}>
+            <option value="stdout">stdout</option><option value="file">文件名</option>
           </Select></label>
-          {protocolConfig.io?.outputFile && <label>输出文件名<Input aria-label="标准程序输出文件名" value={protocolConfig.io.outputFile} maxLength={128} placeholder="例如 output.out" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value } }))} /></label>}
+          {protocolConfig.io?.outputFile && <label>输出文件名<Input aria-label="输出文件名" value={protocolConfig.io.outputFile} maxLength={128} placeholder="例如 output.out" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value } }))} /></label>}
         </div>
-        <p className={styles.hint}>只支持文件名，不支持路径。输入和输出文件名不能相同。验证样例仍按题目输入和预期输出填写。</p>
+        <p className={styles.hint}>stdin 是标准输入，stdout 是标准输出。未选择文件时使用它们。</p>
       </section>}
       <details className={styles.options}>
         <summary>{kind === 'standard' ? '输入与预期输出' : '验证样例'}{fixtures.length ? `（${fixtures.length}）` : ''}{kind === 'generator' ? '与生成参数' : ''}</summary>
