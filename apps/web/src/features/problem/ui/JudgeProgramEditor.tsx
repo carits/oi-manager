@@ -447,7 +447,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
             {kind !== 'standard' && <Button variant="ghost" loading={previewLoading} aria-expanded={Boolean(previewTemplate)} onClick={() => {
               if (previewTemplate) setPreviewTemplate(null)
               else void previewExample()
-            }}>{previewTemplate ? '收起示例' : '查看示例'}</Button>}
+            }}>{previewTemplate ? '收起模板' : kind === 'validator' ? '查看 Validator 模板' : '查看示例'}</Button>}
             <Button variant="ghost" icon={<Upload size={16} />} onClick={() => uploadInput.current?.click()}>{kind === 'generator' ? '上传生成器源码（.cpp / .py）' : '上传文件'}</Button>
             <input ref={uploadInput} hidden type="file" aria-label="上传程序文件" accept={kind === 'standard' ? ".c,.cpp,.cc,.cxx,.py,.txt" : ".json,.py,.cpp,.cc,.cxx,.txt"} onChange={event => {
               void upload(event.target.files?.[0])
@@ -460,6 +460,15 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           ? <Textarea aria-label="输入规则" className={styles.ruleEditor} spellCheck={false} value={source} onChange={event => setSource(event.target.value)} />
           : <SubmissionCodeEditor ariaLabel="程序源码" value={source} onChange={setSource} language={language} readOnly={editorDisabled} minHeight={360} />}
       </div>
+      {kind === 'validator' && <section className={styles.protocolGuide} aria-label="输入检查程序说明">
+        <strong>Validator 怎么写</strong>
+        <ul>
+          <li>程序从 stdin 读取一个完整测试点的输入。</li>
+          <li>输入合法时返回 0，输入不合法时返回非 0。</li>
+          <li>只检查输入格式和题目约束，不计算答案，也不读取输出文件。</li>
+          <li>需要示例时点击上方“查看 Validator 模板”，选择语言后可以直接载入。</li>
+        </ul>
+      </section>}
       {previewTemplate && <section className={styles.templatePreview} aria-label="程序示例">
         <div className={styles.fixtureHeader}>
           {kind === 'generator' && previewChoices.length > 1
