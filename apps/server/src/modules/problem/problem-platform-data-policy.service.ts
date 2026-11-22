@@ -13,6 +13,7 @@ import { judgeLocalDataMode, judgeLocalDataPath, replicatedJudgeData } from '../
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import { captureQualificationDependencies } from './problem-platform-identity'
 import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
+import { standardProgramFileIo } from '../judge/domain/submission-io'
 
 async function evaluatorIdentity(problemId: number, db: Prisma.TransactionClient = prisma) {
   const config = await db.problemHackConfig.findUnique({ where: { problemId }, select: { revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } })
@@ -73,7 +74,7 @@ async function buildSemanticSnapshot(input: {
     request: { taskType: 'quality_evaluation_verification', problemId: String(input.problemId),
       testdataPath: judgeLocalDataMode() ? judgeLocalDataPath(input.problemId) : input.stagingPath,
       problemConfig: replicatedJudgeData() ? await portableProblemConfig(config, input.stagingPath) : config,
-      standard: { language: standard.language, source: standard.source }, validator: { language: validator.language, source: validator.source },
+      standard: { language: standard.language, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) }, validator: { language: validator.language, source: validator.source },
       classifier: classifier ? { language: classifier.language, source: classifier.source } : null,
       crossStandards: identity.cross, knownSubtaskIds, cases: [...byPair.values()].map(item => ({ ...item, expectedSubtaskIds: item.expectedSubtaskIds.sort((a, b) => a - b) })) } }
   return snapshot

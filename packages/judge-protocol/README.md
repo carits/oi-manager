@@ -2,7 +2,7 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.8`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
+`@carits/oi-manager-judge-protocol@3.0.9`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 
@@ -95,9 +95,9 @@ user_extra_files/judge_extra_files 是安全逻辑名到内容的快照，不是
 未协商能力、未知库存、引用缺失、断连、过期或完整性为 false 均不能执行破坏性 GC。
 本地 pin 仍需执行端独立核实原进程及沙箱退出；控制面授权不能取代本地证明。
 
-## 3.0.8 标准答案程序语言
+## 3.0.9 标准答案程序语言与文件输入输出
 
-标程任务的语言字段覆盖当前本地提交使用的 C、C++ 和 Python 3。线上消息沿用原字段与协议版本。评测节点须先更新标程运行、生成器联调和 Checker 自检，再部署开放新选项的主站。
+标程任务的语言字段覆盖当前本地提交使用的 C、C++ 和 Python 3。标准程序默认读取 stdin、写入 stdout，也可以分别配置安全的输入文件名和输出文件名，未配置的一侧继续使用标准流。线上消息通过 `standardFileIo` 或 `standard.fileIo` 传递，缺少配置时按 stdin/stdout 执行。评测节点须先更新标程运行、生成器联调和 Checker 自检，再部署开放新选项的主站。
 
 ## 3.0.7 固定 Home 库存与交叉验证
 

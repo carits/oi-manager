@@ -18,6 +18,7 @@ import { canModifyProblem, canViewProblem, isPlatformManager } from './problem.a
 import { acquireProblemMutationLock, acquireTestSetReader, acquireTestSetReaderTx, buildDatasetManifest, releaseTestSetReader, releaseTestSetReaderTx, testSetSlotAbsolutePath, loadPromotionCapture } from './problem.testset-slot.service'
 import { judgeCanReadDataset, persistDatasetManifest, replicatedJudgeData, judgeLocalDataMode, judgeLocalDataPath, replicaFreshAfter } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
+import { standardProgramFileIo } from '../judge/domain/submission-io'
 
 export const QUALITY_RULE_VERSION = 'QUALITY_RULE_V1'
 export const PROBLEM_QUALITY_RULE_VERSION = 'PROBLEM_QUALITY_RULE_V1'
@@ -546,7 +547,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     const versionIds = [job.standardVersionId, job.validatorVersionId, job.classifierVersionId].filter((id): id is string => Boolean(id))
     const versions = versionIds.length ? await tx.problemJudgeProgramVersion.findMany({
       where: { id: { in: versionIds.map(Number) }, problemId: String(job.problemId) },
-      select: { id: true, language: true, source: true, sourceSha256: true, protocol: true, compileStatus: true, lifecycleStatus: true },
+      select: { id: true, language: true, source: true, sourceSha256: true, protocol: true, protocolConfig: true, compileStatus: true, lifecycleStatus: true },
     }) : []
     const byId = new Map(versions.map(version => [String(version.id), version]))
     const standard = job.standardVersionId ? byId.get(String(job.standardVersionId)) : null
@@ -614,7 +615,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       ...(replicated ? { datasetManifestHash: input.testSet.datasetManifestHash!, datasetSlot: job.slot } : {}),
       testdataPath: replicated ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(input.problemId) : datasetPath),
       problemConfig,
-      standard: { language: standard!.language, source: standard!.source },
+      standard: { language: standard!.language, source: standard!.source, fileIo: standardProgramFileIo(standard!.protocolConfig) },
       crossStandards: input.crossStandards || [],
       hackVerification: input.hackVerification,
       validator: { language: validator!.language, source: validator!.source },

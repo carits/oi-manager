@@ -9,6 +9,12 @@ export type LocalJudgeLanguage = typeof LOCAL_JUDGE_LANGUAGES[number]
 export type JudgeProgramLanguage = LocalJudgeLanguage | 'validator-dsl'
 export type JudgeProgramProtocol = 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1' | 'legacy-args-v1'
 
+/** 标准程序的输入输出适配。null 表示沿用评测机的 stdin/stdout。 */
+export type StandardProgramFileIo = {
+  inputFile: string | null
+  outputFile: string | null
+}
+
 export const GENERATOR_CONTEXT_V1_SCHEMA = {
   $id: 'oj.generator/v1', type: 'object', additionalProperties: false,
   required: ['protocol', 'seed', 'caseId', 'profile', 'params'],
@@ -36,7 +42,7 @@ export const JUDGE_PROGRAM_CAPABILITIES: Record<JudgeProgramKind, JudgeProgramCa
   standard: {
     languages: Object.fromEntries(LOCAL_JUDGE_LANGUAGES.map(language => [language, ['oj.standard/v1'] as const])), defaultLanguage: 'cpp17',
     title: '标准程序 Standard Solution', description: '对合法测试输入运行，生成正式标准答案。',
-    quickProtocol: ['stdin：完整测试输入', 'stdout：正式标准答案', 'exit 0：运行成功'],
+    quickProtocol: ['默认 stdin：完整测试输入', '默认 stdout：正式标准答案', '可配置输入/输出文件名，未填写的一侧仍使用 stdin/stdout', 'exit 0：运行成功'],
   },
   generator: {
     languages: { cpp14: ['oj.generator/v1', 'legacy-args-v1'], cpp17: ['oj.generator/v1', 'legacy-args-v1'], python3: ['oj.generator/v1'] }, defaultLanguage: 'python3',

@@ -22,6 +22,7 @@ import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluatio
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
 import { programActivationPolicy } from './problem.judge-program-policy'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
+import { normalizeSubmissionIo, standardProgramFileIo, SubmissionIoError } from '../judge/domain/submission-io'
 
 export { JUDGE_PROGRAM_KINDS }
 export class JudgeProgramError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
@@ -188,7 +189,19 @@ function normalizeFixtures(raw: unknown): Array<{ name: string; stdin: string; e
 }
 
 function validateProtocolConfig(kind: JudgeProgramKind, value: unknown): Prisma.InputJsonValue | undefined {
-  if (kind !== 'generator') return undefined
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  const io = kind === 'standard' && raw.io && typeof raw.io === 'object' && !Array.isArray(raw.io)
+    ? (() => {
+      try {
+        const normalized = normalizeSubmissionIo({ inputFilename: (raw.io as any).inputFile, outputFilename: (raw.io as any).outputFile, problemType: 'standard' })
+        return { inputFile: normalized.inputFilename, outputFile: normalized.outputFilename }
+      } catch (error) {
+        if (error instanceof SubmissionIoError) throw new JudgeProgramError(422, 'STANDARD_IO_INVALID', error.message)
+        throw error
+      }
+    })()
+    : undefined
+  if (kind !== 'generator') return io ? { io } as Prisma.InputJsonValue : undefined
   const config = value && typeof value === 'object' && !Array.isArray(value) ? value as any : { profiles: [{ id: 'default', label: '默认', params: {} }], parameterSchema: {} }
   const profiles = Array.isArray(config.profiles) ? config.profiles : []
   const schema = config.parameterSchema && typeof config.parameterSchema === 'object' && !Array.isArray(config.parameterSchema) ? config.parameterSchema : {}
@@ -814,7 +827,8 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as LocalJudgeLanguage, protocol: job.Version.protocol,
       source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
-      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source } : undefined },
+      standardFileIo: job.Program.kind === 'standard' ? standardProgramFileIo(job.Version.protocolConfig) : undefined,
+      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) } : undefined },
     }
     }
     return null

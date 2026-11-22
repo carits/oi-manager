@@ -6,6 +6,7 @@ import {
   SubmissionIoError,
   requireStandardSubmissionIo,
   resolveNewContestSubmissionIo,
+  standardProgramFileIo,
 } from '../src/modules/judge/domain/submission-io'
 
 describe('submission IO domain', () => {
@@ -37,6 +38,13 @@ describe('submission IO domain', () => {
     expect(normalizeSubmissionIo({ inputFilename: 'travel.in' })).toMatchObject({ inputFilename: 'travel.in', outputFilename: null })
     expect(normalizeSubmissionIo({ outputFilename: 'travel.out' })).toMatchObject({ inputFilename: null, outputFilename: 'travel.out' })
     expect(normalizeSubmissionIo({ inputFilename: 'travel.in', outputFilename: 'travel.out' })).toMatchObject({ inputFilename: 'travel.in', outputFilename: 'travel.out' })
+  })
+
+  it('reads standard program IO configuration with stdin/stdout defaults', () => {
+    expect(standardProgramFileIo(undefined)).toBeUndefined()
+    expect(standardProgramFileIo({ profiles: [], parameterSchema: {} })).toBeUndefined()
+    expect(standardProgramFileIo({ io: { inputFile: 'input.in', outputFile: 'answer.out' } })).toEqual({ inputFile: 'input.in', outputFile: 'answer.out' })
+    expect(standardProgramFileIo({ io: { inputFile: null, outputFile: 'answer.out' } })).toEqual({ inputFile: null, outputFile: 'answer.out' })
   })
 
   it.each(['../a.in', '/tmp/a', 'a/b.in', 'C:\\a.in', '..', 'main', 'main.cpp', 'stdout', 'a..in'])(

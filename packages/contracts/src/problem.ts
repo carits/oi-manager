@@ -976,13 +976,19 @@ export const JudgeProgramParameterRuleSchema = z.object({
   maximum: z.number().optional(),
   enum: z.array(z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
+const StandardProgramFileNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/).refine(value => !value.includes('..') && !new Set(['.', '..', 'main', 'main.c', 'main.cpp', 'main.py', 'stdin', 'stdout', 'stderr', 'checker', 'answer', 'user_out']).has(value.toLowerCase()), '文件名不能是路径或评测沙箱保留名');
+export const StandardProgramFileIoSchema = z.object({
+  inputFile: StandardProgramFileNameSchema.nullable(),
+  outputFile: StandardProgramFileNameSchema.nullable(),
+}).refine(value => !(value.inputFile && value.outputFile && value.inputFile === value.outputFile), '输入文件和输出文件不能同名');
 export const JudgeProgramProtocolConfigSchema = z.object({
   profiles: z.array(z.object({
     id: z.string(),
     label: z.string(),
     params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
-  })),
-  parameterSchema: z.record(z.string(), JudgeProgramParameterRuleSchema),
+  })).default([{ id: 'default', label: '默认', params: {} }]),
+  parameterSchema: z.record(z.string(), JudgeProgramParameterRuleSchema).default({}),
+  io: StandardProgramFileIoSchema.optional(),
 });
 export const JudgeProgramTemplateSummarySchema = z.object({
   id: z.string(),

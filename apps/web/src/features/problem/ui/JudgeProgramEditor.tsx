@@ -29,11 +29,11 @@ type PendingProgramAction =
 function programDraftFingerprint(value: Pick<Draft, 'kind' | 'name' | 'language' | 'protocol' | 'templateId' | 'templateVersion' | 'source' | 'fixtures' | 'protocolConfig'>) {
   const normalize = (item: unknown): unknown => Array.isArray(item) ? item.map(normalize) : item && typeof item === 'object' ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)).map(([key, next]) => [key, normalize(next)])) : item
   const fixtures = value.fixtures.map((item, index) => [item.name || `Fixture ${index + 1}`, item.stdin || '', item.expectedExitCode ?? null, item.expectedStdout ?? null, item.expectedSubtasks ? [...item.expectedSubtasks].sort((left, right) => left - right) : null])
-  return JSON.stringify([value.kind, value.name.trim(), value.language, value.protocol, value.templateId, value.templateVersion, value.source, fixtures, value.kind === 'generator' ? normalize(value.protocolConfig) : null])
+  return JSON.stringify([value.kind, value.name.trim(), value.language, value.protocol, value.templateId, value.templateVersion, value.source, fixtures, normalize(value.protocolConfig)])
 }
 const rejectedRequest = (error: ApiError) => error.kind === 'http' && error.status >= 400 && error.status < 500
 
-const DEFAULT_CONFIG: ProtocolConfig = { profiles: [{ id: 'default', label: '默认', params: {} }], parameterSchema: {} }
+const DEFAULT_CONFIG: ProtocolConfig = { profiles: [{ id: 'default', label: '默认', params: {} }], parameterSchema: {}, io: { inputFile: null, outputFile: null } }
 
 function downloadFile(filename: string, content: string) {
   const link = document.createElement('a')
@@ -311,7 +311,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
       const parameterSchema: Record<string, ParameterRule> = {}, profiles = current.profiles.map(profile => ({ ...profile, params: { ...profile.params } }))
       for (const [key, rule] of Object.entries(current.parameterSchema)) parameterSchema[key === oldKey ? nextKey : key] = rule
       for (const profile of profiles) if (Object.prototype.hasOwnProperty.call(profile.params, oldKey)) { profile.params[nextKey] = profile.params[oldKey]; delete profile.params[oldKey] }
-      return { profiles, parameterSchema }
+      return { ...current, profiles, parameterSchema }
     })
   }
   const parseParameterValue = (value: string, type: ParameterRule['type']): string | number | boolean => type === 'boolean' ? value === 'true' : type === 'integer' ? Number.parseInt(value || '0', 10) : type === 'number' ? Number(value || 0) : value
@@ -493,6 +493,22 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
           }>下载完整示例</Button>
         </details>
       </section>}
+      {kind === 'standard' && <section className={styles.ioSettings} aria-label="标准程序输入输出">
+        <div className={styles.fixtureHeader}>
+          <div><strong>输入与输出</strong><p>默认读取 stdin、写入 stdout。需要传统文件题时，只填写文件名即可。</p></div>
+        </div>
+        <div className={styles.ioGrid}>
+          <label>输入方式<Select aria-label="标准程序输入方式" value={protocolConfig.io?.inputFile ? 'file' : 'stdin'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value === 'file' ? current.io?.inputFile || 'input.in' : null, outputFile: current.io?.outputFile || null } }))}>
+            <option value="stdin">标准输入 stdin</option><option value="file">自定义输入文件</option>
+          </Select></label>
+          {protocolConfig.io?.inputFile && <label>输入文件名<Input aria-label="标准程序输入文件名" value={protocolConfig.io.inputFile} maxLength={128} placeholder="例如 input.in" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: event.target.value, outputFile: current.io?.outputFile || null } }))} /></label>}
+          <label>输出方式<Select aria-label="标准程序输出方式" value={protocolConfig.io?.outputFile ? 'file' : 'stdout'} onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value === 'file' ? current.io?.outputFile || 'output.out' : null } }))}>
+            <option value="stdout">标准输出 stdout</option><option value="file">自定义输出文件</option>
+          </Select></label>
+          {protocolConfig.io?.outputFile && <label>输出文件名<Input aria-label="标准程序输出文件名" value={protocolConfig.io.outputFile} maxLength={128} placeholder="例如 output.out" onChange={event => setProtocolConfig(current => ({ ...current, io: { inputFile: current.io?.inputFile || null, outputFile: event.target.value } }))} /></label>}
+        </div>
+        <p className={styles.hint}>只支持文件名，不支持路径。输入和输出文件名不能相同。验证样例仍按题目输入和预期输出填写。</p>
+      </section>}
       <details className={styles.options}>
         <summary>{kind === 'standard' ? '输入与预期输出' : '验证样例'}{fixtures.length ? `（${fixtures.length}）` : ''}{kind === 'generator' ? '与生成参数' : ''}</summary>
         <div className={styles.sectionBody}>
@@ -501,7 +517,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
             <Input aria-label="方案标识" value={item.id} onChange={event => setProtocolConfig(current => ({ ...current, profiles: current.profiles.map((profile, position) => position === index ? { ...profile, id: event.target.value } : profile) }))} placeholder="方案标识" />
             <Input aria-label="方案名称" value={item.label} onChange={event => setProtocolConfig(current => ({ ...current, profiles: current.profiles.map((profile, position) => position === index ? { ...profile, label: event.target.value } : profile) }))} placeholder="方案名称" />
           </div>)}</div>}
-          {kind === 'generator' && (Object.keys(protocolConfig.parameterSchema).length > 0 || protocolConfig.profiles.some(item => Object.keys(item.params).length > 0)) && <section className={styles.parameterEditor}><div className={styles.fixtureHeader}><div><h3>参数规则</h3><p>参数按规则检查，随机种子由系统生成。</p></div><Button variant="outline" onClick={addParameter}>添加参数</Button></div>{Object.entries(protocolConfig.parameterSchema).map(([key, rule]) => <article className={styles.parameter} key={key}><Input aria-label="参数名" defaultValue={key} onBlur={event => renameParameter(key, event.target.value.trim())} /><Select aria-label={`${key} 类型`} value={rule.type} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, type: event.target.value as ParameterRule['type'] } } }))}><option value="integer">整数</option><option value="number">有限浮点数</option><option value="string">字符串</option><option value="boolean">布尔值</option></Select><Input aria-label={`${key} 默认值`} value={String(rule.default ?? '')} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, default: parseParameterValue(event.target.value, rule.type) } } }))} placeholder="默认值" /><Button variant="ghost" onClick={() => setProtocolConfig(current => { const parameterSchema = { ...current.parameterSchema }; delete parameterSchema[key]; return { parameterSchema, profiles: current.profiles.map(profile => { const params = { ...profile.params }; delete params[key]; return { ...profile, params } }) } })}>删除</Button></article>)}</section>}
+          {kind === 'generator' && (Object.keys(protocolConfig.parameterSchema).length > 0 || protocolConfig.profiles.some(item => Object.keys(item.params).length > 0)) && <section className={styles.parameterEditor}><div className={styles.fixtureHeader}><div><h3>参数规则</h3><p>参数按规则检查，随机种子由系统生成。</p></div><Button variant="outline" onClick={addParameter}>添加参数</Button></div>{Object.entries(protocolConfig.parameterSchema).map(([key, rule]) => <article className={styles.parameter} key={key}><Input aria-label="参数名" defaultValue={key} onBlur={event => renameParameter(key, event.target.value.trim())} /><Select aria-label={`${key} 类型`} value={rule.type} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, type: event.target.value as ParameterRule['type'] } } }))}><option value="integer">整数</option><option value="number">有限浮点数</option><option value="string">字符串</option><option value="boolean">布尔值</option></Select><Input aria-label={`${key} 默认值`} value={String(rule.default ?? '')} onChange={event => setProtocolConfig(current => ({ ...current, parameterSchema: { ...current.parameterSchema, [key]: { ...rule, default: parseParameterValue(event.target.value, rule.type) } } }))} placeholder="默认值" /><Button variant="ghost" onClick={() => setProtocolConfig(current => { const parameterSchema = { ...current.parameterSchema }; delete parameterSchema[key]; return { ...current, parameterSchema, profiles: current.profiles.map(profile => { const params = { ...profile.params }; delete params[key]; return { ...profile, params } }) } })}>删除</Button></article>)}</section>}
           <div className={styles.fixtureHeader}><div>{kind !== 'standard' && <p>{kind === 'validator' ? '必须同时包含应通过与应拒绝输入。' : kind === 'classifier' ? '每条输入都要填写满足的全部子任务。' : kind === 'generator' ? (Object.keys(protocolConfig.parameterSchema).length ? '验证样例包含生成条件。' : '系统只提供随机种子，验证样例用于检查生成结果。') : ''}</p>}</div><div className={styles.actions}>{selectedTemplate && <Button variant="secondary" onClick={restoreTemplateFixtures}><RotateCcw size={15} />恢复模板验证样例</Button>}<Button variant="outline" onClick={addFixture}>添加验证样例</Button></div></div>
           {fixtures.map((fixture, index) => kind === 'standard' ? <article className={styles.fixture} key={index}>
             <div><strong>{fixture.name}</strong><Button variant="ghost" onClick={() => setFixtures(current => current.filter((_, position) => position !== index))}>删除</Button></div>

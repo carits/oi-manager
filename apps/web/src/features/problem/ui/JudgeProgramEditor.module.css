@@ -10,6 +10,9 @@
 .actions button, .footer button { flex: 0 0 auto; }
 .ruleEditor { min-height: 360px; font-family: var(--font-mono); font-size: var(--font-size-sm); }
 .options { padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.ioSettings { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
+.ioGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.ioGrid label { display: grid; gap: var(--space-1); min-width: 0; font-weight: 600; }
 .options summary, .templatePreview summary { width: fit-content; cursor: pointer; font-weight: 600; }
 .templatePreview { display: grid; gap: var(--space-3); padding: var(--space-3); min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-muted); }
 .templatePreview pre { max-height: 240px; overflow: auto; margin: 0; padding: var(--space-3); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); }
@@ -34,7 +37,7 @@
 .report pre { max-height: 140px; overflow: auto; margin: 0; white-space: pre-wrap; }
 
 @media (max-width: 650px) {
-  .programFields, .programFields[data-standard='true'], .parameter { grid-template-columns: minmax(0, 1fr); }
+  .programFields, .programFields[data-standard='true'], .parameter, .ioGrid { grid-template-columns: minmax(0, 1fr); }
   .editorHeader .actions { justify-content: flex-start; }
 }
 
