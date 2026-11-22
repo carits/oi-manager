@@ -26,7 +26,6 @@ import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { DetailDialog } from '@/components/ui/Dialogs'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
-import { archiveProblem } from '../api/problemEditorApi'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
   formatProblemStatement,
@@ -89,7 +88,6 @@ interface Problem {
   permissions: {
     canEdit: boolean
     canPublish: boolean
-    canArchive: boolean
     canCopyWithinPersonalLibrary?: boolean
     canStartTransfer?: boolean
     canSubmit?: boolean
@@ -229,7 +227,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [showTranslateModal, setShowTranslateModal] = useState(false)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [grantOpen,setGrantOpen]=useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [admissionOpen, setAdmissionOpen] = useState(false)
@@ -420,25 +417,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     }
   }
 
-  const handleDelete = async () => {
-    if (!problem) return
-    setDeleteConfirmOpen(true)
-  }
-
-  const confirmDelete = async () => {
-    setDeleteConfirmOpen(false)
-    try {
-      const result = await archiveProblem(problemId)
-      if (result.ok) {
-        router.push(`${pathPrefix}/problems`)
-      } else {
-        toast.error(result.error.userMessage)
-      }
-    } catch (error) {
-      console.error('Failed to delete problem:', error)
-    }
-  }
-
   // 获取选中的题解
   const getSelectedSolution = (): Statement | null => {
     if (!problem) return null
@@ -541,7 +519,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     { label: '题库', value: libraryLabel[problem.libraryScope] || '题库' },
     { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人及获授权协作者' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
     { label: '正式评测数据', value: problem.readiness.stable ? '已就绪' : '未就绪' },
-    { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿' },
+    { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已停用' : '草稿' },
   ]
   if (problem.migration?.targetProblemId) metadata.push({
     label: '迁移目标', value: '查看目标题', href: `${pathPrefix}/problems/${problem.migration.targetProblemId}`,
@@ -588,7 +566,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                   ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
                   { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
                   { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
-                  ...(problem.permissions.canArchive ? [{ key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete }] : []),
                 ] : []),
               ]}
             />}

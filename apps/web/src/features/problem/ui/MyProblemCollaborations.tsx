@@ -18,7 +18,7 @@ export function MyProblemCollaborations({ embedded = false }: { embedded?: boole
     <p>只显示当前有效授权；未发布题仅限指定协作者进入。程序审核启用及配置完成后，才能贡献数据。</p>
     {error ? <p role="alert">协作题目读取失败，<Button variant="ghost" onClick={() => setReload(value => value + 1)}>重试</Button></p>
       : !items ? <p role="status">正在读取协作题目</p>
-        : items.length ? <ul>{items.map(item => <li key={item.id}><Link href={`/personal/problems/${item.problem.id}?tab=collaboration`}>{item.problem.title}</Link> · {({ draft: '草稿', published: '已发布', active: '已启用', archived: '已归档' } as Record<string, string>)[item.problem.status]} · {item.preset === 'asset_contributor' ? '程序与数据协作' : '数据协作'}</li>)}</ul>
+        : items.length ? <ul>{items.map(item => <li key={item.id}><Link href={`/personal/problems/${item.problem.id}?tab=collaboration`}>{item.problem.title}</Link> · {({ draft: '草稿', published: '已发布', active: '已启用', archived: '已停用' } as Record<string, string>)[item.problem.status]} · {item.preset === 'asset_contributor' ? '程序与数据协作' : '数据协作'}</li>)}</ul>
           : <p>暂无有效的题目协作授权</p>}
   </section>
 }

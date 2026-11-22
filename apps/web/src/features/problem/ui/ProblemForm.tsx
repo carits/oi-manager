@@ -94,7 +94,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
   const initialLocation = parseProblemManagementLocation(searchParams, currentWorkspacePrefix(pathname, role === 'admin' ? '/platform-admin' : '/personal'))
   const [activeTab, setActiveTab] = useState<ProblemManagementSection>(initialLocation.section)
   const [canPublish, setCanPublish] = useState(false)
-  const [canArchive, setCanArchive] = useState(false)
   const [publicationConfirm, setPublicationConfirm] = useState(false)
   const [editMode, setEditMode] = useState<'edit' | 'preview'>('edit')
   const [attachments, setAttachments] = useState<ProblemAttachment[]>([])
@@ -285,7 +284,6 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityEditable(p.permissions.canEditIdentity)
       setLibraryScope(p.libraryScope)
       setCanPublish(p.permissions.canPublish)
-      setCanArchive(p.permissions.canArchive)
       setStableReady(p.readiness.stable)
       setForm({
         title: p.title, platform: p.platform || '',
@@ -531,8 +529,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
     return () => window.cancelAnimationFrame(frame)
   }, [loading, activeTab, location.focus])
 
-  const changePublication = async (status: 'published' | 'active' | 'archived') => {
-    if (!problemId || saving || !(status === 'archived' ? canArchive : canPublish) || !editorVersionRef.current) return
+  const changePublication = async (status: 'published' | 'active' | 'draft') => {
+    if (!problemId || saving || !canPublish || !editorVersionRef.current) return
     const context = editorContext
     const version = editorVersionRef.current
     setSaving(true)
@@ -546,7 +544,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       setIdentityEditable(false)
       judgeSettingsRef.current?.acceptContentVersion(result.data.updatedAt)
       setEditorError('')
-      toast.success(status === 'active' ? '个人题目已启用' : status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : '题目已归档，历史提交保留')
+      toast.success(status === 'active' ? '个人题目已启用' : status === 'published' ? '已发布保存的题目内容，未保存输入仍保留在当前页面' : libraryScope === 'personal' ? '个人题目已取消启用，当前为草稿' : '题目已撤回发布，当前为草稿')
     } catch (error) { if (contextRef.current === context) setEditorError(requestErrorMessage(error, '操作结果待确认，请核对题目状态，未保存输入已保留')) }
     finally { if (contextRef.current === context) setSaving(false) }
   }
@@ -579,7 +577,7 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
               <div className={unifiedStyles.u5} id="problem-manage-identity" tabIndex={-1}>
                 <ProblemPrimaryIdentity current={primaryIdentity} value={identityDraft} editing={editingIdentity}
                   editable={identityEditable} disabled={saving} stable={stableReady}
-                  statusLabel={libraryScope === 'personal' ? ({ active: '已启用', draft: '草稿', archived: '已归档' } as Record<string, string>)[form.status] : undefined}
+                  statusLabel={libraryScope === 'personal' ? ({ active: '已启用', draft: '草稿', archived: '已停用' } as Record<string, string>)[form.status] : undefined}
                   published={form.status === 'published'} onEditing={setEditingIdentity} onChange={setIdentityDraft} />
                 <div className={unifiedStyles.u7}>
                   <label className={unifiedStyles.u8}>标题 *<Input value={form.title} onChange={event => handleChange('title', event.target.value)} placeholder="请输入题目标题" /></label>
@@ -625,10 +623,10 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
             </div>}
             <section hidden={activeTab !== 'publish'} aria-label="内容发布">
               <h3>{libraryScope === 'personal' ? '使用状态' : '内容发布'}</h3>
-              <p>当前状态：{form.status === 'active' ? '已启用' : form.status === 'published' ? '已发布' : form.status === 'archived' ? '已归档' : '草稿'}</p>
-              {(canPublish || canArchive) && <div className={unifiedStyles.u11}>
+              <p>当前状态：{form.status === 'active' ? '已启用' : form.status === 'published' ? '已发布' : form.status === 'archived' ? '已停用' : '草稿'}</p>
+              {canPublish && <div className={unifiedStyles.u11}>
                 {canPublish && (libraryScope === 'personal' ? form.status === 'draft' : form.status !== 'published') && <Button disabled={saving} onClick={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}>{libraryScope === 'personal' ? '启用个人题目' : '发布题目内容'}</Button>}
-                {canArchive && form.status !== 'archived' && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>归档题目</Button>}
+                {((libraryScope === 'personal' && form.status === 'active') || (libraryScope !== 'personal' && form.status === 'published')) && <Button variant="outline" disabled={saving} onClick={() => setPublicationConfirm(true)}>{libraryScope === 'personal' ? '取消启用' : '撤回发布'}</Button>}
               </div>}
             </section>
             <ProblemTechnicalDetails key={activeTab === 'testdata' ? testdataViewForFocus(location.focus) : activeTab} rows={activeTab === 'testdata' || activeTab === 'judge' ? technicalRows : []} section={activeTab} />
@@ -637,8 +635,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
       </div>
       <ConfirmModal isOpen={deleteAttachmentConfirm.isOpen} onClose={() => setDeleteAttachmentConfirm({ isOpen: false, attachmentId: null })}
         onConfirm={confirmDeleteAttachment} title="删除附件" message="确定要删除这个附件吗？" confirmText="删除" danger />
-      <ConfirmModal isOpen={publicationConfirm} onClose={() => setPublicationConfirm(false)} onConfirm={() => { setPublicationConfirm(false); void changePublication('archived') }}
-        title="归档题目" message="归档后题目不再供业务选题使用，历史提交与评测事实保留。未保存输入仍留在当前页面。" confirmText="归档" danger />
+      <ConfirmModal isOpen={publicationConfirm} onClose={() => setPublicationConfirm(false)} onConfirm={() => { setPublicationConfirm(false); void changePublication('draft') }}
+        title={libraryScope === 'personal' ? '取消启用题目？' : '撤回发布？'} message={libraryScope === 'personal' ? '题目会回到草稿状态，不再供练习使用；历史提交与评测记录保留。' : '题目会回到草稿状态，不再对外提供；历史提交与评测记录保留。'} confirmText={libraryScope === 'personal' ? '取消启用' : '撤回发布'} />
     </div>
   )
 }

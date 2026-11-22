@@ -29,7 +29,6 @@ import styles from './ProblemList.module.css'
 interface ProblemPermissions {
   canEdit: boolean
   canPublish: boolean
-  canArchive: boolean
 }
 
 interface Problem {
@@ -63,13 +62,13 @@ const statusOptions = [
   { value: '', label: '全部状态' },
   { value: 'draft', label: '草稿' },
   { value: 'published', label: '已发布' },
-  { value: 'archived', label: '已归档' },
+  { value: 'archived', label: '已停用' },
 ]
 
 const statusBadge = (status: Problem['status']) => {
   if (status === 'active') return <StatusBadge variant="success">已启用</StatusBadge>
   if (status === 'published') return <StatusBadge variant="success">已发布</StatusBadge>
-  if (status === 'archived') return <StatusBadge variant="neutral">已归档</StatusBadge>
+  if (status === 'archived') return <StatusBadge variant="neutral">已停用</StatusBadge>
   return <StatusBadge variant="warning">草稿</StatusBadge>
 }
 
