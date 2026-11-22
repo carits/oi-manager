@@ -27,7 +27,7 @@ export function DataGenerationInputs({ mode, protocol, protocolConfig, rows, onC
       const value = row.params[key] ?? profile?.params[key] ?? rule.default ?? (rule.type === 'boolean' ? false : '')
       const setValue = (next: string | number | boolean) => update(row.key, { params: { ...row.params, [key]: next } })
       return <label key={key}>{key}{rule.enum ? <Select value={String(value)} onChange={event => { const selected = rule.enum!.find(item => String(item) === event.target.value); if (selected !== undefined) setValue(selected) }}>{rule.enum.map(item => <option key={String(item)} value={String(item)}>{String(item)}</option>)}</Select> : rule.type === 'boolean' ? <Input type="checkbox" checked={value === true} onChange={event => setValue(event.target.checked)} /> : <Input type={rule.type === 'string' ? 'text' : 'number'} min={rule.minimum} max={rule.maximum} step={rule.type === 'integer' ? 1 : 'any'} value={String(value)} onChange={event => setValue(rule.type === 'string' || event.target.value === '' ? event.target.value : Number(event.target.value))} />}</label>
-    })}</div> : <label>程序参数<Input value={row.args} onChange={event => update(row.key, { args: event.target.value })} /></label>}
+    })}</div> : <label>程序参数（可选）<Input value={row.args} placeholder="不需要时留空" onChange={event => update(row.key, { args: event.target.value })} /></label>}
     </fieldset>)}
     <Button variant="outline" icon={<Plus size={16} />} disabled={rows.length >= 50} onClick={() => onChange([...rows, newGenerationInput(rows.length + 1)])}>添加测试点</Button>
   </div>
