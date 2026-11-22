@@ -140,7 +140,7 @@ def reject(message: str):
     print(message, file=sys.stderr)
     raise SystemExit(1)
 
-def main():
+def main() -> int:
     tokens = sys.stdin.buffer.read().split()
     if not tokens:
         reject("empty input")
@@ -159,9 +159,10 @@ def main():
             reject(f"a[{index}] is not an integer")
         if not -10**9 <= value <= 10**9:
             reject(f"a[{index}] out of range")
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 `
 
 const CPP_VALIDATOR = `#include "testlib.h"
@@ -170,6 +171,9 @@ using namespace std;
 
 int main(int argc, char **argv) {
     registerValidation(argc, argv);
+
+    // 任意一次 read... 失败，testlib 会以非 0 退出并拒绝输入。
+    // 能读完全部内容并执行到这里，才表示输入合法。
     int n = inf.readInt(1, 200000, "n");
     inf.readEoln();
     for (int i = 0; i < n; ++i) {
@@ -178,6 +182,8 @@ int main(int argc, char **argv) {
     }
     inf.readEoln();
     inf.readEof();
+
+    return 0; // 合法输入：明确返回成功。
 }
 `
 

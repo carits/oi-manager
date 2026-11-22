@@ -495,7 +495,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
             <pre>{item.stdin}</pre>
             {item.expectedStdout !== undefined ? <pre aria-label="期望输出">{item.expectedStdout}</pre>
               : item.expectedSubtasks?.length ? <span>期望子任务 {item.expectedSubtasks.join(', ')}</span>
-              : item.expectedExitCode !== undefined && <span>{item.expectedExitCode === 0 ? '应接受' : '应拒绝'}</span>}
+              : item.expectedExitCode !== undefined && <span>预期结果：{item.expectedExitCode === 0 ? 'exit 0（输入合法）' : '非 0（输入不合法）'}</span>}
           </div>)}
           {previewTemplate.protocolConfig && (Object.keys(previewTemplate.protocolConfig.parameterSchema).length > 0
             ? <p>包含 {Object.keys(previewTemplate.protocolConfig.parameterSchema).length} 项参数规则、{previewTemplate.protocolConfig.profiles.length} 个预设方案。</p>
