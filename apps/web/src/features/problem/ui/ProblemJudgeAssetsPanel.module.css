@@ -34,9 +34,30 @@
 .generationOptions label { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
 .generationOptions :is(select, input) { min-width: 0; max-width: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.readinessHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.readinessHeader h3 { margin: 0; }
+.readinessHeader p { margin: var(--space-1) 0 0; }
+.readinessSummary { display: grid; gap: 0.2rem; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.readinessSummary strong { font-size: var(--font-size-lg); }
+.readinessSummary span { color: var(--text-secondary); }
+.readinessSummary[data-state='ready'] { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); background: color-mix(in srgb, var(--success) 8%, var(--bg-card)); }
+.readinessSummary[data-state='ready'] strong, .readinessPassed { color: var(--success); }
+.readinessSummary[data-state='pending'] { border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); background: color-mix(in srgb, var(--warning) 9%, var(--bg-card)); }
+.readinessSummary[data-state='pending'] strong, .readinessPending { color: var(--warning-text); }
+.readinessSummary[data-state='blocked'] { border-color: color-mix(in srgb, var(--error) 30%, var(--border)); background: color-mix(in srgb, var(--error) 6%, var(--bg-card)); }
+.readinessSummary[data-state='blocked'] strong { color: var(--error); }
+.readinessChecks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.readinessChecks > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); }
+.readinessChecks dt, .readinessChecks dd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; }
+.readinessChecks dt { color: var(--text-primary); }
+.readinessChecks dd { flex: 0 0 auto; font-size: var(--text-sm); }
+.readinessDot { width: 0.5rem; height: 0.5rem; flex: 0 0 auto; border-radius: 50%; }
+.readinessDotPassed { background: var(--success); }
+.readinessDotPending { background: var(--warning); }
+.readinessChecks a { color: var(--primary); white-space: nowrap; }
 .preview { display: grid; gap: var(--space-2); }
 .preview pre { max-height: 240px; overflow: auto; padding: var(--space-3); background: var(--bg-secondary); border-radius: var(--radius-sm); white-space: pre-wrap; }
-@media (max-width: 720px) { .columns, .kindGrid { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } .sectionHeader { flex-direction: column; } .generationInput .formRow { grid-template-columns: 1fr; } .generationInput .formRow > button { justify-self: start; } }
+@media (max-width: 720px) { .columns, .kindGrid, .readinessChecks { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } .sectionHeader, .readinessHeader { flex-direction: column; } .generationInput .formRow { grid-template-columns: 1fr; } .generationInput .formRow > button { justify-self: start; } }
 
 .programOptions { padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .programOptions summary { width: fit-content; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
