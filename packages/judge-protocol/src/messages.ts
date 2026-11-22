@@ -237,6 +237,7 @@ export interface HackJudgeRequest extends JudgeDatasetTaskReference {
   hackLanguage: string
   inputFilename?: string | null
   outputFilename?: string | null
+  standardFileIo?: StandardProgramFileIo
   standardSource: string
   standardLanguage?: LocalJudgeLanguage
   validatorSource: string
@@ -271,6 +272,7 @@ export interface CrossStandard {
   sourceSha256: string
   language: string
   source: string
+  fileIo?: StandardProgramFileIo
   maxInputBytes: number
   timeLimitMs: number
 }
