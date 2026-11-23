@@ -561,6 +561,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
               trigger={<Button variant="outline">管理题目</Button>}
               items={[
                 ...(problem.permissions.canStartTransfer ? [{ key: 'copy', label: '复制或迁移…', onSelect: () => setTransferOpen(true) }] : []),
+                ...(!canModify() && problem.permissions.canStartTransfer ? [{ key: 'permission', label: '当前账号无题目编辑权限', disabled: true, onSelect: () => {} }] : []),
                 ...(canModify() && problem.permissions.canStartTransfer ? [{key:'asset-grants',label:'资产导出授权',onSelect:()=>setGrantOpen(true)}] : []),
                 ...(canModify() ? [
                   ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),

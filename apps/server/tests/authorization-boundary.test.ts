@@ -103,6 +103,8 @@ describe('authorization boundary', () => {
     const teacher = { ...forged, userId: 'owner-1', role: 'teacher', organizationRole: 'teacher', organizationCapabilities: ['organization.view', 'problem.create', 'problem.manage'] }
     expect(canModifyProblem(teacher, problem)).toBe(true)
     expect(canModifyProblem({ ...teacher, userId: 'other-teacher' }, problem)).toBe(false)
+    expect(canModifyProblem({ ...teacher, organizationCapabilities: ['organization.view', 'problem.create'] }, problem)).toBe(true)
+    expect(canModifyProblem({ ...teacher, userId: 'other-teacher', organizationCapabilities: ['organization.view', 'problem.create'] }, problem)).toBe(false)
 
     const principal = { ...teacher, userId: 'principal-1', role: 'school_principal', organizationRole: 'school_principal' }
     expect(canModifyProblem(principal, problem)).toBe(true)
