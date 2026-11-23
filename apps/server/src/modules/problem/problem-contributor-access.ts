@@ -76,32 +76,9 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
   const manager = canModifyProblem(user, problem)
   if (manager) return { problem, manager: true, grant: null }
   if (problem.libraryScope === 'personal' && (user.organizationId || (problem.status === 'archived' && problem.personalOwnerUserId !== user.userId))) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-  let grant = await db.problemContributorGrant.findFirst({
-    where: {
-      problemId: id,
-      userId: user.userId,
-      status: 'active',
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-    orderBy: { revision: 'desc' },
-  })
-  if (grant?.attributionOrganizationId) {
-    const membership = await db.organizationMembership.findFirst({
-      where: { organizationId: grant.attributionOrganizationId, userId: user.userId, status: 'active', Organization: { status: 'active' } },
-      select: { id: true },
-    })
-    if (!membership) grant = null
-  }
-  if (grant && problem.libraryScope === 'school') {
-    const membership = problem.organizationId === user.organizationId && problem.organizationId !== null
-      ? await db.organizationMembership.findFirst({
-        where: { organizationId: problem.organizationId, userId: user.userId, status: 'active', Organization: { status: 'active' } },
-        select: { id: true },
-      }) : null
-    if (!membership) grant = null
-  }
-  const explicitAccess = grant && ['draft', 'active', 'published'].includes(problem.status)
-    && !problem.transferWriteFence && presetAllows(grant.preset, 'problem.view.contributor')
+  // 受邀协作者流程已下线。历史授权记录保留用于审计，但不再赋予访问或操作权限。
+  const grant = null
+  const explicitAccess = false
   if (!canViewProblem(user, problem) && !explicitAccess) {
     throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
