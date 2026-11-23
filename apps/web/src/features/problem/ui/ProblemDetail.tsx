@@ -46,7 +46,6 @@ import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
 import { SolutionEditorialPanel } from '@/features/solution-review'
-import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
 import { ProblemAdmissionHistoryPanel } from './ProblemAdmissionHistoryPanel'
 
@@ -159,7 +158,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English'
 }
 
-const VALID_TABS = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags'] as const
+const VALID_TABS = ['statement', 'solution', 'attachments', 'records', 'hack', 'tags'] as const
 type ProblemDetailTab = typeof VALID_TABS[number]
 
 interface ProblemDetailProps {
@@ -621,9 +620,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             </Button>
             <ActionMenu
               label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
+              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
               items={[
-                { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
                 { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
                 ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `提交反例数据${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '提交测试数据', onSelect: () => handleTabChange('hack') }] : []),
               ]}
@@ -731,7 +729,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             </>
           )}
 
-          {activeTab === 'knowledge' && <ProblemRelatedBlogs problemId={problemId} />}
           {activeTab === 'tags' && <ProblemPublishedTags key={problemId} problemId={problemId} />}
 
           {/* 附件 Tab */}
