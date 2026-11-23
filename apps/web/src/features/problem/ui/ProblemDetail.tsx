@@ -17,7 +17,6 @@ import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
-import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
 import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
@@ -68,9 +67,6 @@ interface Problem {
   memoryLimit: number | null
   status: string
   visibility: string
-  libraryScope: LibraryScope
-  migration?: {targetProblemId: number | null} | null
-  readiness: {stable:boolean;published:boolean}
   ownerId: number
   ownerType: string
   ownerName: string
@@ -502,14 +498,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
-    { label: '题库', value: libraryLabel[problem.libraryScope] || '题库' },
-    { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
-    { label: '正式评测数据', value: problem.readiness.stable ? '已就绪' : '未就绪' },
-    { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已停用' : '草稿' },
   ]
-  if (problem.migration?.targetProblemId) metadata.push({
-    label: '迁移目标', value: '查看目标题', href: `${pathPrefix}/problems/${problem.migration.targetProblemId}`,
-  })
   const currentSolution = getSelectedSolution()
   const hackLanguages = (() => {
     const localLanguages: string[] = [...LOCAL_JUDGE_LANGUAGES]
