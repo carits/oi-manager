@@ -618,14 +618,18 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
-            <ActionMenu
-              label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
-              items={[
-                { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
-                ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `提交反例数据${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '提交测试数据', onSelect: () => handleTabChange('hack') }] : []),
-              ]}
-            />
+            <Button variant="ghost"
+              onClick={() => { handleTabChange('attachments'); setHasVisitedAttachments(true) }}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'attachments' ? 'page' : undefined}
+            >
+              附件{attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}
+            </Button>
+            {problem.hack && (problem.permissions.canSubmit || canModify()) && <Button variant="ghost"
+              onClick={() => handleTabChange('hack')}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'hack' ? 'page' : undefined}
+            >
+              贡献数据{problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}
+            </Button>}
           </div>
 
           {/* 思路记录按钮 */}
