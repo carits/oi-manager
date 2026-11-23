@@ -18,13 +18,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
 import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
-import { ProblemTransferGrants } from './ProblemTransferGrants'
-import { ProblemTransferDialog } from './ProblemTransferDialog'
 import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { DetailDialog } from '@/components/ui/Dialogs'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
@@ -46,8 +43,6 @@ import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
 import { SolutionEditorialPanel } from '@/features/solution-review'
-import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
-import { ProblemAdmissionHistoryPanel } from './ProblemAdmissionHistoryPanel'
 
 interface Statement {
   id: string
@@ -85,8 +80,6 @@ interface Problem {
   permissions: {
     canEdit: boolean
     canPublish: boolean
-    canCopyWithinPersonalLibrary?: boolean
-    canStartTransfer?: boolean
     canSubmit?: boolean
     canContributePrograms?: boolean
     canContributeData?: boolean
@@ -223,9 +216,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [showTranslateModal, setShowTranslateModal] = useState(false)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
-  const [grantOpen,setGrantOpen]=useState(false)
-  const [transferOpen, setTransferOpen] = useState(false)
-  const [admissionOpen, setAdmissionOpen] = useState(false)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
 
   // 获取路径前缀
@@ -552,18 +542,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             headingLevel={1}
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
-            actions={(canModify() || problem.permissions.canStartTransfer) && <div className={unifiedStyles.u11}>
-              {canModify() && <>
-                <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
-                {problem.libraryScope === 'organization' && <Button variant="ghost" onClick={() => setAdmissionOpen(true)}>收录记录</Button>}
-              </>}
-              {problem.permissions.canStartTransfer && <Button variant="ghost" onClick={() => setTransferOpen(true)}>复制或迁移</Button>}
-              {canModify() && problem.permissions.canStartTransfer && <ActionMenu
-                label="题目更多操作"
-                trigger={<Button variant="ghost">更多操作</Button>}
-                items={[{ key: 'asset-grants', label: '资产导出授权', onSelect: () => setGrantOpen(true) }]}
-              />}
-              {!canModify() && problem.permissions.canStartTransfer && <span className={unifiedStyles.u55}>当前账号仅可复制或迁移</span>}
+            actions={canModify() && <div className={unifiedStyles.u11}>
+              <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
             </div>}
           />
 
@@ -909,9 +889,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         </div>
       </div>{/* /flex container */}
 
-      {grantOpen && <ProblemTransferGrants problemId={problem.id} onClose={()=>setGrantOpen(false)}/>}
-      {transferOpen && <ProblemTransferDialog sourceId={problem.id} canCopyWithinPersonalLibrary={problem.permissions.canCopyWithinPersonalLibrary} sourceScope={problem.libraryScope} number={problem.problemId} title={problem.title}
-        onClose={() => setTransferOpen(false)} onCreated={() => { setTransferOpen(false); router.push(`${pathPrefix}/problems?view=transfers`) }} />}
       <SubmissionCodeDialog
         isOpen={submitOpen}
         onClose={() => setSubmitOpen(false)}
@@ -946,9 +923,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
-      <DetailDialog isOpen={admissionOpen} onClose={() => setAdmissionOpen(false)} title="平台收录申请记录">
-        {admissionOpen && <ProblemAdmissionHistoryPanel problemId={problem.id} />}
-      </DetailDialog>
     </div>
     </div>
   )
