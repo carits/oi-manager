@@ -16,12 +16,25 @@ export type ActivityStatement = {
   fileUrl?: string | null
 }
 
+function difficultyBand(value: string | number) {
+  const match = String(value).match(/^D(\d+)/)
+  if (!match) return 'pending'
+  const level = Number(match[1])
+  if (level <= 2) return 'beginner'
+  if (level <= 5) return 'basic'
+  if (level <= 8) return 'advanced'
+  return 'expert'
+}
+
 function ReadingValue({ item }: { item: ActivityMetadataItem }) {
+  const isDifficulty = item.label === '难度'
+  const className = isDifficulty ? styles.difficultyBadge : styles.metadataValue
+  const props = isDifficulty ? { 'data-band': difficultyBand(item.value) } : undefined
   return item.href
-    ? <a href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
+    ? <a className={className} {...props} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
       {item.value}{item.external && <ExternalLink size={12} aria-hidden="true" />}
     </a>
-    : <>{item.value}</>
+    : <span className={className} {...props}>{item.value}</span>
 }
 
 export function ProblemReadingHeader({ title, source, metadata = [], actions, headingLevel = 3 }: {
