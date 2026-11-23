@@ -556,20 +556,30 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             headingLevel={1}
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
-            actions={(canModify() || problem.permissions.canStartTransfer) && <ActionMenu
-              label="题目管理操作"
-              trigger={<Button variant="outline">管理题目</Button>}
-              items={[
-                ...(problem.permissions.canStartTransfer ? [{ key: 'copy', label: '复制或迁移…', onSelect: () => setTransferOpen(true) }] : []),
-                ...(!canModify() && problem.permissions.canStartTransfer ? [{ key: 'permission', label: '当前账号无题目编辑权限', disabled: true, onSelect: () => {} }] : []),
-                ...(canModify() && problem.permissions.canStartTransfer ? [{key:'asset-grants',label:'资产导出授权',onSelect:()=>setGrantOpen(true)}] : []),
-                ...(canModify() ? [
-                  ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
-                  { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
-                  { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
-                ] : []),
-              ]}
-            />}
+            actions={(canModify() || problem.permissions.canStartTransfer) && <div className={unifiedStyles.u11}>
+              {canModify() && <>
+                <Button variant="primary" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
+                <ActionMenu
+                  label="题目管理"
+                  trigger={<Button variant="outline">题目管理</Button>}
+                  items={[
+                    { key: 'judge', label: '评测规则', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'judge', returnTo: pathname })) },
+                    { key: 'testdata', label: '测试数据', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'testdata', returnTo: pathname })) },
+                    { key: 'tags', label: '标签与难度', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
+                    { key: 'contributions', label: '数据贡献', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'contributions', returnTo: pathname })) },
+                    { key: 'publish', label: '检查与发布', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'publish', returnTo: pathname })) },
+                    ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
+                  ]}
+                />
+              </>}
+              {problem.permissions.canStartTransfer && <Button variant="ghost" onClick={() => setTransferOpen(true)}>复制或迁移</Button>}
+              {canModify() && problem.permissions.canStartTransfer && <ActionMenu
+                label="题目更多操作"
+                trigger={<Button variant="ghost">更多操作</Button>}
+                items={[{ key: 'asset-grants', label: '资产导出授权', onSelect: () => setGrantOpen(true) }]}
+              />}
+              {!canModify() && problem.permissions.canStartTransfer && <span className={unifiedStyles.u55}>当前账号仅可复制或迁移</span>}
+            </div>}
           />
 
           {/* OJ 绑定 */}
@@ -598,13 +608,13 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
               onClick={() => handleTabChange('statement')}
               className={unifiedStyles.tabButton} aria-current={activeTab === 'statement' ? 'page' : undefined}
             >
-              题目
+              题面
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('solution')}
               className={unifiedStyles.tabButton} aria-current={activeTab === 'solution' ? 'page' : undefined}
             >
-              题解
+              官方题解
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('records')}
@@ -612,16 +622,14 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
-            {problem.permissions.canCollaborate && <Button variant="ghost" className={unifiedStyles.tabButton} aria-current={activeTab === 'collaboration' ? 'page' : undefined} onClick={() => handleTabChange('collaboration')}>题目协作</Button>}
+            {problem.permissions.canCollaborate && <Button variant="ghost" className={unifiedStyles.tabButton} aria-current={activeTab === 'collaboration' ? 'page' : undefined} onClick={() => handleTabChange('collaboration')}>协作</Button>}
             <ActionMenu
               label="题目更多内容"
               trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
               items={[
-                ...(canModify() ? [{ key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } }] : []),
                 { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
-                { key: 'tags', label: '题目标签', onSelect: () => handleTabChange('tags') },
                 { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
-                ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `贡献数据与 Hack${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '贡献数据', onSelect: () => handleTabChange('hack') }] : []),
+                ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `提交反例数据${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '提交测试数据', onSelect: () => handleTabChange('hack') }] : []),
               ]}
             />
           </div>
@@ -631,7 +639,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             onClick={() => router.push(`${pathPrefix}/problems/${problemId}/note`)}
             className={unifiedStyles.u19}
           >
-            写思路
+            我的思路
           </Button>
         </div>
 
@@ -720,8 +728,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                 )}
               </div>
               {(problem.permissions.canSubmit || canModify()) && <details className={unifiedStyles.u25}>
-                <summary>撰写我的题解</summary>
-                <p className={unifiedStyles.u26}>个人题解与官方题解放在同一个工作区，可单独保存并授权活动使用。</p>
+                <summary>编辑我的思路</summary>
+                <p className={unifiedStyles.u26}>个人思路独立保存，可以单独授权活动使用，不会修改官方题解。</p>
                 <UserProblemContentPanel problemId={problemId} />
               </details>}
             </>
@@ -770,8 +778,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             </div>
           )}
 
-          {activeTab === 'collaboration' && problem.permissions.canCollaborate && <section aria-label="题目协作工作区">
-            <h2>评测资产协作</h2><p>先提交标准答案程序和输入检查程序，验证后送审。题目维护者负责审核、启用和应用评测配置；准备完成后再贡献数据。协作不会发布题目或自动创建测试数据。</p>
+          {activeTab === 'collaboration' && problem.permissions.canCollaborate && <section aria-label="协作工作区">
+            <h2>协作工作区</h2><p>这里管理协作者授权、评测程序协作和测试数据贡献。提交内容需要经过题目维护者审核，不会直接发布题目或修改正式数据。</p>
             {canModify() && <ProblemCollaborators problemId={String(problemId)} />}
             {problem.permissions.canContributePrograms && <ProblemJudgeAssetsPanel problemId={String(problemId)} judgeMode={problem.hack?.mode || 'acm'} managementSection="judge" contributorMode={!canModify()} />}
             {problem.permissions.canContributeData && problem.hack && <ProblemHackPanel problemId={String(problemId)} accountId={String(user?.userId || '')} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={false} />}

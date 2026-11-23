@@ -25,7 +25,7 @@ describe('标签评价呈现边界', () => {
   it('管理入口直达标签分区，普通读者有只读入口', () => {
     const source = readFileSync(new URL('../ui/ProblemDetail.tsx', import.meta.url), 'utf8')
     expect(source).toContain("section: 'tags'")
-    expect(source).toContain("label: '题目标签'")
+    expect(source).toContain("label: '标签与难度'")
     expect(source).toContain('ProblemPublishedTags')
   })
   it('评价历史和审核复用契约API且无中文转义占位', () => {
