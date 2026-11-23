@@ -34,6 +34,10 @@ function numericProblemId(problemId: string) {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+function contributorGrantsEnabled() {
+  return false
+}
+
 function presetAllows(preset: string, capability: ProblemContributorCapability) {
   if (capability === 'problem.view.contributor') return ['data_contributor', 'asset_contributor'].includes(preset)
   if (capability === 'tag.propose') return preset === 'data_contributor' || preset === 'asset_contributor'
@@ -78,7 +82,7 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
   if (problem.libraryScope === 'personal' && (user.organizationId || (problem.status === 'archived' && problem.personalOwnerUserId !== user.userId))) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   // 受邀协作者流程已下线。历史授权记录保留用于审计，但不再赋予访问或操作权限。
   const grant: Prisma.ProblemContributorGrantGetPayload<{}> | null = null
-  const explicitAccess: boolean = false
+  const explicitAccess: boolean = contributorGrantsEnabled()
   if (!canViewProblem(user, problem) && !explicitAccess) {
     throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
