@@ -77,7 +77,7 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
   if (manager) return { problem, manager: true, grant: null }
   if (problem.libraryScope === 'personal' && (user.organizationId || (problem.status === 'archived' && problem.personalOwnerUserId !== user.userId))) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   // 受邀协作者流程已下线。历史授权记录保留用于审计，但不再赋予访问或操作权限。
-  const grant = null
+  const grant: Prisma.ProblemContributorGrantGetPayload<{}> | null = null
   const explicitAccess = false
   if (!canViewProblem(user, problem) && !explicitAccess) {
     throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
