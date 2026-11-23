@@ -554,19 +554,8 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             metadata={metadata}
             actions={(canModify() || problem.permissions.canStartTransfer) && <div className={unifiedStyles.u11}>
               {canModify() && <>
-                <Button variant="primary" title="修改标题、来源、题面、题解和附件" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑内容</Button>
-                <ActionMenu
-                  label="题目设置"
-                  trigger={<Button variant="outline" title="配置评测规则、测试数据、标签、贡献和发布">题目设置</Button>}
-                  items={[
-                    { key: 'judge', label: '评测规则', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'judge', returnTo: pathname })) },
-                    { key: 'testdata', label: '测试数据', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'testdata', returnTo: pathname })) },
-                    { key: 'tags', label: '标签与难度', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
-                    { key: 'contributions', label: '数据贡献', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'contributions', returnTo: pathname })) },
-                    { key: 'publish', label: '检查与发布', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'publish', returnTo: pathname })) },
-                    ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
-                  ]}
-                />
+                <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
+                {problem.libraryScope === 'organization' && <Button variant="ghost" onClick={() => setAdmissionOpen(true)}>收录记录</Button>}
               </>}
               {problem.permissions.canStartTransfer && <Button variant="ghost" onClick={() => setTransferOpen(true)}>复制或迁移</Button>}
               {canModify() && problem.permissions.canStartTransfer && <ActionMenu
