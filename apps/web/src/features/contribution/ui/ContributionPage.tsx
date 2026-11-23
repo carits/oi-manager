@@ -1,6 +1,5 @@
 "use client";
 import { useAuth } from '@/features/auth'
-import { MyProblemCollaborations } from '@/features/problem'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { useUrlQuery } from '@/hooks/useUrlQuery'
 
@@ -93,7 +92,7 @@ function ContributionPageContent() {
           description="查看程序、数据贡献与 Hack 的处理进度；审核启用、贡献认可和奖励结算分别记录。"
         />
         <div role="tablist" aria-label="我的贡献"><Button variant={tab === 'tasks' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'tasks'} onClick={() => updateQuery({ tab: null })}>我的任务</Button><Button variant={tab === 'rewards' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'rewards'} onClick={() => updateQuery({ tab: 'rewards', page: null })}>奖励记录</Button></div>
-        <div hidden={tab !== 'tasks'}><MyProblemCollaborations /><ContributionTasks active={tab === 'tasks'} /></div>
+        <div hidden={tab !== 'tasks'}><ContributionTasks active={tab === 'tasks'} /></div>
         <div hidden={tab !== 'rewards'}>
         <div className={styles.summary}>
           <article>

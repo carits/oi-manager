@@ -1,5 +1,4 @@
 import dynamic from 'next/dynamic'
-export { MyProblemCollaborations } from './ui/MyProblemCollaborations'
 
 export const ProblemDetail = dynamic(() => import('./ui/ProblemDetail').then(module => module.ProblemDetail))
 export const ProblemForm = dynamic(() => import('./ui/ProblemForm').then(module => module.ProblemForm))

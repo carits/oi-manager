@@ -12,7 +12,6 @@ import { Pencil, Plus, RotateCcw, Search } from 'lucide-react'
 import { useAuth } from '@/features/auth'
 import { useResource } from '@/hooks/useResource'
 import { libraryLabel, libraryTargetForWorkspace, visibleWorkspaceLibraries, type LibraryDirectory, type LibraryScope } from '../model/problemLibraries'
-import { MyProblemCollaborations } from './MyProblemCollaborations'
 import { ProblemTransferCenter } from './ProblemTransferCenter'
 import { problemManagementHref } from '../model/problemManagementRouting'
 import { OJ_PLATFORMS, ojPlatformDisplayName } from '@/lib/oj-platforms'
@@ -89,8 +88,7 @@ export function ProblemList({ role }: ProblemListProps) {
   const selected = libraries.find(item => item.scope === requested) || libraries[0]
   const library: LibraryScope = selected?.scope || workspace.scope
   const transferView = searchParams.get('view') === 'transfers'
-  const collaborationsView = workspace.scope === 'personal' && searchParams.get('view') === 'collaborations'
-  const inLibrary = !transferView && !collaborationsView
+  const inLibrary = !transferView
   const isTeacherWorkspace = role === 'teacher'
   const page = Math.max(1, Number(searchParams.get('page')) || 1)
   const pageSize = Math.max(10, Number(searchParams.get('pageSize')) || 20)
@@ -170,18 +168,17 @@ export function ProblemList({ role }: ProblemListProps) {
   return (
     <PageFrame>
       <PageHeader
-        title={transferView ? '复制与迁移记录' : collaborationsView ? '与我协作' : libraryLabel[library]}
+        title={transferView ? '复制与迁移记录' : libraryLabel[library]}
         actions={<ToolbarGroup>
           {!inLibrary
             ? <Button variant="secondary" onClick={() => navigate({ view: null, page: null })}>返回题库</Button>
             : <>
-              {workspace.scope === 'personal' && <Button variant="secondary" onClick={() => navigate({ view: 'collaborations', page: null })}>与我协作</Button>}
               {directory.data?.transfersEnabled && <Button variant="secondary" onClick={() => navigate({ view: 'transfers', page: null })}>复制与迁移记录</Button>}
               {selected?.canCreate && selected.scope === workspace.scope && <Button icon={<Plus size={17} />} onClick={() => router.push(`${pathPrefix}/problems/new`)}>新建题目</Button>}
             </>}
         </ToolbarGroup>}
       />
-      {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : collaborationsView ? <MyProblemCollaborations key={sessionKey} embedded /> : <>
+      {transferView ? <ProblemTransferCenter key={sessionKey || 'anonymous'} /> : <>
       {libraries.length > 1 && <Tabs label="题库范围" value={library} onChange={switchLibrary}
         items={libraries.map(item => ({ value: item.scope, label: libraryLabel[item.scope] }))} />}
       <Toolbar>

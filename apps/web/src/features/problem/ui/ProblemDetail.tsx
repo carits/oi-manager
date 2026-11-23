@@ -45,8 +45,6 @@ import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
-import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
-import { ProblemCollaborators } from './ProblemCollaborators'
 import { SolutionEditorialPanel } from '@/features/solution-review'
 import { ProblemRelatedBlogs } from '@/features/blog'
 import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
@@ -91,7 +89,6 @@ interface Problem {
     canCopyWithinPersonalLibrary?: boolean
     canStartTransfer?: boolean
     canSubmit?: boolean
-    canCollaborate?: boolean
     canContributePrograms?: boolean
     canContributeData?: boolean
   }
@@ -162,7 +159,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English'
 }
 
-const VALID_TABS = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags', 'collaboration'] as const
+const VALID_TABS = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags'] as const
 type ProblemDetailTab = typeof VALID_TABS[number]
 
 interface ProblemDetailProps {
@@ -517,7 +514,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
     { label: '题库', value: libraryLabel[problem.libraryScope] || '题库' },
-    { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人及获授权协作者' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
+    { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
     { label: '正式评测数据', value: problem.readiness.stable ? '已就绪' : '未就绪' },
     { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已停用' : '草稿' },
   ]
@@ -622,7 +619,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
-            {problem.permissions.canCollaborate && <Button variant="ghost" className={unifiedStyles.tabButton} aria-current={activeTab === 'collaboration' ? 'page' : undefined} onClick={() => handleTabChange('collaboration')}>协作</Button>}
             <ActionMenu
               label="题目更多内容"
               trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
@@ -778,12 +774,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             </div>
           )}
 
-          {activeTab === 'collaboration' && problem.permissions.canCollaborate && <section aria-label="协作工作区">
-            <h2>协作工作区</h2><p>这里管理协作者授权、评测程序协作和测试数据贡献。提交内容需要经过题目维护者审核，不会直接发布题目或修改正式数据。</p>
-            {canModify() && <ProblemCollaborators problemId={String(problemId)} />}
-            {problem.permissions.canContributePrograms && <ProblemJudgeAssetsPanel problemId={String(problemId)} judgeMode={problem.hack?.mode || 'acm'} managementSection="judge" contributorMode={!canModify()} />}
-            {problem.permissions.canContributeData && problem.hack && <ProblemHackPanel problemId={String(problemId)} accountId={String(user?.userId || '')} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={false} />}
-          </section>}
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
             <ProblemHackPanel problemId={String(problemId)} accountId={user?.userId == null ? 'account' : String(user.userId)} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
           )}
