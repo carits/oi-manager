@@ -189,6 +189,24 @@
   font-weight: 650;
 }
 
+.limitMeta {
+  min-width: 9rem;
+  justify-content: space-between;
+  background: #f8fafc;
+  border-color: #dbe3ee;
+}
+
+.limitMeta dt {
+  color: #64748b;
+}
+
+.limitValue {
+  color: #1e293b;
+  font-size: 0.9rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+
 .difficultyBadge {
   display: inline-flex;
   align-items: center;

@@ -28,7 +28,8 @@ function difficultyBand(value: string | number) {
 
 function ReadingValue({ item }: { item: ActivityMetadataItem }) {
   const isDifficulty = item.label === '难度'
-  const className = isDifficulty ? styles.difficultyBadge : styles.metadataValue
+  const isLimit = item.label === '时间限制' || item.label === '空间限制'
+  const className = isDifficulty ? styles.difficultyBadge : isLimit ? styles.limitValue : styles.metadataValue
   const props = isDifficulty ? { 'data-band': difficultyBand(item.value) } : undefined
   return item.href
     ? <a className={className} {...props} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
@@ -51,7 +52,7 @@ export function ProblemReadingHeader({ title, source, metadata = [], actions, he
       {source && <span className={styles.readerSource}><ReadingValue item={source} /></span>}
       {actions && <div className={styles.readerHeaderActions}>{actions}</div>}
     </header>
-    <dl className={styles.readerMetadata}>{metadata.map(item => <div key={item.label}>
+    <dl className={styles.readerMetadata}>{metadata.map(item => <div className={item.label === '时间限制' || item.label === '空间限制' ? styles.limitMeta : undefined} key={item.label}>
       <dt>{item.label}</dt><dd><ReadingValue item={item} /></dd>
     </div>)}</dl>
   </>
