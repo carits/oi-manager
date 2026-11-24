@@ -84,7 +84,6 @@ export async function copySchoolProblemToPlatform(sourceId: string, userId: stri
       solutionMarkdown: source.solutionMarkdown,
       solutionVisible: false,
       difficulty: source.difficulty,
-      difficultyLegacy: source.difficultyLegacy ?? source.difficulty,
       ...(source.difficultyExternalRatings !== null ? { difficultyExternalRatings: source.difficultyExternalRatings } : {}),
       difficultyStatus: 'PENDING',
       difficultyRevision: 0,

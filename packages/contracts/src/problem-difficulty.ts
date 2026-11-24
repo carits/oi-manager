@@ -43,7 +43,7 @@ export const ProblemDifficultyReadSchema = z.object({
   difficulty: ProblemDifficultyCodeSchema.nullable(), status: ProblemDifficultyStatusSchema, revision: z.number().int().nonnegative(),
   basisHash: z.string(),
   externalRatingSummary: z.array(z.object({ platform: z.string(), value: z.string() })).optional(),
-  canEvaluate: z.boolean(), canSuggest: z.boolean(), legacyValue: z.string().nullable().optional(), externalRatings: z.unknown().optional(),
+  canEvaluate: z.boolean(), canSuggest: z.boolean(), externalRatings: z.unknown().optional(),
 })
 export const ProblemDifficultyRecordSchema = z.object({
   id: z.number().int().positive(), action: z.string(), level: ProblemDifficultyCodeSchema.nullable(),

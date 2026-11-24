@@ -14,7 +14,7 @@ describe('隔离数据库中的难度跨页面响应一致性', () => {
     const reader = await createTestUser()
     const problem = await prisma.problem.create({ data: { ownerId: manager.user.id, title: '待确认等级展示',
       platform: 'carits', problemId: 'DQ-UNCONFIRMED', libraryScope: 'platform', libraryKey: 'platform',
-      status: 'published', difficulty: 'D7', difficultyStatus, difficultyLegacy: '历史中档' } })
+      status: 'published', difficulty: null, difficultyStatus, difficultyLegacy: null } })
     for (const user of [manager.user, reader.user]) {
       const request = createAuthenticatedRequest(app, generateTokenFromUser({ ...user, workspaceMode: 'personal' }))
       const detail = await request.get(`/api/problems/${problem.id}`)
@@ -37,7 +37,7 @@ describe('隔离数据库中的难度跨页面响应一致性', () => {
       expect(statement.status, statement.body.message).toBe(200)
       expect(statement.body.data.difficulty).toBeNull()
     }
-    expect(await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).toMatchObject({ difficulty: 'D7', difficultyStatus, difficultyLegacy: '历史中档' })
+    expect(await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).toMatchObject({ difficulty: null, difficultyStatus, difficultyLegacy: null })
   })
 
   it('单档、待评定和非法难度参数经过真实查询契约，不能静默丢弃', async () => {

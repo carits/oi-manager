@@ -63,7 +63,7 @@ export function externalDifficultyUpdate(
   problem: ExternalDifficultyProblem | null | undefined,
   platform: string,
   value: string | null | undefined,
-): { difficulty?: string; difficultyLegacy?: string; difficultyExternalRatings?: Prisma.InputJsonObject } {
+): { difficultyExternalRatings?: Prisma.InputJsonObject } {
   if (value === undefined || value === null || value === '') return {}
   const previous = problem?.difficultyExternalRatings
   const ratings = previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : {}
@@ -88,11 +88,5 @@ export function externalDifficultyUpdate(
       ? (typeof record?.observedAt === 'string' ? record.observedAt : null) : observedAt,
     observations,
   }
-  return {
-    // 外部抓取只保存来源原值，不改变当前难度、状态或人工确认。
-    difficultyExternalRatings: { ...ratings, [platform]: externalRating },
-    ...(!problem ? { difficulty: value, difficultyLegacy: value } : {}),
-    ...(problem?.difficultyStatus !== 'CONFIRMED' && problem?.difficulty && !problem.difficultyLegacy
-      ? { difficultyLegacy: problem.difficulty } : {}),
-  }
+  return { difficultyExternalRatings: { ...ratings, [platform]: externalRating } }
 }

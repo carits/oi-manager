@@ -138,7 +138,6 @@ export function ProblemDifficultyPanel({ problemId, active = true }: { problemId
     <div className={styles.heading}><h4>平台统一难度</h4><Button variant="ghost" disabled={busy} onClick={() => void load()}>刷新难度</Button></div>
     {errors.current ? <p role="alert">难度暂时无法读取，请重试</p> : current ? <p>{formatProblemDifficulty(current.difficulty)} · {difficultyStatusLabel(current.status)}</p> : <p role="status">正在读取难度…</p>}
     {externalSummary}
-    {current?.legacyValue && <p className={styles.muted}>此题存在旧难度记录，尚不作为平台统一难度。</p>}
     {message && <p role="status" className={styles.message}>{message}</p>}
     {baseline === null ? actions.length > 0 && <Button disabled={busy || errors.current} onClick={begin}>{current.canEvaluate ? '评定难度' : '建议难度'}</Button> : <div className={styles.form}>
       {changed && <p role="alert">难度记录已变化。当前填写内容已保留，请核对最新记录后重新开始评价。</p>}

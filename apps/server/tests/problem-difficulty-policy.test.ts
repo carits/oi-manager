@@ -59,17 +59,17 @@ describe('problem difficulty policy', () => {
     expect(() => assertNoDirectDifficultyMutation({ difficulty: null })).not.toThrow()
   })
 
-  it('preserves existing raw and confirmed values while merging external originals', () => {
-    const confirmed = { difficulty: 'D10', difficultyStatus: 'CONFIRMED', difficultyLegacy: 'old', difficultyExternalRatings: { luogu: '5' } }
+  it('merges external observations without writing old difficulty values', () => {
+    const confirmed = { difficulty: 'D10', difficultyStatus: 'CONFIRMED', difficultyLegacy: null, difficultyExternalRatings: { luogu: '5' } }
     expect(externalDifficultyUpdate(confirmed, 'kattis', '3.4')).toEqual({ difficultyExternalRatings: { luogu: '5', kattis: {
       source: 'kattis', value: '3.4', observedAt: expect.any(String),
       observations: [{ source: 'kattis', value: '3.4', observedAt: expect.any(String) }],
     } } })
     expect(confirmed.difficultyExternalRatings).toEqual({ luogu: '5' })
     const pending = externalDifficultyUpdate({ difficulty: 'legacy', difficultyStatus: 'PENDING' }, 'luogu', '6')
-    expect(pending).toMatchObject({ difficultyLegacy: 'legacy', difficultyExternalRatings: { luogu: { value: '6' } } })
+    expect(pending).toMatchObject({ difficultyExternalRatings: { luogu: { value: '6' } } })
     expect(pending).not.toHaveProperty('difficulty')
-    expect(externalDifficultyUpdate(null, 'luogu', '0')).toMatchObject({ difficulty: '0', difficultyLegacy: '0', difficultyExternalRatings: { luogu: { value: '0' } } })
+    expect(externalDifficultyUpdate(null, 'luogu', '0')).toMatchObject({ difficultyExternalRatings: { luogu: { value: '0' } } })
     expect(externalDifficultyUpdate(confirmed, 'luogu', undefined)).toEqual({})
   })
 
