@@ -52,7 +52,7 @@ describe('难度编辑与既有内容隔离', () => {
     expect(form).not.toContain('difficulty:')
     expect(form).not.toContain('form.difficulty')
     expect(form).not.toContain('选择难度')
-    expect(form).toContain('标签与评价')
+    expect(form).toContain('标签与难度')
     const list = read('./ProblemList.tsx')
     expect(list.match(/\.\.\.tagFilterKeys, \.\.\.difficultyFilterKeys/g)?.length).toBeGreaterThanOrEqual(3)
     expect(read('./ProblemDetail.tsx')).toContain('formatProblemDifficulty(problem.difficulty)')

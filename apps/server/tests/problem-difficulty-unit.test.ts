@@ -20,8 +20,8 @@ describe('统一难度契约与评定', () => {
   it('十五档代码名称唯一，D0不被当成未设置，旧三档不冒充平台等级', () => {
     expect(ProblemDifficultyLevels).toHaveLength(15)
     expect(new Set(ProblemDifficultyLevels.map(item => item.name)).size).toBe(15)
-    expect(formatProblemDifficulty('D0')).toBe('D0 · 入门预备')
-    expect(formatProblemDifficulty('D14')).toBe('D14 · NOI+/CTS')
+    expect(formatProblemDifficulty('D0')).toBe('D0 · 基础')
+    expect(formatProblemDifficulty('D14')).toBe('D14 · 高阶+')
     expect(formatProblemDifficulty('简单')).toBe('待评定')
   })
   it('摘要覆盖格式、PDF和有效官方版本，不依赖记录顺序或无效私有内容', () => {

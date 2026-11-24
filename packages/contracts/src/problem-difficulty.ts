@@ -4,9 +4,9 @@ import { DateTimeWireSchema, defineApiEndpoint } from './http'
 export const ProblemDifficultyCodeSchema = z.enum(['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13', 'D14'])
 export const ProblemDifficultyStatusSchema = z.enum(['PENDING', 'SUGGESTED', 'CONFIRMED', 'REVIEW_REQUIRED'])
 export const ProblemDifficultyLevels = [
-  { code: 'D0', name: '入门预备', definition: '基本代码结构、固定输出、简单输入、变量与类型练习', boundary: '需要多步推理的题不应归入此级' },
+  { code: 'D0', name: '基础', definition: '输入输出、变量、数据类型、简单表达式', boundary: '需要条件判断、循环或多步推理的题不应归入此级' },
   { code: 'D1', name: '入门', definition: '简单公式、表达式、直接数值计算', boundary: '不能仅因代码短就判为入门' },
-  { code: 'D2', name: '入门进阶', definition: '多分支、循环计数、简单累加、直接模拟', boundary: '基础语法组合，不涉及复杂建模' },
+  { code: 'D2', name: '入门+', definition: '循环、累加、计数、简单模拟', boundary: '仍以基础逻辑和直接模拟为主，不涉及复杂建模' },
   { code: 'D3', name: '普及−', definition: '线性扫描、简单枚举、基础数组与字符串处理', boundary: '从语法组合进入将题意转为明确算法过程' },
   { code: 'D4', name: '普及', definition: '常见基础算法、典型边界处理、基础数学、枚举与模拟组合', boundary: '主动选择常见方法并处理典型边界' },
   { code: 'D5', name: '普及+', definition: '基础递推、初级搜索、简单贪心、入门数据结构，需要一定推导', boundary: '由单一常见方法进入组合、优化或推导' },
@@ -16,9 +16,9 @@ export const ProblemDifficultyLevels = [
   { code: 'D9', name: '省选−', definition: '高级算法的标准应用，较复杂图论、数据结构或 DP', boundary: '提高综合设计之上具有高级算法门槛与更长证明链' },
   { code: 'D10', name: '省选', definition: '多个关键步骤的独立设计、复杂优化和严格论证', boundary: '由高级算法标准应用进入多个关键步骤的独立设计' },
   { code: 'D11', name: '省选+', definition: '抽象建模、关键性质发现、复杂证明与较长推理链', boundary: '复杂组合之上需要关键性质发现与高难度证明' },
-  { code: 'D12', name: 'NOI−', definition: '复杂约束下的高阶建模、算法组合和复杂度分析', boundary: '省选复杂设计之上需要更深层综合建模与约束分析' },
-  { code: 'D13', name: 'NOI', definition: '深层性质发现、非显然转化、多个关键引理与综合设计', boundary: '必须指出更难发现的核心突破与关键转化' },
-  { code: 'D14', name: 'NOI+/CTS', definition: '极高难度综合问题、深层结构、复杂理论推导或证明', boundary: '须有完整解法证据，推导、证明或理论综合难度明显更高' },
+  { code: 'D12', name: '高阶−', definition: '复杂约束下的高阶建模、算法组合和复杂度分析', boundary: '省选复杂设计之上需要更深层综合建模与约束分析' },
+  { code: 'D13', name: '高阶', definition: '深层性质发现、非显然转化、多个关键引理与综合设计', boundary: '必须指出更难发现的核心突破与关键转化' },
+  { code: 'D14', name: '高阶+', definition: '极高难度综合问题、深层结构、复杂理论推导或证明', boundary: '须有完整解法证据，推导、证明或理论综合难度明显更高' },
 ] as const
 export function formatProblemDifficulty(value?: string | null): string {
   const level = ProblemDifficultyLevels.find(item => item.code === value)
