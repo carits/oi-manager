@@ -9,6 +9,7 @@ import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { publicErrorMessage } from '@/lib/humanErrors'
 import { getTrainingGroupContent, getTrainingPeerProgress } from '../api/trainingSessionApi'
 import { trainingProblemStatus } from '../model/trainingProblemStatus'
+import { difficultyColorStyle } from '@/features/problem/model/problemDifficultyColors'
 
  type Progress = Awaited<ReturnType<typeof getTrainingPeerProgress>>
 type Content = Awaited<ReturnType<typeof getTrainingGroupContent>>
@@ -70,7 +71,7 @@ export function TrainingProblemList({ sessionId, stageId, groupId, manager, cont
       orderIndex: problem.orderIndex,
       title: problem.alias || problem.title,
       source: <span>{problem.source.platform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.source.platform)} · {problem.source.problemId}</span>,
-       meta: difficulty ? <span>难度 {formatProblemDifficulty(difficultyValues[problem.sessionProblemId])}</span> : undefined,
+       meta: difficulty ? <span>难度 <span style={difficultyColorStyle(difficulty)}>{formatProblemDifficulty(difficulty)}</span></span> : undefined,
       status: statusNode,
       score: managerStats?.score || (scoreLike ? <span>{status.label}</span> : undefined),
     }

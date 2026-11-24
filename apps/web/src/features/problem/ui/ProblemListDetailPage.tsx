@@ -1,5 +1,6 @@
 'use client'
 import { formatProblemDifficulty, type TeamSummary } from '@oi-manager/contracts'
+import { difficultyColorStyle } from '../model/problemDifficultyColors'
 import { listTeams } from '@/features/team/api/teamApi'
 import { LoadError } from '@/components/ui/LoadError'
 
@@ -754,7 +755,7 @@ export default function ProblemListDetailPage({ listIdOverride }: ProblemListDet
         ) : contextProblem ? (
           <div className={unifiedStyles.u58}>
             <div className={unifiedStyles.u59}>
-              <span>难度：{formatProblemDifficulty(contextProblem.difficulty)}</span>
+              <span>难度：<span style={difficultyColorStyle(contextProblem.difficulty)}>{formatProblemDifficulty(contextProblem.difficulty)}</span></span>
               {contextProblem.timeLimit && <span>时间限制：{contextProblem.timeLimit} ms</span>}
               {contextProblem.memoryLimit && <span>内存限制：{contextProblem.memoryLimit} MB</span>}
             </div>

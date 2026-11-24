@@ -6,6 +6,7 @@ import { Select } from '@/components/ui/FormControls'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import type { ActivityMetadataItem } from './model'
 import styles from './ActivityContent.module.css'
+import { difficultyColorStyle } from '@/features/problem/model/problemDifficultyColors'
 
 export type ActivityStatement = {
   id: string | number
@@ -16,26 +17,16 @@ export type ActivityStatement = {
   fileUrl?: string | null
 }
 
-function difficultyBand(value: string | number) {
-  const match = String(value).match(/^D(\d+)/)
-  if (!match) return 'pending'
-  const level = Number(match[1])
-  if (level <= 2) return 'beginner'
-  if (level <= 5) return 'basic'
-  if (level <= 8) return 'advanced'
-  return 'expert'
-}
-
 function ReadingValue({ item }: { item: ActivityMetadataItem }) {
   const isDifficulty = item.label === '难度'
   const isLimit = item.label === '时间限制' || item.label === '空间限制'
   const className = isDifficulty ? styles.difficultyBadge : isLimit ? styles.limitValue : styles.metadataValue
-  const props = isDifficulty ? { 'data-band': difficultyBand(item.value) } : undefined
+  const style = isDifficulty ? difficultyColorStyle(String(item.value)) : undefined
   return item.href
-    ? <a className={className} {...props} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
+    ? <a className={className} style={style} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
       {item.value}{item.external && <ExternalLink size={12} aria-hidden="true" />}
     </a>
-    : <span className={className} {...props}>{item.value}</span>
+    : <span className={className} style={style}>{item.value}</span>
 }
 
 export function ProblemReadingHeader({ title, source, metadata = [], actions, headingLevel = 3 }: {

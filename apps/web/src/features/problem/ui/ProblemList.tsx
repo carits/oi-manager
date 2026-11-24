@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { difficultyColorStyle } from '../model/problemDifficultyColors'
 import { parseProblemSearchInput } from '@oi-manager/shared'
 import { ProblemDifficultyFilters, difficultyFilterKeys } from './ProblemDifficultyFilters'
 import { ProblemTagFilters, tagFilterKeys } from './ProblemTagFilters'
@@ -72,7 +73,8 @@ const statusBadge = (status: Problem['status']) => {
 }
 
 const difficultyBadge = (difficulty?: string | null) => {
-  return <StatusBadge variant="neutral">{formatProblemDifficulty(difficulty)}</StatusBadge>
+  const label = formatProblemDifficulty(difficulty)
+  return <StatusBadge variant="neutral" style={difficultyColorStyle(label)}>{label}</StatusBadge>
 }
 
 export function ProblemList({ role }: ProblemListProps) {

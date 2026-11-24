@@ -57,6 +57,6 @@ describe('难度编辑与既有内容隔离', () => {
     expect(list.match(/\.\.\.tagFilterKeys, \.\.\.difficultyFilterKeys/g)?.length).toBeGreaterThanOrEqual(3)
     expect(read('./ProblemDetail.tsx')).toContain('formatProblemDifficulty(problem.difficulty)')
     expect(read('./ProblemListDetailPage.tsx')).toContain('formatProblemDifficulty(contextProblem.difficulty)')
-    expect(read('../../training-session/ui/TrainingProblemList.tsx')).toContain('formatProblemDifficulty(difficultyValues[problem.sessionProblemId])')
+    expect(read('../../training-session/ui/TrainingProblemList.tsx')).toContain('formatProblemDifficulty(difficulty)')
   })
 })
