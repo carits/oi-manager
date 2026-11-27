@@ -40,6 +40,7 @@ describe('难度编辑与既有内容隔离', () => {
     expect(panel).toContain('if (!evidence.simplerAlternativeChecked)')
     expect(panel).not.toContain('标准草案下的初始评定')
     expect(panel).toContain('difficultyColorStyle(item.code)')
+    expect(panel).toContain("standard.levels.slice().sort((left, right) => Number(left.code.slice(1)) - Number(right.code.slice(1)))")
     expect(panel).not.toContain('standard.status')
     expect(panel).not.toContain('standard.calibration')
     expect(panel).not.toContain('标准草案')
