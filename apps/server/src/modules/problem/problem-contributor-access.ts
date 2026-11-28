@@ -128,7 +128,7 @@ export async function getProblemJudgeProgramCapabilities(user: JwtPayload, probl
   return {
     canReadPrograms: await allowed('program.review.read.mine'),
     canCreatePrograms: await allowed('program.draft.create'),
-    canSubmitReview: await allowed('program.review.submit'),
+    canSubmitReview: false,
     // Program activation is a direct decision by the problem editor. The
     // legacy review fields remain in the response for compatibility, but are
     // no longer used by the UI or activation service.
