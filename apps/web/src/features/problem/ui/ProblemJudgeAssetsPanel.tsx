@@ -669,7 +669,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
               <div className={styles.programHeader}>
                 <div><h4>{label}</h4>{enabled.length === 1
                   ? <span className={styles.muted}>{'第 ' + enabled[0].versionNumber + ' 版 · ' + judgeProgramLanguageLabel(enabled[0].language)}</span>
-                  : <span className={styles.muted}>{enabled.length ? enabled.length + ' 个已启用版本' : programsOfKind.length ? '未启用' : '未配置'}</span>}</div>
+                  : <span className={styles.muted}>{enabled.length ? enabled.length + ' 个已启用版本' : '未启用'}</span>}</div>
                 {programCapabilities.canCreatePrograms && !editing &&
                   <Button variant="outline" aria-label={actionLabel + label} onClick={() => {
                     if (!opened) setOpenProgramKinds(current => [...current, kind])
@@ -681,7 +681,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
                 setEditingProgramKind(current => current === kind ? null : current)
               }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canActivate={programCapabilities.canActivate} /></div>}
               {programsOfKind.length > 0 && <details><summary>版本</summary>{programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
-                <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
+                <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '未启用'}</span></div>
                 {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
                   <span>历史版本 · 第 {program.versionPage || 1} 页</span>
                   {[-1, 1].map(delta => <Button key={delta} variant="ghost" disabled={(program.versionPage || 1) + delta < 1 || ((program.versionPage || 1) + delta - 1) * (program.versionPageSize || 20) >= (program.versionTotal || 0)} onClick={() => {
