@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemJudgeProgramReview, ProblemWrongCorpus } from '@oi-manager/contracts'
+import type { JudgeProgram, CandidateSelectorPreview, DataGenerationJob, DataGenerationJobDetail, ProblemCandidatePool, ProblemWrongCorpus } from '@oi-manager/contracts'
 import { GENERATOR_BUNDLE_IDS } from '@oi-manager/shared'
 import { FileText } from 'lucide-react'
 import type { LibraryScope } from '../model/problemLibraries'
@@ -28,7 +28,7 @@ import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judge
 import { getProblemTestSetWriter } from '../api/problemJudgeSettingsApi'
 import { getProblemTestGraph } from '../api/problemTestGraphApi'
 import { importProblemTestdata } from '../api/problemFilesApi'
-import { cloneJudgeProgramVersionAsCandidate, compileJudgeProgramVersion, decideJudgeProgramReview, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgeProgramReviews, listJudgePrograms, listStandardCrossChecks, preflightJudgeProgramVersion, setStandardCrossChecks, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
+import { compileJudgeProgramVersion, getJudgeProgramCapabilities, getJudgeProgramVerification, listJudgePrograms, listStandardCrossChecks, preflightJudgeProgramVersion, setStandardCrossChecks, updateJudgeProgram } from '../api/judgeProgramApi'
 import { createDataGenerationJob, getDataGenerationJob, listDataGenerationJobs, promoteDataGenerationJob } from '../api/problemDataGenerationApi'
 import { emergencyPublishCandidate, getCandidatePool, getWrongCorpus, previewCandidateSelector, rebuildWrongCorpus, updateCandidatePolicy } from '../api/problemCandidatePoolApi'
 import { downloadProgramTemplatesBundle, downloadTestdataTemplate } from './testdataTemplate'
@@ -55,7 +55,6 @@ const GENERATION_FAILURE_LABELS: Record<string, string> = {
   classifier: '子任务判定失败', duplicate: '输入重复', assets: '程序版本不可用',
 }
 const CASE_STATUS_LABELS: Record<string, string> = { queued: '排队中', running: '处理中', generated: '已生成', validated: '检查通过', promoted: '演进数据已采用', failed: '失败', rejected: '未通过' }
-const PROGRAM_STATUS_LABELS: Record<string, string> = { draft: '草稿', compiled: '已编译', verified: '检查通过', active: '已启用', retired: '已停用', failed: '失败' }
 const SOURCE_LABELS: Record<string, string> = { generator: '自动生成', direct_data: '直接补充', hack: '补充数据', upload: '上传数据' }
 const TARGET_LABELS: Record<string, string> = { official: '正式评测数据', hack_gate: '质量保护数据' }
 const CONTRIBUTION_MODE_LABELS: Record<string, string> = { closed: '暂不接收', limited: '观察中', open: '可自动评估' }
@@ -123,7 +122,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
   const [crossCheckSelection, setCrossCheckSelection] = useState<string[]>([])
   const [crossCheckSaving, setCrossCheckSaving] = useState(false)
   const [programCapabilities, setProgramCapabilities] = useState<{ canReadPrograms: boolean; canCreatePrograms: boolean; canSubmitReview: boolean; canManageReview: boolean; canActivate: boolean } | null>(null)
-  const [reviews, setReviews] = useState<ProblemJudgeProgramReview[]>([])
   const programActionLock = useRef(false)
   const [programAction, setProgramAction] = useState<{ programId: string; versionId: string; mode: 'compile' | 'preflight' | 'activation'; requestId: string } | null>(null)
   const [programActionMessage, setProgramActionMessage] = useState('')
@@ -177,7 +175,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     const requestId = ++loadRequestRef.current
     const needPrograms = ['programs', 'generate', 'candidates'].includes(tab)
     const needJobs = showJobs
-    const needProgramReviews = showPrograms
     try {
       setLoadError('')
       const graphRequest = !contributorMode && judgeMode === 'oi' && ['programs', 'generate', 'candidates'].includes(tab)
@@ -194,9 +191,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const capabilityRequest = needPrograms ? getJudgeProgramCapabilities(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '评测程序权限加载失败' })) : Promise.resolve({ data: null, error: null })
-      const reviewRequest = needProgramReviews ? listJudgeProgramReviews(problemId)
-        .then(data => ({ data, error: null as string | null }))
-        .catch(() => ({ data: null, error: '审核状态加载失败' })) : Promise.resolve({ data: null, error: null })
       const jobRequest = needJobs ? listDataGenerationJobs(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '生成任务加载失败' })) : Promise.resolve({ data: null, error: null })
@@ -209,8 +203,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       const crossCheckRequest = needPrograms && !contributorMode ? listStandardCrossChecks(problemId)
         .then(data => ({ data, error: null as string | null }))
         .catch(() => ({ data: null, error: '交叉校验配置加载失败' })) : Promise.resolve({ data: null, error: null as string | null })
-      const [programResult, capabilityResult, reviewResult, jobResult, graphResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
-        programRequest, capabilityRequest, reviewRequest,
+      const [programResult, capabilityResult, jobResult, graphResult, poolResult, corpusResult, templateResult, crossCheckResult] = await Promise.all([
+        programRequest, capabilityRequest,
         jobRequest,
         graphRequest,
         poolRequest,
@@ -225,7 +219,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       else if (needPrograms) failures.push('评测程序加载失败')
       if (capabilityResult.data) setProgramCapabilities(capabilityResult.data)
       else if (needPrograms) failures.push('评测程序权限加载失败')
-      if (reviewResult.data) setReviews(reviewResult.data)
       if (jobResult.data) setJobs(jobResult.data)
       else if (needJobs) failures.push('生成任务加载失败')
       if (graphResult.data) setGraph(graphResult.data)
@@ -272,8 +265,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
     setGeneratorId(nextGenerator)
   }, [generationWorkspace, soleStandard, soleValidator, soleGenerator, standardAvailable, validatorAvailable, generatorAvailable,
     standardId, validatorId, generatorId, generationFingerprint, sourceMode, generationRows, programCapabilities?.canReadPrograms])
-  const reviewForVersion = (versionId: string) => reviews.find(item => String(item.versionId) === String(versionId))
-  const reviewStatusLabel = (status: string) => ({ pending: '审核中', approved: '审核通过', rejected: '已退回', withdrawn: '已撤回' }[status] || '待审核')
   const selectedGenerator = currentGenerator.find(version => version.id === generatorId)
   const technicalRows = JSON.stringify(generationWorkspace ? [
     ...([['standard', standardId], ['validator', validatorId], ['generator', generatorId], ['classifier', generationVersions.classifier.length === 1 ? generationVersions.classifier[0].id : undefined]] as const).flatMap(([kind, id]) => {
@@ -338,48 +329,6 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
       setProgramAction({ ...original, requestId: String(result.data.id) }); setProgramActionMessage('检查任务已进入队列，尚未证明程序可用')
     } catch { setProgramAction(original); setProgramActionMessage('检查请求结果待确认，请读取原检查；不会重新排队') }
     finally { programActionLock.current = false }
-  }
-  const submitReview = async (program: Program, version: Version) => {
-    if (programActionLock.current || programAction) return
-    programActionLock.current = true; setProgramActionMessage('')
-    try {
-      const result = await submitJudgeProgramReview(problemId, program.id, version.id)
-      if (!result.ok) { setProgramActionMessage(result.error.userMessage || '提交审核失败'); return }
-      setProgramActionMessage('程序版本已提交审核，等待题目管理者处理')
-      await load()
-    } catch { setProgramActionMessage('提交审核结果待确认，请重新读取审核状态') }
-    finally { programActionLock.current = false }
-  }
-  const decideReview = async (review: ProblemJudgeProgramReview, decision: 'approve' | 'reject') => {
-    if (programActionLock.current || programAction) return
-    const note = window.prompt(decision === 'approve' ? '填写审核意见（至少 2 个字）' : '填写退回原因（至少 2 个字）', decision === 'approve' ? '审核通过' : '')?.trim() || ''
-    if (note.length < 2) return
-    programActionLock.current = true; setProgramActionMessage('')
-    try {
-      const result = await decideJudgeProgramReview(problemId, review.id, decision, note)
-      if (!result.ok) { setProgramActionMessage(result.error.userMessage || '审核操作失败'); return }
-      setProgramActionMessage(decision === 'approve' ? '程序审核已通过' : '程序审核已退回')
-      await load()
-    } catch { setProgramActionMessage('审核结果待确认，请重新读取审核状态') }
-    finally { programActionLock.current = false }
-  }
-  const cloneCandidate = async (program: Program, version: Version) => {
-    if (programActionLock.current || programAction) return
-    programActionLock.current = true
-    setProgramActionMessage('')
-    try {
-      const result = await cloneJudgeProgramVersionAsCandidate(problemId, program.id, version.id)
-      if (!result.ok) {
-        setProgramActionMessage(result.error.userMessage || '创建个人候选失败')
-        return
-      }
-      setProgramActionMessage('已从共享版本创建个人候选；原程序未被修改')
-      await load()
-    } catch {
-      setProgramActionMessage('个人候选创建结果待确认，请重新读取程序列表')
-    } finally {
-      programActionLock.current = false
-    }
   }
   const activate = async (program: Program, version: Version) => {
     if (programActionLock.current || programAction) return
@@ -711,8 +660,7 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
             const editing = editingProgramKind === kind
             const opened = openProgramKinds.includes(kind)
             const current = enabled.length === 1 ? enabled[0] : undefined
-            const target = current && programsOfKind.find(item => item.currentVersionId === current.id
-              && (programCapabilities.canManageReview || item.createdBy === String(user?.userId)))
+            const target = current && programsOfKind.find(item => item.currentVersionId === current.id)
             const editSeed: JudgeProgramEditSeed | undefined = target && current
               ? { program: { id: Number(target.id), kind: target.kind, name: target.name }, language: current.language, protocol: current.protocol, source: current.source, protocolConfig: current.protocolConfig }
               : undefined
@@ -731,8 +679,8 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
               {opened && <div hidden={!editing}><JudgeProgramEditor key={problemId} kind={kind} editSeed={editSeed} onClose={() => {
                 setOpenProgramKinds(current => current.filter(openKind => openKind !== kind))
                 setEditingProgramKind(current => current === kind ? null : current)
-              }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canSubmitReview={programCapabilities.canSubmitReview} /></div>}
-              {programsOfKind.length > 0 && <details><summary>版本与审核</summary>{programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
+              }} problemId={problemId} subtasks={graph?.subtasks || []} onChanged={load} canActivate={programCapabilities.canActivate} /></div>}
+              {programsOfKind.length > 0 && <details><summary>版本</summary>{programsOfKind.map(program => <div className={styles.programBlock} key={program.id}>
                 <div className={styles.program}><strong>{program.name}</strong><span>{program.currentVersionId ? '已启用' : '尚未启用'}</span></div>
                 {(program.versionTotal || 0) > (program.versionPageSize || 20) && <div className={styles.actions}>
                   <span>历史版本 · 第 {program.versionPage || 1} 页</span>
@@ -741,23 +689,12 @@ export function ProblemJudgeAssetsPanel({ problemId, judgeMode, managementSectio
                   }}>{delta < 0 ? '上一页' : '下一页'}</Button>)}
                 </div>}
                 {program.versions.map(version => {
-                  const review = reviewForVersion(version.id)
-                  const own = String(version.createdBy) === String(user?.userId)
-                  const canOperate = own || programCapabilities?.canManageReview
+                  const enabledVersion = program.currentVersionId === version.id
                   return <div className={styles.version} key={version.id}>
-                    <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {displayLabel(PROGRAM_STATUS_LABELS, version.lifecycleStatus)}</span>
-                      {review && <small>审核：{reviewStatusLabel(review.status)}{review.status === 'rejected' && review.reviewNote ? ` · 原因：${review.reviewNote}` : ''}</small>}
-                    </div>
+                    <div><span>版本 {version.versionNumber} · {judgeProgramLanguageLabel(version.language)} · {enabledVersion ? '已启用' : '未启用'}</span></div>
                     <div className={styles.actions}>
-                      {canOperate && programCapabilities?.canCreatePrograms && (version.lifecycleStatus === 'active' || review?.status === 'rejected' || review?.status === 'withdrawn') && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void cloneCandidate(program, version)}>复制为新候选</Button>}
-                      {canOperate && ['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
-                      {canOperate && version.lifecycleStatus === 'verified' && !review && programCapabilities?.canSubmitReview && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => void submitReview(program, version)}>提交审核</Button>}
-                      {version.lifecycleStatus === 'verified' && programCapabilities?.canActivate && review?.status === 'approved' && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
-                      {version.lifecycleStatus === 'verified' && review?.status === 'pending' && (programCapabilities?.canManageReview && String(review.requestedBy) !== String(user?.userId)
-                        ? <><Button variant="outline" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'reject')}>退回</Button><Button variant="primary" disabled={Boolean(programAction)} onClick={() => void decideReview(review, 'approve')}>通过</Button></>
-                        : <span>等待其他题目维护者审核</span>)}
-                      {version.lifecycleStatus === 'verified' && review?.status === 'approved' && !programCapabilities?.canActivate && <span>审核通过，等待题目维护者启用</span>}
-                      {review?.status === 'rejected' && own && <span>请复制为新候选，修改并重新验证后再提交</span>}
+                      {['draft', 'compiled'].includes(version.lifecycleStatus) && <Button variant="outline" disabled={Boolean(programAction)} onClick={() => transitionVersion(program, version)}>{version.lifecycleStatus === 'draft' ? '编译' : '运行规则检查'}</Button>}
+                      {version.lifecycleStatus === 'verified' && !enabledVersion && programCapabilities?.canActivate && <Button variant="primary" disabled={Boolean(programAction)} onClick={() => void activate(program, version)}>启用</Button>}
                     </div>
                   </div>
                 })}

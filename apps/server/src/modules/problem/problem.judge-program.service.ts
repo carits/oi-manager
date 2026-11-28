@@ -880,7 +880,9 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string; expectedRevision?: number }) {
-  const context = await requireProgramCapability(input.user, input.problemId, 'program.activate')
+  // The problem editor is the sole authority for enabling a judge program.
+  // Activation does not require a separate review or approval workflow.
+  const context = { problem: await requireProgramProblem(input.user, input.problemId) }
   const numericProblemId = Number(input.problemId)
   const numericProgramId = Number(input.programId)
   const numericVersionId = input.currentVersionId ? Number(input.currentVersionId) : null
@@ -890,11 +892,6 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   if (input.currentVersionId && !selected) throw new JudgeProgramError(400, 'PROGRAM_VERSION_INVALID', '程序版本不属于当前程序')
   if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === String(selected.id))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
   const activationPolicy = programActivationPolicy(input.user, program.kind, context.problem)
-  if (selected && activationPolicy !== 'admin_direct_validator') {
-    const review = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: selected.id }, select: { status: true } })
-    if (review?.status === 'rejected') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REJECTED', '被拒绝的程序版本不能直接激活，请创建新版本后重新提交审核')
-    if (activationPolicy === 'review_required' && review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
-  }
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${numericProblemId}`}, 0)) IS NULL AS locked`
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
@@ -909,12 +906,10 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       if (!config || config.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'JUDGE_ASSET_REVISION_CONFLICT', '评测程序配置已被修改，请刷新后重试')
     }
     if (selected) {
-      const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true, Reviews: true } })
+      const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true } })
       if (!fresh || fresh.Program.status !== 'active' || fresh.compileStatus !== 'passed'
-        || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256
-        || (activationPolicy === 'personal_verified' && (!fresh.verifiedAt || fresh.Reviews.some(review => review.status === 'rejected')))
-        || (activationPolicy === 'review_required' && !fresh.Reviews.some(review => review.status === 'approved'))) {
-        throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本或审核状态已变化，请刷新后重试')
+        || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256) {
+        throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本状态已变化，请刷新后重试')
       }
       // A problem has one primary Standard / Validator / Classifier. Older
       // rows may still contain another active pointer, so clear it in the

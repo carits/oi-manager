@@ -129,8 +129,11 @@ export async function getProblemJudgeProgramCapabilities(user: JwtPayload, probl
     canReadPrograms: await allowed('program.review.read.mine'),
     canCreatePrograms: await allowed('program.draft.create'),
     canSubmitReview: await allowed('program.review.submit'),
-    canManageReview: context.manager,
-    canActivate: context.manager,
+    // Program activation is a direct decision by the problem editor. The
+    // legacy review fields remain in the response for compatibility, but are
+    // no longer used by the UI or activation service.
+    canManageReview: false,
+    canActivate: canModifyProblem(user, context.problem),
   }
 }
 

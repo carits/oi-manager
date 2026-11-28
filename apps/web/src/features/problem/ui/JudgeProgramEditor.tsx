@@ -16,7 +16,7 @@ import styles from './JudgeProgramEditor.module.css'
 import type { GeneratorProtocolConfig as ProtocolConfig, JudgeProgramFixture as Fixture, JudgeProgramKind as Kind, ParameterRule, ProgramTemplate } from '../model/judgeProgramTemplateTypes'
 import { getJudgeProgramTemplate, listJudgeProgramTemplates } from '../api/judgeProgramTemplateApi'
 import { judgeProgramCopy, judgeProgramKindLabel, judgeProgramLanguageLabel, judgeProgramVerificationStatusLabel } from '../model/judge-program-display'
-import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, submitJudgeProgramReview, updateJudgeProgram } from '../api/judgeProgramApi'
+import { compileJudgeProgramVersion, createJudgeProgram, createJudgeProgramVersion, createValidatorSpec, getJudgeProgramVerification, listJudgeProgramDrafts, listJudgePrograms, listValidatorSpecs, materializeValidatorSpec, preflightJudgeProgramVersion, saveJudgeProgramDraft, updateJudgeProgram } from '../api/judgeProgramApi'
 
 type ProgramReference = Pick<Program, 'id' | 'kind' | 'name'>
 export type JudgeProgramEditSeed = { program: ProgramReference; language: string; protocol: string; source: string; protocolConfig?: unknown }
@@ -51,7 +51,7 @@ function downloadSource(name: string, language: string, source: string) {
 const cloneConfig = (value?: ProtocolConfig) => value ? JSON.parse(JSON.stringify(value)) as ProtocolConfig : DEFAULT_CONFIG
 const cloneFixtures = (value: Fixture[]) => JSON.parse(JSON.stringify(value)) as Fixture[]
 
-export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChanged, canActivate = false, canSubmitReview = false, editSeed }: { kind: Kind; editSeed?: JudgeProgramEditSeed; onClose: () => void; problemId: string; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean; canSubmitReview?: boolean }) {
+export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChanged, canActivate = false, editSeed }: { kind: Kind; editSeed?: JudgeProgramEditSeed; onClose: () => void; problemId: string; subtasks: Array<{ id: number; score?: number; dependencies?: number[] }>; onChanged: () => Promise<void>; canActivate?: boolean }) {
   const toast = useToast()
   const [name, setName] = useState(''), [language, setLanguage] = useState('cpp17'), [protocol, setProtocol] = useState('oj.standard/v1'), [templateId, setTemplateId] = useState(''), [source, setSource] = useState('')
   const [fixtures, setFixtures] = useState<Fixture[]>([])
@@ -391,17 +391,6 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
     try { await queueCheck(program, versionId, checkMode) }
     finally { draftLock.current = false; setBusy(false) }
   }
-  const submitReview = async () => {
-    if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
-    draftLock.current = true; setBusy(true); setActionMessage('')
-    try {
-      const result = await submitJudgeProgramReview(problemId, program.id, versionId)
-      if (!result.ok) { setActionMessage(result.error.userMessage || '提交审核失败'); return }
-      setActionMessage('程序版本已提交审核，等待题目管理者处理')
-      await onChanged().catch(() => {})
-    } catch { setActionMessage('提交审核结果待确认，请重新读取审核状态') }
-    finally { draftLock.current = false; setBusy(false) }
-  }
   const activate = async () => {
     if (!program || !versionId || busy || draftLock.current || pendingAction || fingerprint !== versionFingerprint.current) return
     const pending: PendingProgramAction = { action: 'activation', programId: String(program.id), versionId }
@@ -425,7 +414,7 @@ export function JudgeProgramEditor({ kind, onClose, problemId, subtasks, onChang
         : verification?.status === 'completed' && verification.mode === 'compile'
           ? <Button variant="primary" loading={busy} disabled={editorDisabled || !preflightReady} onClick={() => runCheck('preflight')}>运行规则检查</Button>
           : verification?.status === 'completed' && verification.mode === 'preflight'
-            ? canActivate ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={activate}>确认并启用</Button> : canSubmitReview ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={submitReview}>提交审核</Button> : null
+            ? canActivate ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={activate}>确认并启用</Button> : null
             : verification?.status === 'failed'
               ? <Button variant="primary" loading={busy} disabled={editorDisabled || (verification.mode === 'preflight' && !preflightReady)} onClick={() => runCheck(verification.mode)}>重新验证原版本</Button>
               : !verification ? <Button variant="primary" loading={busy} disabled={editorDisabled} onClick={() => runCheck('compile')}>编译已保存版本</Button> : null}
