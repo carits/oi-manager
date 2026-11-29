@@ -86,6 +86,15 @@ export async function preparePlatformWriterVerification(input: {
   const problem = await prisma.problem.findUnique({ where: { id: input.problemId }, select: { libraryScope: true } })
   if (!problem || !['platform', 'school', 'organization', 'personal'].includes(problem.libraryScope)) return 'failed'
   if (problem.libraryScope !== 'platform') return 'ready'
+  // An empty initial slot is a bootstrap container for the first official
+  // data-generation job.  There is no input/output pair to execute yet, so
+  // requiring semantic evidence here would deadlock the very job that is
+  // supposed to create the first pair.  The slot remains empty and cannot be
+  // used for judging until a non-empty writer is verified below.
+  const empty = input.spec.mode === 'acm'
+    ? !(input.spec.cases || []).length
+    : !(input.spec.subtasks || []).some(subtask => subtask.groups.some(group => group.cases.length))
+  if (empty) return 'ready'
   const existing = await prisma.problemSemanticVerification.findUnique({ where: { writerId: input.id } })
   if (existing) return existing.status === 'passed' ? 'ready' : existing.status === 'failed' ? 'failed' : 'pending'
   const snapshot = await buildSemanticSnapshot(input)
@@ -199,6 +208,17 @@ export async function assertPlatformWriterVerification(tx: Prisma.TransactionCli
   const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { libraryScope: true } })
   if (!problem || !['platform', 'school', 'organization', 'personal'].includes(problem.libraryScope)) throw new Error('INVALID_LIBRARY_SCOPE')
   if (problem.libraryScope !== 'platform') return
+  const writer = await tx.problemTestSetWriter.findUnique({ where: { id: writerId }, select: { problemId: true, slot: true } })
+  if (writer?.problemId === problemId) {
+    const [cases, groupCases] = await Promise.all([
+      tx.problemTestSetSlotCase.count({ where: { problemId, slot: writer.slot } }),
+      tx.problemTestSetSlotGroupCase.count({ where: { problemId, slot: writer.slot } }),
+    ])
+    // See preparePlatformWriterVerification: an empty bootstrap slot has no
+    // semantic execution to prove.  Any non-empty writer still requires a
+    // current, identity-matched semantic report.
+    if (cases + groupCases === 0) return
+  }
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${problemId}`}, 0)) IS NULL AS locked`
   await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
   const proof = await tx.problemSemanticVerification.findUnique({ where: { writerId } })

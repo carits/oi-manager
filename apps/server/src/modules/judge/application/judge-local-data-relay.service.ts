@@ -29,6 +29,40 @@ function relayUrl(judgeId: string) {
   return { url: url.replace(/\/$/, ''), token }
 }
 
+/**
+ * Upload bytes produced by a Judge task to the fixed Home.  The HTTP stream
+ * route is intentionally request-shaped because browsers upload streams;
+ * official data generation already has the bytes in memory, so it uses this
+ * domain helper instead of fabricating an Express Request.  The relay receipt
+ * is checked against the locally computed digest before the caller can adopt
+ * the file into a test-set slot.
+ */
+export async function uploadJudgeLocalTestdataBytes(problemId: number, filename: string, content: Buffer) {
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('PROBLEM_ID_INVALID')
+  if (!/^[A-Za-z0-9_.-]{1,128}$/.test(filename) || filename.includes('..')) throw new Error('TESTDATA_FILENAME_INVALID')
+  const home = await ensureJudgeLocalUploadHome(problemId, 'data-generation')
+  const relay = relayUrl(home.judgeId)
+  const expectedSha256 = crypto.createHash('sha256').update(content).digest('hex')
+  const response = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(problemId)) + '?filename=' + encodeURIComponent(filename), {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(content.length),
+      'x-judge-data-relay-token': relay.token,
+      'x-problem-id': String(problemId),
+      'x-filename': filename,
+    },
+    body: content,
+  } as any)
+  const body = await response.text()
+  if (!response.ok) throw new Error(body || 'JUDGE_DATA_UPLOAD_FAILED')
+  let result: any
+  try { result = JSON.parse(body) } catch { throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE') }
+  if (result?.sha256 !== expectedSha256 || result?.size !== content.length) throw new Error('JUDGE_DATA_UPLOAD_DIGEST_MISMATCH')
+  await requestHomeInventory(home.judgeId, problemId).catch(() => undefined)
+  return { filename, size: content.length, sha256: expectedSha256 }
+}
+
 /** 仅受权上传入口调用；在接收数据前持久化唯一归属，重传永不改派。 */
 export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId: string) {
   if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('PROBLEM_ID_INVALID')

@@ -8,6 +8,10 @@ import { executionQueueCandidates, captureExecutionHome, executionHomePredicate,
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
+import { judgeLocalDataMode } from '../judge/application/judge-data-replica.service'
+import { uploadJudgeLocalTestdataBytes } from '../judge/application/judge-local-data-relay.service'
+import { reserveNumericTestdataBatch, recordJudgeLocalTestdata } from '../testdata/application/testdata.service'
+import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { loadProgramProblemConfig, requireProgramProblem } from './problem.judge-program.service'
 import yaml from 'js-yaml'
 import { canModifyProblem } from './problem.access'
@@ -107,7 +111,11 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   if (sourceMode === 'generator' && ephemeralGenerator) cases = normalizeGeneratorV1Cases(cases, ephemeralGenerator.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol === 'oj.generator/v1') cases = normalizeGeneratorV1Cases(cases, generator.version.protocolConfig)
   if (sourceMode === 'generator' && !ephemeralGenerator && generator?.version.protocol !== 'oj.generator/v1' && cases.some(item => item.profile || item.params)) fail(422, 'GENERATOR_PROTOCOL_MISMATCH', '历史 Generator 只能使用旧参数协议；请新建 Generator V1')
-  if (!contribution) await ensureInitialTestSetSlots(problem.id, String(input.user.userId))
+  // Official generation is also the bootstrap path for imported problems
+  // whose judgeConfig/slots were never materialized.  Create an empty ACM
+  // STABLE + EVOLVING container first; the first validated job will populate
+  // it.  Existing non-empty configurations keep the normal validation path.
+  if (!contribution) await ensureInitialTestSetSlots(problem.id, String(input.user.userId), { requireEvolving: true, allowEmptyConfig: true })
   let evolving = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
   if (!evolving && !contribution) {
     const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
@@ -469,6 +477,59 @@ export async function reconcileDataGenerationWriters(limit = 100) {
   return { checked: jobs.length, completed }
 }
 
+type GeneratedLocalFile = { id: number; filename: string }
+type GeneratedLocalFileMap = Record<string, { input: GeneratedLocalFile; output: GeneratedLocalFile }>
+
+/**
+ * In single-home mode a generated object is initially stored in the
+ * content-addressed blob store, while the Judge executes from its own
+ * problem directory.  Reserve the append-only logical names once per job so
+ * retries can safely re-upload the same bytes and never create a second pair.
+ */
+async function ensureGeneratedLocalFileReservations(job: { id: number; problemId: number; config: unknown }, selected: Array<{ id: string; orderIndex: number }>) {
+  const config = (job.config && typeof job.config === 'object' && !Array.isArray(job.config)) ? job.config as Record<string, any> : {}
+  const current: GeneratedLocalFileMap = (config.generatedLocalFiles && typeof config.generatedLocalFiles === 'object' && !Array.isArray(config.generatedLocalFiles))
+    ? config.generatedLocalFiles as GeneratedLocalFileMap : {}
+  const missing = selected.filter(item => {
+    const value = current[item.id]
+    return !value || !Number.isSafeInteger(Number(value.input?.id)) || !Number.isSafeInteger(Number(value.output?.id))
+      || !value.input.filename || !value.output.filename
+  })
+  if (!missing.length) return current
+  const requested = missing.flatMap(item => [`generated_${job.id}_${String(item.orderIndex + 1).padStart(3, '0')}.in`, `generated_${job.id}_${String(item.orderIndex + 1).padStart(3, '0')}.out`])
+  const reservations = await reserveNumericTestdataBatch(String(job.problemId), requested)
+  const next: GeneratedLocalFileMap = { ...current }
+  for (let index = 0; index < missing.length; index++) {
+    const item = missing[index]
+    const input = reservations[index * 2], output = reservations[index * 2 + 1]
+    next[item.id] = { input: { id: input.id, filename: input.filename }, output: { id: output.id, filename: output.filename } }
+  }
+  await prisma.problemDataGenerationJob.update({ where: { id: job.id }, data: { config: { ...config, generatedLocalFiles: next } } })
+  return next
+}
+
+async function publishGeneratedLocalFiles(problemId: number, selected: Array<{ id: string; inputObjectId: string | null; outputObjectId: string | null; orderIndex: number }>, files: GeneratedLocalFileMap) {
+  const objectIds = selected.flatMap(item => [Number(item.inputObjectId), Number(item.outputObjectId)]).filter(Number.isSafeInteger)
+  const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: objectIds } } })
+  const byId = new Map(objects.map(item => [item.id, item]))
+  for (const item of selected) {
+    const names = files[item.id]
+    if (!names || !item.inputObjectId || !item.outputObjectId) throw new Error('GENERATION_LOCAL_RESERVATION_MISSING')
+    const inputObject = byId.get(Number(item.inputObjectId)), outputObject = byId.get(Number(item.outputObjectId))
+    if (!inputObject || !outputObject) throw new Error('GENERATION_OBJECT_MISSING')
+    const [input, output] = await Promise.all([
+      getTestdataBlobStore().get(problemBlobKey(String(problemId), inputObject.storageKey), { maxBytes: inputObject.size }),
+      getTestdataBlobStore().get(problemBlobKey(String(problemId), outputObject.storageKey), { maxBytes: outputObject.size }),
+    ])
+    const [inputReceipt, outputReceipt] = await Promise.all([
+      uploadJudgeLocalTestdataBytes(problemId, names.input.filename, input),
+      uploadJudgeLocalTestdataBytes(problemId, names.output.filename, output),
+    ])
+    await recordJudgeLocalTestdata(String(problemId), [inputReceipt], false, 'official', names.input.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true })
+    await recordJudgeLocalTestdata(String(problemId), [outputReceipt], false, 'official', names.output.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true })
+  }
+}
+
 export async function promoteDataGenerationJob(input: {
   user: JwtPayload
   problemId: string
@@ -517,6 +578,13 @@ export async function promoteDataGenerationJob(input: {
   })
   if (duplicate) fail(409, 'GENERATION_INPUT_DUPLICATE', '候选输入与当前 Evolving 数据重复')
 
+  const generatedLocalFiles = judgeLocalDataMode()
+    ? await ensureGeneratedLocalFileReservations(job, selected)
+    : null
+  if (generatedLocalFiles) {
+    await publishGeneratedLocalFiles(problem.id, selected, generatedLocalFiles)
+  }
+
   const objects = await prisma.testdataObject.findMany({
     where: {
       id: { in: selected.flatMap(item => [Number(item.inputObjectId), Number(item.outputObjectId)]) },
@@ -529,11 +597,12 @@ export async function promoteDataGenerationJob(input: {
     const inputObject = byId.get(Number(item.inputObjectId))
     const outputObject = byId.get(Number(item.outputObjectId))
     if (!inputObject || !outputObject) fail(409, 'GENERATION_OBJECT_MISSING', '生成数据对象不完整')
+    const local = generatedLocalFiles?.[item.id]
     return {
       caseId: item.id,
       testcaseId: null,
-      inputName: `${stem}.in`,
-      outputName: `${stem}.out`,
+      inputName: local?.input.filename || `${stem}.in`,
+      outputName: local?.output.filename || `${stem}.out`,
       inputObjectId: inputObject.id,
       outputObjectId: outputObject.id,
       source: 'generated',

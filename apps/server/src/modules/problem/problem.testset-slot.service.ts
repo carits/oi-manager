@@ -1165,14 +1165,23 @@ export async function loadTestSetSlotSpec(problemId:number,slot:TestSetSlot):Pro
   }))}
 }
 
-export async function ensureInitialTestSetSlots(problemId:number,createdBy?:string|null,options?:{requireEvolving?:boolean}){
+export async function ensureInitialTestSetSlots(problemId:number,createdBy?:string|null,options?:{requireEvolving?:boolean;allowEmptyConfig?:boolean}){
   const problem=await prisma.problem.findUnique({where:{id:problemId},select:{judgeConfig:true,dataContributionEnabled:true,ProblemHackConfig:{select:{enabled:true}},TestSetSlots:{select:{slot:true}}}})
   if(!problem)throw new Error('题目不存在')
-  if(!problem.judgeConfig?.trim())throw new Error('题目尚未配置本地评测')
+  const allowEmptyConfig = options?.allowEmptyConfig === true
+  const judgeConfig = problem.judgeConfig?.trim()
+    ? problem.judgeConfig
+    : allowEmptyConfig
+      ? yaml.dump({ mode: 'acm', cases: [] }, { lineWidth: -1 })
+      : null
+  if(!judgeConfig?.trim())throw new Error('题目尚未配置本地评测')
+  if(!problem.judgeConfig?.trim() && allowEmptyConfig) {
+    await prisma.problem.update({ where: { id: problemId }, data: { judgeConfig } })
+  }
   const existing=new Set(problem.TestSetSlots.map(item=>item.slot))
   if(!existing.has('STABLE')){
-    const spec=await resolveConfigSpec(problemId,problem.judgeConfig)
-    await replaceTestSetSlot({problemId,slot:'STABLE',source:'initial',requestedBy:createdBy,baseConfigText:problem.judgeConfig,spec})
+    const spec=await resolveConfigSpec(problemId,judgeConfig)
+    await replaceTestSetSlot({problemId,slot:'STABLE',source:'initial',requestedBy:createdBy,baseConfigText:judgeConfig,spec})
   }
   if((options?.requireEvolving||problem.dataContributionEnabled||problem.ProblemHackConfig?.enabled)&&!existing.has('EVOLVING')){
     const spec=await loadTestSetSlotSpec(problemId,'STABLE')
