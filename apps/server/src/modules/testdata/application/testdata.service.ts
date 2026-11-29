@@ -381,7 +381,13 @@ export async function reserveNumericTestdataBatch(problemId: string, requestedFi
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, select: { filename: true } })
     const occupied = [...existing.map(file => file.filename), ...await pendingDeleteNames(tx, numericProblemId)]
-    const numbered = assignNumericTestdataNames(requestedFilenames.map(filename => ({ filename })), occupied)
+    const requested = requestedFilenames.map(filename => String(filename).replace(/\\/g, '/'))
+    const preserveSingleNumeric = requested.length === 1
+      && /^[1-9][0-9]*\.(?:in|out)$/i.test(requested[0])
+      && !occupied.some(name => name.toLowerCase() === requested[0].toLowerCase())
+    const numbered = preserveSingleNumeric
+      ? [{ filename: requested[0] }]
+      : assignNumericTestdataNames(requestedFilenames.map(filename => ({ filename })), occupied)
     const reservations: Array<{ requestedFilename: string; id: number; filename: string }> = []
     for (const [index, file] of numbered.entries()) {
       const row = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: 0, sha256: null } })
