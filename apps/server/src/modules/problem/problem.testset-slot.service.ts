@@ -13,6 +13,7 @@ import { validateOiFormalLimits } from './problem.oi-candidate-policy'
 import { ingestTestdataObject as ingestCanonicalTestdataObject, ensureJudgeLocalTestdataObject } from '../testdata/application/testdata-domain.service'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
 import { preparePlatformWriterVerification, assertPlatformWriterVerification } from './problem-platform-data-policy.service'
+import { snapshotSubmissionAssets } from '../judge/application/judge-portable-config'
 
 const TESTDATA_ROOT = process.env.TESTDATA_DIR || path.join(process.cwd(), 'testdata')
 
@@ -459,11 +460,19 @@ async function materializeSpec(problemId: number, destination: string, spec: Tes
         if (!fs.existsSync(target)) await getTestdataBlobStore().materialize(problemBlobKey(String(problemId), object.storageKey), target)
       }
     }
-    for (const name of configuredAssetNames(judgeConfig)) {
+    const programAssets = configuredAssetNames(judgeConfig)
+    for (const name of programAssets) {
       const source = path.join(problemRoot(problemId), name)
       const target = path.join(destination, name)
       await fs.promises.access(source, fs.constants.R_OK).catch(() => { throw new Error('评测资产文件缺失：' + name) })
       if (!fs.existsSync(target)) await fs.promises.copyFile(source, target)
+    }
+    const submissionAssets = parseConfig(judgeConfig).user_extra_files
+    if (Array.isArray(submissionAssets) && submissionAssets.length) {
+      const files = await snapshotSubmissionAssets(submissionAssets, problemRoot(problemId), [...targets.keys(), ...programAssets])
+      for (const [name, content] of Object.entries(files)) {
+        await fs.promises.writeFile(path.join(destination, name), content, { flag: 'wx' })
+      }
     }
   } catch (error) {
     await fs.promises.rm(destination, { recursive: true, force: true }).catch(() => {})

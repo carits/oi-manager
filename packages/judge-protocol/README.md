@@ -2,7 +2,11 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.7`（当前开发版本，发布以 registry 核验为准） 定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
+`@carits/oi-manager-judge-protocol@3.0.8`（开发版本）定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准。
+
+`interactive_std_preflight_v1` 是可选注册能力。具备该能力的节点可以通过 go-judge 双向管道执行交互 STD 预检。主服务把评测配置中的行内交互器或物化槽文件转为任务中的源码。任务仍使用 `judge_program_verification`。
+
+`std_fixture_checker_v1` 是自定义 Checker 的可选预检能力。主服务按该能力路由带 Checker 快照的 STD 预检任务。评测节点把 Fixture 保存的预期输出交给 Checker。
 
 当前 WebSocket 协议版本为 3，服务端接受范围为 1–3；注册必须携带 judgeVersion、protocolVersion、capabilities 和 languages。不兼容节点不得启动任务消费。JUDGE_CAPABILITIES 仍是 v1 的六项基础必需能力；dataset_replication_v1 属于 JUDGE_OPTIONAL_CAPABILITIES。supportsDatasetReplication 同时检查兼容注册、v2 和复制能力；兼容注册本身不表示副本 READY。
 

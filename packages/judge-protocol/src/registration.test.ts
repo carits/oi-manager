@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { INTERACTIVE_STD_PREFLIGHT_CAPABILITY, JUDGE_OPTIONAL_CAPABILITIES, STD_FIXTURE_CHECKER_CAPABILITY } from './index'
 import { JUDGE_CAPABILITIES, JUDGE_PROTOCOL_RANGE, JUDGE_PROTOCOL_VERSION, isCompatibleJudgeRegistration, supportsDatasetReplication, supportsSingleHomeCapacity, supportsSingleHomeInventory, SINGLE_HOME_INVENTORY_CAPABILITY } from './index'
 
 const registration = { judgeId: 'test-judge', judgeVersion: '1.0.0', protocolVersion: JUDGE_PROTOCOL_VERSION, capabilities: [...JUDGE_CAPABILITIES], languages: ['cpp17'] }
 describe('独立 Judge 注册契约', () => {
   it('接受完整的当前协议节点', () => expect(isCompatibleJudgeRegistration(registration)).toBe(true))
+  it('交互 STD 预检能力不改变基础注册要求', () => {
+    expect(JUDGE_OPTIONAL_CAPABILITIES).toContain(INTERACTIVE_STD_PREFLIGHT_CAPABILITY)
+    expect(JUDGE_OPTIONAL_CAPABILITIES).toContain(STD_FIXTURE_CHECKER_CAPABILITY)
+    expect(isCompatibleJudgeRegistration(registration)).toBe(true)
+    expect(isCompatibleJudgeRegistration({ ...registration,
+      capabilities: [...registration.capabilities, INTERACTIVE_STD_PREFLIGHT_CAPABILITY, STD_FIXTURE_CHECKER_CAPABILITY] })).toBe(true)
+  })
   it('仅接受规范的启动制品身份，旧节点可省略', () => {
     expect(isCompatibleJudgeRegistration({ ...registration, releaseId: 'a'.repeat(64) })).toBe(true)
     for (const releaseId of ['', 'A'.repeat(64), 'a'.repeat(63), 42])

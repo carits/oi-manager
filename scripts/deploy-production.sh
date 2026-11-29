@@ -94,6 +94,14 @@ deploy_prisma_migrate
 deploy_check_testdata
 deploy_stage_release "$RELEASE"
 if [[ "$DRY_RUN" != true ]]; then
+  if [[ -f "$ROOT_DIR/deploy/judge-data-relay.mjs" && -f "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" ]]; then
+    install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 /opt/oi-manager/judge-data-relay /data/oi-judge/data
+    install -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT_DIR/deploy/judge-data-relay.mjs" /opt/oi-manager/judge-data-relay/server.mjs
+    install -o root -g root -m 0644 "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" /etc/systemd/system/oi-manager-judge-data-relay.service
+    systemctl daemon-reload
+    systemctl enable --now oi-manager-judge-data-relay.service
+    systemctl is-active --quiet oi-manager-judge-data-relay.service || deploy_fail "Judge 数据中继未运行"
+  fi
   SERVER_INPUTS=(apps/server/dist packages/contracts/dist packages/shared/dist packages/judge-protocol/dist apps/server/prisma/schema.prisma pnpm-lock.yaml)
   for component in api worker executor; do
     case "$component" in api) entry=apps/server/dist/index.js;; worker) entry=apps/server/dist/background-worker.js;; executor) entry=apps/server/dist/background-executor.js;; esac

@@ -73,7 +73,8 @@ interface JudgeConnection {
 
 function executionSessionFor(connection: JudgeConnection | undefined): JudgeExecutionSession | undefined {
   if (!connection?.replicaConnectionId || !connection.processBootId) return undefined
-  return { judgeId: connection.judgeId, connectionId: connection.replicaConnectionId, processBootId: connection.processBootId, languages: connection.languages }
+  return { judgeId: connection.judgeId, connectionId: connection.replicaConnectionId, processBootId: connection.processBootId,
+    languages: connection.languages, capabilities: connection.capabilities }
 }
 
 // 连接的评测机

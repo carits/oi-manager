@@ -99,6 +99,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
   const selectedSlot = testSetSlots.find(item => item.slot === 'EVOLVING') || testSetSlots.find(item => item.slot === 'STABLE')
   const judgeConfig = selectedSlot?.judgeConfig || problem.judgeConfig || ''
   const parsedConfig = parseJudgeConfig(judgeConfig)
+  const interactive = (parsedConfig.type ?? problem.problemType) === 'interactive'
   const mode = resolveJudgeMode(parsedConfig)
   const checkerType = String(parsedConfig.checker_type ?? parsedConfig.checkerType ?? 'default').toLowerCase()
   const checkerName = typeof parsedConfig.checker === 'string' ? parsedConfig.checker : parsedConfig.checker?.file
@@ -132,6 +133,7 @@ export async function resolveContributionContext(user: JwtPayload, problemId: st
         : validatorBase
 
   const blockers: Array<{ code: string; message: string }> = []
+  if (interactive) blockers.push({ code: 'INTERACTIVE_STATIC_ANSWERS_UNSUPPORTED', message: '交互题由交互器判定，请上传符合交互协议的测例' })
   if (!canManage && !explicitGrant && !problem.dataContributionEnabled) blockers.push({ code: 'CONTRIBUTION_DISABLED', message: '当前题目未开启数据贡献' })
   if (!selectedSlot || !judgeConfig.trim()) blockers.push({ code: 'TESTDATA_NOT_READY', message: '当前题目尚未配置可用评测数据' })
   if (!checkerReady) blockers.push({ code: 'CHECKER_NOT_READY', message: '当前题目的答案检查程序不可用' })

@@ -1,5 +1,7 @@
 import { Router, type NextFunction, type Response } from 'express'
 import crypto from 'node:crypto'
+import { once } from 'node:events'
+import { pipeline } from 'node:stream/promises'
 import { ProblemContracts } from '@oi-manager/contracts'
 import type { Problem } from '@prisma/client'
 import { authenticate, type AuthRequest as MiddlewareAuthRequest } from '../middleware/auth'
@@ -481,47 +483,33 @@ export async function getTestdataExport(req: AuthRequest, res: Response) {
 
 testdataRouter.get('/problems/:id/testdata/export', authenticate, requireView, getTestdataExport)
 
-testdataRouter.get('/problems/:id/testdata/files/:fileId/download', authenticate, requireView, async (req: AuthRequest, res) => {
+async function downloadTestdata(req: AuthRequest, res: Response) {
   try {
-    const file = await resolveTestdataDownload(req.params.id, { fileId: req.params.fileId }, { allowRemotePhysicalFile: judgeLocalDataMode() })
-    res.setHeader('Content-Type', 'application/octet-stream')
-    res.setHeader('Content-Disposition', testdataContentDisposition(testdataDownloadName(file.filename)))
-    if (judgeLocalDataMode()) {
-      const remote = await streamJudgeLocalTestdataDownload(req.params.id, file.filename)
-      if (remote.size !== null) res.setHeader('Content-Length', String(remote.size))
-      if (remote.sha256) res.setHeader('X-Content-Sha256', remote.sha256)
-      remote.stream.pipe(res)
-    } else {
-      createTestdataReadStream(req.params.id, file.filename).pipe(res)
-    }
-  } catch (error) {
-    if (error instanceof TestdataApplicationError && !res.headersSent) {
-      return res.status(error.statusCode).json({ success: false, message: error.message })
-    }
-    logger.error('download_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
-    if (!res.headersSent) res.status(500).json({ success: false, message: 'Testdata operation failed' })
-  }
-})
-
-testdataRouter.get('/problems/:id/testdata/download/:filename', authenticate, requireView, async (req: AuthRequest, res) => {
-  try {
-    const filename = normalizeTestdataName(req.params.filename)
-    await resolveTestdataDownload(req.params.id, { filename }, { allowRemotePhysicalFile: judgeLocalDataMode() })
+    const problemId = req.params.id
+    const remoteMode = judgeLocalDataMode()
+    const selector = req.params.fileId
+      ? { fileId: req.params.fileId }
+      : { filename: normalizeTestdataName(req.params.filename) }
+    const { filename } = await resolveTestdataDownload(problemId, selector, { allowRemotePhysicalFile: remoteMode })
+    const remote = remoteMode ? await streamJudgeLocalTestdataDownload(problemId, filename) : null
+    const stream = remote?.stream ?? createTestdataReadStream(problemId, filename)
+    // 等本地文件打开后再设置下载响应头，以便权限错误能正常返回。
+    if (!remote) await once(stream, 'open')
     res.setHeader('Content-Type', 'application/octet-stream')
     res.setHeader('Content-Disposition', testdataContentDisposition(testdataDownloadName(filename)))
-    if (judgeLocalDataMode()) {
-      const remote = await streamJudgeLocalTestdataDownload(req.params.id, filename)
+    if (remote) {
       if (remote.size !== null) res.setHeader('Content-Length', String(remote.size))
       if (remote.sha256) res.setHeader('X-Content-Sha256', remote.sha256)
-      remote.stream.pipe(res)
-    } else {
-      createTestdataReadStream(req.params.id, filename).pipe(res)
     }
+    await pipeline(stream, res)
   } catch (error) {
-    if (error instanceof TestdataApplicationError && !res.headersSent) {
+    if (error instanceof TestdataApplicationError && !res.headersSent && !res.destroyed) {
       return res.status(error.statusCode).json({ success: false, message: error.message })
     }
     logger.error('download_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
-    if (!res.headersSent) res.status(500).json({ success: false, message: 'Testdata operation failed' })
+    if (!res.headersSent && !res.destroyed) res.status(500).json({ success: false, message: 'Testdata operation failed' })
   }
-})
+}
+
+testdataRouter.get('/problems/:id/testdata/files/:fileId/download', authenticate, requireView, downloadTestdata)
+testdataRouter.get('/problems/:id/testdata/download/:filename', authenticate, requireView, downloadTestdata)

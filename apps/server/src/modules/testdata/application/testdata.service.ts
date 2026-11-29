@@ -351,14 +351,18 @@ export async function reconcileJudgeLocalImportReceipt(
 }
 
 /** Reserve the next numeric name before streaming bytes to a fixed judge node. */
-export async function reserveNumericTestdataFile(problemId: string, requestedFilename: string) {
+export async function reserveNumericTestdataFile(problemId: string, requestedFilename: string, preserveNumericName = false) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
   return prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
     const occupied = [...existing.map(file => file.filename), ...await pendingDeleteNames(tx, numericProblemId)]
-    const [numbered] = assignNumericTestdataNames([{ filename: requestedFilename }], occupied)
+    const requested = String(requestedFilename).replace(/\\/g, '/')
+    const numericName = /^[1-9][0-9]*\.(?:in|out)$/i.test(requested) && !occupied.some(name => name.toLowerCase() === requested.toLowerCase())
+    const [numbered] = preserveNumericName && numericName
+      ? [{ filename: requested }]
+      : assignNumericTestdataNames([{ filename: requestedFilename }], occupied)
     const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: numbered.filename, size: 0, sha256: null } })
     return { id: record.id, filename: record.filename }
   })

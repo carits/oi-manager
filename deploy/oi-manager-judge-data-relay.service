@@ -1,0 +1,22 @@
+[Unit]
+Description=OI Manager Judge local data relay
+After=network.target
+
+[Service]
+Type=simple
+User=oi-manager
+Group=oi-manager
+EnvironmentFile=/data/oi-manager/config/server.env
+Environment=JUDGE_LOCAL_DATA_ROOT=/data/oi-judge/data
+ExecStart=/opt/oi-manager/runtime/node-v22.23.3-linux-x64/bin/node /opt/oi-manager/judge-data-relay/server.mjs
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/data/oi-judge/data
+ProtectHome=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

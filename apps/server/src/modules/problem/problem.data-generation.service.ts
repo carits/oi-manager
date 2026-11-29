@@ -8,7 +8,7 @@ import { executionQueueCandidates, captureExecutionHome, executionHomePredicate,
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
-import { requireProgramProblem } from './problem.judge-program.service'
+import { loadProgramProblemConfig, requireProgramProblem } from './problem.judge-program.service'
 import yaml from 'js-yaml'
 import { canModifyProblem } from './problem.access'
 import { createAdmittedCandidate } from './problem.testcase-candidate.service'
@@ -79,6 +79,9 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   const contribution = input.body?.contribution === true
   const readiness = contribution ? await requireContributionReady(input.user, String(input.problemId)) : null
   const problem = readiness?.problem || await requireProgramProblem(input.user, String(input.problemId))
+  if ((await loadProgramProblemConfig(prisma, problem.id)).config.type === 'interactive') {
+    fail(409, 'INTERACTIVE_STATIC_ANSWERS_UNSUPPORTED', '交互题由交互器判定，请上传符合交互协议的测例')
+  }
   const manager = canModifyProblem(input.user, problem)
   const grantedOrganizationId = readiness?.grant?.attributionOrganizationId ?? null
   const requestedOrganizationId = input.body?.contributionOrganizationId == null || input.body?.contributionOrganizationId === ''

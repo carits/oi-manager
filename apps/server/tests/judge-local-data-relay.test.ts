@@ -3,19 +3,26 @@ const db = vi.hoisted(() => ({
   problemJudgeHome: { findUnique: vi.fn(), upsert: vi.fn() },
   problem: { findUnique: vi.fn() }, judgeNode: { findUnique: vi.fn() },
   testdataFile: { count: vi.fn() }, testdataObject: { count: vi.fn() },
-  problemTestcase: { count: vi.fn() }, problemTestSetSlot: { count: vi.fn() },
-  problemTestSetReplica: { count: vi.fn() }, $executeRaw: vi.fn(), $transaction: vi.fn(),
+  problemTestcase: { count: vi.fn() }, problemTestSetSlot: { findMany: vi.fn() },
+  problemTestSetReplica: { count: vi.fn() }, problemTestSetWriter: { count: vi.fn() },
+  $executeRaw: vi.fn(), $transaction: vi.fn(),
 }))
 vi.mock('../src/prisma', () => ({ prisma: db }))
 vi.mock('../src/modules/testdata/application/testdata.service', () => ({ recordJudgeLocalTestdata: vi.fn() }))
+vi.mock('../src/modules/judge/application/judge-data-replica.service', () => ({ requestHomeInventory: vi.fn() }))
 import { ensureJudgeLocalUploadHome } from '../src/modules/judge/application/judge-local-data-relay.service'
+const emptySlot = {
+  mode: 'acm', datasetObjectCount: 0, datasetTotalBytes: 0n, activeReaderCount: 0, writerGateClosed: false,
+  _count: { Cases: 0, Subtasks: 0, Groups: 0, GroupCases: 0 },
+}
 beforeEach(() => {
   vi.resetAllMocks()
   db.$transaction.mockImplementation(fn => fn(db))
   db.problemJudgeHome.findUnique.mockResolvedValue(null)
   db.problem.findUnique.mockResolvedValue({ id: 88 })
   db.judgeNode.findUnique.mockResolvedValue({ enabled: true, connected: true, draining: false, acceptNewProblems: true, lastSeenAt: new Date() })
-  for (const model of [db.testdataFile, db.testdataObject, db.problemTestcase, db.problemTestSetSlot, db.problemTestSetReplica]) model.count.mockResolvedValue(0)
+  db.problemTestSetSlot.findMany.mockResolvedValue([])
+  for (const model of [db.testdataFile, db.testdataObject, db.problemTestcase, db.problemTestSetReplica, db.problemTestSetWriter]) model.count.mockResolvedValue(0)
   db.problemJudgeHome.upsert.mockImplementation(q => Promise.resolve({ judgeId: q.create.judgeId, dataStatus: 'PENDING' }))
   for (const k of ['ALIYUN', 'TENCENT']) {
     vi.stubEnv('JUDGE_DATA_RELAY_URL_'+k, 'http://127.0.0.1:9900')
@@ -60,6 +67,26 @@ describe('受权流式上传首次固定归属', () => {
   it('没有 Home 但已有数据时要求先做归属盘点', async () => {
     db.problem.findUnique.mockResolvedValue({ id: 88 })
     db.testdataFile.count.mockResolvedValue(1)
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
+    expect(db.problemJudgeHome.upsert).not.toHaveBeenCalled()
+  })
+  it('保存空 ACM 配置后仍能首次上传到固定节点', async () => {
+    db.problemTestSetSlot.findMany.mockResolvedValue([emptySlot])
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).resolves.toMatchObject({ judgeId: 'aliyun-judge-1' })
+    expect(db.problemJudgeHome.upsert).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    { datasetObjectCount: null }, { datasetTotalBytes: null }, { datasetObjectCount: 1, datasetTotalBytes: 4n },
+    { activeReaderCount: 1 }, { writerGateClosed: true }, { mode: 'oi' },
+    { _count: { ...emptySlot._count, Cases: 1 } }, { _count: { ...emptySlot._count, GroupCases: 1 } },
+  ])('空槽证据不足或现有配置在使用时要求先做归属盘点 (%#)', async slot => {
+    db.problemTestSetSlot.findMany.mockResolvedValue([{ ...emptySlot, ...slot }])
+    await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
+    expect(db.problemJudgeHome.upsert).not.toHaveBeenCalled()
+  })
+  it('已有测试数据更新任务时要求先做归属盘点', async () => {
+    db.problemTestSetSlot.findMany.mockResolvedValue([emptySlot])
+    db.problemTestSetWriter.count.mockResolvedValue(1)
     await expect(ensureJudgeLocalUploadHome(88, 'admin')).rejects.toThrow('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
     expect(db.problemJudgeHome.upsert).not.toHaveBeenCalled()
   })

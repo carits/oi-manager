@@ -12,6 +12,10 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 ## 题目级双赛制评测
 
 协议包 3.0.7 发布库存消息/摘要规则和可选 `cross_standard_v1` 能力。只有声明该能力的 Judge 可以领取包含交叉 STD 的生成、质量验证及平台语义任务。平台任务使用 `platform-data:<uuid>` 任务身份，沿用 quality verification lane，但持久化在独立语义任务表，并参加租约续期、Home/会话结果栅栏和断连 Reader 恢复。交叉 STD 运行固定源码并按原 Checker 比较，超过适用域显式报告 out_of_domain，基础设施失败保持重试，不制造通过证据。真实 Hack 资格分别调用正确程序、错误程序和非法输入三次判题；样例校验与正式计分保持分离。
+
+交互 STD 预检沿用程序验证队列。评测配置支持行内交互器源码和物化数据槽中的交互器文件。文件转为源码快照后，服务端记录评测配置摘要和测试数据快照。交互器源码或配置变化后须重新提交预检。任务由当前连接声明 `interactive_std_preflight_v1` 的节点领取，在 go-judge 内由交互器和 STD 双向通信完成。Fixture 的输入采用交互器的数据格式，题面展示的问答记录供阅读。
+
+普通 STD 预检的输出按题目配置交给默认、严格或自定义 Checker。默认和严格比较需要保存预期输出。自定义 Checker 接收原来的参考答案、测例输入及程序输出。Checker 源码从物化数据槽或题目已上传文件生成快照，配置与源码摘要随预检证据校验。任务派发到声明 `std_fixture_checker_v1` 的节点。题目配置的文件输入输出从实际文件读取，缺失输出文件单独报告。
 ## 资料文件边界
 
 比赛资料和训练资料是独立私有业务文件，由所属领域授权；单题配套文件仍走比赛题目或训练快照下载。专属资料上传沿用文件服务的内容校验与 50 MB 限制，不执行或自动解压文件，不进入 Judge 测试数据、提交、重评或计分流程。文件通用入口同样遵循资料开放时机和撤下状态，详见[文件存储](FILE_STORAGE.md#活动资料文件)。
@@ -562,7 +566,7 @@ Canonical manifest 的身份为 `(problemId, slot, manifestHash)`，`slot` 仅 S
 
 Judge/Hack/Candidate/Quality 四类数据任务携带 `datasetManifestHash` 与 `datasetSlot`；replicated 模式 `testdataPath` 为空，执行只读取本地已验证对象，禁止在任务执行时下载补齐。领取前按当前节点过滤 READY，再在锁内复核；无 READY 保持 QUEUED，不创建执行 attempt、不消费候选额度或改变基准，也不先获取 Reader 再以基础设施失败计次。Quality promotion 使用捕获的 immutable manifest，不猜当前槽 hash；题目领域的捕获与幂等规则见 [PROBLEMS_AND_OJ.md](modules/PROBLEMS_AND_OJ.md#replicated-辅助任务与捕获)。
 
-Manifest 仅传测例，不传 checker/interactor/manager。这些程序由 `portableProblemConfig` 从任务选定的物化槽读取安全 basename 文件（单文件上限 1 MiB），转换成 `code + language` 源码快照并删除 `file`；extra_files 沿用已有 content 映射。Promotion 必须读取 capture 的目录，不能引用 current。程序快照检查、编译、节点 testlib 头文件与其他依赖仍是独立前置条件；数据 READY 不能冒充整个题目可执行。
+Manifest 只传测例。Checker、Interactor 和 Manager 由 `portableProblemConfig` 从任务选定的物化槽读取安全 basename 文件（单文件上限 1 MiB），转换成 `code + language` 源码快照并删除 `file`。题目设置中的 `user_extra_files` 保存文件名列表。物化测试槽时复制同题的 UTF-8 辅助文件，replicated 任务从选定槽捕获文件名和内容。本地数据模式支持评测节点从任务选定的数据目录读取该列表。普通 ACM 和 OI 评测在执行提交时将辅助文件与输入一起交给沙箱。列表只接受普通文件，所有文件合计最多 1 MiB。测试输入、答案、评测程序文件、运行产物和提交输入输出文件的名称不能充当辅助文件。Promotion 必须读取 capture 的目录，不能引用 current。程序快照检查、编译、节点 testlib 头文件与其他依赖仍是独立前置条件；数据 READY 不能冒充整个题目可执行。
 
 主平台拥有 placement 规划、Reader/Writer、调度、租约与结果持久化；独立 Judge 拥有对象同步、SHA-256 校验、持久 CAS、运行时消费、节点遥测和缓存 GC。监控、运行审计与事故取证的部署职责见部署手册。该能力不修改历史结果，不调用 Judge 自动重评历史提交。
 
@@ -572,7 +576,9 @@ Manifest 仅传测例，不传 checker/interactor/manager。这些程序由 `por
 
 ## 单机数据流式上传首次归属
 
-single_home_local 的受认证、题目管理权限校验后的流式上传，在接收首个数据字节前为没有 Home 的题目持久化唯一归属。首次归属使用已授权的内部 `Problem.id`：偶数内部 ID 选择阿里 Judge，奇数内部 ID 选择腾讯 Judge；外部平台题号（例如 Codeforces 的 `1A`、`1288C`）只用于展示和检索，不参与目录命名或奇偶计算。复用已有归属，题目级锁保证并发首次请求不会改派；没有 Home 但已经存在文件、对象、测试点、Slot、Replica 或可发现物理目录时必须先完成人工归属盘点，不能自动认领。固定节点未连接、停用、排空、心跳过期或未配置 relay 时拒绝首次上传。该规则不启用独立的 replicated 容量调度，也不改变既有题目的 Home。
+single_home_local 的受认证、题目管理权限校验后的流式上传，在接收首个数据字节前为没有 Home 的题目持久化唯一归属。首次归属按内部 `Problem.id` 分配，偶数选择阿里 Judge，奇数选择腾讯 Judge。外部平台题号用于展示和检索。题目级锁保护并发首次请求，已有归属直接复用。
+
+先保存评测配置的题目可以首次上传，条件是该题无归属、无文件或对象、无测试点和副本，且已有的 ACM 数据槽明确记录零对象、零字节，没有测试点、子任务或组，当前也没有读取或更新任务。已有数据、发现存量物理目录或槽位数据状态不明时，先完成归属盘点。固定节点暂停接收新题、未连接、停用、排空、心跳过期或未配置 relay 时，首次上传仍由节点准入规则拒绝。
 
 ## BOE 只读准入复核（2026-10-25）
 

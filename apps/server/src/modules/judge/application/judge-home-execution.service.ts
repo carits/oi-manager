@@ -39,6 +39,7 @@ export interface JudgeExecutionSession {
   connectionId: string
   processBootId: string
   languages: readonly string[]
+  capabilities?: readonly string[]
 }
 type Database = Prisma.TransactionClient
 const HOME_KEYS = ['homeJudgeId', 'homeEpoch', 'connectionId', 'processBootId', 'dataVolumeId'] as const

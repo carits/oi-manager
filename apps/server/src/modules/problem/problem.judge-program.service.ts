@@ -1,9 +1,12 @@
 import { canManageTransferAssets } from './problem-transfer-candidate'
 import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import crypto from 'crypto'
+import path from 'node:path'
 import yaml from 'js-yaml'
 import { Prisma } from '@prisma/client'
+import { INTERACTIVE_STD_PREFLIGHT_CAPABILITY, STD_FIXTURE_CHECKER_CAPABILITY, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { portableProblemConfig } from '../judge/application/judge-portable-config'
 import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol } from '@oi-manager/shared'
 import {
   defaultProtocolFor, getJudgeProgramTemplate, isJudgeProgramCombinationAllowed,
@@ -17,6 +20,8 @@ import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budg
 import { canModifyProblem } from './problem.access'
 import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
 import { parseJudgeConfig, resolveJudgeMode, validateHackCppSource } from './problem.hack.service'
+import { testSetSlotAbsolutePath } from './problem.testset-slot.service'
+import { resolveCheckerDownload } from './infrastructure/problem-checker-storage'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
 import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluation.service'
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
@@ -504,6 +509,77 @@ type VerificationEvidenceSnapshot = {
     validator: VerificationVersionSnapshot | null
     standard: VerificationVersionSnapshot | null
   }
+  interactiveConfigSha256?: string
+  checkerConfigSha256?: string
+}
+
+export async function loadProgramProblemConfig(tx: Prisma.TransactionClient, problemId: number) {
+  const problem = await tx.problem.findUnique({ where: { id: problemId }, select: {
+    judgeConfig: true, problemType: true, TestSetSlots: {
+      where: { slot: { in: ['EVOLVING', 'STABLE'] } },
+      select: { slot: true, judgeConfig: true, materializedPath: true },
+    },
+  } })
+  const slots = problem?.TestSetSlots || []
+  const evolving = slots.find(slot => slot.slot === 'EVOLVING' && slot.judgeConfig)
+  const stable = slots.find(slot => slot.slot === 'STABLE' && slot.judgeConfig)
+  const active = evolving ?? stable
+  const raw = active?.judgeConfig || problem?.judgeConfig || '{}'
+  let config: ProblemConfig
+  try {
+    const parsed = yaml.load(raw)
+    config = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as ProblemConfig : parseJudgeConfig(raw)
+  } catch {
+    config = parseJudgeConfig(raw)
+  }
+  if (problem?.problemType === 'interactive' && config.type === undefined) config.type = 'interactive'
+  return { config, slot: active }
+}
+
+async function snapshotInteractiveConfig(problemId: number, { config, slot }: Awaited<ReturnType<typeof loadProgramProblemConfig>>) {
+  if (config.type !== 'interactive') return null
+  const interactor = config.interactor
+  const usesFile = typeof interactor === 'string' || Boolean(interactor?.file)
+  if (!interactor || (usesFile && !slot)) return null
+  try {
+    const portable = await portableProblemConfig({ type: 'interactive', interactor }, slot ? testSetSlotAbsolutePath(problemId, slot) : '')
+    const taskConfig = { ...config, interactor: portable.interactor }
+    return { config: taskConfig, sha256: crypto.createHash('sha256').update(canonical(taskConfig)).digest('hex') }
+  } catch {
+    return null
+  }
+}
+
+function usesCustomChecker(config: ProblemConfig) {
+  return !['default', 'strict'].includes(String(config.checker_type || 'default').toLowerCase())
+}
+
+async function snapshotCheckerConfig(problemId: number, { config, slot }: Awaited<ReturnType<typeof loadProgramProblemConfig>>) {
+  if (!usesCustomChecker(config) || !config.checker) return null
+  const checker = config.checker
+  const filename = typeof checker === 'string' ? checker : checker.file
+  const sourceConfig = { checker, checker_type: config.checker_type }
+  try {
+    const directory = slot ? testSetSlotAbsolutePath(problemId, slot) : null
+    let portable: ProblemConfig | undefined
+    if (directory || !filename) {
+      try {
+        portable = await portableProblemConfig(sourceConfig, directory || '')
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || !filename) throw error
+      }
+    }
+    if (!portable && filename) {
+      const uploaded = resolveCheckerDownload(String(problemId), filename)
+      if (!uploaded || uploaded.fileName !== filename) return null
+      portable = await portableProblemConfig(sourceConfig, path.dirname(uploaded.path))
+    }
+    if (!portable) return null
+    const taskConfig = { ...config, checker: portable.checker }
+    return { config: taskConfig, sha256: crypto.createHash('sha256').update(canonical(taskConfig)).digest('hex') }
+  } catch {
+    return null
+  }
 }
 
 function snapshotVersion(version: { programId: number; id: number; language: string; protocol: string; sourceSha256: string }, kind: string): VerificationVersionSnapshot {
@@ -519,10 +595,14 @@ export function verificationDependencyKinds(programKind: string): Array<'validat
 async function captureVerificationDependencies(tx: Prisma.TransactionClient, problemId: number, programKind: string) {
   const required = verificationDependencyKinds(programKind)
   if (!required.length) return { validator: null, standard: null }
+  // An interactive STD is a participant in the protocol. Generators of
+  // hidden inputs can still be verified through the input Validator.
+  const needsStaticAnswer = required.includes('standard')
+    && (await loadProgramProblemConfig(tx, problemId)).config.type !== 'interactive'
   const validator = await activeVersionForKind(tx, problemId, 'validator')
   if (required.includes('validator') && !validator) throw new JudgeProgramError(422, 'PROGRAM_VERIFICATION_EVIDENCE_INSUFFICIENT', '验证证据不足：当前题目没有活动 Validator')
-  const standard = required.includes('standard') ? await activeVersionForKind(tx, problemId, 'standard') : null
-  if (required.includes('standard') && !standard) throw new JudgeProgramError(422, 'PROGRAM_VERIFICATION_EVIDENCE_INSUFFICIENT', '验证证据不足：当前题目没有活动 STD')
+  const standard = needsStaticAnswer ? await activeVersionForKind(tx, problemId, 'standard') : null
+  if (needsStaticAnswer && !standard) throw new JudgeProgramError(422, 'PROGRAM_VERIFICATION_EVIDENCE_INSUFFICIENT', '验证证据不足：当前题目没有活动 STD')
   return { validator: validator ? snapshotVersion(validator, 'validator') : null, standard: standard ? snapshotVersion(standard, 'standard') : null }
 }
 
@@ -677,6 +757,23 @@ async function queueVerification(input: {
         ? await captureVerificationDependencies(tx, numericProblemId, program.kind)
         : { validator: null, standard: null },
     }
+    if (input.mode === 'preflight' && program.kind === 'standard') {
+      const selection = await loadProgramProblemConfig(tx, numericProblemId)
+      if (selection.config.type === 'interactive') {
+        const snapshot = await snapshotInteractiveConfig(numericProblemId, selection)
+        if (!snapshot) throw new JudgeProgramError(422, 'INTERACTOR_REQUIRED', '交互 STD 预检需要可读取的交互器文件或评测配置中的交互器源码')
+        if (fixtures.some(fixture => !fixture.stdin.trim() || (fixture.expectedExitCode ?? 0) !== 0)) {
+          throw new JudgeProgramError(422, 'INTERACTIVE_FIXTURE_INVALID', '交互预检需要提供供交互器读取的测试数据')
+        }
+        evidence.interactiveConfigSha256 = snapshot.sha256
+      } else if (usesCustomChecker(selection.config)) {
+        const snapshot = await snapshotCheckerConfig(numericProblemId, selection)
+        if (!snapshot) throw new JudgeProgramError(422, 'STANDARD_CHECKER_REQUIRED', 'STD 预检需要可读取的 Checker 源码')
+        evidence.checkerConfigSha256 = snapshot.sha256
+      } else if (fixtures.some(fixture => fixture.expectedStdout === undefined)) {
+        throw new JudgeProgramError(422, 'STANDARD_EXPECTED_OUTPUT_REQUIRED', 'STD 预检需要提供样例预期输出')
+      }
+    }
     const job = await tx.problemJudgeProgramVerificationJob.create({
       data: {
         problemId: numericProblemId,
@@ -755,6 +852,8 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
     const minCreatedAtText = process.env.JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT?.trim()
     const minCreatedAt = minCreatedAtText ? new Date(minCreatedAtText) : null
     if (minCreatedAtText && Number.isNaN(minCreatedAt?.getTime())) throw new Error('JUDGE_PROGRAM_VERIFICATION_MIN_CREATED_AT_INVALID')
+    const supportsInteractivePreflight = session?.capabilities?.includes(INTERACTIVE_STD_PREFLIGHT_CAPABILITY)
+    const supportsFixtureChecker = session?.capabilities?.includes(STD_FIXTURE_CHECKER_CAPABILITY)
     // Do not claim exhausted historical jobs: the database caps attemptCount
     // at 10, while the atomic claim below increments it.
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
@@ -762,6 +861,8 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       JOIN "ProblemJudgeProgramVersion" version ON version.id = job."versionId"
       WHERE job.status = 'queued'
         AND job."attemptCount" < 10
+      ${supportsInteractivePreflight ? Prisma.empty : Prisma.sql`AND (job.report #>> '{verificationEvidence,interactiveConfigSha256}') IS NULL`}
+      ${supportsFixtureChecker ? Prisma.empty : Prisma.sql`AND (job.report #>> '{verificationEvidence,checkerConfigSha256}') IS NULL`}
       ${requiresHome ? executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, language: Prisma.sql`version.language` }) : Prisma.empty}
       ${minCreatedAt ? Prisma.sql`AND job."createdAt" >= ${minCreatedAt}` : Prisma.empty}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
@@ -793,8 +894,42 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: { status: 'failed', errorCode: 'PROGRAM_VERIFICATION_EVIDENCE_INVALID', errorMessage: '验证依赖版本已不存在或哈希不匹配', finishedAt: new Date() } })
       return null
     }
-    const problem = await tx.problem.findUnique({ where: { id: job.problemId }, include: { TestSetSlots: { where: { slot: 'EVOLVING' }, select: { judgeConfig: true } } } })
-    const problemConfig = yaml.load(problem?.TestSetSlots[0]?.judgeConfig || problem?.judgeConfig || '{}') as any
+    const selection = await loadProgramProblemConfig(tx, job.problemId)
+    let problemConfig = selection.config
+    if (job.mode === 'preflight' && job.Program.kind === 'standard') {
+      const interactive = problemConfig?.type === 'interactive'
+      const expected = evidence.interactiveConfigSha256
+      if (interactive || expected) {
+        const snapshot = await snapshotInteractiveConfig(job.problemId, selection)
+        if (!expected || !snapshot || snapshot.sha256 !== expected) {
+          await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
+            status: 'failed', errorCode: 'INTERACTIVE_PREFLIGHT_CONFIG_CHANGED', errorMessage: '交互预检配置已变化，请重新提交预检', finishedAt: new Date(),
+          } })
+          continue
+        }
+        if (!supportsInteractivePreflight) continue
+        problemConfig = snapshot.config
+      } else if (usesCustomChecker(problemConfig) || evidence.checkerConfigSha256) {
+        const snapshot = await snapshotCheckerConfig(job.problemId, selection)
+        if (!snapshot || snapshot.sha256 !== evidence.checkerConfigSha256) {
+          await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
+            status: 'failed', errorCode: 'STANDARD_PREFLIGHT_CHECKER_CHANGED', errorMessage: 'STD 预检的 Checker 或配置已变化，请重新提交预检', finishedAt: new Date(),
+          } })
+          continue
+        }
+        if (!supportsFixtureChecker) continue
+        problemConfig = snapshot.config
+      }
+    } else if (job.mode === 'preflight' && standard && usesCustomChecker(problemConfig)) {
+      const snapshot = await snapshotCheckerConfig(job.problemId, selection)
+      if (!snapshot) {
+        await tx.problemJudgeProgramVerificationJob.update({ where: { id: job.id }, data: {
+          status: 'failed', errorCode: 'STANDARD_CHECKER_REQUIRED', errorMessage: '联调缺少可用的 Checker 源码', finishedAt: new Date(),
+        } })
+        continue
+      }
+      problemConfig = snapshot.config
+    }
     const home = await captureExecutionHome(tx, {
       problemId: String(job.problemId), judgeId, session,
       config: problemConfig,
@@ -902,6 +1037,23 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
         || (activationPolicy === 'review_required' && !fresh.Reviews.some(review => review.status === 'approved'))) {
         throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本或审核状态已变化，请刷新后重试')
       }
+      const verification = (fresh.preflightReport as { verificationEvidence?: VerificationEvidenceSnapshot } | null)?.verificationEvidence
+      let interactiveStandard = false
+      if (program.kind === 'standard') {
+        const selection = await loadProgramProblemConfig(tx, numericProblemId)
+        interactiveStandard = selection.config.type === 'interactive'
+        const expected = verification?.interactiveConfigSha256
+        if (interactiveStandard || expected) {
+          const snapshot = await snapshotInteractiveConfig(numericProblemId, selection)
+          if (!expected || !snapshot || snapshot.sha256 !== expected) {
+            throw new JudgeProgramError(409, 'INTERACTIVE_PREFLIGHT_CONFIG_CHANGED', '交互预检配置已变化，请新建版本并使用当前配置预检')
+          }
+        } else if (usesCustomChecker(selection.config) || verification?.checkerConfigSha256) {
+          const snapshot = await snapshotCheckerConfig(numericProblemId, selection)
+          if (!snapshot || snapshot.sha256 !== verification?.checkerConfigSha256)
+            throw new JudgeProgramError(409, 'STANDARD_PREFLIGHT_CHECKER_CHANGED', 'STD 预检的 Checker 或配置已变化，请新建版本并重新预检')
+        }
+      }
       // A problem has one primary Standard / Validator / Classifier. Older
       // rows may still contain another active pointer, so clear it in the
       // same transaction before selecting the new primary. The partial
@@ -925,7 +1077,7 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       const sourceField = program.kind === 'standard' ? { standardProgramVersionId: String(selected.id), standardSource: selected.source, standardLanguage: selected.language }
         : program.kind === 'validator' ? { validatorProgramVersionId: String(selected.id), validatorSource: selected.source, validatorLanguage: selected.language }
           : program.kind === 'classifier' ? { classifierProgramVersionId: String(selected.id), classifierSource: selected.source, classifierLanguage: selected.language } : {}
-      if (program.kind !== 'generator') {
+      if (program.kind !== 'generator' && !interactiveStandard) {
         const currentHackConfig = await tx.problemHackConfig.findUnique({ where: { problemId: numericProblemId } })
         if (currentHackConfig) {
           await tx.problemHackConfig.update({ where: { id: currentHackConfig.id }, data: { ...sourceField, revision: { increment: 1 }, updatedBy: String(input.user.userId) } })

@@ -41,15 +41,26 @@ export async function ensureJudgeLocalUploadHome(problemId: number, actorUserId:
     const problem = await tx.problem.findUnique({ where: { id: problemId }, select: { id: true } })
     if (!problem) throw new Error('PROBLEM_NOT_FOUND')
 
-    // 没有 Home 但已经存在业务数据时，不能用新策略猜测物理归属。
-    const [fileCount, objectCount, testcaseCount, slotCount, replicaCount] = await Promise.all([
+    // 管理员可能在首次上传前保存评测配置。只有明确没有数据且未在使用的空 ACM 槽可初始化归属。
+    const [fileCount, objectCount, testcaseCount, slots, replicaCount, writerCount] = await Promise.all([
       tx.testdataFile.count({ where: { problemId } }),
       tx.testdataObject.count({ where: { problemId } }),
       tx.problemTestcase.count({ where: { problemId } }),
-      tx.problemTestSetSlot.count({ where: { problemId } }),
+      tx.problemTestSetSlot.findMany({
+        where: { problemId },
+        select: {
+          mode: true, datasetObjectCount: true, datasetTotalBytes: true,
+          activeReaderCount: true, writerGateClosed: true,
+          _count: { select: { Cases: true, Subtasks: true, Groups: true, GroupCases: true } },
+        },
+      }),
       tx.problemTestSetReplica.count({ where: { problemId } }),
+      tx.problemTestSetWriter.count({ where: { problemId, status: { in: ['QUEUED', 'REPLICATING', 'DRAINING', 'APPLYING'] } } }),
     ])
-    if (fileCount || objectCount || testcaseCount || slotCount || replicaCount)
+    const occupiedSlot = slots.some(slot => slot.mode !== 'acm' || slot.datasetObjectCount !== 0
+      || slot.datasetTotalBytes !== 0n || slot.activeReaderCount !== 0 || slot.writerGateClosed
+      || Object.values(slot._count).some(count => count !== 0))
+    if (fileCount || objectCount || testcaseCount || occupiedSlot || replicaCount || writerCount)
       throw new Error('JUDGE_HOME_INVENTORY_IMPORT_REQUIRED')
 
     const judgeId = problem.id % 2 === 0 ? 'aliyun-judge-1' : 'tencent-judge-2'
@@ -73,7 +84,8 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
   if (!Number.isSafeInteger(numericProblemId)) throw new Error('PROBLEM_ID_INVALID')
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
   const relay = relayUrl(home.judgeId)
-  const reserved = reservation || await reserveNumericTestdataFile(problemId, filename)
+  const preserveNumericName = /^[1-9][0-9]*\.(?:in|out)$/i.test(filename)
+  const reserved = reservation || await reserveNumericTestdataFile(problemId, filename, preserveNumericName)
   let relayed = false
   let remoteReceipt: { filename: string; size: number; sha256: string; fileId?: number } | undefined
   const contentLength = req.headers['content-length']
