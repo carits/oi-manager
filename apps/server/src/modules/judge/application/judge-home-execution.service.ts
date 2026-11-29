@@ -97,6 +97,7 @@ export function executionHomePredicate(input: {
   problem: Prisma.Sql
   judgeId: string
   session?: JudgeExecutionSession
+  allowPendingHome?: boolean
   slot?: Prisma.Sql
   manifest?: Prisma.Sql
   language?: Prisma.Sql
@@ -108,7 +109,9 @@ export function executionHomePredicate(input: {
   if (!session || session.judgeId !== input.judgeId) return Prisma.sql`AND false`
   if (fixedLegacyHome) {
     const language = input.language ? Prisma.sql`AND ${input.language} = ANY(${[...session.languages]}::text[])` : Prisma.empty
-    const dataReady = testdataInventoryReadyGate() ? Prisma.sql`
+    const dataReady = input.allowPendingHome ? Prisma.sql`
+          AND home."dataStatus" IN ('PENDING', 'UPLOADING', 'VERIFYING', 'READY')
+    ` : testdataInventoryReadyGate() ? Prisma.sql`
           AND home."dataState" = 'READY'
           AND home."currentInventorySnapshotId" IS NOT NULL
           AND home."dataManifestHash" IS NOT NULL
@@ -192,11 +195,13 @@ export async function captureExecutionHome(tx: Database, input: {
   dataset?: { slot: 'STABLE' | 'EVOLVING'; manifestHash: string | null }
   languages?: string[]
   requireHome?: boolean
+  allowPendingHome?: boolean
   configText?: string | null
   config?: unknown
 }): Promise<JudgeHomeTaskReference | null | undefined> {
   const strict = singleHomeMode() === 'strict'
-  if (!strict && !taskAdmissionEnforced() && !input.requireHome) return undefined
+  const fixedLegacyHome = !strict && process.env.JUDGE_FIXED_HOME_MODE === 'strict'
+  if (!strict && !fixedLegacyHome && !taskAdmissionEnforced() && !input.requireHome) return undefined
   const session = input.session
   if (!session || session.judgeId !== input.judgeId) return null
   // 节点行锁串行准入六类既有任务；注册换会话也必须取得此行锁。

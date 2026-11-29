@@ -218,7 +218,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     if (contributionRunning >= 1 || evaluationRunning >= 1) return null
     for await (const row of executionQueueCandidates<{ id: number; queueId: number; queueTime: Date }>(tx, Prisma.sql`
       SELECT job.id, job.id AS "queueId", job."createdAt" AS "queueTime" FROM "ProblemDataGenerationJob" job WHERE job.status = 'queued'
-      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session })}
+      ${executionHomePredicate({ problem: Prisma.sql`job."problemId"`, judgeId, session, allowPendingHome: true })}
     `, { time: Prisma.sql`job."createdAt"`, id: Prisma.sql`job.id`, lock: Prisma.sql`job` })) {
     const job = await tx.problemDataGenerationJob.findUniqueOrThrow({ where: { id: row.id } })
     const classifierId = Number((job.config as any)?.classifierVersionId)
@@ -287,6 +287,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       && !(await tx.judgeNode.findUnique({ where: { judgeId }, select: { capabilities: true } }))?.capabilities.includes('cross_standard_v1')) continue
     const home = await captureExecutionHome(tx, {
       problemId: String(job.problemId), judgeId, session,
+      allowPendingHome: true,
       languages: [standard!.language, validator!.language, ...[generatorConfig?.language, classifier?.language].filter((language): language is string => Boolean(language)), ...(config.crossStandards || []).map((item: { language: string }) => item.language)],
     })
     if (home === null) continue
