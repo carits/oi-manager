@@ -9,7 +9,7 @@ import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
 import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
 import { judgeLocalDataMode } from '../judge/application/judge-data-replica.service'
-import { uploadJudgeLocalTestdataBytes } from '../judge/application/judge-local-data-relay.service'
+import { ensureJudgeLocalUploadHome, uploadJudgeLocalTestdataBytes } from '../judge/application/judge-local-data-relay.service'
 import { reserveNumericTestdataBatch, recordJudgeLocalTestdata } from '../testdata/application/testdata.service'
 import { getTestdataBlobStore, problemBlobKey } from '../storage/blob-store'
 import { loadProgramProblemConfig, requireProgramProblem } from './problem.judge-program.service'
@@ -116,6 +116,15 @@ export async function createDataGenerationJob(input: { user: JwtPayload; problem
   // STABLE + EVOLVING container first; the first validated job will populate
   // it.  Existing non-empty configurations keep the normal validation path.
   if (!contribution) await ensureInitialTestSetSlots(problem.id, String(input.user.userId), { requireEvolving: true, allowEmptyConfig: true })
+  // In fixed-home mode the strict execution gate requires a home before a
+  // Judge can claim the job.  Bootstrap problems intentionally start with
+  // empty ACM slots, so reserve their parity-assigned home at queue time.
+  // Existing homes are left untouched; occupied homes still fail through the
+  // same inventory-import guard used by the upload path.
+  if (!contribution && judgeLocalDataMode()) {
+    const existingHome = await prisma.problemJudgeHome.findUnique({ where: { problemId: problem.id }, select: { problemId: true } })
+    if (!existingHome) await ensureJudgeLocalUploadHome(problem.id, String(input.user.userId))
+  }
   let evolving = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'EVOLVING' } } })
   if (!evolving && !contribution) {
     const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: problem.id, slot: 'STABLE' } } })
