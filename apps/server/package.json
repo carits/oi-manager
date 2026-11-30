@@ -31,7 +31,8 @@
     "transfer:gc-plan": "tsx scripts/problem-transfer-maintenance.ts gc-plan",
     "assets:reconcile": "tsx scripts/reconcile-file-assets.ts",
     "testdata:check": "tsx scripts/reconcile-testdata.ts --strict",
-    "testdata:reconcile": "tsx scripts/reconcile-testdata.ts --plan"
+    "testdata:reconcile": "tsx scripts/reconcile-testdata.ts --plan",
+    "data-generation:missing": "tsx scripts/queue-missing-generator-data.ts"
   },
   "dependencies": {
     "@oi-manager/contracts": "workspace:*",
