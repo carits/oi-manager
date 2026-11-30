@@ -124,7 +124,7 @@ describe('隔离 PostgreSQL 的真实业务并发与审计', () => {
       expect(await prisma.evaluationCreditReservation.findUnique({ where: { taskType_taskId: { taskType: 'candidate_generation', taskId: job.id } } })).toMatchObject({ userId: contributor.userId, platformReserved: 400 })
       await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { capacityReportedAt: new Date() } })
       const request = await claimDataGenerationJob(session.judgeId, session)
-      expect(request?.jobId).toBe(Number(job.id))
+      expect(request?.jobId).toBe(String(job.id))
       const result: any = await new Promise((resolve, reject) => {
         const child = execFile(process.execPath, ['-e', `const fs=require('fs'),p=require('path');const root=process.argv[1];(async()=>{const sandbox=require(p.join(root,'dist/sandbox/client.js'));if(!await sandbox.initializeSandbox())throw Error('沙箱未就绪');try{console.log('COLLAB_RESULT='+JSON.stringify(await require(p.join(root,'dist/data-generation.js')).generateTestdata(JSON.parse(fs.readFileSync(0,'utf8')))));}finally{await require(p.join(root,'dist/compiled-program-cache.js')).disposeHackCompileCache()}})().catch(e=>{console.error(e.message);process.exitCode=1})`, judgeRoot], {
           cwd: judgeRoot, timeout: 45000, maxBuffer: 1024 * 1024,
@@ -193,7 +193,7 @@ describe('隔离 PostgreSQL 的真实业务并发与审计', () => {
       })
       await prisma.judgeNode.update({ where: { judgeId: session.judgeId }, data: { capacityReportedAt: new Date(), lastSeenAt: new Date() } })
       const oiRequest = await claimDataGenerationJob(session.judgeId, session)
-      expect(oiRequest?.jobId).toBe(Number(oiJob.id))
+      expect(oiRequest?.jobId).toBe(String(oiJob.id))
       const oiResult = await runJudge('data-generation.js', 'generateTestdata', oiRequest)
       expect(oiResult.cases).toContainEqual(expect.objectContaining({ status: 'validated', affectedSubtaskIds: [1] }))
       await finalizeDataGenerationJob(session.judgeId, { ...oiResult, home: oiRequest!.home }, session)

@@ -168,17 +168,23 @@ async function createJobs(candidates: Candidate[], create: (input: any) => Promi
   return { created, skipped }
 }
 
-async function promoteCompleted(prisma: any, promote: (input: any) => Promise<any>) {
+async function promoteCompleted(prisma: any, promote: (input: any) => Promise<any>, jobIds: number[]) {
+  if (!jobIds.length) return { promoted: [], pending: [], failed: [] }
   const rows = await prisma.problemDataGenerationJob.findMany({
-    where: { contribution: false, status: 'completed' },
+    where: { id: { in: jobIds }, contribution: false, status: 'completed' },
     orderBy: { id: 'asc' },
     select: { id: true, problemId: true, expectedEvolvingFence: true },
   })
   const promoted: Array<{ problemId: number; jobId: number; status: string }> = []
   const pending: Array<{ problemId: number; jobId: number; reason: string }> = []
+  const failed: Array<{ problemId: number; jobId: number; reason: string }> = []
   for (const job of rows) {
     const cases = await prisma.problemDataGenerationCase.findMany({ where: { jobId: job.id }, orderBy: { orderIndex: 'asc' }, select: { id: true, status: true } })
-    if (!cases.length || cases.some((item: any) => item.status !== 'validated')) {
+    if (!cases.length || cases.some((item: any) => ['failed', 'rejected'].includes(item.status))) {
+      failed.push({ problemId: job.problemId, jobId: job.id, reason: 'one or more generated cases failed validation' })
+      continue
+    }
+    if (cases.some((item: any) => item.status !== 'validated')) {
       pending.push({ problemId: job.problemId, jobId: job.id, reason: 'not every case is validated' })
       continue
     }
@@ -193,7 +199,44 @@ async function promoteCompleted(prisma: any, promote: (input: any) => Promise<an
       pending.push({ problemId: job.problemId, jobId: job.id, reason: error instanceof Error ? error.message : String(error) })
     }
   }
-  return { promoted, pending }
+  return { promoted, pending, failed }
+}
+
+async function waitForBatch(prisma: any, promote: (input: any) => Promise<any>, reconcile: () => Promise<any>, jobIds: number[]) {
+  const terminal = new Set<number>()
+  const failures: Array<{ problemId: number; jobId: number; reason: string }> = []
+  const promotionAttempts = new Map<number, number>()
+  while (terminal.size < jobIds.length) {
+    await reconcile().catch(() => undefined)
+    const promotion = await promoteCompleted(prisma, promote, jobIds)
+    for (const item of promotion.promoted) terminal.add(item.jobId)
+    for (const item of promotion.failed) { terminal.add(item.jobId); failures.push(item) }
+    const rows = await prisma.problemDataGenerationJob.findMany({
+      where: { id: { in: jobIds } },
+      select: { id: true, problemId: true, status: true, errorCode: true, errorMessage: true },
+    })
+    for (const row of rows) {
+      if (terminal.has(row.id)) continue
+      if (row.status === 'promoted') { terminal.add(row.id); continue }
+      if (['failed', 'cancelled'].includes(row.status)) {
+        terminal.add(row.id)
+        failures.push({ problemId: row.problemId, jobId: row.id, reason: row.errorMessage || row.errorCode || row.status })
+        continue
+      }
+      if (row.status === 'promotion_pending') {
+        const attempts = (promotionAttempts.get(row.id) || 0) + 1
+        promotionAttempts.set(row.id, attempts)
+        if (attempts > 120) {
+          terminal.add(row.id)
+          failures.push({ problemId: row.problemId, jobId: row.id, reason: 'promotion_pending timeout' })
+        }
+      }
+    }
+    console.log(JSON.stringify({ batch: jobIds, terminal: terminal.size, total: jobIds.length, promoted: promotion.promoted, failed: [...promotion.failed, ...failures] }, null, 2))
+    if (terminal.size >= jobIds.length) break
+    await new Promise(resolve => setTimeout(resolve, intervalMs))
+  }
+  return { failures }
 }
 
 async function main() {
@@ -211,17 +254,22 @@ async function main() {
     }
     console.log(JSON.stringify(summary, null, 2))
     if (!apply) return
-    const { createDataGenerationJob, promoteDataGenerationJob } = await import('../src/modules/problem/problem.data-generation.service')
-    const result = await createJobs(selected, createDataGenerationJob)
-    console.log(JSON.stringify({ created: result.created.length, skipped: result.skipped.length, createdJobs: result.created, skippedJobs: result.skipped }, null, 2))
-    if (!watch) return
-    while (true) {
-      const pending = await prisma.problemDataGenerationJob.count({ where: { contribution: false, status: { in: ['queued', 'running', 'finalizing'] } } })
-      const promotion = await promoteCompleted(prisma, promoteDataGenerationJob)
-      console.log(JSON.stringify({ pending, promoted: promotion.promoted, promotionPending: promotion.pending }, null, 2))
-      if (pending === 0 && promotion.pending.length === 0) break
-      await new Promise(resolve => setTimeout(resolve, intervalMs))
+    const { createDataGenerationJob, promoteDataGenerationJob, reconcileDataGenerationWriters } = await import('../src/modules/problem/problem.data-generation.service')
+    const allCreated: Array<{ problemId: number; jobId: string; cases: number }> = []
+    const allSkipped: Array<{ problemId: number; reason: string }> = [...skipped]
+    const failures: Array<{ problemId: number; jobId: number; reason: string }> = []
+    for (let offset = 0; offset < selected.length; offset += maxActive) {
+      const batch = selected.slice(offset, offset + maxActive)
+      const created = await createJobs(batch, createDataGenerationJob)
+      allCreated.push(...created.created)
+      allSkipped.push(...created.skipped)
+      console.log(JSON.stringify({ phase: 'queued', offset, batchSize: batch.length, created: created.created, skipped: created.skipped }, null, 2))
+      if (watch && created.created.length) {
+        const result = await waitForBatch(prisma, promoteDataGenerationJob, reconcileDataGenerationWriters, created.created.map(item => Number(item.jobId)))
+        failures.push(...result.failures)
+      }
     }
+    console.log(JSON.stringify({ created: allCreated.length, skipped: allSkipped.length, failedAfterValidation: failures.length, createdJobs: allCreated, skippedJobs: allSkipped, failures }, null, 2))
   } finally {
     await prisma.$disconnect()
   }
