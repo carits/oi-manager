@@ -608,7 +608,10 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
     return {
       home,
       taskType: 'quality_evaluation_verification' as const,
-      jobId: job.id,
+      // Judge task identities are strings on the wire.  Keep the numeric
+      // database id internal and stringify it at this protocol boundary so
+      // the client accepts the leased execution task.
+      jobId: String(job.id),
       problemId: job.problemId,
       fencingToken,
       ...(replicated ? { datasetManifestHash: input.testSet.datasetManifestHash!, datasetSlot: job.slot } : {}),
