@@ -325,7 +325,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
       // validator deliberately requires a string task id).  Keep the DB id
       // numeric internally and stringify only at the protocol boundary.
       jobId: String(job.id),
-      problemId: job.problemId,
+      problemId: String(job.problemId),
       fencingToken,
       sourceMode: config.sourceMode,
       maxDataBytes: job.contribution ? EVALUATION_LIMITS.maxCandidateBytes : 1024 * 1024,

@@ -612,7 +612,7 @@ export async function claimQualityVerificationJob(judgeId: string, session?: Jud
       // database id internal and stringify it at this protocol boundary so
       // the client accepts the leased execution task.
       jobId: String(job.id),
-      problemId: job.problemId,
+      problemId: String(job.problemId),
       fencingToken,
       ...(replicated ? { datasetManifestHash: input.testSet.datasetManifestHash!, datasetSlot: job.slot } : {}),
       testdataPath: replicated ? '' : (judgeLocalDataMode() ? judgeLocalDataPath(input.problemId) : datasetPath),
