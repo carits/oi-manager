@@ -319,7 +319,12 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
     return {
       home,
       taskType: 'data_generation' as const,
-      jobId: job.id,
+      // The judge protocol carries task identifiers as strings.  The database
+      // id is numeric, but sending it as a number makes the Judge client reject
+      // the leased task before the generator starts (the execution lease
+      // validator deliberately requires a string task id).  Keep the DB id
+      // numeric internally and stringify only at the protocol boundary.
+      jobId: String(job.id),
       problemId: job.problemId,
       fencingToken,
       sourceMode: config.sourceMode,
