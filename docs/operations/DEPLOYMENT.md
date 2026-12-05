@@ -66,6 +66,12 @@ systemd 的 API、Web、Scheduler、Executor、Judge 使用同 PID launcher。�
 
 当前线上使用 systemd 管理 Web、稳定 API Router、蓝绿 API、单例 Scheduler、可并行 Executor 和 Judge。PM2/Nix/开发 watch 进程不属于现行部署链。详细 unit 参数见 [SYSTEMD_DEPLOYMENT.md](SYSTEMD_DEPLOYMENT.md)。
 
+Judge 本地数据中继的候选安装文件为 `deploy/judge-data-relay.mjs` 与
+`deploy/oi-manager-judge-data-relay.service`。它只监听回环地址的 13003/13004，
+按节点 Token 校验请求，并先写临时文件再原子改名；启用前须把两个节点 Token 写入受保护的
+`server.env`，安装后核对端口监听、鉴权失败响应、目标目录权限和上传摘要。该文件存在于仓库不表示
+生产机已经安装或已切换，正式启用仍需走标准候选发布、Judge 重连和数据生成队列验收。
+
 仓库不再提供旧 PM2 ecosystem manifest 或 `start:production` 入口；`architecture:check` 会拒绝重新引入 PM2 生产脚本或 manifest。生产安装、提升和回滚必须使用 `deploy/systemd` 与对应脚本。
 
 正式域名已启用 HTTPS 与证书自动续期。Secure Cookie、HSTS 和 nonce CSP 的配置与回滚依据当前 Nginx、环境变量和安全检查；首次切换过程保存在[已归档的 TLS 发布记录](../archive/history/operations/TLS_ROLLOUT.md)。

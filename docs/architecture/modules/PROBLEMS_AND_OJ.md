@@ -331,7 +331,9 @@ C++17/testlib Validator 并在 go-judge 编译。DSL 无法表达时保留 C++17
 租约和 fencing token 阻止延迟结果覆盖；每一参数行保存为 `ProblemDataGenerationCase`，
 独立经历 Generator、Validator、STD 与
 Checker 自检。成功输入、答案、参数、种子、程序版本、耗时和内容哈希进入候选池，失败点
-保留阶段与错误，不影响同批其他点。
+保留阶段与错误，不影响同批其他点。Judge 断连或返回可重试的基础设施错误时，服务端会在
+同一所有权校验下释放本次 Reader 并重新排队；只有收到覆盖全部参数行且每个 ID 唯一的回执才会
+进入完成或失败终态，部分回执不会被当作完成结果。
 
 所有可提交用户都可以贡献直接输入或 `oj.generator/v1` Generator。贡献任务以单一 Reservation
 固化用户当日免费额度、已购钱包与平台日预算三层 Evaluation Credits，并受单用户、单题、

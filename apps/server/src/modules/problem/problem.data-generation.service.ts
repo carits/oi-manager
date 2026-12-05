@@ -4,10 +4,10 @@ import { crossStandardEvidenceComplete } from './problem-cross-standard-policy'
 import { canExecuteContributorJob, contributorExecutionAuthority } from './problem-contributor-background'
 import { resolveProblemContributorAccess } from './problem-contributor-access'
 import { Prisma } from '@prisma/client'
-import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
+import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import type { JwtPayload } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
-import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
+import { acquireTestSetReaderTx, ensureInitialTestSetSlots, ingestTestdataObject, loadTestSetSlotSpec, hashTestSetSpec, releaseTestSetReader, releaseTestSetReaderTx, replaceTestSetSlot, TestSetSlotFenceConflict, type SlotCaseSpec } from './problem.testset-slot.service'
 import { judgeLocalDataMode } from '../judge/application/judge-data-replica.service'
 import { ensureJudgeLocalUploadHome, uploadJudgeLocalTestdataBytes } from '../judge/application/judge-local-data-relay.service'
 import { reserveNumericTestdataBatch, recordJudgeLocalTestdata } from '../testdata/application/testdata.service'
@@ -354,6 +354,36 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
   }, { timeout: 30_000 })
 }
 
+/**
+ * Judge 连接断开后重新排队生成任务。
+ *
+ * 执行 Reader 属于本次尝试；只清理任务租约而保留 ACTIVE Reader 会让下一次领取误报槽位繁忙。
+ * 这里在同一所有权校验事务中恢复任务并释放 Reader。
+ */
+export async function recoverDataGenerationJob(judgeId: string, jobId: string, fencingToken: string | undefined, session?: JudgeExecutionSession) {
+  const released = await prisma.$transaction(async tx => {
+    const job = await tx.problemDataGenerationJob.findFirst({
+      where: {
+        id: Number(jobId), judgeId, fencingToken: fencingToken || undefined,
+        status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(session),
+      },
+      select: { id: true, testSetReaderId: true, fencingToken: true },
+    })
+    if (!job) return null
+    const changed = await tx.problemDataGenerationJob.updateMany({
+      where: { id: job.id, judgeId, fencingToken: job.fencingToken, status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(session) },
+      data: {
+        status: 'queued', judgeId: null, fencingToken: null, testSetReaderId: null,
+        leaseExpiresAt: null, executionDeadlineAt: null, startedAt: null, homeIdentity: Prisma.DbNull,
+        finishedAt: null, errorCode: null, errorMessage: null,
+      },
+    })
+    if (changed.count !== 1 || !job.testSetReaderId) return null
+    return releaseTestSetReaderTx(tx, job.testSetReaderId)
+  })
+  return { recovered: Boolean(released) }
+}
+
 export async function finalizeDataGenerationJob(judgeId: string, payload: any, session?: JudgeExecutionSession) {
   const job = await prisma.$transaction(async tx => {
     const job = await tx.problemDataGenerationJob.findFirst({ where: { id: Number(payload?.jobId || 0), status: 'running', judgeId, fencingToken: String(payload?.fencingToken || '') } })
@@ -367,6 +397,26 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
     return claimed.count === 1 ? job : null
   })
   if (!job) return { stale: true }
+  if (payload?.retryable === true) {
+    const changed = await prisma.$transaction(async tx => {
+      const current = await tx.problemDataGenerationJob.findFirst({ where: { id: job.id, status: 'finalizing', judgeId, fencingToken: job.fencingToken } })
+      if (!current || !await executionResultOwned(tx, {
+        problemId: String(job.problemId), judgeId, storedHome: current.homeIdentity,
+        resultHome: payload?.home, session,
+      })) return { count: 0 }
+      const changed = await tx.problemDataGenerationJob.updateMany({
+        where: { id: job.id, status: 'finalizing', judgeId, fencingToken: job.fencingToken, ...executionSessionWhere(session) },
+        data: {
+          status: 'queued', judgeId: null, fencingToken: null, testSetReaderId: null,
+          leaseExpiresAt: null, executionDeadlineAt: null, startedAt: null, homeIdentity: Prisma.DbNull,
+          finishedAt: null, errorCode: null, errorMessage: null,
+        },
+      })
+      if (changed.count && current.testSetReaderId) await releaseTestSetReaderTx(tx, current.testSetReaderId)
+      return changed
+    })
+    return changed.count === 1 ? { stale: false, retryable: true } : { stale: true }
+  }
   const assertOwned = async (tx: Prisma.TransactionClient) => {
     const current = await tx.problemDataGenerationJob.findFirst({ where: { id: job.id, status: 'finalizing', fencingToken: job.fencingToken } })
     if (!current || !await executionResultOwned(tx, { problemId: String(job.problemId), judgeId, storedHome: current.homeIdentity, resultHome: payload?.home, session })) {
@@ -375,7 +425,21 @@ export async function finalizeDataGenerationJob(judgeId: string, payload: any, s
   }
   const candidatesToEvaluate: string[] = []
   try {
-    for (const result of Array.isArray(payload?.cases) ? payload.cases : []) {
+    const expectedCases = await prisma.problemDataGenerationCase.findMany({ where: { jobId: job.id }, select: { id: true } })
+    const results = Array.isArray(payload?.cases) ? payload.cases : []
+    const expectedIds = new Set(expectedCases.map(item => item.id))
+    const seen = new Set<string>()
+    if (results.length !== expectedIds.size) throw new Error('GENERATION_RESULT_INCOMPLETE')
+    for (const result of results) {
+      if (typeof result?.id !== 'string' || seen.has(result.id) || !expectedIds.has(result.id)) {
+        throw new Error('GENERATION_RESULT_INCOMPLETE')
+      }
+      seen.add(result.id)
+    }
+    if (seen.size !== expectedIds.size) {
+      throw new Error('GENERATION_RESULT_INCOMPLETE')
+    }
+    for (const result of results) {
       const current = await prisma.problemDataGenerationCase.findFirst({ where: { id: String(result.id), jobId: job.id } })
       if (!current) continue
       const crossEvidence = Array.isArray(result.crossStandards) ? result.crossStandards : []

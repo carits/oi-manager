@@ -5,6 +5,11 @@ last_verified: 2026-11-17
 source_of_truth: Git history, deployment records and release evidence
 ---
 
+## 2026-12-05 — 数据生成任务断连与部分回执修复
+
+- Judge 断连时，数据生成任务会按原会话和 fencing token 重新排队，并在同一事务释放执行 Reader，避免后续任务被旧 Reader 卡住。
+- Judge 返回可重试的基础设施错误时不再把部分结果标记为完成；服务端要求回执覆盖全部生成 case 且 ID 唯一后才写入终态。
+
 ## 2026-11-21 — 空评测配置的首次数据上传
 
 先保存空 ACM 评测配置的题目可在首次上传时分配固定评测机。平台先确认测试数据槽为空，且题目当前没有评测数据或正在进行的数据操作。

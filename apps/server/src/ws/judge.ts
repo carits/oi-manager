@@ -44,7 +44,7 @@ import {
   rejudgeSubmissionWithRun,
   retryOwnedJudgeAttempt,
 } from '../modules/judge/application/judge-run.service'
-import { claimDataGenerationJob, finalizeDataGenerationJob } from '../modules/problem/problem.data-generation.service'
+import { claimDataGenerationJob, finalizeDataGenerationJob, recoverDataGenerationJob } from '../modules/problem/problem.data-generation.service'
 import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, recoverJudgeProgramVerificationJobs } from '../modules/problem/problem.judge-program.service'
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
@@ -481,10 +481,7 @@ class JudgeConsumer {
             reason: 'Judge connection closed before result persistence',
           })
         } else {
-          if (task.taskType === 'data_generation') await prisma.problemDataGenerationJob.updateMany({
-            where: { id: Number(task.id), judgeId: this.judgeId, fencingToken: task.fencingToken, status: { in: ['running', 'finalizing'] }, ...executionSessionWhere(this.executionSession) },
-            data: { status: 'queued', judgeId: null, fencingToken: null, leaseExpiresAt: null, startedAt: null },
-          })
+          if (task.taskType === 'data_generation') await recoverDataGenerationJob(this.judgeId, task.id, task.fencingToken, this.executionSession)
           else if (task.taskType === 'candidate_evaluation') await recoverCandidateEvaluationRuns(this.judgeId, this.executionSession)
           else if (task.taskType === 'judge_program_verification') await recoverJudgeProgramVerificationJobs(this.judgeId, this.executionSession)
           else if (task.taskType === 'quality_evaluation_verification') await recoverQualityVerificationJobs(this.judgeId, this.executionSession)

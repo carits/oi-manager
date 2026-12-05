@@ -15,6 +15,8 @@ source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submissi
 
 交互 STD 预检沿用程序验证队列。评测配置支持行内交互器源码和物化数据槽中的交互器文件。文件转为源码快照后，服务端记录评测配置摘要和测试数据快照。交互器源码或配置变化后须重新提交预检。任务由当前连接声明 `interactive_std_preflight_v1` 的节点领取，在 go-judge 内由交互器和 STD 双向通信完成。Fixture 的输入采用交互器的数据格式，题面展示的问答记录供阅读。
 
+数据生成任务的 Judge 断连恢复按原连接和 fencing token 精确重排队，并释放本次执行 Reader。生成器返回可重试的基础设施错误时不写入部分结果；正常回执必须覆盖全部生成 case 且每个 ID 唯一，服务端才会进入终态。
+
 普通 STD 预检的输出按题目配置交给默认、严格或自定义 Checker。默认和严格比较需要保存预期输出。自定义 Checker 接收原来的参考答案、测例输入及程序输出。Checker 源码从物化数据槽或题目已上传文件生成快照，配置与源码摘要随预检证据校验。任务派发到声明 `std_fixture_checker_v1` 的节点。题目配置的文件输入输出从实际文件读取，缺失输出文件单独报告。
 ## 资料文件边界
 
