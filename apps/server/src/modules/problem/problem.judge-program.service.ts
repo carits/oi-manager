@@ -7,11 +7,11 @@ import { Prisma } from '@prisma/client'
 import { INTERACTIVE_STD_PREFLIGHT_CAPABILITY, STD_FIXTURE_CHECKER_CAPABILITY, type ProblemConfig } from '@carits/oi-manager-judge-protocol'
 import { executionQueueCandidates, captureExecutionHome, executionHomePredicate, executionHomeJson, executionResultOwned, executionSessionWhere, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
-import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol } from '@oi-manager/shared'
+import type { JwtPayload, JudgeProgramKind, JudgeProgramLanguage, JudgeProgramProtocol, LocalJudgeLanguage } from '@oi-manager/shared'
 import {
   defaultProtocolFor, getJudgeProgramTemplate, isJudgeProgramCombinationAllowed,
   CLASSIFIER_OUTPUT_V1_SCHEMA, GENERATOR_CONTEXT_V1_SCHEMA,
-  JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_KINDS, JUDGE_PROGRAM_TEMPLATES,
+  JUDGE_PROGRAM_CAPABILITIES, JUDGE_PROGRAM_KINDS, JUDGE_PROGRAM_TEMPLATES, LOCAL_JUDGE_LANGUAGES,
   OJ_GENERATOR_CPP_HEADER, parseClassifierOutput,
 } from '@oi-manager/shared'
 import { prisma } from '../../prisma'
@@ -19,7 +19,7 @@ import { logger } from '../../lib/logger'
 import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
 import { canModifyProblem } from './problem.access'
 import { ProblemContributorAccessError, isOwnedProblemProgram, requireProblemCapability } from './problem-contributor-access'
-import { parseJudgeConfig, resolveJudgeMode, validateHackCppSource } from './problem.hack.service'
+import { parseJudgeConfig, resolveJudgeMode, validateHackNativeSource } from './problem.hack.service'
 import { testSetSlotAbsolutePath } from './problem.testset-slot.service'
 import { resolveCheckerDownload } from './infrastructure/problem-checker-storage'
 import { refreshAdmittedCandidateStages } from './problem.contribution-readiness.service'
@@ -27,6 +27,7 @@ import { queueAwaitingCandidateEvaluations } from './problem.candidate-evaluatio
 import { recordActivatedProgramContribution } from '../contribution/application/contribution-reward.service'
 import { programActivationPolicy } from './problem.judge-program-policy'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
+import { normalizeSubmissionIo, standardProgramFileIo, SubmissionIoError } from '../judge/domain/submission-io'
 
 export { JUDGE_PROGRAM_KINDS }
 export class JudgeProgramError extends Error { constructor(public statusCode: number, public code: string, message: string, public data?: unknown) { super(message) } }
@@ -75,15 +76,15 @@ function verifyTemplate(input: { templateId?: string; kind: JudgeProgramKind; la
   return template
 }
 
-export async function compileJudgeProgram(source: string, language: string, label = '评测程序', _options?: { protocol?: string }) {
+export async function compileJudgeProgram(source: string, language: string, label = '评测程序', options?: { protocol?: string; withTestlib?: boolean }) {
   if (!source.trim()) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_EMPTY', `${label}源码不能为空`)
   if (Buffer.byteLength(source, 'utf8') > 256 * 1024) throw new JudgeProgramError(413, 'PROGRAM_SOURCE_TOO_LARGE', `${label}源码不能超过 256 KiB`)
   if (source.includes('\0')) throw new JudgeProgramError(400, 'PROGRAM_SOURCE_INVALID', '源码不能包含 NUL 字符')
-  if (language === 'cpp14' || language === 'cpp17') {
-    const compileSource = _options?.protocol === 'oj.generator/v1'
+  if (language !== 'python3' && LOCAL_JUDGE_LANGUAGES.includes(language as LocalJudgeLanguage)) {
+    const compileSource = options?.protocol === 'oj.generator/v1'
       ? source.replace(/^\s*#include\s+["<]oj_generator\.hpp[">]\s*$/m, OJ_GENERATOR_CPP_HEADER)
       : source
-    try { await validateHackCppSource(compileSource, label) }
+    try { await validateHackNativeSource(compileSource, label, language as Exclude<LocalJudgeLanguage, 'python3'>, options?.withTestlib ?? true) }
     catch (error) { throw new JudgeProgramError(422, 'PROGRAM_COMPILE_ERROR', error instanceof Error ? error.message : `${label}编译失败`) }
     return
   }
@@ -164,7 +165,7 @@ type Fixture = { name?: string; stdin?: string; expectedExitCode?: number; expec
 type CreateProgramInput = { requestId?: string; user: JwtPayload; problemId: string; kind: string; name?: string; language?: string; protocol?: string; templateId?: string; templateVersion?: number; source: string; protocolConfig?: unknown; fixtures?: Fixture[]; origin?: string; aiRequestId?: string }
 const runtimeMetadata = (kind: JudgeProgramKind, language: JudgeProgramLanguage) => language === 'python3'
   ? { runtime: 'python3', standardLibraryOnly: true }
-  : { runtime: language === 'cpp14' ? 'cpp14' : 'cpp17', usesTestlib: kind === 'validator' }
+  : { runtime: language, usesTestlib: kind === 'validator' }
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
@@ -193,7 +194,19 @@ function normalizeFixtures(raw: unknown): Array<{ name: string; stdin: string; e
 }
 
 function validateProtocolConfig(kind: JudgeProgramKind, value: unknown): Prisma.InputJsonValue | undefined {
-  if (kind !== 'generator') return undefined
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  const io = kind === 'standard' && raw.io && typeof raw.io === 'object' && !Array.isArray(raw.io)
+    ? (() => {
+      try {
+        const normalized = normalizeSubmissionIo({ inputFilename: (raw.io as any).inputFile, outputFilename: (raw.io as any).outputFile, problemType: 'standard' })
+        return { inputFile: normalized.inputFilename, outputFile: normalized.outputFilename }
+      } catch (error) {
+        if (error instanceof SubmissionIoError) throw new JudgeProgramError(422, 'STANDARD_IO_INVALID', error.message)
+        throw error
+      }
+    })()
+    : undefined
+  if (kind !== 'generator') return io ? { io } as Prisma.InputJsonValue : undefined
   const config = value && typeof value === 'object' && !Array.isArray(value) ? value as any : { profiles: [{ id: 'default', label: '默认', params: {} }], parameterSchema: {} }
   const profiles = Array.isArray(config.profiles) ? config.profiles : []
   const schema = config.parameterSchema && typeof config.parameterSchema === 'object' && !Array.isArray(config.parameterSchema) ? config.parameterSchema : {}
@@ -946,10 +959,11 @@ export async function claimJudgeProgramVerificationJob(judgeId: string, session?
       home,
       taskType: 'judge_program_verification' as const,
       jobId: String(job.id), problemId: String(job.problemId), programId: String(job.programId), versionId: String(job.versionId), fixtureSetId: String(job.fixtureSetId), fencingToken,
-      mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as 'cpp17' | 'python3', protocol: job.Version.protocol,
+      mode: job.mode as 'compile' | 'preflight', kind: job.Program.kind as JudgeProgramKind, language: job.Version.language as LocalJudgeLanguage, protocol: job.Version.protocol,
       source: job.Version.source, fixtures: fixtureSnapshot.fixtures,
       knownSubtaskIds: (problemConfig?.subtasks || []).map((item: any, index: number) => Number(item.id || index + 1)), problemConfig,
-      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as 'cpp14' | 'cpp17', source: standard.source } : undefined },
+      standardFileIo: job.Program.kind === 'standard' ? standardProgramFileIo(job.Version.protocolConfig) : undefined,
+      integration: { validator: validator ? { language: validator.language, source: validator.source } : undefined, standard: standard ? { language: standard.language as LocalJudgeLanguage, source: standard.source, fileIo: standardProgramFileIo(standard.protocolConfig) } : undefined },
     }
     }
     return null
@@ -1001,7 +1015,9 @@ export async function recoverJudgeProgramVerificationJobs(judgeId: string, sessi
 }
 
 export async function updateJudgeProgram(input: { user: JwtPayload; problemId: string; programId: string; currentVersionId?: string; name?: string; status?: string; expectedRevision?: number }) {
-  const context = await requireProgramCapability(input.user, input.problemId, 'program.activate')
+  // The problem editor is the sole authority for enabling a judge program.
+  // Activation does not require a separate review or approval workflow.
+  const context = { problem: await requireProgramProblem(input.user, input.problemId) }
   const numericProblemId = Number(input.problemId)
   const numericProgramId = Number(input.programId)
   const numericVersionId = input.currentVersionId ? Number(input.currentVersionId) : null
@@ -1011,11 +1027,6 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
   if (input.currentVersionId && !selected) throw new JudgeProgramError(400, 'PROGRAM_VERSION_INVALID', '程序版本不属于当前程序')
   if (selected && selected.lifecycleStatus !== 'verified' && !(selected.lifecycleStatus === 'active' && program.currentVersionId === String(selected.id))) throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '只有已完成协议预检的版本可以激活')
   const activationPolicy = programActivationPolicy(input.user, program.kind, context.problem)
-  if (selected && activationPolicy !== 'admin_direct_validator') {
-    const review = await prisma.problemJudgeProgramReview.findUnique({ where: { versionId: selected.id }, select: { status: true } })
-    if (review?.status === 'rejected') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REJECTED', '被拒绝的程序版本不能直接激活，请创建新版本后重新提交审核')
-    if (activationPolicy === 'review_required' && review?.status !== 'approved') throw new JudgeProgramError(409, 'PROGRAM_REVIEW_REQUIRED', '程序版本必须先通过审核才能激活')
-  }
   const updated = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-standard-governance:${numericProblemId}`}, 0)) IS NULL AS locked`
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`judge-program:${program.id}`}, 0)) IS NULL AS locked`
@@ -1030,12 +1041,10 @@ export async function updateJudgeProgram(input: { user: JwtPayload; problemId: s
       if (!config || config.revision !== input.expectedRevision) throw new JudgeProgramError(409, 'JUDGE_ASSET_REVISION_CONFLICT', '评测程序配置已被修改，请刷新后重试')
     }
     if (selected) {
-      const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true, Reviews: true } })
+      const fresh = await tx.problemJudgeProgramVersion.findFirst({ where: { id: selected.id, programId: program.id }, include: { Program: true } })
       if (!fresh || fresh.Program.status !== 'active' || fresh.compileStatus !== 'passed'
-        || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256
-        || (activationPolicy === 'personal_verified' && (!fresh.verifiedAt || fresh.Reviews.some(review => review.status === 'rejected')))
-        || (activationPolicy === 'review_required' && !fresh.Reviews.some(review => review.status === 'approved'))) {
-        throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本或审核状态已变化，请刷新后重试')
+        || !['verified', 'active'].includes(fresh.lifecycleStatus) || fresh.sourceSha256 !== selected.sourceSha256) {
+        throw new JudgeProgramError(409, 'PROGRAM_VERSION_STATE_CONFLICT', '程序版本状态已变化，请刷新后重试')
       }
       const verification = (fresh.preflightReport as { verificationEvidence?: VerificationEvidenceSnapshot } | null)?.verificationEvidence
       let interactiveStandard = false

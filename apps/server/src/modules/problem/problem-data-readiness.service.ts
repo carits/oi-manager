@@ -1,5 +1,6 @@
 import type { JwtPayload } from '@oi-manager/shared'
 import type { ProblemTestSetSlotKind, Prisma } from '@prisma/client'
+import { resolveJudgeLanguages, type JudgeLanguageResolution } from '../judge/application/judge-language.service'
 import { prisma } from '../../prisma'
 import { findAccessibleProblem } from './problem.access'
 import { canModifyProblem } from './problem.authorization'
@@ -18,6 +19,7 @@ export type ProblemDataStatus = {
   local: {
     state: ProblemDataState
     canSubmit: boolean
+    submissionLanguages?: JudgeLanguageResolution
     reasonCodes: string[]
     message: string
     primaryAction: { type: 'import' | 'configure' | 'review' | 'retry' | 'contact_admin'; label: string } | null
@@ -153,8 +155,8 @@ export async function getProblemDataStatus(user: JwtPayload, problemId: number, 
   await assertProblemDataContext(user, problemId, context)
   const canManage = canModifyProblem(user, problem)
   const [stable, evolving, home] = await Promise.all([
-    prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { fencingToken: true, updatedAt: true, graphHash: true, judgeConfigHash: true } }),
-    prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { fencingToken: true, updatedAt: true, graphHash: true, judgeConfigHash: true } }),
+    prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { fencingToken: true, updatedAt: true, graphHash: true, judgeConfigHash: true, judgeConfig: true } }),
+    prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'EVOLVING' } }, select: { fencingToken: true, updatedAt: true, graphHash: true, judgeConfigHash: true, judgeConfig: true } }),
     prisma.problemJudgeHome.findUnique({
       where: { problemId },
       select: {
@@ -249,11 +251,21 @@ export async function getProblemDataStatus(user: JwtPayload, problemId: number, 
     contestSnapshot?.testSetReaderId ?? 0,
     contestSnapshot?.testSetFencingToken ?? 0,
   ].join(':')
+  const assignmentSnapshot = context.includeLanguages && context.usage === 'assignment'
+    ? await prisma.assignmentProblem.findFirst({
+        where: { assignmentId: context.activityId, problemId, removedAt: null },
+        select: { judgeConfigSnapshot: true },
+      })
+    : null
+  const submissionLanguages = context.includeLanguages
+    ? await resolveJudgeLanguages(problemId, problem.allowedLanguages, slotKind, assignmentSnapshot?.judgeConfigSnapshot ?? slot?.judgeConfig)
+    : undefined
   return {
     problemId, usage: context.usage, activityId: context.activityId ?? null,
     local: {
       state,
       canSubmit: state === 'ready',
+      ...(submissionLanguages ? { submissionLanguages } : {}),
       reasonCodes: canManage ? reasonCodes : publicReason.reasonCodes,
       message: canManage ? message : publicReason.message,
       // Management actions are only meaningful to operators who can repair the

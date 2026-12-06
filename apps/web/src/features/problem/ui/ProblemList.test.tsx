@@ -11,7 +11,6 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/features/auth', () => ({ useAuth: () => ({ sessionKey: '题库列表测试' }) }))
 vi.mock('./ProblemTagFilters', () => ({ ProblemTagFilters: () => null, tagFilterKeys: [] }))
-vi.mock('./MyProblemCollaborations', () => ({ MyProblemCollaborations: () => null }))
 vi.mock('./ProblemTransferCenter', () => ({ ProblemTransferCenter: () => null }))
 vi.mock('@/hooks/useResource', () => ({
   useResource: (url: string | null) => {

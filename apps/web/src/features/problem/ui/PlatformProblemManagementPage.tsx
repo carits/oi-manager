@@ -20,7 +20,6 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Pagination } from '@/components/ui/Pagination'
 import type { OjFetchJob, ProblemAdminListItem } from '@oi-manager/contracts'
 import {
-  archivePlatformManagedProblem,
   createOjFetchBatch,
   deleteOjFetchJob,
   getOjPlatformConfig,
@@ -260,25 +259,6 @@ function PlatformProblemCatalog() {
     })
   }
 
-  // 删除题目
-  const handleDeleteProblem = async (problemId: string) => {
-    setConfirmState({
-      id: problemId,
-      message: '确定归档此题目？归档后不再供业务选题使用，历史提交与评测事实保留。',
-      action: async () => {
-        try {
-          const result = await archivePlatformManagedProblem(problemId)
-          if (!result.ok) throw result.error
-          if (activeTab === 'public') fetchPublicProblems()
-
-        } catch (error) {
-          console.error('Failed to delete problem:', error)
-          toast.error('归档失败')
-        }
-      }
-    })
-  }
-
   // 重新拉取题目
   const handleRefetchProblem = async (problem: Problem) => {
     if (!problem.ojBindings) return
@@ -396,7 +376,7 @@ function PlatformProblemCatalog() {
                       <Button variant="ghost" type="button" onClick={() => router.push(`/platform-admin/problems/${problem.id}`)} className={unifiedStyles.u8}>{problem.title}</Button>
                     </TableCell>
                     {showPlatform && <TableCell className={unifiedStyles.u9}>{source}</TableCell>}
-                    <TableCell>{problem.status === 'published' ? '已发布' : problem.status === 'draft' ? '草稿' : problem.status === 'archived' ? '已归档' : '状态待确认'}</TableCell>
+                    <TableCell>{problem.status === 'published' ? '已发布' : problem.status === 'draft' ? '草稿' : problem.status === 'archived' ? '已停用' : '状态待确认'}</TableCell>
                     <TableCell><Button variant="ghost" onClick={() => router.push(problemManagementHref('/platform-admin', String(problem.id), { section: 'publish', focus: 'checks' }))}>{problem.judgeReadiness === 'ready' ? '已就绪' : problem.judgeReadiness === 'pending' ? '等待数据更新' : problem.judgeReadiness === 'not_ready' ? '条件未齐全' : problem.judgeConfigurationPresent ? '检查就绪情况' : '尚未配置'}</Button></TableCell>
                     <TableCell className={unifiedStyles.u7}>
                       <div className={unifiedStyles.u10}>
@@ -405,7 +385,6 @@ function PlatformProblemCatalog() {
                         {showRefetch && problem.ojBindings && (
                           <Button variant="primary" size="sm" onClick={() => handleRefetchProblem(problem)}>重新拉取</Button>
                         )}
-                        <Button variant="danger" size="sm" onClick={() => handleDeleteProblem(String(problem.id))}>归档</Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -598,7 +577,7 @@ function PlatformProblemCatalog() {
                   className={unifiedStyles.u37} />
               </div>
               <label>本地评测<Select aria-label="筛选本地评测就绪情况" value={readinessFilter} onChange={event => updateQuery({ publicReadiness: event.target.value || null, publicPage: null })}><option value="">全部就绪情况</option><option value="ready">已就绪</option><option value="not_ready">条件未齐全</option><option value="pending">等待数据更新</option></Select></label>
-              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已归档</option></Select></label>
+              <label>发布状态<Select aria-label="筛选发布状态" value={statusFilter} onChange={event => updateQuery({ publicStatus: event.target.value || null, publicPage: null })}><option value="">全部状态</option><option value="draft">草稿</option><option value="published">已发布</option><option value="archived">已停用</option></Select></label>
               <Button variant="ghost" onClick={() => updateQuery({ publicPlatform: null, publicQ: null, publicStatus: null, publicReadiness: null, publicPage: null })}
                 className={unifiedStyles.u28}>
                 重置

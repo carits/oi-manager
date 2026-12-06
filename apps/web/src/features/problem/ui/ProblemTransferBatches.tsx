@@ -212,7 +212,7 @@ function BatchDetails({ id, onClose }: { id: string; onClose: () => void }) {
         onRetry={resource.retry}
         emptyText="暂无批量项目"
         columns={[
-          { key: 'title', label: '题目', render: (i) => i.title ?? '原题已归档或不可见' },
+          { key: 'title', label: '题目', render: (i) => i.title ?? '原题已停用或不可见' },
           { key: 'status', label: '进度', render: (i) => batchStates[i.status] },
           { key: 'issue', label: '处理结果', render: (i) => i.issue ?? '—' },
         ]}
@@ -418,7 +418,7 @@ function BatchSetup({ onClose, onCreated }: { onClose: () => void; onCreated: (i
               </Select>
             </label>
             {all ? (
-              <p>预检时会固定当前可见的全部非归档题目。</p>
+          <p>预检时会固定当前可见且未停用的全部题目。</p>
             ) : (
               <>
                 <ToolbarGroup>

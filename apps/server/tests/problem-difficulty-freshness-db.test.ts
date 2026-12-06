@@ -93,7 +93,7 @@ describe('独立 PostgreSQL 难度依据失效与外部刷新闭环', () => {
     expect(imported.problemId).not.toBe(problem.id)
     expect(await prisma.problem.findUniqueOrThrow({ where: { id: problem.id } })).toEqual(refreshed)
     const separate = await prisma.problem.findUniqueOrThrow({ where: { id: imported.problemId } })
-    expect(separate).toMatchObject({ platform: 'kattis', problemId: 'sum', difficultyStatus: 'PENDING', difficultyLegacy: '4.2' })
+    expect(separate).toMatchObject({ platform: 'kattis', problemId: 'sum', difficultyStatus: 'PENDING', difficulty: null, difficultyLegacy: null })
     expect(separate.difficultyExternalRatings).toMatchObject({ kattis: { value: '4.2' } })
     expect(separate.difficultyExternalRatings).not.toHaveProperty('luogu')
   })

@@ -14,12 +14,13 @@ import styles from './ProblemJudgeAssetsPanel.module.css'
 
 const labels: Record<string, string> = {
   CONFIG_REQUIRED: '评测配置尚未应用', CONFIG_VALID: '评测配置', SCORING_VALID: '评分与分组安排',
+  FORMAL_DATA_VALIDATOR: '正式数据通过输入校验',
   TESTDATA_COMPLETE: '当前正式测试文件', TESTDATA_INVENTORY_COVERAGE: '固定评测机库存覆盖当前正式文件', CHECKER_READY: '答案检查程序', INTERACTOR_READY: '交互程序',
   MANAGER_READY: '通信管理程序', TESTDATA_HOME_READY: '固定评测机上的正式数据',
   JUDGE_HOME_CONNECTED: '固定评测机在线且可接收任务', DATA_UNCHANGED: '检查期间数据未变化',
 }
 
-export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problemId: string; active: boolean }) {
+export function ProblemLocalJudgeReadinessPanel({ problemId, active, platformProblem }: { problemId: string; active: boolean; platformProblem?: boolean }) {
   const toast = useToast()
   const [probe, setProbe] = useState({ validInput: '', invalidInput: '', wrongSource: '', wrongLanguage: 'cpp17' as 'cpp14' | 'cpp17' | 'python3' })
   const pathname = usePathname()
@@ -29,7 +30,7 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problem
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
   const [qualification, setQualification] = useState<Awaited<ReturnType<typeof getPlatformProblemQualification>> | null>(null)
-  const platformWorkspace = workspace === '/platform-admin' || workspace === '/admin'
+  const platformWorkspace = platformProblem ?? (workspace === '/platform-admin' || workspace === '/admin')
   const [qualificationBusy, setQualificationBusy] = useState(false)
   useEffect(() => {
     if (!active) return
@@ -51,14 +52,20 @@ export function ProblemLocalJudgeReadinessPanel({ problemId, active }: { problem
     finally { setQualificationBusy(false) }
   }
   return <section className={styles.card} aria-label="本地评测就绪检查">
-    <div className={styles.actions}><h3>本地评测就绪</h3><Button variant="ghost" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setReload(value => value + 1)}>重新检查</Button></div>
+    <div className={styles.readinessHeader}><div><h3>本地评测就绪</h3><p className={styles.muted}>所有条件通过后，题目才能交给本地 Judge 执行。</p></div><Button variant="ghost" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setReload(value => value + 1)}>重新检查</Button></div>
     {loading && !state && <p>正在核对当前配置与文件…</p>}
     {loading && state && <p role="status">正在重新核对；下面保留上次检查结果，当前结论待确认。</p>}
     {failed && <p role="alert">检查读取失败，当前是否可评测尚未确认；下面保留上次检查结果。</p>}
     {!loading && !failed && !state && <p>尚未读取评测状态，请点击重新检查。</p>}
     {state && <>
-      <p>{state.pending ? '数据正在等待安全更新，尚未生效' : state.ready ? '当前配置和文件已具备本地评测条件' : '本地评测条件尚未齐全；所有检查通过后才会进入 STABLE 可评测状态'}</p>
-      <dl>{state.checks.map((check, index) => <div key={index}><dt>{labels[check.code] || '评测条件'}</dt><dd>{check.passed ? '通过' : '待处理'}{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd></div>)}</dl>
+      <div className={styles.readinessSummary} data-state={state.pending ? 'pending' : state.ready ? 'ready' : 'blocked'}>
+        <strong>{state.pending ? '等待数据更新' : state.ready ? '已就绪' : '尚未就绪'}</strong>
+        <span>{state.pending ? '数据正在安全切换，完成后请重新检查。' : state.ready ? '当前配置和正式数据可以用于本地评测。' : '还有检查项需要处理。'}</span>
+      </div>
+      <dl className={styles.readinessChecks}>{state.checks.map((check, index) => <div key={index}>
+        <dt><span className={`${styles.readinessDot} ${check.passed ? styles.readinessDotPassed : styles.readinessDotPending}`} aria-hidden="true" />{labels[check.code] || '评测条件'}</dt>
+        <dd><span className={check.passed ? styles.readinessPassed : styles.readinessPending}>{check.passed ? '通过' : '待处理'}</span>{!check.passed && <Link href={problemManagementHref(workspace, problemId, { section: check.section, focus: check.focus })}>前往处理</Link>}</dd>
+      </div>)}</dl>
       {platformWorkspace && <details><summary>Hack 验证用例</summary>
         <p>反例应使已知错误程序在加入该输入后失败；非法输入应由 Validator 拒绝。验证不会采用这些数据。</p>
         <label>合法反例输入<Textarea value={probe.validInput} onChange={event => setProbe({ ...probe, validInput: event.target.value })} rows={4} /></label>

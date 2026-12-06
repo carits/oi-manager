@@ -1591,15 +1591,17 @@ export async function submitTrainingSolution(userId: number, sessionId: number, 
   // Training falls back to STABLE only when no EVOLVING slot exists.  Match
   // the language gate to the same choice instead of always requiring an
   // EVOLVING-capable Judge.
-  const evolvingSlot = await prisma.problemTestSetSlot.findUnique({
-    where: { problemId_slot: { problemId: sessionProblem.Problem.id, slot: 'EVOLVING' } },
-    select: { problemId: true },
+  const evaluationSlots = await prisma.problemTestSetSlot.findMany({
+    where: { problemId: sessionProblem.Problem.id },
+    select: { slot: true, judgeConfig: true },
   })
+  const evaluationSlot = evaluationSlots.find(item => item.slot === 'EVOLVING') || evaluationSlots.find(item => item.slot === 'STABLE')
   const languageGate = await assertJudgeLanguage(
     sessionProblem.Problem.id,
     sessionProblem.Problem.allowedLanguages,
     language,
-    evolvingSlot ? 'EVOLVING' : 'STABLE',
+    evaluationSlot?.slot ?? 'STABLE',
+    evaluationSlot?.judgeConfig,
   )
   if (!languageGate.ok) throw new TrainingEngineError(422, languageGate.code, languageGate.message)
   const submission = await createQueuedSubmissionWithRun({

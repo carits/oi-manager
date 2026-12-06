@@ -49,6 +49,7 @@ import { claimJudgeProgramVerificationJob, finalizeJudgeProgramVerificationJob, 
 import { judgeLaneForDispatch } from '../modules/judge/domain/judge-lane-policy'
 import { claimCandidateEvaluationRun, finalizeCandidateEvaluationRun, recoverCandidateEvaluationRuns } from '../modules/problem/problem.candidate-evaluation.service'
 import { claimQualityVerificationJob, finalizeQualityVerificationJob, recoverQualityVerificationJobs } from '../modules/problem/problem.quality.service'
+import { standardProgramFileIo } from '../modules/judge/domain/submission-io'
 import { acquireProblemMutationLock, acquireTestSetReaderTx, releaseTestSetReaderTx, assertTestSetSlotIntegrity, testSetSlotAbsolutePath } from '../modules/problem/problem.testset-slot.service'
 import { canExecuteHackJob } from '../modules/problem/problem-contributor-background'
 import { reconcileHomeInventory, markHomesStaleForJudgeConnection } from '../modules/testdata/application/testdata-inventory.service'
@@ -166,6 +167,9 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
         tx.problem.findUnique({ where: { id: attempt.problemId }, select: { id: true, libraryScope: true, personalOwnerUserId: true, transferWriteFence: true, targetPendingTransferId: true, migratedToProblemId: true, organizationId: true, ownerId: true, status: true, visibility: true, testGraphRevision: true } }),
         tx.problemHackConfig.findUnique({ where: { problemId: attempt.problemId } }),
       ])
+      const standardVersion = hackConfig?.standardProgramVersionId
+        ? await tx.problemJudgeProgramVersion.findUnique({ where: { id: Number(hackConfig.standardProgramVersionId) }, select: { protocolConfig: true } })
+        : null
       // 恢复排队任务也必须重查当前权限，不能把旧请求当作长期执行凭据。
       if (!problem || !await canExecuteHackJob(tx, attempt.userId, problem)) {
         const changed = await transitionHackAttempt(tx, {
@@ -254,7 +258,8 @@ export async function claimNextQueuedHack(judgeId: string, session?: JudgeExecut
         inputFilename: attempt.inputFilename,
         outputFilename: attempt.outputFilename,
         standardSource: hackConfig.standardSource,
-        standardLanguage: hackConfig.standardLanguage as 'cpp17',
+        standardLanguage: hackConfig.standardLanguage as HackJudgeRequest['standardLanguage'],
+        standardFileIo: standardProgramFileIo(standardVersion?.protocolConfig),
         validatorSource: hackConfig.validatorSource,
         validatorLanguage: hackConfig.validatorLanguage as 'cpp17' | 'python3',
         classifierSource: hackConfig.classifierSource || undefined,

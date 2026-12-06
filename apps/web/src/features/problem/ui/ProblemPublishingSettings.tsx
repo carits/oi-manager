@@ -51,7 +51,7 @@ export function ProblemPublishingSettings({
         >
           <option value="draft">草稿</option>
           <option value="published">已发布</option>
-          {status === 'archived' && <option value="archived">已归档</option>}
+          {status === 'archived' && <option value="archived">已停用</option>}
         </Select>
       </div>}
       <div className={unifiedStyles.u30}>

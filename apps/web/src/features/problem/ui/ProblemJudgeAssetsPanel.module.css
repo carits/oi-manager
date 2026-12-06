@@ -1,4 +1,5 @@
 .panel { display: grid; gap: var(--space-4); min-width: 0; }
+.panel[hidden] { display: none; }
 .generationInput { min-width: 0; margin: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: 4px; }
 .generationInput label { display: grid; gap: var(--space-1); min-width: 0; }
 .generationInput legend { font-weight: 600; }
@@ -25,8 +26,50 @@
 .job { width: 100%; cursor: pointer; }
 .program span, .job span, .muted { color: var(--text-secondary); }
 .formRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
-.aiResult { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.generationInput .formRow { grid-template-columns: minmax(16rem, 1fr) max-content auto; align-items: end; }
+.generationInput .formRow > button { justify-self: start; }
+.generationOptionalButton { justify-self: start; margin-top: var(--space-2); }
+.generationInput > label { max-width: 42rem; }
+.generationOptions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); max-width: 58rem; }
+.generationOptions label { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.generationOptions :is(select, input) { min-width: 0; max-width: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.readinessHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.readinessHeader h3 { margin: 0; }
+.readinessHeader p { margin: var(--space-1) 0 0; }
+.readinessSummary { display: grid; gap: 0.2rem; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.readinessSummary strong { font-size: var(--font-size-lg); }
+.readinessSummary span { color: var(--text-secondary); }
+.readinessSummary[data-state='ready'] { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); background: color-mix(in srgb, var(--success) 8%, var(--bg-card)); }
+.readinessSummary[data-state='ready'] strong, .readinessPassed { color: var(--success); }
+.readinessSummary[data-state='pending'] { border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); background: color-mix(in srgb, var(--warning) 9%, var(--bg-card)); }
+.readinessSummary[data-state='pending'] strong, .readinessPending { color: var(--warning-text); }
+.readinessSummary[data-state='blocked'] { border-color: color-mix(in srgb, var(--error) 30%, var(--border)); background: color-mix(in srgb, var(--error) 6%, var(--bg-card)); }
+.readinessSummary[data-state='blocked'] strong { color: var(--error); }
+.readinessChecks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.readinessChecks > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); }
+.readinessChecks dt, .readinessChecks dd { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; }
+.readinessChecks dt { color: var(--text-primary); }
+.readinessChecks dd { flex: 0 0 auto; font-size: var(--text-sm); }
+.readinessDot { width: 0.5rem; height: 0.5rem; flex: 0 0 auto; border-radius: 50%; }
+.readinessDotPassed { background: var(--success); }
+.readinessDotPending { background: var(--warning); }
+.readinessChecks a { color: var(--primary); white-space: nowrap; }
 .preview { display: grid; gap: var(--space-2); }
-.preview pre, .aiResult pre { max-height: 240px; overflow: auto; padding: var(--space-3); background: var(--bg-secondary); border-radius: var(--radius-sm); white-space: pre-wrap; }
-@media (max-width: 720px) { .columns, .kindGrid { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } .sectionHeader { flex-direction: column; } }
+.preview pre { max-height: 240px; overflow: auto; padding: var(--space-3); background: var(--bg-secondary); border-radius: var(--radius-sm); white-space: pre-wrap; }
+@media (max-width: 720px) { .columns, .kindGrid, .readinessChecks { grid-template-columns: 1fr; } .program, .job, .version { flex-direction: column; align-items: stretch; } .sectionHeader, .readinessHeader { flex-direction: column; } .generationInput .formRow { grid-template-columns: 1fr; } .generationInput .formRow > button { justify-self: start; } }
+
+.programOptions { padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.programOptions summary { width: fit-content; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
+.programOptions[open] > summary { margin-bottom: var(--space-3); }
+.programOptions > .actions { margin-top: var(--space-3); }
+
+.programHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+
+.programGroup { display: grid; min-width: 0; gap: var(--space-2); padding-block: var(--space-2); border-top: 1px solid var(--border); }
+.programHeader > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-width: 0; }
+.programHeader h4 { margin: 0; font-size: var(--font-size-base); }
+
+.programGroup, .generationInput { min-width: 0; }
+
+.pipeline { margin: 0 0 0.25rem; color: var(--color-text-secondary); font-size: 0.875rem; }

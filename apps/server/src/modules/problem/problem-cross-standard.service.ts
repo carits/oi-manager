@@ -16,7 +16,11 @@ export async function captureCrossStandards(problemId: number, db: Prisma.Transa
       || crypto.createHash('sha256').update(version.source).digest('hex') !== version.sourceSha256) {
       throw new Error('交叉 Standard 版本不可执行，请重新配置')
     }
-    return { versionId: String(version.id), sourceSha256: version.sourceSha256, language: version.language, source: version.source,
+    const protocolConfig = version.protocolConfig && typeof version.protocolConfig === 'object' && !Array.isArray(version.protocolConfig) ? version.protocolConfig as any : null
+    const fileIo = protocolConfig?.io && typeof protocolConfig.io === 'object' && !Array.isArray(protocolConfig.io)
+      ? { inputFile: typeof protocolConfig.io.inputFile === 'string' ? protocolConfig.io.inputFile : null, outputFile: typeof protocolConfig.io.outputFile === 'string' ? protocolConfig.io.outputFile : null }
+      : undefined
+    return { versionId: String(version.id), sourceSha256: version.sourceSha256, language: version.language, source: version.source, fileIo,
       maxInputBytes: 65_536, timeLimitMs: 2_000 }
   })
 }

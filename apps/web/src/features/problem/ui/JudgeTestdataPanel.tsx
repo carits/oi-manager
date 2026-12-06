@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react'
-import { Download, Trash2 } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
@@ -10,7 +10,7 @@ import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvide
 import { useToast } from '@/components/ui/Toast'
 import { createClientUUID } from '@/lib/uuid'
 import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from '@/components/ui/TablePrimitives'
-import { formatJudgeAssetSize, type TestCasePair, type TestdataFile } from '../model/judgeSettingsTypes'
+import type { TestCasePair, TestdataFile } from '../model/judgeSettingsTypes'
 import { applyProblemTestdataSelection } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest, listProblemTestSetSlots } from '../api/problemJudgeSettingsApi'
 import styles from './JudgeSettingsTab.unified.module.css'
@@ -18,12 +18,10 @@ import styles from './JudgeSettingsTab.unified.module.css'
 type Props = {
   problemId: string
   stagedFiles: File[]
-  stagedPairs: TestCasePair[]
   testdataFiles: TestdataFile[]
   testdataPairs: TestCasePair[]
   uploading: boolean
   uploadBlocked?: boolean
-  deletingFile: string | null
   downloadingFile: string | null
   downloadingAll: boolean
   fileInputRef: RefObject<HTMLInputElement>
@@ -32,13 +30,12 @@ type Props = {
   onSampleUpload: (event: ChangeEvent<HTMLInputElement>) => void
   onDownloadAll: () => void
   onDownload: (file: TestdataFile) => void
-  onDelete: (id: string, filename: string) => void
   onRefresh?: () => Promise<void>
   configurationRevision?: number
   filesLoaded?: boolean
 }
 
-export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, testdataPairs, uploading, uploadBlocked = false, deletingFile, downloadingFile, downloadingAll, fileInputRef, sampleFileInputRef, onUpload, onSampleUpload, onDownloadAll, onDownload, onDelete, onRefresh, configurationRevision = 0, filesLoaded = true }: Props) {
+export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, testdataPairs, uploading, uploadBlocked = false, downloadingFile, downloadingAll, fileInputRef, sampleFileInputRef, onUpload, onSampleUpload, onDownloadAll, onDownload, onRefresh, configurationRevision = 0, filesLoaded = true }: Props) {
   const toast = useToast()
   const [selected, setSelected] = useState<string[]>([])
   const selectedRef = useRef(selected)
@@ -145,13 +142,13 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     catch { setLoadError(true); toast.error('读取失败，当前选择仍保留') }
   }
 
-  return <section aria-label="测试点与文件">
+  return <section aria-label="测试点与样例">
     {/* The ordinary flow always targets the current formal dataset.  The
         training enhancement slot remains available to the training-specific
         maintenance UI, but is intentionally not exposed as a storage choice
         here. */}
     <div className={styles.u51}>
-      <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对 · 文件 {problemId ? testdataFiles.length : stagedFiles.length} 个</div>
+      <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对</div>
       <div className={styles.u53}>
         {problemId && testdataFiles.length > 0 && <Button variant="outline" icon={<Download size={16} />} onClick={onDownloadAll} disabled={downloadingAll}>下载数据包</Button>}
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
@@ -169,7 +166,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         {samplePairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>样例</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>评测规则</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
           {samplePairs.map((pair, index) => {
             const input = byName.get(pair.input); const output = byName.get(pair.output)
-            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
+            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
           })}
         </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
@@ -186,12 +183,11 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
         const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
         const key = pairKey(pair)
-        return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
+        return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
       })}
     </TableBody></TableRoot></details>
     {!evaluationPairs.length && <p className={styles.u45}>暂无完整评测数据</p>}
     </div>
-    <details><summary>原始文件（{problemId ? testdataFiles.length : stagedFiles.length}）</summary><div className={styles.u58}><TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>文件名</TableHeaderCell><TableHeaderCell>大小</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>{problemId ? testdataFiles.map(file => <TableRow key={file.id}><TableCell>{file.filename}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`下载 ${file.filename}`} disabled={downloadingFile === file.id} onClick={() => onDownload(file)}><Download size={16} /></Button><Button variant="text" iconOnly aria-label={`删除 ${file.filename}`} title={file.usedIn?.length || file.isProtected ? '当前使用或受保护的文件不能删除' : '删除文件'} disabled={deletingFile === file.id || Boolean(file.usedIn?.length || file.isProtected)} onClick={() => onDelete(file.id, file.filename)}><Trash2 size={16} /></Button></TableCell></TableRow>) : stagedFiles.map(file => <TableRow key={file.name}><TableCell>{file.name}</TableCell><TableCell>{formatJudgeAssetSize(file.size)}</TableCell><TableCell><Button variant="text" iconOnly aria-label={`删除 ${file.name}`} onClick={() => onDelete('', file.name)}><Trash2 size={16} /></Button></TableCell></TableRow>)}</TableBody></TableRoot></div></details>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
     <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 个测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
   </section>

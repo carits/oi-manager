@@ -1,5 +1,7 @@
 'use client'
 
+import { problemSubmissionLanguageUrl, useSubmissionLanguageChoices } from '@/features/problem/api/useSubmissionLanguageChoices'
+
 import { WorkspaceRequestOrder } from '../model/workspace-request-order'
 
 import type { TrainingWorkspace } from '@oi-manager/contracts'
@@ -356,6 +358,10 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
   const displayedProblems = useMemo(() => stageProblems(displayedStage, displayedGroup?.id), [displayedGroup?.id, displayedStage])
   const selected = useMemo(() => displayedProblems.find(problem => problem.id === selectedId), [displayedProblems, selectedId])
   const selectedProblemId = selected?.id || ''
+  const languageChoices = useSubmissionLanguageChoices(
+    submitOpen && selected ? problemSubmissionLanguageUrl(String(selected.Problem.id), 'training', sessionId) : null,
+    language, setLanguage,
+  )
   const submissionScopeKey = `${viewStageId}:${viewGroupId}`
   const activeSubmissionFilter: typeof submissionFilter = submissionFilter.scopeKey === submissionScopeKey ? submissionFilter : { key: 0 }
   const activeRankingSubmission = rankingSubmissionContext?.scopeKey === submissionScopeKey ? rankingSubmissionContext : null
@@ -1125,7 +1131,8 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       submissionHint="提交后会自动打开评测详情；训练草稿会保留在本机和训练草稿中。"
       submitLabel="提交评测"
       language={language}
-      languageOptions={[{ value: 'cpp17', label: 'C++ 17' }, { value: 'python3', label: 'Python 3' }]}
+      languageOptions={languageChoices.languageOptions}
+      languageMessage={languageChoices.languageMessage}
       onLanguageChange={(value: string) => changeLanguage(value)}
       code={code}
       onCodeChange={changeCode}
@@ -1140,7 +1147,7 @@ export function TrainingSessionWorkspace({ sessionId }: { sessionId: string }) {
       saveDraftDisabled={!canEditDraft}
       onSaveDraft={() => void saveDraft()}
       submitLoading={busy === 'submit'}
-      submitDisabled={!canSubmit}
+      submitDisabled={!canSubmit || languageChoices.blocked}
       onSubmit={() => void submit()}
     />}
 

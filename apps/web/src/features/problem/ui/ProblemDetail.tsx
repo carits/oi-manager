@@ -1,5 +1,6 @@
 'use client'
 import { formatProblemDifficulty } from '@oi-manager/contracts'
+import { LOCAL_JUDGE_LANGUAGES } from '@oi-manager/shared'
 
 import { publicErrorMessage } from '@/lib/humanErrors'
 
@@ -16,16 +17,11 @@ import { Pagination } from '@/components/ui/Pagination'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/features/auth'
 import { currentWorkspacePrefix } from '@/lib/workspacePath'
-import { libraryLabel, type LibraryScope } from '../model/problemLibraries'
-import { ProblemTransferGrants } from './ProblemTransferGrants'
-import { ProblemTransferDialog } from './ProblemTransferDialog'
 import { problemManagementHref, safeProblemReturnTo } from '../model/problemManagementRouting'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { DetailDialog } from '@/components/ui/Dialogs'
 import { ProblemPublishedTags } from './ProblemPublishedTags'
-import { archiveProblem } from '../api/problemEditorApi'
 import { downloadProblemAttachment, listProblemAttachments } from '../api/problemFilesApi'
 import {
   formatProblemStatement,
@@ -37,19 +33,15 @@ import {
 import { createClientUUID } from '@/lib/uuid'
 import { saveBlobDownload } from '@/lib/download'
 import { getOjProblemUrl, ojPlatformDisplayName, normalizeOjPlatformKey } from '@/lib/oj-platforms'
-import { LANGUAGE_OPTIONS, JUDGE_RESULT_OPTIONS, LANGUAGE_LABEL_MAP, getLanguageLabel } from '@/lib/judge-constants'
+import { problemSubmissionLanguageUrl, useSubmissionLanguageChoices } from '../api/useSubmissionLanguageChoices'
+import { JUDGE_RESULT_OPTIONS, getLanguageLabel } from '@/lib/judge-constants'
 import { TranslateModal } from './TranslateModal'
 import { SubmissionDetailModal, SubmissionCodeDialog, submitProblem } from '@/features/submission'
 import { UserProblemContentPanel } from './UserProblemContentPanel'
 import { StatementVersionWorkspace } from './StatementVersionWorkspace'
 import { officialStatementAiId } from './statement-ai-target'
 import { ProblemHackPanel } from './ProblemHackPanel'
-import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
-import { ProblemCollaborators } from './ProblemCollaborators'
 import { SolutionEditorialPanel } from '@/features/solution-review'
-import { ProblemRelatedBlogs } from '@/features/blog'
-import { Menu as ActionMenu } from '@/components/ui/OverlayPrimitives'
-import { ProblemAdmissionHistoryPanel } from './ProblemAdmissionHistoryPanel'
 
 interface Statement {
   id: string
@@ -75,9 +67,6 @@ interface Problem {
   memoryLimit: number | null
   status: string
   visibility: string
-  libraryScope: LibraryScope
-  migration?: {targetProblemId: number | null} | null
-  readiness: {stable:boolean;published:boolean}
   ownerId: number
   ownerType: string
   ownerName: string
@@ -87,11 +76,7 @@ interface Problem {
   permissions: {
     canEdit: boolean
     canPublish: boolean
-    canArchive: boolean
-    canCopyWithinPersonalLibrary?: boolean
-    canStartTransfer?: boolean
     canSubmit?: boolean
-    canCollaborate?: boolean
     canContributePrograms?: boolean
     canContributeData?: boolean
   }
@@ -162,7 +147,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   en: 'English'
 }
 
-const VALID_TABS = ['statement', 'solution', 'knowledge', 'attachments', 'records', 'hack', 'tags', 'collaboration'] as const
+const VALID_TABS = ['statement', 'solution', 'attachments', 'records', 'hack', 'tags'] as const
 type ProblemDetailTab = typeof VALID_TABS[number]
 
 interface ProblemDetailProps {
@@ -191,6 +176,10 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   )
   const [submitLanguage, setSubmitLanguage] = useState('cpp')
   const [submitOpen, setSubmitOpen] = useState(false)
+  const languageChoices = useSubmissionLanguageChoices(
+    submitOpen && problem ? problemSubmissionLanguageUrl(String(problem.id), 'practice') : null,
+    submitLanguage, setSubmitLanguage,
+  )
   const [statementManagerOpen, setStatementManagerOpen] = useState(false)
   const [submitCode, setSubmitCode] = useState('')
   const [submitLoading, setSubmitLoading] = useState(false)
@@ -223,10 +212,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
   const [showTranslateModal, setShowTranslateModal] = useState(false)
   const [aiLoading, setAiLoading] = useState<'translate' | 'format' | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [grantOpen,setGrantOpen]=useState(false)
-  const [transferOpen, setTransferOpen] = useState(false)
-  const [admissionOpen, setAdmissionOpen] = useState(false)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null)
 
   // 获取路径前缀
@@ -299,13 +284,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
       const result = await getProblemDetail(problemId)
       setProblem(result)
       if (result.permissions.canEdit) void fetchAiUsage()
-      // 设置默认提交语言为平台语言列表的第一项
-      const langs: PlatformLanguage[] = result.allowedLanguages
-        ? JSON.parse(result.allowedLanguages)
-        : []
-      if (!background && langs.length > 0) {
-        setSubmitLanguage(langs[0].id)
-      }
     } catch (error) {
       console.error('Failed to fetch problem:', error)
       if (background) toast.error(errorMessage(error, '题面更新失败，请稍后重试'))
@@ -421,25 +399,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     }
   }
 
-  const handleDelete = async () => {
-    if (!problem) return
-    setDeleteConfirmOpen(true)
-  }
-
-  const confirmDelete = async () => {
-    setDeleteConfirmOpen(false)
-    try {
-      const result = await archiveProblem(problemId)
-      if (result.ok) {
-        router.push(`${pathPrefix}/problems`)
-      } else {
-        toast.error(result.error.userMessage)
-      }
-    } catch (error) {
-      console.error('Failed to delete problem:', error)
-    }
-  }
-
   // 获取选中的题解
   const getSelectedSolution = (): Statement | null => {
     if (!problem) return null
@@ -539,17 +498,10 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
     { label: '难度', value: formatProblemDifficulty(problem.difficulty) },
     ...(problem.timeLimit ? [{ label: '时间限制', value: `${problem.timeLimit} ms` }] : []),
     ...(problem.memoryLimit ? [{ label: '空间限制', value: `${problem.memoryLimit} MB` }] : []),
-    { label: '题库', value: libraryLabel[problem.libraryScope] || '题库' },
-    { label: '可见范围', value: problem.libraryScope === 'personal' ? '本人及获授权协作者' : problem.libraryScope === 'organization' ? '按组织与活动权限' : problem.status === 'published' ? '公开' : '平台管理人员' },
-    { label: '正式评测数据', value: problem.readiness.stable ? '已就绪' : '未就绪' },
-    { label: problem.libraryScope === 'platform' ? '发布状态' : '状态', value: problem.migration ? '已迁移' : problem.status === 'active' ? '已启用' : problem.status === 'published' ? '已发布' : problem.status === 'archived' ? '已归档' : '草稿' },
   ]
-  if (problem.migration?.targetProblemId) metadata.push({
-    label: '迁移目标', value: '查看目标题', href: `${pathPrefix}/problems/${problem.migration.targetProblemId}`,
-  })
   const currentSolution = getSelectedSolution()
   const hackLanguages = (() => {
-    const localLanguages = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3']
+    const localLanguages: string[] = [...LOCAL_JUDGE_LANGUAGES]
     const locallySupported = new Set(localLanguages)
     if (!problem.allowedLanguages) return localLanguages
     try {
@@ -579,20 +531,9 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             headingLevel={1}
             source={{ label: '来源', value: `${sourcePlatform === 'carits' ? 'Carits' : ojPlatformDisplayName(problem.platform)} ${problem.problemId}`, href: sourceHref, external: sourcePlatform !== 'carits' }}
             metadata={metadata}
-            actions={(canModify() || problem.permissions.canStartTransfer) && <ActionMenu
-              label="题目管理操作"
-              trigger={<Button variant="outline">管理题目</Button>}
-              items={[
-                ...(problem.permissions.canStartTransfer ? [{ key: 'copy', label: '复制或迁移…', onSelect: () => setTransferOpen(true) }] : []),
-                ...(canModify() && problem.permissions.canStartTransfer ? [{key:'asset-grants',label:'资产导出授权',onSelect:()=>setGrantOpen(true)}] : []),
-                ...(canModify() ? [
-                  ...(problem.libraryScope === 'organization' ? [{ key: 'platform-admission', label: '收录申请记录', onSelect: () => setAdmissionOpen(true) }] : []),
-                  { key: 'edit', label: '编辑题目', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname })) },
-                  { key: 'tags', label: '标签与评价', onSelect: () => router.push(problemManagementHref(pathPrefix, problemId, { section: 'tags', returnTo: pathname })) },
-                  ...(problem.permissions.canArchive ? [{ key: 'archive', label: '归档题目', danger: true, onSelect: handleDelete }] : []),
-                ] : []),
-              ]}
-            />}
+            actions={canModify() && <div className={unifiedStyles.u11}>
+              <Button variant="primary" title="修改标题、来源、题面、题解、附件和评测设置" onClick={() => router.push(problemManagementHref(pathPrefix, problemId, { returnTo: pathname }))}>编辑题目</Button>
+            </div>}
           />
 
           {/* OJ 绑定 */}
@@ -621,13 +562,13 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
               onClick={() => handleTabChange('statement')}
               className={unifiedStyles.tabButton} aria-current={activeTab === 'statement' ? 'page' : undefined}
             >
-              题目
+              题面
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('solution')}
               className={unifiedStyles.tabButton} aria-current={activeTab === 'solution' ? 'page' : undefined}
             >
-              题解
+              官方题解
             </Button>
             <Button variant="ghost"
               onClick={() => handleTabChange('records')}
@@ -635,18 +576,18 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             >
               提交记录
             </Button>
-            {problem.permissions.canCollaborate && <Button variant="ghost" className={unifiedStyles.tabButton} aria-current={activeTab === 'collaboration' ? 'page' : undefined} onClick={() => handleTabChange('collaboration')}>题目协作</Button>}
-            <ActionMenu
-              label="题目更多内容"
-              trigger={<Button variant="ghost" className={unifiedStyles.tabButton} aria-current={['knowledge', 'attachments', 'hack', 'tags'].includes(activeTab) ? 'page' : undefined}>更多</Button>}
-              items={[
-                ...(canModify() ? [{ key: 'statement-versions', label: '管理题面', onSelect: () => { handleTabChange('statement'); setStatementManagerOpen(true) } }] : []),
-                { key: 'knowledge', label: '相关知识文章', onSelect: () => handleTabChange('knowledge') },
-                { key: 'tags', label: '题目标签', onSelect: () => handleTabChange('tags') },
-                { key: 'attachments', label: `附件${attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}`, onSelect: () => { handleTabChange('attachments'); setHasVisitedAttachments(true) } },
-                ...(problem.hack && (problem.permissions.canSubmit || canModify()) ? [{ key: 'hack', label: problem.hack.enabled ? `贡献数据与 Hack${problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}` : '贡献数据', onSelect: () => handleTabChange('hack') }] : []),
-              ]}
-            />
+            <Button variant="ghost"
+              onClick={() => { handleTabChange('attachments'); setHasVisitedAttachments(true) }}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'attachments' ? 'page' : undefined}
+            >
+              附件{attachments.length > 0 && !hasVisitedAttachments ? `（${attachments.length}）` : ''}
+            </Button>
+            {problem.hack && (problem.permissions.canSubmit || canModify()) && <Button variant="ghost"
+              onClick={() => handleTabChange('hack')}
+              className={unifiedStyles.tabButton} aria-current={activeTab === 'hack' ? 'page' : undefined}
+            >
+              贡献数据{problem.hack.acceptedCount > 0 ? `（${problem.hack.acceptedCount}）` : ''}
+            </Button>}
           </div>
 
           {/* 思路记录按钮 */}
@@ -654,7 +595,7 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             onClick={() => router.push(`${pathPrefix}/problems/${problemId}/note`)}
             className={unifiedStyles.u19}
           >
-            写思路
+            我的思路
           </Button>
         </div>
 
@@ -743,14 +684,13 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
                 )}
               </div>
               {(problem.permissions.canSubmit || canModify()) && <details className={unifiedStyles.u25}>
-                <summary>撰写我的题解</summary>
-                <p className={unifiedStyles.u26}>个人题解与官方题解放在同一个工作区，可单独保存并授权活动使用。</p>
+                <summary>编辑我的思路</summary>
+                <p className={unifiedStyles.u26}>个人思路独立保存，可以单独授权活动使用，不会修改官方题解。</p>
                 <UserProblemContentPanel problemId={problemId} />
               </details>}
             </>
           )}
 
-          {activeTab === 'knowledge' && <ProblemRelatedBlogs problemId={problemId} />}
           {activeTab === 'tags' && <ProblemPublishedTags key={problemId} problemId={problemId} />}
 
           {/* 附件 Tab */}
@@ -793,12 +733,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
             </div>
           )}
 
-          {activeTab === 'collaboration' && problem.permissions.canCollaborate && <section aria-label="题目协作工作区">
-            <h2>评测资产协作</h2><p>先提交标准答案程序和输入检查程序，验证后送审。题目维护者负责审核、启用和应用评测配置；准备完成后再贡献数据。协作不会发布题目或自动创建测试数据。</p>
-            {canModify() && <ProblemCollaborators problemId={String(problemId)} />}
-            {problem.permissions.canContributePrograms && <ProblemJudgeAssetsPanel problemId={String(problemId)} judgeMode={problem.hack?.mode || 'acm'} managementSection="judge" contributorMode={!canModify()} />}
-            {problem.permissions.canContributeData && problem.hack && <ProblemHackPanel problemId={String(problemId)} accountId={String(user?.userId || '')} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={false} />}
-          </section>}
           {activeTab === 'hack' && problem.hack && (problem.permissions.canSubmit || canModify()) && (
             <ProblemHackPanel problemId={String(problemId)} accountId={user?.userId == null ? 'account' : String(user.userId)} acceptedCount={problem.hack.acceptedCount} languages={hackLanguages} mode={problem.hack.mode} hackEnabled={problem.hack.enabled} onConfigureAssets={target => router.push(problemManagementHref(pathPrefix, problemId, { ...target, returnTo: pathname }))} />
           )}
@@ -944,23 +878,15 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         </div>
       </div>{/* /flex container */}
 
-      {grantOpen && <ProblemTransferGrants problemId={problem.id} onClose={()=>setGrantOpen(false)}/>}
-      {transferOpen && <ProblemTransferDialog sourceId={problem.id} canCopyWithinPersonalLibrary={problem.permissions.canCopyWithinPersonalLibrary} sourceScope={problem.libraryScope} number={problem.problemId} title={problem.title}
-        onClose={() => setTransferOpen(false)} onCreated={() => { setTransferOpen(false); router.push(`${pathPrefix}/problems?view=transfers`) }} />}
       <SubmissionCodeDialog
         isOpen={submitOpen}
         onClose={() => setSubmitOpen(false)}
         title={`提交代码 · ${ojPlatformDisplayName(problem.platform)} ${problem.problemId}`}
         description="代码会使用本站当前正式数据评测；失败时草稿仍会保留。"
         language={submitLanguage}
-        languageOptions={(() => {
-          const platformLangs: PlatformLanguage[] = problem.allowedLanguages
-            ? JSON.parse(problem.allowedLanguages)
-            : []
-          return (platformLangs.length > 0
-            ? platformLangs.map(language => ({ value: language.id, label: language.name }))
-            : LANGUAGE_OPTIONS.filter(option => option.value).map(option => ({ value: option.value, label: option.label })))
-        })()}
+        languageOptions={languageChoices.languageOptions}
+        languageMessage={languageChoices.languageMessage}
+        submitDisabled={languageChoices.blocked}
         onLanguageChange={setSubmitLanguage}
         code={submitCode}
         onCodeChange={setSubmitCode}
@@ -986,9 +912,6 @@ function ScopedProblemDetail({ role, problemId }: ProblemDetailProps) {
         submissionId={detailSubmissionId}
         viewRole={role}
       />
-      <DetailDialog isOpen={admissionOpen} onClose={() => setAdmissionOpen(false)} title="平台收录申请记录">
-        {admissionOpen && <ProblemAdmissionHistoryPanel problemId={problem.id} />}
-      </DetailDialog>
     </div>
     </div>
   )

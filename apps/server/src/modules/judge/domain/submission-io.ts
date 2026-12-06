@@ -1,4 +1,5 @@
 export type SubmissionIo = { inputFilename: string | null; outputFilename: string | null }
+export type StandardProgramFileIo = { inputFile: string | null; outputFile: string | null }
 const SAFE_FILENAME = /^[A-Za-z0-9_.-]{1,128}$/
 const RESERVED_FILENAMES = new Set([
   '.', '..', 'main', 'main.c', 'main.cpp', 'main.py', 'stdin', 'stdout', 'stderr', 'checker', 'answer', 'user_out',
@@ -101,4 +102,14 @@ export function submissionIoDto(inputFilename?: string | null, outputFilename?: 
     input: inputFilename ? { type: 'file' as const, filename: inputFilename } : { type: 'stdin' as const },
     output: outputFilename ? { type: 'file' as const, filename: outputFilename } : { type: 'stdout' as const },
   }
+}
+
+/** 从评测程序版本配置读取标准程序的文件输入输出，缺失时保持 stdin/stdout。 */
+export function standardProgramFileIo(protocolConfig: unknown): StandardProgramFileIo | undefined {
+  if (!protocolConfig || typeof protocolConfig !== 'object' || Array.isArray(protocolConfig)) return undefined
+  const io = (protocolConfig as Record<string, unknown>).io
+  if (!io || typeof io !== 'object' || Array.isArray(io)) return undefined
+  const inputFile = typeof (io as any).inputFile === 'string' && (io as any).inputFile ? (io as any).inputFile : null
+  const outputFile = typeof (io as any).outputFile === 'string' && (io as any).outputFile ? (io as any).outputFile : null
+  return { inputFile, outputFile }
 }

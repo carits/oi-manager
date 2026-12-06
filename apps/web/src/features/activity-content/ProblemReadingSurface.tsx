@@ -6,6 +6,7 @@ import { Select } from '@/components/ui/FormControls'
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer'
 import type { ActivityMetadataItem } from './model'
 import styles from './ActivityContent.module.css'
+import { difficultyColorStyle } from '@/features/problem/model/problemDifficultyColors'
 
 export type ActivityStatement = {
   id: string | number
@@ -17,11 +18,15 @@ export type ActivityStatement = {
 }
 
 function ReadingValue({ item }: { item: ActivityMetadataItem }) {
+  const isDifficulty = item.label === '难度'
+  const isLimit = item.label === '时间限制' || item.label === '空间限制'
+  const className = isDifficulty ? styles.difficultyBadge : isLimit ? styles.limitValue : styles.metadataValue
+  const style = isDifficulty ? difficultyColorStyle(String(item.value)) : undefined
   return item.href
-    ? <a href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
+    ? <a className={className} style={style} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noopener noreferrer' : undefined}>
       {item.value}{item.external && <ExternalLink size={12} aria-hidden="true" />}
     </a>
-    : <>{item.value}</>
+    : <span className={className} style={style}>{item.value}</span>
 }
 
 export function ProblemReadingHeader({ title, source, metadata = [], actions, headingLevel = 3 }: {
@@ -38,7 +43,7 @@ export function ProblemReadingHeader({ title, source, metadata = [], actions, he
       {source && <span className={styles.readerSource}><ReadingValue item={source} /></span>}
       {actions && <div className={styles.readerHeaderActions}>{actions}</div>}
     </header>
-    <dl className={styles.readerMetadata}>{metadata.map(item => <div key={item.label}>
+    <dl className={styles.readerMetadata}>{metadata.map(item => <div className={item.label === '时间限制' || item.label === '空间限制' ? styles.limitMeta : undefined} key={item.label}>
       <dt>{item.label}</dt><dd><ReadingValue item={item} /></dd>
     </div>)}</dl>
   </>

@@ -1,7 +1,19 @@
+import { createGeneratorToolkitTemplates } from './generator-templates'
+
+export { GENERATOR_BUNDLE_IDS } from './generator-templates'
+
 export const JUDGE_PROGRAM_KINDS = ['standard', 'validator', 'classifier', 'generator'] as const
 export type JudgeProgramKind = typeof JUDGE_PROGRAM_KINDS[number]
-export type JudgeProgramLanguage = 'cpp14' | 'cpp17' | 'python3' | 'validator-dsl'
+export const LOCAL_JUDGE_LANGUAGES = ['c', 'c11', 'cpp', 'cpp11', 'cpp14', 'cpp17', 'cpp20', 'python3'] as const
+export type LocalJudgeLanguage = typeof LOCAL_JUDGE_LANGUAGES[number]
+export type JudgeProgramLanguage = LocalJudgeLanguage | 'validator-dsl'
 export type JudgeProgramProtocol = 'oj.standard/v1' | 'oj.validator/v1' | 'oj.classifier/v1' | 'oj.generator/v1' | 'legacy-args-v1'
+
+/** 标准程序的输入输出适配。null 表示沿用评测机的 stdin/stdout。 */
+export type StandardProgramFileIo = {
+  inputFile: string | null
+  outputFile: string | null
+}
 
 export const GENERATOR_CONTEXT_V1_SCHEMA = {
   $id: 'oj.generator/v1', type: 'object', additionalProperties: false,
@@ -28,9 +40,9 @@ export type JudgeProgramCapability = {
 
 export const JUDGE_PROGRAM_CAPABILITIES: Record<JudgeProgramKind, JudgeProgramCapability> = {
   standard: {
-    languages: { cpp14: ['oj.standard/v1'], cpp17: ['oj.standard/v1'] }, defaultLanguage: 'cpp14',
+    languages: Object.fromEntries(LOCAL_JUDGE_LANGUAGES.map(language => [language, ['oj.standard/v1'] as const])), defaultLanguage: 'cpp17',
     title: '标准程序 Standard Solution', description: '对合法测试输入运行，生成正式标准答案。',
-    quickProtocol: ['stdin：完整测试输入', 'stdout：正式标准答案', 'exit 0：运行成功'],
+    quickProtocol: ['默认 stdin：完整测试输入', '默认 stdout：正式标准答案', '可配置输入/输出文件名，未填写的一侧仍使用 stdin/stdout', 'exit 0：运行成功'],
   },
   generator: {
     languages: { cpp14: ['oj.generator/v1', 'legacy-args-v1'], cpp17: ['oj.generator/v1', 'legacy-args-v1'], python3: ['oj.generator/v1'] }, defaultLanguage: 'python3',
@@ -128,7 +140,7 @@ def reject(message: str):
     print(message, file=sys.stderr)
     raise SystemExit(1)
 
-def main():
+def main() -> int:
     tokens = sys.stdin.buffer.read().split()
     if not tokens:
         reject("empty input")
@@ -147,9 +159,10 @@ def main():
             reject(f"a[{index}] is not an integer")
         if not -10**9 <= value <= 10**9:
             reject(f"a[{index}] out of range")
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 `
 
 const CPP_VALIDATOR = `#include "testlib.h"
@@ -158,6 +171,9 @@ using namespace std;
 
 int main(int argc, char **argv) {
     registerValidation(argc, argv);
+
+    // 任意一次 read... 失败，testlib 会以非 0 退出并拒绝输入。
+    // 能读完全部内容并执行到这里，才表示输入合法。
     int n = inf.readInt(1, 200000, "n");
     inf.readEoln();
     for (int i = 0; i < n; ++i) {
@@ -166,6 +182,8 @@ int main(int argc, char **argv) {
     }
     inf.readEoln();
     inf.readEof();
+
+    return 0; // 合法输入：明确返回成功。
 }
 `
 
@@ -289,6 +307,7 @@ const BASE_JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
 
 // 两个 C++ 标准共用兼容的示例源码，但模板保留准确的语言和稳定身份。
 export const JUDGE_PROGRAM_TEMPLATES: readonly JudgeProgramTemplate[] = [
+  ...createGeneratorToolkitTemplates(JUDGE_PROGRAM_CAPABILITIES.generator.quickProtocol),
   ...BASE_JUDGE_PROGRAM_TEMPLATES,
   ...BASE_JUDGE_PROGRAM_TEMPLATES.filter(template => template.language === 'cpp17').map(template => ({
     ...template,
@@ -305,13 +324,13 @@ export function getJudgeProgramTemplate(id: string) {
 
 export function defaultProtocolFor(kind: JudgeProgramKind, language: JudgeProgramLanguage): JudgeProgramProtocol | null {
   const protocols = JUDGE_PROGRAM_CAPABILITIES[kind].languages[language]
-  return protocols?.find(protocol => protocol !== 'legacy-args-v1') || null
+  return Array.isArray(protocols) ? protocols.find(protocol => protocol !== 'legacy-args-v1') ?? null : null
 }
 
 export function isJudgeProgramCombinationAllowed(kind: string, language: string, protocol: string, allowLegacy = true): boolean {
   if (!JUDGE_PROGRAM_KINDS.includes(kind as JudgeProgramKind)) return false
   const protocols = JUDGE_PROGRAM_CAPABILITIES[kind as JudgeProgramKind].languages[language as JudgeProgramLanguage]
-  return Boolean(protocols?.includes(protocol as JudgeProgramProtocol) && (allowLegacy || protocol !== 'legacy-args-v1'))
+  return Boolean(Array.isArray(protocols) && protocols.includes(protocol as JudgeProgramProtocol) && (allowLegacy || protocol !== 'legacy-args-v1'))
 }
 
 export class ClassifierProtocolError extends Error {

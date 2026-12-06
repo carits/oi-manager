@@ -13,7 +13,7 @@ export interface SubmissionCodeEditorProps {
   onLocalDraftRestore?: (value: string) => void
   onLocalDraftStatus?: (status: 'saving' | 'saved' | 'error') => void
   language: string
-  draftKey: string
+  draftKey?: string
   readOnly?: boolean
   minHeight?: number
   ariaLabel?: string
@@ -83,6 +83,7 @@ export function SubmissionCodeEditor({
     onLocalDraftStatusRef.current?.(status)
   }
   useEffect(() => {
+    if (draftKey === undefined) { activeDraftKey.current = null; return }
     const nextKey = storageKey(draftKey, language)
     try {
       const nextValue = transitionSubmissionDraft(window.localStorage, activeDraftKey.current, nextKey, valueRef.current)
@@ -94,6 +95,7 @@ export function SubmissionCodeEditor({
     }
   }, [draftKey, language])
   useEffect(() => {
+    if (draftKey === undefined) return
     const timer = window.setTimeout(() => {
       updateDraftStatus('saving')
       try {
@@ -108,6 +110,7 @@ export function SubmissionCodeEditor({
     return () => window.clearTimeout(timer)
   }, [draftKey, language, value])
   useEffect(() => () => {
+    if (draftKey === undefined) return
     try {
       const latestValue = valueRef.current
       const key = storageKey(draftKey, language)
@@ -175,6 +178,6 @@ export function SubmissionCodeEditor({
     {fallback
       ? <Textarea id={id} className={`${styles.fallback} ${heightClass} ${className || ''}`.trim()} value={value} onChange={event => onChange(event.target.value)} readOnly={readOnly} spellCheck={false} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid} />
       : <div ref={host} className={`${styles.editor} ${heightClass} ${className || ''}`.trim()} data-language={language} />}
-    <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">{statusLabel}</p>
+    {draftKey !== undefined && <p className={styles.draftStatus} data-status={draftStatus} role="status" aria-live="polite">{statusLabel}</p>}
   </div>
 }

@@ -49,7 +49,7 @@ function publicState(problem: ProblemBasis, canEvaluate: boolean, canSuggest: bo
   return { difficulty: problem.difficultyStatus === 'CONFIRMED' && validLevel(problem.difficulty) ? problem.difficulty : null,
     externalRatingSummary: externalRatingSummary(problem.difficultyExternalRatings),
     status: problem.difficultyStatus, revision: problem.difficultyRevision, basisHash: difficultyBasisHash(problem), canEvaluate, canSuggest,
-    ...(canEvaluate ? { legacyValue: problem.difficultyLegacy ?? (!validLevel(problem.difficulty) ? problem.difficulty : null), externalRatings: problem.difficultyExternalRatings } : {}),
+    ...(canEvaluate ? { externalRatings: problem.difficultyExternalRatings } : {}),
   }
 }
 async function access(user: JwtPayload, problemId: number, client: Pick<Prisma.TransactionClient, 'problem'> = prisma) {
@@ -101,8 +101,7 @@ export async function evaluateProblemDifficulty(user: JwtPayload, problemId: num
     else if (input.action === 'REVIEW_REQUIRED') status = 'REVIEW_REQUIRED'
     else if (input.action === 'SUGGEST' && !['CONFIRMED', 'REVIEW_REQUIRED'].includes(status)) status = 'SUGGESTED'
     const updated = input.action === 'CALIBRATE' ? problem : await tx.problem.update({ where: { id: problemId }, data: {
-      difficulty, difficultyStatus: status, difficultyRevision: { increment: 1 },
-      ...(!problem.difficultyLegacy && problem.difficulty && !validLevel(problem.difficulty) ? { difficultyLegacy: problem.difficulty } : {}),
+      difficulty, difficultyStatus: status, difficultyRevision: { increment: 1 }, difficultyLegacy: null,
     }, include: basisInclude })
     const evaluation = await tx.problemDifficultyEvaluation.create({ data: {
       problemId, actorUserId: user.userId, actorUsername: actor.username, action: input.action, level: input.level,

@@ -5,6 +5,13 @@ last_verified: 2026-10-27
 source_of_truth: apps/server/src/modules/judge, apps/server/src/modules/submission, apps/server/src/modules/testdata, apps/server/prisma/schema.prisma, packages/judge-protocol, carits/oi-manager-judge/src
 ---
 
+
+源码编辑器同时用于代码提交和评测程序。代码提交沿用本机草稿，评测程序使用其独立的服务端草稿。
+
+标准答案程序与本地提交共用 C、C++ 和 Python 3 运行时。标程的选定语言随任务派发，生成、预检、Checker 自检和质量验证沿用该语言。发布顺序为先更新 Judge，再更新主站。
+
+数据生成模板提供 C++17 和 Python 3 的通用上传文件和分类示例，保持现有生成器协议及编译环境。通用上传文件只依赖系统提供的随机种子和测试点编号，参数规则为空。下载包的「上传用」目录只上传 generator.cpp 或 generator.py，Context 文件用于说明与本地运行。协议头、参数、可复现性和造数结构见[评测程序协议](JUDGE_PROGRAM_PROTOCOLS.md#生成器上下文)。
+
 ## 题库普通提交与私人试评
 
 普通提交要求传入十进制字符串 `problemInternalId`。服务端先按当前工作区授权目标，再从同一条记录读取来源与题号。私人试评在本人启用题目的正式槽可用后开放。每个评测运行在创建提交和获取 Reader 的同一事务中预占免费额度，终态回执用于结算。样例与正式点都占用评测资源。私人试评仅在本人的个人评测记录中展示。公开排行、其他人的资料页与全局批量重评均过滤此类提交。
@@ -264,7 +271,12 @@ dataReady 单独表达数据检查，管理员填写预算或通过值不能绕�
 的可见条件。因此 OLE、CE、RE、Judge Error 等没有测试点明细的终态记录仍可查询；Queuing/Judging
 可显示为进行中。比赛题目标识统一返回规范 `ContestProblem.id`；`TrainingSessionProblem` 和阶段身份只属于训练领域。
 
-## 题目管理就绪与更新反馈（开发分支，待整体验收）
+## 本地提交语言
+
+按提交实际使用的评测配置解释 `langs`。明确配置空数组时使用在线评测节点支持的所有本地语言。该字段缺失时沿用有效的历史本地语言数组，外部 OJ 的语言对象列表单独使用。语言配置损坏、无兼容语言或节点不可用时返回明确原因。
+练习使用正式数据，作业使用活动的配置快照，训练沿用训练增强数据和正式数据的现有选择规则，比赛沿用 Reader 固定的版本。语言选项和提交校验共用服务端解析规则。练习与训练通过现有数据状态接口读取，作业沿用语言接口，比赛通过当前题目详情读取且不暴露隐藏来源。
+
+## 题目管理就绪与更新反馈
 
 题目管理的只读就绪检查与普通本地提交使用同一检查服务。提交在原幂等写入回调中核对捕获的正式数据基准、
 评分结构、实际测试文件及内容摘要、Checker 和题型所需程序；写入等待或基准已变化时拒绝创建新提交。
@@ -511,7 +523,7 @@ Problem。必要投影随持久暂存清单保存，在槽写入成功的同一�
 
 ## OI 数据与分组工作台
 
-题目管理者在评测设置的“数据与分组”中使用三栏工作台维护 Subtask、Official Group 和 Testcase 池。
+题目管理者在「测试数据 → 数据与样例」中使用三栏工作台维护 Subtask、Official Group 和 Testcase 池。
 已迁移 OI 题不再允许旧 Subtask 表单或 JSON textarea 反向覆盖 Test Graph；Hack 配置页只维护 STD、
 Validator 和 Classifier。未迁移历史题必须先查看检查结果并显式执行单题迁移，文件缺失、ID 非法或总分
 不闭合时保持只读，不猜测修复。

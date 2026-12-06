@@ -514,7 +514,7 @@ describe('shared API contract adapter', () => {
         canEditIdentity: true,
         canEdit: true, canPublish: true, canArchive: true,
         canStartTransfer: false, canSubmit: false, canView: true,
-        canCollaborate: true, canContributePrograms: true, canContributeData: false,
+        canContributePrograms: true, canContributeData: false,
       },
       hack: { enabled: false, acceptedCount: 0, canHack: false, mode: 'acm' },
       legacyIoSuggestion: null,

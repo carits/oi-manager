@@ -115,7 +115,11 @@ export function canModifyProblem(user: JwtPayload, problem: ProblemAccessRecord)
   if (!isOrganizationContext(user)) return false
   if (problem.organizationId !== user.organizationId) return false
   const scope = requestOrganizationCapabilityScope(user, 'problem.manage')
-  return scope === 'all' || (scope === 'own' && problem.ownerId === user.userId)
+  // 题目创建者必须能够继续维护自己创建的题目。组织管理员通过
+  // problem.manage=all 管理组织内全部题目，教师通过 own 或自己的
+  // problem.create 资格管理本人题目，避免列表可见但详情没有管理入口。
+  const ownsProblem = problem.ownerId === user.userId
+  return scope === 'all' || (ownsProblem && (scope === 'own' || requestHasOrganizationCapability(user, 'problem.create')))
 }
 
 export function problemPermissions(user: JwtPayload, problem: ProblemAccessRecord) {

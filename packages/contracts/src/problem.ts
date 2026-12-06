@@ -94,7 +94,6 @@ export const ProblemEditorDetailSchema = z.object({
     canPublish: z.boolean(),
     canArchive: z.boolean(),
     canSubmit: z.boolean(),
-    canCollaborate: z.boolean(),
     canContributePrograms: z.boolean(),
     canContributeData: z.boolean(),
   }).passthrough(),
@@ -690,6 +689,13 @@ export const ProblemTestdataSchema = z.object({
  * become unavailable merely because a newer import is being prepared.
  */
 export const ProblemDataUsageSchema = z.enum(['practice', 'assignment', 'training', 'contest']);
+export const JudgeLanguageOptionsSchema = z.object({
+  languages: z.array(z.string()),
+  defaultLanguage: z.string().nullable(),
+  reason: z.enum(['configuration_invalid', 'no_common_language', 'judge_unavailable']).nullable(),
+})
+export type JudgeLanguageOptions = z.infer<typeof JudgeLanguageOptionsSchema>
+
 export const ProblemDataStatusSchema = z.object({
   problemId: z.number().int().positive(),
   usage: ProblemDataUsageSchema,
@@ -697,6 +703,7 @@ export const ProblemDataStatusSchema = z.object({
   local: z.object({
     state: z.enum(['ready', 'unconfigured', 'incomplete', 'checking', 'unavailable', 'error', 'unknown']),
     canSubmit: z.boolean(),
+    submissionLanguages: JudgeLanguageOptionsSchema.optional(),
     reasonCodes: z.array(z.string()),
     message: z.string(),
     primaryAction: z.object({
@@ -968,13 +975,19 @@ export const JudgeProgramParameterRuleSchema = z.object({
   maximum: z.number().optional(),
   enum: z.array(z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
+const StandardProgramFileNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/).refine(value => !value.includes('..') && !new Set(['.', '..', 'main', 'main.c', 'main.cpp', 'main.py', 'stdin', 'stdout', 'stderr', 'checker', 'answer', 'user_out']).has(value.toLowerCase()), '文件名不能是路径或评测沙箱保留名');
+export const StandardProgramFileIoSchema = z.object({
+  inputFile: StandardProgramFileNameSchema.nullable(),
+  outputFile: StandardProgramFileNameSchema.nullable(),
+}).refine(value => !(value.inputFile && value.outputFile && value.inputFile === value.outputFile), '输入文件和输出文件不能同名');
 export const JudgeProgramProtocolConfigSchema = z.object({
   profiles: z.array(z.object({
     id: z.string(),
     label: z.string(),
     params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
-  })),
-  parameterSchema: z.record(z.string(), JudgeProgramParameterRuleSchema),
+  })).default([{ id: 'default', label: '默认', params: {} }]),
+  parameterSchema: z.record(z.string(), JudgeProgramParameterRuleSchema).default({}),
+  io: StandardProgramFileIoSchema.optional(),
 });
 export const JudgeProgramTemplateSummarySchema = z.object({
   id: z.string(),
@@ -1682,6 +1695,7 @@ export const ProblemContracts = {
     scope: 'context',
     query: z.object({
       usage: ProblemDataUsageSchema.default('practice'),
+      includeLanguages: z.literal('1').optional(),
       activityId: z.coerce.number().int().positive().optional(),
     }).superRefine((value, context) => {
       if (value.usage !== 'practice' && value.activityId === undefined) {

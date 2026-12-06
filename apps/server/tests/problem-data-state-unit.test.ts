@@ -4,9 +4,19 @@ import { inventoryCoversFormalCases } from '../src/modules/problem/problem.judge
 import { uniqueSubtaskCases } from '../src/modules/problem/problem.oi-candidate-policy'
 import { appendSamplesToOiSpec, validateSpec } from '../src/modules/problem/problem.testset-slot.service'
 import { importOperationStateForWriter, testdataOperationRetryPolicy, testdataOperationSlot, testdataOperationView } from '../src/modules/testdata/application/testdata-import.service'
-import { languageGateError } from '../src/modules/judge/application/judge-language.service'
+import { languageGateError, localJudgeLanguagePolicy } from '../src/modules/judge/application/judge-language.service'
 
 describe('统一评测数据状态机', () => {
+  it('当地评测版本的语言设置优先，缺字段才沿用历史本地限制', () => {
+    const legacy = JSON.stringify(['cpp17'])
+    expect(localJudgeLanguagePolicy('mode: oi\nlangs: [python3]', legacy)).toBe('["python3"]')
+    expect(localJudgeLanguagePolicy('mode: oi\nlangs: []', legacy)).toBeNull()
+    expect(localJudgeLanguagePolicy('mode: oi', legacy)).toBe(legacy)
+    expect(localJudgeLanguagePolicy('mode: acm', '[{"id":"54","name":"GNU G++"}]')).toBeNull()
+    expect(localJudgeLanguagePolicy('langs: invalid', legacy)).toBe('"invalid"')
+    expect(localJudgeLanguagePolicy('langs: [', legacy)).toBe('null')
+  })
+
   it('按数据槽隔离导入操作；旧记录默认属于稳定数据', () => {
     expect(testdataOperationSlot('EVOLVING', { slot: 'STABLE' })).toBe('EVOLVING')
     expect(testdataOperationSlot({ slot: 'EVOLVING' })).toBe('EVOLVING')

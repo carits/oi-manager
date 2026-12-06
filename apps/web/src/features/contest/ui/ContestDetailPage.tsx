@@ -11,7 +11,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { AsyncRegion, SkeletonRegion } from '@/components/ui/AsyncRegion'
 import { LoadError } from '@/components/ui/LoadError'
 import { useResource } from '@/hooks/useResource'
-import { LANGUAGE_OPTIONS } from '@/lib/judge-constants'
+import { useSubmissionLanguageChoices } from '@/features/problem/api/useSubmissionLanguageChoices'
 import { ojPlatformDisplayName } from '@/lib/oj-platforms'
 import { useAuth } from '@/features/auth'
 import { contestProblemSource } from './problem-label'
@@ -217,6 +217,12 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
   const isFinished = contest ? isContestFinished(contest) : false
   const hideContent = isUpcoming && !contest.isAdmin
   const selectedProblem = problems.find(p => p.id === selectedProblemId)
+  const languageChoices = useSubmissionLanguageChoices(
+    actions.showSubmitModal && selectedProblem
+      ? '/api/contests/' + encodeURIComponent(contestId) + '/problems/' + encodeURIComponent(selectedProblem.id) + '/detail?includeLanguages=1'
+      : null,
+    actions.submitLanguage, actions.setSubmitLanguage,
+  )
 
   useEffect(() => {
     if (contest && !canViewRanking && activeTab === 'ranking') {
@@ -589,7 +595,7 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
         })()}
         description="代码将使用本场活动发布时固定的测试数据评测，提交结果只计入当前活动。"
         language={actions.submitLanguage}
-        languageOptions={LANGUAGE_OPTIONS.filter(option => Boolean(option.value)).map(option => ({ value: option.value, label: option.label }))}
+        languageOptions={languageChoices.languageOptions}
         onLanguageChange={actions.setSubmitLanguage}
         code={actions.submitCode}
         onCodeChange={actions.setSubmitCode}
@@ -598,10 +604,10 @@ export function ContestDetailPage({ basePath, teamIdOverride, contestIdOverride 
           <dt>输入</dt><dd>{problemDetail.submissionIo.inputFilename || '标准输入（stdin）'}</dd>
           <dt>输出</dt><dd>{problemDetail.submissionIo.outputFilename || '标准输出（stdout）'}</dd>
         </dl> : undefined}
-        languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : undefined}
+        languageMessage={contest.format === 'oi' && !problemDetail?.submissionIo ? <span role="status">输入输出配置暂不可用，请联系比赛管理员</span> : languageChoices.languageMessage}
         submissionHint={`本地评测 · 题目来源：${ojPlatformDisplayName(selectedProblem?.platform)}`}
         submitLoading={actions.submitting}
-          submitDisabled={actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
+          submitDisabled={languageChoices.blocked || actions.submitting || (contest.format === 'oi' && !problemDetail?.submissionIo)}
         submitLabel="提交评测"
         onSubmit={() => void handleSubmitCode()}
       />}

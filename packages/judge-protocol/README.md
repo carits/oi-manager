@@ -2,7 +2,7 @@
 
 源码唯一归属：`carits/oi-manager/packages/judge-protocol`。
 
-`@carits/oi-manager-judge-protocol@3.0.8`（开发版本）定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准。
+`@carits/oi-manager-judge-protocol@3.0.9`（当前开发版本，发布以 registry 核验为准）定义任务、结果、注册、程序协议及 Dataset Manifest。独立 Judge 不依赖业务 Shared、Contracts、Prisma 或组织数据。协议发布状态以 registry 的不可变版本和锁文件为准；版本升级不等于启用 strict 或迁移题目。
 
 `interactive_std_preflight_v1` 是可选注册能力。具备该能力的节点可以通过 go-judge 双向管道执行交互 STD 预检。主服务把评测配置中的行内交互器或物化槽文件转为任务中的源码。任务仍使用 `judge_program_verification`。
 

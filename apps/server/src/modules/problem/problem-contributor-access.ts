@@ -34,6 +34,14 @@ function numericProblemId(problemId: string) {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+function disabledContributorGrant(): Prisma.ProblemContributorGrantGetPayload<{}> | null {
+  return null
+}
+
+function contributorGrantsEnabled() {
+  return false
+}
+
 function presetAllows(preset: string, capability: ProblemContributorCapability) {
   if (capability === 'problem.view.contributor') return ['data_contributor', 'asset_contributor'].includes(preset)
   if (capability === 'tag.propose') return preset === 'data_contributor' || preset === 'asset_contributor'
@@ -76,32 +84,9 @@ export async function resolveProblemContributorAccess(user: JwtPayload, problemI
   const manager = canModifyProblem(user, problem)
   if (manager) return { problem, manager: true, grant: null }
   if (problem.libraryScope === 'personal' && (user.organizationId || (problem.status === 'archived' && problem.personalOwnerUserId !== user.userId))) throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
-  let grant = await db.problemContributorGrant.findFirst({
-    where: {
-      problemId: id,
-      userId: user.userId,
-      status: 'active',
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-    orderBy: { revision: 'desc' },
-  })
-  if (grant?.attributionOrganizationId) {
-    const membership = await db.organizationMembership.findFirst({
-      where: { organizationId: grant.attributionOrganizationId, userId: user.userId, status: 'active', Organization: { status: 'active' } },
-      select: { id: true },
-    })
-    if (!membership) grant = null
-  }
-  if (grant && problem.libraryScope === 'school') {
-    const membership = problem.organizationId === user.organizationId && problem.organizationId !== null
-      ? await db.organizationMembership.findFirst({
-        where: { organizationId: problem.organizationId, userId: user.userId, status: 'active', Organization: { status: 'active' } },
-        select: { id: true },
-      }) : null
-    if (!membership) grant = null
-  }
-  const explicitAccess = grant && ['draft', 'active', 'published'].includes(problem.status)
-    && !problem.transferWriteFence && presetAllows(grant.preset, 'problem.view.contributor')
+  // 受邀协作者流程已下线。历史授权记录保留用于审计，但不再赋予访问或操作权限。
+  const grant = disabledContributorGrant()
+  const explicitAccess: boolean = contributorGrantsEnabled()
   if (!canViewProblem(user, problem) && !explicitAccess) {
     throw new ProblemContributorAccessError(404, 'PROBLEM_NOT_FOUND', '题目不存在')
   }
@@ -143,9 +128,12 @@ export async function getProblemJudgeProgramCapabilities(user: JwtPayload, probl
   return {
     canReadPrograms: await allowed('program.review.read.mine'),
     canCreatePrograms: await allowed('program.draft.create'),
-    canSubmitReview: await allowed('program.review.submit'),
-    canManageReview: context.manager,
-    canActivate: context.manager,
+    canSubmitReview: false,
+    // Program activation is a direct decision by the problem editor. The
+    // legacy review fields remain in the response for compatibility, but are
+    // no longer used by the UI or activation service.
+    canManageReview: false,
+    canActivate: canModifyProblem(user, context.problem),
   }
 }
 

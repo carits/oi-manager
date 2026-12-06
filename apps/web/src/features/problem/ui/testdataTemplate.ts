@@ -1,3 +1,6 @@
+import type { JudgeProgramTemplate } from '@oi-manager/contracts'
+import { GENERATOR_BUNDLE_IDS, OJ_GENERATOR_CPP_HEADER } from '@oi-manager/shared'
+
 const SAMPLE_INPUT = `# 样例输入模板\n# 请删除本行说明，并替换为题目要求的真实输入。\n`
 const SAMPLE_OUTPUT = `# 样例输出模板\n# 请删除本行说明，并替换为该输入对应的标准输出。\n`
 const IMPORT_INPUT = `# 输入数据模板\n# 请删除本行说明，并替换为一组完整、合法的题目输入。\n`
@@ -86,8 +89,8 @@ export function downloadInputDataTemplate() {
   downloadZip('生成测试数据模板.zip', [
     { name: 'case-1.in', content: IMPORT_INPUT },
     { name: '数据生成任务填写说明.txt', content: `生成测试数据填写说明\n\n` +
-    `已有输入补答案：下载 case-1.in 后替换为一组完整合法输入，再在“导入输入文件”中上传；系统会用标准答案程序生成对应答案。\n\n` +
-    `使用生成程序：每个测试点填写名称，并按已启用生成程序的参数定义填写数据类型和参数；不需要手写 .out 文件。\n\n` +
+    `使用已有输入文件：下载 case-1.in 后替换为一组完整合法输入，再在“导入输入文件”中上传；系统会用标准答案程序生成对应答案。\n\n` +
+    `使用生成器生成输入：每个测试点填写名称，并按已启用生成程序的参数定义填写数据类型和参数；生成器先生成输入，系统再运行输入检查和标准答案程序，不需要手写 .out 文件。\n\n` +
     `创建任务后仍需检查通过并明确采用，生成结果不会自动覆盖正式评测数据。\n` },
   ])
 }
@@ -98,107 +101,86 @@ export function downloadProgramSourceTemplate(template: { title: string; languag
   downloadText(`${safeTitle}.${extension}`, template.source)
 }
 
-type GeneratorTemplate = {
-  title: string
-  language: string
-  protocol: string
-  source: string
-  description: string
-  protocolHelp: string[]
-  protocolConfig?: {
-    profiles: Array<{ id: string; label: string; params: Record<string, string | number | boolean> }>
-    parameterSchema: Record<string, {
-      type: string
-      default?: string | number | boolean
-      minimum?: number
-      maximum?: number
-      enum?: Array<string | number | boolean>
-    }>
-  }
-  learningNotes: string[]
-  requiredChanges: string[]
-}
-
-function languageLabel(language: string) {
-  if (language === 'python3' || language.includes('python')) return 'Python3'
-  if (language === 'cpp14') return 'C++14'
-  if (language === 'cpp17') return 'C++17'
-  return language
-}
-
-function sourceExtension(language: string) {
-  return language === 'python3' || language.includes('python') ? 'py' : 'cpp'
-}
-
-function formatValue(value: string | number | boolean | undefined) {
-  if (value === undefined) return '未设置'
-  return typeof value === 'string' ? `“${value}”` : String(value)
-}
-
-function generatorReadme(templates: GeneratorTemplate[]) {
-  const lines = [
-    '数据生成程序模板与参数说明',
-    '================================',
-    '',
-    '本压缩包包含同一份 oj.generator/v1 协议的 C++ 与 Python 示例。请选择一种语言修改后，在“评测程序”中创建、检查并启用数据生成程序。',
-    '',
-    '一、程序输入输出协议',
-    '1. 系统通过标准输入传入一行 JSON Context；程序不要自行读取命令行参数。',
-    '2. Context 字段：',
-    '   protocol：固定为 oj.generator/v1。',
-    '   seed：系统生成的十进制随机种子字符串，程序不要让用户填写或改写。',
-    '   caseId：当前测试点编号，从 1 开始。',
-    '   profile：当前数据规模方案的 id。',
-    '   params：该方案的参数对象，参数名和取值必须符合下面的定义。',
-    '3. 标准输出只能是一份完整、合法的题目输入；不要输出说明文字、答案或 JSON。',
-    '4. 相同 Context 必须生成完全相同的输入，不能使用未受 seed 控制的随机源。',
-    '5. 调试信息只能写入 stderr，并应控制长度；退出码为 0 才表示生成成功。',
-    '',
-    '二、模板文件',
+export function generatorBundleFiles(templates: JudgeProgramTemplate[]) {
+  const byId = new Map(templates.map(template => [template.id, template]))
+  const genericCpp = byId.get('generator-cpp17-generic-v1')
+  const genericPython = byId.get('generator-python3-generic-v1')
+  if (!genericCpp || !genericPython) throw new Error('通用生成器模板缺失')
+  const files = [
+    { name: '上传用/generator.cpp', content: genericCpp.source },
+    { name: '上传用/generator.py', content: genericPython.source },
+    { name: '上传用/parameters.json', content: JSON.stringify(genericCpp.protocolConfig, null, 2) + '\n' },
+    { name: '上传用/context.json', content: genericCpp.examples[0].stdin + '\n' },
+    { name: '上传用/请上传这里.txt', content: '选择一种语言，只上传 generator.cpp 或 generator.py 到题目的“数据生成程序”。\n不要上传 parameters.json、context.json 或此说明文件。\n' },
+    { name: 'oj_generator.hpp', content: OJ_GENERATOR_CPP_HEADER },
   ]
-  for (const template of templates) {
-    lines.push(`- ${languageLabel(template.language)}：${template.title}`)
-    lines.push(`  协议：${template.protocol}`)
-    lines.push(`  说明：${template.description}`)
+  const readme = [
+    'OI Manager 数据生成程序模板（C++17 / Python 3）',
+    '',
+    '最简单的用法',
+    '1. 打开“上传用”目录。',
+    '2. 只选择一个文件上传：C++ 选 generator.cpp，Python 选 generator.py。',
+    '3. 上传到“测试数据 → 生成与检查 → 数据生成程序”。',
+    '4. parameters.json、context.json 和说明文件仅用于查看和本地运行，不要上传。',
+    '5. 上传后保存、编译、检查并启用，再到“生成测试数据”选择它。',
+    '',
+    '上传用目录是唯一需要上传的目录。其他目录都是分类参考示例。',
+    '',
+    '在解压目录中运行。以示例/arrays 为例，其他目录的命令只需替换目录名。',
+    'C++17：g++ -std=c++17 -O2 -I. arrays/generator.cpp -o generator',
+    'Linux/macOS：./generator < arrays/context.json',
+    'Windows CMD：generator.exe < arrays\\context.json',
+    'Python 3：python3 arrays/generator.py < arrays/context.json（Windows 可用 python）',
+    '',
+    '在平台上，从「测试数据 → 生成与检查 → 数据生成程序」按语言载入同名示例。',
+    '然后可修改 generate 或上传改好的单个源码。平台编译 C++ 时会提供 oj_generator.hpp。',
+    '保存、编译、检查并启用生成程序后，在「生成测试数据」中选择参数方案。',
+    '',
+    'oj.generator/v1 从 stdin 读取 JSON。seed 是十进制字符串，平台为每个测试点分配并保存。',
+    'caseId 是测试点编号，profile 是方案，params 是平台按默认值、方案和测试点覆盖值合并后的参数。',
+    'stdout 只输出一份测试输入。出错时返回非零退出码并在 stderr 说明原因。',
+    '同一运行环境中用同一 Context 重跑同一源码，输出应完全一致。',
+    '每个目录同时提供参数规则、各方案的完整 Context 和参数说明。',
+  ]
+  for (const cppId of GENERATOR_BUNDLE_IDS.filter(id => id.startsWith('generator-cpp17-'))) {
+    const cpp = byId.get(cppId)
+    const python = byId.get(cppId.replace('generator-cpp17-', 'generator-python3-'))
+    if (!cpp?.protocolConfig || !cpp.examples.length || !python) throw new Error('生成程序模板不完整')
+
+    const folder = cppId.slice('generator-cpp17-'.length, -'-v1'.length)
+    const { parameterSchema, profiles } = cpp.protocolConfig
+    const params = [
+      cpp.title + ' / ' + python.title,
+      '模板版本：' + cpp.version + ' / ' + python.version,
+      cpp.description, '', ...cpp.learningNotes, '', '参数',
+      ...Object.entries(parameterSchema).map(([key, rule]) => {
+        const detail = [rule.type, '默认 ' + JSON.stringify(rule.default)]
+        if (rule.minimum !== undefined) detail.push('最小 ' + rule.minimum)
+        if (rule.maximum !== undefined) detail.push('最大 ' + rule.maximum)
+        if (rule.enum?.length) detail.push('可选 ' + rule.enum.join('、'))
+        return key + '  ' + detail.join(' · ')
+      }),
+      '', '预设', ...profiles.map(item => item.id + '  ' + item.label + '  ' + JSON.stringify(item.params)), '',
+    ]
+    readme.push('', folder + '  ' + cpp.title + ' / ' + python.title)
+    files.push(
+      { name: '示例/' + folder + '/generator.cpp', content: cpp.source },
+      { name: '示例/' + folder + '/generator.py', content: python.source },
+      { name: '示例/' + folder + '/parameters.json', content: JSON.stringify(cpp.protocolConfig, null, 2) + '\n' },
+      { name: '示例/' + folder + '/参数说明.txt', content: params.join('\n') },
+      { name: '示例/' + folder + '/context.json', content: cpp.examples[0].stdin + '\n' },
+      ...profiles.map((item, index) => ({
+        name: '示例/' + folder + '/contexts/' + item.id + '.json',
+        content: cpp.examples[index].stdin + '\n',
+      })),
+    )
   }
-  lines.push('', '三、参数定义（两种语言使用同一套参数）')
-  const config = templates.find(template => template.protocolConfig)?.protocolConfig
-  if (config) {
-    for (const [name, rule] of Object.entries(config.parameterSchema)) {
-      const range = [rule.minimum !== undefined ? `最小值 ${rule.minimum}` : '', rule.maximum !== undefined ? `最大值 ${rule.maximum}` : ''].filter(Boolean).join('，')
-      const choices = rule.enum?.length ? `可选值：${rule.enum.map(formatValue).join('、')}` : ''
-      lines.push(`- ${name}：类型 ${rule.type}；默认值 ${formatValue(rule.default)}${range ? `；${range}` : ''}${choices ? `；${choices}` : ''}`)
-    }
-    lines.push('', '四、数据规模方案（profile）')
-    for (const profile of config.profiles) {
-      const params = Object.entries(profile.params).map(([name, value]) => `${name}=${formatValue(value)}`).join('，') || '无参数'
-      lines.push(`- ${profile.id}：${profile.label}；${params}`)
-    }
-  } else {
-    lines.push('- 当前模板没有声明可配置参数，请按源码和题面自行定义。')
-  }
-  lines.push('', '五、修改前检查清单')
-  for (const template of templates) {
-    lines.push(`${languageLabel(template.language)}：`)
-    for (const note of template.learningNotes) lines.push(`- ${note}`)
-    for (const change of template.requiredChanges) lines.push(`- ${change}`)
-    for (const help of template.protocolHelp) lines.push(`- 协议：${help}`)
-  }
-  lines.push('', '六、示例 Context', '{"protocol":"oj.generator/v1","seed":"1","caseId":1,"profile":"random","params":{"nMin":1,"nMax":5}}', '')
-  return `${lines.join('\n')}\n`
+  files.push({ name: 'README-使用说明.txt', content: readme.join('\n') + '\n' })
+  return files
 }
 
-export function downloadProgramTemplatesBundle(templates: GeneratorTemplate[]) {
-  const ordered = [...templates].sort((a, b) => {
-    const order = (language: string) => language === 'cpp17' ? 0 : language === 'cpp14' ? 1 : language === 'python3' ? 2 : 3
-    return order(a.language) - order(b.language)
-  })
-  const files = ordered.map(template => ({
-    name: `数据生成程序-${languageLabel(template.language)}.${sourceExtension(template.language)}`,
-    content: template.source,
-  }))
-  files.push({ name: 'README-参数说明.txt', content: generatorReadme(ordered) })
-  downloadZip('数据生成程序模板-C++-Python.zip', files)
+export function downloadProgramTemplatesBundle(templates: JudgeProgramTemplate[]) {
+  downloadZip('数据生成程序模板-C++17-Python3.zip', generatorBundleFiles(templates))
 }
 
 export function downloadTestdataGuide() {

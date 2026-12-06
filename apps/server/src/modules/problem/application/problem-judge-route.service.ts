@@ -149,6 +149,17 @@ export async function getProblemJudgeConfig(user: JwtPayload, problemId: number)
       logger.warn('parse_judge_config_error', { error })
     }
   }
+  const parsedConfig = config && typeof config === 'object' && !Array.isArray(config) ? config : null
+  if (!parsedConfig || !('langs' in parsedConfig)) {
+    try {
+      const legacy: unknown = JSON.parse(problem.allowedLanguages ?? 'null')
+      if (Array.isArray(legacy) && legacy.every(item => typeof item === 'string')) {
+        config = { ...parsedConfig, langs: legacy }
+      }
+    } catch {
+      // A malformed historical value is reported by the submission gate.
+    }
+  }
   const stable = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { fencingToken: true } })
   return {
     updatedAt: problem.updatedAt,

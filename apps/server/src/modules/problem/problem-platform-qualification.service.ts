@@ -30,11 +30,15 @@ async function loadPlatformProblem(user:JwtPayload,problemId: number) {
  * stale instead of silently changing what a published platform problem runs.
  */
 export async function collectPlatformEvaluatorChecks(problemId: number, db: Prisma.TransactionClient = prisma) {
-  const [problem, config, crossChecks] = await Promise.all([
+  const [problem, config, crossChecks, stableSlot] = await Promise.all([
     db.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }),
     db.problemHackConfig.findUnique({ where: { problemId }, select: { enabled: true, revision: true, standardProgramVersionId: true, validatorProgramVersionId: true, classifierProgramVersionId: true } }),
     db.problemStandardCrossCheck.findMany({ where: { problemId, status: 'active' }, orderBy: { orderIndex: 'asc' }, include: { Program: { select: { id: true, kind: true, status: true, currentVersionId: true } }, Version: { select: { id: true, compileStatus: true, lifecycleStatus: true, sourceSha256: true } } } }),
+    db.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId, slot: 'STABLE' } }, select: { graphHash: true } }),
   ])
+  const qualitySnapshot = stableSlot
+    ? await db.testSetQualitySnapshot.findFirst({ where: { problemId, slot: 'STABLE', graphHash: stableSlot.graphHash }, orderBy: { createdAt: 'desc' }, select: { evidence: true } })
+    : null
   const mode = resolveJudgeMode(parseJudgeConfig(problem?.judgeConfig || null))
   const pointers = [
     { name: 'standard', id: config?.standardProgramVersionId, required: true },
@@ -50,6 +54,19 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
     const passed = Boolean(version && crypto.createHash('sha256').update(version.source).digest('hex') === version.sourceSha256 && version.Program.kind === pointer.name && version.Program.status === 'active' && version.Program.currentVersionId === String(version.id) && version.compileStatus === 'passed' && ['active', 'verified'].includes(version.lifecycleStatus))
     if (version) identity[pointer.name] = { programId: version.Program.id, versionId: version.id, sourceSha256: version.sourceSha256 }
     return { code: `${pointer.name.toUpperCase()}_PROGRAM_READY`, passed: pointer.required ? passed : !pointer.id || passed, message: passed ? `${pointer.name} 程序已固定` : pointer.required ? `缺少已固定的 ${pointer.name} 程序版本` : `${pointer.name} 程序未固定` }
+  })
+  const qualityEvidence = qualitySnapshot?.evidence && typeof qualitySnapshot.evidence === 'object' && !Array.isArray(qualitySnapshot.evidence)
+    ? qualitySnapshot.evidence as Record<string, any>
+    : null
+  const pinnedInputs = qualityEvidence?.pinnedInputs as Record<string, any> | undefined
+  const qualityGates = qualityEvidence?.gates as Record<string, any> | undefined
+  checks.push({
+    code: 'FORMAL_DATA_VALIDATOR',
+    passed: Boolean(
+      qualityGates?.validatorReady === true
+      && String(pinnedInputs?.validatorVersionId || '') === String(config?.validatorProgramVersionId || ''),
+    ),
+    message: qualityGates?.validatorReady === true ? '当前正式数据已通过 Validator' : '当前正式数据必须全部通过 Validator',
   })
   const crossChecksValid = crossChecks.length <= 2 && crossChecks.every(item => item.Program.kind === 'standard' && item.Program.status === 'active' && item.Program.currentVersionId !== String(item.Version.id) && item.Version.compileStatus === 'passed' && ['active', 'verified'].includes(item.Version.lifecycleStatus))
   identity.crossChecks = crossChecks.map(item => ({ programId: item.programId, versionId: item.versionId, sourceSha256: item.Version.sourceSha256, orderIndex: item.orderIndex }))

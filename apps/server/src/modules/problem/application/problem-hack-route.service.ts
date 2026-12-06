@@ -146,7 +146,7 @@ export async function saveProblemHackConfig(input: {
       )
     }
     try {
-      await compileJudgeProgram(standardSource, standardLanguage, '标准程序')
+      await compileJudgeProgram(standardSource, standardLanguage, '标准程序', { withTestlib: false })
       await compileJudgeProgram(validatorSource, validatorLanguage, 'Validator')
       if (mode === 'oi') await compileJudgeProgram(classifierSource, classifierLanguage, 'Classifier')
     } catch (error) {

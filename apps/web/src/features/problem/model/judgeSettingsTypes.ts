@@ -57,9 +57,3 @@ export const SUBTASK_TYPES = [
   { value: "max", label: "Max（取最大）" },
   { value: "sum", label: "Sum（求和）" },
 ] as const;
-
-export function formatJudgeAssetSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}

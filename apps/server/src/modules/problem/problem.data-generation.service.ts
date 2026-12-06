@@ -21,6 +21,7 @@ import { requireContributionReady, resolveActiveProgramVersion } from './problem
 import { resolveSubtaskReadiness } from './problem.subtask-readiness.service'
 import { OI_CANDIDATE_LIMITS, uniqueSubtaskCases, validateOiFormalLimits } from './problem.oi-candidate-policy'
 import { queueCandidateEvaluation } from './problem.candidate-evaluation.service'
+import { standardProgramFileIo } from '../judge/domain/submission-io'
 
 const MAX_CASES = Number(process.env.DATA_GENERATION_MAX_CASES || 50)
 const ACTIVE = ['queued', 'running', 'finalizing']
@@ -335,7 +336,7 @@ export async function claimDataGenerationJob(judgeId: string, session?: JudgeExe
         ...slotObjects.map(item => item.sha256),
       ])],
       generator: generatorConfig,
-      standard: { language: standard!.language, source: standard!.source },
+      standard: { language: standard!.language as any, source: standard!.source, fileIo: standardProgramFileIo(standard!.protocolConfig) },
       crossStandards: config.crossStandards || [],
       validator: { language: validator!.language, source: validator!.source, protocol: validator!.protocol },
       classifier: classifier ? { language: classifier.language, source: classifier.source, protocol: classifier.protocol } : null,

@@ -323,3 +323,20 @@
   .u5 { padding: 1rem; min-width: 0; }
   .u7 { grid-template-columns: minmax(0, 1fr); }
 }
+
+.managementNavigation .maintenanceStart { margin-top: var(--space-4); }
+.managementHeader h2 { overflow-wrap: anywhere; }
+.technicalDetails, .samplePreview { margin-block: var(--space-4); padding-block: var(--space-3); border-top: 1px solid var(--border); }
+.technicalDetails summary, .samplePreview summary { cursor: pointer; width: fit-content; }
+.technicalDetails dl { display: grid; gap: var(--space-2); }
+.technicalDetails dl div { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr); gap: var(--space-2); }
+.technicalDetails dd { margin: 0; overflow-wrap: anywhere; }
+.technicalDetails span { margin-inline-start: var(--space-2); }
+.samplePair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.samplePair pre { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .managementNavigation .maintenanceStart { margin-top: 0; }
+}
+@media (max-width: 640px) {
+  .samplePair { grid-template-columns: minmax(0, 1fr); }
+}

@@ -616,9 +616,8 @@ export async function getProblemDetail(user: JwtPayload, problemId: string) {
       canEdit,
       canEditIdentity: !transferAssets && canEdit && await canChangePrimaryIdentity(prisma, problem),
       canSubmit: data.libraryScope === 'personal' ? canUseProblem(user, data) && practice?.local.canSubmit === true : canUseProblem(user, data) && permissions.canView,
-      canCollaborate: canEdit || Boolean(contribution?.grant),
-      canContributePrograms: canEdit || contribution?.grant?.preset === 'asset_contributor',
-      canContributeData: canEdit || Boolean(contribution?.grant) || (data.status === 'published' && data.dataContributionEnabled),
+      canContributePrograms: canEdit,
+      canContributeData: canEdit || (data.status === 'published' && data.dataContributionEnabled),
     },
     hack: {
       enabled: Boolean(ProblemHackConfig?.enabled) && hackable,

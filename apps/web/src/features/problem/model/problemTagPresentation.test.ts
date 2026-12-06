@@ -22,11 +22,10 @@ describe('标签评价呈现边界', () => {
     expect(tagSnapshotStatus(null)).toBeNull()
     expect(tagSnapshotStatus({ revision: 2 })).toBeNull()
   })
-  it('管理入口直达标签分区，普通读者有只读入口', () => {
+  it('题目详情保留标签只读入口，编辑统一从题目编辑页进入', () => {
     const source = readFileSync(new URL('../ui/ProblemDetail.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("section: 'tags'")
-    expect(source).toContain("label: '题目标签'")
     expect(source).toContain('ProblemPublishedTags')
+    expect(source).toContain('problemManagementHref')
   })
   it('评价历史和审核复用契约API且无中文转义占位', () => {
     const panel = readFileSync(new URL('../ui/ProblemTagPanel.tsx', import.meta.url), 'utf8')

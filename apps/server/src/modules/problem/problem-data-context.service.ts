@@ -5,7 +5,7 @@ import { canAccessContest } from '../contest/contest.helpers'
 import { canAccessTrainingSession } from '../training-engine/training-auth.service'
 
 export type ProblemDataUsage = 'practice' | 'assignment' | 'training' | 'contest'
-export type ProblemDataContext = { usage: ProblemDataUsage; activityId?: number }
+export type ProblemDataContext = { usage: ProblemDataUsage; activityId?: number; includeLanguages?: boolean }
 
 export class ProblemDataContextError extends Error {
   constructor(
