@@ -1,9 +1,15 @@
 ---
 status: current
 audience: development, operations
-last_verified: 2026-11-17
+last_verified: 2026-12-06
 source_of_truth: package.json, scripts/deploy-production.sh, deploy/systemd, docker-compose.yml, Prisma schema, production health checks, release records and deployment evidence
 ---
+
+## 2026-12-06 数据生成任务恢复与 Judge 中继适配（已部署 BOE）
+
+- 提交 `38397c87d935047f575ba94c56146dad160990c2` 已推送 `main`，通过 `pnpm deploy:production --cleanup` 发布到 BOE。
+- 发布目录为 `/opt/oi-manager/releases/main-38397c87d935-20261206115147`，回执为 `/var/lib/oi-manager-runtime/deployments/20261206115147.json`；备份为 `/data/backups/oi-manager/automatic/oi_manager_20261206_115148.dump`。API 活动槽为 3302，API readiness/database ready，Web health ok，API Router、Web、Worker、Executor 和 Judge 数据中继均 active。
+- Judge 数据中继 unit 已按 BOE 显式运行用户、Node 路径和环境文件渲染，13003/13004 仅监听回环地址；未带令牌请求均返回 401。测试数据只读检查仍报告 28 个历史对象缺失，但无阻断项，未在发布中修改业务数据。
 
 ## 2026-11-17 全面审查确定缺陷整改（已部署 BOE，历史资产及跨机恢复未验收）
 
