@@ -109,3 +109,12 @@ test('身份安装按组件使用清单入口而不是强制启动 API', () => {
   assert.ok(source.includes('$ENTRY $START_ARGS'));
   assert.equal(source.includes('PORT=%i'), false);
 });
+
+test('Judge 数据中继 unit 按发布环境渲染运行身份和 Node 路径', () => {
+  const source = readFileSync(path.join(root, 'scripts/deploy-production.sh'), 'utf8');
+  assert.match(source, /deploy_install_judge_data_relay\(\)/);
+  assert.match(source, /User=%s\\n.*RUNTIME_USER/);
+  assert.match(source, /Group=%s\\n.*RUNTIME_GROUP/);
+  assert.match(source, /EnvironmentFile=%s\\n.*OI_MANAGER_SERVER_ENV/);
+  assert.match(source, /ExecStart=%s \/opt\/oi-manager\/judge-data-relay\/server\.mjs/);
+});

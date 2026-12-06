@@ -9,6 +9,7 @@ source_of_truth: Git history, deployment records and release evidence
 
 - Judge 断连时，数据生成任务会按原会话和 fencing token 重新排队，并在同一事务释放执行 Reader，避免后续任务被旧 Reader 卡住。
 - Judge 返回可重试的基础设施错误时不再把部分结果标记为完成；服务端要求回执覆盖全部生成 case 且 ID 唯一后才写入终态。
+- 生产发布会按显式 BOE 运行参数渲染 Judge 数据中继 unit，避免固定账号、Node 路径和环境文件导致发布前切流阶段失败。
 
 ## 2026-11-21 — 数据生成程序模板
 

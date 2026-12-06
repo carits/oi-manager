@@ -34,6 +34,26 @@ source "$ROOT_DIR/scripts/lib/deploy-prisma.sh"
 source "$ROOT_DIR/scripts/lib/deploy-artifacts.sh"
 source "$ROOT_DIR/scripts/lib/deploy-health.sh"
 source "$ROOT_DIR/scripts/lib/deploy-cleanup.sh"
+
+deploy_install_judge_data_relay() {
+  local source_unit="$ROOT_DIR/deploy/oi-manager-judge-data-relay.service"
+  local target_unit=/etc/systemd/system/oi-manager-judge-data-relay.service
+  local temporary_unit="${target_unit}.next.$$"
+  [[ -f "$source_unit" ]] || deploy_fail "Judge 数据中继 unit 不存在：$source_unit"
+  [[ -n "${OI_MANAGER_SERVER_ENV:-}" && -f "$OI_MANAGER_SERVER_ENV" ]] || deploy_fail "Judge 数据中继环境文件不存在：${OI_MANAGER_SERVER_ENV:-未配置}"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      User=*) printf 'User=%s\n' "$RUNTIME_USER" ;;
+      Group=*) printf 'Group=%s\n' "$RUNTIME_GROUP" ;;
+      EnvironmentFile=*) printf 'EnvironmentFile=%s\n' "$OI_MANAGER_SERVER_ENV" ;;
+      ExecStart=*) printf 'ExecStart=%s /opt/oi-manager/judge-data-relay/server.mjs\n' "$OI_MANAGER_NODE_BIN" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < "$source_unit" > "$temporary_unit"
+  install -o root -g root -m 0644 "$temporary_unit" "$target_unit"
+  rm -f "$temporary_unit"
+}
+
 [[ "$(id -u)" == 0 ]] || deploy_fail "生产发布必须使用 root"
 [[ "$ROOT_DIR" == /data/oi-manager/* ]] || deploy_fail "拒绝使用非生产目录"
 for command in git pnpm node curl rsync systemctl flock; do deploy_require_command "$command"; done
@@ -97,7 +117,7 @@ if [[ "$DRY_RUN" != true ]]; then
   if [[ -f "$ROOT_DIR/deploy/judge-data-relay.mjs" && -f "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" ]]; then
     install -d -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 /opt/oi-manager/judge-data-relay /data/oi-judge/data
     install -o "$RUNTIME_USER" -g "$RUNTIME_GROUP" -m 0750 "$ROOT_DIR/deploy/judge-data-relay.mjs" /opt/oi-manager/judge-data-relay/server.mjs
-    install -o root -g root -m 0644 "$ROOT_DIR/deploy/oi-manager-judge-data-relay.service" /etc/systemd/system/oi-manager-judge-data-relay.service
+    deploy_install_judge_data_relay
     systemctl daemon-reload
     systemctl enable --now oi-manager-judge-data-relay.service
     systemctl is-active --quiet oi-manager-judge-data-relay.service || deploy_fail "Judge 数据中继未运行"
