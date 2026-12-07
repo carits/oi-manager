@@ -23,7 +23,6 @@ import { ProblemJudgeAssetsPanel } from './ProblemJudgeAssetsPanel'
 import { JudgeTestdataPanel } from './JudgeTestdataPanel'
 import {
   getProblemJudgeSettings,
-  getProblemTestSetWriter,
   getProblemTestSetWriterByRequest,
   deleteProblemChecker,
   listProblemCheckers,
@@ -103,11 +102,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // ==================== 状态 ====================
   const [loading, setLoading] = useState(true)
-  const [saveOutcome, setSaveOutcome] = useState<JudgeSaveOutcome | null>(null)
   const baseRef = useRef<{ updatedAt: string; fencingToken: number | null } | null>(null)
-  const baselineFingerprintRef = useRef('')
   const initialConfigCaptured = useRef(false)
-  const saveRequestId = useRef('')
   const [configRevision, setConfigRevision] = useState(0)
   const [graphVisited, setGraphVisited] = useState(false)
   const [testdataVisited, setTestdataVisited] = useState(false)
@@ -188,10 +184,8 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     setJudgeExtraFiles([])
     setLangs([])
     setSubtasks([])
-    setSaveOutcome(null)
     setModeOutcome(null)
     initialConfigRef.current = ''
-    baselineFingerprintRef.current = ''
     initialConfigCaptured.current = false
     onTimeLimitChange('1000')
     onMemoryLimitChange('256')
@@ -504,17 +498,15 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     const pid = overrideProblemId || problemId
     if (!pid) {
       const outcome: JudgeSaveOutcome = { status: 'rejected', message: '请先保存题目基本信息' }
-      setSaveOutcome(outcome)
+      toast.error(outcome.message)
       return outcome
     }
-    if (!baseRef.current || saving || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '') || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown') {
+    if (!baseRef.current || saving || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')) {
       return { status: 'rejected', message: '请先核对当前加载或更新状态' } as JudgeSaveOutcome
     }
     const submittedFingerprint = JSON.stringify(buildConfig(subtasksOverride))
     const base = { ...baseRef.current }
     const requestId = createClientUUID()
-    saveRequestId.current = requestId
-    baselineFingerprintRef.current = submittedFingerprint
     try {
       setSaving(true)
       const config: JudgeConfig = buildConfig(subtasksOverride)
@@ -538,12 +530,11 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       if (!result.ok) {
         const uncertain = result.error.kind !== 'http' || result.error.status >= 500
         const outcome: JudgeSaveOutcome = uncertain
-          ? { status: 'unknown', message: '应用结果待确认，修改已保留；请核对更新记录，不要重复应用' }
+          ? { status: 'unknown', message: '保存失败，请稍后重试' }
           : { status: 'rejected', message: result.error.userMessage || '保存失败，修改已保留' }
-        setSaveOutcome(outcome); toast.error(outcome.message); return outcome
+        toast.error(outcome.message); return outcome
       }
       const outcome: JudgeSaveOutcome = result.data.mutation
-      setSaveOutcome(outcome)
       if (outcome.status === 'applied') {
         if (result.data.mutation.operationId && result.data.mutation.expectedFencingToken !== (base.fencingToken ?? 0) + 1) { toast.error('本次配置已生效，但数据随后又有变化；当前输入保留，请重新核对配置'); return outcome }
         initialConfigRef.current = submittedFingerprint
@@ -552,14 +543,13 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
         onApplied?.(result.data.updatedAt)
         toast.success(outcome.message)
       } else if (outcome.status === 'queued') {
-        baselineFingerprintRef.current = submittedFingerprint
         toast.success('评测配置更新已排队，尚未生效')
       } else toast.error(outcome.message)
       return outcome
     } catch (error) {
       console.error('[JudgeSettings] Save error:', error)
-      const outcome: JudgeSaveOutcome = { status: 'unknown', message: '应用结果待确认，修改已保留；请核对更新记录，不要重复应用' }
-      setSaveOutcome(outcome); return outcome
+      const outcome: JudgeSaveOutcome = { status: 'unknown', message: '保存失败，请稍后重试' }
+      toast.error(outcome.message); return outcome
     } finally {
       setSaving(false)
     }
@@ -617,38 +607,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
       else setModeOutcome({ status: ['FAILED', 'CANCELLED'].includes(writer.status) ? 'rejected' : 'queued', message: ['FAILED', 'CANCELLED'].includes(writer.status) ? '原赛制更新未生效，输入仍保留' : '原更新仍在等待，当前赛制未改变' })
     } catch { setModeOutcome({ status: 'unknown', message: '原更新暂时无法读取，结果仍待确认；不会重新切换' }) }
     finally { modeLock.current = false; setTransitioningMode(false) }
-  }
-  const checkPendingOperation = async () => {
-    if (!saveOutcome?.operationId && !saveRequestId.current) return
-    try {
-      const writer = saveOutcome?.operationId ? await getProblemTestSetWriter(problemId, saveOutcome.operationId) : await getProblemTestSetWriterByRequest(problemId, saveRequestId.current)
-      if (!writer) {
-        if (!saveOutcome?.operationId && saveOutcome?.status === 'unknown') {
-          const latest = await getProblemJudgeSettings(problemId)
-          const unchanged = latest.expectedFencingToken === (baseRef.current?.fencingToken ?? null) && latest.updatedAt === baseRef.current?.updatedAt
-          saveRequestId.current = ''
-          const message = unchanged
-            ? '未找到原更新记录，服务端配置未变化；修改已保留，可直接重新保存'
-            : '未找到原更新记录，但服务端配置已变化；修改已保留，请核对最新配置后再试'
-          setSaveOutcome({ status: 'rejected', message })
-          toast.error(message)
-          return
-        }
-        toast.error('尚未找到原更新记录，请稍后再核对；当前修改仍保留')
-        return
-      }
-      if (writer.status === 'SUCCEEDED') {
-        const latest = await getProblemJudgeSettings(problemId)
-        if (latest.expectedFencingToken !== (baseRef.current?.fencingToken ?? 0) + 1) { setSaveOutcome({ status: 'applied', operationId: writer.id, message: '本次配置已生效，但数据随后又有变化，请重新核对配置' }); return }
-        baseRef.current = { updatedAt: latest.updatedAt, fencingToken: latest.expectedFencingToken }
-        initialConfigRef.current = baselineFingerprintRef.current
-        setConfigRevision(value => value + 1)
-        onApplied?.(latest.updatedAt)
-        setSaveOutcome({ status: 'applied', operationId: writer.id, message: '评测配置已生效' })
-      } else if (writer.status === 'FAILED' || writer.status === 'CANCELLED') {
-        setSaveOutcome({ status: 'rejected', operationId: writer.id, message: '评测配置未生效，修改已保留，请核对最新数据后重试' })
-      }
-    } catch (error) { toast.error(publicErrorMessage(error, '更新状态读取失败，请稍后重新核对')) }
   }
 
   const configFingerprint = JSON.stringify(configForYaml)
@@ -840,7 +798,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
           <span className={unifiedStyles.u5}>MB</span>
         </div>
         <div className={unifiedStyles.u6}>
-          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '') || saveOutcome?.status === 'queued' || saveOutcome?.status === 'unknown'}>
+          <Button variant="primary" type="button" onClick={() => void handleSaveConfig()} disabled={saving || loading || transitioningMode || ['queued', 'unknown'].includes(modeOutcome?.status || '')}>
             {saving ? '保存中...' : '保存评测配置'}
           </Button>
         </div>
@@ -871,10 +829,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
       }
       {activeTab === 'basic' && modeOutcome && <div role="status"><p>{modeOutcome.message}</p>{['queued', 'unknown'].includes(modeOutcome.status) && <Button variant="outline" loading={transitioningMode} onClick={checkModeTransition}>读取原赛制更新</Button>}</div>}
-      {activeTab === 'basic' && saveOutcome && <div role="status" aria-live="polite">
-        <p>{saveOutcome.message}</p>
-        {(saveOutcome.operationId || saveOutcome.status === 'unknown') && <Button type="button" variant="ghost" onClick={() => void checkPendingOperation()}>查看更新状态</Button>}
-      </div>}
       {judgeMode === 'oi' && problemId && (activeTab === 'data' || graphVisited) && (
         <div data-management-focus="groups" hidden={activeTab !== 'data'}><ProblemTestGraphPanel problemId={problemId} onDirtyChange={setTestGraphDirty} /></div>
       )}
