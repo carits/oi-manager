@@ -13,7 +13,7 @@ import { problemManagementHref } from '../model/problemManagementRouting'
 import styles from './ProblemJudgeAssetsPanel.module.css'
 
 const labels: Record<string, string> = {
-  CONFIG_REQUIRED: '评测配置尚未应用', CONFIG_VALID: '评测配置', SCORING_VALID: '评分与分组安排',
+  CONFIG_REQUIRED: '评测配置', CONFIG_NOT_APPLIED: '评测配置', CONFIG_VALID: '评测配置', SCORING_VALID: '评分与分组安排',
   FORMAL_DATA_VALIDATOR: '正式数据通过输入校验',
   TESTDATA_COMPLETE: '当前正式测试文件', TESTDATA_INVENTORY_COVERAGE: '固定评测机库存覆盖当前正式文件', CHECKER_READY: '答案检查程序', INTERACTOR_READY: '交互程序',
   MANAGER_READY: '通信管理程序', TESTDATA_HOME_READY: '固定评测机上的正式数据',

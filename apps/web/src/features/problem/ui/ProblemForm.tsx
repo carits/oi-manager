@@ -27,6 +27,7 @@ import { ProblemAttachments } from './ProblemAttachments'
 import { ProblemTechnicalDetails, type ProblemTechnicalRow } from './ProblemTechnicalDetails'
 import { ProblemSamplePreview } from './ProblemSamplePreview'
 import { ProblemTagPanel } from './ProblemTagPanel'
+import { ProblemReleaseWorkbench } from './ProblemReleaseWorkbench'
 import { createProblem, getProblemEditorDetail, updateProblem } from '../api/problemEditorApi'
 import type { ProblemAttachment, ProblemEditorMutation, ProblemEditorDetail } from '@oi-manager/contracts'
 import {
@@ -622,7 +623,8 @@ function ProblemFormEditor({ mode, role, problemId }: ProblemFormProps) {
                 onTimeLimitChange={handleTimeLimitChange} onMemoryLimitChange={handleMemoryLimitChange} />
             </div>}
             <section hidden={activeTab !== 'publish'} aria-label="内容发布">
-              <h3>{libraryScope === 'personal' ? '使用状态' : '内容发布'}</h3>
+              {problemId && <ProblemReleaseWorkbench problemId={problemId} active={activeTab === 'publish'} />}
+              <h3>{libraryScope === 'personal' ? '启用操作' : '发布操作'}</h3>
               <p>当前状态：{form.status === 'active' ? '已启用' : form.status === 'published' ? '已发布' : form.status === 'archived' ? '已停用' : '草稿'}</p>
               {canPublish && <div className={unifiedStyles.u11}>
                 {canPublish && (libraryScope === 'personal' ? form.status === 'draft' : form.status !== 'published') && <Button disabled={saving} onClick={() => void changePublication(libraryScope === 'personal' ? 'active' : 'published')}>{libraryScope === 'personal' ? '启用个人题目' : '发布题目内容'}</Button>}

@@ -11,7 +11,7 @@ import type { TestSetSlotSpec } from './problem.testset-slot.service'
 import { captureExecutionHome, executionDatasetReference, executionHomeJson, executionResultOwned, parseExecutionHome, type JudgeExecutionSession } from '../judge/application/judge-home-execution.service'
 import { judgeLocalDataMode, judgeLocalDataPath, replicatedJudgeData } from '../judge/application/judge-data-replica.service'
 import { portableProblemConfig } from '../judge/application/judge-portable-config'
-import { captureQualificationDependencies } from './problem-platform-identity'
+import { captureQualificationDependencies, qualificationDependenciesMatch } from './problem-platform-identity'
 import { reserveEvaluationCreditsInTransaction } from './problem.evaluation-budget.service'
 import { standardProgramFileIo } from '../judge/domain/submission-io'
 
@@ -243,7 +243,7 @@ export async function claimPlatformSemanticVerification(judgeId: string, session
     for (const row of rows) {
       const job = await tx.problemSemanticVerification.findUniqueOrThrow({ where: { id: row.id } })
       const snapshot = job.inputSnapshot as unknown as SemanticSnapshot
-      if (snapshot.qualificationDependencies && hashQualityEvidence(snapshot.qualificationDependencies) !== hashQualityEvidence(await captureQualificationDependencies(job.problemId, tx))) {
+      if (snapshot.qualificationDependencies && !qualificationDependenciesMatch(snapshot.qualificationDependencies, await captureQualificationDependencies(job.problemId, tx))) {
         await tx.problemSemanticVerification.update({ where: { id: job.id }, data: { status: 'failed', report: { outcome: 'not_ready', code: 'HACK_QUALIFICATION_STALE' } } })
         continue
       }

@@ -6,7 +6,7 @@ import { isPlatformManager } from './problem.access'
 import { getLocalJudgeReadiness } from './problem.judge-readiness.service'
 import { hasOiHackGroups, isHackableJudgeConfig, parseJudgeConfig, resolveJudgeMode } from './problem.hack.service'
 
-import { captureQualificationDependencies, } from './problem-platform-identity'
+import { captureQualificationDependencies, qualificationDependenciesMatch, } from './problem-platform-identity'
 import { enqueuePlatformHackVerification, semanticReportPassed } from './problem-platform-data-policy.service'
 import { hashQualityEvidence } from './problem.quality-hash'
 
@@ -85,7 +85,7 @@ export async function collectPlatformEvaluatorChecks(problemId: number, db: Pris
     return hashQualityEvidence(input) === item.inputHash && semanticReportPassed(input.request, report as any) && report?.outcome === 'passed' && report.hackVerification?.passed === true
       && report.hackVerification.correctPreserved === true && report.hackVerification.wrongKilled === true && report.hackVerification.invalidRejected === true
       && input.request.hackVerification?.configRevision === config?.revision
-      && hashQualityEvidence(input.qualificationDependencies) === hashQualityEvidence(dependencies)
+      && qualificationDependenciesMatch(input.qualificationDependencies, dependencies)
   })
   checks.push({ code: 'HACK_END_TO_END_VERIFIED', passed: Boolean(proof), message: '需要真实 Hack 验证：正确程序不误杀、错误程序被反例识别、非法输入被拒绝' })
   identity.dependencies = dependencies
@@ -153,7 +153,7 @@ export async function verifyPlatformProblemQualification(user: JwtPayload, probl
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${problemId} FOR UPDATE`
     const latest = await tx.platformProblemQualification.findUnique({ where: { problemId } })
     if ((latest?.revision || 0) !== (current?.revision || 0)
-      || hashQualityEvidence(await captureQualificationDependencies(problemId, tx)) !== hashQualityEvidence(evaluator.dependencies)) {
+      || !qualificationDependenciesMatch(await captureQualificationDependencies(problemId, tx), evaluator.dependencies)) {
       throw new PlatformQualificationError(409, 'QUALIFICATION_STALE', '检查期间题目或评测资产已变化，请重新检查')
     }
     const revision = (latest?.revision || 0) + 1
@@ -173,7 +173,7 @@ export async function assertPlatformPublication(tx: Prisma.TransactionClient, pr
   const qualification = await tx.platformProblemQualification.findUnique({ where: { problemId }, include: { History: true } })
   const snapshot = qualification?.History?.snapshot as Record<string, unknown> | undefined
   if (qualification?.status !== 'qualified' || qualification.History?.status !== 'qualified'
-    || !snapshot?.dependencies || hashQualityEvidence(snapshot.dependencies) !== hashQualityEvidence(await captureQualificationDependencies(problemId, tx))) {
+    || !snapshot?.dependencies || !qualificationDependenciesMatch(snapshot.dependencies, await captureQualificationDependencies(problemId, tx))) {
     throw new PlatformQualificationError(409, 'PLATFORM_PUBLISH_QUALIFICATION_REQUIRED', '题目或评测资产已变化，请完成新的真实资格检查后再发布')
   }
 }
