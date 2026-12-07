@@ -276,7 +276,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       const groupFileIds = [input?.id, output?.id].filter((id): id is string => Boolean(id))
       const groupAllChecked = groupFileIds.length > 0 && groupFileIds.every(id => activeIds.includes(id))
       const key = pairKey(pair)
-      const groupLabel = kind === 'samples' ? `样例 ${index + 1}` : `#${index + 1}`
+      const groupLabel = `#${index + 1}`
       const stripeClass = index % 2 === 1 ? styles.pairGroupAlt : ''
       const isLastGroup = index === list.length - 1
 
@@ -430,7 +430,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           <TableBody>
             {renderGroupFileRows(samplePairs, 'samples', false)}
           </TableBody>
-        </TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
+        </TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为 #1、#2……</p>}
       </div>
 
       <div className={styles.evaluationPanel} aria-label="评测数据">

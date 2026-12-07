@@ -505,7 +505,7 @@
 .colFile { min-width: 0; }
 .colSize { width: 112px; text-align: right !important; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .colAuthor { width: 180px; text-align: right !important; white-space: nowrap; }
-.groupToggleBtn { display: inline-flex; align-items: center; justify-content: center; padding: 0.1875rem 0.5rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-primary); font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: color 0.15s, background 0.15s, border-color 0.15s; }
+.groupToggleBtn { display: inline-flex; align-items: center; justify-content: center; padding: 0.1875rem 0.5rem; margin-left: -0.5rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-primary); font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: color 0.15s, background 0.15s, border-color 0.15s; }
 .groupToggleBtn:hover { color: var(--primary); background: var(--primary-tint-subtle); border-color: color-mix(in srgb, var(--primary) 25%, transparent); }
 .groupToggleBtn[data-selected='true'] { color: var(--primary); background: var(--primary-tint-subtle); border-color: color-mix(in srgb, var(--primary) 35%, transparent); }
 .fileRowCell { display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; min-width: 0; }
