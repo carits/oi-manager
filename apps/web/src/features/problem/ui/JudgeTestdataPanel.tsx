@@ -166,36 +166,100 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     {!ready && !loadError && problemId && <p>请先在评测配置中应用 ACM 通过制，再安排测试点。</p>}
     {operation && <div role="status">{operation.message}{(operation.id || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
     {pairs.issues.map(issue => <p role="alert" key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '存在多个输入或答案，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}
-    <div className={styles.u58}>
+    <div className={styles.testdataStack}>
       <div className={styles.samplePanel} aria-label="样例数据">
-        <div className={styles.samplePanelHeader}><div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div><span>{samplePairs.length} 对</span></div>
-        {samplePairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>样例</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>评测规则</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
-          {samplePairs.map((pair, index) => {
-            const input = byName.get(pair.input); const output = byName.get(pair.output)
-            const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || '—'
-            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{contributorName}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
-          })}
-        </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
+        <div className={styles.samplePanelHeader}>
+          <div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div>
+          <span className={styles.countBadge}>{samplePairs.length} 对</span>
+        </div>
+        {samplePairs.length ? <TableRoot className={styles.testdataTable}>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell className={styles.colIndex}>样例</TableHeaderCell>
+              <TableHeaderCell>输入 / 答案</TableHeaderCell>
+              <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
+              <TableHeaderCell className={styles.colRule}>评测规则</TableHeaderCell>
+              <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {samplePairs.map((pair, index) => {
+              const input = byName.get(pair.input); const output = byName.get(pair.output)
+              const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
+              const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
+              return <TableRow key={pairKey(pair)}>
+                <TableCell className={styles.colIndex}>样例 {index + 1}</TableCell>
+                <TableCell>
+                  <span className={styles.filePair}>
+                    <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
+                    <span className={styles.fileArrow} aria-hidden="true">→</span>
+                    <span className={styles.fileChip}>{pair.output}{output && <span className={styles.fileSize}>{fmtSize(output.size)}</span>}</span>
+                  </span>
+                </TableCell>
+                <TableCell className={styles.colContributor}>{contributorName ? <span className={styles.contributorTag}>{contributorName}</span> : <span className={styles.contributorEmpty}>—</span>}</TableCell>
+                <TableCell className={styles.colRule}>参与评测 · 不计分</TableCell>
+                <TableCell className={styles.colActions}>
+                  <div className={styles.actionGroup}>
+                    {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
+                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>答案</Button>}
+                  </div>
+                </TableCell>
+              </TableRow>
+            })}
+          </TableBody>
+        </TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
-      <div className={styles.samplePanel} aria-label="评测数据">
+
+      <div className={styles.evaluationPanel} aria-label="评测数据">
         <div className={styles.samplePanelHeader}>
           <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
           <div className={styles.u53}>
-            <span>{evaluationPairs.length} 对</span>
+            <span className={styles.countBadge}>{evaluationPairs.length} 对</span>
             {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
           </div>
         </div>
-        {evaluationPairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
-      {evaluationPairs.map(pair => {
-        const input = byName.get(pair.input)
-        const output = byName.get(pair.output)
-        const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || '—'
-        const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
-        const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
-        const key = pairKey(pair)
-        return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{contributorName}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
-      })}
-    </TableBody></TableRoot> : <p className={styles.sampleEmpty}>暂无完整评测数据</p>}
+        {evaluationPairs.length ? <TableRoot className={styles.testdataTable}>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell className={styles.colSelect}>选择</TableHeaderCell>
+              <TableHeaderCell className={styles.colIndex}>测试点</TableHeaderCell>
+              <TableHeaderCell>输入 / 答案</TableHeaderCell>
+              <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
+              <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {evaluationPairs.map((pair, index) => {
+              const input = byName.get(pair.input)
+              const output = byName.get(pair.output)
+              const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
+              const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
+              const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
+              const key = pairKey(pair)
+              const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
+              return <TableRow key={key}>
+                <TableCell className={styles.colSelect}>
+                  <Input type="checkbox" aria-label={`选择 ${pair.input}`} title={protectedPoint && uses.includes(slot.current) ? '该测试点受保护，不可取消' : undefined} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
+                </TableCell>
+                <TableCell className={styles.colIndex}>#{index + 1}</TableCell>
+                <TableCell>
+                  <span className={styles.filePair}>
+                    <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
+                    <span className={styles.fileArrow} aria-hidden="true">→</span>
+                    <span className={styles.fileChip}>{pair.output}{output && <span className={styles.fileSize}>{fmtSize(output.size)}</span>}</span>
+                  </span>
+                </TableCell>
+                <TableCell className={styles.colContributor}>{contributorName ? <span className={styles.contributorTag}>{contributorName}</span> : <span className={styles.contributorEmpty}>—</span>}</TableCell>
+                <TableCell className={styles.colActions}>
+                  <div className={styles.actionGroup}>
+                    {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
+                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>答案</Button>}
+                  </div>
+                </TableCell>
+              </TableRow>
+            })}
+          </TableBody>
+        </TableRoot> : <p className={styles.sampleEmpty}>暂无完整评测数据</p>}
       </div>
     </div>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
