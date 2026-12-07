@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { Download } from 'lucide-react'
 import { inspectTestdataPairs } from '@oi-manager/contracts'
 import { Button } from '@/components/ui/Button'
@@ -53,8 +53,14 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const [operation, setOperation] = useState<{ status: string; id?: string; message: string } | null>(null)
-  const [selectedSampleKeys, setSelectedSampleKeys] = useState<string[]>([])
+  const [adjustMode, setAdjustMode] = useState(false)
+  const [selectedSampleFileIds, setSelectedSampleFileIds] = useState<string[]>([])
+  const [selectedEvalFileIds, setSelectedEvalFileIds] = useState<string[]>([])
   const [batchDownloading, setBatchDownloading] = useState<'samples' | 'evaluation' | null>(null)
+  const sampleShiftRef = useRef(false)
+  const sampleLastIndexRef = useRef<number | null>(null)
+  const evalShiftRef = useRef(false)
+  const evalLastIndexRef = useRef<number | null>(null)
   const submittedSelection = useRef<string[]>([])
   const saveRequestId = useRef('')
   const detectedPairs = useMemo(() => inspectTestdataPairs((problemId ? testdataFiles.map(file => file.filename) : stagedFiles.map(file => file.name))), [problemId, testdataFiles, stagedFiles])
@@ -71,8 +77,9 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   const samplePairs = useMemo(() => pairs.pairs.filter(pair => pair.source === 'sample'), [pairs])
   const evaluationPairs = useMemo(() => pairs.pairs.filter(pair => pair.source !== 'sample'), [pairs])
   const byName = useMemo(() => new Map(testdataFiles.map(file => [file.filename, file])), [testdataFiles])
+  const stagedByName = useMemo(() => new Map(stagedFiles.map(file => [file.name, file])), [stagedFiles])
   const pairKey = (pair: TestCasePair) => JSON.stringify([pair.input, pair.output])
-  const dirty = JSON.stringify(selected) !== baseline.current
+  const dirty = adjustMode && JSON.stringify(selected) !== baseline.current
   useUnsavedChanges(`problem-testdata:${problemId}`, dirty, JSON.stringify(selected))
 
   useEffect(() => {
@@ -105,6 +112,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       if (baseFence.current == null || currentFence !== baseFence.current + 1) { setReady(false); toast.error('本次更新已生效，但数据随后又有变化；当前选择保留，请核对后重新读取'); return }
       baseline.current = JSON.stringify(selection)
       baseFence.current = currentFence
+      setAdjustMode(false)
       await onRefresh?.()
       setRevision(value => value + 1)
     } catch { setReady(false); setLoadError(true); toast.error('本次更新已生效，但最新状态读取失败，请重新读取') }
@@ -147,31 +155,90 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
 
   const reloadData = async () => {
     setReady(false)
+    setAdjustMode(false)
     try { await onRefresh?.(); initialized.current = false; setReload(value => value + 1) }
     catch { setLoadError(true); toast.error('读取失败，当前选择仍保留') }
   }
 
-  const downloadPairsBatch = async (targetPairs: TestCasePair[], scope: 'samples' | 'evaluation') => {
-    if (!problemId || !targetPairs.length || batchDownloading) return
-    const fileIds = [...new Set(targetPairs.flatMap(pair => [byName.get(pair.input)?.id, byName.get(pair.output)?.id]).filter((id): id is string => Boolean(id)))]
-    if (!fileIds.length) { toast.error('所选测试数据暂不可下载，请重新读取'); return }
+  const cancelAdjust = () => {
+    try { setSelected(JSON.parse(baseline.current) as string[]) } catch { setSelected([]) }
+    setAdjustMode(false)
+  }
+
+  const downloadFileIdsBatch = async (fileIds: string[], scope: 'samples' | 'evaluation') => {
+    if (!problemId || batchDownloading) return
+    const uniqueIds = [...new Set(fileIds.filter(Boolean))]
+    if (!uniqueIds.length) { toast.error('所选测试数据暂不可下载，请重新读取'); return }
     setBatchDownloading(scope)
     try {
-      const result = await downloadProblemTestdataBatch(problemId, fileIds, scope)
+      const result = await downloadProblemTestdataBatch(problemId, uniqueIds, scope)
       const fallback = `${problemId}-testdata-${scope}.zip`
       saveBlobDownload(result.blob, filenameFromContentDisposition(result.contentDisposition, fallback))
     } catch { toast.error('批量下载失败') }
     finally { setBatchDownloading(null) }
   }
 
-  const samplePairKeys = useMemo(() => samplePairs.map(pairKey), [samplePairs])
-  const activeSampleKeys = useMemo(() => selectedSampleKeys.filter(key => samplePairKeys.includes(key)), [selectedSampleKeys, samplePairKeys])
-  const allSamplesSelected = samplePairKeys.length > 0 && activeSampleKeys.length === samplePairKeys.length
-  const toggleAllSamples = (checked: boolean) => setSelectedSampleKeys(checked ? samplePairKeys : [])
+  const sampleOrderedFileIds = useMemo(
+    () => samplePairs.flatMap(pair => [byName.get(pair.input)?.id, byName.get(pair.output)?.id]).filter((id): id is string => Boolean(id)),
+    [samplePairs, byName],
+  )
+  const sampleFileIdSet = useMemo(() => new Set(sampleOrderedFileIds), [sampleOrderedFileIds])
+  const activeSampleFileIds = useMemo(() => selectedSampleFileIds.filter(id => sampleFileIdSet.has(id)), [selectedSampleFileIds, sampleFileIdSet])
+  const allSamplesSelected = sampleOrderedFileIds.length > 0 && activeSampleFileIds.length === sampleOrderedFileIds.length
+
+  const evalOrderedFileIds = useMemo(
+    () => evaluationPairs.flatMap(pair => [byName.get(pair.input)?.id, byName.get(pair.output)?.id]).filter((id): id is string => Boolean(id)),
+    [evaluationPairs, byName],
+  )
+  const evalFileIdSet = useMemo(() => new Set(evalOrderedFileIds), [evalOrderedFileIds])
+  const activeEvalFileIds = useMemo(() => selectedEvalFileIds.filter(id => evalFileIdSet.has(id)), [selectedEvalFileIds, evalFileIdSet])
+  const allEvalFilesSelected = evalOrderedFileIds.length > 0 && activeEvalFileIds.length === evalOrderedFileIds.length
+
+  const toggleFileSelection = (
+    orderedIds: string[],
+    fileId: string,
+    checked: boolean,
+    shiftRef: { current: boolean },
+    lastIndexRef: { current: number | null },
+    setIds: Dispatch<SetStateAction<string[]>>,
+  ) => {
+    const currentIndex = orderedIds.indexOf(fileId)
+    const rangeIds =
+      shiftRef.current && lastIndexRef.current != null && currentIndex >= 0 && lastIndexRef.current !== currentIndex
+        ? orderedIds.slice(Math.min(lastIndexRef.current, currentIndex), Math.max(lastIndexRef.current, currentIndex) + 1)
+        : [fileId]
+    shiftRef.current = false
+    if (currentIndex >= 0) lastIndexRef.current = currentIndex
+    setIds(current => {
+      const next = new Set(current)
+      for (const id of rangeIds) {
+        if (checked) next.add(id)
+        else next.delete(id)
+      }
+      return [...next]
+    })
+  }
+
+  const toggleGroupFiles = (
+    groupFileIds: string[],
+    activeIds: string[],
+    setIds: Dispatch<SetStateAction<string[]>>,
+  ) => {
+    if (!groupFileIds.length) return
+    const allChecked = groupFileIds.every(id => activeIds.includes(id))
+    setIds(current => {
+      const next = new Set(current)
+      for (const id of groupFileIds) {
+        if (allChecked) next.delete(id)
+        else next.add(id)
+      }
+      return [...next]
+    })
+  }
 
   const evalPairKeys = useMemo(() => evaluationPairs.map(pairKey), [evaluationPairs])
-  const allEvalSelected = evalPairKeys.length > 0 && evalPairKeys.every(key => selected.includes(key))
-  const toggleAllEval = (checked: boolean) => {
+  const allEvalPairsSelected = evalPairKeys.length > 0 && evalPairKeys.every(key => selected.includes(key))
+  const toggleAllEvalPairs = (checked: boolean) => {
     if (checked) {
       setSelected(evalPairKeys)
       return
@@ -186,7 +253,130 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     setSelected(locked)
   }
 
-  const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
+  const fmtSize = (size?: number) => size == null ? '—' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
+
+  const renderGroupFileRows = (
+    list: TestCasePair[],
+    kind: 'samples' | 'evaluation',
+    groupAdjustMode: boolean,
+  ) => {
+    const orderedIds = kind === 'samples' ? sampleOrderedFileIds : evalOrderedFileIds
+    const activeIds = kind === 'samples' ? activeSampleFileIds : activeEvalFileIds
+    const setIds = kind === 'samples' ? setSelectedSampleFileIds : setSelectedEvalFileIds
+    const shiftRef = kind === 'samples' ? sampleShiftRef : evalShiftRef
+    const lastIndexRef = kind === 'samples' ? sampleLastIndexRef : evalLastIndexRef
+
+    return list.map((pair, index) => {
+      const input = byName.get(pair.input)
+      const output = byName.get(pair.output)
+      const inputSize = input?.size ?? stagedByName.get(pair.input)?.size
+      const outputSize = output?.size ?? stagedByName.get(pair.output)?.size
+      const inputAuthor = input?.contributor?.username || pair.contributor?.username || ''
+      const outputAuthor = output?.contributor?.username || pair.contributor?.username || ''
+      const groupFileIds = [input?.id, output?.id].filter((id): id is string => Boolean(id))
+      const groupAllChecked = groupFileIds.length > 0 && groupFileIds.every(id => activeIds.includes(id))
+      const key = pairKey(pair)
+      const groupLabel = kind === 'samples' ? `样例 ${index + 1}` : `#${index + 1}`
+      const stripeClass = index % 2 === 1 ? styles.pairGroupAlt : ''
+      const isLastGroup = index === list.length - 1
+
+      const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
+      const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
+      const adjustLocked = protectedPoint && uses.includes(slot.current)
+
+      const renderFileCell = (filename: string, file: TestdataFile | undefined, role: 'input' | 'output') => (
+        <div className={styles.fileRowCell}>
+          <span className={styles.roleBadge} data-role={role}>{role === 'input' ? '输入' : '输出'}</span>
+          {file ? (
+            <button
+              type="button"
+              className={styles.fileDownloadLink}
+              disabled={downloadingFile === file.id}
+              aria-label={`下载 ${filename}`}
+              title={`点击下载 ${filename}`}
+              onClick={() => onDownload(file)}
+            >
+              <span className={styles.fileNameText}>{filename}</span>
+              <Download size={13} className={styles.fileDownloadIcon} aria-hidden="true" />
+            </button>
+          ) : (
+            <span className={styles.fileNameText}>{filename}</span>
+          )}
+        </div>
+      )
+
+      const renderAuthorCell = (authorName: string) => (
+        authorName
+          ? <span className={styles.authorName} title={authorName}>{authorName}</span>
+          : <span className={styles.contributorEmpty}>—</span>
+      )
+
+      return <Fragment key={key}>
+        <TableRow className={`${styles.pairInputRow} ${stripeClass}`.trim()}>
+          {groupAdjustMode ? (
+            <TableCell rowSpan={2} className={`${styles.colSelect} ${styles.groupSpanCell} ${isLastGroup ? styles.lastGroupCell : ''}`.trim()}>
+              <Input
+                type="checkbox"
+                aria-label={`启用测试点 ${groupLabel}`}
+                title={adjustLocked ? '该测试点受保护，不可取消' : undefined}
+                checked={selected.includes(key)}
+                disabled={!ready || adjustLocked}
+                onChange={event => setSelected(current => event.target.checked ? [...new Set([...current, key])] : current.filter(item => item !== key))}
+              />
+            </TableCell>
+          ) : (
+            <TableCell className={styles.colSelect}>
+              {input ? (
+                <Input
+                  type="checkbox"
+                  aria-label={`选择 ${pair.input}`}
+                  checked={activeIds.includes(input.id)}
+                  onClick={event => { shiftRef.current = event.shiftKey }}
+                  onChange={event => toggleFileSelection(orderedIds, input.id, event.target.checked, shiftRef, lastIndexRef, setIds)}
+                />
+              ) : null}
+            </TableCell>
+          )}
+          <TableCell rowSpan={2} className={`${styles.colGroup} ${styles.groupSpanCell} ${isLastGroup ? styles.lastGroupCell : ''}`.trim()}>
+            {!groupAdjustMode && groupFileIds.length > 0 ? (
+              <button
+                type="button"
+                className={styles.groupToggleBtn}
+                data-selected={groupAllChecked}
+                title={groupAllChecked ? `取消勾选 ${groupLabel}` : `勾选整组 ${groupLabel}`}
+                onClick={() => toggleGroupFiles(groupFileIds, activeIds, setIds)}
+              >
+                {groupLabel}
+              </button>
+            ) : (
+              <span>{groupLabel}</span>
+            )}
+          </TableCell>
+          <TableCell className={styles.colFile}>{renderFileCell(pair.input, input, 'input')}</TableCell>
+          <TableCell className={styles.colSize}>{fmtSize(inputSize)}</TableCell>
+          <TableCell className={styles.colAuthor}>{renderAuthorCell(inputAuthor)}</TableCell>
+        </TableRow>
+        <TableRow className={`${styles.pairOutputRow} ${stripeClass} ${isLastGroup ? styles.lastGroupRow : ''}`.trim()}>
+          {!groupAdjustMode && (
+            <TableCell className={styles.colSelect}>
+              {output ? (
+                <Input
+                  type="checkbox"
+                  aria-label={`选择 ${pair.output}`}
+                  checked={activeIds.includes(output.id)}
+                  onClick={event => { shiftRef.current = event.shiftKey }}
+                  onChange={event => toggleFileSelection(orderedIds, output.id, event.target.checked, shiftRef, lastIndexRef, setIds)}
+                />
+              ) : null}
+            </TableCell>
+          )}
+          <TableCell className={styles.colFile}>{renderFileCell(pair.output, output, 'output')}</TableCell>
+          <TableCell className={styles.colSize}>{fmtSize(outputSize)}</TableCell>
+          <TableCell className={styles.colAuthor}>{renderAuthorCell(outputAuthor)}</TableCell>
+        </TableRow>
+      </Fragment>
+    })
+  }
 
   return <section aria-label="测试点与样例">
     {/* The ordinary flow always targets the current formal dataset.  The
@@ -194,7 +384,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         maintenance UI, but is intentionally not exposed as a storage choice
         here. */}
     <div className={styles.u51}>
-      <div>评测数据 {evaluationPairs.length} 对 · 样例 {samplePairs.length} 对</div>
+      <div>评测数据 {evaluationPairs.length} 组 · 样例 {samplePairs.length} 组</div>
       <div className={styles.u53}>
         {problemId && testdataFiles.length > 0 && <Button variant="outline" icon={<Download size={16} />} onClick={onDownloadAll} disabled={downloadingAll}>下载数据包</Button>}
         <label className={styles.uploadButton} data-disabled={uploading || uploadBlocked}>{uploading ? '上传中…' : uploadBlocked ? '请处理待上传文件' : '上传评测数据'}<Input ref={fileInputRef} type="file" multiple onChange={event => onUpload(event, 'official')} accept=".in,.out,.ans,.txt,.yaml,.yml,.zip" className={styles.u49} disabled={uploading || uploadBlocked} /></label>
@@ -211,16 +401,16 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         <div className={styles.samplePanelHeader}>
           <div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div>
           <div className={styles.u53}>
-            <span className={styles.countBadge}>{samplePairs.length} 对</span>
-            {problemId && samplePairs.length > 0 && (
+            <span className={styles.countBadge}>{samplePairs.length} 组</span>
+            {problemId && sampleOrderedFileIds.length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
                 icon={<Download size={14} />}
                 disabled={batchDownloading !== null}
-                onClick={() => void downloadPairsBatch(activeSampleKeys.length ? samplePairs.filter(pair => activeSampleKeys.includes(pairKey(pair))) : samplePairs, 'samples')}
+                onClick={() => void downloadFileIdsBatch(activeSampleFileIds.length ? activeSampleFileIds : sampleOrderedFileIds, 'samples')}
               >
-                {batchDownloading === 'samples' ? '打包中…' : activeSampleKeys.length ? `批量下载 (${activeSampleKeys.length})` : '批量下载'}
+                {batchDownloading === 'samples' ? '打包中…' : activeSampleFileIds.length ? `批量下载 (${activeSampleFileIds.length})` : '批量下载'}
               </Button>
             )}
           </div>
@@ -229,109 +419,73 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           <TableHead>
             <TableRow>
               <TableHeaderCell className={styles.colSelect}>
-                <Input type="checkbox" aria-label="全选样例数据" checked={allSamplesSelected} onChange={event => toggleAllSamples(event.target.checked)} />
+                <Input type="checkbox" aria-label="全选样例文件" checked={allSamplesSelected} disabled={!sampleOrderedFileIds.length} onChange={event => setSelectedSampleFileIds(event.target.checked ? sampleOrderedFileIds : [])} />
               </TableHeaderCell>
-              <TableHeaderCell className={styles.colIndex}>样例</TableHeaderCell>
-              <TableHeaderCell>输入 / 输出</TableHeaderCell>
-              <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
-              <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
+              <TableHeaderCell className={styles.colGroup}>样例</TableHeaderCell>
+              <TableHeaderCell className={styles.colFile}>文件名</TableHeaderCell>
+              <TableHeaderCell className={styles.colSize}>大小</TableHeaderCell>
+              <TableHeaderCell className={styles.colAuthor}>作者</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {samplePairs.map((pair, index) => {
-              const input = byName.get(pair.input); const output = byName.get(pair.output)
-              const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
-              const key = pairKey(pair)
-              return <TableRow key={key}>
-                <TableCell className={styles.colSelect}>
-                  <Input type="checkbox" aria-label={`选择样例 ${index + 1}`} checked={activeSampleKeys.includes(key)} onChange={event => setSelectedSampleKeys(current => event.target.checked ? [...new Set([...current, key])] : current.filter(item => item !== key))} />
-                </TableCell>
-                <TableCell className={styles.colIndex}>样例 {index + 1}</TableCell>
-                <TableCell>
-                  <span className={styles.filePair}>
-                    <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
-                    <span className={styles.fileArrow} aria-hidden="true">→</span>
-                    <span className={styles.fileChip}>{pair.output}{output && <span className={styles.fileSize}>{fmtSize(output.size)}</span>}</span>
-                  </span>
-                </TableCell>
-                <TableCell className={styles.colContributor}>{contributorName ? <span className={styles.contributorTag}>{contributorName}</span> : <span className={styles.contributorEmpty}>—</span>}</TableCell>
-                <TableCell className={styles.colActions}>
-                  <div className={styles.actionGroup}>
-                    {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
-                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>输出</Button>}
-                  </div>
-                </TableCell>
-              </TableRow>
-            })}
+            {renderGroupFileRows(samplePairs, 'samples', false)}
           </TableBody>
         </TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
 
       <div className={styles.evaluationPanel} aria-label="评测数据">
         <div className={styles.samplePanelHeader}>
-          <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
+          <div>
+            <strong>评测数据</strong>
+            <span>{adjustMode ? '勾选需要保留的正式测试点，确认更新后生效，历史结果不会重判' : '点击文件名可直接下载，勾选或按住 Shift 连选后可批量下载'}</span>
+          </div>
           <div className={styles.u53}>
-            <span className={styles.countBadge}>{evaluationPairs.length} 对</span>
-            {problemId && evaluationPairs.length > 0 && (
+            <span className={styles.countBadge}>{evaluationPairs.length} 组</span>
+            {!adjustMode && problemId && evalOrderedFileIds.length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
                 icon={<Download size={14} />}
-                disabled={batchDownloading !== null || selected.length === 0}
-                onClick={() => void downloadPairsBatch(evaluationPairs.filter(pair => selected.includes(pairKey(pair))), 'evaluation')}
+                disabled={batchDownloading !== null}
+                onClick={() => void downloadFileIdsBatch(activeEvalFileIds.length ? activeEvalFileIds : evalOrderedFileIds, 'evaluation')}
               >
-                {batchDownloading === 'evaluation' ? '打包中…' : `批量下载 (${selected.length})`}
+                {batchDownloading === 'evaluation' ? '打包中…' : activeEvalFileIds.length ? `批量下载 (${activeEvalFileIds.length})` : '批量下载'}
               </Button>
             )}
-            {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
+            {!adjustMode && problemId && ready && evaluationPairs.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setAdjustMode(true)}>调整测试点</Button>
+            )}
+            {adjustMode && (
+              <>
+                <Button variant="outline" size="sm" disabled={applying} onClick={cancelAdjust}>取消</Button>
+                <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>
+              </>
+            )}
           </div>
         </div>
         {evaluationPairs.length ? <TableRoot className={styles.testdataTable}>
           <TableHead>
             <TableRow>
               <TableHeaderCell className={styles.colSelect}>
-                <Input type="checkbox" aria-label="全选评测数据" checked={allEvalSelected} disabled={!ready} onChange={event => toggleAllEval(event.target.checked)} />
+                {adjustMode ? (
+                  <Input type="checkbox" aria-label="全选正式评测点" checked={allEvalPairsSelected} disabled={!ready} onChange={event => toggleAllEvalPairs(event.target.checked)} />
+                ) : (
+                  <Input type="checkbox" aria-label="全选评测文件" checked={allEvalFilesSelected} disabled={!evalOrderedFileIds.length} onChange={event => setSelectedEvalFileIds(event.target.checked ? evalOrderedFileIds : [])} />
+                )}
               </TableHeaderCell>
-              <TableHeaderCell className={styles.colIndex}>测试点</TableHeaderCell>
-              <TableHeaderCell>输入 / 输出</TableHeaderCell>
-              <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
-              <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
+              <TableHeaderCell className={styles.colGroup}>测试点</TableHeaderCell>
+              <TableHeaderCell className={styles.colFile}>文件名</TableHeaderCell>
+              <TableHeaderCell className={styles.colSize}>大小</TableHeaderCell>
+              <TableHeaderCell className={styles.colAuthor}>作者</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {evaluationPairs.map((pair, index) => {
-              const input = byName.get(pair.input)
-              const output = byName.get(pair.output)
-              const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
-              const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
-              const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
-              const key = pairKey(pair)
-              return <TableRow key={key}>
-                <TableCell className={styles.colSelect}>
-                  <Input type="checkbox" aria-label={`选择 ${pair.input}`} title={protectedPoint && uses.includes(slot.current) ? '该测试点受保护，不可取消' : undefined} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
-                </TableCell>
-                <TableCell className={styles.colIndex}>#{index + 1}</TableCell>
-                <TableCell>
-                  <span className={styles.filePair}>
-                    <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
-                    <span className={styles.fileArrow} aria-hidden="true">→</span>
-                    <span className={styles.fileChip}>{pair.output}{output && <span className={styles.fileSize}>{fmtSize(output.size)}</span>}</span>
-                  </span>
-                </TableCell>
-                <TableCell className={styles.colContributor}>{contributorName ? <span className={styles.contributorTag}>{contributorName}</span> : <span className={styles.contributorEmpty}>—</span>}</TableCell>
-                <TableCell className={styles.colActions}>
-                  <div className={styles.actionGroup}>
-                    {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
-                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>输出</Button>}
-                  </div>
-                </TableCell>
-              </TableRow>
-            })}
+            {renderGroupFileRows(evaluationPairs, 'evaluation', adjustMode)}
           </TableBody>
         </TableRoot> : <p className={styles.sampleEmpty}>暂无完整评测数据</p>}
       </div>
     </div>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
-    <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 个测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
+    <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 组测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
   </section>
 }
