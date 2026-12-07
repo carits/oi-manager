@@ -171,12 +171,14 @@ async function resolveNamedPair(problemId: number, inputName: string, outputName
     resolveCurrentFile(problemId, input.id),
     resolveCurrentFile(problemId, output.id),
   ])
+  const contributorUserId = input.contributorUserId ?? output.contributorUserId ?? null
   const testcase = await prisma.problemTestcase.upsert({
     where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
-    update: { enabled: true, inputSha256: inputResolved.object.sha256, outputSha256: outputResolved.object.sha256 },
+    update: { enabled: true, inputSha256: inputResolved.object.sha256, outputSha256: outputResolved.object.sha256, ...(contributorUserId ? { contributorUserId } : {}) },
     create: {
       problemId, inputFileId: input.id, outputFileId: output.id,
       source: /^hack_[0-9a-f-]+\.in$/i.test(input.filename) ? 'hack' : 'official',
+      ...(contributorUserId ? { contributorUserId } : {}),
       inputSha256: inputResolved.object.sha256, outputSha256: outputResolved.object.sha256,
     },
   })

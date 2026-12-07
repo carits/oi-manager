@@ -119,7 +119,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
   const home = await ensureJudgeLocalUploadHome(numericProblemId, actorUserId)
   const relay = relayUrl(home.judgeId)
   const preserveNumericName = /^[1-9][0-9]*\.(?:in|out)$/i.test(filename)
-  const reserved = reservation || await reserveNumericTestdataFile(problemId, filename, preserveNumericName)
+  const reserved = reservation || await reserveNumericTestdataFile(problemId, filename, preserveNumericName, actorUserId)
   let relayed = false
   let remoteReceipt: { filename: string; size: number; sha256: string; fileId?: number } | undefined
   const contentLength = req.headers['content-length']
@@ -141,7 +141,7 @@ export async function streamJudgeLocalTestdata(problemId: string, filename: stri
     if (!result || typeof result.sha256 !== 'string' || !Number.isSafeInteger(result.size)) throw new Error('JUDGE_DATA_UPLOAD_INVALID_RESPONSE')
     relayed = true
     remoteReceipt = { filename: reserved.filename, size: result.size, sha256: result.sha256, fileId: reserved.id }
-    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reserved.filename, size: result.size, sha256: result.sha256 }], replace, source, reserved.id, { keepReservedOnDuplicate: true, guard: reservation?.guard })
+    const files = await recordJudgeLocalTestdata(problemId, [{ filename: reserved.filename, size: result.size, sha256: result.sha256 }], replace, source, reserved.id, { keepReservedOnDuplicate: true, guard: reservation?.guard, actorUserId })
     if (files.every(file => file.status === 'duplicate')) {
       const cleanup = await fetch(relay.url + '/v1/files/' + encodeURIComponent(String(numericProblemId)) + '?filename=' + encodeURIComponent(reserved.filename), {
         method: 'DELETE', headers: { 'x-judge-data-relay-token': relay.token },

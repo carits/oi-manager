@@ -616,11 +616,17 @@ export const ProblemAdminListSchema = z.object({
   totalPages: z.number().int().nonnegative(),
 });
 
+export const TestdataContributorSchema = z.object({
+  id: z.string(),
+  username: z.string(),
+});
+
 export const ProblemTestCasePairSchema = z.object({
   input: z.string().min(1),
   output: z.string().min(1),
   /** Samples are executed for feedback but are excluded from contest/assignment scoring. */
   source: z.enum(['official', 'sample', 'hack']).optional(),
+  contributor: TestdataContributorSchema.nullable().optional(),
   score: z.number().optional(),
   time: z.string().optional(),
   memory: z.string().optional(),
@@ -716,6 +722,7 @@ export const ProblemTestdataFileSchema = z.object({
   usedIn: z.array(z.enum(['STABLE', 'EVOLVING'])).default([]),
   isProtected: z.boolean().default(false),
   source: z.string().default('official'),
+  contributor: TestdataContributorSchema.nullable().optional(),
   id: z.string(),
   filename: z.string(),
   size: z.number().int().nonnegative(),
@@ -870,6 +877,7 @@ export const ProblemTestGraphCaseSchema = z.object({
   input: z.string(),
   output: z.string(),
   source: z.string(),
+  contributor: TestdataContributorSchema.nullable().optional(),
   score: z.number().nullable().optional(),
   time: z.string().nullable().optional(),
   memory: z.string().nullable().optional(),
@@ -898,6 +906,7 @@ export const ProblemTestGraphFileSchema = z.object({
   filename: z.string(),
   size: z.number().int().nonnegative(),
   sha256: z.string().nullable().optional(),
+  contributor: TestdataContributorSchema.nullable().optional(),
   uploadedAt: DateTimeWireSchema.optional(),
 });
 
@@ -907,6 +916,7 @@ export const ProblemTestGraphPairSchema = z.object({
   input: z.string(),
   output: z.string(),
   testcaseId: z.string().nullable(),
+  contributor: TestdataContributorSchema.nullable().optional(),
 });
 
 export const ProblemTestGraphTestcaseSchema = z.object({
@@ -916,6 +926,7 @@ export const ProblemTestGraphTestcaseSchema = z.object({
   input: z.string(),
   output: z.string(),
   source: z.string(),
+  contributor: TestdataContributorSchema.nullable().optional(),
   enabled: z.boolean(),
   isProtected: z.boolean(),
   protectionReason: z.string().nullable().optional(),
@@ -1384,6 +1395,7 @@ export const CandidatePoolItemSchema = z.object({
   evaluationStage: z.string(),
   marginalValue: z.number(),
   affectedSubtaskIds: z.array(z.number().int().positive()),
+  contributor: TestdataContributorSchema.nullable().optional(),
   createdAt: DateTimeWireSchema,
 });
 export const CandidateRetirementSchema = z.object({

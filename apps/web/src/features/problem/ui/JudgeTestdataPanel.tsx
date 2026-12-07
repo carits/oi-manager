@@ -56,8 +56,14 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   const saveRequestId = useRef('')
   const detectedPairs = useMemo(() => inspectTestdataPairs((problemId ? testdataFiles.map(file => file.filename) : stagedFiles.map(file => file.name))), [problemId, testdataFiles, stagedFiles])
   const pairs = useMemo(() => {
-    const sourceByKey = new Map(testdataPairs.map(pair => [`${pair.input}\0${pair.output}`, pair.source || 'official']))
-    return { ...detectedPairs, pairs: detectedPairs.pairs.map(pair => ({ ...pair, source: sourceByKey.get(`${pair.input}\0${pair.output}`) || 'official' as const })) }
+    const pairByKey = new Map(testdataPairs.map(pair => [`${pair.input}\0${pair.output}`, pair]))
+    return {
+      ...detectedPairs,
+      pairs: detectedPairs.pairs.map(pair => {
+        const matched = pairByKey.get(`${pair.input}\0${pair.output}`)
+        return { ...pair, source: matched?.source || 'official' as const, contributor: matched?.contributor ?? null }
+      }),
+    }
   }, [detectedPairs, testdataPairs])
   const samplePairs = useMemo(() => pairs.pairs.filter(pair => pair.source === 'sample'), [pairs])
   const evaluationPairs = useMemo(() => pairs.pairs.filter(pair => pair.source !== 'sample'), [pairs])
@@ -163,10 +169,11 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     <div className={styles.u58}>
       <div className={styles.samplePanel} aria-label="样例数据">
         <div className={styles.samplePanelHeader}><div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div><span>{samplePairs.length} 对</span></div>
-        {samplePairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>样例</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>评测规则</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
+        {samplePairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>样例</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>评测规则</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
           {samplePairs.map((pair, index) => {
             const input = byName.get(pair.input); const output = byName.get(pair.output)
-            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
+            const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || '—'
+            return <TableRow key={pairKey(pair)}><TableCell>样例 {index + 1}</TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{contributorName}</TableCell><TableCell>参与评测 · 不计分</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
           })}
         </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
@@ -176,14 +183,15 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
           {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
         </div>
-        <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
+        <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
       {evaluationPairs.map(pair => {
         const input = byName.get(pair.input)
         const output = byName.get(pair.output)
+        const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || '—'
         const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
         const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
         const key = pairKey(pair)
-        return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
+        return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{contributorName}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
       })}
     </TableBody></TableRoot></details>
     {!evaluationPairs.length && <p className={styles.u45}>暂无完整评测数据</p>}

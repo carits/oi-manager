@@ -13,6 +13,7 @@ import {
 import { OI_CANDIDATE_LIMITS, uniqueSubtaskCases } from './problem.oi-candidate-policy'
 import { resolveSubtaskReadiness } from './problem.subtask-readiness.service'
 import { invalidateProblemDataStatusProjection } from './problem-data-status-projection.service'
+import { parseContributorUserId, resolveProblemTestdataContributors } from '../testdata/application/testdata-contributor.service'
 
 export type TestGraphIssue = { problemId: number; problemNumber: string; title: string; issues: string[] }
 export type TestGraphValidationError = { path: string; message: string }
@@ -212,7 +213,21 @@ export async function loadTestGraphWorkspace(problemId: number, slot?: 'STABLE' 
   ])
   const initialProblem = !graph ? await prisma.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } }) : null
   if (!graph && !initialProblem) return null
-  const graphState = graph || { slot: slot || 'STABLE', graphHash: '', fencingToken: 0, migrated: false, initialSetup: !initialProblem?.judgeConfig, subtasks: [] }
+  const contributors = await resolveProblemTestdataContributors(problemId, files, testcases)
+  const rawGraphState = graph || { slot: slot || 'STABLE', graphHash: '', fencingToken: 0, migrated: false, initialSetup: !initialProblem?.judgeConfig, subtasks: [] }
+  const graphState = {
+    ...rawGraphState,
+    subtasks: rawGraphState.subtasks.map(subtask => ({
+      ...subtask,
+      groups: subtask.groups.map(group => ({
+        ...group,
+        cases: group.cases.map(item => ({
+          ...item,
+          contributor: contributors.forTestcase(Number(item.testcaseId)),
+        })),
+      })),
+    })),
+  }
   const registeredByPair = new Map(testcases.map(item => [`${item.inputFileId}\0${item.outputFileId}`, item.id]))
   const detected = detectTestdataPairs(files)
   return {
@@ -222,13 +237,18 @@ export async function loadTestGraphWorkspace(problemId: number, slot?: 'STABLE' 
       filename: file.filename,
       size: file.size,
       sha256: file.sha256,
+      contributor: contributors.forFile(file.id),
       uploadedAt: file.uploadedAt,
     })),
     pairIssues: detected.issues,
-    pairs: detected.pairs.map(pair => ({
-      ...pair,
-      testcaseId: registeredByPair.get(`${pair.inputFileId}\0${pair.outputFileId}`) || null,
-    })),
+    pairs: detected.pairs.map(pair => {
+      const testcaseId = registeredByPair.get(`${pair.inputFileId}\0${pair.outputFileId}`) || null
+      return {
+        ...pair,
+        testcaseId,
+        contributor: contributors.forPair(pair.inputFileId, pair.outputFileId, testcaseId),
+      }
+    }),
     unmatchedFiles: files.filter(file => !detected.used.has(file.id)).map(file => ({ id: file.id, filename: file.filename, size: file.size })),
     testcases: testcases.map(item => ({
       id: item.id,
@@ -237,6 +257,7 @@ export async function loadTestGraphWorkspace(problemId: number, slot?: 'STABLE' 
       input: item.InputFile.filename,
       output: item.OutputFile.filename,
       source: item.source,
+      contributor: contributors.forTestcase(item.id),
       enabled: item.enabled,
       isProtected: item.isProtected,
       protectionReason: item.protectionReason,
@@ -272,7 +293,7 @@ function testGraphResourceId(value: unknown): number | null {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : null
 }
 
-export async function registerOfficialTestcases(problemId: number, pairs: Array<{ inputFileId: number; outputFileId: number }>, source: 'official' | 'sample' = 'official') {
+export async function registerOfficialTestcases(problemId: number, pairs: Array<{ inputFileId: number; outputFileId: number }>, source: 'official' | 'sample' = 'official', actorUserId?: number | string | null) {
   const normalized: Array<{ inputFileId: number; outputFileId: number }> = []
   for (const pair of pairs) {
     const inputFileId = testGraphResourceId(pair?.inputFileId)
@@ -309,15 +330,17 @@ export async function registerOfficialTestcases(problemId: number, pairs: Array<
     const currentMax = await tx.problemTestcase.aggregate({ where: { problemId }, _max: { orderIndex: true } })
     let nextOrder = (currentMax._max.orderIndex ?? -1) + 1
     const result = []
+    const fallbackContributorId = parseContributorUserId(actorUserId)
     for (const pair of normalized) {
       const input = liveById.get(pair.inputFileId)!
       const output = liveById.get(pair.outputFileId)!
+      const contributorUserId = input.contributorUserId ?? output.contributorUserId ?? fallbackContributorId
       const item = await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId, inputFileId: input.id, outputFileId: output.id } },
-        update: { enabled: true, source },
+        update: { enabled: true, source, ...(contributorUserId ? { contributorUserId } : {}) },
         create: {
           problemId, inputFileId: input.id, outputFileId: output.id,
-          source, inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++,
+          source, ...(contributorUserId ? { contributorUserId } : {}), inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++,
         },
       })
       result.push(item)

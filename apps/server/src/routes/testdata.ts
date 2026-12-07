@@ -174,7 +174,7 @@ testdataRouter.put('/problems/:id/data-imports/:operationId/files/:fileKey', aut
           // migration and fail with JUDGE_HOME_INVENTORY_IMPORT_REQUIRED.
           await ensureJudgeLocalUploadHome(Number(req.params.id), String(req.user!.userId))
           const source = await getTestdataImportSource(req.user!, req.params.id, req.params.operationId)
-          batchReservations = await reserveNumericTestdataBatch(req.params.id, staged.map(file => file.filename))
+          batchReservations = await reserveNumericTestdataBatch(req.params.id, staged.map(file => file.filename), undefined, req.user!.userId)
           const reservationByRequestedName = new Map(batchReservations.map(item => [item.requestedFilename, item]))
           const remoteFiles: Array<{ filename: string; size: number; sha256: string; fileId?: number }> = []
           for (const file of staged) {
@@ -400,7 +400,7 @@ testdataRouter.post('/problems/:id/testdata/stream', authenticate,
       const operation = await createTestdataImport(req.user!, req.params.id, { requestKey, mode: 'append', source })
       operationId = operation.operationId
       if (operation.state !== 'REQUESTED' || operation.uploadedFiles > 0) return res.json({ success: true, data: operation })
-      const reservations = await reserveNumericTestdataBatch(req.params.id, [filename])
+      const reservations = await reserveNumericTestdataBatch(req.params.id, [filename], undefined, req.user!.userId)
       reservation = reservations[0]
       if (!reservation) throw new TestdataApplicationError(409, '上传批次内部编号分配失败，请重新上传', 'DATA_OPERATION_BATCH_RESERVATION_FAILED')
       const result = await streamJudgeLocalTestdata(req.params.id, filename, req, false, String(req.user!.userId), source, reservation)

@@ -9,6 +9,7 @@ import { ACTIVE_CANDIDATE_STATUSES } from '../problem.testcase-candidate.service
 import { resolveContributionContext } from '../problem.contribution-readiness.service'
 import { resolveSubtaskReadiness } from '../problem.subtask-readiness.service'
 import { emergencyPublishCandidate, previewCandidateSelection } from '../problem.candidate-selector.service'
+import { parseContributorUserId, resolveUsersByIds } from '../../testdata/application/testdata-contributor.service'
 
 export class ProblemCandidateError extends Error { constructor(public statusCode: number, public code: string, message: string) { super(message) } }
 function fail(status: number, code: string, message: string): never { throw new ProblemCandidateError(status, code, message) }
@@ -152,7 +153,18 @@ export async function cancelCandidate(user: JwtPayload, problemId: string, candi
 export async function getCandidatePool(user: JwtPayload, problemId: string) {
   const problem = await problemFor(user, problemId, true)
   const [policy, candidates, activeCount, hot, subtasks, retirements] = await Promise.all([prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { problemId, updatedBy: String(user.userId) } }), prisma.testcaseCandidate.findMany({ where: { problemId: Number(problemId) }, orderBy: [{ status: 'asc' }, { marginalValue: 'desc' }, { createdAt: 'desc' }], take: 500 }), prisma.testcaseCandidate.count({ where: { problemId: Number(problemId), status: { in: ACTIVE_CANDIDATE_STATUSES } } }), prisma.testcaseCandidate.aggregate({ where: { problemId: Number(problemId), status: { in: ACTIVE_CANDIDATE_STATUSES } }, _sum: { inputSize: true, outputSize: true } }), resolveSubtaskReadiness(Number(problemId)), prisma.testcaseMembershipRetirement.findMany({ where: { problemId: String(problemId) }, orderBy: { createdAt: 'desc' }, take: 100 })])
-  return { policy: { ...policy, maxHotBytes: policy.maxHotBytes.toString() }, activeCount, hotBytes: Number(hot._sum.inputSize || 0) + Number(hot._sum.outputSize || 0), subtasks, candidates: candidates.map(serializeCandidateForManager), retirements }
+  const usersById = await resolveUsersByIds(candidates.map(candidate => parseContributorUserId(candidate.createdBy)))
+  return {
+    policy: { ...policy, maxHotBytes: policy.maxHotBytes.toString() },
+    activeCount,
+    hotBytes: Number(hot._sum.inputSize || 0) + Number(hot._sum.outputSize || 0),
+    subtasks,
+    candidates: candidates.map(candidate => {
+      const uid = parseContributorUserId(candidate.createdBy)
+      return { ...serializeCandidateForManager(candidate), contributor: uid ? usersById.get(uid) ?? null : null }
+    }),
+    retirements,
+  }
 }
 export async function updateCandidatePolicy(user: JwtPayload, problemId: string, body: any) {
   await problemFor(user, problemId, true); const current = await prisma.problemCandidatePolicy.upsert({ where: { problemId }, update: {}, create: { problemId, updatedBy: String(user.userId) } }), expected = Number(body?.expectedRevision)

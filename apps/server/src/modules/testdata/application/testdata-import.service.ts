@@ -616,7 +616,7 @@ export async function commitTestdataImport(user: JwtPayload, problemId: string, 
     const staged = judgeLocalDataMode() ? [] : await loadStagedFiles(problemId, operationId, meta)
     const uploaded = judgeLocalDataMode()
       ? meta.files.map(file => ({ ...file, id: 0, status: 'remote' }))
-      : await uploadTestdata(problemId, staged, false, prepareTestdataOperationUpload(problemId, operationId), meta.source, meta.packageManifest)
+      : await uploadTestdata(problemId, staged, false, prepareTestdataOperationUpload(problemId, operationId), meta.source, meta.packageManifest, undefined, operation.actorUserId ?? user.userId)
     const slot = await prisma.problemTestSetSlot.findUnique({ where: { problemId_slot: { problemId: numericProblemId, slot: operationSlot } }, select: { mode: true, graphHash: true, fencingToken: true, judgeConfig: true, judgeConfigHash: true } })
     if (baseSlot && slot && (slot.graphHash !== baseSlot.graphHash || slot.fencingToken !== baseSlot.fencingToken)) throw new TestdataApplicationError(409, '导入期间评测数据已变化，请重新确认', 'DATA_OPERATION_BASE_CHANGED')
     if (!slot) {

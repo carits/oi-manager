@@ -4225,14 +4225,17 @@ model TestdataFile {
   // references until the remote delete is acknowledged, and reject new
   // graph/slot references while this marker is present.
   pendingDeleteAt   DateTime?
+  contributorUserId Int?
   uploadedAt        DateTime          @default(now())
   Problem           Problem           @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Contributor       User?             @relation("TestdataFileContributor", fields: [contributorUserId], references: [id], onDelete: SetNull)
   InputForTestcase  ProblemTestcase[] @relation("ProblemTestcaseInput")
   OutputForTestcase ProblemTestcase[] @relation("ProblemTestcaseOutput")
 
   @@unique([problemId, filename])
   @@index([problemId])
   @@index([problemId, pendingDeleteAt])
+  @@index([contributorUserId])
 }
 
 model TestdataObject {
@@ -4261,6 +4264,7 @@ model ProblemTestcase {
   inputFileId         Int
   outputFileId        Int
   source              String                        @default("official")
+  contributorUserId   Int?
   hackerId            String?
   hackAttemptId       String?
   inputSha256         String?
@@ -4273,6 +4277,7 @@ model ProblemTestcase {
   protectedUntil      DateTime?
   createdAt           DateTime                      @default(now())
   Problem             Problem                       @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  Contributor         User?                         @relation("ProblemTestcaseContributor", fields: [contributorUserId], references: [id], onDelete: SetNull)
   InputFile           TestdataFile                  @relation("ProblemTestcaseInput", fields: [inputFileId], references: [id], onDelete: Restrict)
   OutputFile          TestdataFile                  @relation("ProblemTestcaseOutput", fields: [outputFileId], references: [id], onDelete: Restrict)
   GroupLinks          ProblemTestcaseGroup[]
@@ -4282,6 +4287,7 @@ model ProblemTestcase {
   @@unique([problemId, inputFileId, outputFileId])
   @@index([problemId, source, enabled])
   @@index([hackAttemptId])
+  @@index([contributorUserId])
 }
 
 model TestcaseMembershipRetirement {
@@ -5623,6 +5629,8 @@ model User {
   ContributionEvents                       ContributionEvent[]               @relation("ContributionActor")
   DataContributionWorks                    DataContributionWork[]            @relation("DataContributionContributor")
   DataUploadBatches                         DataUploadBatch[]                 @relation("DataUploadBatchUploader")
+  ContributedTestdataFiles                 TestdataFile[]                    @relation("TestdataFileContributor")
+  ContributedProblemTestcases              ProblemTestcase[]                 @relation("ProblemTestcaseContributor")
   SolutionContributions                    SolutionContribution[]            @relation("SolutionContributionAuthor")
   SolutionReviews                          SolutionReview[]                  @relation("SolutionReviewer")
   ProblemSolutions                         ProblemSolution[]                 @relation("ProblemSolutionAuthor")

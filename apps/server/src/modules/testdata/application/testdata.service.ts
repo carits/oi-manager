@@ -7,6 +7,7 @@ import yaml from 'js-yaml'
 import { replaceTestSetSlot, resolveConfigSpec, TestSetSlotConflict } from '../../problem/problem.testset-slot.service'
 import { canModifyProblem, canViewProblem } from '../../problem/problem.access'
 import { upsertTestdataObjectRecord } from './testdata-domain.service'
+import { parseContributorUserId, resolveProblemTestdataContributors } from './testdata-contributor.service'
 import { prisma } from '../../../prisma'
 import { getTestdataBlobStore, problemBlobKey } from '../../storage/blob-store'
 import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.service'
@@ -115,18 +116,23 @@ export async function listTestdata(problemId: string) {
     prisma.problemTestcase.findMany({ where: { problemId: numericProblemId } }),
   ])
   const objectIds = [...new Set([...flatCases, ...groupedCases].flatMap(item => [item.inputObjectId, item.outputObjectId]))]
-  const objects = await prisma.testdataObject.findMany({ where: { id: { in: objectIds } }, select: { id: true, sha256: true } })
+  const [objects, contributors] = await Promise.all([
+    prisma.testdataObject.findMany({ where: { id: { in: objectIds } }, select: { id: true, sha256: true } }),
+    resolveProblemTestdataContributors(numericProblemId, files, testcases),
+  ])
   const objectSha = new Map(objects.map(item => [item.id, item.sha256]))
   const currentCases = [...flatCases, ...groupedCases]
-  const testcaseSourceByPair = new Map(testcases.map(item => [
+  const testcaseByPair = new Map(testcases.map(item => [
     `${item.inputFileId}\0${item.outputFileId}`,
-    item.source === 'sample' ? 'sample' : item.source === 'hack' ? 'hack' : 'official',
+    item,
   ] as const))
   const detectedPairs = autoDetectTestdataPairs(files.map(file => file.filename)).map(pair => {
     const input = files.find(file => file.filename === pair.input)
     const output = files.find(file => file.filename === pair.output)
-    const source = input && output ? testcaseSourceByPair.get(`${input.id}\0${output.id}`) || 'official' : 'official'
-    return { ...pair, source }
+    const tc = input && output ? testcaseByPair.get(`${input.id}\0${output.id}`) : undefined
+    const source: 'official' | 'sample' | 'hack' = tc?.source === 'sample' ? 'sample' : tc?.source === 'hack' ? 'hack' : 'official'
+    const contributor = contributors.forPair(input?.id, output?.id, tc?.id)
+    return { ...pair, source, contributor }
   })
   return {
     files: naturalSortTestdata(files).map(file => {
@@ -137,6 +143,7 @@ export async function listTestdata(problemId: string) {
       return {
         id: String(file.id), filename: file.filename, size: file.size, md5: file.md5,
         sha256: file.sha256, uploadedAt: file.uploadedAt,
+        contributor: contributors.forFile(file.id),
         usedIn: [...new Set(uses.map(item => item.slot))],
         isProtected: references.some(item => item.isProtected || Boolean(item.protectedUntil && item.protectedUntil > new Date())),
         source: references.some(item => item.source === 'sample') ? 'sample' : references.some(item => item.source === 'hack') ? 'hack' : 'official',
@@ -213,12 +220,13 @@ export async function recordJudgeLocalTestdata(
   _replace: boolean,
   source: 'official' | 'sample' = 'official',
   reservedFileId?: number,
-  options?: { preserveVerifiedHome?: boolean; keepReservedOnDuplicate?: boolean; preserveReservedIdentity?: boolean; guard?: TestdataWriteGuard },
+  options?: { preserveVerifiedHome?: boolean; keepReservedOnDuplicate?: boolean; preserveReservedIdentity?: boolean; guard?: TestdataWriteGuard; actorUserId?: number | string | null },
 
 ) {
   if (!files.length) fail(400, 'Testdata operation failed', 'TESTDATA_EMPTY')
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  const contributorUserId = parseContributorUserId(options?.actorUserId)
   const uploaded = await prisma.$transaction(async tx => {
     await options?.guard?.(tx)
     await lockProblem(tx, problemId)
@@ -226,8 +234,8 @@ export async function recordJudgeLocalTestdata(
     const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
     await tx.testdataOperation.upsert({
       where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash } },
-      update: { state: 'VERIFYING', errorCode: null },
-      create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'judge-local-upload', homeEpoch: home?.homeEpoch, state: 'VERIFYING', metadata: { files: files.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
+      update: { state: 'VERIFYING', errorCode: null, ...(contributorUserId ? { actorUserId: String(contributorUserId) } : {}) },
+      create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, ...(contributorUserId ? { actorUserId: String(contributorUserId) } : {}), source: 'judge-local-upload', homeEpoch: home?.homeEpoch, state: 'VERIFYING', metadata: { files: files.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
     })
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
     if (existing.some(file => file.pendingDeleteAt)) {
@@ -258,14 +266,14 @@ export async function recordJudgeLocalTestdata(
       if (current) {
         await tx.testdataFile.update({
           where: { id: current.id },
-          data: { filename: file.filename, size: file.size, md5: null, sha256: file.sha256, uploadedAt: new Date() },
+          data: { filename: file.filename, size: file.size, md5: null, sha256: file.sha256, uploadedAt: new Date(), ...(contributorUserId ? { contributorUserId } : {}) },
         })
         await tx.problemTestcase.updateMany({ where: { inputFileId: current.id }, data: { inputSha256: file.sha256 } })
         await tx.problemTestcase.updateMany({ where: { outputFileId: current.id }, data: { outputSha256: file.sha256 } })
         uploaded.push({ id: current.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'updated' })
       } else {
         const record = await tx.testdataFile.create({
-          data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256 },
+          data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256, ...(contributorUserId ? { contributorUserId } : {}) },
         })
         uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
       }
@@ -284,10 +292,11 @@ export async function recordJudgeLocalTestdata(
       const outputObject = await tx.testdataObject.findUnique({ where: { problemId_sha256: { problemId: numericProblemId, sha256: output.sha256 } } })
       if (!inputObject || !outputObject) continue
       const pairIsInUpload = uploadedNames.has(pair.input) || uploadedNames.has(pair.output)
+      const pairContributorId = (pairIsInUpload ? contributorUserId : null) ?? input.contributorUserId ?? output.contributorUserId ?? null
       await tx.problemTestcase.upsert({
         where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-        update: { ...(pairIsInUpload ? { source, enabled: true } : {}), inputSha256: input.sha256, outputSha256: output.sha256 },
-        create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+        update: { ...(pairIsInUpload ? { source, enabled: true, ...(pairContributorId ? { contributorUserId: pairContributorId } : {}) } : {}), inputSha256: input.sha256, outputSha256: output.sha256 },
+        create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? source : 'official', ...(pairContributorId ? { contributorUserId: pairContributorId } : {}), inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
       })
     }
     // A single-file upload only proves that the Judge accepted that file. It
@@ -351,9 +360,10 @@ export async function reconcileJudgeLocalImportReceipt(
 }
 
 /** Reserve the next numeric name before streaming bytes to a fixed judge node. */
-export async function reserveNumericTestdataFile(problemId: string, requestedFilename: string, preserveNumericName = false) {
+export async function reserveNumericTestdataFile(problemId: string, requestedFilename: string, preserveNumericName = false, actorUserId?: number | string | null) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId)) fail(404)
+  const contributorUserId = parseContributorUserId(actorUserId)
   return prisma.$transaction(async tx => {
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
@@ -363,7 +373,7 @@ export async function reserveNumericTestdataFile(problemId: string, requestedFil
     const [numbered] = preserveNumericName && numericName
       ? [{ filename: requested }]
       : assignNumericTestdataNames([{ filename: requestedFilename }], occupied)
-    const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: numbered.filename, size: 0, sha256: null } })
+    const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: numbered.filename, size: 0, sha256: null, ...(contributorUserId ? { contributorUserId } : {}) } })
     return { id: record.id, filename: record.filename }
   })
 }
@@ -374,9 +384,10 @@ export async function reserveNumericTestdataFile(problemId: string, requestedFil
  * same batch keep the same logical index even when the Judge relay receives
  * the bytes as separate HTTP streams.
  */
-export async function reserveNumericTestdataBatch(problemId: string, requestedFilenames: string[], transaction?:import('@prisma/client').Prisma.TransactionClient) {
+export async function reserveNumericTestdataBatch(problemId: string, requestedFilenames: string[], transaction?:import('@prisma/client').Prisma.TransactionClient, actorUserId?: number | string | null) {
   const numericProblemId = Number(problemId)
   if (!Number.isSafeInteger(numericProblemId) || requestedFilenames.length === 0) fail(404)
+  const contributorUserId = parseContributorUserId(actorUserId)
   const reserve=async(tx:import('@prisma/client').Prisma.TransactionClient)=>{
     await lockProblem(tx, problemId)
     const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId }, select: { filename: true } })
@@ -390,7 +401,7 @@ export async function reserveNumericTestdataBatch(problemId: string, requestedFi
       : assignNumericTestdataNames(requestedFilenames.map(filename => ({ filename })), occupied)
     const reservations: Array<{ requestedFilename: string; id: number; filename: string }> = []
     for (const [index, file] of numbered.entries()) {
-      const row = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: 0, sha256: null } })
+      const row = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: 0, sha256: null, ...(contributorUserId ? { contributorUserId } : {}) } })
       reservations.push({ requestedFilename: requestedFilenames[index], id: row.id, filename: row.filename })
     }
     return reservations
@@ -460,8 +471,10 @@ export async function uploadTestdata(
   source: 'official' | 'sample' = 'official',
   packageManifest?: TestdataPackageManifest,
   guard?: TestdataWriteGuard,
+  actorUserId?: number | string | null,
 ) {
   if (!staged.length) fail(400)
+  const contributorUserId = parseContributorUserId(actorUserId)
   const inspection = inspectTestdataPairs(staged.map(file => file.filename))
   // 完整创作包可以包含未入槽的单个输入或答案；只有受目标任务事务守卫的独立文件允许归档。
   const singleFrozenFile = Boolean(guard && staged.length === 1 && inspection.issues.every(issue => issue.kind === 'missing_input' || issue.kind === 'missing_output'))
@@ -481,8 +494,8 @@ export async function uploadTestdata(
       const home = await tx.problemJudgeHome.findUnique({ where: { problemId: numericProblemId }, select: { homeEpoch: true } })
       await tx.testdataOperation.upsert({
         where: { problemId_kind_requestHash: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash } },
-        update: { state: 'REQUESTED', errorCode: null },
-        create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, source: 'local-upload', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { files: staged.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
+        update: { state: 'REQUESTED', errorCode: null, ...(contributorUserId ? { actorUserId: String(contributorUserId) } : {}) },
+        create: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash, ...(contributorUserId ? { actorUserId: String(contributorUserId) } : {}), source: 'local-upload', homeEpoch: home?.homeEpoch, state: 'REQUESTED', metadata: { files: staged.map(file => ({ filename: file.filename, sha256: file.sha256, size: file.size })) } },
       })
       const existing = await tx.testdataFile.findMany({ where: { problemId: numericProblemId } })
       const existingCases = await tx.problemTestcase.findMany({
@@ -548,7 +561,7 @@ export async function uploadTestdata(
       for (const file of numbered) {
         rollback.push({ promotedFilename: file.filename, originalFilename: file.filename, backup: null })
         promoteStagedTestdata(problemId, file)
-        const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256 } })
+        const record = await tx.testdataFile.create({ data: { problemId: numericProblemId, filename: file.filename, size: file.size, md5: null, sha256: file.sha256, ...(contributorUserId ? { contributorUserId } : {}) } })
         await persistLocalTestdataObject(tx, numericProblemId, file)
         uploaded.push({ id: record.id, filename: file.filename, size: file.size, sha256: file.sha256, status: 'created' })
       }
@@ -564,10 +577,11 @@ export async function uploadTestdata(
         const normalizePackageName = (value: string) => value.replace(/\\/g, '/').replace(/^data\//i, '')
         const manifestPair = packageManifest?.cases.find(item => normalizePackageName(item.input) === normalizePackageName(pair.input) && normalizePackageName(item.output) === normalizePackageName(pair.output))
         const pairSource = manifestPair?.source === 'sample' || manifestPair?.source === 'hack' ? manifestPair.source : source
+        const pairContributorId = (pairIsInUpload ? contributorUserId : null) ?? input.contributorUserId ?? output.contributorUserId ?? null
         await tx.problemTestcase.upsert({
           where: { problemId_inputFileId_outputFileId: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id } },
-          update: pairIsInUpload ? { source: pairSource } : {},
-          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? pairSource : 'official', inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
+          update: pairIsInUpload ? { source: pairSource, ...(pairContributorId ? { contributorUserId: pairContributorId } : {}) } : {},
+          create: { problemId: numericProblemId, inputFileId: input.id, outputFileId: output.id, source: pairIsInUpload ? pairSource : 'official', ...(pairContributorId ? { contributorUserId: pairContributorId } : {}), inputSha256: input.sha256, outputSha256: output.sha256, orderIndex: nextOrder++ },
         })
       }
       await tx.testdataOperation.updateMany({ where: { problemId: numericProblemId, kind: 'UPLOAD', requestHash: operationRequestHash }, data: { state: judgeLocalDataMode() ? 'VERIFYING' : 'SUCCEEDED' } })

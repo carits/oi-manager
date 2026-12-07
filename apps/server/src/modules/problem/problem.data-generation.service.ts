@@ -566,7 +566,7 @@ type GeneratedLocalFileMap = Record<string, { input: GeneratedLocalFile; output:
  * problem directory.  Reserve the append-only logical names once per job so
  * retries can safely re-upload the same bytes and never create a second pair.
  */
-async function ensureGeneratedLocalFileReservations(job: { id: number; problemId: number; config: unknown }, selected: Array<{ id: string; orderIndex: number }>) {
+async function ensureGeneratedLocalFileReservations(job: { id: number; problemId: number; config: unknown; createdBy?: string | null }, selected: Array<{ id: string; orderIndex: number }>) {
   const config = (job.config && typeof job.config === 'object' && !Array.isArray(job.config)) ? job.config as Record<string, any> : {}
   const current: GeneratedLocalFileMap = (config.generatedLocalFiles && typeof config.generatedLocalFiles === 'object' && !Array.isArray(config.generatedLocalFiles))
     ? config.generatedLocalFiles as GeneratedLocalFileMap : {}
@@ -577,7 +577,7 @@ async function ensureGeneratedLocalFileReservations(job: { id: number; problemId
   })
   if (!missing.length) return current
   const requested = missing.flatMap(item => [`generated_${job.id}_${String(item.orderIndex + 1).padStart(3, '0')}.in`, `generated_${job.id}_${String(item.orderIndex + 1).padStart(3, '0')}.out`])
-  const reservations = await reserveNumericTestdataBatch(String(job.problemId), requested)
+  const reservations = await reserveNumericTestdataBatch(String(job.problemId), requested, undefined, job.createdBy)
   const next: GeneratedLocalFileMap = { ...current }
   for (let index = 0; index < missing.length; index++) {
     const item = missing[index]
@@ -588,7 +588,7 @@ async function ensureGeneratedLocalFileReservations(job: { id: number; problemId
   return next
 }
 
-async function publishGeneratedLocalFiles(problemId: number, selected: Array<{ id: string; inputObjectId: string | null; outputObjectId: string | null; orderIndex: number }>, files: GeneratedLocalFileMap) {
+async function publishGeneratedLocalFiles(problemId: number, selected: Array<{ id: string; inputObjectId: string | null; outputObjectId: string | null; orderIndex: number }>, files: GeneratedLocalFileMap, actorUserId?: number | string | null) {
   const objectIds = selected.flatMap(item => [Number(item.inputObjectId), Number(item.outputObjectId)]).filter(Number.isSafeInteger)
   const objects = await prisma.testdataObject.findMany({ where: { problemId, id: { in: objectIds } } })
   const byId = new Map(objects.map(item => [item.id, item]))
@@ -605,8 +605,8 @@ async function publishGeneratedLocalFiles(problemId: number, selected: Array<{ i
       uploadJudgeLocalTestdataBytes(problemId, names.input.filename, input),
       uploadJudgeLocalTestdataBytes(problemId, names.output.filename, output),
     ])
-    await recordJudgeLocalTestdata(String(problemId), [inputReceipt], false, 'official', names.input.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true })
-    await recordJudgeLocalTestdata(String(problemId), [outputReceipt], false, 'official', names.output.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true })
+    await recordJudgeLocalTestdata(String(problemId), [inputReceipt], false, 'official', names.input.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true, actorUserId })
+    await recordJudgeLocalTestdata(String(problemId), [outputReceipt], false, 'official', names.output.id, { keepReservedOnDuplicate: true, preserveReservedIdentity: true, actorUserId })
   }
 }
 
@@ -662,7 +662,7 @@ export async function promoteDataGenerationJob(input: {
     ? await ensureGeneratedLocalFileReservations(job, selected)
     : null
   if (generatedLocalFiles) {
-    await publishGeneratedLocalFiles(problem.id, selected, generatedLocalFiles)
+    await publishGeneratedLocalFiles(problem.id, selected, generatedLocalFiles, job.createdBy || input.user.userId)
   }
 
   const objects = await prisma.testdataObject.findMany({
