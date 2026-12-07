@@ -177,13 +177,15 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           })}
         </TableBody></TableRoot> : <p className={styles.sampleEmpty}>还没有样例。上传同名的 `.in` 和 `.out/.ans` 文件后，会在这里显示为样例 1、样例 2……</p>}
       </div>
-      <details className={styles.evaluationPanel}>
-        <summary className={styles.samplePanelHeader}><div><strong>高级数据安排</strong><span>普通导入已自动启用；仅在需要调整已有正式测试点时使用</span></div><span>{evaluationPairs.length} 对</span></summary>
+      <div className={styles.samplePanel} aria-label="评测数据">
         <div className={styles.samplePanelHeader}>
           <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
-          {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
+          <div className={styles.u53}>
+            <span>{evaluationPairs.length} 对</span>
+            {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
+          </div>
         </div>
-        <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
+        {evaluationPairs.length ? <TableRoot className={styles.u59}><TableHead><TableRow><TableHeaderCell>选择</TableHeaderCell><TableHeaderCell>输入 / 答案</TableHeaderCell><TableHeaderCell>来源</TableHeaderCell><TableHeaderCell>贡献者</TableHeaderCell><TableHeaderCell>使用情况</TableHeaderCell><TableHeaderCell>保护</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHead><TableBody>
       {evaluationPairs.map(pair => {
         const input = byName.get(pair.input)
         const output = byName.get(pair.output)
@@ -193,8 +195,8 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         const key = pairKey(pair)
         return <TableRow key={key}><TableCell><Input type="checkbox" aria-label={`选择 ${pair.input}`} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /></TableCell><TableCell>{pair.input}<br />{pair.output}</TableCell><TableCell>{input?.source === 'hack' ? '贡献数据' : '上传数据'}</TableCell><TableCell>{contributorName}</TableCell><TableCell>{uses.length ? uses.map(value => value === 'STABLE' ? '正式数据' : '演进数据').join('、') : '已上传，未加入评测'}</TableCell><TableCell>{protectedPoint ? '保护中' : ''}</TableCell><TableCell>{input && <Button variant="text" iconOnly aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}><Download size={16} /></Button>}{output && <Button variant="text" iconOnly aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}><Download size={16} /></Button>}</TableCell></TableRow>
       })}
-    </TableBody></TableRoot></details>
-    {!evaluationPairs.length && <p className={styles.u45}>暂无完整评测数据</p>}
+    </TableBody></TableRoot> : <p className={styles.sampleEmpty}>暂无完整评测数据</p>}
+      </div>
     </div>
     <ConfirmDialog isOpen={confirmReload} onClose={() => setConfirmReload(false)} onConfirm={() => { setConfirmReload(false); void reloadData() }} title="放弃尚未应用的选择？" message="重新读取会使用当前数据安排，未应用的选择将被放弃。" confirmText="重新读取" danger />
     <ConfirmDialog isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={apply} loading={applying} title="应用测试点安排？" message={`将 ${selected.length} 个测试点用于${slot.current === 'EVOLVING' ? '演进' : '正式'}评测数据。历史结果不会重判；数据正在使用时将排队等待。`} confirmText="确认应用" />
