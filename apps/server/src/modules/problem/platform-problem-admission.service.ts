@@ -6,7 +6,7 @@ import { canModifyProblem, isPlatformManager } from './problem.access'
 import { getLocalJudgeReadiness } from './problem.judge-readiness.service'
 import { assertPlatformPublication, collectPlatformEvaluatorChecks, PlatformQualificationError } from './problem-platform-qualification.service'
 import { freezeAdmissionAssets, prepareAdmissionCandidate } from './platform-admission-copy.service'
-import { captureQualificationDependencies } from './problem-platform-identity'
+import { captureQualificationDependencies, qualificationDependenciesMatch } from './problem-platform-identity'
 import { hashQualityEvidence } from './problem.quality-hash'
 import logger from '../../lib/logger'
 
@@ -107,7 +107,7 @@ export async function createPlatformAdmission(user: JwtPayload, input: { sourceP
   const row = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Problem" WHERE id = ${sourceProblemId} FOR UPDATE`
     const current = await tx.problem.findUniqueOrThrow({ where: { id: sourceProblemId } })
-    if (hashQualityEvidence(await captureQualificationDependencies(sourceProblemId, tx)) !== hashQualityEvidence(assets.dependencies)) fail(409, 'PLATFORM_ADMISSION_STALE', '来源配置已变化，请重新申请')
+    if (!qualificationDependenciesMatch(await captureQualificationDependencies(sourceProblemId, tx), assets.dependencies)) fail(409, 'PLATFORM_ADMISSION_STALE', '来源配置已变化，请重新申请')
     if (current.updatedAt.getTime() !== source.updatedAt.getTime() || current.testGraphRevision !== source.testGraphRevision) fail(409, 'PLATFORM_ADMISSION_STALE', '来源题目已变化，请重新申请')
     if (await tx.platformProblemAdmission.count({ where: { sourceProblemId, status: { in: [...ACTIVE_STATUSES] } } })) fail(409, 'PLATFORM_ADMISSION_EXISTS', '该题已有进行中的平台收录申请')
     const created = await tx.platformProblemAdmission.create({ data: { id: crypto.randomUUID(), sourceProblemId, applicantUserId: user.userId, organizationId: user.organizationId ?? source.organizationId, status: 'SUBMITTED', revision: 1, requestReason: input.requestReason?.trim() || null, evidence: input.evidence as any, snapshot,

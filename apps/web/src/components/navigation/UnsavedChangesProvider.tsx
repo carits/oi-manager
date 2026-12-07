@@ -178,10 +178,10 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
           void request.run()
         }
       }}
-      title="有未保存的更改"
-      message="离开后，本页尚未保存的修改将丢失。"
+      title="有未保存的内容"
+      message="本页有未保存的内容，离开后将以已保存的数据为准。"
       cancelText="继续编辑"
-      confirmText="放弃更改并离开"
+      confirmText="直接离开"
       danger
     />
   </UnsavedChangesContext.Provider>

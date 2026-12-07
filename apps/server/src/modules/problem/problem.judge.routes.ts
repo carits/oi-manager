@@ -13,6 +13,7 @@ import {
   uploadProblemChecker,
 } from './application/problem-judge-route.service'
 import { getPlatformProblemQualification, PlatformQualificationError, verifyPlatformProblemQualification } from './problem-platform-qualification.service'
+import { getProblemReleaseWorkbench } from './problem-release-workbench.service'
 import {
   cleanupProblemCheckerTemporaryFile,
   problemCheckerUpload,
@@ -40,6 +41,12 @@ function sendQualificationError(error: unknown, res: any) {
 problemJudgeRouter.get('/:id/platform-qualification', authenticate, asyncHandler(async (req, res) => {
   try { return sendContractData(res, ProblemContracts.getPlatformQualification, await getPlatformProblemQualification(req.user!, Number(req.params.id))) }
   catch (error) { return sendQualificationError(error, res) }
+}))
+
+problemJudgeRouter.get('/:id/release-workbench', authenticate, asyncHandler(async (req, res) => {
+  const result = await getProblemReleaseWorkbench(req.user!, Number(req.params.id))
+  if (!result) return res.status(404).json({ success: false, message: '题目不存在' })
+  return sendContractData(res, ProblemContracts.getReleaseWorkbench, result)
 }))
 
 problemJudgeRouter.post('/:id/platform-qualification/verify', authenticate, asyncHandler(async (req, res) => {

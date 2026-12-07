@@ -135,6 +135,56 @@ export const PlatformProblemAdmissionSchema = z.object({
   sourceProblem: z.object({ id: z.number().int().positive(), platform: z.string(), problemId: z.string(), title: z.string(), status: z.string(), updatedAt: DateTimeWireSchema }).optional(),
   copiedProblemId: z.number().int().positive().nullable().optional(), skippedFiles: z.array(z.string()).optional(), testdataOperationId: z.string().nullable().optional(),
 });
+
+export const ReleaseStatusSchema = z.enum(['passed', 'failed', 'pending', 'checking', 'not_applicable', 'evidence_expired']);
+export const ReleaseActionSchema = z.object({ label: z.string(), href: z.string().nullable(), operation: z.string().nullable() });
+export const ReleaseAssetSchema = z.object({
+  kind: z.string(), id: z.string().nullable(), version: z.string().nullable(), revision: z.string().nullable(),
+  sha256: z.string().nullable(), fingerprint: z.string().nullable(),
+});
+export const ReleaseExecutionSchema = z.object({ result: z.string().nullable(), jobId: z.string().nullable(), reportId: z.string().nullable(), summary: z.string().nullable() });
+export const ReleaseEvidenceSchema = z.object({
+  id: z.string().nullable(), version: z.string().nullable(), summary: z.string().nullable(),
+  createdAt: DateTimeWireSchema.nullable(), expiresAt: DateTimeWireSchema.nullable(), staleReasons: z.array(z.string()),
+});
+export const ReleaseCheckSchema = z.object({
+  code: z.string(), name: z.string(), status: ReleaseStatusSchema, purpose: z.string(),
+  asset: ReleaseAssetSchema, execution: ReleaseExecutionSchema, evidence: ReleaseEvidenceSchema,
+  checkedAt: DateTimeWireSchema.nullable(), failureReason: z.string().nullable(), action: ReleaseActionSchema.nullable(),
+});
+export const ReleaseSectionSchema = z.object({ status: ReleaseStatusSchema, checks: z.array(ReleaseCheckSchema) });
+export const ReleaseProgramSchema = z.object({
+  kind: z.enum(['standard', 'validator', 'classifier', 'checker', 'cross_standard']),
+  orderIndex: z.number().int().nullable(), name: z.string(), applicable: z.boolean(),
+  asset: ReleaseAssetSchema, compile: ReleaseCheckSchema, preflight: ReleaseCheckSchema, formalDataValidation: ReleaseCheckSchema,
+});
+export const ReleaseEvaluatorSectionSchema = z.object({ status: ReleaseStatusSchema, programs: z.array(ReleaseProgramSchema) });
+export const ReleaseDataQualityHackSectionSchema = z.object({
+  status: ReleaseStatusSchema, checks: z.array(ReleaseCheckSchema),
+  notes: z.array(z.string()),
+});
+export const ReleaseAdmissionSectionSchema = z.object({
+  status: ReleaseStatusSchema, applicable: z.boolean(), admission: PlatformProblemAdmissionSchema.nullable(), qualification: PlatformProblemQualificationSchema.nullable(),
+  checks: z.array(ReleaseCheckSchema),
+});
+export const ReleasePublicationPreviewSchema = z.object({
+  status: ReleaseStatusSchema, applicable: z.boolean(), canPublish: z.boolean(), reasons: z.array(z.string()),
+  assetFingerprint: z.string(), stableData: z.object({ graphHash: z.string(), fencingToken: z.number().int(), version: z.string() }).nullable(),
+  assets: z.array(ReleaseAssetSchema), checks: z.array(ReleaseCheckSchema), checkedAt: DateTimeWireSchema,
+});
+export const ReleaseHistoryItemSchema = z.object({ id: z.string(), type: z.string(), status: z.string(), assetFingerprint: z.string().nullable(), evidenceId: z.string().nullable(), jobId: z.string().nullable(), actor: z.string().nullable(), createdAt: DateTimeWireSchema, summary: z.string() });
+export const ReleaseWorkbenchSchema = z.object({
+  problem: z.object({ id: z.number().int().positive(), libraryScope: ProblemLibraryScopeSchema, status: z.string(), judgeMode: z.enum(['acm', 'oi']), updatedAt: DateTimeWireSchema }),
+  overview: z.object({ status: ReleaseStatusSchema, blockingCount: z.number().int().nonnegative(), nextAction: ReleaseActionSchema.nullable(), checkedAt: DateTimeWireSchema, assetFingerprint: z.string() }),
+  sections: z.object({
+    localReadiness: ReleaseSectionSchema,
+    evaluatorVerification: ReleaseEvaluatorSectionSchema,
+    dataQualityHack: ReleaseDataQualityHackSectionSchema,
+    admission: ReleaseAdmissionSectionSchema,
+    publication: ReleasePublicationPreviewSchema,
+    history: z.array(ReleaseHistoryItemSchema),
+  }),
+});
 export const PlatformProblemAdmissionCreateInputSchema = z.object({ sourceProblemId: z.number().int().positive(), requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
 export const PlatformProblemAdmissionRevisionInputSchema = z.object({ expectedRevision: z.number().int().positive() });
 export const PlatformProblemAdmissionSupplementInputSchema = PlatformProblemAdmissionRevisionInputSchema.extend({ requestReason: z.string().trim().max(2000).optional(), evidence: z.unknown().optional() });
@@ -1540,6 +1590,9 @@ export const ProblemContracts = {
   getPlatformQualification: defineApiEndpoint({
     key: "problem.platform-qualification.get", method: "GET", scope: "platform",
     data: PlatformProblemQualificationSchema.nullable(),
+  }),
+  getReleaseWorkbench: defineApiEndpoint({
+    key: 'problem.release-workbench.get', method: 'GET', scope: 'context', data: ReleaseWorkbenchSchema,
   }),
   verifyPlatformQualification: defineApiEndpoint({
     key: "problem.platform-qualification.verify", method: "POST", scope: "platform",

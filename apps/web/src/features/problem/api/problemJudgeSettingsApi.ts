@@ -57,6 +57,9 @@ export const listProblemTestSetSlots = (problemId: string) =>
 export const getProblemLocalJudgeReadiness = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.localJudgeReadiness, `${problemPath(problemId)}/local-judge-readiness`);
 
+export const getProblemReleaseWorkbench = (problemId: string) =>
+  apiClient.queryContract(ProblemContracts.getReleaseWorkbench, `${problemPath(problemId)}/release-workbench`);
+
 export const getPlatformProblemQualification = (problemId: string) =>
   apiClient.queryContract(ProblemContracts.getPlatformQualification, `${problemPath(problemId)}/platform-qualification`);
 

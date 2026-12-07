@@ -106,6 +106,7 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [saveOutcome, setSaveOutcome] = useState<JudgeSaveOutcome | null>(null)
   const baseRef = useRef<{ updatedAt: string; fencingToken: number | null } | null>(null)
   const baselineFingerprintRef = useRef('')
+  const initialConfigCaptured = useRef(false)
   const saveRequestId = useRef('')
   const [configRevision, setConfigRevision] = useState(0)
   const [graphVisited, setGraphVisited] = useState(false)
@@ -163,6 +164,38 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   const [userExtraFiles, setUserExtraFiles] = useState<string[]>([])
   const [judgeExtraFiles, setJudgeExtraFiles] = useState<string[]>([])
   const [langs, setLangs] = useState<string[]>([])
+
+  const resetUnsavedConfig = useCallback(() => {
+    setProblemType('default')
+    setJudgeMode('acm')
+    setLoadedJudgeMode('acm')
+    setPendingJudgeMode(null)
+    setCheckerType('default')
+    setIgnoreTrailingSpace(true)
+    setFileioPrefix('')
+    setCheckerFile('')
+    setCheckerLang('auto')
+    setCheckerCategory('preset')
+    setCheckerPreset('acmp')
+    setInteractorFile('')
+    setInteractorLang('auto')
+    setManagerFile('')
+    setManagerLang('auto')
+    setNumProcesses(2)
+    setSubmitAnswerMulti(false)
+    setSubmitAnswerFilename('#.txt')
+    setUserExtraFiles([])
+    setJudgeExtraFiles([])
+    setLangs([])
+    setSubtasks([])
+    setSaveOutcome(null)
+    setModeOutcome(null)
+    initialConfigRef.current = ''
+    baselineFingerprintRef.current = ''
+    initialConfigCaptured.current = false
+    onTimeLimitChange('1000')
+    onMemoryLimitChange('256')
+  }, [onMemoryLimitChange, onTimeLimitChange])
   useEffect(() => {
     if (!active || managementSection !== 'judge') return
     onTechnicalRows?.([
@@ -388,7 +421,6 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
 
   // 加载完成后捕获初始配置快照（用于脏检测）
   // 此时 fetchJudgeConfig 的所有 setState 已生效
-  const initialConfigCaptured = useRef(false)
   useEffect(() => {
     if (!loading && problemId && !initialConfigCaptured.current) {
       initialConfigRef.current = JSON.stringify(buildConfig())
@@ -428,6 +460,16 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
   }, [problemId])
 
   useEffect(() => { if (problemId) void fetchJudgeConfig() }, [fetchJudgeConfig, problemId])
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || !problemId) return
+      resetUnsavedConfig()
+      void fetchJudgeConfig()
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [fetchJudgeConfig, problemId, resetUnsavedConfig])
   useEffect(() => {
     if (!problemId || !active || loading) return
     if (activeTab === 'basic') {

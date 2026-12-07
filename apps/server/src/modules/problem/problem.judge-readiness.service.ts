@@ -17,6 +17,7 @@ export function judgeReadinessBlockerMessage(check: { code: string; passed: bool
   if (pending) return '测试数据正在安全更新，等待更新完成后重新检查'
   const messages: Record<string, string> = {
     CONFIG_REQUIRED: '尚未应用评测配置',
+    CONFIG_NOT_APPLIED: '评测配置已经填写，但尚未应用到正式评测数据槽',
     CONFIG_VALID: '评测配置无效，请重新应用配置',
     SCORING_VALID: '评分规则或测试点安排未完成',
     TESTDATA_COMPLETE: '缺少完整的正式输入与答案数据',
@@ -54,12 +55,12 @@ export function inventoryCoversFormalCases(
 }
 
 export async function getSlotJudgeReadiness(problemId: number, slotKind: 'STABLE' | 'EVOLVING' = 'STABLE', expectedFencingToken?: number) {
-  const slot = await prisma.problemTestSetSlot.findUnique({
+  const [slot, problem] = await Promise.all([prisma.problemTestSetSlot.findUnique({
     where: { problemId_slot: { problemId, slot: slotKind } },
     include: { Cases: { include: { InputObject: true, OutputObject: true } }, Groups: { include: { Cases: { include: { InputObject: true, OutputObject: true } } } } },
-  })
+  }), prisma.problem.findUnique({ where: { id: problemId }, select: { judgeConfig: true } })])
   const checks: Array<{ code: string; passed: boolean; section: 'judge' | 'testdata'; focus?: string }> = []
-  if (!slot) return { ready: false, pending: false, checks: [{ code: 'CONFIG_REQUIRED', passed: false, section: 'judge' as const, focus: 'configuration' }] }
+  if (!slot) return { ready: false, pending: false, checks: [{ code: problem?.judgeConfig?.trim() ? 'CONFIG_NOT_APPLIED' : 'CONFIG_REQUIRED', passed: false, section: 'judge' as const, focus: 'configuration' }] }
   let config: Record<string, any> = {}
   try { const value = yaml.load(slot.judgeConfig); if (value && typeof value === 'object') config = value as Record<string, any> } catch { /* 配置无法解析时保持未就绪。 */ }
   checks.push({ code: 'CONFIG_VALID', passed: ['acm', 'oi'].includes(config.mode) && config.mode === slot.mode, section: 'judge', focus: 'configuration' })
