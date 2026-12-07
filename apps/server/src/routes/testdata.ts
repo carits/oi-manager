@@ -36,7 +36,7 @@ import {
 } from '../modules/testdata/application/testdata.service'
 import { admitTestdataImportBatch, appendRemoteTestdataImportFiles, appendTestdataImportFiles, closeFailedTestdataImportUpload, commitTestdataImport, createTestdataImport, getTestdataOperation, getTestdataImport, getTestdataImportSource, retryTestdataImport } from '../modules/testdata/application/testdata-import.service'
 import { discardReservedNumericTestdataBatch, reserveNumericTestdataBatch } from '../modules/testdata/application/testdata.service'
-import { createTestdataExport, streamTestdataExport } from '../modules/testdata/application/testdata-export.service'
+import { createTestdataExport, streamBatchTestdataDownload, streamTestdataExport } from '../modules/testdata/application/testdata-export.service'
 import { prepareTestdataOperationUpload } from '../modules/testdata/testdata-storage'
 
 export const testdataRouter = Router()
@@ -511,5 +511,24 @@ async function downloadTestdata(req: AuthRequest, res: Response) {
   }
 }
 
+async function batchDownloadTestdata(req: AuthRequest, res: Response) {
+  try {
+    const rawIds = typeof req.query.fileIds === 'string'
+      ? req.query.fileIds.split(',')
+      : Array.isArray(req.query.fileIds)
+        ? req.query.fileIds.flatMap(value => String(value).split(','))
+        : []
+    const archiveSuffix = typeof req.query.name === 'string' ? req.query.name : undefined
+    await streamBatchTestdataDownload(req.params.id, rawIds, archiveSuffix, res)
+  } catch (error) {
+    if (error instanceof TestdataApplicationError && !res.headersSent && !res.destroyed) {
+      return res.status(error.statusCode).json({ success: false, ...(error.code ? { code: error.code } : {}), message: error.message })
+    }
+    logger.error('batch_download_testdata_error', { action: 'testdata', metadata: { error: String(error) } })
+    if (!res.headersSent && !res.destroyed) res.status(500).json({ success: false, message: '批量下载失败' })
+  }
+}
+
+testdataRouter.get('/problems/:id/testdata/batch-download', authenticate, requireView, batchDownloadTestdata)
 testdataRouter.get('/problems/:id/testdata/files/:fileId/download', authenticate, requireView, downloadTestdata)
 testdataRouter.get('/problems/:id/testdata/download/:filename', authenticate, requireView, downloadTestdata)

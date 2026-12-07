@@ -27,7 +27,7 @@ import {
   saveProblemTestGraph,
   setProblemTestGraphTestcaseProtection,
 } from '../api/problemTestGraphApi'
-import { deleteProblemTestdata, downloadProblemTestdata, importProblemTestdata } from '../api/problemFilesApi'
+import { deleteProblemTestdata, downloadProblemTestdata, downloadProblemTestdataBatch, importProblemTestdata } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest } from '../api/problemJudgeSettingsApi'
 
 const MAX_SUBTASKS = 15
@@ -192,6 +192,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
   const [overrideReason, setOverrideReason] = useState('')
   const [protectingTestcase, setProtectingTestcase] = useState<TestcasePoolItem | null>(null)
   const [protectionReason, setProtectionReason] = useState('')
+  const [batchDownloading, setBatchDownloading] = useState(false)
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current
@@ -367,6 +368,19 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
     if (!selectedSubtask) return
     updateSubtask(selectedSubtask.id, item => ({ ...item, groups: item.groups.filter(group => group.key !== key) }))
     setSelectedGroupKey(selectedSubtask.groups.find(group => group.kind === 'official' && group.key !== key)?.key || null)
+  }
+
+  const downloadSelectedTestcases = async () => {
+    if (!selectedTestcaseIds.size || batchDownloading) return
+    const items = (graph?.testcases || []).filter(item => selectedTestcaseIds.has(item.id))
+    const fileIds = [...new Set(items.flatMap(item => [item.inputFileId, item.outputFileId]).filter(Boolean))]
+    if (!fileIds.length) return
+    setBatchDownloading(true)
+    try {
+      const result = await downloadProblemTestdataBatch(problemId, fileIds, 'selected')
+      saveBlobDownload(result.blob, filenameFromContentDisposition(result.contentDisposition, `${problemId}-testdata-selected.zip`))
+    } catch { toast.error('批量下载失败') }
+    finally { setBatchDownloading(false) }
   }
 
   const assignSelected = () => {
@@ -578,7 +592,7 @@ export function ProblemTestGraphPanel({ problemId, onDirtyChange }: { problemId:
 
       <section className={styles.column} aria-label="测试点池">
         <div className={styles.columnHeader}><div><strong>测试点池</strong><span>{graph.testcases.length} 已注册</span></div>{unregisteredPairs.length > 0 && <Button variant="outline" size="sm" disabled={!selectedPairs.size} onClick={() => registerPairs(unregisteredPairs.filter(pair => selectedPairs.has(pair.inputFileId)))}>加入所选配对 ({selectedPairs.size})</Button>}</div>
-        <div className={styles.poolToolbar}><SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索输入、答案或贡献者" /><Button variant="primary" size="sm" disabled={!selectedTestcaseIds.size || selectedGroup?.kind !== 'official'} onClick={assignSelected}>加入当前分组 ({selectedTestcaseIds.size})</Button>{unregisteredPairs.length > 0 && <div className={styles.unregistered}><strong>待注册输入/答案对</strong>{unregisteredPairs.map(pair => <label key={`${pair.inputFileId}-${pair.outputFileId}`}><Input type="checkbox" checked={selectedPairs.has(pair.inputFileId)} onChange={event => setSelectedPairs(current => { const next = new Set(current); event.target.checked ? next.add(pair.inputFileId) : next.delete(pair.inputFileId); return next })} />{pair.input} → {pair.output}（贡献者：{pair.contributor?.username || '—'}）</label>)}</div>}{graph.unmatchedFiles.length > 0 && <div className={styles.unmatched}>未匹配：{graph.unmatchedFiles.map(file => file.filename).join('、')}</div>}</div>
+        <div className={styles.poolToolbar}><SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索输入、输出或贡献者" /><Button variant="primary" size="sm" disabled={!selectedTestcaseIds.size || selectedGroup?.kind !== 'official'} onClick={assignSelected}>加入当前分组 ({selectedTestcaseIds.size})</Button><Button variant="outline" size="sm" icon={<Download size={14} />} disabled={!selectedTestcaseIds.size || batchDownloading} onClick={() => void downloadSelectedTestcases()}>{batchDownloading ? '打包中…' : `批量下载 (${selectedTestcaseIds.size})`}</Button>{unregisteredPairs.length > 0 && <div className={styles.unregistered}><strong>待注册输入/输出对</strong>{unregisteredPairs.map(pair => <label key={`${pair.inputFileId}-${pair.outputFileId}`}><Input type="checkbox" checked={selectedPairs.has(pair.inputFileId)} onChange={event => setSelectedPairs(current => { const next = new Set(current); event.target.checked ? next.add(pair.inputFileId) : next.delete(pair.inputFileId); return next })} />{pair.input} → {pair.output}（贡献者：{pair.contributor?.username || '—'}）</label>)}</div>}{graph.unmatchedFiles.length > 0 && <div className={styles.unmatched}>未匹配：{graph.unmatchedFiles.map(file => file.filename).join('、')}</div>}</div>
         <div className={styles.columnBody}>{visibleTestcases.map(item => <div key={item.id} className={styles.testcaseCard}><Input type="checkbox" aria-label={`选择 ${item.input}`} checked={selectedTestcaseIds.has(item.id)} onChange={event => setSelectedTestcaseIds(current => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next })} /><div><strong>{item.input}{item.isProtected ? ' · 永久保护' : item.protectedUntil ? ' · 保护期内' : ''}</strong><span>→ {item.output}</span><small>贡献者：{item.contributor?.username || '—'} · {item.source === 'sample' ? '样例（执行但不计分）' : item.source === 'hack' ? 'Hack 数据' : item.assignments.length ? item.assignments.map(assignment => `S${assignment.subtaskId}/${assignment.groupName}`).join(' · ') : '尚未分组'}</small>{item.protectionReason && <small>{item.protectionReason}</small>}</div><Button variant="text" size="sm" onClick={() => toggleProtection(item)}>{item.isProtected ? '解除保护' : '永久保护'}</Button></div>)}</div>
         <div className={styles.registration}><div className={styles.sectionLabel}><strong>手动注册测试点</strong><span>用于无法按同名自动配对的文件</span></div><Select value={manualInputId} onChange={event => setManualInputId(event.target.value)}><option value="">选择输入文件</option>{graph.files.filter(file => testdataFileRole(file.filename) === 'input').map(file => <option key={file.id} value={file.id}>{file.filename}</option>)}</Select><Select value={manualOutputId} onChange={event => setManualOutputId(event.target.value)}><option value="">选择答案文件</option>{graph.files.filter(file => testdataFileRole(file.filename) === 'output').map(file => <option key={file.id} value={file.id}>{file.filename}</option>)}</Select><Button variant="outline" disabled={!manualInputId || !manualOutputId} onClick={() => registerPairs([{ inputFileId: manualInputId, outputFileId: manualOutputId }])}>注册配对</Button></div>
       </section>

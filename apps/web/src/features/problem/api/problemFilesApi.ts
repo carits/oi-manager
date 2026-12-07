@@ -116,6 +116,12 @@ export const deleteProblemTestdata = (problemId: string, fileId: string) =>
 export const downloadProblemTestdata = (problemId: string, fileId: string, timeout = 60_000) =>
   apiClient.download(`${problemPath(problemId)}/testdata/files/${encoded(fileId)}/download`, { timeout })
 
+export const downloadProblemTestdataBatch = (problemId: string, fileIds: string[], archiveSuffix?: string, timeout = 120_000) => {
+  const params = new URLSearchParams({ fileIds: fileIds.join(',') })
+  if (archiveSuffix) params.set('name', archiveSuffix)
+  return apiClient.download(`${problemPath(problemId)}/testdata/batch-download?${params.toString()}`, { timeout })
+}
+
 export const downloadProblemTestdataExport = async (problemId: string) => {
   const created = await createProblemDataExport(problemId)
   if (!created.ok) throw created.error

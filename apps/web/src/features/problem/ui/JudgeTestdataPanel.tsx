@@ -8,10 +8,11 @@ import { Input } from '@/components/ui/FormControls'
 import { ConfirmDialog } from '@/components/ui/Dialogs'
 import { useUnsavedChanges } from '@/components/navigation/UnsavedChangesProvider'
 import { useToast } from '@/components/ui/Toast'
+import { filenameFromContentDisposition, saveBlobDownload } from '@/lib/download'
 import { createClientUUID } from '@/lib/uuid'
 import { TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from '@/components/ui/TablePrimitives'
 import type { TestCasePair, TestdataFile } from '../model/judgeSettingsTypes'
-import { applyProblemTestdataSelection } from '../api/problemFilesApi'
+import { applyProblemTestdataSelection, downloadProblemTestdataBatch } from '../api/problemFilesApi'
 import { getProblemTestSetWriter, getProblemTestSetWriterByRequest, listProblemTestSetSlots } from '../api/problemJudgeSettingsApi'
 import styles from './JudgeSettingsTab.unified.module.css'
 
@@ -52,6 +53,8 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const [operation, setOperation] = useState<{ status: string; id?: string; message: string } | null>(null)
+  const [selectedSampleKeys, setSelectedSampleKeys] = useState<string[]>([])
+  const [batchDownloading, setBatchDownloading] = useState<'samples' | 'evaluation' | null>(null)
   const submittedSelection = useRef<string[]>([])
   const saveRequestId = useRef('')
   const detectedPairs = useMemo(() => inspectTestdataPairs((problemId ? testdataFiles.map(file => file.filename) : stagedFiles.map(file => file.name))), [problemId, testdataFiles, stagedFiles])
@@ -148,6 +151,43 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     catch { setLoadError(true); toast.error('读取失败，当前选择仍保留') }
   }
 
+  const downloadPairsBatch = async (targetPairs: TestCasePair[], scope: 'samples' | 'evaluation') => {
+    if (!problemId || !targetPairs.length || batchDownloading) return
+    const fileIds = [...new Set(targetPairs.flatMap(pair => [byName.get(pair.input)?.id, byName.get(pair.output)?.id]).filter((id): id is string => Boolean(id)))]
+    if (!fileIds.length) { toast.error('所选测试数据暂不可下载，请重新读取'); return }
+    setBatchDownloading(scope)
+    try {
+      const result = await downloadProblemTestdataBatch(problemId, fileIds, scope)
+      const fallback = `${problemId}-testdata-${scope}.zip`
+      saveBlobDownload(result.blob, filenameFromContentDisposition(result.contentDisposition, fallback))
+    } catch { toast.error('批量下载失败') }
+    finally { setBatchDownloading(null) }
+  }
+
+  const samplePairKeys = useMemo(() => samplePairs.map(pairKey), [samplePairs])
+  const activeSampleKeys = useMemo(() => selectedSampleKeys.filter(key => samplePairKeys.includes(key)), [selectedSampleKeys, samplePairKeys])
+  const allSamplesSelected = samplePairKeys.length > 0 && activeSampleKeys.length === samplePairKeys.length
+  const toggleAllSamples = (checked: boolean) => setSelectedSampleKeys(checked ? samplePairKeys : [])
+
+  const evalPairKeys = useMemo(() => evaluationPairs.map(pairKey), [evaluationPairs])
+  const allEvalSelected = evalPairKeys.length > 0 && evalPairKeys.every(key => selected.includes(key))
+  const toggleAllEval = (checked: boolean) => {
+    if (checked) {
+      setSelected(evalPairKeys)
+      return
+    }
+    const locked = evaluationPairs
+      .filter(pair => {
+        const input = byName.get(pair.input); const output = byName.get(pair.output)
+        const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
+        return Boolean(input?.isProtected || output?.isProtected) && uses.includes(slot.current)
+      })
+      .map(pairKey)
+    setSelected(locked)
+  }
+
+  const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
+
   return <section aria-label="测试点与样例">
     {/* The ordinary flow always targets the current formal dataset.  The
         training enhancement slot remains available to the training-specific
@@ -170,12 +210,28 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
       <div className={styles.samplePanel} aria-label="样例数据">
         <div className={styles.samplePanelHeader}>
           <div><strong>样例数据</strong><span>会参与评测，仅用于反馈，不计入成绩</span></div>
-          <span className={styles.countBadge}>{samplePairs.length} 对</span>
+          <div className={styles.u53}>
+            <span className={styles.countBadge}>{samplePairs.length} 对</span>
+            {problemId && samplePairs.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Download size={14} />}
+                disabled={batchDownloading !== null}
+                onClick={() => void downloadPairsBatch(activeSampleKeys.length ? samplePairs.filter(pair => activeSampleKeys.includes(pairKey(pair))) : samplePairs, 'samples')}
+              >
+                {batchDownloading === 'samples' ? '打包中…' : activeSampleKeys.length ? `批量下载 (${activeSampleKeys.length})` : '批量下载'}
+              </Button>
+            )}
+          </div>
         </div>
         {samplePairs.length ? <TableRoot className={styles.testdataTable}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell className={styles.colSampleIndex}>样例</TableHeaderCell>
+              <TableHeaderCell className={styles.colSelect}>
+                <Input type="checkbox" aria-label="全选样例数据" checked={allSamplesSelected} onChange={event => toggleAllSamples(event.target.checked)} />
+              </TableHeaderCell>
+              <TableHeaderCell className={styles.colIndex}>样例</TableHeaderCell>
               <TableHeaderCell>输入 / 输出</TableHeaderCell>
               <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
               <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
@@ -185,9 +241,12 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
             {samplePairs.map((pair, index) => {
               const input = byName.get(pair.input); const output = byName.get(pair.output)
               const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
-              const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
-              return <TableRow key={pairKey(pair)}>
-                <TableCell className={styles.colSampleIndex}>样例 {index + 1}</TableCell>
+              const key = pairKey(pair)
+              return <TableRow key={key}>
+                <TableCell className={styles.colSelect}>
+                  <Input type="checkbox" aria-label={`选择样例 ${index + 1}`} checked={activeSampleKeys.includes(key)} onChange={event => setSelectedSampleKeys(current => event.target.checked ? [...new Set([...current, key])] : current.filter(item => item !== key))} />
+                </TableCell>
+                <TableCell className={styles.colIndex}>样例 {index + 1}</TableCell>
                 <TableCell>
                   <span className={styles.filePair}>
                     <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
@@ -213,13 +272,26 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
           <div><strong>评测数据</strong><span>调整后需要明确确认，历史结果不会重判</span></div>
           <div className={styles.u53}>
             <span className={styles.countBadge}>{evaluationPairs.length} 对</span>
+            {problemId && evaluationPairs.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Download size={14} />}
+                disabled={batchDownloading !== null || selected.length === 0}
+                onClick={() => void downloadPairsBatch(evaluationPairs.filter(pair => selected.includes(pairKey(pair))), 'evaluation')}
+              >
+                {batchDownloading === 'evaluation' ? '打包中…' : `批量下载 (${selected.length})`}
+              </Button>
+            )}
             {problemId && <Button variant="primary" size="sm" disabled={!ready || !filesLoaded || !dirty || applying || operation?.status === 'queued' || operation?.status === 'unknown'} onClick={() => setConfirmOpen(true)}>确认更新</Button>}
           </div>
         </div>
         {evaluationPairs.length ? <TableRoot className={styles.testdataTable}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell className={styles.colSelect}>选择</TableHeaderCell>
+              <TableHeaderCell className={styles.colSelect}>
+                <Input type="checkbox" aria-label="全选评测数据" checked={allEvalSelected} disabled={!ready} onChange={event => toggleAllEval(event.target.checked)} />
+              </TableHeaderCell>
               <TableHeaderCell className={styles.colIndex}>测试点</TableHeaderCell>
               <TableHeaderCell>输入 / 输出</TableHeaderCell>
               <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
@@ -234,7 +306,6 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
               const uses = (input?.usedIn || []).filter(value => output?.usedIn?.includes(value))
               const protectedPoint = Boolean(input?.isProtected || output?.isProtected)
               const key = pairKey(pair)
-              const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
               return <TableRow key={key}>
                 <TableCell className={styles.colSelect}>
                   <Input type="checkbox" aria-label={`选择 ${pair.input}`} title={protectedPoint && uses.includes(slot.current) ? '该测试点受保护，不可取消' : undefined} checked={selected.includes(key)} disabled={!ready || (protectedPoint && uses.includes(slot.current))} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />

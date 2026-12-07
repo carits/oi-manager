@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Response } from 'express'
@@ -10,9 +11,9 @@ import { judgeLocalDataMode } from '../../judge/application/judge-data-replica.s
 import { streamJudgeLocalTestdataDownload } from '../../judge/application/judge-local-data-relay.service'
 import { canModifyProblem } from '../../problem/problem.access'
 import { loadTestSetSlotSpec, acquireTestSetReader, releaseTestSetReader, testSetSlotAbsolutePath, type TestSetSlotSpec } from '../../problem/problem.testset-slot.service'
-import { authorizeTestdata, TestdataApplicationError } from './testdata.service'
+import { authorizeTestdata, resolveTestdataDownload, TestdataApplicationError } from './testdata.service'
 import { testdataOperationView } from './testdata-import.service'
-import { safeTestdataJoin, testdataContentDisposition } from '../testdata-storage'
+import { createTestdataReadStream, safeTestdataJoin, testdataContentDisposition } from '../testdata-storage'
 
 type SnapshotFile = { filename: string; size: number; sha256: string; role: 'input' | 'output' }
 type SnapshotPair = { input: string; output: string; source: 'sample' | 'official' | 'hack' }
@@ -292,5 +293,63 @@ export async function streamTestdataExport(user: JwtPayload, problemId: string, 
     }
     throw asExportError(error, '当前测试数据无法完整导出，原数据未改变')
   }
+}
+
+export async function streamBatchTestdataDownload(
+  problemId: string,
+  fileIds: string[],
+  archiveSuffix: string | undefined,
+  response: Response,
+) {
+  const numericProblemId = Number(problemId)
+  if (!Number.isSafeInteger(numericProblemId)) throw new TestdataApplicationError(404, '题目不存在', 'PROBLEM_NOT_FOUND')
+  const uniqueIds = [...new Set(fileIds.map(id => id.trim()).filter(id => /^[1-9]\d*$/.test(id)))]
+  if (!uniqueIds.length) throw new TestdataApplicationError(400, '请选择至少一个测试数据文件', 'TESTDATA_BATCH_EMPTY')
+  if (uniqueIds.length > 500) throw new TestdataApplicationError(400, '单次批量下载最多支持 500 个文件', 'TESTDATA_BATCH_TOO_LARGE')
+
+  const remoteMode = judgeLocalDataMode()
+  const resolved: Array<{ filename: string }> = []
+  for (const fileId of uniqueIds) {
+    const file = await resolveTestdataDownload(problemId, { fileId }, { allowRemotePhysicalFile: remoteMode })
+    resolved.push({ filename: file.filename })
+  }
+
+  const zip = new yazl.ZipFile()
+  const seenNames = new Set<string>()
+  const openedStreams: Array<{ destroy?: () => void }> = []
+  try {
+    for (const item of resolved) {
+      const entryName = item.filename.replace(/\\/g, '/').replace(/^\/+/, '')
+      if (!entryName || seenNames.has(entryName)) continue
+      seenNames.add(entryName)
+      if (remoteMode) {
+        const remote = await streamJudgeLocalTestdataDownload(problemId, item.filename)
+        const remoteStream = remote.stream as any
+        openedStreams.push(remoteStream)
+        remoteStream.once?.('error', (error: Error) => (zip.outputStream as any).destroy(error))
+        zip.addReadStream(remoteStream, entryName)
+      } else {
+        const localStream = createTestdataReadStream(problemId, item.filename)
+        openedStreams.push(localStream)
+        await once(localStream, 'open')
+        localStream.once('error', (error: Error) => (zip.outputStream as any).destroy(error))
+        zip.addReadStream(localStream, entryName)
+      }
+    }
+  } catch (error) {
+    for (const stream of openedStreams) stream.destroy?.()
+    throw error
+  }
+
+  const safeSuffix = (archiveSuffix || 'selected').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'selected'
+  response.setHeader('Content-Type', 'application/zip')
+  response.setHeader('Content-Disposition', testdataContentDisposition(`${numericProblemId}-testdata-${safeSuffix}.zip`))
+  zip.outputStream.pipe(response)
+  zip.end()
+  await new Promise<void>((resolve, reject) => {
+    zip.outputStream.once('end', resolve)
+    zip.outputStream.once('error', reject)
+    response.once('close', resolve)
+  })
 }
 
