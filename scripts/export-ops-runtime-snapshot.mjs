@@ -15,7 +15,7 @@ const workingDirectory = execFileSync('systemctl', [
 ], { encoding: 'utf8' }).trim()
 // 只允许已知工作目录形态，不因正式发布迁入 /opt 而丢失监控。
 const allowedDirectory = /^\/data\/oi-manager-[a-zA-Z0-9_-]+\/apps\/server$/.test(workingDirectory)
-  || /^\/opt\/oi-manager\/releases\/main-[a-f0-9]{12}-[0-9]{14}\/apps\/server$/.test(workingDirectory)
+  || /^\/opt\/oi-manager\/releases\/(?:main|develop)-[a-f0-9]{12}-[0-9]{14}\/apps\/server$/.test(workingDirectory)
 if (!allowedDirectory) {
   throw new Error('活动 API 工作目录无效')
 }
