@@ -165,7 +165,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
     {loadError && <p role="alert">无法读取当前数据使用情况，不允许应用。<Button variant="outline" onClick={() => { if (dirty) setConfirmReload(true); else void reloadData() }}>重新读取</Button></p>}
     {!ready && !loadError && problemId && <p>请先在评测配置中应用 ACM 通过制，再安排测试点。</p>}
     {operation && <div role="status">{operation.message}{(operation.id || saveRequestId.current) && ['queued', 'unknown'].includes(operation.status) && <Button variant="outline" size="sm" onClick={checkOperation}>查看更新状态</Button>}</div>}
-    {pairs.issues.map(issue => <p role="alert" key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '存在多个输入或答案，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少答案文件'}</p>)}
+    {pairs.issues.map(issue => <p role="alert" key={issue.key}>{issue.filenames.join('、')}：{issue.kind === 'ambiguous' ? '存在多个输入或输出，无法自动配对' : issue.kind === 'missing_input' ? '缺少输入文件' : '缺少输出文件'}</p>)}
     <div className={styles.testdataStack}>
       <div className={styles.samplePanel} aria-label="样例数据">
         <div className={styles.samplePanelHeader}>
@@ -175,10 +175,9 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
         {samplePairs.length ? <TableRoot className={styles.testdataTable}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell className={styles.colIndex}>样例</TableHeaderCell>
-              <TableHeaderCell>输入 / 答案</TableHeaderCell>
+              <TableHeaderCell className={styles.colSampleIndex}>样例</TableHeaderCell>
+              <TableHeaderCell>输入 / 输出</TableHeaderCell>
               <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
-              <TableHeaderCell className={styles.colRule}>评测规则</TableHeaderCell>
               <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
             </TableRow>
           </TableHead>
@@ -188,7 +187,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
               const contributorName = pair.contributor?.username || input?.contributor?.username || output?.contributor?.username || ''
               const fmtSize = (size?: number) => size == null ? '' : size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`
               return <TableRow key={pairKey(pair)}>
-                <TableCell className={styles.colIndex}>样例 {index + 1}</TableCell>
+                <TableCell className={styles.colSampleIndex}>样例 {index + 1}</TableCell>
                 <TableCell>
                   <span className={styles.filePair}>
                     <span className={styles.fileChip}>{pair.input}{input && <span className={styles.fileSize}>{fmtSize(input.size)}</span>}</span>
@@ -197,11 +196,10 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
                   </span>
                 </TableCell>
                 <TableCell className={styles.colContributor}>{contributorName ? <span className={styles.contributorTag}>{contributorName}</span> : <span className={styles.contributorEmpty}>—</span>}</TableCell>
-                <TableCell className={styles.colRule}>参与评测 · 不计分</TableCell>
                 <TableCell className={styles.colActions}>
                   <div className={styles.actionGroup}>
                     {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
-                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>答案</Button>}
+                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>输出</Button>}
                   </div>
                 </TableCell>
               </TableRow>
@@ -223,7 +221,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
             <TableRow>
               <TableHeaderCell className={styles.colSelect}>选择</TableHeaderCell>
               <TableHeaderCell className={styles.colIndex}>测试点</TableHeaderCell>
-              <TableHeaderCell>输入 / 答案</TableHeaderCell>
+              <TableHeaderCell>输入 / 输出</TableHeaderCell>
               <TableHeaderCell className={styles.colContributor}>贡献者</TableHeaderCell>
               <TableHeaderCell className={styles.colActions}>操作</TableHeaderCell>
             </TableRow>
@@ -253,7 +251,7 @@ export function JudgeTestdataPanel({ problemId, stagedFiles, testdataFiles, test
                 <TableCell className={styles.colActions}>
                   <div className={styles.actionGroup}>
                     {input && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.input}`} disabled={downloadingFile === input.id} onClick={() => onDownload(input)}>输入</Button>}
-                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>答案</Button>}
+                    {output && <Button variant="ghost" size="sm" icon={<Download size={14} />} aria-label={`下载 ${pair.output}`} disabled={downloadingFile === output.id} onClick={() => onDownload(output)}>输出</Button>}
                   </div>
                 </TableCell>
               </TableRow>
