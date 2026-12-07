@@ -75,12 +75,14 @@ mkdir -p "$(dirname "$LOCK_FILE")"
 exec 9>"$LOCK_FILE"
 flock -n 9 || deploy_fail "已有发布正在执行"
 cd "$ROOT_DIR"
-[[ "$(git branch --show-current)" == main ]] || deploy_fail "当前分支不是 main"
+DEPLOY_BRANCH="${OI_MANAGER_DEPLOY_BRANCH:-main}"
+CURRENT_BRANCH="$(git branch --show-current)"
+[[ "$CURRENT_BRANCH" == "$DEPLOY_BRANCH" ]] || deploy_fail "当前分支不是 $DEPLOY_BRANCH"
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || deploy_fail "工作区不干净"
 COMMIT="$(git rev-parse HEAD)"
 SHORT_COMMIT="$(printf '%.12s' "$COMMIT")"
 STAMP="$(date +%Y%m%d%H%M%S)"
-RELEASE="/opt/oi-manager/releases/main-$SHORT_COMMIT-$STAMP"
+RELEASE="/opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-$STAMP"
 mkdir -p /opt/oi-manager/releases/.staging
 deploy_log "发布开始：commit=$COMMIT dry-run=$DRY_RUN"
 if [[ "$DRY_RUN" != true ]]; then
@@ -136,7 +138,7 @@ if [[ "$DRY_RUN" != true ]]; then
   # reuse that verified release instead of mixing a new nondeterministic Web
   # build with the previously trusted API/worker artifacts.
   REUSED_RELEASE=""
-  for existing in /opt/oi-manager/releases/main-$SHORT_COMMIT-*; do
+  for existing in /opt/oi-manager/releases/$DEPLOY_BRANCH-$SHORT_COMMIT-*; do
     [[ "$existing" == "$RELEASE" || ! -d "$existing" ]] && continue
     valid_existing=true
     for component in api worker executor web; do
