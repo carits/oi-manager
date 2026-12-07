@@ -622,7 +622,21 @@ export const JudgeSettingsTab = forwardRef<JudgeSettingsTabHandle, JudgeSettings
     if (!saveOutcome?.operationId && !saveRequestId.current) return
     try {
       const writer = saveOutcome?.operationId ? await getProblemTestSetWriter(problemId, saveOutcome.operationId) : await getProblemTestSetWriterByRequest(problemId, saveRequestId.current)
-      if (!writer) { toast.error('尚未找到原更新记录，请稍后再核对；当前修改仍保留'); return }
+      if (!writer) {
+        if (!saveOutcome?.operationId && saveOutcome?.status === 'unknown') {
+          const latest = await getProblemJudgeSettings(problemId)
+          const unchanged = latest.expectedFencingToken === (baseRef.current?.fencingToken ?? null) && latest.updatedAt === baseRef.current?.updatedAt
+          saveRequestId.current = ''
+          const message = unchanged
+            ? '未找到原更新记录，服务端配置未变化；修改已保留，可直接重新保存'
+            : '未找到原更新记录，但服务端配置已变化；修改已保留，请核对最新配置后再试'
+          setSaveOutcome({ status: 'rejected', message })
+          toast.error(message)
+          return
+        }
+        toast.error('尚未找到原更新记录，请稍后再核对；当前修改仍保留')
+        return
+      }
       if (writer.status === 'SUCCEEDED') {
         const latest = await getProblemJudgeSettings(problemId)
         if (latest.expectedFencingToken !== (baseRef.current?.fencingToken ?? 0) + 1) { setSaveOutcome({ status: 'applied', operationId: writer.id, message: '本次配置已生效，但数据随后又有变化，请重新核对配置' }); return }
